@@ -544,6 +544,7 @@ For focused checks during iteration:
 | Command                      | Runs                                                         |
 | ---------------------------- | ------------------------------------------------------------ |
 | `npm run test:e2e`           | Browser flows, after a build                                 |
+| `npm run test:mod`           | [Claude Code pane checks](claude-code-mod.md)                |
 | `npm run test:unit`          | Vitest `unit` and `unit-dom` projects                        |
 | `npm run test:integration`   | Vitest `integration` project                                 |
 | `npx vitest run <test-file>` | One test file                                                |

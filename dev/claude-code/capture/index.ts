@@ -124,6 +124,7 @@ function captureSize({ values, steps }: CaptureRequest, tty: boolean) {
 export async function captureClaudeCode(
   request: CaptureRequest,
   name?: string,
+  bundle?: string,
 ) {
   const { values, host, steps } = request;
 
@@ -157,12 +158,10 @@ export async function captureClaudeCode(
       encoding: "utf8",
     }).trim();
 
-    const bundle = root ? baseBundle(root) : undefined;
-
     const run = (page?: Page) =>
       withSession(
         theme,
-        bundle,
+        root ? baseBundle(root) : bundle,
         async (session) => {
           if (tty && page && file) {
             return writeFile(file, await terminal(page, session, size, theme));

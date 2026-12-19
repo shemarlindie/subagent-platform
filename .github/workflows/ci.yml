@@ -74,6 +74,18 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
 
+      - name: Claude Code pane interactions
+        id: pane
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.build.outcome == 'success' }}
+        run: node --import tsx scripts/test-mod.mjs
+        timeout-minutes: 5
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.pane.outcome == 'failure' }}
+        with:
+          name: claude-pane-failures
+          path: test-results/claude-code/search-*/*.json
+          if-no-files-found: ignore
+
   # Parts of the suite use POSIX shell fakes, so Windows runs the build and
   # packaging, settings-file and project-file tests until the rest is shown to
   # run there.

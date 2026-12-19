@@ -1,0 +1,81 @@
+import { expect, test } from "claude-code/testing";
+
+import { openPane } from "./fixture.ts";
+
+test("Conversation holds its place and reads replies only at the live end", async ($, on) => {
+  const { press, waitFor, scrollUp, reply, reads, ui } = await openPane($, on);
+  await press("conversation");
+  await waitFor("conversation-back");
+  expect(reads).toEqual([1]);
+  await scrollUp();
+  await waitFor("show-latest");
+  reply("Second report");
+
+  await waitFor(
+    "Conversation turn",
+    ({ options }) =>
+      Array.isArray(options) && options.some(({ value }) => value === "2"),
+  );
+
+  const reports = async () =>
+    (await ui.findAll({ type: "Markdown" })).map((node) => node.props.text);
+
+  expect(await reports()).toEqual(["First report"]);
+  expect(reads).toEqual([1]);
+  await press("show-latest");
+  await waitFor("conversation-back");
+  expect(await reports()).toEqual(["First report", "Second report"]);
+  expect(reads).toEqual([1, 2]);
+  await press("conversation-back");
+  await press("task-back");
+  reply("Third report");
+  await waitFor("task-audit", ({ label }) => String(label).includes("Unread"));
+  await press("task-audit");
+  await waitFor("conversation");
+  expect(reads).toEqual([1, 2]);
+  await press("conversation");
+  await waitFor("conversation-back");
+  expect((await reports()).at(-1)).toBe("Third report");
+  expect(reads).toEqual([1, 2, 3]);
+});
+
+test("refresh invalidates removal consent when a session can no longer be verified", async ($, on) => {
+  const { press, waitFor, ui, removal } = await openPane($, on);
+  const toggle = "toggle-delete-session";
+
+  const child = () =>
+    ui.find({ type: "Text", text: /Child session child-session/ });
+
+  await press("menu-task");
+  await press("task-delete");
+  await waitFor("deletion-refresh");
+  expect(await child()).toBeUndefined();
+  await press(toggle);
+  await waitFor("deletion-refresh");
+  expect(await child()).toBeDefined();
+
+  removal.available = false;
+  await press("deletion-refresh");
+  // The previous confirmation must stop working as soon as refresh starts.
+  expect(await ui.find({ key: "deletion-refresh" })).toBeUndefined();
+  await ui.press({ key: "form-submit" });
+
+  await waitFor("deletion-refresh");
+  expect(await child()).toBeUndefined();
+  await press("form-submit");
+  expect(removal.submitted).toEqual([]);
+
+  // Opting out remains possible. Opting back in must be blocked.
+  await press(toggle);
+  await waitFor("deletion-refresh");
+  await press(toggle);
+  await press("form-submit");
+
+  expect(removal.submitted).toEqual([
+    {
+      task_ids: ["audit"],
+      delete_agent_task: false,
+      confirmation: "b".repeat(64),
+    },
+  ]);
+});

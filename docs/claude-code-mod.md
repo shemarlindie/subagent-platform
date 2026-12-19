@@ -183,12 +183,24 @@ Restart the terminal session after rebuilding. The
 `dist/mod.js` within Claude Code's per-file limit of 1 MiB.
 
 Run `claude plugin validate --strict` on a built plugin folder, such as
-`release/claude-code` or `.subagent-platform/dev-mod`. For isolated probes,
-write tests with `claude-code/testing` in a separate plugin and run
-`claude plugin test <plugin-dir>`. This checks the element tree and interactions
-for each surface you specify. In the repository, keep decisions in plain
-functions with Vitest tests, as `features/inspector/compact-state.ts` does, and
-check drawings with captures. `host.log` writes to Claude Code's debug log.
+`release/claude-code` or `.subagent-platform/dev-mod`. For isolated probes, run
+`claude plugin test <plugin-dir>` on a separate plugin. `host.log` writes to
+Claude Code's debug log.
+
+Keep decisions in plain functions with Vitest tests, as in
+`features/inspector/compact-state.ts`. Use pane checks for interactions that
+depend on the host.
+
+Use `npm run test:mod` to reproduce the Ubuntu pane checks. It builds the mod
+and uses the Claude Code CLI bundled with the Agent SDK. To try another version,
+set `SUBAGENT_PLATFORM_CLAUDE_PATH` to its absolute path.
+
+- `claude-code/testing` checks Conversation and deletion previews with a mock
+  clock and stubbed panel calls.
+- Search uses the fixture MCP server. Find the report and any drawing in
+  `test-results/claude-code/`. For a
+  [desktop replay](ui-verification.md#claude-code-pane-captures), run
+  `npm run panel:capture -- --surface claude-code search`.
 
 Follow the [design review](ui-verification.md#design-review). For fields, type
 through a redraw and submit with Enter. For navigation, leave and return with a
