@@ -267,8 +267,8 @@ export async function connectService(): Promise<ServiceConnection> {
       );
     }
 
-    // A compatible service keeps serving until it exits.
-    if (decision.forward) {
+    // An idle service closes its listener immediately after answering the drain.
+    if (decision.forward && (await drain.json()).running > 0) {
       return { ...found, draining: waitForExit };
     }
 

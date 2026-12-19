@@ -166,7 +166,7 @@ if (process.argv[1]?.endsWith("main.js") && process.env.PORT) {
 /** A fake service with the given identity that records drain requests. */
 async function identified(
   t: import("vitest").TestContext,
-  identity: Record<string, unknown>,
+  { running = 0, ...identity }: Record<string, unknown>,
   onDrain: (server: Server) => void = () => {},
 ) {
   const drains: string[] = [];
@@ -189,7 +189,7 @@ async function identified(
     if (req.url === "/api/service/drain") {
       drains.push(req.headers.authorization ?? "");
       res.statusCode = 202;
-      res.end(JSON.stringify({ status: "draining", running: 0 }));
+      res.end(JSON.stringify({ status: "draining", running }));
       onDrain(server);
 
       return;
@@ -272,7 +272,7 @@ test("launcher keeps using an older plugin service on the same API while it drai
 
   const { origin, drains } = await identified(
     t,
-    { version: "0.0.1", apiVersion, launcher: "stdio" },
+    { version: "0.0.1", apiVersion, launcher: "stdio", running: 1 },
     (server) => {
       exit = () => {
         server.close();
@@ -298,13 +298,16 @@ test("launcher keeps using an older plugin service on the same API while it drai
   await draining();
 });
 
-test(
-  "launcher replaces an uninstalled plugin service with an incompatible API once it exits",
+test.for([
+  { kind: "idle", api: apiVersion, running: 0 },
+  { kind: "incompatible", api: 0, running: 1 },
+])(
+  "launcher waits for an $kind plugin service to exit before returning its replacement",
   { timeout: 30000 },
-  async (t) => {
+  async ({ api, running }, t) => {
     const { origin, drains } = await identified(
       t,
-      { version: "0.0.1", apiVersion: 0, launcher: "stdio" },
+      { version: "0.0.1", apiVersion: api, launcher: "stdio", running },
       // The old service exits once asked to drain.
       (server) => {
         server.close();
@@ -316,6 +319,7 @@ test(
     stopOnFinish(t, dir);
     const result = await connect({ SUBAGENT_PLATFORM_DATA: dir });
     assert.equal(result.origin, origin);
+    assert.equal(result.draining, undefined);
     assert.deepEqual(drains, ["Bearer handoff-token"]);
 
     const health = await (await fetch(`${origin}/health`)).json();
