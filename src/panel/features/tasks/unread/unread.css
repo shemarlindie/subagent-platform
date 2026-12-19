@@ -1,12 +1,3 @@
-/* Something the user hasn't read: an accent dot beside a task row's worker icon. */
-.unread-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  flex-shrink: 0;
-}
 /* The Unread pill's count takes the accent while any task is unread. */
 .filter-count[data-unread] {
   background: var(--accent);
@@ -14,6 +5,10 @@
 }
 /* A dot on the return-to-latest button: what's below hasn't been read. */
 .scroll-latest-unread {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
   position: absolute;
   top: 1px;
   right: 1px;

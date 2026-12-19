@@ -131,11 +131,17 @@ export function InlinePreview() {
               <SkeletonShape className="preview-counts-attention" />
             </div>
             <div className="preview-task">
-              <SkeletonShape className="preview-title-skeleton" />
-              <SkeletonShape className="preview-title-skeleton preview-title-skeleton-short" />
-              <div className="preview-status-skeleton">
-                <SkeletonShape className="preview-status-dot-skeleton" />
-                <SkeletonShape className="preview-status-label-skeleton" />
+              <div className="preview-task-open">
+                <span className="preview-task-title">
+                  <SkeletonShape
+                    className="preview-title-skeleton"
+                    measureText="Task title"
+                  />
+                </span>
+                <small>
+                  <SkeletonShape className="task-dot" />
+                  <SkeletonShape className="preview-status-label-skeleton" />
+                </small>
               </div>
             </div>
           </LoadingSkeleton>

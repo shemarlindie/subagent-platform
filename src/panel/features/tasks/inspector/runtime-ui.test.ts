@@ -86,9 +86,8 @@ test("task list icons describe the running task's latest activity", (t) => {
     state: "info",
   } as const;
 
-  view.rerender(row(task({ live_activity: paused })));
+  view.rerender(row(task({ live_activity: paused, unread: true })));
   const icon = view.getByRole("img", { name: paused.text });
-  assert.ok(icon.classList.contains("paused"));
   assert.equal(icon.dataset.tone, "attention");
   assert.equal(icon.getAttribute("title"), paused.text);
 
@@ -138,8 +137,9 @@ test("terminal states and input requests take precedence over stale activity", (
     ),
   );
 
-  assert.ok(
-    view.getByRole("img", { name: "Needs input" }).classList.contains("input"),
+  assert.equal(
+    view.getByRole("img", { name: "Needs input" }).dataset.tone,
+    "attention",
   );
 
   expect(view.queryByRole("img", { name: live_activity.text })).toBeNull();

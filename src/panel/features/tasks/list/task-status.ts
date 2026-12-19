@@ -6,7 +6,8 @@ import type { RowKind } from "../../../../core/shared/tasks/task-status.ts";
  * Rows leave out the dot for quiet statuses, and the label carries the exact
  * status.
  */
-export type StatusTone = "working" | "queued" | "attention" | "quiet";
+export type StatusTone =
+  "working" | "queued" | "attention" | "quiet" | "unread";
 
 const STATUS_TONES: Record<RowKind, StatusTone> = {
   starting: "working",
@@ -20,4 +21,9 @@ const STATUS_TONES: Record<RowKind, StatusTone> = {
   completed: "quiet",
 };
 
-export const statusTone = (kind: RowKind) => STATUS_TONES[kind];
+/** Unread only takes the place of a quiet status on a task or preview. */
+export function statusTone(kind: RowKind, unread = false) {
+  const tone = STATUS_TONES[kind];
+
+  return tone === "quiet" && unread ? "unread" : tone;
+}

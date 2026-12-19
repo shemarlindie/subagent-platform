@@ -363,23 +363,13 @@ body[data-expanded-panel="true"]
   flex: none;
   height: 18px;
   min-width: 0;
-  padding-inline: var(--composer-inset-start) var(--composer-inset-end);
+  padding-inline: calc(var(--detail-pad, 24px) - 4px) var(--composer-inset-end);
   line-height: 18px;
-  display: grid;
-  grid-template-columns: var(--composer-caret-size) minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  column-gap: var(--composer-control-gap);
+  gap: 8px;
   font-size: 12px;
   color: var(--muted);
-}
-.chat-working > .row-status-icon {
-  justify-self: center;
-}
-.chat-working > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .chat-footer {
   --composer-caret-size: 28px;

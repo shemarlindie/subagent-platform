@@ -136,15 +136,18 @@
 /* Timeline: the rail runs between the first and last markers rather than past them. */
 .timeline-item {
   /* Rail to content, and item top to marker centre. */
-  --timeline-gutter: 14px;
+  --timeline-gutter: 12px;
+  --dot-color: var(--muted);
   --timeline-marker-y: 14px;
   position: relative;
   /* Room for the marker to overhang the rail. */
-  margin-left: 3px;
+  margin-left: 4px;
   padding-left: var(--timeline-gutter);
 }
 .timeline-item::before {
   content: "";
+  /* Centre the rail on the marker at any zoom. */
+  translate: -50%;
   position: absolute;
   left: 0;
   top: 0;
@@ -213,15 +216,8 @@
 .timeline-dot {
   position: relative;
   z-index: 1;
-  display: inline-block;
-  /* An odd width centres the dot on the 1px rail without half pixels. */
-  flex: 0 0 7px;
-  width: 7px;
-  height: 7px;
   /* From the item's content edge back to the rail. */
-  margin-left: calc(-1 * var(--timeline-gutter) - 3px);
-  border-radius: 50%;
-  --dot-color: var(--muted);
+  margin-left: calc(-1 * var(--timeline-gutter) - 4px);
   background: var(--dot-color);
   /* A faint halo in the dot's colour; opaque, so the rail stays hidden behind it. */
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--dot-color) 15%, var(--bg));
@@ -237,10 +233,7 @@
   background: var(--bg);
   outline: 3px solid var(--bg);
 }
-.timeline-dot[data-status="running"] {
-  --dot-color: var(--success);
-}
-.timeline-dot[data-status="completed"] {
+.timeline-dot:is([data-status="running"], [data-status="completed"]) {
   --dot-color: var(--success);
 }
 .timeline-dot[data-status="failed"] {
@@ -263,10 +256,9 @@
   padding-left: calc(var(--timeline-gutter) + var(--child-indent));
 }
 .activity-group[data-child-work] .timeline-dot {
-  flex-basis: 5px;
   width: 5px;
   height: 5px;
-  margin-left: calc(-1 * var(--timeline-gutter) - 2px);
+  margin-left: calc(-1 * var(--timeline-gutter) - 2.5px);
   box-shadow: none;
 }
 .activity-group[data-child-work] .timeline-dot[data-status="completed"] {

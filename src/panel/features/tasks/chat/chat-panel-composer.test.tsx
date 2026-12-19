@@ -105,8 +105,8 @@ test("rate-limit waiting shows a paused status from events", () => {
 
   assert.ok(status);
   assert.equal(status.textContent, "Waiting for rate limit reset");
-  assert.ok(status.querySelector(".row-status-icon.paused"));
-  expect(status.querySelector(".running")).toBeNull();
+  assert.ok(status.querySelector('[data-tone="attention"]'));
+  expect(status.querySelector('[data-tone="working"]')).toBeNull();
 });
 
 test("a streaming reply keeps the working status", () => {

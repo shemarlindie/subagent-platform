@@ -51,7 +51,7 @@ function SkeletonRow({ width }: SkeletonRowProps) {
           measureText="Task title"
         />
       </span>
-      <SkeletonShape className="task-list-skeleton-status" />
+      <SkeletonShape className="task-dot" />
     </div>
   );
 }

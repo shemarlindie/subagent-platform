@@ -27,7 +27,7 @@
   /* The inset fill reaches past the text, which stays aligned with the counts. */
   display: block;
   width: calc(100% + 16px);
-  border-color: transparent;
+  border: 1px solid transparent;
   margin: 4px -8px 0;
   padding: 4px 8px;
   text-align: left;
@@ -41,9 +41,10 @@
   overflow-wrap: anywhere;
 }
 .preview-task small {
+  min-height: 1lh;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .inline-preview > .notice {
   margin-top: 8px;
@@ -59,27 +60,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  min-height: 13px;
+  min-height: 1lh;
   margin: 6px 0;
 }
 .preview-title-skeleton {
   width: 88%;
   height: 13px;
-  margin: 6px 0;
-}
-.preview-title-skeleton-short {
-  width: 54%;
-}
-.preview-status-skeleton {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 8px 0 3px;
-}
-.preview-status-dot-skeleton {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
 }
 .preview-status-label-skeleton {
   width: 62px;
@@ -135,6 +121,7 @@
   min-height: 28px;
   margin: 1px 0;
   padding: 4px 8px;
+  border: 1px solid transparent;
   border-radius: 6px;
 }
 .task-list-skeleton-project {
@@ -153,20 +140,16 @@
 .task-list-skeleton-title-short {
   width: 54%;
 }
-.task-list-skeleton-profile,
-.task-list-skeleton-status {
+.task-list-skeleton-profile {
   flex: none;
   border-radius: 50%;
-}
-.task-list-skeleton-profile {
   width: 10px;
   height: 10px;
 }
-/* A status dot centred in its row's 12px slot. */
-.task-list-skeleton-status {
-  width: 7px;
-  height: 7px;
-  margin: 2.5px;
+/* Centre the dot under Archive. */
+.task-list-skeleton-row,
+.task-row-container > .row {
+  padding-inline-end: 10px;
 }
 
 .task-row-container {
@@ -388,8 +371,7 @@
 .row-signal {
   display: flex;
   flex: none;
-  justify-content: center;
-  width: 12px;
+  width: 8px;
   margin-inline-start: var(--row-pin-space, 0px);
   transition: opacity var(--motion-base) var(--ease-out);
 }
@@ -401,7 +383,7 @@
 /* One grid cell holds the heading and, over its end, the project menu. */
 .task-group-header {
   /* Puts the menu icon's right edge in line with the rows' dots. */
-  --task-group-menu-inset: 2.5px;
+  --task-group-menu-inset: 2px;
   position: sticky;
   top: 0;
   z-index: 1;
@@ -482,6 +464,7 @@
 }
 /* In a short row, the label ends in an ellipsis. */
 .task-group-more {
+  gap: 8px;
   flex: 1;
   min-width: 0;
 }
@@ -501,10 +484,10 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 8px;
   transition: opacity var(--motion-base) var(--ease-out);
 }
-/* A box, so the dot's fold can shrink its width. */
+/* Keep the tooltip trigger the size of its dot. */
 .group-signal {
   display: flex;
 }
