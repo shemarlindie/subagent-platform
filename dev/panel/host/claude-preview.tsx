@@ -48,6 +48,7 @@ type Desktop = Window & {
 export function ClaudePreview({ settings, task, record, onEdits }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [starting, setStarting] = useState(true);
+  const [stale, setStale] = useState(false);
   const [error, setError] = useState("");
   const theme = useRef(settings.theme);
 
@@ -93,6 +94,8 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
           break;
 
         case "renderer": {
+          setStale(false);
+
           // The first renderer download can take longer than the CLI startup.
           timeout = setTimeout(
             () =>
@@ -141,6 +144,10 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
           view?.invalidate();
           setStarting(false);
           record("connected", "Claude Code fixtures");
+          break;
+
+        case "stale":
+          setStale(true);
           break;
 
         case "call": {
@@ -198,6 +205,11 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
   return (
     <>
       <iframe ref={frame} title="Delegated Work" />
+      {stale && !starting && !error && (
+        <div className="preview-stale" role="status">
+          Source changed. Relaunch clears drafts.
+        </div>
+      )}
       {(starting || error) && (
         <div className="preview-status" role={error ? "alert" : "status"}>
           {error || "Starting Claude Code…"}

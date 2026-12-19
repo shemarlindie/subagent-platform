@@ -1,3 +1,5 @@
+import { resolve, sep } from "node:path";
+
 import type { Plugin, WebSocketClient } from "vite";
 
 import type { fixtureClockPlugin } from "../panel/capture/comparison-sources.ts";
@@ -41,6 +43,7 @@ export type PreviewCommand =
 export type PreviewEvent =
   | { type: "renderer"; html: string }
   | { type: "ready"; tree: object }
+  | { type: "stale" }
   | { type: "invalidate" }
   | { type: "response"; id: string; result: unknown }
   | { type: "call"; call: FixtureCall }
@@ -48,6 +51,7 @@ export type PreviewEvent =
 
 type Tab = {
   key: string;
+  send: (event: PreviewEvent) => void;
   close: () => void;
   relay?: Awaited<ReturnType<typeof openPane>>;
 };
@@ -93,7 +97,7 @@ export function claudePreview(): Plugin {
           done.resolve();
         };
 
-        const current: Tab = { key, close };
+        const current: Tab = { key, send, close };
         client.socket.once("close", close);
         tabs.set(client, current);
 
@@ -168,6 +172,24 @@ export function claudePreview(): Plugin {
       comparison = server.config.plugins.find(
         (p) => p.name === "comparison-fixture-clock",
       )?.api;
+
+      if (!comparison) {
+        const sources = [
+          "src/hosts/claude-code/mod",
+          "src/panel",
+          "src/core/shared",
+          "src/providers",
+          "assets/icons",
+        ].map((dir) => resolve(dir) + sep);
+
+        server.watcher.add(sources);
+
+        server.watcher.on("change", (file) => {
+          if (!sources.some((dir) => file.startsWith(dir))) return;
+
+          for (const tab of tabs.values()) tab.send({ type: "stale" });
+        });
+      }
 
       server.middlewares.use(prefix, (req, res) => {
         const file = assets?.file(req.url?.split("?")[0] ?? "");
