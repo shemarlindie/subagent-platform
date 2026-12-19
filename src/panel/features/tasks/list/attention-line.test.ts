@@ -4,7 +4,7 @@ import { test } from "vitest";
 
 import { previewTasks } from "../../../../../dev/panel/scenarios/fixtures.ts";
 import type { Task } from "../../../app/state/types.ts";
-import { attentionLine } from "./attention-line.ts";
+import { attentionLine, permissionAction } from "./attention-line.ts";
 
 const fixture = (id: string) =>
   previewTasks.find((task) => task.id === id) as Task;
@@ -79,6 +79,67 @@ test("asks about other permission requests by what they would do", () => {
   );
 
   assert.equal(ask("ExitPlanMode", {}), "Use ExitPlanMode?");
+});
+
+test("only the pending question shortens a multiline command to its first line", () => {
+  const command = "npm test\nnpm run build";
+
+  const request = {
+    id: "r",
+    kind: "permission",
+    tool: "Bash",
+    input: { command },
+  } as const;
+
+  assert.equal(
+    attentionLine({ ...fixture("preview-input"), pending_input: request }),
+    "Run npm test…?",
+  );
+
+  assert.deepEqual(permissionAction(request, "Approved"), {
+    text: "Approved",
+    target: command,
+  });
+});
+
+test("decisions name targets without repeating file contents or tool arguments", () => {
+  const confirm = (tool: string, input: Record<string, unknown>) =>
+    permissionAction({ id: "r", kind: "permission", tool, input }, "Approved");
+
+  assert.deepEqual(
+    confirm("Edit", { file_path: "/repo/app.ts", new_string: "code" }),
+    { text: "Approved file edit", target: "/repo/app.ts" },
+  );
+
+  assert.deepEqual(
+    confirm("mcp__notes__save", { command: "private argument" }),
+    { text: "Approved tool call", target: "save" },
+  );
+
+  assert.deepEqual(
+    confirm("Codex command", { network: { host: "example.com" } }),
+    { text: "Approved network access", target: "example.com" },
+  );
+
+  assert.deepEqual(
+    confirm("WebFetch", {
+      url: "https://user:secret@example.com/docs?query=full#section",
+    }),
+    { text: "Approved web request", target: "https://example.com/docs" },
+  );
+
+  assert.deepEqual(confirm("ExitPlanMode", {}), {
+    text: "Approved",
+    target: "ExitPlanMode",
+  });
+
+  const request = fixture("preview-oversized-permission").pending_input;
+  assert.ok(request);
+
+  assert.deepEqual(permissionAction(request, "Denied"), {
+    text: "Denied file write",
+    target: "/demo/fixtures/sessions.json",
+  });
 });
 
 test("leaves other tasks without a line", () => {

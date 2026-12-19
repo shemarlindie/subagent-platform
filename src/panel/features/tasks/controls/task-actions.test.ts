@@ -304,6 +304,33 @@ test("a permission decision needs a pending permission request", async () => {
   expect(context.tool).not.toHaveBeenCalled();
 });
 
+test("accepted answers and decisions confirm while the next view is loading", async () => {
+  const { actions, context } = setup();
+  const refresh = deferred<void>();
+  context.refresh.mockReturnValue(refresh.promise);
+
+  const permission: Task = {
+    ...question,
+    pending_input: {
+      id: "request-2",
+      tool: "Edit",
+      kind: "permission",
+      input: {},
+    },
+  };
+
+  const confirmed = vi.fn();
+
+  void actions.answer(question, { Pick: "A" }).then(confirmed);
+  await flush();
+  void actions.decidePermission(permission, true).then(confirmed);
+  await flush();
+
+  expect(context.refresh).toHaveBeenCalledTimes(2);
+  expect(confirmed.mock.calls).toEqual([[undefined], [undefined]]);
+  refresh.resolve();
+});
+
 test("an answered question is forgotten before the task reloads", async () => {
   const { actions, context } = setup();
 

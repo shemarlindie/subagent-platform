@@ -47,7 +47,7 @@ function PermissionRequest({ task, request }: RequestProps) {
     if (failure) {
       local.set(`${key}:error`, failure);
     } else {
-      holdAnswer(request, approved ? "Approved" : "Denied");
+      holdAnswer(local, request, approved ? "Approved" : "Denied");
       local.clear(`${key}:`);
       await requestFile.clear(request.id);
     }
@@ -127,21 +127,6 @@ function PermissionRequest({ task, request }: RequestProps) {
   );
 }
 
-/** The questions the worker asked, in a card. */
-function QuestionCard({ task, request }: RequestProps) {
-  const count = pendingQuestions(task).length;
-
-  return (
-    <ActionCard
-      blocking
-      title="Input needed"
-      detail={`${count} question${count === 1 ? "" : "s"}`}
-    >
-      <QuestionForm task={task} request={request} />
-    </ActionCard>
-  );
-}
-
 type RequestCardProps = { task: Task };
 
 /**
@@ -154,11 +139,20 @@ export function RequestCard({ task }: RequestCardProps) {
   // Updates to other tasks leave the card and its drafts alone.
   view().form = "request";
 
-  const empty = request.kind === "question" && !pendingQuestions(task).length;
+  const questions =
+    request.kind === "question" ? pendingQuestions(task) : undefined;
+
+  const empty = questions?.length === 0;
 
   if (!empty) {
-    const Form = request.kind === "question" ? QuestionCard : PermissionRequest;
-    const form = completeForm(() => <Form task={task} request={request} />);
+    const form = completeForm(() =>
+      questions ? (
+        <QuestionForm task={task} request={request} questions={questions} />
+      ) : (
+        <PermissionRequest task={task} request={request} />
+      ),
+    );
+
     if (form !== undefined) return form;
   }
 

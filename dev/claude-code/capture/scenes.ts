@@ -20,7 +20,7 @@ export function captureScenes(global: boolean) {
     answered: [
       { wait: "permission:preview-request-allow" },
       "permission:preview-request-allow",
-      { wait: "Approved" },
+      { wait: "request-result" },
     ],
     "wrap-up": [{ wait: "Claude Code answers this from chat." }],
     list,

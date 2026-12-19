@@ -5,6 +5,13 @@ import { openAsk } from "../chat/chat-model.ts";
 import { pendingQuestions } from "./selectors.ts";
 import { statusTone } from "./task-status.ts";
 
+export type PermissionAction = {
+  text: string;
+  target?: string;
+};
+
+type Decision = "Approved" | "Denied";
+
 type Request = NonNullable<Task["pending_input"]>;
 
 const text = (value: unknown) =>
@@ -16,33 +23,86 @@ const FILE_VERBS: Partial<Record<string, string>> = {
   NotebookEdit: "Edit",
 };
 
+const networkHost = (value: unknown) =>
+  value && typeof value === "object" && "host" in value
+    ? text(value.host)
+    : undefined;
+
 /** A Claude MCP tool's own name, without the `mcp__server__` prefix. */
 const mcpToolName = (tool: string) =>
   tool.startsWith("mcp__") ? tool.split("__").slice(2).join("__") : undefined;
 
-/** What a permission request would do: "Run npm test", "Edit app.ts". */
-function permissionAction({ tool, input, presentation }: Request) {
+/** The same action in a pending question and its confirmation. */
+export function permissionAction(
+  { tool, input, presentation }: Request,
+  decision?: Decision,
+): PermissionAction {
+  // An MCP tool's arguments can themselves include a command or file path.
+  const mcpTool =
+    tool === "Codex MCP tool" ? text(input.tool) : mcpToolName(tool);
+
+  if (mcpTool) {
+    return {
+      text: decision ? `${decision} tool call` : "Run",
+      target: mcpTool,
+    };
+  }
+
   const command = text(input.command);
-  if (command) return `Run ${command.split("\n")[0]}`;
+  if (command) return { text: decision ?? "Run", target: command };
+
+  const host = networkHost(input.network);
+
+  if (decision && host) {
+    return { text: `${decision} network access`, target: host };
+  }
 
   const path = text(input.file_path) ?? text(input.notebook_path);
-  if (path) return `${FILE_VERBS[tool] ?? tool} ${fileName(path)}`;
 
-  // Codex sends an MCP call's tool in its input, Claude in the tool name.
-  const mcpTool = (text(input.server) && text(input.tool)) || mcpToolName(tool);
-  if (mcpTool) return `Run ${mcpTool}`;
+  if (path) {
+    const verb = FILE_VERBS[tool] ?? tool;
+
+    return decision
+      ? { text: `${decision} file ${verb.toLowerCase()}`, target: path }
+      : { text: verb, target: fileName(path) };
+  }
 
   const url = text(input.url);
-  if (url) return `Fetch ${url}`;
 
-  return (
-    text(input.description) ?? text(presentation?.description) ?? `Use ${tool}`
-  );
+  if (url) {
+    if (!decision) return { text: "Fetch", target: url };
+
+    // Leave credentials, query values and fragments out of the confirmation.
+    const target = url
+      .replace(/^(https?:\/\/)[^/?#]*@/i, "$1")
+      .split(/[?#]/, 1)[0];
+
+    return { text: `${decision} web request`, target };
+  }
+
+  const summary = text(input.description) ?? text(presentation?.description);
+
+  if (summary) {
+    if (!decision) return { text: summary };
+
+    if (tool === "Codex file change") {
+      return { text: `${decision} file changes`, target: summary };
+    }
+
+    return { text: `${decision} · ${summary}` };
+  }
+
+  return { text: decision ?? "Use", target: tool };
 }
 
 /** A permission request as the question it puts to the user: "Edit app.ts?" */
-const permissionLine = (request: Request) =>
-  permissionAction(request).replace(/[.?]*$/, "?");
+function permissionLine(request: Request) {
+  const { text, target } = permissionAction(request);
+  const line = target ? `${text} ${target}` : text;
+  const [first] = line.split(/\r?\n/, 1);
+
+  return first === line ? first.replace(/[.?]*$/, "?") : `${first}…?`;
+}
 
 /** The first question, and how many more follow. */
 function questionLine(task: Task) {

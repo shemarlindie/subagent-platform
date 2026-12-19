@@ -34,6 +34,7 @@ import search from "../../../../../assets/icons/search.svg";
 import sliders from "../../../../../assets/icons/sliders.svg";
 import { Box, Svg, Text } from "./elements.ts";
 import { motion } from "./motion.ts";
+import { STATUS_COLORS } from "./status-colors.ts";
 import { isTerminal } from "./view.ts";
 
 /** An icon's shapes on a grid 16 high, and the terminal's text for it. */
@@ -133,33 +134,31 @@ type IconProps = {
   /** Size of a shared SVG inside the fixed 16 px slot. */
   size?: number;
   dim?: boolean;
-  /** Draws it in the attention dot's amber. */
-  warning?: boolean;
+  tone?: keyof typeof STATUS_COLORS;
 };
 
-/** The attention dot's amber, as the Codex panel draws it. */
-const WARNING = "#e0a800";
-
-/** Amber text, by the terminal theme's name where it has one. */
-export const warningColor = () => (isTerminal() ? "warning" : WARNING);
-
-/** A small picture in the text's color. Its button or text says what it means. */
+/** A small picture. Its button or text says what it means. */
 export function Icon({
   name,
   size = name === "close" ? 9 : 14,
   dim = false,
-  warning = false,
+  tone,
 }: IconProps) {
   const icon: IconShape = ICONS[name];
   const { text, width = 16 } = icon;
 
   if (isTerminal()) {
-    return warning ? (
-      <Text color={warningColor()}>{text}</Text>
-    ) : (
-      <Text dimColor={dim}>{text}</Text>
+    return (
+      <Text color={tone} dimColor={dim}>
+        {text}
+      </Text>
     );
   }
+
+  // SVG images opt into both color schemes to follow the pane's theme.
+  const color = tone
+    ? ` style="color-scheme:light dark" color="${STATUS_COLORS[tone]}"`
+    : "";
 
   const shapes =
     "file" in icon ? shared(icon.file, size, icon.turn) : icon.shapes;
@@ -173,7 +172,7 @@ export function Icon({
     // Desktop moves the image between drawings. Keep its 16 px slot while it moves.
     <Box flexShrink={0} minHeight={0.8}>
       <Svg
-        source={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 16" fill="none" stroke="currentColor"${warning ? ` color="${WARNING}"` : ""} stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"${dim ? ' opacity=".6"' : ""}>${drawn}</svg>`}
+        source={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 16" fill="none" stroke="currentColor"${color} stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"${dim ? ' opacity=".6"' : ""}>${drawn}</svg>`}
         alt=""
         width={width}
         height={16}

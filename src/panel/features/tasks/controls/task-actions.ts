@@ -83,8 +83,8 @@ type RunOptions = {
 
 /**
  * Runs the task actions the Chat and inspector take outside any dialog. Each
- * resolves with the failure message, or nothing once it's done. Message sends
- * refresh in the background so acknowledgement never waits on panel reads.
+ * resolves with the failure message, or nothing once it's done. Messages and
+ * answers refresh in the background so confirmation never waits on panel reads.
  */
 export class TaskActions {
   /** Records what the user has read, without making the panel busy. */
@@ -129,7 +129,7 @@ export class TaskActions {
 
     // The request is answered, so nothing about it needs remembering.
     this.context.forgetQuestion(request.id);
-    await this.context.refresh().catch((error) => this.context.report(error));
+    void this.context.refresh().catch((error) => this.context.report(error));
 
     return undefined;
   }
@@ -142,12 +142,16 @@ export class TaskActions {
       return Promise.resolve("The permission request is no longer available.");
     }
 
-    return this.run("submit_input", {
-      task_id: task.id,
-      request_id: request.id,
-      approved,
-      message,
-    });
+    return this.run(
+      "submit_input",
+      {
+        task_id: task.id,
+        request_id: request.id,
+        approved,
+        message,
+      },
+      { background: true },
+    );
   }
 
   /** Applies a new task budget without starting the next turn. */

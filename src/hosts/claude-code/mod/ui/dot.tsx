@@ -1,5 +1,6 @@
 import { Box, Svg, Text } from "./elements.ts";
 import { motion } from "./motion.ts";
+import { STATUS_COLORS } from "./status-colors.ts";
 import { isTerminal } from "./view.ts";
 
 const GRAY = "rgba(128, 128, 128, 0.52)";
@@ -8,7 +9,7 @@ const GRAY = "rgba(128, 128, 128, 0.52)";
 const COLORS = {
   working: GRAY,
   queued: GRAY,
-  attention: "#e0a800",
+  attention: STATUS_COLORS.warning,
   unread: "suggestion",
 };
 

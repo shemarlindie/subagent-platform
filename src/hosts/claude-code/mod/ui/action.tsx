@@ -1,7 +1,8 @@
 import type { RenderSurface } from "claude-code";
 
 import { Box, Button, Text } from "./elements.ts";
-import { Icon, warningColor, type IconName } from "./icon.tsx";
+import { Icon, type IconName } from "./icon.tsx";
+import { STATUS_COLORS } from "./status-colors.ts";
 import { isTerminal, view } from "./view.ts";
 
 export type PressProps = {
@@ -105,6 +106,8 @@ export function IconAction({
   disabled,
   onPress,
 }: IconActionProps) {
+  const warningColor = isTerminal() ? "warning" : STATUS_COLORS.warning;
+
   return (
     <Button
       key={id}
@@ -123,13 +126,13 @@ export function IconAction({
           name={icon}
           size={iconSize}
           dim={quiet || disabled}
-          warning={warning}
+          tone={warning ? "warning" : undefined}
         />
         {text && (
           <Text
             tabular
             dimColor={Boolean(disabled)}
-            color={warning ? warningColor() : undefined}
+            color={warning ? warningColor : undefined}
           >
             {text}
           </Text>
