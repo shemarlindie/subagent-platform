@@ -25,7 +25,7 @@ import {
   type IconName,
 } from "../../../src/panel/shared/components/icons/icons.tsx";
 import { CLAUDE_CODE, DEFAULT_THEME, DEFAULT_WIDTH } from "../presets.ts";
-import { PREVIEW_THREAD } from "../scenarios/fixtures.ts";
+import { PREVIEW_THREAD, previewTasks } from "../scenarios/fixtures.ts";
 import {
   previewPlanUsageStates,
   type PreviewPlanUsageState,
@@ -558,6 +558,7 @@ export function Host() {
             <ClaudePreview
               key={sessionKey}
               settings={currentSettings}
+              tasks={previewTasks}
               task={task}
               record={record}
               onEdits={applyEdits}

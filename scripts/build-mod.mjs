@@ -26,7 +26,7 @@ const { metafile } = await build({
   logLevel: "warning",
 });
 
-const inputs = Object.keys(metafile.inputs);
+export const inputs = Object.keys(metafile.inputs);
 
 const forbidden = inputs.filter(
   (path) =>

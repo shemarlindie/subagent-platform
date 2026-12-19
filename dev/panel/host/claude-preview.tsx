@@ -4,10 +4,9 @@ import type {
   PreviewCommand,
   PreviewEvent,
 } from "../../claude-code/dev-host.ts";
-import { previewTasks } from "../scenarios/fixtures.ts";
 import type { ProjectEdits, Settings } from "./host-helpers.ts";
 
-function linkedView(task?: string) {
+function linkedView(tasks: Props["tasks"], task?: string) {
   const params = new URLSearchParams(location.search);
   const page = params.get("dw_page");
   const tab = params.get("dw_tab");
@@ -18,7 +17,7 @@ function linkedView(task?: string) {
     throw new Error("Use dw_page=settings to open a settings section.");
   }
 
-  if (task && !previewTasks.some((t) => t.id === task)) {
+  if (task && !tasks.some((t) => t.id === task)) {
     throw new Error("Unknown fixture task: " + task);
   }
 
@@ -31,6 +30,8 @@ function linkedView(task?: string) {
 
 type Props = {
   settings: Settings;
+  // Importing fixtures here would restart the CLI on every fixture hot update.
+  tasks: { id: string }[];
   task?: string;
   record: (kind: string, detail?: unknown) => void;
   onEdits: (edits: ProjectEdits) => void;
@@ -45,10 +46,17 @@ type Desktop = Window & {
 };
 
 /** A fresh frame owns each launch. Width and theme can change in place. */
-export function ClaudePreview({ settings, task, record, onEdits }: Props) {
+export function ClaudePreview({
+  settings,
+  tasks,
+  task,
+  record,
+  onEdits,
+}: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [starting, setStarting] = useState(true);
   const [error, setError] = useState("");
+  const [stale, setStale] = useState(false);
   const theme = useRef(settings.theme);
 
   useEffect(() => {
@@ -122,7 +130,7 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
                   send({
                     action: "open",
                     host: settings,
-                    ...linkedView(task),
+                    ...linkedView(tasks, task),
                     size: desktop.viewport,
                     fields,
                   });
@@ -141,6 +149,10 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
           view?.invalidate();
           setStarting(false);
           record("connected", "Claude Code fixtures");
+          break;
+
+        case "stale":
+          setStale(true);
           break;
 
         case "call": {
@@ -198,6 +210,11 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
   return (
     <>
       <iframe ref={frame} title="Delegated Work" />
+      {stale && !starting && !error && (
+        <div className="preview-stale" role="status">
+          Source changed. Relaunch clears drafts.
+        </div>
+      )}
       {(starting || error) && (
         <div className="preview-status" role={error ? "alert" : "status"}>
           {error || "Starting Claude Code…"}

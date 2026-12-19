@@ -11,11 +11,19 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-// Captures use a fresh directory per session and may supply a base build.
-const desktop = process.argv[2] === "--desktop";
-const capture = process.argv[2] === "--capture";
-const bundle = capture && process.argv[4];
-if (!bundle) await import("./build-mod.mjs");
+// A preview reports the files it built. A capture can supply a base build.
+const mode = process.argv[2];
+const desktop = mode === "--desktop";
+const capture = mode === "--capture" || mode === "--preview";
+const bundle = mode === "--capture" && process.argv[4];
+
+if (!bundle) {
+  const { inputs } = await import("./build-mod.mjs");
+
+  if (mode === "--preview") {
+    writeFileSync(process.argv[4], JSON.stringify(inputs));
+  }
+}
 
 const name = process.argv[4];
 const root = desktop && resolve(process.argv[3] ?? ".");

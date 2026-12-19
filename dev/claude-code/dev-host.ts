@@ -1,3 +1,5 @@
+import { resolve, sep } from "node:path";
+
 import type { Plugin, WebSocketClient } from "vite";
 
 import type { fixtureClockPlugin } from "../panel/capture/comparison-sources.ts";
@@ -20,7 +22,8 @@ type Launch = {
 function linkSteps({ tab, section, host }: Launch) {
   if (section !== undefined) {
     return [
-      ...(host.launch === "global" ? [] : ["task-back"]),
+      // The global list shows Manage before the initial scope has loaded.
+      host.launch === "global" ? { wait: "Task filter" } : "task-back",
       "list-manage",
       "manage-settings",
       ...(section ? ["settings-" + section] : [{ wait: "settings-task" }]),
@@ -41,6 +44,7 @@ export type PreviewCommand =
 export type PreviewEvent =
   | { type: "renderer"; html: string }
   | { type: "ready"; tree: object }
+  | { type: "stale" }
   | { type: "invalidate" }
   | { type: "response"; id: string; result: unknown }
   | { type: "call"; call: FixtureCall }
@@ -49,6 +53,7 @@ export type PreviewEvent =
 type Tab = {
   key: string;
   close: () => void;
+  inputs?: Set<string>;
   relay?: Awaited<ReturnType<typeof openPane>>;
 };
 
@@ -58,6 +63,7 @@ export function claudePreview(): Plugin {
   const prefix = "/__mod-" + crypto.randomUUID();
   let assets: Awaited<ReturnType<typeof renderer>> | undefined;
   const tabs = new Map<WebSocketClient, Tab>();
+  let watchInputs: ((tab: Tab, files: string[]) => void) | undefined;
   const local = new WeakSet<object>();
   const running = new Set<Promise<void>>();
 
@@ -123,6 +129,7 @@ export function claudePreview(): Plugin {
           { host: command.host, task: command.task },
           {
             time: comparison?.time,
+            onInputs: watchInputs?.bind(null, current),
             closed: done.promise,
             onCall: (call) => send({ type: "call", call }),
           },
@@ -168,6 +175,37 @@ export function claudePreview(): Plugin {
       comparison = server.config.plugins.find(
         (p) => p.name === "comparison-fixture-clock",
       )?.api;
+
+      if (!comparison) {
+        // The CLI loads the mod and fixtures outside Vite's module graph.
+        const fixtures = ["dev/panel/scenarios", "dev/panel/recorded"].map(
+          (dir) => resolve(dir) + sep,
+        );
+
+        server.watcher.add(fixtures);
+
+        watchInputs = (tab, files) => {
+          const inputs = files
+            .filter((file) => !file.startsWith("node_modules/"))
+            .map((file) => resolve(file));
+
+          tab.inputs = new Set(inputs);
+          server.watcher.add(inputs);
+        };
+
+        server.watcher.on("all", (_, file) => {
+          const fixture = fixtures.some((dir) => file.startsWith(dir));
+
+          for (const [client, tab] of tabs) {
+            if (fixture || tab.inputs?.has(file)) {
+              client.send("preview:event", {
+                key: tab.key,
+                event: { type: "stale" },
+              });
+            }
+          }
+        });
+      }
 
       server.middlewares.use(prefix, (req, res) => {
         const file = assets?.file(req.url?.split("?")[0] ?? "");
