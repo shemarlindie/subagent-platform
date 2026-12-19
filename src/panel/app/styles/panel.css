@@ -369,6 +369,9 @@ header .toolbar {
 .dot[data-tone="working"] {
   animation: motion-pulse 1.6s ease-in-out infinite;
 }
+.dot[data-tone="unread"] {
+  background: var(--accent);
+}
 .dot[data-tone="attention"] {
   background: var(--status-input);
 }

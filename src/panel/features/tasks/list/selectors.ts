@@ -15,7 +15,7 @@ import type {
   Task,
 } from "../../../app/state/types.ts";
 import { isPinned, pinnedTasks } from "../pins/pin-order.ts";
-import { statusTone, type StatusTone } from "./task-status.ts";
+import { statusTone } from "./task-status.ts";
 
 /** Filter labels in display order. */
 export const FILTER_LABELS: Record<Filter, string> = {
@@ -207,15 +207,13 @@ export function groupRows(
  * attention dot before one paused by a rate limit.
  */
 export function groupSignals(tasks: Task[]) {
-  const statuses = tasks.map(rowStatus);
-
-  const toned = (tone: StatusTone) =>
-    statuses.find((status) => statusTone(status.kind) === tone);
+  const kinds = tasks.map((task) => rowStatus(task).kind);
 
   return {
-    attention:
-      statuses.find((status) => status.kind === "input") ?? toned("attention"),
-    working: toned("working"),
+    attention: kinds.includes("input")
+      ? "input"
+      : kinds.find((kind) => statusTone(kind) === "attention"),
+    working: kinds.some((kind) => statusTone(kind) === "working"),
     unread: tasks.some((task) => task.unread),
   };
 }

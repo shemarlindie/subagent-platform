@@ -18,7 +18,6 @@ import { CheckoutLabel } from "../../projects/checkout-label.tsx";
 import { checkoutLabel } from "../../projects/selectors.ts";
 import { openAsk } from "../chat/chat-model.ts";
 import { isPinned } from "../pins/pin-order.ts";
-import { UnreadDot } from "../unread/unread-dot.tsx";
 import { TaskStatusIcon } from "./task-status-icon.tsx";
 import { statusTone } from "./task-status.ts";
 import type { RowReorder } from "./use-pinned-reorder.ts";
@@ -284,31 +283,24 @@ function TaskRowPlan({ task }: Pick<TaskRowProps, "task">) {
   );
 }
 
-/**
- * One dot at most: a task that needs input, then one at work, then one with
- * something unread. Screen readers hear the unread state and status whichever
- * dot shows. The slot stays for Archive to show in, so the title keeps its
- * width while the dot fades in or out.
- */
+/** Keep the slot for Archive even when the task has no dot. */
 function TaskRowSignal({ task }: Pick<TaskRowProps, "task">) {
   const { kind, label } = rowStatus(task);
-  const quiet = statusTone(kind) === "quiet";
-
-  const dot = quiet ? (
-    task.unread && <UnreadDot />
-  ) : (
-    <TaskStatusIcon kind={kind} label={label} />
-  );
+  const tone = statusTone(kind, task.unread);
+  const dotNamesStatus = tone !== "quiet" && tone !== "unread";
 
   return (
     <>
-      {task.unread && !quiet && <span className="visually-hidden">Unread</span>}
+      {task.unread && <span className="visually-hidden">Unread</span>}
       <span className="row-signal">
-        <Presence show={Boolean(dot)} as="span" variant="pop">
-          {dot}
+        <Presence show={tone !== "quiet"} as="span" variant="pop">
+          <TaskStatusIcon
+            tone={tone}
+            label={dotNamesStatus ? label : undefined}
+          />
         </Presence>
       </span>
-      {quiet && <span className="visually-hidden">{label}</span>}
+      {!dotNamesStatus && <span className="visually-hidden">{label}</span>}
     </>
   );
 }

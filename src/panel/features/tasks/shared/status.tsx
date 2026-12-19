@@ -5,6 +5,7 @@ import {
 import type { Task } from "../../../app/state/types.ts";
 import { MotionContent } from "../../../shared/components/motion/motion-content.tsx";
 import { TaskStatusIcon } from "../list/task-status-icon.tsx";
+import { statusTone } from "../list/task-status.ts";
 
 interface TaskStatusProps {
   task: Task;
@@ -12,15 +13,11 @@ interface TaskStatusProps {
 
 export function TaskStatus({ task }: TaskStatusProps) {
   const label = statusLabel(task);
-  const presentation = rowStatus(task);
+  const tone = statusTone(rowStatus(task).kind, task.unread);
 
   return (
     <>
-      <TaskStatusIcon
-        kind={presentation.kind}
-        label={presentation.label}
-        decorative
-      />
+      {tone !== "quiet" && <TaskStatusIcon tone={tone} />}
       <MotionContent changeKey={label}>{label}</MotionContent>
     </>
   );

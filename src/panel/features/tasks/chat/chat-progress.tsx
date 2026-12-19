@@ -3,6 +3,7 @@ import { useSnapshot } from "../../../app/state/controller-context.tsx";
 import type { Task } from "../../../app/state/types.ts";
 import { Presence } from "../../../shared/components/motion/presence.tsx";
 import { TaskStatusIcon } from "../list/task-status-icon.tsx";
+import { statusTone } from "../list/task-status.ts";
 import { PlanCard } from "../plan/plan-card.tsx";
 import { chatStatus } from "./chat-model.ts";
 
@@ -49,11 +50,7 @@ export function ChatProgress({
       <div className="chat-working" role="status" aria-atomic="true">
         {status && (
           <>
-            <TaskStatusIcon
-              kind={status.kind}
-              label={status.label}
-              decorative
-            />
+            <TaskStatusIcon tone={statusTone(status.kind)} />
             <span title={status.label}>{status.label}</span>
           </>
         )}

@@ -11,8 +11,11 @@ type TaskDotProps = {
 
 /** A dot for a task that needs input, is working or has something unread. */
 export function TaskDot({ task }: TaskDotProps) {
-  const status = statusTone("kind" in task ? task.kind : rowStatus(task).kind);
-  const tone = status === "quiet" && task.unread ? "unread" : status;
+  const tone = statusTone(
+    "kind" in task ? task.kind : rowStatus(task).kind,
+    task.unread,
+  );
+
   if (tone === "quiet") return null;
 
   return <Dot tone={tone} />;
