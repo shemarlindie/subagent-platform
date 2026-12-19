@@ -25,9 +25,12 @@ import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { waitForListening } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
-import { sessionCookie } from "./http-test-harness.ts";
+import {
+  jsonPost,
+  listenOnLoopback,
+  sessionCookie,
+} from "./http-test-harness.ts";
 
 async function fixture(t: TestContext) {
   const dir = await realpath(
@@ -53,14 +56,10 @@ async function fixture(t: TestContext) {
     html,
   );
 
-  const server = app.listen(0, "127.0.0.1");
-  await waitForListening(server);
-  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const { base, closeServer } = await listenOnLoopback(app);
 
   t.onTestFinished(async () => {
-    await app.locals.closeMcp();
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await closeServer();
     await c.close();
     await rm(dir, { recursive: true, force: true });
   });
@@ -70,16 +69,7 @@ async function fixture(t: TestContext) {
     "X-Subagent-Platform": "1",
   };
 
-  const post = (
-    path: string,
-    body: unknown,
-    headers: Record<string, string> = bearer,
-  ) =>
-    fetch(base + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(body),
-    });
+  const post = jsonPost(base, bearer);
 
   const login = await post("/api/login", { token: "project-test-token" });
 

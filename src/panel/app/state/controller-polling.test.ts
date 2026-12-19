@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { expect, test, vi } from "vitest";
+import { expect, test, vi, type TestContext } from "vitest";
 
 import { panelSettingsDefaults } from "../../../core/shared/settings/settings-schema.ts";
 import {
@@ -12,16 +12,31 @@ import {
 } from "./controller-test-harness.ts";
 import type { Task } from "./types.ts";
 
+/**
+ * Dispose the controller and restore timers after the test.
+ * Use "timeouts" to keep the real clock while advancing scheduled callbacks.
+ */
+function setupPolling(t: TestContext, timers?: "timeouts" | "all") {
+  if (timers === "all") vi.useFakeTimers();
+
+  if (timers === "timeouts") {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  }
+
+  const panel = setup();
+
+  t.onTestFinished(() => {
+    panel.controller.dispose();
+    if (timers) vi.useRealTimers();
+  });
+
+  return panel;
+}
+
 test.for(["boot:1", "boot:2"])(
   "startup reads the pane again only if previews reached a different revision (%s)",
   async (revision, t) => {
-    vi.useFakeTimers();
-    const { controller, transport } = setup();
-
-    t.onTestFinished(() => {
-      controller.dispose();
-      vi.useRealTimers();
-    });
+    const { controller, transport } = setupPolling(t, "all");
 
     transport.handler = (name, args) =>
       name === "app_wait_for_updates" && !args.view ? { revision } : undefined;
@@ -100,8 +115,7 @@ test.for(["loads", "fails"] as const)(
 );
 
 test("a startup view dropped for a scope change doesn't set the first wait's revision", async (t) => {
-  const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
+  const { controller, transport } = setupPolling(t);
   const first = deferred<{ tasks: Task[] }>();
   let lists = 0;
 
@@ -153,13 +167,7 @@ function holdPoll(transport: FakeTransport) {
 test.for(["hidden", "submitting"] as const)(
   "the panel reads one fresh view on return after a poll finishes while %s",
   async (phase, t) => {
-    vi.useFakeTimers();
-    const { controller, transport, environment } = setup();
-
-    t.onTestFinished(() => {
-      controller.dispose();
-      vi.useRealTimers();
-    });
+    const { controller, transport, environment } = setupPolling(t, "all");
 
     const finish = holdPoll(transport);
 
@@ -208,14 +216,7 @@ test.for(["hidden", "submitting"] as const)(
 
 for (const phase of ["connect", "read", "poll"] as const) {
   test(`host teardown during ${phase} stops further reads and refreshes`, async (t) => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-
-    t.onTestFinished(() => {
-      vi.useRealTimers();
-    });
-
-    const { controller, transport } = setup();
-    t.onTestFinished(() => controller.dispose());
+    const { controller, transport } = setupPolling(t, "timeouts");
     const gate = deferred<void>();
     if (phase === "connect") transport.connectGate = gate.promise;
     // The console's fallback refresh polls.
@@ -311,14 +312,7 @@ test("a successful refresh leaves action failures visible", async (t) => {
 });
 
 test("the fallback refresh skips hidden panels and waits for a pending refresh", async (t) => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-
-  t.onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
-  const { controller, transport, environment } = setup();
-  t.onTestFinished(() => controller.dispose());
+  const { controller, transport, environment } = setupPolling(t, "timeouts");
   transport.streamUpdates();
   await controller.start();
   environment.setHidden(true);
@@ -348,14 +342,7 @@ test("the fallback refresh skips hidden panels and waits for a pending refresh",
 });
 
 test("the fallback refresh reports tool failures then retries successfully", async (t) => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-
-  t.onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
-  const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
+  const { controller, transport } = setupPolling(t, "timeouts");
   transport.streamUpdates();
   await controller.start();
   let fails = true;
@@ -379,14 +366,7 @@ test("the fallback refresh reports tool failures then retries successfully", asy
 });
 
 test("embedded startup retries through its update wait when its first read fails", async (t) => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-
-  t.onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
-  const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
+  const { controller, transport } = setupPolling(t, "timeouts");
   let fails = true;
 
   transport.handler = (name) =>
@@ -422,13 +402,7 @@ test("embedded startup retries through its update wait when its first read fails
 });
 
 test("the panel retries missing scope when it reopens", async (t) => {
-  vi.useFakeTimers();
-  const { controller, transport, environment } = setup();
-
-  t.onTestFinished(() => {
-    controller.dispose();
-    vi.useRealTimers();
-  });
+  const { controller, transport, environment } = setupPolling(t, "all");
 
   transport.initialConversation = () => Promise.resolve("chat");
   let attempts = 0;
@@ -457,8 +431,7 @@ test("the panel retries missing scope when it reopens", async (t) => {
 });
 
 test("the task list doesn't wait for workers, whose model discovery can take a while", async (t) => {
-  const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
+  const { controller, transport } = setupPolling(t);
 
   transport.handler = (name) =>
     name === "list_workers" ? new Promise(() => {}) : undefined;
@@ -469,8 +442,7 @@ test("the task list doesn't wait for workers, whose model discovery can take a w
 });
 
 test("background refresh checks readiness without catalogs and reuses ready workers for five minutes", async (t) => {
-  const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
+  const { controller, transport } = setupPolling(t);
 
   let ready = false;
 
@@ -520,14 +492,7 @@ test("background refresh checks readiness without catalogs and reuses ready work
 });
 
 test("a new revision refreshes a visible panel, and a hidden one once it is shown", async (t) => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-
-  t.onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
-  const { controller, transport, environment } = setup();
-  t.onTestFinished(() => controller.dispose());
+  const { controller, transport, environment } = setupPolling(t, "timeouts");
   await controller.start();
 
   const reads = () =>
@@ -550,14 +515,7 @@ test("a new revision refreshes a visible panel, and a hidden one once it is show
 });
 
 test("each completed refresh restarts the fallback wait", async (t) => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-
-  t.onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
-  const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
+  const { controller, transport } = setupPolling(t, "timeouts");
   transport.streamUpdates();
   await controller.start();
 
@@ -576,8 +534,7 @@ test("each completed refresh restarts the fallback wait", async (t) => {
 });
 
 test("a refresh leaves the connection status the transport reports", async (t) => {
-  const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
+  const { controller, transport } = setupPolling(t);
   await controller.start();
   assert.equal(controller.getSnapshot().connection, "Connected");
 
@@ -595,8 +552,7 @@ test("a refresh leaves the connection status the transport reports", async (t) =
 });
 
 test("a held wait's view older than the one applied is ignored", async (t) => {
-  const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
+  const { controller, transport } = setupPolling(t);
   transport.tasks = [task("current")];
   transport.revision = "boot:5";
   const finish = holdPoll(transport);
@@ -614,8 +570,7 @@ test("a held wait's view older than the one applied is ignored", async (t) => {
 });
 
 test("a pending project read is shared, dropped once the global workers change, and kept until replaced", async (t) => {
-  const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
+  const { controller, transport } = setupPolling(t);
 
   let ready = false;
   const projectRead = deferred<unknown>();
@@ -671,8 +626,7 @@ test("a pending project read is shared, dropped once the global workers change, 
 });
 
 test("a project's workers are read each time a form asks, and a failed read keeps what it showed", async (t) => {
-  const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
+  const { controller, transport } = setupPolling(t);
 
   const worker = (ready: boolean) => ({
     provider: "claude",

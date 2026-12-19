@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi, type TestContext } from "vitest";
 
 import type { AppHostAdapter } from "../host/host-adapter.ts";
 import { ExistingServiceError } from "./lease.ts";
@@ -35,7 +35,7 @@ vi.mock("node:readline/promises", () => ({
   createInterface: mocks.createInterface,
 }));
 
-function setTerminalInput(t: import("vitest").TestContext) {
+function setTerminalInput(t: TestContext) {
   const inputTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
   const outputTTY = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
   const exitCode = process.exitCode;
@@ -61,11 +61,15 @@ function setTerminalInput(t: import("vitest").TestContext) {
   });
 }
 
-async function setup(
-  t: import("vitest").TestContext,
-  answer: string | undefined,
-  owner: ProcessInfo,
-) {
+const owner: ProcessInfo = {
+  pid: process.pid + 1000,
+  name: "node",
+  executablePath: process.execPath,
+  commandLine: "node src/main.ts",
+  startedAt: "started-at-test-value",
+};
+
+async function setup(t: TestContext, answer?: string) {
   const directory = await mkdtemp(join(tmpdir(), "service-startup-flow-"));
   t.onTestFinished(() => rm(directory, { recursive: true, force: true }));
 
@@ -99,29 +103,19 @@ async function setup(
 
   setTerminalInput(t);
 
-  return { lockFile, readline, stderrWrite };
+  return { readline, stderrWrite };
 }
 
-beforeEach(() => {
+beforeEach((t) => {
+  if (process.platform === "win32") {
+    t.skip("Windows uses manual process handling");
+  }
+
   vi.resetAllMocks();
 });
 
 test("does not signal the verified owner unless the user confirms", async (t) => {
-  if (process.platform === "win32") {
-    t.skip("Windows uses manual process handling");
-
-    return;
-  }
-
-  const owner: ProcessInfo = {
-    pid: process.pid + 1000,
-    name: "node",
-    executablePath: process.execPath,
-    commandLine: "node src/main.ts",
-    startedAt: "started-at-test-value",
-  };
-
-  const { readline } = await setup(t, "n", owner);
+  const { readline } = await setup(t, "n");
   const kill = vi.spyOn(process, "kill");
 
   await startService({ hosts: [host], registrations: [] });
@@ -137,21 +131,7 @@ test("does not signal the verified owner unless the user confirms", async (t) =>
 });
 
 test("sends SIGTERM only after confirmation and retries startup", async (t) => {
-  if (process.platform === "win32") {
-    t.skip("Windows uses manual process handling");
-
-    return;
-  }
-
-  const owner: ProcessInfo = {
-    pid: process.pid + 1000,
-    name: "node",
-    executablePath: process.execPath,
-    commandLine: "node src/main.ts",
-    startedAt: "started-at-test-value",
-  };
-
-  const { readline, stderrWrite } = await setup(t, "yes", owner);
+  const { readline, stderrWrite } = await setup(t, "yes");
   const kill = vi.spyOn(process, "kill").mockReturnValue(true);
 
   await startService({ hosts: [host], registrations: [], network: true });
@@ -179,21 +159,7 @@ test("sends SIGTERM only after confirmation and retries startup", async (t) => {
 });
 
 test("does not signal if process identity changes after confirmation", async (t) => {
-  if (process.platform === "win32") {
-    t.skip("Windows uses manual process handling");
-
-    return;
-  }
-
-  const owner: ProcessInfo = {
-    pid: process.pid + 1000,
-    name: "node",
-    executablePath: process.execPath,
-    commandLine: "node src/main.ts",
-    startedAt: "started-at-test-value",
-  };
-
-  const { readline } = await setup(t, "yes", owner);
+  const { readline } = await setup(t, "yes");
 
   mocks.inspectProcess
     .mockReset()
@@ -212,21 +178,7 @@ test("does not signal if process identity changes after confirmation", async (t)
 });
 
 test("an interrupted prompt exits as interrupted without signaling", async (t) => {
-  if (process.platform === "win32") {
-    t.skip("Windows uses manual process handling");
-
-    return;
-  }
-
-  const owner: ProcessInfo = {
-    pid: process.pid + 1000,
-    name: "node",
-    executablePath: process.execPath,
-    commandLine: "node src/main.ts",
-    startedAt: "started-at-test-value",
-  };
-
-  await setup(t, undefined, owner);
+  await setup(t);
   const kill = vi.spyOn(process, "kill");
 
   await startService({ hosts: [host], registrations: [] });
@@ -237,21 +189,7 @@ test("an interrupted prompt exits as interrupted without signaling", async (t) =
 });
 
 test("offers SIGKILL when the owner outlives SIGTERM, then retries", async (t) => {
-  if (process.platform === "win32") {
-    t.skip("Windows uses manual process handling");
-
-    return;
-  }
-
-  const owner: ProcessInfo = {
-    pid: process.pid + 1000,
-    name: "node",
-    executablePath: process.execPath,
-    commandLine: "node src/main.ts",
-    startedAt: "started-at-test-value",
-  };
-
-  const { readline } = await setup(t, "y", owner);
+  const { readline } = await setup(t, "y");
   let running = true;
   mocks.isProcessRunning.mockImplementation(() => running);
 

@@ -22,10 +22,13 @@ import { Workspaces } from "../../../src/core/service/features/workspaces/worksp
 import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { waitForListening } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 import { until } from "../../support/until.ts";
-import { sessionCookie } from "./http-test-harness.ts";
+import {
+  jsonPost,
+  listenOnLoopback,
+  sessionCookie,
+} from "./http-test-harness.ts";
 
 class PermissionProvider extends FixtureProvider {
   override async run(ctx: RunContext): Promise<TurnOutput> {
@@ -58,25 +61,14 @@ async function setup() {
     html,
   );
 
-  const server = app.listen(0, "127.0.0.1");
-  await waitForListening(server);
-  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const { base, closeServer } = await listenOnLoopback(app);
 
   const bearer = {
     Authorization: "Bearer test-token",
     "X-Subagent-Platform": "1",
   };
 
-  const post = (
-    path: string,
-    args: unknown,
-    headers: Record<string, string> = bearer,
-  ) =>
-    fetch(base + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(args),
-    });
+  const post = jsonPost(base, bearer);
 
   const login = await post("/api/login", { token: "test-token" });
 
@@ -111,9 +103,7 @@ async function setup() {
     start,
     pending,
     cleanup: async () => {
-      await app.locals.closeMcp();
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await closeServer();
       await c.close();
       await rm(dir, { recursive: true, force: true });
     },

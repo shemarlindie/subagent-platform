@@ -25,11 +25,11 @@ import { PARENT_SUPERVISION_PROTOCOL } from "../../../src/core/shared/tasks/conv
 import { startSchema } from "../../../src/core/shared/tasks/model.ts";
 import { now } from "../../../src/core/shared/time.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { waitForListening } from "../../support/helpers.ts";
 import { serviceEnv } from "../../support/service.ts";
 import { until } from "../../support/until.ts";
 import {
   httpFixture,
+  listenOnLoopback,
   mcpResponseJson,
   panel,
   sessionCookie,
@@ -824,16 +824,15 @@ async function changeService(prefix: string) {
 
   const auth = new Auth("token");
 
-  const server = application(
+  const app = application(
     c,
     auth,
     [codexHost],
     "http://127.0.0.1:17317",
     resolve("dist/app.html"),
-  ).listen(0, "127.0.0.1");
+  );
 
-  await waitForListening(server);
-  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const { base, closeServer } = await listenOnLoopback(app);
 
   const task = (id: string, owner: string) => ({
     ...startSchema.parse({
@@ -878,8 +877,7 @@ async function changeService(prefix: string) {
   };
 
   const close = async () => {
-    server.closeAllConnections();
-    await new Promise<void>((r) => server.close(() => r()));
+    await closeServer();
     await c.close();
   };
 
@@ -1080,9 +1078,7 @@ test("MCP 2.0 serves tools/resources without webhook capabilities on the authent
     resolve("dist/app.html"),
   );
 
-  const server = app.listen(0, "127.0.0.1");
-  await waitForListening(server);
-  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const { base, closeServer } = await listenOnLoopback(app);
 
   const rpc = async (
     method: string,
@@ -1218,9 +1214,7 @@ test("MCP 2.0 serves tools/resources without webhook capabilities on the authent
       "text/html;profile=mcp-app",
     );
   } finally {
-    await app.locals.closeMcp();
-    server.closeAllConnections();
-    await new Promise<void>((r) => server.close(() => r()));
+    await closeServer();
     await c.close();
   }
 });

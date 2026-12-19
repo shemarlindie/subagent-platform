@@ -22,6 +22,38 @@ import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { waitForListening } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 
+/** Serve a test app on a free loopback port until the fixture closes it. */
+export async function listenOnLoopback(app: ReturnType<typeof application>) {
+  const server = app.listen(0, "127.0.0.1");
+  await waitForListening(server);
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+
+  return {
+    base: `http://127.0.0.1:${address.port}`,
+    async closeServer() {
+      try {
+        await app.locals.closeMcp();
+      } finally {
+        await new Promise<void>((resolve, reject) => {
+          server.close((error) => (error ? reject(error) : resolve()));
+          server.closeAllConnections();
+        });
+      }
+    },
+  };
+}
+
+/** POST JSON with the fixture's headers unless the caller supplies its own. */
+export function jsonPost(base: string, defaults: Record<string, string> = {}) {
+  return (path: string, body: unknown, headers = defaults) =>
+    fetch(base + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+}
+
 /** The session cookie a login response sets, ready for a Cookie header. */
 export function sessionCookie(login: Response) {
   const [cookie] = login.headers.get("set-cookie")?.split(";") ?? [];
@@ -111,34 +143,19 @@ export async function httpFixture(t: TestContext) {
   seedTask("private-task", "other-owner", "conversation-a");
   const auth = new Auth("private-token");
 
-  const server = application(
+  const app = application(
     c,
     auth,
     [codexHost, claudeCodeHost],
     "http://127.0.0.1:17317",
     resolve("dist/app.html"),
     resolve("dist/app.html"),
-  ).listen(0, "127.0.0.1");
+  );
 
-  t.onTestFinished(async () => {
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-  });
+  const { base, closeServer } = await listenOnLoopback(app);
+  t.onTestFinished(closeServer);
 
-  await waitForListening(server);
-  const address = server.address() as { port: number };
-  const base = `http://127.0.0.1:${address.port}`;
-
-  const post = (
-    path: string,
-    body: unknown,
-    headers: Record<string, string> = {},
-  ) =>
-    fetch(base + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(body),
-    });
+  const post = jsonPost(base);
 
   const client = new Client({ name: "test", version: "1.0.0" });
   t.onTestFinished(() => client.close());
@@ -253,7 +270,6 @@ export async function httpFixture(t: TestContext) {
   return {
     dir,
     c,
-    server,
     base,
     post,
     client,

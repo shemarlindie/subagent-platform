@@ -1190,11 +1190,12 @@ test("legacy global defaults are discarded without losing provider and profile s
   assert.equal(JSON.parse(persisted.body).models.global, undefined);
 });
 
+const codex = { id: "codex", defaultProvider: "claude" };
+const claudeCode = { id: "claude-code", defaultProvider: "codex" };
+
 test("each host saves its own task provider, starting from its default", async (t) => {
   const f = await fixture(t);
   f.setProviders(["claude", "codex"]);
-  const codex = { id: "codex", defaultProvider: "claude" };
-  const claudeCode = { id: "claude-code", defaultProvider: "codex" };
 
   const initialProvider = (host: typeof codex) =>
     f.settings.taskInput("alice", { description: "Review" }, [], host).provider;
@@ -1219,8 +1220,6 @@ test("each host saves its own task provider, starting from its default", async (
 test("the previous single-host provider stays with Codex after an upgrade", async (t) => {
   const f = await fixture(t);
   f.setProviders(["claude", "codex"]);
-  const codex = { id: "codex", defaultProvider: "claude" };
-  const claudeCode = { id: "claude-code", defaultProvider: "codex" };
   const saved = f.settings.defaults();
   saved.task.provider = "codex";
 

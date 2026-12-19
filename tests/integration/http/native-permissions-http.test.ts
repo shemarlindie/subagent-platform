@@ -14,9 +14,13 @@ import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { claudeTaskPolicy } from "../../../src/providers/claude/service/configuration/task-policy.ts";
 import { claudeMetadata } from "../../../src/providers/claude/shared/metadata.ts";
-import { waitForListening } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
-import { mcpResponseJson, sessionCookie } from "./http-test-harness.ts";
+import {
+  jsonPost,
+  listenOnLoopback,
+  mcpResponseJson,
+  sessionCookie,
+} from "./http-test-harness.ts";
 
 const parentMeta = {
   "codex/sandbox-state-meta": {
@@ -51,28 +55,15 @@ async function setup(t: TestContext) {
     resolve("dist/app.html"),
   );
 
-  const server = app.listen(0, "127.0.0.1");
-  await waitForListening(server);
-  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const { base, closeServer } = await listenOnLoopback(app);
 
   t.onTestFinished(async () => {
-    await app.locals.closeMcp();
-    server.closeAllConnections();
-    await new Promise<void>((done) => server.close(() => done()));
+    await closeServer();
     await c.close();
     await rm(dir, { recursive: true, force: true });
   });
 
-  const post = (
-    path: string,
-    body: unknown,
-    headers: Record<string, string> = {},
-  ) =>
-    fetch(base + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(body),
-    });
+  const post = jsonPost(base);
 
   const rpc = async (name: string, args: object, meta: object = {}) => {
     const res = await post(

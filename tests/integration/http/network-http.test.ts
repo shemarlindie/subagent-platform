@@ -11,8 +11,11 @@ import { Workspaces } from "../../../src/core/service/features/workspaces/worksp
 import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { waitForListening } from "../../support/helpers.ts";
-import { sessionCookie } from "./http-test-harness.ts";
+import {
+  jsonPost,
+  listenOnLoopback,
+  sessionCookie,
+} from "./http-test-harness.ts";
 
 // Node's fetch derives Host from the URL; use HTTP directly to emulate a LAN URL.
 function pageAt(base: string, host: string) {
@@ -59,29 +62,17 @@ test.each([
       network ? [lanOrigin] : [],
     );
 
-    const server = app.listen(0, "127.0.0.1");
+    const { base, closeServer } = await listenOnLoopback(app);
+    const post = jsonPost(base, { Origin: lanOrigin });
 
     try {
-      await waitForListening(server);
-      const address = server.address();
-
-      if (!address || typeof address === "string") {
-        throw new Error("Missing listener");
-      }
-
-      const base = `http://127.0.0.1:${address.port}`;
-
       expect(await pageAt(base, "192.168.1.20:17317")).toBe(
         network ? lanOrigin : origin,
       );
 
       expect(await pageAt(base, "untrusted.example:17317")).toBe(origin);
 
-      const login = await fetch(`${base}/api/login`, {
-        method: "POST",
-        headers: { Origin: lanOrigin, "Content-Type": "application/json" },
-        body: JSON.stringify({ token: "test-token" }),
-      });
+      const login = await post("/api/login", { token: "test-token" });
 
       expect(login.status).toBe(network ? 200 : 403);
 
@@ -94,11 +85,11 @@ test.each([
         expect(login.headers.get("set-cookie")).toContain("SameSite=Strict");
         expect(login.headers.get("set-cookie")).not.toContain("Secure");
 
-        const canonicalLogin = await fetch(`${base}/api/login`, {
-          method: "POST",
-          headers: { Origin: origin, "Content-Type": "application/json" },
-          body: JSON.stringify({ token: "test-token" }),
-        });
+        const canonicalLogin = await post(
+          "/api/login",
+          { token: "test-token" },
+          { Origin: origin },
+        );
 
         expect(canonicalLogin.status).toBe(200);
 
@@ -106,11 +97,7 @@ test.each([
           canonicalLogin.headers.get("set-cookie")?.includes("Secure"),
         ).toBe(origin.startsWith("https:"));
 
-        const wrongToken = await fetch(`${base}/api/login`, {
-          method: "POST",
-          headers: { Origin: lanOrigin, "Content-Type": "application/json" },
-          body: JSON.stringify({ token: "wrong-token" }),
-        });
+        const wrongToken = await post("/api/login", { token: "wrong-token" });
 
         expect(wrongToken.status).toBe(401);
 
@@ -136,16 +123,15 @@ test.each([
         expect(csrf.status).toBe(403);
         expect(await csrf.json()).toEqual({ error: "CSRF header required" });
 
-        const authenticated = await fetch(`${base}/api/tools/list_tasks`, {
-          method: "POST",
-          headers: {
+        const authenticated = await post(
+          "/api/tools/list_tasks",
+          {},
+          {
             Origin: lanOrigin,
             Cookie: session,
             "X-Subagent-Platform": "1",
-            "Content-Type": "application/json",
           },
-          body: "{}",
-        });
+        );
 
         expect(authenticated.status).toBe(200);
         expect(await authenticated.json()).toEqual({ result: [] });
@@ -158,11 +144,7 @@ test.each([
 
       expect(denied.status).toBe(403);
     } finally {
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
-
-      await app.locals.closeMcp();
+      await closeServer();
       await control.close();
       await rm(dir, { recursive: true, force: true });
     }
