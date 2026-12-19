@@ -79,14 +79,17 @@ export const sourceBoundaries = {
         } else if (!destination) {
           target = dependency.match(/^(dev|tests)\//)?.[1];
         } else if (
+          source.runtime === "mod" &&
+          destination.runtime === "panel"
+        ) {
+          return;
+        } else if (
           destination.runtime !== source.runtime &&
-          destination.runtime !== "shared" &&
-          !(source.runtime === "mod" && destination.runtime === "panel")
+          destination.runtime !== "shared"
         ) {
           target = destination.runtime;
         } else if (
           !canImportOwner(source.owner, destination.owner) &&
-          destination.runtime !== "panel" &&
           !(
             localFile === "src/panel/app/app.ts" &&
             destination.owner.startsWith("providers/") &&
