@@ -143,7 +143,7 @@ function CompactAction({ task, compact }: CompactActionProps) {
           "steer",
         );
 
-        local.hold("preview:compact-error", failure);
+        local.set("preview:compact-error", failure);
       }}
     />
   );

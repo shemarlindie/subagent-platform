@@ -2,52 +2,50 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import { previewTasks } from "../../../../../dev/panel/scenarios/fixtures.ts";
-import type { Task } from "../../../app/state/types.ts";
+import { task } from "../../../app/state/controller-test-harness.ts";
 import { attentionLine, permissionAction } from "./attention-line.ts";
 
-const fixture = (id: string) =>
-  previewTasks.find((task) => task.id === id) as Task;
+const row = task("one");
+const url = "https://user:secret@example.com/docs?query=full#section";
 
-const line = (id: string) => attentionLine(fixture(id));
+const permission = (tool: string, input: Record<string, unknown>) =>
+  ({ id: "r", kind: "permission", tool, input }) as const;
 
-test("names what each task that needs attention waits on", () => {
-  assert.deepEqual(
-    [
-      "preview-stacked-questions",
-      "preview-folder-trust",
-      "preview-oversized-permission",
-      "preview-claude-mcp-tool",
-      "preview-mcp-tool",
-    ].map(line),
-    [
-      "Which sign-in methods should ship in the first release? +2 more",
-      "Run git diff --stat HEAD~3 -- src/session?",
-      "Write sessions.json?",
-      "Run save_note?",
-      "Run save_note?",
-    ],
+test("shows the first question and counts the rest", () => {
+  const questions = [
+    { question: "Which format?" },
+    { question: "Which version?" },
+  ];
+
+  const pending_input = {
+    id: "q",
+    tool: "AskUserQuestion",
+    kind: "question",
+    input: { questions },
+  } as const;
+
+  assert.equal(
+    attentionLine({ ...row, pending_input }),
+    "Which format? +1 more",
   );
 });
 
-// The list reads these from the task's latest reply and live status.
 test("names a wrap-up question and a rate limit pause", () => {
-  const task = fixture("preview-edit-log");
   const ask = "Which store should back the cache?";
+  assert.equal(attentionLine(row), undefined);
 
   assert.equal(
     attentionLine({
-      ...task,
+      ...row,
       status: "completed",
-      reply: { turn: task.turn, text: "", ask, blocked: true },
+      reply: { turn: row.turn, text: "", ask, blocked: true },
     }),
     ask,
   );
 
   assert.equal(
     attentionLine({
-      ...task,
-      status: "running",
+      ...row,
       live_activity: { text: "Waiting for rate limit reset", state: "running" },
     }),
     "Waiting for rate limit reset",
@@ -55,23 +53,19 @@ test("names a wrap-up question and a rate limit pause", () => {
 });
 
 test("asks about other permission requests by what they would do", () => {
-  const task = fixture("preview-edit-permission");
-
   const ask = (tool: string, input: Record<string, unknown>) =>
-    attentionLine({
-      ...task,
-      pending_input: { id: "request", kind: "permission", tool, input },
-    });
+    attentionLine({ ...row, pending_input: permission(tool, input) });
+
+  assert.equal(ask("Codex MCP tool", { tool: "save_note" }), "Run save_note?");
+  assert.equal(ask("mcp__notes__save_note", {}), "Run save_note?");
+  assert.equal(ask("Write", { file_path: "/repo/app.ts" }), "Write app.ts?");
 
   assert.equal(
     ask("NotebookEdit", { notebook_path: "/repo/analysis.ipynb" }),
     "Edit analysis.ipynb?",
   );
 
-  assert.equal(
-    ask("WebFetch", { url: "https://example.com/docs", prompt: "Summarize" }),
-    "Fetch https://example.com/docs?",
-  );
+  assert.equal(ask("WebFetch", { url }), "Fetch https://example.com/docs?");
 
   assert.equal(
     ask("Agent", { description: "Search the auth code." }),
@@ -84,15 +78,13 @@ test("asks about other permission requests by what they would do", () => {
 test("only the pending question shortens a multiline command to its first line", () => {
   const command = "npm test\nnpm run build";
 
-  const request = {
-    id: "r",
-    kind: "permission",
-    tool: "Bash",
-    input: { command },
-  } as const;
+  const request = permission("Bash", {
+    command,
+    description: "Test and build",
+  });
 
   assert.equal(
-    attentionLine({ ...fixture("preview-input"), pending_input: request }),
+    attentionLine({ ...row, pending_input: request }),
     "Run npm test…?",
   );
 
@@ -104,7 +96,7 @@ test("only the pending question shortens a multiline command to its first line",
 
 test("decisions name targets without repeating file contents or tool arguments", () => {
   const confirm = (tool: string, input: Record<string, unknown>) =>
-    permissionAction({ id: "r", kind: "permission", tool, input }, "Approved");
+    permissionAction(permission(tool, input), "Approved");
 
   assert.deepEqual(
     confirm("Edit", { file_path: "/repo/app.ts", new_string: "code" }),
@@ -121,27 +113,23 @@ test("decisions name targets without repeating file contents or tool arguments",
     { text: "Approved network access", target: "example.com" },
   );
 
-  assert.deepEqual(
-    confirm("WebFetch", {
-      url: "https://user:secret@example.com/docs?query=full#section",
-    }),
-    { text: "Approved web request", target: "https://example.com/docs" },
-  );
+  assert.deepEqual(confirm("WebFetch", { url }), {
+    text: "Approved web request",
+    target: "https://example.com/docs",
+  });
 
   assert.deepEqual(confirm("ExitPlanMode", {}), {
     text: "Approved",
     target: "ExitPlanMode",
   });
 
-  const request = fixture("preview-oversized-permission").pending_input;
-  assert.ok(request);
+  const request = permission("Write", {
+    file_path: "/demo/fixtures/sessions.json",
+    content: "private",
+  });
 
   assert.deepEqual(permissionAction(request, "Denied"), {
     text: "Denied file write",
     target: "/demo/fixtures/sessions.json",
   });
-});
-
-test("leaves other tasks without a line", () => {
-  assert.equal(line("preview-edit-log"), undefined);
 });

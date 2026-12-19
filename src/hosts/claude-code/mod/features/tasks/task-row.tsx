@@ -22,18 +22,6 @@ type TaskRowProps = {
   lines: string[];
 };
 
-/** Names a row for assistive tools, and for clients that show only labels. */
-const rowLabel = (task: Task) =>
-  [
-    task.title,
-    checkoutLabel(task),
-    view().state.panelSettings.row_icons && titleCase(task.worker_profile),
-    task.unread && "Unread",
-    rowStatus(task).label,
-  ]
-    .filter(Boolean)
-    .join(", ");
-
 /**
  * The lines under a task's title: its project and checkout, and what it waits
  * on while it needs attention. List pages count them to know a row's height.
@@ -62,25 +50,32 @@ function planCount(task: Task) {
  */
 export function TaskRow({ task, current, lines }: TaskRowProps) {
   const { controller, state } = view();
-  const waiting = attentionLine(task);
   const plan = planCount(task);
+  const details = lines.map((line) => line.slice(0, 256));
+  const { label: status } = rowStatus(task);
+  const showIcon = state.panelSettings.row_icons;
 
   return (
     <RowButton
       id={`task-${task.id}`}
-      label={[rowLabel(task), plan?.label, waiting?.slice(0, 256)]
+      label={[
+        task.title,
+        showIcon && titleCase(task.worker_profile),
+        task.unread && "Unread",
+        !lines.includes(status) && status,
+        plan?.label,
+        ...details,
+      ]
         .filter(Boolean)
         .join(", ")}
       onPress={() => controller.selection.select(task.id)}
     >
-      {state.panelSettings.row_icons && (
-        <Icon name={taskWorkerIconName(task.worker_profile)} dim />
-      )}
+      {showIcon && <Icon name={taskWorkerIconName(task.worker_profile)} dim />}
       <Box flexDirection="column" flexGrow={1} flexShrink={1}>
         <TaskTitle task={task} current={current} detail={plan?.short} />
-        {lines.map((line) => (
+        {details.map((line) => (
           <Text dimColor size="footnote" wrap="truncate-end">
-            {line.slice(0, 256)}
+            {line}
           </Text>
         ))}
       </Box>

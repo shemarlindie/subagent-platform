@@ -34,12 +34,11 @@ export function compactState(
   }
 
   // Its turn is the task's current one, after any turn it waited for.
-  const after = items.slice(index + 1);
-
-  const own = after.slice(
-    after.findLastIndex((item) => item.kind === "outcome" && item.turn < turn) +
-      1,
+  const previous = items.findLastIndex(
+    (item) => item.kind === "outcome" && item.turn < turn,
   );
+
+  const own = items.slice(Math.max(index, previous) + 1);
 
   const outcome = own.find((item) => item.kind === "outcome");
 

@@ -41,19 +41,20 @@ test("a compact sent during a turn tracks the turn it runs in", () => {
   ).toEqual({ label: "Compacted", text });
 });
 
-test("Compact returns after a failed compaction or a later message", () => {
+test("Compact only reports success for its own turn until the next message", () => {
   expect(
     compactState(task("failed"), [...steered, note, outcome("failed")]),
   ).toBe(undefined);
 
-  // Automatic compaction in the turn the command waited for isn't its result.
-  const auto = [...turn, note, outcome("completed", 1), outcome("failed")];
-  expect(compactState(task("failed"), auto)).toBe(undefined);
+  // A note from a turn ahead of the command isn't its result.
+  const earlier = [
+    ...steered,
+    note,
+    outcome("completed"),
+    outcome("completed", 3),
+  ];
 
-  // A command queued ahead of it runs first, in its own turn.
-  const behind = [...steered, outcome("completed"), note, outcome("failed", 3)];
-
-  expect(compactState(task("failed", 3), behind)).toBe(undefined);
+  expect(compactState(task("completed", 3), earlier)).toBeUndefined();
 
   expect(
     compactState(task("completed"), [

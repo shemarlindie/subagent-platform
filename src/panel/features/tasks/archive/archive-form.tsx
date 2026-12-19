@@ -8,7 +8,7 @@ import type { ArchiveDialog } from "../../../app/state/types.ts";
 import { defineDialog } from "../../../shared/dialogs/dialog-definition.ts";
 import { FormFooter } from "../../../shared/forms/form-footer.tsx";
 import { PendingWorkSummary } from "../controls/pending-work-summary.tsx";
-import { archiveReview } from "./archive-review.ts";
+import { archiveReview, archiveTitle } from "./archive-review.ts";
 
 /** Confirm stopping pending work before archiving the selected tasks. */
 function ArchiveForm({ dialog }: { dialog: ArchiveDialog }) {
@@ -42,10 +42,7 @@ function ArchiveForm({ dialog }: { dialog: ArchiveDialog }) {
 }
 
 export const archiveDialog = defineDialog<"archive">({
-  title: ({ tasks }) =>
-    tasks.length === 1
-      ? "Stop and archive task?"
-      : `Stop and archive ${tasks.length} tasks?`,
+  title: archiveTitle,
   render: (dialog) => <ArchiveForm dialog={dialog} />,
   // The archived tasks' rows and menus leave, so focus stays in the task list.
   restoreFocus: () => document.getElementById("scope"),

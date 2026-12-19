@@ -12,8 +12,12 @@ import {
   FILTERS,
   showFilter,
 } from "../../../../../panel/features/tasks/list/selectors.ts";
-import type { Filter } from "../../../../../panel/features/tasks/types.ts";
-import { Select } from "../../ui/elements.ts";
+import type {
+  Filter,
+  Task,
+} from "../../../../../panel/features/tasks/types.ts";
+import { Action } from "../../ui/action.tsx";
+import { Box, Select } from "../../ui/elements.ts";
 import { view } from "../../ui/view.ts";
 
 /** What the list covers, such as "web-app · This conversation". */
@@ -49,7 +53,7 @@ const MENU_FILTERS: Filter[] = [
 ];
 
 /** The status filter, with a count beside each filter that holds tasks. */
-export function FilterSelect() {
+function FilterSelect() {
   const { controller, state } = view();
   const counts = filterCounts(state);
   const current = effectiveFilter(state);
@@ -112,7 +116,7 @@ export function ProjectSelect() {
 }
 
 /** Lists this conversation's tasks or every conversation's. */
-export function ConversationSelect() {
+function ConversationSelect() {
   const { controller, state, showSession } = view();
 
   return (
@@ -128,5 +132,38 @@ export function ConversationSelect() {
         else if (!state.conversation) showSession();
       }}
     />
+  );
+}
+
+type ListControlsProps = {
+  rows?: { filter: Filter; tasks: Task[] };
+  search?: boolean;
+};
+
+/** Search adds a conversation picker to the task list's filters. */
+export function ListControls({ rows, search }: ListControlsProps) {
+  const { controller, state } = view();
+
+  const unread =
+    rows?.filter === "unread" && rows.tasks.some((task) => task.unread);
+
+  return (
+    <Box gap="xs" alignItems="center" flexWrap="wrap">
+      {search && <ConversationSelect />}
+      {!state.conversation && <ProjectSelect />}
+      <FilterSelect />
+      {unread && (
+        <Box flexGrow={1} justifyContent="flex-end">
+          <Action
+            id="mark-all-read"
+            label="Mark all read"
+            quiet
+            onPress={() =>
+              controller.taskActions.unread.markAllRead(rows.tasks)
+            }
+          />
+        </Box>
+      )}
+    </Box>
   );
 }

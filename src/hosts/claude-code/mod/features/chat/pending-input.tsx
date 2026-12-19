@@ -159,8 +159,12 @@ export function RequestCard({ task }: RequestCardProps) {
   return (
     <Notice
       tone="warning"
-      heading={empty ? "This request has no answer choices." : TOO_LARGE}
-      message="Choose Stop at the top of the task to end the turn."
+      heading={empty ? "This request has no questions." : TOO_LARGE}
+      message={
+        questions && !empty
+          ? "Ask Claude Code to answer the question, or choose Stop to end the turn."
+          : "Choose Stop to end the turn."
+      }
     />
   );
 }

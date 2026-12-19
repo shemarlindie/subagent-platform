@@ -70,14 +70,12 @@ export function permissionAction(
   const url = text(input.url);
 
   if (url) {
-    if (!decision) return { text: "Fetch", target: url };
-
-    // Leave credentials, query values and fragments out of the confirmation.
+    // Keep credentials, query values and fragments out of both summaries.
     const target = url
       .replace(/^(https?:\/\/)[^/?#]*@/i, "$1")
       .split(/[?#]/, 1)[0];
 
-    return { text: `${decision} web request`, target };
+    return { text: decision ? `${decision} web request` : "Fetch", target };
   }
 
   const summary = text(input.description) ?? text(presentation?.description);

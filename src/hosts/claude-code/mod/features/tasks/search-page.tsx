@@ -3,14 +3,9 @@ import { Box } from "../../ui/elements.ts";
 import { Loading } from "../../ui/feedback.tsx";
 import { SearchField } from "../../ui/field.tsx";
 import { sectionGap, view } from "../../ui/view.ts";
-import {
-  ConversationSelect,
-  FilterSelect,
-  ProjectSelect,
-  scopeSubtitle,
-} from "./list-controls.tsx";
+import { ListControls, scopeSubtitle } from "./list-controls.tsx";
 import { leaveListPage } from "./list-view.ts";
-import { ListControls, Pages, taskListRows, TaskRows } from "./task-list.tsx";
+import { Pages, taskListRows, TaskRows } from "./task-list.tsx";
 
 /** Finds tasks by title, across this conversation or every conversation. */
 export function SearchPage() {
@@ -37,11 +32,7 @@ export function SearchPage() {
           autoFocus
           onInput={(value) => controller.setSearch(value)}
         />
-        <ListControls rows={rows}>
-          <ConversationSelect />
-          {!state.conversation && <ProjectSelect />}
-          <FilterSelect />
-        </ListControls>
+        <ListControls rows={rows} search />
         {rows ? <TaskRows rows={rows} /> : <Loading label="Loading tasks…" />}
       </Box>
     </Page>

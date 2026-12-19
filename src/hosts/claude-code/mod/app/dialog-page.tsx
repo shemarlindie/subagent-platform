@@ -2,6 +2,7 @@ import type {
   DialogState,
   SettingsPageDialog,
 } from "../../../../panel/app/state/types.ts";
+import { archiveTitle } from "../../../../panel/features/tasks/archive/archive-review.ts";
 import { PendingUpdatesForm } from "../features/dialogs/pending-updates-form.tsx";
 import {
   ArchiveForm,
@@ -39,10 +40,7 @@ function dialogContent(dialog: ModalDialog) {
       return { title: "Delete task?", form: <DeleteForm dialog={dialog} /> };
     case "archive":
       return {
-        title:
-          dialog.tasks.length === 1
-            ? "Stop and archive task?"
-            : `Stop and archive ${dialog.tasks.length} tasks?`,
+        title: archiveTitle(dialog),
         form: <ArchiveForm dialog={dialog} />,
       };
     case "project":

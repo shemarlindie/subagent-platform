@@ -20,7 +20,7 @@ import { Empty, Help, Loading } from "../../ui/feedback.tsx";
 import { MARK_COLUMNS } from "../../ui/marked.tsx";
 import { rowInset } from "../../ui/row-button.tsx";
 import { sectionGap, view } from "../../ui/view.ts";
-import { emptyText, FilterSelect, ProjectSelect } from "./list-controls.tsx";
+import { emptyText, ListControls, ProjectSelect } from "./list-controls.tsx";
 import { listHeights, listPages, type ListBlock } from "./list-pages.ts";
 import {
   GroupHeader,
@@ -134,13 +134,13 @@ export function taskListRows() {
 
 type TaskListRows = NonNullable<ReturnType<typeof taskListRows>>;
 
-type SectionProps = {
+type TaskSectionProps = {
   title: string;
   children: RenderChildren;
 };
 
 /** A titled run of rows, such as Pinned, with its title in line with theirs. */
-const Section = ({ title, children }: SectionProps) => (
+const TaskSection = ({ title, children }: TaskSectionProps) => (
   <Box flexDirection="column">
     <Box
       alignItems="center"
@@ -194,10 +194,10 @@ export function TaskRows({ rows }: TaskRowsProps) {
 
         if (!group) {
           return (
-            <Section key={key} title={block.title}>
+            <TaskSection key={key} title={block.title}>
               {rows}
               {older}
-            </Section>
+            </TaskSection>
           );
         }
 
@@ -224,42 +224,6 @@ export function TaskRows({ rows }: TaskRowsProps) {
         );
       })}
       {empty && <Empty>{emptyText(state.search, filter)}</Empty>}
-    </Box>
-  );
-}
-
-type ListControlsProps = {
-  /** The listed rows, once loaded. */
-  rows?: TaskListRows;
-  /** The menus, such as the project and filter. */
-  children: RenderChildren;
-};
-
-/**
- * The list's menus, with Mark all read at the end of their row while the
- * list shows Unread.
- */
-export function ListControls({ rows, children }: ListControlsProps) {
-  const { controller } = view();
-
-  const unread =
-    rows?.filter === "unread" && rows.tasks.some((task) => task.unread);
-
-  return (
-    <Box gap="xs" alignItems="center" flexWrap="wrap">
-      {children}
-      {unread && (
-        <Box flexGrow={1} justifyContent="flex-end">
-          <Action
-            id="mark-all-read"
-            label="Mark all read"
-            quiet
-            onPress={() =>
-              controller.taskActions.unread.markAllRead(rows.tasks)
-            }
-          />
-        </Box>
-      )}
     </Box>
   );
 }
@@ -333,10 +297,7 @@ export function TaskList({ rows }: TaskListProps) {
 
   return (
     <Box flexDirection="column" gap={sectionGap()}>
-      <ListControls rows={rows}>
-        {!state.conversation && <ProjectSelect />}
-        <FilterSelect />
-      </ListControls>
+      <ListControls rows={rows} />
       <TaskRows rows={rows} />
     </Box>
   );
