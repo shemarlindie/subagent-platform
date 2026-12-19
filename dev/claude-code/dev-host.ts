@@ -22,8 +22,7 @@ type Launch = {
 function linkSteps({ tab, section, host }: Launch) {
   if (section !== undefined) {
     return [
-      // The global list shows Manage before the initial scope has loaded.
-      host.launch === "global" ? { wait: "Task filter" } : "task-back",
+      ...(host.launch === "global" ? [] : ["task-back"]),
       "list-manage",
       "manage-settings",
       ...(section ? ["settings-" + section] : [{ wait: "settings-task" }]),
@@ -53,7 +52,6 @@ export type PreviewEvent =
 type Tab = {
   key: string;
   close: () => void;
-  inputs?: Set<string>;
   relay?: Awaited<ReturnType<typeof openPane>>;
 };
 
@@ -63,7 +61,6 @@ export function claudePreview(): Plugin {
   const prefix = "/__mod-" + crypto.randomUUID();
   let assets: Awaited<ReturnType<typeof renderer>> | undefined;
   const tabs = new Map<WebSocketClient, Tab>();
-  let watchInputs: ((tab: Tab, files: string[]) => void) | undefined;
   const local = new WeakSet<object>();
   const running = new Set<Promise<void>>();
 
@@ -129,7 +126,6 @@ export function claudePreview(): Plugin {
           { host: command.host, task: command.task },
           {
             time: comparison?.time,
-            onInputs: watchInputs?.bind(null, current),
             closed: done.promise,
             onCall: (call) => send({ type: "call", call }),
           },
@@ -177,32 +173,21 @@ export function claudePreview(): Plugin {
       )?.api;
 
       if (!comparison) {
-        // The CLI loads the mod and fixtures outside Vite's module graph.
-        const fixtures = ["dev/panel/scenarios", "dev/panel/recorded"].map(
-          (dir) => resolve(dir) + sep,
-        );
+        const sources = [
+          "src/hosts/claude-code/mod",
+          "src/panel",
+          "src/core/shared",
+          "src/providers",
+          "assets/icons",
+        ].map((dir) => resolve(dir) + sep);
 
-        server.watcher.add(fixtures);
+        server.watcher.add(sources);
 
-        watchInputs = (tab, files) => {
-          const inputs = files
-            .filter((file) => !file.startsWith("node_modules/"))
-            .map((file) => resolve(file));
+        server.watcher.on("change", (file) => {
+          if (!sources.some((dir) => file.startsWith(dir))) return;
 
-          tab.inputs = new Set(inputs);
-          server.watcher.add(inputs);
-        };
-
-        server.watcher.on("all", (_, file) => {
-          const fixture = fixtures.some((dir) => file.startsWith(dir));
-
-          for (const [client, tab] of tabs) {
-            if (fixture || tab.inputs?.has(file)) {
-              client.send("preview:event", {
-                key: tab.key,
-                event: { type: "stale" },
-              });
-            }
+          for (const [client, { key }] of tabs) {
+            client.send("preview:event", { key, event: { type: "stale" } });
           }
         });
       }

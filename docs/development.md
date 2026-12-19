@@ -119,8 +119,8 @@ and direct links.
 - **Codex** supports React Fast Refresh, CSS hot replacement and live data.
 - **Claude Code** uses the
   [desktop renderer](ui-verification.md#claude-code-pane-captures) and an
-  isolated fixture session on localhost. The preview flags source edits.
-  **Relaunch** rebuilds the mod and starts a fresh session, clearing drafts.
+  isolated fixture session on localhost. Choose **Relaunch** to rebuild the mod
+  after edits.
 
 ### Codex data sources
 

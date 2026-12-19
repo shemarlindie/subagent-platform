@@ -4,9 +4,10 @@ import type {
   PreviewCommand,
   PreviewEvent,
 } from "../../claude-code/dev-host.ts";
+import { previewTasks } from "../scenarios/fixtures.ts";
 import type { ProjectEdits, Settings } from "./host-helpers.ts";
 
-function linkedView(tasks: Props["tasks"], task?: string) {
+function linkedView(task?: string) {
   const params = new URLSearchParams(location.search);
   const page = params.get("dw_page");
   const tab = params.get("dw_tab");
@@ -17,7 +18,7 @@ function linkedView(tasks: Props["tasks"], task?: string) {
     throw new Error("Use dw_page=settings to open a settings section.");
   }
 
-  if (task && !tasks.some((t) => t.id === task)) {
+  if (task && !previewTasks.some((t) => t.id === task)) {
     throw new Error("Unknown fixture task: " + task);
   }
 
@@ -30,8 +31,6 @@ function linkedView(tasks: Props["tasks"], task?: string) {
 
 type Props = {
   settings: Settings;
-  // Importing fixtures here would restart the CLI on every fixture hot update.
-  tasks: { id: string }[];
   task?: string;
   record: (kind: string, detail?: unknown) => void;
   onEdits: (edits: ProjectEdits) => void;
@@ -46,17 +45,11 @@ type Desktop = Window & {
 };
 
 /** A fresh frame owns each launch. Width and theme can change in place. */
-export function ClaudePreview({
-  settings,
-  tasks,
-  task,
-  record,
-  onEdits,
-}: Props) {
+export function ClaudePreview({ settings, task, record, onEdits }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [starting, setStarting] = useState(true);
-  const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
+  const [error, setError] = useState("");
   const theme = useRef(settings.theme);
 
   useEffect(() => {
@@ -101,6 +94,8 @@ export function ClaudePreview({
           break;
 
         case "renderer": {
+          setStale(false);
+
           // The first renderer download can take longer than the CLI startup.
           timeout = setTimeout(
             () =>
@@ -130,7 +125,7 @@ export function ClaudePreview({
                   send({
                     action: "open",
                     host: settings,
-                    ...linkedView(tasks, task),
+                    ...linkedView(task),
                     size: desktop.viewport,
                     fields,
                   });

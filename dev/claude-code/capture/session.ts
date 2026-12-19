@@ -5,14 +5,7 @@ import {
   type ChildProcessWithoutNullStreams,
 } from "node:child_process";
 import { once } from "node:events";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -54,7 +47,6 @@ export async function withSession<T>(
   fixtures: { host?: Record<string, unknown>; task?: string } = {},
   preview?: {
     time?: () => { elapsed: number; epoch: number };
-    onInputs?: (files: string[]) => void;
     closed: Promise<void>;
     onCall: (call: FixtureCall) => void;
   },
@@ -95,16 +87,12 @@ export async function withSession<T>(
   let child: ChildProcessWithoutNullStreams | undefined;
 
   try {
-    const inputs = join(home, "inputs.json");
-
     await promisify(execFile)(process.execPath, [
       "scripts/dev-mod.mjs",
-      ...(preview?.onInputs
-        ? ["--preview", plugin, inputs]
-        : ["--capture", plugin, ...(bundle ? [bundle] : [])]),
+      "--capture",
+      plugin,
+      ...(bundle ? [bundle] : []),
     ]);
-
-    preview?.onInputs?.(JSON.parse(await readFile(inputs, "utf8")) as string[]);
 
     await mkdir(cwd);
     await mkdir(config);
