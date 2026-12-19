@@ -15,7 +15,7 @@ import { PANE_TITLE, type Host } from "./runtime/host.ts";
 import { createPanel, type Panel } from "./runtime/panel.ts";
 import { removeStaleRequests } from "./runtime/request-file.ts";
 import { bindTimers } from "./runtime/timers.ts";
-import { Help } from "./ui/feedback.tsx";
+import { Failure } from "./ui/feedback.tsx";
 import { drawWith } from "./ui/view.ts";
 
 const PANE_ID = "delegated-work";
@@ -38,6 +38,7 @@ function engineHost($: EngineInterface): Host {
       }
     },
     sessionId: () => $.session.id(),
+    surfaces: () => $.session.surfaces(),
     redraw: () => $.ui.invalidate("ui.render"),
     notify: (text) => $.ui.toast(text),
     log: (text) => $.ui.log(text, { to: "debug" }),
@@ -107,7 +108,6 @@ const START_TASK = subxTool("start_task");
 
 /** Adds the Delegated Work pane, with the command and tool that open it. */
 export function register(on: On) {
-  const desktops = new Set<string>();
   let generation = 0;
   let panel: Panel | undefined;
   let opening: Promise<Panel> | undefined;
@@ -163,6 +163,9 @@ export function register(on: On) {
       },
     });
 
+    // An update can reload this mod with Desktop already attached.
+    void syncSurfaces(engineHost($));
+
     return next(event);
   });
 
@@ -177,14 +180,11 @@ export function register(on: On) {
 
     if (result.id) {
       const id = result.id;
-      generation++;
+      void syncSurfaces(engineHost($), id);
 
       // Queue switches behind any request already waiting for pane creation.
       void opening?.then(
-        (active) => {
-          if (desktops.size) active.previewSession(id);
-          active.showSession(id);
-        },
+        (active) => active.showSession(id),
         () => {},
       );
 
@@ -244,37 +244,40 @@ export function register(on: On) {
     return host.openPane();
   }
 
-  on("session.attach", { surface: "desktop" }, async ($, event, next) => {
-    const version = generation;
-    desktops.add(event.clientId);
-    const result = await next(event);
+  /** The engine keeps the attached clients across reloads. Only the latest read applies. */
+  async function syncSurfaces(host: Host, session?: string) {
+    const version = ++generation;
 
-    void Promise.all([ensurePanel(engineHost($)), $.session.id()])
-      .then(([active, id]) => {
-        if (desktops.has(event.clientId) && version === generation) {
-          active.previewSession(id);
-        }
-      })
-      .catch(() => $.ui.log("Could not open task previews.", { to: "debug" }));
+    try {
+      const surfaces = await host.surfaces();
+      if (version !== generation) return;
 
-    return result;
+      if (!surfaces.includes("desktop")) {
+        if (panel?.previews) panel.previewSession();
+        if (!surfaces.length) panel?.setVisible(false);
+
+        return;
+      }
+
+      const [active, id] = await Promise.all([
+        ensurePanel(host),
+        session ?? host.sessionId(),
+      ]);
+
+      if (version === generation) active.previewSession(id);
+    } catch {
+      host.log("Could not update task previews.");
+    }
+  }
+
+  on("session.attach", { surface: "desktop" }, ($, event, next) => {
+    void syncSurfaces(engineHost($));
+
+    return next(event);
   });
 
-  on("session.detach", { surface: "desktop" }, async ($, event, next) => {
-    desktops.delete(event.clientId);
-
-    if (!desktops.size) {
-      panel?.previewSession();
-
-      const surfaces = await $.session.surfaces();
-
-      if (
-        !desktops.size &&
-        surfaces.every((surface) => surface === "desktop")
-      ) {
-        panel?.setVisible(false);
-      }
-    }
+  on("session.detach", { surface: "desktop" }, ($, event, next) => {
+    void syncSurfaces(engineHost($));
 
     return next(event);
   });
@@ -446,11 +449,21 @@ export function register(on: On) {
     "ui.render",
     { component: "Pane", requestId: PANE_ID },
     async ($, event) => {
-      // Claude Code can defer placement until the terminal widens.
-      panel?.setVisible(true);
+      // The engine may still have an open pane after reloading the mod.
+      const active =
+        panel ?? (await ensurePanel(engineHost($)).catch(() => undefined));
 
-      return drawWith($.ui.resolve(event), panel, event, () =>
-        panel ? <App /> : <Help>Opening…</Help>,
+      // Claude Code can defer placement until the terminal widens.
+      active?.setVisible(true);
+
+      return drawWith($.ui.resolve(event), active, event, () =>
+        active ? (
+          <App />
+        ) : (
+          <Failure>
+            Could not load the pane. Run /delegated-work to retry.
+          </Failure>
+        ),
       );
     },
   );

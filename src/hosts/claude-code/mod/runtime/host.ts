@@ -9,6 +9,7 @@ export type Host = {
   appendPrompt: (text: string) => Promise<void>;
   /** The current session, which `/clear` replaces. */
   sessionId: () => Promise<string>;
+  surfaces: () => Promise<readonly RenderSurface[]>;
   redraw: () => void;
   notify: (text: string) => void;
   log: (text: string) => void;
