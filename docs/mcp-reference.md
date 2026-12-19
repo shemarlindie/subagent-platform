@@ -17,15 +17,13 @@ connections. Use tool discovery for current input schemas.
 
 To delegate a task:
 
-1. Use `get_current_project` for the chat's project or `list_projects` for
-   approved checkouts. Skip `missing` folders. For linked worktrees, `project`
-   identifies the main checkout, `inherited` indicates approval through it and
-   `checkout_branch` gives the current branch when known.
-2. Pass the checkout's absolute path as `repository` to `list_workers` and
-   `start_task`. Check `policy` for
-   [managed limits](configuration.md#managed-policy). For
-   [approval](configuration.md#repository-access), follow `next_step` from
-   `get_current_project` or ask the user to approve the folder.
+1. In Claude Code, `start_task` uses the
+   [session project](host-capabilities.md#claude-code-session-project) by
+   default. In Codex, pass the absolute `repository` path from
+   `get_current_project` or `list_projects`. Skip `missing` checkouts and follow
+   `next_step` for [approval](configuration.md#repository-access).
+2. Call `list_workers` with the repository when known. Check `policy` for
+   [managed limits](configuration.md#managed-policy) before starting the task.
 3. Read replies with `list_messages`, which supports long polling. Read recorded
    edits with `get_changes`, using `scope: "turn"` for the latest turn. Use
    `list_tasks` for summaries and `get_task` for a task's full state.
@@ -33,6 +31,10 @@ To delegate a task:
    `submit_input` and its request ID. A supported command, such as `/compact`,
    runs in its own turn. See
    [Steering, queues and budgets](panel-guide.md#steering-queues-and-budgets).
+
+For linked worktrees, `project` identifies the main checkout, `inherited`
+indicates approval through it and `checkout_branch` names the current branch
+when known.
 
 `list_workers` caches model lists, including partial results and failures, for
 five minutes. Set `catalog` to `refresh` to retry now or `omit` for readiness

@@ -12,8 +12,7 @@ they start with `src/`.
 
 - `app/state/` owns navigation, scope, reads and actions.
 - `features/` owns selectors, validation, labels and domain behavior. Keep these
-  in React-free modules beside the feature. Both task forms, for example, use
-  the same checkout options in each renderer.
+  in React-free modules beside the feature.
 - `shared/` holds stable cross-feature helpers and platform integrations.
 - `transports/` defines the connection contract. Implement `Transport` and
   deliver `TransportEvents`. Keep HTTP and MCP envelopes out of views.
@@ -23,20 +22,14 @@ they start with `src/`.
 
 ## Change both panels
 
-Both panels follow the work and hold the decisions only the user can make. The
-pane leaves starting and managing work to Claude Code chat and takes only what
-fits its [design](claude-code-mod.md#design-for-the-pane). Keep host features,
-such as Claude Code's chat previews, in their renderer. Ask the user when a
-feature's place is unclear, and note a feature left out of one panel in the pull
-request.
+Share behavior in the controller and feature modules. Keep React, DOM and Claude
+Code API calls in their respective renderers. The
+[Claude Code pane](claude-code-mod.md#design-for-the-pane) leaves task creation
+and steering to chat. Ask the user if a feature's scope is unclear. Note any
+intentional differences in the pull request.
 
-Keep behavior in the shared modules above so each renderer only draws it, and
-move logic you would otherwise write twice there. Keep the DOM, React and Claude
-Code engine calls in their renderer. Change shared code only for what a renderer
-uses, and confirm the other panel still behaves the same. `npm run check` type
-checks and builds both, and tests of shared logic cover both.
-[Capture](ui-verification.md#drive-either-panel) the affected state in each
-panel.
+Run `npm run check` to type check and build both panels.
+[Capture](ui-verification.md#drive-either-panel) the affected states in each.
 
 ## State ownership and component patterns
 
@@ -115,6 +108,9 @@ retention. Navigate through the controller so its guards apply.
   invalidates stale dialogs.
 
 ## Undo
+
+The React panel records undo history. The Claude Code pane runs the same actions
+with history disabled.
 
 Use `controller.undo` or the action context's `undo` for deliberate user edits.
 Use `change` for a service mutation. It waits for earlier changes and counts

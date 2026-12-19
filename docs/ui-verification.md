@@ -18,8 +18,8 @@ npm run panel:capture -- --task preview-plan --inspect
 npm run panel:capture -- --surface claude-code --task preview-plan --inspect \
   --target plan --pad 8 --out step.png
 npm run panel:capture -- --surface claude-code list \
-  --click search-tasks --type config --press Enter \
-  --click task-preview-question \
+  --click search-tasks --type config --click task-search-apply \
+  --wait 'text=Results for' --click task-preview-question \
   --wait 'text=YAML' --out question.png
 ```
 
@@ -71,9 +71,9 @@ npm run panel:capture -- --surface claude-code worker --width 360 --theme dark
 npm run panel:capture -- --surface claude-code archived --width 760
 ```
 
-Install [Claude Code 2.1.341 or later](claude-code-mod.md#claude-code-api) on
-your PATH or set `SUBAGENT_PLATFORM_CLAUDE_PATH` to its executable. For
-screenshots, install Chromium with `npx playwright install chromium`.
+Install [Claude Code](../README.md#claude-code) on your `PATH` or set
+`SUBAGENT_PLATFORM_CLAUDE_PATH` to its executable. For screenshots, install
+Chromium with `npx playwright install chromium`.
 
 The Claude Code dev host and graphical captures replay a pinned Claude Desktop
 build. On first use they download it from Anthropic (441 MB) and keep its
@@ -95,8 +95,8 @@ server. A local endpoint rejects model calls. Desktop replay sends input to the
 CLI and redraws on updates. Verify native focus, scrolling and app shortcuts in
 the host.
 
-Use `--target` for close-ups. A redraw can detach the element during
-Playwright's `locator.screenshot()`.
+For close-ups, use `--target`. It crops the screenshot even if a redraw replaces
+the element.
 
 Omit `--task` to use a prepared scene. Choose `task` (default), `list`, `chat`,
 `changes`, `worker`, `finished`, `manage`, `archived` or `settings`. Use `task`

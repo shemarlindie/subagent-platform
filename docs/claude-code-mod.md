@@ -8,39 +8,26 @@ without React, a DOM or Node.js. The mod shares the
 
 ## Design for the pane
 
-The mod is the only UI that works in both Claude Desktop and the terminal.
-Desktop
-[blocks MCP App tool calls](https://github.com/anthropics/claude-code/issues/106708),
-and the terminal can't show an MCP App. The mod API offers a small set of
-elements, with no built-in menus, popovers or tooltips. The mod can't measure
-what it draws, and Desktop scrolls the whole pane. An earlier pane that rebuilt
-the whole React panel within these limits was hard to follow, so keep the pane
-small.
+Claude Desktop
+[blocks MCP App tool calls](https://github.com/anthropics/claude-code/issues/106708)
+and the terminal can't display MCP Apps. Both support mods. The mod API lacks
+menus, popovers, tooltips and layout measurements. Desktop scrolls the whole
+pane.
 
-- Claude Code starts and steers tasks. The pane follows the work and holds the
-  decisions only the user can make, such as permissions, questions and budget
-  limits. It has no composer, New task or project management.
-- Start each feature from that job, not from the React panel. Add only what
-  helps the user follow the work or decide, and prefer the simpler route, such
-  as a file link that opens in the app, a handoff to Claude Code or one entry
-  point per page.
-- Lead with the task, what needs attention and the next action. Use one status
-  dot with an accessible label. Under a task's title, show its scope and, while
-  it needs attention, what it waits on.
-- Put navigation before long content and decisions after the evidence. Keep
-  summaries short and make full details reachable.
-- Let the user decide when to switch tasks, catch up or mark messages read. Keep
-  drafts and confirmations bound to their targets. Use a toast for a transition
-  and keep unresolved problems on the page.
-- Prefer native controls and explicit submission. Avoid using redraws or scroll
-  measurements to simulate browser behavior.
-- Before building a feature that needs a custom control, a workaround or
-  behavior the API lacks, tell the user why. Explain the tradeoff and suggest a
-  supported design, a smaller scope or deferral.
+- Start and steer tasks in chat. Keep the pane focused on progress and
+  decisions. Leave task creation, the composer and project management out of the
+  pane.
+- Show one labeled status dot per task. Put scope and pending questions under
+  the title. Put navigation before long content and decisions after the
+  evidence.
+- Let users choose when to switch tasks or mark messages read. Keep drafts and
+  confirmations with their targets. Use toasts for transitions and keep
+  unresolved problems on the page.
+- Prefer native controls and explicit submission. Before adding a custom control
+  or workaround, explain the tradeoff to the user and suggest a simpler design
+  or deferral.
 
 ## Claude Code API
-
-The plugin requires Claude Code **2.1.341** or later.
 
 Use `setTimeout` and `setInterval` with a callback and a delay in milliseconds.
 The mod build maps them to `$.clock.after` and `$.clock.every`. Pass the
@@ -66,8 +53,9 @@ When raising the minimum version, compare the tagged file with the
 to `.claude-plugin/types/claude-code/index.d.ts` inside the fixture plugin
 (`.subagent-platform/dev-mod/`). Check any API differences that affect the pane.
 Update the tag and digest in `prepare-mod-types.mjs`, `engines` in
-`plugins/claude-code/.claude-plugin/plugin.json`, and the version wherever the
-docs name it. Run `npm run prepare` and `npm run typecheck`.
+`plugins/claude-code/.claude-plugin/plugin.json` and the minimum version in the
+[installation guide](../README.md#claude-code). Run `npm run prepare` and
+`npm run typecheck`.
 
 ## Module boundaries
 
@@ -161,11 +149,9 @@ stack with `Labeled` and `isRoomy()`. Use `isTerminal()` for differences in
 rendering, such as whole-cell spacing. A narrow desktop pane still supports
 graphical controls.
 
-The task list fits its pages to the pane's height. The mod can't measure what it
-draws, so `features/tasks/list-pages.ts` adds up the known height of each row.
-Measure them again in a desktop capture after changing the height of a list row,
-the header, the list's controls or the plan meter. Add lines under a task's
-title through `taskLines`, which the pages count.
+Desktop pagination uses row heights in `features/tasks/list-pages.ts`. Remeasure
+them in a desktop capture after changing the list layout. Add lines under task
+titles through `taskLines` so pagination counts them.
 
 Use the host's spacing and color tokens. Reuse `Icon` with a terminal glyph and
 artwork from `assets/icons/` when available. Use `motion` to respect reduced
@@ -175,13 +161,10 @@ SVGs.
 
 ## Loading and pending UI
 
-Show `Loading` where content will appear. Use `Failure` with a retry action for
-a failed read.
-
-For a pane-only read, use `local.load` with a key that identifies the result. It
-starts one read per key and redraws when it settles. Use `local.clear(prefix)`
-to retry a group of related reads. For an async action, check that its target is
-still current before applying a late result.
+For pane-only reads, call `local.load` with a key that identifies the result. It
+reads once per key and redraws on completion. Show `Loading` or `Failure` in
+place. Use `local.clear(prefix)` to retry related reads. Check the target before
+applying a late result.
 
 Paginate long lists and defer full file previews until opened. Claude Code
 truncates drawing text after 100,000 UTF-16 code units and can drop later

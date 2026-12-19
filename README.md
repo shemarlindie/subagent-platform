@@ -77,18 +77,18 @@ If you use Subagent Extension for Codex, follow the
 
 ### Claude Code
 
-The Claude Code plugin is available as a
-[local build](docs/development.md#install-a-local-build). Use Claude Code
-2.1.341+ with Node.js 24+ on its `PATH`. Run
-`npm run dev:plugin -- install --host claude-code`, restart Claude Code and
-enter `/delegated-work` to open the
-[pane](docs/host-capabilities.md#claude-code). The default worker is
-[Codex](docs/codex-cli.md).
+Use Claude Code 2.1.341+ with Node.js 24+ on its `PATH`. From a
+[local checkout](docs/development.md#install-a-local-build), run
+`npm run dev:plugin -- install --host claude-code` and restart Claude Code.
 
 ## Start a task
 
-Tasks run in approved projects. By default, starting a task from a chat approves
-its Git repository.
+In Claude Code, ask Claude to delegate to [Codex](docs/codex-cli.md), the
+default worker. Starting a task approves the
+[session project](docs/host-capabilities.md#claude-code-session-project). Enter
+`/delegated-work` to follow it.
+
+In Codex, starting a task from chat approves its Git repository by default.
 
 1. **Ask Codex.** Describe the work in a chat, for example _"Have Claude review
    my uncommitted changes."_ Codex starts the task and, when the host supports

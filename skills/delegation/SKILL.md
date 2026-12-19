@@ -8,20 +8,18 @@ its contract. This skill covers the judgment calls they leave to you.
 
 ## Choose the repository
 
-Use the repository the user means, resolved with `get_current_project` or
-`list_projects`. When host metadata is missing, use the absolute path known from
-the task context. Ask the user when the project is unknown or ambiguous. Never
-guess a path or use a global "last project".
+In Claude Code, starting a task approves the session project. Omit
+`repository` unless the user names a folder in that project or a linked worktree.
 
-Delegation works on a real repository. Never substitute pasted README text or
-other excerpts and call it repository delegation.
+In Codex, use `get_current_project` or `list_projects` to find the repository.
+If host metadata is missing, use the absolute path from the task context.
+Ask if the project is unclear. Never guess or reuse a global last project.
 
-If the chat's project needs approval and you aren't starting a task there,
-direct the user to **Add project** or **Browse** in the panel, or to the local
-projects CLI. Then reread the project list and use its canonical path.
+If Codex needs project approval outside a task start, direct the user to
+**Add project** or **Browse** in the panel, or to the local projects CLI.
+Then reread the project list and use its canonical path.
 
-In Claude Code, tasks use the project the session runs in, and starting one
-approves it. Omit `repository` unless the user names a folder inside it.
+Delegate against the actual repository. Never substitute pasted excerpts.
 
 ## Choose the profile and workspace
 

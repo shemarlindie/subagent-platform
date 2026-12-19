@@ -451,9 +451,8 @@ The package name, description and keywords come from
 manifest, `plugins/codex/plugin.json` or
 `plugins/claude-code/.claude-plugin/plugin.json`. The root `package.json`
 supplies the version and other metadata. Packages omit scripts, dependencies and
-the guides under `docs/`. [Install a local build](#install-a-local-build)
-installs a package. The [release workflow](releasing.md) publishes only the
-Codex package.
+the guides under `docs/`. The [release workflow](releasing.md) publishes only
+the Codex package.
 
 Adding the checkout itself (`codex plugin marketplace add ./`) adds `main`'s
 marketplace, which installs the version it lists from npm, so test local builds
@@ -515,9 +514,9 @@ Restart the host to load the new proxy and skills. For same-version backend
 changes, stop the service too. The next proxy call starts it again. After
 uninstalling, close existing host connections so the service can exit when idle.
 
-The script reads `SUBAGENT_PLATFORM_DATA` from the shell and ignores `.env`. For
-Codex it honors `CODEX_BIN` and `CODEX_HOME`. For Claude Code it runs `claude`
-from `PATH`.
+The script reads `SUBAGENT_PLATFORM_DATA` from the shell and ignores `.env`. It
+uses `codex` or `claude` on `PATH` unless you set `CODEX_BIN` or
+`SUBAGENT_PLATFORM_CLAUDE_PATH`. Codex also honors `CODEX_HOME`.
 
 ## Checks
 

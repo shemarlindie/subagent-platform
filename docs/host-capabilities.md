@@ -98,8 +98,8 @@ doesn't.
 Portable MCP Apps host context has presentation fields but no standard
 repository identity. See the
 [host-context reference](https://apps.extensions.modelcontextprotocol.io/api/interfaces/types.McpUiHostContext.html).
-Extra host properties, model-supplied directories and conversation IDs never
-grant access, except the Claude Code session project.
+Model-supplied paths and conversation IDs never grant access. Claude Code
+supplies the [session project](#claude-code-session-project) directly.
 
 ### Codex directory hint
 
@@ -163,38 +163,32 @@ in the panel. See
 
 ## Claude Code
 
-Claude Code 2.1.341 or later can delegate through the plugin's `subx` MCP
-server. Enter `/delegated-work` to open the pane, or ask Claude to open a
-specific task with `open_panel`.
+[Install the plugin](../README.md#claude-code) and ask Claude Code to delegate.
+Claude Code starts and steers tasks through the `subx` MCP server. The pane has
+no composer. Enter `/delegated-work` to open it or ask Claude to open a task
+with `open_panel`.
 
-On Desktop, a preview above the composer shows one task from the conversation:
-the one you pinned there, or else one that needs attention, an unread result or
-active work. Without one, a **Delegated Work** button opens the pane. A
-successful `start_task` result in the transcript shows a preview of its own
-task. **Open in sidebar** opens the previewed task in the pane.
+On Desktop, **Open in sidebar** opens the task shown in a `start_task` result.
+The preview above the composer prioritizes its own pin, then tasks needing
+attention, unread results and active work. Otherwise, **Delegated Work** opens
+the pane.
 
-- Ask Claude Code to delegate. Tasks start from chat with `start_task`, and
-  Claude Code steers the worker with `send_message`. The pane has no composer.
-- A task shows the current step and the latest update, then **Needs you** with
-  what only you can do: permission requests, questions, budget limits and folder
-  trust. Claude Code can also answer questions with `submit_input`.
-- **Worker** shows the model, reasoning, permissions, prompt cache and context
-  use. **Compact** sends `/compact`, which runs at the end of a running turn.
-- The footer shows Codex plan usage on the task list and on Codex tasks. Claude
-  Code shows the Claude plan itself.
-- **Conversation** is the task's timeline, with both agents' messages, child
-  agents, attachments and visuals. Opening it at the newest message or scrolling
-  there marks it read. Replies that arrive while it's open stay unread until you
-  scroll to them or choose **Mark read through here**.
-- **Changes** summarizes recorded edits for the task or its latest turn. **Ask
-  Claude Code** drafts a review request. **Insert** adds it to your prompt and
-  **Send** submits it.
+- **Needs you** lists permissions, questions, budget limits and folder trust.
+  Claude Code can also answer questions. Your answer or decision stays visible
+  until the next request or a change of task.
+- Opening **Conversation** at the newest message or scrolling there marks it
+  read. New replies stay unread until you scroll to them or choose **Mark read
+  through here**.
+- **Compact** runs after the current turn. The footer shows only Codex plan
+  usage because Claude Code shows its own plan.
+- The pane has no Undo. Restore archived tasks under **Manage** → **Archived
+  tasks** → **Unarchive**.
 - When a permission request is too large to display, use **Copy path** to open
   the full request in an editor before you allow or deny it. The pane removes
   its copy when the request clears, you switch tasks or you close the pane or
   session. On startup, it removes request files older than a day.
-- If a question is too large to display or has no answer choices, choose
-  **Stop** at the top of the task to end the turn.
+- If a question is too large to display, ask Claude Code to answer it. Use
+  **Stop** to end the turn.
 - The terminal keeps local **Open** links. Opening them depends on the terminal.
   Desktop, VS Code and mobile receive plain text for `file:` links.
 - Desktop and supported terminals can display PNGs. VS Code and mobile show the
@@ -202,8 +196,6 @@ task. **Open in sidebar** opens the previewed task in the pane.
   visuals and other image types have no inline preview. Images the worker viewed
   appear as file links. If an image exceeds the drawing limit, the pane shows a
   message in its place.
-- To restore an archived task, open **Manage**, then **Archived tasks**, and
-  choose **Unarchive**.
 
 In narrow terminals, Claude Code may delay opening the pane. Enter
 `/delegated-work` to open it yourself. If the pane can't connect after a
@@ -217,15 +209,15 @@ disable the plugin to prevent recursive delegation.
 
 ### Claude Code session project
 
-The proxy sends `CLAUDE_PROJECT_DIR`, which Claude Code sets to the folder the
-session runs in, as the directory hint. `start_task` resolves it to its Git
-root, or the folder itself without Git, approves it if needed and uses it when
-`repository` is omitted. An approved parent never replaces a plain session
-folder. A subfolder selects its checkout or the closest approved plain project
-within the session folder. Linked worktrees of the project are also valid
-targets. To use an unapproved nested repository, open a session there. The pane
-has no project management. If the session folder is unavailable, task starts
-fail even when another project is approved.
+Claude Code sets `CLAUDE_PROJECT_DIR` to the session folder. `start_task`
+approves its Git root, or the folder itself without Git, and uses it when you
+omit `repository`. An approved parent never replaces a plain session folder.
+
+You can target a subfolder or linked worktree. Subfolders resolve to their
+checkout or the nearest approved folder within the session project. For an
+unapproved nested repository, open a session there. The pane has no project
+management. If the session folder is unavailable, task starts fail even when
+another project is approved.
 
 ## Verification boundary
 
