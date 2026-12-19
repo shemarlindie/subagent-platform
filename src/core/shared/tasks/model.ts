@@ -192,6 +192,7 @@ export interface InputPresentation {
   description: string;
   approveLabel: string;
   formMessage?: string;
+  denialStopsTurn?: boolean;
   formTitle?: string;
   formApproveLabel?: string;
   /** Fields the panel shows in place of the stored input, when that reads poorly. */

@@ -135,7 +135,7 @@ export class TaskActions {
   }
 
   /** Resolves a permission request directly from the task's Chat card. */
-  decidePermission(task: Task, approved: boolean, message = "") {
+  decidePermission(task: Task, approved: boolean, message?: string) {
     const request = task.pending_input;
 
     if (!request || request.kind !== "permission") {
@@ -148,7 +148,7 @@ export class TaskActions {
         task_id: task.id,
         request_id: request.id,
         approved,
-        message,
+        ...(message !== undefined && { message }),
       },
       { background: true },
     );

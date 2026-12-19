@@ -32,7 +32,7 @@ it("routes native approvals by profile and decider", async () => {
     outcomes.push(
       await request(
         "item/commandExecution/requestApproval",
-        params,
+        { ...params, availableDecisions: ["accept", "cancel"] },
         ctx.signal,
         "ask",
       ),
@@ -170,6 +170,7 @@ it("routes native approvals by profile and decider", async () => {
   await until(() => !!store.get(t.id, "alice").pending_input);
   const first = pendingInput(store, t.id);
   expect(first.required_decider).toBe("user");
+  expect(first.presentation?.denialStopsTurn).toBe(true);
 
   expect(() =>
     c.input("alice", t.id, first.id, true, undefined, undefined, "parent"),
@@ -186,6 +187,7 @@ it("routes native approvals by profile and decider", async () => {
 
     const req = pendingInput(store, t.id);
     expect(req.tool).toBe(tool);
+    expect(req.presentation?.denialStopsTurn).toBeFalsy();
 
     if (tool === "Codex file change") {
       expect(req.presentation?.description).toContain("/fixture/file");

@@ -31,6 +31,7 @@ function PermissionRequest({ task, request }: RequestProps) {
   const presentation = inputPresentation(request);
   const { description, ...fields } = presentation.input ?? request.input;
   const key = `permission:${request.id}`;
+  const acceptsMessage = task.provider === "claude";
   const error = local.get<string>(`${key}:error`);
   const hasFields = Object.keys(fields).length > 0;
 
@@ -41,7 +42,7 @@ function PermissionRequest({ task, request }: RequestProps) {
     const failure = await controller.taskActions.decidePermission(
       current,
       approved,
-      local.get(`${key}:message`, ""),
+      acceptsMessage ? local.get(`${key}:message`, "") : undefined,
     );
 
     if (failure) {
@@ -53,36 +54,40 @@ function PermissionRequest({ task, request }: RequestProps) {
     }
   };
 
-  const message = [
-    <Field
-      id={key}
-      placeholder="Message to worker (optional)"
-      value={local.get(`${key}:message`, "")}
-      rows={2}
-      onInput={(value) => local.hold(`${key}:message`, value)}
-    />,
+  const controls = (file?: Loaded<string>) => [
+    presentation.formMessage && (
+      <Text>
+        {presentation.formMessage}
+        {presentation.denialStopsTurn &&
+          " To continue, ask Claude Code to send a follow-up message."}
+      </Text>
+    ),
+    acceptsMessage && (
+      <Field
+        id={key}
+        placeholder="Message to worker (optional)"
+        value={local.get(`${key}:message`, "")}
+        rows={2}
+        onInput={(value) => local.hold(`${key}:message`, value)}
+      />
+    ),
     error && <Failure>{error}</Failure>,
+    <Actions>
+      <Action
+        id={`${key}-deny`}
+        label="Deny"
+        disabled={state.busy || !state.connected}
+        onPress={() => decide(false)}
+      />
+      <Action
+        id={`${key}-allow`}
+        label={presentation.approveLabel}
+        primary
+        disabled={state.busy || !state.connected || (file && !file.value)}
+        onPress={() => decide(true)}
+      />
+    </Actions>,
   ];
-
-  // A user can decline a request even when its file could not be saved.
-  const deny = (
-    <Action
-      id={`${key}-deny`}
-      label="Deny"
-      disabled={state.busy || !state.connected}
-      onPress={() => decide(false)}
-    />
-  );
-
-  const allow = (file?: Loaded<string>) => (
-    <Action
-      id={`${key}-allow`}
-      label={presentation.approveLabel}
-      primary
-      disabled={state.busy || !state.connected || (file && !file.value)}
-      onPress={() => decide(true)}
-    />
-  );
 
   const form = completeForm(() => (
     <ActionCard blocking title="Permission request" detail={request.tool}>
@@ -90,7 +95,6 @@ function PermissionRequest({ task, request }: RequestProps) {
         request.presentation.description !== request.input.description && (
           <Text>{presentation.description}</Text>
         )}
-      {presentation.formMessage && <Text>{presentation.formMessage}</Text>}
       {typeof description === "string" && <Text>{description}</Text>}
       {hasFields ? (
         <ValueView value={fields} />
@@ -99,11 +103,7 @@ function PermissionRequest({ task, request }: RequestProps) {
           <Help>No additional details provided.</Help>
         )
       )}
-      {message}
-      <Actions>
-        {deny}
-        {allow()}
-      </Actions>
+      {controls()}
     </ActionCard>
   ));
 
@@ -118,11 +118,7 @@ function PermissionRequest({ task, request }: RequestProps) {
       {file.loading && <Loading label="Saving request…" />}
       {file.value && <FileActions path={file.value} openable />}
       {file.error && <Failure>{file.error}</Failure>}
-      {message}
-      <Actions>
-        {deny}
-        {allow(file)}
-      </Actions>
+      {controls(file)}
     </ActionCard>
   );
 }
