@@ -77,7 +77,7 @@ jobs:
       - name: Claude Code pane interactions
         id: pane
         if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.build.outcome == 'success' }}
-        run: npm run test:mod:built
+        run: node --import tsx scripts/test-mod.mjs
         timeout-minutes: 5
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.pane.outcome == 'failure' }}
