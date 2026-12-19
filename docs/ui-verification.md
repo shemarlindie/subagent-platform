@@ -105,13 +105,18 @@ with the plan meter. Desk states have their own scenes: `running`, `permission`
 (with folder trust), `oversized`, `limit`, `answered` and `wrap-up`.
 
 - `--tree` saves the CLI drawing as JSON without Chromium.
-- `--platform terminal` records the interactive CLI and renders its output with
-  xterm.js. Use the default task or choose a fixture with `--task preview-plan`.
-  Terminal capture requires Unix and Python 3. Terminal and tree captures take
-  `--size` in columns and rows and skip browser steps.
+- `--platform terminal` renders the CLI in xterm.js and saves a task desk PNG.
+  It requires Unix and Python 3. Use the default `task` scene or select a
+  fixture with `--task preview-plan`. Other scenes are unsupported. When using
+  `--base`, check for late updates such as the file count in Changes. Use the
+  [fixture mod](development.md#choosing-a-development-tool) to check keyboard
+  focus and scrolling.
 - `--platform vscode` and `--platform mobile` request separate CLI drawings.
   Screenshots simulate them with the desktop renderer. Verify native behavior in
   each app.
+
+Terminal and tree captures take `--size` in columns and rows. Both reject
+interaction steps and `--out`. Use `--dir` to choose the parent folder.
 
 ## Workflow
 
