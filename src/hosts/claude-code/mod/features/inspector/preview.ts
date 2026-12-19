@@ -10,7 +10,7 @@ export type Preview =
   | { kind: "attachment"; attachment: MessageAttachment }
   | ChatVisual
   | ChatChild
-  | { kind: "reference"; path: string; message: ConversationMessage };
+  | { kind: "reference"; path: string };
 
 /** Leave the underlying timeline and its focused turn intact while inspecting a row. */
 export function inspect(item: Preview) {

@@ -6,7 +6,11 @@ import { Box } from "../../ui/elements.ts";
 import { Failure, Help, Loading } from "../../ui/feedback.tsx";
 import { view } from "../../ui/view.ts";
 import { FileActions } from "../files/file-actions.tsx";
-import { canDrawImage, FileView } from "../files/file-view.tsx";
+import {
+  FileView,
+  IMAGE_TOO_LARGE,
+  imagePreview,
+} from "../files/file-view.tsx";
 
 type VisualProps = { task: Task; item: ChatVisual };
 
@@ -15,7 +19,8 @@ export function Visual({ task, item }: VisualProps) {
   const taskId = task.id;
   const { controller, local } = view();
 
-  const inline = canDrawImage(item.mime_type);
+  const preview = imagePreview(item);
+  const inline = preview === "inline";
   const key = `preview:visual:${taskId}:${item.file}:${inline}`;
 
   const read = local.load<VisualPage>(key, async () => {
@@ -41,6 +46,7 @@ export function Visual({ task, item }: VisualProps) {
       {read.loading && <Loading />}
       {!read.loading && !page && <Failure>{read.error}</Failure>}
       {page && !present && <Help>This visual is no longer available.</Help>}
+      {present && preview === "oversized" && <Help>{IMAGE_TOO_LARGE}</Help>}
       {present && inline && (
         <FileView
           file={{

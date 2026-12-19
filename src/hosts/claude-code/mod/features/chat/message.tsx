@@ -140,9 +140,7 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
               id={`reference-${message.id}-${index}`}
               icon="code"
               label={part.path}
-              onPress={() =>
-                inspect({ kind: "reference", path: part.path, message })
-              }
+              onPress={() => inspect({ kind: "reference", path: part.path })}
             />
           ),
         )}

@@ -14,7 +14,11 @@ import { Failure, Help, Loading } from "../../ui/feedback.tsx";
 import { NavRow } from "../../ui/nav-row.tsx";
 import { view } from "../../ui/view.ts";
 import { FileActions } from "../files/file-actions.tsx";
-import { canDrawImage, FileView } from "../files/file-view.tsx";
+import {
+  FileView,
+  IMAGE_TOO_LARGE,
+  imagePreview,
+} from "../files/file-view.tsx";
 import { inspect } from "../inspector/preview.ts";
 
 type AttachmentProps = { task: Task; attachment: MessageAttachment };
@@ -32,19 +36,24 @@ export function AttachmentContent({ task, attachment }: AttachmentProps) {
 
   const id = `${taskId}:${attachment.message_id}:${attachment.position}`;
 
-  const linkOnly =
-    attachment.format === "document" ||
-    (attachment.format === "image" && !canDrawImage(attachment.mime_type));
+  const image = attachment.format === "image";
 
+  const preview = imagePreview(attachment);
+
+  const linkOnly =
+    attachment.format === "document" || (image && preview !== "inline");
+
+  const fetchPage = (cursor?: string) =>
+    controller.tool<AttachmentPage>(
+      "app_get_attachment",
+      cursor ? { ...args, cursor } : args,
+    );
+
+  // A text preview fits in the first page. Images need the complete file.
   const read = linkOnly
     ? undefined
     : local.load(`preview:attachment:${id}`, () =>
-        readPreviewPages((cursor) =>
-          controller.tool<AttachmentPage>(
-            "app_get_attachment",
-            cursor ? { ...args, cursor } : args,
-          ),
-        ),
+        image ? readPreviewPages(fetchPage) : fetchPage(),
       );
 
   const path = local.load(`preview:attachment-path:${id}`, () =>
@@ -55,7 +64,9 @@ export function AttachmentContent({ task, attachment }: AttachmentProps) {
     if (!read) {
       if (path.loading) return <Loading />;
 
-      return path.error ? <Failure>{path.error}</Failure> : null;
+      if (path.error) return <Failure>{path.error}</Failure>;
+
+      return preview === "oversized" ? <Help>{IMAGE_TOO_LARGE}</Help> : null;
     }
 
     if (read.loading) return <Loading />;

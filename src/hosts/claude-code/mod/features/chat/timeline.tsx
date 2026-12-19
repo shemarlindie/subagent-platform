@@ -277,11 +277,12 @@ export function Timeline({
   const divider =
     from === undefined ? undefined : newMessagesIndex(items, from);
 
-  const rows = completeForm(() =>
-    drawRows({ task, items, writing: writing?.id }, divider),
+  const { rows, complete } = drawRows(
+    { task, items, writing: writing?.id },
+    divider,
   );
 
-  const canRead = rows && atEnd && task.unread;
+  const canRead = complete && atEnd && task.unread;
 
   // Opening the page at its newest message reads it, as does scrolling there.
   // The mod can't tell whether the window is in view, so later messages wait.
@@ -300,8 +301,7 @@ export function Timeline({
   return (
     <Box flexDirection="column" gap="md">
       {!page.links && <Loading label="Loading messages…" />}
-      {!rows && <Failure>This page is too large to display.</Failure>}
-      {rows && !rows.length && !page.status && <Empty>No messages yet.</Empty>}
+      {!rows.length && !page.status && <Empty>No messages yet.</Empty>}
       {rows}
       {canRead && !reading && (
         <Action
@@ -320,6 +320,7 @@ function drawRows(props: HistoryRows, divider?: number) {
   const rows: RenderElement[] = [];
   let group: ReturnType<typeof rowGroup>;
   let grouped: RenderElement[] = [];
+  let complete = true;
 
   const stackRows = () => {
     if (!grouped.length) return;
@@ -348,11 +349,17 @@ function drawRows(props: HistoryRows, divider?: number) {
       );
     }
 
-    const row = drawRow(props, index);
-    if (row) (group ? grouped : rows).push(row);
+    // Keep other messages visible without marking a missing row as read.
+    const row = completeForm(() => drawRow(props, index));
+    if (row === null) continue;
+    if (row === undefined) complete = false;
+
+    (group ? grouped : rows).push(
+      row ?? <Failure>This entry is too large to display.</Failure>,
+    );
   }
 
   stackRows();
 
-  return rows;
+  return { rows, complete };
 }

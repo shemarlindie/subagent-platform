@@ -1,18 +1,18 @@
 import {
+  base64Bytes,
   baseMime,
-  delimiterOf,
   fileFormat,
   fileSource,
   type PreviewFile,
 } from "../../../../../panel/features/file-preview/file-format.ts";
-import { parseDelimited } from "../../../../../panel/features/file-preview/table/delimited-format.ts";
-import { Code, Image, Markdown, Svg } from "../../ui/elements.ts";
+import { Box, Code, Image, Markdown, Svg } from "../../ui/elements.ts";
 import { Help } from "../../ui/feedback.tsx";
 import { contentColumns, isTerminal } from "../../ui/view.ts";
 import { themedSvg } from "./themed-svg.ts";
 
-/** The most table rows one drawing shows. */
-const TABLE_ROWS = 200;
+/** Each preview page shows one image. */
+const MAX_PNG_BYTES = 2 * 1024 * 1024;
+export const IMAGE_TOO_LARGE = "This image exceeds the pane’s preview limit.";
 
 /** How tall a picture can draw, in rows. */
 const IMAGE_ROWS = 20;
@@ -20,23 +20,8 @@ const IMAGE_ROWS = 20;
 /** A character cell's width over its height. */
 const CELL_SHAPE = 0.42;
 
-/** Lines past this stay in the file, so one preview can't fill the pane. */
+/** Leave room for file actions below every text preview. */
 const SOURCE_CHARS = 40_000;
-
-const cell = (text: string) =>
-  text.replaceAll("|", "\\|").replace(/\s*\n\s*/g, " ");
-
-/** A delimited file as a Markdown table, which every surface draws. */
-function markdownTable(file: PreviewFile) {
-  const [head = [], ...rows] = parseDelimited(file.content, delimiterOf(file));
-  const line = (cells: string[]) => `| ${cells.map(cell).join(" | ")} |`;
-
-  return [
-    line(head),
-    line(head.map(() => "---")),
-    ...rows.slice(0, TABLE_ROWS).map(line),
-  ].join("\n");
-}
 
 /** Rows that fit a PNG's shape across the page, from the size in its header. */
 function pngRows(png: string, columns: number) {
@@ -54,8 +39,21 @@ function pngRows(png: string, columns: number) {
 }
 
 /** Only fetch image content that the current surface can draw. */
-export const canDrawImage = (mime: string | undefined) =>
-  mime === "image/png" || (mime === "image/svg+xml" && !isTerminal());
+export function imagePreview({
+  mime_type,
+  bytes = 0,
+}: {
+  mime_type?: string;
+  bytes?: number;
+}) {
+  if (mime_type === "image/png") {
+    return bytes > MAX_PNG_BYTES ? "oversized" : "inline";
+  }
+
+  if (mime_type === "image/svg+xml" && !isTerminal()) return "inline";
+
+  return "link";
+}
 
 /** A picture where the surface has one, or what it shows. */
 function Picture({ file }: { file: PreviewFile }) {
@@ -73,6 +71,11 @@ function Picture({ file }: { file: PreviewFile }) {
 
   if (mime === "image/png") {
     const png = file.content.trim();
+
+    if (base64Bytes(png) > MAX_PNG_BYTES) {
+      return <Help>{IMAGE_TOO_LARGE}</Help>;
+    }
+
     const columns = Math.min(80, contentColumns());
 
     return (
@@ -91,20 +94,33 @@ function Picture({ file }: { file: PreviewFile }) {
 /** A file's contents in the best form the surface can draw. */
 export function FileView({ file }: { file: PreviewFile }) {
   const format = fileFormat(file);
-
-  if (format === "document") return <Help>Open the file to read it.</Help>;
   if (format === "image") return <Picture file={file} />;
-  if (format === "markdown") return <Markdown text={file.content} />;
-  if (format === "csv") return <Markdown text={markdownTable(file)} />;
 
-  if (format === "diff") return <Code source={file.content} format="diff" />;
   const { code, language, startLine = 1 } = fileSource(file);
+  const source = code.slice(0, SOURCE_CHARS);
+
+  let preview;
+
+  if (format === "markdown") {
+    preview = <Markdown text={source} />;
+  } else if (format === "diff") {
+    preview = <Code source={source} format="diff" />;
+  } else {
+    preview = (
+      <Code
+        source={source}
+        startLine={startLine}
+        {...(language ? { language } : {})}
+      />
+    );
+  }
+
+  if (source.length === code.length) return preview;
 
   return (
-    <Code
-      source={code.slice(0, SOURCE_CHARS)}
-      startLine={startLine}
-      {...(language ? { language } : {})}
-    />
+    <Box flexDirection="column" gap="xs">
+      {preview}
+      <Help>Preview truncated. Open the file to read the rest.</Help>
+    </Box>
   );
 }

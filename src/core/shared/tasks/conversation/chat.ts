@@ -97,7 +97,10 @@ export type ChatPlan = ChatEvent &
 
 /** A visual the worker showed, at its latest version, which the panel reads by its file. */
 export type ChatVisual = ChatEvent &
-  Pick<FileVisualPayload, "visual" | "title" | "file" | "mime_type"> & {
+  Pick<
+    FileVisualPayload,
+    "visual" | "title" | "file" | "mime_type" | "bytes"
+  > & {
     kind: "visual";
   };
 
@@ -207,9 +210,18 @@ function marker(
       };
     }
 
-    const { visual, title, file, mime_type } = data;
+    const { visual, title, file, mime_type, bytes } = data;
 
-    return { kind: "visual", ...fields, id, visual, title, file, mime_type };
+    return {
+      kind: "visual",
+      ...fields,
+      id,
+      visual,
+      title,
+      file,
+      mime_type,
+      bytes,
+    };
   }
 
   if (view.type === "tool.completed") {

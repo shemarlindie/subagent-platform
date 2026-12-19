@@ -48,15 +48,6 @@ function snapshot(panel: Panel) {
 let elements: ElementTable;
 let current: View | undefined;
 let room = DRAWING_CHARS;
-let imageBytes = 0;
-
-/** The decoded PNG limit applies to the whole drawing. */
-export function reservePng(bytes: number) {
-  if (bytes > imageBytes) return false;
-  imageBytes -= bytes;
-
-  return true;
-}
 
 /**
  * Draws with one surface's elements. Drawing is synchronous, so components
@@ -71,7 +62,6 @@ export function drawWith<T>(
   const key = `field:${event.surface}`;
   elements = table;
   room = DRAWING_CHARS;
-  imageBytes = 2 * 1024 * 1024;
 
   current = panel && {
     ...panel,

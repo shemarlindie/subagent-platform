@@ -107,10 +107,6 @@ export function PreviewPage({ task, item }: { task: Task; item: Preview }) {
           footer={<FileActions path={item.path} />}
         >
           <Text weight="medium">{item.path}</Text>
-          <WorkerMarkdown
-            text={item.message.text}
-            folder={task.workspace ?? task.repository}
-          />
         </Page>
       );
   }
