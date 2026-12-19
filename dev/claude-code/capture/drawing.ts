@@ -207,7 +207,7 @@ export async function drawing(
   return frame;
 }
 
-type Step = string | { wait: string; absent?: string };
+type Step = string | { wait: string; absent?: string; submit?: string };
 
 /** Use the same CLI controls for capture scenes and dev host links. */
 export async function navigate(
@@ -226,8 +226,11 @@ export async function navigate(
   let frame: Element | undefined;
 
   for (const step of steps) {
-    const { wait: key, absent } =
-      typeof step === "string" ? { wait: step } : step;
+    const {
+      wait: key,
+      absent,
+      submit,
+    } = typeof step === "string" ? { wait: step } : step;
 
     const deadline = Date.now() + 10000;
 
@@ -236,7 +239,16 @@ export async function navigate(
       const target = frame && find(frame, key);
 
       if (frame && target && !(absent && find(frame, absent))) {
-        if (typeof step === "string") {
+        if (submit !== undefined) {
+          await request("ui_input", {
+            ...target.press,
+            key,
+            kind: "submit",
+            value: submit,
+          });
+
+          frame = undefined;
+        } else if (typeof step === "string") {
           const press = await request("ui_press", {
             ...target.press,
             key,

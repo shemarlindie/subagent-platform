@@ -24,6 +24,14 @@ export function captureScenes(global: boolean) {
     ],
     "wrap-up": [{ wait: "Claude Code answers this from chat." }],
     list,
+    // This completed task is outside the first page until the search read arrives.
+    search: [
+      ...list,
+      "search-tasks",
+      { wait: "task-search", submit: "Profile the production build" },
+      "task-preview-profile",
+      { wait: "conversation", absent: "Loading messages…" },
+    ],
     chat: [
       "conversation",
       { wait: "Conversation turn", absent: "Loading messages…" },

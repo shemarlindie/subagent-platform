@@ -53,6 +53,7 @@
     "pretest:e2e": "npm run build",
     "test:e2e": "playwright test",
     "test:integration": "vitest run --project integration",
+    "test:mod": "node scripts/test-mod.mjs",
     "test:unit": "vitest run --project unit --project unit-dom",
     "test:watch": "vitest",
     "typecheck": "npm run schemas:check && npm run typecheck:source",
