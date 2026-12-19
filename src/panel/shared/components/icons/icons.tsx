@@ -111,7 +111,7 @@ const iconSources: Partial<Record<string, string>> = import.meta.glob<string>(
   },
 );
 
-// The wrapper owns sizing and theming; each file supplies artwork and its default stroke width.
+/** Read the inner shapes and the stroke used to fit the source artwork. */
 function parseIcon(source: string): IconDefinition {
   const openingTagEnd = source.indexOf(">");
   const closingTagStart = source.lastIndexOf("</svg>");
@@ -158,10 +158,8 @@ type SvgProps = Omit<
 
 export interface IconProps extends SvgProps {
   name: IconName;
-  /** Overrides the catalog size with a square of this many px. */
+  /** Side length in pixels. Defaults to 16. */
   size?: number;
-  /** Overrides the catalog stroke width. */
-  strokeWidth?: number;
   /** Accessible name. Without one the icon is hidden from assistive tech. */
   label?: string;
 }
@@ -173,7 +171,17 @@ function escapeXmlText(text: string) {
     .replaceAll(">", "&gt;");
 }
 
-export function Icon({ name, size, strokeWidth, label, ...rest }: IconProps) {
+/** Aim for 1.5px without crowding small icons or making large ones look thin. */
+function iconStrokeWidth(name: IconName, size: number) {
+  // Each ellipsis dot is a round line cap whose diameter comes from the file.
+  if (name === "more-horizontal" || name === "more-vertical") {
+    return ICONS[name].strokeWidth;
+  }
+
+  return Math.min(2.5, Math.max(2, (1.5 * 24) / size));
+}
+
+export function Icon({ name, size = 16, label, ...rest }: IconProps) {
   const def: IconDefinition = ICONS[name];
 
   const artwork = label
@@ -183,14 +191,15 @@ export function Icon({ name, size, strokeWidth, label, ...rest }: IconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
-      width={size ?? 16}
-      height={size ?? 16}
+      width={size}
+      height={size}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
       fill="none"
       stroke="currentColor"
-      strokeWidth={strokeWidth ?? def.strokeWidth}
+      strokeWidth={iconStrokeWidth(name, size)}
+      overflow="visible"
       strokeLinecap="round"
       strokeLinejoin="round"
       dangerouslySetInnerHTML={{ __html: artwork }}

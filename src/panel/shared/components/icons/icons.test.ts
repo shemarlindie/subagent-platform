@@ -136,7 +136,7 @@ describe("Icon", () => {
     expect(svg.querySelector("title path")).toBeNull();
   });
 
-  test("artwork fills the viewBox on its longer axis and centers on the other", () => {
+  test("source artwork fills the viewBox on its longer axis and centers on the other", () => {
     const failures = Object.entries(iconSources).flatMap(([path, source]) => {
       const name = path.slice(path.lastIndexOf("/") + 1);
 

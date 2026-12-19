@@ -27,7 +27,7 @@ export function ViewedToggle({ path, viewed, onChange }: ViewedToggleProps) {
       >
         <span className="viewed-box" aria-hidden="true">
           {/* Always there, so checking it can fade the mark in. */}
-          <Icon name="check" size={10} strokeWidth={3} />
+          <Icon name="check" size={10} />
         </span>
       </Button>
     </TooltipWrapper>

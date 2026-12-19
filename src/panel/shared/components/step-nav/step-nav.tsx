@@ -5,6 +5,7 @@ type StepNavProps<T> = {
   label: string;
   /** Names one item in the step buttons' tooltips, such as "file". */
   noun: string;
+  iconSize?: number;
   index: number;
   items: readonly T[];
   onStep: (item: T) => void;
@@ -17,6 +18,7 @@ type StepNavProps<T> = {
 export function StepNav<T>({
   label,
   noun,
+  iconSize = 14,
   index,
   items,
   onStep,
@@ -45,7 +47,7 @@ export function StepNav<T>({
             data-direction="previous"
             label={`Previous ${noun}`}
             icon="chevron-down"
-            size={14}
+            size={iconSize}
             onClick={() => step(-1)}
           />
           <IconButton
@@ -53,7 +55,7 @@ export function StepNav<T>({
             data-direction="next"
             label={`Next ${noun}`}
             icon="chevron-down"
-            size={14}
+            size={iconSize}
             onClick={() => step(1)}
           />
         </>
