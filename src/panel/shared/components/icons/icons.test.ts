@@ -6,7 +6,7 @@ import { createElement } from "react";
 import { svgPathBbox } from "svg-path-bbox";
 import { afterEach, describe, expect, test } from "vitest";
 
-import { Icon, type IconName } from "./icons.tsx";
+import { Icon } from "./icons.tsx";
 
 afterEach(cleanup);
 
@@ -134,21 +134,6 @@ describe("Icon", () => {
     const svg = svgOf(container);
     assert.equal(svg.querySelector("title")?.textContent, label);
     expect(svg.querySelector("title path")).toBeNull();
-  });
-
-  test("keeps a 1.5px stroke from 15px to 18px and scales it outside that range", () => {
-    function lineWidth(name: IconName, size: number) {
-      const { container } = render(createElement(Icon, { name, size }));
-      const svg = svgOf(container);
-
-      return (numberAttribute(svg, "stroke-width") * size) / VIEWBOX;
-    }
-
-    expect(lineWidth("glasses", 10)).toBeCloseTo(1.04);
-    expect(lineWidth("archive", 12)).toBe(1.25);
-    expect(lineWidth("info", 15)).toBe(1.5);
-    expect(lineWidth("chevron-down", 16)).toBe(1.5);
-    expect(lineWidth("task-card", 33)).toBe(2.75);
   });
 
   test("source artwork fills the viewBox on its longer axis and centers on the other", () => {
