@@ -10,6 +10,22 @@ export const UPDATE_LABELS: Record<ParentUpdate["kind"], string> = {
   budget: "Budget reached",
 };
 
+/** Toggle the given updates, checking them all if only some are checked. */
+export function toggleUpdates(
+  unchecked: ReadonlySet<number>,
+  eventIds: number[],
+) {
+  const check = eventIds.some((id) => unchecked.has(id));
+  const next = new Set(unchecked);
+
+  for (const id of eventIds) {
+    if (check) next.delete(id);
+    else next.add(id);
+  }
+
+  return next;
+}
+
 /** Only checked updates go into the message or get marked as seen. */
 export function selectedUpdates(
   tasks: PendingTaskUpdates[],

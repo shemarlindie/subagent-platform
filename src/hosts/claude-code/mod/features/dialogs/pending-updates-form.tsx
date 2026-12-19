@@ -2,6 +2,7 @@ import { pendingUpdates } from "../../../../../panel/features/tasks/pending-upda
 import {
   pendingUpdatesMessage,
   selectedUpdates,
+  toggleUpdates,
   UPDATE_LABELS,
 } from "../../../../../panel/features/tasks/pending-updates/pending-updates-message.ts";
 import { Action } from "../../ui/action.tsx";
@@ -42,20 +43,15 @@ export function PendingUpdatesForm() {
     );
   }
 
-  // Tracks unchecked updates, so updates arriving while open start checked.
-  const unchecked = new Set(local.get<number[]>(UNCHECKED, []));
+  const readUnchecked = () => local.get(UNCHECKED, new Set<number>());
+  const unchecked = readUnchecked();
   const tasks = pendingUpdates(state);
 
   const { selected, ids } = selectedUpdates(tasks, unchecked);
 
-  const check = (eventIds: number[]) => (checked: boolean) => {
-    for (const id of eventIds) {
-      if (checked) unchecked.delete(id);
-      else unchecked.add(id);
-    }
-
-    local.set(UNCHECKED, [...unchecked]);
-  };
+  // Read the latest selection on each press, even before the pane redraws.
+  const toggle = (eventIds: number[]) =>
+    local.set(UNCHECKED, toggleUpdates(readUnchecked(), eventIds));
 
   return (
     <Box flexDirection="column" gap="md">
@@ -85,7 +81,7 @@ export function PendingUpdatesForm() {
               }
               checked={taskIds.every((id) => !unchecked.has(id))}
               disabled={state.busy}
-              onChange={check(taskIds)}
+              onChange={() => toggle(taskIds)}
             />
             {!only && (
               <Box flexDirection="column" paddingLeft={MARK_COLUMNS}>
@@ -96,7 +92,7 @@ export function PendingUpdatesForm() {
                     help={help}
                     checked={!unchecked.has(id)}
                     disabled={state.busy}
-                    onChange={check([id])}
+                    onChange={() => toggle([id])}
                   />
                 ))}
               </Box>

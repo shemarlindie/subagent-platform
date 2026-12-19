@@ -1,4 +1,5 @@
 import type { PendingTaskUpdates } from "../../../../core/shared/tasks/conversation/parent-updates.ts";
+import { formatCount } from "../../../../core/shared/text.ts";
 import type { Snapshot } from "../../../app/state/types.ts";
 
 interface PendingUpdateContext {
@@ -23,6 +24,19 @@ export function pendingUpdates(state: PendingState) {
   const read = state.pendingUpdates;
 
   return read && read.conversation === state.conversation ? read.tasks : [];
+}
+
+/** The button text, label and warning, or undefined when no updates are pending. */
+export function pendingUpdateSummary(state: PendingState) {
+  const updates = pendingUpdates(state).flatMap((task) => task.updates);
+  const count = updates.length;
+  if (!count) return;
+
+  return {
+    text: formatCount(count),
+    label: `${count} pending worker update${count === 1 ? "" : "s"}`,
+    waiting: updates.some((update) => update.kind === "request"),
+  };
 }
 
 /**
