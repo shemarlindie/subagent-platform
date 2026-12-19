@@ -9,18 +9,27 @@ const repository = "/demo/project";
 const thread = "fixture";
 const timestamp = "2026-01-01T00:00:00Z";
 
+const target = { id: "audit", title: "Audit", repository };
+
 const task = {
-  id: "audit",
-  title: "Audit",
+  ...target,
   provider: "codex",
   worker_profile: "reviewer",
   conversation_id: thread,
-  repository,
   status: "completed",
   created_at: timestamp,
   queue: [],
   pending_steers: [],
   budget: {},
+};
+
+const root = "root-session";
+
+const session = {
+  id: root,
+  provider: task.provider,
+  resources: [],
+  tree: { root, children: ["child-session"] },
 };
 
 /** A desktop pane with one unread task. */
@@ -100,24 +109,9 @@ export async function openPane($: Engine, on: On) {
   ): Promise<TaskDeletionPreview> {
     await clock.sleep(100);
     const { available } = removal;
-    const tree = { root: "root-session", children: ["child-session"] };
-
-    const session = {
-      id: tree.root,
-      provider: task.provider,
-      resources: [],
-      tree,
-    };
 
     return {
-      tasks: [
-        {
-          id: task.id,
-          title: task.title,
-          repository,
-          ...(includeSession && available && { session }),
-        },
-      ],
+      tasks: [includeSession && available ? { ...target, session } : target],
       includeSession,
       sessionDeletion: { available },
       ...((!includeSession || available) && {
@@ -208,12 +202,8 @@ export async function openPane($: Engine, on: On) {
     }
 
     const buttons = await ui.findAll({ type: "Button" });
-    throw Error(
-      "Timed out waiting for " +
-        key +
-        ". Buttons: " +
-        buttons.map((b) => b.props.key).join(", "),
-    );
+    const keys = buttons.map((button) => button.key).join(", ");
+    throw Error(`Timed out waiting for ${key}. Buttons: ${keys}`);
   }
 
   async function press(key: string) {

@@ -187,12 +187,16 @@ Run `claude plugin validate --strict` on a built plugin folder, such as
 `claude plugin test <plugin-dir>` on a separate plugin. `host.log` writes to
 Claude Code's debug log.
 
+Keep decisions in plain functions with Vitest tests, as in
+`features/inspector/compact-state.ts`. Use pane checks for interactions that
+depend on the host.
+
 Use `npm run test:mod` to reproduce the Ubuntu pane checks. It builds the mod
 and uses the Claude Code CLI bundled with the Agent SDK. To try another version,
 set `SUBAGENT_PLATFORM_CLAUDE_PATH` to its absolute path.
 
 - `claude-code/testing` checks Conversation and deletion previews with a mock
-  clock and stubbed panel calls. On timeout, check the list of drawn buttons.
+  clock and stubbed panel calls.
 - Search uses the fixture MCP server. Find the report and any drawing in
   `test-results/claude-code/`. For a
   [desktop replay](ui-verification.md#claude-code-pane-captures), run
