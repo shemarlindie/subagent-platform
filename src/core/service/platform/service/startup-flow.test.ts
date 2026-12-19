@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { beforeEach, expect, test, vi, type TestContext } from "vitest";
+import { beforeEach, test, vi, type TestContext } from "vitest";
 
 import type { AppHostAdapter } from "../host/host-adapter.ts";
 import { ExistingServiceError } from "./lease.ts";
@@ -136,20 +136,9 @@ test("sends SIGTERM only after confirmation and retries startup", async (t) => {
 
   await startService({ hosts: [host], registrations: [], network: true });
 
-  expect(mocks.serve).toHaveBeenNthCalledWith(1, {
-    hosts: [host],
-    registrations: [],
-    network: true,
-  });
-
-  expect(mocks.serve).toHaveBeenNthCalledWith(2, {
-    hosts: [host],
-    registrations: [],
-    network: true,
-  });
-
+  const expected = { hosts: [host], registrations: [], network: true };
+  assert.deepEqual(mocks.serve.mock.calls, [[expected], [expected]]);
   assert.deepEqual(kill.mock.calls, [[owner.pid, "SIGTERM"]]);
-  assert.equal(mocks.serve.mock.calls.length, 2);
   assert.equal(readline.close.mock.calls.length, 1);
 
   assert.match(

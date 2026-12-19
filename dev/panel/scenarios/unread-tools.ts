@@ -2,7 +2,7 @@ import {
   READ_EVENTS,
   type ReadState,
 } from "../../../src/core/shared/tasks/conversation/unread.ts";
-import { previewEvents, previewTasks } from "./fixtures.ts";
+import { previewTaskEvents, previewTasks } from "./fixtures.ts";
 
 /** Read tools the browser fixtures answer by changing what the user has read in memory. */
 export const PREVIEW_UNREAD_TOOLS = [
@@ -25,15 +25,11 @@ const PARTLY_READ = "preview-long-chat";
 
 const marks = new Map<string, ReadState>();
 
-// Indexed once, so reading thousands of tasks stays quick.
-const eventsByTask = Map.groupBy(previewEvents, (event) => event.task_id);
-const taskEvents = (taskId: string) => eventsByTask.get(taskId) ?? [];
-
-const newest = (taskId: string) => taskEvents(taskId).at(-1)?.id ?? 0;
+const newest = (taskId: string) => previewTaskEvents(taskId).at(-1)?.id ?? 0;
 
 function initiallyRead(taskId: string) {
   if (INITIALLY_UNREAD.has(taskId)) return 0;
-  const events = taskEvents(taskId);
+  const events = previewTaskEvents(taskId);
 
   return taskId === PARTLY_READ
     ? (events[Math.floor(events.length / 2)]?.id ?? 0)
@@ -56,8 +52,9 @@ export function previewReadState(taskId: string) {
   const mark = markFor(taskId);
 
   const latest =
-    taskEvents(taskId).findLast((event) => READ_EVENTS.includes(event.type))
-      ?.id ?? 0;
+    previewTaskEvents(taskId).findLast((event) =>
+      READ_EVENTS.includes(event.type),
+    )?.id ?? 0;
 
   return {
     unread: mark.unread || latest > mark.through,

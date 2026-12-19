@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import {
   createServer,
   type IncomingMessage,
   type RequestListener,
   type ServerResponse,
 } from "node:http";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { json } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
@@ -21,7 +20,7 @@ import {
   healthProof,
 } from "../../../src/core/service/platform/service/health-proof.ts";
 import { serviceIdentity } from "../../../src/core/service/platform/service/identity.ts";
-import { waitForListening } from "../../support/helpers.ts";
+import { listenOnFreePort, testDirectory } from "../../support/helpers.ts";
 import {
   freePort,
   serviceEnv,
@@ -31,13 +30,6 @@ import {
 
 /** A short idle grace, so the tests don't wait out the real one. */
 const idleGrace = 500;
-
-async function data(t: TestContext) {
-  const dir = await mkdtemp(join(tmpdir(), "stdio-proxy-"));
-  t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
-
-  return dir;
-}
 
 /** Runs a built proxy against `service`, without the user's overrides. */
 async function proxy(
@@ -79,17 +71,15 @@ async function proxyWithStub(
     listener(req, res);
   });
 
-  await waitForListening(server.listen(0, "127.0.0.1"));
+  const port = await listenOnFreePort(server);
 
   t.onTestFinished(
     () => new Promise<void>((done) => server.close(() => done())),
   );
 
-  const { port } = server.address() as import("node:net").AddressInfo;
-
   return proxy(
     t,
-    { data: await data(t), port },
+    { data: await testDirectory(t, "stdio-proxy-"), port },
     {
       SUBAGENT_PLATFORM_TOKEN: token,
       ...(paneKey && {
@@ -388,7 +378,11 @@ test(
   "a service the proxy started outlives a killed proxy while another remains, and exits once the last one closes",
   { timeout: idleGrace * 2 + 30000 },
   async (t) => {
-    const service = { data: await data(t), port: await freePort() };
+    const service = {
+      data: await testDirectory(t, "stdio-proxy-"),
+      port: await freePort(),
+    };
+
     t.onTestFinished(() => stopService(service).catch(() => {}));
 
     const grace = {

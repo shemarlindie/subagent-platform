@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, readFile, writeFile } from "node:fs/promises";
 import {
   createServer,
   type IncomingMessage,
@@ -22,7 +22,11 @@ import {
 } from "../../../src/core/service/platform/service/health-proof.ts";
 import { serviceIdentity } from "../../../src/core/service/platform/service/identity.ts";
 import { connectService } from "../../../src/core/service/platform/service/launcher.ts";
-import { waitForListening } from "../../support/helpers.ts";
+import {
+  listenOnFreePort,
+  testDirectory,
+  waitForListening,
+} from "../../support/helpers.ts";
 import { freePort, stopService } from "../../support/service.ts";
 
 const exec = promisify(execFile);
@@ -84,16 +88,12 @@ function health(
   });
 }
 
-async function data(t: import("vitest").TestContext) {
-  const dir = await mkdtemp(join(tmpdir(), "launcher-test-"));
-  t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
-
-  return dir;
-}
+const data = (t: import("vitest").TestContext) =>
+  testDirectory(t, "launcher-test-");
 
 async function fake(t: import("vitest").TestContext, handler: RequestListener) {
   const server = createServer(handler);
-  await waitForListening(server.listen(0, "127.0.0.1"));
+  const port = await listenOnFreePort(server);
 
   t.onTestFinished(
     () =>
@@ -102,7 +102,7 @@ async function fake(t: import("vitest").TestContext, handler: RequestListener) {
       ),
   );
 
-  return `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+  return `http://127.0.0.1:${port}`;
 }
 
 /** Stops the service a test's launcher started in `dir`, even when the test fails. */
@@ -198,7 +198,7 @@ async function identified(
     res.end("{}");
   });
 
-  await waitForListening(server.listen(0, "127.0.0.1"));
+  const port = await listenOnFreePort(server);
 
   t.onTestFinished(
     () =>
@@ -208,7 +208,7 @@ async function identified(
       }),
   );
 
-  const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+  const origin = `http://127.0.0.1:${port}`;
 
   return { origin, drains };
 }
@@ -463,8 +463,8 @@ test("launcher never relocates or spawns when the health response body times out
       }),
   );
 
-  await waitForListening(server.listen(0, "127.0.0.1"));
-  const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+  const port = await listenOnFreePort(server);
+  const origin = `http://127.0.0.1:${port}`;
   await writeFile(join(dir, "service.json"), JSON.stringify({ origin }));
 
   await assert.rejects(
@@ -645,11 +645,7 @@ test(
   { timeout: 30000 },
   async (t) => {
     const dir = await data(t);
-    // Reserve a random port, then release it immediately before launch.
-    const reservation = createServer();
-    await waitForListening(reservation.listen(0, "127.0.0.1"));
-    const port = (reservation.address() as import("node:net").AddressInfo).port;
-    await new Promise<void>((done) => reservation.close(() => done()));
+    const port = await freePort();
     stopOnFinish(t, dir);
 
     const env = {

@@ -2,13 +2,19 @@ import { expect, test } from "vitest";
 
 import { LocalState } from "./local-state.ts";
 
-test("a revealed element scrolls into view unless the page just opened", () => {
+function recordScrolls() {
   const scrolls: unknown[] = [];
 
   const local = new LocalState(
     () => {},
     (to) => scrolls.push(to),
   );
+
+  return { local, scrolls };
+}
+
+test("a revealed element scrolls into view unless the page just opened", () => {
+  const { local, scrolls } = recordScrolls();
 
   local.reveal("needs-you");
   local.finishPage();
@@ -40,12 +46,7 @@ test("a page counts as read when it opens at its end or the reader scrolls there
 });
 
 test("a conversation follows new messages again unless the reader paged into history", () => {
-  const scrolls: unknown[] = [];
-
-  const local = new LocalState(
-    () => {},
-    (to) => scrolls.push(to),
-  );
+  const { local, scrolls } = recordScrolls();
 
   const live = { key: "messages", last: "2" };
 

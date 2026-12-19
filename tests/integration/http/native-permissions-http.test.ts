@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { test, type TestContext } from "vitest";
@@ -14,11 +13,12 @@ import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { claudeTaskPolicy } from "../../../src/providers/claude/service/configuration/task-policy.ts";
 import { claudeMetadata } from "../../../src/providers/claude/shared/metadata.ts";
+import { testDirectory } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 import {
   jsonPost,
-  listenOnLoopback,
   mcpResponseJson,
+  serveWithControl,
   sessionCookie,
 } from "./http-test-harness.ts";
 
@@ -30,9 +30,7 @@ const parentMeta = {
 };
 
 async function setup(t: TestContext) {
-  const dir = await realpath(
-    await mkdtemp(join(tmpdir(), "native-permission-http-")),
-  );
+  const dir = await realpath(await testDirectory(t, "native-permission-http-"));
 
   await copyCommittedRepository(dir);
 
@@ -55,14 +53,7 @@ async function setup(t: TestContext) {
     resolve("dist/app.html"),
   );
 
-  const { base, closeServer } = await listenOnLoopback(app);
-
-  t.onTestFinished(async () => {
-    await closeServer();
-    await c.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-
+  const base = await serveWithControl(t, c, app);
   const post = jsonPost(base);
 
   const rpc = async (name: string, args: object, meta: object = {}) => {

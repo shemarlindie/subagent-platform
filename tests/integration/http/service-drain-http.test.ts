@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test } from "vitest";
@@ -11,16 +10,22 @@ import { Workspaces } from "../../../src/core/service/features/workspaces/worksp
 import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { listenOnLoopback, sessionCookie } from "./http-test-harness.ts";
+import { testDirectory } from "../../support/helpers.ts";
+import {
+  jsonPost,
+  listenOnLoopback,
+  sessionCookie,
+} from "./http-test-harness.ts";
 
 const token = "drain-test-token-with-enough-length";
 
 /** The service app on a loopback port, with request helpers. */
 async function service(t: import("vitest").TestContext) {
-  const dir = await mkdtemp(join(tmpdir(), "service-drain-"));
+  const dir = await testDirectory(t, "service-drain-");
   const html = join(dir, "app.html");
   await writeFile(html, "<html>__API_ORIGIN__</html>");
   const store = new Store(join(dir, "test.sqlite"));
+  t.onTestFinished(() => store.close());
 
   const control = new Control(
     store,
@@ -37,23 +42,9 @@ async function service(t: import("vitest").TestContext) {
   );
 
   const { base, closeServer } = await listenOnLoopback(app);
+  t.onTestFinished(closeServer);
 
-  t.onTestFinished(async () => {
-    await closeServer();
-    store.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  const post = (path: string, headers: Record<string, string> = {}) =>
-    fetch(base + path, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Subagent-Platform": "1",
-        ...headers,
-      },
-      body: "{}",
-    });
+  const post = jsonPost(base);
 
   const health = async () => {
     const response = await fetch(`${base}/health`);
@@ -61,14 +52,14 @@ async function service(t: import("vitest").TestContext) {
     return { status: response.status, body: await response.json() };
   };
 
-  return { app, control, base, post, health };
+  return { app, control, post, health };
 }
 
-const bearer = { Authorization: `Bearer ${token}` };
+const bearer = { Authorization: `Bearer ${token}`, "X-Subagent-Platform": "1" };
 
 test("drain requires a hook and administrator token, then closes connections", async (t) => {
-  const { app, control, base, post, health } = await service(t);
-  assert.equal((await post("/api/service/drain", bearer)).status, 501);
+  const { app, control, post, health } = await service(t);
+  assert.equal((await post("/api/service/drain", {}, bearer)).status, 501);
   let drains = 0;
 
   app.locals.drain = () => {
@@ -78,22 +69,14 @@ test("drain requires a hook and administrator token, then closes connections", a
     return 2;
   };
 
-  const login = await fetch(`${base}/api/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token }),
-  });
+  const login = await post("/api/login", { token });
+  const cookie = { Cookie: sessionCookie(login), "X-Subagent-Platform": "1" };
 
-  const cookie = sessionCookie(login);
-
-  assert.equal(
-    (await post("/api/service/drain", { Cookie: cookie })).status,
-    403,
-  );
+  assert.equal((await post("/api/service/drain", {}, cookie)).status, 403);
 
   assert.equal(drains, 0);
 
-  const drained = await post("/api/service/drain", bearer);
+  const drained = await post("/api/service/drain", {}, bearer);
   assert.equal(drained.status, 202);
   assert.deepEqual(await drained.json(), { status: "draining", running: 2 });
   assert.equal(drains, 1);
@@ -102,7 +85,7 @@ test("drain requires a hook and administrator token, then closes connections", a
   assert.equal(status.status, 200);
   assert.equal(status.body.status, "draining");
 
-  const call = await post("/api/tools/list_tasks", bearer);
+  const call = await post("/api/tools/list_tasks", {}, bearer);
   assert.equal(call.status, 200);
   assert.equal(call.headers.get("connection"), "close");
 });
@@ -115,26 +98,19 @@ test("a stopping service reports it and refuses calls", async (t) => {
   assert.equal(status.status, 503);
   assert.equal(status.body.status, "stopping");
 
-  const call = await post("/api/tools/list_tasks", bearer);
+  const call = await post("/api/tools/list_tasks", {}, bearer);
   assert.equal(call.status, 503);
   assert.deepEqual(await call.json(), { error: "The service is stopping" });
 });
 
 test("draining ends held update waits with a view that says the service is updating", async (t) => {
-  const { control, base } = await service(t);
+  const { control, post } = await service(t);
 
   const wait = async (body: Record<string, unknown>) => {
-    const response = await fetch(
-      `${base}/api/user-tools/app_wait_for_updates`,
-      {
-        method: "POST",
-        headers: {
-          ...bearer,
-          "Content-Type": "application/json",
-          "X-Subagent-Platform": "1",
-        },
-        body: JSON.stringify(body),
-      },
+    const response = await post(
+      "/api/user-tools/app_wait_for_updates",
+      body,
+      bearer,
     );
 
     return (await response.json()).result;

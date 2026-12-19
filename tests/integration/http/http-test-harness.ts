@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -19,7 +18,7 @@ import { startSchema } from "../../../src/core/shared/tasks/model.ts";
 import { now } from "../../../src/core/shared/time.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { waitForListening } from "../../support/helpers.ts";
+import { testDirectory, waitForListening } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 
 /** Serve a test app on a free loopback port until the fixture closes it. */
@@ -44,6 +43,19 @@ export async function listenOnLoopback(app: ReturnType<typeof application>) {
   };
 }
 
+/** Close the server before its Control, even when setup fails during login. */
+export async function serveWithControl(
+  t: TestContext,
+  control: Control,
+  app: ReturnType<typeof application>,
+) {
+  t.onTestFinished(() => control.close());
+  const { base, closeServer } = await listenOnLoopback(app);
+  t.onTestFinished(closeServer);
+
+  return base;
+}
+
 /** POST JSON with the fixture's headers unless the caller supplies its own. */
 export function jsonPost(base: string, defaults: Record<string, string> = {}) {
   return (path: string, body: unknown, headers = defaults) =>
@@ -60,6 +72,20 @@ export function sessionCookie(login: Response) {
   assert.ok(cookie, "The login sets a session cookie");
 
   return cookie;
+}
+
+/** Post as the bearer by default or pass the cookie headers for a console request. */
+export async function loginSession(base: string, token: string) {
+  const bearer = {
+    Authorization: `Bearer ${token}`,
+    "X-Subagent-Platform": "1",
+  };
+
+  const post = jsonPost(base, bearer);
+  const login = await post("/api/login", { token });
+  const cookie = { Cookie: sessionCookie(login), "X-Subagent-Platform": "1" };
+
+  return { bearer, post, cookie };
 }
 
 /** The JSON body of an MCP response, sent as plain JSON or as one SSE event. */
@@ -88,8 +114,7 @@ export function panel(response: object) {
 }
 
 export async function httpFixture(t: TestContext) {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "ac-http-")));
-  t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const dir = await realpath(await testDirectory(t, "ac-http-"));
   await copyCommittedRepository(dir);
 
   const c = new Control(

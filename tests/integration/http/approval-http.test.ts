@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { expect, test } from "vitest";
+import { expect, test, type TestContext } from "vitest";
 
 import { FixtureProvider } from "../../../dev/service/fixture-provider.ts";
 import {
@@ -22,13 +21,10 @@ import { Workspaces } from "../../../src/core/service/features/workspaces/worksp
 import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
+import { testDirectory } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 import { until } from "../../support/until.ts";
-import {
-  jsonPost,
-  listenOnLoopback,
-  sessionCookie,
-} from "./http-test-harness.ts";
+import { loginSession, serveWithControl } from "./http-test-harness.ts";
 
 class PermissionProvider extends FixtureProvider {
   override async run(ctx: RunContext): Promise<TurnOutput> {
@@ -40,8 +36,10 @@ class PermissionProvider extends FixtureProvider {
   }
 }
 
-async function setup() {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "approval-http-")));
+const token = "test-token";
+
+async function setup(t: TestContext) {
+  const dir = await realpath(await testDirectory(t, "approval-http-"));
   await copyCommittedRepository(dir);
 
   const html = join(dir, "app.html");
@@ -55,26 +53,14 @@ async function setup() {
 
   const app = application(
     c,
-    new Auth("test-token"),
+    new Auth(token),
     [codexHost],
     "http://127.0.0.1:17317",
     html,
   );
 
-  const { base, closeServer } = await listenOnLoopback(app);
-
-  const bearer = {
-    Authorization: "Bearer test-token",
-    "X-Subagent-Platform": "1",
-  };
-
-  const post = jsonPost(base, bearer);
-
-  const login = await post("/api/login", { token: "test-token" });
-
-  const session = sessionCookie(login);
-
-  const cookie = { Cookie: session, "X-Subagent-Platform": "1" };
+  const base = await serveWithControl(t, c, app);
+  const { post, cookie } = await loginSession(base, token);
 
   const start = {
     provider: "fixture",
@@ -94,309 +80,280 @@ async function setup() {
     };
   };
 
-  return {
-    c,
-    base,
-    post,
-    bearer,
-    cookie,
-    start,
-    pending,
-    cleanup: async () => {
-      await closeServer();
-      await c.close();
-      await rm(dir, { recursive: true, force: true });
-    },
-  };
+  return { c, base, post, cookie, start, pending };
 }
 
-test("console cookie can configure modes and approve while generic bearer API cannot", async () => {
-  const { c, post, cookie, start, pending, cleanup } = await setup();
+test("console cookie can configure modes and approve while generic bearer API cannot", async (t) => {
+  const { c, post, cookie, start, pending } = await setup(t);
 
-  try {
-    const change = { set: { approvals: { execution_mode: "parent_agent" } } };
-    const blocked = await post("/api/tools/update_settings", change);
-    assert.equal(blocked.status, 400);
+  const change = { set: { approvals: { execution_mode: "parent_agent" } } };
+  const blocked = await post("/api/tools/update_settings", change);
+  assert.equal(blocked.status, 400);
 
-    assert.match((await blocked.json()).error, /requires a user decision/);
+  assert.match((await blocked.json()).error, /requires a user decision/);
 
-    assert.equal(
-      (await post("/api/tools/update_settings", change, cookie)).status,
-      200,
-    );
+  assert.equal(
+    (await post("/api/tools/update_settings", change, cookie)).status,
+    200,
+  );
 
-    assert.equal(
-      c.settings.values("local").approvals.execution_mode,
-      "parent_agent",
-    );
+  assert.equal(
+    c.settings.values("local").approvals.execution_mode,
+    "parent_agent",
+  );
 
-    assert.equal(
-      (
-        await post(
-          "/api/tools/update_settings",
-          { set: { approvals: { execution_mode: "ask_user" } } },
-          cookie,
-        )
-      ).status,
-      200,
-    );
+  assert.equal(
+    (
+      await post(
+        "/api/tools/update_settings",
+        { set: { approvals: { execution_mode: "ask_user" } } },
+        cookie,
+      )
+    ).status,
+    200,
+  );
 
-    const started = await post("/api/tools/start_task", start);
-    assert.equal(started.status, 200);
-    const id = (await started.json()).result.id;
-    const approval = await pending(id);
+  const started = await post("/api/tools/start_task", start);
+  assert.equal(started.status, 200);
+  const id = (await started.json()).result.id;
+  const approval = await pending(id);
 
-    for (const approved of [true, false]) {
-      const decision = await post("/api/tools/submit_input", {
-        ...approval,
-        approved,
-      });
-
-      assert.equal(decision.status, 400);
-      assert.match((await decision.json()).error, /requires user approval/);
-    }
-
-    assert.equal(
-      c.store.get(id, "local").pending_input?.id,
-      approval.request_id,
-    );
-
-    assert.equal(
-      (await post("/api/tools/submit_input", approval, cookie)).status,
-      200,
-    );
-
-    await until(() => c.store.get(id, "local").status === "completed");
-
-    assert.equal(JSON.parse(latestReply(c.store, id)).approved, true);
-  } finally {
-    await cleanup();
-  }
-});
-
-test("authenticated admin user-tools route supports user settings, starts, and decisions", async () => {
-  const { c, post, start, pending, cleanup } = await setup();
-
-  try {
-    // The bearer token authorizes this explicit admin route; generic tools retain parent authority.
-    assert.equal(
-      (
-        await post("/api/user-tools/app_update_settings", {
-          set: { approvals: { execution_mode: "deny" } },
-        })
-      ).status,
-      200,
-    );
-
-    assert.equal(c.settings.values("local").approvals.execution_mode, "deny");
-
-    const restricted = await post("/api/tools/start_task", {
-      ...start,
-      approval_mode: "ask_user",
+  for (const approved of [true, false]) {
+    const decision = await post("/api/tools/submit_input", {
+      ...approval,
+      approved,
     });
 
-    assert.equal(restricted.status, 400);
-
-    const started = await post("/api/user-tools/app_start_task", {
-      ...start,
-      approval_mode: "ask_user",
-    });
-
-    assert.equal(started.status, 200);
-    const id = (await started.json()).result.id;
-    const approval = await pending(id);
-
-    assert.equal(
-      (await post("/api/tools/app_submit_input", approval)).status,
-      400,
-    );
-
-    assert.equal(
-      (await post("/api/user-tools/app_submit_input", approval)).status,
-      200,
-    );
-
-    await until(() => c.store.get(id, "local").status === "completed");
-
-    assert.equal(JSON.parse(latestReply(c.store, id)).approved, true);
-
-    assert.equal(
-      (
-        await post("/api/user-tools/update_settings", {
-          set: { approvals: { execution_mode: "auto_approve" } },
-        })
-      ).status,
-      400,
-    );
-
-    assert.equal(
-      (await post("/api/user-tools/app_update_settings", {}, {})).status,
-      401,
-    );
-  } finally {
-    await cleanup();
+    assert.equal(decision.status, 400);
+    assert.match((await decision.json()).error, /requires user approval/);
   }
+
+  assert.equal(c.store.get(id, "local").pending_input?.id, approval.request_id);
+
+  assert.equal(
+    (await post("/api/tools/submit_input", approval, cookie)).status,
+    200,
+  );
+
+  await until(() => c.store.get(id, "local").status === "completed");
+
+  assert.equal(JSON.parse(latestReply(c.store, id)).approved, true);
 });
 
-test("MCP advertises app-only aliases and lets the parent agent answer delegated approvals", async () => {
-  const { c, base, post, cookie, start, pending, cleanup } = await setup();
+test("authenticated admin user-tools route supports user settings, starts, and decisions", async (t) => {
+  const { c, post, start, pending } = await setup(t);
+
+  // The bearer token authorizes this explicit admin route; generic tools retain parent authority.
+  assert.equal(
+    (
+      await post("/api/user-tools/app_update_settings", {
+        set: { approvals: { execution_mode: "deny" } },
+      })
+    ).status,
+    200,
+  );
+
+  assert.equal(c.settings.values("local").approvals.execution_mode, "deny");
+
+  const restricted = await post("/api/tools/start_task", {
+    ...start,
+    approval_mode: "ask_user",
+  });
+
+  assert.equal(restricted.status, 400);
+
+  const started = await post("/api/user-tools/app_start_task", {
+    ...start,
+    approval_mode: "ask_user",
+  });
+
+  assert.equal(started.status, 200);
+  const id = (await started.json()).result.id;
+  const approval = await pending(id);
+
+  assert.equal(
+    (await post("/api/tools/app_submit_input", approval)).status,
+    400,
+  );
+
+  assert.equal(
+    (await post("/api/user-tools/app_submit_input", approval)).status,
+    200,
+  );
+
+  await until(() => c.store.get(id, "local").status === "completed");
+
+  assert.equal(JSON.parse(latestReply(c.store, id)).approved, true);
+
+  assert.equal(
+    (
+      await post("/api/user-tools/update_settings", {
+        set: { approvals: { execution_mode: "auto_approve" } },
+      })
+    ).status,
+    400,
+  );
+
+  assert.equal(
+    (await post("/api/user-tools/app_update_settings", {}, {})).status,
+    401,
+  );
+});
+
+test("MCP advertises app-only aliases and lets the parent agent answer delegated approvals", async (t) => {
+  const { c, base, post, cookie, start, pending } = await setup(t);
   const client = new Client({ name: "approval-test", version: "1.0.0" });
+  t.onTestFinished(() => client.close());
 
-  try {
-    await client.connect(
-      new StreamableHTTPClientTransport(new URL(base + "/mcp"), {
-        requestInit: { headers: { Authorization: "Bearer test-token" } },
-      }),
-    );
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(base + "/mcp"), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }),
+  );
 
-    const { tools } = await client.listTools();
+  const { tools } = await client.listTools();
 
-    for (const name of [
-      "app_start_task",
-      "app_submit_input",
-      "app_update_settings",
-      "app_register_project",
-      "app_browse_project",
-      "app_remove_worktree",
-      "app_delete_tasks",
-      "app_delete_branch",
-    ]) {
-      const tool = tools.find((entry) => entry.name === name);
-      assert.ok(tool, `${name} must be available to the app`);
-      assert.deepEqual((tool._meta as any).ui.visibility, ["app"]);
-    }
-
-    // The app_ prefix marks exactly the tools hidden from the model. MCP Apps
-    // shows tools without a visibility to both.
-    for (const tool of tools) {
-      const visibility: string[] = (tool._meta as any)?.ui?.visibility ?? [
-        "model",
-        "app",
-      ];
-
-      assert.equal(
-        tool.name.startsWith("app_"),
-        !visibility.includes("model"),
-        tool.name,
-      );
-    }
-
-    assert.deepEqual(
-      (tools.find((entry) => entry.name === "submit_input")?._meta as any)?.ui
-        .visibility,
-      ["model", "app"],
-    );
-
-    assert.equal(
-      (
-        await post(
-          "/api/tools/update_settings",
-          { set: { approvals: { execution_mode: "parent_agent" } } },
-          cookie,
-        )
-      ).status,
-      200,
-    );
-
-    const delegated = await client.callTool({
-      name: "start_task",
-      arguments: start,
-    });
-
-    const delegatedId = (
-      delegated.structuredContent as { result: { id: string } }
-    ).result.id;
-
-    const allowed = await client.callTool({
-      name: "submit_input",
-      arguments: await pending(delegatedId),
-    });
-
-    assert.notEqual(allowed.isError, true);
-    await until(() => c.store.get(delegatedId, "local").status === "completed");
-
-    assert.equal(JSON.parse(latestReply(c.store, delegatedId)).approved, true);
-  } finally {
-    await client.close();
-    await cleanup();
+  for (const name of [
+    "app_start_task",
+    "app_submit_input",
+    "app_update_settings",
+    "app_register_project",
+    "app_browse_project",
+    "app_remove_worktree",
+    "app_delete_tasks",
+    "app_delete_branch",
+  ]) {
+    const tool = tools.find((entry) => entry.name === name);
+    assert.ok(tool, `${name} must be available to the app`);
+    assert.deepEqual((tool._meta as any).ui.visibility, ["app"]);
   }
-});
 
-test("HTTP and MCP mark only send failures confirmed before acceptance", async () => {
-  const { c, base, post, start, pending, cleanup } = await setup();
-  const client = new Client({ name: "send-rejection-test", version: "1.0.0" });
-  const interrupt = c.interrupt;
-
-  try {
-    await client.connect(
-      new StreamableHTTPClientTransport(new URL(base + "/mcp"), {
-        requestInit: { headers: { Authorization: "Bearer test-token" } },
-      }),
-    );
-
-    const started = await post("/api/tools/start_task", start);
-    const id = (await started.json()).result.id as string;
-    await pending(id);
-
-    c.interrupt = async () => {
-      throw new Error("Shutdown failed");
-    };
-
-    const cases = [
-      {
-        label: "rejected",
-        task_id: id,
-        delivery: "steer",
-        rejected: true,
-        message: /waiting for input/,
-      },
-      {
-        label: "unknown-task",
-        task_id: "missing",
-        delivery: "queue",
-        rejected: false,
-        message: /Task not found/,
-      },
-      {
-        label: "accepted",
-        task_id: id,
-        delivery: "interrupt",
-        rejected: false,
-        message: /Shutdown failed/,
-      },
+  // The app_ prefix marks exactly the tools hidden from the model. MCP Apps
+  // shows tools without a visibility to both.
+  for (const tool of tools) {
+    const visibility: string[] = (tool._meta as any)?.ui?.visibility ?? [
+      "model",
+      "app",
     ];
 
-    for (const scenario of cases) {
-      const args = {
-        task_id: scenario.task_id,
-        delivery: scenario.delivery,
-        message: "Next",
-        request_id: `http-${scenario.label}`,
-      };
-
-      const response = await post("/api/tools/send_message", args);
-      expect(response.status).toBe(400);
-      const body = await response.json();
-      expect(body.error).toMatch(scenario.message);
-      expect(body.send_rejected).toBe(scenario.rejected ? true : undefined);
-
-      const result = await client.callTool({
-        name: "send_message",
-        arguments: { ...args, request_id: `mcp-${scenario.label}` },
-      });
-
-      expect(result.isError).toBe(true);
-      expect(result.content).toEqual([{ type: "text", text: body.error }]);
-
-      expect(result._meta?.send_rejected).toBe(
-        scenario.rejected ? true : undefined,
-      );
-    }
-
-    expect(c.store.get(id, "local").pending_steers).toHaveLength(2);
-  } finally {
-    c.interrupt = interrupt;
-    await client.close();
-    await cleanup();
+    assert.equal(
+      tool.name.startsWith("app_"),
+      !visibility.includes("model"),
+      tool.name,
+    );
   }
+
+  assert.deepEqual(
+    (tools.find((entry) => entry.name === "submit_input")?._meta as any)?.ui
+      .visibility,
+    ["model", "app"],
+  );
+
+  assert.equal(
+    (
+      await post(
+        "/api/tools/update_settings",
+        { set: { approvals: { execution_mode: "parent_agent" } } },
+        cookie,
+      )
+    ).status,
+    200,
+  );
+
+  const delegated = await client.callTool({
+    name: "start_task",
+    arguments: start,
+  });
+
+  const delegatedId = (
+    delegated.structuredContent as { result: { id: string } }
+  ).result.id;
+
+  const allowed = await client.callTool({
+    name: "submit_input",
+    arguments: await pending(delegatedId),
+  });
+
+  assert.notEqual(allowed.isError, true);
+  await until(() => c.store.get(delegatedId, "local").status === "completed");
+
+  assert.equal(JSON.parse(latestReply(c.store, delegatedId)).approved, true);
+});
+
+test("HTTP and MCP mark only send failures confirmed before acceptance", async (t) => {
+  const { c, base, post, start, pending } = await setup(t);
+  const client = new Client({ name: "send-rejection-test", version: "1.0.0" });
+  t.onTestFinished(() => client.close());
+  const interrupt = c.interrupt;
+
+  t.onTestFinished(() => {
+    c.interrupt = interrupt;
+  });
+
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(base + "/mcp"), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }),
+  );
+
+  const started = await post("/api/tools/start_task", start);
+  const id = (await started.json()).result.id as string;
+  await pending(id);
+
+  c.interrupt = async () => {
+    throw new Error("Shutdown failed");
+  };
+
+  const cases = [
+    {
+      label: "rejected",
+      task_id: id,
+      delivery: "steer",
+      rejected: true,
+      message: /waiting for input/,
+    },
+    {
+      label: "unknown-task",
+      task_id: "missing",
+      delivery: "queue",
+      rejected: false,
+      message: /Task not found/,
+    },
+    {
+      label: "accepted",
+      task_id: id,
+      delivery: "interrupt",
+      rejected: false,
+      message: /Shutdown failed/,
+    },
+  ];
+
+  for (const scenario of cases) {
+    const args = {
+      task_id: scenario.task_id,
+      delivery: scenario.delivery,
+      message: "Next",
+      request_id: `http-${scenario.label}`,
+    };
+
+    const response = await post("/api/tools/send_message", args);
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.error).toMatch(scenario.message);
+    expect(body.send_rejected).toBe(scenario.rejected ? true : undefined);
+
+    const result = await client.callTool({
+      name: "send_message",
+      arguments: { ...args, request_id: `mcp-${scenario.label}` },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toEqual([{ type: "text", text: body.error }]);
+
+    expect(result._meta?.send_rejected).toBe(
+      scenario.rejected ? true : undefined,
+    );
+  }
+
+  expect(c.store.get(id, "local").pending_steers).toHaveLength(2);
 });
