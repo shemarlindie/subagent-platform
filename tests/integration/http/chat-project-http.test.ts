@@ -1,14 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import {
-  mkdir,
-  mkdtemp,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -25,17 +17,17 @@ import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
+import { testDirectory } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
-import {
-  jsonPost,
-  listenOnLoopback,
-  sessionCookie,
-} from "./http-test-harness.ts";
+import { loginSession, serveWithControl } from "./http-test-harness.ts";
+
+const token = "project-test-token";
 
 async function fixture(t: TestContext) {
-  const dir = await realpath(
-    await mkdtemp(join(tmpdir(), "chat-project-http-")),
-  );
+  const dir = await realpath(await testDirectory(t, "chat-project-http-"));
+
+  const html = join(dir, "app.html");
+  await writeFile(html, "<!doctype html><title>Project registration</title>");
 
   const c = new Control(
     new Store(join(dir, "db.sqlite")),
@@ -45,37 +37,17 @@ async function fixture(t: TestContext) {
 
   const projects = new Projects(c.store.database, c.workspaces);
   c.projects = projects;
-  const html = join(dir, "app.html");
-  await writeFile(html, "<!doctype html><title>Project registration</title>");
 
   const app = application(
     c,
-    new Auth("project-test-token"),
+    new Auth(token),
     [codexHost, claudeCodeHost],
     "http://127.0.0.1:17317",
     html,
   );
 
-  const { base, closeServer } = await listenOnLoopback(app);
-
-  t.onTestFinished(async () => {
-    await closeServer();
-    await c.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  const bearer = {
-    Authorization: "Bearer project-test-token",
-    "X-Subagent-Platform": "1",
-  };
-
-  const post = jsonPost(base, bearer);
-
-  const login = await post("/api/login", { token: "project-test-token" });
-
-  const session = sessionCookie(login);
-
-  const cookie = { Cookie: session, "X-Subagent-Platform": "1" };
+  const base = await serveWithControl(t, c, app);
+  const { bearer, post, cookie } = await loginSession(base, token);
 
   async function repo(name: string) {
     const repository = join(dir, name);
@@ -194,7 +166,7 @@ test("MCP get_current_project reports the thread root without registering it", a
 
   await client.connect(
     new StreamableHTTPClientTransport(new URL(f.base + "/mcp"), {
-      requestInit: { headers: { Authorization: "Bearer project-test-token" } },
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
     }),
   );
 
@@ -244,7 +216,7 @@ test("HTTP exposes project registration only to the panel", async (t) => {
   await client.connect(
     new StreamableHTTPClientTransport(new URL(f.base + "/mcp"), {
       requestInit: {
-        headers: { Authorization: "Bearer project-test-token" },
+        headers: { Authorization: `Bearer ${token}` },
       },
     }),
   );

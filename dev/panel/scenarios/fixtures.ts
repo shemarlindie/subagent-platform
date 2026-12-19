@@ -204,3 +204,10 @@ export const previewEvents: Event[] = [
   ...wrapUpTimelines.flatMap((timeline) => timeline.events),
   ...recordedFixtures.flatMap((recorded) => recorded.events),
 ].map(decodedEvent);
+
+const eventsByTask = Map.groupBy(previewEvents, (event) => event.task_id);
+
+/** Read a task's static events without scanning the full preview on each lookup. */
+export function previewTaskEvents(taskId: string) {
+  return eventsByTask.get(taskId) ?? [];
+}

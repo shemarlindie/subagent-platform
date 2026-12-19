@@ -83,6 +83,12 @@ async function fixture(t: TestContext) {
     setProviders(available: string[]) {
       providers = available;
     },
+    /** Bypass validation to simulate settings saved by older versions. */
+    seedStored(owner: string, body: object) {
+      store.database.client
+        .prepare("INSERT INTO user_settings(owner,body) VALUES(?,?)")
+        .run(owner, JSON.stringify(body));
+    },
     stored() {
       return store.database.client
         .prepare("SELECT body FROM user_settings ORDER BY owner")
@@ -1094,22 +1100,15 @@ test("updates to user-only settings need user authority and save nothing", async
 test("malformed or pre-grouping stored settings fail with their owner instead of resetting to defaults", async (t) => {
   const f = await fixture(t);
 
-  const insert = f.store.database.client.prepare(
-    "INSERT INTO user_settings(owner,body) VALUES(?,?)",
-  );
-
-  insert.run(
-    "alice",
-    JSON.stringify({
-      task: {
-        provider: "fixture",
-        budget: { max_cost_usd: { amount: "lots" } },
-      },
-    }),
-  );
+  f.seedStored("alice", {
+    task: {
+      provider: "fixture",
+      budget: { max_cost_usd: { amount: "lots" } },
+    },
+  });
 
   // A body saved with the flat keys used before settings were grouped.
-  insert.run("bob", JSON.stringify({ default_provider: "fixture" }));
+  f.seedStored("bob", { default_provider: "fixture" });
 
   for (const owner of ["alice", "bob"]) {
     const malformed = new RegExp(`Stored settings for ${owner} is malformed`);
@@ -1135,9 +1134,7 @@ test("legacy global defaults are discarded without losing provider and profile s
     },
   };
 
-  f.store.database.client
-    .prepare("INSERT INTO user_settings(owner,body) VALUES(?,?)")
-    .run("alice", JSON.stringify(legacy));
+  f.seedStored("alice", legacy);
 
   f.reopen();
 
@@ -1223,9 +1220,7 @@ test("the previous single-host provider stays with Codex after an upgrade", asyn
   const saved = f.settings.defaults();
   saved.task.provider = "codex";
 
-  f.store.database.client
-    .prepare("INSERT INTO user_settings(owner,body) VALUES(?,?)")
-    .run("alice", JSON.stringify(saved));
+  f.seedStored("alice", saved);
 
   assert.equal(f.settings.taskInput("alice", {}, [], codex).provider, "codex");
 

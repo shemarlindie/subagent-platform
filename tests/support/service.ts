@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { isServiceVariable } from "../../src/core/service/platform/service/environment.ts";
 import { isProcessRunning } from "../../src/core/service/platform/service/process-info.ts";
 import { adminToken } from "../../src/core/service/platform/service/token.ts";
-import { waitForListening } from "./helpers.ts";
+import { listenOnFreePort } from "./helpers.ts";
 
 /** An isolated service, with a fixed port only when the test requires one. */
 export type Service = { data: string; port?: number };
@@ -13,8 +13,7 @@ export type Service = { data: string; port?: number };
 /** A loopback port that was free a moment ago. */
 export async function freePort() {
   const reservation = createServer();
-  await waitForListening(reservation.listen(0, "127.0.0.1"));
-  const { port } = reservation.address() as import("node:net").AddressInfo;
+  const port = await listenOnFreePort(reservation);
   await new Promise<void>((done) => reservation.close(() => done()));
 
   return port;

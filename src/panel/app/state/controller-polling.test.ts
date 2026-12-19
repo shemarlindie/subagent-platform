@@ -383,18 +383,13 @@ test("embedded startup retries through its update wait when its first read fails
   await flush();
   fails = false;
 
-  const previousReads = transport.calls.filter(
-    (call) => call.name === "app_list_tasks",
-  ).length;
+  const previousReads = transport.taskListReadCount;
 
   // The update wait's first retry returns the view.
   vi.advanceTimersByTime(2000);
   await flush();
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "app_list_tasks").length,
-    previousReads + 1,
-  );
+  assert.equal(transport.taskListReadCount, previousReads + 1);
 
   assert.equal(controller.getSnapshot().connection, "Connected");
 
@@ -495,23 +490,20 @@ test("a new revision refreshes a visible panel, and a hidden one once it is show
   const { controller, transport, environment } = setupPolling(t, "timeouts");
   await controller.start();
 
-  const reads = () =>
-    transport.calls.filter((call) => call.name === "app_list_tasks").length;
-
-  const initial = reads();
+  const initial = transport.taskListReadCount;
   transport.events.revision("boot:1");
   vi.advanceTimersByTime(100);
   await flush();
-  assert.equal(reads(), initial + 1);
+  assert.equal(transport.taskListReadCount, initial + 1);
 
   environment.setHidden(true);
   transport.events.revision("boot:2");
   vi.advanceTimersByTime(100);
   await flush();
-  assert.equal(reads(), initial + 1);
+  assert.equal(transport.taskListReadCount, initial + 1);
   environment.setHidden(false);
   await flush();
-  assert.equal(reads(), initial + 2);
+  assert.equal(transport.taskListReadCount, initial + 2);
 });
 
 test("each completed refresh restarts the fallback wait", async (t) => {
@@ -519,18 +511,15 @@ test("each completed refresh restarts the fallback wait", async (t) => {
   transport.streamUpdates();
   await controller.start();
 
-  const reads = () =>
-    transport.calls.filter((call) => call.name === "app_list_tasks").length;
-
-  const initial = reads();
+  const initial = transport.taskListReadCount;
   vi.advanceTimersByTime(20000);
   await controller.refresh();
   vi.advanceTimersByTime(20000);
   await flush();
-  assert.equal(reads(), initial + 1);
+  assert.equal(transport.taskListReadCount, initial + 1);
   vi.advanceTimersByTime(10000);
   await flush();
-  assert.equal(reads(), initial + 2);
+  assert.equal(transport.taskListReadCount, initial + 2);
 });
 
 test("a refresh leaves the connection status the transport reports", async (t) => {

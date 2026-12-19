@@ -97,6 +97,11 @@ export class FakeTransport implements Transport {
   /** The revision views return. */
   revision = "boot:1";
 
+  /** Includes list reads made while composing an update view. */
+  get taskListReadCount() {
+    return this.calls.filter(({ name }) => name === "app_list_tasks").length;
+  }
+
   /** Includes immediate view and draft reads as well as long polls. */
   get updateReads() {
     return this.calls
