@@ -262,6 +262,7 @@ async function approveCommand(
         command.command ??
         "Allow network access to " + command.networkApprovalContext?.host + "?",
       ...(denied === "cancel" && {
+        denialStopsTurn: true,
         formMessage: "Denying this request stops the turn.",
       }),
     },
