@@ -331,7 +331,7 @@ function drawRows(props: HistoryRows, divider?: number) {
   const stackRows = () => {
     if (!grouped.length) return;
 
-    rows.unshift(
+    rows.push(
       <Box flexDirection="column" gap={group === "children" ? "xs" : 0}>
         {grouped}
       </Box>,
@@ -340,18 +340,13 @@ function drawRows(props: HistoryRows, divider?: number) {
     grouped = [];
   };
 
-  // A full drawing cuts its last text, so draw the newest rows first.
-  for (let index = props.items.length - 1; index >= 0; index--) {
-    const row = drawRow(props, index);
-    const nextGroup = rowGroup(props.items[index]);
-    if (nextGroup !== group) stackRows();
+  for (const [index, item] of props.items.entries()) {
+    const nextGroup = rowGroup(item);
+    if (nextGroup !== group || index === divider) stackRows();
     group = nextGroup;
-    if (row) (group ? grouped : rows).unshift(row);
 
     if (index === divider) {
-      stackRows();
-
-      rows.unshift(
+      rows.push(
         <Box key={NEW_MESSAGES_ID}>
           <Box flexDirection="column" flexGrow={1}>
             <Divider label="New" color="suggestion" />
@@ -359,6 +354,9 @@ function drawRows(props: HistoryRows, divider?: number) {
         </Box>,
       );
     }
+
+    const row = drawRow(props, index);
+    if (row) (group ? grouped : rows).push(row);
   }
 
   stackRows();
