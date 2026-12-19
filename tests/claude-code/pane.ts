@@ -13,7 +13,8 @@ test("Conversation holds its place and reads replies only at the live end", asyn
 
   await waitFor(
     "Conversation turn",
-    ({ options }) => Array.isArray(options) && options.length === 3,
+    ({ options }) =>
+      Array.isArray(options) && options.some(({ value }) => value === "2"),
   );
 
   const reports = async () =>
@@ -34,6 +35,7 @@ test("Conversation holds its place and reads replies only at the live end", asyn
   expect(reads).toEqual([1, 2]);
   await press("conversation");
   await waitFor("conversation-back");
+  expect((await reports()).at(-1)).toBe("Third report");
   expect(reads).toEqual([1, 2, 3]);
 });
 

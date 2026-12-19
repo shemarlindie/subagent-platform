@@ -28,9 +28,10 @@ export function captureScenes(global: boolean) {
     search: [
       ...list,
       "search-tasks",
-      { wait: "task-search", submit: "Profile the production build" },
+      { wait: "task-search", submit: "production build" },
       "task-preview-profile",
-      { wait: "conversation", absent: "Loading messages…" },
+      { wait: "conversation" },
+      { wait: "Profile the production build", absent: "Loading messages…" },
     ],
     chat: [
       "conversation",

@@ -135,6 +135,10 @@ export async function openPane($: Engine, on: On) {
       case "app_wait_for_updates":
         return update(args as Update);
       case "app_set_task_read":
+        if (args.task_id !== task.id || args.read !== true) {
+          throw Error("Expected to mark the open task read");
+        }
+
         reads.push(Number(args.through));
 
         return { unread: false, through: args.through };
@@ -199,7 +203,7 @@ export async function openPane($: Engine, on: On) {
   ) {
     for (let i = 0; i < 40; i++) {
       const node = await ui.find({ key });
-      if (node && (!ready || ready(node.props))) return node;
+      if (node && (!ready || ready(node.props))) return;
       await clock.advance(50);
     }
 

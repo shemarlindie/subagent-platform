@@ -192,11 +192,10 @@ and uses the Claude Code CLI bundled with the Agent SDK. To try another version,
 set `SUBAGENT_PLATFORM_CLAUDE_PATH` to its absolute path.
 
 - `claude-code/testing` checks Conversation and deletion previews with a mock
-  clock and stubbed panel calls. A missing control lists the buttons drawn.
-- Search runs through the fixture MCP server because the tested versions of the
-  kit reject `ui.focus`. Check `test-results/claude-code/` for the report and
-  any drawing. To see the route,
-  [capture the scene](ui-verification.md#claude-code-pane-captures) with
+  clock and stubbed panel calls. On timeout, check the list of drawn buttons.
+- Search uses the fixture MCP server. Find the report and any drawing in
+  `test-results/claude-code/`. For a
+  [desktop replay](ui-verification.md#claude-code-pane-captures), run
   `npm run panel:capture -- --surface claude-code search`.
 
 Follow the [design review](ui-verification.md#design-review). For fields, type
