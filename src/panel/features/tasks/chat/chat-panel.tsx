@@ -11,7 +11,6 @@ import { ScrollLatestButton } from "../../../shared/components/scroll-latest-but
 import { useReadingScroll } from "../evidence/use-reading-scroll.ts";
 import { selectedTask } from "../list/selectors.ts";
 import { NEW_MESSAGES_ID } from "../unread/new-messages.ts";
-import { UnreadDot } from "../unread/unread-dot.tsx";
 import { useMarkRead } from "../unread/use-mark-read.ts";
 import { useNewMessagesFrom } from "../unread/use-new-messages-from.ts";
 import { composerMode, draftRow } from "./chat-model.ts";
@@ -196,7 +195,11 @@ export const ChatPanel = memo(function ChatPanel({
             unread ? "Scroll to unread messages" : "Scroll to latest message"
           }
           className="chat-scroll-latest"
-          badge={unread && <UnreadDot className="scroll-latest-unread" />}
+          badge={
+            unread && (
+              <span className="scroll-latest-unread" aria-hidden="true" />
+            )
+          }
           onClick={returnToLatest(scrollToLatest)}
         />
         {task?.folder_trust_pending &&

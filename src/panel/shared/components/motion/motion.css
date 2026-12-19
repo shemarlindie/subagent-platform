@@ -163,7 +163,7 @@
 }
 
 /* Status colours cross-fade. */
-.dot,
+.task-dot,
 .timeline-dot {
   transition:
     background-color var(--motion-slow) ease,

@@ -51,7 +51,9 @@ export function ChatProgress({
         {status && (
           <>
             <TaskStatusIcon tone={statusTone(status.kind)} />
-            <span title={status.label}>{status.label}</span>
+            <span className="text-ellipsis" title={status.label}>
+              {status.label}
+            </span>
           </>
         )}
       </div>

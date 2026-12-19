@@ -15,7 +15,7 @@ export const TaskStatusIcon = memo(function TaskStatusIcon({
 }: TaskStatusIconProps) {
   return (
     <span
-      className="row-status-icon dot"
+      className="task-dot"
       data-tone={tone}
       role={label ? "img" : undefined}
       aria-label={label}
