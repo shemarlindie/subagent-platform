@@ -53,14 +53,14 @@ export function Notices() {
   return (
     <Box flexDirection="column" gap="xs">
       {actionFailure && (
-        <Notice tone="error" message={actionFailure}>
-          <IconAction
-            id="failure-dismiss"
-            label="Dismiss"
-            icon="close"
-            onPress={controller.dismissActionFailure}
-          />
-        </Notice>
+        <Notice
+          tone="error"
+          message={actionFailure}
+          dismiss={{
+            id: "failure-dismiss",
+            onPress: controller.dismissActionFailure,
+          }}
+        />
       )}
       {offline && (
         <Action

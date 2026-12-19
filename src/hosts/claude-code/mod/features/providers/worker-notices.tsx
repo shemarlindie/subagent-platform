@@ -7,7 +7,7 @@ import {
   signInWarning,
 } from "../../../../../panel/features/providers/sign-in-expiry.ts";
 import type { Worker } from "../../../../../panel/features/providers/types.ts";
-import { Action, IconAction } from "../../ui/action.tsx";
+import { Action } from "../../ui/action.tsx";
 import { Actions } from "../../ui/actions.tsx";
 import { Box } from "../../ui/elements.ts";
 import { Notice } from "../../ui/notice.tsx";
@@ -41,17 +41,14 @@ function SignInNotice({ worker }: { worker: Worker }) {
     <Notice
       tone="warning"
       message={`${signInWarning(signIn, state.host)} ${signIn.command} in a terminal to sign in again.`}
-    >
-      <IconAction
-        icon="close"
-        id={`sign-in-dismiss-${worker.provider}`}
-        label="Dismiss"
-        onPress={() => {
+      dismiss={{
+        id: `sign-in-dismiss-${worker.provider}`,
+        onPress: () => {
           storage.setItem(key, String(Date.now() + HIDE_MS));
           host.redraw();
-        }}
-      />
-    </Notice>
+        },
+      }}
+    />
   );
 }
 

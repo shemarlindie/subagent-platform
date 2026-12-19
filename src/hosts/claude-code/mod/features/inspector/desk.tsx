@@ -87,14 +87,14 @@ function WorkspaceNotice({ task }: { task: Task }) {
   if (!reason || noticeDismissed(FALLBACK_NOTICES, task.id)) return null;
 
   return (
-    <Notice tone="warning" message={reason}>
-      <IconAction
-        id="workspace-dismiss"
-        icon="close"
-        label="Dismiss"
-        onPress={() => dismissNotice(FALLBACK_NOTICES, task.id)}
-      />
-    </Notice>
+    <Notice
+      tone="warning"
+      message={reason}
+      dismiss={{
+        id: "workspace-dismiss",
+        onPress: () => dismissNotice(FALLBACK_NOTICES, task.id),
+      }}
+    />
   );
 }
 
