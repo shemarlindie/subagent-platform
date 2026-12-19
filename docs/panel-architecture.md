@@ -77,6 +77,8 @@ Reuse the [React controls](react-panel.md#shared-controls) or
 controls by task or row ID so sorting and filtering preserve identity. Give icon
 actions accessible names. Keep search text separate from the selection.
 
+Keep unused icon assets and catalog entries for reuse in either panel.
+
 Keep unsent input through refreshes. Apply the same validation and pending
 checks to Enter and the submit button. Submit dialogs through
 `controller.submit` to keep errors, busy state and the scope captured when the
