@@ -82,8 +82,9 @@ export function taskView(task: string, tab?: Tab, title?: string): UndoView {
   };
 }
 
-/** Quotes text in a label, on one line and shortened past `max` characters. */
-export function quote(text: string, max = 60) {
+/** Quotes label text on one line, shortening it past 60 characters. */
+export function quote(text: string) {
+  const max = 60;
   const line = text.replace(/\s+/g, " ").trim();
 
   return `“${line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line}”`;

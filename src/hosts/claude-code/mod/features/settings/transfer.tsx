@@ -1,9 +1,9 @@
 import { Action } from "../../ui/action.tsx";
 import { Actions } from "../../ui/actions.tsx";
-import { Box } from "../../ui/elements.ts";
+import { Box, Text } from "../../ui/elements.ts";
 import { Help } from "../../ui/feedback.tsx";
 import { Field, hasText } from "../../ui/field.tsx";
-import { Labeled, Stacked } from "../../ui/labeled.tsx";
+import { Labeled } from "../../ui/labeled.tsx";
 import { view } from "../../ui/view.ts";
 
 const PASTED = "page:pasted";
@@ -77,7 +77,8 @@ export function Transfer({ edited }: { edited: boolean }) {
         </Labeled>
         {status && <Help>{status}</Help>}
       </Box>
-      <Stacked label="Import settings">
+      <Box flexDirection="column" gap="xs">
+        <Text weight="medium">Import settings</Text>
         <Field
           id="settings-paste"
           placeholder="Paste copied settings"
@@ -94,7 +95,7 @@ export function Transfer({ edited }: { edited: boolean }) {
             onPress={importPasted}
           />
         </Actions>
-      </Stacked>
+      </Box>
     </Box>
   );
 }

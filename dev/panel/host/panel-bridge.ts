@@ -28,7 +28,6 @@ export type PanelBridgeOptions = {
   record?: (kind: string, detail?: unknown) => void;
   onDisplayMode?: (mode: McpUiDisplayMode) => void;
   onHeight?: (height: number) => void;
-  onMessage?: (params: unknown) => void;
 };
 
 export function inspectToolCall(
@@ -105,7 +104,6 @@ export function connectPanel(
 
   bridge.onmessage = async (params) => {
     record("message", params);
-    options.onMessage?.(params);
 
     return {};
   };

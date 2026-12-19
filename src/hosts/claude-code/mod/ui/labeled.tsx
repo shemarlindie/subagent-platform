@@ -28,14 +28,3 @@ export const Labeled = ({ label, help, children }: LabeledProps) => (
     {help && <Help>{help}</Help>}
   </Box>
 );
-
-/** A name and help above a control that takes the page's width. */
-export const Stacked = ({ label, help, children }: LabeledProps) => (
-  <Box flexDirection="column" gap="xs">
-    <Box flexDirection="column">
-      <Text weight="medium">{label}</Text>
-      {help && <Help>{help}</Help>}
-    </Box>
-    {children}
-  </Box>
-);

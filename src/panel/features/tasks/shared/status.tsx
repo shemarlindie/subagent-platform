@@ -1,4 +1,3 @@
-import type { ActivityState } from "../../../../core/shared/tasks/activity/activity-events.ts";
 import {
   rowStatus,
   statusLabel,
@@ -9,15 +8,11 @@ import { TaskStatusIcon } from "../list/task-status-icon.tsx";
 
 interface TaskStatusProps {
   task: Task;
-  activity?: { text: string; state: ActivityState };
 }
 
-export function TaskStatus({ task, activity }: TaskStatusProps) {
+export function TaskStatus({ task }: TaskStatusProps) {
   const label = statusLabel(task);
-
-  const presentation = rowStatus(
-    activity ? { ...task, live_activity: activity } : task,
-  );
+  const presentation = rowStatus(task);
 
   return (
     <>

@@ -44,8 +44,8 @@ export function currentTarget(task: Task, stopping = false) {
 }
 
 /** The open task's Chat as read so far, with its child agents placed. */
-export function chatTimeline(task: Task, state = view().state) {
-  const { chat, draft } = state;
+export function chatTimeline(task: Task) {
+  const { chat, draft } = view().state;
   const taskChat = chat?.task === task.id ? chat : undefined;
   if (!taskChat) return undefined;
 

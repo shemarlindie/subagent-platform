@@ -261,10 +261,9 @@ const FIXTURE_SERVICE_PATH = "/fixture-service/tools/";
 export async function fixtureServiceCall(
   name: string,
   args: Record<string, unknown>,
-  request: typeof fetch = fetch,
 ): Promise<CallToolResult> {
   try {
-    const response = await request(FIXTURE_SERVICE_PATH + name, {
+    const response = await fetch(FIXTURE_SERVICE_PATH + name, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(args),
