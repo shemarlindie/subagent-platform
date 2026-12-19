@@ -171,14 +171,14 @@ function escapeXmlText(text: string) {
     .replaceAll(">", "&gt;");
 }
 
-/** Keep a 1.5px line from 12px to 18px and scale it with the icon outside that range. */
+/** Aim for 1.5px without crowding small icons or making large ones look thin. */
 function iconStrokeWidth(name: IconName, size: number) {
   // Each ellipsis dot is a round line cap whose diameter comes from the file.
   if (name === "more-horizontal" || name === "more-vertical") {
     return ICONS[name].strokeWidth;
   }
 
-  return Math.min(3, Math.max(2, (1.5 * 24) / size));
+  return Math.min(2.5, Math.max(2, (1.5 * 24) / size));
 }
 
 export function Icon({ name, size = 16, label, ...rest }: IconProps) {

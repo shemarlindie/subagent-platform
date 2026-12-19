@@ -136,7 +136,7 @@ describe("Icon", () => {
     expect(svg.querySelector("title path")).toBeNull();
   });
 
-  test("keeps a 1.5px stroke at toolbar sizes and scales it outside that range", () => {
+  test("keeps a 1.5px stroke from 15px to 18px and scales it outside that range", () => {
     function lineWidth(name: IconName, size: number) {
       const { container } = render(createElement(Icon, { name, size }));
       const svg = svgOf(container);
@@ -144,9 +144,10 @@ describe("Icon", () => {
       return (numberAttribute(svg, "stroke-width") * size) / VIEWBOX;
     }
 
-    expect(lineWidth("close", 8)).toBe(1);
-    expect(lineWidth("minus", 12)).toBe(1.5);
-    expect(lineWidth("settings", 14)).toBe(1.5);
+    expect(lineWidth("glasses", 10)).toBeCloseTo(1.04);
+    expect(lineWidth("archive", 12)).toBe(1.25);
+    expect(lineWidth("info", 15)).toBe(1.5);
+    expect(lineWidth("chevron-down", 16)).toBe(1.5);
     expect(lineWidth("task-card", 33)).toBe(2.75);
   });
 
