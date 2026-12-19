@@ -51,6 +51,7 @@ export type PreviewEvent =
 
 type Tab = {
   key: string;
+  send: (event: PreviewEvent) => void;
   close: () => void;
   relay?: Awaited<ReturnType<typeof openPane>>;
 };
@@ -96,7 +97,7 @@ export function claudePreview(): Plugin {
           done.resolve();
         };
 
-        const current: Tab = { key, close };
+        const current: Tab = { key, send, close };
         client.socket.once("close", close);
         tabs.set(client, current);
 
@@ -186,9 +187,7 @@ export function claudePreview(): Plugin {
         server.watcher.on("change", (file) => {
           if (!sources.some((dir) => file.startsWith(dir))) return;
 
-          for (const [client, { key }] of tabs) {
-            client.send("preview:event", { key, event: { type: "stale" } });
-          }
+          for (const tab of tabs.values()) tab.send({ type: "stale" });
         });
       }
 
