@@ -3,36 +3,10 @@ import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { GitState } from "../../../shared/tasks/model.ts";
-import {
-  assertPlainFolderAllowed,
-  projectRepository,
-} from "../../features/projects/projects.ts";
-import type { Control } from "../../features/tasks/runtime/control.ts";
-import { gitState, gitWorkTreeRoot } from "../../features/workspaces/git.ts";
-import { within } from "../../features/workspaces/workspace.ts";
-
-/** Fills the repository from the host directory hint when it names an approved project. */
-export async function withHostRepository(
-  c: Control,
-  args: Record<string, unknown>,
-  session = false,
-) {
-  if (args.repository !== undefined || args.task_id !== undefined) return args;
-  const directory = args.host_directory;
-  if (typeof directory !== "string") return args;
-
-  try {
-    const candidate = await hostProjectCandidate(c, directory, session);
-    if (!candidate) return args;
-
-    const repository = await projectRepository(c, candidate.repository);
-
-    return { ...args, repository };
-  } catch {
-    // Unknown/remote/unapproved directories do not grant access or block the UI.
-    return args;
-  }
-}
+import type { Control } from "../tasks/runtime/control.ts";
+import { gitState, gitWorkTreeRoot } from "../workspaces/git.ts";
+import { within } from "../workspaces/workspace.ts";
+import { assertPlainFolderAllowed } from "./projects.ts";
 
 /** Only Git roots are added automatically, since a chat's folder may be one-off. */
 export const isGitRoot = (candidate: { git?: GitState }) =>

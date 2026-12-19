@@ -1,20 +1,43 @@
 import { realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 
-import {
-  hostProjectCandidate,
-  isGitRoot,
-  registeredFolder,
-} from "../../platform/panel/host-context.ts";
 import type { Control } from "../tasks/runtime/control.ts";
 import { listedWorktrees, worktreeMain } from "../workspaces/checkout.ts";
 import { gitRepositoryRoot, gitWorkTreeRoot } from "../workspaces/git.ts";
 import { within } from "../workspaces/workspace.ts";
+import {
+  hostProjectCandidate,
+  isGitRoot,
+  registeredFolder,
+} from "./host-project.ts";
 import { projectRepository } from "./projects.ts";
 
-/** True when an existing grant, including an approved parent, covers the root. */
-async function isApproved(c: Control, root: string) {
-  return !!(await projectRepository(c, root).catch(() => undefined));
+/** Resolve an existing approval, including an approved parent or main checkout. */
+function approvedRepository(c: Control, root: string) {
+  return projectRepository(c, root).catch(() => undefined);
+}
+
+/** The panel and get_current_project use the same read-only approval check. */
+export async function resolveHostProject(
+  c: Control,
+  owner: string,
+  directory?: string,
+  session = false,
+) {
+  const candidate = await hostProjectCandidate(c, directory, session);
+  if (!candidate) return undefined;
+
+  return {
+    repository: await approvedRepository(c, candidate.repository),
+    candidate: {
+      ...candidate,
+      auto_register:
+        session ||
+        (isGitRoot(candidate) &&
+          !!c.projects &&
+          c.settings.values(owner).projects.auto_register_chat),
+    },
+  };
 }
 
 /**
@@ -51,7 +74,7 @@ export async function autoRegisterChatProject(
     }
 
     // Keep existing grants as they are instead of adding a redundant narrower row.
-    if (!(await isApproved(c, root))) await c.projects.register(root);
+    if (!(await approvedRepository(c, root))) await c.projects.register(root);
 
     return root;
   } catch {
@@ -105,7 +128,7 @@ async function sessionTarget(c: Control, root: string, repository: string) {
   // A worktree inside the session root inherits approval when the root is added.
   if (
     folder === root &&
-    ((await isApproved(c, checkout)) ||
+    ((await approvedRepository(c, checkout)) ||
       (await worktreeMain(checkout, [root]).catch(() => undefined)))
   ) {
     return checkout;
@@ -136,7 +159,7 @@ export async function sessionProject(
     );
   }
 
-  if (c.projects && !(await isApproved(c, root))) {
+  if (c.projects && !(await approvedRepository(c, root))) {
     await c.projects.register(root);
   }
 
@@ -162,34 +185,23 @@ export async function currentChatProject(
   directory?: string,
   session = false,
 ) {
-  const candidate = await hostProjectCandidate(c, directory, session);
+  const project = await resolveHostProject(c, owner, directory, session);
 
-  if (!candidate) {
+  if (!project) {
     if (session) throw new Error(missingSessionProject);
     throw new Error(
       "The host supplied no usable local project directory. Use the absolute repository path from the task context. If it needs approval, direct the user to Add project in the panel.",
     );
   }
 
-  const { repository: root, git } = candidate;
-  const registered = await isApproved(c, root);
-
-  const auto =
-    session ||
-    (isGitRoot(candidate) &&
-      !!c.projects &&
-      c.settings.values(owner).projects.auto_register_chat);
+  const { auto_register, ...candidate } = project.candidate;
 
   return {
-    repository: root,
-    ...(git ? { git } : {}),
-    registered,
-    auto_register_on_task_start: auto,
-    // Read-only callers never register; they hand the decision to the user.
-    ...(registered
-      ? {}
-      : {
-          next_step: approvalStep(session, auto),
-        }),
+    ...candidate,
+    registered: !!project.repository,
+    auto_register_on_task_start: auto_register,
+    ...(!project.repository && {
+      next_step: approvalStep(session, auto_register),
+    }),
   };
 }

@@ -8,7 +8,7 @@ import { aboutInfo, openDataDirectory } from "../../service/about.ts";
 import { activityTools } from "./activity-tools.ts";
 import {
   sendMessage,
-  startRepository,
+  startTaskFromTool,
   type agentTools,
 } from "./agent-tools.ts";
 import { taskId, tool, type ToolContext } from "./definition.ts";
@@ -57,26 +57,14 @@ export function userTools(
       panel: false,
       description:
         "User interface only: create a task with the user-selected native permission mode.",
-      run: async (a, hostDirectory) => {
-        const repository = await startRepository(
-          context,
-          hostDirectory,
-          a.repository,
-        );
-
-        const { folder_trust, ...input } = a;
-
+      run: async ({ folder_trust, ...input }, directory) => {
         try {
-          return await c.start(
-            owner,
-            {
-              ...input,
-              repository,
-              conversation_id: input.conversation_id ?? undefined,
-            },
+          return await startTaskFromTool(
+            context,
             "user",
+            directory,
+            input,
             folder_trust,
-            host,
           );
         } catch (error) {
           if (error instanceof FolderTrustRequired) return error.prompt;

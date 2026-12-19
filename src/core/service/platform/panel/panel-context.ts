@@ -11,15 +11,11 @@ import {
   panelTask,
   type PanelTaskList,
 } from "../../../shared/tasks/task-list.ts";
+import { resolveHostProject } from "../../features/projects/chat-project.ts";
 import { projectRepository } from "../../features/projects/projects.ts";
 import type { Control } from "../../features/tasks/runtime/control.ts";
 import type { TaskFilters } from "../../features/tasks/storage/task-rows.ts";
 import { linkedCheckout } from "../../features/workspaces/checkout.ts";
-import {
-  hostProjectCandidate,
-  isGitRoot,
-  withHostRepository,
-} from "./host-context.ts";
 
 export const panelContextInput = z.strictObject({
   conversation_id: z.string().min(1).max(256).nullable().optional(),
@@ -56,7 +52,6 @@ export async function resolvePanelContext(
   args: PanelContextInput,
   session = false,
 ) {
-  args = await withHostRepository(c, args, session);
   const target = args.task_id ? c.store.get(args.task_id, owner) : undefined;
 
   if (
@@ -77,11 +72,18 @@ export async function resolvePanelContext(
     : undefined;
 
   const source = target ?? latest;
-  let repository = args.repository ?? source?.repository;
 
-  if (repository) {
+  const hint =
+    args.repository === undefined && args.task_id === undefined
+      ? await resolveHostProject(c, owner, args.host_directory, session)
+      : undefined;
+
+  const requested = args.repository ?? source?.repository;
+  let repository = hint?.repository;
+
+  if (!repository && requested) {
     try {
-      repository = await projectRepository(c, repository);
+      repository = await projectRepository(c, requested);
     } catch (error) {
       if (args.repository || target) throw error;
       // History is a default, not a requirement to keep an old checkout alive.
@@ -103,25 +105,13 @@ export async function resolvePanelContext(
     project = (await linkedCheckout(repository)).project;
   }
 
-  const candidate =
-    !args.repository && !target && args.conversation_id !== null
-      ? await hostProjectCandidate(c, args.host_directory, session)
-      : undefined;
-
   return {
-    ...(candidate && candidate.repository !== repository
-      ? {
-          panel_project_candidate: {
-            ...candidate,
-            // New task may offer it; starting that task adds it with the user's choice.
-            auto_register:
-              session ||
-              (isGitRoot(candidate) &&
-                !!c.projects &&
-                c.settings.values(owner).projects.auto_register_chat),
-          },
-        }
-      : {}),
+    ...(hint &&
+      !hint.repository &&
+      args.conversation_id !== null &&
+      hint.candidate.repository !== repository && {
+        panel_project_candidate: hint.candidate,
+      }),
     panel_scope: {
       conversation_id: conversationId,
       ...(repository

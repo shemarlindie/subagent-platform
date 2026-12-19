@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { attachmentsSchema } from "../../../../shared/attachments/model.ts";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
+import type { FolderDecision } from "../../../../shared/projects/folder-trust.ts";
 import {
   conversation,
   MESSAGE_EVENTS,
@@ -42,46 +43,62 @@ import {
   type ToolContext,
 } from "./definition.ts";
 
-const startToolInput = startSchema
-  .extend({
-    attachments: attachmentsSchema,
-    conversation_id: startSchema.shape.conversation_id.nullable(),
-    provider: startSchema.shape.provider.optional(),
-    worker_profile: startSchema.shape.worker_profile.unwrap().optional(),
-    workspace_strategy: startSchema.shape.workspace_strategy
-      .unwrap()
-      .optional(),
-    budget: startSchema.shape.budget
-      .unwrap()
-      .extend(budgetRaiseSchema.shape)
-      .strict()
-      .optional(),
-  })
-  // A misnamed field would otherwise start the task without it.
-  .strict();
-
-/** `start_task` input. A host that supplies the session's project makes the repository optional. */
+/** Only a host that supplies the session project can default the repository. */
 const startInput = (session?: true) =>
-  startToolInput.extend({
-    repository: session
-      ? startSchema.shape.repository
-          .optional()
-          .describe(
-            "Absolute folder in the session project or a linked worktree. Subfolders select their containing project or checkout. Omit to use the session project.",
-          )
-      : startSchema.shape.repository,
-  });
+  startSchema
+    .extend({
+      repository: session
+        ? startSchema.shape.repository
+            .optional()
+            .describe(
+              "Absolute folder in the session project or a linked worktree. Subfolders select their containing project or checkout. Omit to use the session project.",
+            )
+        : startSchema.shape.repository,
+      conversation_id: startSchema.shape.conversation_id.nullable(),
+      provider: startSchema.shape.provider.optional(),
+      worker_profile: startSchema.shape.worker_profile.unwrap().optional(),
+      workspace_strategy: startSchema.shape.workspace_strategy
+        .unwrap()
+        .optional(),
+      budget: startSchema.shape.budget
+        .unwrap()
+        .extend(budgetRaiseSchema.shape)
+        .strict()
+        .optional(),
+    })
+    // A misnamed field would otherwise start the task without it.
+    .strict();
 
-/** Both task entrypoints follow the requesting host's project rules. */
-export async function startRepository(
+type StartInput = z.infer<ReturnType<typeof startInput>>;
+
+/** Both start tools apply the host's project rules and the caller's authority. */
+export async function startTaskFromTool(
   { c, owner, host }: ToolContext,
-  directory?: string,
-  repository?: string,
+  authority: InputAuthority,
+  directory: string | undefined,
+  input: StartInput,
+  trust?: true | FolderDecision,
 ) {
-  if (host?.sessionProject) return sessionProject(c, directory, repository);
-  await autoRegisterChatProject(c, owner, directory, repository);
+  let { repository } = input;
 
-  return repository;
+  if (host?.sessionProject) {
+    repository = await sessionProject(c, directory, repository);
+  } else {
+    await autoRegisterChatProject(c, owner, directory, repository);
+  }
+
+  // Null opts out of host correlation. Stored tasks use an optional string.
+  return c.start(
+    owner,
+    {
+      ...input,
+      repository,
+      conversation_id: input.conversation_id ?? undefined,
+    },
+    authority,
+    trust,
+    host,
+  );
 }
 
 /** Both send tools report the same receipt. Each passes its authenticated sender. */
@@ -155,23 +172,11 @@ export function agentTools(context: ToolContext) {
       conversation: "chat",
       description:
         "Start a background task from the user's full request in description. Use attachments for material the worker wouldn't find on its own. If the result has workspace_fallback, tell the user the task runs directly in the project folder without an isolated worktree. To show an existing task, open the panel with its task_id instead of starting another.",
-      schema: startInput(host?.sessionProject),
-      // Null opts out of host correlation; persisted tasks keep the optional string contract.
-      run: async (a, hostDirectory) => {
-        const repository = await startRepository(
-          context,
-          hostDirectory,
-          a.repository,
-        );
-
-        return c.start(
-          owner,
-          { ...a, repository, conversation_id: a.conversation_id ?? undefined },
-          authority,
-          undefined,
-          host,
-        );
-      },
+      schema: startInput(host?.sessionProject).extend({
+        attachments: attachmentsSchema,
+      }),
+      run: (a, directory) =>
+        startTaskFromTool(context, authority, directory, a),
     }),
     get_task: tool({
       readOnly: true,
