@@ -1,5 +1,5 @@
 // Run the built mod with the SDK's Claude Code binary and an empty home.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -33,7 +33,14 @@ try {
     stdio: "inherit",
   };
 
-  execFileSync(cli, ["--version"], options);
+  const result = spawnSync(cli, ["--version"], options);
+
+  if (result.status !== 0) {
+    throw new Error(
+      `Cannot run Claude Code at ${cli}. Run npm ci or set SUBAGENT_PLATFORM_CLAUDE_PATH to the CLI executable.`,
+    );
+  }
+
   execFileSync(cli, ["plugin", "test", plugin], options);
 
   // The kit lacks the host focus call used by Search. Drive the real fixture server.

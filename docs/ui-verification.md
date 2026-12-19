@@ -98,11 +98,12 @@ the host.
 For close-ups, use `--target`. It crops the screenshot even if a redraw replaces
 the element.
 
-Omit `--task` to use a prepared scene. Choose `task` (default), `list`, `chat`,
-`changes`, `worker`, `finished`, `manage`, `archived` or `settings`. Use `task`
-for the question form, `chat` for Conversation and `finished` for a Codex task
-with the plan meter. Desk states have their own scenes: `running`, `permission`
-(with folder trust), `oversized`, `limit`, `answered` and `wrap-up`.
+Omit `--task` to use a prepared scene. Choose `task` (default), `list`,
+`search`, `chat`, `changes`, `worker`, `finished`, `manage`, `archived` or
+`settings`. Use `task` for the question form, `chat` for Conversation and
+`finished` for a Codex task with the plan meter. Desk states have their own
+scenes: `running`, `permission` (with folder trust), `oversized`, `limit`,
+`answered` and `wrap-up`.
 
 - `--tree` saves the CLI drawing as JSON without Chromium.
 - `--platform terminal` records the interactive CLI and renders its output with
