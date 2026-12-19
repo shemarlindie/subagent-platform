@@ -30,6 +30,29 @@ export type Session = {
 
 export const cli = process.env.SUBAGENT_PLATFORM_CLAUDE_PATH || "claude";
 
+/** Stage the fixture plugin in an isolated home for pane tests and captures. */
+export async function prepareFixturePlugin(home: string, bundle?: string) {
+  const plugin = join(home, "plugin");
+
+  await promisify(execFile)(process.execPath, [
+    "scripts/dev-mod.mjs",
+    "--capture",
+    plugin,
+    ...(bundle ? [bundle] : []),
+  ]);
+
+  return {
+    plugin,
+    env: {
+      PATH: process.env.PATH,
+      HOME: home,
+      TMPDIR: home,
+      CLAUDE_CODE_ENTRYPOINT: "subagent-platform",
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    },
+  };
+}
+
 /** Build just the other revision's mod. Both sides use this checkout's fixture server. */
 export function baseBundle(dir: string) {
   execFileSync(process.execPath, [resolve("scripts/build-mod.mjs")], {
@@ -53,7 +76,6 @@ export async function withSession<T>(
 ) {
   const home = await mkdtemp(join(await realpath(tmpdir()), "mod-capture-"));
   const cwd = join(home, "project");
-  const plugin = join(home, "plugin");
   const config = join(home, ".claude");
   const calls = { model: false };
 
@@ -87,12 +109,7 @@ export async function withSession<T>(
   let child: ChildProcessWithoutNullStreams | undefined;
 
   try {
-    await promisify(execFile)(process.execPath, [
-      "scripts/dev-mod.mjs",
-      "--capture",
-      plugin,
-      ...(bundle ? [bundle] : []),
-    ]);
+    const { plugin, env: baseEnv } = await prepareFixturePlugin(home, bundle);
 
     await mkdir(cwd);
     await mkdir(config);
@@ -124,23 +141,19 @@ export async function withSession<T>(
     const origin = `http://127.0.0.1:${addr.port}`;
 
     const env = {
+      ...baseEnv,
       MOD_CAPTURE: JSON.stringify({
         ...fixtures,
         log: origin + endpoint,
         clock: !!preview?.time,
       }),
-      PATH: process.env.PATH,
-      HOME: home,
       // The fixture server can exit before it removes its own temporary files.
-      TMPDIR: home,
       TEMP: home,
       TMP: home,
       CLAUDE_CONFIG_DIR: config,
       ANTHROPIC_API_KEY: "fixture",
       ANTHROPIC_BASE_URL: origin,
-      CLAUDE_CODE_ENTRYPOINT: "subagent-platform",
       CLAUDE_CODE_ENABLE_MODS: "1",
-      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
       CLAUDE_CODE_DISABLE_CLAUDE_AI_MCP: "1",
       DISABLE_AUTOUPDATER: "1",
       TERM: "xterm-256color",
