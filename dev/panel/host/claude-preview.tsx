@@ -69,13 +69,7 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
     const send = (command: PreviewCommand) =>
       hot.send("preview:command", { key, command });
 
-    const timeout = setTimeout(
-      () =>
-        fail(
-          "Claude Code did not start. Check the CLI and Claude Desktop versions, then relaunch.",
-        ),
-      15000,
-    );
+    let timeout: ReturnType<typeof setTimeout> | undefined;
 
     const fail = (message: string) => {
       if (closed) return;
@@ -99,6 +93,15 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
           break;
 
         case "renderer": {
+          // The first renderer download can take longer than the CLI startup.
+          timeout = setTimeout(
+            () =>
+              fail(
+                "Claude Code did not start. Check the CLI and Claude Desktop versions, then relaunch.",
+              ),
+            15000,
+          );
+
           iframe.onload = () => {
             const desktop = iframe.contentWindow as Desktop;
             view = desktop;

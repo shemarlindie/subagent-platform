@@ -114,23 +114,24 @@ const hosts = {
     );
 
     const plugin = `${name}@${marketplace}`;
+    const claude = process.env.SUBAGENT_PLATFORM_CLAUDE_PATH || "claude";
 
     return {
       plugin,
       uninstall() {
-        remove("claude", ["plugin", "uninstall", plugin], (stderr) =>
+        remove(claude, ["plugin", "uninstall", plugin], (stderr) =>
           stderr.includes(`Plugin "${plugin}" not found in installed plugins`),
         );
 
         remove(
-          "claude",
+          claude,
           ["plugin", "marketplace", "remove", marketplace],
           (stderr) => stderr.includes(`Marketplace '${marketplace}' not found`),
         );
       },
       install() {
-        run("claude", ["plugin", "marketplace", "add", release]);
-        run("claude", ["plugin", "install", plugin]);
+        run(claude, ["plugin", "marketplace", "add", release]);
+        run(claude, ["plugin", "install", plugin]);
       },
       uninstalled: "",
       installed:

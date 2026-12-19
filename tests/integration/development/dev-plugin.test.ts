@@ -39,7 +39,7 @@ function findCli(name: string) {
 }
 
 const codex = process.env.CODEX_BIN || findCli("codex");
-const claude = findCli("claude");
+const claude = process.env.SUBAGENT_PLATFORM_CLAUDE_PATH || findCli("claude");
 
 // Exercise the real packaging and CLI with a tiny build and isolated state.
 async function fixture(t: TestContext) {
@@ -106,6 +106,7 @@ for (const file of ["main.js", "stdio.js", "claude-code-stdio.js", "mod.js", "ap
     CODEX_HOME: codexHome,
     CODEX_BIN: codex,
     CLAUDE_CONFIG_DIR: claudeConfig,
+    SUBAGENT_PLATFORM_CLAUDE_PATH: claude,
     SUBAGENT_PLATFORM_DATA: data,
   };
 
