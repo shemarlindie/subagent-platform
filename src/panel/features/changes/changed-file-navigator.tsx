@@ -78,7 +78,7 @@ export function ChangedFileNavigator({
                   })}
                   aria-label="Collapse file navigator"
                 >
-                  <Icon name="close" size={8} strokeWidth={3} />
+                  <Icon name="close" size={8} />
                 </Popover.Close>
               </div>
               {open && (

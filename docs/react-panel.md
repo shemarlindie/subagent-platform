@@ -128,9 +128,10 @@ inspect pending states in the fixture UI.
   included, reaches the edges on its longer axis, and center it on the other.
   The icon unit test checks this fit and accepts only `path`, `circle`, `rect`
   and `g` elements without transforms, with unitless numbers. Every file sets a
-  stroke width on the root `<svg>`, which the catalog requires. Pick `size` for
-  the visible size, and render shapes that cover more area, such as squares, a
-  little smaller than circles beside them.
+  stroke width on the root `<svg>`. Set only `size` at the call site. `Icon`
+  uses a 1.5px line from 12px to 18px and scales it outside that range. A
+  heavier line can extend past the viewBox. Ellipsis dots keep their source
+  diameter. Render squares a little smaller than circles beside them.
 - The `view-switch` and `view-option` classes style a Base UI `ToggleGroup` as a
   segmented control.
 - `ProgressBar` and `ProgressRing` draw a decorative fill for a 0 to 1 value in

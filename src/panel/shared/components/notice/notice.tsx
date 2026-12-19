@@ -34,12 +34,7 @@ export function Notice({
     >
       <div className="notice-row">
         <div className="notice-summary">
-          <Icon
-            name={icon}
-            size={15}
-            strokeWidth={2.25}
-            className="notice-icon"
-          />
+          <Icon name={icon} size={15} className="notice-icon" />
           <div className="notice-copy">
             {heading && <h3>{heading}</h3>}
             {message && <div className="notice-message">{message}</div>}

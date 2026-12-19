@@ -6,7 +6,7 @@ import { createElement } from "react";
 import { svgPathBbox } from "svg-path-bbox";
 import { afterEach, describe, expect, test } from "vitest";
 
-import { Icon } from "./icons.tsx";
+import { Icon, type IconName } from "./icons.tsx";
 
 afterEach(cleanup);
 
@@ -136,7 +136,21 @@ describe("Icon", () => {
     expect(svg.querySelector("title path")).toBeNull();
   });
 
-  test("artwork fills the viewBox on its longer axis and centers on the other", () => {
+  test("keeps a 1.5px stroke at toolbar sizes and scales it outside that range", () => {
+    function lineWidth(name: IconName, size: number) {
+      const { container } = render(createElement(Icon, { name, size }));
+      const svg = svgOf(container);
+
+      return (numberAttribute(svg, "stroke-width") * size) / VIEWBOX;
+    }
+
+    expect(lineWidth("close", 8)).toBe(1);
+    expect(lineWidth("minus", 12)).toBe(1.5);
+    expect(lineWidth("settings", 14)).toBe(1.5);
+    expect(lineWidth("task-card", 33)).toBe(2.75);
+  });
+
+  test("source artwork fills the viewBox on its longer axis and centers on the other", () => {
     const failures = Object.entries(iconSources).flatMap(([path, source]) => {
       const name = path.slice(path.lastIndexOf("/") + 1);
 

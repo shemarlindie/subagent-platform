@@ -135,6 +135,7 @@ export function ImageGallery({
         <StepNav
           label="Viewed images"
           noun="image"
+          iconSize={12}
           index={index}
           items={images}
           onStep={show}
