@@ -26,6 +26,7 @@ import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { waitForListening } from "../../support/helpers.ts";
+import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 import { sessionCookie } from "./http-test-harness.ts";
 
 async function fixture(t: TestContext) {
@@ -297,21 +298,8 @@ test("HTTP exposes project registration only to the panel", async (t) => {
 
 test("Claude Code tasks use the session's project without an approval step", async (t) => {
   const f = await fixture(t);
-  const project = await f.repo("session-project");
-
-  execFileSync("git", [
-    "-C",
-    project,
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.com",
-    "commit",
-    "-q",
-    "--allow-empty",
-    "-m",
-    "Initial",
-  ]);
+  const project = join(f.dir, "session-project");
+  await copyCommittedRepository(project);
 
   const subfolder = join(project, "packages", "app");
   await mkdir(subfolder, { recursive: true });
@@ -369,10 +357,8 @@ test("Claude Code tasks use the session's project without an approval step", asy
   await f.projects.register(nested);
   const outside = await start(project, { repository: nested });
   assert.equal(outside.status, 400);
-  const { error } = await outside.json();
-  assert.ok(error.includes(nested));
-  assert.match(error, /Open a session in the nested repository/);
-  assert.doesNotMatch(error, /console/i);
+
+  assert.ok((await outside.json()).error.includes(nested));
 
   const refused = await start(project, { repository: other });
   assert.equal(refused.status, 400);

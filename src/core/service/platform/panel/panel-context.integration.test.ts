@@ -280,21 +280,13 @@ test("sandbox directory hints resolve approved Git roots without granting access
   const b = await f.repo("unapproved", false);
 
   await mkdir(join(a, "src"));
-  const alias = join(f.dir, "alias");
+  const alias = join(f.dir, "approved alias");
   await symlink(a, alias, "dir");
 
   const host_directory = pathToFileURL(join(alias, "src")).href;
 
-  assert.equal(
-    (await resolvePanelContext(f.c, "alice", { host_directory })).panel_scope
-      .repository,
-    a,
-  );
-
   assert.deepEqual(
-    await resolvePanelContext(f.c, "alice", {
-      host_directory: pathToFileURL(join(a, "src")).href,
-    }),
+    await resolvePanelContext(f.c, "alice", { host_directory }),
     {
       panel_scope: { conversation_id: null, repository: a, revision: "HEAD" },
     },
@@ -664,11 +656,23 @@ test("paged task lists take read completed tasks by cursor, ties included, and s
   assert.equal(history.read_completed_through?.missing?.key, 32);
 });
 
-test("a chat in a registered plain folder's subfolder opens the parent in the panel", async (t) => {
+test("a plain folder needs approval before the panel can use it for subfolders", async (t) => {
   const { c, dir, projects } = await fixture(t);
   const folder = join(dir, "notes");
   const child = join(folder, "deep", "inside");
   await mkdir(child, { recursive: true });
+
+  const context = await resolvePanelContext(c, "alice", {
+    conversation_id: "chat",
+    host_directory: pathToFileURL(folder).href,
+  });
+
+  assert.deepEqual(context.panel_project_candidate, {
+    repository: folder,
+    git: "none",
+    auto_register: false,
+  });
+
   await projects.register(folder);
 
   assert.deepEqual(
@@ -683,21 +687,4 @@ test("a chat in a registered plain folder's subfolder opens the parent in the pa
       },
     },
   );
-});
-
-test("a plain chat folder is a candidate that isn't added automatically", async (t) => {
-  const { c, dir } = await fixture(t);
-  const folder = join(dir, "notes");
-  await mkdir(folder);
-
-  const context = await resolvePanelContext(c, "alice", {
-    conversation_id: "chat",
-    host_directory: pathToFileURL(folder).href,
-  });
-
-  assert.deepEqual(context.panel_project_candidate, {
-    repository: folder,
-    git: "none",
-    auto_register: false,
-  });
 });

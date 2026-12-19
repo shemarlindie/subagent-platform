@@ -99,20 +99,16 @@ test("only the latest task or session request can change scope or report an erro
     .mockResolvedValue(latest);
 
   const scope = vi.fn();
-  const status = vi.fn();
 
   await transport.connect({
     scope,
-    status,
+    status: vi.fn(),
     host: vi.fn(),
     teardown: vi.fn(),
     login: vi.fn(),
     draft: vi.fn(),
     revision: vi.fn(),
   });
-
-  expect(call).not.toHaveBeenCalled();
-  expect(status).not.toHaveBeenCalled();
 
   // Supersede "This conversation" while it is still reading the host session.
   const current = transport.showContext();

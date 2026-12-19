@@ -37,7 +37,7 @@ describe("handoffMessage", () => {
     const message = handoffMessage(task, { kind: "reply", id: "old-reply" });
 
     expect(message).toContain("old-reply");
-    expect(message).toContain("list_messages");
+    expect(message).toContain("Retrieve the selected context");
     expect(message).not.toContain("Latest reply.");
   });
 
@@ -49,8 +49,7 @@ describe("handoffMessage", () => {
     );
 
     expect(message).toContain("huge.ts");
-    expect(message).toContain("x".repeat(5000));
-    expect(message).not.toContain("x".repeat(5001));
+    expect(message).toContain("x".repeat(5000) + "… (truncated)");
     expect(message).toContain("get_changed_file");
   });
 
