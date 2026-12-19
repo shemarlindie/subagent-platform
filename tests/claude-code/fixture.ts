@@ -2,6 +2,7 @@ import type { On } from "claude-code";
 import { mock, type Engine } from "claude-code/testing";
 
 import type { ChatMessage } from "../../src/core/shared/tasks/conversation/chat.ts";
+import type { TaskDeletionPreview } from "../../src/core/shared/tasks/deletion-contract.ts";
 import type { ViewRequest } from "../../src/panel/app/state/panel-view.ts";
 
 const repository = "/demo/project";
@@ -91,6 +92,40 @@ export async function openPane($: Engine, on: On) {
     };
   }
 
+  const removal: { available: boolean; submitted: Record<string, unknown>[] } =
+    { available: true, submitted: [] };
+
+  async function preview(
+    includeSession: boolean,
+  ): Promise<TaskDeletionPreview> {
+    await clock.sleep(100);
+    const { available } = removal;
+    const tree = { root: "root-session", children: ["child-session"] };
+
+    const session = {
+      id: tree.root,
+      provider: task.provider,
+      resources: [],
+      tree,
+    };
+
+    return {
+      tasks: [
+        {
+          id: task.id,
+          title: task.title,
+          repository,
+          ...(includeSession && available && { session }),
+        },
+      ],
+      includeSession,
+      sessionDeletion: { available },
+      ...((!includeSession || available) && {
+        confirmation: (includeSession ? "a" : "b").repeat(64),
+      }),
+    };
+  }
+
   async function respond(name: string, args: Record<string, unknown>) {
     switch (name) {
       case "get_panel_context":
@@ -103,6 +138,12 @@ export async function openPane($: Engine, on: On) {
         reads.push(Number(args.through));
 
         return { unread: false, through: args.through };
+      case "app_preview_task_deletion":
+        return preview(args.delete_agent_task === true);
+      case "app_delete_tasks":
+        removal.submitted.push(args);
+
+        return {};
       case "app_get_change_counts":
       case "app_record_timing":
         return {};
@@ -188,5 +229,5 @@ export async function openPane($: Engine, on: On) {
     });
   }
 
-  return { ui, press, waitFor, reply, reads, scrollUp };
+  return { ui, press, waitFor, reply, reads, scrollUp, removal };
 }
