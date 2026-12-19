@@ -1,7 +1,7 @@
 import type { Project } from "../../../../../panel/app/state/types.ts";
 import {
   projectChoices,
-  projectGroupName,
+  projectOptions,
   projectScopeName,
 } from "../../../../../panel/features/projects/selectors.ts";
 import {
@@ -103,13 +103,7 @@ export function ProjectSelect() {
     <Select
       key="Project"
       value={state.project ?? state.repository ?? ""}
-      options={[
-        { value: "", label: "All projects" },
-        ...[...choices].map(([value, project]) => ({
-          value,
-          label: projectGroupName(value, project),
-        })),
-      ]}
+      options={projectOptions(choices)}
       onSelect={(value) =>
         controller.run(() => openProject(choices.get(value)))
       }

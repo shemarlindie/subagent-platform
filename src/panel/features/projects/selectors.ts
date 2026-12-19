@@ -70,6 +70,18 @@ export function projectGroupName(key: string, target?: Project) {
   );
 }
 
+/** Project picker entries in the same order as the available checkouts. */
+export function projectOptions(choices: ReadonlyMap<string, Project>) {
+  return [
+    { value: "", label: "All projects" },
+    ...Array.from(choices, ([value, project]) => ({
+      value,
+      label: projectGroupName(value, project),
+      description: project.repository,
+    })),
+  ];
+}
+
 /** Name the current scope even when only a linked checkout is registered. */
 export function projectScopeName(key: string | undefined, projects: Project[]) {
   if (!key) return "All projects";
