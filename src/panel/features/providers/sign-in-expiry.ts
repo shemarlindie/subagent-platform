@@ -1,6 +1,6 @@
 import { providerMetadata } from "../../../core/shared/providers/metadata.ts";
 import {
-  formatUserDateTime,
+  formatUserDate,
   type UserDateTimePreferences,
 } from "../../shared/utils/user-date-time.ts";
 import type { Worker } from "./types.ts";
@@ -58,12 +58,7 @@ export function signInWarning(
     return `${name} sign-in may have ended. If tasks are refused, run`;
   }
 
-  const date = formatUserDateTime(expiry.endsAt, host, {
-    hour: undefined,
-    minute: undefined,
-    second: undefined,
-    timeZoneName: undefined,
-  });
+  const date = formatUserDate(expiry.endsAt, host);
 
   return `${name} sign-in ends by ${date}. Run`;
 }

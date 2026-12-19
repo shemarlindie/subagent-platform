@@ -12,7 +12,7 @@ import {
   NEW_MESSAGES_ID,
   newMessagesIndex,
 } from "../../../../../panel/features/tasks/unread/new-messages.ts";
-import { formatUserDateTime } from "../../../../../panel/shared/utils/user-date-time.ts";
+import { formatUserTime } from "../../../../../panel/shared/utils/user-date-time.ts";
 import { Action } from "../../ui/action.tsx";
 import { Disclosure } from "../../ui/disclosure.tsx";
 import { Divider } from "../../ui/divider.tsx";
@@ -131,14 +131,7 @@ function drawRow(
             </Marked>
           </Box>
           <Box flexShrink={0}>
-            <Help>
-              {formatUserDateTime(item.timestamp, state.host, {
-                day: undefined,
-                month: undefined,
-                year: undefined,
-                timeZoneName: undefined,
-              })}
-            </Help>
+            <Help>{formatUserTime(item.timestamp, state.host)}</Help>
           </Box>
         </Box>
       );
