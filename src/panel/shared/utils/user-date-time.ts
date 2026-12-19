@@ -32,3 +32,29 @@ export function formatUserDateTime(
     return date.toLocaleString(undefined, dateOptions);
   }
 }
+
+/** The calendar date in the reader's time zone. */
+export function formatUserDate(
+  timestamp: string,
+  preferences?: UserDateTimePreferences,
+) {
+  return formatUserDateTime(timestamp, preferences, {
+    hour: undefined,
+    minute: undefined,
+    second: undefined,
+    timeZoneName: undefined,
+  });
+}
+
+/** The local time including seconds, without a date or zone label. */
+export function formatUserTime(
+  timestamp: string,
+  preferences?: UserDateTimePreferences,
+) {
+  return formatUserDateTime(timestamp, preferences, {
+    day: undefined,
+    month: undefined,
+    year: undefined,
+    timeZoneName: undefined,
+  });
+}

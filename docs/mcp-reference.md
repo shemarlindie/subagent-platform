@@ -1,13 +1,13 @@
 # MCP reference
 
-Use this guide when integrating task tools or the React panel. It explains the
-behavior and authority rules callers must preserve. Tool discovery supplies the
-current input schemas.
+Both plugins expose task tools through stdio. The Codex proxy and authenticated
+HTTP `/mcp` endpoint also serve the Delegated Work MCP App. Claude Code's
+[native pane](host-capabilities.md#claude-code) uses a private
+[`panel_call` tool](architecture.md#runtime-boundaries) for panel actions.
 
-The stdio proxy and the authenticated HTTP `/mcp` endpoint expose the same task
-tools and Delegated Work MCP App. The HTTP endpoint uses the MCP 2.0 server SDK
-for protocol revision `2026-07-28`, including `server/discover`, tools,
-resources and stateless connections.
+The HTTP endpoint uses the MCP 2.0 server SDK for protocol revision
+`2026-07-28`, including `server/discover`, tools, resources and stateless
+connections. Use tool discovery for current input schemas.
 
 - [Host capabilities](host-capabilities.md) covers host context, entrypoints,
   mentions and verification gaps.
@@ -17,15 +17,13 @@ resources and stateless connections.
 
 To delegate a task:
 
-1. Use `get_current_project` for the chat's project or `list_projects` for
-   approved checkouts. Skip `missing` folders. For linked worktrees, `project`
-   identifies the main checkout, `inherited` indicates approval through it and
-   `checkout_branch` gives the current branch when known.
-2. Pass the checkout's absolute path as `repository` to `list_workers` and
-   `start_task`. Check `policy` for
-   [managed limits](configuration.md#managed-policy). For
-   [approval](configuration.md#repository-access), follow `next_step` from
-   `get_current_project` or ask the user to approve the folder.
+1. In Claude Code, `start_task` uses the
+   [session project](host-capabilities.md#claude-code-session-project) by
+   default. In Codex, pass the absolute `repository` path from
+   `get_current_project` or `list_projects`. Skip `missing` checkouts and follow
+   `next_step` for [approval](configuration.md#repository-access).
+2. Call `list_workers` with the repository when known. Check `policy` for
+   [managed limits](configuration.md#managed-policy) before starting the task.
 3. Read replies with `list_messages`, which supports long polling. Read recorded
    edits with `get_changes`, using `scope: "turn"` for the latest turn. Use
    `list_tasks` for summaries and `get_task` for a task's full state.
@@ -33,6 +31,10 @@ To delegate a task:
    `submit_input` and its request ID. A supported command, such as `/compact`,
    runs in its own turn. See
    [Steering, queues and budgets](panel-guide.md#steering-queues-and-budgets).
+
+For linked worktrees, `project` identifies the main checkout, `inherited`
+indicates approval through it and `checkout_branch` names the current branch
+when known.
 
 `list_workers` caches model lists, including partial results and failures, for
 five minutes. Set `catalog` to `refresh` to retry now or `omit` for readiness
@@ -122,7 +124,7 @@ that exists only in the chat, such as decisions or another task's result.
   other binary files are stored as `application/octet-stream`, and a line range
   needs a text file. Path checks are best-effort and do not provide filesystem
   isolation.
-- One message's attachments together allow 50 MB. Errors name the attachment and
+- Attachments can total up to 50 MiB per message. Errors name the attachment and
   suggest `paths` or a line range.
 
 The panel also accepts [local files](panel-guide.md#chat-tab) with a user
@@ -216,21 +218,21 @@ Model-visible tools may read settings and change ordinary defaults.
 `get_settings` marks user-only setting groups with `userOnly: true` in its
 schema. App-only tools carry user authority:
 
-| Tool                                                                      | User authority                                                             |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `app_start_task`                                                          | Task overrides and first-use folder trust                                  |
-| `app_submit_input`                                                        | Answers to permissions routed to the user                                  |
-| `app_update_settings`, `app_import_settings`                              | Sensitive settings                                                         |
-| `app_raise_budget`                                                        | Budget increases on existing tasks                                         |
-| `app_register_project`, `app_browse_project`                              | Direct registration and folder browsing                                    |
-| `app_trust_task_folder`                                                   | Trust an undecided project for future turns of the selected task           |
-| `app_read_folder_trust`, `app_write_folder_trust`                         | Read and change native project trust                                       |
-| `app_rename_project`, `app_remove_project`, `app_remove_missing_projects` | [Project management](panel-guide.md#manage-projects)                       |
-| `app_set_tasks_archived`, `app_preview_task_deletion`, `app_delete_tasks` | [Archive](panel-guide.md#archive-tasks) and deletion                       |
-| `app_set_task_read`, `app_mark_tasks_read`, `app_mark_task_unread_from`   | [Read state](panel-guide.md#read-and-unread-tasks)                         |
-| `app_set_task_pins`                                                       | [Pinned tasks](panel-guide.md#pin-tasks)                                   |
-| `app_mark_updates_seen`                                                   | [Pending updates](panel-guide.md#pending-worker-updates) Codex hasn't read |
-| `app_steer_queued_message`                                                | Moving a queued message into the running turn                              |
+| Tool                                                                      | User authority                                                        |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `app_start_task`                                                          | Task overrides and first-use folder trust                             |
+| `app_submit_input`                                                        | Answers to permissions routed to the user                             |
+| `app_update_settings`, `app_import_settings`                              | Sensitive settings                                                    |
+| `app_raise_budget`                                                        | Budget increases on existing tasks                                    |
+| `app_register_project`, `app_browse_project`                              | Direct registration and folder browsing                               |
+| `app_trust_task_folder`                                                   | Trust an undecided project for future turns of the selected task      |
+| `app_read_folder_trust`, `app_write_folder_trust`                         | Read and change native project trust                                  |
+| `app_rename_project`, `app_remove_project`, `app_remove_missing_projects` | [Project management](panel-guide.md#manage-projects)                  |
+| `app_set_tasks_archived`, `app_preview_task_deletion`, `app_delete_tasks` | [Archive](panel-guide.md#archive-tasks) and deletion                  |
+| `app_set_task_read`, `app_mark_tasks_read`, `app_mark_task_unread_from`   | [Read state](panel-guide.md#read-and-unread-tasks)                    |
+| `app_set_task_pins`                                                       | [Pinned tasks](panel-guide.md#pin-tasks)                              |
+| `app_mark_updates_seen`                                                   | Mark [pending updates](panel-guide.md#pending-worker-updates) as seen |
+| `app_steer_queued_message`                                                | Moving a queued message into the running turn                         |
 
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
 `include` or `only`. Archived tasks carry `archived_at`.
@@ -293,19 +295,25 @@ would pass the [waiting message limit](#waiting-message-limit) fails and changes
 nothing. `app_clear_queue` takes optional `message_ids` so redo removes only the
 restored messages.
 
-`app_wait_for_updates` returns when the owner's revision or a targeted reply
-draft changes, or after at most 25 seconds. A later wait whose `replaces` names
-an earlier wait's `wait_id` ends that wait at once, or as soon as it arrives
-within 30 seconds. A revision is `bootId:count`. The boot ID changes after a
-service restart, and the count only grows within a boot, so compare counts only
-between revisions of the same boot. Given `view`, the wait also returns the
-panel's settings, projects, task list, selected task's Chat and Activity, and
-pending updates as of the returned revision, unless only the draft changed. The
-settings are `values.panel` from `get_settings`, and saving settings changes the
-revision. The list takes `app_list_tasks` arguments and returns its shape, and
-the projects match `list_projects`. Chat and Activity take the selected
-`task_id` and an `after` cursor, and pending updates take a `conversation_id`.
-Chat returns `missing: true` when the checkout is missing.
+`app_wait_for_updates` waits up to 25 seconds for a revision or targeted reply
+draft to change. It returns immediately if you omit `after` or leave `wait_ms`
+at 0. Set `replaces` to the previous `wait_id` to end that wait, even if the
+earlier request arrives up to 30 seconds after its replacement.
+
+A revision is `bootId:count`. Compare counts only within one boot. A service
+restart changes the boot ID. Saving settings advances the revision.
+
+With `previews.conversation_id`, the reply includes the conversation's
+unarchived task previews and their hash, independent of the pane's filters and
+paging. Pass the last poll’s revision in `after` and its preview hash in
+`previews.hash` to omit unchanged previews. An empty list clears the previews.
+
+With `view`, the reply includes a snapshot at that revision unless only the
+draft changed. It includes `values.panel` from `get_settings`, projects from
+`list_projects` and a list with the same inputs and result as `app_list_tasks`.
+Request Chat or Activity with `task_id` and an `after` cursor, and pending
+updates with `conversation_id`. Chat returns `missing: true` for a missing
+checkout.
 
 The first Chat read (cursor 0) returns the latest page, at least 50 items from
 the start of a turn. When an unread task's first unread item is earlier, it
@@ -368,13 +376,13 @@ the caller and returns the saved path. See
 
 ## Parent delegation protocol
 
-`src/hosts/codex/service/instructions.ts` defines the server instructions, and
-`src/core/shared/tasks/conversation/parent-protocol.ts` defines the parent
-protocol. Each rule appears once in what the model sees:
+`src/core/service/platform/host/instructions.ts` defines the server
+instructions, and `src/core/shared/tasks/conversation/parent-protocol.ts`
+defines the parent protocol. Each rule appears once in what the model sees:
 
-| Constant                      | Content                 | Delivered in                                 |
+| Source                        | Content                 | Delivered in                                 |
 | ----------------------------- | ----------------------- | -------------------------------------------- |
-| `SERVER_INSTRUCTIONS`         | The delegation workflow | Server instructions for both MCP entrypoints |
+| `serverInstructions`          | The delegation workflow | Server instructions for every MCP entrypoint |
 | `PARENT_SUPERVISION_PROTOCOL` | Polling and completion  | The `list_messages` description              |
 
 Tool descriptions own each tool's contract, because hosts can drop server
@@ -389,7 +397,6 @@ the agent and defers to the tool descriptions. Together they give this protocol:
    follow-up is still pending work.
 3. If you lose the cursor, read again from `after: 0`.
 
-Workers never message the parent directly. Codex learns of results by polling,
-and the panel counts the
-[pending worker updates](panel-guide.md#pending-worker-updates) it hasn't read
-yet.
+The parent polls for results. The panel counts
+[pending worker updates](panel-guide.md#pending-worker-updates) the parent
+hasn't read.

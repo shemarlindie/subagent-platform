@@ -2,6 +2,7 @@ import type { ActivityRateLimitWindow } from "../../../core/shared/providers/act
 import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
 import { titleCase } from "../../../core/shared/text.ts";
 import {
+  formatUserDate,
   formatUserDateTime,
   type UserDateTimePreferences,
 } from "../../shared/utils/user-date-time.ts";
@@ -98,12 +99,7 @@ const sameDay = (
   preferences?: UserDateTimePreferences,
 ) => {
   const day = (time: number) =>
-    formatUserDateTime(new Date(time).toISOString(), preferences, {
-      hour: undefined,
-      minute: undefined,
-      second: undefined,
-      timeZoneName: undefined,
-    });
+    formatUserDate(new Date(time).toISOString(), preferences);
 
   return day(a) === day(b);
 };

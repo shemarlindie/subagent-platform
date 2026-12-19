@@ -17,15 +17,12 @@ import { pathToFileURL } from "node:url";
 import { test, type TestContext } from "vitest";
 
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
-import {
-  hostProjectCandidate,
-  withHostRepository,
-} from "../../platform/panel/host-context.ts";
 import { Control } from "../tasks/runtime/control.ts";
 import { Store } from "../tasks/storage/store.ts";
 import { git } from "../workspaces/git.ts";
 import { Workspaces } from "../workspaces/workspace.ts";
 import { autoRegisterChatProject, currentChatProject } from "./chat-project.ts";
+import { hostProjectCandidate } from "./host-project.ts";
 import { Projects } from "./projects.ts";
 
 async function fixture(t: TestContext) {
@@ -421,13 +418,6 @@ test("a chat in a registered plain folder's subfolder resolves to that folder", 
 
   assert.equal(current.repository, folder);
   assert.equal(current.registered, true);
-
-  assert.deepEqual(
-    await withHostRepository(f.control, {
-      host_directory: hostDirectory(child),
-    }),
-    { host_directory: hostDirectory(child), repository: folder },
-  );
 });
 
 test("a directory registration would reject is no candidate", async (t) => {

@@ -11,8 +11,7 @@ import { Workspaces } from "../../../src/core/service/features/workspaces/worksp
 import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { waitForListening } from "../../support/helpers.ts";
-import { sessionCookie } from "./http-test-harness.ts";
+import { listenOnLoopback, sessionCookie } from "./http-test-harness.ts";
 
 const token = "drain-test-token-with-enough-length";
 
@@ -32,22 +31,18 @@ async function service(t: import("vitest").TestContext) {
   const app = application(
     control,
     new Auth(token),
-    codexHost,
+    [codexHost],
     "http://127.0.0.1:17317",
     html,
   );
 
-  const server = app.listen(0, "127.0.0.1");
-  await waitForListening(server);
+  const { base, closeServer } = await listenOnLoopback(app);
 
   t.onTestFinished(async () => {
-    server.closeAllConnections();
-    await new Promise<void>((done) => server.close(() => done()));
+    await closeServer();
     store.close();
     await rm(dir, { recursive: true, force: true });
   });
-
-  const base = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
 
   const post = (path: string, headers: Record<string, string> = {}) =>
     fetch(base + path, {

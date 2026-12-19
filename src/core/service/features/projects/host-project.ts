@@ -1,0 +1,78 @@
+import { realpath } from "node:fs/promises";
+import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { GitState } from "../../../shared/tasks/model.ts";
+import type { Control } from "../tasks/runtime/control.ts";
+import { gitState, gitWorkTreeRoot } from "../workspaces/git.ts";
+import { within } from "../workspaces/workspace.ts";
+import { assertPlainFolderAllowed } from "./projects.ts";
+
+/** Only Git roots are added automatically, since a chat's folder may be one-off. */
+export const isGitRoot = (candidate: { git?: GitState }) =>
+  candidate.git === "ready" || candidate.git === "no_commits";
+
+/** A failed probe of a folder macOS or file permissions may be hiding. */
+const permissionDenied = (error: unknown) =>
+  /Operation not permitted|Permission denied/.test(
+    String((error as { stderr?: unknown }).stderr),
+  );
+
+/** The closest individually registered project containing a plain folder. */
+export function registeredFolder(c: Control, actual: string) {
+  return c.projects
+    ?.list()
+    .filter(
+      (project) =>
+        project.kind === "repository" && within(project.repository, actual),
+    )
+    .map((project) => project.repository)
+    .sort((a, b) => b.length - a.length)[0];
+}
+
+/**
+ * A Git root or plain folder, without granting access. Only chat suggestions
+ * can use a registered ancestor or show a blocked folder for manual approval.
+ * A session project needs the host's own usable folder.
+ */
+export async function hostProjectCandidate(
+  c: Control,
+  directory?: string,
+  session = false,
+): Promise<{ repository: string; git?: GitState } | undefined> {
+  if (!directory) return undefined;
+
+  try {
+    const cwd = fileURLToPath(directory);
+    if (!isAbsolute(cwd)) return undefined;
+
+    let root: string | undefined;
+
+    try {
+      root = await gitWorkTreeRoot(cwd);
+    } catch (error) {
+      if (!session && permissionDenied(error)) return { repository: cwd };
+      throw error;
+    }
+
+    if (root) {
+      return {
+        repository: root,
+        ...(await gitState(root).then(
+          (git) => ({ git }),
+          () => ({}),
+        )),
+      };
+    }
+
+    const actual = await realpath(cwd);
+
+    const registered = session ? undefined : registeredFolder(c, actual);
+
+    if (!registered) await assertPlainFolderAllowed(actual);
+
+    return { repository: registered ?? actual, git: "none" };
+  } catch {
+    return undefined;
+  }
+}

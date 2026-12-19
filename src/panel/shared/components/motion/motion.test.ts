@@ -7,7 +7,6 @@ import { expect, test, vi } from "vitest";
 
 import { Presence } from "./presence.tsx";
 import { useAnimatedHeight } from "./use-animated-height.ts";
-import { useListPresence } from "./use-list-presence.ts";
 
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
   configurable: true,
@@ -176,65 +175,4 @@ test("useAnimatedHeight eases appearing content from zero unless motion is reduc
   motion.reduce();
   render(createElement(Grow, { open: true, appear: true }));
   assert.equal(motion.calls.length, 1, "Reduced motion shows it at full size");
-});
-
-test("useListPresence keeps removed items in place and folds new ones in", (t) => {
-  t.onTestFinished(cleanup);
-  const motion = mockMotion(t);
-
-  function List({ items }: { items: string[] }) {
-    const rows = useListPresence(items, (item) => item);
-
-    return createElement(
-      "ul",
-      null,
-      rows.map(({ key, present, added }) =>
-        createElement(
-          Presence,
-          { key, as: "li", show: present, appear: added },
-          createElement("div", { "data-row": key }, key),
-        ),
-      ),
-    );
-  }
-
-  const order = () =>
-    Array.from(
-      view.container.querySelectorAll<HTMLElement>("li > [data-row]"),
-      (row) => row.dataset.row,
-    );
-
-  const view = render(createElement(List, { items: ["a", "b", "c"] }));
-  assert.equal(motion.calls.length, 0, "The first list appears in place");
-
-  view.rerender(createElement(List, { items: ["a", "c", "d"] }));
-  assert.deepEqual(order(), ["a", "b", "c", "d"], "b exits where it was");
-
-  const [exit, entrance] = motion.calls;
-  assert.ok(exit && entrance);
-  assert.equal(exit.element.dataset.row, "b");
-  assert.equal(entrance.element.dataset.row, "d");
-
-  act(() => finish(exit));
-  assert.deepEqual(order(), ["a", "c", "d"]);
-
-  // A reorder moves rows without folding any.
-  const count = motion.calls.length;
-  view.rerender(createElement(List, { items: ["d", "a", "c"] }));
-  assert.deepEqual(order(), ["d", "a", "c"]);
-  assert.equal(motion.calls.length, count);
-
-  // Items arriving in an empty list are left to whatever shows the list.
-  view.rerender(createElement(List, { items: [] }));
-
-  for (const call of motion.calls.slice(count)) {
-    act(() => finish(call));
-  }
-
-  // The next change drops the finished exits, leaving the list empty.
-  view.rerender(createElement(List, { items: [] }));
-  const emptied = motion.calls.length;
-  view.rerender(createElement(List, { items: ["e"] }));
-  assert.deepEqual(order(), ["e"]);
-  assert.equal(motion.calls.length, emptied);
 });

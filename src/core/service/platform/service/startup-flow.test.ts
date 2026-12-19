@@ -3,9 +3,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi, type TestContext } from "vitest";
 
-import type { HostAdapter } from "../host/host-adapter.ts";
+import type { AppHostAdapter } from "../host/host-adapter.ts";
 import { ExistingServiceError } from "./lease.ts";
 import type { ProcessInfo } from "./process-info.ts";
 import { startService } from "./startup.ts";
@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("./serve.ts", () => ({ serve: mocks.serve }));
 
 // serve is mocked, so the host is only passed through.
-const host = {} as HostAdapter;
+const host = {} as AppHostAdapter;
 
 vi.mock("./process-info.ts", () => ({
   inspectProcess: mocks.inspectProcess,
@@ -35,7 +35,7 @@ vi.mock("node:readline/promises", () => ({
   createInterface: mocks.createInterface,
 }));
 
-function setTerminalInput(t: import("vitest").TestContext) {
+function setTerminalInput(t: TestContext) {
   const inputTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
   const outputTTY = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
   const exitCode = process.exitCode;
@@ -61,11 +61,15 @@ function setTerminalInput(t: import("vitest").TestContext) {
   });
 }
 
-async function setup(
-  t: import("vitest").TestContext,
-  answer: string | undefined,
-  owner: ProcessInfo,
-) {
+const owner: ProcessInfo = {
+  pid: process.pid + 1000,
+  name: "node",
+  executablePath: process.execPath,
+  commandLine: "node src/main.ts",
+  startedAt: "started-at-test-value",
+};
+
+async function setup(t: TestContext, answer?: string) {
   const directory = await mkdtemp(join(tmpdir(), "service-startup-flow-"));
   t.onTestFinished(() => rm(directory, { recursive: true, force: true }));
 
@@ -99,32 +103,22 @@ async function setup(
 
   setTerminalInput(t);
 
-  return { lockFile, readline, stderrWrite };
+  return { readline, stderrWrite };
 }
 
-beforeEach(() => {
+beforeEach((t) => {
+  if (process.platform === "win32") {
+    t.skip("Windows uses manual process handling");
+  }
+
   vi.resetAllMocks();
 });
 
 test("does not signal the verified owner unless the user confirms", async (t) => {
-  if (process.platform === "win32") {
-    t.skip("Windows uses manual process handling");
-
-    return;
-  }
-
-  const owner: ProcessInfo = {
-    pid: process.pid + 1000,
-    name: "node",
-    executablePath: process.execPath,
-    commandLine: "node src/main.ts",
-    startedAt: "started-at-test-value",
-  };
-
-  const { readline } = await setup(t, "n", owner);
+  const { readline } = await setup(t, "n");
   const kill = vi.spyOn(process, "kill");
 
-  await startService({ host, registrations: [] });
+  await startService({ hosts: [host], registrations: [] });
 
   assert.equal(
     readline.question.mock.calls[0]?.[0],
@@ -137,33 +131,19 @@ test("does not signal the verified owner unless the user confirms", async (t) =>
 });
 
 test("sends SIGTERM only after confirmation and retries startup", async (t) => {
-  if (process.platform === "win32") {
-    t.skip("Windows uses manual process handling");
-
-    return;
-  }
-
-  const owner: ProcessInfo = {
-    pid: process.pid + 1000,
-    name: "node",
-    executablePath: process.execPath,
-    commandLine: "node src/main.ts",
-    startedAt: "started-at-test-value",
-  };
-
-  const { readline, stderrWrite } = await setup(t, "yes", owner);
+  const { readline, stderrWrite } = await setup(t, "yes");
   const kill = vi.spyOn(process, "kill").mockReturnValue(true);
 
-  await startService({ host, registrations: [], network: true });
+  await startService({ hosts: [host], registrations: [], network: true });
 
   expect(mocks.serve).toHaveBeenNthCalledWith(1, {
-    host,
+    hosts: [host],
     registrations: [],
     network: true,
   });
 
   expect(mocks.serve).toHaveBeenNthCalledWith(2, {
-    host,
+    hosts: [host],
     registrations: [],
     network: true,
   });
@@ -179,21 +159,7 @@ test("sends SIGTERM only after confirmation and retries startup", async (t) => {
 });
 
 test("does not signal if process identity changes after confirmation", async (t) => {
-  if (process.platform === "win32") {
-    t.skip("Windows uses manual process handling");
-
-    return;
-  }
-
-  const owner: ProcessInfo = {
-    pid: process.pid + 1000,
-    name: "node",
-    executablePath: process.execPath,
-    commandLine: "node src/main.ts",
-    startedAt: "started-at-test-value",
-  };
-
-  const { readline } = await setup(t, "yes", owner);
+  const { readline } = await setup(t, "yes");
 
   mocks.inspectProcess
     .mockReset()
@@ -203,7 +169,7 @@ test("does not signal if process identity changes after confirmation", async (t)
   mocks.isSameProcess.mockReturnValue(false);
   const kill = vi.spyOn(process, "kill");
 
-  await startService({ host, registrations: [] });
+  await startService({ hosts: [host], registrations: [] });
 
   assert.equal(readline.question.mock.calls.length, 1);
   assert.equal(kill.mock.calls.length, 0);
@@ -212,24 +178,10 @@ test("does not signal if process identity changes after confirmation", async (t)
 });
 
 test("an interrupted prompt exits as interrupted without signaling", async (t) => {
-  if (process.platform === "win32") {
-    t.skip("Windows uses manual process handling");
-
-    return;
-  }
-
-  const owner: ProcessInfo = {
-    pid: process.pid + 1000,
-    name: "node",
-    executablePath: process.execPath,
-    commandLine: "node src/main.ts",
-    startedAt: "started-at-test-value",
-  };
-
-  await setup(t, undefined, owner);
+  await setup(t);
   const kill = vi.spyOn(process, "kill");
 
-  await startService({ host, registrations: [] });
+  await startService({ hosts: [host], registrations: [] });
 
   assert.equal(kill.mock.calls.length, 0);
   assert.equal(mocks.serve.mock.calls.length, 1);
@@ -237,21 +189,7 @@ test("an interrupted prompt exits as interrupted without signaling", async (t) =
 });
 
 test("offers SIGKILL when the owner outlives SIGTERM, then retries", async (t) => {
-  if (process.platform === "win32") {
-    t.skip("Windows uses manual process handling");
-
-    return;
-  }
-
-  const owner: ProcessInfo = {
-    pid: process.pid + 1000,
-    name: "node",
-    executablePath: process.execPath,
-    commandLine: "node src/main.ts",
-    startedAt: "started-at-test-value",
-  };
-
-  const { readline } = await setup(t, "y", owner);
+  const { readline } = await setup(t, "y");
   let running = true;
   mocks.isProcessRunning.mockImplementation(() => running);
 
@@ -267,7 +205,7 @@ test("offers SIGKILL when the owner outlives SIGTERM, then retries", async (t) =
     vi.useRealTimers();
   });
 
-  const started = startService({ host, registrations: [] });
+  const started = startService({ hosts: [host], registrations: [] });
   // SIGTERM's wait for the process to stop runs out.
   await vi.advanceTimersByTimeAsync(6000);
   await started;

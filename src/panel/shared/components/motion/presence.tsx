@@ -83,13 +83,10 @@ function frames(variant: Variant, element: HTMLElement): Keyframe[] {
 
 interface PresenceProps {
   show: boolean;
-  /** `li` wraps a list row, so the list keeps valid children. */
-  as?: "div" | "span" | "li";
+  as?: "div" | "span";
   variant?: Variant;
   /** False applies this change at once, for batches such as a first load that should not play. */
   animate?: boolean;
-  /** Animates in on first render too, for an item arriving in a list that is already showing. */
-  appear?: boolean;
   children?: ReactNode;
 }
 
@@ -103,7 +100,6 @@ export function Presence({
   as = "div",
   variant = "collapse",
   animate = true,
-  appear = false,
   children,
 }: PresenceProps) {
   const wrapper = useRef<HTMLElement>(null);
@@ -119,7 +115,7 @@ export function Presence({
   // The exit animation shows the content that was last visible.
   const last = useRef(children);
   if (show) last.current = children;
-  const first = useRef(!appear);
+  const first = useRef(true);
 
   useLayoutEffect(() => {
     const skip = first.current;

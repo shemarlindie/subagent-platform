@@ -56,6 +56,7 @@ type Direction = "undo" | "redo";
 type Streak = { direction: Direction; lines: string[]; notice: number };
 
 interface UndoContext {
+  recordHistory?(): boolean;
   snapshot(): Snapshot;
   closed(): boolean;
   patch(patch: Partial<Snapshot>): void;
@@ -81,8 +82,9 @@ export function taskView(task: string, tab?: Tab, title?: string): UndoView {
   };
 }
 
-/** Quotes text in a label, on one line and shortened past `max` characters. */
-export function quote(text: string, max = 60) {
+/** Quotes label text on one line, shortening it past 60 characters. */
+export function quote(text: string) {
+  const max = 60;
   const line = text.replace(/\s+/g, " ").trim();
 
   return `“${line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line}”`;
@@ -141,6 +143,8 @@ export class UndoHistory {
    * could reverse what it just changed.
    */
   record(entry: UndoEntry) {
+    if (this.context.recordHistory?.() === false) return;
+
     if (this.queued) {
       this.interruptions++;
       void this.enqueue(async () => this.remember(entry));
@@ -172,6 +176,8 @@ export class UndoHistory {
     start: () => Promise<T>,
     describe: (value: T) => UndoEntry | undefined,
   ): Promise<T> {
+    if (this.context.recordHistory?.() === false) return this.enqueue(start);
+
     return this.enqueue(async () => {
       const value = await start();
       const entry = describe(value);
@@ -244,6 +250,7 @@ export class UndoHistory {
   }
 
   private updatePending() {
+    if (this.context.recordHistory?.() === false) return;
     const undoPending = this.queued > 0;
 
     if (

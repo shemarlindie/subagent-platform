@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { attachmentsSchema } from "../../../../shared/attachments/model.ts";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
+import type { FolderDecision } from "../../../../shared/projects/folder-trust.ts";
 import {
   conversation,
   MESSAGE_EVENTS,
@@ -17,6 +18,7 @@ import { replyFrom, taskSummary } from "../../../../shared/tasks/task-list.ts";
 import {
   autoRegisterChatProject,
   currentChatProject,
+  sessionProject,
 } from "../../../features/projects/chat-project.ts";
 import {
   settingsReadOutputSchema,
@@ -41,6 +43,64 @@ import {
   type ToolContext,
 } from "./definition.ts";
 
+/** Only a host that supplies the session project can default the repository. */
+const startInput = (session?: true) =>
+  startSchema
+    .extend({
+      repository: session
+        ? startSchema.shape.repository
+            .optional()
+            .describe(
+              "Absolute folder in the session project or a linked worktree. Subfolders select their containing project or checkout. Omit to use the session project.",
+            )
+        : startSchema.shape.repository,
+      conversation_id: startSchema.shape.conversation_id.nullable(),
+      provider: startSchema.shape.provider.optional(),
+      worker_profile: startSchema.shape.worker_profile.unwrap().optional(),
+      workspace_strategy: startSchema.shape.workspace_strategy
+        .unwrap()
+        .optional(),
+      budget: startSchema.shape.budget
+        .unwrap()
+        .extend(budgetRaiseSchema.shape)
+        .strict()
+        .optional(),
+    })
+    // A misnamed field would otherwise start the task without it.
+    .strict();
+
+type StartInput = z.infer<ReturnType<typeof startInput>>;
+
+/** Both start tools apply the host's project rules and the caller's authority. */
+export async function startTaskFromTool(
+  { c, owner, host }: ToolContext,
+  authority: InputAuthority,
+  directory: string | undefined,
+  input: StartInput,
+  trust?: true | FolderDecision,
+) {
+  let { repository } = input;
+
+  if (host?.sessionProject) {
+    repository = await sessionProject(c, directory, repository);
+  } else {
+    await autoRegisterChatProject(c, owner, directory, repository);
+  }
+
+  // Null opts out of host correlation. Stored tasks use an optional string.
+  return c.start(
+    owner,
+    {
+      ...input,
+      repository,
+      conversation_id: input.conversation_id ?? undefined,
+    },
+    authority,
+    trust,
+    host,
+  );
+}
+
 /** Both send tools report the same receipt. Each passes its authenticated sender. */
 export async function sendMessage(
   { c, owner }: ToolContext,
@@ -64,7 +124,7 @@ export async function sendMessage(
 
 /** Tools the parent agent calls; the panel uses some of them too. */
 export function agentTools(context: ToolContext) {
-  const { c, owner, authority } = context;
+  const { c, owner, authority, host } = context;
 
   return {
     get_panel_context: tool({
@@ -73,7 +133,7 @@ export function agentTools(context: ToolContext) {
       description:
         "Resolve panel defaults for repository, revision and conversation from explicit arguments, host_directory or this conversation's latest task. task_id selects an owned task. null conversation_id means all conversations. Never registers a project or starts work. For a returned panel_project_candidate, ask the user to use Allow tasks here in the panel.",
       schema: panelContextInput,
-      run: (a) => resolvePanelContext(c, owner, a),
+      run: (a) => resolvePanelContext(c, owner, a, host?.sessionProject),
     }),
     list_projects: tool({
       readOnly: true,
@@ -87,7 +147,8 @@ export function agentTools(context: ToolContext) {
       description:
         "Find the current chat's project from host directory metadata and report its Git state. The registered field indicates whether the project is approved, including through a parent folder or main checkout. If false, follow next_step. This tool never grants access.",
       schema: z.strictObject({}),
-      run: (_, hostDirectory) => currentChatProject(c, owner, hostDirectory),
+      run: (_, hostDirectory) =>
+        currentChatProject(c, owner, hostDirectory, host?.sessionProject),
     }),
     get_settings: tool({
       readOnly: true,
@@ -95,48 +156,27 @@ export function agentTools(context: ToolContext) {
         "Read the user's delegation defaults and budgets. The schema marks user-only groups with userOnly: true.",
       schema: z.strictObject({}),
       outputSchema: settingsReadOutputSchema,
-      run: async () => c.settings.read(owner, await c.availableWorkers(owner)),
+      run: async () =>
+        c.settings.read(owner, await c.availableWorkers(owner), host),
     }),
     update_settings: tool({
       description:
         "Change task and model defaults with a nested partial of get_settings values. Groups marked userOnly (profiles, approvals, projects and providers) need the user's settings panel. Omitted settings and existing tasks stay unchanged.",
       schema: settingsUpdateSchema(),
       outputSchema: settingsUpdateOutputSchema,
-      run: (a) => c.settings.update(owner, a, authority),
+      run: (a) => c.settings.update(owner, a, authority, host),
     }),
     start_task: tool({
       openWorld: true,
       panel: true,
       conversation: "chat",
       description:
-        "Start a background task from the user's full request in description. Use attachments for material the worker wouldn't find on its own. If the result has workspace_fallback, tell the user the task runs directly in the project folder without an isolated worktree. To show an existing task, call open_subagent_platform(task_id) instead of starting another.",
-      schema: startSchema
-        .extend({
-          attachments: attachmentsSchema,
-          conversation_id: startSchema.shape.conversation_id.nullable(),
-          provider: startSchema.shape.provider.optional(),
-          worker_profile: startSchema.shape.worker_profile.unwrap().optional(),
-          workspace_strategy: startSchema.shape.workspace_strategy
-            .unwrap()
-            .optional(),
-          budget: startSchema.shape.budget
-            .unwrap()
-            .extend(budgetRaiseSchema.shape)
-            .strict()
-            .optional(),
-        })
-        // A misnamed field would otherwise start the task without it.
-        .strict(),
-      // Null opts out of host correlation; persisted tasks keep the optional string contract.
-      run: async (a, hostDirectory) => {
-        await autoRegisterChatProject(c, owner, hostDirectory, a.repository);
-
-        return c.start(
-          owner,
-          { ...a, conversation_id: a.conversation_id ?? undefined },
-          authority,
-        );
-      },
+        "Start a background task from the user's full request in description. Use attachments for material the worker wouldn't find on its own. If the result has workspace_fallback, tell the user the task runs directly in the project folder without an isolated worktree. To show an existing task, open the panel with its task_id instead of starting another.",
+      schema: startInput(host?.sessionProject).extend({
+        attachments: attachmentsSchema,
+      }),
+      run: (a, directory) =>
+        startTaskFromTool(context, authority, directory, a),
     }),
     get_task: tool({
       readOnly: true,

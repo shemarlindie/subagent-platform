@@ -15,7 +15,6 @@ import { Store } from "../../features/tasks/storage/store.ts";
 import { Workspaces } from "../../features/workspaces/workspace.ts";
 import { definitions, withConversation } from "../server/tools.ts";
 import type { AnyTool } from "../server/tools/definition.ts";
-import { withHostRepository } from "./host-context.ts";
 import {
   panelTaskList,
   panelTasks,
@@ -281,20 +280,13 @@ test("sandbox directory hints resolve approved Git roots without granting access
   const b = await f.repo("unapproved", false);
 
   await mkdir(join(a, "src"));
-  const alias = join(f.dir, "alias");
+  const alias = join(f.dir, "approved alias");
   await symlink(a, alias, "dir");
 
   const host_directory = pathToFileURL(join(alias, "src")).href;
 
-  assert.equal(
-    (await withHostRepository(f.c, { host_directory })).repository,
-    a,
-  );
-
   assert.deepEqual(
-    await resolvePanelContext(f.c, "alice", {
-      host_directory: pathToFileURL(join(a, "src")).href,
-    }),
+    await resolvePanelContext(f.c, "alice", { host_directory }),
     {
       panel_scope: { conversation_id: null, repository: a, revision: "HEAD" },
     },
@@ -308,8 +300,17 @@ test("sandbox directory hints resolve approved Git roots without granting access
     "relative/path",
     "file:///nonexistent",
   ]) {
-    const args = { host_directory: directory };
-    assert.deepEqual(await withHostRepository(f.c, args), args, directory);
+    const context = await resolvePanelContext(f.c, "alice", {
+      host_directory: directory,
+    });
+
+    assert.deepEqual(context.panel_scope, { conversation_id: null }, directory);
+
+    assert.equal(
+      context.panel_project_candidate?.repository,
+      directory === pathToFileURL(b).href ? b : undefined,
+      directory,
+    );
   }
 
   assert.deepEqual(
@@ -317,10 +318,18 @@ test("sandbox directory hints resolve approved Git roots without granting access
     [a],
   );
 
-  const explicit = { repository: b, host_directory };
-  assert.deepEqual(await withHostRepository(f.c, explicit), explicit);
-  const selection = { task_id: "selected", host_directory };
-  assert.deepEqual(await withHostRepository(f.c, selection), selection);
+  await assert.rejects(
+    resolvePanelContext(f.c, "alice", { repository: b, host_directory }),
+    /outside allowed roots/,
+  );
+
+  f.seed("selected", b);
+
+  await assert.rejects(
+    resolvePanelContext(f.c, "alice", { task_id: "selected", host_directory }),
+    /outside allowed roots/,
+  );
+
   f.seed("fallback", a, { conversation_id: "chat-a", revision: "feature" });
 
   assert.deepEqual(
@@ -647,10 +656,11 @@ test("paged task lists take read completed tasks by cursor, ties included, and s
   assert.equal(history.read_completed_through?.missing?.key, 32);
 });
 
-test("a plain chat folder is a candidate that isn't added automatically", async (t) => {
-  const { c, dir } = await fixture(t);
+test("a plain folder needs approval before the panel can use it for subfolders", async (t) => {
+  const { c, dir, projects } = await fixture(t);
   const folder = join(dir, "notes");
-  await mkdir(folder);
+  const child = join(folder, "deep", "inside");
+  await mkdir(child, { recursive: true });
 
   const context = await resolvePanelContext(c, "alice", {
     conversation_id: "chat",
@@ -662,4 +672,19 @@ test("a plain chat folder is a candidate that isn't added automatically", async 
     git: "none",
     auto_register: false,
   });
+
+  await projects.register(folder);
+
+  assert.deepEqual(
+    await resolvePanelContext(c, "alice", {
+      host_directory: pathToFileURL(child).href,
+    }),
+    {
+      panel_scope: {
+        conversation_id: null,
+        repository: folder,
+        revision: "HEAD",
+      },
+    },
+  );
 });

@@ -21,6 +21,12 @@ function sourceLocation(path) {
     return { owner: "panel", runtime: "panel" };
   }
 
+  // The mod draws the panel's state in Claude Code's own elements, so it uses
+  // the panel's code but never the service's.
+  if (path.startsWith("src/hosts/claude-code/mod/")) {
+    return { owner: "hosts/claude-code", runtime: "mod" };
+  }
+
   const match =
     /^src\/(core|(?:providers|hosts)\/[^/]+)\/(service|shared)\//.exec(path);
 
@@ -72,6 +78,11 @@ export const sourceBoundaries = {
           target = "test code";
         } else if (!destination) {
           target = dependency.match(/^(dev|tests)\//)?.[1];
+        } else if (
+          source.runtime === "mod" &&
+          destination.runtime === "panel"
+        ) {
+          return;
         } else if (
           destination.runtime !== source.runtime &&
           destination.runtime !== "shared"

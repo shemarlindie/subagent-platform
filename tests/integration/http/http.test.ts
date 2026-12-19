@@ -25,11 +25,11 @@ import { PARENT_SUPERVISION_PROTOCOL } from "../../../src/core/shared/tasks/conv
 import { startSchema } from "../../../src/core/shared/tasks/model.ts";
 import { now } from "../../../src/core/shared/time.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { SERVER_INSTRUCTIONS } from "../../../src/hosts/codex/service/instructions.ts";
-import { waitForListening } from "../../support/helpers.ts";
+import { serviceEnv } from "../../support/service.ts";
 import { until } from "../../support/until.ts";
 import {
   httpFixture,
+  listenOnLoopback,
   mcpResponseJson,
   panel,
   sessionCookie,
@@ -104,7 +104,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     assert.equal(client.getServerVersion()?.name, "subx");
 
-    assert.equal(client.getInstructions(), SERVER_INSTRUCTIONS);
+    assert.equal(client.getInstructions(), codexHost.instructions);
 
     assert.deepEqual(
       client.getServerCapabilities()?.experimental?.[
@@ -450,9 +450,57 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     await checkGlobalCreation(client);
   });
 
+  function proxyTransport(entry: string, env: Record<string, string>) {
+    return new StdioClientTransport({
+      command: process.execPath,
+      args: [resolve("dist", entry)],
+      env: serviceEnv(
+        { data: fixture.dir },
+        {
+          SUBAGENT_PLATFORM_URL: fixture.base,
+          SUBAGENT_PLATFORM_TOKEN: "private-token",
+          ...env,
+        },
+      ),
+      stderr: "pipe",
+    });
+  }
+
+  test("a Claude Code proxy hides pane tools and starts tasks in its session's project", async (t) => {
+    const { dir } = fixture;
+    const claude = new Client({ name: "claude-code-test", version: "1" });
+    t.onTestFinished(() => claude.close());
+
+    await claude.connect(
+      proxyTransport("claude-code-stdio.js", {
+        CLAUDE_PROJECT_DIR: dir,
+        CLAUDE_CODE_SESSION_ID: "claude-session",
+        SUBX_PANE_VERIFIER: "",
+      }),
+    );
+
+    // Without the mod's verifier, only ordinary delegation tools are present.
+    const { tools } = await claude.listTools();
+    assert.ok(!tools.some(({ name }) => /^(app|open)_|panel/.test(name)));
+
+    const started = await claude.callTool({
+      name: "start_task",
+      arguments: { description: "From Claude Code", provider: "fixture" },
+    });
+
+    const { repository, conversation_id } = panel(started).result as {
+      repository: string;
+      conversation_id: string;
+    };
+
+    assert.deepEqual(
+      { repository, conversation_id },
+      { repository: dir, conversation_id: "claude-session" },
+    );
+  });
+
   test("stdio preserves HTTP metadata, scope and task creation behavior", async () => {
     const {
-      base,
       tools,
       opener,
       readUi,
@@ -469,20 +517,8 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     try {
       await stdio.connect(
-        new StdioClientTransport({
-          command: process.execPath,
-          args: [resolve("dist/stdio.js")],
-          env: {
-            ...Object.fromEntries(
-              Object.entries(process.env).filter(
-                (e): e is [string, string] => typeof e[1] === "string",
-              ),
-            ),
-            SUBAGENT_PLATFORM_URL: base,
-            SUBAGENT_PLATFORM_TOKEN: "private-token",
-            SUBAGENT_PLATFORM_MENTION_TEST_MODE: "0",
-          },
-          stderr: "pipe",
+        proxyTransport("stdio.js", {
+          SUBAGENT_PLATFORM_MENTION_TEST_MODE: "0",
         }),
       );
 
@@ -503,7 +539,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
         undefined,
       );
 
-      assert.equal(stdio.getInstructions(), SERVER_INSTRUCTIONS);
+      assert.equal(stdio.getInstructions(), codexHost.instructions);
       const stdioTools = await stdio.listTools();
 
       // The SDKs emit different JSON Schema draft identifiers for the same contract.
@@ -788,16 +824,15 @@ async function changeService(prefix: string) {
 
   const auth = new Auth("token");
 
-  const server = application(
+  const app = application(
     c,
     auth,
-    codexHost,
+    [codexHost],
     "http://127.0.0.1:17317",
     resolve("dist/app.html"),
-  ).listen(0, "127.0.0.1");
+  );
 
-  await waitForListening(server);
-  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const { base, closeServer } = await listenOnLoopback(app);
 
   const task = (id: string, owner: string) => ({
     ...startSchema.parse({
@@ -842,8 +877,7 @@ async function changeService(prefix: string) {
   };
 
   const close = async () => {
-    server.closeAllConnections();
-    await new Promise<void>((r) => server.close(() => r()));
+    await closeServer();
     await c.close();
   };
 
@@ -1039,14 +1073,12 @@ test("MCP 2.0 serves tools/resources without webhook capabilities on the authent
   const app = application(
     c,
     new Auth("token"),
-    codexHost,
+    [codexHost],
     "http://127.0.0.1:17317",
     resolve("dist/app.html"),
   );
 
-  const server = app.listen(0, "127.0.0.1");
-  await waitForListening(server);
-  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const { base, closeServer } = await listenOnLoopback(app);
 
   const rpc = async (
     method: string,
@@ -1182,9 +1214,7 @@ test("MCP 2.0 serves tools/resources without webhook capabilities on the authent
       "text/html;profile=mcp-app",
     );
   } finally {
-    await app.locals.closeMcp();
-    server.closeAllConnections();
-    await new Promise<void>((r) => server.close(() => r()));
+    await closeServer();
     await c.close();
   }
 });

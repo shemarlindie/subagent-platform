@@ -3,9 +3,8 @@ import {
   useController,
   useSnapshot,
 } from "../../app/state/controller-context.tsx";
-import { projectChoices } from "../../app/state/selectors.ts";
 import { LookupField } from "../../shared/components/select/lookup-field.tsx";
-import { projectGroupName } from "./selectors.ts";
+import { projectChoices, projectOptions } from "./selectors.ts";
 
 export function ProjectScope() {
   const controller = useController();
@@ -54,14 +53,7 @@ export function ProjectScope() {
         appearance="inline"
         value={value}
         disabled={disabled}
-        options={[
-          { value: "", label: "All projects" },
-          ...[...choices].map(([key, project]) => ({
-            value: key,
-            label: projectGroupName(key, project),
-            description: project.repository,
-          })),
-        ]}
+        options={projectOptions(choices)}
         onValueChange={selectProject}
         action={
           manageable

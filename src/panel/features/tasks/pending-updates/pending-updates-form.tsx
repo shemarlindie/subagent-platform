@@ -16,6 +16,8 @@ import {
 } from "./pending-update-tracker.ts";
 import {
   pendingUpdatesMessage,
+  selectedUpdates,
+  toggleUpdates,
   UPDATE_LABELS,
 } from "./pending-updates-message.ts";
 
@@ -32,32 +34,15 @@ function PendingUpdatesForm() {
     stale: dialogStale(state),
   }));
 
-  // Tracks unchecked updates, so updates arriving while open start checked.
   const [unchecked, setUnchecked] = useState<ReadonlySet<number>>(new Set());
 
   const tasks = pendingUpdates(pendingState);
 
-  const selected = tasks
-    .map((task) => ({
-      ...task,
-      updates: task.updates.filter((u) => !unchecked.has(u.event_id)),
-    }))
-    .filter((task) => task.updates.length);
-
-  const ids = selected.flatMap((task) => task.updates.map((u) => u.event_id));
+  const { selected, ids } = selectedUpdates(tasks, unchecked);
   const disabled = busy || stale || !ids.length;
 
-  const check = (eventIds: number[], checked: boolean) =>
-    setUnchecked((previous) => {
-      const next = new Set(previous);
-
-      for (const id of eventIds) {
-        if (checked) next.delete(id);
-        else next.add(id);
-      }
-
-      return next;
-    });
+  const toggle = (eventIds: number[]) =>
+    setUnchecked((previous) => toggleUpdates(previous, eventIds));
 
   const send = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -92,7 +77,7 @@ function PendingUpdatesForm() {
                     checked={count === taskIds.length}
                     indeterminate={count > 0 && count < taskIds.length}
                     disabled={busy}
-                    onCheckedChange={(value) => check(taskIds, value)}
+                    onCheckedChange={() => toggle(taskIds)}
                   />
                   <span className="text-ellipsis">{task.title}</span>
                   <span className="pending-update-count">
@@ -107,9 +92,7 @@ function PendingUpdatesForm() {
                           <Checkbox
                             checked={!unchecked.has(update.event_id)}
                             disabled={busy}
-                            onCheckedChange={(value) =>
-                              check([update.event_id], value)
-                            }
+                            onCheckedChange={() => toggle([update.event_id])}
                           />
                         )}
                         <span
