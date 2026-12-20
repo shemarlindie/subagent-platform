@@ -1,5 +1,5 @@
 // Test runner config. Kept separate from vite.config.ts, whose root is the
-// panel dev host. Tests run in node; React tests opt into jsdom per file with
+// panel dev host. Outside unit-dom, DOM tests opt into jsdom per file with
 // a `// @vitest-environment jsdom` comment.
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
