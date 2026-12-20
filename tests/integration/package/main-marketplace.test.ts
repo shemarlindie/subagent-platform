@@ -6,8 +6,7 @@ import { expect, test } from "vitest";
 const previous = "subagent-extension-for-codex";
 
 // Users install whatever main's marketplace lists, so each entry must name its
-// package at an exact version, which may be a prerelease. The renamed plugin is
-// missing until its first release.
+// package at an exact version, which may be a prerelease.
 test("main's marketplace installs each plugin from npm at an exact version", async () => {
   const read = async (path: string) => JSON.parse(await readFile(path, "utf8"));
 
@@ -28,5 +27,6 @@ test("main's marketplace installs each plugin from npm at an exact version", asy
     });
   }
 
-  expect(plugins.map(({ name }: { name: string }) => name)).toContain(previous);
+  const names = plugins.map(({ name }: { name: string }) => name);
+  expect(names.sort()).toEqual(Object.keys(packages).sort());
 });

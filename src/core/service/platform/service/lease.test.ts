@@ -55,11 +55,14 @@ test("reclaims a lock left by this PID before a new lease was acquired", async (
 test("waits for another launcher to finish reclaiming a stale lock", async (t) => {
   const dir = await data(t);
   const reclaim = join(dir, "service-reclaim.lock");
-  await writeFile(join(dir, "service.pid"), "99999999");
+  const lock = join(dir, "service.pid");
+  await writeFile(lock, "99999999");
   await mkdir(reclaim);
 
   const acquired = lease(dir);
+  const whileHeld = await readFile(lock, "utf8");
   await rmdir(reclaim);
 
   (await acquired)();
+  assert.equal(whileHeld, "99999999");
 });
