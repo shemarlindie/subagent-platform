@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { test } from "vitest";
 
 import { startSchema, type Task } from "../../../../shared/tasks/model.ts";
@@ -183,7 +183,7 @@ test("a task needs attention until it is completed, read and not blocked on the 
 
   const attention = () =>
     store.database.orm
-      .select({ needed: needsAttention })
+      .select({ needed: sql`${needsAttention}`.mapWith(Number) })
       .from(tasks)
       .where(eq(tasks.id, task.id))
       .get()?.needed;
