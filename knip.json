@@ -17,7 +17,8 @@
     "dev/claude-code/fixture-server.ts",
     "src/providers/claude/service/events/sdk-message-coverage.ts",
     "tests/claude-code/pane.ts",
-    "scripts/*.mjs"
+    "scripts/*.mjs",
+    "scripts/audit/comment.mjs"
   ],
   "ignoreBinaries": ["where"],
   "ignoreDependencies": ["claude-code"],

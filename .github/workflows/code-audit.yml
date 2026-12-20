@@ -44,79 +44,31 @@ jobs:
       !cancelled() && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pull-requests: write
     steps:
-      # Never check out the PR or run its code with write access.
+      - name: Fetch the comment writer from the PR base
+        id: writer
+        continue-on-error: true
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(curl -sS -o "$RUNNER_TEMP/comment.mjs" -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github.raw+json' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/scripts/audit/comment.mjs?ref=$BASE")
+          case "$status" in
+            200) echo "ready=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "No comment writer on the base commit. Skipping comment." ;;
+            *) echo "Cannot fetch comment writer (HTTP $status)." >&2; exit 1 ;;
+          esac
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        if: steps.writer.outputs.ready == 'true'
         continue-on-error: true
         env:
           RESULT: ${{ needs.audit.result }}
           METRICS: ${{ needs.audit.outputs.metrics }}
         with:
           script: |
-            // Treat all scan output as untrusted, even on a same-repository branch.
-            // The scan supplies row order. Only these exact keys can appear as labels.
-            const labels = ["Duplicated lines", "Duplication rate", "Pairs", "Largest match (lines)", "Scanned lines", "Files"];
-            const flag = n => n === 0 || n === 1;
-            const count = n => Number.isSafeInteger(n) && n >= 0;
-            const numeric = n => typeof n === "string" && /^[+-]?\d{1,12}(\.\d{2})?$/.test(n);
-            const cell = c => c && [c.base, c.head, c.delta].every(numeric) &&
-              flag(c.rate) && flag(c.emphasize);
-            const pair = a => Array.isArray(a) && a.length === 2 && a.every(cell);
-            let data;
-            try {
-              const m = JSON.parse(process.env.METRICS || "null");
-              if (m?.rows && Object.keys(m.rows).length === labels.length &&
-                  labels.every(label => pair(m.rows[label])) && cell(m.unused) &&
-                  count(m.newPairs) && count(m.newCandidates) && flag(m.review)) data = m;
-            } catch {
-              core.warning("Invalid audit metrics.");
-            }
-
-            const marker = "<!-- code-audit -->";
-            const failed = process.env.RESULT !== "success";
-            const lines = [marker, "### Code audit · " + (failed ? "Failed" : "Passed"), ""];
-            const findings = data
-              ? `New pairs: ${data.newPairs} · New unused-code candidates: ${data.newCandidates}`
-              : "Comparison unavailable.";
-            if (failed) {
-              lines.push("> [!CAUTION]", "> Audit failed. " + findings);
-            } else if (data?.review) {
-              lines.push("> [!WARNING]", "> Review recommended. " + findings);
-            } else {
-              lines.push(findings);
-            }
-
-            if (data) {
-              const [code, tests] = data.rows["Duplicated lines"];
-              const change = c => c.emphasize ? "**" + c.delta + "**" : c.delta;
-              const row = (label, c) => `| ${label} | ${c.base} | ${c.head} | ${change(c)} |`;
-              const detail = c => c.rate
-                ? `${c.base}% → ${c.head}% (${c.delta} pp)`
-                : `${c.base} → ${c.head} (${change(c)})`;
-              lines.push("",
-                "| Metric | Base | PR | Change |", "| --- | ---: | ---: | ---: |",
-                row("Duplicate lines in code", code),
-                row("Duplicate lines in tests", tests),
-                row("Unused-code candidates", data.unused),
-                "", "<details>", "<summary>Duplication details</summary>", "",
-                "| Metric | Implementation | Tests |", "| --- | ---: | ---: |",
-                ...Object.entries(data.rows).map(([label, cells]) => `| ${label} | ${cells.map(detail).join(" | ")} |`),
-                "", "Rate changes use percentage points (pp) calculated before rounding.", "", "</details>");
-            }
-            const repo = context.repo;
-            lines.push("", `[View audit run](${process.env.GITHUB_SERVER_URL}/${repo.owner}/${repo.repo}/actions/runs/${context.runId})`);
-            const body = lines.join("\n");
-
-            const { number, head } = context.payload.pull_request;
-            const pr = await github.rest.pulls.get({ ...repo, pull_number: number });
-            if (pr.data.head.sha !== head.sha) return;
-            const issues = github.rest.issues;
-            const target = { ...repo, issue_number: number };
-            const comments = await github.paginate(issues.listComments, { ...target, per_page: 100 });
-            const existing = comments.find(c => c.user?.login === "github-actions[bot]" && c.body?.startsWith(marker));
-            if (existing) {
-              await issues.updateComment({ ...repo, comment_id: existing.id, body });
-            } else {
-              await issues.createComment({ ...target, body });
-            }
+            const { default: comment } = await import(process.env.RUNNER_TEMP + "/comment.mjs");
+            await comment(github, context);
