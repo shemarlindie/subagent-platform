@@ -1,16 +1,16 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test } from "vitest";
+
+import { testDirectory } from "../../support/helpers.ts";
 
 const { symbols } = await import(
   new URL("../../../scripts/audit/symbols.mjs", import.meta.url).href
 );
 
-test("losing a source caller exposes test-only use without treating callbacks as direct calls", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "code-audit-"));
-  t.onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+test("losing a source caller exposes test-only use without treating callbacks as direct calls", async (t) => {
+  const root = await testDirectory(t, "code-audit-");
   mkdirSync(join(root, "src"));
   const files = new Set(["src/api.ts", "src/use.ts", "src/api.test.ts"]);
 
@@ -57,5 +57,68 @@ console.log(callback(), format());
     ["helper", "test use only"],
     ["format", "prefix omitted"],
     ["State.count", "no member read"],
+  ]);
+});
+
+const { changedLines } = await import(
+  new URL("../../../scripts/audit/checkout.mjs", import.meta.url).href
+);
+
+const { duplicates } = await import(
+  new URL("../../../scripts/audit/duplicates.mjs", import.meta.url).href
+);
+
+test("separates new copies after imports from edited test setup", async (t) => {
+  const temp = await testDirectory(t, "duplicates-");
+
+  const imports =
+    'import { one, two, three, four, five, six, seven, eight, nine, ten } from "lib";\nimport {\n  extra,\n} from "another";\n';
+
+  const body =
+    'const data = await import("./data.ts");\nconsole.log(data.first, data.second, data.third);\n';
+
+  const setup =
+    'const dir = mkdtempSync(join(tmpdir(), "one"));\nonTestFinished(() => rmSync(dir, { recursive: true, force: true }));\n';
+
+  function tree(name: string, edit: boolean) {
+    const root = join(temp, name);
+    mkdirSync(root);
+
+    const files = {
+      "a.ts": imports + body,
+      "b.tsx": imports + (edit ? body : ""),
+      "first.test.ts": setup,
+      "second-test-harness.ts": edit ? "  " + setup : setup,
+    };
+
+    for (const [path, text] of Object.entries(files)) {
+      writeFileSync(join(root, path), text);
+    }
+
+    return { root, files: new Set(Object.keys(files)) };
+  }
+
+  const previous = tree("before", false);
+  const current = tree("after", true);
+
+  const { implementation, tests } = duplicates(
+    { previous, current },
+    temp,
+    20,
+    changedLines(previous, current),
+  );
+
+  expect(implementation.pairs).toEqual([
+    expect.objectContaining({
+      status: "new",
+      spans: expect.arrayContaining([
+        { file: "a.ts", start: 5, end: 6, changed: false },
+        { file: "b.tsx", start: 5, end: 6, changed: true },
+      ]),
+    }),
+  ]);
+
+  expect(tests.pairs).toMatchObject([
+    { status: "touched", operation: "mkdtempSync" },
   ]);
 });

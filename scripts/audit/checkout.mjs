@@ -65,7 +65,7 @@ export function changedLines(previous, current) {
     for (const file of current.files) {
       const path = join(previous.root, file);
       const before = previous.files.has(file) ? readFileSync(path, "utf8") : "";
-      const after = readFileSync(file, "utf8");
+      const after = readFileSync(join(current.root, file), "utf8");
       if (before === after) continue;
 
       changes.set(

@@ -4,10 +4,16 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { area, changedLines, checkouts } from "./checkout.mjs";
+import { duplicates } from "./duplicates.mjs";
+import { summary } from "./summary.mjs";
 import { symbols } from "./symbols.mjs";
 
 const { values } = parseArgs({
-  options: { base: { type: "string" }, all: { type: "boolean" } },
+  options: {
+    deep: { type: "boolean" },
+    base: { type: "string" },
+    all: { type: "boolean" },
+  },
 });
 
 if (values.all && values.base !== undefined) {
@@ -116,22 +122,19 @@ function audit() {
   }
 
   save("unused", findings);
-  const summary = [base ? "Merge base " + base : "Whole repository"];
 
-  for (const status of previous ? ["new", "touched"] : ["all"]) {
-    const rows = findings.filter((item) => item.status === status);
-    summary.push("", `${status} candidates (${rows.length})`);
+  const reports = duplicates(
+    { previous, current },
+    temp,
+    values.deep ? 10 : 20,
+    touched,
+  );
 
-    for (const row of rows) {
-      summary.push(
-        `${row.area} ${row.file}:${row.line} ${row.name} ${row.issue}`,
-      );
-    }
-  }
-
+  for (const [group, report] of Object.entries(reports)) save(group, report);
+  const lines = summary(base, findings, reports);
   const path = join(output, "summary.txt");
-  writeFileSync(path, summary.join("\n") + "\n");
-  console.log(summary.slice(0, 25).join("\n"), "\n" + path);
+  writeFileSync(path, lines.join("\n") + "\n");
+  console.log(lines.slice(0, 25).join("\n"), "\n" + path);
 }
 
 try {
