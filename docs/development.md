@@ -598,15 +598,14 @@ transport measurements and resource samples in
 
 ### Choosing test coverage
 
-How likely is a regression, how much harm would it cause and how easy would it
-be to spot? Weigh that risk against the cost of maintaining a test. You can skip
-a test even if it would be the only one to catch the failure.
+Weigh a regression’s likelihood, impact and visibility against the cost of
+maintaining a test. You can skip a test even if it would be the only one to
+catch the failure.
 
-When protection is worthwhile, inspect existing coverage and make the smallest
-effective change in the test or suite that owns the behavior. Give each behavior
-one primary test layer, starting with the broadest that can reliably exercise
-it. Share setup, cleanup and mocks where useful. Keep scenario actions and
-assertions clear.
+When coverage is worthwhile, inspect existing tests and make the smallest
+effective change in the owning suite. Give each behavior one primary test layer,
+choosing the broadest that can reliably exercise it. Share setup, cleanup and
+mocks where useful. Keep actions and assertions clear.
 
 | Layer             | Location                                                                       | Covers                                                                                                                      |
 | ----------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |

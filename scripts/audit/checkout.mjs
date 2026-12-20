@@ -74,7 +74,7 @@ export function checkouts(temp, target) {
   const root = join(temp, "base");
   mkdirSync(root);
 
-  // Run both revisions with the same installed tools without switching branches.
+  // Use the same installed tools for both revisions.
   const archive = join(temp, "base.tar");
   git("archive", "--output", archive, base);
   execFileSync("tar", ["-xf", archive, "-C", root]);
@@ -84,7 +84,7 @@ export function checkouts(temp, target) {
   return { current, previous, base };
 }
 
-/** A deletion alone has no span in the current file. Lost callers still change the findings. */
+/** Match spans against added lines. Deletions alone have no current span. */
 export function changedLines(previous, current) {
   const changes = new Map();
 

@@ -138,17 +138,16 @@ the user asks. Skip small changes that tests cover.
 
 ### Test and documentation levels
 
-First decide separately whether a
-[test](docs/development.md#choosing-test-coverage) and an
-[explanation](#documentation) are worth maintaining. You can skip either or both
+First decide whether a [test](docs/development.md#choosing-test-coverage) or
+[explanation](#documentation) is worth maintaining. You can skip either or both
 even when the behavior has no coverage or documentation.
 
-For routine development tools, prefer direct verification and brief usage
-guidance. Reserve lasting tests or detail for critical workflows, concrete risks
-or non-obvious behavior.
+For routine development tools, prefer direct checks and brief guidance. Add
+lasting coverage or detail for critical workflows, concrete risks or non-obvious
+behavior.
 
-Only then apply the requested [test level](docs/development.md#test-levels) or
-[documentation level](#documentation-levels). Each sets a ceiling on additions.
+The [test level](docs/development.md#test-levels) and
+[documentation level](#documentation-levels) limit how much to add.
 
 - Default to level 2 for both. Go higher only for a concrete changed contract,
   failure mode or reader task the default leaves unaddressed. Expand only as far
@@ -159,8 +158,7 @@ Only then apply the requested [test level](docs/development.md#test-levels) or
 - When a ceiling leaves material risk, use existing tests or authorized manual
   verification where possible and report the precise gap. Ask only when the task
   requires scope beyond the level.
-- Before finishing, simplify additions where less would work, consolidate
-  overlap and remove additions that do not justify their cost.
+- Before finishing, trim unnecessary tests and guidance and consolidate overlap.
 
 ## Working environment
 
@@ -196,10 +194,10 @@ documentation, commit messages, pull requests, plans and chat replies.
 
 ## Documentation
 
-- Fix inaccurate guidance and document what the user requests. For other
-  additions, ask who would get stuck, make a consequential mistake or miss a
-  useful capability without the text. An accurate, useful fact can still be too
-  obvious or incidental to document, even if no guide mentions it.
+- Fix inaccuracies and document what the user requests. Otherwise ask who would
+  get stuck, make a consequential mistake or miss a useful capability without
+  the text. Even a correct fact missing from every guide may be too obvious or
+  incidental to document.
 - Give each guide a clear purpose and audience. Keep the README to orientation
   and setup, and put procedures and contracts in their owning guides. Include
   implementation details, safeguards and verification results only when readers

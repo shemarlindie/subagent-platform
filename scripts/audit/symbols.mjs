@@ -30,8 +30,7 @@ function callable(node) {
   }
 }
 
-// Type literals have no name of their own. Include the enclosing alias and
-// named properties so that nested members keep their identity across edits.
+// Enclosing aliases and properties distinguish members of anonymous types.
 function qualifiedName(node) {
   let name = node.name.text;
 
@@ -80,7 +79,7 @@ export function symbols({ root, files }) {
     }
   }
 
-  // A call through a contract resolves to its declaration, not its implementation.
+  // Calls through an interface resolve to the interface member.
   function readsFor(node) {
     const direct = uses.get(node) ?? [];
 
@@ -151,7 +150,7 @@ export function symbols({ root, files }) {
     read(check.getSymbolAtLocation(node), role, direct ? owner : undefined);
   }
 
-  // Collect reads from every file before judging declarations in any one file.
+  // Collect reads across files before checking any declaration.
   for (const source of program.getSourceFiles()) {
     const file = relative(root, source.fileName).replaceAll("\\", "/");
     if (!files.has(file) || source.isDeclarationFile) continue;
@@ -196,7 +195,7 @@ export function symbols({ root, files }) {
   if (!declarations.length) throw new Error("No declarations analyzed");
   const findings = [];
 
-  // Count test and tool reads separately so they cannot hide lost source callers.
+  // Distinguish test and tool uses from calls in shipped code.
   for (const { file, node } of declarations) {
     const refs = readsFor(node);
     const roles = new Set(refs.map((ref) => ref.role));
@@ -217,7 +216,7 @@ export function symbols({ root, files }) {
     const fn = callable(node);
     if (!fn?.body) continue;
 
-    // An indirect use, such as a callback, leaves the argument list unknown.
+    // Callbacks can receive arguments we cannot see.
     const calls = refs
       .filter((ref) => ref.role !== "test")
       .map((ref) => ref.call);

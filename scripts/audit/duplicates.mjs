@@ -91,7 +91,7 @@ function scan(tree, folder, baseline, update, tokens) {
   };
 }
 
-/** Use the first call or first code line as a review heading, never as a match key. */
+/** Group related matches under the first call or line of code. */
 function operation(fragment) {
   return (
     fragment.match(/\b([\w.]+)\s*\(/)?.[1] ??
@@ -120,7 +120,7 @@ export function duplicates({ previous, current }, temp, tokens, touched) {
       );
     }
 
-    // Let jscpd match fingerprints before checking which spans changed.
+    // Match fingerprints before filtering by edited lines.
     const baselineStats = previous && run(previous, "base").stats;
     const { stats, duplicates } = run(current, "head");
     const pairs = [];

@@ -40,7 +40,7 @@ export function checkCalls(check, fn, calls, report) {
 
   if (calls.some((call) => call.arguments?.some(ts.isSpreadElement))) return;
 
-  // TypeScript erases the explicit `this` parameter before the call runs.
+  // An explicit `this` takes no argument at runtime.
   const parameters = fn.parameters.filter(
     (param) => param.name.text !== "this",
   );
@@ -60,7 +60,7 @@ export function checkCalls(check, fn, calls, report) {
       report(`${param.name.getText()} always ${first}`);
     }
 
-    // A missing object supplies no keys. An unknown object can supply any key.
+    // An omitted object supplies no keys. An unknown one could supply any key.
     const provided = args.filter((arg) => arg && arg.getText() !== "undefined");
 
     if (!provided.length) {

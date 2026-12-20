@@ -98,7 +98,6 @@ function scan() {
 
   const touched = changedLines(previous, current);
   const prior = previous && candidates(previous);
-
   const findings = classify(candidates(current), prior, touched);
 
   save("unused", findings);
@@ -128,7 +127,7 @@ try {
   rmSync(temp, { recursive: true, force: true });
 }
 
-// Publish a failure summary even if the scan stopped before producing metrics.
+// Report failures even when the scan produced no metrics.
 const metrics = result?.metrics;
 const markdown = presentation(metrics);
 const lines = result ? details(result) : [];
