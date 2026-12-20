@@ -114,7 +114,7 @@ test("an idle row shows its latest question, and nothing for a recap alone", () 
       turn: 1,
       reply: { ...reply, ask: "Commit it?" },
       ...patch,
-    }).view.container.querySelector(".row-ask")?.textContent;
+    }).view.container.querySelector(".row-attention")?.textContent;
 
   assert.equal(ask({}), "Commit it?");
   assert.equal(ask({ reply }), undefined);

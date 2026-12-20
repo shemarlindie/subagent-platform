@@ -90,6 +90,12 @@ test("task list icons describe the running task's latest activity", (t) => {
   const icon = view.getByRole("img", { name: paused.text });
   assert.equal(icon.dataset.tone, "attention");
   assert.equal(icon.getAttribute("title"), paused.text);
+  view.getByText(paused.text);
+
+  // The row announces the pause once, even though the dot also names it.
+  view.getByRole("button", {
+    name: /^t\s*reviewer\s*Unread\s*Waiting for rate limit reset$/,
+  });
 
   // A failure shows no dot. Screen readers hear its short label.
   const failed = {

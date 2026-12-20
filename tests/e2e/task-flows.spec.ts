@@ -146,12 +146,15 @@ test("create a task, answer input, approve a tool, and continue after reload", a
 
   await page.getByRole("button", { name: "Start task", exact: true }).click();
 
-  await expect(
-    page.getByText("Which fixture path should be used? (1/1)", { exact: true }),
-  ).toBeVisible();
+  const question = "Which fixture path should be used? (1/1)";
+  const tasks = page.getByRole("complementary", { name: "Delegated tasks" });
+  const chat = page.getByRole("tabpanel", { name: "Chat" });
 
-  await page
-    .getByRole("textbox", { name: "Which fixture path should be used? (1/1)" })
+  await expect(tasks.getByText(question, { exact: true })).toBeVisible();
+  await expect(chat.getByText(question, { exact: true })).toBeVisible();
+
+  await chat
+    .getByRole("textbox", { name: question })
     .fill("Use the integration path");
 
   await page.getByRole("button", { name: "Respond", exact: true }).click();
