@@ -1,5 +1,4 @@
 import { providerName } from "../../../../../panel/features/providers/provider-name.ts";
-import { readinessMessage } from "../../../../../panel/features/providers/readiness-message.ts";
 import {
   expiringSignIn,
   hiddenUntilKey,
@@ -73,7 +72,11 @@ function Unready({ worker }: { worker: Worker }) {
     <Notice
       tone="error"
       heading={`${providerName(provider, state.workers)} can't start tasks`}
-      message={readinessMessage(worker, inlineCode)}
+      message={
+        readiness.message_parts?.map((part) =>
+          typeof part === "string" ? part : inlineCode(part.code),
+        ) ?? readiness.message
+      }
     >
       <Actions>
         <Action

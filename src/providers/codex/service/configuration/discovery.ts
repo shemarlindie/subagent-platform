@@ -5,6 +5,7 @@ import { z } from "zod";
 import { CachedRead } from "../../../../core/service/features/providers/cached-read.ts";
 import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
+import { readinessMessage } from "../../../../core/shared/providers/readiness-message.ts";
 import type {
   ModelChoice,
   ProviderPolicy,
@@ -164,22 +165,22 @@ export class CodexDiscovery {
     const probe = withTaskServer(
       cwd,
       launchSettings(path, this.env),
-      async (client) => {
+      (client) => {
         progress.connected = true;
 
         // Quota reads start from the root, which may resolve a relative home differently.
-        const policy = await within(
-          this.readPolicy(client, cwd === this.root),
+        return within(
+          this.discover(client, installation, cwd === this.root),
           timeout,
           8000,
         );
-
-        return { readiness: installation, policy, home: client.home };
       },
     );
 
     try {
-      return { value: await within(probe, timeout, 12_000) };
+      const value = await within(probe, timeout, 12_000);
+
+      return { value, retryable: !value.readiness.ready };
     } catch (error) {
       const incompatible = protocolMismatch(error);
 
@@ -275,9 +276,26 @@ export class CodexDiscovery {
     return withTaskServer(cwd, await this.localLaunch(), read);
   }
 
-  private async readPolicy(client: AppServerClient, observeAccount: boolean) {
+  private async discover(
+    client: AppServerClient,
+    installation: ProviderReadiness,
+    observeAccount: boolean,
+  ): Promise<Discovery> {
     const { type } = await this.readAccount(client, observeAccount);
-    if (!type) throw new Error("Run codex login, then recheck.");
+
+    if (!type) {
+      return {
+        readiness: {
+          ready: false,
+          details: installation.details,
+          ...readinessMessage(
+            "Run ",
+            { code: "codex login" },
+            ", then recheck.",
+          ),
+        },
+      };
+    }
 
     z.object({
       data: z.array(z.object({ id: z.string(), allowed: z.boolean() })),
@@ -293,6 +311,10 @@ export class CodexDiscovery {
         ).catch(() => undefined)
       : undefined;
 
-    return policySummary(managed, features);
+    return {
+      readiness: installation,
+      policy: policySummary(managed, features),
+      home: client.home,
+    };
   }
 }

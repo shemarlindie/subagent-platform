@@ -14,6 +14,10 @@ import {
   versionOutput,
 } from "../../../../core/service/features/providers/executable-path.ts";
 import { setting } from "../../../../core/service/platform/service/environment.ts";
+import {
+  readinessMessage,
+  type ReadinessMessage,
+} from "../../../../core/shared/providers/readiness-message.ts";
 import type { ProviderReadiness } from "../../../../core/shared/providers/types.ts";
 
 /**
@@ -45,18 +49,15 @@ export type ClaudeCliEnvironment = {
 
 type Located =
   | { path: string; launcher: string }
-  | {
-      problem: "missing" | "invalid_override";
-      message: string;
-    };
+  | (ReadinessMessage & { problem: "missing" | "invalid_override" });
 
 const failure = (
   problem: ClaudeCliProblem,
-  message: string,
+  notice: ReadinessMessage,
   facts: Record<string, string> = {},
 ): ProviderReadiness => ({
   ready: false,
-  message,
+  ...notice,
   details: { problem, ...facts, supported_versions: supportedRange },
 });
 
@@ -106,7 +107,11 @@ export async function locateClaudeCli(
     if (!absolute(override)) {
       return {
         problem: "invalid_override",
-        message: `${claudePathVariable} must be an absolute path to the Claude Code executable; it is "${override}".`,
+        ...readinessMessage(
+          `${claudePathVariable} must be an absolute path to the Claude Code executable; it is "`,
+          { code: override },
+          '".',
+        ),
       };
     }
 
@@ -115,7 +120,11 @@ export async function locateClaudeCli(
     } catch {
       return {
         problem: "invalid_override",
-        message: `${claudePathVariable} points to ${override}, which does not exist. Fix or unset it; the service does not fall back to PATH while it is set.`,
+        ...readinessMessage(
+          `${claudePathVariable} points to `,
+          { code: override },
+          ", which does not exist. Fix or unset it; the service does not fall back to PATH while it is set.",
+        ),
       };
     }
   }
@@ -163,7 +172,11 @@ export async function validateClaudeCli(
 
     return failure(
       "unlaunchable",
-      `Claude Code at ${path} could not be run: ${reason}. Reinstall it from ${setupDocs}, or set ${claudePathVariable} to a working copy.`,
+      readinessMessage(
+        "Claude Code at ",
+        { code: path },
+        ` could not be run: ${reason}. Reinstall it from ${setupDocs}, or set ${claudePathVariable} to a working copy.`,
+      ),
       { executable: path },
     );
   }
@@ -173,7 +186,10 @@ export async function validateClaudeCli(
   if (!version) {
     return failure(
       "unrecognized",
-      `${path} --version printed "${output.trim().slice(0, 200)}", not a Claude Code release version. Install a supported release (${supportedRange}); prereleases aren't supported.`,
+      readinessMessage(
+        { code: `${path} --version` },
+        ` printed "${output.trim().slice(0, 200)}", not a Claude Code release version. Install a supported release (${supportedRange}); prereleases aren't supported.`,
+      ),
       { executable: path },
     );
   }
@@ -181,7 +197,11 @@ export async function validateClaudeCli(
   if (compareVersions(version, claudeCliSupport.minimum) < 0) {
     return failure(
       "too_old",
-      `Claude Code ${version} at ${path} is older than the supported ${supportedRange}. Update it using its original installer (see ${setupDocs}), or set ${claudePathVariable} to a supported copy.`,
+      readinessMessage(
+        `Claude Code ${version} at `,
+        { code: path },
+        ` is older than the supported ${supportedRange}. Update it using its original installer (see ${setupDocs}), or set ${claudePathVariable} to a supported copy.`,
+      ),
       { executable: path, version },
     );
   }
@@ -217,7 +237,9 @@ export class ClaudeCli {
     const located = await locateClaudeCli(this.environment());
 
     if (!("path" in located)) {
-      return failure(located.problem, located.message);
+      const { problem, ...notice } = located;
+
+      return failure(problem, notice);
     }
 
     let identity: string;
@@ -227,7 +249,11 @@ export class ClaudeCli {
     } catch (error) {
       return failure(
         "unlaunchable",
-        `Claude Code at ${located.path} could not be read: ${error instanceof Error ? error.message : String(error)}.`,
+        readinessMessage(
+          "Claude Code at ",
+          { code: located.path },
+          ` could not be read: ${error instanceof Error ? error.message : String(error)}.`,
+        ),
         { executable: located.path },
       );
     }
