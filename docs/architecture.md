@@ -63,10 +63,9 @@ flowchart TB
 ```
 
 One local service manages tasks, projects, settings, workspaces and events for
-all of a user's hosts. A data-directory lease protects its SQLite database.
-Closing a host connection leaves tasks running. A service the plugin started
-exits once no client remains and its tasks finish. See
-[Reconnect after a restart](task-continuation.md#reconnect-after-a-restart).
+all of a user's hosts. A data-directory lease protects its SQLite database. See
+[Task continuation](task-continuation.md#reconnect-after-a-restart) for client
+disconnects, shutdown and recovery.
 
 The packaged stdio proxy connects to the service or launches it. It answers the
 MCP handshake itself and connects in the background, so a cold service start
@@ -92,8 +91,6 @@ keeps the service token and verifies the mod's random session key on each call
 before using user authority. Only the key's SHA-256 digest enters the
 environment. Without a valid digest, the proxy omits the tool. The mod hides the
 tool from Claude.
-
-[Task continuation](task-continuation.md) covers startup and recovery.
 
 | Layer                           | Owns                                                                                     |
 | ------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -202,20 +199,12 @@ projects. Recorded changes store hunks without full file contents. Related
 writes commit in one transaction, and notifications run after commit. See
 [Transactions and notifications](database.md#transactions-and-notifications).
 
-Workers exit with the service. After a restart, task control ends the turns that
-were running before scheduling queued work. See
-[Reconnect after a restart](task-continuation.md#reconnect-after-a-restart).
-
 ## Workspace and permission boundaries
 
-| Strategy       | Workspace                                                                                       |
-| -------------- | ----------------------------------------------------------------------------------------------- |
-| `current_repo` | The approved folder, including uncommitted files. Requires revision `HEAD`. Git is optional.    |
-| `worktree`     | A separate checkout from the requested committed revision, without the user's uncommitted work. |
-
-For both strategies, the changes feature stores provider-reported edits as task
-and latest-turn diffs. See
-[Recorded changes](mcp-reference.md#recorded-changes).
+[Workspace selection](task-continuation.md#start-a-task) determines whether the
+worker uses the approved folder or a separate checkout. For both strategies, the
+changes feature stores provider-reported edits as task and latest-turn diffs.
+See [Recorded changes](mcp-reference.md#recorded-changes).
 
 Approved projects are canonical roots, with explicit parent grants where
 configured. Task arguments never grant access. The server validates repositories

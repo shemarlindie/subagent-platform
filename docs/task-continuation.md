@@ -90,12 +90,12 @@ from `service.json`. Versions compare by semver precedence, so a prerelease such
 as `0.2.0-beta.1` is older than `0.2.0`. `apiVersion` changes only when a
 release breaks the previous release's proxy, so most updates keep it.
 
-| Running service                                                | The proxy                                                                       |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Same version and `apiVersion`, installation present            | Uses it.                                                                        |
-| Started by a stdio proxy, older, on another API or uninstalled | Asks it to drain, then starts the new version once it exits.                    |
-| Started by a stdio proxy, newer                                | Uses it if `apiVersion` matches. Otherwise asks you to update the plugin.       |
-| Started another way (`npm run dev`, `npm start`, a supervisor) | Uses it if `apiVersion` matches. Otherwise refuses. It never stops the service. |
+| Running service                                                         | The proxy                                                                       |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Started another way (`npm run dev`, `npm start`, a supervisor)          | Uses it if `apiVersion` matches. Otherwise refuses. It never stops the service. |
+| Started by a proxy, newer                                               | Uses it if `apiVersion` matches. Otherwise asks you to update the plugin.       |
+| Started by a proxy, same version and `apiVersion`, installation present | Uses it.                                                                        |
+| Any other proxy-started service                                         | Asks it to drain, then starts the new version once it exits.                    |
 
 A draining service starts no new turns. It lets running turns finish for up to
 10 minutes, then interrupts the rest as a restart does. Queued tasks stay
@@ -141,13 +141,14 @@ another machine does not guarantee native session continuation.
 
 ## Troubleshooting
 
-| Symptom                                      | Check                                                                                                                                      |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Service port is in use                       | Check [Service address](configuration.md#service-address) for port selection and overrides.                                                |
-| MCP proxy cannot authenticate                | Use the same absolute data directory for the service and MCP client, or matching token and URL overrides.                                  |
-| Worker tasks cannot start                    | Check **Settings > About**. See [Claude Code CLI](claude-cli.md) or [Codex worker](codex-cli.md).                                          |
-| A turn starts a new session                  | Check that the original host and worker session data are available. See [Continue a task](#continue-a-task).                               |
-| "A different extension service … is running" | Stop the named service, or give development its own `SUBAGENT_PLATFORM_DATA` and `PORT`.                                                   |
-| Startup refuses the database                 | See [Migration application](database.md#migration-application). If the database has a migration this build lacks, use a build that has it. |
+For port conflicts and worker startup failures, see
+[Installation troubleshooting](../README.md#troubleshooting).
+
+- If the proxy can't authenticate, check the
+  [admin token](configuration.md#admin-token) and data directory on both sides.
+- If a turn starts a new session, check the
+  [original host and session data](#continue-a-task).
+- If startup rejects the database, check the
+  [migration history](database.md#migration-application).
 
 [Host capabilities](host-capabilities.md) covers host integration limits.

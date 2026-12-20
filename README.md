@@ -108,10 +108,9 @@ own, unless you pinned a version below. To check now:
 codex plugin marketplace upgrade shemarlindie
 ```
 
-The new version takes over from the running service once its running turns
-finish, and queued tasks carry over. See
-[Updates and service handoff](docs/task-continuation.md#updates-and-service-handoff).
-Startup backs up the database before applying migrations. See
+During [service handoff](docs/task-continuation.md#updates-and-service-handoff),
+running turns have up to 10 minutes to finish before interruption. Queued tasks
+carry over. Startup backs up the database before applying migrations. See
 [Restore a backup](docs/database.md#restore-a-backup).
 
 To pin a version, add the marketplace at its release tag. A tag never moves, so
@@ -134,14 +133,13 @@ codex plugin marketplace remove shemarlindie
 ```
 
 Tasks, settings and the worktrees the service creates are stored in its data
-directory, `~/.local/share/subagent-platform`. If you switched from Subagent
-Extension for Codex, the service keeps using its
-[data directory](docs/configuration.md#legacy-names).
+directory, `~/.local/share/subagent-platform`. For older installations, check
+[which directory the service uses](docs/configuration.md#legacy-names).
 
-The service exits once Codex stops the plugin and its tasks finish. To stop it
-sooner, kill the process named in `service.pid` in the data directory, such as
-`kill "$(cat ~/.local/share/subagent-platform/service.pid)"`. This interrupts
-running turns.
+A plugin service exits after its last client disconnects and its tasks finish.
+To stop it sooner, kill the process named in `service.pid` in the data
+directory, such as `kill "$(cat ~/.local/share/subagent-platform/service.pid)"`.
+This interrupts running turns.
 
 If you delete the data directory, repositories still keep their task branches
 and worktree records. To clean up, run `git worktree prune` and delete the

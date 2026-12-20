@@ -168,15 +168,10 @@ The mapper handles each response this way:
 - Errored results, staged writes and no-op edits record nothing.
 - Git-relative `gitDiff` status does not decide whether an edit created a file.
 
-A Bash response with `bashEditDiff.unavailable` or `bashEditDiff.skipped` maps
-to an unknown-files warning. A skipped diff can hide a real checkout edit, such
-as `git restore file.txt`. Other Git commands can report precise hunks or no
-edit data, so the provider follows the reported fields and never infers changes
-from the command text.
-
-Claude Code omits `bashEditDiff` outside a Git work tree. For a task with
-`no_git`, a Bash response without it maps to the same warning, because absence
-can't show that the command edited nothing.
+Map `bashEditDiff.unavailable` and `bashEditDiff.skipped` to an unknown-files
+warning. Do the same for a missing `bashEditDiff` on `no_git` tasks. Never infer
+edits from command text. See
+[Recording limits](mcp-reference.md#recording-limits).
 
 ## Lifecycle policy
 
@@ -272,9 +267,10 @@ differences under `effective` and emits `agent.limited` for each new one. Codex
 stores the verified thread settings and emits any new permission reduction
 notice when a thread opens.
 
-`prompt_cache` holds when the session's latest main request started and how long
-its prompt cache lives. Claude refreshes it on each `message_start` that reads
-or writes the cache, taking the TTL from its writes, and on `compact_boundary`.
+`prompt_cache` stores the request time and TTL for the cache timer. Claude
+updates the time on a `message_start` that reads or writes the cache and on
+`compact_boundary`. Reads and compactions reuse the last TTL from a cache write.
+Without one, the timer stays hidden.
 
 `context_usage` holds how full the context window was after the latest main
 response, as `/context` reports it. Claude measures with
