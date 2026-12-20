@@ -39,25 +39,20 @@ function save(name, data) {
   console.log(path);
 }
 
-function knip(root, shipped) {
+function shippedIssues(root) {
   const args = [
     "node_modules/knip/bin/knip.js",
     "--reporter",
     "json",
     "--no-progress",
     "--no-exit-code",
+    "--production",
+    "--include-entry-exports",
+    "-c",
+    resolve("scripts/audit/shipped.json"),
+    "--include",
+    "files,exports,types,nsExports,nsTypes,enumMembers,namespaceMembers",
   ];
-
-  if (shipped) {
-    args.push(
-      "--production",
-      "--include-entry-exports",
-      "-c",
-      resolve("scripts/audit/shipped.json"),
-      "--include",
-      "files,exports,types,nsExports,nsTypes,enumMembers,namespaceMembers",
-    );
-  }
 
   const report = JSON.parse(
     execFileSync(process.execPath, args, {
@@ -75,7 +70,7 @@ function knip(root, shipped) {
 function candidates(tree) {
   const findings = symbols(tree);
 
-  for (const { file, ...groups } of knip(tree.root, true)) {
+  for (const { file, ...groups } of shippedIssues(tree.root)) {
     if (file.endsWith(".generated.ts")) continue;
 
     for (const [kind, items] of Object.entries(groups)) {
@@ -120,14 +115,6 @@ function audit() {
     status: status(item),
   }));
 
-  const violations = knip(current.root, false);
-  save("knip", violations);
-
-  if (violations.length) {
-    console.error("Knip violations", JSON.stringify(violations));
-    process.exitCode = 1;
-  }
-
   save("unused", findings);
 
   const reports = duplicates(
@@ -139,12 +126,7 @@ function audit() {
 
   for (const [group, report] of Object.entries(reports)) save(group, report);
 
-  // Knip groups multiple violations under a single file.
-  const count = violations.flatMap(({ file, owners, ...groups }) =>
-    Object.values(groups).flat(),
-  ).length;
-
-  const impact = comparison(reports, prior.length, findings.length, count);
+  const impact = comparison(reports, prior.length, findings.length);
   const lines = summary(base, findings, reports, impact.markdown);
   const path = join(output, "summary.txt");
   writeFileSync(path, lines.join("\n") + "\n");
@@ -167,10 +149,6 @@ try {
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
-
-execFileSync(process.execPath, [process.env.npm_execpath, "run", "lint"], {
-  stdio: "inherit",
-});
 
 for (const project of ["service", "panel", "mod", "test"]) {
   execFileSync(

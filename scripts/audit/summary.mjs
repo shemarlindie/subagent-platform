@@ -54,7 +54,7 @@ function signed(value) {
 }
 
 /** Compare all matches, including untouched pairs. Round only after subtraction. */
-export function comparison(reports, prior, current, violations) {
+export function comparison(reports, prior, current) {
   const rows = [];
 
   const table = [
@@ -102,10 +102,7 @@ export function comparison(reports, prior, current, violations) {
     ? `${prior} → ${current} (${signed(current - prior)})`
     : String(current);
 
-  table.push(
-    "",
-    `Unused-code candidates ${candidates} · Knip violations (current) ${violations}`,
-  );
+  table.push("", `Unused-code candidates ${candidates}`);
 
   if (reports.implementation.baseline) {
     table.push(
@@ -116,6 +113,6 @@ export function comparison(reports, prior, current, violations) {
 
   return {
     markdown: table.join("\n"),
-    metrics: { rows, prior, current, violations },
+    metrics: { rows, prior, current },
   };
 }

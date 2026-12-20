@@ -54,9 +54,9 @@ jobs:
           METRICS: ${{ needs.audit.outputs.metrics }}
         with:
           script: |
-            const { rows, prior, current, violations } = JSON.parse(process.env.METRICS);
+            const { rows, prior, current } = JSON.parse(process.env.METRICS);
             const numeric = cell => typeof cell === "string" && /^[+-]?\d{1,12}(\.\d{2})?$/.test(cell);
-            if (![prior, current, violations].every(n => Number.isSafeInteger(n) && n >= 0) ||
+            if (![prior, current].every(n => Number.isSafeInteger(n) && n >= 0) ||
                 !Array.isArray(rows) || rows.length !== 6 ||
                 !rows.every(row => Array.isArray(row) && row.length === 6 && row.every(numeric))) {
               return core.warning("Invalid audit metrics. Skipping comment.");
@@ -74,7 +74,7 @@ jobs:
                 return "| " + [labels[i], ...row].join(" | ") + " |";
               }),
               "",
-              `Unused-code candidates ${prior} → ${current} (${delta > 0 ? "+" : ""}${delta}) · Knip violations (current) ${violations}`,
+              `Unused-code candidates ${prior} → ${current} (${delta > 0 ? "+" : ""}${delta})`,
               "",
               "Rate changes use percentage points (pp) calculated before rounding.",
             ].join("\n");

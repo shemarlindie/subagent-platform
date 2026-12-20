@@ -611,9 +611,9 @@ For details, open the local reports or the PR's `code-audit` artifact. Review
 new findings first, then existing matches that touch edits. An asterisk marks
 the edited side.
 
-The audit fails if the baseline is missing, a scan breaks or finds no files, or
-lint, TypeScript or normal Knip checks fail. Review caller, member,
-shipped-entry and duplicate findings manually. Keep
+The audit fails on a missing baseline, a broken or empty scan, or strict
+TypeScript errors. Review unused-code candidates and duplicates manually.
+`npm run check:source` enforces lint and normal Knip rules. Keep
 [`shipped.json`](../scripts/audit/shipped.json) aligned with the build entries
 and plugin hooks.
 
