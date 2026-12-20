@@ -4,15 +4,14 @@ description: Review and improve current project changes for correctness, archite
 argument-hint: "[review-only] [branch]"
 ---
 
-Review the project changes and resolve actionable findings within the requested scope. With `review-only`, report findings without editing. Preserve unrelated pre-existing changes. By default, review uncommitted changes. With `branch`, review every commit since `main` plus uncommitted changes. Apply the chosen scope to every step.
+Review the project changes and resolve actionable findings within the requested scope. With `review-only`, report findings without editing. Preserve unrelated pre-existing changes. By default, review uncommitted changes. With `branch`, review every commit since `main` plus uncommitted changes.
 
 [AGENTS.md](../../../AGENTS.md) sets the standard for every step, including what to read, code conventions, validation and writing style. This skill adds only the review procedure.
 
 1. **Establish scope.** Inspect the diff for the chosen scope, the relevant code, and any directory-specific `CLAUDE.md` or `AGENTS.md` files. Identify the affected areas and validation commands.
 2. **Inspect the changes.** Run the [code audit](../../../docs/development.md#code-audit) against the target branch. Use the reports to guide inspection within the review scope. Review correctness, regressions and unintended behavior. Apply the rubric below to each significant change.
-   - Check tests against [Choosing test coverage](../../../docs/development.md#choosing-test-coverage).
+   - Even when the audit finds nothing, reassess all test and documentation changes across the full PR using the rubric. What would be lost by removing each addition? Does that loss matter?
    - Check module placement and runtime boundaries against [Code ownership](../../../docs/architecture.md#code-ownership), focusing on what Oxlint does not enforce.
-   - Check documentation for accuracy. Flag gaps where readers would get behavior, contracts or constraints wrong.
    - Walk each section of AGENTS.md against the diff. Report the sections you checked and any violations. An informal read of the diff does not count.
 3. **Review UI design.** When the change touches panel UI, styles or client state, check the rendered result against the [Design review](../../../docs/ui-verification.md#design-review) checklist. Fix checklist failures. Recommend broader design changes, and flag visual patterns the change does not need.
 4. **Prioritize findings.** Group actionable findings by area, and handle them in a deliberate order.
@@ -25,7 +24,6 @@ Review the project changes and resolve actionable findings within the requested 
 - **Duplication.** Look for existing utilities, components and business rules. Would the copies change together? Consolidate avoidable repetition or explain why separate implementations are clearer.
 - **Simplicity.** Try deletion or direct code before adding configuration, layers or special cases.
 - **Value.** Weigh how often the benefit matters against coupling, maintenance and failure modes. Consider a smaller scope.
-- **Tests.** Share setup, cleanup and mocks where useful. Keep actions and assertions clear. Verify equivalent coverage before removing a test.
-- **Documentation.** Keep each answer in its owning guide. Remove repeated or obvious explanations.
+- **Tests and documentation.** Apply [Test and documentation levels](../../../AGENTS.md#test-and-documentation-levels), [Choosing test coverage](../../../docs/development.md#choosing-test-coverage) and [Documentation](../../../AGENTS.md#documentation). Report only material decisions.
 
 Recommend **accept**, **simplify**, **reduce scope** or **reconsider**. Cite evidence, a simpler alternative where possible and its trade-offs. Use code growth, complexity, suppressions, new unused symbols, duplicated lines, percentage and largest match as signals. Report the audit path, logic consolidated, unnecessary code removed and confirmed misses.

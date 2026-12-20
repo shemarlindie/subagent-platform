@@ -602,30 +602,31 @@ merge base of `HEAD` and `origin/main`. Use
 `npm run audit:code -- --base origin/other` for another target or `--all` for
 the whole repository.
 
-Open the printed `summary.txt` under `.subagent-platform/audit/` or download the
-PR's `code-audit` artifact. Start with new findings, then check existing matches
-that touch edits. An asterisk marks the edited side. The JSON reports separate
-unused-code candidates, Knip violations, implementation pairs and test pairs.
+Open `summary.txt` at the printed path under `.subagent-platform/audit/` or in
+the PR's `code-audit` artifact. Review new findings first, then existing matches
+that touch edits. An asterisk marks the edited side.
 
-Missing baselines, broken or empty scans, lint errors, strict TypeScript
-unused-code checks and normal Knip violations fail the audit. Review caller,
-member and shipped-entry findings manually. Keep
+The audit fails if the baseline is missing, a scan breaks or finds no files, or
+lint, TypeScript or normal Knip checks fail. Review caller, member,
+shipped-entry and duplicate findings manually. Keep
 [`shipped.json`](../scripts/audit/shipped.json) aligned with the build entries
 and plugin hooks.
 
-Duplicate matches are advisory. The scan compares TS with TSX, skips static
-imports and generated files, and checks tests and harnesses separately. It keeps
-names and literals significant. For focused cleanup, add `--deep` to lower the
-minimum from 20 to 10 tokens across at least two lines.
+The duplicate scan compares TS with TSX, skips static imports and generated
+files, and checks tests and harnesses separately. For focused cleanup, add
+`--deep` to lower the minimum from 20 to 10 tokens across at least two lines.
 
 ### Choosing test coverage
 
-Before adding a test, name the behavior it protects and inspect existing
-coverage. Give each behavior one primary test layer, starting from the broadest
-that can reliably exercise it. Go broader only when the behavior depends on what
-that layer adds. Extend the test or suite that already owns it when possible.
-Add tests or cases only when existing coverage does not adequately protect
-changed behavior or a concrete, relevant failure.
+How likely is a regression, how much harm would it cause and how easy would it
+be to spot? Weigh that risk against the cost of maintaining a test. You can skip
+a test even if it would be the only one to catch the failure.
+
+When protection is worthwhile, inspect existing coverage and make the smallest
+effective change in the test or suite that owns the behavior. Give each behavior
+one primary test layer, starting with the broadest that can reliably exercise
+it. Share setup, cleanup and mocks where useful. Keep scenario actions and
+assertions clear.
 
 | Layer             | Location                                                                       | Covers                                                                                                                      |
 | ----------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
@@ -649,10 +650,10 @@ change can break. Use jsdom tests for deterministic failures, concurrent edits,
 keyboard behavior and host bridge interactions that console browser tests cannot
 reproduce.
 
-Remove happy-path unit and mocked UI tests once a browser or integration test
-owns the same behavior, including tests written to check work in progress. Trim
-cases and assertions individually, preserving unique rules and edge cases. Name
-retained tests for the behavior they protect.
+Verify overlap before removing coverage. If unsure, introduce the suspected
+fault in a scratch checkout and see which tests catch it. Trim redundant cases
+and assertions, including happy-path unit and mocked UI tests covered by a
+browser or integration test. Name retained tests for the behavior they protect.
 
 Check facts that are settled once a change lands while writing the change, and
 leave those checks out of the suite. These include a committed migration's data
