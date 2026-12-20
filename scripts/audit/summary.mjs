@@ -57,7 +57,7 @@ function change(base, head, kind = "count") {
   };
 }
 
-/** Keep both views in the same order. Additions can be offset by removals. */
+/** Build shared audit metrics for the terminal, Actions summary and PR comment. */
 export function comparison({ implementation, tests }, prior, findings) {
   function row(value, kind) {
     return [implementation, tests].map((report) =>

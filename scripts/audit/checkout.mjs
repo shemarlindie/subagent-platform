@@ -62,7 +62,7 @@ function checkout(root, names) {
   return { root, files };
 }
 
-/** Keep the real index and working tree intact, including local edits and new files. */
+/** Pair the working tree, including untracked files, with an isolated merge base. */
 export function checkouts(temp, target) {
   const current = checkout(
     process.cwd(),

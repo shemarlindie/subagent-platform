@@ -1,3 +1,4 @@
+/** Run the checkout audit and publish its reports for local review and CI. */
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -132,9 +133,14 @@ const lines = result ? details(result) : [];
 const path = join(output, "summary.txt");
 writeFileSync(path, [markdown, ...lines].join("\n") + "\n");
 
-console.log(
-  [presentation(metrics, true), ...lines.slice(0, 24), path].join("\n"),
-);
+const preview = lines.slice(0, 24);
+
+const report =
+  preview.length < lines.length
+    ? `Output truncated. Full report: ${path}`
+    : path;
+
+console.log([presentation(metrics, true), ...preview, report].join("\n"));
 
 if (process.env.GITHUB_STEP_SUMMARY) {
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown + "\n");

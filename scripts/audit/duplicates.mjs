@@ -99,6 +99,7 @@ function operation(fragment) {
   );
 }
 
+/** Scan implementation and tests separately for new and edited duplicate pairs. */
 export function duplicates({ previous, current }, temp, tokens, touched) {
   const reports = {};
 

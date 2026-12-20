@@ -8,15 +8,17 @@ whole-repository snapshot.
 
 Read the comparison in `.subagent-platform/audit/run-*/summary.txt` or the
 Actions job summary. On same-repository PRs, the bot updates one comment when
-permitted. Check duplicated lines alongside the rate. Scanning more lines can
-lower the rate without removing any copies.
+the base commit contains the writer and permissions allow it. Check duplicated
+lines alongside the rate. Scanning more lines can lower the rate without
+removing any copies.
 
 Any new duplicate pair or unused-code candidate triggers a nonblocking review
 warning, even when removals offset additions in the totals.
 
 In the local reports or the PR's `code-audit` artifact, review new findings
 first, then existing matches that touch edits. An asterisk marks the edited
-side.
+side. Editing a fragment can give it a new jscpd fingerprint. Adding a third
+copy can mark an older pair as new, so check both locations.
 
 The duplicate scan compares TS with TSX, skips static imports and generated
 files, and checks tests and harnesses separately. For focused cleanup, add
