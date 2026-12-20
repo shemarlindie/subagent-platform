@@ -1,5 +1,17 @@
+import type { Snapshot } from "../../../app/state/types.ts";
+import type { UndoRecorder } from "../../../app/state/undo-history.ts";
 import { chunks } from "../../../shared/utils/chunks.ts";
 import { errorMessage } from "../../../shared/utils/error-message.ts";
+
+/** Controller operations shared by pin, archive and read actions. */
+export interface TaskBatchContext {
+  snapshot(): Snapshot;
+  closed(): boolean;
+  patch(patch: Partial<Snapshot>): void;
+  tool<T>(name: string, args: Record<string, unknown>): Promise<T>;
+  /** Remembers changes the user can undo. */
+  undo: UndoRecorder;
+}
 
 /** Maximum number of task IDs accepted by the panel's batch tools. */
 export const TASK_BATCH_LIMIT = 1000;

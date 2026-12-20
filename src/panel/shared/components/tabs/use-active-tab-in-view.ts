@@ -7,7 +7,6 @@ const TAB_EDGE_GAP = 12;
 interface ActiveTabInViewOptions<T extends string> {
   getTabId?: (value: T) => string;
   layoutKey?: string;
-  edgeGap?: number;
 }
 
 /** Scrolls only an overflowing tab list to reveal its selected tab. */
@@ -16,7 +15,6 @@ export function useActiveTabInView<T extends string>(
   {
     getTabId = (tab) => `tab-${tab}`,
     layoutKey,
-    edgeGap = TAB_EDGE_GAP,
   }: ActiveTabInViewOptions<T> = {},
 ) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -29,8 +27,8 @@ export function useActiveTabInView<T extends string>(
       list?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [],
     ).find((tab) => tab.id === activeTabId);
 
-    if (list && active) scrollChildIntoView(list, active, edgeGap);
-  }, [activeTabId, edgeGap, layoutKey]);
+    if (list && active) scrollChildIntoView(list, active, TAB_EDGE_GAP);
+  }, [activeTabId, layoutKey]);
 
   return listRef;
 }

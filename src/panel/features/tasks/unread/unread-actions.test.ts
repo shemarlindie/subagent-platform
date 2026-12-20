@@ -30,7 +30,6 @@ function setup(tasks: Task[], selected?: string) {
       snapshot = { ...snapshot, ...patch };
     },
     tool,
-    report: () => {},
     undo: recorder,
   });
 

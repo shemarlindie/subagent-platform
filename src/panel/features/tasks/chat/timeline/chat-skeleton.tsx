@@ -21,14 +21,11 @@ const MESSAGES = [
 const RICH_PARAGRAPH = ["long", "long", "medium"] as const;
 const RICH_LIST_ITEMS = ["medium", "long", "short"] as const;
 
-type ChatSkeletonProps = { announce?: boolean };
-
 /** Mirrors the alternating message shape while the selected chat is read. */
-export function ChatSkeleton({ announce = true }: ChatSkeletonProps = {}) {
+export function ChatSkeleton() {
   return (
     <LoadingSkeleton
       label="Loading conversation"
-      announce={announce}
       blockScroll
       className="chat-skeleton"
     >
