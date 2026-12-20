@@ -6,7 +6,7 @@ import type {
 
 import type { ActivityPresentation } from "../../src/core/shared/providers/activity/types.ts";
 import { claudeActivityPresentation } from "../../src/providers/claude/service/events/activity.ts";
-import type { FixtureStreamFrame } from "./fixture-scenarios.ts";
+import { field, type FixtureStreamFrame } from "./fixture-scenarios.ts";
 
 type SdkSystemActivity = Exclude<
   Extract<SDKMessage, { type: "system" }>["subtype"],
@@ -208,19 +208,6 @@ export const fixtureSdkAssistantErrorTypes: readonly SDKAssistantMessageError[] 
 
 export const fixtureSdkResultSubtypes: readonly SDKResultMessage["subtype"][] =
   Object.keys(sdkResultSubtypes) as SDKResultMessage["subtype"][];
-
-function field(fields: Record<string, unknown>, key: string) {
-  const value = fields[key];
-
-  if (value === undefined) return undefined;
-  if (typeof value === "string") return value;
-
-  if (typeof value === "number" || typeof value === "boolean") {
-    return String(value);
-  }
-
-  return JSON.stringify(value);
-}
 
 function setFieldPath(
   target: Record<string, unknown>,
