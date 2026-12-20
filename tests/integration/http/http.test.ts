@@ -214,7 +214,6 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     assert.deepEqual(opener._meta?.["openai/ui"], {
       entrypoints: [{ type: "thread" }],
-      preferredModelDisplayMode: "inline",
     });
 
     const [uiContent] = ui.contents;
@@ -233,15 +232,12 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     const starter = tools.tools.find((tool) => tool.name === "start_task");
     assert.ok(starter);
 
-    assert.equal(
-      (starter._meta as any).ui.resourceUri,
-      (opener._meta as any).ui.resourceUri,
-    );
+    assert.deepEqual(starter._meta?.ui, {
+      resourceUri: uiContent.uri,
+      visibility: ["model", "app"],
+    });
 
-    assert.equal(
-      (starter._meta as any)["openai/ui"].preferredModelDisplayMode,
-      "inline",
-    );
+    assert.equal(starter._meta?.["openai/ui"], undefined);
 
     assert.match(uiContent.text, /<title>Delegated Work<\/title>/);
     const standalone = await fetch(base + "/");
@@ -317,7 +313,6 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     assert.deepEqual(globalOpener._meta?.["openai/ui"], {
       entrypoints: [{ type: "global" }],
-      preferredModelDisplayMode: "inline",
     });
 
     assert.deepEqual(globalOpener.inputSchema.properties, {});

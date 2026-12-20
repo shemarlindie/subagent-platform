@@ -76,9 +76,7 @@ export function toolRegistration(d: AnyTool, host: HostAdapter) {
       destructiveHint: d.destructive === true,
       openWorldHint: d.openWorld === true,
     },
-    // Host metadata comes first, so it can't replace the core `ui` entry.
     _meta: {
-      ...panel?.taskToolMeta,
       ui: {
         visibility: d.userOnly
           ? (["app"] as const)

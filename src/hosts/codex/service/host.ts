@@ -54,13 +54,11 @@ export const codexHost: AppHostAdapter = {
     toolMeta: {
       "openai/ui": {
         entrypoints: [{ type: "thread" }],
-        preferredModelDisplayMode: "inline",
       } satisfies OpenAIUiToolMetadata,
     },
     globalToolMeta: {
       "openai/ui": {
         entrypoints: [{ type: "global" }],
-        preferredModelDisplayMode: "inline",
       } satisfies OpenAIUiToolMetadata,
     },
     resourceMeta: {
@@ -70,7 +68,6 @@ export const codexHost: AppHostAdapter = {
       } satisfies OpenAIUiResourceMetadata,
       "openai/widgetCSP": { connect_domains: [], resource_domains: [] },
     },
-    taskToolMeta: { "openai/ui": { preferredModelDisplayMode: "inline" } },
   },
   tools({ c }): Record<string, AnyTool> {
     const installs = {
