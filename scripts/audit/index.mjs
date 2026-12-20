@@ -1,11 +1,17 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { area, changedLines, checkouts } from "./checkout.mjs";
 import { duplicates } from "./duplicates.mjs";
-import { summary } from "./summary.mjs";
+import { comparison, summary } from "./summary.mjs";
 import { symbols } from "./symbols.mjs";
 
 const { values } = parseArgs({
@@ -98,7 +104,8 @@ function audit() {
   );
 
   const touched = changedLines(previous, current);
-  const existing = new Set(previous ? candidates(previous).map(key) : []);
+  const prior = previous ? candidates(previous) : [];
+  const existing = new Set(prior.map(key));
 
   function status(item) {
     if (!previous) return "all";
@@ -131,10 +138,28 @@ function audit() {
   );
 
   for (const [group, report] of Object.entries(reports)) save(group, report);
-  const lines = summary(base, findings, reports);
+
+  // Knip groups multiple violations under a single file.
+  const count = violations.flatMap(({ file, owners, ...groups }) =>
+    Object.values(groups).flat(),
+  ).length;
+
+  const impact = comparison(reports, prior.length, findings.length, count);
+  const lines = summary(base, findings, reports, impact.markdown);
   const path = join(output, "summary.txt");
   writeFileSync(path, lines.join("\n") + "\n");
   console.log(lines.slice(0, 25).join("\n"), "\n" + path);
+
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, impact.markdown + "\n");
+  }
+
+  if (base && process.env.GITHUB_OUTPUT) {
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      "metrics=" + JSON.stringify(impact.metrics) + "\n",
+    );
+  }
 }
 
 try {

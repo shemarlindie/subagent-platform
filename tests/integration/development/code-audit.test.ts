@@ -68,6 +68,10 @@ const { duplicates } = await import(
   new URL("../../../scripts/audit/duplicates.mjs", import.meta.url).href
 );
 
+const { comparison } = await import(
+  new URL("../../../scripts/audit/summary.mjs", import.meta.url).href
+);
+
 test("separates new copies after imports from edited test setup", async (t) => {
   const temp = await testDirectory(t, "duplicates-");
 
@@ -88,7 +92,7 @@ test("separates new copies after imports from edited test setup", async (t) => {
       "a.ts": imports + body,
       "b.tsx": imports + (edit ? body : ""),
       "first.test.ts": setup,
-      "second-test-harness.ts": edit ? "  " + setup : setup,
+      "second-test-harness.ts": edit ? "  " + setup + "use(dir);\n" : setup,
     };
 
     for (const [path, text] of Object.entries(files)) {
@@ -121,4 +125,9 @@ test("separates new copies after imports from edited test setup", async (t) => {
   expect(tests.pairs).toMatchObject([
     { status: "touched", operation: "mkdtempSync" },
   ]);
+
+  // The extra line lowers the test rate from 2/4 to 2/5 without removing a copy.
+  const { rows } = comparison({ implementation, tests }, 0, 0, 0).metrics;
+  const [lines, rate, pairs] = rows.at(-1);
+  expect([lines, rate, pairs]).toEqual(["0", "-10.00", "0"]);
 });

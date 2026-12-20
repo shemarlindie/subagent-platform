@@ -1,0 +1,94 @@
+name: Code audit
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-audit-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Code audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      metrics: ${{ steps.scan.outputs.metrics }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - id: scan
+        run: npm run audit:code -- --base "${{ github.event.pull_request.base.sha }}"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: code-audit
+          path: |
+            .subagent-platform/audit/run-*/summary.txt
+            .subagent-platform/audit/run-*/*.json
+          include-hidden-files: true
+          if-no-files-found: error
+
+  comment:
+    needs: audit
+    if: >-
+      !cancelled() && github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.audit.outputs.metrics != ''
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      # Never check out the PR or run its code with write access.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        continue-on-error: true
+        env:
+          METRICS: ${{ needs.audit.outputs.metrics }}
+        with:
+          script: |
+            const { rows, prior, current, violations } = JSON.parse(process.env.METRICS);
+            const numeric = cell => typeof cell === "string" && /^[+-]?\d{1,12}(\.\d{2})?$/.test(cell);
+            if (![prior, current, violations].every(n => Number.isSafeInteger(n) && n >= 0) ||
+                !Array.isArray(rows) || rows.length !== 6 ||
+                !rows.every(row => Array.isArray(row) && row.length === 6 && row.every(numeric))) {
+              return core.warning("Invalid audit metrics. Skipping comment.");
+            }
+
+            const marker = "<!-- code-audit -->";
+            const labels = ["Implementation base", "Implementation head", "Change", "Tests base", "Tests head", "Change"];
+            const delta = current - prior;
+            const body = [
+              marker, "### Code audit", "",
+              "| Scope | Duplicated lines | Rate | Pairs | Largest (lines) | Scanned lines | Files |",
+              "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+              ...rows.map((row, i) => {
+                row[1] += labels[i] === "Change" ? " pp" : "%";
+                return "| " + [labels[i], ...row].join(" | ") + " |";
+              }),
+              "",
+              `Unused-code candidates ${prior} → ${current} (${delta > 0 ? "+" : ""}${delta}) · Knip violations (current) ${violations}`,
+              "",
+              "Rate changes use percentage points (pp) calculated before rounding.",
+            ].join("\n");
+
+            const { number, head } = context.payload.pull_request;
+            const repo = context.repo;
+            const pr = await github.rest.pulls.get({ ...repo, pull_number: number });
+            if (pr.data.head.sha !== head.sha) return;
+            const issues = github.rest.issues;
+            const target = { ...repo, issue_number: number };
+            const comments = await github.paginate(issues.listComments, { ...target, per_page: 100 });
+            const existing = comments.find(c => c.user?.login === "github-actions[bot]" && c.body?.startsWith(marker));
+            if (existing) {
+              await issues.updateComment({ ...repo, comment_id: existing.id, body });
+            } else {
+              await issues.createComment({ ...target, body });
+            }

@@ -602,9 +602,14 @@ merge base of `HEAD` and `origin/main`. Use
 `npm run audit:code -- --base origin/other` for another target or `--all` for
 the whole repository.
 
-Open `summary.txt` at the printed path under `.subagent-platform/audit/` or in
-the PR's `code-audit` artifact. Review new findings first, then existing matches
-that touch edits. An asterisk marks the edited side.
+Read the comparison in the Actions job summary or in `summary.txt` under
+`.subagent-platform/audit/`. On same-repository PRs, the bot also updates one
+comment when permitted. Check duplicated lines alongside the rate. Scanning more
+lines can lower the rate without removing any copies.
+
+For details, open the local reports or the PR's `code-audit` artifact. Review
+new findings first, then existing matches that touch edits. An asterisk marks
+the edited side.
 
 The audit fails if the baseline is missing, a scan breaks or finds no files, or
 lint, TypeScript or normal Knip checks fail. Review caller, member,

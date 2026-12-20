@@ -80,7 +80,15 @@ function scan(tree, folder, baseline, update, tokens) {
 
   if (!report.statistics.total.sources) throw new Error("Empty jscpd scan");
 
-  return report;
+  const largest = report.duplicates.reduce(
+    (max, pair) => Math.max(max, pair.lines),
+    0,
+  );
+
+  return {
+    stats: { totals: report.statistics.total, largest },
+    duplicates: report.duplicates,
+  };
 }
 
 /** Use the first call or first code line as a review heading, never as a match key. */
@@ -111,20 +119,11 @@ export function duplicates({ previous, current }, temp, tokens, touched) {
       );
     }
 
-    if (previous) run(previous, "base");
-    const { statistics, duplicates } = run(current, "head");
+    const baselineStats = previous && run(previous, "base").stats;
+    const { stats, duplicates } = run(current, "head");
     const pairs = [];
-    let largest = 0;
 
-    for (const {
-      firstFile,
-      secondFile,
-      fragment,
-      isNew,
-      lines,
-    } of duplicates) {
-      largest = Math.max(largest, lines);
-
+    for (const { firstFile, secondFile, fragment, isNew } of duplicates) {
       const spans = [firstFile, secondFile].map(({ name, start, end }) => ({
         file: name,
         start,
@@ -142,7 +141,7 @@ export function duplicates({ previous, current }, temp, tokens, touched) {
       });
     }
 
-    reports[group] = { totals: statistics.total, largest, pairs };
+    reports[group] = { baseline: baselineStats, ...stats, pairs };
   }
 
   return reports;
