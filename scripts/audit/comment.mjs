@@ -110,6 +110,7 @@ export default async function comment(github, context) {
 
   const body = lines.join("\n");
 
+  // Skip the update if another push arrived during the scan.
   const { number, head } = context.payload.pull_request;
   const pr = await github.rest.pulls.get({ ...repo, pull_number: number });
   if (pr.data.head.sha !== head.sha) return;

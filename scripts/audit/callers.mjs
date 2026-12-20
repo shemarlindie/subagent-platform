@@ -40,6 +40,7 @@ export function checkCalls(check, fn, calls, report) {
 
   if (calls.some((call) => call.arguments?.some(ts.isSpreadElement))) return;
 
+  // TypeScript erases the explicit `this` parameter before the call runs.
   const parameters = fn.parameters.filter(
     (param) => param.name.text !== "this",
   );
@@ -59,6 +60,7 @@ export function checkCalls(check, fn, calls, report) {
       report(`${param.name.getText()} always ${first}`);
     }
 
+    // A missing object supplies no keys. An unknown object can supply any key.
     const provided = args.filter((arg) => arg && arg.getText() !== "undefined");
 
     if (!provided.length) {
@@ -90,6 +92,7 @@ export function checkCalls(check, fn, calls, report) {
       }
     }
 
+    // Keep explicit options alongside partial updates in an intersection.
     const options = check.getNonNullableType(check.getTypeAtLocation(param));
     const parts = options.isIntersection() ? options.types : [options];
     const explicit = parts.filter((part) => !addsOptionality(part));

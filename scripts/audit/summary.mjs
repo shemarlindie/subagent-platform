@@ -65,6 +65,7 @@ export function comparison({ implementation, tests }, prior, findings) {
     );
   }
 
+  // Count additions separately because removals can offset them in the totals.
   const isNew = (item) => item.status === "new";
 
   const newPairs =

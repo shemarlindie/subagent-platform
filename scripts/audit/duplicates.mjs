@@ -120,6 +120,7 @@ export function duplicates({ previous, current }, temp, tokens, touched) {
       );
     }
 
+    // Let jscpd match fingerprints before checking which spans changed.
     const baselineStats = previous && run(previous, "base").stats;
     const { stats, duplicates } = run(current, "head");
     const pairs = [];

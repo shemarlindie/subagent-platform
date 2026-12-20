@@ -73,6 +73,8 @@ export function checkouts(temp, target) {
   const base = git("merge-base", "--", target, "HEAD").trim();
   const root = join(temp, "base");
   mkdirSync(root);
+
+  // Run both revisions with the same installed tools without switching branches.
   const archive = join(temp, "base.tar");
   git("archive", "--output", archive, base);
   execFileSync("tar", ["-xf", archive, "-C", root]);

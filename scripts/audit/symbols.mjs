@@ -151,6 +151,7 @@ export function symbols({ root, files }) {
     read(check.getSymbolAtLocation(node), role, direct ? owner : undefined);
   }
 
+  // Collect reads from every file before judging declarations in any one file.
   for (const source of program.getSourceFiles()) {
     const file = relative(root, source.fileName).replaceAll("\\", "/");
     if (!files.has(file) || source.isDeclarationFile) continue;
@@ -195,6 +196,7 @@ export function symbols({ root, files }) {
   if (!declarations.length) throw new Error("No declarations analyzed");
   const findings = [];
 
+  // Count test and tool reads separately so they cannot hide lost source callers.
   for (const { file, node } of declarations) {
     const refs = readsFor(node);
     const roles = new Set(refs.map((ref) => ref.role));
@@ -215,6 +217,7 @@ export function symbols({ root, files }) {
     const fn = callable(node);
     if (!fn?.body) continue;
 
+    // An indirect use, such as a callback, leaves the argument list unknown.
     const calls = refs
       .filter((ref) => ref.role !== "test")
       .map((ref) => ref.call);

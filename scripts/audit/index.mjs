@@ -69,6 +69,7 @@ function shippedIssues(root) {
 }
 
 function candidates(tree) {
+  // Combine local symbol reads with reachability from shipped entry points.
   const findings = symbols(tree);
 
   for (const { file, ...groups } of shippedIssues(tree.root)) {
@@ -127,6 +128,7 @@ try {
   rmSync(temp, { recursive: true, force: true });
 }
 
+// Publish a failure summary even if the scan stopped before producing metrics.
 const metrics = result?.metrics;
 const markdown = presentation(metrics);
 const lines = result ? details(result) : [];
