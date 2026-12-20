@@ -14,6 +14,7 @@ import {
   versionOutput,
 } from "../../../../core/service/features/providers/executable-path.ts";
 import { workerEnvironment } from "../../../../core/service/platform/service/environment.ts";
+import { formattedMessage } from "../../../../core/shared/formatted-message.ts";
 import type { ProviderReadiness } from "../../../../core/shared/providers/types.ts";
 
 /** Oldest CLI release the worker accepts. */
@@ -127,7 +128,11 @@ export class CodexCli {
             return {
               ready: false,
               details,
-              message: `Could not read the Codex CLI version. Check codex --version or reinstall Codex CLI ${minimum} or later, then recheck.`,
+              ...formattedMessage(
+                "Could not read the Codex CLI version. Check ",
+                { code: "codex --version" },
+                ` or reinstall Codex CLI ${minimum} or later, then recheck.`,
+              ),
             };
           }
 

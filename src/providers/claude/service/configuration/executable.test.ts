@@ -282,23 +282,26 @@ test("an unsupported CLI reports its path, version and the supported range", asy
     "2.0.0 (Claude Code)",
   );
 
-  const status = await new ClaudeCli(() =>
+  const { message, message_parts, ...status } = await new ClaudeCli(() =>
     posix({ PATH: dirname(path) }),
   ).status();
 
+  assert.ok(message?.includes(path));
+
   assert.deepEqual(
-    { ...status, message: undefined },
-    {
-      ready: false,
-      message: undefined,
-      details: {
-        problem: "too_old",
-        executable: path,
-        version: "2.0.0",
-        supported_versions: `${claudeCliSupport.minimum}+`,
-      },
-    },
+    message_parts?.filter((part) => typeof part === "object"),
+    [{ code: path }],
   );
+
+  assert.deepEqual(status, {
+    ready: false,
+    details: {
+      problem: "too_old",
+      executable: path,
+      version: "2.0.0",
+      supported_versions: `${claudeCliSupport.minimum}+`,
+    },
+  });
 });
 
 test("the minimum was qualified against the bundled SDK and accepts its paired CLI", () => {

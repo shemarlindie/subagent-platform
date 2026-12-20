@@ -29,7 +29,15 @@ export function WorkerReadinessNotice() {
                   can't start tasks
                 </>
               }
-              message={worker.readiness.message}
+              message={
+                worker.readiness.message_parts?.map((part, index) =>
+                  typeof part === "string" ? (
+                    part
+                  ) : (
+                    <code key={index}>{part.code}</code>
+                  ),
+                ) ?? worker.readiness.message
+              }
             />
           ))}
         </div>
