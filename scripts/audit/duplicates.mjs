@@ -132,7 +132,7 @@ export function duplicates({ previous, current }, temp, tokens, touched) {
         changed: touched(name, start, end),
       }));
 
-      if (!spans.some((span) => span.changed)) continue;
+      if (previous && !spans.some((span) => span.changed)) continue;
       const status = isNew ? "new" : "touched";
 
       pairs.push({

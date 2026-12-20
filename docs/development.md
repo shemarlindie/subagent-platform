@@ -594,6 +594,30 @@ behavior, compare message latency and scheduler work with the timing records,
 transport measurements and resource samples in
 [Measure performance](logging.md#measure-performance).
 
+### Code audit
+
+Before pushing, fetch the target branch and run `npm run audit:code`. It
+compares the checkout, including staged, unstaged and untracked files, with the
+merge base of `HEAD` and `origin/main`. Use
+`npm run audit:code -- --base origin/other` for another target or `--all` for
+the whole repository.
+
+Open the printed `summary.txt` under `.subagent-platform/audit/` or download the
+PR's `code-audit` artifact. Start with new findings, then check existing matches
+that touch edits. An asterisk marks the edited side. The JSON reports separate
+unused-code candidates, Knip violations, implementation pairs and test pairs.
+
+Missing baselines, broken or empty scans, lint errors, strict TypeScript
+unused-code checks and normal Knip violations fail the audit. Review caller,
+member and shipped-entry findings manually. Keep
+[`shipped.json`](../scripts/audit/shipped.json) aligned with the build entries
+and plugin hooks.
+
+Duplicate matches are advisory. The scan compares TS with TSX, skips static
+imports and generated files, and checks tests and harnesses separately. It keeps
+names and literals significant. For focused cleanup, add `--deep` to lower the
+minimum from 20 to 10 tokens across at least two lines.
+
 ### Choosing test coverage
 
 Before adding a test, name the behavior it protects and inspect existing

@@ -77,7 +77,6 @@ export function changedLines(previous, current) {
   }
 
   return (file, start, end = start) =>
-    !previous ||
     changes
       .get(file)
       ?.some(

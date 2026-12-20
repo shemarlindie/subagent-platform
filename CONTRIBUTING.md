@@ -22,7 +22,8 @@ request.
 3. Follow [Choosing test coverage](docs/development.md#choosing-test-coverage)
    when adding or changing tests.
 4. Run the relevant [checks](docs/development.md#checks), including browser
-   checks when needed.
+   checks when needed. Run the [code audit](docs/development.md#code-audit)
+   before pushing.
 5. Update the documentation the change affects.
 6. Open a pull request and fill in its template.
 

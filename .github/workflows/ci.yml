@@ -18,6 +18,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  audit:
+    name: Code audit
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run audit:code -- --base "${{ github.event.pull_request.base.sha }}"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: code-audit
+          path: |
+            .subagent-platform/audit/run-*/summary.txt
+            .subagent-platform/audit/run-*/*.json
+          include-hidden-files: true
+          if-no-files-found: error
+
   checks:
     name: Checks (${{ matrix.os }})
     strategy:

@@ -117,7 +117,7 @@ function audit() {
   save("knip", violations);
 
   if (violations.length) {
-    console.error("Knip violations", violations);
+    console.error("Knip violations", JSON.stringify(violations));
     process.exitCode = 1;
   }
 
