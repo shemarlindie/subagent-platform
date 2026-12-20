@@ -3,8 +3,8 @@
 Fetch the target branch and run `npm run audit:code` from the repository root.
 It compares the checkout, including staged, unstaged and untracked files, with
 the merge base of `HEAD` and `origin/main`. Use
-`npm run audit:code -- --base origin/other` for another target or `--all` for a
-whole-repository snapshot.
+`npm run audit:code -- --base origin/other` for another target or
+`npm run audit:code -- --all` for a snapshot without a comparison.
 
 Read `.subagent-platform/audit/run-*/summary.txt` or the Actions summary. On
 same-repository PRs, the bot updates one comment when the base contains the
@@ -20,8 +20,9 @@ side. Editing a fragment can change its jscpd fingerprint. A third copy can make
 an older pair appear new, so check both locations.
 
 The scan compares TS with TSX, skips static imports and generated files, and
-checks tests and harnesses separately. For focused cleanup, `--deep` lowers the
-minimum from 20 to 10 tokens across at least two lines.
+scans `tests/`, colocated tests and test harnesses separately. Markdown is
+outside the scan. For focused cleanup, `--deep` lowers the minimum from 20 to 10
+tokens across at least two lines.
 
 Missing baselines and broken or empty scans fail the audit.
 `npm run check:source` enforces TypeScript, lint and normal Knip rules

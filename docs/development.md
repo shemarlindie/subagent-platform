@@ -277,9 +277,8 @@ Authorization = "Bearer <admin-token>"
 ```
 
 Replace `<admin-token>` with the contents of `<data-directory>/admin-token`, or
-with `SUBAGENT_PLATFORM_TOKEN` if the service uses that override.
-[Run the service](#run-the-service) shows how to copy it. Codex needs no data
-directory setting over HTTP.
+with `SUBAGENT_PLATFORM_TOKEN` if the service uses that override. Codex needs no
+data directory setting over HTTP.
 
 Update the URL if you changed the service port. Keep the token and configuration
 private, and never paste them into chats or commit them. Unlike the stdio proxy,
@@ -304,8 +303,12 @@ npm run demo
 The demo builds the project, registers a disposable repository at
 `.subagent-platform/demo-repository` and starts the service with only the
 fixture worker, so it makes no model calls. Data lives in
-`.subagent-platform/demo`. Stop any other service on port 17317 first, then sign
-in at `http://127.0.0.1:17317` with `local-demo-only-not-a-real-token`.
+`.subagent-platform/demo`. Sign in at `http://127.0.0.1:17317` with
+`local-demo-only-not-a-real-token`.
+
+Reuse this checkout's demo if it's running. If another program holds the port,
+choose a free one with `PORT=17318 npm run demo` and substitute it for 17317 in
+the examples below.
 
 To pair fixture worker tasks with UI hot reload:
 
@@ -530,8 +533,9 @@ Install Chromium once after setup, and again when a Playwright upgrade needs it.
 - `npm run typecheck` checks schema freshness and TypeScript across production,
   development and test code.
 - `npm test` checks schema freshness, then runs formatting, lint, unused code
-  and TypeScript checks alongside the build and tests. Every check and test must
-  pass.
+  and TypeScript checks alongside the build, Playwright and Vitest. Run
+  [Claude Code pane checks](claude-code-mod.md#build-and-verification)
+  separately with `npm run test:mod`.
 - `npm run check` runs the checks and build without tests. It checks schemas
   without rewriting them and builds fresh bundles without repeating type checks.
 
@@ -546,7 +550,6 @@ For focused checks during iteration:
 | Command                      | Runs                                                         |
 | ---------------------------- | ------------------------------------------------------------ |
 | `npm run test:e2e`           | Browser flows, after a build                                 |
-| `npm run test:mod`           | [Claude Code pane checks](claude-code-mod.md)                |
 | `npm run test:unit`          | Vitest `unit` and `unit-dom` projects                        |
 | `npm run test:integration`   | Vitest `integration` project                                 |
 | `npx vitest run <test-file>` | One test file                                                |

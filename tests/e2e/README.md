@@ -52,7 +52,8 @@ these limits:
 
 - Focused component tests own large file previews, clipboard handoff and theme
   presentation.
-- `tests/integration/service/` owns launcher and package lifecycle details.
+- See `tests/integration/service/` for launcher behavior and
+  `tests/integration/package/` for package installs.
 - Browser flows run desktop Chromium only.
 - The fake worker establishes extension routing and persistence. It does not
   establish native Claude permissions, live Codex placement or host message
