@@ -4,6 +4,7 @@
 /* Narrow panels scroll the filters sideways, clipped at the panel edge like the tabs. */
 .filters {
   position: relative;
+  margin: 10px 0;
   display: flex;
   gap: 6px;
   /* Side padding is the resting inset; themes bleed the strip to the panel edge with a matching negative margin. */
@@ -21,9 +22,19 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
+  padding: 4px 10px;
+  color: var(--muted);
   font-size: 11px;
   border-radius: 999px;
   white-space: nowrap;
+}
+.filters button:hover,
+.filters button[aria-checked="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+.filters button[aria-checked="true"] {
+  border-color: color-mix(in srgb, var(--text) 40%, var(--line));
 }
 .filters button:focus-visible {
   outline: var(--focus-ring);
@@ -55,30 +66,4 @@
   width: 8px;
   height: 5px;
   border-radius: 3px;
-}
-/* The count follows the scope, like a project header's count. */
-.list-scope {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  min-width: 0;
-}
-.list-count {
-  flex: none;
-  white-space: nowrap;
-}
-.list-count::before {
-  content: "·" / "";
-  margin-inline-end: 4px;
-}
-/* Align the line boxes so the skeleton can't shift the text baseline. */
-.list-count .loading-swap-inline {
-  vertical-align: top;
-}
-.list-actions {
-  display: inline-flex;
-  flex: none;
-  align-items: baseline;
-  gap: 8px;
-  white-space: nowrap;
 }

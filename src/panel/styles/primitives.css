@@ -108,9 +108,6 @@
     11px/1.6 ui-monospace,
     monospace;
 }
-.tabs button[data-active] {
-  color: var(--text);
-}
 .form-error:empty {
   display: none;
 }

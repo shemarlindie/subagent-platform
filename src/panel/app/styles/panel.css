@@ -97,12 +97,6 @@ header > .toolbar {
 header .toolbar {
   align-items: center;
 }
-#project-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .shell {
   min-height: 540px;
 }
@@ -181,43 +175,6 @@ header .toolbar {
   background: var(--sidebar-bg);
   /* No side padding: children inset themselves so #task-list's scrollbar can reach the edge. */
   padding: 12px 0 0;
-}
-.filters {
-  margin: 10px 0;
-}
-.filters button {
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--muted);
-}
-.filters button:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.filters button[aria-checked="true"] {
-  background: var(--hover);
-  border-color: color-mix(in srgb, var(--text) 40%, var(--line));
-  color: var(--text);
-}
-.filters button:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: -2px;
-}
-.list-label {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-  padding: 9px 16px 9px 17px;
-  color: var(--muted);
-  font-size: 11px;
-}
-#scope {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 #task-list {
   flex: 1;
@@ -372,6 +329,7 @@ header .toolbar {
   --tab-strip-pad: 12px;
 }
 .evidence > .tabs {
+  margin-top: 20px;
   margin-inline: var(--tab-strip-inset);
 }
 .evidence > [role="tabpanel"] {
@@ -410,38 +368,6 @@ h3 {
   font-size: 11px;
   color: var(--muted);
 }
-.tabs {
-  position: relative;
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--line);
-  margin-top: 20px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-.tabs button {
-  display: inline-flex;
-  align-items: center;
-  border: 0;
-  border-radius: 6px 6px 0 0;
-  background: none;
-  padding: 9px 16px;
-  white-space: nowrap;
-  color: var(--muted);
-  cursor: pointer;
-}
-.tabs button:hover {
-  color: var(--text);
-  background: var(--hover);
-}
-.tabs button[aria-selected="true"] {
-  color: var(--text);
-}
-.tabs button:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: -2px;
-}
 /* The badge is absolutely positioned at the label's upper right, like a superscript.
    It takes no space in the tab, so the count never changes its width. */
 .tab-label {
@@ -468,23 +394,6 @@ h3 {
   line-height: 14px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-}
-.tab-indicator {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: var(--active-tab-width);
-  height: 2px;
-  background: var(--text);
-  transform: translateX(var(--active-tab-left));
-  transition:
-    transform 0.18s ease,
-    width 0.18s ease;
-}
-@media (prefers-reduced-motion: reduce) {
-  .tab-indicator {
-    transition: none;
-  }
 }
 [role="tabpanel"] {
   /* Content can offset by this, such as a header sticking above the padding. */

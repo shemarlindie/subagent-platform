@@ -87,12 +87,6 @@
   height: 9px;
   margin-left: auto;
 }
-.activity-skeleton-debug-toggle {
-  flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
-  opacity: 0.5;
-}
 .activity-skeleton-debug-icon {
   width: 12px;
   height: 12px;
@@ -423,33 +417,28 @@
   margin-top: 0;
 }
 /* Message headers share the timeline rule with tools; only the content sits in a card. */
-.activity-message > .activity-body,
-.activity-stream > .activity-body {
+:is(.activity-message, .activity-stream) > .activity-body {
   margin-top: 8px;
   padding: 2px 14px;
   background: var(--surface);
   border-radius: 10px;
 }
-.activity-message > .activity-body:has(> .activity-thinking),
-.activity-stream > .activity-body:has(> .activity-thinking) {
+:is(.activity-message, .activity-stream)
+  > .activity-body:has(> .activity-thinking) {
   padding-block: 10px;
 }
-.activity-message > .activity-body > .activity-thinking:first-child,
-.activity-stream > .activity-body > .activity-thinking:first-child {
+:is(.activity-message, .activity-stream)
+  > .activity-body
+  > .activity-thinking:first-child {
   margin-top: 0;
 }
-.activity-message
-  > .activity-body
-  > .activity-thinking:last-child
-  > :last-child,
-.activity-stream
+:is(.activity-message, .activity-stream)
   > .activity-body
   > .activity-thinking:last-child
   > :last-child {
   margin-bottom: 0;
 }
-.activity-message.activity-error > .activity-body,
-.activity-stream.activity-error > .activity-body {
+:is(.activity-message, .activity-stream).activity-error > .activity-body {
   border-left: 3px solid var(--danger);
 }
 .activity-thinking-only .activity-group-heading strong {
@@ -485,30 +474,29 @@
 }
 
 /* Debug controls stay secondary while remaining discoverable and keyboard accessible. */
-.activity-group-heading .activity-debug-toggle {
+.activity-group-heading .activity-debug-toggle,
+.activity-debug-collapse {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
+  flex: none;
   padding: 0;
   border: 0;
   border-radius: 5px;
   background: transparent;
   color: var(--muted);
-  opacity: 0.5;
   cursor: pointer;
+}
+.activity-group-heading .activity-debug-toggle {
+  width: 28px;
+  height: 28px;
+  opacity: 0.5;
 }
 .activity-debug-toggle:hover,
 .activity-debug-toggle:focus-visible,
 .activity-debug-toggle[aria-expanded="true"] {
   opacity: 1;
   background: var(--surface);
-}
-.activity-debug-toggle:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 0;
 }
 /* The panel animates its height; the body inside carries the frame. */
 .activity-debug-body {
@@ -531,20 +519,10 @@
  * the first line's baseline, even when the caption wraps.
  */
 .activity-debug-collapse {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 22px;
   align-self: flex-start;
   margin: -2.5px -5px -5px 0;
   width: 22px;
   height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
 }
 .activity-debug-collapse svg {
   transform: rotate(180deg);
@@ -553,10 +531,6 @@
 .activity-debug-collapse:focus-visible {
   color: var(--text);
   background: var(--surface);
-}
-.activity-debug-collapse:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 0;
 }
 @media (hover: none) {
   .activity-group-heading .activity-debug-toggle {
