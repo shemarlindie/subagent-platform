@@ -51,7 +51,7 @@ export function ActivitySkeleton({
                   )}
                 </span>
                 <SkeletonShape className="activity-skeleton-time" />
-                <span className="activity-debug-toggle activity-skeleton-debug-toggle">
+                <span className="activity-debug-toggle">
                   <SkeletonShape className="activity-skeleton-debug-icon" />
                 </span>
               </div>

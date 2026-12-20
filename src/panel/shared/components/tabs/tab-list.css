@@ -1,0 +1,61 @@
+.tabs {
+  position: relative;
+  display: flex;
+}
+.tabs[data-orientation="horizontal"] {
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.tabs[data-orientation="vertical"] {
+  flex-direction: column;
+  gap: 2px;
+}
+.tabs button {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  padding: 9px 16px;
+  white-space: nowrap;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tabs button:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.tabs button[aria-selected="true"] {
+  color: var(--text);
+}
+.tabs button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.tab-indicator {
+  position: absolute;
+  background: var(--text);
+}
+.tab-indicator[data-orientation="horizontal"] {
+  bottom: 0;
+  left: 0;
+  width: var(--active-tab-width);
+  height: 2px;
+  transform: translateX(var(--active-tab-left));
+  transition:
+    transform 0.18s ease,
+    width 0.18s ease;
+}
+.tab-indicator[data-orientation="vertical"] {
+  top: 0;
+  right: 0;
+  width: 2px;
+  height: var(--active-tab-height);
+  transform: translateY(var(--active-tab-top));
+  transition:
+    transform 0.18s ease,
+    height 0.18s ease;
+}

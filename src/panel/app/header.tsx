@@ -71,7 +71,7 @@ export function Header({ taskRail }: HeaderProps) {
       {/* The host tab or rail already shows the logo, and in a thread its title names the panel. */}
       <div className="brand">
         {threadMode ? (
-          <strong id="project-name" title={repository}>
+          <strong className="text-ellipsis" title={repository}>
             {projectScopeName(project ?? repository, projects)}
           </strong>
         ) : (

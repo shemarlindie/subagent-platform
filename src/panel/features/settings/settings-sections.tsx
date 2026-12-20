@@ -69,7 +69,7 @@ function sectionTab(
       className={className}
       aria-label={edits ? `${title}, ${edits} changed` : title}
     >
-      <span className="settings-section-tab-label">{title}</span>
+      <span className="settings-section-tab-label text-ellipsis">{title}</span>
       {edits ? (
         <span className="settings-section-tab-badge">{edits} changed</span>
       ) : null}

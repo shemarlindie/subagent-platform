@@ -103,15 +103,6 @@
   color: var(--muted);
   font-size: 11px;
 }
-/* The first-read message is visible in the body; announce it from this live region. */
-.changes-status[data-initial="true"] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .changes-content {
   min-height: 210px;
   min-width: 0;

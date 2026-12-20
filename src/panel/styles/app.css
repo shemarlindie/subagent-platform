@@ -2,6 +2,7 @@
 @import "./theme.css";
 @import "./base.css";
 @import "../app/styles/panel.css";
+@import "../shared/components/tabs/tab-list.css";
 @import "../app/styles/navigation.css";
 @import "../app/styles/toast-stack.css";
 @import "../app/styles/task-arrival-toast.css";

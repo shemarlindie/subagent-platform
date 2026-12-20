@@ -363,14 +363,6 @@
   font-size: 0.9em;
   color: var(--muted);
 }
-.markdown-body .footnotes h2 {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 /* Overrides the form field sizing that every input gets. */
 .markdown-body input[type="checkbox"] {
   width: auto;
@@ -437,17 +429,9 @@
   width: min(960px, calc(100vw - 32px));
   height: calc(100dvh - 40px);
 }
-.dialog:is(
-    [data-kind="file"],
-    [data-kind="attachment"],
-    [data-kind="draft-attachment"]
-  )
-  > .dialog-heading {
-  flex: none;
-}
 /*
  * A preview's file row names the file, so it takes the heading's place, level
- * with the close button. The title stays for AT.
+ * with the close button.
  */
 .dialog:is(
     [data-kind="file"],
@@ -455,17 +439,20 @@
     [data-kind="draft-attachment"]
   )
   > .dialog-heading {
+  flex: none;
   z-index: 2;
   height: 0;
   padding: 0;
 }
+/* Keep the dialog title and generated footnote heading available to screen readers. */
 .dialog:is(
     [data-kind="file"],
     [data-kind="attachment"],
     [data-kind="draft-attachment"]
   )
   > .dialog-heading
-  > h2 {
+  > h2,
+.markdown-body .footnotes h2 {
   position: absolute;
   width: 1px;
   height: 1px;
