@@ -355,7 +355,8 @@ export type QueuePlacement = { message_id: string; index: number };
  * Puts removed queued messages back at their places, with the identity,
  * text, sender and steer state they had when removed. Other messages stay as
  * they are. Restoring never starts a turn: a task that isn't busy keeps its
- * queue paused. Writes `record` adds commit with the queue.
+ * queue paused. Writes `record` adds commit with the queue. Returns whether the
+ * queue changed.
  */
 export function restoreQueuedMessages(
   store: Store,
@@ -370,7 +371,7 @@ export function restoreQueuedMessages(
     .filter((p) => removed.has(p.message_id))
     .toSorted((a, b) => a.index - b.index);
 
-  if (!restoring.length) return;
+  if (!restoring.length) return false;
 
   checkWaitingLimit(t, restoring.length);
 
@@ -392,4 +393,6 @@ export function restoreQueuedMessages(
     if (!busy) t.queue_paused = true;
     record?.();
   });
+
+  return true;
 }

@@ -87,12 +87,14 @@ function record(
   }
 }
 
-export function measureTaskWrite(fields: TimingFields, write: () => void) {
+export function measureTaskWrite<T>(fields: TimingFields, write: () => T): T {
   const started = performance.now();
 
   try {
-    write();
+    const result = write();
     record("send_storage", started, () => ({ ...fields, outcome: "success" }));
+
+    return result;
   } catch (error) {
     record("send_storage", started, () => ({
       ...fields,
