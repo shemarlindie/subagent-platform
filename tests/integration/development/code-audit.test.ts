@@ -126,8 +126,10 @@ test("separates new copies after imports from edited test setup", async (t) => {
     { status: "touched", operation: "mkdtempSync" },
   ]);
 
+  const impact = comparison({ implementation, tests }, 0, []);
+  expect(impact.newPairs).toBe(1);
+
   // The extra line lowers the test rate from 2/4 to 2/5 without removing a copy.
-  const { rows } = comparison({ implementation, tests }, 0, 0).metrics;
-  const [lines, rate, pairs] = rows.at(-1);
-  expect([lines, rate, pairs]).toEqual(["0", "-10.00", "0"]);
+  const [lines, rate, pairs] = impact.tests;
+  expect([lines[2], rate[2], pairs[2]]).toEqual(["0", "-10.00", "0"]);
 });

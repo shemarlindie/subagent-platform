@@ -11,7 +11,7 @@ import { parseArgs } from "node:util";
 
 import { area, changedLines, checkouts } from "./checkout.mjs";
 import { duplicates } from "./duplicates.mjs";
-import { comparison, summary } from "./summary.mjs";
+import { comparison, details, presentation } from "./summary.mjs";
 import { symbols } from "./symbols.mjs";
 
 const { values } = parseArgs({
@@ -92,15 +92,15 @@ function key({ file, name, issue }) {
   return JSON.stringify([file, name, issue]);
 }
 
-function audit() {
+function scan() {
   const { base, current, previous } = checkouts(
     temp,
     values.all ? undefined : target,
   );
 
   const touched = changedLines(previous, current);
-  const prior = previous ? candidates(previous) : [];
-  const existing = new Set(prior.map(key));
+  const prior = previous && candidates(previous);
+  const existing = new Set(prior?.map(key));
 
   function status(item) {
     if (!previous) return "all";
@@ -126,45 +126,64 @@ function audit() {
 
   for (const [group, report] of Object.entries(reports)) save(group, report);
 
-  const impact = comparison(reports, prior.length, findings.length);
-  const lines = summary(base, findings, reports, impact.markdown);
-  const path = join(output, "summary.txt");
-  writeFileSync(path, lines.join("\n") + "\n");
-  console.log(lines.slice(0, 25).join("\n"), "\n" + path);
+  const metrics = comparison(reports, prior?.length, findings);
 
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, impact.markdown + "\n");
-  }
+  return { base, findings, reports, metrics };
+}
 
-  if (base && process.env.GITHUB_OUTPUT) {
-    appendFileSync(
-      process.env.GITHUB_OUTPUT,
-      "metrics=" + JSON.stringify(impact.metrics) + "\n",
+function checkTypes() {
+  for (const project of ["service", "panel", "mod", "test"]) {
+    execFileSync(
+      process.execPath,
+      [
+        "node_modules/typescript/bin/tsc",
+        "-p",
+        `tsconfig.${project}.json`,
+        "--noEmit",
+        "--noUnusedLocals",
+        "--noUnusedParameters",
+        "--allowUnreachableCode",
+        "false",
+        "--allowUnusedLabels",
+        "false",
+      ],
+      { stdio: "inherit" },
     );
   }
 }
 
+let result;
+
 try {
-  audit();
+  result = scan();
+  checkTypes();
+} catch (error) {
+  process.exitCode = 1;
+  console.error(error);
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
 
-for (const project of ["service", "panel", "mod", "test"]) {
-  execFileSync(
-    process.execPath,
-    [
-      "node_modules/typescript/bin/tsc",
-      "-p",
-      `tsconfig.${project}.json`,
-      "--noEmit",
-      "--noUnusedLocals",
-      "--noUnusedParameters",
-      "--allowUnreachableCode",
-      "false",
-      "--allowUnusedLabels",
-      "false",
-    ],
-    { stdio: "inherit" },
+const failed = process.exitCode === 1;
+const metrics = result?.metrics;
+const markdown = presentation(metrics, failed);
+
+const lines = result ? details(result) : [];
+
+const path = join(output, "summary.txt");
+writeFileSync(path, [markdown, ...lines].join("\n") + "\n");
+
+console.log(
+  [presentation(metrics, failed, true), ...lines.slice(0, 24), path].join("\n"),
+);
+
+if (process.env.GITHUB_STEP_SUMMARY) {
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown + "\n");
+}
+
+if (result?.base && process.env.GITHUB_OUTPUT) {
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    "metrics=" + JSON.stringify(metrics) + "\n",
   );
 }

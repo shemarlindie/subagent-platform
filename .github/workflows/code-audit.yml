@@ -41,8 +41,7 @@ jobs:
   comment:
     needs: audit
     if: >-
-      !cancelled() && github.event.pull_request.head.repo.full_name == github.repository &&
-      needs.audit.outputs.metrics != ''
+      !cancelled() && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -51,36 +50,61 @@ jobs:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         continue-on-error: true
         env:
+          RESULT: ${{ needs.audit.result }}
           METRICS: ${{ needs.audit.outputs.metrics }}
         with:
           script: |
-            const { rows, prior, current } = JSON.parse(process.env.METRICS);
-            const numeric = cell => typeof cell === "string" && /^[+-]?\d{1,12}(\.\d{2})?$/.test(cell);
-            if (![prior, current].every(n => Number.isSafeInteger(n) && n >= 0) ||
-                !Array.isArray(rows) || rows.length !== 6 ||
-                !rows.every(row => Array.isArray(row) && row.length === 6 && row.every(numeric))) {
-              return core.warning("Invalid audit metrics. Skipping comment.");
+            // Treat all scan output as untrusted, even on a same-repository branch.
+            const count = n => Number.isSafeInteger(n) && n >= 0;
+            const cell = a => Array.isArray(a) && a.length === 3 &&
+              a.every(n => typeof n === "string" && /^[+-]?\d{1,12}(\.\d{2})?$/.test(n));
+            const scope = a => Array.isArray(a) && a.length === 6 && a.every(cell);
+            let data;
+            try {
+              const m = JSON.parse(process.env.METRICS || "null");
+              if (scope(m?.implementation) && scope(m.tests) && cell(m.unused) &&
+                  count(m.newPairs) && count(m.newCandidates)) data = m;
+            } catch {
+              core.warning("Invalid audit metrics.");
             }
 
             const marker = "<!-- code-audit -->";
-            const labels = ["Implementation base", "Implementation head", "Change", "Tests base", "Tests head", "Change"];
-            const delta = current - prior;
-            const body = [
-              marker, "### Code audit", "",
-              "| Scope | Duplicated lines | Rate | Pairs | Largest (lines) | Scanned lines | Files |",
-              "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
-              ...rows.map((row, i) => {
-                row[1] += labels[i] === "Change" ? " pp" : "%";
-                return "| " + [labels[i], ...row].join(" | ") + " |";
-              }),
-              "",
-              `Unused-code candidates ${prior} → ${current} (${delta > 0 ? "+" : ""}${delta})`,
-              "",
-              "Rate changes use percentage points (pp) calculated before rounding.",
-            ].join("\n");
+            const failed = process.env.RESULT !== "success";
+            const lines = [marker, "### Code audit · " + (failed ? "Failed" : "Passed"), ""];
+            const findings = data
+              ? `New pairs: ${data.newPairs} · New unused-code candidates: ${data.newCandidates}`
+              : "Comparison unavailable.";
+            if (failed) {
+              lines.push("> [!CAUTION]", "> Audit failed. " + findings);
+            } else if (data?.newPairs || data?.newCandidates) {
+              lines.push("> [!WARNING]", "> Review recommended. " + findings);
+            } else {
+              lines.push(findings);
+            }
+
+            if (data) {
+              const { implementation, tests, unused } = data;
+              const bold = n => n === "0" ? n : "**" + n + "**";
+              const row = (label, [base, head, delta]) => `| ${label} | ${base} | ${head} | ${bold(delta)} |`;
+              const detail = ([base, head, delta], i) => i === 1
+                ? `${base}% → ${head}% (${delta} pp)`
+                : `${base} → ${head} (${i < 4 ? bold(delta) : delta})`;
+              const labels = ["Duplicated lines", "Duplication rate", "Pairs", "Largest match (lines)", "Scanned lines", "Files"];
+              lines.push("",
+                "| Metric | Base | PR | Change |", "| --- | ---: | ---: | ---: |",
+                row("Duplicate lines in code", implementation[0]),
+                row("Duplicate lines in tests", tests[0]),
+                row("Unused-code candidates", unused),
+                "", "<details>", "<summary>Duplication details</summary>", "",
+                "| Metric | Implementation | Tests |", "| --- | ---: | ---: |",
+                ...labels.map((label, i) => `| ${label} | ${detail(implementation[i], i)} | ${detail(tests[i], i)} |`),
+                "", "Rate changes use percentage points (pp) calculated before rounding.", "", "</details>");
+            }
+            const repo = context.repo;
+            lines.push("", `[View audit run](${process.env.GITHUB_SERVER_URL}/${repo.owner}/${repo.repo}/actions/runs/${context.runId})`);
+            const body = lines.join("\n");
 
             const { number, head } = context.payload.pull_request;
-            const repo = context.repo;
             const pr = await github.rest.pulls.get({ ...repo, pull_number: number });
             if (pr.data.head.sha !== head.sha) return;
             const issues = github.rest.issues;

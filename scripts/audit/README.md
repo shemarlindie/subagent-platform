@@ -11,6 +11,9 @@ Actions job summary. On same-repository PRs, the bot updates one comment when
 permitted. Check duplicated lines alongside the rate. Scanning more lines can
 lower the rate without removing any copies.
 
+Any new duplicate pair or unused-code candidate triggers a nonblocking review
+warning, even when removals offset additions in the totals.
+
 In the local reports or the PR's `code-audit` artifact, review new findings
 first, then existing matches that touch edits. An asterisk marks the edited
 side.
@@ -19,7 +22,7 @@ The duplicate scan compares TS with TSX, skips static imports and generated
 files, and checks tests and harnesses separately. For focused cleanup, add
 `--deep` to lower the minimum from 20 to 10 tokens across at least two lines.
 
-Unused-code candidates and duplicates need manual review. The audit fails on a
-missing baseline, a broken or empty scan, or strict TypeScript errors.
-`npm run check:source` enforces lint and normal Knip rules. Keep
-[`shipped.json`](shipped.json) aligned with the build entries and plugin hooks.
+The audit fails on a missing baseline, a broken or empty scan, or strict
+TypeScript errors. `npm run check:source` enforces lint and normal Knip rules.
+Keep [`shipped.json`](shipped.json) aligned with the build entries and plugin
+hooks.
