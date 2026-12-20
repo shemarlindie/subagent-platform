@@ -5,11 +5,13 @@ import { expect, test } from "vitest";
 
 import { testDirectory } from "../../support/helpers.ts";
 
-const { symbols } = await import(
-  new URL("../../../scripts/audit/symbols.mjs", import.meta.url).href
-);
+const audit = new URL("../../../scripts/audit/", import.meta.url).href;
+const { changedLines, classify } = await import(audit + "checkout.mjs");
+const { duplicates } = await import(audit + "duplicates.mjs");
+const { comparison } = await import(audit + "summary.mjs");
+const { symbols } = await import(audit + "symbols.mjs");
 
-test("losing a source caller exposes test-only use without treating callbacks as direct calls", async (t) => {
+test("distinguishes lost callers from callbacks and test-only use", async (t) => {
   const root = await testDirectory(t, "code-audit-");
   mkdirSync(join(root, "src"));
   const files = new Set(["src/api.ts", "src/use.ts", "src/api.test.ts"]);
@@ -17,9 +19,8 @@ test("losing a source caller exposes test-only use without treating callbacks as
   writeFileSync(
     join(root, "src/api.ts"),
     `
-export function helper(flag = false) { return flag }
+export function helper(flag = false, prefix = "") { return prefix + flag }
 export function callback(flag = false) { return flag }
-export function format(prefix = "") { return prefix }
 export interface State { count: number }
 `,
   );
@@ -32,31 +33,27 @@ export interface State { count: number }
   const caller = join(root, "src/use.ts");
 
   const uses = `
-import { helper, callback, format, type State } from "./api.ts";
+import { helper, callback, type State } from "./api.ts";
 declare const state: State;
 state["count"] = 1;
 [true].map(callback);
-console.log(callback(), format());
+console.log(callback());
 `;
 
   writeFileSync(caller, uses + "console.log(helper(true), state.count);");
 
-  const scan = () =>
-    symbols({ root, files }).map(
-      ({ name, issue }: { name: string; issue: string }) => [name, issue],
-    );
+  const scan = () => symbols({ root, files });
 
-  expect(scan()).toEqual([
-    ["helper", "flag always true"],
-    ["format", "prefix omitted"],
+  expect(scan()).toMatchObject([
+    { name: "helper", issue: "flag always true" },
+    { name: "helper", issue: "prefix omitted" },
   ]);
 
   writeFileSync(caller, uses);
 
-  expect(scan()).toEqual([
-    ["helper", "test use only"],
-    ["format", "prefix omitted"],
-    ["State.count", "no member read"],
+  expect(scan()).toMatchObject([
+    { name: "helper", issue: "test use only" },
+    { name: "State.count", issue: "no member read" },
   ]);
 });
 
@@ -67,7 +64,7 @@ test("combines direct and interface calls when checking explicit options", async
   writeFileSync(
     join(root, file),
     `type Options = { title?: string; refresh?: boolean };
-interface View { render(view?: Options): void }
+interface View { render(view?: Options): void; unused(): void }
 class Panel implements View {
   render(this: Panel, view?: Readonly<Options>) { console.log(view?.title, view?.refresh) }
   unused() {}
@@ -81,15 +78,12 @@ patch({});`,
   );
 
   expect(symbols({ root, files: new Set([file]) })).toMatchObject([
+    { name: "View.unused", issue: "no member read" },
     { name: "Panel.render", issue: "title omitted" },
     { name: "Panel.unused", issue: "no member read" },
     { name: "patch", issue: "force omitted" },
   ]);
 });
-
-const { changedLines, classify } = await import(
-  new URL("../../../scripts/audit/checkout.mjs", import.meta.url).href
-);
 
 test("matches unread members by owner and consumes each union occurrence once", async (t) => {
   const root = await testDirectory(t, "unread-");
@@ -122,15 +116,7 @@ type Row = { kind: "image" }
   ]);
 });
 
-const { duplicates } = await import(
-  new URL("../../../scripts/audit/duplicates.mjs", import.meta.url).href
-);
-
-const { comparison } = await import(
-  new URL("../../../scripts/audit/summary.mjs", import.meta.url).href
-);
-
-test("separates new copies after imports from edited test setup", async (t) => {
+test("keeps new and touched pairs and filters unchanged copies", async (t) => {
   const temp = await testDirectory(t, "duplicates-");
 
   const imports =
@@ -154,6 +140,9 @@ test("separates new copies after imports from edited test setup", async (t) => {
       "b.tsx": imports + (edit ? body : ""),
       "c.ts": label + count,
       "d.ts": label + (edit ? "" : "notify();\n") + count,
+      // This pair stays unchanged and should only count toward the totals.
+      "e.ts": setup,
+      "f.ts": setup,
       "first.test.ts": setup,
       "second-test-harness.ts": edit ? "  " + setup + "use(dir);\n" : setup,
     };

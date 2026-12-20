@@ -4,7 +4,7 @@ function location({ file, start, end, changed }) {
   return `${changed ? "*" : ""}${file}:${start}-${end}`;
 }
 
-/** Keep old matches out of the first pass through new findings. */
+/** List new findings before existing matches that touch edits. */
 export function details({ base, findings, reports }) {
   const lines = ["", base ? "Merge base " + base : "Whole repository"];
 
@@ -20,7 +20,8 @@ export function details({ base, findings, reports }) {
 
     for (const [group, { pairs }] of Object.entries(reports)) {
       const matches = pairs.filter((pair) => pair.status === status);
-      lines.push("", `${status} ${group} pairs (${matches.length})`);
+      const label = group === "tests" ? "test" : group;
+      lines.push("", `${status} ${label} pairs (${matches.length})`);
 
       for (const [operation, items] of Map.groupBy(
         matches,
@@ -65,14 +66,8 @@ export function comparison({ implementation, tests }, prior, findings) {
     );
   }
 
-  // Count additions separately because removals can offset them in the totals.
+  // Removals can offset new findings in the totals.
   const isNew = (item) => item.status === "new";
-
-  const newPairs =
-    implementation.pairs.filter(isNew).length +
-    tests.pairs.filter(isNew).length;
-
-  const newCandidates = findings.filter(isNew).length;
 
   return {
     rows: {
@@ -84,9 +79,10 @@ export function comparison({ implementation, tests }, prior, findings) {
       Files: row((r) => r.totals.sources, "size"),
     },
     unused: change(prior, findings.length),
-    newPairs,
-    newCandidates,
-    review: Number(newPairs + newCandidates > 0),
+    newPairs:
+      implementation.pairs.filter(isNew).length +
+      tests.pairs.filter(isNew).length,
+    newCandidates: findings.filter(isNew).length,
   };
 }
 
@@ -112,9 +108,11 @@ export function presentation(metrics, terminal = false) {
   const lines = [title + (snapshot ? "Snapshot" : "Passed"), ""];
 
   if (!snapshot) {
+    const { newPairs, newCandidates } = metrics;
+
     lines.push(
-      (metrics.review ? "Review recommended. " : "") +
-        `New pairs: ${metrics.newPairs} · New unused-code candidates: ${metrics.newCandidates}`,
+      (newPairs || newCandidates ? "Review recommended. " : "") +
+        `New pairs: ${newPairs} · New unused-code candidates: ${newCandidates}`,
       "",
     );
   }

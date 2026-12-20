@@ -1,4 +1,4 @@
-// Only known labels and numeric fields from the untrusted scan may reach Markdown.
+// Allow only known labels and numeric data from the scan into Markdown.
 function metrics(input) {
   const labels = [
     "Duplicated lines",
@@ -32,8 +32,7 @@ function metrics(input) {
       labels.every((label) => pair(m.rows[label])) &&
       cell(m.unused) &&
       count(m.newPairs) &&
-      count(m.newCandidates) &&
-      flag(m.review)
+      count(m.newCandidates)
     ) {
       return m;
     }
@@ -42,7 +41,7 @@ function metrics(input) {
   }
 }
 
-/** Publish the audit result from the trusted base, skipping superseded PR heads. */
+/** Create or update the bot comment using the trusted audit job result. */
 export default async function comment(github, context) {
   const data = metrics(process.env.METRICS);
   const marker = "<!-- code-audit -->";
@@ -60,7 +59,7 @@ export default async function comment(github, context) {
 
   if (failed) {
     lines.push("> [!CAUTION]", "> Audit failed. " + findings);
-  } else if (data?.review) {
+  } else if (data?.newPairs || data?.newCandidates) {
     lines.push("> [!WARNING]", "> Review recommended. " + findings);
   } else {
     lines.push(findings);
