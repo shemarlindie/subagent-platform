@@ -6,7 +6,10 @@ export type FormattedMessage = {
   message_parts?: MessagePart[];
 };
 
-/** Combine text and inline code into a message with a plain text fallback. */
+/**
+ * Build a message with inline formatting and a plain text fallback.
+ * Used in worker readiness notices to highlight commands and paths.
+ */
 export function formattedMessage(...parts: MessagePart[]) {
   return {
     message: parts
