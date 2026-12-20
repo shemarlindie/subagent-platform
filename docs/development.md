@@ -535,6 +535,8 @@ Install Chromium once after setup, and again when a Playwright upgrade needs it.
 - `npm run check` runs the checks and build without tests. It checks schemas
   without rewriting them and builds fresh bundles without repeating type checks.
 
+Before pushing, run the [code audit](../scripts/audit/README.md).
+
 To isolate a failure, run `npm run schemas:check`, `npm run format:check`,
 `npm run lint`, `npm run knip`, `npm run typecheck` or `npm run build` on its
 own.
@@ -596,12 +598,14 @@ transport measurements and resource samples in
 
 ### Choosing test coverage
 
-Before adding a test, name the behavior it protects and inspect existing
-coverage. Give each behavior one primary test layer, starting from the broadest
-that can reliably exercise it. Go broader only when the behavior depends on what
-that layer adds. Extend the test or suite that already owns it when possible.
-Add tests or cases only when existing coverage does not adequately protect
-changed behavior or a concrete, relevant failure.
+Weigh a regression’s likelihood, impact and visibility against the cost of
+maintaining a test. You can skip a test even if it would be the only one to
+catch the failure.
+
+When coverage is worthwhile, inspect existing tests and make the smallest
+effective change in the owning suite. Give each behavior one primary test layer,
+choosing the broadest that can reliably exercise it. Share setup, cleanup and
+mocks where useful. Keep actions and assertions clear.
 
 | Layer             | Location                                                                       | Covers                                                                                                                      |
 | ----------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
@@ -625,10 +629,10 @@ change can break. Use jsdom tests for deterministic failures, concurrent edits,
 keyboard behavior and host bridge interactions that console browser tests cannot
 reproduce.
 
-Remove happy-path unit and mocked UI tests once a browser or integration test
-owns the same behavior, including tests written to check work in progress. Trim
-cases and assertions individually, preserving unique rules and edge cases. Name
-retained tests for the behavior they protect.
+Verify overlap before removing coverage. If unsure, introduce the suspected
+fault in a scratch checkout and see which tests catch it. Trim redundant cases
+and assertions, including happy-path unit and mocked UI tests covered by a
+browser or integration test. Name retained tests for the behavior they protect.
 
 Check facts that are settled once a change lands while writing the change, and
 leave those checks out of the suite. These include a committed migration's data

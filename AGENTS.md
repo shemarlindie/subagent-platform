@@ -138,24 +138,27 @@ the user asks. Skip small changes that tests cover.
 
 ### Test and documentation levels
 
-Users may ask for a level, such as "test at level 1" or "document at level 3".
-[Test levels](docs/development.md#test-levels) and
-[documentation levels](#documentation-levels) run from 1 to 5 and control the
-breadth of additions.
+First decide whether a [test](docs/development.md#choosing-test-coverage) or
+[explanation](#documentation) is worth maintaining. You can skip either or both
+even when the behavior has no coverage or documentation.
+
+For routine development tools, prefer direct checks and brief guidance. Add
+lasting coverage or detail for critical workflows, concrete risks or non-obvious
+behavior.
+
+The [test level](docs/development.md#test-levels) and
+[documentation level](#documentation-levels) limit how much to add.
 
 - Default to level 2 for both. Go higher only for a concrete changed contract,
   failure mode or reader task the default leaves unaddressed. Expand only as far
   as that need requires, and name the reason in the final report.
-- A level is a ceiling, never a quota. Adding nothing is valid when existing
-  coverage or documentation suffices. Levels never reduce required checks, fixes
-  for broken behavior, accuracy or meaningful assertions, and never justify
-  duplicate coverage, repeated explanations or speculative cases.
-- Never weaken an assertion to hide a regression. Fix the code.
+- At every level, run required checks, fix broken behavior and keep guidance
+  accurate. Preserve meaningful assertions. Never weaken one to hide a
+  regression.
 - When a ceiling leaves material risk, use existing tests or authorized manual
   verification where possible and report the precise gap. Ask only when the task
   requires scope beyond the level.
-- Before finishing, remove test and documentation additions that give no
-  distinct regression protection or needed reader guidance.
+- Before finishing, trim unnecessary tests and guidance and consolidate overlap.
 
 ## Working environment
 
@@ -191,16 +194,18 @@ documentation, commit messages, pull requests, plans and chat replies.
 
 ## Documentation
 
-- Update documentation when the user asks, or when a change makes guidance
-  inaccurate or leaves a question readers need answered. Make the smallest
-  sufficient edit in the canonical home.
+- Fix inaccuracies and document what the user requests. Otherwise ask who would
+  get stuck, make a consequential mistake or miss a useful capability without
+  the text. Even a correct fact missing from every guide may be too obvious or
+  incidental to document.
 - Give each guide a clear purpose and audience. Keep the README to orientation
   and setup, and put procedures and contracts in their owning guides. Include
   implementation details, safeguards and verification results only when readers
   need them to use, operate or change the feature.
-- Keep one canonical home for each explanation and link to it elsewhere, with
-  only a brief local summary. Update in place, remove superseded material after
-  keeping its useful details, and check affected links and headings.
+- Give the shortest accurate answer in its canonical home and link to it
+  elsewhere. A brief docstring may suffice. Update in place, remove superseded
+  material after keeping its useful details, and check affected links and
+  headings.
 - Describe current behavior. Keep history only when it explains a current
   decision or constraint. Check commands, examples, defaults and capability
   claims against code and tests, and state the scope of evidence. Local tests do

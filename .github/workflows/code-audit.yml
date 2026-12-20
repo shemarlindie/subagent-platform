@@ -1,0 +1,74 @@
+name: Code audit
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-audit-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Code audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      metrics: ${{ steps.scan.outputs.metrics }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - id: scan
+        run: npm run audit:code -- --base "${{ github.event.pull_request.base.sha }}"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: code-audit
+          path: |
+            .subagent-platform/audit/run-*/summary.txt
+            .subagent-platform/audit/run-*/*.json
+          include-hidden-files: true
+          if-no-files-found: error
+
+  comment:
+    needs: audit
+    if: >-
+      !cancelled() && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Fetch the comment writer from the PR base
+        id: writer
+        continue-on-error: true
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(curl -sS -o "$RUNNER_TEMP/comment.mjs" -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github.raw+json' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/scripts/audit/comment.mjs?ref=$BASE")
+          case "$status" in
+            200) echo "ready=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "No comment writer on the base commit. Skipping comment." ;;
+            *) echo "Cannot fetch comment writer (HTTP $status)." >&2; exit 1 ;;
+          esac
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        if: steps.writer.outputs.ready == 'true'
+        continue-on-error: true
+        env:
+          RESULT: ${{ needs.audit.result }}
+          METRICS: ${{ needs.audit.outputs.metrics }}
+        with:
+          script: |
+            const { default: comment } = await import(process.env.RUNNER_TEMP + "/comment.mjs");
+            await comment(github, context);
