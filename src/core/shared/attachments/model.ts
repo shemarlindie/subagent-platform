@@ -86,7 +86,7 @@ const fileAttachment = z
       a.start_line === undefined ||
       a.end_line === undefined ||
       a.start_line <= a.end_line,
-    { message: "start_line must not be after end_line", path: ["end_line"] },
+    { error: "start_line must not be after end_line", path: ["end_line"] },
   );
 
 const attachmentInputSchema = z.discriminatedUnion("source", [
