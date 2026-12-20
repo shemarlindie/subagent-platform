@@ -224,7 +224,8 @@ function hostApp() {
     ontoolresult: undefined as any,
     onhostcontextchanged: undefined as any,
     onteardown: undefined as any,
-    // Tests dispatch each notification through its on* slot.
+    setNotificationHandler: () => {},
+    // Tests dispatch app events through their on* slots.
     addEventListener: (
       event: "toolresult" | "hostcontextchanged",
       handler: any,

@@ -32,8 +32,6 @@ export interface HostPanel {
   toolMeta: Record<string, unknown>;
   globalToolMeta: Record<string, unknown>;
   resourceMeta: Record<string, unknown>;
-  /** Metadata for task tools that open the panel. */
-  taskToolMeta: Record<string, unknown>;
 }
 
 /** What a host supplies to the MCP servers that serve it. */
