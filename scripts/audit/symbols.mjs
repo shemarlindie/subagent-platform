@@ -30,6 +30,18 @@ function callable(node) {
   }
 }
 
+// Type literals have no name of their own. Include the enclosing alias and
+// named properties so that nested members keep their identity across edits.
+function qualifiedName(node) {
+  let name = node.name.text;
+
+  for (let owner = node.parent; owner; owner = owner.parent) {
+    if (owner.name?.text) name = owner.name.text + "." + name;
+  }
+
+  return name;
+}
+
 /** Resolve reads to declarations, so removing a call can flag an unchanged file. */
 export function symbols({ root, files }) {
   const inputs = [...files]
@@ -165,9 +177,7 @@ export function symbols({ root, files }) {
   for (const { file, node } of declarations) {
     const info = uses.get(node);
 
-    const name = [node.parent.name?.text, node.name.text]
-      .filter(Boolean)
-      .join(".");
+    const name = qualifiedName(node);
 
     const line =
       node.getSourceFile().getLineAndCharacterOfPosition(node.name.getStart())

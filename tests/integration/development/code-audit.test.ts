@@ -60,9 +60,40 @@ console.log(callback(), format());
   ]);
 });
 
-const { changedLines } = await import(
+const { changedLines, classify } = await import(
   new URL("../../../scripts/audit/checkout.mjs", import.meta.url).href
 );
+
+test("matches unread members by owner and consumes each union occurrence once", async (t) => {
+  const root = await testDirectory(t, "unread-");
+  const file = "rows.ts";
+  const files = new Set([file]);
+
+  function scan(source: string) {
+    writeFileSync(join(root, file), source);
+
+    return symbols({ root, files });
+  }
+
+  const prior = scan(`type ChildRow = { timestamp: number };
+type Row = { kind: "text" };`);
+
+  const current = scan(`type OtherRow = { timestamp: number };
+type Row = { kind: "image" }
+  | { kind: "text" };`);
+
+  const findings = classify(
+    current,
+    prior,
+    (_file: string, line: number) => line < 3,
+  );
+
+  expect(findings).toMatchObject([
+    { name: "OtherRow.timestamp", status: "new" },
+    { name: "Row.kind", status: "new" },
+    { name: "Row.kind", status: "existing" },
+  ]);
+});
 
 const { duplicates } = await import(
   new URL("../../../scripts/audit/duplicates.mjs", import.meta.url).href

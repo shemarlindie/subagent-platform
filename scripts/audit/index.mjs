@@ -9,7 +9,7 @@ import {
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { area, changedLines, checkouts } from "./checkout.mjs";
+import { changedLines, checkouts, classify } from "./checkout.mjs";
 import { duplicates } from "./duplicates.mjs";
 import { comparison, details, presentation } from "./summary.mjs";
 import { symbols } from "./symbols.mjs";
@@ -88,10 +88,6 @@ function candidates(tree) {
   return findings;
 }
 
-function key({ file, name, issue }) {
-  return JSON.stringify([file, name, issue]);
-}
-
 function scan() {
   const { base, current, previous } = checkouts(
     temp,
@@ -100,20 +96,8 @@ function scan() {
 
   const touched = changedLines(previous, current);
   const prior = previous && candidates(previous);
-  const existing = new Set(prior?.map(key));
 
-  function status(item) {
-    if (!previous) return "all";
-    if (!existing.has(key(item))) return "new";
-
-    return touched(item.file, item.line) ? "touched" : "existing";
-  }
-
-  const findings = candidates(current).map((item) => ({
-    ...item,
-    area: area(item.file),
-    status: status(item),
-  }));
+  const findings = classify(candidates(current), prior, touched);
 
   save("unused", findings);
 

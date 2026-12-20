@@ -19,6 +19,31 @@ export function area(file) {
   return /^(src|plugins)\//.test(file) ? "source" : "tool";
 }
 
+/** Match each baseline occurrence once, preferring unchanged union members. */
+export function classify(current, prior, touched) {
+  const key = ({ file, name, issue }) => JSON.stringify([file, name, issue]);
+
+  const findings = current.map((item) => {
+    let status = "all";
+    if (prior) status = touched(item.file, item.line) ? "touched" : "existing";
+
+    return { ...item, area: area(item.file), status };
+  });
+
+  if (!prior) return findings;
+  const remaining = Map.groupBy(prior, key);
+
+  for (const status of ["existing", "touched"]) {
+    for (const item of findings) {
+      if (item.status === status && !remaining.get(key(item))?.pop()) {
+        item.status = "new";
+      }
+    }
+  }
+
+  return findings;
+}
+
 function checkout(root, names) {
   const files = new Set(
     names

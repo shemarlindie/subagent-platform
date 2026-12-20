@@ -63,6 +63,9 @@ export function checkCalls(check, fn, calls, report) {
       return;
     }
 
+    // Mapped types such as Partial<T> describe subsets of a larger shape.
+    const options = check.getTypeAtLocation(param);
+    if (options.objectFlags & ts.ObjectFlags.Mapped) return;
     const supplied = new Set();
 
     for (const arg of args) {
@@ -80,11 +83,13 @@ export function checkCalls(check, fn, calls, report) {
       }
     }
 
-    for (const prop of check.getTypeAtLocation(param).getProperties()) {
+    for (const prop of options.getProperties()) {
       if (
         prop.flags & ts.SymbolFlags.Optional &&
         !supplied.has(prop.name) &&
-        prop.declarations?.some((d) => !d.getSourceFile().isDeclarationFile)
+        prop.declarations?.some(
+          (d) => d.questionToken && !d.getSourceFile().isDeclarationFile,
+        )
       ) {
         report(`${prop.name} omitted`);
       }
