@@ -265,8 +265,9 @@ test("panel_call checks the pane key before forwarding user actions or changing 
     if (path.endsWith("/app_send_message")) {
       res.statusCode = 400;
 
-      return res.end(
-        JSON.stringify({ error: "Send refused", send_rejected: true }),
+      // An early response can cancel the rest of the upload.
+      return req.once("end", () =>
+        res.end(JSON.stringify({ error: "Send refused", send_rejected: true })),
       );
     }
 
@@ -305,7 +306,19 @@ test("panel_call checks the pane key before forwarding user actions or changing 
     assert.equal(forged.isError, true);
   }
 
-  assert.deepEqual(await reply("app_send_message", message), {
+  // Cross the SDK's default 10 MiB input limit with a pane upload.
+  const upload = {
+    ...message,
+    request_id: randomUUID(),
+    attachments: [1, 2].map((i) => ({
+      source: "upload",
+      name: `sample-${i}.bin`,
+      summary: "Sample data.",
+      data: Buffer.alloc(4 * 1024 * 1024, i).toString("base64"),
+    })),
+  };
+
+  assert.deepEqual(await reply("app_send_message", upload), {
     error: "Send refused",
     send_rejected: true,
   });
@@ -340,7 +353,7 @@ test("panel_call checks the pane key before forwarding user actions or changing 
   const directory = encodeURIComponent(pathToFileURL(project).href);
 
   assert.deepEqual(await Promise.all(forwarded), [
-    ["/api/user-tools/app_send_message", message, directory],
+    ["/api/user-tools/app_send_message", upload, directory],
     ["/api/tools/get_task", task, directory],
     ...["launch", "new-session", "current"].map((conversation_id) => [
       "/api/tools/list_tasks",
@@ -411,7 +424,16 @@ test(
     await new Promise((done) => setTimeout(done, idleGrace + 500));
     assert.ok(running(pid), "the service stopped while a proxy remained");
 
-    await second.client.close();
+    // Closing the transport on an oversized frame must release presence too.
+    await assert.rejects(
+      second.client.callTool({
+        name: "list_projects",
+        arguments: { padding: "x".repeat(70 * 1024 * 1024) },
+      }),
+      /Connection closed/,
+    );
+
+    assert.match(second.stderr(), /exceeded maximum size/);
     await waitForExit(pid);
   },
 );

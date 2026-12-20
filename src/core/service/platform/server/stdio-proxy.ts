@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 import {
   unwrapToolReply,
@@ -203,30 +203,27 @@ export async function runStdioProxy({ host, name, extend }: StdioProxyOptions) {
     );
   }
 
-  // JSON parse errors can quote the message, which can hold user content.
   server.server.onerror = (error) =>
+    console.error(`Proxy transport error: ${error.message}`);
+
+  // After an oversized frame or a failed write, the transport pauses stdin.
+  // Waiting for EOF would leave the proxy and its presence stream alive.
+  server.server.onclose = () => {
+    const stdinClosed = process.stdin.readableEnded || process.stdin.destroyed;
+
     console.error(
-      `Proxy transport error: ${error instanceof SyntaxError ? "invalid JSON" : error.message}`,
+      `Proxy stopping: ${stdinClosed ? "stdin" : "transport"} closed`,
     );
 
-  // The transport closes and stops reading once a message passes its buffer
-  // limit, 10 MiB by default. Accept what the service's 70 MB tool routes take.
+    process.exit(stdinClosed ? 0 : 1);
+  };
+
+  // Match the service's 70 MiB upload routes. The SDK defaults to 10 MiB.
   await server.connect(
     new StdioServerTransport(process.stdin, process.stdout, {
       maxBufferSize: 70 * 1024 * 1024,
     }),
   );
-
-  // Hosts record MCP server stderr, so these lines show how the proxy ended.
-  function stdinClosed() {
-    console.error("Proxy stopping: stdin closed");
-    // The host closes stdin to stop the proxy. The presence stream would
-    // otherwise keep it running.
-    process.exit(0);
-  }
-
-  process.stdin.once("end", stdinClosed);
-  process.stdin.once("close", stdinClosed);
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
