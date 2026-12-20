@@ -5,7 +5,7 @@ import { z } from "zod";
 import { CachedRead } from "../../../../core/service/features/providers/cached-read.ts";
 import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
-import { readinessMessage } from "../../../../core/shared/providers/readiness-message.ts";
+import { formattedMessage } from "../../../../core/shared/formatted-message.ts";
 import type {
   ModelChoice,
   ProviderPolicy,
@@ -288,7 +288,7 @@ export class CodexDiscovery {
         readiness: {
           ready: false,
           details: installation.details,
-          ...readinessMessage(
+          ...formattedMessage(
             "Run ",
             { code: "codex login" },
             ", then recheck.",

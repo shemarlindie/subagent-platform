@@ -95,7 +95,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
     ["prerelease", "too old"],
     ["unreadable", "Check codex --version"],
     ["unsupported", "required app-server protocol"],
-    ["signed-out", "Run codex login, then recheck."],
+    ["signed-out", "codex login"],
     ["offline", "connection"],
     ["timeout", "timed out"],
   ] as const) {

@@ -1,5 +1,5 @@
+import type { FormattedMessage } from "../formatted-message.ts";
 import { reasoningLevels } from "../tasks/reasoning.ts";
-import type { ReadinessMessage } from "./readiness-message.ts";
 
 export interface Capabilities {
   interrupt: boolean;
@@ -41,7 +41,7 @@ export interface ProviderCommand {
 }
 
 /** Whether a provider can start work. */
-export interface ProviderReadiness extends Partial<ReadinessMessage> {
+export interface ProviderReadiness extends Partial<FormattedMessage> {
   ready: boolean;
   /** Facts for diagnostics, such as the executable path and version. */
   details: Record<string, string>;

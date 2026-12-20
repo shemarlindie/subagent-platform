@@ -286,8 +286,12 @@ test("an unsupported CLI reports its path, version and the supported range", asy
     posix({ PATH: dirname(path) }),
   ).status();
 
-  assert.ok(message?.includes(` at ${path} is older`));
-  assert.deepEqual(message_parts?.[1], { code: path });
+  assert.ok(message?.includes(path));
+
+  assert.deepEqual(
+    message_parts?.filter((part) => typeof part === "object"),
+    [{ code: path }],
+  );
 
   assert.deepEqual(status, {
     ready: false,

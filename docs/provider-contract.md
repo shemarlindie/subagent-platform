@@ -16,10 +16,8 @@ when those roles enforce the mode. A provider whose readiness reports
 `credential_expires_at` sets `signInCommand`, which the panel shows when the
 sign-in nears its end.
 
-Use `readinessMessage` to mark commands and paths in worker notices, for example
-`readinessMessage("Run ", { code: "codex login" }, ", then recheck.")`. It
-builds plain `message` text for errors and diagnostics. Both panels render
-`message_parts` when present and fall back to `message`.
+Use [`formattedMessage`](../src/core/shared/formatted-message.ts) to mark
+commands and paths in worker notices and provide plain text for older panels.
 
 Implement `Provider` in the provider's `service` folder. Its
 `ProviderRegistration.create(store, data)` constructs the worker at startup. A
