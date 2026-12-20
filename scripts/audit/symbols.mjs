@@ -1,0 +1,189 @@
+import { join, relative } from "node:path";
+
+import ts from "typescript-api";
+
+import { checkCalls } from "./callers.mjs";
+import { area } from "./checkout.mjs";
+
+function isMember(node) {
+  return (
+    ts.isPropertySignature(node) ||
+    ts.isMethodSignature(node) ||
+    ts.isPropertyDeclaration(node) ||
+    ts.isMethodDeclaration(node) ||
+    ts.isGetAccessor(node)
+  );
+}
+
+function callable(node) {
+  if (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) {
+    return node;
+  }
+
+  if (
+    ts.isVariableDeclaration(node) &&
+    node.initializer &&
+    (ts.isArrowFunction(node.initializer) ||
+      ts.isFunctionExpression(node.initializer))
+  ) {
+    return node.initializer;
+  }
+}
+
+/** Resolve reads to declarations, so removing a call can flag an unchanged file. */
+export function symbols({ root, files }) {
+  const inputs = [...files]
+    .filter((file) => /\.[cm]?[jt]sx?$/.test(file))
+    .map((file) => join(root, file));
+
+  inputs.push(join(root, "node_modules/.cache/claude-code.d.ts"));
+
+  const program = ts.createProgram(inputs, {
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    allowImportingTsExtensions: true,
+    jsx: ts.JsxEmit.ReactJSX,
+    allowJs: true,
+    strict: true,
+    types: ["node"],
+    resolveJsonModule: true,
+  });
+
+  const check = program.getTypeChecker();
+  const uses = new Map();
+  const declarations = [];
+
+  function read(symbol, role, call) {
+    if (symbol?.flags & ts.SymbolFlags.Alias) {
+      symbol = check.getAliasedSymbol(symbol);
+    }
+
+    for (const declaration of symbol?.declarations ?? []) {
+      if (declaration.getSourceFile().isDeclarationFile) continue;
+
+      const info = uses.get(declaration) ?? {
+        reads: new Set(),
+        calls: [],
+        indirect: false,
+      };
+
+      info.reads.add(role);
+
+      if (role !== "test") {
+        if (call) info.calls.push(call);
+        else info.indirect = true;
+      }
+
+      uses.set(declaration, info);
+    }
+  }
+
+  function reference(node, role) {
+    const parent = node.parent;
+
+    if (ts.isShorthandPropertyAssignment(parent)) {
+      return read(check.getShorthandAssignmentValueSymbol(parent), role);
+    }
+
+    if (
+      ts.isImportSpecifier(parent) ||
+      ts.isExportSpecifier(parent) ||
+      ts.isJsxClosingElement(parent)
+    ) {
+      return;
+    }
+
+    const access =
+      ts.isPropertyAccessExpression(parent) && parent.name === node;
+
+    if (parent.name === node && !access) return;
+    const value = access ? parent : node;
+    const owner = value.parent;
+
+    if (
+      ts.isBinaryExpression(owner) &&
+      owner.left === value &&
+      owner.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    ) {
+      return;
+    }
+
+    const direct =
+      (ts.isCallExpression(owner) && owner.expression === value) ||
+      ((ts.isJsxOpeningElement(owner) || ts.isJsxSelfClosingElement(owner)) &&
+        owner.tagName === value);
+
+    read(check.getSymbolAtLocation(node), role, direct ? owner : undefined);
+  }
+
+  for (const source of program.getSourceFiles()) {
+    const file = relative(root, source.fileName).replaceAll("\\", "/");
+    if (!files.has(file) || source.isDeclarationFile) continue;
+    const role = area(file);
+
+    function visit(node) {
+      if (ts.isIdentifier(node)) reference(node, role);
+
+      if (ts.isElementAccessExpression(node)) {
+        read(check.getSymbolAtLocation(node.argumentExpression), role);
+      }
+
+      if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+        const key = node.propertyName ?? node.name;
+
+        if (ts.isIdentifier(key)) {
+          read(
+            check.getTypeAtLocation(node.parent).getProperty(key.text),
+            role,
+          );
+        }
+      }
+
+      if (
+        role !== "test" &&
+        !file.endsWith(".generated.ts") &&
+        node.name &&
+        ts.isIdentifier(node.name) &&
+        (isMember(node) || callable(node))
+      ) {
+        declarations.push({ file, node });
+      }
+
+      ts.forEachChild(node, visit);
+    }
+
+    visit(source);
+  }
+
+  if (!declarations.length) throw new Error("No declarations analyzed");
+  const findings = [];
+
+  for (const { file, node } of declarations) {
+    const info = uses.get(node);
+
+    const name = [node.parent.name?.text, node.name.text]
+      .filter(Boolean)
+      .join(".");
+
+    const line =
+      node.getSourceFile().getLineAndCharacterOfPosition(node.name.getStart())
+        .line + 1;
+
+    const report = (issue) => findings.push({ file, line, name, issue });
+
+    if (isMember(node) && !info) {
+      report("no member read");
+    } else if (info && !info.reads.has("source") && area(file) === "source") {
+      report(info.reads.has("tool") ? "tool use only" : "test use only");
+    }
+
+    const fn = callable(node);
+
+    if (fn?.body && info?.calls.length && !info.indirect) {
+      checkCalls(check, fn, info.calls, report);
+    }
+  }
+
+  return findings;
+}

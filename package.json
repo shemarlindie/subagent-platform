@@ -14,6 +14,7 @@
   "author": "Shemar Lindie",
   "type": "module",
   "scripts": {
+    "audit:code": "node scripts/audit/index.mjs",
     "build": "npm run schemas:generate && tsc -p tsconfig.service.json && npm run build:bundles",
     "build:bundles": "npm run clean && node scripts/build-service.mjs && node scripts/build-panel.mjs && node scripts/build-mod.mjs",
     "check": "npm run schemas:check && node scripts/run-parallel.mjs check:source build:bundles",
@@ -128,6 +129,7 @@
     "ts-to-zod": "5.1.0",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
+    "typescript-api": "npm:typescript@5.9.3",
     "use-sync-external-store": "^1.7.0",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
