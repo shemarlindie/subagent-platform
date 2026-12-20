@@ -24,12 +24,9 @@ let writer: JsonlWriter | undefined;
 let previousWrites = Promise.resolve();
 
 /** Keep the task timing format stable while sharing bounded writing and rotation. */
-export function configureTimingLog(
-  path: string | undefined,
-  maxBytes = 5_000_000,
-) {
+export function configureTimingLog(path: string | undefined) {
   previousWrites = flushTimingLog();
-  writer = path ? new JsonlWriter(path, { maxBytes, backups: 1 }) : undefined;
+  writer = path ? new JsonlWriter(path, { backups: 1 }) : undefined;
 }
 
 /**
@@ -90,14 +87,12 @@ function record(
   }
 }
 
-export function measureTaskWrite<T>(fields: TimingFields, write: () => T): T {
+export function measureTaskWrite(fields: TimingFields, write: () => void) {
   const started = performance.now();
 
   try {
-    const result = write();
+    write();
     record("send_storage", started, () => ({ ...fields, outcome: "success" }));
-
-    return result;
   } catch (error) {
     record("send_storage", started, () => ({
       ...fields,

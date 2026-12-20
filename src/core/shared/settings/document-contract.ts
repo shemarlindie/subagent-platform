@@ -54,21 +54,21 @@ interface SettingRowBase {
   keywords?: string[];
 }
 
-export interface SelectSettingRow extends SettingRowBase {
+interface SelectSettingRow extends SettingRowBase {
   kind: "select";
   options: SettingOption[];
   /** An explanation when the selected value conflicts with policy. */
   warning?: string;
 }
 
-export interface SwitchSettingRow extends SettingRowBase {
+interface SwitchSettingRow extends SettingRowBase {
   kind: "switch";
   /** Display this policy value while keeping the saved preference. */
   lockedValue?: boolean;
   secondaryLabel?: string;
 }
 
-export interface TextSettingRow extends SettingRowBase {
+interface TextSettingRow extends SettingRowBase {
   kind: "text";
   maxLength: number;
   /** A regular expression the whole value must match. */
@@ -76,7 +76,7 @@ export interface TextSettingRow extends SettingRowBase {
 }
 
 /** A limit whose `enabled` and `amount` settings sit under its path. */
-export interface BudgetSettingRow extends SettingRowBase {
+interface BudgetSettingRow extends SettingRowBase {
   kind: "budget";
   unit: string;
   min: number;

@@ -39,7 +39,6 @@ export interface ExecutionState {
   observed: string[];
   outcome?: {
     status: string;
-    completedAt?: number;
     error?: string;
     reply: string;
   };

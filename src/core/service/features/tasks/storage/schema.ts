@@ -20,7 +20,6 @@ import type { TaskPlan } from "../../../../shared/tasks/plan.ts";
 interface ListColumns {
   status: SQLiteColumn;
   archived_at: SQLiteColumn;
-  pin_position: SQLiteColumn;
   last_read_event_id: SQLiteColumn;
   last_activity_event_id: SQLiteColumn;
   marked_unread: SQLiteColumn;

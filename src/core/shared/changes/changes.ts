@@ -112,11 +112,6 @@ export function decodeFileCursor(cursor: string) {
 /** Diff text per page. A file larger than this is still sent whole. */
 export const CHANGES_PAGE_CHARS = 1_000_000;
 
-/** Splits a unified Git diff into one part per file. */
-export function diffParts(diff: string) {
-  return diff.split(/^(?=diff --git )/m).filter(Boolean);
-}
-
 /** One page of whole files from `start`, at least one file long. */
 export function diffPage(parts: string[], start: number, pageChars: number) {
   let end = start;
