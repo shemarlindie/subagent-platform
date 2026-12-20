@@ -1,17 +1,12 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 
 import { test } from "vitest";
 
-import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
-import { Store } from "../../../src/core/service/features/tasks/storage/store.ts";
-import { Workspaces } from "../../../src/core/service/features/workspaces/workspace.ts";
 import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { testDirectory } from "../../support/helpers.ts";
 import {
+  emptyConsole,
   jsonPost,
   listenOnLoopback,
   sessionCookie,
@@ -21,17 +16,7 @@ const token = "drain-test-token-with-enough-length";
 
 /** The service app on a loopback port, with request helpers. */
 async function service(t: import("vitest").TestContext) {
-  const dir = await testDirectory(t, "service-drain-");
-  const html = join(dir, "app.html");
-  await writeFile(html, "<html>__API_ORIGIN__</html>");
-  const store = new Store(join(dir, "test.sqlite"));
-  t.onTestFinished(() => store.close());
-
-  const control = new Control(
-    store,
-    new Workspaces(join(dir, "worktrees"), []),
-    new Map(),
-  );
+  const { control, html } = await emptyConsole(t);
 
   const app = application(
     control,
@@ -41,8 +26,7 @@ async function service(t: import("vitest").TestContext) {
     html,
   );
 
-  const { base, closeServer } = await listenOnLoopback(app);
-  t.onTestFinished(closeServer);
+  const base = await listenOnLoopback(t, app);
 
   const post = jsonPost(base);
 

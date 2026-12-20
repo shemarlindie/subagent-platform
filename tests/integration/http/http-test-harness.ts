@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { realpath } from "node:fs/promises";
+import { realpath, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -18,29 +19,35 @@ import { startSchema } from "../../../src/core/shared/tasks/model.ts";
 import { now } from "../../../src/core/shared/time.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { testDirectory, waitForListening } from "../../support/helpers.ts";
+import { serveTestServer, testDirectory } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 
-/** Serve a test app on a free loopback port until the fixture closes it. */
-export async function listenOnLoopback(app: ReturnType<typeof application>) {
-  const server = app.listen(0, "127.0.0.1");
-  await waitForListening(server);
-  const address = server.address();
-  assert.ok(address && typeof address !== "string");
+/** A disposable console without projects or workers for network and drain checks. */
+export async function emptyConsole(t: TestContext) {
+  const dir = await testDirectory(t, "http-console-");
+  const html = join(dir, "app.html");
+  await writeFile(html, "__API_ORIGIN__");
 
-  return {
-    base: `http://127.0.0.1:${address.port}`,
-    async closeServer() {
-      try {
-        await app.locals.closeMcp();
-      } finally {
-        await new Promise<void>((resolve, reject) => {
-          server.close((error) => (error ? reject(error) : resolve()));
-          server.closeAllConnections();
-        });
-      }
-    },
-  };
+  const control = new Control(
+    new Store(join(dir, "test.sqlite")),
+    new Workspaces(join(dir, "worktrees"), []),
+    new Map(),
+  );
+
+  t.onTestFinished(() => control.close());
+
+  return { control, html };
+}
+
+/** Close MCP and the loopback server before the caller's earlier cleanup hooks. */
+export async function listenOnLoopback(
+  t: TestContext,
+  app: ReturnType<typeof application>,
+) {
+  const base = await serveTestServer(t, createServer(app));
+  t.onTestFinished(() => app.locals.closeMcp());
+
+  return base;
 }
 
 /** Close the server before its Control, even when setup fails during login. */
@@ -50,10 +57,8 @@ export async function serveWithControl(
   app: ReturnType<typeof application>,
 ) {
   t.onTestFinished(() => control.close());
-  const { base, closeServer } = await listenOnLoopback(app);
-  t.onTestFinished(closeServer);
 
-  return base;
+  return listenOnLoopback(t, app);
 }
 
 /** POST JSON with the fixture's headers unless the caller supplies its own. */
@@ -177,8 +182,7 @@ export async function httpFixture(t: TestContext) {
     resolve("dist/app.html"),
   );
 
-  const { base, closeServer } = await listenOnLoopback(app);
-  t.onTestFinished(closeServer);
+  const base = await listenOnLoopback(t, app);
 
   const post = jsonPost(base);
 

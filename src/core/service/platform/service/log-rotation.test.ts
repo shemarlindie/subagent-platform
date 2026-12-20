@@ -1,21 +1,13 @@
-import {
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, test } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { rotateStartupLog } from "./log-rotation.ts";
 
 async function logPath(t: import("vitest").TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), "startup-log-"));
-  t.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const directory = await testDirectory(t, "startup-log-");
 
   return join(directory, "service.log");
 }

@@ -1,26 +1,21 @@
 import {
   chmod,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   rm,
   stat,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { expect, test, vi } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { JsonlWriter } from "./jsonl-writer.ts";
 
-async function temporaryDirectory(t: import("vitest").TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), "logging-writer-"));
-  t.onTestFinished(() => rm(directory, { recursive: true, force: true }));
-
-  return directory;
-}
+const temporaryDirectory = (t: import("vitest").TestContext) =>
+  testDirectory(t, "logging-writer-");
 
 test("serializes concurrent writes and rotates complete records with bounded retention", async (t) => {
   const directory = await temporaryDirectory(t);

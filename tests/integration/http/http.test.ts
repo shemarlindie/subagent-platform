@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { beforeEach, describe, onTestFinished, test } from "vitest";
+import { beforeEach, describe, test, type TestContext } from "vitest";
 
 import { fixtureProvider } from "../../../dev/service/fixture-provider-test-helpers.ts";
 import { Projects } from "../../../src/core/service/features/projects/projects.ts";
@@ -25,6 +24,7 @@ import { PARENT_SUPERVISION_PROTOCOL } from "../../../src/core/shared/tasks/conv
 import { startSchema } from "../../../src/core/shared/tasks/model.ts";
 import { now } from "../../../src/core/shared/time.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
+import { testDirectory } from "../../support/helpers.ts";
 import { serviceEnv } from "../../support/service.ts";
 import { until } from "../../support/until.ts";
 import {
@@ -794,16 +794,9 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
   });
 });
 
-async function serviceDirectory(prefix: string) {
-  const dir = await mkdtemp(join(tmpdir(), prefix));
-  onTestFinished(() => rm(dir, { recursive: true, force: true }));
-
-  return realpath(dir);
-}
-
 /** A service with projects enabled, serving the console on a local port. */
-async function changeService(prefix: string) {
-  const dir = await serviceDirectory(prefix);
+async function changeService(t: TestContext, prefix: string) {
+  const dir = await realpath(await testDirectory(t, prefix));
   const repository = join(dir, "repo");
   execFileSync("git", ["init", "-q", repository]);
 
@@ -812,6 +805,8 @@ async function changeService(prefix: string) {
     new Workspaces(join(dir, "worktrees"), [dir]),
     new Map(),
   );
+
+  t.onTestFinished(() => c.close());
 
   c.projects = new Projects(c.store.database, c.workspaces, () =>
     c.store.sharedChanged(),
@@ -827,7 +822,7 @@ async function changeService(prefix: string) {
     resolve("dist/app.html"),
   );
 
-  const { base, closeServer } = await listenOnLoopback(app);
+  const base = await listenOnLoopback(t, app);
 
   const task = (id: string, owner: string) => ({
     ...startSchema.parse({
@@ -871,15 +866,9 @@ async function changeService(prefix: string) {
     return body.result;
   };
 
-  const close = async () => {
-    await closeServer();
-    await c.close();
-  };
-
-  return { c, auth, base, repository, task, userTool, close };
+  return { c, auth, base, repository, task, userTool };
 }
 
-/** Polls until `ready` holds, so tests can wait on listener bookkeeping. */
 /** An open console event stream and a reader that consumes it. */
 async function eventStream(base: string, headers: Record<string, string>) {
   const abort = new AbortController();
@@ -920,9 +909,11 @@ async function eventStream(base: string, headers: Record<string, string>) {
 
 const changeCount = (text: string) => text.split("event: change").length - 1;
 
-test("SSE requires authentication, streams each owner's revision on its changes and drafts, replays no events and releases its listeners", async () => {
-  const { c, auth, base, repository, task, userTool, close } =
-    await changeService("ac-sse-");
+test("SSE requires authentication, streams each owner's revision on its changes and drafts, replays no events and releases its listeners", async (t) => {
+  const { c, auth, base, repository, task, userTool } = await changeService(
+    t,
+    "ac-sse-",
+  );
 
   const a = task("a", "local");
   const b = task("b", "other");
@@ -935,135 +926,125 @@ test("SSE requires authentication, streams each owner's revision on its changes 
   c.drafts.append("local", "a", "msg_a", "Hel");
   c.drafts.append("other", "b", "msg_b", "secret draft");
 
-  try {
-    assert.equal((await fetch(base + "/api/events")).status, 401);
+  assert.equal((await fetch(base + "/api/events")).status, 401);
 
-    const local = await eventStream(base, { Authorization: "Bearer token" });
+  const local = await eventStream(base, { Authorization: "Bearer token" });
 
-    const other = await eventStream(base, {
-      Cookie: `ac_session=${auth.session("other")}`,
-    });
+  const other = await eventStream(base, {
+    Cookie: `ac_session=${auth.session("other")}`,
+  });
 
-    const change = (owner = "local") =>
-      `event: change\ndata: ${c.store.revision(owner)}\n\n`;
+  const change = (owner = "local") =>
+    `event: change\ndata: ${c.store.revision(owner)}\n\n`;
 
-    const initial = await local.until(change());
-    await other.until(change("other"));
+  const initial = await local.until(change());
+  await other.until(change("other"));
 
-    await local.until(
-      'event: delta\ndata: {"task_id":"a","message_id":"msg_a","text":"Hel","offset":0}\n\n',
-    );
+  await local.until(
+    'event: delta\ndata: {"task_id":"a","message_id":"msg_a","text":"Hel","offset":0}\n\n',
+  );
 
-    // Each write, deletion and project change sends the revision again.
-    c.store.eventOpaque(a, "test.live");
-    const afterEvent = await local.until(change());
+  // Each write, deletion and project change sends the revision again.
+  c.store.eventOpaque(a, "test.live");
+  const afterEvent = await local.until(change());
 
-    await userTool("local", "app_register_project", { repository });
-    const afterProject = await local.until(change());
-    // The project list is shared, so the other owner hears of it too, and of
-    // nothing in between: the local write sent it no change.
-    assert.equal(changeCount(await other.until(change("other"))), 1);
+  await userTool("local", "app_register_project", { repository });
+  const afterProject = await local.until(change());
+  // The project list is shared, so the other owner hears of it too, and of
+  // nothing in between: the local write sent it no change.
+  assert.equal(changeCount(await other.until(change("other"))), 1);
 
-    c.store.delete(a.id, "local");
-    const afterDelete = await local.until(change());
+  c.store.delete(a.id, "local");
+  const afterDelete = await local.until(change());
 
-    const revisions = [initial, afterEvent, afterProject, afterDelete].map(
-      (text) => /event: change\ndata: (.+)\n/.exec(text)?.[1],
-    );
+  const revisions = [initial, afterEvent, afterProject, afterDelete].map(
+    (text) => /event: change\ndata: (.+)\n/.exec(text)?.[1],
+  );
 
-    assert.equal(new Set(revisions).size, 4);
+  assert.equal(new Set(revisions).size, 4);
 
-    // Another owner's writes reach only its stream; a draft still streams.
-    c.store.eventOpaque(b, "test.secret_live");
-    assert.equal(changeCount(await other.until(change("other"))), 1);
-    c.drafts.append("local", "x", "msg_x", "lo");
+  // Another owner's writes reach only its stream; a draft still streams.
+  c.store.eventOpaque(b, "test.secret_live");
+  assert.equal(changeCount(await other.until(change("other"))), 1);
+  c.drafts.append("local", "x", "msg_x", "lo");
 
-    const delta = await local.until(
-      'event: delta\ndata: {"task_id":"x","message_id":"msg_x","offset":0,"text":"lo"}\n\n',
-    );
+  const delta = await local.until(
+    'event: delta\ndata: {"task_id":"x","message_id":"msg_x","offset":0,"text":"lo"}\n\n',
+  );
 
-    assert.ok(!delta.includes("event: change"));
+  assert.ok(!delta.includes("event: change"));
 
-    const streamed = [
-      initial,
-      afterEvent,
-      afterProject,
-      afterDelete,
-      delta,
-    ].join("");
+  const streamed = [initial, afterEvent, afterProject, afterDelete, delta].join(
+    "",
+  );
 
-    assert.ok(!streamed.includes("secret"));
-    assert.ok(!streamed.includes("test."));
-    assert.ok(!streamed.includes("id:"));
+  assert.ok(!streamed.includes("secret"));
+  assert.ok(!streamed.includes("test."));
+  assert.ok(!streamed.includes("id:"));
 
-    // Disconnected streams stop listening, so reconnects don't accumulate.
-    await local.close();
-    await other.close();
+  // Disconnected streams stop listening, so reconnects don't accumulate.
+  await local.close();
+  await other.close();
 
-    await until(
-      () =>
-        c.store.bus.listenerCount("change") === 0 &&
-        c.store.bus.listenerCount("draft") === 0,
-    );
-  } finally {
-    await close();
-  }
+  await until(
+    () =>
+      c.store.bus.listenerCount("change") === 0 &&
+      c.store.bus.listenerCount("draft") === 0,
+  );
 });
 
-test("a held update wait on the user-tools route returns the new revision when a task is deleted", async () => {
-  const { c, task, userTool, close } = await changeService("ac-wait-");
+test("a held update wait on the user-tools route returns the new revision when a task is deleted", async (t) => {
+  const { c, task, userTool } = await changeService(t, "ac-wait-");
   c.store.save(task("a", "local"));
 
-  try {
-    const { confirmation } = (await userTool(
-      "local",
-      "app_preview_task_deletion",
-      {
-        task_ids: ["a"],
-      },
-    )) as { confirmation: string };
+  const { confirmation } = (await userTool(
+    "local",
+    "app_preview_task_deletion",
+    {
+      task_ids: ["a"],
+    },
+  )) as { confirmation: string };
 
-    const before = c.store.revision("local");
+  const before = c.store.revision("local");
 
-    const waiting = userTool("local", "app_wait_for_updates", {
-      after: before,
-      wait_ms: 25_000,
-    });
+  const waiting = userTool("local", "app_wait_for_updates", {
+    after: before,
+    wait_ms: 25_000,
+  });
 
-    // If an assertion fails first, closing the server rejects the wait.
-    waiting.catch(() => {});
+  // If an assertion fails first, closing the server rejects the wait.
+  waiting.catch(() => {});
 
-    // The wait is held once it listens for changes.
-    await until(() => c.store.bus.listenerCount("change") === 1);
+  // The wait is held once it listens for changes.
+  await until(() => c.store.bus.listenerCount("change") === 1);
 
-    const deleting = Date.now();
+  const deleting = Date.now();
 
-    assert.deepEqual(
-      await userTool("local", "app_delete_tasks", {
-        task_ids: ["a"],
-        confirmation,
-      }),
-      { status: "deleted" },
-    );
+  assert.deepEqual(
+    await userTool("local", "app_delete_tasks", {
+      task_ids: ["a"],
+      confirmation,
+    }),
+    { status: "deleted" },
+  );
 
-    const { revision } = (await waiting) as { revision: string };
-    // Woken by the deletion, well before its 25 s wait would end.
-    assert.ok(Date.now() - deleting < 10_000);
-    assert.notEqual(revision, before);
-    assert.equal(revision, c.store.revision("local"));
-  } finally {
-    await close();
-  }
+  const { revision } = (await waiting) as { revision: string };
+  // Woken by the deletion, well before its 25 s wait would end.
+  assert.ok(Date.now() - deleting < 10_000);
+  assert.notEqual(revision, before);
+  assert.equal(revision, c.store.revision("local"));
 });
 
-test("MCP 2.0 serves tools/resources without webhook capabilities on the authenticated endpoint", async () => {
-  const dir = await serviceDirectory("ac-modern-");
+test("MCP 2.0 serves tools/resources without webhook capabilities on the authenticated endpoint", async (t) => {
+  const dir = await realpath(await testDirectory(t, "ac-modern-"));
 
   const c = new Control(
     new Store(join(dir, "db.sqlite")),
     new Workspaces(join(dir, "worktrees"), [dir]),
     new Map([["fixture", fixtureProvider()]]),
   );
+
+  t.onTestFinished(() => c.close());
 
   const app = application(
     c,
@@ -1073,7 +1054,7 @@ test("MCP 2.0 serves tools/resources without webhook capabilities on the authent
     resolve("dist/app.html"),
   );
 
-  const { base, closeServer } = await listenOnLoopback(app);
+  const base = await listenOnLoopback(t, app);
 
   const rpc = async (
     method: string,
@@ -1117,99 +1098,92 @@ test("MCP 2.0 serves tools/resources without webhook capabilities on the authent
     return { response, json };
   };
 
-  try {
-    assert.equal((await rpc("events/list", {}, false)).response.status, 401);
-    const discovery = await rpc("server/discover");
-    assert.equal(discovery.response.status, 200);
-    assert.equal(discovery.json.result.resultType, "complete");
-    assert.equal(discovery.json.result.capabilities.events, undefined);
-    assert.ok(discovery.json.result.capabilities.tools);
-    assert.ok(discovery.json.result.capabilities.resources);
+  assert.equal((await rpc("events/list", {}, false)).response.status, 401);
+  const discovery = await rpc("server/discover");
+  assert.equal(discovery.response.status, 200);
+  assert.equal(discovery.json.result.resultType, "complete");
+  assert.equal(discovery.json.result.capabilities.events, undefined);
+  assert.ok(discovery.json.result.capabilities.tools);
+  assert.ok(discovery.json.result.capabilities.resources);
 
-    assert.equal(
-      discovery.json.result.capabilities.extensions?.["openai/settings"],
-      undefined,
-    );
+  assert.equal(
+    discovery.json.result.capabilities.extensions?.["openai/settings"],
+    undefined,
+  );
 
-    assert.ok(discovery.json.result.supportedVersions.includes("2026-07-28"));
+  assert.ok(discovery.json.result.supportedVersions.includes("2026-07-28"));
 
-    for (const method of [
-      "events/list",
-      "events/subscribe",
-      "events/unsubscribe",
-    ]) {
-      const rejected = await rpc(method);
-      assert.equal(rejected.json.error.code, -32601);
-    }
-
-    const tools = await rpc("tools/list");
-
-    const settings = await rpc("tools/call", {
-      name: "get_settings",
-      arguments: {},
-    });
-
-    assert.equal(
-      settings.json.result.structuredContent.values.task.provider,
-      "fixture",
-    );
-
-    const updated = await rpc("tools/call", {
-      name: "update_settings",
-      arguments: {
-        set: {
-          task: { budget: { max_cost_usd: { enabled: true, amount: 2 } } },
-        },
-      },
-    });
-
-    assert.deepEqual(
-      updated.json.result.structuredContent.values.task.budget.max_cost_usd,
-      { enabled: true, amount: 2 },
-    );
-
-    const invalid = await rpc("tools/call", {
-      name: "update_settings",
-      arguments: {
-        set: { task: { budget: { max_cost_usd: { amount: -1 } } } },
-      },
-    });
-
-    assert.ok(invalid.json.result?.isError || invalid.json.error);
-
-    assert.ok(
-      tools.json.result.tools.some((t: any) => t.name === "start_task"),
-    );
-
-    const result = await rpc("tools/call", {
-      name: "list_workers",
-      arguments: {},
-    });
-
-    assert.ok(result.json.result, JSON.stringify(result.json));
-
-    assert.ok(
-      result.json.result.structuredContent.result.some(
-        (w: any) => w.provider === "fixture",
-      ),
-    );
-
-    const opener = tools.json.result.tools.find(
-      (t: any) => t.name === "open_subagent_platform",
-    );
-
-    assert.ok(opener?._meta?.ui?.resourceUri);
-
-    const resource = await rpc("resources/read", {
-      uri: opener._meta.ui.resourceUri,
-    });
-
-    assert.equal(
-      resource.json.result.contents[0].mimeType,
-      "text/html;profile=mcp-app",
-    );
-  } finally {
-    await closeServer();
-    await c.close();
+  for (const method of [
+    "events/list",
+    "events/subscribe",
+    "events/unsubscribe",
+  ]) {
+    const rejected = await rpc(method);
+    assert.equal(rejected.json.error.code, -32601);
   }
+
+  const tools = await rpc("tools/list");
+
+  const settings = await rpc("tools/call", {
+    name: "get_settings",
+    arguments: {},
+  });
+
+  assert.equal(
+    settings.json.result.structuredContent.values.task.provider,
+    "fixture",
+  );
+
+  const updated = await rpc("tools/call", {
+    name: "update_settings",
+    arguments: {
+      set: {
+        task: { budget: { max_cost_usd: { enabled: true, amount: 2 } } },
+      },
+    },
+  });
+
+  assert.deepEqual(
+    updated.json.result.structuredContent.values.task.budget.max_cost_usd,
+    { enabled: true, amount: 2 },
+  );
+
+  const invalid = await rpc("tools/call", {
+    name: "update_settings",
+    arguments: {
+      set: { task: { budget: { max_cost_usd: { amount: -1 } } } },
+    },
+  });
+
+  assert.ok(invalid.json.result?.isError || invalid.json.error);
+
+  assert.ok(tools.json.result.tools.some((t: any) => t.name === "start_task"));
+
+  const result = await rpc("tools/call", {
+    name: "list_workers",
+    arguments: {},
+  });
+
+  assert.ok(result.json.result, JSON.stringify(result.json));
+
+  assert.ok(
+    result.json.result.structuredContent.result.some(
+      (w: any) => w.provider === "fixture",
+    ),
+  );
+
+  const opener = tools.json.result.tools.find(
+    (t: any) => t.name === "open_subagent_platform",
+  );
+
+  assert.ok(opener?._meta?.ui?.resourceUri);
+
+  const resource = await rpc("resources/read", {
+    uri: opener._meta.ui.resourceUri,
+  });
+
+  assert.equal(
+    resource.json.result.contents[0].mimeType,
+    "text/html;profile=mcp-app",
+  );
 });

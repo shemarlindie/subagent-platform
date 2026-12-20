@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -13,13 +12,7 @@ import {
   isExtensionService,
   type ProcessIdentity,
 } from "../../../src/core/service/platform/service/process-info.ts";
-
-async function data(t: import("vitest").TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), "service-owner-"));
-  t.onTestFinished(() => rm(directory, { recursive: true, force: true }));
-
-  return directory;
-}
+import { testDirectory } from "../../support/helpers.ts";
 
 test("matches service-recorded identity to a later process inspection", async (t) => {
   if (process.platform !== "linux" && process.platform !== "darwin") {
@@ -34,7 +27,7 @@ test("matches service-recorded identity to a later process inspection", async (t
     return;
   }
 
-  const directory = await data(t);
+  const directory = await testDirectory(t, "service-owner-");
   const resultFile = join(directory, "identity.json");
 
   const moduleUrl = pathToFileURL(
@@ -56,10 +49,7 @@ test("matches service-recorded identity to a later process inspection", async (t
     { cwd: process.cwd(), stdio: "ignore" },
   );
 
-  await new Promise<void>((resolve, reject) => {
-    child.once("spawn", resolve);
-    child.once("error", reject);
-  });
+  await once(child, "spawn");
 
   assert.ok(child.pid, "child did not start");
 

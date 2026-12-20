@@ -4,16 +4,12 @@ import {
   copyFile,
   cp,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   realpath,
-  rm,
   writeFile,
 } from "node:fs/promises";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
@@ -24,7 +20,7 @@ import {
   challengeHeader,
   healthProof,
 } from "../../../src/core/service/platform/service/health-proof.ts";
-import { waitForListening } from "../../support/helpers.ts";
+import { serveTestServer, testDirectory } from "../../support/helpers.ts";
 
 const exec = promisify(execFile);
 
@@ -43,8 +39,7 @@ const claude = process.env.SUBAGENT_PLATFORM_CLAUDE_PATH || findCli("claude");
 
 // Exercise the real packaging and CLI with a tiny build and isolated state.
 async function fixture(t: TestContext) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "dev-plugin-")));
-  t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const root = await realpath(await testDirectory(t, "dev-plugin-"));
   const checkout = join(root, "checkout");
   const data = join(root, "data");
   const codexHome = join(root, "codex-home");
@@ -181,18 +176,7 @@ describe.skipIf(!codex || process.platform === "win32")(
         }
       });
 
-      await waitForListening(server.listen(0, "127.0.0.1"));
-
-      t.onTestFinished(
-        () =>
-          new Promise<void>((done) => {
-            server.closeAllConnections();
-            server.close(() => done());
-          }),
-      );
-
-      const origin =
-        "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+      const origin = await serveTestServer(t, server);
 
       await writeFile(
         join(data, "service.json"),

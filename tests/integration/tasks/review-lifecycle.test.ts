@@ -19,7 +19,7 @@ import {
   startSchema,
   type Task,
 } from "../../../src/core/shared/tasks/model.ts";
-import { waitForListening } from "../../support/helpers.ts";
+import { listenOnFreePort } from "../../support/helpers.ts";
 
 const exec = promisify(execFile);
 
@@ -100,7 +100,7 @@ test(
     store.close();
 
     const reservation = createServer();
-    await waitForListening(reservation.listen(0, "127.0.0.1"));
+    const port = await listenOnFreePort(reservation);
 
     t.onTestFinished(
       () =>
@@ -109,7 +109,6 @@ test(
         ),
     );
 
-    const port = (reservation.address() as import("node:net").AddressInfo).port;
     const env = { ...process.env };
 
     for (const key of Object.keys(env)) {

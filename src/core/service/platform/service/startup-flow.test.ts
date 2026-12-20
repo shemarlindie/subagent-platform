@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { beforeEach, test, vi, type TestContext } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import type { AppHostAdapter } from "../host/host-adapter.ts";
 import { ExistingServiceError } from "./lease.ts";
 import type { ProcessInfo } from "./process-info.ts";
@@ -70,8 +70,7 @@ const owner: ProcessInfo = {
 };
 
 async function setup(t: TestContext, answer?: string) {
-  const directory = await mkdtemp(join(tmpdir(), "service-startup-flow-"));
-  t.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const directory = await testDirectory(t, "service-startup-flow-");
 
   const lockFile = join(directory, "service.pid");
   await writeFile(lockFile, String(owner.pid));

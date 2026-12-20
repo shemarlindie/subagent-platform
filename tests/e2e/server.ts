@@ -14,7 +14,7 @@ import { Workspaces } from "../../src/core/service/features/workspaces/workspace
 import { application } from "../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../src/hosts/codex/service/host.ts";
-import { waitForListening } from "../support/helpers.ts";
+import { listenOnFreePort } from "../support/helpers.ts";
 
 export const CONSOLE_TOKEN = "e2e-disposable-console-token-000000";
 
@@ -48,14 +48,8 @@ export async function startConsoleService(provider: Provider) {
   }
 
   try {
-    await waitForListening(server.listen(0, "127.0.0.1"));
-    const address = server.address();
-
-    if (!address || typeof address === "string") {
-      throw new Error("The browser fixture needs a loopback TCP port");
-    }
-
-    const origin = `http://127.0.0.1:${address.port}`;
+    const port = await listenOnFreePort(server);
+    const origin = `http://127.0.0.1:${port}`;
 
     app = application(
       control,
