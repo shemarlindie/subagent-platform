@@ -161,6 +161,7 @@ test("separates new copies after imports from edited test setup", async (t) => {
   expect(impact.newPairs).toBe(1);
 
   // The extra line lowers the test rate from 2/4 to 2/5 without removing a copy.
-  const [lines, rate, pairs] = impact.tests;
-  expect([lines[2], rate[2], pairs[2]]).toEqual(["0", "-10.00", "0"]);
+  expect(impact.rows["Duplicated lines"][1].delta).toBe("0");
+  expect(impact.rows["Duplication rate"][1].delta).toBe("-10.00");
+  expect(impact.rows.Pairs[1].delta).toBe("0");
 });

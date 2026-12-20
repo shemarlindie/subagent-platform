@@ -115,32 +115,10 @@ function scan() {
   return { base, findings, reports, metrics };
 }
 
-function checkTypes() {
-  for (const project of ["service", "panel", "mod", "test"]) {
-    execFileSync(
-      process.execPath,
-      [
-        "node_modules/typescript/bin/tsc",
-        "-p",
-        `tsconfig.${project}.json`,
-        "--noEmit",
-        "--noUnusedLocals",
-        "--noUnusedParameters",
-        "--allowUnreachableCode",
-        "false",
-        "--allowUnusedLabels",
-        "false",
-      ],
-      { stdio: "inherit" },
-    );
-  }
-}
-
 let result;
 
 try {
   result = scan();
-  checkTypes();
 } catch (error) {
   process.exitCode = 1;
   console.error(error);
@@ -148,17 +126,14 @@ try {
   rmSync(temp, { recursive: true, force: true });
 }
 
-const failed = process.exitCode === 1;
 const metrics = result?.metrics;
-const markdown = presentation(metrics, failed);
-
+const markdown = presentation(metrics);
 const lines = result ? details(result) : [];
-
 const path = join(output, "summary.txt");
 writeFileSync(path, [markdown, ...lines].join("\n") + "\n");
 
 console.log(
-  [presentation(metrics, failed, true), ...lines.slice(0, 24), path].join("\n"),
+  [presentation(metrics, true), ...lines.slice(0, 24), path].join("\n"),
 );
 
 if (process.env.GITHUB_STEP_SUMMARY) {

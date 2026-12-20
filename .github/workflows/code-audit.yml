@@ -55,15 +55,20 @@ jobs:
         with:
           script: |
             // Treat all scan output as untrusted, even on a same-repository branch.
+            // The scan supplies row order. Only these exact keys can appear as labels.
+            const labels = ["Duplicated lines", "Duplication rate", "Pairs", "Largest match (lines)", "Scanned lines", "Files"];
+            const flag = n => n === 0 || n === 1;
             const count = n => Number.isSafeInteger(n) && n >= 0;
-            const cell = a => Array.isArray(a) && a.length === 3 &&
-              a.every(n => typeof n === "string" && /^[+-]?\d{1,12}(\.\d{2})?$/.test(n));
-            const scope = a => Array.isArray(a) && a.length === 6 && a.every(cell);
+            const numeric = n => typeof n === "string" && /^[+-]?\d{1,12}(\.\d{2})?$/.test(n);
+            const cell = c => c && [c.base, c.head, c.delta].every(numeric) &&
+              flag(c.rate) && flag(c.emphasize);
+            const pair = a => Array.isArray(a) && a.length === 2 && a.every(cell);
             let data;
             try {
               const m = JSON.parse(process.env.METRICS || "null");
-              if (scope(m?.implementation) && scope(m.tests) && cell(m.unused) &&
-                  count(m.newPairs) && count(m.newCandidates)) data = m;
+              if (m?.rows && Object.keys(m.rows).length === labels.length &&
+                  labels.every(label => pair(m.rows[label])) && cell(m.unused) &&
+                  count(m.newPairs) && count(m.newCandidates) && flag(m.review)) data = m;
             } catch {
               core.warning("Invalid audit metrics.");
             }
@@ -76,28 +81,27 @@ jobs:
               : "Comparison unavailable.";
             if (failed) {
               lines.push("> [!CAUTION]", "> Audit failed. " + findings);
-            } else if (data?.newPairs || data?.newCandidates) {
+            } else if (data?.review) {
               lines.push("> [!WARNING]", "> Review recommended. " + findings);
             } else {
               lines.push(findings);
             }
 
             if (data) {
-              const { implementation, tests, unused } = data;
-              const bold = n => n === "0" ? n : "**" + n + "**";
-              const row = (label, [base, head, delta]) => `| ${label} | ${base} | ${head} | ${bold(delta)} |`;
-              const detail = ([base, head, delta], i) => i === 1
-                ? `${base}% → ${head}% (${delta} pp)`
-                : `${base} → ${head} (${i < 4 ? bold(delta) : delta})`;
-              const labels = ["Duplicated lines", "Duplication rate", "Pairs", "Largest match (lines)", "Scanned lines", "Files"];
+              const [code, tests] = data.rows["Duplicated lines"];
+              const change = c => c.emphasize ? "**" + c.delta + "**" : c.delta;
+              const row = (label, c) => `| ${label} | ${c.base} | ${c.head} | ${change(c)} |`;
+              const detail = c => c.rate
+                ? `${c.base}% → ${c.head}% (${c.delta} pp)`
+                : `${c.base} → ${c.head} (${change(c)})`;
               lines.push("",
                 "| Metric | Base | PR | Change |", "| --- | ---: | ---: | ---: |",
-                row("Duplicate lines in code", implementation[0]),
-                row("Duplicate lines in tests", tests[0]),
-                row("Unused-code candidates", unused),
+                row("Duplicate lines in code", code),
+                row("Duplicate lines in tests", tests),
+                row("Unused-code candidates", data.unused),
                 "", "<details>", "<summary>Duplication details</summary>", "",
                 "| Metric | Implementation | Tests |", "| --- | ---: | ---: |",
-                ...labels.map((label, i) => `| ${label} | ${detail(implementation[i], i)} | ${detail(tests[i], i)} |`),
+                ...Object.entries(data.rows).map(([label, cells]) => `| ${label} | ${cells.map(detail).join(" | ")} |`),
                 "", "Rate changes use percentage points (pp) calculated before rounding.", "", "</details>");
             }
             const repo = context.repo;

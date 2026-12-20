@@ -22,7 +22,7 @@ The duplicate scan compares TS with TSX, skips static imports and generated
 files, and checks tests and harnesses separately. For focused cleanup, add
 `--deep` to lower the minimum from 20 to 10 tokens across at least two lines.
 
-The audit fails on a missing baseline, a broken or empty scan, or strict
-TypeScript errors. `npm run check:source` enforces lint and normal Knip rules.
-Keep [`shipped.json`](shipped.json) aligned with the build entries and plugin
-hooks.
+The audit fails on a missing baseline or a broken or empty scan.
+`npm run check:source` enforces TypeScript, lint and normal Knip rules
+separately. Keep [`shipped.json`](shipped.json) aligned with the build entries
+and plugin hooks.

@@ -38,55 +38,54 @@ export function details({ base, findings, reports }) {
   return lines;
 }
 
-const labels = [
-  "Duplicated lines",
-  "Duplication rate",
-  "Pairs",
-  "Largest match (lines)",
-  "Scanned lines",
-  "Files",
-];
-
-function values({ totals, largest }) {
-  return [
-    totals.duplicatedLines,
-    totals.percentage,
-    totals.clones,
-    largest,
-    totals.lines,
-    totals.sources,
-  ];
-}
-
-/** Subtract before rounding. The comment job accepts only numeric cells. */
-function change(base, head, rate = false) {
+/** Round rates only after subtraction. Only changed counts get emphasis. */
+function change(base, head, kind = "count") {
+  const rate = kind === "rate";
   const format = (value) => (rate ? value.toFixed(2) : String(value));
-  if (base === undefined) return [format(head)];
+  if (base === undefined) return { head: format(head), rate };
+
   let delta = format(head - base);
   if (Number(delta) === 0) delta = "0";
   if (Number(delta) > 0) delta = "+" + delta;
 
-  return [format(base), format(head), delta];
+  return {
+    base: format(base),
+    head: format(head),
+    delta,
+    rate: Number(rate),
+    emphasize: Number(kind === "count" && delta !== "0"),
+  };
 }
 
-function duplication(report) {
-  const base = report.baseline && values(report.baseline);
-
-  return values(report).map((value, i) => change(base?.[i], value, i === 1));
-}
-
-/** Count additions even when removals offset them in the totals. */
+/** Keep both views in the same order. Additions can be offset by removals. */
 export function comparison({ implementation, tests }, prior, findings) {
+  function row(value, kind) {
+    return [implementation, tests].map((report) =>
+      change(report.baseline && value(report.baseline), value(report), kind),
+    );
+  }
+
   const isNew = (item) => item.status === "new";
 
+  const newPairs =
+    implementation.pairs.filter(isNew).length +
+    tests.pairs.filter(isNew).length;
+
+  const newCandidates = findings.filter(isNew).length;
+
   return {
-    implementation: duplication(implementation),
-    tests: duplication(tests),
+    rows: {
+      "Duplicated lines": row((r) => r.totals.duplicatedLines),
+      "Duplication rate": row((r) => r.totals.percentage, "rate"),
+      Pairs: row((r) => r.totals.clones),
+      "Largest match (lines)": row((r) => r.largest),
+      "Scanned lines": row((r) => r.totals.lines, "size"),
+      Files: row((r) => r.totals.sources, "size"),
+    },
     unused: change(prior, findings.length),
-    newPairs:
-      implementation.pairs.filter(isNew).length +
-      tests.pairs.filter(isNew).length,
-    newCandidates: findings.filter(isNew).length,
+    newPairs,
+    newCandidates,
+    review: Number(newPairs + newCandidates > 0),
   };
 }
 
@@ -99,30 +98,31 @@ function color(name, text) {
 }
 
 /** Keep the artifact and Actions summary plain, even from a color terminal. */
-export function presentation(metrics, failed, terminal = false) {
-  const snapshot = metrics?.unused.length === 1;
-  let result = snapshot ? "Snapshot" : "Passed";
-  if (failed) result = terminal ? color("red", "Failed") : "Failed";
-  const title = "Code audit · " + result;
-  const lines = [terminal ? title : "### " + title, ""];
-  if (!metrics) return [...lines, "Comparison unavailable."].join("\n");
+export function presentation(metrics, terminal = false) {
+  const title = terminal ? "Code audit · " : "### Code audit · ";
+
+  if (!metrics) {
+    const failed = terminal ? color("red", "Failed") : "Failed";
+
+    return title + failed + "\n\nComparison unavailable.";
+  }
+
+  const snapshot = metrics.unused.base === undefined;
+  const lines = [title + (snapshot ? "Snapshot" : "Passed"), ""];
 
   if (!snapshot) {
-    const review = !failed && (metrics.newPairs || metrics.newCandidates);
-
     lines.push(
-      (review ? "Review recommended. " : "") +
+      (metrics.review ? "Review recommended. " : "") +
         `New pairs: ${metrics.newPairs} · New unused-code candidates: ${metrics.newCandidates}`,
       "",
     );
   }
 
-  function cell([base, head, delta], i) {
-    const rate = i === 1;
-    if (snapshot) return base + (rate ? "%" : "");
+  function cell({ base, head, delta, rate, emphasize }) {
+    if (snapshot) return head + (rate ? "%" : "");
     if (rate) return `${base}% → ${head}% (${delta} pp)`;
 
-    if (i < 4 && delta !== "0") {
+    if (emphasize) {
       delta = terminal
         ? color(Number(delta) > 0 ? "yellow" : "green", delta)
         : "**" + delta + "**";
@@ -141,13 +141,11 @@ export function presentation(metrics, failed, terminal = false) {
   lines.push(row("Metric", "Implementation", "Tests"));
   if (!terminal) lines.push("| --- | ---: | ---: |");
 
-  labels.forEach((label, i) => {
-    lines.push(
-      row(label, cell(metrics.implementation[i], i), cell(metrics.tests[i], i)),
-    );
-  });
+  for (const [label, [code, tests]] of Object.entries(metrics.rows)) {
+    lines.push(row(label, cell(code), cell(tests)));
+  }
 
-  lines.push("", "Unused-code candidates " + cell(metrics.unused, 0));
+  lines.push("", "Unused-code candidates " + cell(metrics.unused));
 
   if (!snapshot) {
     lines.push(
