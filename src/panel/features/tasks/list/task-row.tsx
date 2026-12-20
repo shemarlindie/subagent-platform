@@ -16,8 +16,8 @@ import { reducedMotion } from "../../../shared/components/motion/motion-utils.ts
 import { Presence } from "../../../shared/components/motion/presence.tsx";
 import { CheckoutLabel } from "../../projects/checkout-label.tsx";
 import { checkoutLabel } from "../../projects/selectors.ts";
-import { openAsk } from "../chat/chat-model.ts";
 import { isPinned } from "../pins/pin-order.ts";
+import { attentionLine } from "./attention-line.ts";
 import { TaskStatusIcon } from "./task-status-icon.tsx";
 import { statusTone } from "./task-status.ts";
 import type { RowReorder } from "./use-pinned-reorder.ts";
@@ -214,6 +214,8 @@ type TaskRowContentProps = Pick<TaskRowProps, "task" | "project">;
 function TaskRowContent({ task, project }: TaskRowContentProps) {
   const worker = labelFromKey(task.worker_profile);
   const checkout = checkoutLabel(task);
+  const status = rowStatus(task);
+  const attention = attentionLine(task);
 
   return (
     <>
@@ -231,7 +233,7 @@ function TaskRowContent({ task, project }: TaskRowContentProps) {
         <span className="visually-hidden">{worker}</span>
       </span>
       <TaskRowPlan task={task} />
-      <TaskRowSignal task={task} />
+      <TaskRowSignal {...status} unread={task.unread} />
       {(project || checkout) && (
         <span className="row-project">
           {project && <span className="text-ellipsis">{project}</span>}
@@ -246,22 +248,17 @@ function TaskRowContent({ task, project }: TaskRowContentProps) {
           )}
         </span>
       )}
-      <TaskRowAsk task={task} />
+      <Presence show={Boolean(attention)} as="span">
+        {attention && (
+          <span
+            className="row-attention text-ellipsis"
+            aria-hidden={attention === status.label}
+          >
+            {attention}
+          </span>
+        )}
+      </Presence>
     </>
-  );
-}
-
-/**
- * The latest turn's question, while the task waits for its answer. The line
- * eases in and out so the row's height changes smoothly.
- */
-function TaskRowAsk({ task }: Pick<TaskRowProps, "task">) {
-  const ask = openAsk(task);
-
-  return (
-    <Presence show={Boolean(ask)} as="span">
-      {ask && <span className="row-ask text-ellipsis">{ask}</span>}
-    </Presence>
   );
 }
 
@@ -283,15 +280,16 @@ function TaskRowPlan({ task }: Pick<TaskRowProps, "task">) {
   );
 }
 
+type TaskRowSignalProps = ReturnType<typeof rowStatus> & Pick<Task, "unread">;
+
 /** Keep the slot for Archive even when the task has no dot. */
-function TaskRowSignal({ task }: Pick<TaskRowProps, "task">) {
-  const { kind, label } = rowStatus(task);
-  const tone = statusTone(kind, task.unread);
+function TaskRowSignal({ kind, label, unread }: TaskRowSignalProps) {
+  const tone = statusTone(kind, unread);
   const dotNamesStatus = tone !== "quiet" && tone !== "unread";
 
   return (
     <>
-      {task.unread && <span className="visually-hidden">Unread</span>}
+      {unread && <span className="visually-hidden">Unread</span>}
       <span className="row-signal">
         <Presence show={tone !== "quiet"} as="span" variant="pop">
           <TaskStatusIcon
