@@ -8,7 +8,7 @@ function addsOptionality(type) {
   return modifier && modifier.kind !== ts.SyntaxKind.MinusToken;
 }
 
-/** Only infer omissions when every direct caller supplies a known argument list. */
+/** Check direct calls for ignored results, constant arguments and omitted options. */
 export function checkCalls(check, fn, calls, report) {
   if (
     calls.every(
@@ -40,7 +40,11 @@ export function checkCalls(check, fn, calls, report) {
 
   if (calls.some((call) => call.arguments?.some(ts.isSpreadElement))) return;
 
-  fn.parameters.forEach((param, index) => {
+  const parameters = fn.parameters.filter(
+    (param) => param.name.text !== "this",
+  );
+
+  parameters.forEach((param, index) => {
     const args = calls.map(
       (call) =>
         call.arguments?.[index] ?? (index === 0 ? call.attributes : undefined),
@@ -55,25 +59,23 @@ export function checkCalls(check, fn, calls, report) {
       report(`${param.name.getText()} always ${first}`);
     }
 
-    if (
-      (param.initializer || param.questionToken) &&
-      args.every((arg) => !arg || arg.getText() === "undefined")
-    ) {
-      report(`${param.name.getText()} omitted`);
-    }
+    const provided = args.filter((arg) => arg && arg.getText() !== "undefined");
 
-    if (
-      !args.every(
-        (arg) =>
-          arg && (ts.isObjectLiteralExpression(arg) || ts.isJsxAttributes(arg)),
-      )
-    ) {
+    if (!provided.length) {
+      if (param.initializer || param.questionToken) {
+        report(`${param.name.getText()} omitted`);
+      }
+
       return;
     }
 
     const supplied = new Set();
 
-    for (const arg of args) {
+    for (const arg of provided) {
+      if (!ts.isObjectLiteralExpression(arg) && !ts.isJsxAttributes(arg)) {
+        return;
+      }
+
       for (const prop of arg.properties) {
         if (!prop.name || ts.isComputedPropertyName(prop.name)) return;
         supplied.add(prop.name.text);
@@ -88,7 +90,7 @@ export function checkCalls(check, fn, calls, report) {
       }
     }
 
-    const options = check.getTypeAtLocation(param);
+    const options = check.getNonNullableType(check.getTypeAtLocation(param));
     const parts = options.isIntersection() ? options.types : [options];
     const explicit = parts.filter((part) => !addsOptionality(part));
 

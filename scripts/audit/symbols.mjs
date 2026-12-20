@@ -74,21 +74,42 @@ export function symbols({ root, files }) {
     for (const declaration of symbol?.declarations ?? []) {
       if (declaration.getSourceFile().isDeclarationFile) continue;
 
-      const info = uses.get(declaration) ?? {
-        reads: new Set(),
-        calls: [],
-        indirect: false,
-      };
-
-      info.reads.add(role);
-
-      if (role !== "test") {
-        if (call) info.calls.push(call);
-        else info.indirect = true;
-      }
-
-      uses.set(declaration, info);
+      const refs = uses.get(declaration) ?? [];
+      refs.push({ role, call });
+      uses.set(declaration, refs);
     }
+  }
+
+  // A call through a contract resolves to its declaration, not its implementation.
+  function readsFor(node) {
+    const direct = uses.get(node) ?? [];
+
+    if (
+      !isMember(node) ||
+      ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static
+    ) {
+      return direct;
+    }
+
+    const owner = node.parent;
+
+    const contracts = ts.isObjectLiteralExpression(owner)
+      ? [check.getContextualType(owner)]
+      : (owner.heritageClauses?.flatMap((clause) =>
+          clause.types.map((type) => check.getTypeAtLocation(type)),
+        ) ?? []);
+
+    const refs = [...direct];
+
+    for (const type of contracts) {
+      const member = type?.getProperty(node.name.text);
+
+      for (const declaration of member?.declarations ?? []) {
+        refs.push(...(uses.get(declaration) ?? []));
+      }
+    }
+
+    return refs;
   }
 
   function reference(node, role) {
@@ -175,8 +196,8 @@ export function symbols({ root, files }) {
   const findings = [];
 
   for (const { file, node } of declarations) {
-    const info = uses.get(node);
-
+    const refs = readsFor(node);
+    const roles = new Set(refs.map((ref) => ref.role));
     const name = qualifiedName(node);
 
     const line =
@@ -185,16 +206,21 @@ export function symbols({ root, files }) {
 
     const report = (issue) => findings.push({ file, line, name, issue });
 
-    if (isMember(node) && !info) {
+    if (isMember(node) && !roles.size) {
       report("no member read");
-    } else if (info && !info.reads.has("source") && area(file) === "source") {
-      report(info.reads.has("tool") ? "tool use only" : "test use only");
+    } else if (roles.size && area(file) === "source" && !roles.has("source")) {
+      report(roles.has("tool") ? "tool use only" : "test use only");
     }
 
     const fn = callable(node);
+    if (!fn?.body) continue;
 
-    if (fn?.body && info?.calls.length && !info.indirect) {
-      checkCalls(check, fn, info.calls, report);
+    const calls = refs
+      .filter((ref) => ref.role !== "test")
+      .map((ref) => ref.call);
+
+    if (calls.length && calls.every(Boolean)) {
+      checkCalls(check, fn, calls, report);
     }
   }
 

@@ -60,21 +60,29 @@ console.log(callback(), format());
   ]);
 });
 
-test("keeps explicit options when a call accepts a partial update", async (t) => {
+test("combines direct and interface calls when checking explicit options", async (t) => {
   const root = await testDirectory(t, "options-");
   const file = "options.ts";
 
   writeFileSync(
     join(root, file),
-    `type Options = { title?: string };
-function render(view: Readonly<Options>) { console.log(view.title) }
+    `type Options = { title?: string; refresh?: boolean };
+interface View { render(view?: Options): void }
+class Panel implements View {
+  render(this: Panel, view?: Readonly<Options>) { console.log(view?.title, view?.refresh) }
+  unused() {}
+}
+const panel = new Panel();
+const view: View = panel;
+panel.render();
+view.render({ refresh: true });
 function patch(update: Partial<Options> & { force?: boolean }) { console.log(update.force) }
-render({});
 patch({});`,
   );
 
   expect(symbols({ root, files: new Set([file]) })).toMatchObject([
-    { name: "render", issue: "title omitted" },
+    { name: "Panel.render", issue: "title omitted" },
+    { name: "Panel.unused", issue: "no member read" },
     { name: "patch", issue: "force omitted" },
   ]);
 });
