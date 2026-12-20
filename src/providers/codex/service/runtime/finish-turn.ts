@@ -90,12 +90,7 @@ async function recordOutcome(turn: FinishedTurn, threadId: string) {
     }
   }
 
-  const outcome = nativeOutcome(
-    native,
-    items,
-    completedAt,
-    state.manualCompact,
-  );
+  const outcome = nativeOutcome(native, items, state.manualCompact);
 
   if (state.usage) {
     ctx.sessionOption("token_usage", {
@@ -129,13 +124,11 @@ async function recordOutcome(turn: FinishedTurn, threadId: string) {
 function nativeOutcome(
   native: NativeTurn,
   items: NativeItem[] | undefined,
-  completedAt: number,
   manualCompact?: true,
 ): NonNullable<ExecutionState["outcome"]> {
   if (!items) {
     return {
       status: "failed",
-      completedAt,
       error:
         native.error?.message ??
         "Codex finished, but its final history could not be read.",
@@ -150,7 +143,6 @@ function nativeOutcome(
 
   return {
     status: unconfirmed ? "failed" : native.status,
-    completedAt,
     error: unconfirmed
       ? "Codex finished without confirming compaction."
       : native.error?.message,

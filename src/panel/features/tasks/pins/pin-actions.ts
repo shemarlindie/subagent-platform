@@ -3,24 +3,16 @@ import {
   type PinResult,
   type TaskPin,
 } from "../../../../core/shared/tasks/pins.ts";
-import type { Snapshot, Task } from "../../../app/state/types.ts";
-import { quote, type UndoRecorder } from "../../../app/state/undo-history.ts";
+import type { Task } from "../../../app/state/types.ts";
+import { quote } from "../../../app/state/undo-history.ts";
 import {
   settleTaskBatches,
   TASK_BATCH_LIMIT,
   taskBatchWarning,
+  type TaskBatchContext,
   type TaskBatchFailure,
 } from "../controls/task-batches.ts";
 import { pinnedTasks, restorePins } from "./pin-order.ts";
-
-interface PinContext {
-  snapshot(): Snapshot;
-  closed(): boolean;
-  patch(patch: Partial<Snapshot>): void;
-  tool<T>(name: string, args: Record<string, unknown>): Promise<T>;
-  /** Remembers changes the user can undo. */
-  undo: UndoRecorder;
-}
 
 export type PinOutcome = PinResult & { failure?: TaskBatchFailure };
 
@@ -46,7 +38,7 @@ const pinOrder = (tasks: Task[]) => pinnedTasks(tasks).map((task) => task.id);
  * where it was.
  */
 export class PinActions {
-  constructor(private context: PinContext) {}
+  constructor(private context: TaskBatchContext) {}
 
   /** Pins tasks above the other pinned tasks, in the order given, or unpins them. */
   setPinned(tasks: Task[], pin: boolean) {

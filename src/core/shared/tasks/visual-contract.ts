@@ -14,7 +14,7 @@ export interface FileVisualPayload {
 }
 
 /** A visual from before visuals were files, which Chat no longer shows. */
-export interface InlineVisualPayload {
+interface InlineVisualPayload {
   visual: number;
   title: string;
   /** The visual's SVG or HTML. */

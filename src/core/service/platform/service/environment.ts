@@ -27,11 +27,8 @@ export function setting(name: Setting, env: NodeJS.ProcessEnv = process.env) {
 }
 
 /** Unsets a documented setting. */
-export function clearSetting(
-  name: Setting,
-  env: NodeJS.ProcessEnv = process.env,
-) {
-  delete env[prefix + name];
+export function clearSetting(name: Setting) {
+  delete process.env[prefix + name];
 }
 
 /** A variable name as the platform matches it. Windows ignores case. */

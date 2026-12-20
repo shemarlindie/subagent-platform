@@ -16,7 +16,6 @@ type LoadingSkeletonProps = {
   /** False when another live region already announces the same loading state. */
   announce?: boolean;
   className?: string;
-  as?: "div" | "span";
   /** Prevent scrolling while a tall placeholder occupies a scroll viewport. */
   blockScroll?: boolean;
   children: ReactNode;
@@ -80,11 +79,10 @@ export function LoadingSkeleton({
   label,
   announce = true,
   className,
-  as: Tag = "div",
   blockScroll = false,
   children,
 }: LoadingSkeletonProps) {
-  const rootRef = useRef<HTMLElement | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const parent = useContext(SkeletonVisibilityContext);
   const ownVisible = useLoadingSkeletonDelay(parent === null);
   const visible = parent?.visible ?? ownVisible;
@@ -98,10 +96,8 @@ export function LoadingSkeleton({
   }, [blockScroll, visible, loading]);
 
   return (
-    <Tag
-      ref={(element) => {
-        rootRef.current = element;
-      }}
+    <div
+      ref={rootRef}
       className={["loading-skeleton", className].filter(Boolean).join(" ")}
       data-skeleton-visible={visible || undefined}
       style={visible ? undefined : { visibility: "hidden" }}
@@ -112,7 +108,7 @@ export function LoadingSkeleton({
       <SkeletonVisibilityContext.Provider value={{ visible, loading }}>
         {children}
       </SkeletonVisibilityContext.Provider>
-    </Tag>
+    </div>
   );
 }
 

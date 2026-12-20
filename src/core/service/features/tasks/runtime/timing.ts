@@ -24,12 +24,9 @@ let writer: JsonlWriter | undefined;
 let previousWrites = Promise.resolve();
 
 /** Keep the task timing format stable while sharing bounded writing and rotation. */
-export function configureTimingLog(
-  path: string | undefined,
-  maxBytes = 5_000_000,
-) {
+export function configureTimingLog(path: string | undefined) {
   previousWrites = flushTimingLog();
-  writer = path ? new JsonlWriter(path, { maxBytes, backups: 1 }) : undefined;
+  writer = path ? new JsonlWriter(path, { backups: 1 }) : undefined;
 }
 
 /**

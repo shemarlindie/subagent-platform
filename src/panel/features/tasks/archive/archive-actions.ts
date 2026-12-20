@@ -3,38 +3,25 @@ import {
   type ArchiveResult,
 } from "../../../../core/shared/tasks/archive.ts";
 import { tasksInScope } from "../../../app/state/scope-reconciliation.ts";
-import type {
-  OpenDialogRequest,
-  Snapshot,
-  Task,
-} from "../../../app/state/types.ts";
-import {
-  quote,
-  type UndoEntry,
-  type UndoRecorder,
-} from "../../../app/state/undo-history.ts";
+import type { OpenDialogRequest, Task } from "../../../app/state/types.ts";
+import { quote, type UndoEntry } from "../../../app/state/undo-history.ts";
 import { errorMessage } from "../../../shared/utils/error-message.ts";
 import { boundedRequest } from "../controls/bounded-request.ts";
 import {
   settleTaskBatches,
   TASK_BATCH_LIMIT,
   taskBatchWarning,
+  type TaskBatchContext,
   type TaskBatchFailure,
 } from "../controls/task-batches.ts";
 
-interface ArchiveContext {
-  snapshot(): Snapshot;
-  closed(): boolean;
-  patch(patch: Partial<Snapshot>): void;
-  tool<T>(name: string, args: Record<string, unknown>): Promise<T>;
+export interface ArchiveContext extends TaskBatchContext {
   /** Opens a dialog in the current scope. */
   open(dialog: OpenDialogRequest): void;
   /** Closes the open task and returns to the task list. */
   leaveSelection(): void;
   /** Opens a task, as choosing it in the list does. */
   select(id: string): Promise<void>;
-  /** Remembers changes the user can undo. */
-  undo: UndoRecorder;
 }
 
 type ArchiveOutcome = ArchiveResult & { failure?: TaskBatchFailure };

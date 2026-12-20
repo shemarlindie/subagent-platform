@@ -1,5 +1,5 @@
 /** A wrap-up button, which sends its label as a message. */
-export type WrapUpAction = { label: string };
+type WrapUpAction = { label: string };
 
 /** How the worker summed up its turn, shown under the turn's reply. */
 export interface WrapUp {

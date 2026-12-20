@@ -8,16 +8,11 @@ import {
   panelTimingCorrelation,
 } from "../../../../core/shared/tasks/panel-timing.ts";
 import { withFinalPeriod } from "../../../../core/shared/text.ts";
-import type {
-  OpenDialogRequest,
-  Snapshot,
-  Task,
-} from "../../../app/state/types.ts";
+import type { Task } from "../../../app/state/types.ts";
 import {
   quote,
   taskView,
   type UndoEntry,
-  type UndoRecorder,
 } from "../../../app/state/undo-history.ts";
 import { errorMessage } from "../../../shared/utils/error-message.ts";
 import { randomId } from "../../../shared/utils/random-id.ts";
@@ -26,30 +21,21 @@ import {
   uploadArguments,
   type LoadedFile,
 } from "../../attachments/draft-file.ts";
-import { ArchiveActions } from "../archive/archive-actions.ts";
+import {
+  ArchiveActions,
+  type ArchiveContext,
+} from "../archive/archive-actions.ts";
 import { PinActions } from "../pins/pin-actions.ts";
 import { UnreadActions } from "../unread/unread-actions.ts";
 import { boundedRequest } from "./bounded-request.ts";
 import type { TimingReporter } from "./timing-reporter.ts";
 
-interface TaskActionContext {
+interface TaskActionContext extends ArchiveContext {
   timing: Pick<TimingReporter, "record">;
-  snapshot(): Snapshot;
-  closed(): boolean;
-  patch(patch: Partial<Snapshot>): void;
-  tool<T>(name: string, args: Record<string, unknown>): Promise<T>;
-  /** Opens a dialog in the current scope. */
-  open(dialog: OpenDialogRequest): void;
   refresh(): Promise<void>;
   report(error: unknown): void;
   /** Drops the remembered draft of an answered question. */
   forgetQuestion(requestId: string): void;
-  /** Closes the open task and returns to the task list. */
-  leaveSelection(): void;
-  /** Opens a task, as choosing it in the list does. */
-  select(id: string): Promise<void>;
-  /** Remembers changes the user can undo. */
-  undo: UndoRecorder;
 }
 
 /**

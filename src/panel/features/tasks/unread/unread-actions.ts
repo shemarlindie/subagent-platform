@@ -1,27 +1,14 @@
 import type { ReadState } from "../../../../core/shared/tasks/conversation/unread.ts";
-import type { NewMark, Snapshot, Task } from "../../../app/state/types.ts";
-import {
-  quote,
-  type UndoEntry,
-  type UndoRecorder,
-} from "../../../app/state/undo-history.ts";
+import type { NewMark, Task } from "../../../app/state/types.ts";
+import { quote, type UndoEntry } from "../../../app/state/undo-history.ts";
 import { chunks } from "../../../shared/utils/chunks.ts";
 import {
   settleTaskBatches,
   TASK_BATCH_LIMIT,
   taskBatchWarning,
+  type TaskBatchContext,
   type TaskBatchFailure,
 } from "../controls/task-batches.ts";
-
-interface UnreadContext {
-  snapshot(): Snapshot;
-  closed(): boolean;
-  patch(patch: Partial<Snapshot>): void;
-  tool<T>(name: string, args: Record<string, unknown>): Promise<T>;
-  report(error: unknown): void;
-  /** Remembers changes the user can undo. */
-  undo: UndoRecorder;
-}
 
 /** A task's read fields as the list shows them; empty once it's read. */
 type ReadFields = Pick<Task, "unread" | "read_through">;
@@ -92,7 +79,7 @@ export class UnreadActions {
    */
   private settled = new Map<string, number>();
 
-  constructor(private context: UnreadContext) {}
+  constructor(private context: TaskBatchContext) {}
 
   /**
    * Records the user reading a task's Chat through event `through`, its
