@@ -9,7 +9,7 @@ import { Marked } from "./marked.tsx";
 type NoticeProps = {
   tone: "info" | "warning" | "error";
   heading?: string;
-  message?: string;
+  message?: RenderChildren;
   dismiss?: Pick<PressProps, "id" | "onPress">;
   children?: RenderChildren;
 };

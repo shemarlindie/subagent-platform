@@ -1,6 +1,7 @@
 import { providerMetadata } from "../../../core/shared/providers/metadata.ts";
 import { useSnapshot } from "../../app/state/controller-context.tsx";
 import { Notice } from "../../shared/components/notice/notice.tsx";
+import { readinessMessage } from "./readiness-message.ts";
 import { SignInExpiryNotice } from "./sign-in-expiry-notice.tsx";
 
 /**
@@ -10,9 +11,7 @@ import { SignInExpiryNotice } from "./sign-in-expiry-notice.tsx";
 export function WorkerReadinessNotice() {
   const workers = useSnapshot((state) => state.workers);
 
-  const unready = workers.flatMap(({ readiness, ...worker }) =>
-    readiness?.ready === false ? [{ ...worker, readiness }] : [],
-  );
+  const unready = workers.filter((worker) => worker.readiness?.ready === false);
 
   return (
     <>
@@ -29,7 +28,9 @@ export function WorkerReadinessNotice() {
                   can't start tasks
                 </>
               }
-              message={worker.readiness.message}
+              message={readinessMessage(worker, (text, index) => (
+                <code key={index}>{text}</code>
+              ))}
             />
           ))}
         </div>

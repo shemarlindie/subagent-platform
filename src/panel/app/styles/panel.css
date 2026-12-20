@@ -71,8 +71,11 @@ header .brand > span {
   gap: 8px;
   padding: 8px;
 }
-.worker-readiness code {
+.worker-readiness[role="status"] code {
   white-space: nowrap;
+}
+.worker-readiness[role="alert"] code {
+  white-space: pre-wrap;
 }
 .context-error {
   margin: 8px;

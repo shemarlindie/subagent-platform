@@ -1,4 +1,5 @@
 import { providerName } from "../../../../../panel/features/providers/provider-name.ts";
+import { readinessMessage } from "../../../../../panel/features/providers/readiness-message.ts";
 import {
   expiringSignIn,
   hiddenUntilKey,
@@ -9,10 +10,16 @@ import {
 import type { Worker } from "../../../../../panel/features/providers/types.ts";
 import { Action } from "../../ui/action.tsx";
 import { Actions } from "../../ui/actions.tsx";
-import { Box } from "../../ui/elements.ts";
+import { Box, Text } from "../../ui/elements.ts";
 import { Notice } from "../../ui/notice.tsx";
 import { redrawAt, view } from "../../ui/view.ts";
 import { openSettingsPage } from "../settings/settings-page.tsx";
+
+const inlineCode = (text: string) => (
+  <Text mono size="footnote">
+    {text}
+  </Text>
+);
 
 /** Says when a worker's sign-in ends, until the user hides it for a day. */
 function SignInNotice({ worker }: { worker: Worker }) {
@@ -40,7 +47,11 @@ function SignInNotice({ worker }: { worker: Worker }) {
   return (
     <Notice
       tone="warning"
-      message={`${signInWarning(signIn, state.host)} ${signIn.command} in a terminal to sign in again.`}
+      message={[
+        `${signInWarning(signIn, state.host)} `,
+        inlineCode(signIn.command),
+        " in a terminal to sign in again.",
+      ]}
       dismiss={{
         id: `sign-in-dismiss-${worker.provider}`,
         onPress: () => {
@@ -62,7 +73,7 @@ function Unready({ worker }: { worker: Worker }) {
     <Notice
       tone="error"
       heading={`${providerName(provider, state.workers)} can't start tasks`}
-      message={readiness.message}
+      message={readinessMessage(worker, inlineCode)}
     >
       <Actions>
         <Action
