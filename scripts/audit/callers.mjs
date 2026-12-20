@@ -1,5 +1,13 @@
 import ts from "typescript-api";
 
+/** Partial adds optionality to every key. Readonly preserves the original options. */
+function addsOptionality(type) {
+  const mapped = type.getSymbol()?.declarations?.find(ts.isMappedTypeNode);
+  const modifier = mapped?.questionToken;
+
+  return modifier && modifier.kind !== ts.SyntaxKind.MinusToken;
+}
+
 /** Only infer omissions when every direct caller supplies a known argument list. */
 export function checkCalls(check, fn, calls, report) {
   if (
@@ -63,9 +71,6 @@ export function checkCalls(check, fn, calls, report) {
       return;
     }
 
-    // Mapped types such as Partial<T> describe subsets of a larger shape.
-    const options = check.getTypeAtLocation(param);
-    if (options.objectFlags & ts.ObjectFlags.Mapped) return;
     const supplied = new Set();
 
     for (const arg of args) {
@@ -83,10 +88,15 @@ export function checkCalls(check, fn, calls, report) {
       }
     }
 
+    const options = check.getTypeAtLocation(param);
+    const parts = options.isIntersection() ? options.types : [options];
+    const explicit = parts.filter((part) => !addsOptionality(part));
+
     for (const prop of options.getProperties()) {
       if (
         prop.flags & ts.SymbolFlags.Optional &&
         !supplied.has(prop.name) &&
+        explicit.some((part) => part.getProperty(prop.name)) &&
         prop.declarations?.some(
           (d) => d.questionToken && !d.getSourceFile().isDeclarationFile,
         )

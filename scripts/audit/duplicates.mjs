@@ -131,7 +131,8 @@ export function duplicates({ previous, current }, temp, tokens, touched) {
         changed: touched(name, start, end),
       }));
 
-      if (previous && !spans.some((span) => span.changed)) continue;
+      // A deletion can create a match without adding a line to either span.
+      if (previous && !isNew && !spans.some((span) => span.changed)) continue;
       const status = isNew ? "new" : "touched";
 
       pairs.push({

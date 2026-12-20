@@ -60,6 +60,25 @@ console.log(callback(), format());
   ]);
 });
 
+test("keeps explicit options when a call accepts a partial update", async (t) => {
+  const root = await testDirectory(t, "options-");
+  const file = "options.ts";
+
+  writeFileSync(
+    join(root, file),
+    `type Options = { title?: string };
+function render(view: Readonly<Options>) { console.log(view.title) }
+function patch(update: Partial<Options> & { force?: boolean }) { console.log(update.force) }
+render({});
+patch({});`,
+  );
+
+  expect(symbols({ root, files: new Set([file]) })).toMatchObject([
+    { name: "render", issue: "title omitted" },
+    { name: "patch", issue: "force omitted" },
+  ]);
+});
+
 const { changedLines, classify } = await import(
   new URL("../../../scripts/audit/checkout.mjs", import.meta.url).href
 );
@@ -115,6 +134,9 @@ test("separates new copies after imports from edited test setup", async (t) => {
   const setup =
     'const dir = mkdtempSync(join(tmpdir(), "one"));\nonTestFinished(() => rmSync(dir, { recursive: true, force: true }));\n';
 
+  const label = "const label = data.label.trim();\n";
+  const count = "const count = data.count ?? 0;\n";
+
   function tree(name: string, edit: boolean) {
     const root = join(temp, name);
     mkdirSync(root);
@@ -122,6 +144,8 @@ test("separates new copies after imports from edited test setup", async (t) => {
     const files = {
       "a.ts": imports + body,
       "b.tsx": imports + (edit ? body : ""),
+      "c.ts": label + count,
+      "d.ts": label + (edit ? "" : "notify();\n") + count,
       "first.test.ts": setup,
       "second-test-harness.ts": edit ? "  " + setup + "use(dir);\n" : setup,
     };
@@ -143,22 +167,33 @@ test("separates new copies after imports from edited test setup", async (t) => {
     changedLines(previous, current),
   );
 
-  expect(implementation.pairs).toEqual([
-    expect.objectContaining({
-      status: "new",
-      spans: expect.arrayContaining([
-        { file: "a.ts", start: 5, end: 6, changed: false },
-        { file: "b.tsx", start: 5, end: 6, changed: true },
-      ]),
-    }),
-  ]);
+  expect(implementation.pairs).toHaveLength(2);
+
+  for (const spans of [
+    [
+      { file: "a.ts", start: 5, end: 6, changed: false },
+      { file: "b.tsx", start: 5, end: 6, changed: true },
+    ],
+    // Removing notify() joins two existing lines without adding either.
+    [
+      { file: "c.ts", start: 1, end: 2, changed: false },
+      { file: "d.ts", start: 1, end: 2, changed: false },
+    ],
+  ]) {
+    expect(implementation.pairs).toContainEqual(
+      expect.objectContaining({
+        status: "new",
+        spans: expect.arrayContaining(spans),
+      }),
+    );
+  }
 
   expect(tests.pairs).toMatchObject([
     { status: "touched", operation: "mkdtempSync" },
   ]);
 
   const impact = comparison({ implementation, tests }, 0, []);
-  expect(impact.newPairs).toBe(1);
+  expect(impact.newPairs).toBe(2);
 
   // The extra line lowers the test rate from 2/4 to 2/5 without removing a copy.
   expect(impact.rows["Duplicated lines"][1].delta).toBe("0");
