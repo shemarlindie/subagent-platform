@@ -34,7 +34,7 @@ export interface State { count: number }
   const uses = `
 import { helper, callback, format, type State } from "./api.ts";
 declare const state: State;
-state.count = 1;
+state["count"] = 1;
 [true].map(callback);
 console.log(callback(), format());
 `;

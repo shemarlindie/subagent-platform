@@ -95,7 +95,8 @@ export function symbols({ root, files }) {
     }
 
     const access =
-      ts.isPropertyAccessExpression(parent) && parent.name === node;
+      (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
+      (ts.isElementAccessExpression(parent) && ts.isStringLiteralLike(node));
 
     if (parent.name === node && !access) return;
     const value = access ? parent : node;
@@ -123,10 +124,12 @@ export function symbols({ root, files }) {
     const role = area(file);
 
     function visit(node) {
-      if (ts.isIdentifier(node)) reference(node, role);
-
-      if (ts.isElementAccessExpression(node)) {
-        read(check.getSymbolAtLocation(node.argumentExpression), role);
+      if (
+        ts.isIdentifier(node) ||
+        (ts.isStringLiteralLike(node) &&
+          ts.isElementAccessExpression(node.parent))
+      ) {
+        reference(node, role);
       }
 
       if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
