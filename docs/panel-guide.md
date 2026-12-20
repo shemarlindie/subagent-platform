@@ -58,9 +58,9 @@ Confirm separately to discard uncommitted edits or delete provider sessions.
   [Worktree actions](#worktree-actions).
 - **Folders without commits.** Tasks use the project folder even when your
   default is an isolated worktree.
-- **Permissions.** Reviewers and researchers run read only in Codex and start in
-  plan mode in Claude. They recommend changes and leave the edits to you or
-  Codex. See [Worker permissions](configuration.md#worker-permissions).
+- **Permissions.** Codex reviewers and researchers have read-only project
+  access. Claude defaults to plan mode for those profiles. See
+  [Worker permissions](configuration.md#worker-permissions).
 - **Budgets.** Runtime and cost budgets span turns. Claude checks cost after
   each response, so a response can exceed the limit. Costs are estimates at API
   list prices, and cost limits apply to these estimates. See
@@ -396,10 +396,10 @@ service rules.
 
 A pending question or permission request collapses the composer.
 
-The first run setting estimates how long the task's prompt cache stays warm. A
-reply sent before it runs out reuses the cached conversation and costs less. The
-next shows how full the context window was after the latest response, with a
-breakdown in its tooltip.
+When Claude reports cache usage, the timer estimates how long the prompt cache
+stays warm. A follow-up may reuse cached input. The context meter shows how full
+the context window was after the latest response, with a breakdown in its
+tooltip.
 
 ### Questions and permissions
 

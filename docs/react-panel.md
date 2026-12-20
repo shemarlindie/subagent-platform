@@ -15,9 +15,8 @@ fonts and images inline, and don't load remote content that a worker could name.
 
 ## Module boundaries
 
-`app/` composes the UI, `features/` owns domain components and `shared/` holds
-reusable controls, dialogs and forms. The mock host and fixtures live in
-`dev/panel/`.
+Follow the [shared module boundaries](panel-architecture.md#module-boundaries).
+The mock host and fixtures live in `dev/panel/`.
 
 Keep helpers, focused tests and styles beside the feature or component they
 serve. Global tokens and resets live in `styles/`, and application layouts in
@@ -212,10 +211,8 @@ chat. Collapsing the panel hides dialogs and keeps their drafts.
 - **Activity:** grouping keeps the original events for debug inspection. Render
   event data only when its inspector opens. Original responses load from the
   service while that inspector is open and are released when it closes.
-- **File preview:** `features/file-preview/` owns format detection and reusable
-  viewers. See the
-  [file-preview guide](../src/panel/features/file-preview/README.md) for
-  rendering policy and limits.
+- [File previews](../src/panel/features/file-preview/README.md) covers viewer
+  selection, rendering policy and limits.
 
 ## Build and verification
 
@@ -234,9 +231,10 @@ placement.
 `npm run report:renders` runs each scenario in
 `tests/ui/render-audit/render-scenarios/` against the app shell in jsdom and
 writes `render-report/render-report.md`. It lists wasted renders, whose output
-matches the output before, with a likely cause. The report never fails. Fix a
-finding when the fix adds less complexity than the render costs, and add a
-scenario for a new kind of change, such as a new read or user action.
+matches the output before, with a likely cause. Wasted renders are
+informational. Fix a finding when the fix adds less complexity than the render
+costs, and add a scenario for a new kind of change, such as a new read or user
+action.
 
 To measure a change, save results on each version and compare them. `save` keeps
 each scenario's median render time over 7 runs. Times come from React's

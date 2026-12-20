@@ -7,8 +7,8 @@ machine. The extension sends no telemetry. For startup settings, see
 
 ## Files and retention
 
-Logs live in `SUBAGENT_PLATFORM_DATA`, which defaults to
-`~/.local/share/subagent-platform`.
+Look in the [service data directory](configuration.md#environment-variables).
+Older installations may use the [previous path](configuration.md#legacy-names).
 
 | File            | Purpose                                                                       | Rotation                                |
 | --------------- | ----------------------------------------------------------------------------- | --------------------------------------- |
@@ -54,11 +54,10 @@ Other fields add task, turn, provider or tool context when available.
   terminal or `service.log`. A fatal exception also writes a `service.crashed`
   marker to stderr before Node's normal crash handling.
 - The stdio proxy writes `Proxy stopping:` to stderr with `stdin closed`,
-  `SIGINT` or `SIGTERM`. Codex records it with other MCP server stderr. A proxy
-  that ends without the line was killed outright. A failed tool call writes
-  `Proxy tool failed:` with the tool, the HTTP status or error type, and the
-  duration. `Proxy transport error:` reports a message the proxy couldn't read.
-  Codex desktop keeps this stderr in `~/.codex/logs_2.sqlite`.
+  `SIGINT` or `SIGTERM`. Codex records it with other MCP server stderr. A failed
+  tool call writes `Proxy tool failed:` with the tool, the HTTP status or error
+  type, and the duration. `Proxy transport error:` reports a message the proxy
+  couldn't read. Codex desktop keeps this stderr in `~/.codex/logs_2.sqlite`.
 - Match a failed HTTP response's `X-Request-Id` to `request_id` in the logs. The
   service generates this ID and carries it through asynchronous tool handling.
   `http.request` records the method, a fixed route label, status, `duration_ms`

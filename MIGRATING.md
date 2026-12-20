@@ -3,8 +3,10 @@
 ## Switch to Subagent Platform for Codex
 
 This extension is now Subagent Platform for Codex, with the plugin ID
-`subagent-platform@shemarlindie`. The new plugin uses the same data directory,
-so your tasks, settings, attachments and worktrees carry over.
+`subagent-platform@shemarlindie`. By default, the plugin reuses your
+[old data directory](docs/configuration.md#legacy-names) only if the new one
+doesn't exist. If both exist, it uses `~/.local/share/subagent-platform`. It
+doesn't move or merge your tasks.
 
 1. In Delegated Work, let running tasks finish, and send or copy any unsent
    messages. Unsent messages don't carry over.

@@ -23,14 +23,15 @@ Delegate against the actual repository. Never substitute pasted excerpts.
 
 ## Choose the profile and workspace
 
-Match the profile to the request. Use `reviewer` for reviews, including
-security reviews, and `researcher` for investigations. These stay read-only in
-any workspace. Use `implementer` for work that edits the workspace.
+Use `reviewer` for reviews, including security reviews, and `researcher` for
+investigations. Codex gives both profiles read-only project access. Claude
+defaults to plan mode. Keep those permissions for read-only work. Use
+`implementer` for edits.
 
-The default `current_repo` workspace sees uncommitted changes and edits the
-user's checkout directly. Use `worktree` for isolated or parallel edits. A
-worktree starts from a committed revision. If the worker needs the original
-checkout’s uncommitted changes, attach `{ source: "diff" }`.
+Use `current_repo` to work in the user's checkout with its uncommitted changes.
+Use `worktree` for isolated or parallel edits from a committed revision. Omit
+`workspace_strategy` to use the saved default. Attach `{ source: "diff" }` if
+the worker needs to see uncommitted changes from the original checkout.
 
 ## Write the request
 

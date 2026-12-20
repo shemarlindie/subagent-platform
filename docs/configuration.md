@@ -14,7 +14,7 @@ continuing tasks and preserving state.
 
 ## Environment variables
 
-Checkout commands load an optional `.env`, and shell variables take precedence.
+See [Setup](development.md#setup) for the checkout commands that load `.env`.
 The packaged stdio launcher uses its MCP environment. To share one service, give
 every client the same absolute data directory.
 
@@ -61,8 +61,12 @@ the override.
 
 ## Admin token
 
-Every API request needs the admin token, because loopback clients can start
-workers that edit files and run commands.
+Protect the admin token even on loopback. Anyone with it can start workers that
+edit files and run commands.
+
+The stdio proxy and direct HTTP clients send the token with tool calls. The
+standalone console exchanges it at sign-in for a session cookie valid for up to
+one hour. Restarting the service ends those sessions.
 
 Without `SUBAGENT_PLATFORM_TOKEN`, the service creates
 `<data-directory>/admin-token` when needed and keeps it across restarts. An

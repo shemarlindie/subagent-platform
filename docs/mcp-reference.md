@@ -45,10 +45,9 @@ Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120
 characters. The service names worktree branches and folders from the title.
 
-The default `workspace_strategy: "current_repo"` uses the approved checkout with
-its existing changes. `workspace_strategy: "worktree"` starts a task branch from
-a committed revision. Follow-up turns keep the task's conversation scope and
-workspace. See [Task continuation](task-continuation.md) for recovery.
+Omit [`workspace_strategy`](task-continuation.md#start-a-task) to use the saved
+default, initially `current_repo`. Follow-up turns keep the conversation scope
+and workspace.
 
 Set per-task permissions under `provider_options.codex` or
 `provider_options.claude`. Claude also accepts `sandbox: true` to sandbox Bash
@@ -207,7 +206,6 @@ with `app_get_file_change` when the file opens. A file read returns
 - Highly repetitive text can produce a valid diff that is not minimal.
 - An `Edit` to an existing empty file appears as an added file.
 - Claude renames appear as a deletion and an addition.
-- File previews show current disk content, including later edits by others.
 
 ## App and user authority
 
@@ -358,8 +356,9 @@ writes a copy and returns `{ id, path }`. A panel send can then pass
 staged again for a day can be removed, and a send fails once its copy is gone or
 changed.
 
-The panel calls these tools through the authenticated MCP Apps bridge. See
-[Panel network access](host-capabilities.md#panel-network-access).
+The Codex panel uses the
+[MCP Apps bridge](host-capabilities.md#panel-network-access). The
+[Claude Code pane](architecture.md#runtime-boundaries) uses `panel_call`.
 
 ### Settings transfer
 
