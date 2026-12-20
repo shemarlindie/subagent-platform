@@ -20,20 +20,17 @@ const liveTimeline = (name: string, firstId: number) => {
 };
 
 const liveStates: {
-  name: string;
   title: string;
   /** What the inspector's status line says while this is the latest activity. */
   status: string;
   timeline: Timeline;
 }[] = [
   {
-    name: "thinking",
     title: "Live: thinking",
     status: "Thinking…",
     timeline: liveTimeline("thinking", 1000).ticks(60, 180),
   },
   {
-    name: "tool",
     title: "Live: running a tool",
     status: `Running Bash · ${liveToolCommand}`,
     timeline: (() => {
@@ -48,7 +45,6 @@ const liveStates: {
     })(),
   },
   {
-    name: "compacting",
     title: "Live: compacting context",
     status: "Compacting context",
     timeline: liveTimeline("compacting", 1200).sdk({
@@ -58,7 +54,6 @@ const liveStates: {
     }),
   },
   {
-    name: "retry",
     title: "Live: retrying a request",
     status: "Retrying request · attempt 2",
     timeline: liveTimeline("retry", 1300).sdk({
@@ -72,13 +67,11 @@ const liveStates: {
     }),
   },
   {
-    name: "rate-limited",
     title: "Live: waiting for a rate limit",
     status: "Waiting for rate limit reset",
     timeline: rateLimit(liveTimeline("rate-limited", 1400), "rejected"),
   },
   {
-    name: "working",
     title: "Live: working",
     status: "Working",
     timeline: liveTimeline("working", 1500).add(
@@ -88,13 +81,11 @@ const liveStates: {
     ),
   },
   {
-    name: "finishing",
     title: "Live: finishing up",
     status: "Finishing up",
     timeline: liveTimeline("finishing", 1600).turnResult("Change complete."),
   },
   {
-    name: "hook",
     title: "Live: running a hook",
     status: "Hook · Run lint",
     timeline: liveTimeline("hook", 1700).sdk({
@@ -106,7 +97,6 @@ const liveStates: {
     }),
   },
   {
-    name: "hook-heartbeat",
     title: "Live: waiting on a slow hook",
     // The heartbeat is history only, so it can't outlast the hook.
     status: "Running Bash · npm run lint",
@@ -125,7 +115,6 @@ const liveStates: {
     })(),
   },
   {
-    name: "background",
     title: "Live: background task",
     status: "Background task",
     timeline: liveTimeline("background", 1800).sdk({
@@ -136,7 +125,6 @@ const liveStates: {
     }),
   },
   {
-    name: "failure",
     title: "Live: provider failure",
     status: "Context compaction failed",
     timeline: liveTimeline("failure", 1900).sdk({

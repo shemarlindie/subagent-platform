@@ -1,18 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { adminToken } from "./token.ts";
 
-async function data(t: import("vitest").TestContext) {
-  const dir = await mkdtemp(join(tmpdir(), "ac-token-"));
-  t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
-
-  return dir;
-}
+const data = (t: import("vitest").TestContext) => testDirectory(t, "ac-token-");
 
 const mode = async (path: string) => (await stat(path)).mode & 0o777;
 

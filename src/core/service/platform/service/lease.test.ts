@@ -1,26 +1,13 @@
 import assert from "node:assert/strict";
-import {
-  access,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  rmdir,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, mkdir, readFile, rmdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { ExistingServiceError, lease } from "./lease.ts";
 
-async function data(t: import("vitest").TestContext) {
-  const dir = await mkdtemp(join(tmpdir(), "ac-lease-"));
-  t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
-
-  return dir;
-}
+const data = (t: import("vitest").TestContext) => testDirectory(t, "ac-lease-");
 
 test("service lock validates a live PID and prevents concurrent recovery", async (t) => {
   const dir = await data(t);
@@ -68,11 +55,14 @@ test("reclaims a lock left by this PID before a new lease was acquired", async (
 test("waits for another launcher to finish reclaiming a stale lock", async (t) => {
   const dir = await data(t);
   const reclaim = join(dir, "service-reclaim.lock");
-  await writeFile(join(dir, "service.pid"), "99999999");
+  const lock = join(dir, "service.pid");
+  await writeFile(lock, "99999999");
   await mkdir(reclaim);
 
   const acquired = lease(dir);
+  const whileHeld = await readFile(lock, "utf8");
   await rmdir(reclaim);
 
   (await acquired)();
+  assert.equal(whileHeld, "99999999");
 });

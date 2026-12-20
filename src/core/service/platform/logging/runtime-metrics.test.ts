@@ -1,16 +1,16 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 
 import { expect, test, vi } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import * as logging from "./logger.ts";
 import { configureLogging, flushLogs } from "./logger.ts";
 import { startRuntimeMetrics } from "./runtime-metrics.ts";
 
 test("samples bounded resource metrics and stops sampling on cleanup", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "runtime-metrics-"));
+  const directory = await testDirectory(t, "runtime-metrics-");
   const path = join(directory, "resources.jsonl");
   configureLogging(path);
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
@@ -22,7 +22,6 @@ test("samples bounded resource metrics and stops sampling on cleanup", async (t)
     vi.useRealTimers();
     await flushLogs();
     configureLogging(undefined);
-    await rm(directory, { recursive: true, force: true });
   });
 
   vi.advanceTimersByTime(60_000);

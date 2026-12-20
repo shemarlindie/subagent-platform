@@ -1,7 +1,4 @@
-import type {
-  FileEdit,
-  RunContext,
-} from "../../src/core/service/features/providers/types.ts";
+import type { RunContext } from "../../src/core/service/features/providers/types.ts";
 import { startSchema, type Task } from "../../src/core/shared/tasks/model.ts";
 import {
   claudeOverrideDefaults,
@@ -42,42 +39,25 @@ export function task(id = "task_fixture"): Task {
   };
 }
 
+/** Collect the activity and completion events emitted by SDK fixture prompts. */
 export function context(currentTask = task()) {
-  const edits: FileEdit[] = [];
-  const controller = new AbortController();
   const events: { type: string; data: Record<string, unknown> }[] = [];
-  const inputs: string[] = [];
-  const sessions: { id: string; stateRef: string }[] = [];
+
+  const emit = (type: string, data: Record<string, unknown>) =>
+    events.push({ type, data });
 
   const runContext = {
     task: currentTask,
-    fileChanged: (edit: FileEdit) => {
-      edits.push(edit);
-    },
-    editUnrecorded: () => {},
-    signal: controller.signal,
+    signal: new AbortController().signal,
     acceptSteers: () => {},
     promptSent: () => {},
-    steerTaken: () => {},
-    planUpdated: () => {},
-    visualShown: () => 1,
-    wrappedUp: () => {},
+    session: () => {},
     delta: () => {},
-    emit: (type: string, data: Record<string, unknown>) =>
-      events.push({ type, data }),
-    emitOpaque: (type: string, data: Record<string, unknown>) =>
-      events.push({ type, data }),
-    session: (id: string, stateRef: string) => sessions.push({ id, stateRef }),
-    input: async (tool: string) => {
-      inputs.push(tool);
-
-      return tool === "AskUserQuestion"
-        ? { input: { answer: "fixture answer" } }
-        : { approved: true };
-    },
+    emit,
+    emitOpaque: emit,
   } as unknown as RunContext;
 
-  return { edits, events, inputs, sessions, runContext, controller };
+  return { events, runContext };
 }
 
 /** Keep incidental provider work immediate while preserving explicit timing markers. */

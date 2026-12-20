@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test, vi } from "vitest";
+
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 
 /** The data directory lookup of a newly started process. */
 async function startProcess() {
@@ -14,8 +15,7 @@ async function startProcess() {
 }
 
 test("the default data directory keeps an install that has only the legacy one", async (t) => {
-  const home = await mkdtemp(join(tmpdir(), "subagent-platform-home-"));
-  t.onTestFinished(() => rm(home, { recursive: true, force: true }));
+  const home = await testDirectory(t, "subagent-platform-home-");
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
   const shared = join(home, ".local", "share");

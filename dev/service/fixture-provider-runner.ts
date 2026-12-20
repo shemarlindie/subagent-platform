@@ -20,7 +20,6 @@ interface FixtureSession {
   stateRef: string;
   turn: number;
   costUsd: number;
-  history: Array<{ prompt: string; reply?: string }>;
   /** Fails the next session check with a permission error. */
   unreadable?: boolean;
 }
@@ -58,14 +57,9 @@ export async function runFixtureTurn(
     stateRef,
     turn: 0,
     costUsd: 0,
-    history: [],
   };
 
   const turn = ++session.turn;
-  const previousTurns = session.history.length;
-  const turnRecord: { prompt: string; reply?: string } = { prompt };
-
-  session.history.push(turnRecord);
   state.sessions.set(sessionId, session);
   c.promptSent();
 
@@ -182,13 +176,10 @@ export async function runFixtureTurn(
 
     const reply = createFixtureReply(
       turn,
-      previousTurns,
       actions,
       taken,
       scenarios.replyLines,
     );
-
-    turnRecord.reply = reply;
 
     await emitFixtureReply(
       c,
@@ -286,7 +277,6 @@ async function waitAndTakeSteers(
 
 function createFixtureReply(
   turn: number,
-  previousTurns: number,
   actions: string[],
   taken: string[],
   lines: number,
@@ -294,8 +284,8 @@ function createFixtureReply(
   return [
     "Fixture task completed. No Claude execution occurred.",
     `Fixture session turn: ${turn}.`,
-    ...(previousTurns
-      ? [`In-memory session retained ${previousTurns} earlier turn(s).`]
+    ...(turn > 1
+      ? [`In-memory session retained ${turn - 1} earlier turn(s).`]
       : []),
     ...actions,
     ...taken.map((text) => `Also took: ${text}`),

@@ -132,7 +132,8 @@ function parseFields(value: string) {
   return fields;
 }
 
-function field(fields: Record<string, unknown>, key: string) {
+/** Read a parsed scenario field as text for prompts and stream events. */
+export function field(fields: Record<string, unknown>, key: string) {
   const value = fields[key];
 
   if (value === undefined) return undefined;
@@ -145,12 +146,10 @@ function field(fields: Record<string, unknown>, key: string) {
   return JSON.stringify(value);
 }
 
-function scenarioCount(fields: Record<string, unknown>, fallback = 1) {
-  const count = Number(field(fields, "count") ?? fallback);
+function scenarioCount(fields: Record<string, unknown>) {
+  const count = Number(field(fields, "count"));
 
-  return Number.isSafeInteger(count)
-    ? Math.max(1, Math.min(count, 5))
-    : fallback;
+  return Number.isSafeInteger(count) ? Math.max(1, Math.min(count, 5)) : 1;
 }
 
 export function safeToolName(value: string | undefined, fallback: string) {

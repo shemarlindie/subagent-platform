@@ -5,17 +5,16 @@ import {
   chmod,
   copyFile,
   mkdir,
-  mkdtemp,
   readFile,
   realpath,
-  rm,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { test, type TestContext } from "vitest";
+
+import { testDirectory } from "../../support/helpers.ts";
 
 const exec = promisify(execFile);
 const script = resolve("scripts/prepare-release.mjs");
@@ -24,8 +23,7 @@ const plugin = "plugins/codex/plugin.json";
 
 /** A main checkout at 0.1.0 with a bare origin and a fake gh that records its arguments. */
 async function fixture(t: TestContext) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "prepare-")));
-  t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const root = await realpath(await testDirectory(t, "prepare-"));
 
   const checkout = join(root, "checkout");
   const origin = join(root, "origin.git");

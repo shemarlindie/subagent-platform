@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import { writeFileSync } from "node:fs";
 import { access, readFile, writeFile } from "node:fs/promises";
 import {
@@ -22,11 +23,7 @@ import {
 } from "../../../src/core/service/platform/service/health-proof.ts";
 import { serviceIdentity } from "../../../src/core/service/platform/service/identity.ts";
 import { connectService } from "../../../src/core/service/platform/service/launcher.ts";
-import {
-  listenOnFreePort,
-  testDirectory,
-  waitForListening,
-} from "../../support/helpers.ts";
+import { serveTestServer, testDirectory } from "../../support/helpers.ts";
 import { freePort, stopService } from "../../support/service.ts";
 
 const exec = promisify(execFile);
@@ -91,18 +88,8 @@ function health(
 const data = (t: import("vitest").TestContext) =>
   testDirectory(t, "launcher-test-");
 
-async function fake(t: import("vitest").TestContext, handler: RequestListener) {
-  const server = createServer(handler);
-  const port = await listenOnFreePort(server);
-
-  t.onTestFinished(
-    () =>
-      new Promise<void>((done, reject) =>
-        server.close((error) => (error ? reject(error) : done())),
-      ),
-  );
-
-  return `http://127.0.0.1:${port}`;
+function fake(t: import("vitest").TestContext, handler: RequestListener) {
+  return serveTestServer(t, createServer(handler));
 }
 
 /** Stops the service a test's launcher started in `dir`, even when the test fails. */
@@ -198,17 +185,7 @@ async function identified(
     res.end("{}");
   });
 
-  const port = await listenOnFreePort(server);
-
-  t.onTestFinished(
-    () =>
-      new Promise<void>((done) => {
-        server.closeAllConnections();
-        server.close(() => done());
-      }),
-  );
-
-  const origin = `http://127.0.0.1:${port}`;
+  const origin = await serveTestServer(t, server);
 
   return { origin, drains };
 }
@@ -459,16 +436,7 @@ test("launcher never relocates or spawns when the health response body times out
     res.flushHeaders();
   });
 
-  t.onTestFinished(
-    () =>
-      new Promise<void>((done) => {
-        server.closeAllConnections();
-        server.close(() => done());
-      }),
-  );
-
-  const port = await listenOnFreePort(server);
-  const origin = `http://127.0.0.1:${port}`;
+  const origin = await serveTestServer(t, server);
   await writeFile(join(dir, "service.json"), JSON.stringify({ origin }));
 
   await assert.rejects(
@@ -705,7 +673,7 @@ test(
       () => new Promise<void>((done) => reservation.close(() => done())),
     );
 
-    await waitForListening(reservation.listen(first.port, "127.0.0.1"));
+    await once(reservation.listen(first.port, "127.0.0.1"), "listening");
     const second = await pausedConnect(t, dir, "second");
     assert.notEqual(first.port, second.port);
     await new Promise<void>((done) => reservation.close(() => done()));

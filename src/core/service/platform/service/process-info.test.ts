@@ -1,22 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import {
   isExtensionService,
   isSameProcess,
   type ProcessInfo,
 } from "./process-info.ts";
-
-async function data(t: import("vitest").TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), "service-owner-"));
-  t.onTestFinished(() => rm(directory, { recursive: true, force: true }));
-
-  return directory;
-}
 
 test("process identity includes the command line and executable path", () => {
   const owner = {
@@ -49,7 +42,7 @@ test("process identity includes the command line and executable path", () => {
 });
 
 test("requires an exact recorded start time and command line", async (t) => {
-  const directory = await data(t);
+  const directory = await testDirectory(t, "service-owner-");
 
   const owner: ProcessInfo = {
     pid: 42,

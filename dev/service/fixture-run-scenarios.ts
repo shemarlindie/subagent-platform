@@ -122,9 +122,7 @@ export async function runFixtureInputs(
     const answer = await c.input(tool, input, c.signal, {
       description: "This fake tool call makes no repository changes.",
       approveLabel: `Allow the fixture ${tool} request`,
-      formTitle: "Fixture permission scenario",
       formMessage: `The fixture worker is requesting approval for a fake ${tool} call.`,
-      formApproveLabel: `Allow ${tool}`,
     });
 
     const message = answer.approved

@@ -1,24 +1,16 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import {
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { expect, test, type TestContext } from "vitest";
 
 import { isProcessRunning } from "../../../src/core/service/platform/service/process-info.ts";
+import { testDirectory } from "../../support/helpers.ts";
 import { freePort, serviceEnv, stopService } from "../../support/service.ts";
 
-function state(t: TestContext) {
-  const data = mkdtempSync(join(tmpdir(), "reset-service-"));
-  t.onTestFinished(() => rmSync(data, { recursive: true, force: true }));
+async function state(t: TestContext) {
+  const data = await testDirectory(t, "reset-service-");
   writeFileSync(join(data, "keep-me"), "old state");
 
   return data;
@@ -52,13 +44,13 @@ async function reset(data: string, answer: string, port = 17317) {
 }
 
 test("declining preserves data", async (t) => {
-  const data = state(t);
+  const data = await state(t);
   await reset(data, "no");
   expect(readFileSync(join(data, "keep-me"), "utf8")).toBe("old state");
 });
 
 test("resets a stopped service without starting it", async (t) => {
-  const data = state(t);
+  const data = await state(t);
   await reset(data, "reset");
   expect(readdirSync(data)).toEqual([]);
 });
@@ -66,7 +58,7 @@ test("resets a stopped service without starting it", async (t) => {
 test.skipIf(process.platform === "win32")(
   "resets and restarts a running service",
   async (t) => {
-    const data = mkdtempSync(join(tmpdir(), "reset-running-service-"));
+    const data = await testDirectory(t, "reset-running-service-");
     const service = { data, port: await freePort() };
 
     const child = spawn(process.execPath, [resolve("dist/main.js")], {
@@ -78,8 +70,10 @@ test.skipIf(process.platform === "win32")(
       try {
         if (existsSync(join(data, "service.pid"))) await stopService(service);
       } finally {
-        child.kill("SIGKILL");
-        rmSync(data, { recursive: true, force: true });
+        if (child.exitCode === null && child.signalCode === null) {
+          child.kill("SIGKILL");
+          await once(child, "exit");
+        }
       }
     });
 

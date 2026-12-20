@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { test } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { inspectProcess, isProcessRunning } from "./process-info.ts";
 
 test("unverified service owner output separates details and never stops it", async (t) => {
@@ -16,11 +16,10 @@ test("unverified service owner output separates details and never stops it", asy
     return;
   }
 
-  const directory = await mkdtemp(
-    join(tmpdir(), `service-startup-${"x".repeat(120)}-`),
+  const directory = await testDirectory(
+    t,
+    `service-startup-${"x".repeat(120)}-`,
   );
-
-  t.onTestFinished(() => rm(directory, { recursive: true, force: true }));
 
   const owner = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
     stdio: "ignore",

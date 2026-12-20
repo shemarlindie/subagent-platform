@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { expect, test } from "vitest";
 
+import { testDirectory } from "../../support/helpers.ts";
 import { freePort, serviceEnv } from "../../support/service.ts";
 
 type LogRecord = Record<string, unknown>;
@@ -21,7 +21,7 @@ const readRecords = async (path: string): Promise<LogRecord[]> =>
     .map((line) => JSON.parse(line) as LogRecord);
 
 test("isolated built service flushes lifecycle and correlated timing on shutdown", async (t) => {
-  const data = await mkdtemp(join(tmpdir(), "logging-service-"));
+  const data = await testDirectory(t, "logging-service-");
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
 
@@ -47,7 +47,6 @@ test("isolated built service flushes lifecycle and correlated timing on shutdown
     }
 
     await exited;
-    await rm(data, { recursive: true, force: true });
   });
 
   await expect

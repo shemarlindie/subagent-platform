@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, test } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import {
   configureLogging,
   flushLogs,
@@ -14,14 +14,13 @@ import {
 import { setLogSecrets } from "./redaction.ts";
 
 async function logFile(t: import("vitest").TestContext, level = "info") {
-  const directory = await mkdtemp(join(tmpdir(), "logging-events-"));
+  const directory = await testDirectory(t, "logging-events-");
   const path = join(directory, "events.jsonl");
   configureLogging(path, level);
 
   t.onTestFinished(async () => {
     await flushLogs();
     configureLogging(undefined);
-    await rm(directory, { recursive: true, force: true });
   });
 
   return path;

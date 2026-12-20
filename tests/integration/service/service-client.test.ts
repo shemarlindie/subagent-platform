@@ -7,7 +7,7 @@ import {
   serviceClient,
   type ServiceConnection,
 } from "../../../src/core/service/platform/service/service-client.ts";
-import { listenOnFreePort } from "../../support/helpers.ts";
+import { serveTestServer } from "../../support/helpers.ts";
 import { freePort } from "../../support/service.ts";
 
 /** A loopback service answering with `handler`, and how many requests it got. */
@@ -19,18 +19,10 @@ async function fakeService(t: TestContext, handler: RequestListener) {
     handler(req, res);
   });
 
-  const port = await listenOnFreePort(server);
-
-  t.onTestFinished(
-    () =>
-      new Promise<void>((done) => {
-        server.closeAllConnections();
-        server.close(() => done());
-      }),
-  );
+  const origin = await serveTestServer(t, server);
 
   return {
-    connection: { origin: `http://127.0.0.1:${port}`, token: "token" },
+    connection: { origin, token: "token" },
     requests: () => requests,
   };
 }
