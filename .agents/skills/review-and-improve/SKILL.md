@@ -9,7 +9,7 @@ Review the project changes and resolve actionable findings within the requested 
 [AGENTS.md](../../../AGENTS.md) sets the standard for every step, including what to read, code conventions, validation and writing style. This skill adds only the review procedure.
 
 1. **Establish scope.** Inspect the diff for the chosen scope, the relevant code, and any directory-specific `CLAUDE.md` or `AGENTS.md` files. Identify the affected areas and validation commands.
-2. **Inspect the changes.** Run the [code audit](../../../docs/development.md#code-audit) against the target branch. Use the reports to guide inspection within the review scope. Review correctness, regressions and unintended behavior. Apply the rubric below to each significant change.
+2. **Inspect the changes.** Run the [code audit](../../../scripts/audit/README.md) against the target branch. Use the reports to guide inspection within the review scope. Review correctness, regressions and unintended behavior. Apply the rubric below to each significant change.
    - Even when the audit finds nothing, reassess all test and documentation changes across the full PR using the rubric. What would be lost by removing each addition? Does that loss matter?
    - Check module placement and runtime boundaries against [Code ownership](../../../docs/architecture.md#code-ownership), focusing on what Oxlint does not enforce.
    - Walk each section of AGENTS.md against the diff. Report the sections you checked and any violations. An informal read of the diff does not count.

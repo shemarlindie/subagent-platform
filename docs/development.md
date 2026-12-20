@@ -535,6 +535,8 @@ Install Chromium once after setup, and again when a Playwright upgrade needs it.
 - `npm run check` runs the checks and build without tests. It checks schemas
   without rewriting them and builds fresh bundles without repeating type checks.
 
+Before pushing, run the [code audit](../scripts/audit/README.md).
+
 To isolate a failure, run `npm run schemas:check`, `npm run format:check`,
 `npm run lint`, `npm run knip`, `npm run typecheck` or `npm run build` on its
 own.
@@ -593,33 +595,6 @@ with `CLAUDE_CODE_ENTRYPOINT=subagent-platform`. Before changing performance
 behavior, compare message latency and scheduler work with the timing records,
 transport measurements and resource samples in
 [Measure performance](logging.md#measure-performance).
-
-### Code audit
-
-Before pushing, fetch the target branch and run `npm run audit:code`. It
-compares the checkout, including staged, unstaged and untracked files, with the
-merge base of `HEAD` and `origin/main`. Use
-`npm run audit:code -- --base origin/other` for another target or `--all` for
-the whole repository.
-
-Read the comparison in the Actions job summary or in `summary.txt` under
-`.subagent-platform/audit/`. On same-repository PRs, the bot also updates one
-comment when permitted. Check duplicated lines alongside the rate. Scanning more
-lines can lower the rate without removing any copies.
-
-For details, open the local reports or the PR's `code-audit` artifact. Review
-new findings first, then existing matches that touch edits. An asterisk marks
-the edited side.
-
-The audit fails on a missing baseline, a broken or empty scan, or strict
-TypeScript errors. Review unused-code candidates and duplicates manually.
-`npm run check:source` enforces lint and normal Knip rules. Keep
-[`shipped.json`](../scripts/audit/shipped.json) aligned with the build entries
-and plugin hooks.
-
-The duplicate scan compares TS with TSX, skips static imports and generated
-files, and checks tests and harnesses separately. For focused cleanup, add
-`--deep` to lower the minimum from 20 to 10 tokens across at least two lines.
 
 ### Choosing test coverage
 
