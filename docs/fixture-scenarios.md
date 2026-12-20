@@ -165,5 +165,6 @@ Use real tool calls to check the authority boundaries documented in
   report uncommitted files and preserve them. Use force only to check explicit
   discard in the disposable demo repository.
 
-The demo has a single owner, so it can't show app-only tool access or
-cross-owner isolation. Service tests cover those.
+[Demo scripts](development.md#drive-the-demo-from-scripts) can compare parent
+and user authority. The single-owner demo can't verify cross-owner isolation or
+whether a host hides app-only tools.

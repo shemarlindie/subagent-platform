@@ -46,42 +46,20 @@ These areas need setup the tables don't describe:
 
 ## 2. Choose the tool
 
-[Choosing a development tool](../../../docs/development.md#choosing-a-development-tool)
-compares the options. For fixture verification:
+Start with [fixture captures](../../../docs/ui-verification.md#drive-either-panel).
+Use the [dev host](../../../docs/development.md#panel-dev-host) for interactive
+checks and the [demo](../../../docs/development.md#demo) when task controls or
+settings need a service. Verify native behavior separately.
 
-- Start with [the shared capture command](../../../docs/ui-verification.md#drive-either-panel).
-  Use `npm run panel:fixtures` for task IDs, then
-  `npm run panel:capture -- --task <id> --inspect`. Add `--surface claude-code`
-  for Claude Code desktop replay. Verify native behavior separately.
-- Use `npm run dev:ui` for interactive checks. Choose **Codex** with
-  **Data: Fixtures** or **Claude Code** with the pinned desktop renderer.
-  Open `/?surface=claude-code&dw_task=<id>` to start on a Claude fixture. Use
-  **Relaunch** to rebuild after mod edits.
-- Use `npm run demo` for task controls and settings changes that need a real
-  service. Its fake worker makes no model calls. Put fixture markers in task
-  descriptions or follow-ups.
-- To check demo tasks in the dev host, pair them as [Demo](../../../docs/development.md#demo)
-  describes.
-
-Follow the [UI verification workflow](../../../docs/ui-verification.md#workflow)
-for reusing and stopping servers. The demo needs port 17317. If another service
-holds it, ask the user before stopping that service, since it may be their own.
+Follow the [browser workflow](../../../docs/ui-verification.md#workflow) for
+server reuse and cleanup.
 
 ## 3. Drive it in a browser
 
-Use the project's Playwright with the Chromium that
-[Checks](../../../docs/development.md#checks) installs. Keep scripts in your
-scratch folder and run them from the checkout through standard input, so they
-resolve its modules and packages:
-
-```sh
-npx tsx < <scratch>/verify-<area>/check.mts
-```
-
-Such a script can import `./tests/e2e/console-actions.ts` and
-`./dev/panel/capture/panel-video.ts`. Other modules in the scratch folder can't
-resolve the checkout's packages, so pass them what they need, such as
-`chromium`.
+Follow [Screenshot scripts](../../../docs/ui-verification.md#screenshot-scripts)
+to run Playwright from the checkout. Keep scripts and captures in your scratch
+folder. Pass checkout dependencies such as `chromium` to scratch modules that
+can't resolve them.
 
 ### Dev host
 
@@ -91,35 +69,20 @@ The command's `--aria` output lists the panel's roles and names, so read it
 before writing selectors. In other scripts, use
 `page.frameLocator(".frame iframe")` for panel elements. The host toolbar's
 selects sit inside labels you can target with `getByLabel`, without
-`exact: true`. Pass these option values to `selectOption`, or set them in the
-link with the URL param:
+`exact: true`. See [host controls](../../../docs/ui-verification.md#scope-and-host-controls)
+for direct links and available settings.
 
-| Label   | URL param | Values                      |
-| ------- | --------- | --------------------------- |
-| Surface | `surface` | `codex`, `claude-code`      |
-| Data    | `data`    | `fixtures`, `live`          |
-| Launch  | `launch`  | `thread`, `global`          |
-| Theme   | `theme`   | `light`, `dark`             |
-| Display | `display` | `inline`, `fullscreen`      |
-| Width   | `width`   | `360`, `480`, `760`, `fill` |
-
-Open a Codex view directly with one link that adds the panel's `dw_*` params, such as
-`/?display=fullscreen&launch=global&dw_task=<id>&dw_tab=chat`, with an id from
-`npm run panel:fixtures`. Without params, a
-fresh browser starts with **Launch: Thread** and **Display: inline**. Use
-**Launch: Global** with the **All** filter to list every fixture task, and
-**Display: fullscreen** to open Settings and the task inspector. Filter names
+Use **Launch: Global** with **All** to list every fixture task and **Display:
+fullscreen** to open Settings and the task inspector. Filter names
 include a count, so match **All** with `getByRole("radio", { name: /^All,/ })`.
 Also check the compact inline summary when the change affects it, since Codex
 shows it first.
 
 ### Demo console
 
-The console at `http://127.0.0.1:17317` needs a sign-in, and agent tool calls
-need a bearer token.
 [Drive the demo from scripts](../../../docs/development.md#drive-the-demo-from-scripts)
-shows both. `tests/e2e/console-actions.ts` has `startTask`, `send` and
-`openAdvancedTask` for common steps. `send` needs the Chat tab open.
+shows how to sign in and call tools as an agent. Reuse `startTask`, `send` and
+`openAdvancedTask` from `tests/e2e/console-actions.ts`. Open Chat before `send`.
 
 ### Checking results
 

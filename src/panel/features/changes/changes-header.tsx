@@ -24,7 +24,7 @@ type ChangesHeaderProps = {
 export function ChangesHeader({ task, changes }: ChangesHeaderProps) {
   const controller = useController();
   const data = changes?.data;
-  const loading = changes?.loading ?? (!data && !changes?.error);
+  const loading = changes?.loading;
 
   const summary = data
     ? changesSummary({ ...data, files: data.files.length })
@@ -34,7 +34,6 @@ export function ChangesHeader({ task, changes }: ChangesHeaderProps) {
   const [viewed] = useViewedFiles(task.id);
   const files = data?.files ?? [];
   const viewedCount = files.filter((file) => isViewed(viewed, file)).length;
-  const loadingNote = data ? "Refreshing changes…" : "Reading changes…";
   // Preview all picks up where the reader left off.
   const resumeAt = firstUnviewed(viewed, files);
 
@@ -72,8 +71,11 @@ export function ChangesHeader({ task, changes }: ChangesHeaderProps) {
               {viewedCount} of {files.length} viewed
             </span>
           )}
-          <span className="changes-status" role="status" data-initial={!data}>
-            {loading ? loadingNote : ""}
+          <span
+            className={data ? "changes-status" : "visually-hidden"}
+            role="status"
+          >
+            {loading ? "Refreshing changes…" : ""}
           </span>
         </div>
         {resumeAt && (

@@ -55,8 +55,7 @@ rarely shows them and they don't count as missed.
 Captures use Metal GPU rendering, which exists only on macOS. Captures on other
 platforms are untested. Counts vary between runs. Close busy apps, capture a few
 times into separate `--out` folders and keep the run with the fewest missed and
-dropped frames for each theme. On an Apple M5 Pro at 2x, the best of a few runs
-has 0 missed and 2 to 4 dropped frames.
+dropped frames for each theme.
 
 ## MP4
 
@@ -115,14 +114,15 @@ the GIF with ffmpeg and [gifsicle](https://www.lcdf.org/gifsicle/)
 (`brew install gifsicle`):
 
 ```sh
-npm run showcase:capture -- --frames --scale 0.9
+dir=showcase-captures/gif
+npm run showcase:capture -- --frames --scale 0.9 --out "$dir"
 for t in dark light; do
   ffmpeg -safe 0 -f concat \
-    -i showcase-captures/showcase-$t-frames/frames.ffconcat \
+    -i "$dir/showcase-$t-frames/frames.ffconcat" \
     -filter_complex "fps=100/3,split[a][b];\
 [a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
-    /tmp/showcase-$t.gif
-  gifsicle -O3 /tmp/showcase-$t.gif -o showcase-captures/showcase-$t.gif
+    "$dir/showcase-$t.gif"
+  gifsicle -O3 "$dir/showcase-$t.gif" -o showcase-captures/showcase-$t.gif
 done
 ```
 

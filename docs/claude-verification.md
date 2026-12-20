@@ -7,11 +7,11 @@ readiness, see [Claude Code CLI](claude-cli.md).
 
 ## Qualifying Claude Code versions
 
-`claudeCliSupport` in `src/providers/claude/service/configuration/executable.ts`
-pairs the minimum CLI version with the bundled Agent SDK version. Newer CLI
-releases are accepted without an upper limit. A test fails when the installed
-SDK no longer matches the recorded version, so every SDK update needs these
-checks. Run them when you update the SDK or change the minimum:
+Run these checks when changing the
+[minimum CLI](claude-cli.md#supported-versions) or the Agent SDK. Update
+`claudeCliSupport` in
+`src/providers/claude/service/configuration/executable.ts`. A test checks the
+recorded SDK version against the installed package.
 
 1. Read the
    [Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md)
@@ -96,10 +96,8 @@ through `get_changes`. It covers Write, Edit, NotebookEdit, a 3 MB file, files
 created and deleted by commands, binary-file warnings, subagent hooks and
 turn-end shutdown.
 
-- `git restore git-only.txt` checks the warning for a command whose checkout
-  diff the CLI skips. Other Git commands, such as `git restore -- file.txt`, can
-  return precise diffs. Read-only `git status` may return no edit data and
-  creates no warning.
+- `git restore git-only.txt` checks the skipped-diff warning. See
+  [Recording limits](mcp-reference.md#recording-limits) for other Git commands.
 - The main task runs in `default` mode. Two more tasks check Bash recording in
   `auto` and `bypassPermissions` modes, and a fourth checks that a background
   subagent stops at turn end. Their cost limits are $1.50, $0.25, $0.25 and

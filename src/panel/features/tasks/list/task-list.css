@@ -96,6 +96,43 @@
   opacity: 0.6;
 }
 
+.list-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 16px 9px 17px;
+  color: var(--muted);
+  font-size: 11px;
+}
+/* The count follows the scope, like a project header's count. */
+.list-scope {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+.list-count {
+  flex: none;
+  white-space: nowrap;
+}
+.list-count::before,
+.task-group-count::before {
+  content: "·" / "";
+  margin-inline-end: 4px;
+}
+/* Align the line boxes so the skeleton can't shift the text baseline. */
+.list-count .loading-swap-inline {
+  vertical-align: top;
+}
+.list-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
 .task-list-count-skeleton {
   display: inline-block;
   width: 18px;
@@ -429,11 +466,6 @@
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   transition: opacity var(--motion-base) var(--ease-out);
-}
-/* Matches the list's scope count. */
-.task-group-count::before {
-  content: "·" / "";
-  margin-inline-end: 4px;
 }
 /* An open group's rows show what it holds, so its count shows only when
    collapsed. Screen readers still hear it. */

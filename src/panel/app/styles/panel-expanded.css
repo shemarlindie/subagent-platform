@@ -68,12 +68,7 @@ body[data-expanded-panel="true"] .evidence > .activity-panel:not([hidden]) {
   margin: 0;
   padding: 0;
 }
-body[data-expanded-panel="true"] .activity-panel .activity-timeline {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
+body[data-expanded-panel="true"] .activity-panel .activity-timeline,
 body[data-expanded-panel="true"] .activity-panel .activity-content {
   display: flex;
   flex: 1;
@@ -91,12 +86,7 @@ body[data-expanded-panel="true"]
   .activity-panel
   .activity-content
   > .loading-swap
-  > .loading-swap-skeleton,
-body[data-expanded-panel="true"]
-  .activity-panel
-  .activity-content
-  > .loading-swap
-  > .loading-swap-content {
+  > :is(.loading-swap-skeleton, .loading-swap-content) {
   display: flex;
   flex-direction: column;
   min-height: 0;

@@ -373,7 +373,12 @@ export function TaskList() {
     <>
       <div className="list-label" onClick={clearOnBlank}>
         <span className="list-scope">
-          <span id="scope" ref={scopeRef} tabIndex={-1}>
+          <span
+            id="scope"
+            className="text-ellipsis"
+            ref={scopeRef}
+            tabIndex={-1}
+          >
             {conversation ? "This conversation" : "All conversations"}
           </span>
           <span

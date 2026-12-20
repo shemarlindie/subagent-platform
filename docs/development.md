@@ -277,9 +277,8 @@ Authorization = "Bearer <admin-token>"
 ```
 
 Replace `<admin-token>` with the contents of `<data-directory>/admin-token`, or
-with `SUBAGENT_PLATFORM_TOKEN` if the service uses that override.
-[Run the service](#run-the-service) shows how to copy it. Codex needs no data
-directory setting over HTTP.
+with `SUBAGENT_PLATFORM_TOKEN` if the service uses that override. Codex needs no
+data directory setting over HTTP.
 
 Update the URL if you changed the service port. Keep the token and configuration
 private, and never paste them into chats or commit them. Unlike the stdio proxy,
@@ -297,20 +296,20 @@ changes in Codex, see
 
 ## Demo
 
-```sh
-npm run demo
-```
+Reuse this checkout's demo if it's running. Otherwise run `npm run demo`. If
+another program holds port 17317, choose a free port, for example
+`PORT=17318 npm run demo`, and use it in place of 17317 below.
 
-The demo builds the project, registers a disposable repository at
-`.subagent-platform/demo-repository` and starts the service with only the
-fixture worker, so it makes no model calls. Data lives in
-`.subagent-platform/demo`. Stop any other service on port 17317 first, then sign
-in at `http://127.0.0.1:17317` with `local-demo-only-not-a-real-token`.
+The demo builds the project, registers `.subagent-platform/demo-repository` and
+starts the service with disposable data in `.subagent-platform/demo`. Only the
+fixture worker runs, so there are no model calls.
 
-To pair fixture worker tasks with UI hot reload:
+For the standalone console, sign in at `http://127.0.0.1:17317` with
+`local-demo-only-not-a-real-token`.
 
-1. Run `npm run demo` in one terminal.
-2. Start Vite in another terminal with the demo connection:
+For UI hot reload, connect the dev host to the demo:
+
+1. Start Vite in another terminal with the demo connection:
 
    ```sh
    SUBAGENT_PLATFORM_DATA="$PWD/.subagent-platform/demo" \
@@ -318,9 +317,9 @@ To pair fixture worker tasks with UI hot reload:
    SUBAGENT_PLATFORM_URL=http://127.0.0.1:17317 npm run dev:ui
    ```
 
-3. Open `http://127.0.0.1:5317`, choose **Codex**, **Data: live** and **Launch:
+2. Open `http://127.0.0.1:5317`, choose **Codex**, **Data: live** and **Launch:
    global**, then **Relaunch**.
-4. Select the demo repository in New task.
+3. Select the demo repository in New task.
 
 The panel sends real requests, so you can create tasks, send follow-ups, answer
 questions and interrupt turns. The explicit variables keep Vite from using a
@@ -530,8 +529,9 @@ Install Chromium once after setup, and again when a Playwright upgrade needs it.
 - `npm run typecheck` checks schema freshness and TypeScript across production,
   development and test code.
 - `npm test` checks schema freshness, then runs formatting, lint, unused code
-  and TypeScript checks alongside the build and tests. Every check and test must
-  pass.
+  and TypeScript checks alongside the build, Playwright and Vitest. Run
+  [Claude Code pane checks](claude-code-mod.md#build-and-verification)
+  separately with `npm run test:mod`.
 - `npm run check` runs the checks and build without tests. It checks schemas
   without rewriting them and builds fresh bundles without repeating type checks.
 
@@ -546,7 +546,6 @@ For focused checks during iteration:
 | Command                      | Runs                                                         |
 | ---------------------------- | ------------------------------------------------------------ |
 | `npm run test:e2e`           | Browser flows, after a build                                 |
-| `npm run test:mod`           | [Claude Code pane checks](claude-code-mod.md)                |
 | `npm run test:unit`          | Vitest `unit` and `unit-dom` projects                        |
 | `npm run test:integration`   | Vitest `integration` project                                 |
 | `npx vitest run <test-file>` | One test file                                                |

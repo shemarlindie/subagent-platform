@@ -15,9 +15,6 @@ rejects older versions and prereleases. It bundles Agent SDK 0.3.351. A newer
 CLI release is accepted without being verified. See
 [Qualifying Claude Code versions](claude-verification.md#qualifying-claude-code-versions).
 
-The version policy lives in
-`src/providers/claude/service/configuration/executable.ts`.
-
 ## Which `claude` runs
 
 1. When `SUBAGENT_PLATFORM_CLAUDE_PATH` is set, it names the executable as an

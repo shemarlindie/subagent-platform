@@ -138,11 +138,8 @@ interactions still update fixture state and temporary Git repositories. Use live
 data only for behavior fixtures cannot show. During a read-only live check,
 select **Launch: Global** and do not start tasks.
 
-To add fixtures, build events with the typed builder in
-`dev/panel/scenarios/timeline.ts` or record them. Add a fixture for every new
-activity row or event kind in its owning scenario module, and register it in
-`dev/panel/scenarios/fixtures.ts`. `preview-sdk-fixtures.test.ts` checks event
-payloads and replays Claude SDK messages through the Claude provider.
+Add a fixture for each new activity row or event kind in its scenario module and
+register it in the [fixture registry](development.md#recorded-fixtures).
 
 ## Screenshots
 
@@ -433,7 +430,9 @@ silent, recommend a fix and leave the rules as they are.
 Both panels share **Launch**, **Theme**, **Width**, fixture options and the
 inspector. Changing theme or width keeps the current session. Changing launch
 scope or fixture options starts a new one. The host saves settings in browser
-storage. Links can override them with `launch`, `theme` and `width`.
+storage. Override saved choices in a link with `surface` (`codex` or
+`claude-code`), `launch` (`thread` or `global`), `theme` (`light` or `dark`) and
+`width` (`360`, `480`, `760` or `fill`).
 
 Choose **Launch > Task** to pick a fixture on either surface. Links can open a
 task tab (`chat`, `changes` or `details`, plus `activity` in Codex) or a
@@ -447,13 +446,14 @@ settings section.
   skips successful update polls. Switching surfaces or closing the tab ends the
   CLI session.
 
-Codex also accepts `data`, `display` and the panel's other `dw_*` parameters.
-The following table includes Codex host capabilities.
+Codex also accepts `data` (`fixtures` or `live`), `display` (`inline` or
+`fullscreen`) and the panel's other `dw_*` parameters. The following table
+includes Codex host capabilities.
 
 | Control                               | Use                                                                                                                                                                                                                                                                                 |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Launch**                            | **Thread** shows one conversation's tasks. **Global** shows every project and conversation. `dev-thread` has `/demo/project` and `/demo/website` tasks, `other-thread` owns two, and `projects-thread` fills `/demo/mobile` and `/demo/docs` to show long and short project groups. |
-| **Theme**, **Display**, **Width**     | Width offers 360, 480, 760 and Fill. A short 360px frame can scroll the whole inspector, so use a taller or wider frame to check the fixed-header layout.                                                                                                                           |
+| **Theme**, **Display**, **Width**     | A short 360px frame can scroll the whole inspector, so use a taller or wider frame to check the fixed-header layout.                                                                                                                                                                |
 | **Send messages**, **Update context** | Vary the host capabilities the panel sees.                                                                                                                                                                                                                                          |
 | **File downloads**                    | Off, **Export file** takes the service save path, as it does in Codex.                                                                                                                                                                                                              |
 | **Successful limit updates**          | Lets budget Apply, Continue prefill and the send-button tooltip succeed without a service.                                                                                                                                                                                          |
