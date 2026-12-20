@@ -207,7 +207,7 @@ export function taskListRows(
     .select({
       project: tasks.project,
       total: count(),
-      matching: sql<number>`sum(${matches})`,
+      matching: sql`sum(${matches})`.mapWith(Number),
     })
     .from(tasks)
     .where(and(scope, readCompleted))
