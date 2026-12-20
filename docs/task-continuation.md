@@ -12,8 +12,8 @@ across restarts, updates and backups.
 1. Choose an [approved folder](configuration.md#repository-access) or add one
    through **Manage projects… → Add project**.
 2. Choose a workspace:
-   - `current_repo`, the default, uses the approved folder, including staged,
-     unstaged and untracked files. It accepts only revision `HEAD`.
+   - `current_repo`, the initial default, uses the approved folder, including
+     staged, unstaged and untracked files. It accepts only revision `HEAD`.
    - `worktree` creates a separate checkout on a task branch from a committed
      revision, `HEAD` by default. It needs a Git repository with a commit.
      Merging its changes is up to you.

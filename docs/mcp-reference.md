@@ -45,8 +45,9 @@ Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120
 characters. The service names worktree branches and folders from the title.
 
-Set [`workspace_strategy`](task-continuation.md#start-a-task) at task start.
-Follow-up turns keep the conversation scope and workspace.
+Omit [`workspace_strategy`](task-continuation.md#start-a-task) to use the saved
+default, initially `current_repo`. Follow-up turns keep the conversation scope
+and workspace.
 
 Set per-task permissions under `provider_options.codex` or
 `provider_options.claude`. Claude also accepts `sandbox: true` to sandbox Bash

@@ -28,10 +28,10 @@ investigations. Codex gives both profiles read-only project access. Claude
 defaults to plan mode. Keep those permissions for read-only work. Use
 `implementer` for edits.
 
-The default `current_repo` workspace uses the user's checkout, including
-uncommitted changes. Use `worktree` for isolated or parallel edits from a
-committed revision. Attach `{ source: "diff" }` if the worker needs to see
-uncommitted changes from the original checkout.
+Use `current_repo` to work in the user's checkout with its uncommitted changes.
+Use `worktree` for isolated or parallel edits from a committed revision. Omit
+`workspace_strategy` to use the saved default. Attach `{ source: "diff" }` if
+the worker needs to see uncommitted changes from the original checkout.
 
 ## Write the request
 

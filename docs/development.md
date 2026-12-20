@@ -296,24 +296,20 @@ changes in Codex, see
 
 ## Demo
 
-```sh
-npm run demo
-```
+Reuse this checkout's demo if it's running. Otherwise run `npm run demo`. If
+another program holds port 17317, choose a free port, for example
+`PORT=17318 npm run demo`, and use it in place of 17317 below.
 
-The demo builds the project, registers a disposable repository at
-`.subagent-platform/demo-repository` and starts the service with only the
-fixture worker, so it makes no model calls. Data lives in
-`.subagent-platform/demo`. Sign in at `http://127.0.0.1:17317` with
+The demo builds the project, registers `.subagent-platform/demo-repository` and
+starts the service with disposable data in `.subagent-platform/demo`. Only the
+fixture worker runs, so there are no model calls.
+
+For the standalone console, sign in at `http://127.0.0.1:17317` with
 `local-demo-only-not-a-real-token`.
 
-Reuse this checkout's demo if it's running. If another program holds the port,
-choose a free one with `PORT=17318 npm run demo` and substitute it for 17317 in
-the examples below.
+For UI hot reload, connect the dev host to the demo:
 
-To pair fixture worker tasks with UI hot reload:
-
-1. Run `npm run demo` in one terminal.
-2. Start Vite in another terminal with the demo connection:
+1. Start Vite in another terminal with the demo connection:
 
    ```sh
    SUBAGENT_PLATFORM_DATA="$PWD/.subagent-platform/demo" \
@@ -321,9 +317,9 @@ To pair fixture worker tasks with UI hot reload:
    SUBAGENT_PLATFORM_URL=http://127.0.0.1:17317 npm run dev:ui
    ```
 
-3. Open `http://127.0.0.1:5317`, choose **Codex**, **Data: live** and **Launch:
+2. Open `http://127.0.0.1:5317`, choose **Codex**, **Data: live** and **Launch:
    global**, then **Relaunch**.
-4. Select the demo repository in New task.
+3. Select the demo repository in New task.
 
 The panel sends real requests, so you can create tasks, send follow-ups, answer
 questions and interrupt turns. The explicit variables keep Vite from using a
