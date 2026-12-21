@@ -1,8 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import type {
   Query,
@@ -18,7 +14,7 @@ import { type RunContext } from "../../../../core/service/features/providers/typ
 import { decodedEvent } from "../../../../core/shared/events/decode.ts";
 import { currentActivityStatus } from "../../../../core/shared/tasks/activity/activity-status.ts";
 import { groupActivity } from "../../../../core/shared/tasks/activity/activity-timeline.ts";
-import { startSchema } from "../../../../core/shared/tasks/model.ts";
+import { context as runContext } from "../runtime/claude-test-harness.ts";
 import { ClaudeAgentProvider } from "../runtime/provider.ts";
 import { claudeActivityPresentation } from "./activity.ts";
 import { claudeMessageNormalizer, fileContentOmitted } from "./normalize.ts";
@@ -945,66 +941,9 @@ test("native message times are stored as UTC and invalid ones are dropped", () =
   ]);
 });
 
-test("run emits result accounting exactly once for success and failure", async (t) => {
-  const workspace = await mkdtemp(join(tmpdir(), "claude-activity-"));
-  execFileSync("git", ["init", "-q", workspace]);
-  t.onTestFinished(() => rm(workspace, { recursive: true, force: true }));
-
+test("run emits result accounting exactly once for success and failure", async () => {
   for (const failed of [false, true]) {
-    const { events, context } = recorder();
-
-    context.task = {
-      ...startSchema.parse({
-        provider: "claude",
-        repository: "/repo",
-        description: "Review",
-        worker_profile: "reviewer",
-        provider_options: {
-          claude: { permission_mode: "plan", approval_decider: "user" },
-        },
-      }),
-      repository: workspace,
-      workspace,
-      id: "task",
-      owner: "owner",
-      status: "running",
-      created_at: "",
-      updated_at: "",
-      created_by: "user",
-      pending_steers: [],
-      queue: [],
-      turn: 1,
-      runtime_ms: 0,
-      provider_options: {
-        claude: {
-          permission_mode: "plan",
-          approval_decider: "user",
-          permission_source: "task",
-          claude_policy: {
-            sandbox: false,
-            subagents: true,
-            settings_files: true,
-            user_mcp: true,
-          },
-        },
-      },
-      title: "Review",
-    };
-
-    context.attachments = join(workspace, "attachments");
-
-    context.visuals = {
-      staging: join(workspace, "staging"),
-      published: join(workspace, "published"),
-    };
-
-    context.signal = new AbortController().signal;
-    context.session = () => {};
-    context.input = async () => ({ approved: false });
-    context.acceptSteers = () => {};
-    context.promptSent = () => {};
-    context.steerTaken = () => {};
-    context.delta = () => {};
+    const { c: context, events } = await runContext();
 
     const message = failed
       ? {

@@ -59,11 +59,16 @@ export function preToolUseHook(options: Options | undefined) {
   return hook;
 }
 
+/** A fresh Claude turn with an isolated workspace and recorded callbacks. */
 export async function context() {
   const workspace = await mkdtemp(join(tmpdir(), "claude-contract-"));
   onTestFinished(() => rm(workspace, { recursive: true, force: true }));
+
   // The extension sandbox resolves the data directory, which the service creates at startup.
-  const data = await mkdtemp(join(tmpdir(), "claude-contract-data-"));
+  const data = await realpath(
+    await mkdtemp(join(tmpdir(), "claude-contract-data-")),
+  );
+
   onTestFinished(() => rm(data, { recursive: true, force: true }));
   vi.stubEnv("SUBAGENT_PLATFORM_DATA", data);
   execFileSync("git", ["init", "-q", workspace]);
@@ -72,14 +77,10 @@ export async function context() {
   const task: Task = {
     ...startSchema.parse({
       provider: "claude",
-      repository: "/repo",
+      repository: workspace,
       description: "Review",
       worker_profile: "reviewer",
-      provider_options: {
-        claude: { permission_mode: "plan", approval_decider: "user" },
-      },
     }),
-    repository: workspace,
     id: "task-test",
     title: "Review",
     owner: "alice",
@@ -100,19 +101,17 @@ export async function context() {
       },
     },
     workspace,
-    cost_usd: 1,
-    session_id: "existing-session",
   };
 
   const events: any[] = [];
   const sessions: any[] = [];
 
   const c: RunContext = {
-    taskFolder: await realpath(data),
-    attachments: join(await realpath(data), "attachments", task.id),
+    taskFolder: data,
+    attachments: join(data, "attachments", task.id),
     visuals: {
-      staging: join(await realpath(data), "visuals", "staging"),
-      published: join(await realpath(data), "visuals", "published"),
+      staging: join(data, "visuals", "staging"),
+      published: join(data, "visuals", "published"),
     },
     fileChanged: vi.fn(),
     editUnrecorded: vi.fn(),
@@ -145,14 +144,16 @@ export async function context() {
   return { c, events, sessions, workspace, data };
 }
 
-export async function runWithPolicy(
-  policy: ClaudePolicy,
-  worker_profile: Task["worker_profile"] = "implementer",
-) {
+/** Run an implementation turn and expose its permission hooks. */
+export async function runWithPolicy(policy: ClaudePolicy) {
   const ctx = await context();
-  ctx.c.task.worker_profile = worker_profile;
-  setClaudeOptions(ctx.c.task, { permission_mode: "default" });
-  setClaudeOptions(ctx.c.task, { claude_policy: policy });
+  ctx.c.task.worker_profile = "implementer";
+
+  setClaudeOptions(ctx.c.task, {
+    permission_mode: "default",
+    claude_policy: policy,
+  });
+
   const asked: string[] = [];
 
   ctx.c.input = async (tool) => {
@@ -194,7 +195,7 @@ export async function runWithPolicy(
   const decide = async (tool: string, input: Record<string, unknown>) =>
     (await askPermission(options, ctx.c.signal, tool, input)).behavior;
 
-  return { ...ctx, options, check, decide, asked };
+  return { c: ctx.c, options, check, decide, asked };
 }
 
 /** Asks the launch's permission callback about a tool call. */
