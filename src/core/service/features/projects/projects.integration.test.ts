@@ -916,9 +916,9 @@ test.skipIf(process.getuid?.() === 0)(
 
     await assert.rejects(
       f.projects.register(blocked),
-      process.platform === "win32"
-        ? /Can't access .*blocked\. Check Windows folder permissions/
-        : /Can't access .*blocked\. On macOS, allow access in System Settings/,
+      process.platform === "darwin"
+        ? /Can't access .*blocked\. On macOS, allow access in System Settings/
+        : /Can't access .*blocked\. Check folder permissions for the account running the service/,
     );
 
     assert.deepEqual(f.projects.list(), []);
