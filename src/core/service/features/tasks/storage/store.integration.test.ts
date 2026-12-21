@@ -1,37 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { expect, test, vi } from "vitest";
 
+import { testDirectory } from "../../../../../../tests/support/helpers.ts";
 import { type Event } from "../../../../shared/events/types.ts";
-import { startSchema, type Task } from "../../../../shared/tasks/model.ts";
 import { useIncrementalVacuum } from "../../../platform/database/database.ts";
 import * as logging from "../../../platform/logging/logger.ts";
-import { Store } from "./store.ts";
+import { storageTask, testStore } from "./store-test-harness.ts";
 
 function deletionFixture() {
-  const store = new Store(":memory:");
-
-  const task: Task = {
-    ...startSchema.parse({
-      provider: "claude",
-      repository: "/repo",
-      description: "Delete",
-    }),
-    title: "Delete",
-    id: "delete",
-    owner: "alice",
-    status: "completed",
-    created_at: "now",
-    updated_at: "now",
-    created_by: "user",
-    pending_steers: [],
-    queue: [],
-    turn: 1,
-    runtime_ms: 0,
-  };
+  const store = testStore();
+  const task = storageTask("delete", "completed");
 
   for (const id of [task.id, `${task.id}_1`, "unrelated"]) {
     const current = { ...task, id };
@@ -52,9 +32,8 @@ function deletionFixture() {
   return { store, task, snapshot };
 }
 
-test("task deletion removes events and preserves other tasks, including matching prefixes", (t) => {
+test("task deletion removes events and preserves other tasks, including matching prefixes", () => {
   const { store, task, snapshot } = deletionFixture();
-  t.onTestFinished(() => store.close());
   const before = snapshot();
   assert.throws(() => store.delete(task.id, "bob"), /Task not found/);
   assert.deepEqual(snapshot(), before);
@@ -73,9 +52,8 @@ test("task deletion removes events and preserves other tasks, including matching
   assert.equal(store.events(`${task.id}_1`, task.owner).length, 1);
 });
 
-test("task deletion returns its pages once the database uses incremental vacuum", (t) => {
+test("task deletion returns its pages once the database uses incremental vacuum", () => {
   const { store, task } = deletionFixture();
-  t.onTestFinished(() => store.close());
   useIncrementalVacuum(store.database);
   store.eventOpaque(task, "claude.activity", { text: "x".repeat(500_000) });
 
@@ -94,9 +72,8 @@ test("task deletion returns its pages once the database uses incremental vacuum"
   );
 });
 
-test("task deletion leaves every record in place if deleting the task fails", (t) => {
+test("task deletion leaves every record in place if deleting the task fails", () => {
   const { store, task, snapshot } = deletionFixture();
-  t.onTestFinished(() => store.close());
   const before = snapshot();
 
   store.database.client.exec(
@@ -110,12 +87,9 @@ test("task deletion leaves every record in place if deleting the task fails", (t
   assert.throws(() => store.get(task.id, task.owner), /Task not found/);
 });
 
-test("task list searches follow renames and deletions, ignoring case in any script", (t) => {
-  const { store, task } = deletionFixture();
-  t.onTestFinished(() => store.close());
-  store.delete(task.id, task.owner);
-  store.delete(`${task.id}_1`, task.owner);
-  store.delete("unrelated", task.owner);
+test("task list searches follow renames and deletions, ignoring case in any script", () => {
+  const store = testStore();
+  const task = storageTask("search", "completed");
 
   // A running task always lists, as the newest, so the rest are the matches.
   store.save({ ...task, id: "running", status: "running", created_at: "z" });
@@ -165,90 +139,51 @@ test("task list searches follow renames and deletions, ignoring case in any scri
   assert.deepEqual(matches("merge"), []);
 });
 
-test("recent events return only the task's latest 200 in chronological order after owner checks", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "task-recent-events-"));
-  const store = new Store(join(dir, "tasks.sqlite"));
+test("recent events return only the task's latest 200 in chronological order after owner checks", async (t) => {
+  const dir = await testDirectory(t, "task-recent-events-");
+  const store = testStore(join(dir, "tasks.sqlite"));
 
-  const task: Task = {
-    ...startSchema.parse({
-      provider: "claude",
-      repository: "/repo",
-      description: "Review",
-      worker_profile: "reviewer",
-    }),
-    title: "Review",
-    id: "recent",
-    owner: "alice",
-    status: "running",
-    created_at: "2026-01-01T00:00:00.000Z",
-    updated_at: "2026-01-01T00:00:00.000Z",
-    created_by: "user",
-    pending_steers: [],
-    queue: [],
-    turn: 1,
-    runtime_ms: 0,
+  const task = {
+    ...storageTask("recent", "running"),
+    worker_profile: "reviewer" as const,
   };
 
-  try {
-    store.save(task);
-    const other = { ...task, id: "other" };
-    store.save(other);
-    assert.deepEqual(store.recentEvents(task.id, task.owner), []);
-    const expected = [];
+  store.save(task);
+  const other = { ...task, id: "other" };
+  store.save(other);
+  assert.deepEqual(store.recentEvents(task.id, task.owner), []);
+  const expected = [];
 
-    for (let index = 0; index < 205; index++) {
-      expected.push(
-        store.event(task, "agent.message", {
-          role: "assistant",
-          text: String(index),
-        }),
-      );
-
-      store.event(other, "agent.message", {
+  for (let index = 0; index < 205; index++) {
+    expected.push(
+      store.event(task, "agent.message", {
         role: "assistant",
-        text: `unrelated ${index}`,
-      });
-    }
-
-    assert.deepEqual(
-      store.recentEvents(task.id, task.owner),
-      expected.slice(-200),
+        text: String(index),
+      }),
     );
 
-    assert.throws(() => store.recentEvents(task.id, "bob"), /Task not found/);
-
-    assert.throws(
-      () => store.recentEvents("missing", task.owner),
-      /Task not found/,
-    );
-  } finally {
-    store.close();
-    await rm(dir, { recursive: true, force: true });
+    store.event(other, "agent.message", {
+      role: "assistant",
+      text: `unrelated ${index}`,
+    });
   }
+
+  assert.deepEqual(
+    store.recentEvents(task.id, task.owner),
+    expected.slice(-200),
+  );
+
+  assert.throws(() => store.recentEvents(task.id, "bob"), /Task not found/);
+
+  assert.throws(
+    () => store.recentEvents("missing", task.owner),
+    /Task not found/,
+  );
 });
 
-function transactionFixture(t: { onTestFinished(fn: () => void): void }) {
-  const store = new Store(":memory:");
-  t.onTestFinished(() => store.close());
-
-  const task: Task = {
-    ...startSchema.parse({
-      provider: "claude",
-      repository: "/repo",
-      description: "Transact",
-    }),
-    title: "Transact",
-    id: "transact",
-    owner: "alice",
-    status: "queued",
-    created_at: "2026-01-01T00:00:00.000Z",
-    updated_at: "2026-01-01T00:00:00.000Z",
-    created_by: "user",
-    pending_steers: [],
-    queue: [],
-    turn: 0,
-    runtime_ms: 0,
-  };
+function transactionFixture() {
+  const store = testStore();
+  const task = { ...storageTask("transact", "queued"), turn: 0 };
 
   store.save(task);
   const heard: string[] = [];
@@ -257,8 +192,8 @@ function transactionFixture(t: { onTestFinished(fn: () => void): void }) {
   return { store, task, heard };
 }
 
-test("opaque provider events persist and notify with their raw payload", (t) => {
-  const { store, task, heard } = transactionFixture(t);
+test("opaque provider events persist and notify with their raw payload", () => {
+  const { store, task, heard } = transactionFixture();
   const payload = { subtype: "future_activity", nested: { retained: true } };
   let created: Event | undefined;
 
@@ -273,8 +208,8 @@ test("opaque provider events persist and notify with their raw payload", (t) => 
   assert.deepEqual(store.events(task.id, task.owner), [created]);
 });
 
-test("a failed transaction leaves state and events unwritten, notifies nobody and restores updated_at", (t) => {
-  const { store, task, heard } = transactionFixture(t);
+test("a failed transaction leaves state and events unwritten, notifies nobody and restores updated_at", () => {
+  const { store, task, heard } = transactionFixture();
   const updated = task.updated_at;
 
   assert.throws(
@@ -294,8 +229,8 @@ test("a failed transaction leaves state and events unwritten, notifies nobody an
   assert.deepEqual(heard, []);
 });
 
-test("transactions reject nesting and asynchronous callbacks", (t) => {
-  const { store, task, heard } = transactionFixture(t);
+test("transactions reject nesting and asynchronous callbacks", () => {
+  const { store, task, heard } = transactionFixture();
 
   assert.throws(
     () =>
@@ -322,8 +257,8 @@ test("transactions reject nesting and asynchronous callbacks", (t) => {
   assert.deepEqual(heard, ["task.started"]);
 });
 
-test("parent updates stay pending until their request ends", (t) => {
-  const { store, task } = transactionFixture(t);
+test("parent updates stay pending until their request ends", () => {
+  const { store, task } = transactionFixture();
 
   const pending = () =>
     store.database.client
@@ -363,8 +298,8 @@ test("parent updates stay pending until their request ends", (t) => {
   assert.deepEqual(pending(), rows.slice(0, 1));
 });
 
-test("a failed write outside a transaction commits nothing and leaves the store usable", (t) => {
-  const { store, task, heard } = transactionFixture(t);
+test("a failed write outside a transaction commits nothing and leaves the store usable", () => {
+  const { store, task, heard } = transactionFixture();
   const { client } = store.database;
 
   // A save whose request cleanup fails keeps its old state.
@@ -394,8 +329,8 @@ test("a failed write outside a transaction commits nothing and leaves the store 
   assert.deepEqual(heard, ["agent.input_required", "task.started"]);
 });
 
-test("a failing listener neither undoes the commit nor stops other listeners", (t) => {
-  const { store, task, heard } = transactionFixture(t);
+test("a failing listener neither undoes the commit nor stops other listeners", () => {
+  const { store, task, heard } = transactionFixture();
 
   store.bus.prependListener("event", () => {
     throw new Error("listener failed");
@@ -411,8 +346,8 @@ test("a failing listener neither undoes the commit nor stops other listeners", (
   assert.equal(store.events(task.id, task.owner).length, 2);
 });
 
-test("a transaction announces one change per owner after it commits, and a rollback none", (t) => {
-  const { store, task } = transactionFixture(t);
+test("a transaction announces one change per owner after it commits, and a rollback none", () => {
+  const { store, task } = transactionFixture();
   const changes: (string | undefined)[] = [];
   store.bus.on("change", (owner?: string) => changes.push(owner));
   const before = store.revision("alice");
@@ -445,8 +380,8 @@ test("a transaction announces one change per owner after it commits, and a rollb
   assert.deepEqual(changes, ["alice", "bob", "alice"]);
 });
 
-test("writes outside a transaction, and deletions, change only their owner's revision", (t) => {
-  const { store, task } = transactionFixture(t);
+test("writes outside a transaction, and deletions, change only their owner's revision", () => {
+  const { store, task } = transactionFixture();
   const other = { ...task, id: "other", owner: "bob" };
   store.save(other);
   const alice = store.revision("alice");
@@ -460,8 +395,8 @@ test("writes outside a transaction, and deletions, change only their owner's rev
   assert.notEqual(store.revision("bob"), bob);
 });
 
-test("a shared change reaches every owner, and another store's revisions differ", (t) => {
-  const { store } = transactionFixture(t);
+test("a shared change reaches every owner, and another store's revisions differ", () => {
+  const { store } = transactionFixture();
   const changes: (string | undefined)[] = [];
   store.bus.on("change", (owner?: string) => changes.push(owner));
   const alice = store.revision("alice");
@@ -473,13 +408,12 @@ test("a shared change reaches every owner, and another store's revisions differ"
   assert.notEqual(store.revision("bob"), bob);
 
   // A restarted service starts counting again, under another boot id.
-  const restarted = new Store(":memory:");
-  t.onTestFinished(() => restarted.close());
+  const restarted = testStore();
   assert.notEqual(restarted.revision("bob"), bob);
 });
 
-test("stored tasks read back as saved, with open provider state, and malformed ones fail with their id", (t) => {
-  const { store, task } = transactionFixture(t);
+test("stored tasks read back as saved, with open provider state, and malformed ones fail with their id", () => {
+  const { store, task } = transactionFixture();
 
   const withState = {
     ...task,
@@ -515,8 +449,8 @@ test("stored tasks read back as saved, with open provider state, and malformed o
   assert.throws(() => store.list("alice", {}), /Stored task untitled/);
 });
 
-test("stored events whose data isn't a JSON object fail with their id", (t) => {
-  const { store, task } = transactionFixture(t);
+test("stored events whose data isn't a JSON object fail with their id", () => {
+  const { store, task } = transactionFixture();
 
   const { lastInsertRowid } = store.database.client
     .prepare(
@@ -530,8 +464,8 @@ test("stored events whose data isn't a JSON object fail with their id", (t) => {
   );
 });
 
-test("execution storage counts committed UTF-8 JSON once and releases its counters after settlement", (t) => {
-  const { store, task } = transactionFixture(t);
+test("execution storage counts committed UTF-8 JSON once and releases its counters after settlement", () => {
+  const { store, task } = transactionFixture();
   const log = vi.spyOn(logging, "logEvent").mockImplementation(() => {});
   const before = store.event(task, "task.started").id;
   const other = { ...task, id: "unrelated" };
@@ -621,8 +555,8 @@ test("execution storage counts committed UTF-8 JSON once and releases its counte
   });
 });
 
-test("a failed storage summary cannot change settlement or leave its counters active", (t) => {
-  const { store, task } = transactionFixture(t);
+test("a failed storage summary cannot change settlement or leave its counters active", () => {
+  const { store, task } = transactionFixture();
 
   const log = vi.spyOn(logging, "logEvent").mockImplementation(() => {
     throw new Error("diagnostics unavailable");
@@ -648,14 +582,13 @@ test("a failed storage summary cannot change settlement or leave its counters ac
   });
 });
 
-test("original responses resolve across pages by task-authorized lookup", async (t) => {
+test("original responses resolve across pages by task-authorized lookup", async () => {
   const { claudeMessageNormalizer } =
     await import("../../../../../providers/claude/service/events/normalize.ts");
 
   const normalize = claudeMessageNormalizer(true);
 
   const { store, task } = deletionFixture();
-  t.onTestFinished(() => store.close());
   let serializations = 0;
 
   const context = {
