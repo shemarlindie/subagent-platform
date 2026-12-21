@@ -5,9 +5,8 @@ import { test } from "vitest";
 import { setup } from "../../app/state/controller-test-harness.ts";
 import { delegationTarget } from "./delegation.ts";
 
-test("New task does not reuse a revoked scoped repository", (t) => {
+test("New task does not reuse a revoked scoped repository", () => {
   const { controller } = setup();
-  t.onTestFinished(() => controller.dispose());
 
   const dialog = delegationTarget(
     { ...controller.getSnapshot(), repository: "/removed" },

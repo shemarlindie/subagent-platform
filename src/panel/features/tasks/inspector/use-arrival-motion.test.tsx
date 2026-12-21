@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/react";
 import { useRef } from "react";
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import { setup } from "../../../app/state/controller-test-harness.ts";
 import type { Controller } from "../../../app/state/controller.ts";
+import { stubProperty } from "../../../shared/utils/dom-test-harness.ts";
 import { useArrivalMotion } from "./use-arrival-motion.ts";
 
 afterEach(() => {
@@ -53,7 +54,6 @@ function content(controller: Controller, taskId?: string, composing = false) {
 /** Give each arrival a controller and restore the browser layout after the test. */
 function setupArrival(reduced = false) {
   const { controller } = setup();
-  onTestFinished(() => controller.dispose());
   const animations: { cancel: ReturnType<typeof vi.fn> }[] = [];
 
   const animate = vi.fn(() => {
@@ -63,16 +63,7 @@ function setupArrival(reduced = false) {
     return animation;
   });
 
-  const original = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    "animate",
-  );
-
-  Object.defineProperty(HTMLElement.prototype, "animate", {
-    configurable: true,
-    value: animate,
-  });
-
+  stubProperty(HTMLElement.prototype, "animate", animate);
   vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
 
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
@@ -93,14 +84,6 @@ function setupArrival(reduced = false) {
       return Math.round(this.getBoundingClientRect().height);
     },
   );
-
-  onTestFinished(() => {
-    if (original) {
-      Object.defineProperty(HTMLElement.prototype, "animate", original);
-    } else {
-      Reflect.deleteProperty(HTMLElement.prototype, "animate");
-    }
-  });
 
   return { controller, animate, animations };
 }

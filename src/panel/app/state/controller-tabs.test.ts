@@ -5,9 +5,8 @@ import { test } from "vitest";
 import type { ChangeList } from "../../features/changes/types.ts";
 import { deferred, flush, setup, task } from "./controller-test-harness.ts";
 
-test("each task remembers its tab across switching tasks and closing the inspector", async (t) => {
+test("each task remembers its tab across switching tasks and closing the inspector", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a"), task("b"), task("new")];
   await controller.start();
 
@@ -28,9 +27,8 @@ test("each task remembers its tab across switching tasks and closing the inspect
   assert.equal(controller.getSnapshot().tab, "chat");
 });
 
-test("host selections restore a task's remembered tab unless they explicitly request another", async (t) => {
+test("host selections restore a task's remembered tab unless they explicitly request another", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a"), task("b")];
   await controller.start();
   await controller.selection.select("a");
@@ -63,9 +61,8 @@ test("host selections restore a task's remembered tab unless they explicitly req
 
 // The Changes tab reads the change list. Details reads only the totals.
 for (const tab of ["changes", "details"] as const) {
-  test(`returning to a remembered ${tab} tab reads that task's changes`, async (t) => {
+  test(`returning to a remembered ${tab} tab reads that task's changes`, async () => {
     const { controller, transport } = setup();
-    t.onTestFinished(() => controller.dispose());
     transport.tasks = [task("a"), task("b")];
 
     transport.handler = (name, args) => {
@@ -126,9 +123,8 @@ for (const tab of ["changes", "details"] as const) {
   });
 }
 
-test("a host link opens the Changes tab, and a read for a replaced task is dropped", async (t) => {
+test("a host link opens the Changes tab, and a read for a replaced task is dropped", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a"), task("b")];
   const gate = deferred<unknown>();
 
@@ -172,9 +168,8 @@ test("a host link opens the Changes tab, and a read for a replaced task is dropp
   assert.equal(controller.getSnapshot().changes?.data?.additions, 2);
 });
 
-test("same-scope refresh retains the last changes while reading and after failure; scope switches clear them", async (t) => {
+test("same-scope refresh retains the last changes while reading and after failure; scope switches clear them", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a")];
 
   const data: ChangeList = {
@@ -225,9 +220,8 @@ test("same-scope refresh retains the last changes while reading and after failur
   assert.equal(controller.getSnapshot().changes?.error, "Turn read failed");
 });
 
-test("a delayed changes refresh cannot replace a newer scope read", async (t) => {
+test("a delayed changes refresh cannot replace a newer scope read", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a")];
   await controller.start();
   await controller.selection.select("a");
@@ -260,9 +254,8 @@ test("a delayed changes refresh cannot replace a newer scope read", async (t) =>
   assert.equal(controller.getSnapshot().changes?.data?.additions, 2);
 });
 
-test("diffs read at once, and reads that find their list stale reload it once and drop the old diffs", async (t) => {
+test("diffs read at once, and reads that find their list stale reload it once and drop the old diffs", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a")];
 
   const file = (path: string, signature: string) => ({

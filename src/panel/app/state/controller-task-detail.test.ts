@@ -9,9 +9,8 @@ import { deferred, flush, setup, task } from "./controller-test-harness.ts";
 import type { PanelView, UpdateRead } from "./panel-view.ts";
 import { taskListArgs } from "./task-list-read.ts";
 
-test("a default selection shows history loading until its details arrive", async (t) => {
+test("a default selection shows history loading until its details arrive", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
 
   const selected = task("task-1", "/repo/a", "thread-one");
 
@@ -44,9 +43,8 @@ test("a default selection shows history loading until its details arrive", async
   assert.equal(controller.getSnapshot().loadingTaskHistory, undefined);
 });
 
-test("returning to a task rejects chat and activity from its previous selection", async (t) => {
+test("returning to a task rejects chat and activity from its previous selection", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a"), task("b")];
   await controller.start();
   const activityRead = deferred<unknown>();
@@ -114,9 +112,8 @@ for (const transition of [
   "reselecting the same task",
   "returning from latest activity",
 ] as const) {
-  test(`late turn activity cannot replace ${transition}`, async (t) => {
+  test(`late turn activity cannot replace ${transition}`, async () => {
     const { controller, transport } = setup();
-    t.onTestFinished(() => controller.dispose());
     transport.tasks = [task("a"), task("b")];
     await controller.start();
     await controller.selection.select("a");
@@ -165,9 +162,8 @@ for (const transition of [
   });
 }
 
-test("the activity view shows the service's window and its tally, and polls for new events", async (t) => {
+test("the activity view shows the service's window and its tally, and polls for new events", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a")];
   await controller.start();
 
@@ -214,15 +210,15 @@ test("the activity view shows the service's window and its tally, and polls for 
 });
 
 test("a poll overlapping a refresh keeps each activity event once and appends new events", async (t) => {
-  const { controller, transport } = setup(true);
-  transport.tasks = [task("a")];
-  controller.applyScope({ panel_scope: { conversation_id: null } }, false);
   const held = deferred<UpdateRead>();
 
   t.onTestFinished(() => {
-    controller.dispose();
     held.resolve({ revision: "boot:3" });
   });
+
+  const { controller, transport } = setup(true);
+  transport.tasks = [task("a")];
+  controller.applyScope({ panel_scope: { conversation_id: null } }, false);
 
   const events = [1, 2, 3].map((id) =>
     decodedEvent({ id, task_id: "a", type: "log", timestamp: "", data: {} }),
@@ -289,9 +285,8 @@ const storedReply = (id: string, text: string) => ({
   next_cursor: 3,
 });
 
-test("selecting another running task or opening its Chat moves the held update wait to its draft at once", async (t) => {
+test("selecting another running task or opening its Chat moves the held update wait to its draft at once", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a"), task("b")];
   // The panel opens on Activity, so its first wait follows no draft.
   controller.selection.setTab("activity");
@@ -314,9 +309,8 @@ test("selecting another running task or opening its Chat moves the held update w
   assert.equal(other.replaces, chat.wait_id);
 });
 
-test("reopening a running task's Chat moves a held update wait that follows no draft to its draft", async (t) => {
+test("reopening a running task's Chat moves a held update wait that follows no draft to its draft", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a")];
   const answered = deferred<unknown>();
 
@@ -347,9 +341,8 @@ test("reopening a running task's Chat moves a held update wait that follows no d
   assert.equal(reopened.replaces, list?.wait_id);
 });
 
-test("a panel started hidden first polls for the draft shown when it opens", async (t) => {
+test("a panel started hidden first polls for the draft shown when it opens", async () => {
   const { controller, transport, environment } = setup(true);
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a")];
   environment.setHidden(true);
   await controller.start();
@@ -367,9 +360,8 @@ test("a panel started hidden first polls for the draft shown when it opens", asy
   assert.equal(first.after, undefined);
 });
 
-test("a draft cleared while a view is in flight stays until a later view's Chat holds its message", async (t) => {
+test("a draft cleared while a view is in flight stays until a later view's Chat holds its message", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
   transport.streamUpdates();
   transport.tasks = [task("a")];
   await controller.start();
@@ -410,9 +402,8 @@ test("a draft cleared while a view is in flight stays until a later view's Chat 
 
 test.for(["stored", "never stored"] as const)(
   "a listed draft whose turn ends is settled by its own view's Chat when the message is %s",
-  async (outcome, t) => {
+  async (outcome) => {
     const { controller, transport } = setup(true);
-    t.onTestFinished(() => controller.dispose());
     transport.streamUpdates();
 
     transport.tasks = [
@@ -437,9 +428,8 @@ test.for(["stored", "never stored"] as const)(
   },
 );
 
-test("earlier Chat loads with the next view, and a view asked for before it loaded is read again", async (t) => {
+test("earlier Chat loads with the next view, and a view asked for before it loaded is read again", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a")];
   await controller.start();
 
@@ -517,9 +507,8 @@ test("earlier Chat loads with the next view, and a view asked for before it load
   assert.equal(controller.getSnapshot().chat, chat);
 });
 
-test("later Chat loads below the window, and returning to the latest replaces it", async (t) => {
+test("later Chat loads below the window, and returning to the latest replaces it", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a")];
   await controller.start();
 

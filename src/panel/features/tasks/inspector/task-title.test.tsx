@@ -40,12 +40,11 @@ function setup() {
     name: "Task title",
   }) as HTMLInputElement;
 
-  return { controller, tool, refresh, view, input };
+  return { tool, refresh, view, input };
 }
 
-test("inline title trims submissions, keeps a failed edit for retry and refreshes only after success", async (t) => {
-  const { controller, tool, refresh, view, input } = setup();
-  t.onTestFinished(() => controller.dispose());
+test("inline title trims submissions, keeps a failed edit for retry and refreshes only after success", async () => {
+  const { tool, refresh, view, input } = setup();
   tool.mockRejectedValueOnce(new Error("Rename failed"));
   fireEvent.change(input, { target: { value: "  Retry title  " } });
   fireEvent.keyDown(input, { key: "Enter" });
@@ -56,14 +55,19 @@ test("inline title trims submissions, keeps a failed edit for retry and refreshe
 
   assert.equal(input.value, "  Retry title  ");
 
-  assert.deepEqual(tool.mock.calls[0], [
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+
+  const rename = [
     "app_rename_task",
     { task_id: task.id, title: "Retry title" },
-  ]);
+  ];
+
+  assert.deepEqual(tool.mock.calls, [rename]);
 
   assert.equal(refresh.mock.calls.length, 0);
   fireEvent.keyDown(input, { key: "Enter" });
   await waitFor(() => expect(view.queryByRole("textbox")).toBeNull());
-  assert.equal(tool.mock.calls.length, 2);
+  expect(view.queryByRole("alert")).toBeNull();
+  assert.deepEqual(tool.mock.calls, [rename, rename]);
   assert.equal(refresh.mock.calls.length, 1);
 });

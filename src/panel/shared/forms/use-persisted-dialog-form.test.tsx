@@ -1,124 +1,59 @@
 // @vitest-environment jsdom
 import assert from "node:assert/strict";
 
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { createElement } from "react";
-import { test } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { expect, test } from "vitest";
 
 import { ControllerContext } from "../../app/state/controller-context.tsx";
-import { Controller } from "../../app/state/controller.ts";
-import type { Task, Transport } from "../../app/state/types.ts";
+import { setup, task } from "../../app/state/controller-test-harness.ts";
 import { usePersistedDialogForm } from "./use-persisted-dialog-form.ts";
-
-function makeTask(): Task {
-  return {
-    id: "task-1",
-    repository: "/repo",
-    revision: "HEAD",
-    provider: "claude",
-    worker_profile: "reviewer",
-    title: "Review",
-    description: "Review",
-    workspace_strategy: "worktree",
-    budget: { max_runtime_minutes: 20, max_cost_usd: null },
-    owner: "owner",
-    status: "running",
-    created_at: "",
-    updated_at: "",
-    created_by: "user",
-    pending_steers: [],
-    queue: [],
-    turn: 1,
-    runtime_ms: 0,
-  };
-}
 
 function DraftForm() {
   const { register } = usePersistedDialogForm("handoff", {
-    instruction: "initial value",
+    message: "initial value",
   });
 
-  return createElement("input", {
-    "aria-label": "Instruction",
-    ...register("instruction"),
-  });
+  return <input aria-label="Message" {...register("message")} />;
 }
 
-test("shared form hook restores and records values through the controller", (t) => {
+test("a dialog records edits and restores its saved draft", (t) => {
   t.onTestFinished(cleanup);
+  const dialog = { kind: "handoff", task: task("task-1") } as const;
+  const { controller } = setup();
+  controller.open(dialog);
 
-  const transport = {
-    embedded: true,
-    async connect() {},
-    async tool() {
-      return undefined;
-    },
-    watch() {},
-    dispose() {},
-  } as unknown as Transport;
-
-  const first = new Controller(transport, {
-    hidden: () => false,
-    wide: () => false,
-  });
-
-  t.onTestFinished(() => first.dispose());
-  first.open({ kind: "handoff", task: makeTask() });
-
-  let view = render(
-    createElement(
-      ControllerContext.Provider,
-      { value: first },
-      createElement(DraftForm),
-    ),
+  const view = render(
+    <ControllerContext.Provider value={controller}>
+      <DraftForm />
+    </ControllerContext.Provider>,
   );
-  const input = view.getByRole("textbox", { name: "Instruction" });
 
-  act(() => {
-    fireEvent.change(input, { target: { value: "edited request" } });
+  fireEvent.change(view.getByRole("textbox"), {
+    target: { value: "edited request" },
   });
 
-  assert.deepEqual(first.dialogs.draft("handoff"), {
-    instruction: "edited request",
-  });
-
+  const draft = controller.dialogs.draft("handoff");
+  assert.deepEqual(draft, { message: "edited request" });
   view.unmount();
 
-  const restored = new Controller(
-    transport,
-    {
-      hidden: () => false,
-      wide: () => false,
+  const { controller: restored } = setup(false, {
+    initial: {
+      view: {},
+      dialogs: [{ kind: "handoff", taskId: dialog.task.id, draft }],
     },
-    {
-      initial: {
-        view: {},
-        dialogs: [
-          {
-            kind: "handoff",
-            taskId: "task-1",
-            draft: { instruction: "edited request" },
-          },
-        ],
-      },
-      save() {},
-    },
+    save() {},
+  });
+
+  restored.open(dialog);
+
+  const reopened = render(
+    <ControllerContext.Provider value={restored}>
+      <DraftForm />
+    </ControllerContext.Provider>,
   );
 
-  t.onTestFinished(() => restored.dispose());
-  restored.open({ kind: "handoff", task: makeTask() });
-
-  view = render(
-    createElement(
-      ControllerContext.Provider,
-      { value: restored },
-      createElement(DraftForm),
-    ),
-  );
-
-  assert.equal(
-    (view.getByRole("textbox", { name: "Instruction" }) as HTMLInputElement)
-      .value,
+  expect(reopened.getByRole("textbox")).toHaveProperty(
+    "value",
     "edited request",
   );
 });

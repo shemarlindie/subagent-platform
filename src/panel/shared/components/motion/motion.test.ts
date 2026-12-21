@@ -5,6 +5,10 @@ import { act, cleanup, render } from "@testing-library/react";
 import { createElement, useRef } from "react";
 import { expect, test, vi } from "vitest";
 
+import {
+  captureAnimations,
+  type AnimationCall,
+} from "../../utils/dom-test-harness.ts";
 import { Presence } from "./presence.tsx";
 import { useAnimatedHeight } from "./use-animated-height.ts";
 
@@ -14,44 +18,14 @@ Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
   value: true,
 });
 
-type Call = {
-  element: HTMLElement;
-  frames: Keyframe[];
-  animation: { onfinish: (() => void) | null; cancel(): void };
-};
-
 /** Runs an animation's finish handler, as the browser would when it ends. */
-function finish(call: Call) {
+function finish(call: AnimationCall) {
   assert.ok(call.animation.onfinish, "The animation has a finish handler");
   call.animation.onfinish();
 }
 
-// jsdom has no Web Animations API; record calls so tests can finish them by hand.
-function mockMotion(t: { onTestFinished(fn: () => void): void }) {
-  const calls: Call[] = [];
-  let reduced = false;
-
-  Object.defineProperty(HTMLElement.prototype, "animate", {
-    configurable: true,
-    value(this: HTMLElement, frames: Keyframe[]) {
-      const animation = {
-        onfinish: null,
-        playState: "running",
-        cancel() {},
-      };
-
-      calls.push({ element: this, frames, animation });
-
-      return animation;
-    },
-  });
-
-  vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
-
-  t.onTestFinished(() => {
-    delete (HTMLElement.prototype as any).animate;
-    vi.unstubAllGlobals();
-  });
+function mockMotion() {
+  const { calls, media } = captureAnimations();
 
   return {
     calls,
@@ -62,7 +36,7 @@ function mockMotion(t: { onTestFinished(fn: () => void): void }) {
       return call;
     },
     reduce() {
-      reduced = true;
+      media.matches = true;
     },
   };
 }
@@ -76,7 +50,7 @@ const notice = (show: boolean, text = "Saved") =>
 
 test("Presence keeps the last content inert until its exit finishes", (t) => {
   t.onTestFinished(cleanup);
-  const motion = mockMotion(t);
+  const motion = mockMotion();
   const view = render(notice(true, "Permission needed"));
   assert.equal(motion.calls.length, 0, "Initial content appears in place");
   view.rerender(notice(false));
@@ -101,7 +75,7 @@ test("Presence keeps the last content inert until its exit finishes", (t) => {
 
 test("Presence pop variant respects reduced motion", (t) => {
   t.onTestFinished(cleanup);
-  const motion = mockMotion(t);
+  const motion = mockMotion();
 
   const button = (show: boolean) =>
     createElement(
@@ -128,18 +102,13 @@ function Grow({ open, appear }: { open: boolean; appear?: boolean }) {
 
 test("useAnimatedHeight skips mounting and animates subsequent size changes", (t) => {
   t.onTestFinished(cleanup);
-  const motion = mockMotion(t);
+  const motion = mockMotion();
 
-  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
-    configurable: true,
-    get(this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
       return this.dataset.open ? 120 : 40;
     },
-  });
-
-  t.onTestFinished(() => {
-    delete (HTMLElement.prototype as any).offsetHeight;
-  });
+  );
 
   const view = render(createElement(Grow, { open: false }));
   assert.equal(motion.calls.length, 0, "Mounting does not animate");
@@ -153,16 +122,9 @@ test("useAnimatedHeight skips mounting and animates subsequent size changes", (t
 
 test("useAnimatedHeight eases appearing content from zero unless motion is reduced", (t) => {
   t.onTestFinished(cleanup);
-  const motion = mockMotion(t);
+  const motion = mockMotion();
 
-  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
-    configurable: true,
-    get: () => 120,
-  });
-
-  t.onTestFinished(() => {
-    delete (HTMLElement.prototype as any).offsetHeight;
-  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(120);
 
   render(createElement(Grow, { open: true, appear: true }));
   assert.equal(motion.calls.length, 1);

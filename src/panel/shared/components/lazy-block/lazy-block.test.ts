@@ -3,15 +3,14 @@ import assert from "node:assert/strict";
 
 import { act, cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
-import { expect, test } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { getElement } from "../../utils/dom-test-harness.ts";
 import { LazyBlock, scrollParent } from "./lazy-block.tsx";
 
-Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
-  configurable: true,
-  writable: true,
-  value: true,
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
 });
 
 type Entry = {
@@ -21,7 +20,7 @@ type Entry = {
 
 // jsdom has no IntersectionObserver; keep each callback so tests can report
 // the block entering and leaving view by hand.
-function mockObserver(t: { onTestFinished(fn: () => void): void }) {
+function mockObserver() {
   const observers: {
     callback: (entries: Entry[]) => void;
     root: unknown;
@@ -44,35 +43,26 @@ function mockObserver(t: { onTestFinished(fn: () => void): void }) {
     }
   }
 
-  Object.defineProperty(globalThis, "IntersectionObserver", {
-    configurable: true,
-    value: Observer,
-  });
-
-  t.onTestFinished(() => {
-    cleanup();
-
-    delete (globalThis as { IntersectionObserver?: unknown })
-      .IntersectionObserver;
-  });
+  vi.stubGlobal("IntersectionObserver", Observer);
 
   return observers;
 }
 
-test("a block mounts its rows in view and keeps its measured height out of view", (t) => {
-  const observers = mockObserver(t);
+const rows = () =>
+  createElement(LazyBlock, { estimate: 40, children: () => "rows" });
 
-  const view = render(
-    createElement(
-      "div",
-      { style: { overflowY: "auto" } },
-      createElement(LazyBlock, { estimate: 40, children: () => "rows" }),
-    ),
-  );
-
-  const block = getElement<HTMLElement>(view.container, ":scope > div > div");
+function mountBlock() {
+  const observers = mockObserver();
+  const view = render(rows());
+  const block = getElement<HTMLElement>(view.container, ":scope > div");
   const [observer] = observers;
   assert.ok(observer);
+
+  return { block, observer };
+}
+
+test("a block mounts its rows in view and keeps its measured height out of view", () => {
+  const { block, observer } = mountBlock();
   assert.equal(block.textContent, "");
   assert.equal(block.style.height, "40px");
 
@@ -95,20 +85,8 @@ test("a block mounts its rows in view and keeps its measured height out of view"
   assert.equal(block.style.height, "75px");
 });
 
-test("a batch of observer entries leaves a block in its latest state", (t) => {
-  const observers = mockObserver(t);
-
-  const view = render(
-    createElement(
-      "div",
-      { style: { overflowY: "auto" } },
-      createElement(LazyBlock, { estimate: 40, children: () => "rows" }),
-    ),
-  );
-
-  const block = getElement<HTMLElement>(view.container, ":scope > div > div");
-  const [observer] = observers;
-  assert.ok(observer);
+test("a batch of observer entries leaves a block in its latest state", () => {
+  const { block, observer } = mountBlock();
 
   // Scrolled out and back before the observer reported: the block stays shown.
   act(() =>
@@ -121,74 +99,53 @@ test("a batch of observer entries leaves a block in its latest state", (t) => {
   assert.equal(block.textContent, "rows");
 });
 
-test("the scroll area is the nearest ancestor that overflows, else the viewport", () => {
-  // jsdom lays nothing out, so sizes are set by hand.
-  const box = (overflowing: boolean) => {
-    const element = document.createElement("div");
-    element.style.overflowY = "auto";
-    Object.defineProperty(element, "scrollHeight", { value: 500 });
-
-    Object.defineProperty(element, "clientHeight", {
-      value: overflowing ? 100 : 500,
-    });
-
-    return element;
-  };
-
-  const outer = box(true);
-  // Scrolls sideways only: grown to fit its rows, as a table view is.
-  const inner = box(false);
+/** Give jsdom a vertical scroll range that can change during a resize. */
+function scrollBox(overflowing: boolean) {
   const element = document.createElement("div");
+  element.style.overflowY = "auto";
 
+  Object.defineProperties(element, {
+    scrollHeight: { value: 500 },
+    clientHeight: { get: () => (overflowing ? 100 : 500) },
+  });
+
+  return { element, overflow: (value: boolean) => (overflowing = value) };
+}
+
+test("the scroll area is the nearest ancestor that overflows, else the viewport", () => {
+  const outer = scrollBox(true).element;
+  const inner = scrollBox(false).element;
+  const element = document.createElement("div");
   inner.append(element);
   outer.append(inner);
   document.body.append(outer);
+  onTestFinished(() => outer.remove());
   expect(scrollParent(element)).toBe(outer);
   expect(scrollParent(outer)).toBeNull();
-  outer.remove();
 });
 
-test("after a resize changes which box scrolls, blocks watch the new one", (t) => {
-  const observers = mockObserver(t);
-  // Run resize callbacks at once instead of on the next frame.
-  const frame = window.requestAnimationFrame;
+/** Mount inside the inner scroller and run each resize frame immediately. */
+function mountScrollingBlock() {
+  const observers = mockObserver();
 
-  window.requestAnimationFrame = (callback) => {
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
     callback(0);
 
     return 0;
-  };
-
-  t.onTestFinished(() => {
-    window.requestAnimationFrame = frame;
   });
 
-  // jsdom lays nothing out, so which box overflows is set by hand.
-  const box = () => {
-    const element = document.createElement("div");
-    element.style.overflowY = "auto";
-    let overflowing = false;
-    Object.defineProperty(element, "scrollHeight", { get: () => 500 });
-
-    Object.defineProperty(element, "clientHeight", {
-      get: () => (overflowing ? 100 : 500),
-    });
-
-    return { element, overflow: (value: boolean) => (overflowing = value) };
-  };
-
-  const outer = box();
-  const inner = box();
-
+  const outer = scrollBox(false);
+  const inner = scrollBox(true);
   outer.element.append(inner.element);
   document.body.append(outer.element);
-  t.onTestFinished(() => outer.element.remove());
-  inner.overflow(true);
+  onTestFinished(() => outer.element.remove());
+  const view = render(rows(), { container: inner.element });
 
-  render(createElement(LazyBlock, { estimate: 40, children: () => "rows" }), {
-    container: inner.element,
-  });
+  return { observers, inner, outer, view };
+}
 
+test("after a resize changes which box scrolls, blocks watch the new one", () => {
+  const { observers, inner, outer } = mountScrollingBlock();
   expect(observers.at(-1)?.root).toBe(inner.element);
 
   // A resize that leaves the same box scrolling keeps the observer.
@@ -206,23 +163,14 @@ test("after a resize changes which box scrolls, blocks watch the new one", (t) =
   expect(second.root).toBe(outer.element);
 });
 
-test("a scroll area changing size, without a window resize, also re-finds it", (t) => {
-  const observers = mockObserver(t);
-  const frame = window.requestAnimationFrame;
-
-  window.requestAnimationFrame = (callback) => {
-    callback(0);
-
-    return 0;
-  };
-
+test("a scroll area changing size, without a window resize, also re-finds it", () => {
   // jsdom has no ResizeObserver; record what is watched and report by hand.
   const watched = new Set<Element>();
   let report = () => {};
 
-  Object.defineProperty(globalThis, "ResizeObserver", {
-    configurable: true,
-    value: class {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
       constructor(callback: () => void) {
         report = callback;
       }
@@ -235,40 +183,9 @@ test("a scroll area changing size, without a window resize, also re-finds it", (
         watched.delete(element);
       }
     },
-  });
-
-  t.onTestFinished(() => {
-    window.requestAnimationFrame = frame;
-    delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
-  });
-
-  const box = () => {
-    const element = document.createElement("div");
-    element.style.overflowY = "auto";
-    let overflowing = false;
-    Object.defineProperty(element, "scrollHeight", { get: () => 500 });
-
-    Object.defineProperty(element, "clientHeight", {
-      get: () => (overflowing ? 100 : 500),
-    });
-
-    return { element, overflow: (value: boolean) => (overflowing = value) };
-  };
-
-  const outer = box();
-  const inner = box();
-
-  outer.element.append(inner.element);
-  document.body.append(outer.element);
-  t.onTestFinished(() => outer.element.remove());
-  inner.overflow(true);
-
-  const view = render(
-    createElement(LazyBlock, { estimate: 40, children: () => "rows" }),
-    { container: inner.element },
   );
 
-  // Identity, not deep equality: deep-comparing jsdom nodes walks the document.
+  const { observers, inner, outer, view } = mountScrollingBlock();
   assert.equal(watched.size, 1);
   assert.ok(watched.has(inner.element));
 

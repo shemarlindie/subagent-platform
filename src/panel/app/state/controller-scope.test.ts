@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 
-import { expect, onTestFinished, test } from "vitest";
+import { expect, test } from "vitest";
 
 import { deferred, flush, setup, task } from "./controller-test-harness.ts";
 import type { Task } from "./types.ts";
 
-test("panel bootstrap explicitly requests global scope; host scope skips bootstrap and filters results", async (t) => {
+test("panel bootstrap explicitly requests global scope; host scope skips bootstrap and filters results", async () => {
   for (const explicit of [false, true]) {
     const { controller, transport } = setup();
-    t.onTestFinished(() => controller.dispose());
 
     transport.tasks = [
       task("a", "/repo/a", "chat-a"),
@@ -66,9 +65,8 @@ test("panel bootstrap explicitly requests global scope; host scope skips bootstr
   }
 });
 
-test("a host scope supersedes a pending initial conversation", async (t) => {
+test("a host scope supersedes a pending initial conversation", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   const initial = deferred<string>();
   transport.initialConversation = () => initial.promise;
 
@@ -82,9 +80,8 @@ test("a host scope supersedes a pending initial conversation", async (t) => {
   assert.ok(!transport.calls.some((call) => call.name === "get_panel_context"));
 });
 
-test("a project switch rejects an old list response and refreshes the current scope", async (t) => {
+test("a project switch rejects an old list response and refreshes the current scope", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   await controller.start();
   const gate = deferred<{ tasks: Task[] }>();
 
@@ -113,9 +110,8 @@ test("a project switch rejects an old list response and refreshes the current sc
   assert.equal(controller.getSnapshot().repository, "/repo/b");
 });
 
-test("sharing sends the selected task identity to the host", async (t) => {
+test("sharing sends the selected task identity to the host", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a")];
   await controller.start();
   transport.events.host({ ...controller.getSnapshot().host, canShare: true });
@@ -141,9 +137,8 @@ test("sharing sends the selected task identity to the host", async (t) => {
   ]);
 });
 
-test("All chats preserves repository and discards a delayed conversation response", async (t) => {
+test("All chats preserves repository and discards a delayed conversation response", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
 
   controller.applyScope(
     {
@@ -212,9 +207,8 @@ test("All chats preserves repository and discards a delayed conversation respons
   });
 });
 
-test("unrelated tool output leaves scope, selection and the open form intact", async (t) => {
+test("unrelated tool output leaves scope, selection and the open form intact", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a", "/repo/a", "chat")];
 
   controller.applyScope(
@@ -232,9 +226,8 @@ test("unrelated tool output leaves scope, selection and the open form intact", a
   assert.equal(after.dialog, before.dialog);
 });
 
-test("malformed scope data is rejected and the task list waits for a valid scope", async (t) => {
+test("malformed scope data is rejected and the task list waits for a valid scope", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
 
   assert.equal(
     controller.applyScope({ panel_scope: { conversation_id: 42 } }, false),
@@ -265,9 +258,8 @@ test("malformed scope data is rejected and the task list waits for a valid scope
   assert.equal(controller.getSnapshot().conversation, "chat");
 });
 
-test("opening data selects the default task before the task-list read returns", async (t) => {
+test("opening data selects the default task before the task-list read returns", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
 
   const listRead = deferred<{ tasks: Task[] }>();
 
@@ -303,9 +295,8 @@ test("opening data selects the default task before the task-list read returns", 
   assert.equal(controller.getSnapshot().selected, "waiting");
 });
 
-test("opening data keeps the task Chat is reading at its latest message read", (t) => {
+test("opening data keeps the task Chat is reading at its latest message read", () => {
   const { controller } = setup(true);
-  t.onTestFinished(() => controller.dispose());
 
   controller.taskActions.unread.watch("a");
 
@@ -331,9 +322,8 @@ test("opening data keeps the task Chat is reading at its latest message read", (
   );
 });
 
-test("opening data defers to the host selection and to narrow unscoped panels", (t) => {
+test("opening data defers to the host selection and to narrow unscoped panels", () => {
   const hosted = setup(true);
-  t.onTestFinished(() => hosted.controller.dispose());
 
   hosted.controller.applyScope(
     {
@@ -347,7 +337,6 @@ test("opening data defers to the host selection and to narrow unscoped panels", 
   assert.equal(hosted.controller.getSnapshot().selected, "b");
 
   const narrow = setup();
-  t.onTestFinished(() => narrow.controller.dispose());
 
   narrow.controller.applyScope(
     { panel_scope: { conversation_id: null }, tasks: [task("a")] },
@@ -357,9 +346,8 @@ test("opening data defers to the host selection and to narrow unscoped panels", 
   assert.equal(narrow.controller.getSnapshot().selected, undefined);
 });
 
-test("a list read that began before a selection can't drop it", async (t) => {
+test("a list read that began before a selection can't drop it", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("listed")];
   await controller.start();
 
@@ -393,7 +381,6 @@ test.each([
   "a project switch from the task list opens $opens in a $panel panel",
   async ({ wide, selected }) => {
     const { controller, transport } = setup(wide);
-    onTestFinished(() => controller.dispose());
     transport.tasks = [task("a", "/repo/a"), task("b", "/repo/b")];
     await controller.start();
     await controller.selection.select("a");

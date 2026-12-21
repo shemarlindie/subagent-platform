@@ -19,8 +19,6 @@ function renderRow(row: Task) {
 
   const { controller } = setupController();
 
-  onTestFinished(() => controller.dispose());
-
   const view = render(
     <ControllerContext.Provider value={controller}>
       <TaskRow task={row} current={false} />

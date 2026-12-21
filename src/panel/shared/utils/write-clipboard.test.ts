@@ -3,18 +3,8 @@ import assert from "node:assert/strict";
 
 import { expect, onTestFinished, test, vi } from "vitest";
 
+import { stubProperty } from "./dom-test-harness.ts";
 import { writeClipboardText } from "./write-clipboard.ts";
-
-function replace(object: object, key: string, value: unknown) {
-  const previous = Object.getOwnPropertyDescriptor(object, key);
-
-  Object.defineProperty(object, key, { configurable: true, value });
-
-  onTestFinished(() => {
-    if (previous) Object.defineProperty(object, key, previous);
-    else Reflect.deleteProperty(object, key);
-  });
-}
 
 function selection() {
   const input = document.createElement("input");
@@ -64,13 +54,13 @@ test.each(["missing", "rejected"])(
       return true;
     });
 
-    replace(
+    stubProperty(
       navigator,
       "clipboard",
       api === "missing" ? undefined : { writeText },
     );
 
-    replace(document, "execCommand", execCommand);
+    stubProperty(document, "execCommand", execCommand);
     await writeClipboardText(text);
     assert.equal(execCommand.mock.calls.length, 1);
     assert.equal(writeText.mock.calls.length, api === "missing" ? 0 : 1);
@@ -83,9 +73,9 @@ test.each(["false", "throws", "missing"])(
   async (outcome) => {
     const verifyRestored = selection();
 
-    replace(navigator, "clipboard", undefined);
+    stubProperty(navigator, "clipboard", undefined);
 
-    replace(
+    stubProperty(
       document,
       "execCommand",
       outcome === "missing"

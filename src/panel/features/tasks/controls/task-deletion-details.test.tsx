@@ -18,7 +18,6 @@ function removalDetails(tasks: TaskDeletionPreview["tasks"]) {
   };
 
   const { controller } = setupController();
-  onTestFinished(() => controller.dispose());
 
   return render(
     <ControllerContext.Provider value={controller}>

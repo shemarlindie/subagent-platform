@@ -34,27 +34,19 @@ test("scrolls the selected tab into view when selection or layout changes", () =
   const models = view.getByRole("tab", { name: "Models" });
   const scrollTo = vi.fn();
 
-  Object.defineProperty(list, "clientWidth", {
-    configurable: true,
-    value: 100,
+  Object.defineProperties(list, {
+    clientWidth: { value: 100 },
+    scrollTo: { value: scrollTo },
   });
 
-  Object.defineProperty(task, "offsetLeft", { configurable: true, value: 12 });
-  Object.defineProperty(task, "offsetWidth", { configurable: true, value: 50 });
-
-  Object.defineProperty(models, "offsetLeft", {
-    configurable: true,
-    value: 120,
+  Object.defineProperties(task, {
+    offsetLeft: { value: 12 },
+    offsetWidth: { value: 50 },
   });
 
-  Object.defineProperty(models, "offsetWidth", {
-    configurable: true,
-    value: 50,
-  });
-
-  Object.defineProperty(list, "scrollTo", {
-    configurable: true,
-    value: scrollTo,
+  Object.defineProperties(models, {
+    offsetLeft: { value: 120 },
+    offsetWidth: { value: 50 },
   });
 
   view.rerender(<TabsHarness value="task" layoutKey="horizontal" />);
@@ -62,11 +54,12 @@ test("scrolls the selected tab into view when selection or layout changes", () =
 
   view.rerender(<TabsHarness value="models" layoutKey="horizontal" />);
 
-  Object.defineProperty(list, "scrollLeft", {
-    configurable: true,
-    value: 150,
+  expect(scrollTo).toHaveBeenCalledWith({
+    left: 82,
+    behavior: expect.any(String),
   });
 
+  list.scrollLeft = 150;
   view.rerender(<TabsHarness value="models" layoutKey="vertical" />);
 
   expect(scrollTo).toHaveBeenLastCalledWith({

@@ -14,7 +14,10 @@ import { expect, test, vi } from "vitest";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import { setup } from "../../../app/state/controller-test-harness.ts";
 import { expandedJson } from "../../../shared/components/json-tree/json-tree-test-harness.ts";
-import { controlledElement } from "../../../shared/utils/dom-test-harness.ts";
+import {
+  controlledElement,
+  stubProperty,
+} from "../../../shared/utils/dom-test-harness.ts";
 import {
   activityMessages,
   assertAbsent,
@@ -22,7 +25,6 @@ import {
   groupCount,
   mockActivityGeometry,
   mockScrollSize,
-  stubProperty,
   tooltipText,
 } from "./activity-ui-test-harness.ts";
 import { EventList as GroupedEventList } from "./event-list.tsx";
@@ -262,22 +264,17 @@ test("new groups animate in and movement animations respect reduced motion", (t)
     element: HTMLElement;
   }[] = [];
 
-  stubProperty(
-    t,
-    HTMLElement.prototype,
-    "animate",
-    function (this: HTMLElement) {
-      calls.push({ element: this });
+  stubProperty(HTMLElement.prototype, "animate", function (this: HTMLElement) {
+    calls.push({ element: this });
 
-      return {
-        cancel() {
-          cancellations++;
-        },
-      };
-    },
-  );
+    return {
+      cancel() {
+        cancellations++;
+      },
+    };
+  });
 
-  stubProperty(t, window, "matchMedia", () => ({ matches: reducedMotion }));
+  stubProperty(window, "matchMedia", () => ({ matches: reducedMotion }));
 
   const initial = activityMessages("animation", 4);
   const view = render(createElement(GroupedEventList, { events: [] }));
@@ -354,7 +351,6 @@ test("new groups animate in and movement animations respect reduced motion", (t)
 test("group timings count actual grouping and unchanged props skip the work", (t) => {
   t.onTestFinished(cleanup);
   const { controller } = setup();
-  t.onTestFinished(() => controller.dispose());
   const timing = vi.spyOn(controller.timing, "observe");
 
   const events = [

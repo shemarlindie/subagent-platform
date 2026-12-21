@@ -27,7 +27,10 @@ import {
 import type { PendingTaskUpdates } from "../../src/core/shared/tasks/conversation/parent-updates.ts";
 import { AppShell } from "../../src/panel/app/app-shell.tsx";
 import { ControllerContext } from "../../src/panel/app/state/controller-context.tsx";
-import { defaults } from "../../src/panel/app/state/controller-test-harness.ts";
+import {
+  task as controllerTask,
+  defaults,
+} from "../../src/panel/app/state/controller-test-harness.ts";
 import { Controller } from "../../src/panel/app/state/controller.ts";
 import type {
   HostState,
@@ -103,24 +106,10 @@ export function assertAbsent(element: Element | null) {
 
 export function task(id = "one", repository = "/repo/a"): Task {
   return {
-    id,
-    repository,
+    ...controllerTask(id, repository),
     revision: "feature",
-    provider: "claude",
-    worker_profile: "reviewer",
     title: "Review authentication",
     description: "Review authentication and report relevant findings.",
-    workspace_strategy: "worktree",
-    budget: { max_runtime_minutes: 20, max_cost_usd: null },
-    owner: "owner",
-    status: "running",
-    created_at: "",
-    updated_at: "",
-    created_by: "user",
-    pending_steers: [],
-    queue: [],
-    turn: 1,
-    runtime_ms: 0,
   };
 }
 

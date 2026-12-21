@@ -12,9 +12,11 @@ import {
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { ControllerContext } from "../../app/state/controller-context.tsx";
-import { task as makeTask } from "../../app/state/controller-test-harness.ts";
-import { Controller } from "../../app/state/controller.ts";
-import type { Task, Transport } from "../../app/state/types.ts";
+import {
+  task as makeTask,
+  setup as setupController,
+} from "../../app/state/controller-test-harness.ts";
+import type { Task } from "../../app/state/types.ts";
 import { LOADING_SKELETON_CONFIG } from "../../shared/components/loading-skeleton/loading-skeleton-config.ts";
 import { MOTION } from "../../shared/components/motion/motion-utils.ts";
 import { getElement } from "../../shared/utils/dom-test-harness.ts";
@@ -56,12 +58,7 @@ const loaded: ChangesState = {
 function setup(initial?: ChangesState, changeDiffs = readDiffs) {
   onTestFinished(cleanup);
 
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
-  onTestFinished(() => controller.dispose());
+  const { controller } = setupController();
 
   let snapshot = { ...controller.getSnapshot(), changes: initial, changeDiffs };
 

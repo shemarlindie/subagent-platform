@@ -4,8 +4,8 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { ControllerContext } from "../../app/state/controller-context.tsx";
-import { Controller } from "../../app/state/controller.ts";
-import type { Task, Transport } from "../../app/state/types.ts";
+import { setup as setupController } from "../../app/state/controller-test-harness.ts";
+import type { Task } from "../../app/state/types.ts";
 import type { WorktreeRemoval } from "./types.ts";
 import { worktreeDialog } from "./worktree-form.tsx";
 
@@ -18,12 +18,7 @@ const task = {
 test("after a crash, removal confirms the crash, then asks again until the confirmed changes are current", async () => {
   onTestFinished(cleanup);
 
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
-  onTestFinished(() => controller.dispose());
+  const { controller } = setupController();
   vi.spyOn(controller, "refresh").mockResolvedValue(undefined);
   vi.spyOn(controller.changes, "loadChanges").mockResolvedValue(undefined);
   vi.spyOn(controller.changes, "loadCounts").mockResolvedValue(undefined);

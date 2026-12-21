@@ -2,22 +2,24 @@ import { expect, test } from "vitest";
 
 import { deferred, flush, setup, task } from "./controller-test-harness.ts";
 
-test("a fallback selection does not announce the task it opens", async (t) => {
-  const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
-  transport.tasks = [task("old")];
-  await controller.start();
+async function startWithExistingTask() {
+  const panel = setup(true);
+  panel.transport.tasks = [task("old")];
+  await panel.controller.start();
+
+  return panel;
+}
+
+test("a fallback selection does not announce the task it opens", async () => {
+  const { controller, transport } = await startWithExistingTask();
   transport.tasks = [task("new")];
   await controller.refresh();
   expect(controller.getSnapshot().selected).toBe("new");
   expect(controller.getSnapshot().taskArrival).toBeUndefined();
 });
 
-test("a selected arrival does not hide another newly listed task", async (t) => {
-  const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
-  transport.tasks = [task("old")];
-  await controller.start();
+test("a selected arrival does not hide another newly listed task", async () => {
+  const { controller, transport } = await startWithExistingTask();
   transport.tasks = [task("selected-new"), task("new-other"), task("old")];
 
   // The host opens the panel on a task it just started.
@@ -34,11 +36,8 @@ test("a selected arrival does not hide another newly listed task", async (t) => 
   expect(controller.getSnapshot().taskArrival?.id).toBe("new-other");
 });
 
-test("initial and changed scopes establish a baseline without announcing existing tasks", async (t) => {
-  const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
-  transport.tasks = [task("old")];
-  await controller.start();
+test("initial and changed scopes establish a baseline without announcing existing tasks", async () => {
+  const { controller, transport } = await startWithExistingTask();
   expect(controller.getSnapshot().taskArrival).toBeUndefined();
 
   transport.tasks = [task("new"), task("old")];
@@ -56,9 +55,8 @@ test("initial and changed scopes establish a baseline without announcing existin
   expect(controller.getSnapshot().taskArrival).toBeUndefined();
 });
 
-test("previously seen, archived and out-of-scope tasks do not produce arrivals", async (t) => {
+test("previously seen, archived and out-of-scope tasks do not produce arrivals", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
 
   controller.applyScope({ panel_scope: { conversation_id: "chat" } }, false);
 
@@ -84,9 +82,8 @@ test("previously seen, archived and out-of-scope tasks do not produce arrivals",
   expect(controller.getSnapshot().taskArrival).toBeUndefined();
 });
 
-test("Done loads the read completed tasks the list left out without announcing them, while a newer one still arrives", async (t) => {
+test("Done loads the read completed tasks the list left out without announcing them, while a newer one still arrives", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
 
   const completed = (id: string, created_at: string) => ({
     ...task(id),
@@ -131,11 +128,8 @@ test("Done loads the read completed tasks the list left out without announcing t
 });
 
 for (const guard of ["compose", "back", "dialog", "page", "busy"] as const) {
-  test(`arrivals stay silent while ${guard} and do not surface after returning`, async (t) => {
-    const { controller, transport } = setup(true);
-    t.onTestFinished(() => controller.dispose());
-    transport.tasks = [task("old")];
-    await controller.start();
+  test(`arrivals stay silent while ${guard} and do not surface after returning`, async () => {
+    const { controller, transport } = await startWithExistingTask();
     const pending = deferred<void>();
     let action: Promise<unknown> | undefined;
 
@@ -169,9 +163,8 @@ for (const guard of ["compose", "back", "dialog", "page", "busy"] as const) {
   });
 }
 
-test("a delayed arrival preserves a selection made after its read started", async (t) => {
+test("a delayed arrival preserves a selection made after its read started", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("old"), task("other")];
   await controller.start();
   const pending = deferred<{ tasks: ReturnType<typeof task>[] }>();
@@ -193,11 +186,8 @@ test("a delayed arrival preserves a selection made after its read started", asyn
   expect(controller.getSnapshot().taskArrival).toBeUndefined();
 });
 
-test("a shown panel does not announce tasks created while it was hidden", async (t) => {
-  const { controller, transport, environment } = setup(true);
-  t.onTestFinished(() => controller.dispose());
-  transport.tasks = [task("old")];
-  await controller.start();
+test("a shown panel does not announce tasks created while it was hidden", async () => {
+  const { controller, transport, environment } = await startWithExistingTask();
   environment.setHidden(true);
   transport.tasks = [task("missed"), task("old")];
   environment.setHidden(false);
@@ -209,11 +199,8 @@ test("a shown panel does not announce tasks created while it was hidden", async 
   expect(controller.getSnapshot().taskArrival?.id).toBe("new");
 });
 
-test("View cannot leave a dialog opened after an arrival", async (t) => {
-  const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
-  transport.tasks = [task("old")];
-  await controller.start();
+test("View cannot leave a dialog opened after an arrival", async () => {
+  const { controller, transport } = await startWithExistingTask();
   transport.tasks = [task("new"), task("old")];
   await controller.refresh();
   controller.projects.add();

@@ -1,4 +1,4 @@
-import { expect, onTestFinished, test } from "vitest";
+import { expect, test } from "vitest";
 
 import { panelSettingsDefaults } from "../../../../core/shared/settings/settings-schema.ts";
 import {
@@ -25,7 +25,6 @@ test.for(["before", "after"] as const)(
   "updates marked seen stay cleared when a view built before the mark arrives %s the refresh",
   async (order) => {
     const { controller, transport } = setup();
-    onTestFinished(() => controller.dispose());
     transport.context = { panel_scope: { conversation_id: "parent-chat" } };
     let pending = [update(1)];
     const held = deferred<unknown>();

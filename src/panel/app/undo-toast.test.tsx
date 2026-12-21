@@ -4,19 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { ControllerContext } from "./state/controller-context.tsx";
-import { Controller } from "./state/controller.ts";
-import type { Transport } from "./state/types.ts";
+import { setup as setupController } from "./state/controller-test-harness.ts";
 import { UndoToast } from "./undo-toast.tsx";
 
 test("a failed undo warns and offers no step", async () => {
   onTestFinished(cleanup);
 
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
-  onTestFinished(() => controller.dispose());
+  const { controller } = setupController();
 
   const view = render(
     <ControllerContext.Provider value={controller}>

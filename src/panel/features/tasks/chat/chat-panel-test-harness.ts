@@ -5,8 +5,8 @@ import { onTestFinished, vi } from "vitest";
 
 import type { ChatItem } from "../../../../core/shared/tasks/conversation/chat.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
-import { Controller } from "../../../app/state/controller.ts";
-import type { Event, Task, Transport } from "../../../app/state/types.ts";
+import { setup as setupController } from "../../../app/state/controller-test-harness.ts";
+import type { Event, Task } from "../../../app/state/types.ts";
 import { ChatPanel } from "./chat-panel.tsx";
 import type { ChatState } from "./chat-state.ts";
 
@@ -41,12 +41,7 @@ function setup(
   onTestFinished(cleanup);
   const task = { ...base, ...patch };
 
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
-  onTestFinished(() => controller.dispose());
+  const { controller } = setupController();
   const tool = vi.spyOn(controller, "tool").mockResolvedValue({});
   vi.spyOn(controller, "refresh").mockResolvedValue();
 
@@ -225,47 +220,4 @@ export function replyItems(turn: number): ChatItem[] {
       cost_usd: 0,
     },
   ];
-}
-
-/** Capture Chat animations in jsdom so tests can inspect and finish them. */
-export function captureAnimations() {
-  const animations: {
-    element: HTMLElement;
-    frames: Keyframe[];
-    animation: { onfinish: (() => void) | null; cancel(): void };
-  }[] = [];
-
-  const animateDescriptor = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    "animate",
-  );
-
-  Object.defineProperty(HTMLElement.prototype, "animate", {
-    configurable: true,
-    value(this: HTMLElement, frames: Keyframe[]) {
-      const animation = { onfinish: null, playState: "running", cancel() {} };
-
-      animations.push({ element: this, frames, animation });
-
-      return animation;
-    },
-  });
-
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
-
-  onTestFinished(() => {
-    vi.unstubAllGlobals();
-
-    if (animateDescriptor) {
-      Object.defineProperty(
-        HTMLElement.prototype,
-        "animate",
-        animateDescriptor,
-      );
-    } else {
-      Reflect.deleteProperty(HTMLElement.prototype, "animate");
-    }
-  });
-
-  return animations;
 }

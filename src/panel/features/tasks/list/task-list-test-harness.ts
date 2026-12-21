@@ -10,7 +10,6 @@ import { TaskList } from "./task-list.tsx";
 /** Mount a loaded task list and publish later snapshots without remounting it. */
 export function renderTaskList(patch: Partial<Snapshot>) {
   const { controller } = setup();
-  onTestFinished(() => controller.dispose());
   onTestFinished(cleanup);
 
   const snapshot = vi.spyOn(controller, "getSnapshot").mockReturnValue({

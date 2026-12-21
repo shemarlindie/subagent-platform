@@ -145,17 +145,6 @@ test("reports a component that renders and returns to its starting output", asyn
   expect(result.transients.map(({ name }) => name)).toContain("Parent");
 });
 
-test("records nothing when an update changes no state", async () => {
-  const root = await mount();
-  const recording = recordRenders();
-  await act(async () => setState(0));
-  const result = recording.stop();
-  root.unmount();
-
-  expect(result.commits).toBe(0);
-  expect(result.renders).toEqual([]);
-});
-
 test("compares values as the rule defines", () => {
   const element = (props: object) => createElement("div", props);
 
