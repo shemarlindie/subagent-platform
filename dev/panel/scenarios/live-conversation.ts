@@ -177,7 +177,7 @@ function conversationTurn(cycle: number, epoch = startedAt) {
   });
 
   at(4000, () => {
-    timeline.streamed([firstReply.slice(0, 1)], false, firstId);
+    timeline.streamed([firstReply.slice(0, 1)], firstId);
   });
 
   at(9000, () => {
@@ -222,7 +222,7 @@ function conversationTurn(cycle: number, epoch = startedAt) {
   });
 
   at(20_000, () => {
-    timeline.streamed([finalReply.slice(0, 1)], false, finalId);
+    timeline.streamed([finalReply.slice(0, 1)], finalId);
   });
 
   at(25_000, () => {

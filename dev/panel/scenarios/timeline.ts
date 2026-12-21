@@ -339,8 +339,8 @@ export class Timeline {
     );
   }
 
-  /** A streamed text response, optionally left unfinished (still running). */
-  streamed(chunks: string[], finish = true, id = this.messageId()) {
+  /** Starts a text stream. The scenario controls when it ends. */
+  streamed(chunks: string[], id = this.messageId()) {
     this.stream({
       type: "message_start",
       message: {
@@ -371,13 +371,6 @@ export class Timeline {
         delta: { type: "text_delta", text: chunk },
       });
     }
-
-    if (finish) {
-      this.stream({ type: "content_block_stop", index: 0 });
-      this.stream({ type: "message_stop" });
-    }
-
-    return this;
   }
 
   /**

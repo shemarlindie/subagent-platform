@@ -243,7 +243,7 @@ function addReply(
 ) {
   const id = `msg_showcase_${turn}`;
 
-  t.streamed([text.slice(0, 1)], false, id);
+  t.streamed([text.slice(0, 1)], id);
   if (streamed !== undefined) return { message_id: id, text: streamed };
 
   t.stream({ type: "content_block_stop", index: 0 })
