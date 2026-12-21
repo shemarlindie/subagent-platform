@@ -165,6 +165,8 @@ test("select tasks by row and undo bulk list actions as one step each", async ({
   await expect(second).toContainText("Completed");
   await expect(second).not.toContainText("Unread");
   await startTask(page, "Document the API [fixture:question]");
+  // The draft already has the same title and aria-current.
+  await expect(waiting).toContainText("Which fixture path should be used?");
   await expect(waiting).toHaveAttribute("aria-current", "true");
 
   await first.click({ modifiers: ["Meta"] });
