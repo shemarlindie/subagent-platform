@@ -77,7 +77,7 @@ test("unverified service owner output separates details and never stops it", asy
 
   if (process.platform === "win32") {
     assert.match(output, /No process was stopped/);
-    assert.match(output, new RegExp("Stop-Process -Id " + owner.pid));
+    assert.doesNotMatch(output, /Stop-Process/);
   } else {
     assert.match(output, /No signal was sent\.\n\nAfter verifying/);
     assert.match(output, /stop it with:\n\n {2}kill -TERM \d+\n/);

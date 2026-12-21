@@ -15,9 +15,13 @@ const markdownPath = (path: string) =>
 
 /** A file URL for surfaces that support local links. */
 export const fileUrl = (path: string) => {
-  const local = drivePath.test(path) ? "/" + path.replaceAll("\\", "/") : path;
+  const drive = drivePath.test(path);
+  if (!drive && !path.startsWith("\\\\")) return "file://" + markdownPath(path);
 
-  return `file://${markdownPath(local)}`;
+  // A UNC path already includes the two slashes before its host.
+  return (
+    (drive ? "file:///" : "file:") + markdownPath(path.replaceAll("\\", "/"))
+  );
 };
 
 /** A Markdown link to a file, labeled with its name. */

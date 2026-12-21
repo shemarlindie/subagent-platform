@@ -101,15 +101,19 @@ function cannotStop(
   }
 
   if (process.platform === "win32") {
+    if (!isExtensionService(owner, error.lockFile)) {
+      return [
+        message(
+          "Could not verify the lock owner. Check the PID in Task Manager. No process was stopped.",
+        ),
+      ];
+    }
+
     return [
       message(
-        isExtensionService(owner, error.lockFile)
-          ? "This service owns the lock. Stop it from its terminal for a clean shutdown. Stop-Process forces it to exit."
-          : "Could not verify the Windows service owner. No process was stopped.",
+        "This service owns the lock. Stop it from its terminal for a clean shutdown. To force it to exit in PowerShell, run:",
       ),
-      message("After verifying the executable, stop it in PowerShell with:"),
       { type: "command", text: `Stop-Process -Id ${owner.pid}` },
-      message("You can also stop it in Task Manager."),
     ];
   }
 
