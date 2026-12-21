@@ -86,9 +86,7 @@ jobs:
           path: test-results/claude-code/search-*/*.json
           if-no-files-found: ignore
 
-  # Parts of the suite use POSIX shell fakes, so Windows runs the build and
-  # packaging, settings-file and project-file tests until the rest is shown to
-  # run there.
+  # The remaining suites include POSIX shell fixtures and privileged symlinks.
   windows:
     name: Packaging (windows-latest)
     runs-on: windows-latest
@@ -104,6 +102,19 @@ jobs:
       - run: npx vitest run tests/integration/package
       - run: npx vitest run src/core/service/features/settings/settings-file.integration.test.ts
       - run: npx vitest run src/core/service/features/attachments/project-file.test.ts
+      - run: >-
+          npx vitest run
+          src/core/service/platform/service/token.test.ts
+          tests/integration/service/process-info.test.ts
+          tests/integration/service/logging-service.test.ts
+          src/providers/codex/service/configuration/managed-policy.test.ts
+          src/providers/codex/service/runtime/provider.integration.test.ts
+          src/providers/codex/service/runtime/session-root.test.ts
+          src/core/service/features/projects/project-picker.test.ts
+          src/core/service/features/workspaces/workspace.integration.test.ts
+          src/panel/features/file-preview/markdown/markdown-view.test.tsx
+      - run: npx vitest run projects.integration.test.ts -t "approved parent roots"
+      - run: npx vitest run session-cleanup.test.ts -t "unreadable project stores|configured parent links|reviewed cleanup"
 
   # A pull request that adds a plugin to the marketplace or changes a listed
   # version may merge only once that version is published. A release must be

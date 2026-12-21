@@ -8,10 +8,19 @@ path, version and sign-in in **Settings > About**.
 See [Session restrictions](configuration.md#session-restrictions) and
 [Task continuation](task-continuation.md) for permissions and recovery.
 
+## Native Windows preview
+
+Use WinGet or a global npm installation. Restart the service after changing
+`PATH`. On Windows x64, Codex CLI 0.179.0 supports the tested workflow. The
+worker requests [MXC](https://developers.openai.com/codex/windows/) when the CLI
+offers it and no sandbox preference is set. If commands need approval or cannot
+start, check sandbox setup in the same CLI under the service account. Managed
+policy still applies.
+
 ## Upgrade guidance
 
-**Settings > About** offers a copyable upgrade command for a Homebrew cask or a
-global npm package when the worker runs that installation's launcher.
+**Settings > About** offers a copyable upgrade command for WinGet, a Homebrew
+cask or a global npm package when the worker runs that installation's launcher.
 
 ## For maintainers
 
