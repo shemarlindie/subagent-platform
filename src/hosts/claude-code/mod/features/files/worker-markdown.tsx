@@ -33,6 +33,13 @@ function linkFiles(text: string, folder?: string) {
   const target = (path: string) => {
     if (path.startsWith("/") || drivePath.test(path)) return fileUrl(path);
 
+    // Only turn a network path into a file URL inside the current project.
+    if (path.startsWith("\\\\")) {
+      return folder && path.startsWith(folder.replace(/\\$/, "") + "\\")
+        ? fileUrl(path)
+        : undefined;
+    }
+
     return folder ? fileUrl(`${folder}/${path}`) : undefined;
   };
 
