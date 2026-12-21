@@ -1,4 +1,4 @@
-import { startTask } from "./console-actions.ts";
+import { send, startTask } from "./console-actions.ts";
 import { firstReplyTest } from "./first-reply-fixtures.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -88,14 +88,7 @@ firstReplyTest(
     await expect(page.getByText("Connected", { exact: true })).toBeVisible();
     await expect(history).toContainText("Fixture session turn: 1.");
 
-    await page
-      .getByRole("textbox", { name: "Message", exact: true })
-      .fill("Continue after reconnecting");
-
-    await page
-      .getByRole("textbox", { name: "Message", exact: true })
-      .press("Enter");
-
+    await send(page, "Continue after reconnecting");
     await expect(history).toContainText("Fixture session turn: 2.");
   },
 );

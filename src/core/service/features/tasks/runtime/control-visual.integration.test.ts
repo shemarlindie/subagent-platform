@@ -27,12 +27,11 @@ async function withWorker(
   const provider = new TestProvider();
   const run = provider.run.bind(provider);
   let context: RunContext | undefined;
-  let finish = () => {};
-  const gate = new Promise<void>((resolve) => (finish = resolve));
+  const gate = Promise.withResolvers<void>();
 
   provider.run = async (ctx, prompt) => {
     context = ctx;
-    await gate;
+    await gate.promise;
 
     return run(ctx, prompt);
   };
@@ -60,7 +59,7 @@ async function withWorker(
       },
     });
   } finally {
-    finish();
+    gate.resolve();
     await c.close();
   }
 }

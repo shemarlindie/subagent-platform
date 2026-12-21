@@ -12,10 +12,6 @@ export async function installChatCycle(
   announceChange: () => void,
 ) {
   let snapshot = liveConversationSnapshot(8999);
-  let firstReply: string | undefined;
-
-  const messageText = (id: string, text: string) =>
-    id === "msg_cycle_0_first" ? (firstReply ?? text) : text;
 
   const task = () => ({
     ...snapshot.task,
@@ -39,28 +35,16 @@ export async function installChatCycle(
         undefined,
         snapshot.draft && {
           ...snapshot.draft,
-          text: `${messageText(snapshot.draft.message_id, snapshot.draft.text)}\n\n`,
+          text: `${snapshot.draft.text}\n\n`,
         },
       ),
     ],
   });
 
   const chat = (after: number) => ({
-    items: chatItems(task(), events())
-      .filter(
-        (item) => item.event_id > after || (after === 0 && item.event_id === 0),
-      )
-      .map((item) =>
-        item.kind === "message"
-          ? {
-              ...item,
-              message: {
-                ...item.message,
-                text: messageText(item.id, item.message.text),
-              },
-            }
-          : item,
-      ),
+    items: chatItems(task(), events()).filter(
+      (item) => item.event_id > after || (after === 0 && item.event_id === 0),
+    ),
     next_cursor: Math.max(after, snapshot.events.at(-1)?.id ?? 0),
   });
 
@@ -103,12 +87,8 @@ export async function installChatCycle(
     get snapshot() {
       return snapshot;
     },
-    at(elapsed: number, text?: string) {
+    refresh(elapsed: number) {
       snapshot = liveConversationSnapshot(elapsed);
-      firstReply = text;
-    },
-    refresh(elapsed: number, text?: string) {
-      this.at(elapsed, text);
       announceChange();
     },
   };

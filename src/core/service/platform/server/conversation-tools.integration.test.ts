@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 
-import { expect, onTestFinished, test } from "vitest";
+import { expect, test } from "vitest";
 
 import { fixtureProvider } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { FixtureProvider } from "../../../../../dev/service/fixture-provider.ts";
-import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
-import { until } from "../../../../../tests/support/until.ts";
 import type { PlanUsage } from "../../../shared/providers/plan-usage.ts";
 import { panelSettingsDefaults } from "../../../shared/settings/settings-schema.ts";
 import { SendRejectedError } from "../../../shared/tasks/conversation/send-errors.ts";
@@ -19,28 +15,20 @@ import type {
 } from "../../../shared/tasks/task-list.ts";
 import type { TaskPreviews } from "../../../shared/tasks/task-previews.ts";
 import type { Provider, RunContext } from "../../features/providers/types.ts";
-import { pendingInput } from "../../features/tasks/runtime/control-test-harness.ts";
-import { Control } from "../../features/tasks/runtime/control.ts";
+import {
+  pendingInput,
+  setup as setupControl,
+  until,
+} from "../../features/tasks/runtime/control-test-harness.ts";
+import type { Control } from "../../features/tasks/runtime/control.ts";
 import { captureTiming } from "../../features/tasks/runtime/timing-test-harness.ts";
 import { sendRef } from "../../features/tasks/runtime/timing.ts";
 import { TurnCheckpoints } from "../../features/tasks/runtime/turn-checkpoints-test-harness.ts";
-import { Store } from "../../features/tasks/storage/store.ts";
-import { Workspaces } from "../../features/workspaces/workspace.ts";
 import { withLogContext } from "../logging/logger.ts";
 import { callTool, definitions } from "./tools.ts";
 
 async function setup(provider: Provider = fixtureProvider()) {
-  const dir = await mkdtemp(join(tmpdir(), "conversation-tools-"));
-  const repo = join(dir, "repo");
-  onTestFinished(() => rm(dir, { recursive: true, force: true }));
-  await copyCommittedRepository(repo);
-  const store = new Store(join(dir, "tasks.sqlite"));
-
-  const c = new Control(
-    store,
-    new Workspaces(join(dir, "worktrees"), [repo]),
-    new Map([["fixture", provider]]),
-  );
+  const { c, store, repo } = await setupControl(provider);
 
   const parent = <T>(name: string, args: Record<string, unknown>) =>
     callTool(c, "alice", name, args, "parent") as Promise<T>;
@@ -136,213 +124,199 @@ test("tools reject unknown fields, and their names mark app-only tools and fit t
 });
 
 test("a parent reads replies by long poll and sends follow-ups as messages", async () => {
-  const { c, store, parent, user, start } = await setup();
+  const { store, parent, user, start } = await setup();
 
-  try {
-    const t = await start("Review the parser");
-    assert.equal(t.created_by, "parent");
+  const t = await start("Review the parser");
+  assert.equal(t.created_by, "parent");
 
-    // Waits until the turn ends, then returns its complete messages.
-    const first = await parent<Messages>("list_messages", {
-      task_id: t.id,
-      wait_seconds: 5,
-    });
+  // Waits until the turn ends, then returns its complete messages.
+  const first = await parent<Messages>("list_messages", {
+    task_id: t.id,
+    wait_seconds: 5,
+  });
 
-    await until(() => store.get(t.id, "alice").status === "completed");
+  await until(() => store.get(t.id, "alice").status === "completed");
 
-    const all = await parent<Messages>("list_messages", {
-      task_id: t.id,
-    });
+  const all = await parent<Messages>("list_messages", {
+    task_id: t.id,
+  });
 
-    assert.ok(first.messages.length >= 1);
+  assert.ok(first.messages.length >= 1);
 
-    assert.deepEqual(all.messages[0], {
-      ...all.messages[0],
-      id: "request",
-      kind: "request",
-      from: "parent",
-    });
+  assert.deepEqual(all.messages[0], {
+    ...all.messages[0],
+    id: "request",
+    kind: "request",
+    from: "parent",
+  });
 
-    const last = all.messages.at(-1);
-    assert.ok(last);
-    assert.match(last.text, /Fixture task completed/);
-    assert.equal(last.kind, "reply");
-    assert.equal(all.running, false);
+  const last = all.messages.at(-1);
+  assert.ok(last);
+  assert.match(last.text, /Fixture task completed/);
+  assert.equal(last.kind, "reply");
+  assert.equal(all.running, false);
 
-    // Nothing after the cursor: an immediate read is empty, and a wait
-    // returns at its end.
-    const quiet = await parent<Messages>("list_messages", {
-      task_id: t.id,
-      after: all.next_cursor,
-      wait_seconds: 0.2,
-    });
+  // Nothing after the cursor: an immediate read is empty, and a wait
+  // returns at its end.
+  const quiet = await parent<Messages>("list_messages", {
+    task_id: t.id,
+    after: all.next_cursor,
+    wait_seconds: 0.2,
+  });
 
-    assert.deepEqual(quiet.messages, []);
-    assert.equal(quiet.next_cursor, all.next_cursor);
+  assert.deepEqual(quiet.messages, []);
+  assert.equal(quiet.next_cursor, all.next_cursor);
 
-    const listed = async (args: Record<string, unknown> = {}) =>
-      (
-        await parent<TaskSummary[]>("list_tasks", {
-          conversation_id: null,
-          ...args,
-        })
-      ).find((task) => task.id === t.id);
+  const listed = async (args: Record<string, unknown> = {}) =>
+    (
+      await parent<TaskSummary[]>("list_tasks", {
+        conversation_id: null,
+        ...args,
+      })
+    ).find((task) => task.id === t.id);
 
-    const panelList = async (args: Record<string, unknown>) =>
-      (
-        await user<{ tasks: PanelTask[] }>("app_list_tasks", {
-          conversation_id: null,
-          ...args,
-        })
-      ).tasks.map((task) => task.id);
-
-    // Both lists share one archive filter that leaves archived tasks out by
-    // default. The panel's also keeps tasks it names.
-    await user("app_set_tasks_archived", { task_ids: [t.id], archived: true });
-    assert.equal(await listed(), undefined);
-    assert.ok((await listed({ archived: "include" }))?.archived_at);
-    assert.ok((await listed({ archived: "only" }))?.archived_at);
-    assert.deepEqual(await panelList({}), []);
-
-    assert.deepEqual(await panelList({ include: [t.id] }), [t.id]);
-
-    const [panelTask] = (
+  const panelList = async (args: Record<string, unknown>) =>
+    (
       await user<{ tasks: PanelTask[] }>("app_list_tasks", {
         conversation_id: null,
-        archived: "only",
+        ...args,
       })
-    ).tasks;
+    ).tasks.map((task) => task.id);
 
-    assert.ok(panelTask?.archived_at);
-    assert.equal(panelTask.description, "Review the parser");
-    const json = JSON.parse(JSON.stringify(panelTask)) as Partial<Task>;
-    assert.ok(!("context" in json));
+  // Both lists share one archive filter that leaves archived tasks out by
+  // default. The panel's also keeps tasks it names.
+  await user("app_set_tasks_archived", { task_ids: [t.id], archived: true });
+  assert.equal(await listed(), undefined);
+  assert.ok((await listed({ archived: "include" }))?.archived_at);
+  assert.ok((await listed({ archived: "only" }))?.archived_at);
+  assert.deepEqual(await panelList({}), []);
 
-    const sent = await parent<{ message_id: string; state: string }>(
-      "send_message",
-      { task_id: t.id, message: "Check the lexer too" },
-    );
+  assert.deepEqual(await panelList({ include: [t.id] }), [t.id]);
 
-    assert.equal(sent.state, "started");
-    assert.equal((await listed())?.archived_at, undefined);
+  const [panelTask] = (
+    await user<{ tasks: PanelTask[] }>("app_list_tasks", {
+      conversation_id: null,
+      archived: "only",
+    })
+  ).tasks;
 
-    const next = await parent<Messages>("list_messages", {
-      task_id: t.id,
-      after: all.next_cursor,
-      wait_seconds: 5,
-    });
+  assert.ok(panelTask?.archived_at);
+  assert.equal(panelTask.description, "Review the parser");
+  const json = JSON.parse(JSON.stringify(panelTask)) as Partial<Task>;
+  assert.ok(!("context" in json));
 
-    assert.deepEqual(next.messages[0], {
-      ...next.messages[0],
-      id: sent.message_id,
-      from: "parent",
-      text: "Check the lexer too",
-    });
+  const sent = await parent<{ message_id: string; state: string }>(
+    "send_message",
+    { task_id: t.id, message: "Check the lexer too" },
+  );
 
-    // The task and list show the turn, queue and latest reply.
-    await until(() => store.get(t.id, "alice").status === "completed");
+  assert.equal(sent.state, "started");
+  assert.equal((await listed())?.archived_at, undefined);
 
-    const task = await parent<Task & { reply: { turn: number; text: string } }>(
-      "get_task",
-      { task_id: t.id },
-    );
+  const next = await parent<Messages>("list_messages", {
+    task_id: t.id,
+    after: all.next_cursor,
+    wait_seconds: 5,
+  });
 
-    assert.equal(task.turn, 2);
-    assert.deepEqual(task.queue, []);
-    assert.equal(task.reply.turn, 2);
+  assert.deepEqual(next.messages[0], {
+    ...next.messages[0],
+    id: sent.message_id,
+    from: "parent",
+    text: "Check the lexer too",
+  });
 
-    // A summary leaves out the request, context and conversation.
-    assert.deepEqual(await listed(), {
-      id: t.id,
-      title: t.title,
-      status: "completed",
-      repository: t.repository,
-      worker_profile: t.worker_profile,
-      turn: 2,
-      reply: task.reply,
-      queued_messages: 0,
-    } satisfies TaskSummary);
-  } finally {
-    await c.close();
-  }
+  // The task and list show the turn, queue and latest reply.
+  await until(() => store.get(t.id, "alice").status === "completed");
+
+  const task = await parent<Task & { reply: { turn: number; text: string } }>(
+    "get_task",
+    { task_id: t.id },
+  );
+
+  assert.equal(task.turn, 2);
+  assert.deepEqual(task.queue, []);
+  assert.equal(task.reply.turn, 2);
+
+  // A summary leaves out the request, context and conversation.
+  assert.deepEqual(await listed(), {
+    id: t.id,
+    title: t.title,
+    status: "completed",
+    repository: t.repository,
+    worker_profile: t.worker_profile,
+    turn: 2,
+    reply: task.reply,
+    queued_messages: 0,
+  } satisfies TaskSummary);
 });
 
 test("a parent reads the worker's wrap-up on its reply and in the task list", async () => {
-  const { c, store, parent, start } = await setup();
+  const { store, parent, start } = await setup();
 
-  try {
-    const t = await start(
-      "Cache prices [fixture:wrap-up ask=true blocked=true]",
-    );
+  const t = await start("Cache prices [fixture:wrap-up ask=true blocked=true]");
 
-    await until(() => store.get(t.id, "alice").status === "completed");
+  await until(() => store.get(t.id, "alice").status === "completed");
 
-    const { messages } = await parent<Messages>("list_messages", {
-      task_id: t.id,
-    });
+  const { messages } = await parent<Messages>("list_messages", {
+    task_id: t.id,
+  });
 
-    const reply = messages.at(-1);
+  const reply = messages.at(-1);
 
-    const wrapUp = {
-      recap:
-        "The fixture turn finished its simulated work. Nothing was changed or verified.",
-      ask: "Apply the fixture fix?",
-      actions: [{ label: "Yes, apply it" }, { label: "Not now" }],
-      blocked: true,
-    };
+  const wrapUp = {
+    recap:
+      "The fixture turn finished its simulated work. Nothing was changed or verified.",
+    ask: "Apply the fixture fix?",
+    actions: [{ label: "Yes, apply it" }, { label: "Not now" }],
+    blocked: true,
+  };
 
-    assert.deepEqual(reply?.wrap_up, wrapUp);
+  assert.deepEqual(reply?.wrap_up, wrapUp);
 
-    const [summary] = await parent<TaskSummary[]>("list_tasks", {
-      conversation_id: null,
-    });
+  const [summary] = await parent<TaskSummary[]>("list_tasks", {
+    conversation_id: null,
+  });
 
-    assert.deepEqual(
-      {
-        recap: summary?.reply?.recap,
-        ask: summary?.reply?.ask,
-        blocked: summary?.reply?.blocked,
-      },
-      { recap: wrapUp.recap, ask: wrapUp.ask, blocked: true },
-    );
-  } finally {
-    await c.close();
-  }
+  assert.deepEqual(
+    {
+      recap: summary?.reply?.recap,
+      ask: summary?.reply?.ask,
+      blocked: summary?.reply?.blocked,
+    },
+    { recap: wrapUp.recap, ask: wrapUp.ask, blocked: true },
+  );
 });
 
 test("a confirmed rejected send preserves its message and permits changed delivery", async () => {
-  const { c, store, user, start } = await setup();
+  const { store, user, start } = await setup();
 
-  try {
-    const task = await start("[input]");
-    await until(() => !!store.get(task.id, "alice").pending_input);
+  const task = await start("[input]");
+  await until(() => !!store.get(task.id, "alice").pending_input);
 
-    const rejected = await user("app_send_message", {
-      task_id: task.id,
-      message: "Next",
-      delivery: "steer",
-      request_id: "rejected-steer",
-    }).catch((error: unknown) => error);
+  const rejected = await user("app_send_message", {
+    task_id: task.id,
+    message: "Next",
+    delivery: "steer",
+    request_id: "rejected-steer",
+  }).catch((error: unknown) => error);
 
-    expect(rejected).toBeInstanceOf(SendRejectedError);
+  expect(rejected).toBeInstanceOf(SendRejectedError);
 
-    expect(rejected).toHaveProperty(
-      "message",
-      "The worker is waiting for input, so it can't be steered. Answer its request, or queue the message.",
-    );
+  expect(rejected).toHaveProperty(
+    "message",
+    "The worker is waiting for input, so it can't be steered. Answer its request, or queue the message.",
+  );
 
-    const queued = await user("app_send_message", {
-      task_id: task.id,
-      message: "Next",
-      delivery: "queue",
-      request_id: "new-queue",
-    });
+  const queued = await user("app_send_message", {
+    task_id: task.id,
+    message: "Next",
+    delivery: "queue",
+    request_id: "new-queue",
+  });
 
-    expect(queued).toMatchObject({ state: "queued" });
-    expect(store.get(task.id, "alice").queue).toHaveLength(1);
-  } finally {
-    await c.close();
-  }
+  expect(queued).toMatchObject({ state: "queued" });
+  expect(store.get(task.id, "alice").queue).toHaveLength(1);
 });
 
 test("the user can steer an existing queued message and its original sender survives", async () => {
@@ -352,224 +326,211 @@ test("the user can steer an existing queued message and its original sender surv
     fixtureProvider({ beforeReply: checkpoints.beforeReply }),
   );
 
-  try {
-    const task = await start("[slow]");
-    await checkpoints.ready();
+  const task = await start("[slow]");
+  await checkpoints.ready();
 
-    const queued = await parent<{ message_id: string }>("send_message", {
-      task_id: task.id,
-      message: "Original parent note",
-      delivery: "queue",
-    });
+  const queued = await parent<{ message_id: string }>("send_message", {
+    task_id: task.id,
+    message: "Original parent note",
+    delivery: "queue",
+  });
 
-    const args = { task_id: task.id, message_id: queued.message_id };
+  const args = { task_id: task.id, message_id: queued.message_id };
 
-    await expect(
-      callTool(c, "bob", "app_steer_queued_message", args, "user"),
-    ).rejects.toThrow(/Task not found/);
+  await expect(
+    callTool(c, "bob", "app_steer_queued_message", args, "user"),
+  ).rejects.toThrow(/Task not found/);
 
-    expect(store.get(task.id, "alice").queue).toHaveLength(1);
-    await user("app_steer_queued_message", args);
-    expect(store.get(task.id, "alice").queue).toEqual([]);
+  expect(store.get(task.id, "alice").queue).toHaveLength(1);
+  await user("app_steer_queued_message", args);
+  expect(store.get(task.id, "alice").queue).toEqual([]);
 
-    expect(store.eventsOfTypes(task.id, ["task.instruction"])).toMatchObject([
-      {
-        data: {
-          message_id: queued.message_id,
-          message: "Original parent note",
-          from: "parent",
-          delivery: "steer",
-        },
+  expect(store.eventsOfTypes(task.id, ["task.instruction"])).toMatchObject([
+    {
+      data: {
+        message_id: queued.message_id,
+        message: "Original parent note",
+        from: "parent",
+        delivery: "steer",
       },
-    ]);
+    },
+  ]);
 
-    await expect(user("app_steer_queued_message", args)).rejects.toThrow(
-      /no longer queued/,
-    );
-  } finally {
-    await c.close();
-  }
+  await expect(user("app_steer_queued_message", args)).rejects.toThrow(
+    /no longer queued/,
+  );
 });
 
 test("delivery, sender and queue ownership follow the calling tool", async () => {
-  const { c, store, parent, user, start } = await setup();
+  const { store, parent, user, start } = await setup();
 
-  try {
-    const t = await start("[input]", {
-      max_runtime_minutes: null,
-      max_cost_usd: 5,
-    });
+  const t = await start("[input]", {
+    max_runtime_minutes: null,
+    max_cost_usd: 5,
+  });
 
-    await until(() => !!store.get(t.id, "alice").pending_input);
+  await until(() => !!store.get(t.id, "alice").pending_input);
 
-    await assert.rejects(
-      parent("send_message", { task_id: t.id, message: "Steer" }),
-      /waiting for input/,
-    );
+  await assert.rejects(
+    parent("send_message", { task_id: t.id, message: "Steer" }),
+    /waiting for input/,
+  );
 
-    const queued = await parent<{ message_id: string; state: string }>(
-      "send_message",
-      { task_id: t.id, message: "Queued by parent", delivery: "queue" },
-    );
+  const queued = await parent<{ message_id: string; state: string }>(
+    "send_message",
+    { task_id: t.id, message: "Queued by parent", delivery: "queue" },
+  );
 
-    assert.equal(queued.state, "queued");
+  assert.equal(queued.state, "queued");
 
-    const mine = await user<{ message_id: string }>("app_send_message", {
-      task_id: t.id,
-      message: "Queued by user",
-      delivery: "queue",
-    });
+  const mine = await user<{ message_id: string }>("app_send_message", {
+    task_id: t.id,
+    message: "Queued by user",
+    delivery: "queue",
+  });
 
-    assert.deepEqual(
-      store.get(t.id, "alice").queue.map((m) => m.from),
-      ["parent", "user"],
-    );
+  assert.deepEqual(
+    store.get(t.id, "alice").queue.map((m) => m.from),
+    ["parent", "user"],
+  );
 
-    assert.equal(
-      (await parent<Messages>("list_messages", { task_id: t.id }))
-        .queued_messages,
-      2,
-    );
+  assert.equal(
+    (await parent<Messages>("list_messages", { task_id: t.id }))
+      .queued_messages,
+    2,
+  );
 
-    await assert.rejects(
-      parent("remove_queued_message", {
-        task_id: t.id,
-        message_id: mine.message_id,
-      }),
-      /only messages it queued/,
-    );
-
-    await user("app_edit_queued_message", {
+  await assert.rejects(
+    parent("remove_queued_message", {
       task_id: t.id,
       message_id: mine.message_id,
-      message: "Edited",
-    });
+    }),
+    /only messages it queued/,
+  );
 
-    await parent("remove_queued_message", {
-      task_id: t.id,
-      message_id: queued.message_id,
-    });
+  await user("app_edit_queued_message", {
+    task_id: t.id,
+    message_id: mine.message_id,
+    message: "Edited",
+  });
 
-    assert.deepEqual(
-      store.get(t.id, "alice").queue.map((m) => m.message),
-      ["Edited"],
-    );
+  await parent("remove_queued_message", {
+    task_id: t.id,
+    message_id: queued.message_id,
+  });
 
-    // Interrupt pauses the queue; resume starts it; clear empties it.
-    await parent("interrupt_task", { task_id: t.id });
-    assert.equal(store.get(t.id, "alice").queue_paused, true);
-    await user("app_resume_queue", { task_id: t.id });
-    await until(() => store.get(t.id, "alice").status === "completed");
-    assert.equal(store.get(t.id, "alice").turn, 2);
-    await user("app_clear_queue", { task_id: t.id });
+  assert.deepEqual(
+    store.get(t.id, "alice").queue.map((m) => m.message),
+    ["Edited"],
+  );
 
-    const beforeBudgetApply = store.get(t.id, "alice");
+  // Interrupt pauses the queue; resume starts it; clear empties it.
+  await parent("interrupt_task", { task_id: t.id });
+  assert.equal(store.get(t.id, "alice").queue_paused, true);
+  await user("app_resume_queue", { task_id: t.id });
+  await until(() => store.get(t.id, "alice").status === "completed");
+  assert.equal(store.get(t.id, "alice").turn, 2);
+  await user("app_clear_queue", { task_id: t.id });
 
-    const updated = await user<{ budget: Task["budget"]; status: string }>(
-      "app_raise_budget",
-      { task_id: t.id, budget: { max_cost_usd: 6 } },
-    );
+  const beforeBudgetApply = store.get(t.id, "alice");
 
-    assert.equal(updated.status, beforeBudgetApply.status);
-    assert.equal(updated.budget.max_cost_usd, 6);
-    assert.equal(store.get(t.id, "alice").turn, beforeBudgetApply.turn);
-  } finally {
-    await c.close();
-  }
+  const updated = await user<{ budget: Task["budget"]; status: string }>(
+    "app_raise_budget",
+    { task_id: t.id, budget: { max_cost_usd: 6 } },
+  );
+
+  assert.equal(updated.status, beforeBudgetApply.status);
+  assert.equal(updated.budget.max_cost_usd, 6);
+  assert.equal(store.get(t.id, "alice").turn, beforeBudgetApply.turn);
 });
 
 test("undo restores removed queued messages with their identity, and never starts a turn", async () => {
   const { c, store, parent, user, start } = await setup();
 
-  try {
-    const t = await start("[input]");
-    await until(() => !!store.get(t.id, "alice").pending_input);
+  const t = await start("[input]");
+  await until(() => !!store.get(t.id, "alice").pending_input);
 
-    const queue = async (send: typeof user, tool: string, message: string) =>
-      (
-        await send<{ message_id: string }>(tool, {
-          task_id: t.id,
-          message,
-          delivery: "queue",
-        })
-      ).message_id;
+  const queue = async (send: typeof user, tool: string, message: string) =>
+    (
+      await send<{ message_id: string }>(tool, {
+        task_id: t.id,
+        message,
+        delivery: "queue",
+      })
+    ).message_id;
 
-    const first = await queue(parent, "send_message", "From parent");
-    const second = await queue(user, "app_send_message", "From user");
-    const third = await queue(user, "app_send_message", "Last");
+  const first = await queue(parent, "send_message", "From parent");
+  const second = await queue(user, "app_send_message", "From user");
+  const third = await queue(user, "app_send_message", "Last");
 
-    await user("app_edit_queued_message", {
-      task_id: t.id,
-      message_id: first,
-      message: "Edited parent note",
-    });
+  await user("app_edit_queued_message", {
+    task_id: t.id,
+    message_id: first,
+    message: "Edited parent note",
+  });
 
-    const queued = () =>
-      store.get(t.id, "alice").queue.map((m) => [m.id, m.message, m.from]);
+  const queued = () =>
+    store.get(t.id, "alice").queue.map((m) => [m.id, m.message, m.from]);
 
-    const before = queued();
+  const before = queued();
 
-    await user("app_remove_queued_message", {
-      task_id: t.id,
-      message_id: first,
-    });
+  await user("app_remove_queued_message", {
+    task_id: t.id,
+    message_id: first,
+  });
 
-    // A message the user never removed can't be made up.
-    await user("app_restore_queued_messages", {
-      task_id: t.id,
-      messages: [
-        { message_id: first, index: 0 },
-        { message_id: "msg_made_up", index: 0 },
-        { message_id: second, index: 0 },
-      ],
-    });
+  // A message the user never removed can't be made up.
+  await user("app_restore_queued_messages", {
+    task_id: t.id,
+    messages: [
+      { message_id: first, index: 0 },
+      { message_id: "msg_made_up", index: 0 },
+      { message_id: second, index: 0 },
+    ],
+  });
 
-    expect(queued()).toEqual(before);
-    expect(store.get(t.id, "alice").queue_paused).toBeUndefined();
+  expect(queued()).toEqual(before);
+  expect(store.get(t.id, "alice").queue_paused).toBeUndefined();
 
-    await user("app_clear_queue", {
-      task_id: t.id,
-      message_ids: [first, third],
-    });
+  await user("app_clear_queue", {
+    task_id: t.id,
+    message_ids: [first, third],
+  });
 
-    expect(queued()).toEqual([before[1]]);
-    await user("app_clear_queue", { task_id: t.id });
+  expect(queued()).toEqual([before[1]]);
+  await user("app_clear_queue", { task_id: t.id });
 
-    await user("app_submit_input", {
-      task_id: t.id,
-      request_id: pendingInput(store, t.id).id,
-      approved: true,
-      input: { answers: {} },
-    });
+  await user("app_submit_input", {
+    task_id: t.id,
+    request_id: pendingInput(store, t.id).id,
+    approved: true,
+    input: { answers: {} },
+  });
 
-    await until(() => store.get(t.id, "alice").status === "completed");
-    const turn = store.get(t.id, "alice").turn;
+  await until(() => store.get(t.id, "alice").status === "completed");
+  const turn = store.get(t.id, "alice").turn;
 
-    // Messages queued again bring an archived task back to the lists.
-    await user("app_set_tasks_archived", { task_ids: [t.id], archived: true });
-    const archived = () => !!c.store.find(t.id, "alice", "only");
-    expect(archived()).toBe(true);
+  // Messages queued again bring an archived task back to the lists.
+  await user("app_set_tasks_archived", { task_ids: [t.id], archived: true });
+  const archived = () => !!c.store.find(t.id, "alice", "only");
+  expect(archived()).toBe(true);
 
-    await user("app_restore_queued_messages", {
-      task_id: t.id,
-      messages: before.map(([id], index) => ({ message_id: id, index })),
-    });
+  await user("app_restore_queued_messages", {
+    task_id: t.id,
+    messages: before.map(([id], index) => ({ message_id: id, index })),
+  });
 
-    const idle = store.get(t.id, "alice");
+  const idle = store.get(t.id, "alice");
 
-    expect(queued()).toEqual(before);
-    expect(idle.queue_paused).toBe(true);
-    expect(idle.status).toBe("completed");
-    expect(idle.turn).toBe(turn);
-    expect(archived()).toBe(false);
-  } finally {
-    await c.close();
-  }
+  expect(queued()).toEqual(before);
+  expect(idle.queue_paused).toBe(true);
+  expect(idle.status).toBe("completed");
+  expect(idle.turn).toBe(turn);
+  expect(archived()).toBe(false);
 });
 
 test("the task list prefers measured quota and reports unavailable quota when no reading remains", async () => {
   const { c, user } = await setup();
-  onTestFinished(() => c.close());
 
   await user("app_update_settings", {
     set: { panel: { plan_usage_meter: true } },
@@ -614,13 +575,11 @@ test("the task list prefers measured quota and reports unavailable quota when no
 });
 
 test("a reply streams as a draft the panel and parent can read, and only the finished message is stored", async () => {
-  let finish!: () => void;
-  const finished = new Promise<void>((resolve) => (finish = resolve));
-
+  const finished = Promise.withResolvers<void>();
   const growDraft = Promise.withResolvers<void>();
 
   const { c, store, parent, user, start } = await setup(
-    new Streaming({ finished, growDraft: growDraft.promise }),
+    new Streaming({ finished: finished.promise, growDraft: growDraft.promise }),
   );
 
   try {
@@ -673,7 +632,7 @@ test("a reply streams as a draft the panel and parent can read, and only the fin
       },
     );
 
-    finish();
+    finished.resolve();
     const woken = await cleared;
     assert.ok(woken.draft === null || woken.revision !== before);
     await until(() => c.drafts.get(t.id) === undefined);
@@ -696,16 +655,16 @@ test("a reply streams as a draft the panel and parent can read, and only the fin
     );
   } finally {
     growDraft.resolve();
-    finish();
-    await c.close();
+    finished.resolve();
   }
 });
 
 test("an update wait returns once the owner's revision changes, and a change ends its draft wait", async () => {
-  let finish!: () => void;
-  const finished = new Promise<void>((resolve) => (finish = resolve));
+  const finished = Promise.withResolvers<void>();
 
-  const { c, store, user, start } = await setup(new Streaming({ finished }));
+  const { c, store, user, start } = await setup(
+    new Streaming({ finished: finished.promise }),
+  );
 
   type Update = { revision: string; draft?: unknown; running?: boolean };
 
@@ -749,7 +708,7 @@ test("an update wait returns once the owner's revision changes, and a change end
     });
 
     // A target whose turn has ended still waits for the revision.
-    finish();
+    finished.resolve();
     await until(() => store.get(t.id, "alice").status === "completed");
     const ended = store.revision("alice");
     const idleStart = Date.now();
@@ -773,8 +732,7 @@ test("an update wait returns once the owner's revision changes, and a change end
       { revision: store.revision("bob"), draft: null, running: false },
     );
   } finally {
-    finish();
-    await c.close();
+    finished.resolve();
   }
 });
 
@@ -947,13 +905,12 @@ test("an update wait returns the panel view as of its revision, except for draft
   } finally {
     growDraft.resolve();
     finished.resolve();
-    await c.close();
   }
 });
 
 test("the panel appends its call durations to the timing log", async () => {
-  const { c, user } = await setup();
   const timing = await captureTiming();
+  const { user } = await setup();
   const requestId = "0123456789abcdef0123456789abcdef";
   const taskId = "task_01234567-89ab-cdef-0123-456789abcdef";
 
@@ -969,80 +926,76 @@ test("the panel appends its call durations to the timing log", async () => {
     error_count: 1,
   };
 
-  try {
-    for (const record of [
-      { operation: "Send the secret plan", duration_ms: 12 },
-      { operation: "app_send_message", duration_ms: 1, request_id: "My plan" },
-      { operation: "app_send_message", duration_ms: 1, task_id: "My plan" },
-      { ...aggregate, phase: "arbitrary prompt" },
-      { ...aggregate, rows: -1 },
-      { ...aggregate, count: 1.5 },
-      { ...aggregate, total_ms: Infinity },
-      { ...aggregate, max_ms: 1_000_000_000_001 },
-      { ...aggregate, stale_count: 1_000_000_001 },
-      { ...aggregate, metadata: "secret input" },
-    ]) {
-      await expect(
-        user("app_record_timing", { records: [record] }),
-      ).rejects.toThrow();
-    }
-
+  for (const record of [
+    { operation: "Send the secret plan", duration_ms: 12 },
+    { operation: "app_send_message", duration_ms: 1, request_id: "My plan" },
+    { operation: "app_send_message", duration_ms: 1, task_id: "My plan" },
+    { ...aggregate, phase: "arbitrary prompt" },
+    { ...aggregate, rows: -1 },
+    { ...aggregate, count: 1.5 },
+    { ...aggregate, total_ms: Infinity },
+    { ...aggregate, max_ms: 1_000_000_000_001 },
+    { ...aggregate, stale_count: 1_000_000_001 },
+    { ...aggregate, metadata: "secret input" },
+  ]) {
     await expect(
-      user("app_record_timing", { records: [aggregate], dropped_count: -1 }),
+      user("app_record_timing", { records: [record] }),
     ).rejects.toThrow();
-
-    // Correlation fields are optional, since some operations have none.
-    const recorded = await withLogContext({ request_id: "upload" }, () =>
-      user("app_record_timing", {
-        records: [
-          { operation: "app_send_message", duration_ms: 12.5 },
-          {
-            operation: "app_send_message",
-            duration_ms: 40,
-            task_id: taskId,
-            request_id: requestId,
-            outcome: "success",
-            ui_timed_out: true,
-          },
-          { operation: "interrupt_task", duration_ms: 3, outcome: "error" },
-          aggregate,
-        ],
-        dropped_count: 4,
-      }),
-    );
-
-    assert.deepEqual(recorded, { recorded: 4 });
-
-    expect(await timing.records("transport")).toEqual([
-      expect.objectContaining({
-        operation: "app_send_message",
-        duration_ms: 12.5,
-      }),
-      expect.objectContaining({
-        task_id: taskId,
-        send_ref: sendRef(requestId),
-        outcome: "success",
-        ui_timed_out: true,
-      }),
-      expect.objectContaining({ operation: "interrupt_task" }),
-    ]);
-
-    // The upload's own HTTP request ID and the raw send ID aren't recorded.
-    const text = await readFile(timing.path, "utf8");
-    expect(text).not.toContain(requestId);
-    expect(text).not.toContain("upload");
-
-    const records = text
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line) as Record<string, unknown>);
-
-    expect(records).toContainEqual(expect.objectContaining(aggregate));
-
-    expect(records).toContainEqual(
-      expect.objectContaining({ phase: "panel_reporting", dropped_count: 4 }),
-    );
-  } finally {
-    await c.close();
   }
+
+  await expect(
+    user("app_record_timing", { records: [aggregate], dropped_count: -1 }),
+  ).rejects.toThrow();
+
+  // Correlation fields are optional, since some operations have none.
+  const recorded = await withLogContext({ request_id: "upload" }, () =>
+    user("app_record_timing", {
+      records: [
+        { operation: "app_send_message", duration_ms: 12.5 },
+        {
+          operation: "app_send_message",
+          duration_ms: 40,
+          task_id: taskId,
+          request_id: requestId,
+          outcome: "success",
+          ui_timed_out: true,
+        },
+        { operation: "interrupt_task", duration_ms: 3, outcome: "error" },
+        aggregate,
+      ],
+      dropped_count: 4,
+    }),
+  );
+
+  assert.deepEqual(recorded, { recorded: 4 });
+
+  expect(await timing.records("transport")).toEqual([
+    expect.objectContaining({
+      operation: "app_send_message",
+      duration_ms: 12.5,
+    }),
+    expect.objectContaining({
+      task_id: taskId,
+      send_ref: sendRef(requestId),
+      outcome: "success",
+      ui_timed_out: true,
+    }),
+    expect.objectContaining({ operation: "interrupt_task" }),
+  ]);
+
+  // The upload's own HTTP request ID and the raw send ID aren't recorded.
+  const text = await readFile(timing.path, "utf8");
+  expect(text).not.toContain(requestId);
+  expect(text).not.toContain("upload");
+
+  const records = text
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+
+  expect(records).toContainEqual(expect.objectContaining(aggregate));
+
+  expect(records).toContainEqual(
+    expect.objectContaining({ phase: "panel_reporting", dropped_count: 4 }),
+  );
 });

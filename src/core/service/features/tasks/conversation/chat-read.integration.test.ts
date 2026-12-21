@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { test } from "vitest";
+import { test, type TestContext } from "vitest";
 
 import { chatItems } from "../../../../shared/tasks/conversation/chat.ts";
 import { startSchema, type Task } from "../../../../shared/tasks/model.ts";
@@ -28,18 +28,23 @@ const baseTask: Task = {
   runtime_ms: 0,
 };
 
+/** Save the task before recording events for Chat to read. */
+function savedTaskStore(t: TestContext, task: Task) {
+  const store = new Store(":memory:");
+  t.onTestFinished(() => store.close());
+  store.save(task);
+
+  return store;
+}
+
 // Listing reads only the database, so the folders are never made.
 const unusedAttachments = (store: Store) =>
   new Attachments(store, new TaskFolders("/unused/tasks"), "/unused/staged");
 
 test("Chat cursors return the same items as a full read and list attachments with their messages", (t) => {
-  const store = new Store(":memory:");
-  t.onTestFinished(() => store.close());
-  const attachments = unusedAttachments(store);
-
   const task = baseTask;
-
-  store.save(task);
+  const store = savedTaskStore(t, task);
+  const attachments = unusedAttachments(store);
 
   const note = {
     message_id: "request",
@@ -108,12 +113,9 @@ test("Chat cursors return the same items as a full read and list attachments wit
 });
 
 test("Chat replaces interleaved child entries in their own turn across incremental and full reads", (t) => {
-  const store = new Store(":memory:");
-  t.onTestFinished(() => store.close());
-
   const task: Task = { ...baseTask, provider: "codex", status: "running" };
 
-  store.save(task);
+  const store = savedTaskStore(t, task);
   const attachments = unusedAttachments(store);
   const read = (after = 0) => chatRead(store, attachments, task, { after });
 
@@ -275,10 +277,8 @@ test("Chat replaces interleaved child entries in their own turn across increment
 });
 
 test("reads short of the latest keep newer items back until they ask for a page or the latest", (t) => {
-  const store = new Store(":memory:");
-  t.onTestFinished(() => store.close());
   const task: Task = { ...baseTask, status: "completed" };
-  store.save(task);
+  const store = savedTaskStore(t, task);
   const attachments = unusedAttachments(store);
 
   for (let turn = 1; turn <= 3; turn++) {
@@ -321,4 +321,94 @@ test("reads short of the latest keep newer items back until they ask for a page 
   const latest = chatRead(store, attachments, task, { after: 0, latest: true });
   assert.equal(latest.items.at(-1)?.id, all.at(-1)?.id);
   assert.equal(latest.newer, undefined);
+});
+
+test("stored Chat events include compaction failures and question answers, and exclude ordinary statuses and permission decisions", (t) => {
+  const task = { ...baseTask, turn: 2 };
+  const store = savedTaskStore(t, task);
+
+  store.eventOpaque(task, "claude.activity", {
+    type: "system",
+    subtype: "status",
+    status: "compacting",
+    activity: { kind: "status", statusTitle: "Compacting context" },
+    raw_response: { type: "system", subtype: "status", status: "compacting" },
+  });
+
+  const failure = store.eventOpaque(task, "claude.activity", {
+    type: "system",
+    subtype: "status",
+    compact_result: "failed",
+    raw_response: {
+      type: "system",
+      subtype: "status",
+      compact_result: "failed",
+    },
+    activity: {
+      kind: "status",
+      statusTitle: "Context compaction failed",
+      failed: true,
+    },
+  });
+
+  store.event(task, "agent.input_decision", {
+    request_id: "permission",
+    approved: true,
+    authority: "user",
+  });
+
+  const answers = store.event(task, "agent.input_decision", {
+    request_id: "question",
+    approved: true,
+    authority: "user",
+    answers: { "Which format?": "TOML" },
+  });
+
+  assert.deepEqual(store.chatEvents(task.id), [failure, answers]);
+});
+
+test("Chat notes older generated images and inline visuals it no longer shows, and leaves out other tools", (t) => {
+  const task = { ...baseTask, turn: 2 };
+  const store = savedTaskStore(t, task);
+
+  store.event(task, "tool.completed", {
+    id: "search",
+    name: "Web search",
+    input: { query: "cache policy" },
+  });
+
+  const image = store.event(task, "tool.completed", {
+    id: "diagram",
+    name: "Generate image",
+    input: { path: "/codex/generated_images/thread/diagram.png" },
+    generated_image: true,
+  });
+
+  const visual = store.event(task, "agent.visual", {
+    visual: 1,
+    title: "Chart",
+    code: "<svg/>",
+  });
+
+  const events = store.chatEvents(task.id);
+
+  assert.deepEqual(events, [image, visual]);
+
+  assert.deepEqual(
+    chatItems(task, events)
+      .slice(-2)
+      .map((item) => item.kind === "note" && [item.id, item.note, item.text]),
+    [
+      [
+        `evt_${image.id}`,
+        "unsupported",
+        "Generated image not shown: images from older versions are no longer supported",
+      ],
+      [
+        "visual_1",
+        "unsupported",
+        'Visual "Chart" not shown: inline visuals are no longer supported',
+      ],
+    ],
+  );
 });

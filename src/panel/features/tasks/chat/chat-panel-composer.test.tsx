@@ -8,11 +8,15 @@ import {
   rateLimit,
   Timeline,
 } from "../../../../../dev/panel/scenarios/timeline.ts";
-import type { ChatItem } from "../../../../core/shared/tasks/conversation/chat.ts";
 import { deferred, flush } from "../../../app/state/controller-test-harness.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { controlledElement } from "../../../shared/utils/dom-test-harness.ts";
-import { sent, setup } from "./chat-panel-test-harness.ts";
+import {
+  captureAnimations,
+  replyItems,
+  sent,
+  setup,
+} from "./chat-panel-test-harness.ts";
 
 test("Stop explains a pending shutdown", async () => {
   const { view, tool } = setup({ status: "running" });
@@ -41,35 +45,8 @@ test("Stop explains a pending shutdown", async () => {
 });
 
 test("an outcome joins its worker response, which it can copy", async () => {
-  const items: ChatItem[] = [
-    {
-      kind: "message",
-      id: "response",
-      event_id: 1,
-      message: {
-        id: "response",
-        event_id: 1,
-        timestamp: "2026-10-09T12:00:00Z",
-        turn: 1,
-        from: "worker",
-        kind: "message",
-        text: "Response text",
-      },
-    },
-    {
-      kind: "outcome",
-      id: "outcome",
-      event_id: 2,
-      timestamp: "2026-10-09T12:00:01Z",
-      turn: 1,
-      outcome: "completed",
-      runtime_ms: 1000,
-      cost_usd: 0,
-    },
-  ];
-
-  const { view } = setup({}, [], items);
-  const outcome = view.container.querySelector('[data-chat-item="outcome"]');
+  const { view } = setup({}, [], replyItems(1));
+  const outcome = view.container.querySelector('[data-chat-item="outcome-1"]');
 
   assert.ok(outcome?.closest(".chat-message"));
   const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
@@ -214,55 +191,18 @@ const questionInput = (id: string): NonNullable<Task["pending_input"]> => ({
 });
 
 test("composer expansion and collapse animate directly between their heights without stacking variants", () => {
-  const animations: {
-    element: HTMLElement;
-    frames: Keyframe[];
-    animation: { onfinish: (() => void) | null; cancel(): void };
-  }[] = [];
+  const animations = captureAnimations();
 
-  const animateDescriptor = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    "animate",
-  );
-
-  Object.defineProperty(HTMLElement.prototype, "animate", {
-    configurable: true,
-    value(this: HTMLElement, frames: Keyframe[]) {
-      const animation = { onfinish: null, cancel() {} };
-
-      animations.push({ element: this, frames, animation });
-
-      return animation;
-    },
-  });
-
-  const height = vi
-    .spyOn(HTMLElement.prototype, "offsetHeight", "get")
-    .mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
       if (!this.classList.contains("chat-composer")) return 0;
 
       return (
         (this.querySelector(".chat-composer-toggle-row") ? 28 : 0) +
         (this.querySelector(".chat-composer-body") ? 64 : 0)
       );
-    });
-
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
-
-  onTestFinished(() => {
-    height.mockRestore();
-    vi.unstubAllGlobals();
-
-    if (animateDescriptor) {
-      Object.defineProperty(
-        HTMLElement.prototype,
-        "animate",
-        animateDescriptor,
-      );
-    } else {
-      Reflect.deleteProperty(HTMLElement.prototype, "animate");
-    }
-  });
+    },
+  );
 
   const { view, updateTask } = setup({ status: "running" });
   const composer = view.container.querySelector(".chat-composer");
@@ -305,27 +245,10 @@ test("composer expansion and collapse animate directly between their heights wit
 });
 
 test("Stop moves continuously between expanded and collapsed composer layouts and stays operational", async () => {
-  const animations: {
-    element: HTMLElement;
-  }[] = [];
+  const animations = captureAnimations();
 
-  const animateDescriptor = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    "animate",
-  );
-
-  Object.defineProperty(HTMLElement.prototype, "animate", {
-    configurable: true,
-    value(this: HTMLElement) {
-      animations.push({ element: this });
-
-      return { cancel() {} };
-    },
-  });
-
-  const bounds = vi
-    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-    .mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
       const composer = this.closest(".chat-composer");
       const expanded = !!composer?.querySelector(".chat-composer-body");
       // The composer itself shifts during its height transition. Only the
@@ -336,25 +259,9 @@ test("Stop moves continuously between expanded and collapsed composer layouts an
         origin +
         (this.getAttribute("data-action") === "stop" && expanded ? 7 : 0);
 
-      return { top, left: 0, width: 28, height: 28 } as DOMRect;
-    });
-
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
-
-  onTestFinished(() => {
-    bounds.mockRestore();
-    vi.unstubAllGlobals();
-
-    if (animateDescriptor) {
-      Object.defineProperty(
-        HTMLElement.prototype,
-        "animate",
-        animateDescriptor,
-      );
-    } else {
-      Reflect.deleteProperty(HTMLElement.prototype, "animate");
-    }
-  });
+      return new DOMRect(0, top, 28, 28);
+    },
+  );
 
   const { view, tool } = setup({ status: "running" });
 

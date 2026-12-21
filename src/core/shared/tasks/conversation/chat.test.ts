@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import { Store } from "../../../service/features/tasks/storage/store.ts";
 import { decodedEvent } from "../../events/decode.ts";
 import { startSchema, type Task } from "../model.ts";
 import { CHAT_EVENTS, chatItems } from "./chat.ts";
@@ -29,100 +28,6 @@ const task: Task = {
 
 const event = (id: number, type: string, data: Record<string, unknown> = {}) =>
   decodedEvent({ id, task_id: "task", type, timestamp: "", data });
-
-test("stored Chat events include compaction failures and question answers, and exclude ordinary statuses and permission decisions", (t) => {
-  const store = new Store(":memory:");
-
-  t.onTestFinished(() => store.close());
-  store.save(task);
-
-  store.eventOpaque(task, "claude.activity", {
-    type: "system",
-    subtype: "status",
-    status: "compacting",
-    activity: { kind: "status", statusTitle: "Compacting context" },
-    raw_response: { type: "system", subtype: "status", status: "compacting" },
-  });
-
-  const failure = store.eventOpaque(task, "claude.activity", {
-    type: "system",
-    subtype: "status",
-    compact_result: "failed",
-    raw_response: {
-      type: "system",
-      subtype: "status",
-      compact_result: "failed",
-    },
-    activity: {
-      kind: "status",
-      statusTitle: "Context compaction failed",
-      failed: true,
-    },
-  });
-
-  store.event(task, "agent.input_decision", {
-    request_id: "permission",
-    approved: true,
-    authority: "user",
-  });
-
-  const answers = store.event(task, "agent.input_decision", {
-    request_id: "question",
-    approved: true,
-    authority: "user",
-    answers: { "Which format?": "TOML" },
-  });
-
-  assert.deepEqual(store.chatEvents(task.id), [failure, answers]);
-});
-
-test("Chat notes older generated images and inline visuals it no longer shows, and leaves out other tools", (t) => {
-  const store = new Store(":memory:");
-
-  t.onTestFinished(() => store.close());
-  store.save(task);
-
-  store.event(task, "tool.completed", {
-    id: "search",
-    name: "Web search",
-    input: { query: "cache policy" },
-  });
-
-  const image = store.event(task, "tool.completed", {
-    id: "diagram",
-    name: "Generate image",
-    input: { path: "/codex/generated_images/thread/diagram.png" },
-    generated_image: true,
-  });
-
-  const visual = store.event(task, "agent.visual", {
-    visual: 1,
-    title: "Chart",
-    code: "<svg/>",
-  });
-
-  const events = store.chatEvents(task.id);
-
-  assert.deepEqual(events, [image, visual]);
-
-  assert.deepEqual(
-    chatItems(task, events)
-      .slice(-2)
-      .map((item) => item.kind === "note" && [item.id, item.note, item.text]),
-    [
-      [
-        `evt_${image.id}`,
-        "unsupported",
-        "Generated image not shown: images from older versions are no longer supported",
-      ],
-      [
-        "visual_1",
-        "unsupported",
-        'Visual "Chart" not shown: inline visuals are no longer supported',
-      ],
-    ],
-  );
-});
 
 test("Chat shows a compaction failure between replies without ending the turn", () => {
   const items = chatItems(task, [

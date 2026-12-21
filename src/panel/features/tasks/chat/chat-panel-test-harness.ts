@@ -193,3 +193,79 @@ function scrollIntoHistory(view: ReturnType<typeof setup>["view"]) {
 }
 
 export { noteItems, scrollIntoHistory };
+
+/** A worker message and the completed outcome displayed with it. */
+export function replyItems(turn: number): ChatItem[] {
+  const id = `response-${turn}`;
+  const eventId = 2 * turn - 1;
+
+  return [
+    {
+      kind: "message",
+      id,
+      event_id: eventId,
+      message: {
+        id,
+        event_id: eventId,
+        timestamp: "2026-10-09T12:00:00Z",
+        turn,
+        from: "worker",
+        kind: "message",
+        text: "Response text",
+      },
+    },
+    {
+      kind: "outcome",
+      id: `outcome-${turn}`,
+      event_id: eventId + 1,
+      timestamp: "2026-10-09T12:00:01Z",
+      turn,
+      outcome: "completed",
+      runtime_ms: 1000,
+      cost_usd: 0,
+    },
+  ];
+}
+
+/** Capture Chat animations in jsdom so tests can inspect and finish them. */
+export function captureAnimations() {
+  const animations: {
+    element: HTMLElement;
+    frames: Keyframe[];
+    animation: { onfinish: (() => void) | null; cancel(): void };
+  }[] = [];
+
+  const animateDescriptor = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "animate",
+  );
+
+  Object.defineProperty(HTMLElement.prototype, "animate", {
+    configurable: true,
+    value(this: HTMLElement, frames: Keyframe[]) {
+      const animation = { onfinish: null, playState: "running", cancel() {} };
+
+      animations.push({ element: this, frames, animation });
+
+      return animation;
+    },
+  });
+
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+
+    if (animateDescriptor) {
+      Object.defineProperty(
+        HTMLElement.prototype,
+        "animate",
+        animateDescriptor,
+      );
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, "animate");
+    }
+  });
+
+  return animations;
+}

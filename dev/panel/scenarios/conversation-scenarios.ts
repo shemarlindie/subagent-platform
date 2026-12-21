@@ -183,25 +183,20 @@ paused.add("task.interrupted", {}, 0);
 
 // --- Conversations ------------------------------------------------------------
 /** A message sent to a fixture task, then the turn it starts. */
-const followUp = (
-  t: Timeline,
-  turn: number,
-  message: TaskMessage,
-  delivery: "steer" | "queue" = "steer",
-) =>
-  t
-    .add(
-      "task.instruction",
-      {
-        message_id: message.id,
-        message: message.message,
-        from: message.from,
-        delivery,
-      },
-      60000,
-    )
+function followUp(t: Timeline, turn: number, message: TaskMessage) {
+  t.add(
+    "task.instruction",
+    {
+      message_id: message.id,
+      message: message.message,
+      from: message.from,
+      delivery: "steer",
+    },
+    60000,
+  )
     .add("task.queued", {}, 100)
     .add("task.started", { turn }, 300);
+}
 
 // A multi-turn conversation: the parent starts it, the user and the parent follow up.
 const fileTypeRequest: TaskMessage = {

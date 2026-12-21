@@ -704,56 +704,49 @@ test("failed context compaction exposes its exact error and failed current state
   assert.equal(current.state, "failed");
 });
 
-test("merged tool progress separates housekeeping bursts in input event order", () => {
-  const groups = groupActivity([
-    event(1, "tool.started", { id: "read", name: "Read" }),
-    sdk(2, "status", { status: "requesting" }),
-    event(3, "claude.activity", {
+const raw = { type: "assistant", message: { id: "shared-message" } };
+
+for (const { kind, first, update } of [
+  {
+    kind: "tool",
+    first: event(1, "tool.started", { id: "read", name: "Read" }),
+    update: event(3, "claude.activity", {
       type: "tool_progress",
       tool_use_id: "read",
       tool_name: "Read",
       elapsed_time_seconds: 1,
     }),
-    sdk(4, "status", { status: "compacting" }),
-  ]);
+  },
+  {
+    kind: "message",
+    first: event(1, "agent.message", {
+      text: "Initial text",
+      raw_response: raw,
+    }),
+    update: event(3, "agent.message", {
+      text: "Continuation text",
+      raw_response: raw,
+    }),
+  },
+]) {
+  test(`merged ${kind} updates leave intervening statuses in delivery order`, () => {
+    const groups = groupActivity([
+      first,
+      sdk(2, "status", { status: "requesting" }),
+      update,
+      sdk(4, "status", { status: "compacting" }),
+    ]);
 
-  const statuses = groups.filter((group) => group.kind === "status");
-  assert.equal(statuses.length, 2);
-
-  assert.deepEqual(
-    statuses.map((group) => group.events.map((e) => e.id)),
-    [[2], [4]],
-  );
-
-  assert.deepEqual(
-    groups.find((group) => group.kind === "tool")?.events.map((e) => e.id),
-    [1, 3],
-  );
-});
-
-test("merged normalized message content separates housekeeping bursts in input event order", () => {
-  const raw = { type: "assistant", message: { id: "shared-message" } };
-
-  const groups = groupActivity([
-    event(1, "agent.message", { text: "Initial text", raw_response: raw }),
-    sdk(2, "status", { status: "requesting" }),
-    event(3, "agent.message", { text: "Continuation text", raw_response: raw }),
-    sdk(4, "status", { status: "compacting" }),
-  ]);
-
-  const statuses = groups.filter((group) => group.kind === "status");
-  assert.equal(statuses.length, 2);
-
-  assert.deepEqual(
-    statuses.map((group) => group.events.map((e) => e.id)),
-    [[2], [4]],
-  );
-
-  assert.deepEqual(
-    groups.find((group) => group.kind === "message")?.events.map((e) => e.id),
-    [1, 3],
-  );
-});
+    assert.deepEqual(
+      groups.map((group) => [group.kind, group.events.map((e) => e.id)]),
+      [
+        [kind, [1, 3]],
+        ["status", [2]],
+        ["status", [4]],
+      ],
+    );
+  });
+}
 
 test("a turn completion keeps its result when no matching reply follows", () => {
   const groups = groupActivity([

@@ -1,10 +1,9 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { expect, onTestFinished, test } from "vitest";
+import { expect, test, type TestContext } from "vitest";
 
 import { fixtureProvider } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import type { PendingTaskUpdates } from "../../../shared/tasks/conversation/parent-updates.ts";
 import { startSchema, type Task } from "../../../shared/tasks/model.ts";
 import { Control } from "../../features/tasks/runtime/control.ts";
@@ -12,9 +11,8 @@ import { Store } from "../../features/tasks/storage/store.ts";
 import { Workspaces } from "../../features/workspaces/workspace.ts";
 import { callTool } from "./tools.ts";
 
-async function setup() {
-  const dir = await mkdtemp(join(tmpdir(), "pending-updates-"));
-  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+async function setup(t: TestContext) {
+  const dir = await testDirectory(t, "pending-updates-");
   const store = new Store(":memory:");
 
   const c = new Control(
@@ -23,7 +21,7 @@ async function setup() {
     new Map([["fixture", fixtureProvider()]]),
   );
 
-  onTestFinished(() => c.close());
+  t.onTestFinished(() => c.close());
 
   const save = (id: string, patch: Partial<Task> = {}) => {
     const task: Task = {
@@ -71,8 +69,8 @@ async function setup() {
   return { store, save, parent, user, pending, ids };
 }
 
-test("message reads clear the updates they return", async () => {
-  const { store, save, parent, ids } = await setup();
+test("message reads clear the updates they return", async (context) => {
+  const { store, save, parent, ids } = await setup(context);
   const t = save("one");
   const first = store.event(t, "agent.reply", { text: "First", turn: 1 });
   const second = store.event(t, "agent.reply", { text: "Second", turn: 2 });
@@ -94,8 +92,8 @@ test("message reads clear the updates they return", async () => {
   expect(await ids()).toEqual([]);
 });
 
-test("pending updates cover replies, failures, budget stops and routed requests", async () => {
-  const { store, save, user, pending } = await setup();
+test("pending updates cover replies, failures, budget stops and routed requests", async (context) => {
+  const { store, save, user, pending } = await setup(context);
   const failed = save("failed");
 
   store.event(failed, "task.failed", {
@@ -189,8 +187,8 @@ test("pending updates cover replies, failures, budget stops and routed requests"
   ]);
 });
 
-test("the user clears only the chosen updates of the owner", async () => {
-  const { store, save, user, ids } = await setup();
+test("the user clears only the chosen updates of the owner", async (context) => {
+  const { store, save, user, ids } = await setup(context);
   const t = save("one");
   const first = store.event(t, "agent.reply", { text: "First", turn: 1 });
   const second = store.event(t, "agent.reply", { text: "Second", turn: 2 });

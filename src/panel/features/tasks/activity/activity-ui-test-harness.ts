@@ -160,17 +160,7 @@ function mockActivityGeometry() {
         height = 100;
       }
 
-      return {
-        top,
-        bottom: top + height,
-        left: 0,
-        right: 400,
-        width: 400,
-        height,
-        x: 0,
-        y: top,
-        toJSON: () => ({}),
-      };
+      return new DOMRect(0, top, 400, height);
     },
   );
 }
