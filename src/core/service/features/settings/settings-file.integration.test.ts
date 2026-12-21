@@ -16,7 +16,7 @@ async function fixture(t: TestContext) {
   const directory = await testDirectory(t, "settings-file-");
   useHomeFolder(directory);
 
-  return { directory, settings: transferSettings(t) };
+  return { directory, settings: transferSettings() };
 }
 
 test("an export creates a private file in the home folder containing the saved defaults", async (t) => {
