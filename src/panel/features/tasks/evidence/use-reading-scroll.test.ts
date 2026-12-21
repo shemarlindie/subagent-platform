@@ -143,17 +143,7 @@ beforeEach(() => {
         height = 100;
       }
 
-      return {
-        top,
-        bottom: top + height,
-        left: 0,
-        right: 400,
-        width: 400,
-        height,
-        x: 0,
-        y: top,
-        toJSON: () => ({}),
-      };
+      return new DOMRect(0, top, 400, height);
     },
   );
 });
@@ -247,14 +237,10 @@ test("a pinned reader who scrolls away before its event stops following updates"
   assert.ok(view.getByRole("button", { name: "Scroll to latest message" }));
 });
 
-test("a pinned view stays pinned when a shrinking row clamps its scroll position", () => {
-  const reading: ReadingState = {};
-  const view = render(createElement(Chat, { reading, items }));
-  const viewport = view.getByTestId("chat");
-
-  // Measuring a shrunk row clamps the scroll position before its height
-  // animation holds the old height again.
+/** Model a running row collapse that can clamp the scroll position. */
+function mockShrinkingRow(viewport: HTMLElement) {
   Object.defineProperty(viewport, "getAnimations", {
+    configurable: true,
     value: () => [
       {
         effect: {
@@ -263,6 +249,16 @@ test("a pinned view stays pinned when a shrinking row clamps its scroll position
       },
     ],
   });
+}
+
+test("a pinned view stays pinned when a shrinking row clamps its scroll position", () => {
+  const reading: ReadingState = {};
+  const view = render(createElement(Chat, { reading, items }));
+  const viewport = view.getByTestId("chat");
+
+  // Measuring a shrunk row clamps the scroll position before its height
+  // animation holds the old height again.
+  mockShrinkingRow(viewport);
 
   viewport.scrollTop = 250;
   view.rerender(createElement(Chat, { reading, items: [...items, "g"] }));
@@ -602,16 +598,7 @@ test("a shrinking row's clamp during a glide keeps following", (t) => {
   advance(100);
   const gliding = viewport.scrollTop;
 
-  Object.defineProperty(viewport, "getAnimations", {
-    configurable: true,
-    value: () => [
-      {
-        effect: {
-          getKeyframes: () => [{ height: "300px" }, { height: "100px" }],
-        },
-      },
-    ],
-  });
+  mockShrinkingRow(viewport);
 
   viewport.scrollTop = 0;
   fireEvent.scroll(viewport);
