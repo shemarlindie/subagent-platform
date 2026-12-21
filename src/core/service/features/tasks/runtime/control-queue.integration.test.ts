@@ -155,7 +155,7 @@ test("an interrupt with a command runs the pending steers first, then the comman
 });
 
 test("commands sent during a turn wait at the front of the queue in the order sent", async () => {
-  const { c, store, task: t, turns } = await startHeldTask("[late]");
+  const { c, store, task: t } = await startHeldTask("[late]");
   await c.send("alice", t.id, "Afterwards", "user", { delivery: "queue" });
   await c.send("alice", t.id, "/compact", "user");
   await c.send("alice", t.id, "/context", "user");
@@ -164,8 +164,6 @@ test("commands sent during a turn wait at the front of the queue in the order se
     store.get(t.id, "alice").queue.map((m) => m.message),
     ["/compact", "/context", "Afterwards"],
   );
-
-  turns.release();
 });
 
 test("commands sent or steered while a task waits to start run as turns of their own", async () => {
@@ -304,31 +302,27 @@ test("queued messages can be reordered behind the steers the worker already has"
 });
 
 test("a failed steer leaves the queued message available to its running task", async () => {
-  const { c, store, task, turns } = await startHeldTask();
+  const { c, store, task } = await startHeldTask();
 
-  try {
-    const sent = await c.send("alice", task.id, "Follow up", "user", {
-      delivery: "queue",
-    });
+  const sent = await c.send("alice", task.id, "Follow up", "user", {
+    delivery: "queue",
+  });
 
-    store.database.client.exec(`
-      CREATE TEMP TRIGGER fail_queue_event BEFORE INSERT ON events
-      WHEN NEW.type = 'task.queue_changed' BEGIN SELECT RAISE(ABORT, 'queue write failed'); END
-    `);
+  store.database.client.exec(`
+    CREATE TEMP TRIGGER fail_queue_event BEFORE INSERT ON events
+    WHEN NEW.type = 'task.queue_changed' BEGIN SELECT RAISE(ABORT, 'queue write failed'); END
+  `);
 
-    assert.throws(
-      () => c.steerQueued("alice", task.id, sent.message_id),
-      /queue write failed/,
-    );
+  assert.throws(
+    () => c.steerQueued("alice", task.id, sent.message_id),
+    /queue write failed/,
+  );
 
-    assert.equal(store.get(task.id, "alice").queue[0]?.id, sent.message_id);
+  assert.equal(store.get(task.id, "alice").queue[0]?.id, sent.message_id);
 
-    store.database.client.exec("DROP TRIGGER fail_queue_event");
-    const retried = c.steerQueued("alice", task.id, sent.message_id);
-    assert.equal(retried.pending_steers[0]?.id, sent.message_id);
-  } finally {
-    turns.release();
-  }
+  store.database.client.exec("DROP TRIGGER fail_queue_event");
+  const retried = c.steerQueued("alice", task.id, sent.message_id);
+  assert.equal(retried.pending_steers[0]?.id, sent.message_id);
 });
 
 test.each([true, false])(
@@ -580,7 +574,7 @@ test("a restart mid-turn moves pending steers to the front of a paused queue", a
 });
 
 test("a busy task refuses new waiting messages past the limit, and only those", async () => {
-  const { c, store, task: t, turns } = await startHeldTask("Investigate", 2);
+  const { c, store, task: t, turns } = await startHeldTask(undefined, 2);
 
   await c.send("alice", t.id, "Steer", "user");
 

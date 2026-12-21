@@ -76,6 +76,7 @@ test("a row names its title, worker, unread state and status", () => {
 
   const { view } = renderRow(unread);
 
+  // Without layout, jsdom can join the inline labels without spaces.
   view.getByRole("button", {
     name: /^Plan the rollout\s*reviewer\s*Unread\s*Completed$/,
   });
