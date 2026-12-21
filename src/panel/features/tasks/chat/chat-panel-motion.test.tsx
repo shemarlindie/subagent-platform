@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { expect, onTestFinished, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type { ChatItem } from "../../../../core/shared/tasks/conversation/chat.ts";
-import { setup } from "./chat-panel-test-harness.ts";
+import { captureAnimations, setup } from "./chat-panel-test-harness.ts";
 
 function message(id: string, eventId: number): ChatItem {
   return {
@@ -22,43 +22,14 @@ function message(id: string, eventId: number): ChatItem {
 }
 
 function captureEntrances() {
-  const entrances: { element: HTMLElement; frames: Keyframe[] }[] = [];
-
-  const descriptor = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    "animate",
-  );
-
-  Object.defineProperty(HTMLElement.prototype, "animate", {
-    configurable: true,
-    value(this: HTMLElement, frames: Keyframe[]) {
-      if (frames.some((frame) => frame.height)) {
-        entrances.push({ element: this, frames });
-      }
-
-      return { cancel() {}, playState: "running" };
-    },
-  });
-
-  const height = vi
-    .spyOn(HTMLElement.prototype, "offsetHeight", "get")
-    .mockReturnValue(120);
-
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
-
-  onTestFinished(() => {
-    height.mockRestore();
-    vi.unstubAllGlobals();
-
-    if (descriptor) {
-      Object.defineProperty(HTMLElement.prototype, "animate", descriptor);
-    } else {
-      Reflect.deleteProperty(HTMLElement.prototype, "animate");
-    }
-  });
+  const animations = captureAnimations();
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(120);
 
   return (id: string) =>
-    entrances.filter(({ element }) => element.dataset.message === id);
+    animations.filter(
+      ({ element, frames }) =>
+        element.dataset.message === id && frames.some((frame) => frame.height),
+    );
 }
 
 test("new messages ease into existing history without replaying loaded history", () => {

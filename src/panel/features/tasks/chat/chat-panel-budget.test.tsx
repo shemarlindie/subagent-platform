@@ -1,20 +1,38 @@
 // @vitest-environment jsdom
 import assert from "node:assert/strict";
 
-import { fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
 
 import { getElement } from "../../../shared/utils/dom-test-harness.ts";
 import { base, sent, setup } from "./chat-panel-test-harness.ts";
 
+const runtimeLimit = {
+  status: "failed",
+  error_code: "runtime_budget_exhausted",
+  budget: { ...base.budget, max_cost_usd: null },
+  runtime_ms: 22 * 60_000,
+  cost_usd: 0.44,
+} as const;
+
+const costLimit = {
+  status: "failed",
+  error_code: "cost_budget_exhausted",
+  cost_usd: 5.02,
+} as const;
+
+/** The focused composer offers to continue without overwriting a draft. */
+function expectContinuePrompt(composer: HTMLElement, text: string) {
+  expect(composer).toHaveProperty("value", text);
+  expect(document.activeElement).toBe(composer);
+
+  expect(screen.getByRole("tooltip").textContent).toBe(
+    "Press ENTER to continue",
+  );
+}
+
 test("runtime limits above 120 minutes preserve an existing composer draft", async () => {
-  const { tool, view, composer, type, updateTask } = setup({
-    status: "failed",
-    error_code: "runtime_budget_exhausted",
-    budget: { ...base.budget, max_cost_usd: null },
-    runtime_ms: 22 * 60_000,
-    cost_usd: 0.44,
-  });
+  const { tool, view, composer, type, updateTask } = setup(runtimeLimit);
 
   expect(view.getByText("Runtime limit reached")).toBeTruthy();
   expect(view.getByText("22 of 20 mins used")).toBeTruthy();
@@ -62,12 +80,7 @@ test("runtime limits above 120 minutes preserve an existing composer draft", asy
   });
 
   await waitFor(() => {
-    assert.equal((composer as HTMLTextAreaElement).value, "Keep this draft");
-    assert.equal(document.activeElement, composer);
-
-    expect(view.getByRole("tooltip").textContent).toBe(
-      "Press ENTER to continue",
-    );
+    expectContinuePrompt(composer, "Keep this draft");
   });
 });
 
@@ -124,23 +137,12 @@ test("combined budget notice prompts after both spent dimensions are raised", as
   });
 
   await waitFor(() => {
-    assert.equal((composer as HTMLTextAreaElement).value, "Continue");
-    assert.equal(document.activeElement, composer);
-
-    expect(view.getByRole("tooltip").textContent).toBe(
-      "Press ENTER to continue",
-    );
+    expectContinuePrompt(composer, "Continue");
   });
 });
 
 test("a runtime limit below the current budget shows validation feedback", () => {
-  const { view } = setup({
-    status: "failed",
-    error_code: "runtime_budget_exhausted",
-    budget: { ...base.budget, max_cost_usd: null },
-    runtime_ms: 22 * 60_000,
-    cost_usd: 0.44,
-  });
+  const { view } = setup(runtimeLimit);
 
   const apply = view.getByRole("button", { name: "Apply" });
 
@@ -163,17 +165,10 @@ test("a runtime limit below the current budget shows validation feedback", () =>
 });
 
 test("budget controls lock while a limit update is in flight", async () => {
-  const { tool, view, composer, updateTask } = setup({
-    status: "failed",
-    error_code: "cost_budget_exhausted",
-    cost_usd: 5.02,
-  });
+  const { tool, view, composer, updateTask } = setup(costLimit);
 
-  let finishUpdate!: (value: unknown) => void;
-
-  tool.mockImplementationOnce(
-    () => new Promise((resolve) => (finishUpdate = resolve)),
-  );
+  const update = Promise.withResolvers<unknown>();
+  tool.mockReturnValueOnce(update.promise);
 
   const limit = view.getByRole("spinbutton", { name: "Cost limit" });
   const limitSwitch = view.getByRole("switch", { name: "Cost limit" });
@@ -186,7 +181,7 @@ test("budget controls lock while a limit update is in flight", async () => {
   assert.equal((composer as HTMLTextAreaElement).value, "");
   expect(view.queryByRole("tooltip")).toBeNull();
 
-  finishUpdate({});
+  update.resolve({});
 
   updateTask({
     budget: { ...base.budget, max_cost_usd: 8 },
@@ -196,21 +191,12 @@ test("budget controls lock while a limit update is in flight", async () => {
   await waitFor(() => {
     expect(view.queryByRole("spinbutton", { name: "Cost limit" })).toBeNull();
     expect(view.queryByRole("switch", { name: "Cost limit" })).toBeNull();
-    assert.equal((composer as HTMLTextAreaElement).value, "Continue");
-    assert.equal(document.activeElement, composer);
-
-    expect(view.getByRole("tooltip").textContent).toBe(
-      "Press ENTER to continue",
-    );
+    expectContinuePrompt(composer, "Continue");
   });
 });
 
 test("a failed limit update does not prompt to continue", async () => {
-  const { tool, view, composer } = setup({
-    status: "failed",
-    error_code: "cost_budget_exhausted",
-    cost_usd: 5.02,
-  });
+  const { tool, view, composer } = setup(costLimit);
 
   tool.mockRejectedValueOnce(new Error("Could not update the limit"));
 
@@ -231,11 +217,7 @@ test("a failed limit update does not prompt to continue", async () => {
 });
 
 test("a successful limit update opens and focuses a collapsed composer", async () => {
-  const { tool, view, updateTask } = setup({
-    status: "failed",
-    error_code: "cost_budget_exhausted",
-    cost_usd: 5.02,
-  });
+  const { tool, view, updateTask } = setup(costLimit);
 
   fireEvent.click(view.getByRole("button", { name: "Hide composer" }));
   expect(view.queryByRole("textbox", { name: "Message" })).toBeNull();
@@ -255,11 +237,6 @@ test("a successful limit update opens and focuses a collapsed composer", async (
 
   await waitFor(() => {
     const composer = view.getByRole("textbox", { name: "Message" });
-    assert.equal((composer as HTMLTextAreaElement).value, "Continue");
-    assert.equal(document.activeElement, composer);
-
-    expect(view.getByRole("tooltip").textContent).toBe(
-      "Press ENTER to continue",
-    );
+    expectContinuePrompt(composer, "Continue");
   });
 });

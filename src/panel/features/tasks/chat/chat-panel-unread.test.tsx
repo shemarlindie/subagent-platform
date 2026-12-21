@@ -8,49 +8,13 @@ import type { ChatItem } from "../../../../core/shared/tasks/conversation/chat.t
 import type { Task } from "../../../app/state/types.ts";
 import {
   noteItems,
+  replyItems,
   scrollIntoHistory,
   setup,
 } from "./chat-panel-test-harness.ts";
 
-const replyItems = (): ChatItem[] => [
-  {
-    kind: "message",
-    id: "response",
-    event_id: 7,
-    message: {
-      id: "response",
-      event_id: 7,
-      timestamp: "2026-10-09T12:00:00Z",
-      turn: 1,
-      from: "worker",
-      kind: "message",
-      text: "Response text",
-    },
-  },
-  {
-    kind: "outcome",
-    id: "outcome",
-    event_id: 8,
-    timestamp: "2026-10-09T12:00:01Z",
-    turn: 1,
-    outcome: "completed",
-    runtime_ms: 1000,
-    cost_usd: 0,
-  },
-];
-
 test("marking unread from another reply moves the New divider without leaving a copy behind", async () => {
-  const second = replyItems().map((item) => ({
-    ...item,
-    id: `${item.id}-2`,
-    event_id: item.event_id + 2,
-    ...(item.kind === "message" && {
-      message: { ...item.message, id: "response-2", event_id: 9, turn: 2 },
-    }),
-    ...(item.kind === "outcome" && { turn: 2 }),
-  })) as ChatItem[];
-
-  const { view } = setup({}, [], [...replyItems(), ...second]);
+  const { view } = setup({}, [], [...replyItems(1), ...replyItems(2)]);
 
   const [first, last] = view.getAllByRole("button", {
     name: "Mark unread from here",
@@ -77,31 +41,21 @@ test("marking unread from a reply scrolls its New divider into view only when it
   // Just below the 200 px viewport; the history scrolls at most 400 px.
   let dividerTop = 200;
 
-  const bounds = vi
-    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-    .mockImplementation(function (this: HTMLElement) {
-      const rect = (top: number, height: number) =>
-        ({
-          top,
-          bottom: top + height,
-          left: 0,
-          right: 300,
-          width: 300,
-          height,
-        }) as DOMRect;
-
-      if (this.classList.contains("chat-timeline")) return rect(0, 200);
-
-      if (this.getAttribute("data-chat-item") === "new-messages") {
-        return rect(dividerTop, 20);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
+      if (this.classList.contains("chat-timeline")) {
+        return new DOMRect(0, 0, 300, 200);
       }
 
-      return rect(0, 0);
-    });
+      if (this.getAttribute("data-chat-item") === "new-messages") {
+        return new DOMRect(0, dividerTop, 300, 20);
+      }
 
-  onTestFinished(() => bounds.mockRestore());
+      return new DOMRect(0, 0, 300, 0);
+    },
+  );
 
-  const { view } = setup({}, [], replyItems());
+  const { view } = setup({}, [], replyItems(1));
   scrollIntoHistory(view);
 
   const history = view.getByRole("region", { name: "Chat history" });
@@ -193,22 +147,14 @@ test("marking the open task read removes its New divider", async () => {
   expect(view.getByRole("separator", { name: "New messages" })).toBeTruthy();
 });
 
-test.each([
-  {
-    name: "a task just marked unread, before the service gives its marker,",
-    task: { unread: true },
-  },
-] satisfies { name: string; task: Partial<Task> }[])(
-  "$name opens without a New divider",
-  ({ task }) => {
-    const { view } = setup(task, [], noteItems);
+test("a task marked unread opens without a New divider until the service gives its marker", () => {
+  const { view } = setup({ unread: true }, [], noteItems);
 
-    expect(view.queryByRole("separator", { name: "New messages" })).toBeNull();
-  },
-);
+  expect(view.queryByRole("separator", { name: "New messages" })).toBeNull();
+});
 
 test("a task marked unread with nothing new opens without a divider, and a later reply adds none", () => {
-  const { controller, view, updateTask } = setup(
+  const { view, updateChat, updateTask } = setup(
     { unread: true, read_through: noteItems.length },
     [],
     noteItems,
@@ -225,17 +171,7 @@ test("a task marked unread with nothing new opens without a divider, and a later
     text: "Later failure",
   };
 
-  const snapshot = controller.getSnapshot();
-
-  vi.mocked(controller.getSnapshot).mockReturnValue({
-    ...snapshot,
-    chat: {
-      task: "task-1",
-      items: [...noteItems, later],
-      cursor: later.event_id,
-    },
-  });
-
+  updateChat([...noteItems, later]);
   updateTask({ unread: true });
   expect(view.getByText("Later failure")).toBeTruthy();
   expect(view.queryByRole("separator", { name: "New messages" })).toBeNull();

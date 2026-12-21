@@ -2,6 +2,7 @@
 import { expect } from "vitest";
 
 import { decodedEvent } from "../../src/core/shared/events/decode.ts";
+import type { ChatMessage } from "../../src/core/shared/tasks/conversation/chat.ts";
 import { getElement } from "../../src/panel/shared/utils/dom-test-harness.ts";
 import {
   act,
@@ -61,6 +62,23 @@ test("handoff sends only after explicit submit and uses the edited message", asy
   );
 });
 
+function workerReply(id: string, text: string): ChatMessage {
+  return {
+    kind: "message",
+    id,
+    event_id: 1,
+    message: {
+      id,
+      event_id: 1,
+      timestamp: "",
+      turn: 1,
+      from: "worker",
+      kind: "reply",
+      text,
+    },
+  };
+}
+
 test("Ask Codex about an older reply prepares that reply and sends only the edited draft", async (t) => {
   const { controller, transport, user } = await setup(
     t,
@@ -77,20 +95,10 @@ test("Ask Codex about an older reply prepares that reply and sends only the edit
       } as (typeof transport.tasks)[0]["reply"];
 
       transport.chat = [
-        {
-          kind: "message",
-          id: "older-reply",
-          event_id: 1,
-          message: {
-            id: "older-reply",
-            event_id: 1,
-            timestamp: "",
-            turn: 1,
-            from: "worker",
-            kind: "reply",
-            text: "Earlier reply about the authentication bug.",
-          },
-        },
+        workerReply(
+          "older-reply",
+          "Earlier reply about the authentication bug.",
+        ),
       ];
     },
     { conversation: "thread-one" },
@@ -139,22 +147,7 @@ test("closing a reply handoff sends nothing and hosts without message support ca
   const { transport, user } = await setup(
     t,
     (transport) => {
-      transport.chat = [
-        {
-          kind: "message",
-          id: "reply",
-          event_id: 1,
-          message: {
-            id: "reply",
-            event_id: 1,
-            timestamp: "",
-            turn: 1,
-            from: "worker",
-            kind: "reply",
-            text: "A reply to ask about.",
-          },
-        },
-      ];
+      transport.chat = [workerReply("reply", "A reply to ask about.")];
     },
     { conversation: "thread-one" },
   );
@@ -198,22 +191,7 @@ test("a standalone reply handoff copies the edited message without sending", asy
     (transport) => {
       transport.embedded = false;
 
-      transport.chat = [
-        {
-          kind: "message",
-          id: "reply",
-          event_id: 1,
-          message: {
-            id: "reply",
-            event_id: 1,
-            timestamp: "",
-            turn: 1,
-            from: "worker",
-            kind: "reply",
-            text: "Copy this reply's context.",
-          },
-        },
-      ];
+      transport.chat = [workerReply("reply", "Copy this reply's context.")];
     },
     { conversation: "thread-one" },
   );
@@ -344,22 +322,7 @@ test("global mode hides Ask Codex about this reply even when the host can send",
   const { user } = await setup(t, (transport) => {
     transport.host.canSend = true;
 
-    transport.chat = [
-      {
-        kind: "message",
-        id: "reply",
-        event_id: 1,
-        message: {
-          id: "reply",
-          event_id: 1,
-          timestamp: "",
-          turn: 1,
-          from: "worker",
-          kind: "reply",
-          text: "A global reply.",
-        },
-      },
-    ];
+    transport.chat = [workerReply("reply", "A global reply.")];
   });
 
   expect(screen.getByText("A global reply.")).toBeTruthy();
