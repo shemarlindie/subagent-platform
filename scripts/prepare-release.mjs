@@ -13,6 +13,8 @@ import { createInterface } from "node:readline/promises";
 
 import { format, resolveConfig } from "prettier";
 
+import { checklist } from "./pull-request.mjs";
+
 const run = (command, args) =>
   execFileSync(command, args, { encoding: "utf8" }).trim();
 
@@ -342,6 +344,20 @@ console.log(
     "--title",
     `chore(release): v${version}`,
     "--body",
-    `Release notes: ${notes}\n\nReview the notes and rewrite them for users where needed. ${next}`,
+    `## What changed and why
+
+Prepare [v${version}](${notes}) for publication by updating the versions and release notes.
+
+## How you checked it
+
+Release preparation checked the version against the current package and Git tags.
+
+## Notes for review
+
+Review the notes, rewrite them for users where needed and complete the checklist. ${next}
+
+## Checklist
+
+${checklist}`,
   ]),
 );

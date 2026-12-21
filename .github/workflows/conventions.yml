@@ -1,11 +1,15 @@
 name: Conventions
 
-# Checks a pull request's title, branch name and commit subjects against
-# Commits, pull requests and branches in CONTRIBUTING.md. Merge commits are
-# skipped. Editing the title runs the check again.
+# See Commits, pull requests and branches in CONTRIBUTING.md.
 on:
   pull_request:
-    types: [opened, edited, reopened, synchronize]
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+      - ready_for_review
+      - converted_to_draft
 
 permissions:
   contents: read
@@ -20,7 +24,8 @@ jobs:
     name: Conventions
     runs-on: ubuntu-latest
     steps:
-      - env:
+      - name: Check title, branch and commit subjects
+        env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
@@ -54,3 +59,12 @@ jobs:
           done <<< "$subjects"
 
           exit "$failed"
+
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Check pull request description
+        run: node scripts/pull-request.mjs < "$GITHUB_EVENT_PATH"
