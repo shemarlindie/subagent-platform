@@ -10,18 +10,13 @@ import { panelSettingsDefaults } from "../../core/shared/settings/settings-schem
 import { Header } from "./header.tsx";
 import { CONNECTION } from "./state/connection.ts";
 import { ControllerContext } from "./state/controller-context.tsx";
-import { Controller } from "./state/controller.ts";
-import type { Snapshot, Transport } from "./state/types.ts";
+import { setup as setupController } from "./state/controller-test-harness.ts";
+import type { Snapshot } from "./state/types.ts";
 
-function setup(overrides: Partial<Snapshot> = {}, railCollapsed = false) {
+function setup(overrides: Partial<Snapshot> = {}) {
   onTestFinished(cleanup);
 
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
-  onTestFinished(() => controller.dispose());
+  const { controller } = setupController();
 
   const state: Snapshot = {
     ...controller.getSnapshot(),
@@ -41,15 +36,13 @@ function setup(overrides: Partial<Snapshot> = {}, railCollapsed = false) {
 
   const settings = vi.spyOn(controller, "settings").mockResolvedValue();
 
-  const toggleRail = vi.fn();
-
   const view = render(
     <ControllerContext.Provider value={controller}>
       <Tooltip.Provider>
         <Header
           taskRail={{
-            collapsed: railCollapsed,
-            toggle: toggleRail,
+            collapsed: false,
+            toggle: vi.fn(),
             narrow: false,
           }}
         />
@@ -63,24 +56,8 @@ function setup(overrides: Partial<Snapshot> = {}, railCollapsed = false) {
     user: userEvent.setup(),
     addProject,
     settings,
-    toggleRail,
   };
 }
-
-test("the task list toggle names the action it takes and reports whether the list is open", async () => {
-  const open = setup();
-  const hide = open.view.getByRole("button", { name: "Hide task list" });
-
-  expect(hide.getAttribute("aria-expanded")).toBe("true");
-  await open.user.click(hide);
-  expect(open.toggleRail).toHaveBeenCalledTimes(1);
-  cleanup();
-
-  const collapsed = setup({}, true);
-  const show = collapsed.view.getByRole("button", { name: "Show task list" });
-
-  expect(show.getAttribute("aria-expanded")).toBe("false");
-});
 
 test("connection changes announce the new status", () => {
   const { view } = setup({ connection: CONNECTION.reconnecting });

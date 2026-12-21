@@ -1,50 +1,25 @@
 // @vitest-environment jsdom
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { autoListEffects } from "./auto-list.ts";
 
-type Effect = {
-  target: Element;
-  frames: Keyframe[];
-  timing: KeyframeEffectOptions;
-};
+// jsdom has no Web Animations API. Record each effect the plugin builds.
+class Effect {
+  constructor(
+    _target: Element,
+    readonly frames: Keyframe[],
+    readonly timing: KeyframeEffectOptions,
+  ) {}
+}
 
-// jsdom has no Web Animations API; record each effect the plugin builds.
-function mockEffects(
-  t: { onTestFinished(fn: () => void): void },
-  reduced = false,
-) {
-  const original = {
-    effect: (globalThis as { KeyframeEffect?: unknown }).KeyframeEffect,
-    matchMedia: window.matchMedia,
-  };
+afterEach(() => vi.unstubAllGlobals());
 
-  Object.defineProperty(globalThis, "KeyframeEffect", {
-    configurable: true,
-    writable: true,
-    value: function (
-      this: Effect,
-      target: Element,
-      frames: Keyframe[],
-      timing: KeyframeEffectOptions,
-    ) {
-      Object.assign(this, { target, frames, timing });
-    },
-  });
+function mockEffects(reduced = false) {
+  vi.stubGlobal("KeyframeEffect", Effect);
 
-  window.matchMedia = ((query: string) => ({
+  vi.stubGlobal("matchMedia", (query: string) => ({
     matches: reduced && query.includes("reduce"),
-  })) as typeof window.matchMedia;
-
-  t.onTestFinished(() => {
-    Object.defineProperty(globalThis, "KeyframeEffect", {
-      configurable: true,
-      writable: true,
-      value: original.effect,
-    });
-
-    window.matchMedia = original.matchMedia;
-  });
+  }));
 }
 
 const box = (top: number, height: number, left = 0, width = 200) => ({
@@ -57,8 +32,8 @@ const box = (top: number, height: number, left = 0, width = 200) => ({
 const effect = (...args: Parameters<typeof autoListEffects>) =>
   autoListEffects(...args) as unknown as Effect;
 
-test("autoListEffects slides a moved row from its old position", (t) => {
-  mockEffects(t);
+test("autoListEffects slides a moved row from its old position", () => {
+  mockEffects();
   const row = document.createElement("li");
 
   // AutoAnimate passes the old coordinates first for "remain".
@@ -70,8 +45,8 @@ test("autoListEffects slides a moved row from its old position", (t) => {
   ]);
 });
 
-test("autoListEffects keeps a bottom-anchored list in place and eases its height", (t) => {
-  mockEffects(t);
+test("autoListEffects keeps a bottom-anchored list in place and eases its height", () => {
+  mockEffects();
   const list = document.createElement("ul");
 
   // The list lost a row, so its top moved down while its bottom stayed put.
@@ -83,8 +58,8 @@ test("autoListEffects keeps a bottom-anchored list in place and eases its height
   ]);
 });
 
-test("autoListEffects applies changes at once under reduced motion", (t) => {
-  mockEffects(t, true);
+test("autoListEffects applies changes at once under reduced motion", () => {
+  mockEffects(true);
   const row = document.createElement("li");
 
   for (const action of ["add", "remove"] as const) {
@@ -97,7 +72,7 @@ test("autoListEffects applies changes at once under reduced motion", (t) => {
 });
 
 test("autoListEffects converts zoomed measurements to CSS animation units", (t) => {
-  mockEffects(t);
+  mockEffects();
   const list = document.createElement("ul");
   Object.defineProperty(list, "currentCSSZoom", { value: 2 });
   list.style.boxSizing = "content-box";
@@ -122,8 +97,8 @@ test("autoListEffects converts zoomed measurements to CSS animation units", (t) 
   ]);
 });
 
-test("exiting controls are inert and reused nodes recover their original state", (t) => {
-  mockEffects(t);
+test("exiting controls are inert and reused nodes recover their original state", () => {
+  mockEffects();
 
   for (const originallyInert of [false, true]) {
     const control = document.createElement("button");

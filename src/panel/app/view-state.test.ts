@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { test, vi } from "vitest";
 
+import { memoryStorage } from "../shared/utils/dom-test-harness.ts";
 import type { UiStatePersistence } from "./state/types.ts";
 import {
   browserUiState,
@@ -11,18 +12,7 @@ import {
 
 function page(href: string) {
   let currentUrl = new URL(href);
-  const values = new Map<string, string>();
-
-  const storage = {
-    get length() {
-      return values.size;
-    },
-    clear: () => values.clear(),
-    getItem: (key: string) => values.get(key) ?? null,
-    key: (index: number) => [...values.keys()][index] ?? null,
-    removeItem: (key: string) => values.delete(key),
-    setItem: (key: string, value: string) => values.set(key, value),
-  } as Storage;
+  const storage = memoryStorage();
 
   const win = {
     get location() {

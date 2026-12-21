@@ -5,6 +5,7 @@ import { cleanup, render } from "@testing-library/react";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import type { ConversationMessage } from "../../../../../core/shared/tasks/conversation/messages.ts";
+import { stubProperty } from "../../../../shared/utils/dom-test-harness.ts";
 import { ChatMessageView } from "./chat-message-view.tsx";
 
 function streamingMotion() {
@@ -20,14 +21,10 @@ function streamingMotion() {
     };
   }[] = [];
 
-  const descriptor = Object.getOwnPropertyDescriptor(
+  stubProperty(
     HTMLElement.prototype,
     "animate",
-  );
-
-  Object.defineProperty(HTMLElement.prototype, "animate", {
-    configurable: true,
-    value(this: HTMLElement, frames: Keyframe[]) {
+    function (this: HTMLElement, frames: Keyframe[]) {
       const animation = {
         onfinish: null,
         cancel: vi.fn(() => displayed.delete(this)),
@@ -41,7 +38,7 @@ function streamingMotion() {
 
       return animation;
     },
-  });
+  );
 
   const height = vi
     .spyOn(HTMLElement.prototype, "offsetHeight", "get")
@@ -57,12 +54,6 @@ function streamingMotion() {
   onTestFinished(() => {
     height.mockRestore();
     vi.unstubAllGlobals();
-
-    if (descriptor) {
-      Object.defineProperty(HTMLElement.prototype, "animate", descriptor);
-    } else {
-      Reflect.deleteProperty(HTMLElement.prototype, "animate");
-    }
   });
 
   return { animations, displayed };

@@ -2,7 +2,8 @@
 import { expect, test, vi } from "vitest";
 
 import type { ChatItem } from "../../../../core/shared/tasks/conversation/chat.ts";
-import { captureAnimations, setup } from "./chat-panel-test-harness.ts";
+import { captureAnimations } from "../../../shared/utils/dom-test-harness.ts";
+import { setup } from "./chat-panel-test-harness.ts";
 
 function message(id: string, eventId: number): ChatItem {
   return {
@@ -22,7 +23,7 @@ function message(id: string, eventId: number): ChatItem {
 }
 
 function captureEntrances() {
-  const animations = captureAnimations();
+  const { calls: animations } = captureAnimations();
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(120);
 
   return (id: string) =>

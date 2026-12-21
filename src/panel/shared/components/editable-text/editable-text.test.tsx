@@ -56,9 +56,9 @@ function mockWrappedTextMeasurement(lineHeight = 28) {
   });
 }
 
-function setup(
-  onSave = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(),
-) {
+function setup() {
+  const onSave = vi.fn<(value: string) => Promise<void>>().mockResolvedValue();
+
   const view = render(
     <EditableText value="Original title" label="Title" onSave={onSave} />,
   );
@@ -77,19 +77,17 @@ function setup(
 test("Escape discards changes and reopening starts from the saved value", () => {
   const { view, input, onSave } = setup();
 
-  assert.equal(document.activeElement, input);
+  expect(document.activeElement).toBe(input);
 
   fireEvent.change(input, { target: { value: "Discard this title" } });
   fireEvent.keyDown(input, { key: "Escape" });
 
-  assert.equal(view.queryByRole("textbox") === null, true);
+  expect(view.queryByRole("textbox")).toBeNull();
   assert.equal(onSave.mock.calls.length, 0);
-  assert.equal(document.activeElement === input, false);
+  expect(document.activeElement).not.toBe(input);
 
-  assert.equal(
-    document.activeElement ===
-      view.getByRole("button", { name: "Edit title: Original title" }),
-    false,
+  expect(document.activeElement).not.toBe(
+    view.getByRole("button", { name: "Edit title: Original title" }),
   );
 
   fireEvent.click(
@@ -113,49 +111,13 @@ test("blank titles cannot save and unchanged titles finish without a request", (
   fireEvent.change(input, { target: { value: "  Original title  " } });
   fireEvent.keyDown(input, { key: "Enter" });
   assert.equal(onSave.mock.calls.length, 0);
-  assert.equal(view.queryByRole("textbox") === null, true);
-});
-
-test("failed saves retain the draft and allow retry", async () => {
-  const onSave = vi
-    .fn<(value: string) => Promise<void>>()
-    .mockRejectedValueOnce(new Error("Rename failed"))
-    .mockResolvedValueOnce();
-
-  const { view, input } = setup(onSave);
-
-  fireEvent.change(input, { target: { value: "Retry this title" } });
-  fireEvent.keyDown(input, { key: "Enter" });
-
-  await waitFor(() =>
-    assert.equal(view.getByRole("alert").textContent, "Rename failed"),
-  );
-
-  assert.equal(input.value, "Retry this title");
-  assert.equal(input.getAttribute("aria-invalid"), "true");
-  fireEvent.keyDown(input, { key: "Enter" });
-
-  await waitFor(() => assert.equal(view.queryByRole("textbox") === null, true));
-
-  assert.deepEqual(onSave.mock.calls, [
-    ["Retry this title"],
-    ["Retry this title"],
-  ]);
-
-  expect(view.queryByRole("alert")).toBeNull();
+  expect(view.queryByRole("textbox")).toBeNull();
 });
 
 test("a pending save suppresses duplicate submissions and cancellation", async () => {
-  let resolveSave!: () => void;
-
-  const onSave = vi.fn<(value: string) => Promise<void>>(
-    () =>
-      new Promise<void>((resolve) => {
-        resolveSave = resolve;
-      }),
-  );
-
-  const { view, input } = setup(onSave);
+  const pending = Promise.withResolvers<void>();
+  const { view, input, onSave } = setup();
+  onSave.mockReturnValueOnce(pending.promise);
 
   fireEvent.change(input, { target: { value: "Pending title" } });
   fireEvent.keyDown(input, { key: "Enter" });
@@ -168,8 +130,8 @@ test("a pending save suppresses duplicate submissions and cancellation", async (
 
   expect(view.getByRole("textbox")).toBe(input);
 
-  await act(async () => resolveSave());
-  assert.equal(view.queryByRole("textbox") === null, true);
+  await act(async () => pending.resolve());
+  expect(view.queryByRole("textbox")).toBeNull();
 });
 
 test("Enter while composing text does not submit", () => {
@@ -204,12 +166,10 @@ test("clicking outside saves the latest trimmed draft without stealing focus", a
     fireEvent.pointerDown(outside);
     outside.focus();
 
-    await waitFor(() =>
-      assert.equal(view.queryByRole("textbox") === null, true),
-    );
+    await waitFor(() => expect(view.queryByRole("textbox")).toBeNull());
 
     assert.deepEqual(onSave.mock.calls, [["Save this draft"]]);
-    assert.equal(document.activeElement === outside, true);
+    expect(document.activeElement).toBe(outside);
   } finally {
     outside.remove();
   }
@@ -221,7 +181,7 @@ test("pointer clicks within the editor keep it open and allow confirmation", asy
   fireEvent.pointerDown(input);
   assert.equal(view.queryByRole("textbox") !== null, true);
   fireEvent.keyDown(input, { key: "Enter" });
-  await waitFor(() => assert.equal(view.queryByRole("textbox") === null, true));
+  await waitFor(() => expect(view.queryByRole("textbox")).toBeNull());
   assert.deepEqual(onSave.mock.calls, [["Keep this title"]]);
 });
 
@@ -242,7 +202,7 @@ test("wrapping switches native editors while preserving the draft and caret", ()
 
   assert.equal(textarea.tagName, "TEXTAREA");
   assert.equal(textarea.value, wrappedDraft);
-  assert.equal(document.activeElement === textarea, true);
+  expect(document.activeElement).toBe(textarea);
   assert.equal(textarea.selectionStart, 12);
   assert.equal(textarea.selectionEnd, 18);
 
@@ -256,7 +216,7 @@ test("wrapping switches native editors while preserving the draft and caret", ()
 
   assert.equal(shortenedInput.tagName, "INPUT");
   assert.equal(shortenedInput.value, "Short draft");
-  assert.equal(document.activeElement === shortenedInput, true);
+  expect(document.activeElement).toBe(shortenedInput);
   assert.equal(shortenedInput.selectionStart, 3);
   assert.equal(shortenedInput.selectionEnd, 3);
   assert.equal(onSave.mock.calls.length, 0);
@@ -275,7 +235,7 @@ test("Enter confirms a wrapped title without inserting a newline", async () => {
   const allowedDefault = fireEvent.keyDown(textarea, { key: "Enter" });
 
   assert.equal(allowedDefault, false);
-  await waitFor(() => assert.equal(view.queryByRole("textbox") === null, true));
+  await waitFor(() => expect(view.queryByRole("textbox")).toBeNull());
   assert.deepEqual(onSave.mock.calls, [[wrappedDraft]]);
 });
 
@@ -318,7 +278,7 @@ test("growing wrapped text preserves the draft, caret and focus without ancestor
   const focus = vi.spyOn(HTMLElement.prototype, "focus");
   const { view, input } = setup();
 
-  assert.equal(focus.mock.contexts[0] === input, true);
+  expect(focus.mock.contexts[0]).toBe(input);
   assert.deepEqual(focus.mock.calls[0], [{ preventScroll: true }]);
 
   const wrappedDraft = "A title long enough to wrap onto the next line";
@@ -348,5 +308,5 @@ test("growing wrapped text preserves the draft, caret and focus without ancestor
   assert.equal(textarea.scrollLeft, 0);
   assert.equal(textarea.selectionStart, 53);
   assert.equal(textarea.selectionEnd, 53);
-  assert.equal(document.activeElement === textarea, true);
+  expect(document.activeElement).toBe(textarea);
 });

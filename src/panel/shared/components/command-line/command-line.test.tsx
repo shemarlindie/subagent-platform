@@ -12,33 +12,18 @@ import {
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
-import { Controller } from "../../../app/state/controller.ts";
-import type { Transport } from "../../../app/state/types.ts";
+import { setup as setupController } from "../../../app/state/controller-test-harness.ts";
+import { stubProperty } from "../../utils/dom-test-harness.ts";
 import { CommandLine } from "./command-line.tsx";
 
 function replaceClipboard(writeText: (text: string) => Promise<void>) {
-  const previous = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: { writeText },
-  });
-
-  onTestFinished(() => {
-    if (previous) Object.defineProperty(navigator, "clipboard", previous);
-    else Reflect.deleteProperty(navigator, "clipboard");
-  });
+  stubProperty(navigator, "clipboard", { writeText });
 }
 
 function setup(label: string, command: string) {
   onTestFinished(cleanup);
 
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
-  onTestFinished(() => controller.dispose());
+  const { controller } = setupController();
 
   const panel = (command: string) => (
     <ControllerContext.Provider value={controller}>
@@ -89,17 +74,7 @@ test("a blocked embedded clipboard keeps the copy action available and reports m
     throw new Error("Clipboard denied");
   });
 
-  const original = Object.getOwnPropertyDescriptor(document, "execCommand");
-
-  Object.defineProperty(document, "execCommand", {
-    configurable: true,
-    value: () => false,
-  });
-
-  onTestFinished(() => {
-    if (original) Object.defineProperty(document, "execCommand", original);
-    else Reflect.deleteProperty(document, "execCommand");
-  });
+  stubProperty(document, "execCommand", () => false);
 
   const { view, controller } = setup("Branch", "agent/review");
   const report = vi.spyOn(controller, "report");
@@ -135,15 +110,8 @@ test("a new command does not inherit the previous command's copied feedback", as
 test.each(["success", "failure"])(
   "a pending clipboard %s after unmount adds no feedback timer or error report",
   async (outcome) => {
-    let resolve!: () => void;
-    let reject!: (error: Error) => void;
-
-    const pending = new Promise<void>((yes, no) => {
-      resolve = yes;
-      reject = no;
-    });
-
-    replaceClipboard(() => pending);
+    const pending = Promise.withResolvers<void>();
+    replaceClipboard(() => pending.promise);
     const { view, controller } = setup("Branch", "agent/review");
     const report = vi.spyOn(controller, "report");
 
@@ -152,8 +120,8 @@ test.each(["success", "failure"])(
     const timeout = vi.spyOn(globalThis, "setTimeout");
 
     await act(async () => {
-      if (outcome === "success") resolve();
-      else reject(new Error("Clipboard denied"));
+      if (outcome === "success") pending.resolve();
+      else pending.reject(new Error("Clipboard denied"));
     });
 
     assert.equal(timeout.mock.calls.length, 0);

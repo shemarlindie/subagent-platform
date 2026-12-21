@@ -84,8 +84,10 @@ firstReplyTest(
     await page.setViewportSize({ width: 1000, height: 800 });
     await expect(tasks).toBeVisible();
     await expect(taskRow).not.toContainText("Unread");
+    await expect(hideList).toHaveAttribute("aria-expanded", "true");
     await hideList.click();
     await expect(tasks).toBeHidden();
+    await expect(showList).toHaveAttribute("aria-expanded", "false");
     await page.setViewportSize({ width: 420, height: 800 });
 
     // Without a new reply, opening the list keeps Chat pinned.

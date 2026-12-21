@@ -67,6 +67,7 @@ test("an idle refresh with unchanged data commits and notifies nothing", async (
     const result = await run(t, label);
 
     expect(result.commits, label).toBe(0);
+    expect(result.renders, label).toEqual([]);
     expect(result.notifications, label).toBe(0);
   }
 });
@@ -99,7 +100,7 @@ test("one task's status change renders only its row", async (t) => {
   expect(renders(result.renders, "TaskRow")).toHaveLength(1);
 });
 
-test("storing a Chat message renders no other timeline row", async (t) => {
+test("storing a Chat message leaves the panel and other timeline rows alone", async (t) => {
   const result = await run(t, "A Chat message is stored");
   const within = "ChatTimeline";
 
@@ -110,18 +111,16 @@ test("storing a Chat message renders no other timeline row", async (t) => {
   for (const name of ["ChatMessageView", "TurnOutcomeRow", "ChatNoteRow"]) {
     expect(renders(result.renders, name, { within }), name).toEqual([]);
   }
+
+  expect(renders(result.renders, "EvidenceTabs")).not.toEqual([]);
+  expect(renders(result.renders, "ChatPanel")).toEqual([]);
 });
 
-test("Chat and Activity updates leave Chat's panel alone", async (t) => {
-  for (const label of [
-    "A Chat message is stored",
-    "Activity events append with Chat shown",
-  ]) {
-    const result = await run(t, label);
+test("appending Activity with Chat shown leaves the Chat panel alone", async (t) => {
+  const result = await run(t, "Activity events append with Chat shown");
 
-    expect(renders(result.renders, "EvidenceTabs"), label).not.toEqual([]);
-    expect(renders(result.renders, "ChatPanel"), label).toEqual([]);
-  }
+  expect(renders(result.renders, "EvidenceTabs")).not.toEqual([]);
+  expect(renders(result.renders, "ChatPanel")).toEqual([]);
 });
 
 test("unread and host changes leave the shell's pages alone", async (t) => {
@@ -137,9 +136,10 @@ test("unread and host changes leave the shell's pages alone", async (t) => {
   expect(renders(host.renders, "PageOutlet")).toEqual([]);
 });
 
-test("the selected task's runtime change renders no Chat message or queue", async (t) => {
+test("the selected task's runtime updates one Activity card and no Chat message or queue", async (t) => {
   const result = await run(t, "The selected task's runtime changes");
 
+  expect(renders(result.renders, "GroupCard")).toHaveLength(1);
   expect(renders(result.renders, "ChatTimeline")).not.toEqual([]);
 
   expect(
@@ -214,16 +214,10 @@ test("appending Activity events renders only the cards whose groups changed", as
   expect(cards.filter(({ wasted }) => wasted)).toEqual([]);
 });
 
-test("the selected task's status and runtime each render one Activity card", async (t) => {
-  // The status ends the thinking row. The runtime shows on the completion row.
-  for (const label of [
-    "The selected task's status changes",
-    "The selected task's runtime changes",
-  ]) {
-    const result = await run(t, label);
+test("ending the selected task's thinking row updates one Activity card", async (t) => {
+  const result = await run(t, "The selected task's status changes");
 
-    expect(renders(result.renders, "GroupCard"), label).toHaveLength(1);
-  }
+  expect(renders(result.renders, "GroupCard")).toHaveLength(1);
 });
 
 test("another task's runtime change keeps the filters from rendering", async (t) => {

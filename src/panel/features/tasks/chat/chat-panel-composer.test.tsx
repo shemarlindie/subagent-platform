@@ -10,13 +10,12 @@ import {
 } from "../../../../../dev/panel/scenarios/timeline.ts";
 import { deferred, flush } from "../../../app/state/controller-test-harness.ts";
 import type { Task } from "../../../app/state/types.ts";
-import { controlledElement } from "../../../shared/utils/dom-test-harness.ts";
 import {
   captureAnimations,
-  replyItems,
-  sent,
-  setup,
-} from "./chat-panel-test-harness.ts";
+  controlledElement,
+  stubProperty,
+} from "../../../shared/utils/dom-test-harness.ts";
+import { replyItems, sent, setup } from "./chat-panel-test-harness.ts";
 
 test("Stop explains a pending shutdown", async () => {
   const { view, tool } = setup({ status: "running" });
@@ -49,18 +48,8 @@ test("an outcome joins its worker response, which it can copy", async () => {
   const outcome = view.container.querySelector('[data-chat-item="outcome-1"]');
 
   assert.ok(outcome?.closest(".chat-message"));
-  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
   const writeText = vi.fn(async () => {});
-
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: { writeText },
-  });
-
-  onTestFinished(() => {
-    if (original) Object.defineProperty(navigator, "clipboard", original);
-    else Reflect.deleteProperty(navigator, "clipboard");
-  });
+  stubProperty(navigator, "clipboard", { writeText });
 
   fireEvent.click(view.getByRole("button", { name: "Copy response" }));
 
@@ -191,7 +180,7 @@ const questionInput = (id: string): NonNullable<Task["pending_input"]> => ({
 });
 
 test("composer expansion and collapse animate directly between their heights without stacking variants", () => {
-  const animations = captureAnimations();
+  const { calls: animations } = captureAnimations();
 
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
     function (this: HTMLElement) {
@@ -245,7 +234,7 @@ test("composer expansion and collapse animate directly between their heights wit
 });
 
 test("Stop moves continuously between expanded and collapsed composer layouts and stays operational", async () => {
-  const animations = captureAnimations();
+  const { calls: animations } = captureAnimations();
 
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
     function (this: HTMLElement) {

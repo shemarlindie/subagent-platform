@@ -3,23 +3,13 @@ import { cleanup, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { stubProperty } from "../../../shared/utils/dom-test-harness.ts";
 import { useNewTaskMotion } from "./use-new-task-motion.ts";
-
-const originalAnimate = Object.getOwnPropertyDescriptor(
-  HTMLElement.prototype,
-  "animate",
-);
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-
-  if (originalAnimate) {
-    Object.defineProperty(HTMLElement.prototype, "animate", originalAnimate);
-  } else {
-    Reflect.deleteProperty(HTMLElement.prototype, "animate");
-  }
 });
 
 type ViewProps = { composing: boolean; taskId?: string };
@@ -69,10 +59,7 @@ function motion(reduced = false) {
 
   vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
 
-  Object.defineProperty(HTMLElement.prototype, "animate", {
-    configurable: true,
-    value: animate,
-  });
+  stubProperty(HTMLElement.prototype, "animate", animate);
 
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
     function (this: HTMLElement) {

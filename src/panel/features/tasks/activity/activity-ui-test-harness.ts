@@ -3,7 +3,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, vi, type TestContext } from "vitest";
+import { expect, vi } from "vitest";
 
 import { decodedEvent } from "../../../../core/shared/events/decode.ts";
 import {
@@ -165,22 +165,6 @@ function mockActivityGeometry() {
   );
 }
 
-/** Replaces a property for one test and restores the original afterward. */
-function stubProperty(
-  t: TestContext,
-  target: object,
-  key: PropertyKey,
-  value: unknown,
-) {
-  const previous = Object.getOwnPropertyDescriptor(target, key);
-  Object.defineProperty(target, key, { configurable: true, value });
-
-  t.onTestFinished(() => {
-    if (previous) Object.defineProperty(target, key, previous);
-    else Reflect.deleteProperty(target, key);
-  });
-}
-
 function activityMessages(prefix: string, count = 4) {
   return Array.from({ length: count }, (_, i) =>
     event(
@@ -200,6 +184,5 @@ export {
   mockActivityGeometry,
   mockScrollSize,
   parseHtml,
-  stubProperty,
   tooltipText,
 };

@@ -17,12 +17,12 @@ import { expandedJson } from "../../../shared/components/json-tree/json-tree-tes
 import {
   controlledElement,
   getElement,
+  stubProperty,
 } from "../../../shared/utils/dom-test-harness.ts";
 import {
   assertAbsent,
   event,
   parseHtml,
-  stubProperty,
   tooltipText,
 } from "./activity-ui-test-harness.ts";
 import {
@@ -474,16 +474,11 @@ test("opening debug scrolls its panel into view once the height transition settl
   const scrolled: string[] = [];
   let reducedMotion = false;
 
-  stubProperty(
-    t,
-    Element.prototype,
-    "scrollIntoView",
-    function (this: Element) {
-      scrolled.push(this.id);
-    },
-  );
+  stubProperty(Element.prototype, "scrollIntoView", function (this: Element) {
+    scrolled.push(this.id);
+  });
 
-  stubProperty(t, window, "matchMedia", () => ({ matches: reducedMotion }));
+  stubProperty(window, "matchMedia", () => ({ matches: reducedMotion }));
 
   const read = event(
     "tool.started",
@@ -651,14 +646,9 @@ test("the debug panel's collapse button closes it and brings its row back", asyn
   t.onTestFinished(cleanup);
   const scrolled: string[] = [];
 
-  stubProperty(
-    t,
-    Element.prototype,
-    "scrollIntoView",
-    function (this: Element) {
-      scrolled.push(this.className);
-    },
-  );
+  stubProperty(Element.prototype, "scrollIntoView", function (this: Element) {
+    scrolled.push(this.className);
+  });
 
   const read = event(
     "tool.started",
