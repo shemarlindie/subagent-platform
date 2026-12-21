@@ -208,15 +208,13 @@ const perfNotes = lazy(() => {
 
 /** One 250 KB minified line, which the preview wraps. */
 const vendorBundle = lazy(() => {
-  const parts: string[] = ['"use strict";'];
+  let bundle = '"use strict";';
 
-  for (let index = 0; parts.join("").length < 250_000; index++) {
-    parts.push(
-      `var a${index}=function(e,t){return e+t*${index}};function b${index}(n){return a${index}(n,${index % 7})}`,
-    );
+  for (let index = 0; bundle.length < 250_000; index++) {
+    bundle += `var a${index}=function(e,t){return e+t*${index}};function b${index}(n){return a${index}(n,${index % 7})}`;
   }
 
-  return parts.join("");
+  return bundle;
 });
 
 /** An SVG over 64 KB, which shows as source only. */

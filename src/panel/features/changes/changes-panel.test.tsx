@@ -12,86 +12,36 @@ import {
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { ControllerContext } from "../../app/state/controller-context.tsx";
+import { task as makeTask } from "../../app/state/controller-test-harness.ts";
 import { Controller } from "../../app/state/controller.ts";
 import type { Task, Transport } from "../../app/state/types.ts";
 import { LOADING_SKELETON_CONFIG } from "../../shared/components/loading-skeleton/loading-skeleton-config.ts";
 import { MOTION } from "../../shared/components/motion/motion-utils.ts";
 import { getElement } from "../../shared/utils/dom-test-harness.ts";
-import { parseFileDiff } from "./changed-files.ts";
 import { ChangesPanel } from "./changes-panel.tsx";
-import type {
-  ChangeList,
-  ChangesState,
-  FileDiff,
-  FileDiffsState,
-  ListedChange,
-} from "./types.ts";
+import {
+  diffs,
+  listedChange,
+  modified,
+  taskId,
+} from "./changes-test-harness.ts";
+import type { ChangeList, ChangesState } from "./types.ts";
 
 const task: Task = {
-  id: "task-1",
-  repository: "/repo",
-  revision: "HEAD",
-  provider: "claude",
-  worker_profile: "reviewer",
-  title: "Review",
-  description: "Review",
-  workspace_strategy: "worktree",
+  ...makeTask(taskId, "/repo"),
   branch: "agent/review",
   workspace: "/repo/worktree",
-  budget: { max_runtime_minutes: 20, max_cost_usd: null },
-  owner: "owner",
   status: "completed",
-  created_at: "",
-  updated_at: "",
-  created_by: "user",
-  pending_steers: [],
-  queue: [],
   turn: 2,
-  runtime_ms: 0,
-};
-
-const changedFile: ListedChange = {
-  path: "src/a.ts",
-  status: "modified",
-  additions: 1,
-  deletions: 1,
-  source: "tool",
-  incomplete: false,
-  signature: "a1",
-  hunks: 1,
-  lines: 2,
 };
 
 const data: ChangeList = {
   scope: "task",
-  files: [changedFile],
+  files: [listedChange("src/a.ts")],
   additions: 1,
   deletions: 1,
   revision: "r1",
 };
-
-const modified = (path: string, line = "new") =>
-  `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+${line}\n`;
-
-/** The diffs read for a list, each ready unless given as a read state. */
-function diffs(
-  list: ChangeList,
-  files: Record<string, string | FileDiff>,
-): FileDiffsState {
-  return {
-    task: task.id,
-    scope: list.scope,
-    revision: list.revision,
-    files: new Map(
-      Object.entries(files).map(([path, diff]) => [
-        path,
-        typeof diff === "string"
-          ? { status: "ready", diff: parseFileDiff(diff) }
-          : diff,
-      ]),
-    ),
-  };
-}
 
 const readDiffs = diffs(data, { "src/a.ts": modified("src/a.ts") });
 
@@ -312,15 +262,10 @@ const twoFiles: ChangeList = {
   files: [
     ...data.files,
     {
-      path: "src/b.ts",
+      ...listedChange("src/b.ts"),
       status: "added",
-      additions: 1,
       deletions: 0,
-      source: "tool",
-      incomplete: false,
-      signature: "b1",
-      hunks: 1,
-      lines: 2,
+      lines: 1,
     },
   ],
 };
@@ -393,17 +338,19 @@ test("viewed files stay collapsed and unread across refresh and remount until th
   assert.equal(shownFile()?.open, true);
 });
 
+const longList: ChangeList = {
+  ...data,
+  files: Array.from({ length: 9 }, (_, index) =>
+    listedChange(`src/file-${index}.ts`),
+  ),
+  additions: 9,
+  deletions: 9,
+};
+
 test("a long list shows every file at once and reads a diff only when its file opens", async () => {
-  const paths = Array.from({ length: 9 }, (_, index) => `src/file-${index}.ts`);
-
-  const list: ChangeList = {
-    ...data,
-    files: paths.map((path) => ({ ...changedFile, path })),
-  };
-
   const { view, update, loadDiff } = setup(
-    { ...loaded, data: list },
-    diffs(list, {}),
+    { ...loaded, data: longList },
+    diffs(longList, {}),
   );
 
   const section = (path: string) =>
@@ -416,8 +363,8 @@ test("a long list shows every file at once and reads a diff only when its file o
   expect(loadDiff.mock.calls).toEqual([["src/file-0.ts"]]);
 
   update(
-    { ...loaded, data: list },
-    diffs(list, { "src/file-0.ts": { status: "loading" } }),
+    { ...loaded, data: longList },
+    diffs(longList, { "src/file-0.ts": { status: "loading" } }),
   );
 
   expect(
@@ -425,8 +372,8 @@ test("a long list shows every file at once and reads a diff only when its file o
   ).toBeTruthy();
 
   update(
-    { ...loaded, data: list },
-    diffs(list, {
+    { ...loaded, data: longList },
+    diffs(longList, {
       "src/file-0.ts": { status: "error", error: "Read failed" },
     }),
   );
@@ -437,8 +384,8 @@ test("a long list shows every file at once and reads a diff only when its file o
 
   // The error and a busy Retry stay while it reads again.
   update(
-    { ...loaded, data: list },
-    diffs(list, {
+    { ...loaded, data: longList },
+    diffs(longList, {
       "src/file-0.ts": { status: "loading", error: "Read failed" },
     }),
   );
@@ -460,8 +407,8 @@ test("a long list shows every file at once and reads a diff only when its file o
   expect(loadDiff).toHaveBeenLastCalledWith("src/file-3.ts");
 
   update(
-    { ...loaded, data: list },
-    diffs(list, { "src/file-3.ts": modified("src/file-3.ts") }),
+    { ...loaded, data: longList },
+    diffs(longList, { "src/file-3.ts": modified("src/file-3.ts") }),
   );
 
   await waitFor(() =>
@@ -469,17 +416,11 @@ test("a long list shows every file at once and reads a diff only when its file o
   );
 });
 
-test("picking a file whose diff read fails scrolls to its Retry", async () => {
-  const paths = Array.from({ length: 9 }, (_, index) => `src/file-${index}.ts`);
-
-  const list: ChangeList = {
-    ...data,
-    files: paths.map((path) => ({ ...changedFile, path })),
-  };
-
+/** Lay out a long list with the last file below the viewport. */
+function setupLongList() {
   const { view, update, loadDiff } = setup(
-    { ...loaded, data: list },
-    diffs(list, {}),
+    { ...loaded, data: longList },
+    diffs(longList, {}),
   );
 
   const scroller = getElement<HTMLElement>(view.container, ".changes");
@@ -490,38 +431,42 @@ test("picking a file whose diff read fails scrolls to its Retry", async () => {
   );
 
   scroller.style.overflowY = "auto";
-  let scrollTop = 0;
 
-  Object.defineProperties(scroller, {
-    clientHeight: { configurable: true, value: 200 },
-    scrollHeight: { configurable: true, value: 2000 },
-    scrollTop: {
-      configurable: true,
-      get: () => scrollTop,
-      set: (value: number) => (scrollTop = value),
-    },
-  });
+  Object.defineProperty(scroller, "clientHeight", { value: 200 });
 
   vi.spyOn(scroller, "getBoundingClientRect").mockImplementation(
     () => new DOMRect(0, 0, 500, 200),
   );
 
   vi.spyOn(last, "getBoundingClientRect").mockImplementation(
-    () => new DOMRect(0, 1000 - scrollTop, 500, 100),
+    () => new DOMRect(0, 1000 - scroller.scrollTop, 500, 100),
   );
 
-  fireEvent.click(view.getByRole("button", { name: "Files" }));
-  fireEvent.click(view.getByRole("button", { name: "src/file-8.ts" }));
+  async function pickLastFile() {
+    expect(last.open).toBe(false);
+    fireEvent.click(view.getByRole("button", { name: "Files" }));
 
-  await waitFor(() =>
-    expect(loadDiff).toHaveBeenLastCalledWith("src/file-8.ts"),
-  );
+    fireEvent.click(view.getByRole("button", { name: "src/file-8.ts" }));
 
-  expect(scroller.scrollTop).toBe(0);
+    await waitFor(() =>
+      expect(loadDiff).toHaveBeenLastCalledWith("src/file-8.ts"),
+    );
+
+    expect(last.querySelector(".diff-table")).toBeNull();
+    expect(scroller.scrollTop).toBe(0);
+  }
+
+  return { view, update, scroller, last, pickLastFile };
+}
+
+test("picking a file whose diff read fails scrolls to its Retry", async () => {
+  const { view, update, scroller, last, pickLastFile } = setupLongList();
+  Object.defineProperty(scroller, "scrollHeight", { value: 2000 });
+  await pickLastFile();
 
   update(
-    { ...loaded, data: list },
-    diffs(list, {
+    { ...loaded, data: longList },
+    diffs(longList, {
       "src/file-8.ts": { status: "error", error: "Read failed" },
     }),
   );
@@ -549,32 +494,12 @@ test("a diff that can't be parsed still has a section to read and mark", () => {
 });
 
 test("picking the last collapsed file finishes its jump after its diff is read and its rows render", async () => {
-  const paths = Array.from({ length: 9 }, (_, index) => `src/file-${index}.ts`);
-
-  const changes: ChangeList = {
-    ...data,
-    files: paths.map((path) => ({ ...changedFile, path })),
-  };
-
-  const { view, update, loadDiff } = setup(
-    { ...loaded, data: changes },
-    diffs(changes, {}),
-  );
-
-  const scroller = getElement<HTMLElement>(view.container, ".changes");
-
-  const last = getElement<HTMLDetailsElement>(
-    view.container,
-    '[data-changed-file="src/file-8.ts"]',
-  );
-
-  scroller.style.overflowY = "auto";
+  const { update, scroller, last, pickLastFile } = setupLongList();
   let scrollTop = 0;
 
   // The collapsed tail limits scrolling to 900px. Its deferred rows add enough
   // height to reach the last file's header at 1000px.
   Object.defineProperties(scroller, {
-    clientHeight: { configurable: true, value: 200 },
     scrollHeight: {
       configurable: true,
       get: () => (last.querySelector(".diff-table") ? 1300 : 1100),
@@ -591,29 +516,11 @@ test("picking the last collapsed file finishes its jump after its diff is read a
     },
   });
 
-  vi.spyOn(scroller, "getBoundingClientRect").mockImplementation(
-    () => new DOMRect(0, 0, 500, 200),
-  );
-
-  vi.spyOn(last, "getBoundingClientRect").mockImplementation(
-    () => new DOMRect(0, 1000 - scrollTop, 500, 100),
-  );
-
-  expect(last.open).toBe(false);
-  fireEvent.click(view.getByRole("button", { name: "Files" }));
-
-  fireEvent.click(view.getByRole("button", { name: "src/file-8.ts" }));
-
-  await waitFor(() =>
-    expect(loadDiff).toHaveBeenLastCalledWith("src/file-8.ts"),
-  );
-
-  expect(last.querySelector(".diff-table")).toBeNull();
-  expect(scroller.scrollTop).toBe(0);
+  await pickLastFile();
 
   update(
-    { ...loaded, data: changes },
-    diffs(changes, { "src/file-8.ts": modified("src/file-8.ts") }),
+    { ...loaded, data: longList },
+    diffs(longList, { "src/file-8.ts": modified("src/file-8.ts") }),
   );
 
   await waitFor(() => expect(last.querySelector(".diff-table")).not.toBeNull());

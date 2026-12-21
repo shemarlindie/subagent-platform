@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import { ControllerContext } from "../../app/state/controller-context.tsx";
 import type { Controller } from "../../app/state/controller.ts";
@@ -17,6 +17,8 @@ Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
   writable: true,
   value: true,
 });
+
+afterEach(cleanup);
 
 const controller = {
   transport: { embedded: true },
@@ -32,9 +34,7 @@ const preview = (file: PreviewFile, diff?: ParsedDiffFile) =>
 
 const show = (file: PreviewFile) => render(preview(file));
 
-test("a file opens in its best view and switches to Source", async (t) => {
-  t.onTestFinished(cleanup);
-
+test("a file opens in its best view and switches to Source", async () => {
   const view = show({
     path: "docs/notes.md",
     content: "# Notes\n\nSee `scan.ts`.",
@@ -61,9 +61,7 @@ test("a file opens in its best view and switches to Source", async (t) => {
   assert.equal(view.container.querySelectorAll(".code-line").length, 3);
 });
 
-test("a new file without the chosen view opens in its best view", async (t) => {
-  t.onTestFinished(cleanup);
-
+test("a new file without the chosen view opens in its best view", async () => {
   const view = show({ path: "rows.csv", content: "a,b\n1,2" });
   await userEvent.click(screen.getByRole("button", { name: "Source" }));
   view.rerender(preview({ path: "shot.png", content: "AAAA" }));
@@ -80,9 +78,7 @@ test("a new file without the chosen view opens in its best view", async (t) => {
   assert.ok(view.container.querySelector("img"));
 });
 
-test("a file with its own diff adds a Diff view after its format's views", async (t) => {
-  t.onTestFinished(cleanup);
-
+test("a file with its own diff adds a Diff view after its format's views", async () => {
   const [diff] = parseDiffFiles(
     "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1 +1 @@\n-# Old\n+# Notes",
   );
@@ -108,9 +104,7 @@ test("a file with its own diff adds a Diff view after its format's views", async
   );
 });
 
-test("source and table rows survive a lazy block boundary", (t) => {
-  t.onTestFinished(cleanup);
-
+test("source and table rows survive a lazy block boundary", () => {
   // One row past a block checks the transition without an oversized fixture.
   const lines = Array.from({ length: 201 }, (_, index) => `line ${index}`);
   const log = show({ path: "build.log", content: lines.join("\n") });
@@ -122,9 +116,7 @@ test("source and table rows survive a lazy block boundary", (t) => {
   assert.equal(table.container.querySelectorAll("tbody tr").length, 201);
 });
 
-test("an excerpt numbers its lines from its start line", (t) => {
-  t.onTestFinished(cleanup);
-
+test("an excerpt numbers its lines from its start line", () => {
   const { container } = show({
     path: "notes.txt",
     content: "one\ntwo\n",
@@ -138,9 +130,7 @@ test("an excerpt numbers its lines from its start line", (t) => {
   assert.deepEqual(numbers, ["44", "45"]);
 });
 
-test("an SVG over 64 KB shows as source with a note, never as an image", (t) => {
-  t.onTestFinished(cleanup);
-
+test("an SVG over 64 KB shows as source with a note, never as an image", () => {
   const view = show({
     path: "graph.svg",
     content: `<svg>${" ".repeat(64 * 1024 - 10)}</svg>`,
@@ -152,8 +142,7 @@ test("an SVG over 64 KB shows as source with a note, never as an image", (t) => 
   expect(screen.queryByRole("button", { name: "Image" })).toBeNull();
 });
 
-test("table rows wider than the header keep every cell", (t) => {
-  t.onTestFinished(cleanup);
+test("table rows wider than the header keep every cell", () => {
   const table = show({ path: "ragged.csv", content: "a,b\n1,2,3\n4" });
 
   expect(

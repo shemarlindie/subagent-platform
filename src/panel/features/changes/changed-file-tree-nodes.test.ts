@@ -1,20 +1,7 @@
 import { expect, test } from "vitest";
 
 import { changedFileTree, type TreeNode } from "./changed-file-tree-nodes.ts";
-import type { ListedChange } from "./types.ts";
-
-const files = (paths: string[]): ListedChange[] =>
-  paths.map((path) => ({
-    path,
-    status: "modified",
-    additions: 1,
-    deletions: 0,
-    source: "tool",
-    incomplete: false,
-    signature: path,
-    hunks: 1,
-    lines: 2,
-  }));
+import { listedChange } from "./changes-test-harness.ts";
 
 /** The tree as indented names, which reads more plainly than nested objects. */
 function outline(nodes: TreeNode[], depth = 0): string[] {
@@ -30,13 +17,13 @@ function outline(nodes: TreeNode[], depth = 0): string[] {
 
 test("directories come first, and single-directory chains join into one row", () => {
   const tree = changedFileTree(
-    files([
+    [
       "README.md",
       "src/panel/features/changes/a.ts",
       "src/panel/features/changes/b.ts",
       "src/panel/shared/c.ts",
       "docs/guide.md",
-    ]),
+    ].map(listedChange),
   );
 
   expect(outline(tree)).toEqual([

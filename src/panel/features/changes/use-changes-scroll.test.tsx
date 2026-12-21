@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { onTestFinished, test } from "vitest";
+import { onTestFinished, test, vi } from "vitest";
 
 import type { ChangesReading } from "./changes-reading.ts";
 import { useChangesScroll } from "./use-changes-scroll.ts";
@@ -21,34 +21,10 @@ function Harness({ reading }: HarnessProps) {
   );
 }
 
-/** jsdom has no layout; give every element a scroll and client height. */
-function layout(scrollHeight: number, clientHeight: number) {
-  const proto = HTMLElement.prototype;
-
-  const saved = ["scrollHeight", "clientHeight"].map(
-    (key) => [key, Object.getOwnPropertyDescriptor(proto, key)] as const,
-  );
-
-  Object.defineProperty(proto, "scrollHeight", {
-    configurable: true,
-    get: () => scrollHeight,
-  });
-
-  Object.defineProperty(proto, "clientHeight", {
-    configurable: true,
-    get: () => clientHeight,
-  });
-
-  onTestFinished(() => {
-    for (const [key, descriptor] of saved) {
-      if (descriptor) Object.defineProperty(proto, key, descriptor);
-    }
-  });
-}
-
 test("the saved place is restored, and the restore's own scroll doesn't replace it", () => {
   onTestFinished(cleanup);
-  layout(1000, 200);
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1000);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
 
   const position = { top: 120, anchor: { path: "gone.ts", top: 5 } };
   const reading: ChangesReading = { position, open: new Map() };

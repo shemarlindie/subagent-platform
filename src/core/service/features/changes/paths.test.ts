@@ -1,19 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { onTestFinished, test } from "vitest";
+import { test } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { workspaceFilePath } from "./paths.ts";
 
 // changePath's own rules, such as symlink escapes, are covered with the change store.
-test("workspace file paths resolve to existing files and say why others can't open", async () => {
-  const root = await realpath(
-    await mkdtemp(join(tmpdir(), "subagent-platform-test-")),
-  );
-
-  onTestFinished(() => rm(root, { recursive: true, force: true }));
+test("workspace file paths resolve to existing files and say why others can't open", async (t) => {
+  const root = await realpath(await testDirectory(t, "workspace-path-"));
   const workspace = join(root, "workspace");
   await mkdir(join(workspace, "src"), { recursive: true });
   await writeFile(join(workspace, "src", "a.ts"), "");
