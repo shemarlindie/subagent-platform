@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { test, type TestContext } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { sectionPaths } from "../../../../panel/features/settings/settings-layout.ts";
 import { claudeOverrideDefaults } from "../../../../providers/claude/shared/permissions.ts";
 import type { ModelChoice } from "../../../shared/providers/types.ts";
@@ -62,15 +61,14 @@ const budgets = (
 ) => ({ max_cost_usd: cost, max_runtime_minutes: runtime });
 
 async function fixture(t: TestContext) {
-  const dir = await mkdtemp(join(tmpdir(), "settings-test-"));
+  const dir = await testDirectory(t, "settings-test-");
   const path = join(dir, "settings.sqlite");
   let store = new Store(path);
   let providers = ["fixture"];
   let settings = new Settings(store.database, () => providers);
 
-  t.onTestFinished(async () => {
+  t.onTestFinished(() => {
     if (store.database.client.isOpen) store.close();
-    await rm(dir, { recursive: true, force: true });
   });
 
   return {
@@ -984,13 +982,7 @@ test("Claude session restrictions are scalar user-only settings with stored defa
 });
 
 test("settings accept a new built-in's metadata without provider-ID handling", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "provider-settings-test-"));
-  const store = new Store(join(dir, "settings.sqlite"));
-
-  t.onTestFinished(async () => {
-    store.close();
-    await rm(dir, { recursive: true, force: true });
-  });
+  const { store } = await fixture(t);
 
   const settings = new Settings(
     store.database,

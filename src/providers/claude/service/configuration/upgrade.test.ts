@@ -1,44 +1,12 @@
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { realpath, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { linkExecutable, writeExecutable } from "../../../cli-test-harness.ts";
 import { claudePathVariable } from "./executable.ts";
 import { claudeUpgradeInfo } from "./upgrade.ts";
-
-let root: string;
-
-beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), "claude-upgrade-")));
-});
-
-afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
-});
-
-async function file(path: string) {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, "#!/bin/sh\nexit 1\n");
-  await chmod(path, 0o755);
-
-  return path;
-}
-
-async function link(path: string, target: string) {
-  await mkdir(dirname(path), { recursive: true });
-  await symlink(target, path);
-
-  return path;
-}
 
 const environment = (launcher: string, override = false) => ({
   platform: "darwin" as const,
@@ -49,16 +17,22 @@ const environment = (launcher: string, override = false) => ({
 
 test.skipIf(process.platform === "win32")(
   "Homebrew targets the matching prefix and cask, including latest and quoted paths",
-  async () => {
+  async (t) => {
+    const root = await realpath(await testDirectory(t, "claude-upgrade-"));
+
     for (const cask of ["claude-code", "claude-code@latest"]) {
       const prefix = join(root, "brew's prefix", cask);
 
-      const binary = await file(
+      const binary = await writeExecutable(
         join(prefix, "Caskroom", cask, "2.1.319", "claude"),
       );
 
-      const launcher = await link(join(prefix, "bin", "claude"), binary);
-      const manager = await file(join(prefix, "bin", "brew"));
+      const launcher = await linkExecutable(
+        join(prefix, "bin", "claude"),
+        binary,
+      );
+
+      const manager = await writeExecutable(join(prefix, "bin", "brew"));
 
       const info = await claudeUpgradeInfo(binary, environment(launcher));
 
@@ -84,12 +58,17 @@ test.skipIf(process.platform === "win32")(
 
 test.skipIf(process.platform === "win32")(
   "native updates use the standard launcher and refuse version-pinned overrides",
-  async () => {
-    const binary = await file(
+  async (t) => {
+    const root = await realpath(await testDirectory(t, "claude-upgrade-"));
+
+    const binary = await writeExecutable(
       join(root, ".local", "share", "claude", "versions", "2.1.319"),
     );
 
-    const launcher = await link(join(root, ".local", "bin", "claude"), binary);
+    const launcher = await linkExecutable(
+      join(root, ".local", "bin", "claude"),
+      binary,
+    );
 
     const info = await claudeUpgradeInfo(binary, environment(launcher), root);
     expect(info.command).toBe(`'${launcher}' update`);

@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { extensionPluginOff } from "./extension-plugin.ts";
 
 test("the extension's plugin is off for every marketplace the settings files enable it from", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "extension-plugin-"));
-  t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const root = await testDirectory(t, "extension-plugin-");
   const config = join(root, "config");
   const workspace = join(root, "workspace");
   await mkdir(config);

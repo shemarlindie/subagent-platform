@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { type Options } from "@anthropic-ai/claude-agent-sdk";
@@ -79,8 +79,11 @@ test("M6 PostToolUse records subagent edits and returns an empty result after re
 });
 
 test("every task denies the admin token, and its hook denies file tools on it", async () => {
-  const { c, data: folder } = await context();
-  const data = await realpath(folder);
+  const { c, data, workspace: repo } = await context();
+  // The deny rule must name the real token even when the service uses a symlink.
+  const alias = join(repo, "linked-data");
+  await symlink(data, alias, "dir");
+  vi.stubEnv("SUBAGENT_PLATFORM_DATA", alias);
   const token = join(data, "admin-token");
   await writeFile(token, "token");
   // Worktrees live in the data directory.

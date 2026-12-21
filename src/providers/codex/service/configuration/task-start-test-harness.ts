@@ -1,6 +1,5 @@
 import { symlink } from "node:fs/promises";
 import { delimiter, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { vi } from "vitest";
 
@@ -9,20 +8,14 @@ import {
   until,
 } from "../../../../core/service/features/tasks/runtime/control-test-harness.ts";
 import type { Store } from "../../../../core/service/features/tasks/storage/store.ts";
+import { codexAppServer } from "../../../cli-test-harness.ts";
 import { codexRegistration } from "../registration.ts";
 
 /** Run the registered Codex provider against a disposable native protocol fixture. */
 export async function setupCodex() {
   const { c, dir, db, repo, store } = await setup();
 
-  const fake = fileURLToPath(
-    new URL(
-      "../../../../../tests/support/codex-app-server.mjs",
-      import.meta.url,
-    ),
-  );
-
-  await symlink(fake, join(dir, "codex"));
+  await symlink(codexAppServer, join(dir, "codex"));
   vi.stubEnv("PATH", dir + delimiter + process.env.PATH);
   vi.stubEnv("HOME", dir);
   vi.stubEnv("CODEX_HOME", undefined);

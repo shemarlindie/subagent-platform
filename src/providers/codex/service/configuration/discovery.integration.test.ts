@@ -1,34 +1,27 @@
 import {
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   realpath,
   rename,
-  rm,
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { codexAppServer, writeExecutable } from "../../../cli-test-harness.ts";
 import { AppServerClient } from "../runtime/app-server-client.ts";
 import { CodexDiscovery } from "./discovery.ts";
 import { CodexCli } from "./executable.ts";
 import { launchSettings } from "./launch-settings.ts";
 
-const fake = fileURLToPath(
-  new URL("../../../../../tests/support/codex-app-server.mjs", import.meta.url),
-);
+it("isolates discovery failures and refreshes the installed CLI and paginated catalog", async (t) => {
+  const root = await testDirectory(t, "codex-discovery-");
 
-it("isolates discovery failures and refreshes the installed CLI and paginated catalog", async () => {
-  const root = await mkdtemp(join(tmpdir(), "codex-discovery-"));
-  onTestFinished(() => rm(root, { recursive: true, force: true }));
-
-  await symlink(fake, join(root, "codex"));
+  await symlink(codexAppServer, join(root, "codex"));
 
   const env = {
     PATH: [root, dirname(process.execPath)].join(delimiter),
@@ -37,7 +30,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
     CODEX_HOME: "parent-home",
   };
 
-  const launch = launchSettings(fake, {
+  const launch = launchSettings(codexAppServer, {
     ...env,
     PORT: "1",
     SUBAGENT_PLATFORM_TOKEN: "private",
@@ -210,9 +203,8 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   ).toBe(false);
 }, 25_000);
 
-it("exposes quota only for the current ChatGPT workspace and ignores a late account response", async () => {
-  const root = await mkdtemp(join(tmpdir(), "codex-quota-"));
-  onTestFinished(() => rm(root, { recursive: true, force: true }));
+it("exposes quota only for the current ChatGPT workspace and ignores a late account response", async (t) => {
+  const root = await testDirectory(t, "codex-quota-");
 
   await symlink(process.execPath, join(root, "node"));
 
@@ -237,7 +229,7 @@ it("exposes quota only for the current ChatGPT workspace and ignores a late acco
   expect(reader.current()).toBeNull();
 
   await select("old");
-  await symlink(fake, join(root, "codex"));
+  await symlink(codexAppServer, join(root, "codex"));
   await reader.refreshNow();
   expect(reader.current()).toBeNull();
   await select("ready");
@@ -300,46 +292,39 @@ it("exposes quota only for the current ChatGPT workspace and ignores a late acco
   }
 });
 
-it("detects replacement of the npm platform binary behind an unchanged launcher", async () => {
-  const root = await mkdtemp(join(tmpdir(), "codex-npm-"));
-  onTestFinished(() => rm(root, { recursive: true, force: true }));
+it("detects replacement of the npm platform binary behind an unchanged launcher", async (t) => {
+  const root = await testDirectory(t, "codex-npm-");
   const cli = new CodexCli({ PATH: root }, "darwin", "x64");
   expect((await cli.status({})).message).toContain("Install Codex");
   const packages = join(root, "node_modules/@openai");
   const wrapper = join(packages, "codex/bin/codex.js");
   const dependency = join(packages, "codex-darwin-x64");
   const binary = join(dependency, "vendor/x86_64-apple-darwin/bin/codex");
-  await mkdir(dirname(wrapper), { recursive: true });
+  await writeExecutable(wrapper, `exec "${binary}" "$@"`);
   const firstPackage = join(root, "package-one");
   await mkdir(firstPackage);
   await symlink(firstPackage, dependency);
-  await mkdir(dirname(binary), { recursive: true });
   await writeFile(join(dependency, "package.json"), "{}");
-
-  await writeFile(wrapper, `#!/bin/sh\nexec "${binary}" "$@"\n`, {
-    mode: 0o755,
-  });
 
   await symlink(wrapper, join(root, "codex"));
   const output = join(root, "version");
   const calls = join(root, "calls");
-  const program = `#!/bin/sh\necho probe >> "${calls}"\n/bin/cat "${output}"\n`;
-  await writeFile(binary, program, { mode: 0o755 });
+  const program = `echo probe >> "${calls}"\n/bin/cat "${output}"`;
+  await writeExecutable(binary, program);
   expect((await cli.status({ retryFailed: true })).ready).toBe(false);
   await writeFile(output, "codex-cli 0.172.0");
   expect((await cli.status({})).ready).toBe(false);
   expect((await cli.status({ retryFailed: true })).ready).toBe(true);
   await writeFile(output, "codex-cli 0.100.0");
   expect((await cli.status({ retryFailed: true })).ready).toBe(true);
-  await writeFile(binary + ".new", program, { mode: 0o755 });
+  await writeExecutable(binary + ".new", program);
   await rename(binary + ".new", binary);
   expect((await cli.status({})).details.problem).toBe("too_old");
   // A linked installation can repoint the platform package and keep the old files.
   const nextPackage = join(root, "package-two");
   const nextBinary = join(nextPackage, "vendor/x86_64-apple-darwin/bin/codex");
-  await mkdir(dirname(nextBinary), { recursive: true });
+  await writeExecutable(nextBinary, program);
   await writeFile(join(nextPackage, "package.json"), "{}");
-  await writeFile(nextBinary, program, { mode: 0o755 });
   await writeFile(output, "codex-cli 0.180.0");
   await symlink(nextPackage, dependency + ".new");
   await rename(dependency + ".new", dependency);

@@ -21,6 +21,8 @@ import { ClaudeAgentProvider } from "./provider.ts";
 
 test("Claude SDK query uses native harness, resume, a plain reply, remaining budget and the task's mode", async () => {
   const { c, events, sessions } = await context();
+  c.task.session_id = "existing-session";
+  c.task.cost_usd = 1;
   c.task.budget.max_cost_usd = 5;
   let options: Options | undefined;
   let closed = false;

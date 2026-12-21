@@ -1,18 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import type { RunContext } from "../../../../core/service/features/providers/types.ts";
 import { startSchema } from "../../../../core/shared/tasks/model.ts";
+import { codexAppServer } from "../../../cli-test-harness.ts";
 import { AppServerClient } from "./app-server-client.ts";
 import { CodexProvider, type CodexRuntimeOptions } from "./provider.ts";
 
-it.each([
+it.for([
   "activity history",
   "drop reply",
   "drop start",
@@ -32,16 +32,19 @@ it.each([
   "drop steer",
   "fail",
   "shutdown failure",
-])("handles a native turn on %s", async (prompt) => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "codex-runtime-")));
-
-  onTestFinished(() => rm(root, { recursive: true, force: true }));
+])("handles a native turn on %s", async (prompt, t) => {
+  const root = await realpath(await testDirectory(t, "codex-runtime-"));
 
   const childMode = prompt.startsWith("child");
 
   if (
     childMode ||
-    ["managed", "lost compact identity", "archived resume"].includes(prompt)
+    [
+      "managed",
+      "lost compact identity",
+      "archived resume",
+      "turn list failure",
+    ].includes(prompt)
   ) {
     await writeFile(
       join(root, "discovery-mode"),
@@ -49,17 +52,8 @@ it.each([
     );
   }
 
-  if (prompt === "turn list failure") {
-    await writeFile(join(root, "discovery-mode"), "turn list failure");
-  }
-
   const launch = {
-    executable: fileURLToPath(
-      new URL(
-        "../../../../../tests/support/codex-app-server.mjs",
-        import.meta.url,
-      ),
-    ),
+    executable: codexAppServer,
     env: { PATH: process.env.PATH, HOME: root, CODEX_HOME: root },
     args: [],
   };

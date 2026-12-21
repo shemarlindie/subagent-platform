@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { expect, onTestFinished, test } from "vitest";
+import { expect, test } from "vitest";
 
 import { task } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { NativeRequestError } from "./app-server-client.ts";
 import { childResult } from "./child-result.ts";
 import { deleteSessionTree, sessionTree } from "./session-tree.ts";
@@ -243,10 +243,9 @@ test("child lookup only reads the requested completed turn of a verified descend
   });
 });
 
-test("deleting a session tree removes its generated images and keeps other threads' images", async () => {
+test("deleting a session tree removes its generated images and keeps other threads' images", async (t) => {
   const [root, child, other] = [randomUUID(), randomUUID(), randomUUID()];
-  const home = await realpath(await mkdtemp(join(tmpdir(), "codex-home-")));
-  onTestFinished(() => rm(home, { recursive: true, force: true }));
+  const home = await realpath(await testDirectory(t, "codex-home-"));
   const path = (id: string) => join(home, "sessions", id + ".jsonl");
   const images = (id: string) => join(home, "generated_images", id);
 

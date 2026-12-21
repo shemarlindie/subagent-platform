@@ -1,24 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import type { Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { onTestFinished, test } from "vitest";
+import { test } from "vitest";
 
 import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
-import {
-  type RunContext,
-  type Steer,
-} from "../../../../core/service/features/providers/types.ts";
-import { startSchema, type Task } from "../../../../core/shared/tasks/model.ts";
-import { now } from "../../../../core/shared/time.ts";
-import {
-  claudeOverrideDefaults,
-  resolveClaudePolicy,
-} from "../../shared/permissions.ts";
-import { contextUsage } from "./claude-test-harness.ts";
+import type { Steer } from "../../../../core/service/features/providers/types.ts";
+import { contextUsage, context as runContext } from "./claude-test-harness.ts";
 import { ClaudeAgentProvider } from "./provider.ts";
 
 type Frame = Record<string, unknown>;
@@ -46,70 +33,17 @@ const lifecycle = (command_uuid: string, state: string) => ({
 });
 
 async function context() {
-  const workspace = await mkdtemp(join(tmpdir(), "claude-steering-"));
-  onTestFinished(() => rm(workspace, { recursive: true, force: true }));
-  execFileSync("git", ["init", "-q", workspace]);
+  const { c, events } = await runContext();
   const abort = new AbortController();
-  const events: { type: string }[] = [];
   const taken: string[] = [];
   const deltas: [string, string][] = [];
   let sink: ((steer: Steer) => boolean) | undefined;
 
-  const task: Task = {
-    ...startSchema.parse({
-      provider: "claude",
-      repository: "/repo",
-      description: "Review",
-    }),
-    repository: workspace,
-    workspace,
-    id: "task-steering",
-    title: "Review",
-    owner: "alice",
-    created_by: "user",
-    status: "running",
-    created_at: now(),
-    updated_at: now(),
-    pending_steers: [],
-    queue: [],
-    turn: 1,
-    runtime_ms: 0,
-    provider_options: {
-      claude: {
-        permission_mode: "plan",
-        approval_decider: "user",
-        permission_source: "task",
-        claude_policy: resolveClaudePolicy(claudeOverrideDefaults),
-      },
-    },
-  };
-
-  const c: RunContext = {
-    taskFolder: workspace,
-    attachments: join(workspace, "attachments"),
-    visuals: {
-      staging: join(workspace, "staging"),
-      published: join(workspace, "published"),
-    },
-    fileChanged: () => {},
-    editUnrecorded: () => {},
-    task,
-    signal: abort.signal,
-    emit: (type) => events.push({ type }),
-    emitOpaque: (type) => events.push({ type }),
-    session: () => {},
-    sessionOption: () => {},
-    promptSent: () => {},
-    promptHeld: () => {},
-    input: async () => ({ approved: false }),
-    acceptSteers: (s) => (sink = s),
-    steerTaken: (id) => taken.push(id),
-    planUpdated: () => {},
-    visualShown: () => 1,
-    fileShown: () => 1,
-    wrappedUp: () => {},
-    delta: (id, text) => deltas.push([id, text]),
-  };
+  c.task.worker_profile = "implementer";
+  c.signal = abort.signal;
+  c.acceptSteers = (s) => (sink = s);
+  c.steerTaken = (id) => taken.push(id);
+  c.delta = (id, text) => deltas.push([id, text]);
 
   return {
     c,

@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import {
   mkdir,
-  mkdtemp,
   readFile,
   realpath,
   rename,
@@ -9,11 +8,11 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import {
   claudeSessionDeletionStatus,
   deleteClaudeSession,
@@ -24,16 +23,13 @@ let config: string;
 let project: string;
 let task: { session_id: string; session_state_ref: string };
 
-beforeEach(async () => {
-  config = await realpath(
-    await mkdtemp(join(tmpdir(), "claude-cleanup-caf\u00e9-")),
-  );
+beforeEach(async (t) => {
+  config = await realpath(await testDirectory(t, "claude-cleanup-caf\u00e9-"));
 
   vi.stubEnv("CLAUDE_CONFIG_DIR", config.normalize("NFD"));
   project = join(config, "projects", "first");
   await mkdir(project, { recursive: true });
   task = { session_id: id, session_state_ref: join(project, `${id}.jsonl`) };
-  onTestFinished(() => rm(config, { recursive: true, force: true }));
 });
 
 test("recorded absent sessions succeed without offering nonexistent resources", async () => {

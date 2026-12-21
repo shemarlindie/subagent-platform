@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { test } from "vitest";
 
+import { testDirectory } from "../../../../tests/support/helpers.ts";
 import {
   mentionSearchLogFilename,
   mentionTestModeEnv,
@@ -12,8 +12,6 @@ import {
   resolveMentionSearchEnv,
   searchAgentMentions,
 } from "./mentions.ts";
-
-const claudeReviewer = [{ provider: "claude", profiles: ["reviewer"] }];
 
 test("stdio mention settings use package-relative .env paths and keep MCP overrides", () => {
   const packageRoot = "/checkout";
@@ -48,6 +46,13 @@ test("stdio mention settings use package-relative .env paths and keep MCP overri
 });
 
 test("composer mention search returns Claude for the server name and provider queries", async () => {
+  const search = async (query: string, provider = "claude") =>
+    (
+      await searchAgentMentions(query, [{ provider, profiles: ["reviewer"] }], {
+        [mentionTestModeEnv]: "0",
+      })
+    ).items;
+
   for (const query of [
     "",
     "Claude",
@@ -57,78 +62,50 @@ test("composer mention search returns Claude for the server name and provider qu
     "subx",
     "subx Claude",
   ]) {
-    assert.equal(
-      (
-        await searchAgentMentions(query, claudeReviewer, {
-          [mentionTestModeEnv]: "0",
-        })
-      ).items[0]?.name,
-      "Claude",
-    );
+    assert.equal((await search(query))[0]?.name, "Claude");
   }
 
-  assert.deepEqual(
-    (
-      await searchAgentMentions("unrelated", claudeReviewer, {
-        [mentionTestModeEnv]: "0",
-      })
-    ).items,
-    [],
-  );
-
-  assert.deepEqual(
-    (
-      await searchAgentMentions(
-        "Claude",
-        [{ provider: "fixture", profiles: ["reviewer"] }],
-        { [mentionTestModeEnv]: "0" },
-      )
-    ).items,
-    [],
-  );
+  assert.deepEqual(await search("unrelated"), []);
+  assert.deepEqual(await search("Claude", "fixture"), []);
 });
 
-test("mention test mode always returns a sample and logs the query as JSONL", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "codex-mention-test-"));
+test("mention test mode always returns a sample and logs the query as JSONL", async (t) => {
+  const directory = await testDirectory(t, "codex-mention-test-");
 
   const env = {
     SUBAGENT_PLATFORM_DATA: directory,
     [mentionTestModeEnv]: "1",
   };
 
-  try {
-    const result = await searchAgentMentions("unmatched query", [], env);
-    const [item] = result.items;
-    assert.ok(item);
-    assert.equal(item.name, "Claude");
-    assert.match(item.title ?? "", /sample/i);
-    const { icons } = item;
-    assert.ok(icons);
+  const result = await searchAgentMentions("unmatched query", [], env);
+  const [item] = result.items;
+  assert.ok(item);
+  assert.equal(item.name, "Claude");
+  assert.match(item.title ?? "", /sample/i);
+  const { icons } = item;
+  assert.ok(icons);
 
-    assert.deepEqual(
-      icons.map((icon) => icon.theme),
-      ["light", "dark"],
-    );
+  assert.deepEqual(
+    icons.map((icon) => icon.theme),
+    ["light", "dark"],
+  );
 
-    assert.match(
-      (await readClaudeMention(env)).contents[0]?.text ?? "",
-      /test-only/i,
-    );
+  assert.match(
+    (await readClaudeMention(env)).contents[0]?.text ?? "",
+    /test-only/i,
+  );
 
-    const logPath = join(directory, mentionSearchLogFilename);
-    const [line] = (await readFile(logPath, "utf8")).trim().split("\n");
-    assert.ok(line);
+  const logPath = join(directory, mentionSearchLogFilename);
+  const [line] = (await readFile(logPath, "utf8")).trim().split("\n");
+  assert.ok(line);
 
-    assert.deepEqual(JSON.parse(line), {
-      timestamp: JSON.parse(line).timestamp,
-      query: "unmatched query",
-      providerCheckSkipped: true,
-      resultNames: ["Claude"],
-      testMode: true,
-    });
+  assert.deepEqual(JSON.parse(line), {
+    timestamp: JSON.parse(line).timestamp,
+    query: "unmatched query",
+    providerCheckSkipped: true,
+    resultNames: ["Claude"],
+    testMode: true,
+  });
 
-    assert.equal((await stat(logPath)).mode & 0o777, 0o600);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+  assert.equal((await stat(logPath)).mode & 0o777, 0o600);
 });
