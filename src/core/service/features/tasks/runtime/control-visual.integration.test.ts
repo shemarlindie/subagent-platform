@@ -10,7 +10,7 @@ import { chatItems } from "../../../../shared/tasks/conversation/chat.ts";
 import { viewedImagePage } from "../../attachments/viewed-image.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { pollMessages } from "../conversation/message-poll.ts";
-import { input, setup, TestProvider } from "./control-test-harness.ts";
+import { input, setup, TestProvider, until } from "./control-test-harness.ts";
 
 /** Runs `check` with a started task's worker context, held mid-turn. */
 async function withWorker(
@@ -26,11 +26,11 @@ async function withWorker(
 ) {
   const provider = new TestProvider();
   const run = provider.run.bind(provider);
-  const started = Promise.withResolvers<RunContext>();
+  let context: RunContext | undefined;
   const gate = Promise.withResolvers<void>();
 
   provider.run = async (ctx, prompt) => {
-    started.resolve(ctx);
+    context = ctx;
     await gate.promise;
 
     return run(ctx, prompt);
@@ -41,7 +41,9 @@ async function withWorker(
 
   try {
     const task = await c.start("alice", input(repo));
-    const ctx = await started.promise;
+    await until(() => !!context);
+    assert.ok(context);
+    const ctx = context;
 
     await check({
       ...harness,
