@@ -6,6 +6,7 @@ import {
   pinnedLauncher,
   runAfterTurns,
   upgradeInfo,
+  windowsUpgrade,
 } from "../../../../core/service/features/providers/about.ts";
 import type { ProviderUpgradeInfo } from "../../../../core/shared/about/types.ts";
 import { shellQuote } from "../../../../core/shared/text.ts";
@@ -29,7 +30,9 @@ export function claudeUpgradeInfo(
     },
     async (path, launcher) => {
       // Commands use POSIX shell syntax.
-      if (environment.platform === "win32") return undefined;
+      if (environment.platform === "win32") {
+        return windowsUpgrade(path, "Anthropic.ClaudeCode");
+      }
 
       const cask = await homebrewCask(path, launcher, "claude", {
         "claude-code": "Homebrew (stable)",

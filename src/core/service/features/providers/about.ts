@@ -57,6 +57,33 @@ export async function providerAbout(
   };
 }
 
+/** Only recommend WinGet for binaries inside its matching package directory. */
+export function windowsUpgrade(
+  path: string,
+  id: "OpenAI.Codex" | "Anthropic.ClaudeCode",
+) {
+  if (
+    path
+      .toLowerCase()
+      .includes(("\\WinGet\\Packages\\" + id + "_").toLowerCase())
+  ) {
+    return {
+      installation: "WinGet",
+      command: "winget upgrade --id " + id + " --exact",
+      note: runAfterTurns,
+    };
+  }
+
+  if (path.includes("\\node_modules\\")) {
+    return {
+      installation: "Node package",
+      note: "Update this package with the package manager that installed it, then recheck.",
+    };
+  }
+
+  return undefined;
+}
+
 const unidentified = {
   installation: "Unidentified",
   note: "Use the installer or package manager that provided this executable.",

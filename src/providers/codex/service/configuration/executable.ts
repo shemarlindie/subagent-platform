@@ -35,7 +35,7 @@ async function nativeExecutable(
   platform = process.platform,
   arch: string = process.arch,
 ) {
-  if (!path.endsWith("/@openai/codex/bin/codex.js")) return path;
+  if (!path.endsWith(join("@openai", "codex", "bin", "codex.js"))) return path;
 
   let root = dirname(dirname(path));
 
@@ -54,10 +54,42 @@ async function nativeExecutable(
 
   const cpu = arch === "x64" ? "x86_64" : "aarch64";
 
+  if (platform === "win32") {
+    return join(root, "vendor", `${cpu}-pc-windows-msvc`, "bin", "codex.exe");
+  }
+
   const target =
     platform === "darwin" ? `${cpu}-apple-darwin` : `${cpu}-unknown-linux-musl`;
 
   return join(root, "vendor", target, "bin", "codex");
+}
+
+/** Resolve npm's Windows launcher to its native binary without invoking a shell. */
+export function locateCodex(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  arch: string = process.arch,
+) {
+  return executableOnPath("codex", env, platform, async (directory) => {
+    const exe = join(directory, "codex.exe");
+    if (await isFile(exe)) return exe;
+
+    if (!(await isFile(join(directory, "codex.cmd")))) return undefined;
+
+    const script = join(
+      directory,
+      "node_modules",
+      "@openai",
+      "codex",
+      "bin",
+      "codex.js",
+    );
+
+    if (!(await isFile(script))) return undefined;
+    const binary = await nativeExecutable(script, platform, arch);
+
+    return (await isFile(binary)) ? binary : undefined;
+  });
 }
 
 /** An npm upgrade can replace the native package while retaining its launcher. */
@@ -92,15 +124,15 @@ export class CodexCli {
 
     try {
       if (
-        !["darwin", "linux"].includes(this.platform) ||
+        !["darwin", "linux", "win32"].includes(this.platform) ||
         !["arm64", "x64"].includes(this.arch)
       ) {
         throw new Error(
-          "Codex worker checks cover arm64 and x64 macOS and Linux.",
+          "Codex worker checks cover arm64 and x64 macOS, Linux and Windows.",
         );
       }
 
-      const found = await executableOnPath("codex", this.env, this.platform);
+      const found = await locateCodex(this.env, this.platform, this.arch);
 
       if (!found) {
         throw new Error(

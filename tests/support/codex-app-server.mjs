@@ -58,7 +58,14 @@ const send = (value) => {
 
 // Codex exits once its input closes.
 const lines = createInterface({ input: process.stdin });
-lines.on("close", () => process.exit(exitCode));
+
+lines.on("close", () => {
+  if (process.platform === "win32") {
+    appendFileSync(join(codexHome, "signals"), "EOF\n");
+  }
+
+  process.exit(exitCode);
+});
 
 lines.on("line", (line) => {
   if (process.stdout.writableEnded) return;

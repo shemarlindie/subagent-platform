@@ -1,5 +1,5 @@
 import { realpath, symlink } from "node:fs/promises";
-import { join } from "node:path";
+import { join, toNamespacedPath } from "node:path";
 
 import { expect, test } from "vitest";
 
@@ -10,7 +10,13 @@ import { readSessionRoot } from "./session-root.ts";
 test("verifies a removed worktree through its linked parent directory", async (t) => {
   const home = await realpath(await testDirectory(t, "codex-root-"));
   const linked = join(home, "linked");
-  await symlink(home, linked, "dir");
+
+  await symlink(
+    home,
+    linked,
+    process.platform === "win32" ? "junction" : "dir",
+  );
+
   const id = "thread";
   const path = join(home, "sessions", "rollout-" + id + ".jsonl");
 
@@ -39,6 +45,10 @@ test("verifies a removed worktree through its linked parent directory", async (t
   await expect(readSessionRoot(client, target)).resolves.toMatchObject({
     thread: { ...thread, path },
   });
+
+  client.reportedHome = home;
+  thread.path = toNamespacedPath(path);
+  expect((await readSessionRoot(client, target)).ref).toBe(path);
 
   thread.cwd = join(home, "other");
 

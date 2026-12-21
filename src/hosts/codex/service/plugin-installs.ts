@@ -3,10 +3,10 @@ import { promisify } from "node:util";
 
 import { z } from "zod";
 
-import { executableOnPath } from "../../../core/service/features/providers/executable-path.ts";
 import { logError } from "../../../core/service/platform/logging/logger.ts";
 import { workerEnvironment } from "../../../core/service/platform/service/environment.ts";
 import type { PluginInstallCheck } from "../../../core/shared/panel/plugin-installs.ts";
+import { locateCodex } from "../../../providers/codex/service/configuration/executable.ts";
 import { parentPlugins } from "../../../providers/codex/service/configuration/integrations.ts";
 
 const execute = promisify(execFile);
@@ -36,18 +36,18 @@ function pluginInstalls(output: unknown): PluginInstallCheck {
  */
 export async function checkPluginInstalls(): Promise<PluginInstallCheck> {
   try {
-    const found = await executableOnPath(
-      "codex",
-      process.env,
-      process.platform,
-    );
+    const found = await locateCodex(process.env, process.platform);
 
     if (!found) return { duplicate: false };
 
     const { stdout } = await execute(
       found.path,
       ["plugin", "list", "--marketplace", marketplace, "--json"],
-      { env: workerEnvironment(process.env), timeout: 10_000 },
+      {
+        env: workerEnvironment(process.env),
+        timeout: 10_000,
+        windowsHide: true,
+      },
     );
 
     return pluginInstalls(JSON.parse(stdout));

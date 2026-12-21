@@ -15,7 +15,7 @@ import {
 import { testDirectory } from "../../support/helpers.ts";
 
 test("matches service-recorded identity to a later process inspection", async (t) => {
-  if (process.platform !== "linux" && process.platform !== "darwin") {
+  if (!["linux", "darwin", "win32"].includes(process.platform)) {
     t.skip("The service identity reader is not supported on this platform");
 
     return;

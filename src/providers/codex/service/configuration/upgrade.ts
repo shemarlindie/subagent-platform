@@ -4,10 +4,11 @@ import {
   homebrewCask,
   runAfterTurns,
   upgradeInfo,
+  windowsUpgrade,
 } from "../../../../core/service/features/providers/about.ts";
-import { executableOnPath } from "../../../../core/service/features/providers/executable-path.ts";
 import type { ProviderUpgradeInfo } from "../../../../core/shared/about/types.ts";
 import { shellQuote } from "../../../../core/shared/text.ts";
+import { locateCodex } from "./executable.ts";
 
 /** Offer a command only when it updates the worker's own installation. */
 export function codexUpgradeInfo(
@@ -17,8 +18,10 @@ export function codexUpgradeInfo(
 ): Promise<ProviderUpgradeInfo> {
   return upgradeInfo(
     selected,
-    () => executableOnPath("codex", env, platform),
+    () => locateCodex(env, platform),
     async (path, launcher) => {
+      if (platform === "win32") return windowsUpgrade(path, "OpenAI.Codex");
+
       const cask = await homebrewCask(path, launcher, "codex", {
         codex: "Homebrew",
       });

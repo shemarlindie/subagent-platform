@@ -312,6 +312,7 @@ export async function connectService(): Promise<ServiceConnection> {
         // service runs in its data directory and updates can remove the package.
         cwd: data,
         detached: true,
+        windowsHide: true,
         stdio: ["ignore", log, log],
         env: {
           ...process.env,

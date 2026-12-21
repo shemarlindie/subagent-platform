@@ -71,8 +71,10 @@ one hour. Restarting the service ends those sessions.
 Without `SUBAGENT_PLATFORM_TOKEN`, the service creates
 `<data-directory>/admin-token` when needed and keeps it across restarts. An
 environment override replaces the file's token without writing to the file. Give
-clients the same override. The service applies owner-only permissions to the
-data directory and token file on each start.
+clients the same override. On each start, the service restricts the token file
+to its account. On Windows, use a private data directory on NTFS. The remaining
+files inherit the folder's access rules. On macOS and Linux, the service also
+sets the directory mode to `0700`.
 
 - The stdio proxy reads the token and adds it to forwarded requests. When it
   connects, it sends `/health` a random challenge, and the service answers with

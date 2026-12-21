@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -9,14 +10,39 @@ import { adminToken } from "./token.ts";
 
 const data = (t: import("vitest").TestContext) => testDirectory(t, "ac-token-");
 
-const mode = async (path: string) => (await stat(path)).mode & 0o777;
+async function assertPrivate(path: string) {
+  if (process.platform !== "win32") {
+    assert.equal((await stat(path)).mode & 0o777, 0o600);
+
+    return;
+  }
+
+  const script = `
+$ErrorActionPreference = 'Stop'
+$acl = [IO.File]::GetAccessControl($env:TOKEN_FILE)
+$rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+$user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$acl.AreAccessRulesProtected -and $rules.Count -eq 1 -and $rules[0].IdentityReference -eq $user`;
+
+  const result = execFileSync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-Command", script],
+    {
+      env: { ...process.env, TOKEN_FILE: path },
+      encoding: "utf8",
+      windowsHide: true,
+    },
+  );
+
+  assert.equal(result.trim(), "True");
+}
 
 test("generates an owner-only token once and reuses it", async (t) => {
   const dir = await data(t);
   const token = adminToken(dir, {});
   assert.match(token, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(await readFile(join(dir, "admin-token"), "utf8"), token);
-  assert.equal(await mode(join(dir, "admin-token")), 0o600);
+  await assertPrivate(join(dir, "admin-token"));
   assert.equal(adminToken(dir, {}), token);
 });
 
@@ -26,7 +52,7 @@ test("regenerates an empty token file and tightens its permissions", async (t) =
   await writeFile(path, "\n", { mode: 0o644 });
   const token = adminToken(dir, {});
   assert.equal(token.length, 43);
-  assert.equal(await mode(path), 0o600);
+  await assertPrivate(path);
 });
 
 test("tightens permissions on an existing token file", async (t) => {
@@ -34,7 +60,7 @@ test("tightens permissions on an existing token file", async (t) => {
   const path = join(dir, "admin-token");
   await writeFile(path, "persisted-token\n", { mode: 0o644 });
   assert.equal(adminToken(dir, {}), "persisted-token");
-  assert.equal(await mode(path), 0o600);
+  await assertPrivate(path);
 });
 
 test("rejects short overrides without touching the file", async (t) => {

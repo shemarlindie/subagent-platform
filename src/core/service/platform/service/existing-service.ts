@@ -103,7 +103,9 @@ function cannotStop(
   if (process.platform === "win32") {
     return [
       message(
-        "Windows process info is shown above, but this command cannot safely verify or stop the service.",
+        isExtensionService(owner, error.lockFile)
+          ? "This service owns the lock. Stop it from its terminal for a clean shutdown. Stop-Process forces it to exit."
+          : "Could not verify the Windows service owner. No process was stopped.",
       ),
       message("After verifying the executable, stop it in PowerShell with:"),
       { type: "command", text: `Stop-Process -Id ${owner.pid}` },

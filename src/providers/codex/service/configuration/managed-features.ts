@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { policyFacts } from "../../../../core/shared/providers/policy.ts";
 import type { ProviderPolicy } from "../../../../core/shared/providers/types.ts";
+import type { integrationConfig } from "./integrations.ts";
 
 type FeatureRequirements = Record<string, boolean> | null | undefined;
 
@@ -78,17 +79,39 @@ function isIntegration(name: string) {
   return integrationFeatures.has(name) || name.startsWith("mcp_");
 }
 
+function preferMxc(
+  catalog: z.infer<typeof featureEntry>[],
+  features: FeatureRequirements,
+  config?: z.infer<typeof integrationConfig>,
+) {
+  return (
+    process.platform === "win32" &&
+    config &&
+    !config.windows?.sandbox &&
+    config.features?.prefer_mxc == null &&
+    features?.prefer_mxc === undefined &&
+    catalog.some(
+      ({ name, stage }) => name === "prefer_mxc" && stage !== "removed",
+    )
+  );
+}
+
 export function scopedFeatures(
   catalog: z.infer<typeof featureEntry>[],
   features: FeatureRequirements,
   integrations: boolean,
   subagents = false,
+  config?: z.infer<typeof integrationConfig>,
 ) {
   const inherited = (name: string) => {
     const canonical = featureAliases[name] ?? name;
 
     return (
-      searchFeatures.has(name) || (integrations && isIntegration(canonical))
+      // Sandbox selection belongs to native settings and managed policy.
+      name === "prefer_mxc" ||
+      name === "windows_sandbox_service" ||
+      searchFeatures.has(name) ||
+      (integrations && isIntegration(canonical))
     );
   };
 
@@ -121,6 +144,11 @@ export function scopedFeatures(
     }
 
     flags[canonical] = required;
+  }
+
+  // Ask Codex to prefer MXC only when neither configuration nor policy chose a backend.
+  if (preferMxc(catalog, features, config)) {
+    flags.prefer_mxc = true;
   }
 
   if (!flags.code_mode_host) {

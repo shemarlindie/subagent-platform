@@ -90,7 +90,7 @@ export async function serve({
 
   if (
     !processIdentity &&
-    (process.platform === "linux" || process.platform === "darwin")
+    ["linux", "darwin", "win32"].includes(process.platform)
   ) {
     logEvent("warn", "service.process_identity_unavailable");
   }
