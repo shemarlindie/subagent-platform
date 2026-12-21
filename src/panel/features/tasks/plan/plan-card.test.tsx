@@ -7,15 +7,12 @@ import { onTestFinished, test } from "vitest";
 
 import type { ChatPlan } from "../../../../core/shared/tasks/conversation/chat.ts";
 import type { PlanStep } from "../../../../core/shared/tasks/plan-contract.ts";
+import { steps } from "../../../../core/shared/tasks/plan-test-harness.ts";
 import type { TaskPlan } from "../../../../core/shared/tasks/plan.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
-import { Controller } from "../../../app/state/controller.ts";
-import type { Transport } from "../../../app/state/types.ts";
+import { setup as setupController } from "../../../app/state/controller-test-harness.ts";
 import { PlanCard } from "./plan-card.tsx";
 import { PlanHistoryRow } from "./plan-history-row.tsx";
-
-const steps = (...statuses: PlanStep["status"][]): PlanStep[] =>
-  statuses.map((status, i) => ({ content: `Step ${i + 1}`, status }));
 
 const plan = (s: PlanStep[], stale?: true): TaskPlan => ({
   steps: s,
@@ -25,11 +22,7 @@ const plan = (s: PlanStep[], stale?: true): TaskPlan => ({
 function setup() {
   onTestFinished(cleanup);
 
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
+  const { controller } = setupController();
   onTestFinished(() => controller.dispose());
 
   const card = (

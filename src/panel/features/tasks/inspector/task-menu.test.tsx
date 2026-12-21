@@ -7,43 +7,29 @@ import userEvent from "@testing-library/user-event";
 import { onTestFinished, test, vi } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
-import { Controller } from "../../../app/state/controller.ts";
-import type { Task, Transport } from "../../../app/state/types.ts";
+import {
+  setup as setupController,
+  task as taskFixture,
+} from "../../../app/state/controller-test-harness.ts";
+import type { Task } from "../../../app/state/types.ts";
 import { TaskMenu } from "./task-menu.tsx";
 
 const task: Task = {
-  id: "task-1",
-  repository: "/repo",
-  revision: "HEAD",
-  provider: "claude",
-  worker_profile: "reviewer",
-  title: "Review",
-  description: "Review",
-  workspace_strategy: "worktree",
-  budget: { max_runtime_minutes: 20, max_cost_usd: null },
-  owner: "owner",
+  ...taskFixture("task-1", "/repo"),
   status: "completed",
-  created_at: "",
-  updated_at: "",
-  created_by: "user",
-  pending_steers: [],
-  queue: [],
-  turn: 1,
-  runtime_ms: 0,
 };
 
 // A running task can still open its deletion preview.
 test("task menu disables deletion while another action runs", async () => {
   onTestFinished(cleanup);
 
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
+  const { controller } = setupController();
 
   onTestFinished(() => controller.dispose());
   const snapshot = { ...controller.getSnapshot(), busy: true };
   vi.spyOn(controller, "getSnapshot").mockReturnValue(snapshot);
+
+  const open = vi.spyOn(controller, "open");
 
   const view = render(
     <ControllerContext.Provider value={controller}>
@@ -58,5 +44,5 @@ test("task menu disables deletion while another action runs", async () => {
   const action = await view.findByRole("menuitem", { name: "Delete task" });
   assert.equal(action.getAttribute("aria-disabled"), "true");
   await user.click(action);
-  assert.equal(controller.getSnapshot().dialog, undefined);
+  assert.equal(open.mock.calls.length, 0);
 });

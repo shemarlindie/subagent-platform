@@ -5,8 +5,8 @@ import { act, cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import { expect, test, vi } from "vitest";
 
-import { startSchema } from "../../../../core/shared/tasks/model.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
+import { task as taskFixture } from "../../../app/state/controller-test-harness.ts";
 import type { Controller } from "../../../app/state/controller.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { TaskRow } from "../list/task-row.tsx";
@@ -19,24 +19,9 @@ Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
 });
 
 const task = (patch: Partial<Task>): Task => ({
-  ...startSchema.parse({
-    provider: "claude",
-    repository: "/repo",
-    title: "t",
-    description: "t",
-    worker_profile: "reviewer",
-  }),
-  id: "t",
+  ...taskFixture("t", "/repo"),
   title: "t",
-  owner: "o",
-  repository: "/repo",
-  status: "running",
-  created_at: "",
-  updated_at: "",
-  created_by: "user",
-  pending_steers: [],
-  queue: [],
-  turn: 1,
+  description: "t",
   runtime_ms: 60_000,
   ...patch,
 });

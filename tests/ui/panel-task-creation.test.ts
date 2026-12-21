@@ -298,13 +298,9 @@ test("the composer warns about a lost worktree default and starts in place", asy
 
   await user.keyboard("{Enter}");
 
-  await waitFor(() => {
-    const args = transport.calls.find((call) => call.name === "start_task")
-      ?.args as { workspace_strategy: string; revision: string } | undefined;
-
-    assert.equal(args?.workspace_strategy, "current_repo");
-    assert.equal(args?.revision, "HEAD");
-  });
+  const { args } = await startedTask(transport);
+  assert.equal(args.workspace_strategy, "current_repo");
+  assert.equal(args.revision, "HEAD");
 });
 
 test("a project with no commit has one workspace, and a ready project restores the default", async (t) => {
@@ -354,12 +350,7 @@ test("a project with no commit has one workspace, and a ready project restores t
   await enterTask(user, "Tidy this folder");
   await user.click(screen.getByRole("button", { name: "Start task" }));
 
-  // The saved worktree default must not reach the service's explicit error.
-  await waitFor(() => {
-    const args = transport.calls.find((call) => call.name === "start_task")
-      ?.args as { workspace_strategy: string; revision: string } | undefined;
-
-    assert.equal(args?.workspace_strategy, "current_repo");
-    assert.equal(args?.revision, "HEAD");
-  });
+  const { args } = await startedTask(transport);
+  assert.equal(args.workspace_strategy, "current_repo");
+  assert.equal(args.revision, "HEAD");
 });

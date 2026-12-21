@@ -5,21 +5,22 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
-import type { Controller } from "../../../app/state/controller.ts";
-import type { Snapshot, Task } from "../../../app/state/types.ts";
+import {
+  setup,
+  task as taskFixture,
+} from "../../../app/state/controller-test-harness.ts";
+import type { Task } from "../../../app/state/types.ts";
 import { InlinePermissionRequest } from "./inline-permission-request.tsx";
 
 test("permission request is actionable inline with a focused optional message", async () => {
   onTestFinished(cleanup);
 
-  const snapshot = { busy: false } as Snapshot;
-  const decidePermission = vi.fn().mockResolvedValue(undefined);
+  const { controller } = setup();
+  onTestFinished(() => controller.dispose());
 
-  const controller = {
-    subscribe: () => () => {},
-    getSnapshot: () => snapshot,
-    taskActions: { decidePermission },
-  } as unknown as Controller;
+  const decidePermission = vi
+    .spyOn(controller.taskActions, "decidePermission")
+    .mockResolvedValue(undefined);
 
   const request = {
     id: "permission-1",
@@ -32,24 +33,9 @@ test("permission request is actionable inline with a focused optional message", 
   } satisfies Task["pending_input"];
 
   const task: Task = {
-    id: "task-1",
-    repository: "/repo",
-    revision: "HEAD",
-    provider: "claude",
+    ...taskFixture("task-1"),
     worker_profile: "implementer",
-    title: "Test permission request",
-    description: "Test permission request rendering.",
-    workspace_strategy: "worktree",
-    budget: { max_runtime_minutes: 20, max_cost_usd: 5 },
-    owner: "owner",
     status: "waiting",
-    created_at: "",
-    updated_at: "",
-    created_by: "user",
-    pending_steers: [],
-    queue: [],
-    turn: 1,
-    runtime_ms: 0,
     pending_input: request,
   };
 

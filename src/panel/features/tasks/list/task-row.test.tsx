@@ -5,19 +5,19 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { onTestFinished, test, vi } from "vitest";
 
+import { steps } from "../../../../core/shared/tasks/plan-test-harness.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
-import { task } from "../../../app/state/controller-test-harness.ts";
-import { Controller } from "../../../app/state/controller.ts";
-import type { Task, Transport } from "../../../app/state/types.ts";
+import {
+  setup as setupController,
+  task,
+} from "../../../app/state/controller-test-harness.ts";
+import type { Task } from "../../../app/state/types.ts";
 import { TaskRow } from "./task-row.tsx";
 
 function renderRow(row: Task) {
   onTestFinished(cleanup);
 
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
+  const { controller } = setupController();
 
   onTestFinished(() => controller.dispose());
 
@@ -27,6 +27,11 @@ function renderRow(row: Task) {
     </ControllerContext.Provider>,
   );
 
+  return { controller, view };
+}
+
+function openRowMenu(row: Task) {
+  const { controller, view } = renderRow(row);
   const element = view.container.querySelector<HTMLElement>("[data-task]");
   assert.ok(element);
   fireEvent.contextMenu(element);
@@ -36,7 +41,7 @@ function renderRow(row: Task) {
 
 test("right-clicking an unread row offers Mark read", async () => {
   const unread = { ...task("a"), unread: true as const };
-  const { controller, view } = renderRow(unread);
+  const { controller, view } = openRowMenu(unread);
   const toggle = vi.spyOn(controller.taskActions.unread, "toggle");
   const select = vi.spyOn(controller.selection, "select");
 
@@ -50,7 +55,7 @@ test("right-clicking an unread row offers Mark read", async () => {
 
 test("right-clicking a completed row offers Archive", async () => {
   const completed = { ...task("a"), status: "completed" as const };
-  const { controller, view } = renderRow(completed);
+  const { controller, view } = openRowMenu(completed);
 
   const archive = vi
     .spyOn(controller.taskActions.archive, "setArchived")
@@ -71,21 +76,12 @@ test("a row names its title, worker, unread state and status", () => {
 
   const { view } = renderRow(unread);
 
-  // The open context menu hides the row from the accessibility tree. Without
-  // layout, jsdom joins the inline parts without spaces.
   view.getByRole("button", {
     name: /^Plan the rollout\s*reviewer\s*Unread\s*Completed$/,
-    hidden: true,
   });
 });
 
 test("a row counts its plan's steps while some are left", () => {
-  const steps = (...done: boolean[]) =>
-    done.map((d, i) => ({
-      content: `Step ${i + 1}`,
-      status: d ? ("completed" as const) : ("pending" as const),
-    }));
-
   const count = (row: Task) =>
     renderRow(row)
       .view.container.querySelector(".row-plan")
@@ -97,11 +93,11 @@ test("a row counts its plan's steps while some are left", () => {
   });
 
   assert.equal(
-    count(plan(steps(true, false, false))),
+    count(plan(steps("completed", "pending", "pending"))),
     "1/3 · 1 of 3 steps done",
   );
 
-  assert.equal(count(plan(steps(true, true))), undefined);
+  assert.equal(count(plan(steps("completed", "completed"))), undefined);
 });
 
 test("an idle row shows its latest question, and nothing for a recap alone", () => {

@@ -5,38 +5,23 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
-import { Controller } from "../../../app/state/controller.ts";
-import type { Task, Transport } from "../../../app/state/types.ts";
+import {
+  setup as setupController,
+  task as taskFixture,
+} from "../../../app/state/controller-test-harness.ts";
+import type { Task } from "../../../app/state/types.ts";
 import { TaskTitle } from "./task-title.tsx";
 
 afterEach(cleanup);
 
 const task: Task = {
-  id: "task-1",
-  repository: "/repo",
-  revision: "HEAD",
-  provider: "claude",
-  worker_profile: "reviewer",
-  title: "Review",
+  ...taskFixture("task-1", "/repo"),
   description: "Review the full authentication workflow.",
-  workspace_strategy: "worktree",
-  budget: { max_runtime_minutes: 20, max_cost_usd: null },
-  owner: "owner",
   status: "completed",
-  created_at: "",
-  updated_at: "",
-  created_by: "user",
-  pending_steers: [],
-  queue: [],
-  turn: 1,
-  runtime_ms: 0,
 };
 
 function setup() {
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as Transport,
-    { hidden: () => false, wide: () => false },
-  );
+  const { controller } = setupController();
 
   const tool = vi.spyOn(controller, "tool").mockResolvedValue({});
   const refresh = vi.spyOn(controller, "refresh").mockResolvedValue();

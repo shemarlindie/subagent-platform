@@ -5,12 +5,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "vitest";
 
-import type { PlanStep } from "../../../../core/shared/tasks/plan-contract.ts";
+import { steps } from "../../../../core/shared/tasks/plan-test-harness.ts";
 import { event, parseHtml } from "../activity/activity-ui-test-harness.ts";
 import { EventList } from "../activity/event-list.tsx";
-
-const steps = (...statuses: PlanStep["status"][]): PlanStep[] =>
-  statuses.map((status, i) => ({ content: `Step ${i + 1}`, status }));
 
 test("Activity shows a new plan in full and an update with only its changed steps", () => {
   const html = parseHtml(

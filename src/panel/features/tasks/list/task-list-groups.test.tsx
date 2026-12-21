@@ -1,16 +1,14 @@
 // @vitest-environment jsdom
 import assert from "node:assert/strict";
 
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { cleanup, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, onTestFinished, test, vi } from "vitest";
 
-import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import { task } from "../../../app/state/controller-test-harness.ts";
-import { Controller } from "../../../app/state/controller.ts";
-import type { Snapshot, Task, Transport } from "../../../app/state/types.ts";
+import type { Snapshot, Task } from "../../../app/state/types.ts";
 import { getElement } from "../../../shared/utils/dom-test-harness.ts";
-import { TaskList } from "./task-list.tsx";
+import { renderTaskList } from "./task-list-test-harness.ts";
 
 const named = (id: string, repository: string, patch: Partial<Task> = {}) => ({
   ...task(id, repository),
@@ -27,41 +25,11 @@ const tasks = [
 beforeEach(() => localStorage.clear());
 
 function setup(patch: Partial<Snapshot> = {}) {
-  onTestFinished(cleanup);
-
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
-  onTestFinished(() => controller.dispose());
-
-  vi.spyOn(controller, "getSnapshot").mockReturnValue({
-    ...controller.getSnapshot(),
-    connected: true,
-    taskListLoading: false,
+  const { controller, view, update } = renderTaskList({
     tasks,
     filter: "all",
     ...patch,
   });
-
-  const list = () => (
-    <ControllerContext.Provider value={controller}>
-      <TaskList />
-    </ControllerContext.Provider>
-  );
-
-  const view = render(list());
-
-  // Shows a later snapshot, as when the controller publishes one.
-  const update = (next: Partial<Snapshot>) => {
-    vi.spyOn(controller, "getSnapshot").mockReturnValue({
-      ...controller.getSnapshot(),
-      ...next,
-    });
-
-    view.rerender(list());
-  };
 
   const group = (name: string) =>
     view.getByRole("group", { name: new RegExp(`^${name}`) });
