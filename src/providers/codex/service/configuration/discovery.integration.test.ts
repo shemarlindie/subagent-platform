@@ -208,7 +208,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   expect(
     policy?.notes.some(({ label }) => label === "Worker availability"),
   ).toBe(false);
-}, 25_000);
+});
 
 it("exposes quota only for the current ChatGPT workspace and ignores a late account response", async (t) => {
   const root = await testDirectory(t, "codex-quota-");

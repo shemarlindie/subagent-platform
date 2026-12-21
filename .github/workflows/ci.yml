@@ -56,8 +56,9 @@ jobs:
         timeout-minutes: 5
       - name: Unit and integration tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: npx vitest run
-        timeout-minutes: 10
+        # Concurrent CLI and PowerShell startups can stall on Windows Arm.
+        run: npx vitest run ${{ matrix.os == 'windows-11-arm' && '--maxWorkers=2' || '' }}
+        timeout-minutes: 15
       # Usually under 30 seconds. The limit allows a slow Ubuntu package mirror
       # and stops a stalled one, which otherwise retries for many minutes.
       - name: Install Chromium
