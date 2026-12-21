@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { type Options } from "@anthropic-ai/claude-agent-sdk";
 import { expect, test, vi } from "vitest";
@@ -9,6 +9,10 @@ import {
   fakeClaudePath,
   readyClaudeCli,
 } from "../../../../../tests/support/claude-cli.ts";
+import {
+  directoryLink,
+  linkedFile,
+} from "../../../../../tests/support/links.ts";
 import {
   claudeOverrideDefaults,
   resolveClaudePolicy,
@@ -78,11 +82,16 @@ test("M6 PostToolUse records subagent edits and returns an empty result after re
   );
 });
 
+const rule = (path: string) =>
+  path
+    .replace(/^([A-Z]):/i, (_, drive: string) => "/" + drive.toLowerCase())
+    .replaceAll("\\", "/");
+
 test("every task denies the admin token, and its hook denies file tools on it", async () => {
   const { c, data, workspace: repo } = await context();
   // The deny rule must name the real token even when the service uses a symlink.
   const alias = join(repo, "linked-data");
-  await symlink(data, alias, "dir");
+  await symlink(data, alias, directoryLink);
   vi.stubEnv("SUBAGENT_PLATFORM_DATA", alias);
   const token = join(data, "admin-token");
   await writeFile(token, "token");
@@ -90,7 +99,7 @@ test("every task denies the admin token, and its hook denies file tools on it", 
   const workspace = join(data, "worktrees", "task-test");
   await mkdir(workspace, { recursive: true });
   await writeFile(join(workspace, "own.txt"), "own");
-  await symlink(token, join(workspace, "link"));
+  const link = await linkedFile(token, join(workspace, "link"));
   c.task.workspace = workspace;
   c.task.worker_profile = "implementer";
 
@@ -105,7 +114,7 @@ test("every task denies the admin token, and its hook denies file tools on it", 
     new AbortController(),
   );
 
-  expect(options.settings.permissions?.deny).toContain(`Read(/${token})`);
+  expect(options.settings.permissions?.deny).toContain(`Read(/${rule(token)})`);
 
   assert.equal(
     adminTokenRule("C:\\data\\admin-token"),
@@ -133,7 +142,12 @@ test("every task denies the admin token, and its hook denies file tools on it", 
     ).hookSpecificOutput?.permissionDecision;
 
   assert.equal(await decision("Read", { file_path: token }), "deny");
-  assert.equal(await decision("Read", { file_path: "link" }), "deny");
+
+  assert.equal(
+    await decision("Read", { file_path: relative(workspace, link) }),
+    "deny",
+  );
+
   assert.equal(await decision("Write", { file_path: token }), "deny");
   assert.equal(await decision("Grep", { pattern: "x", path: data }), "deny");
   assert.equal(await decision("Glob", { pattern: "*", path: data }), "deny");
@@ -172,15 +186,15 @@ test("a task's attachments and published visuals are readable and fixed, and its
   expect(options.settings).toMatchObject({
     permissions: {
       allow: expect.arrayContaining([
-        `Edit(/${staging}/**)`,
-        `Write(/${staging}/**)`,
+        `Edit(/${rule(staging)}/**)`,
+        `Write(/${rule(staging)}/**)`,
       ]),
       deny: [
         expect.stringMatching(/^Read/),
-        `Edit(/${folder}/**)`,
-        `Write(/${folder}/**)`,
-        `Edit(/${published}/**)`,
-        `Write(/${published}/**)`,
+        `Edit(/${rule(folder)}/**)`,
+        `Write(/${rule(folder)}/**)`,
+        `Edit(/${rule(published)}/**)`,
+        `Write(/${rule(published)}/**)`,
       ],
     },
   });
@@ -202,7 +216,7 @@ test("a task's attachments and published visuals are readable and fixed, and its
 
   const file = join(folder, "1-note.txt");
   await writeFile(file, "note");
-  await symlink(file, join(workspace, "note-link"));
+  const link = await linkedFile(file, join(workspace, "note-link"));
 
   assert.equal(
     await editDecision(options, "Write", join(folder, "new")),
@@ -210,7 +224,12 @@ test("a task's attachments and published visuals are readable and fixed, and its
   );
 
   assert.equal(await editDecision(options, "NotebookEdit", file), "deny");
-  assert.equal(await editDecision(options, "Edit", "note-link"), "deny");
+
+  assert.equal(
+    await editDecision(options, "Edit", relative(workspace, link)),
+    "deny",
+  );
+
   assert.equal(await editDecision(options, "Read", file), undefined);
   assert.equal(await editDecision(options, "Edit", "a.ts"), undefined);
 });

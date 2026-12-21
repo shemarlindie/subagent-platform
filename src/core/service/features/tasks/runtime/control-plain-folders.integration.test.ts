@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, realpath, rm } from "node:fs/promises";
+import { mkdir, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test, type TestContext } from "vitest";
 
+import { blockDirectory } from "../../../../../../tests/support/block-directory.ts";
 import { testDirectory } from "../../../../../../tests/support/helpers.ts";
 import { copyCommittedRepository } from "../../../../../../tests/support/repository-test-harness.ts";
 import { Workspaces } from "../../workspaces/workspace.ts";
@@ -170,7 +171,7 @@ test("a removed .git doesn't fail the task's next new session", async (context) 
   assert.equal(second.no_git, true);
 });
 
-test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
+test.skipIf(process.getuid?.() === 0)(
   "a blocked root doesn't stop tasks in other projects",
   async (context) => {
     const f = await folders(context);
@@ -179,8 +180,7 @@ test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
     await mkdir(blocked, { recursive: true });
     f.c.workspaces.allowedRoots.push(blocked);
     f.c.workspaces.exactRoots.push(blocked);
-    await chmod(parent, 0o000);
-    context.onTestFinished(() => chmod(parent, 0o755));
+    await blockDirectory(parent);
 
     assert.equal((await f.start(f.plain)).repository, f.plain);
   },

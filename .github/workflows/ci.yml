@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     # The MACOS_RUNNER variable moves the macOS checks to a self-hosted runner.
     # The matrix value stays macos-latest so check names don't change.
     runs-on: ${{ matrix.os == 'macos-latest' && vars.MACOS_RUNNER || matrix.os }}
@@ -76,45 +76,15 @@ jobs:
 
       - name: Claude Code pane interactions
         id: pane
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.os != 'macos-latest' && steps.build.outcome == 'success' }}
         run: node --import tsx scripts/test-mod.mjs
         timeout-minutes: 5
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.pane.outcome == 'failure' }}
         with:
-          name: claude-pane-failures
+          name: claude-pane-failures-${{ matrix.os }}
           path: test-results/claude-code/search-*/*.json
           if-no-files-found: ignore
-
-  # The remaining suites include POSIX shell fixtures and privileged symlinks.
-  windows:
-    name: Packaging (windows-latest)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm install --global @openai/codex@0.172.0
-      - run: npm run build
-      - run: npx vitest run tests/integration/package
-      - run: npx vitest run src/core/service/features/settings/settings-file.integration.test.ts
-      - run: npx vitest run src/core/service/features/attachments/project-file.test.ts
-      - run: >-
-          npx vitest run
-          src/core/service/platform/service/token.test.ts
-          tests/integration/service/process-info.test.ts
-          tests/integration/service/logging-service.test.ts
-          src/providers/codex/service/configuration/managed-policy.test.ts
-          src/providers/codex/service/runtime/provider.integration.test.ts
-          src/providers/codex/service/runtime/session-root.test.ts
-          src/core/service/features/projects/project-picker.test.ts
-          src/core/service/features/workspaces/workspace.integration.test.ts
-          src/panel/features/file-preview/markdown/markdown-view.test.tsx
-      - run: npx vitest run projects.integration.test.ts -t "approved parent roots"
-      - run: npx vitest run session-cleanup.test.ts -t "unreadable project stores|configured parent links|reviewed cleanup"
 
   # A pull request that adds a plugin to the marketplace or changes a listed
   # version may merge only once that version is published. A release must be

@@ -19,8 +19,9 @@ policy still applies.
 
 ## Upgrade guidance
 
-**Settings > About** offers a copyable upgrade command for WinGet, a Homebrew
-cask or a global npm package when the worker runs that installation's launcher.
+**Settings > About** offers a copyable upgrade command for a matching WinGet
+package on Windows or a Homebrew cask or global npm launcher on macOS and Linux.
+For npm on Windows, update the package in its original installation prefix.
 
 ## For maintainers
 

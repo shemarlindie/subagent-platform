@@ -525,6 +525,7 @@ npm test
 ```
 
 Install Chromium once after setup, and again when a Playwright upgrade needs it.
+Windows command fixtures use the C# compiler included with .NET Framework 4.x.
 
 - `npm run typecheck` checks schema freshness and TypeScript across production,
   development and test code.

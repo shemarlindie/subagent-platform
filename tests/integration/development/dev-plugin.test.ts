@@ -20,13 +20,12 @@ import {
   challengeHeader,
   healthProof,
 } from "../../../src/core/service/platform/service/health-proof.ts";
+import { locateCodex } from "../../../src/providers/codex/service/configuration/executable.ts";
 import { serveTestServer, testDirectory } from "../../support/helpers.ts";
 
 const exec = promisify(execFile);
 
 function findCli(name: string) {
-  if (process.platform === "win32") return;
-
   try {
     return execFileSync("which", [name]).toString().trim();
   } catch {
@@ -34,8 +33,20 @@ function findCli(name: string) {
   }
 }
 
-const codex = process.env.CODEX_BIN || findCli("codex");
-const claude = process.env.SUBAGENT_PLATFORM_CLAUDE_PATH || findCli("claude");
+const codex =
+  process.env.CODEX_BIN ||
+  (await locateCodex(process.env, process.platform))?.path;
+
+const claude =
+  process.env.SUBAGENT_PLATFORM_CLAUDE_PATH ||
+  (process.platform === "win32"
+    ? join(
+        process.cwd(),
+        "node_modules",
+        `@anthropic-ai/claude-agent-sdk-win32-${process.arch}`,
+        "claude.exe",
+      )
+    : findCli("claude"));
 
 // Exercise the real packaging and CLI with a tiny build and isolated state.
 async function fixture(t: TestContext) {
@@ -121,90 +132,87 @@ for (const file of ["main.js", "stdio.js", "claude-code-stdio.js", "mod.js", "ap
   };
 }
 
-describe.skipIf(!codex || process.platform === "win32")(
-  "dev plugin script",
-  () => {
-    test("updates a same-version build and uninstalls repeatedly", async (t) => {
-      const { run, installed, codex } = await fixture(t);
-      await run("install", { BUILD_ID: "old" });
-      await run("update", { BUILD_ID: "new" });
-      const files = await installed();
-      assert.ok(files.includes("new"));
-      assert.ok(!files.includes("old"));
+describe.skipIf(!codex)("dev plugin script", () => {
+  test("updates a same-version build and uninstalls repeatedly", async (t) => {
+    const { run, installed, codex } = await fixture(t);
+    await run("install", { BUILD_ID: "old" });
+    await run("update", { BUILD_ID: "new" });
+    const files = await installed();
+    assert.ok(files.includes("new"));
+    assert.ok(!files.includes("old"));
 
-      await run("uninstall");
-      await run("uninstall");
-      await assert.rejects(installed());
-      const { stdout } = await codex("plugin", "marketplace", "list", "--json");
-      assert.deepEqual(JSON.parse(stdout).marketplaces, []);
+    await run("uninstall");
+    await run("uninstall");
+    await assert.rejects(installed());
+    const { stdout } = await codex("plugin", "marketplace", "list", "--json");
+    assert.deepEqual(JSON.parse(stdout).marketplaces, []);
+  });
+
+  test("a failed build preserves the installation", async (t) => {
+    const { run, installed } = await fixture(t);
+    await run("install", { BUILD_ID: "old" });
+    await assert.rejects(run("update", { BUILD_FAIL: "1" }));
+    assert.ok((await installed()).includes("old"));
+  });
+
+  test("requires consent to stop a plugin service and leaves development services alone", async (t) => {
+    const { data, run } = await fixture(t);
+    const token = "dev-plugin-test-token-not-a-real-credential";
+    let launcher = "stdio";
+    let drains = 0;
+
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "application/json");
+
+      if (req.url === "/health") {
+        res.end(
+          JSON.stringify({
+            service: "subagent-platform",
+            status: "ok",
+            launcher,
+            proof: healthProof(token, String(req.headers[challengeHeader])),
+          }),
+        );
+      } else if (req.method === "POST" && req.url === "/api/service/drain") {
+        assert.equal(req.headers.authorization, "Bearer " + token);
+        drains++;
+
+        res
+          .writeHead(202)
+          .end(JSON.stringify({ status: "draining", running: 0 }));
+      } else {
+        res.writeHead(404).end();
+      }
     });
 
-    test("a failed build preserves the installation", async (t) => {
-      const { run, installed } = await fixture(t);
-      await run("install", { BUILD_ID: "old" });
-      await assert.rejects(run("update", { BUILD_FAIL: "1" }));
-      assert.ok((await installed()).includes("old"));
-    });
+    const origin = await serveTestServer(t, server);
 
-    test("requires consent to stop a plugin service and leaves development services alone", async (t) => {
-      const { data, run } = await fixture(t);
-      const token = "dev-plugin-test-token-not-a-real-credential";
-      let launcher = "stdio";
-      let drains = 0;
+    await writeFile(
+      join(data, "service.json"),
+      JSON.stringify({
+        origin,
+        pid: process.pid,
+        startedAt: "fixture",
+      }),
+    );
 
-      const server = createServer((req, res) => {
-        res.setHeader("Content-Type", "application/json");
+    await writeFile(join(data, "admin-token"), token);
 
-        if (req.url === "/health") {
-          res.end(
-            JSON.stringify({
-              service: "subagent-platform",
-              status: "ok",
-              launcher,
-              proof: healthProof(token, String(req.headers[challengeHeader])),
-            }),
-          );
-        } else if (req.method === "POST" && req.url === "/api/service/drain") {
-          assert.equal(req.headers.authorization, "Bearer " + token);
-          drains++;
+    await run("uninstall");
+    assert.equal(drains, 0);
+    await run("uninstall --stop-service");
+    assert.equal(drains, 1);
 
-          res
-            .writeHead(202)
-            .end(JSON.stringify({ status: "draining", running: 0 }));
-        } else {
-          res.writeHead(404).end();
-        }
-      });
+    launcher = "foreground";
 
-      const origin = await serveTestServer(t, server);
+    await assert.rejects(
+      run("uninstall --stop-service"),
+      /wasn't started by the plugin/,
+    );
 
-      await writeFile(
-        join(data, "service.json"),
-        JSON.stringify({
-          origin,
-          pid: process.pid,
-          startedAt: "fixture",
-        }),
-      );
-
-      await writeFile(join(data, "admin-token"), token);
-
-      await run("uninstall");
-      assert.equal(drains, 0);
-      await run("uninstall --stop-service");
-      assert.equal(drains, 1);
-
-      launcher = "foreground";
-
-      await assert.rejects(
-        run("uninstall --stop-service"),
-        /wasn't started by the plugin/,
-      );
-
-      assert.equal(drains, 1);
-    });
-  },
-);
+    assert.equal(drains, 1);
+  });
+});
 
 test.skipIf(!claude)(
   "Claude Code updates a same-version build and uninstalls repeatedly",

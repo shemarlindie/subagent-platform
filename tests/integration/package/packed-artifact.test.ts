@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import {
   access,
-  chmod,
   cp,
   mkdir,
   mkdtemp,
@@ -16,7 +15,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -32,6 +31,8 @@ import {
 
 import type { AboutInfo } from "../../../src/core/shared/about/types.ts";
 import type { ProviderReadiness } from "../../../src/core/shared/providers/types.ts";
+import { fakeClaude } from "../../../src/providers/cli-test-harness.ts";
+import { directoryLink } from "../../support/links.ts";
 import { extractPackage } from "../../support/packed-package.ts";
 import {
   packagedService,
@@ -76,15 +77,6 @@ function nativeExecutable(bytes: Buffer) {
     ) ||
     bytes.subarray(0, 2).toString("latin1") === "MZ"
   );
-}
-
-/** A fake `claude` that prints the given `--version` output. */
-async function fakeClaude(path: string, version: string) {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `#!/bin/sh\necho '${version} (Claude Code)'\n`);
-  await chmod(path, 0o755);
-
-  return path;
 }
 
 async function claudeWorker(client: Client) {
@@ -562,93 +554,104 @@ describe("packed artifact", () => {
     },
   );
 
-  // Fake CLIs are shell scripts.
-  test
-    .skipIf(process.platform === "win32")
-    .concurrent(
-      "an unsupported or missing Claude Code blocks Claude tasks and nothing else",
-      async () => {
-        const bin = join(root, "claude-versions");
-        const supported = await fakeClaude(join(bin, "supported"), "2.1.324");
-        const old = await fakeClaude(join(bin, "old"), "2.0.0");
-        const newer = await fakeClaude(join(bin, "newer"), "9.0.0");
-        // The override is a symlink, as installers make, retargeted between checks.
-        const link = join(root, "claude-link");
-        await symlink(supported, link);
-        const overridden = await extraService("data-override");
+  test.concurrent(
+    "an unsupported or missing Claude Code blocks Claude tasks and nothing else",
+    async () => {
+      const bin = join(root, "claude-versions");
 
-        const client = await connectStdio(overridden, {
-          SUBAGENT_PLATFORM_CLAUDE_PATH: link,
+      const supported = await fakeClaude(
+        join(bin, "supported", "claude"),
+        "2.1.324 (Claude Code)",
+      );
+
+      const old = await fakeClaude(
+        join(bin, "old", "claude"),
+        "2.0.0 (Claude Code)",
+      );
+
+      const newer = await fakeClaude(
+        join(bin, "newer", "claude"),
+        "9.0.0 (Claude Code)",
+      );
+
+      // The override is a symlink, as installers make, retargeted between checks.
+      const alias = join(root, "claude-link");
+      await symlink(dirname(supported), alias, directoryLink);
+      const link = join(alias, basename(supported));
+      const overridden = await extraService("data-override");
+
+      const client = await connectStdio(overridden, {
+        SUBAGENT_PLATFORM_CLAUDE_PATH: link,
+      });
+
+      const retarget = async (target: string) => {
+        await unlink(alias);
+        await symlink(dirname(target), alias, directoryLink);
+      };
+
+      try {
+        let worker = await claudeWorker(client);
+        assert.equal(worker.readiness.ready, true);
+
+        assert.deepEqual(worker.readiness.details, {
+          executable: supported,
+          version: "2.1.324",
+          supported_versions: worker.readiness.details.supported_versions,
         });
 
-        const retarget = async (target: string) => {
-          await unlink(link);
-          await symlink(target, link);
-        };
+        await retarget(old);
+        worker = await claudeWorker(client);
+        assert.equal(worker.readiness.ready, false);
+        assert.match(worker.readiness.message ?? "", /2\.0\.0 .* older than/);
+        assert.equal(worker.models, undefined);
 
-        try {
-          let worker = await claudeWorker(client);
-          assert.equal(worker.readiness.ready, true);
+        const refused = await callError(client, "start_task", {
+          provider: "claude",
+          description: "Review the README",
+          worker_profile: "reviewer",
+          repository,
+        });
 
-          assert.deepEqual(worker.readiness.details, {
-            executable: supported,
-            version: "2.1.324",
-            supported_versions: worker.readiness.details.supported_versions,
-          });
+        assert.match(refused, /older than the supported/);
+        // Projects and task history stay available.
+        await callJson(client, "list_projects");
+        await callJson(client, "list_tasks");
 
-          await retarget(old);
-          worker = await claudeWorker(client);
-          assert.equal(worker.readiness.ready, false);
-          assert.match(worker.readiness.message ?? "", /2\.0\.0 .* older than/);
-          assert.equal(worker.models, undefined);
+        await retarget(newer);
+        worker = await claudeWorker(client);
+        assert.equal(worker.readiness.ready, true);
+        assert.equal(worker.readiness.details.version, "9.0.0");
+        assert.equal(worker.readiness.details.supported_versions, "2.1.324+");
 
-          const refused = await callError(client, "start_task", {
-            provider: "claude",
-            description: "Review the README",
-            worker_profile: "reviewer",
-            repository,
-          });
+        // A configured path that stops resolving is an error, not a PATH fallback.
+        await unlink(alias);
+        worker = await claudeWorker(client);
 
-          assert.match(refused, /older than the supported/);
-          // Projects and task history stay available.
-          await callJson(client, "list_projects");
-          await callJson(client, "list_tasks");
+        assert.match(
+          worker.readiness.message ?? "",
+          /SUBAGENT_PLATFORM_CLAUDE_PATH points to/,
+        );
+      } finally {
+        await client.close();
+      }
 
-          await retarget(newer);
-          worker = await claudeWorker(client);
-          assert.equal(worker.readiness.ready, true);
-          assert.equal(worker.readiness.details.version, "9.0.0");
-          assert.equal(worker.readiness.details.supported_versions, "2.1.324+");
+      // Without an override or a claude on PATH, the service reports it missing.
+      const empty = join(root, "empty-bin");
+      await mkdir(empty);
+      const missing = await extraService("data-missing");
+      const bare = await connectStdio(missing, { PATH: empty });
 
-          // A configured path that stops resolving is an error, not a PATH fallback.
-          await unlink(link);
-          worker = await claudeWorker(client);
+      try {
+        const worker = await claudeWorker(bare);
+        assert.equal(worker.readiness.ready, false);
 
-          assert.match(
-            worker.readiness.message ?? "",
-            /SUBAGENT_PLATFORM_CLAUDE_PATH points to/,
-          );
-        } finally {
-          await client.close();
-        }
-
-        // Without an override or a claude on PATH, the service reports it missing.
-        const empty = join(root, "empty-bin");
-        await mkdir(empty);
-        const missing = await extraService("data-missing");
-        const bare = await connectStdio(missing, { PATH: empty });
-
-        try {
-          const worker = await claudeWorker(bare);
-          assert.equal(worker.readiness.ready, false);
-
-          assert.match(
-            worker.readiness.message ?? "",
-            /not found on the service's PATH/,
-          );
-        } finally {
-          await bare.close();
-        }
-      },
-    );
+        assert.match(
+          worker.readiness.message ?? "",
+          /not found on the service's PATH/,
+        );
+      } finally {
+        await bare.close();
+      }
+    },
+  );
 });

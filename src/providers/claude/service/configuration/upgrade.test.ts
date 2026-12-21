@@ -79,3 +79,47 @@ test.skipIf(process.platform === "win32")(
     ).toBeUndefined();
   },
 );
+
+test.runIf(process.platform === "win32")(
+  "WinGet guidance follows the selected claude package",
+  async (t) => {
+    const root = await realpath(await testDirectory(t, "claude-winget-"));
+
+    const binary = await writeExecutable(
+      join(
+        root,
+        "WinGet",
+        "Packages",
+        "Anthropic.ClaudeCode_fixture",
+        "claude.exe",
+      ),
+    );
+
+    const env = { PATH: dirname(binary) };
+
+    const lookup = (selected: string) =>
+      claudeUpgradeInfo(selected, { env, platform: process.platform });
+
+    expect((await lookup(binary)).command).toBe(
+      "winget upgrade --id Anthropic.ClaudeCode --exact",
+    );
+
+    expect((await lookup(join(root, "claude.exe"))).command).toBeUndefined();
+  },
+);
+
+test.runIf(process.platform === "win32")(
+  "Windows never offers a package upgrade for a pinned Claude executable",
+  async (t) => {
+    const root = await realpath(await testDirectory(t, "claude-pinned-"));
+    const binary = await writeExecutable(join(root, "2.1.319", "claude.exe"));
+
+    const info = await claudeUpgradeInfo(binary, {
+      env: { [claudePathVariable]: binary },
+      platform: "win32",
+    });
+
+    expect(info.installation).toBe("Unidentified");
+    expect(info.command).toBeUndefined();
+  },
+);

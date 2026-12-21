@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { test, type TestContext } from "vitest";
 
+import { directoryLink } from "../../../../../tests/support/links.ts";
 import { startSchema, type Task } from "../../../shared/tasks/model.ts";
 import type { ReadCompletedPaging } from "../../../shared/tasks/read-completed-pages.ts";
 import { projectFixture } from "../../features/projects/projects-test-harness.ts";
@@ -254,7 +255,7 @@ test("task selection checks ownership and rejects conflicting scope", async (t) 
   );
 
   const alias = join(f.dir, "alias");
-  await symlink(a, alias, "dir");
+  await symlink(a, alias, directoryLink);
 
   assert.equal(
     (
@@ -275,7 +276,7 @@ test("sandbox directory hints resolve approved Git roots without granting access
 
   await mkdir(join(a, "src"));
   const alias = join(f.dir, "approved alias");
-  await symlink(a, alias, "dir");
+  await symlink(a, alias, directoryLink);
 
   const host_directory = pathToFileURL(join(alias, "src")).href;
 

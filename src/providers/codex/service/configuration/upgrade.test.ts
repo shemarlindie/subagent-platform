@@ -1,5 +1,5 @@
 import { realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { expect, test } from "vitest";
 
@@ -65,5 +65,45 @@ test.skipIf(process.platform === "win32")(
     const local = await info(project, bin);
     expect(local).toMatchObject({ installation: "Node package" });
     expect(local.command).toBeUndefined();
+  },
+);
+
+test.runIf(process.platform === "win32")(
+  "WinGet guidance follows the selected codex package",
+  async (t) => {
+    const root = await realpath(await testDirectory(t, "codex-winget-"));
+
+    const binary = await writeExecutable(
+      join(root, "WinGet", "Packages", "OpenAI.Codex_fixture", "codex.exe"),
+    );
+
+    const env = { PATH: dirname(binary) };
+    const lookup = (selected: string) => codexUpgradeInfo(selected, env);
+
+    expect((await lookup(binary)).command).toBe(
+      "winget upgrade --id OpenAI.Codex --exact",
+    );
+
+    expect((await lookup(join(root, "codex.exe"))).command).toBeUndefined();
+  },
+);
+
+test.runIf(process.platform === "win32")(
+  "Windows identifies npm without guessing a global upgrade command",
+  async (t) => {
+    const prefix = await realpath(await testDirectory(t, "codex-npm-"));
+    const pkg = join(prefix, "node_modules/@openai/codex");
+    await writeExecutable(join(prefix, "codex.cmd"));
+    await writeExecutable(join(pkg, "bin/codex.js"));
+    const cpu = process.arch === "x64" ? "x86_64" : "aarch64";
+
+    const binary = await writeExecutable(
+      join(pkg, "vendor", cpu + "-pc-windows-msvc/bin/codex.exe"),
+    );
+
+    const info = await codexUpgradeInfo(binary, { PATH: prefix });
+
+    expect(info.installation).toBe("Node package");
+    expect(info.command).toBeUndefined();
   },
 );

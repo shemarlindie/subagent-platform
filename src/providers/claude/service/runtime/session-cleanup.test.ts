@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { directoryLink } from "../../../../../tests/support/links.ts";
 import {
   claudeSessionDeletionStatus,
   deleteClaudeSession,
@@ -146,7 +147,12 @@ test("links in the recorded project, transcript and session tree block cleanup",
   ] as const) {
     await mkdir(dirname(path), { recursive: true });
     if (path === task.session_state_ref) await rm(path);
-    await symlink(type === "file" ? saved : outside, path, type);
+
+    if (type === "file" && process.platform !== "win32") {
+      await symlink(saved, path, type);
+    } else {
+      await symlink(outside, path, directoryLink);
+    }
 
     const target =
       path === linkedProject
@@ -174,9 +180,9 @@ test("configured parent links are disclosed and changed disclosure invalidates r
   await writeFile(task.session_state_ref, "main transcript");
   const firstAlias = join(config, "first-alias");
   const secondAlias = join(config, "second-alias");
-  const kind = process.platform === "win32" ? "junction" : "dir";
-  await symlink(config, firstAlias, kind);
-  await symlink(config, secondAlias, kind);
+
+  await symlink(config, firstAlias, directoryLink);
+  await symlink(config, secondAlias, directoryLink);
   vi.stubEnv("CLAUDE_CONFIG_DIR", firstAlias);
 
   const reviewed = await claudeSessionDeletionStatus(task);

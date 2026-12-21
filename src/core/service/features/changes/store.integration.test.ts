@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { applyPatch } from "diff";
 import { describe, expect, it } from "vitest";
 
+import { directoryLink } from "../../../../../tests/support/links.ts";
 import { changesFixture, edit } from "./changes-test-harness.ts";
 import { composeHunks, formatFileDiff } from "./compose.ts";
 
@@ -255,9 +256,15 @@ describe("canonical edit paths", () => {
 
     const canonical = await realpath(workspace);
     const alias = join(directory, "alias");
-    await symlink(workspace, alias, "dir");
+    await symlink(workspace, alias, directoryLink);
     await mkdir(join(workspace, "real"));
-    await symlink(join(workspace, "real"), join(workspace, "linked"), "dir");
+
+    await symlink(
+      join(workspace, "real"),
+      join(workspace, "linked"),
+      directoryLink,
+    );
+
     await writeFile(join(workspace, "real/file.txt"), "after\n");
 
     changes.record(
@@ -286,8 +293,19 @@ describe("canonical edit paths", () => {
 
     await mkdir(join(workspace, ".git"));
     await mkdir(join(directory, "outside"));
-    await symlink(join(directory, "outside"), join(workspace, "escape"), "dir");
-    await symlink(join(workspace, ".git"), join(workspace, "metadata"), "dir");
+
+    await symlink(
+      join(directory, "outside"),
+      join(workspace, "escape"),
+      directoryLink,
+    );
+
+    await symlink(
+      join(workspace, ".git"),
+      join(workspace, "metadata"),
+      directoryLink,
+    );
+
     // Another letter case names the same directory on case-insensitive file systems.
     const caseInsensitive = existsSync(join(workspace, ".GIT"));
 
@@ -316,8 +334,9 @@ describe("Git diff formatting", () => {
     const paths = [
       "plain.txt",
       "with space.txt",
-      'with"quote.txt',
-      "with\ttab.txt",
+      ...(process.platform === "win32"
+        ? ["café.txt", "a [b].txt"]
+        : ['with"quote.txt', "with\ttab.txt"]),
     ];
 
     for (const path of paths) {
