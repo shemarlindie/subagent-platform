@@ -1,23 +1,19 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { mkdir, realpath, rename, symlink, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rename, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 
 import compareVersions from "semver/functions/compare.js";
 import { beforeEach, test, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import {
-  directoryLink,
   linkedFile,
+  testDirectoryLinks,
 } from "../../../../../tests/support/links.ts";
 import { windowsCommand } from "../../../../../tests/support/windows-command.ts";
-import {
-  fakeClaude,
-  linkExecutable,
-  writeExecutable,
-} from "../../../cli-test-harness.ts";
+import { fakeClaude, writeExecutable } from "../../../cli-test-harness.ts";
 import {
   ClaudeCli,
   claudeCliSupport,
@@ -43,10 +39,7 @@ test("the override wins over PATH and is resolved through symlinks", async () =>
   const onPath = await fakeClaude(join(root, "bin", "claude"));
   const target = await fakeClaude(join(root, "custom dir", "claude-2.1.293"));
 
-  const link =
-    process.platform === "win32"
-      ? await linkedFile(target, join(root, "links"))
-      : await linkExecutable(join(root, "links", "claude"), target);
+  const link = await linkedFile(target, join(root, "links"));
 
   assert.deepEqual(
     await locateClaudeCli(
@@ -70,41 +63,41 @@ test("an invalid override is an error, not a fallback to PATH", async () => {
   }
 });
 
-test("PATH lookup takes the first executable claude, resolved through symlinks", async () => {
-  const notExecutable = join(root, "plain", "claude");
-  await mkdir(dirname(notExecutable));
-  await writeFile(notExecutable, "");
-  const target = await fakeClaude(join(root, "Caskroom", "2.1.293", "claude"));
+testDirectoryLinks(
+  "PATH lookup resolves the first executable Claude launcher",
+  async (linkDirectory) => {
+    const notExecutable = join(root, "plain", "claude");
+    await mkdir(dirname(notExecutable));
+    await writeFile(notExecutable, "");
 
-  const bin = join(root, "with space");
+    const target = await fakeClaude(
+      join(root, "Caskroom", "2.1.293", "claude"),
+    );
 
-  if (process.platform === "win32") {
-    await symlink(dirname(target), bin, directoryLink);
-  }
+    const bin = join(root, "with space");
 
-  const linked =
-    process.platform === "win32"
-      ? join(bin, "claude.exe")
-      : await linkExecutable(join(bin, "claude"), target);
+    await linkDirectory(dirname(target), bin);
+    const linked = join(bin, basename(target));
 
-  const directory = join(root, "directory", "claude");
-  await mkdir(directory, { recursive: true });
-  const later = await fakeClaude(join(root, "later", "claude"));
+    const directory = join(root, "directory", "claude");
+    await mkdir(directory, { recursive: true });
+    const later = await fakeClaude(join(root, "later", "claude"));
 
-  const PATH = [
-    "",
-    "relative/bin",
-    dirname(notExecutable),
-    dirname(directory),
-    dirname(linked),
-    dirname(later),
-  ].join(delimiter);
+    const PATH = [
+      "",
+      "relative/bin",
+      dirname(notExecutable),
+      dirname(directory),
+      dirname(linked),
+      dirname(later),
+    ].join(delimiter);
 
-  assert.deepEqual(await locateClaudeCli(native({ PATH })), {
-    path: target,
-    launcher: linked,
-  });
-});
+    assert.deepEqual(await locateClaudeCli(native({ PATH })), {
+      path: target,
+      launcher: linked,
+    });
+  },
+);
 
 test("a missing CLI names the install step and the override", async () => {
   const located = await locateClaudeCli(native({ PATH: join(root, "empty") }));

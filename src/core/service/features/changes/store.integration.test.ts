@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { applyPatch } from "diff";
 import { describe, expect, it } from "vitest";
 
-import { directoryLink } from "../../../../../tests/support/links.ts";
+import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { changesFixture, edit } from "./changes-test-harness.ts";
 import { composeHunks, formatFileDiff } from "./compose.ts";
 
@@ -250,81 +250,78 @@ describe("durable change scopes", () => {
 });
 
 describe("canonical edit paths", () => {
-  it("matches workspace aliases, symlinked parents and deleted targets (M5)", async (context) => {
-    const { changes, directory, workspace, task } =
-      await changesFixture(context);
+  testDirectoryLinks(
+    "matches workspace aliases, symlinked parents and deleted targets (M5)",
+    async (linkDirectory, context) => {
+      const { changes, directory, workspace, task } =
+        await changesFixture(context);
 
-    const canonical = await realpath(workspace);
-    const alias = join(directory, "alias");
-    await symlink(workspace, alias, directoryLink);
-    await mkdir(join(workspace, "real"));
+      const canonical = await realpath(workspace);
+      const alias = join(directory, "alias");
+      await linkDirectory(workspace, alias);
+      await mkdir(join(workspace, "real"));
 
-    await symlink(
-      join(workspace, "real"),
-      join(workspace, "linked"),
-      directoryLink,
-    );
+      await linkDirectory(join(workspace, "real"), join(workspace, "linked"));
 
-    await writeFile(join(workspace, "real/file.txt"), "after\n");
+      await writeFile(join(workspace, "real/file.txt"), "after\n");
 
-    changes.record(
-      { ...task, workspace: alias },
-      edit(join(canonical, "real/file.txt")),
-    );
+      changes.record(
+        { ...task, workspace: alias },
+        edit(join(canonical, "real/file.txt")),
+      );
 
-    changes.record(task, edit("linked/file.txt", "after\n", "final\n"));
-    await rm(join(workspace, "real/file.txt"));
+      changes.record(task, edit("linked/file.txt", "after\n", "final\n"));
+      await rm(join(workspace, "real/file.txt"));
 
-    changes.record(
-      task,
-      edit("linked/file.txt", "final\n", "", { deleted: true }),
-    );
+      changes.record(
+        task,
+        edit("linked/file.txt", "final\n", "", { deleted: true }),
+      );
 
-    expect(changes.rows(task, "task")).toMatchObject([
-      { path: "real/file.txt", deleted: true, incomplete: false },
-    ]);
+      expect(changes.rows(task, "task")).toMatchObject([
+        { path: "real/file.txt", deleted: true, incomplete: false },
+      ]);
 
-    expect(changes.rows(task, "task")).toHaveLength(1);
-  });
+      expect(changes.rows(task, "task")).toHaveLength(1);
+    },
+  );
 
-  it("drops outside, Git metadata and symlink escapes for recorded and missing edits (M5)", async (context) => {
-    const { changes, directory, workspace, task } =
-      await changesFixture(context);
+  testDirectoryLinks(
+    "drops outside, Git metadata and symlink escapes for recorded and missing edits (M5)",
+    async (linkDirectory, context) => {
+      const { changes, directory, workspace, task } =
+        await changesFixture(context);
 
-    await mkdir(join(workspace, ".git"));
-    await mkdir(join(directory, "outside"));
+      await mkdir(join(workspace, ".git"));
+      await mkdir(join(directory, "outside"));
 
-    await symlink(
-      join(directory, "outside"),
-      join(workspace, "escape"),
-      directoryLink,
-    );
+      await linkDirectory(
+        join(directory, "outside"),
+        join(workspace, "escape"),
+      );
 
-    await symlink(
-      join(workspace, ".git"),
-      join(workspace, "metadata"),
-      directoryLink,
-    );
+      await linkDirectory(join(workspace, ".git"), join(workspace, "metadata"));
 
-    // Another letter case names the same directory on case-insensitive file systems.
-    const caseInsensitive = existsSync(join(workspace, ".GIT"));
+      // Another letter case names the same directory on case-insensitive file systems.
+      const caseInsensitive = existsSync(join(workspace, ".GIT"));
 
-    for (const path of [
-      "../outside/file.txt",
-      join(directory, "outside/file.txt"),
-      ".git/config",
-      "escape/file.txt",
-      "metadata/config",
-      ".",
-      ...(caseInsensitive ? [".GIT/config"] : []),
-    ]) {
-      changes.record(task, edit(path));
-      changes.unrecorded(task, path);
-    }
+      for (const path of [
+        "../outside/file.txt",
+        join(directory, "outside/file.txt"),
+        ".git/config",
+        "escape/file.txt",
+        "metadata/config",
+        ".",
+        ...(caseInsensitive ? [".GIT/config"] : []),
+      ]) {
+        changes.record(task, edit(path));
+        changes.unrecorded(task, path);
+      }
 
-    expect(changes.rows(task, "task")).toEqual([]);
-    expect(changes.rows(task, "turn")).toEqual([]);
-  });
+      expect(changes.rows(task, "task")).toEqual([]);
+      expect(changes.rows(task, "turn")).toEqual([]);
+    },
+  );
 });
 
 describe("Git diff formatting", () => {

@@ -21,6 +21,7 @@ import { blockDirectory } from "../../../../../tests/support/block-directory.ts"
 import {
   directoryLink,
   linkedFile,
+  testDirectoryLinks,
 } from "../../../../../tests/support/links.ts";
 import { AttachmentError } from "../../../shared/attachments/attachment-error.ts";
 import {
@@ -505,7 +506,7 @@ test("attachments stay out of the task body, go with the task, and legacy contex
   );
 });
 
-test("failed starts and overlapping project removal leave no folder, and the sweep removes only orphans", async () => {
+test("failed starts and overlapping project removal leave no folder", async () => {
   const { c, store, repo, dir } = await setup();
   const root = join(dir, "tasks");
   c.workspaces.allowedRoots = [];
@@ -554,28 +555,31 @@ test("failed starts and overlapping project removal leave no folder, and the swe
   await assert.rejects(start, /being deleted/);
   assert.deepEqual(store.all(), []);
   assert.deepEqual(await taskFolders(root), []);
-
-  const orphan = `task_${randomUUID()}`;
-  await mkdir(join(root, orphan));
-  await mkdir(join(root, "keep"));
-  await mkdir(join(dir, "elsewhere"));
-
-  await symlink(
-    join(dir, "elsewhere"),
-    join(root, `task_${randomUUID()}`),
-    directoryLink,
-  );
-
-  await c.recover();
-
-  assert.deepEqual(
-    (await readdir(root)).filter((name) => !name.startsWith("task_")),
-    ["keep"],
-  );
-
-  assert.ok(!(await readdir(root)).includes(orphan));
-  assert.equal((await taskFolders(root)).length, 1);
 });
+
+testDirectoryLinks(
+  "attachment recovery removes only orphan folders",
+  async (linkDirectory) => {
+    const { c, dir } = await setup();
+    const root = join(dir, "tasks");
+    const orphan = `task_${randomUUID()}`;
+    await mkdir(join(root, orphan), { recursive: true });
+    await mkdir(join(root, "keep"));
+    await mkdir(join(dir, "elsewhere"));
+
+    const alias = `task_${randomUUID()}`;
+    await linkDirectory(join(dir, "elsewhere"), join(root, alias));
+
+    await c.recover();
+
+    assert.deepEqual(
+      (await readdir(root)).filter((name) => !name.startsWith("task_")),
+      ["keep"],
+    );
+
+    assert.deepEqual(await taskFolders(root), [alias]);
+  },
+);
 
 test("attachment pages keep characters whole, stay with one version and report a missing file", async () => {
   const { c, repo } = await setup();

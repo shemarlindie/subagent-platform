@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdir, symlink } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { test, type TestContext } from "vitest";
 
-import { directoryLink } from "../../../../../tests/support/links.ts";
+import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { startSchema, type Task } from "../../../shared/tasks/model.ts";
 import type { ReadCompletedPaging } from "../../../shared/tasks/read-completed-pages.ts";
 import { projectFixture } from "../../features/projects/projects-test-harness.ts";
@@ -201,151 +201,164 @@ test("an unavailable history default does not prevent choosing a different proje
   );
 });
 
-test("task selection checks ownership and rejects conflicting scope", async (t) => {
-  const f = await fixture(t);
+testDirectoryLinks(
+  "task selection checks ownership and rejects conflicting scope",
+  async (linkDirectory, t) => {
+    const f = await fixture(t);
 
-  const a = await f.repo("a");
-  const b = await f.repo("b");
+    const a = await f.repo("a");
+    const b = await f.repo("b");
 
-  const selected = f.seed("selected", a, {
-    conversation_id: "chat-a",
-    revision: "feature",
-  });
-
-  f.seed("private", a, { owner: "bob" });
-
-  await assert.rejects(
-    resolvePanelContext(f.c, "alice", { task_id: "private" }),
-    /Task not found/,
-  );
-
-  await assert.rejects(
-    resolvePanelContext(f.c, "alice", {
-      task_id: "selected",
-      conversation_id: "chat-b",
-    }),
-    /different conversation/,
-  );
-
-  await assert.rejects(
-    resolvePanelContext(f.c, "alice", { task_id: "selected", repository: b }),
-    /different repository/,
-  );
-
-  await assert.rejects(
-    resolvePanelContext(f.c, "alice", {
-      task_id: "selected",
-      revision: "HEAD",
-    }),
-    /different revision/,
-  );
-
-  assert.deepEqual(
-    await resolvePanelContext(f.c, "alice", { task_id: "selected" }),
-    taskPanelContext(selected),
-  );
-
-  selected.status = "completed";
-  f.c.store.save(selected);
-
-  assert.equal(
-    (await resolvePanelContext(f.c, "alice", { task_id: selected.id }))
-      .panel_selection?.tab,
-    "chat",
-  );
-
-  const alias = join(f.dir, "alias");
-  await symlink(a, alias, directoryLink);
-
-  assert.equal(
-    (
-      await resolvePanelContext(f.c, "alice", {
-        task_id: selected.id,
-        repository: alias,
-      })
-    ).panel_scope.repository,
-    a,
-  );
-});
-
-test("sandbox directory hints resolve approved Git roots without granting access", async (t) => {
-  const f = await fixture(t);
-
-  const a = await f.repo("approved repo");
-  const b = await f.repo("unapproved", false);
-
-  await mkdir(join(a, "src"));
-  const alias = join(f.dir, "approved alias");
-  await symlink(a, alias, directoryLink);
-
-  const host_directory = pathToFileURL(join(alias, "src")).href;
-
-  assert.deepEqual(
-    await resolvePanelContext(f.c, "alice", { host_directory }),
-    {
-      panel_scope: { conversation_id: null, repository: a, revision: "HEAD" },
-    },
-  );
-
-  for (const directory of [
-    pathToFileURL(b).href,
-    "file://remote-host/repo",
-    "https://host/repo",
-    a,
-    "relative/path",
-    "file:///nonexistent",
-  ]) {
-    const context = await resolvePanelContext(f.c, "alice", {
-      host_directory: directory,
+    const selected = f.seed("selected", a, {
+      conversation_id: "chat-a",
+      revision: "feature",
     });
 
-    assert.deepEqual(context.panel_scope, { conversation_id: null }, directory);
+    f.seed("private", a, { owner: "bob" });
+
+    await assert.rejects(
+      resolvePanelContext(f.c, "alice", { task_id: "private" }),
+      /Task not found/,
+    );
+
+    await assert.rejects(
+      resolvePanelContext(f.c, "alice", {
+        task_id: "selected",
+        conversation_id: "chat-b",
+      }),
+      /different conversation/,
+    );
+
+    await assert.rejects(
+      resolvePanelContext(f.c, "alice", { task_id: "selected", repository: b }),
+      /different repository/,
+    );
+
+    await assert.rejects(
+      resolvePanelContext(f.c, "alice", {
+        task_id: "selected",
+        revision: "HEAD",
+      }),
+      /different revision/,
+    );
+
+    assert.deepEqual(
+      await resolvePanelContext(f.c, "alice", { task_id: "selected" }),
+      taskPanelContext(selected),
+    );
+
+    selected.status = "completed";
+    f.c.store.save(selected);
 
     assert.equal(
-      context.panel_project_candidate?.repository,
-      directory === pathToFileURL(b).href ? b : undefined,
-      directory,
+      (await resolvePanelContext(f.c, "alice", { task_id: selected.id }))
+        .panel_selection?.tab,
+      "chat",
     );
-  }
 
-  assert.deepEqual(
-    f.projects.list().map((p) => p.repository),
-    [a],
-  );
+    const alias = join(f.dir, "alias");
+    await linkDirectory(a, alias);
 
-  await assert.rejects(
-    resolvePanelContext(f.c, "alice", { repository: b, host_directory }),
-    /outside allowed roots/,
-  );
+    assert.equal(
+      (
+        await resolvePanelContext(f.c, "alice", {
+          task_id: selected.id,
+          repository: alias,
+        })
+      ).panel_scope.repository,
+      a,
+    );
+  },
+);
 
-  f.seed("selected", b);
+testDirectoryLinks(
+  "sandbox directory hints resolve approved Git roots without granting access",
+  async (linkDirectory, t) => {
+    const f = await fixture(t);
 
-  await assert.rejects(
-    resolvePanelContext(f.c, "alice", { task_id: "selected", host_directory }),
-    /outside allowed roots/,
-  );
+    const a = await f.repo("approved repo");
+    const b = await f.repo("unapproved", false);
 
-  f.seed("fallback", a, { conversation_id: "chat-a", revision: "feature" });
+    await mkdir(join(a, "src"));
+    const alias = join(f.dir, "approved alias");
+    await linkDirectory(a, alias);
 
-  assert.deepEqual(
-    await resolvePanelContext(f.c, "alice", {
-      conversation_id: "chat-a",
-      host_directory: pathToFileURL(b).href,
-    }),
-    {
-      panel_project_candidate: {
-        repository: b,
-        git: "no_commits",
-        auto_register: true,
+    const host_directory = pathToFileURL(join(alias, "src")).href;
+
+    assert.deepEqual(
+      await resolvePanelContext(f.c, "alice", { host_directory }),
+      {
+        panel_scope: { conversation_id: null, repository: a, revision: "HEAD" },
       },
-      panel_scope: {
+    );
+
+    for (const directory of [
+      pathToFileURL(b).href,
+      "file://remote-host/repo",
+      "https://host/repo",
+      a,
+      "relative/path",
+      "file:///nonexistent",
+    ]) {
+      const context = await resolvePanelContext(f.c, "alice", {
+        host_directory: directory,
+      });
+
+      assert.deepEqual(
+        context.panel_scope,
+        { conversation_id: null },
+        directory,
+      );
+
+      assert.equal(
+        context.panel_project_candidate?.repository,
+        directory === pathToFileURL(b).href ? b : undefined,
+        directory,
+      );
+    }
+
+    assert.deepEqual(
+      f.projects.list().map((p) => p.repository),
+      [a],
+    );
+
+    await assert.rejects(
+      resolvePanelContext(f.c, "alice", { repository: b, host_directory }),
+      /outside allowed roots/,
+    );
+
+    f.seed("selected", b);
+
+    await assert.rejects(
+      resolvePanelContext(f.c, "alice", {
+        task_id: "selected",
+        host_directory,
+      }),
+      /outside allowed roots/,
+    );
+
+    f.seed("fallback", a, { conversation_id: "chat-a", revision: "feature" });
+
+    assert.deepEqual(
+      await resolvePanelContext(f.c, "alice", {
         conversation_id: "chat-a",
-        repository: a,
-        revision: "feature",
+        host_directory: pathToFileURL(b).href,
+      }),
+      {
+        panel_project_candidate: {
+          repository: b,
+          git: "no_commits",
+          auto_register: true,
+        },
+        panel_scope: {
+          conversation_id: "chat-a",
+          repository: a,
+          revision: "feature",
+        },
       },
-    },
-  );
-});
+    );
+  },
+);
 
 test("host correlation honors explicit values and isolates supported tools", () => {
   const host = { conversation: "session", directory: "file:///project" };

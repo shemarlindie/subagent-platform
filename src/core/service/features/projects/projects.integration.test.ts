@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test, vi } from "vitest";
 
 import { FixtureProvider } from "../../../../../dev/service/fixture-provider.ts";
 import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
-import { directoryLink } from "../../../../../tests/support/links.ts";
+import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { until } from "../../../../../tests/support/until.ts";
 import { taskDeletionPreviewSchema } from "../../../shared/tasks/deletion-contract.generated.ts";
 import { callTool } from "../../platform/server/tools.ts";
@@ -406,43 +406,50 @@ test("registration persists and a running registry sees CLI database updates", a
   );
 });
 
-test("approved parent roots permit child repositories but block siblings and symlink escapes", async (t) => {
-  const f = await fixture(t);
-  const parent = join(f.dir, "approved");
+testDirectoryLinks(
+  "approved roots allow aliases but block siblings and escapes",
+  async (linkDirectory, t) => {
+    const f = await fixture(t);
+    const parent = join(f.dir, "approved");
 
-  const inside = await f.repo(
-    process.platform === "win32"
-      ? "approved/Projet été"
-      : "approved/trailing space ",
-  );
+    const inside = await f.repo(
+      process.platform === "win32"
+        ? "approved/Projet été"
+        : "approved/trailing space ",
+    );
 
-  const outside = await f.repo("approved-sibling/outside");
-  await f.projects.register(parent, "parent");
-  assert.equal(await f.projects.resolve(inside), inside);
-  await assert.rejects(f.projects.resolve(outside), /outside allowed roots/);
-  const escape = join(parent, "escape");
+    const outside = await f.repo("approved-sibling/outside");
+    await f.projects.register(parent, "parent");
+    assert.equal(await f.projects.resolve(inside), inside);
+    await assert.rejects(f.projects.resolve(outside), /outside allowed roots/);
+    const escape = join(parent, "escape");
 
-  await symlink(outside, escape, directoryLink);
-  await assert.rejects(f.projects.resolve(escape), /outside allowed roots/);
-  const alias = join(f.dir, "alias");
-  await symlink(inside, alias, directoryLink);
-  assert.equal(await f.projects.resolve(alias), inside);
-  await assert.rejects(f.projects.resolve(parent), /git|repository root/i);
-});
+    await linkDirectory(outside, escape);
 
-test("registered repository aliases are canonicalized before persistence", async (t) => {
-  const f = await fixture(t);
-  const repository = await f.repo("repo");
-  const alias = join(f.dir, "alias");
-  await symlink(repository, alias, directoryLink);
-  await f.projects.register(alias);
-  await f.projects.register(repository);
+    await assert.rejects(f.projects.resolve(escape), /outside allowed roots/);
+    const alias = join(f.dir, "alias");
+    await linkDirectory(inside, alias);
+    assert.equal(await f.projects.resolve(alias), inside);
+    await assert.rejects(f.projects.resolve(parent), /git|repository root/i);
+  },
+);
 
-  assert.deepEqual(
-    f.projects.list().map((project) => project.repository),
-    [repository],
-  );
-});
+testDirectoryLinks(
+  "registered repository aliases are canonicalized before persistence",
+  async (linkDirectory, t) => {
+    const f = await fixture(t);
+    const repository = await f.repo("repo");
+    const alias = join(f.dir, "alias");
+    await linkDirectory(repository, alias);
+    await f.projects.register(alias);
+    await f.projects.register(repository);
+
+    assert.deepEqual(
+      f.projects.list().map((project) => project.repository),
+      [repository],
+    );
+  },
+);
 
 test("project names are trimmed, persisted, and retained by repeated registration", async (t) => {
   const f = await fixture(t);
@@ -520,25 +527,32 @@ test("project removal is idempotent even after its directory disappears", async 
   assert.deepEqual(f.workspaces.allowedRoots, [retained]);
 });
 
-test("saved-root removal resolves aliases only when exact matching is disabled", async (t) => {
-  const f = await fixture(t);
-  const repository = await f.repo("linked/repo");
-  await f.projects.register(repository);
-  const alias = join(f.dir, "alias");
-  await symlink(repository, alias, directoryLink);
-  f.projects.remove(alias, true);
+testDirectoryLinks(
+  "saved-root removal resolves aliases only when exact matching is disabled",
+  async (linkDirectory, t) => {
+    const f = await fixture(t);
+    const repository = await f.repo("linked/repo");
+    await f.projects.register(repository);
+    const alias = join(f.dir, "alias");
+    await linkDirectory(repository, alias);
+    f.projects.remove(alias, true);
 
-  assert.deepEqual(
-    f.projects.list().map((project) => project.repository),
-    [repository],
-  );
+    assert.deepEqual(
+      f.projects.list().map((project) => project.repository),
+      [repository],
+    );
 
-  assert.equal(await f.projects.resolve(repository), repository);
-  f.projects.remove(alias);
+    assert.equal(await f.projects.resolve(repository), repository);
+    f.projects.remove(alias);
 
-  assert.deepEqual(f.projects.list(), []);
-  await assert.rejects(f.projects.resolve(repository), /outside allowed roots/);
-});
+    assert.deepEqual(f.projects.list(), []);
+
+    await assert.rejects(
+      f.projects.resolve(repository),
+      /outside allowed roots/,
+    );
+  },
+);
 
 test("removing a listed child preserves its explicit parent grant", async (t) => {
   const f = await fixture(t);
@@ -663,16 +677,19 @@ for (const missing of ["deleted", "parent replaced with file"] as const) {
   });
 }
 
-test("unexpected approved-root filesystem errors still fail closed", async (t) => {
-  const f = await fixture(t);
-  const broken = await f.repo("broken");
-  const available = await f.repo("available");
-  await f.projects.register(broken);
-  await f.projects.register(available);
-  await rm(broken, { recursive: true });
-  await symlink(broken, broken, directoryLink);
-  await assert.rejects(f.projects.resolve(available), { code: "ELOOP" });
-});
+testDirectoryLinks(
+  "unexpected approved-root filesystem errors still fail closed",
+  async (linkDirectory, t) => {
+    const f = await fixture(t);
+    const broken = await f.repo("broken");
+    const available = await f.repo("available");
+    await f.projects.register(broken);
+    await f.projects.register(available);
+    await rm(broken, { recursive: true });
+    await linkDirectory(broken, broken);
+    await assert.rejects(f.projects.resolve(available), { code: "ELOOP" });
+  },
+);
 
 test("repository approval does not grant access to independent nested repositories", async (t) => {
   const f = await fixture(t);

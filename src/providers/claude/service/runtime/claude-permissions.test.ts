@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 import { type Options } from "@anthropic-ai/claude-agent-sdk";
@@ -10,8 +10,8 @@ import {
   readyClaudeCli,
 } from "../../../../../tests/support/claude-cli.ts";
 import {
-  directoryLink,
   linkedFile,
+  testDirectoryLinks,
 } from "../../../../../tests/support/links.ts";
 import {
   claudeOverrideDefaults,
@@ -87,74 +87,79 @@ const rule = (path: string) =>
     .replace(/^([A-Z]):/i, (_, drive: string) => "/" + drive.toLowerCase())
     .replaceAll("\\", "/");
 
-test("every task denies the admin token, and its hook denies file tools on it", async () => {
-  const { c, data, workspace: repo } = await context();
-  // The deny rule must name the real token even when the service uses a symlink.
-  const alias = join(repo, "linked-data");
-  await symlink(data, alias, directoryLink);
-  vi.stubEnv("SUBAGENT_PLATFORM_DATA", alias);
-  const token = join(data, "admin-token");
-  await writeFile(token, "token");
-  // Worktrees live in the data directory.
-  const workspace = join(data, "worktrees", "task-test");
-  await mkdir(workspace, { recursive: true });
-  await writeFile(join(workspace, "own.txt"), "own");
-  const link = await linkedFile(token, join(workspace, "link"));
-  c.task.workspace = workspace;
-  c.task.worker_profile = "implementer";
+testDirectoryLinks(
+  "every task denies the admin token, and its hook denies file tools on it",
+  async (linkDirectory) => {
+    const { c, data, workspace: repo } = await context();
+    // The deny rule must name the real token even when the service uses a symlink.
+    const alias = join(repo, "linked-data");
+    await linkDirectory(data, alias);
+    vi.stubEnv("SUBAGENT_PLATFORM_DATA", alias);
+    const token = join(data, "admin-token");
+    await writeFile(token, "token");
+    // Worktrees live in the data directory.
+    const workspace = join(data, "worktrees", "task-test");
+    await mkdir(workspace, { recursive: true });
+    await writeFile(join(workspace, "own.txt"), "own");
+    const link = await linkedFile(token, join(workspace, "link"));
+    c.task.workspace = workspace;
+    c.task.worker_profile = "implementer";
 
-  setClaudeOptions(c.task, {
-    permission_mode: "default",
-    claude_policy: resolveClaudePolicy(claudeOverrideDefaults),
-  });
+    setClaudeOptions(c.task, {
+      permission_mode: "default",
+      claude_policy: resolveClaudePolicy(claudeOverrideDefaults),
+    });
 
-  const options = await claudeTurnOptions(
-    c,
-    fakeClaudePath,
-    new AbortController(),
-  );
+    const options = await claudeTurnOptions(
+      c,
+      fakeClaudePath,
+      new AbortController(),
+    );
 
-  expect(options.settings.permissions?.deny).toContain(`Read(/${rule(token)})`);
+    expect(options.settings.permissions?.deny).toContain(
+      `Read(/${rule(token)})`,
+    );
 
-  assert.equal(
-    adminTokenRule("C:\\data\\admin-token"),
-    "Read(//c/data/admin-token)",
-  );
+    assert.equal(
+      adminTokenRule("C:\\data\\admin-token"),
+      "Read(//c/data/admin-token)",
+    );
 
-  expect(options.hooks?.PreToolUse?.[0]?.onFailure).toBe("block");
-  const hook = preToolUseHook(options);
+    expect(options.hooks?.PreToolUse?.[0]?.onFailure).toBe("block");
+    const hook = preToolUseHook(options);
 
-  const decision = async (tool: string, input: object) =>
-    (
-      (await hook(
-        {
-          hook_event_name: "PreToolUse",
-          tool_name: tool,
-          tool_input: input,
-          session_id: "x",
-          transcript_path: "x",
-          cwd: workspace,
-          tool_use_id: "x",
-        },
-        "x",
-        { signal: c.signal },
-      )) as any
-    ).hookSpecificOutput?.permissionDecision;
+    const decision = async (tool: string, input: object) =>
+      (
+        (await hook(
+          {
+            hook_event_name: "PreToolUse",
+            tool_name: tool,
+            tool_input: input,
+            session_id: "x",
+            transcript_path: "x",
+            cwd: workspace,
+            tool_use_id: "x",
+          },
+          "x",
+          { signal: c.signal },
+        )) as any
+      ).hookSpecificOutput?.permissionDecision;
 
-  assert.equal(await decision("Read", { file_path: token }), "deny");
+    assert.equal(await decision("Read", { file_path: token }), "deny");
 
-  assert.equal(
-    await decision("Read", { file_path: relative(workspace, link) }),
-    "deny",
-  );
+    assert.equal(
+      await decision("Read", { file_path: relative(workspace, link) }),
+      "deny",
+    );
 
-  assert.equal(await decision("Write", { file_path: token }), "deny");
-  assert.equal(await decision("Grep", { pattern: "x", path: data }), "deny");
-  assert.equal(await decision("Glob", { pattern: "*", path: data }), "deny");
-  assert.equal(await decision("Read", { file_path: "own.txt" }), undefined);
-  assert.equal(await decision("Edit", { file_path: "own.txt" }), undefined);
-  assert.equal(await decision("Grep", { pattern: "x" }), undefined);
-});
+    assert.equal(await decision("Write", { file_path: token }), "deny");
+    assert.equal(await decision("Grep", { pattern: "x", path: data }), "deny");
+    assert.equal(await decision("Glob", { pattern: "*", path: data }), "deny");
+    assert.equal(await decision("Read", { file_path: "own.txt" }), undefined);
+    assert.equal(await decision("Edit", { file_path: "own.txt" }), undefined);
+    assert.equal(await decision("Grep", { pattern: "x" }), undefined);
+  },
+);
 
 test("a task's attachments and published visuals are readable and fixed, and its visual staging folder writable: rules, the sandbox's write list and the hook", async () => {
   const { c, workspace } = await context();

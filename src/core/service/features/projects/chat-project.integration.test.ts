@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, rename, symlink } from "node:fs/promises";
+import { copyFile, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { test, type TestContext } from "vitest";
 
 import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
-import { directoryLink } from "../../../../../tests/support/links.ts";
+import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import { Control } from "../tasks/runtime/control.ts";
 import { git } from "../workspaces/git.ts";
@@ -133,38 +133,41 @@ test("registration failures never block the task start", async (t) => {
   );
 });
 
-test("opted-in trusted host directories register the canonical Git root and grant live access", async (t) => {
-  const f = await fixture(t);
-  const repository = await f.repo("project");
-  await mkdir(join(repository, "src"));
-  const alias = join(f.dir, "alias");
-  await symlink(repository, alias, directoryLink);
+testDirectoryLinks(
+  "opted-in trusted host directories register the canonical Git root and grant live access",
+  async (linkDirectory, t) => {
+    const f = await fixture(t);
+    const repository = await f.repo("project");
+    await mkdir(join(repository, "src"));
+    const alias = join(f.dir, "alias");
+    await linkDirectory(repository, alias);
 
-  assert.equal(
-    await autoRegisterChatProject(
-      f.control,
-      "alice",
-      hostDirectory(join(alias, "src")),
-    ),
-    repository,
-  );
+    assert.equal(
+      await autoRegisterChatProject(
+        f.control,
+        "alice",
+        hostDirectory(join(alias, "src")),
+      ),
+      repository,
+    );
 
-  assert.equal(await f.projects.resolve(repository), repository);
+    assert.equal(await f.projects.resolve(repository), repository);
 
-  assert.equal(
-    await autoRegisterChatProject(
-      f.control,
-      "alice",
-      hostDirectory(repository),
-    ),
-    repository,
-  );
+    assert.equal(
+      await autoRegisterChatProject(
+        f.control,
+        "alice",
+        hostDirectory(repository),
+      ),
+      repository,
+    );
 
-  assert.deepEqual(
-    f.projects.list().map(({ repository, kind }) => ({ repository, kind })),
-    [{ repository, kind: "repository" }],
-  );
-});
+    assert.deepEqual(
+      f.projects.list().map(({ repository, kind }) => ({ repository, kind })),
+      [{ repository, kind: "repository" }],
+    );
+  },
+);
 
 test("invalid or absent host directories never grant access despite opt-in", async (t) => {
   const f = await fixture(t);
