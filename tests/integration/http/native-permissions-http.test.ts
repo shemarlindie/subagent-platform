@@ -1,49 +1,25 @@
 import assert from "node:assert/strict";
-import { realpath } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 
 import { test, type TestContext } from "vitest";
 
-import { fixtureProvider } from "../../../dev/service/fixture-provider-test-helpers.ts";
-import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
-import { Store } from "../../../src/core/service/features/tasks/storage/store.ts";
-import { Workspaces } from "../../../src/core/service/features/workspaces/workspace.ts";
 import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { claudeTaskPolicy } from "../../../src/providers/claude/service/configuration/task-policy.ts";
-import { claudeMetadata } from "../../../src/providers/claude/shared/metadata.ts";
-import { testDirectory } from "../../support/helpers.ts";
-import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
+import { setupClaudePermissions } from "../../../src/providers/claude/service/configuration/permissions-test-harness.ts";
 import {
   jsonPost,
+  listenOnLoopback,
   mcpResponseJson,
-  serveWithControl,
   sessionCookie,
 } from "./http-test-harness.ts";
 
-const parentMeta = {
-  "codex/sandbox-state-meta": {
-    sandboxPolicy: { type: "workspace-write" },
-    approvalPolicy: "untrusted",
-  },
-};
-
 async function setup(t: TestContext) {
-  const dir = await realpath(await testDirectory(t, "native-permission-http-"));
+  const { c, request } = await setupClaudePermissions();
 
-  await copyCommittedRepository(dir);
-
-  const provider = fixtureProvider();
-  provider.id = "claude";
-  provider.taskPolicy = claudeTaskPolicy;
-  provider.metadata = claudeMetadata;
-
-  const c = new Control(
-    new Store(join(dir, "tasks.sqlite")),
-    new Workspaces(join(dir, "worktrees"), [dir]),
-    new Map([["claude", provider]]),
-  );
+  c.settings.update("local", {
+    set: { providers: { claude: { permission_mode: "acceptEdits" } } },
+  });
 
   const app = application(
     c,
@@ -53,100 +29,83 @@ async function setup(t: TestContext) {
     resolve("dist/app.html"),
   );
 
-  const base = await serveWithControl(t, c, app);
+  const base = await listenOnLoopback(t, app);
   const post = jsonPost(base);
 
-  const rpc = async (name: string, args: object, meta: object = {}) => {
-    const res = await post(
-      "/mcp",
-      {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: {
-          name,
-          arguments: args,
-          _meta: {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientInfo": {
-              name: "permission-tests",
-              version: "1",
-            },
-            "io.modelcontextprotocol/clientCapabilities": {},
-            ...meta,
-          },
-        },
-      },
-      {
-        Authorization: "Bearer test-token",
-        Accept: "application/json, text/event-stream",
-        "Mcp-Method": "tools/call",
-        "Mcp-Name": name,
-        "MCP-Protocol-Version": "2026-07-28",
-      },
-    );
-
-    assert.equal(res.status, 200);
-    const text = await res.text();
-
-    return mcpResponseJson(text);
-  };
-
-  const request = {
-    repository: dir,
-    provider: "claude",
-    worker_profile: "implementer",
-    description: "Implement a change",
-    workspace_strategy: "current_repo",
-  };
-
-  return { c, rpc, post, request };
+  return { c, post, request };
 }
 
 test("HTTP MCP resolves the extension permission setting regardless of host metadata", async (t) => {
-  const { c, rpc, request } = await setup(t);
-
-  c.settings.update("local", {
-    set: { providers: { claude: { permission_mode: "auto" } } },
-  });
-
-  const started = await rpc("start_task", request, parentMeta);
-  assert.equal(started.result.isError, undefined, JSON.stringify(started));
-  const task = started.result.structuredContent.result;
-  assert.equal(task.provider_options.claude.permission_mode, "auto");
-  assert.equal(task.provider_options.claude.permission_source, "setting");
-
-  assert.equal(
-    c.store.get(task.id, "local").provider_options?.claude?.permission_mode,
-    "auto",
-  );
-});
-
-test("cookie-authenticated user tasks use the extension permission setting", async (t) => {
   const { c, post, request } = await setup(t);
 
-  c.settings.update("local", {
-    set: { providers: { claude: { permission_mode: "auto" } } },
-  });
-
-  const login = await post("/api/login", { token: "test-token" });
-  const cookie = sessionCookie(login);
-
   const res = await post(
-    "/api/user-tools/app_start_task",
-    { ...request, worker_profile: "implementer" },
+    "/mcp",
     {
-      Cookie: cookie,
-      "X-Subagent-Platform": "1",
-      "X-Codex-Parent-Permissions": JSON.stringify({
-        provider: "claude",
-        permission_mode: "bypassPermissions",
-      }),
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "start_task",
+        arguments: request,
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientInfo": {
+            name: "permission-tests",
+            version: "1",
+          },
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "codex/sandbox-state-meta": {
+            sandboxPolicy: { type: "workspace-write" },
+            approvalPolicy: "untrusted",
+          },
+        },
+      },
+    },
+    {
+      Authorization: "Bearer test-token",
+      Accept: "application/json, text/event-stream",
+      "Mcp-Method": "tools/call",
+      "Mcp-Name": "start_task",
+      "MCP-Protocol-Version": "2026-07-28",
     },
   );
 
   assert.equal(res.status, 200);
+  const started = mcpResponseJson(await res.text());
+
+  assert.equal(
+    started.result.isError,
+    undefined,
+    started.result.content?.[0]?.text,
+  );
+
+  const task = started.result.structuredContent.result;
+  assert.equal(task.provider_options.claude.permission_mode, "acceptEdits");
+  assert.equal(task.provider_options.claude.permission_source, "setting");
+
+  assert.equal(
+    c.store.get(task.id, "local").provider_options?.claude?.permission_mode,
+    "acceptEdits",
+  );
+});
+
+test("cookie-authenticated user tasks use the extension permission setting", async (t) => {
+  const { post, request } = await setup(t);
+
+  const login = await post("/api/login", { token: "test-token" });
+  const cookie = sessionCookie(login);
+
+  const res = await post("/api/user-tools/app_start_task", request, {
+    Cookie: cookie,
+    "X-Subagent-Platform": "1",
+    "X-Codex-Parent-Permissions": JSON.stringify({
+      provider: "claude",
+      permission_mode: "bypassPermissions",
+    }),
+  });
+
+  assert.equal(res.status, 200);
   const { result } = await res.json();
-  assert.equal(result.provider_options.claude.permission_mode, "auto");
+  assert.equal(result.provider_options.claude.permission_mode, "acceptEdits");
   assert.equal(result.provider_options.claude.permission_source, "setting");
 });

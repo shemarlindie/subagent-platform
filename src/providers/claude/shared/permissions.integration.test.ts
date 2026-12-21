@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
-import { test, type TestContext } from "vitest";
+import { test } from "vitest";
 
-import { FixtureProvider } from "../../../../dev/service/fixture-provider.ts";
-import { until } from "../../../../tests/support/until.ts";
 import {
   type RunContext,
   type TurnOutput,
@@ -16,84 +10,29 @@ import { Settings } from "../../../core/service/features/settings/settings.ts";
 import {
   latestReply,
   pendingInput,
+  TestProvider,
+  until,
 } from "../../../core/service/features/tasks/runtime/control-test-harness.ts";
-import { Control } from "../../../core/service/features/tasks/runtime/control.ts";
-import { Store } from "../../../core/service/features/tasks/storage/store.ts";
-import { Workspaces } from "../../../core/service/features/workspaces/workspace.ts";
 import { settingPaths } from "../../../core/shared/settings/settings-schema.ts";
 import type { Task } from "../../../core/shared/tasks/model.ts";
-import { claudeTaskPolicy } from "../service/configuration/task-policy.ts";
-import { claudeMetadata } from "./metadata.ts";
+import { setupClaudePermissions } from "../service/configuration/permissions-test-harness.ts";
 import {
   claudeOverrideDefaults,
   claudePermissionModes,
   resolveClaudePolicy,
 } from "./permissions.ts";
-import { readClaudeTaskOptions } from "./task-options.ts";
-
-async function setup(t: TestContext, provider = new FixtureProvider()) {
-  const dir = await mkdtemp(join(tmpdir(), "native-permissions-"));
-  const repo = join(dir, "repo");
-  await mkdir(repo);
-  execFileSync("git", ["init", "-q", repo]);
-  await writeFile(join(repo, "README.md"), "fixture\n");
-  execFileSync("git", ["-C", repo, "add", "."]);
-
-  execFileSync("git", [
-    "-C",
-    repo,
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.invalid",
-    "commit",
-    "-qm",
-    "initial",
-  ]);
-
-  const store = new Store(join(dir, "tasks.sqlite"));
-  provider.id = "claude";
-  provider.taskPolicy = claudeTaskPolicy;
-  provider.metadata = claudeMetadata;
-
-  const c = new Control(
-    store,
-    new Workspaces(join(dir, "worktrees"), [repo]),
-    new Map([["claude", provider]]),
-    1,
-  );
-
-  t.onTestFinished(async () => {
-    await c.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  return { c, store, request: { ...baseRequest, repository: repo } };
-}
-
-const baseRequest = {
-  provider: "claude",
-  description: "Implement a change",
-  worker_profile: "implementer",
-  workspace_strategy: "current_repo",
-};
+import { readClaudeTaskOptions as taskOptions } from "./task-options.ts";
 
 const withClaudeOptions = (
   input: Record<string, unknown>,
   options: Record<string, unknown>,
 ) => ({
   ...input,
-  provider_options: {
-    ...((input.provider_options as Record<string, Record<string, unknown>>) ??
-      {}),
-    claude: options,
-  },
+  provider_options: { claude: options },
 });
 
-const taskOptions = (task: Task) => readClaudeTaskOptions(task);
-
-test("settings default to Auto, expose only SDK permission modes, persist overrides, and require user authority", async (t) => {
-  const { c, store } = await setup(t);
+test("settings default to Auto, expose only SDK permission modes, persist overrides, and require user authority", async () => {
+  const { c, store } = await setupClaudePermissions();
   const settings = c.settings;
 
   assert.equal(
@@ -145,8 +84,8 @@ test("settings default to Auto, expose only SDK permission modes, persist overri
   );
 });
 
-test("task-level inherit uses the saved mode", async (t) => {
-  const { c, request } = await setup(t);
+test("task-level inherit uses the saved mode", async () => {
+  const { c, request } = await setupClaudePermissions();
 
   c.settings.update("alice", {
     set: { providers: { claude: { permission_mode: "acceptEdits" } } },
@@ -162,12 +101,8 @@ test("task-level inherit uses the saved mode", async (t) => {
   assert.equal(taskOptions(task).permission_source, "setting");
 });
 
-test("parent cannot increase native permissions or grant itself decision authority", async (t) => {
-  const { c, request } = await setup(t);
-
-  c.settings.update("alice", {
-    set: { providers: { claude: { permission_mode: "default" } } },
-  });
+test("parent cannot increase native permissions or grant itself decision authority", async () => {
+  const { c, request } = await setupClaudePermissions();
 
   await assert.rejects(
     c.start(
@@ -187,6 +122,10 @@ test("parent cannot increase native permissions or grant itself decision authori
     /user authorization/,
   );
 
+  c.settings.update("alice", {
+    set: { providers: { claude: { permission_mode: "default" } } },
+  });
+
   await assert.rejects(
     c.start(
       "alice",
@@ -196,13 +135,16 @@ test("parent cannot increase native permissions or grant itself decision authori
     /exceeds the user-approved native mode/,
   );
 
-  const restricted = await c.start(
-    "alice",
-    withClaudeOptions(request, { permission_mode: "dontAsk" }),
-    "parent",
-  );
+  for (const permission_mode of ["plan", "dontAsk"]) {
+    const task = await c.start(
+      "alice",
+      withClaudeOptions(request, { permission_mode }),
+      "parent",
+    );
 
-  assert.equal(taskOptions(restricted).permission_mode, "dontAsk");
+    assert.equal(taskOptions(task).permission_mode, permission_mode);
+    assert.equal(taskOptions(task).permission_source, "task");
+  }
 
   const readOnlyLowerMode = await c.start(
     "alice",
@@ -236,10 +178,13 @@ test("parent cannot increase native permissions or grant itself decision authori
 
   const approved = await c.start(
     "alice",
-    withClaudeOptions(request, {
-      permission_mode: "auto",
-      approval_decider: "parent_agent",
-    }),
+    withClaudeOptions(
+      { ...request, reasoning_effort: "high" },
+      {
+        permission_mode: "auto",
+        approval_decider: "parent_agent",
+      },
+    ),
     "parent",
   );
 
@@ -247,7 +192,7 @@ test("parent cannot increase native permissions or grant itself decision authori
   assert.equal(taskOptions(approved).approval_decider, "parent_agent");
 });
 
-class PromptProvider extends FixtureProvider {
+class PromptProvider extends TestProvider {
   override async run(ctx: RunContext): Promise<TurnOutput> {
     const answer = await ctx.input(
       "Write",
@@ -261,8 +206,8 @@ class PromptProvider extends FixtureProvider {
   }
 }
 
-test("new Claude tasks require native permission and decision fields", async (t) => {
-  const { c, request } = await setup(t);
+test("new Claude tasks require native permission and decision fields", async () => {
+  const { c, request } = await setupClaudePermissions();
 
   for (const approval_mode of [
     "ask_user",
@@ -288,8 +233,10 @@ test("new Claude tasks require native permission and decision fields", async (t)
   assert.equal(taskOptions(task).approval_decider, "parent_agent");
 });
 
-test("persisted Claude tasks retain native approval routing", async (t) => {
-  const { c, store, request } = await setup(t, new PromptProvider());
+test("persisted Claude tasks retain native approval routing", async () => {
+  const { c, store, request } = await setupClaudePermissions(
+    new PromptProvider(),
+  );
 
   for (const [nativeDecider, parentAllowed] of [
     ["parent_agent", true],
@@ -344,8 +291,10 @@ test("persisted Claude tasks retain native approval routing", async (t) => {
   }
 });
 
-test("native unresolved approvals honor their decision setting independently of execution defaults", async (t) => {
-  const { c, store, request } = await setup(t, new PromptProvider());
+test("native unresolved approvals honor their decision setting independently of execution defaults", async () => {
+  const { c, store, request } = await setupClaudePermissions(
+    new PromptProvider(),
+  );
 
   c.settings.update("alice", {
     set: {
@@ -399,8 +348,8 @@ test("native unresolved approvals honor their decision setting independently of 
   assert.equal(JSON.parse(latestReply(store, delegated.id)).approved, false);
 });
 
-test("Claude tasks keep their session settings, and read-only profiles start in plan mode", async (t) => {
-  const { c, store, request } = await setup(t);
+test("Claude tasks keep their session settings, and read-only profiles start in plan mode", async () => {
+  const { c, store, request } = await setupClaudePermissions();
 
   c.settings.update("alice", {
     set: {
@@ -467,8 +416,8 @@ test("Claude tasks keep their session settings, and read-only profiles start in 
   );
 });
 
-test("a task's sandbox option overrides the setting, and only the user can turn it off", async (t) => {
-  const { c, request } = await setup(t);
+test("a task's sandbox option overrides the setting, and only the user can turn it off", async () => {
+  const { c, request } = await setupClaudePermissions();
   const sandbox = (task: Task) => taskOptions(task).claude_policy.sandbox;
 
   const on = await c.start(
