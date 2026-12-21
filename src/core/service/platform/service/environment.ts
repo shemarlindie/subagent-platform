@@ -2,7 +2,13 @@
 // built-ins.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, win32 } from "node:path";
+
+/** Use the system host even when a desktop client supplies a limited PATH. */
+export const windowsPowerShell = win32.join(
+  process.env.SystemRoot ?? "C:\\Windows",
+  "System32/WindowsPowerShell/v1.0/powershell.exe",
+);
 
 const prefix = "SUBAGENT_PLATFORM_";
 /** Releases before the rename used this prefix. Only worker filtering reads it. */

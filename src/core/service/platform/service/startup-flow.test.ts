@@ -110,7 +110,7 @@ beforeEach(() => {
 });
 
 test.runIf(process.platform === "win32")(
-  "Windows reports the verified service without offering a force stop",
+  "Windows leaves a verified service running and shows how to stop it",
   async (t) => {
     const { readline, stderrWrite } = await setup(t, "yes");
     const kill = vi.spyOn(process, "kill").mockReturnValue(true);

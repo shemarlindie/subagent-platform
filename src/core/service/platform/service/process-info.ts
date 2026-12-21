@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
+import { windowsPowerShell } from "./environment.ts";
+
 export type ProcessInfo = {
   pid: number;
   name: string;
@@ -231,7 +233,7 @@ function inspectWindowsProcess(pid: number): ProcessInfo | undefined {
     `Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}' | ` +
     "Select-Object Name,ExecutablePath,CommandLine,CreationDate | ConvertTo-Json -Compress";
 
-  const output = run("powershell.exe", [
+  const output = run(windowsPowerShell, [
     "-NoProfile",
     "-NonInteractive",
     "-Command",

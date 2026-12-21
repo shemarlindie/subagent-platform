@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+import { windowsPowerShell } from "../../platform/service/environment.ts";
+
 const execute = promisify(execFile);
 
 const script = `try
@@ -45,7 +47,7 @@ export async function browseProject(
 
   try {
     const { stdout } = await options.execute(
-      windows ? "powershell.exe" : "/usr/bin/osascript",
+      windows ? windowsPowerShell : "/usr/bin/osascript",
       windows
         ? ["-NoProfile", "-NonInteractive", "-STA", "-Command", windowsScript]
         : ["-e", script],

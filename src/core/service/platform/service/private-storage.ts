@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
+
+import { windowsPowerShell } from "./environment.ts";
 
 /** Protect the first log and every file created under a new service directory. */
 export function ensureDataDirectory(data: string) {
@@ -39,16 +41,8 @@ if ($env:PRIVATE_KIND -eq 'directory') {
   [IO.File]::Create($env:PRIVATE_PATH, 4096, [IO.FileOptions]::None, $acl).Dispose()
 }`;
 
-  const powershell = join(
-    process.env.SystemRoot ?? "C:\\Windows",
-    "System32",
-    "WindowsPowerShell",
-    "v1.0",
-    "powershell.exe",
-  );
-
   execFileSync(
-    powershell,
+    windowsPowerShell,
     ["-NoProfile", "-NonInteractive", "-Command", script],
     {
       env: { ...process.env, PRIVATE_PATH: path, PRIVATE_KIND: kind },

@@ -40,7 +40,11 @@ test("Windows returns a Unicode selection or null on cancellation", async () => 
     const result = await browseProject({
       platform: "win32",
       execute: fake(async (exe, args) => {
-        assert.equal(exe, "powershell.exe");
+        assert.match(
+          String(exe),
+          /^[a-z]:\\.*\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i,
+        );
+
         assert.ok((args as string[]).includes("-STA"));
 
         return { stdout: repository ?? "", stderr: "" };

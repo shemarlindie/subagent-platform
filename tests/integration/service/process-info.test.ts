@@ -37,6 +37,8 @@ test("matches service-recorded identity to a later process inspection", async (t
   const childScript = [
     'import { writeFileSync } from "node:fs";',
     `const { inspectProcessIdentity } = await import(${JSON.stringify(moduleUrl)});`,
+    // A desktop host may launch the service without PowerShell on PATH.
+    'if (process.platform === "win32") process.env.PATH = "";',
     "const identity = inspectProcessIdentity(process.pid);",
     "if (!identity) process.exit(2);",
     `writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify(identity));`,

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readlink, realpath } from "node:fs/promises";
 import { join } from "node:path";
 
+import { windowsPowerShell } from "../src/core/service/platform/service/environment.ts";
 import {
   inspectProcess,
   isExtensionService,
@@ -49,7 +50,7 @@ export async function taskServer(service, folder) {
     );
 
     const { stdout } = await exec(
-      "powershell.exe",
+      windowsPowerShell,
       [
         "-NoProfile",
         "-NonInteractive",
