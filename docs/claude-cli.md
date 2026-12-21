@@ -22,7 +22,7 @@ CLI release is accepted without being verified. See
    service does not fall back to `PATH` while the variable is set.
 2. Otherwise, the service runs the first executable `claude` in an absolute
    directory on its own `PATH`. It skips relative and empty entries. On Windows,
-   it runs `claude.exe` or the binary behind npm's `claude.cmd` launcher.
+   it runs `claude.exe` directly, including the binary behind npm’s launchers.
 
 The service resolves symlinks to find the installed binary. The lookup runs
 without a shell, so aliases and interactive shell setup do not apply. A `claude`
@@ -38,9 +38,9 @@ when you choose **Recheck version**.
 
 ### Upgrade guidance
 
-**Settings > About** offers a copyable upgrade command for a Homebrew cask,
-including `claude-code@latest`, or the native installer, when the worker runs
-that installation's launcher.
+**Settings > About** offers an upgrade command for a matching WinGet package,
+Homebrew cask or native installer. For npm, update the package in its original
+installation directory.
 
 ## When the CLI isn't ready
 

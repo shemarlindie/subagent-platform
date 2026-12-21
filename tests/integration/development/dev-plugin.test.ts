@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import {
   copyFile,
   cp,
@@ -10,7 +10,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { createServer } from "node:http";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { describe, test, type TestContext } from "vitest";
@@ -20,33 +20,30 @@ import {
   challengeHeader,
   healthProof,
 } from "../../../src/core/service/platform/service/health-proof.ts";
+import { locateClaudeCli } from "../../../src/providers/claude/service/configuration/executable.ts";
 import { locateCodex } from "../../../src/providers/codex/service/configuration/executable.ts";
 import { serveTestServer, testDirectory } from "../../support/helpers.ts";
 
 const exec = promisify(execFile);
 
-function findCli(name: string) {
-  try {
-    return execFileSync("which", [name]).toString().trim();
-  } catch {
-    return undefined;
-  }
-}
-
 const codex =
   process.env.CODEX_BIN ||
   (await locateCodex(process.env, process.platform))?.path;
 
-const claude =
+const located = await locateClaudeCli(process);
+
+const claudeOverride =
   process.env.SUBAGENT_PLATFORM_CLAUDE_PATH ||
-  (process.platform === "win32"
+  ("problem" in located && process.platform === "win32"
     ? join(
         process.cwd(),
         "node_modules",
         `@anthropic-ai/claude-agent-sdk-win32-${process.arch}`,
         "claude.exe",
       )
-    : findCli("claude"));
+    : undefined);
+
+const claude = claudeOverride ?? ("path" in located ? located.path : undefined);
 
 // Exercise the real packaging and CLI with a tiny build and isolated state.
 async function fixture(t: TestContext) {
@@ -61,14 +58,10 @@ async function fixture(t: TestContext) {
   }
 
   for (const file of [
-    "scripts/dev-plugin.mjs",
-    "scripts/dev-plugin-service.mjs",
     "scripts/assemble-release.mjs",
     ".agents/plugins/marketplace.json",
     "README.md",
     "LICENSE",
-    "src/core/service/platform/service/environment.ts",
-    "src/core/service/platform/service/health-proof.ts",
   ]) {
     const target = join(checkout, file);
     await mkdir(dirname(target), { recursive: true });
@@ -110,19 +103,27 @@ for (const file of ["main.js", "stdio.js", "claude-code-stdio.js", "mod.js", "ap
       Object.entries(process.env).filter(([key]) => !isServiceVariable(key)),
     ),
     CODEX_HOME: codexHome,
-    CODEX_BIN: codex,
     CLAUDE_CONFIG_DIR: claudeConfig,
-    SUBAGENT_PLATFORM_CLAUDE_PATH: claude,
+    SUBAGENT_PLATFORM_CLAUDE_PATH: claudeOverride,
     SUBAGENT_PLATFORM_DATA: data,
   };
 
   return {
     data,
     run: (args: string, extra: Record<string, string> = {}) =>
-      exec(process.execPath, ["scripts/dev-plugin.mjs", ...args.split(" ")], {
-        cwd: checkout,
-        env: { ...env, ...extra },
-      }),
+      exec(
+        process.execPath,
+        [
+          "--import",
+          import.meta.resolve("tsx"),
+          resolve("scripts/dev-plugin.mjs"),
+          ...args.split(" "),
+        ],
+        {
+          cwd: checkout,
+          env: { ...env, ...extra },
+        },
+      ),
     codex: (...args: string[]) => exec(codex ?? "codex", args, { env }),
     claude: (...args: string[]) => exec(claude ?? "claude", args, { env }),
     installed: () =>

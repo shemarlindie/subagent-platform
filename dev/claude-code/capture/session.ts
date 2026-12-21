@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { json } from "node:stream/consumers";
 import { promisify } from "node:util";
 
+import { locateClaudeCli } from "../../../src/providers/claude/service/configuration/executable.ts";
 import type { ProjectEdits } from "../../panel/host/host-helpers.ts";
 
 export type FixtureCall = {
@@ -28,7 +29,12 @@ export type Session = {
   start: (command: string, args: string[]) => ChildProcessWithoutNullStreams;
 };
 
-export const cli = process.env.SUBAGENT_PLATFORM_CLAUDE_PATH || "claude";
+const located = await locateClaudeCli(process);
+
+export const cli =
+  "path" in located
+    ? located.path
+    : process.env.SUBAGENT_PLATFORM_CLAUDE_PATH || "claude";
 
 /** Stage the fixture plugin in an isolated home for pane tests and captures. */
 export async function prepareFixturePlugin(home: string, bundle?: string) {

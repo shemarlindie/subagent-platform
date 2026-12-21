@@ -110,9 +110,14 @@ export async function locateClaudeCli(
 
   if (found) return found;
 
+  const installer =
+    environment.platform === "win32"
+      ? "WinGet (Anthropic.ClaudeCode)"
+      : "the official installer";
+
   return {
     problem: "missing",
-    message: `Claude Code was not found on the service's PATH. Install a supported version (${supportedRange}) from ${setupDocs}: the stable channel is the Homebrew claude-code cask or npm's @anthropic-ai/claude-code@stable. Or set ${claudePathVariable} to its absolute path.`,
+    message: `Claude Code was not found on the service's PATH. Install ${supportedRange} with ${installer} or npm (@anthropic-ai/claude-code@stable), or set ${claudePathVariable} to the executable’s absolute path. See ${setupDocs}.`,
   };
 }
 

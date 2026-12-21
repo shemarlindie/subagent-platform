@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import { locateClaudeCli } from "../src/providers/claude/service/configuration/executable.ts";
+import { locateCodex } from "../src/providers/codex/service/configuration/executable.ts";
 import { offerDrain } from "./dev-plugin-service.mjs";
 
 const usage =
@@ -73,13 +75,22 @@ function remove(command, args, absent) {
 
 /** Each host's CLI steps and messages. */
 const hosts = {
-  codex() {
+  async codex() {
     const { name } = JSON.parse(
       readFileSync("plugins/codex/plugin.json", "utf8"),
     );
 
     const plugin = `${name}@${marketplace}`;
-    const codex = process.env.CODEX_BIN || "codex";
+
+    const codex =
+      process.env.CODEX_BIN ||
+      (await locateCodex(process.env, process.platform))?.path;
+
+    if (!codex) {
+      throw new Error(
+        "Codex was not found on PATH. Set CODEX_BIN to its executable.",
+      );
+    }
 
     return {
       plugin,
@@ -108,13 +119,15 @@ const hosts = {
         "Reopen the panel and restart Codex for the new proxy and skills.",
     };
   },
-  "claude-code"() {
+  async "claude-code"() {
     const { name } = JSON.parse(
       readFileSync("plugins/claude-code/.claude-plugin/plugin.json", "utf8"),
     );
 
     const plugin = `${name}@${marketplace}`;
-    const claude = process.env.SUBAGENT_PLATFORM_CLAUDE_PATH || "claude";
+    const located = await locateClaudeCli(process);
+    if ("problem" in located) throw new Error(located.message);
+    const claude = located.path;
 
     return {
       plugin,
@@ -140,7 +153,7 @@ const hosts = {
   },
 };
 
-const target = hosts[host]();
+const target = await hosts[host]();
 const removing = operation === "uninstall";
 
 // Build before removing anything, so a failed build preserves the installation.
