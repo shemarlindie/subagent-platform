@@ -178,13 +178,10 @@ test("parent cannot increase native permissions or grant itself decision authori
 
   const approved = await c.start(
     "alice",
-    withClaudeOptions(
-      { ...request, reasoning_effort: "high" },
-      {
-        permission_mode: "auto",
-        approval_decider: "parent_agent",
-      },
-    ),
+    withClaudeOptions(request, {
+      permission_mode: "auto",
+      approval_decider: "parent_agent",
+    }),
     "parent",
   );
 
