@@ -67,15 +67,6 @@ as `feat/undo-redo` or `fix/composer-reload-text`. Add the issue number when
 there is one, such as `fix/123-composer-reload-text`. Version numbers keep their
 dots, as in `chore/release-v1.2.0`.
 
-The Conventions check enforces these forms on pull request titles, branch names
-and commit subjects. Only branches with a type prefix can be pushed.
-
-Conventions also checks the
-[pull request template](.github/pull_request_template.md). Fill in **What
-changed and why** and **How you checked it**. Keep both items under
-**Checklist** and check them before marking the pull request ready for review.
-**What it looks like** and **Notes for review** are optional.
-
 ## Claude model calls
 
 `npm test` makes no model calls. The opt-in scenarios in
