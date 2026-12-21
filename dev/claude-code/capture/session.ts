@@ -200,6 +200,7 @@ export async function withSession<T>(
 
     mock.close();
     mock.closeAllConnections();
-    await rm(home, { recursive: true, force: true });
+    // Windows can release the fixture server's directory handles after exit.
+    await rm(home, { recursive: true, force: true, maxRetries: 6 });
   }
 }

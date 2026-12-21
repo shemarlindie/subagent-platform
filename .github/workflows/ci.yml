@@ -69,7 +69,7 @@ jobs:
       - name: Install Chromium
         id: chromium
         if: ${{ !cancelled() && matrix.suite != 'vitest' && steps.build.outcome == 'success' }}
-        run: npx playwright install --with-deps ${{ runner.os == 'Windows' && '--only-shell' || '' }} chromium
+        run: npx playwright install ${{ runner.os == 'Windows' && '--only-shell' || '--with-deps' }} chromium
         timeout-minutes: 5
       - name: Browser tests
         id: browser
