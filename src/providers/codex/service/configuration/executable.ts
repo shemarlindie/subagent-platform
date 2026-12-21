@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 
 import parseVersion from "semver/functions/parse.js";
 
@@ -35,7 +35,7 @@ async function nativeExecutable(
   platform = process.platform,
   arch: string = process.arch,
 ) {
-  if (!path.endsWith(join("@openai", "codex", "bin", "codex.js"))) return path;
+  if (!path.endsWith(join(sep, "@openai/codex/bin/codex.js"))) return path;
 
   let root = dirname(dirname(path));
 
@@ -70,25 +70,12 @@ export function locateCodex(
   platform: NodeJS.Platform,
   arch: string = process.arch,
 ) {
-  return executableOnPath("codex", env, platform, async (directory) => {
-    const exe = join(directory, "codex.exe");
-    if (await isFile(exe)) return exe;
-
-    if (!(await isFile(join(directory, "codex.cmd")))) return undefined;
-
-    const script = join(
-      directory,
-      "node_modules",
-      "@openai",
-      "codex",
-      "bin",
-      "codex.js",
-    );
+  return executableOnPath("codex", env, platform, async (modules) => {
+    const script = join(modules, "@openai/codex/bin/codex.js");
 
     if (!(await isFile(script))) return undefined;
-    const binary = await nativeExecutable(script, platform, arch);
 
-    return (await isFile(binary)) ? binary : undefined;
+    return nativeExecutable(script, platform, arch);
   });
 }
 

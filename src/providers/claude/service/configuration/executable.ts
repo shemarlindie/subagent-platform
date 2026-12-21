@@ -10,7 +10,6 @@ import {
 import {
   executableOnPath,
   fileIdentity,
-  isFile,
   versionOutput,
 } from "../../../../core/service/features/providers/executable-path.ts";
 import { setting } from "../../../../core/service/platform/service/environment.ts";
@@ -62,33 +61,6 @@ const failure = (
 });
 
 /**
- * The executable a PATH directory provides. npm on Windows installs
- * `claude.cmd`, `claude.ps1` and `claude` launchers that run the package's
- * `bin/claude.exe`; that binary runs without a shell.
- */
-async function windowsLauncher(directory: string) {
-  const native = join(directory, "claude.exe");
-  if (await isFile(native)) return native;
-
-  for (const launcher of ["claude.cmd", "claude.ps1", "claude"]) {
-    if (!(await isFile(join(directory, launcher)))) continue;
-
-    const target = join(
-      directory,
-      "node_modules",
-      "@anthropic-ai",
-      "claude-code",
-      "bin",
-      "claude.exe",
-    );
-
-    if (await isFile(target)) return target;
-  }
-
-  return undefined;
-}
-
-/**
  * The Claude Code executable to run: the override when set, otherwise the
  * first `claude` on the service's own PATH, resolved through symlinks. No
  * shell runs, so aliases and interactive shell init don't apply.
@@ -133,7 +105,7 @@ export async function locateClaudeCli(
     "claude",
     environment.env,
     environment.platform,
-    windowsLauncher,
+    (modules) => join(modules, "@anthropic-ai/claude-code/bin/claude.exe"),
   );
 
   if (found) return found;

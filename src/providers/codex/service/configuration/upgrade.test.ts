@@ -1,5 +1,5 @@
 import { realpath } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 
 import { expect, test } from "vitest";
 
@@ -8,7 +8,7 @@ import { linkExecutable, writeExecutable } from "../../../cli-test-harness.ts";
 import { codexUpgradeInfo } from "./upgrade.ts";
 
 const info = (selected: string, ...path: string[]) =>
-  codexUpgradeInfo(selected, { PATH: path.join(":") }, "darwin");
+  codexUpgradeInfo(selected, { PATH: path.join(delimiter) });
 
 test.skipIf(process.platform === "win32")(
   "Homebrew commands target the worker's prefix",
@@ -69,31 +69,16 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.runIf(process.platform === "win32")(
-  "WinGet guidance follows the selected codex package",
+  "Windows offers an upgrade for the selected WinGet package and identifies npm",
   async (t) => {
-    const root = await realpath(await testDirectory(t, "codex-winget-"));
+    const prefix = await realpath(await testDirectory(t, "codex-upgrade-"));
 
-    const binary = await writeExecutable(
-      join(root, "WinGet", "Packages", "OpenAI.Codex_fixture", "codex.exe"),
+    const winget = await writeExecutable(
+      join(prefix, "WinGet/Packages/OpenAI.Codex_fixture/codex.exe"),
     );
 
-    const env = { PATH: dirname(binary) };
-    const lookup = (selected: string) => codexUpgradeInfo(selected, env);
-
-    expect((await lookup(binary)).command).toBe(
-      "winget upgrade --id OpenAI.Codex --exact",
-    );
-
-    expect((await lookup(join(root, "codex.exe"))).command).toBeUndefined();
-  },
-);
-
-test.runIf(process.platform === "win32")(
-  "Windows identifies npm without guessing a global upgrade command",
-  async (t) => {
-    const prefix = await realpath(await testDirectory(t, "codex-npm-"));
     const pkg = join(prefix, "node_modules/@openai/codex");
-    await writeExecutable(join(prefix, "codex.cmd"));
+    await writeExecutable(join(prefix, "codex.ps1"));
     await writeExecutable(join(pkg, "bin/codex.js"));
     const cpu = process.arch === "x64" ? "x86_64" : "aarch64";
 
@@ -101,9 +86,16 @@ test.runIf(process.platform === "win32")(
       join(pkg, "vendor", cpu + "-pc-windows-msvc/bin/codex.exe"),
     );
 
-    const info = await codexUpgradeInfo(binary, { PATH: prefix });
+    const path = [dirname(winget), prefix];
 
-    expect(info.installation).toBe("Node package");
-    expect(info.command).toBeUndefined();
+    expect((await info(winget, ...path)).command).toBe(
+      "winget upgrade --id OpenAI.Codex --exact",
+    );
+
+    expect((await info(binary, ...path)).command).toBeUndefined();
+
+    const npm = await info(binary, prefix);
+    expect(npm.installation).toBe("Node package");
+    expect(npm.command).toBeUndefined();
   },
 );

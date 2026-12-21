@@ -193,25 +193,23 @@ export function settingsSections(
             }
           : {}),
         rows: settings.rows.map((row) => {
-          if (row.kind !== "switch") return applyPolicy(row);
-          const reason = input.unavailableSwitches?.[row.path];
+          const reason =
+            row.kind === "switch" && input.unavailableSwitches?.[row.path];
 
-          if (reason) {
-            const required = settingAt(values, row.path) === true;
+          if (!reason) return applyPolicy(row);
 
-            return {
-              ...row,
-              help: [
-                required
-                  ? reason + " A saved sandbox requirement still blocks tasks."
-                  : reason,
-              ],
-              lockedValue: false,
-              clearLabel: required ? "Remove requirement" : undefined,
-            };
-          }
+          const required = settingAt(values, row.path) === true;
 
-          return applyPolicy(row);
+          return {
+            ...row,
+            help: [
+              required
+                ? reason + " A saved sandbox requirement still blocks tasks."
+                : reason,
+            ],
+            lockedValue: false,
+            clearLabel: required ? "Remove requirement" : undefined,
+          };
         }),
       };
     }),

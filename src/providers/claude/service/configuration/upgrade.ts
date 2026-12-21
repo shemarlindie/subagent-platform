@@ -29,7 +29,6 @@ export function claudeUpgradeInfo(
       return "path" in located ? located : undefined;
     },
     async (path, launcher) => {
-      // Commands use POSIX shell syntax.
       if (environment.platform === "win32") {
         return windowsUpgrade(path, "Anthropic.ClaudeCode");
       }

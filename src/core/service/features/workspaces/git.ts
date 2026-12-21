@@ -41,11 +41,7 @@ export async function git(
   let stdinError: Error | undefined;
 
   run.child.stdin?.on("error", (error: NodeJS.ErrnoException) => {
-    if (
-      error.code !== "EPIPE" &&
-      error.code !== "ENOTCONN" &&
-      error.code !== "EOF"
-    ) {
+    if (!["EPIPE", "ENOTCONN", "EOF"].includes(error.code ?? "")) {
       stdinError = error;
     }
   });
