@@ -1,16 +1,15 @@
-import { mkdtemp, realpath, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { realpath, symlink } from "node:fs/promises";
 import { join } from "node:path";
 
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import { git } from "../../../../core/service/features/workspaces/git.ts";
 import { folderDecisionSource, trustedSkillProject } from "./project-trust.ts";
 
-it("resolves linked checkout trust for project settings and skills", async () => {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "skill-trust-")));
-  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+it("resolves linked checkout trust for project settings and skills", async (t) => {
+  const dir = await realpath(await testDirectory(t, "skill-trust-"));
   const main = join(dir, "main");
   const workspace = join(dir, "linked");
   const alias = join(dir, "alias");

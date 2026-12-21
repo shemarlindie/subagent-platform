@@ -1,15 +1,14 @@
-import { mkdtemp, realpath, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { realpath, symlink } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, test } from "vitest";
 
 import { task } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { readSessionRoot } from "./session-root.ts";
 
 test("verifies a removed worktree through its linked parent directory", async (t) => {
-  const home = await realpath(await mkdtemp(join(tmpdir(), "codex-root-")));
-  t.onTestFinished(() => rm(home, { recursive: true, force: true }));
+  const home = await realpath(await testDirectory(t, "codex-root-"));
   const linked = join(home, "linked");
   await symlink(home, linked, "dir");
   const id = "thread";

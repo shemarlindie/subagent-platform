@@ -1,58 +1,31 @@
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { realpath } from "node:fs/promises";
+import { join } from "node:path";
 
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { linkExecutable, writeExecutable } from "../../../cli-test-harness.ts";
 import { codexUpgradeInfo } from "./upgrade.ts";
-
-let root: string;
-
-beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), "codex-upgrade-")));
-});
-
-afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
-});
-
-async function file(path: string) {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, "#!/bin/sh\nexit 1\n");
-  await chmod(path, 0o755);
-
-  return path;
-}
-
-async function link(path: string, target: string) {
-  await mkdir(dirname(path), { recursive: true });
-  await symlink(target, path);
-
-  return path;
-}
 
 const info = (selected: string, ...path: string[]) =>
   codexUpgradeInfo(selected, { PATH: path.join(":") }, "darwin");
 
 test.skipIf(process.platform === "win32")(
   "Homebrew commands target the worker's prefix",
-  async () => {
+  async (t) => {
+    const root = await realpath(await testDirectory(t, "codex-upgrade-"));
     const prefix = join(root, "brew's prefix");
-    const binary = await file(join(prefix, "Caskroom/codex/0.172.0/bin/codex"));
-    await link(join(prefix, "bin/codex"), binary);
-    await file(join(prefix, "bin/brew"));
+
+    const binary = await writeExecutable(
+      join(prefix, "Caskroom/codex/0.172.0/bin/codex"),
+    );
+
+    await linkExecutable(join(prefix, "bin/codex"), binary);
+    await writeExecutable(join(prefix, "bin/brew"));
 
     // Another prefix's brew comes first on PATH.
     const other = join(root, "other");
-    await file(join(other, "bin/brew"));
+    await writeExecutable(join(other, "bin/brew"));
 
     const ready = await info(binary, join(other, "bin"), join(prefix, "bin"));
 
@@ -67,26 +40,27 @@ test.skipIf(process.platform === "win32")(
 
 test.skipIf(process.platform === "win32")(
   "npm commands target a global prefix and never a project package",
-  async () => {
+  async (t) => {
+    const root = await realpath(await testDirectory(t, "codex-upgrade-"));
     const global = join(root, "global");
 
-    const launcher = await file(
+    const launcher = await writeExecutable(
       join(global, "lib/node_modules/@openai/codex/bin/codex.js"),
     );
 
-    await link(join(global, "bin/codex"), launcher);
+    await linkExecutable(join(global, "bin/codex"), launcher);
 
     expect((await info(launcher, join(global, "bin"))).command).toBe(
       `npm install --global --prefix '${global}' @openai/codex@latest`,
     );
 
     // A project named lib has the global layout, but its launcher is local.
-    const project = await file(
+    const project = await writeExecutable(
       join(root, "lib/node_modules/@openai/codex/bin/codex.js"),
     );
 
     const bin = join(root, "lib/node_modules/.bin");
-    await link(join(bin, "codex"), project);
+    await linkExecutable(join(bin, "codex"), project);
 
     const local = await info(project, bin);
     expect(local).toMatchObject({ installation: "Node package" });

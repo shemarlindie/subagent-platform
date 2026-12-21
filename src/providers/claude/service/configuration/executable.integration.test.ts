@@ -1,22 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  realpath,
-  rename,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, realpath, rename, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import compareVersions from "semver/functions/compare.js";
-import { afterEach, beforeEach, test, vi } from "vitest";
+import { beforeEach, test, vi } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { linkExecutable, writeExecutable } from "../../../cli-test-harness.ts";
 import {
   ClaudeCli,
   claudeCliSupport,
@@ -29,21 +21,13 @@ import {
 
 let root: string;
 
-beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), "claude-cli-")));
+beforeEach(async (t) => {
+  root = await realpath(await testDirectory(t, "claude-cli-"));
 });
 
-afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
-});
-
-/** A fake `claude` that prints the given `--version` output. */
-async function fakeClaude(path: string, output = "2.1.324 (Claude Code)") {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `#!/bin/sh\necho '${output}'\n`);
-  await chmod(path, 0o755);
-
-  return path;
+/** Print the given Claude version response. */
+function fakeClaude(path: string, output = "2.1.324 (Claude Code)") {
+  return writeExecutable(path, `echo '${output}'`);
 }
 
 const posix = (env: NodeJS.ProcessEnv): ClaudeCliEnvironment => ({
@@ -54,9 +38,7 @@ const posix = (env: NodeJS.ProcessEnv): ClaudeCliEnvironment => ({
 test("the override wins over PATH and is resolved through symlinks", async () => {
   const onPath = await fakeClaude(join(root, "bin", "claude"));
   const target = await fakeClaude(join(root, "custom dir", "claude-2.1.293"));
-  const link = join(root, "links", "claude");
-  await mkdir(dirname(link));
-  await symlink(target, link);
+  const link = await linkExecutable(join(root, "links", "claude"), target);
 
   assert.deepEqual(
     await locateClaudeCli(
@@ -85,9 +67,12 @@ test("PATH lookup takes the first executable claude, resolved through symlinks",
   await mkdir(dirname(notExecutable));
   await writeFile(notExecutable, "");
   const target = await fakeClaude(join(root, "Caskroom", "2.1.293", "claude"));
-  const linked = join(root, "with space", "claude");
-  await mkdir(dirname(linked));
-  await symlink(target, linked);
+
+  const linked = await linkExecutable(
+    join(root, "with space", "claude"),
+    target,
+  );
+
   const directory = join(root, "directory", "claude");
   await mkdir(directory, { recursive: true });
   const later = await fakeClaude(join(root, "later", "claude"));
@@ -214,10 +199,11 @@ test("prerelease, malformed, failing and hanging CLIs are rejected", async () =>
     "unrecognized",
   );
 
-  const failing = join(root, "failing", "claude");
-  await mkdir(dirname(failing));
-  await writeFile(failing, "#!/bin/sh\nexit 3\n");
-  await chmod(failing, 0o755);
+  const failing = await writeExecutable(
+    join(root, "failing", "claude"),
+    "exit 3",
+  );
+
   assert.equal(await problem(validateClaudeCli(failing)), "unlaunchable");
 
   const noPermission = join(root, "no-exec", "claude");
@@ -225,10 +211,11 @@ test("prerelease, malformed, failing and hanging CLIs are rejected", async () =>
   await writeFile(noPermission, "#!/bin/sh\necho '2.1.293 (Claude Code)'\n");
   assert.equal(await problem(validateClaudeCli(noPermission)), "unlaunchable");
 
-  const hanging = join(root, "hanging", "claude");
-  await mkdir(dirname(hanging));
-  await writeFile(hanging, "#!/bin/sh\nexec sleep 5\n");
-  await chmod(hanging, 0o755);
+  const hanging = await writeExecutable(
+    join(root, "hanging", "claude"),
+    "exec sleep 5",
+  );
+
   const timedOut = await validateClaudeCli(hanging, 200);
   assert.equal(timedOut.details.problem, "unlaunchable");
   assert.match(timedOut.message ?? "", /did not finish/);
