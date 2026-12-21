@@ -20,9 +20,9 @@ its own branch. Use the `release` skill to go through these steps with an agent.
    where needed: what changed, and anything they must do by hand. Then confirm,
    and keep the pull request it opens a draft. Pass `--yes` to skip the
    confirmation, then review the notes on the branch.
-3. Complete the checklist in the draft, then run the **Release** workflow on the
-   branch in GitHub Actions. It publishes the version and merges the pull
-   request with a merge commit, which keeps the tagged commit in `main`'s
+3. Complete the draft's checklist for a final release. Run the **Release**
+   workflow on the branch in GitHub Actions. It publishes the version and merges
+   final releases with a merge commit to keep the tagged commit in `main`'s
    history. Don't merge release pull requests by hand.
 
 `release:prepare` picks the next version from the conventional commits since the

@@ -1,6 +1,7 @@
 name: Conventions
 
-# See Commits, pull requests and branches in CONTRIBUTING.md.
+# See CONTRIBUTING.md#commits-pull-requests-and-branches for naming rules
+# and .github/pull_request_template.md for the description format.
 on:
   pull_request:
     types:
@@ -24,7 +25,7 @@ jobs:
     name: Conventions
     runs-on: ubuntu-latest
     steps:
-      - name: Check title, branch and commit subjects
+      - name: Check title, branch, and commit subjects
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -52,6 +53,7 @@ jobs:
             failed=1
           fi
 
+          # Skip merge commits.
           subjects=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/commits" \
             --jq '.[] | select(.parents | length == 1) | .commit.message | split("\n")[0]')
           while IFS= read -r line; do
@@ -67,4 +69,4 @@ jobs:
         with:
           node-version: 24
       - name: Check pull request description
-        run: node scripts/pull-request.mjs < "$GITHUB_EVENT_PATH"
+        run: jq '.pull_request | {body, draft}' "$GITHUB_EVENT_PATH" | node scripts/pull-request.mjs

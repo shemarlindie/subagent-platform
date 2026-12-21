@@ -6,10 +6,10 @@ import { test } from "vitest";
 
 const template = readFileSync(".github/pull_request_template.md", "utf8");
 
-/** Run the Conventions step with a pull_request event on standard input. */
-function check(body: string, draft: boolean) {
+/** Run the same check as Conventions and Release. */
+function check(body: string, draft?: boolean) {
   return spawnSync(process.execPath, ["scripts/pull-request.mjs"], {
-    input: JSON.stringify({ pull_request: { body, draft } }),
+    input: JSON.stringify({ body, draft }),
     encoding: "utf8",
   });
 }
@@ -31,6 +31,6 @@ ${template.slice(template.indexOf("## Checklist"))}`;
   assert.equal(check(body, true).status, 0);
   assert.equal(check(body.replace(/- \[ \] .+/, ""), true).status, 1);
   const partial = body.replace("[ ]", "[x]");
-  assert.equal(check(partial, false).status, 1);
+  assert.equal(check(partial).status, 1);
   assert.equal(check(partial.replace("[ ]", "[X]"), false).status, 0);
 });

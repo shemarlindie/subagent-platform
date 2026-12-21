@@ -16,12 +16,8 @@ function withoutComments(markdown) {
   return markdown.replace(/<!--[\s\S]*?(?:-->|$)/g, "").trim();
 }
 
-const template = sections(
-  readFileSync(
-    new URL("../.github/pull_request_template.md", import.meta.url),
-    "utf8",
-  ),
-);
+const path = new URL("../.github/pull_request_template.md", import.meta.url);
+const template = sections(readFileSync(path, "utf8"));
 
 /** Match the instruction label so headings can change independently. */
 function heading(label) {
@@ -35,6 +31,9 @@ function heading(label) {
 const summary = heading("summary");
 const checks = heading("checks");
 const notes = heading("notes");
+const requiredItems = checklistItems(template, true);
+
+if (!requiredItems.size) throw new Error("Missing template checklist");
 
 /** Fill the template in order, omitting empty optional sections. */
 export function fillPullRequestTemplate(answers) {
@@ -53,6 +52,18 @@ export function fillPullRequestTemplate(answers) {
   return parts.join("\n\n");
 }
 
+/** Match checklist text regardless of order. Only drafts allow open boxes. */
+function checklistItems(description, allowUnchecked) {
+  const checklist = description.get("Checklist") ?? "";
+  const items = new Set();
+
+  for (const [, mark, text] of checklist.matchAll(/^- \[([ xX])\] (.+)$/gm)) {
+    if (allowUnchecked || mark !== " ") items.add(text.trimEnd());
+  }
+
+  return items;
+}
+
 /** Report all missing sections in one run without printing pull request text. */
 function fail(message) {
   console.error(`::error::${message}`);
@@ -60,31 +71,19 @@ function fail(message) {
 }
 
 if (import.meta.main) {
-  const { pull_request: pr } = JSON.parse(readFileSync(0, "utf8"));
-  const body = sections(withoutComments(pr.body ?? ""));
+  const { body, draft = false } = JSON.parse(readFileSync(0, "utf8"));
+  const description = sections(withoutComments(body ?? ""));
 
   for (const title of [summary, checks]) {
-    if (!body.get(title)) {
+    if (!description.get(title)) {
       fail(`Fill in "## ${title}" in the pull request description.`);
     }
   }
 
-  const items = new Set(
-    (body.get("Checklist") ?? "")
-      .split("\n")
-      .map((line) => line.trimEnd().replace(/^- \[X\]/, "- [x]")),
-  );
+  const items = checklistItems(description, draft);
 
-  const complete = withoutComments(template.get("Checklist"))
-    .split("\n")
-    .every(
-      (item) =>
-        items.has(item.replace("[ ]", "[x]")) || (pr.draft && items.has(item)),
-    );
-
-  if (!complete) {
-    const action = pr.draft ? "Include" : "Include and check";
-
-    fail(`${action} both template items under "## Checklist".`);
+  if (!requiredItems.isSubsetOf(items)) {
+    const action = draft ? "Include" : "Include and check";
+    fail(`${action} the template items under "## Checklist".`);
   }
 }

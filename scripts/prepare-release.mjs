@@ -1,12 +1,8 @@
-// Opens the release pull request from an up-to-date main:
+// Opens a draft release pull request from an up-to-date main.
 //   npm run release:prepare [-- [--yes] [<version>]]
-// Without a version, it picks the next one from the conventional commits since
-// the last release. Without a CHANGELOG.md section for the version, it drafts
-// one from the feat, perf and fix commits. It makes the changes locally and asks to
-// confirm before committing and pushing, so the notes can be edited first.
-// --yes skips the confirmation. The pull request starts as a draft and stays
-// one until the Release workflow publishes and merges it. See
-// docs/releasing.md.
+// The script infers the version from conventional commits and drafts missing
+// release notes. Unless you pass --yes, it pauses for review before committing
+// and pushing. See docs/releasing.md for publishing.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
@@ -329,8 +325,8 @@ const repository = manifest.repository.url
 const notes = `${repository}/blob/${branch}/CHANGELOG.md#${version.replace(/[^\w-]/g, "")}`;
 
 const next = version.includes("-")
-  ? `Then run the Release workflow on \`${branch}\` and close this pull request without merging.`
-  : `Keep this pull request a draft and run the Release workflow on \`${branch}\`, which publishes and merges it.`;
+  ? `Run the Release workflow on \`${branch}\`, then close this pull request without merging.`
+  : `Complete the checklist and keep this pull request a draft. Run the Release workflow on \`${branch}\` to publish and merge.`;
 
 console.log(
   run("gh", [
@@ -345,10 +341,10 @@ console.log(
     `chore(release): v${version}`,
     "--body",
     fillPullRequestTemplate({
-      summary: `Prepare [v${version}](${notes}) for publication by updating the versions and release notes.`,
+      summary: `Prepare [v${version}](${notes}) for publication.`,
       checks:
-        "Release preparation checked the version against the current package and Git tags.",
-      notes: `Review the notes, rewrite them for users where needed and complete the checklist. ${next}`,
+        "The script checked the version against package.json and Git tags.",
+      notes: `Review the release notes. ${next}`,
     }),
   ]),
 );

@@ -1,11 +1,9 @@
 name: Release
 
-# Run by hand on a release branch that sets the version in package.json,
-# plugins/codex/plugin.json and .agents/plugins/marketplace.json and holds its
-# CHANGELOG.md section. The workflow publishes the branch's head to npm, tags
-# it v<version> and merges the branch's pull request with a merge commit, which
-# releases the version to users. A prerelease such as 1.2.0-beta.1 publishes
-# under the npm next tag, and its pull request is closed without merging.
+# Run by hand on the release branch. See docs/releasing.md for setup.
+# The workflow publishes to npm, tags the commit, and merges final releases.
+# It publishes prereleases under the next tag. Close prerelease pull requests
+# without merging.
 on:
   workflow_dispatch:
 
@@ -82,6 +80,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
       id-token: write
       attestations: write
     outputs:
@@ -113,6 +112,14 @@ jobs:
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           if [[ "$version" == *-* ]]; then prerelease=true; else prerelease=false; fi
           echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
+
+      # Marking a draft ready with GITHUB_TOKEN won't trigger Conventions.
+      - name: Validate the final release description and checklist
+        if: steps.version.outputs.prerelease == 'false' && github.ref_name != 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.pull-request.outputs.number }}
+        run: gh pr view "$PR" --json body | node scripts/pull-request.mjs
 
       - name: Extract release notes
         env:
