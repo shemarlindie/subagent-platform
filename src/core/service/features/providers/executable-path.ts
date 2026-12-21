@@ -35,17 +35,20 @@ export async function executableOnPath(
     const binary = join(directory, windows ? name + ".exe" : name);
 
     if (await isFile(binary, windows ? constants.F_OK : constants.X_OK)) {
-      return binary;
+      return { binary, launcher: binary };
     }
 
     if (!windows) return undefined;
 
     // npm's Windows shims point to a package. Run its binary without a shell.
     for (const suffix of [".cmd", ".ps1", ""]) {
-      if (!(await isFile(join(directory, name + suffix)))) continue;
+      const launcher = join(directory, name + suffix);
+      if (!(await isFile(launcher))) continue;
       const target = await windowsNpmBinary(join(directory, "node_modules"));
 
-      return target && (await isFile(target)) ? target : undefined;
+      return target && (await isFile(target))
+        ? { binary: target, launcher }
+        : undefined;
     }
 
     return undefined;
@@ -56,11 +59,11 @@ export async function executableOnPath(
       continue;
     }
 
-    const launcher = await resolve(directory);
-    if (!launcher) continue;
+    const found = await resolve(directory);
+    if (!found) continue;
 
     try {
-      return { path: await realpath(launcher), launcher };
+      return { path: await realpath(found.binary), launcher: found.launcher };
     } catch {
       // The candidate may have disappeared between the permission and identity checks.
     }

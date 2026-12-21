@@ -38,9 +38,9 @@ when you choose **Recheck version**.
 
 ### Upgrade guidance
 
-**Settings > About** offers an upgrade command for a matching WinGet package,
-Homebrew cask or native installer. For npm, update the package in its original
-installation directory.
+**Settings > About** offers upgrade commands for recognized native, WinGet,
+Homebrew and global npm installs. For the stable npm channel, replace `@latest`
+with `@stable`.
 
 ## When the CLI isn't ready
 

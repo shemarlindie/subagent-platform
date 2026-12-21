@@ -137,7 +137,7 @@ test("Windows finds claude.exe, or the binary behind npm's launchers", async () 
 
   assert.deepEqual(await locateClaudeCli(windows(`${npm};${native}`)), {
     path: exe,
-    launcher: exe,
+    launcher: join(npm, "claude.cmd"),
   });
 
   assert.deepEqual(await locateClaudeCli(windows(`${native};${npm}`)), {

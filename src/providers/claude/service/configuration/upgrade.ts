@@ -3,13 +3,14 @@ import { dirname, join, resolve } from "node:path";
 
 import {
   homebrewCask,
+  npmUpgrade,
   pinnedLauncher,
   runAfterTurns,
+  updateCommand,
   upgradeInfo,
   windowsUpgrade,
 } from "../../../../core/service/features/providers/about.ts";
 import type { ProviderUpgradeInfo } from "../../../../core/shared/about/types.ts";
-import { shellQuote } from "../../../../core/shared/text.ts";
 import { locateClaudeCli, type ClaudeCliEnvironment } from "./executable.ts";
 
 /** Offer a command only when it updates the worker's own installation. */
@@ -29,45 +30,53 @@ export function claudeUpgradeInfo(
       return "path" in located ? located : undefined;
     },
     async (path, launcher) => {
-      if (environment.platform === "win32") {
-        return windowsUpgrade(path, "Anthropic.ClaudeCode");
-      }
+      const npm = npmUpgrade(
+        path,
+        launcher,
+        "claude",
+        "@anthropic-ai/claude-code",
+        runAfterTurns +
+          " For the stable channel, replace @latest with @stable.",
+      );
 
-      const cask = await homebrewCask(path, launcher, "claude", {
-        "claude-code": "Homebrew (stable)",
-        "claude-code@latest": "Homebrew (latest)",
-      });
+      if (npm) return npm;
 
-      if (cask) return cask;
+      const windows = environment.platform === "win32";
 
-      const versions = join(home, ".local", "share", "claude", "versions");
-      const native = join(home, ".local", "bin", "claude");
+      const native = join(
+        home,
+        ".local/bin",
+        windows ? "claude.exe" : "claude",
+      );
 
-      if (
-        dirname(path) === versions &&
-        /^\d+\.\d+\.\d+$/.test(path.slice(versions.length + 1))
-      ) {
+      const versions = join(home, ".local/share/claude/versions");
+
+      // Windows replaces the executable in place. Unix links to a version.
+      const installed = windows
+        ? path === native
+        : dirname(path) === versions &&
+          /^\d+\.\d+\.\d+$/.test(path.slice(versions.length + 1));
+
+      if (installed) {
         if (resolve(launcher) !== native) {
           return { installation: "Native installer", note: pinnedLauncher };
         }
 
         return {
           installation: "Native installer",
-          command: `${shellQuote(native)} update`,
-          note: `${runAfterTurns} Claude's updater follows its configured release channel and policy.`,
+          command: updateCommand(native),
+          note:
+            runAfterTurns +
+            " Claude's updater follows its configured release channel and policy.",
         };
       }
 
-      if (
-        /\/node_modules\/@anthropic-ai\/claude-code(?:-[^/]+)?\//.test(path)
-      ) {
-        return {
-          installation: "Node package",
-          note: "This package may belong to a project or another package manager. Update it where it was installed, keeping its release channel.",
-        };
-      }
+      if (windows) return windowsUpgrade(path, "Anthropic.ClaudeCode");
 
-      return undefined;
+      return homebrewCask(path, launcher, "claude", {
+        "claude-code": "Homebrew (stable)",
+        "claude-code@latest": "Homebrew (latest)",
+      });
     },
   );
 }

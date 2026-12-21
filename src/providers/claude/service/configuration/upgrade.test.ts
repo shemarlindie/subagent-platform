@@ -103,3 +103,47 @@ test.runIf(process.platform === "win32")(
     expect(info.command).toBeUndefined();
   },
 );
+
+test.runIf(process.platform === "win32")(
+  "native Claude updates invoke the standard PowerShell launcher literally",
+  async (t) => {
+    const root = await realpath(await testDirectory(t, "claude-upgrade-"));
+    const home = join(root, "Joe's home");
+    const exe = await writeExecutable(join(home, ".local/bin/claude.exe"));
+    const info = await claudeUpgradeInfo(exe, environment(exe), home);
+
+    expect(info.command).toBe(
+      "& '" + exe.replace("Joe's", "Joe''s") + "' update",
+    );
+  },
+);
+
+test("Claude npm upgrades use the selected prefix and explain the stable channel", async (t) => {
+  const root = await realpath(await testDirectory(t, "claude-upgrade-"));
+  const windows = process.platform === "win32";
+
+  const pkg = join(
+    root,
+    windows ? "node_modules" : "lib/node_modules",
+    "@anthropic-ai/claude-code",
+  );
+
+  const binary = await writeExecutable(join(pkg, "bin/claude.exe"));
+
+  const launcher = windows
+    ? await writeExecutable(join(root, "claude.cmd"))
+    : await linkExecutable(join(root, "bin/claude"), binary);
+
+  const info = await claudeUpgradeInfo(binary, environment(launcher));
+
+  expect(info.command).toBe(
+    (windows ? "npm.cmd" : "npm") +
+      " install --global --prefix '" +
+      root +
+      "' @anthropic-ai/claude-code@latest",
+  );
+
+  expect(info.note).toContain("@stable");
+  const pinned = await claudeUpgradeInfo(binary, environment(binary, true));
+  expect(pinned.command).toBeUndefined();
+});

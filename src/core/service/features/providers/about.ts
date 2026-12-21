@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 
 import compareVersions from "semver/functions/compare.js";
 
@@ -9,7 +9,7 @@ import type {
 } from "../../../shared/about/types.ts";
 import type { ProviderMetadata } from "../../../shared/providers/metadata.ts";
 import type { ProviderReadiness } from "../../../shared/providers/types.ts";
-import { shellQuote } from "../../../shared/text.ts";
+import { powershellQuote, shellQuote } from "../../../shared/text.ts";
 import { logEvent } from "../../platform/logging/logger.ts";
 import { isFile } from "./executable-path.ts";
 
@@ -74,14 +74,53 @@ export function windowsUpgrade(
     };
   }
 
-  if (path.includes("\\node_modules\\")) {
+  return undefined;
+}
+
+/** Only a global launcher paired with its package identifies an npm prefix. */
+export function npmUpgrade(
+  path: string,
+  launcher: string,
+  cli: string,
+  pkg: string,
+  note = runAfterTurns,
+): ProviderUpgradeInfo | undefined {
+  if (!path.includes(sep + "node_modules" + sep)) return undefined;
+  const windows = process.platform === "win32";
+  const bin = dirname(launcher);
+  const prefix = windows ? bin : dirname(bin);
+  const modules = join(prefix, windows ? "node_modules" : "lib/node_modules");
+
+  // npm.cmd also passes its arguments through cmd.exe.
+  const global = windows
+    ? !launcher.endsWith(".exe") && !/[&^%!]/.test(prefix)
+    : launcher === join(prefix, "bin", cli);
+
+  if (global && path.startsWith(join(modules, pkg) + sep)) {
+    const install = windows ? "npm.cmd" : "npm";
+    const quoted = windows ? powershellQuote(prefix) : shellQuote(prefix);
+
     return {
-      installation: "Node package",
-      note: "Update this package with the package manager that installed it, then recheck.",
+      installation: "npm (global)",
+      command: `${install} install --global --prefix ${quoted} ${pkg}@latest`,
+      note,
     };
   }
 
-  return undefined;
+  return {
+    installation: "Node package",
+    note: "Update this package with the package manager that installed it, then recheck.",
+  };
+}
+
+/** Invoke the selected launcher even when another installation is first on PATH. */
+export function updateCommand(launcher: string) {
+  const command =
+    process.platform === "win32"
+      ? "& " + powershellQuote(launcher)
+      : shellQuote(launcher);
+
+  return command + " update";
 }
 
 const unidentified = {

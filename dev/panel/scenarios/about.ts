@@ -54,8 +54,7 @@ export const previewAbout = (
       displayName: "Codex",
       cliName: "Codex",
       readiness: previewCodexReadiness,
-      updateUrl:
-        "https://learn.chatgpt.com/docs/developer-commands?surface=cli#cli-codex-update",
+      updateUrl: "https://learn.chatgpt.com/docs/codex/cli",
       recommended: { version: "0.172.0", behind: false },
       upgrade: {
         installation: "Homebrew",

@@ -84,8 +84,7 @@ export const codexRegistration = {
             id: codexDefinition.id,
             metadata: codexDefinition.metadata,
             recommended: qualified,
-            updateUrl:
-              "https://learn.chatgpt.com/docs/developer-commands?surface=cli#cli-codex-update",
+            updateUrl: "https://learn.chatgpt.com/docs/codex/cli",
             upgrade: codexUpgradeInfo,
           },
           (await discovery.read({ refresh })).readiness,

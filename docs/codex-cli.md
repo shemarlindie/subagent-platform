@@ -1,8 +1,8 @@
 # Codex worker
 
-Install Codex CLI 0.172.0 or later on the service's `PATH` and run
-`codex login`. The worker supports x64 and ARM64 on macOS, Linux and Windows
-(preview).
+[Install Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 0.172.0 or later
+on the service's `PATH` and run `codex login`. The worker supports x64 and ARM64
+on macOS, Linux and Windows (preview).
 
 Select **Codex** in the task form, or pass `provider: "codex"` to `start_task`.
 If the task won't start, check the CLI path, version and sign-in in **Settings >
@@ -21,8 +21,9 @@ the CLI’s sandbox setup under the service account.
 
 ## Upgrade guidance
 
-**Settings > About** shows upgrade commands for recognized WinGet, Homebrew and
-global npm installs. On Windows, update npm packages in their original prefix.
+**Settings > About** shows upgrade commands for recognized standalone, WinGet,
+Homebrew and global npm installs. For other installs, choose the matching tab in
+the linked guide.
 
 ## For maintainers
 

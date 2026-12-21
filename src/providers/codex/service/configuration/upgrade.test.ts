@@ -1,4 +1,4 @@
-import { realpath } from "node:fs/promises";
+import { mkdir, realpath, symlink } from "node:fs/promises";
 import { delimiter, dirname, join } from "node:path";
 
 import { expect, test } from "vitest";
@@ -69,7 +69,7 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.runIf(process.platform === "win32")(
-  "Windows offers an upgrade for the selected WinGet package and identifies npm",
+  "Windows targets the selected WinGet package or global npm prefix",
   async (t) => {
     const prefix = await realpath(await testDirectory(t, "codex-upgrade-"));
 
@@ -95,7 +95,43 @@ test.runIf(process.platform === "win32")(
     expect((await info(binary, ...path)).command).toBeUndefined();
 
     const npm = await info(binary, prefix);
-    expect(npm.installation).toBe("Node package");
-    expect(npm.command).toBeUndefined();
+
+    expect(npm.command).toBe(
+      "npm.cmd install --global --prefix '" + prefix + "' @openai/codex@latest",
+    );
   },
 );
+
+test("standalone updates follow the current release, never a pinned binary", async (t) => {
+  const root = await realpath(await testDirectory(t, "codex-standalone-"));
+  const windows = process.platform === "win32";
+  const bin = join(root, windows ? "Programs/OpenAI/Codex/bin" : ".local/bin");
+  const exe = windows ? "codex.exe" : "codex";
+  const launcher = join(bin, exe);
+  const managed = join(root, ".codex/packages/standalone");
+  const release = join(managed, "releases/0.179.0");
+  const binary = await writeExecutable(join(release, "bin", exe));
+  const current = join(managed, "current");
+  await symlink(release, current, windows ? "junction" : "dir");
+
+  if (windows) {
+    await mkdir(dirname(bin), { recursive: true });
+    await symlink(join(current, "bin"), bin, "junction");
+  } else {
+    await linkExecutable(launcher, join(current, "bin", exe));
+  }
+
+  const env = { HOME: root, USERPROFILE: root, LOCALAPPDATA: root };
+  const active = await codexUpgradeInfo(binary, { ...env, PATH: bin });
+
+  expect(active.command).toBe(
+    (windows ? "& " : "") + "'" + launcher + "' update",
+  );
+
+  const pinned = await codexUpgradeInfo(binary, {
+    ...env,
+    PATH: dirname(binary),
+  });
+
+  expect(pinned.command).toBeUndefined();
+});

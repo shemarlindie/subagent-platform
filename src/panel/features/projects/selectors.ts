@@ -3,7 +3,7 @@ import {
   projectKey,
 } from "../../../core/shared/projects/project-key.ts";
 import type { GitState } from "../../../core/shared/tasks/model.ts";
-import { shellQuote } from "../../../core/shared/text.ts";
+import { powershellQuote, shellQuote } from "../../../core/shared/text.ts";
 import type { Snapshot } from "../../app/state/types.ts";
 import type { Project } from "./types.ts";
 
@@ -107,10 +107,6 @@ export function gitTag(git?: GitState) {
 
   return git === "no_commits" ? "No commits" : undefined;
 }
-
-/** PowerShell treats smart single quotes as string delimiters too. */
-const powershellQuote = (path: string) =>
-  "'" + path.replace(/['\u2018-\u201b]/g, "$&$&") + "'";
 
 export const gitInitCommand = (folder: string) =>
   "git init " +
