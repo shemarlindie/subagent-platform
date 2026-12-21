@@ -12,6 +12,12 @@ import { serviceEnv } from "../tests/support/service.ts";
 
 export const exec = promisify(execFile);
 
+function outsideCheckout(path) {
+  const rel = relative(process.cwd(), path);
+
+  return isAbsolute(rel) || rel === ".." || rel.startsWith(".." + sep);
+}
+
 /** Exercise the package through the same stdio entry the host launches. */
 export async function connect(pkg, service, cwd) {
   const env = serviceEnv(service);
@@ -19,13 +25,12 @@ export async function connect(pkg, service, cwd) {
   delete env.NODE_PATH;
 
   // npm prepends checkout binaries when invoking scripts.
-  env.PATH = env.PATH.split(delimiter)
-    .filter(
-      (dir) =>
-        isAbsolute(dir) &&
-        !dir.startsWith(process.cwd() + sep) &&
-        dir !== process.cwd(),
-    )
+  const path = Object.keys(env).find((key) => key.toUpperCase() === "PATH");
+  assert.ok(path, "The qualification process needs PATH");
+
+  env[path] = env[path]
+    .split(delimiter)
+    .filter((dir) => isAbsolute(dir) && outsideCheckout(dir))
     .join(delimiter);
 
   const client = new Client({ name: "package-qualification", version: "1" });
@@ -144,7 +149,7 @@ export async function project(root, git) {
 /** Identify the selected installation, including the service launched by the proxy. */
 export async function checkPackage(pkg, service) {
   assert.ok(
-    relative(process.cwd(), await realpath(pkg)).startsWith(".." + sep),
+    outsideCheckout(await realpath(pkg)),
     "Extract outside the checkout",
   );
 

@@ -136,7 +136,8 @@ export async function reads({ client, service, repository }) {
     workspace_strategy: "worktree",
     repository,
     budget: { max_runtime_minutes: 4 },
-    description: "Check Linux read access\n\nReply READY without using tools.",
+    description:
+      "Check worktree read access\n\nReply READY without using tools.",
   });
 
   const first = await completed(client, id, 1);
@@ -184,14 +185,15 @@ export async function reads({ client, service, repository }) {
 export async function children(context) {
   const { client, service } = context;
 
-  const uuidCommand =
-    process.platform === "linux"
-      ? "cat /proc/sys/kernel/random/uuid"
-      : "uuidgen";
+  const delayedAnswer = {
+    win32: "Start-Sleep -Seconds 20; [guid]::NewGuid().ToString()",
+    linux: "sleep 20 && cat /proc/sys/kernel/random/uuid",
+    darwin: "sleep 20 && uuidgen",
+  }[process.platform];
 
   const id = await start(
     context,
-    `Delegate a delayed answer\n\nSpawn exactly one native child. Tell it to run \`sleep 20 && ${uuidCommand}\` in its shell, then return ONLY the UUID as its final answer. Do not wait, close the child, or run commands yourself. Immediately reply exactly ROOT_READY.`,
+    `Delegate a delayed answer\n\nSpawn exactly one native child. Tell it to run \`${delayedAnswer}\` in its shell, then return ONLY the UUID as its final answer. Do not wait, close the child, or run commands yourself. Immediately reply exactly ROOT_READY.`,
     "worktree",
   );
 
@@ -261,9 +263,12 @@ export async function children(context) {
 export async function crash(context) {
   const { client, service } = context;
 
+  const wait =
+    process.platform === "win32" ? "Start-Sleep -Seconds 12" : "sleep 12";
+
   const id = await start(
     context,
-    "Wait in a disposable worktree\n\nRun sleep 12 in the shell, then reply DONE.",
+    `Wait in a disposable worktree\n\nRun ${wait} in the shell, then reply DONE.`,
     "worktree",
   );
 

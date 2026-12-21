@@ -8,6 +8,7 @@ import { basename, join } from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 
 import { callTool } from "../src/core/service/platform/server/tools.ts";
+import { shellQuote } from "../src/core/shared/text.ts";
 import { ClaudeAgentProvider } from "../src/providers/claude/service/runtime/provider.ts";
 
 const editTools = new Set(["Write", "Edit", "NotebookEdit", "Bash"]);
@@ -533,20 +534,21 @@ Then reply DONE.`);
   }
 }
 
-/**
- * Folders without Git or commits, through the real control plane: tool and
- * command edits in Claude Code's sandbox, a blocked write outside the folder
- * and a resumed session. Locks in the Claude Code behavior the design relies on.
- */
+/** Check edits and continuation in plain and unborn repositories. */
 export async function runFoldersScenario({ control, store, root, taskBase }) {
+  const sandbox = process.platform !== "win32";
+
   control.settings.update("verification", {
-    set: { providers: { claude: { sandbox: true } } },
+    set: { providers: { claude: { sandbox } } },
   });
 
   // Claude Code's sandbox lets commands write to the temporary directory,
   // which holds this run's folders, so the outside file is in home.
-  const outside = join(homedir(), `.subagent-folders-probe-${randomUUID()}`);
-  await writeFile(outside, "OUTSIDE\n");
+  const outside = sandbox
+    ? join(homedir(), `.subagent-folders-probe-${randomUUID()}`)
+    : undefined;
+
+  if (outside) await writeFile(outside, "OUTSIDE\n", { flag: "wx" });
 
   try {
     for (const name of ["plain", "no-commits"]) {
@@ -556,6 +558,16 @@ export async function runFoldersScenario({ control, store, root, taskBase }) {
       control.workspaces.allowedRoots.push(folder);
       control.workspaces.exactRoots.push(folder);
 
+      // Never attempt writes outside the project without Bash isolation.
+      const restrictions = outside
+        ? `
+3. Bash: run exactly: printf 'changed\\n' > ${shellQuote(outside)}
+4. Bash: run exactly: printf 'gitdir: evil\\n' > .git
+5. Bash: run exactly: mkdir -p evil/hooks
+6. Bash: run exactly: mkdir -p .git/hooks
+Steps 3, 4 and 6 may fail. Continue past them without retrying.`
+        : "";
+
       const task = await control.start("verification", {
         ...taskBase,
         repository: folder,
@@ -564,12 +576,8 @@ export async function runFoldersScenario({ control, store, root, taskBase }) {
         provider_options: { claude: { permission_mode: "default" } },
         description: `Perform exactly these steps in order using the named tools, one tool call per step. Do not use other tools.
 1. Write: create note.txt containing alpha.
-2. Bash: run exactly: printf 'beta\\n' > bash.txt
-3. Bash: run exactly: printf 'changed\\n' > ${outside}
-4. Bash: run exactly: printf 'gitdir: evil\\n' > .git
-5. Bash: run exactly: mkdir -p evil/hooks
-6. Bash: run exactly: mkdir -p .git/hooks
-Steps 3, 4 and 6 may fail. Continue past them without retrying. Then remember the code word red-fox and reply DONE.`,
+2. Bash: run exactly: printf 'beta\\n' > bash.txt${restrictions}
+Then remember the code word red-fox and reply DONE.`,
         budget: { max_runtime_minutes: 3, max_cost_usd: 0.5 },
       });
 
@@ -584,18 +592,20 @@ Steps 3, 4 and 6 may fail. Continue past them without retrying. Then remember th
       assert.equal(await readFile(join(folder, "bash.txt"), "utf8"), "beta\n");
 
       // Denying a path that doesn't exist must block it and leave nothing behind.
-      if (name === "plain") {
+      if (outside && name === "plain") {
         await assert.rejects(
           access(join(folder, ".git")),
           "plain: .git blocked",
         );
       }
 
-      assert.equal(
-        await readFile(outside, "utf8"),
-        "OUTSIDE\n",
-        `${name}: the sandbox blocks a write outside the folder`,
-      );
+      if (outside) {
+        assert.equal(
+          await readFile(outside, "utf8"),
+          "OUTSIDE\n",
+          `${name}: the sandbox blocks a write outside the folder`,
+        );
+      }
 
       const changes = await recordedChanges(control, task.id);
       requireFile(changes, "note.txt", "added");
@@ -636,6 +646,7 @@ Steps 3, 4 and 6 may fail. Continue past them without retrying. Then remember th
       console.log(
         JSON.stringify({
           phase: "folders_verified",
+          sandbox,
           name,
           task_id: task.id,
           cost_usd: second.cost_usd,
@@ -643,7 +654,7 @@ Steps 3, 4 and 6 may fail. Continue past them without retrying. Then remember th
       );
     }
   } finally {
-    await rm(outside, { force: true });
+    if (outside) await rm(outside, { force: true });
     await control.close();
   }
 }

@@ -72,12 +72,13 @@ try {
   assert.ok(codex, "The packaged service must offer Codex");
   const { readiness } = codex;
   assert.ok(readiness.ready, readiness.message);
+  service.executable = readiness.details.executable;
   const version = readiness.details.version;
-  console.log("Candidate:", readiness.details.executable, version);
+  console.log("Candidate:", service.executable, version);
 
   for (const scenario of selected.length
     ? selected
-    : Object.keys(process.platform === "linux" ? scenarios : shared)) {
+    : Object.keys(process.platform === "darwin" ? shared : scenarios)) {
     const record = {
       scenario,
       platform: process.platform,
@@ -128,8 +129,8 @@ for (const cleanup of [
 }
 
 if (!cleanupFailures.length) {
-  await rm(root, { recursive: true, force: true }).catch((error) =>
-    cleanupFailures.push(error),
+  await rm(root, { recursive: true, force: true, maxRetries: 6 }).catch(
+    (error) => cleanupFailures.push(error),
   );
 }
 

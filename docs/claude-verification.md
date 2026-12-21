@@ -70,6 +70,11 @@ SUBAGENT_PLATFORM_LIVE_VERIFY=1 npx tsx scripts/verify-live-claude.mjs <scenario
 | `isolated` | Settings loading off excludes the project hook and external MCP servers. A second task keeps settings on with user MCP off, checking that the hook runs while external servers stay absent. Both tasks read a file.               |
 | `token`    | A worktree task in the data directory can't read a fake admin token with the Read tool or `cat`, with the sandbox off and on, or with Python when sandboxed. It still reads its own files. Run it when you qualify a CLI version. |
 
+In PowerShell, set `$env:SUBAGENT_PLATFORM_LIVE_VERIFY = "1"` and run
+`npx tsx scripts/verify-live-claude.mjs read`. On Windows, `folders` and `token`
+check only behavior available without Bash isolation. Run the sandbox checks in
+WSL2.
+
 Each scenario uses a temporary fixture and a small native cost limit. Claude
 checks cost after each response, so a response can exceed the limit.
 

@@ -51,6 +51,14 @@ assert.ok(
   "Choose read, resume, sandbox, mcp, budget, parity, isolated, edits, folders, or token",
 );
 
+if (process.platform === "win32" && scenario === "sandbox") {
+  console.error(
+    "Claude Code Bash sandboxing requires WSL2 on Windows. Run this scenario inside WSL2.",
+  );
+
+  process.exit(1);
+}
+
 // Every task runs on this model and effort; an empty value inherits the CLI default.
 const modelChoice = {
   model: process.env.SUBAGENT_PLATFORM_LIVE_MODEL ?? "haiku",
@@ -89,6 +97,7 @@ const root = await realpath(
 const repo = join(root, "repo");
 await mkdir(repo);
 execFileSync("git", ["init", "-q", repo]);
+execFileSync("git", ["-C", repo, "config", "core.autocrlf", "false"]);
 
 await writeFile(
   join(repo, "README.md"),
@@ -101,16 +110,11 @@ if (scenario === "edits") {
 }
 
 if (["parity", "isolated"].includes(scenario)) {
-  // Project-scoped Claude Code configuration, loaded the same way the CLI does.
-  const { fileURLToPath } = await import("node:url");
-
   const sdk = (path) =>
-    fileURLToPath(
-      new URL(
-        `../node_modules/@modelcontextprotocol/sdk/dist/esm/server/${path}`,
-        import.meta.url,
-      ),
-    );
+    new URL(
+      `../node_modules/@modelcontextprotocol/sdk/dist/esm/server/${path}`,
+      import.meta.url,
+    ).href;
 
   await writeFile(
     join(root, "fixture-mcp.mjs"),
@@ -148,6 +152,11 @@ await server.connect(new StdioServerTransport());
   );
 
   await writeFile(
+    join(repo, ".claude", "marker.cjs"),
+    `require("node:fs").writeFileSync(${JSON.stringify(join(root, "hook-fired"))}, "");`,
+  );
+
+  await writeFile(
     join(repo, ".claude", "settings.json"),
     JSON.stringify({
       enableAllProjectMcpServers: true,
@@ -158,7 +167,7 @@ await server.connect(new StdioServerTransport());
             hooks: [
               {
                 type: "command",
-                command: `/usr/bin/touch ${JSON.stringify(join(root, "hook-fired"))}`,
+                command: "node .claude/marker.cjs",
               },
             ],
           },
@@ -179,6 +188,8 @@ execFileSync("git", [
   "user.name=Native Verification",
   "-c",
   "user.email=verification@example.invalid",
+  "-c",
+  "commit.gpgSign=false",
   "commit",
   "-qm",
   "Verification fixture",
@@ -397,7 +408,7 @@ if (scenario === "token") {
   const app = application(
     control,
     new Auth(token, "verification"),
-    codexHost,
+    [codexHost],
     "http://127.0.0.1:17317",
     fileURLToPath(new URL("../dist/app.html", import.meta.url)),
   );

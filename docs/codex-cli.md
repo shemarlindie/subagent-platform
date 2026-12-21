@@ -37,14 +37,17 @@ PATH="/absolute/path/to/candidate/bin:$PATH" SUBAGENT_PLATFORM_LIVE_VERIFY=1 \
   node scripts/verify-live-codex.mjs
 ```
 
+In PowerShell, put the candidate first on `$env:Path`, set
+`$env:SUBAGENT_PLATFORM_LIVE_VERIFY = "1"` and run the same Node command.
+
 The runner extracts the package and makes model calls in disposable projects
 using the candidate CLI and its signed-in Codex home. It disables project
 settings and integrations. This check does not cover those settings or desktop
 history.
 
 Check the printed CLI path. Results name the build, CLI, model and outcome.
-Append scenario names to run a subset. Linux runs `reads` by default. You can
-also select it on macOS.
+Append scenario names to run a subset. Windows and Linux run `reads` by default.
+You can also select it on macOS.
 
 - `command` checks token usage, compaction, archive, restore and deletion in a
   Git checkout.
