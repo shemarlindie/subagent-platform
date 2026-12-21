@@ -41,8 +41,7 @@ computer. The worker uses your local Claude Code sign-in. If you set
 
 <!-- prettier-ignore -->
 > [!NOTE]
-> Native Windows support is experimental. See the [Codex setup](docs/codex-cli.md#native-windows-preview).
-> Native Windows cannot run tasks that require the [Claude Code Bash sandbox](https://code.claude.com/docs/en/sandbox-setup).
+> [Windows support](docs/codex-cli.md#windows) is experimental. Claude’s optional [Bash sandbox](docs/configuration.md#if-the-claude-bash-sandbox-cannot-start) requires WSL2.
 >
 > This is an early release. Expect rough edges, and settings or behavior may
 > change between versions. Please report problems in

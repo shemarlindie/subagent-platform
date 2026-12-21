@@ -71,12 +71,12 @@ one hour. Restarting the service ends those sessions.
 Without `SUBAGENT_PLATFORM_TOKEN`, the service creates
 `<data-directory>/admin-token` when needed and keeps it across restarts. An
 environment override replaces the file's token without writing to the file. Give
-clients the same override. On each start, the service restricts the token file
-to its account. On Windows, the service creates new data directories on NTFS
-with owner-only access that files inherit. It preserves existing directory
-permissions. If you reuse a directory, restrict access to the service account
-before starting. On macOS and Linux, the service sets the directory mode to
-`0700`.
+clients the same override. Only the service account can read the generated
+token.
+
+On Windows, new NTFS data directories and their contents are private to the
+service account. Restrict access yourself before reusing an existing directory.
+On macOS and Linux, the service sets the directory mode to `0700`.
 
 - The stdio proxy reads the token and adds it to forwarded requests. When it
   connects, it sends `/health` a random challenge, and the service answers with
@@ -363,12 +363,12 @@ requests name the extension as the client.
 These user-only settings under `providers.claude` apply to delegated sessions.
 Each task keeps the values it started with.
 
-| Setting          | Default | Choices                                                                                                                                                                                                                                                                      |
-| ---------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sandbox`        | `false` | `true` turns on Claude Code’s Bash sandbox. With `false`, Claude Code settings and managed policy determine whether Bash runs in the sandbox. On native Windows the switch shows off and is disabled. A saved requirement still blocks tasks until you explicitly remove it. |
-| `subagents`      | `true`  | `false` blocks the Agent tool and its legacy Task name.                                                                                                                                                                                                                      |
-| `settings_files` | `true`  | `false` loads no user, project or local settings files, so their instructions, skills, hooks, permission rules, sandbox settings and MCP servers don't apply.                                                                                                                |
-| `user_mcp`       | `true`  | `false` ignores MCP servers from your Claude Code configuration, including `.mcp.json`, user-scope and plugin servers. `settings_files: false` does the same.                                                                                                                |
+| Setting          | Default | Choices                                                                                                                                                       |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sandbox`        | `false` | `true` requires Claude Code’s Bash sandbox. Otherwise Claude Code settings and managed policy apply.                                                          |
+| `subagents`      | `true`  | `false` blocks the Agent tool and its legacy Task name.                                                                                                       |
+| `settings_files` | `true`  | `false` loads no user, project or local settings files, so their instructions, skills, hooks, permission rules, sandbox settings and MCP servers don't apply. |
+| `user_mcp`       | `true`  | `false` ignores MCP servers from your Claude Code configuration, including `.mcp.json`, user-scope and plugin servers. `settings_files: false` does the same. |
 
 The parent agent can turn on the Claude sandbox for one task. Only you can turn
 it off when the setting is on. See [Task tools](mcp-reference.md#task-tools).
@@ -398,11 +398,15 @@ listens on loopback by default. For trusted LAN development, see
 
 ### If the Claude Bash sandbox cannot start
 
-When **Bash sandbox** is on, a task stops if Claude Code cannot start its
-sandbox. On Linux, the sandbox uses bubblewrap, which needs unprivileged user
-namespaces. Ubuntu 24.04 blocks them by default. If sandboxed Bash commands fail
-to run, install `bubblewrap` and `socat`, then allow user namespaces, for
-example with an AppArmor profile for `bwrap` or by setting
+On Windows, [Bash sandboxing](https://code.claude.com/docs/en/sandbox-setup)
+requires WSL2. The switch stays off and disabled on a native Windows worker. A
+saved requirement still blocks tasks until you remove it or use a supported
+worker.
+
+On Linux, the sandbox uses bubblewrap, which needs unprivileged user namespaces.
+Ubuntu 24.04 blocks them by default. If sandboxed Bash commands fail to run,
+install `bubblewrap` and `socat`, then allow user namespaces, for example with
+an AppArmor profile for `bwrap` or by setting
 `kernel.apparmor_restrict_unprivileged_userns=0`. The second option applies to
 every program on the computer.
 

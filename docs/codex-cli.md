@@ -1,27 +1,28 @@
 # Codex worker
 
-On macOS or Linux (arm64 or x64), install Codex CLI 0.172.0 or later on the
-service's `PATH` and run `codex login`. Select **Codex** in the task form, or
-pass `provider: "codex"` to `start_task`. If the task won't start, check the CLI
-path, version and sign-in in **Settings > About**.
+Install Codex CLI 0.172.0 or later on the service's `PATH` and run
+`codex login`. The worker supports x64 and ARM64 on macOS, Linux and Windows
+(preview).
+
+Select **Codex** in the task form, or pass `provider: "codex"` to `start_task`.
+If the task won't start, check the CLI path, version and sign-in in **Settings >
+About**.
 
 See [Session restrictions](configuration.md#session-restrictions) and
 [Task continuation](task-continuation.md) for permissions and recovery.
 
-## Native Windows preview
+## Windows
 
-Use WinGet or a global npm installation. Restart the service after changing
-`PATH`. On Windows x64, Codex CLI 0.179.0 supports the tested workflow. The
-worker requests [MXC](https://developers.openai.com/codex/windows/) when the CLI
-offers it and no sandbox preference is set. If commands need approval or cannot
-start, check sandbox setup in the same CLI under the service account. Managed
-policy still applies.
+Use WinGet or install Codex globally with npm. Restart the service after
+changing `PATH`. The worker requests
+[MXC](https://developers.openai.com/codex/windows/) when available unless your
+settings or managed policy select a sandbox. If commands fail to start, check
+the CLI’s sandbox setup under the service account.
 
 ## Upgrade guidance
 
-**Settings > About** offers a copyable upgrade command for a matching WinGet
-package on Windows or a Homebrew cask or global npm launcher on macOS and Linux.
-For npm on Windows, update the package in its original installation prefix.
+**Settings > About** shows upgrade commands for recognized WinGet, Homebrew and
+global npm installs. On Windows, update npm packages in their original prefix.
 
 ## For maintainers
 
