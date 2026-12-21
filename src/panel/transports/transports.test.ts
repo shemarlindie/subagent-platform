@@ -4,7 +4,11 @@ import { McpUiHostStylesSchema } from "@modelcontextprotocol/ext-apps";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { SendRejectedError } from "../../core/shared/tasks/conversation/send-errors.ts";
-import type { HostState, TransportEvents } from "../app/state/types.ts";
+import type {
+  HostState,
+  Transport,
+  TransportEvents,
+} from "../app/state/types.ts";
 import { ConsoleTransport } from "./console.ts";
 import { filterUnsupportedHostStyleVariables } from "./host-context-compat.ts";
 import { HostTransport } from "./host.ts";
@@ -62,6 +66,13 @@ class FakeStream {
   close() {
     this.closes++;
   }
+}
+
+function setupConsole(request: typeof fetch) {
+  const transport = new ConsoleTransport("", request);
+  onTestFinished(() => transport.dispose());
+
+  return transport;
 }
 
 test("console requests use browser credentials and required headers for tools and login", async () => {
@@ -127,7 +138,7 @@ test("console requests use browser credentials and required headers for tools an
 test("console authentication failure requests login, rejects sends, and server failures retain their message", async () => {
   let response = new Response(null, { status: 401 });
 
-  const transport = new ConsoleTransport("", async () => response);
+  const transport = setupConsole(async () => response);
 
   const observed = callbacks();
   await transport.connect(observed.events);
@@ -143,28 +154,29 @@ test("console authentication failure requests login, rejects sends, and server f
   response = Response.json({ error: "Project unavailable" }, { status: 500 });
 
   await assert.rejects(transport.tool("list_projects"), /Project unavailable/);
-
-  transport.dispose();
 });
+
+async function expectSendFailure(transport: Transport, rejected: boolean) {
+  const failure = await transport
+    .tool("send_message")
+    .catch((error: unknown) => error);
+
+  expect(failure).toBeInstanceOf(Error);
+  expect(failure).toHaveProperty("message", "Delivery failed");
+  expect(failure instanceof SendRejectedError).toBe(rejected);
+}
 
 test.each([undefined, true])(
   "console only marks explicit send rejection (%s)",
   async (sendRejected) => {
-    const transport = new ConsoleTransport("", async () =>
+    const transport = setupConsole(async () =>
       Response.json(
         { error: "Delivery failed", send_rejected: sendRejected },
         { status: 500 },
       ),
     );
 
-    const failure = await transport
-      .tool("send_message")
-      .catch((error: unknown) => error);
-
-    expect(failure).toBeInstanceOf(Error);
-    expect(failure).toHaveProperty("message", "Delivery failed");
-    expect(failure instanceof SendRejectedError).toBe(sendRejected === true);
-    transport.dispose();
+    await expectSendFailure(transport, sendRejected === true);
   },
 );
 
@@ -558,13 +570,7 @@ test.each([undefined, true])(
         : { _meta: { send_rejected: sendRejected } }),
     });
 
-    const failure = await transport
-      .tool("send_message")
-      .catch((error: unknown) => error);
-
-    expect(failure).toBeInstanceOf(Error);
-    expect(failure).toHaveProperty("message", "Delivery failed");
-    expect(failure instanceof SendRejectedError).toBe(sendRejected === true);
+    await expectSendFailure(transport, sendRejected === true);
   },
 );
 
@@ -685,8 +691,7 @@ for (const channel of ["console", "host"] as const) {
     let result: unknown;
 
     const transport =
-      host?.transport ??
-      new ConsoleTransport("", async () => Response.json({ result }));
+      host?.transport ?? setupConsole(async () => Response.json({ result }));
 
     await transport.connect({ ...observed.events, timing });
 
@@ -742,7 +747,5 @@ for (const channel of ["console", "host"] as const) {
       expect.any(Number),
       { rows: 0, outcome: "error" },
     );
-
-    if (!host) transport.dispose();
   });
 }

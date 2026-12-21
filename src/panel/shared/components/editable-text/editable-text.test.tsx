@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { stubProperty } from "../../utils/dom-test-harness.ts";
 import { EditableText } from "./editable-text.tsx";
 
 afterEach(cleanup);
@@ -239,32 +240,11 @@ test("Enter confirms a wrapped title without inserting a newline", async () => {
   assert.deepEqual(onSave.mock.calls, [[wrappedDraft]]);
 });
 
-test("growing wrapped text preserves the draft, caret and focus without ancestor animation", (t) => {
+test("growing wrapped text preserves the draft, caret and focus without ancestor animation", () => {
   mockWrappedTextMeasurement();
 
-  const animateDescriptor = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    "animate",
-  );
-
   const animate = vi.fn(() => ({ cancel() {} }));
-
-  Object.defineProperty(HTMLElement.prototype, "animate", {
-    configurable: true,
-    value: animate,
-  });
-
-  t.onTestFinished(() => {
-    if (animateDescriptor) {
-      Object.defineProperty(
-        HTMLElement.prototype,
-        "animate",
-        animateDescriptor,
-      );
-    } else {
-      Reflect.deleteProperty(HTMLElement.prototype, "animate");
-    }
-  });
+  stubProperty(HTMLElement.prototype, "animate", animate);
 
   // Expose changing root bounds so an ancestor height animation would run.
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(

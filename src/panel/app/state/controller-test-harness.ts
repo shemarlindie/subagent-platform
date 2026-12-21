@@ -199,7 +199,10 @@ export class FakeTransport implements Transport {
   }
 }
 
-/** Create a panel and dispose it when the test finishes. */
+/**
+ * Create a panel and dispose it when the test finishes.
+ * To release held reads after disposal, register their cleanup before calling setup.
+ */
 export function setup(wide = false, persistence?: UiStatePersistence) {
   const transport = new FakeTransport();
 

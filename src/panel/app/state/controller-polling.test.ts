@@ -12,7 +12,7 @@ import {
 } from "./controller-test-harness.ts";
 import type { Task } from "./types.ts";
 
-/** Keep the real clock for tests that only advance scheduled callbacks. */
+/** Fake all timers or just timeouts when the clock should keep running. */
 function setupPolling(timers: "timeouts" | "all") {
   if (timers === "all") vi.useFakeTimers();
   else vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
