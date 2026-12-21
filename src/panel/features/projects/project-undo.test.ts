@@ -10,12 +10,9 @@ function setup() {
     name === "list_projects" ? [] : { repository: args.repository },
   );
 
-  const patch = vi.fn();
-
   return {
     tool,
-    patch,
-    steps: projectUndoSteps({ tool: tool as never, patch }),
+    steps: projectUndoSteps({ tool: tool as never, patch: vi.fn() }),
   };
 }
 

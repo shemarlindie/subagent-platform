@@ -1,58 +1,25 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { structuredPatch } from "diff";
-import { test } from "vitest";
+import { test, type TestContext } from "vitest";
 
-import { fixtureProvider } from "../../../dev/service/fixture-provider-test-helpers.ts";
-import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
-import { Store } from "../../../src/core/service/features/tasks/storage/store.ts";
-import { Workspaces } from "../../../src/core/service/features/workspaces/workspace.ts";
 import {
   startSchema,
   type Task,
 } from "../../../src/core/shared/tasks/model.ts";
-import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
-import { until } from "../../support/until.ts";
+import { git, workspaceFixture } from "./workspace-test-harness.ts";
 
-async function setup() {
-  const dir = await realpath(
-    await mkdtemp(join(tmpdir(), "agent-current-repo-")),
-  );
+async function setup(context: TestContext) {
+  const fixture = await workspaceFixture(context, {
+    "tracked.txt": "committed content\n",
+  });
 
-  const repo = join(dir, "repo");
-  await copyCommittedRepository(repo, { "tracked.txt": "committed content\n" });
-
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
-
-  const workspaces = new Workspaces(join(dir, "worktrees"), [repo]);
-  const provider = fixtureProvider();
-
-  const c = new Control(
-    new Store(join(dir, "tasks.sqlite")),
-    workspaces,
-    new Map([[provider.id, provider]]),
-  );
-
-  return {
-    dir,
-    repo,
-    git,
-    workspaces,
-    provider,
-    c,
-    close: async () => {
-      await c.close();
-      await rm(dir, { recursive: true, force: true });
-    },
-  };
+  return { ...fixture, git: git.bind(null, fixture.repo) };
 }
 
-function task(repository: string, revision = "HEAD"): Task {
+function task(repository: string, revision: string): Task {
   return {
     ...startSchema.parse({
       repository,
@@ -88,265 +55,239 @@ async function dirty(repo: string, git: (...args: string[]) => string) {
   await writeFile(join(repo, "new file.txt"), "untracked content\n");
 }
 
-test("current repository rejects a non-HEAD revision without altering the checkout", async () => {
-  const s = await setup();
+test("current repository rejects a non-HEAD revision without altering the checkout", async (context) => {
+  const s = await setup(context);
 
-  try {
-    await dirty(s.repo, s.git);
-    const before = s.git("status", "--porcelain");
-    const t = task(s.repo, s.git("rev-parse", "HEAD").trim());
+  await dirty(s.repo, s.git);
+  const before = s.git("status", "--porcelain");
+  const t = task(s.repo, s.git("rev-parse", "HEAD").trim());
 
-    await assert.rejects(
-      s.workspaces.create(t, "agent/", () => false),
-      /HEAD/,
-    );
+  await assert.rejects(
+    s.c.workspaces.create(t, "agent/", () => false),
+    /HEAD/,
+  );
 
-    assert.equal(t.workspace, undefined);
-    assert.equal(s.git("status", "--porcelain"), before);
+  assert.equal(t.workspace, undefined);
+  assert.equal(s.git("status", "--porcelain"), before);
 
-    assert.equal(
-      s.git("worktree", "list", "--porcelain").match(/^worktree /gm)?.length,
-      1,
-    );
-  } finally {
-    await s.close();
-  }
+  assert.equal(
+    s.git("worktree", "list", "--porcelain").match(/^worktree /gm)?.length,
+    1,
+  );
 });
 
-test("current repository review prompts leave out the working tree diff", async () => {
-  const s = await setup();
+test("current repository review prompts leave out the working tree diff", async (context) => {
+  const s = await setup(context);
 
-  try {
-    await dirty(s.repo, s.git);
-    let receivedPrompt = "";
+  await dirty(s.repo, s.git);
+  let receivedPrompt = "";
 
-    s.provider.run = async (context, prompt) => {
-      assert.equal(context.task.workspace, s.repo);
-      receivedPrompt = prompt;
+  s.provider.run = async (context, prompt) => {
+    assert.equal(context.task.workspace, s.repo);
+    receivedPrompt = prompt;
 
-      return {
-        reply: "Reviewed",
-      };
+    return {
+      reply: "Reviewed",
     };
+  };
 
-    const before = s.git("status", "--porcelain");
+  const before = s.git("status", "--porcelain");
 
-    const started = await s.c.start("alice", {
-      repository: s.repo,
-      title: "Review my uncommitted edits",
-      description: "Review my uncommitted edits",
-      provider: "fixture",
-      workspace_strategy: "current_repo",
-    });
+  const started = await s.c.start("alice", {
+    repository: s.repo,
+    title: "Review my uncommitted edits",
+    description: "Review my uncommitted edits",
+    provider: "fixture",
+    workspace_strategy: "current_repo",
+  });
 
-    await until(
-      () =>
-        !s.c.active.has(started.id) &&
-        s.c.store.get(started.id, "alice").status === "completed",
-    );
+  const completed = await s.done(started.id);
+  assert.equal(completed.status, "completed", completed.error);
 
-    assert.equal(receivedPrompt, started.description);
+  assert.equal(receivedPrompt, started.description);
 
-    const completed = s.c.store.get(started.id, "alice");
-    assert.equal(completed.workspace, s.repo);
-    assert.equal(completed.base_commit, s.git("rev-parse", "HEAD").trim());
+  assert.equal(completed.workspace, s.repo);
+  assert.equal(completed.base_commit, s.git("rev-parse", "HEAD").trim());
 
-    assert.equal(
-      s.git("worktree", "list", "--porcelain").match(/^worktree /gm)?.length,
-      1,
-    );
+  assert.equal(
+    s.git("worktree", "list", "--porcelain").match(/^worktree /gm)?.length,
+    1,
+  );
 
-    // The task's own changes leave out the user's earlier edits.
-    const changes = s.c.changes.changes(completed);
+  // The task's own changes leave out the user's earlier edits.
+  const changes = s.c.changes.changes(completed);
 
-    assert.deepEqual(changes.files, []);
-    assert.equal(s.git("status", "--porcelain"), before);
+  assert.deepEqual(changes.files, []);
+  assert.equal(s.git("status", "--porcelain"), before);
 
-    assert.equal(
-      await readFile(join(s.repo, "tracked.txt"), "utf8"),
-      "staged content\nunstaged content\n",
-    );
-  } finally {
-    await s.close();
-  }
+  assert.equal(
+    await readFile(join(s.repo, "tracked.txt"), "utf8"),
+    "staged content\nunstaged content\n",
+  );
 });
 
-test("current repository settings persist, are owner-scoped, and allow task overrides", async () => {
-  const s = await setup();
+test("current repository settings persist, are owner-scoped, and allow task overrides", async (context) => {
+  const s = await setup(context);
   s.c.stopped = true;
 
-  try {
-    assert.equal(
-      s.c.settings.values("alice").task.workspace_strategy,
-      "current_repo",
-    );
+  assert.equal(
+    s.c.settings.values("alice").task.workspace_strategy,
+    "current_repo",
+  );
 
-    assert.equal(
-      startSchema.parse({
-        provider: "claude",
-        repository: "/repo",
-        description: "Review",
-      }).workspace_strategy,
-      "current_repo",
-    );
-
-    assert.equal(
-      (
-        await s.c.start("alice", {
-          repository: s.repo,
-          title: "Review defaults",
-          description: "Review defaults",
-        })
-      ).workspace_strategy,
-      "current_repo",
-    );
-
-    s.c.settings.update("alice", {
-      set: { task: { workspace_strategy: "worktree" } },
-    });
-
-    assert.equal(
-      s.c.settings.values("alice").task.workspace_strategy,
-      "worktree",
-    );
-
-    assert.equal(
-      s.c.settings.values("bob").task.workspace_strategy,
-      "current_repo",
-    );
-
-    const inherited = await s.c.start("alice", {
-      repository: s.repo,
-      title: "Review",
+  assert.equal(
+    startSchema.parse({
+      provider: "claude",
+      repository: "/repo",
       description: "Review",
-    });
+    }).workspace_strategy,
+    "current_repo",
+  );
 
-    const overridden = await s.c.start("alice", {
-      repository: s.repo,
-      title: "Implement",
-      description: "Implement",
-      workspace_strategy: "current_repo",
-    });
+  assert.equal(
+    (
+      await s.c.start("alice", {
+        repository: s.repo,
+        title: "Review defaults",
+        description: "Review defaults",
+      })
+    ).workspace_strategy,
+    "current_repo",
+  );
 
-    assert.equal(inherited.workspace_strategy, "worktree");
-    assert.equal(overridden.workspace_strategy, "current_repo");
+  s.c.settings.update("alice", {
+    set: { task: { workspace_strategy: "worktree" } },
+  });
 
-    const { Settings } =
-      await import("../../../src/core/service/features/settings/settings.ts");
+  assert.equal(
+    s.c.settings.values("alice").task.workspace_strategy,
+    "worktree",
+  );
 
-    assert.equal(
-      new Settings(s.c.store.database, () => ["fixture"]).values("alice").task
-        .workspace_strategy,
-      "worktree",
-    );
-  } finally {
-    await s.close();
-  }
+  assert.equal(
+    s.c.settings.values("bob").task.workspace_strategy,
+    "current_repo",
+  );
+
+  const inherited = await s.c.start("alice", {
+    repository: s.repo,
+    title: "Review",
+    description: "Review",
+  });
+
+  const overridden = await s.c.start("alice", {
+    repository: s.repo,
+    title: "Implement",
+    description: "Implement",
+    workspace_strategy: "current_repo",
+  });
+
+  assert.equal(inherited.workspace_strategy, "worktree");
+  assert.equal(overridden.workspace_strategy, "current_repo");
+
+  const { Settings } =
+    await import("../../../src/core/service/features/settings/settings.ts");
+
+  assert.equal(
+    new Settings(s.c.store.database, () => ["fixture"]).values("alice").task
+      .workspace_strategy,
+    "worktree",
+  );
 });
 
-test("current repository write profiles edit the checkout while preserving unrelated staged and unstaged changes", async () => {
-  const s = await setup();
+test("current repository write profiles edit the checkout while preserving unrelated staged and unstaged changes", async (context) => {
+  const s = await setup(context);
 
-  try {
+  await writeFile(
+    join(s.repo, "implementation.ts"),
+    "export const value = 1;\n",
+  );
+
+  s.git("add", "implementation.ts");
+
+  s.git(
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.invalid",
+    "commit",
+    "-qm",
+    "implementation",
+  );
+
+  await dirty(s.repo, s.git);
+  const staged = s.git("diff", "--cached");
+
+  const unrelatedTracked = await readFile(join(s.repo, "tracked.txt"), "utf8");
+
+  const unrelatedNew = await readFile(join(s.repo, "new file.txt"), "utf8");
+
+  s.provider.run = async (context) => {
+    assert.equal(context.task.worker_profile, "implementer");
+    assert.equal(context.task.workspace, s.repo);
+
     await writeFile(
-      join(s.repo, "implementation.ts"),
-      "export const value = 1;\n",
-    );
-
-    s.git("add", "implementation.ts");
-
-    s.git(
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.invalid",
-      "commit",
-      "-qm",
-      "implementation",
-    );
-
-    await dirty(s.repo, s.git);
-    const staged = s.git("diff", "--cached");
-
-    const unrelatedTracked = await readFile(
-      join(s.repo, "tracked.txt"),
-      "utf8",
-    );
-
-    const unrelatedNew = await readFile(join(s.repo, "new file.txt"), "utf8");
-
-    s.provider.run = async (context) => {
-      assert.equal(context.task.worker_profile, "implementer");
-      assert.equal(context.task.workspace, s.repo);
-
-      await writeFile(
-        join(context.task.workspace, "implementation.ts"),
-        "export const value = 2;\n",
-      );
-
-      context.fileChanged({
-        path: join(context.task.workspace, "implementation.ts"),
-        hunks: structuredPatch(
-          "",
-          "",
-          "export const value = 1;\n",
-          "export const value = 2;\n",
-        ).hunks,
-        source: "tool",
-      });
-
-      return {
-        reply: "Implemented",
-      };
-    };
-
-    const started = await s.c.start("alice", {
-      repository: s.repo,
-      title: "Update implementation.ts",
-      description: "Update implementation.ts",
-      provider: "fixture",
-      worker_profile: "implementer",
-      workspace_strategy: "current_repo",
-    });
-
-    await until(
-      () =>
-        !s.c.active.has(started.id) &&
-        s.c.store.get(started.id, "alice").status === "completed",
-    );
-
-    assert.equal(
-      await readFile(join(s.repo, "implementation.ts"), "utf8"),
+      join(context.task.workspace, "implementation.ts"),
       "export const value = 2;\n",
     );
 
-    assert.equal(
-      await readFile(join(s.repo, "tracked.txt"), "utf8"),
-      unrelatedTracked,
-    );
+    context.fileChanged({
+      path: join(context.task.workspace, "implementation.ts"),
+      hunks: structuredPatch(
+        "",
+        "",
+        "export const value = 1;\n",
+        "export const value = 2;\n",
+      ).hunks,
+      source: "tool",
+    });
 
-    assert.equal(
-      await readFile(join(s.repo, "new file.txt"), "utf8"),
-      unrelatedNew,
-    );
+    return {
+      reply: "Implemented",
+    };
+  };
 
-    assert.equal(s.git("diff", "--cached"), staged);
+  const started = await s.c.start("alice", {
+    repository: s.repo,
+    title: "Update implementation.ts",
+    description: "Update implementation.ts",
+    provider: "fixture",
+    worker_profile: "implementer",
+    workspace_strategy: "current_repo",
+  });
 
-    assert.equal(
-      s.git("worktree", "list", "--porcelain").match(/^worktree /gm)?.length,
-      1,
-    );
+  const completed = await s.done(started.id);
+  assert.equal(completed.status, "completed", completed.error);
 
-    // Only the worker's edit is the task's change, not the unrelated ones.
-    const changes = s.c.changes.changes(s.c.store.get(started.id, "alice"));
+  assert.equal(
+    await readFile(join(s.repo, "implementation.ts"), "utf8"),
+    "export const value = 2;\n",
+  );
 
-    assert.deepEqual(
-      changes.files.map((file) => file.path),
-      ["implementation.ts"],
-    );
+  assert.equal(
+    await readFile(join(s.repo, "tracked.txt"), "utf8"),
+    unrelatedTracked,
+  );
 
-    assert.ok(changes.diff.includes("+export const value = 2;"));
-  } finally {
-    await s.close();
-  }
+  assert.equal(
+    await readFile(join(s.repo, "new file.txt"), "utf8"),
+    unrelatedNew,
+  );
+
+  assert.equal(s.git("diff", "--cached"), staged);
+
+  assert.equal(
+    s.git("worktree", "list", "--porcelain").match(/^worktree /gm)?.length,
+    1,
+  );
+
+  // Only the worker's edit is the task's change, not the unrelated ones.
+  const changes = s.c.changes.changes(completed);
+
+  assert.deepEqual(
+    changes.files.map((file) => file.path),
+    ["implementation.ts"],
+  );
+
+  assert.ok(changes.diff.includes("+export const value = 2;"));
 });

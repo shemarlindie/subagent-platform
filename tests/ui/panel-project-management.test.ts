@@ -11,6 +11,7 @@ import {
   waitFor,
   within,
 } from "./panel-test-support.ts";
+import { holdProjectPicker } from "./project-picker-test-harness.ts";
 
 async function openManage(user: Awaited<ReturnType<typeof setup>>["user"]) {
   await user.click(screen.getByRole("combobox", { name: "Project scope" }));
@@ -124,21 +125,7 @@ test("Manage cancels edit errors and restores focus when returning from Add", as
 
 test("a picker finishing after leaving Add cannot replace a new draft", async (t) => {
   const { transport, user } = await setupProjects(t);
-  let resolve!: (value: { repository: string }) => void;
-
-  const picked = new Promise<{ repository: string }>((done) => {
-    resolve = done;
-  });
-
-  const original = transport.tool.bind(transport);
-
-  transport.tool = async <T>(
-    name: string,
-    args: Record<string, unknown> = {},
-  ): Promise<T> =>
-    name === "app_browse_project"
-      ? ((await picked) as T)
-      : original<T>(name, args);
+  const finish = holdProjectPicker(transport);
 
   await user.click(screen.getByRole("button", { name: "Add project" }));
   await user.click(screen.getByRole("button", { name: "Browse…" }));
@@ -147,10 +134,7 @@ test("a picker finishing after leaving Add cannot replace a new draft", async (t
   const input = screen.getByRole("textbox", { name: "Folder path" });
   await pasteText(user, input, "/new-draft");
 
-  await act(async () => {
-    resolve({ repository: "/late-picker" });
-    await picked;
-  });
+  await finish("/late-picker");
 
   expect((input as HTMLInputElement).value).toBe("/new-draft");
 });

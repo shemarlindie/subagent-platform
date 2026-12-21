@@ -1,16 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import {
-  chmod,
-  copyFile,
-  mkdir,
-  mkdtemp,
-  realpath,
-  rename,
-  rm,
-  symlink,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, copyFile, mkdir, rename, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -18,33 +7,16 @@ import { test, type TestContext } from "vitest";
 
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import { Control } from "../tasks/runtime/control.ts";
-import { Store } from "../tasks/storage/store.ts";
 import { git } from "../workspaces/git.ts";
-import { Workspaces } from "../workspaces/workspace.ts";
 import { autoRegisterChatProject, currentChatProject } from "./chat-project.ts";
 import { hostProjectCandidate } from "./host-project.ts";
-import { Projects } from "./projects.ts";
+import { projectFixture } from "./projects-test-harness.ts";
 
 async function fixture(t: TestContext) {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "chat-project-")));
-  const store = new Store(join(dir, "db.sqlite"));
-  const workspaces = new Workspaces(join(dir, "worktrees"), []);
+  const { dir, store, workspaces, projects, repo } = await projectFixture(t);
   const control = new Control(store, workspaces, new Map());
-  const projects = new Projects(store.database, workspaces);
   control.projects = projects;
-
-  t.onTestFinished(async () => {
-    await control.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  async function repo(name: string) {
-    const repository = join(dir, name);
-    await mkdir(repository, { recursive: true });
-    execFileSync("git", ["init", "-q", repository]);
-
-    return repository;
-  }
+  t.onTestFinished(() => control.close());
 
   const enable = (owner = "alice", value = true) =>
     control.settings.update(

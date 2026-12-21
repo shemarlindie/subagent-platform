@@ -1,22 +1,20 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { onTestFinished, test } from "vitest";
+import { test, type TestContext } from "vitest";
 
+import { testDirectory } from "../../../../../../tests/support/helpers.ts";
 import { copyCommittedRepository } from "../../../../../../tests/support/repository-test-harness.ts";
-import type { Provider } from "../../providers/types.ts";
 import { Workspaces } from "../../workspaces/workspace.ts";
 import { Store } from "../storage/store.ts";
-import { FileWriter, PromptRecorder, until } from "./control-test-harness.ts";
+import { FileWriter, TestProvider, until } from "./control-test-harness.ts";
 import { Control } from "./control.ts";
 
-/** Approved folders in each Git state, with a provider that records prompts. */
-async function folders<P extends Provider>(provider: P) {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "plain-folders-")));
-  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+/** Approved folders in each Git state. */
+async function folders(context: TestContext, provider = new TestProvider()) {
+  const dir = await realpath(await testDirectory(context, "plain-folders-"));
 
   const plain = join(dir, "plain");
   const unborn = join(dir, "unborn");
@@ -36,9 +34,7 @@ async function folders<P extends Provider>(provider: P) {
     new Map([[provider.id, provider]]),
   );
 
-  onTestFinished(async () => {
-    if (store.database.client.isOpen) await c.close();
-  });
+  context.onTestFinished(() => c.close());
 
   const start = (repository: string, extra: Record<string, unknown> = {}) =>
     c.start("alice", {
@@ -61,11 +57,12 @@ async function folders<P extends Provider>(provider: P) {
     return store.get(id, "alice");
   };
 
-  return { dir, plain, unborn, repo, store, c, provider, start, finished };
+  return { dir, plain, unborn, repo, store, c, start, finished };
 }
 
-test("a task runs in place in a plain folder and records its edits", async () => {
-  const f = await folders(new FileWriter("note.txt", "hello\n"));
+test("a task runs in place in a plain folder and records its edits", async (context) => {
+  const provider = new FileWriter("note.txt", "hello\n");
+  const f = await folders(context, provider);
   const t = await f.finished((await f.start(f.plain)).id);
 
   assert.equal(t.status, "completed", t.error);
@@ -73,7 +70,7 @@ test("a task runs in place in a plain folder and records its edits", async () =>
   assert.equal(t.base_commit, undefined);
   assert.equal(t.no_git, true);
 
-  assert.equal(f.provider.prompts.get(t.id), t.description);
+  assert.equal(provider.prompts.get(t.id), t.description);
 
   assert.deepEqual(
     f.c.changes.changes(t, "task").files.map((file) => file.path),
@@ -81,8 +78,8 @@ test("a task runs in place in a plain folder and records its edits", async () =>
   );
 });
 
-test("a task runs in place in a repository with no commits", async () => {
-  const f = await folders(new PromptRecorder());
+test("a task runs in place in a repository with no commits", async (context) => {
+  const f = await folders(context);
   const t = await f.finished((await f.start(f.unborn)).id);
 
   assert.equal(t.status, "completed", t.error);
@@ -91,8 +88,8 @@ test("a task runs in place in a repository with no commits", async () => {
   assert.equal(t.no_git, undefined);
 });
 
-test("an explicit worktree or revision fails at once without commits", async () => {
-  const f = await folders(new PromptRecorder());
+test("an explicit worktree or revision fails at once without commits", async (context) => {
+  const f = await folders(context);
 
   for (const repository of [f.plain, f.unborn]) {
     await assert.rejects(
@@ -111,8 +108,8 @@ test("an explicit worktree or revision fails at once without commits", async () 
   );
 });
 
-test("a saved worktree default falls back, and only a writing task reports it", async () => {
-  const f = await folders(new PromptRecorder());
+test("a saved worktree default falls back, and only a writing task reports it", async (context) => {
+  const f = await folders(context);
 
   // A current_repo default loses nothing.
   assert.equal((await f.start(f.plain)).workspace_fallback, undefined);
@@ -143,8 +140,8 @@ test("a saved worktree default falls back, and only a writing task reports it", 
   assert.equal(ready.workspace_fallback, undefined);
 });
 
-test("git init between turns clears no_git and the next turn still runs", async () => {
-  const f = await folders(new PromptRecorder());
+test("git init between turns clears no_git and the next turn still runs", async (context) => {
+  const f = await folders(context);
   const first = await f.finished((await f.start(f.plain)).id);
   assert.equal(first.no_git, true);
 
@@ -157,8 +154,8 @@ test("git init between turns clears no_git and the next turn still runs", async 
   assert.equal(second.base_commit, undefined);
 });
 
-test("a removed .git doesn't fail the task's next new session", async () => {
-  const f = await folders(new PromptRecorder());
+test("a removed .git doesn't fail the task's next new session", async (context) => {
+  const f = await folders(context);
   const first = await f.finished((await f.start(f.repo)).id);
   assert.ok(first.base_commit);
 
@@ -175,15 +172,15 @@ test("a removed .git doesn't fail the task's next new session", async () => {
 
 test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
   "a blocked root doesn't stop tasks in other projects",
-  async () => {
-    const f = await folders(new PromptRecorder());
+  async (context) => {
+    const f = await folders(context);
     const parent = join(f.dir, "parent");
     const blocked = join(parent, "blocked");
     await mkdir(blocked, { recursive: true });
     f.c.workspaces.allowedRoots.push(blocked);
     f.c.workspaces.exactRoots.push(blocked);
     await chmod(parent, 0o000);
-    onTestFinished(() => chmod(parent, 0o755));
+    context.onTestFinished(() => chmod(parent, 0o755));
 
     assert.equal((await f.start(f.plain)).repository, f.plain);
   },
