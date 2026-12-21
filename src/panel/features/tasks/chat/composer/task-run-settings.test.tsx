@@ -9,6 +9,7 @@ import type { Task } from "../../../../app/state/types.ts";
 import { TaskRunSettings } from "./task-run-settings.tsx";
 
 function settingsOf(overrides: Partial<Task>, items: ChatItem[] = []) {
+  onTestFinished(cleanup);
   const { controller } = setup();
 
   vi.spyOn(controller, "getSnapshot").mockReturnValue({
@@ -32,9 +33,6 @@ function settingsOf(overrides: Partial<Task>, items: ChatItem[] = []) {
       ],
     },
   });
-
-  onTestFinished(cleanup);
-  onTestFinished(() => controller.dispose());
 
   const view = render(
     <ControllerContext.Provider value={controller}>

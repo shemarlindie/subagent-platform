@@ -11,9 +11,8 @@ import {
 } from "./controller-test-harness.ts";
 import type { Defaults, Task } from "./types.ts";
 
-test("settings opens before its read and keeps its section across scope changes", async (t) => {
+test("settings opens before its read and keeps its section across scope changes", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   await controller.start();
 
   function assertSettingsStatus(expected: string) {
@@ -47,9 +46,8 @@ test("settings opens before its read and keeps its section across scope changes"
   assert.equal(controller.dialogs.draft("settings"), undefined);
 });
 
-test("delegation project lookup discarded when conversation changes", async (t) => {
+test("delegation project lookup discarded when conversation changes", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   await controller.start();
   const gate = deferred<{ values: Defaults }>();
 
@@ -88,9 +86,8 @@ test("delegation project lookup discarded when conversation changes", async (t) 
   assert.equal(controller.getSnapshot().dialog, undefined);
 });
 
-test("in-flight mutation never selects its returned task after the host changes scope", async (t) => {
+test("in-flight mutation never selects its returned task after the host changes scope", async () => {
   const { controller } = setup();
-  t.onTestFinished(() => controller.dispose());
   await controller.start();
   await controller.delegate();
   await flush();
@@ -129,9 +126,8 @@ test("in-flight mutation never selects its returned task after the host changes 
   assert.match(controller.getSnapshot().formError, /reopen/);
 });
 
-test("approved parent roots allow delegation in a scoped subrepository", async (t) => {
+test("approved parent roots allow delegation in a scoped subrepository", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.projects = [{ repository: "/repo", kind: "parent" }];
 
   controller.applyScope(
@@ -157,9 +153,8 @@ test("approved parent roots allow delegation in a scoped subrepository", async (
   }
 });
 
-test("automatic global history does not prefill delegation, while an intentional selection does", async (t) => {
+test("automatic global history does not prefill delegation, while an intentional selection does", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("history", "/history")];
 
   transport.projects = [
@@ -190,10 +185,9 @@ test("automatic global history does not prefill delegation, while an intentional
   );
 });
 
-test("New task offers the chat project only when auto-add is on and adds it before starting", async (t) => {
+test("New task offers the chat project only when auto-add is on and adds it before starting", async () => {
   for (const auto of [false, true]) {
     const { controller, transport } = setup();
-    t.onTestFinished(() => controller.dispose());
 
     controller.applyScope(
       {
@@ -252,9 +246,8 @@ test("New task offers the chat project only when auto-add is on and adds it befo
   }
 });
 
-test("a removed task invalidates a busy dialog once and cannot select its late result", async (t) => {
+test("a removed task invalidates a busy dialog once and cannot select its late result", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
   const original = task("removed");
   transport.tasks = [original];
   await controller.start();
@@ -276,9 +269,8 @@ test("a removed task invalidates a busy dialog once and cannot select its late r
   assert.match(controller.getSnapshot().formError, /original scope/);
 });
 
-test("revoking the edited delegation repository rejects selection of an in-flight result", async (t) => {
+test("revoking the edited delegation repository rejects selection of an in-flight result", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.projects.push({ repository: "/repo/b", kind: "repository" });
   await controller.start();
   await controller.delegate();

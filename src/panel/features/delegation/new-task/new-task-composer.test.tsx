@@ -52,7 +52,6 @@ function setup(
   onTestFinished(cleanup);
 
   const { controller } = setupController();
-  onTestFinished(() => controller.dispose());
 
   if (draft) {
     controller.session.update("newTask", newTaskSessionId(), { draft });

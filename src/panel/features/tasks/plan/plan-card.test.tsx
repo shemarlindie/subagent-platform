@@ -23,7 +23,6 @@ function setup() {
   onTestFinished(cleanup);
 
   const { controller } = setupController();
-  onTestFinished(() => controller.dispose());
 
   const card = (
     p: TaskPlan,

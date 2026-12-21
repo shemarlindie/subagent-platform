@@ -16,7 +16,6 @@ test("permission request is actionable inline with a focused optional message", 
   onTestFinished(cleanup);
 
   const { controller } = setup();
-  onTestFinished(() => controller.dispose());
 
   const decidePermission = vi
     .spyOn(controller.taskActions, "decidePermission")

@@ -53,7 +53,6 @@ function content(controller: Controller, taskId?: string, composing = false) {
 /** Give each arrival a controller and restore the browser layout after the test. */
 function setupArrival(reduced = false) {
   const { controller } = setup();
-  onTestFinished(() => controller.dispose());
   const animations: { cancel: ReturnType<typeof vi.fn> }[] = [];
 
   const animate = vi.fn(() => {

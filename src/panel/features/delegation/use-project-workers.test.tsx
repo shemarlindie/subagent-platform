@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { onTestFinished, test } from "vitest";
+import { test } from "vitest";
 
 import { ControllerContext } from "../../app/state/controller-context.tsx";
 import {
@@ -15,7 +15,6 @@ import { useProjectWorkers } from "./use-project-workers.ts";
 
 test("global workers arriving during a folder's first read ask again", async () => {
   const { controller, transport } = setup();
-  onTestFinished(() => controller.dispose());
 
   let ready = false;
   const firstRead = deferred<unknown>();

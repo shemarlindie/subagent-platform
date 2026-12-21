@@ -354,7 +354,6 @@ test("new groups animate in and movement animations respect reduced motion", (t)
 test("group timings count actual grouping and unchanged props skip the work", (t) => {
   t.onTestFinished(cleanup);
   const { controller } = setup();
-  t.onTestFinished(() => controller.dispose());
   const timing = vi.spyOn(controller.timing, "observe");
 
   const events = [

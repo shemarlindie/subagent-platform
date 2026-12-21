@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { pageReadCompleted } from "../../../../dev/panel/scenarios/task-list-tools.ts";
 import { flush, setup, task } from "./controller-test-harness.ts";
@@ -13,8 +13,9 @@ const done = (n: number, title = "Review"): Task => ({
 });
 
 test("Done pages read completed tasks, keeps loaded pages across refreshes and searches the rest", async (t) => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  t.onTestFinished(() => void vi.useRealTimers());
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
 
   // 92 read completed tasks, newest first, as the service lists them.
   let tasks = Array.from({ length: 92 }, (_, i) =>
@@ -75,8 +76,7 @@ test("Done pages read completed tasks, keeps loaded pages across refreshes and s
 
   // A search reads its matches past the loaded pages once typing pauses.
   controller.setSearch("needle");
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  await flush();
+  await vi.advanceTimersByTimeAsync(300);
 
   expect(controller.getSnapshot().tasks.map((item) => item.id)).toContain(
     "done_11",

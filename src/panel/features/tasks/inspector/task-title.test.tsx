@@ -40,12 +40,11 @@ function setup() {
     name: "Task title",
   }) as HTMLInputElement;
 
-  return { controller, tool, refresh, view, input };
+  return { tool, refresh, view, input };
 }
 
-test("inline title trims submissions, keeps a failed edit for retry and refreshes only after success", async (t) => {
-  const { controller, tool, refresh, view, input } = setup();
-  t.onTestFinished(() => controller.dispose());
+test("inline title trims submissions, keeps a failed edit for retry and refreshes only after success", async () => {
+  const { tool, refresh, view, input } = setup();
   tool.mockRejectedValueOnce(new Error("Rename failed"));
   fireEvent.change(input, { target: { value: "  Retry title  " } });
   fireEvent.keyDown(input, { key: "Enter" });

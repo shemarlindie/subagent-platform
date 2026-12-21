@@ -4,9 +4,8 @@ import { test } from "vitest";
 
 import { deferred, flush, setup, task } from "./controller-test-harness.ts";
 
-test("project management discards a stale registry read and reconciles selected removal", async (t) => {
+test("project management discards a stale registry read and reconciles selected removal", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   transport.tasks = [task("a")];
   await controller.start();
   await controller.changeProject("/repo/a");
@@ -40,7 +39,6 @@ test("project management discards a stale registry read and reconciles selected 
 
 test("a task-list read predating project removal never publishes its deleted tasks", async (t) => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
 
   transport.projects = [
     { repository: "/repo/a", kind: "repository" },
@@ -103,9 +101,8 @@ test("a task-list read predating project removal never publishes its deleted tas
   );
 });
 
-test("other-panel removal clears selected project while renaming preserves scope", async (t) => {
+test("other-panel removal clears selected project while renaming preserves scope", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   await controller.start();
   await controller.changeProject("/repo/a");
   controller.manageProjects();
@@ -135,9 +132,8 @@ test("other-panel removal clears selected project while renaming preserves scope
   assert.equal(controller.getSnapshot().dialog, undefined);
 });
 
-test("a project mutation finishing in another scope cannot leave the panel busy or select old work", async (t) => {
+test("a project mutation finishing in another scope cannot leave the panel busy or select old work", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   await controller.start();
   controller.manageProjects();
   const gate = deferred<{ repository: string }>();
@@ -164,9 +160,8 @@ test("a project mutation finishing in another scope cannot leave the panel busy 
   assert.equal(controller.getSnapshot().repository, "/new-project");
 });
 
-test("switching into a chat exits project management and late writes cannot return to it", async (t) => {
+test("switching into a chat exits project management and late writes cannot return to it", async () => {
   const { controller } = setup();
-  t.onTestFinished(() => controller.dispose());
   await controller.start();
   controller.manageProjects();
   assert.equal(controller.getSnapshot().page, "projects");
@@ -178,9 +173,8 @@ test("switching into a chat exits project management and late writes cannot retu
   assert.equal(await controller.projects.manage("/repo/a", "Renamed"), false);
 });
 
-test("another panel removing a project closes its confirmation and retains the Projects page", async (t) => {
+test("another panel removing a project closes its confirmation and retains the Projects page", async () => {
   const { controller, transport } = setup();
-  t.onTestFinished(() => controller.dispose());
   await controller.start();
   controller.manageProjects();
   const [project] = controller.getSnapshot().projects;

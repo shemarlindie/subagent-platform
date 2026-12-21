@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -9,10 +7,8 @@ import { test, type TestContext } from "vitest";
 
 import { startSchema, type Task } from "../../../shared/tasks/model.ts";
 import type { ReadCompletedPaging } from "../../../shared/tasks/read-completed-pages.ts";
-import { Projects } from "../../features/projects/projects.ts";
+import { projectFixture } from "../../features/projects/projects-test-harness.ts";
 import { Control } from "../../features/tasks/runtime/control.ts";
-import { Store } from "../../features/tasks/storage/store.ts";
-import { Workspaces } from "../../features/workspaces/workspace.ts";
 import { definitions, withConversation } from "../server/tools.ts";
 import type { AnyTool } from "../server/tools/definition.ts";
 import {
@@ -32,22 +28,20 @@ function hints(name: string) {
 }
 
 async function fixture(t: TestContext) {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "panel-context-")));
-  const store = new Store(join(dir, "test.sqlite"));
-  const workspaces = new Workspaces(join(dir, "worktrees"), []);
-  const c = new Control(store, workspaces, new Map());
-  const projects = new Projects(store.database, workspaces);
-  c.projects = projects;
+  const {
+    dir,
+    store,
+    workspaces,
+    projects,
+    repo: createRepo,
+  } = await projectFixture(t);
 
-  t.onTestFinished(async () => {
-    await c.close();
-    await rm(dir, { recursive: true, force: true });
-  });
+  const c = new Control(store, workspaces, new Map());
+  c.projects = projects;
+  t.onTestFinished(() => c.close());
 
   const repo = async (name: string, approved = true) => {
-    const path = join(dir, name);
-    await mkdir(path, { recursive: true });
-    execFileSync("git", ["init", "-q", path]);
+    const path = await createRepo(name);
     if (approved) await projects.register(path);
 
     return path;

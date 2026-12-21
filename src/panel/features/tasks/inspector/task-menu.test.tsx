@@ -25,7 +25,6 @@ test("task menu disables deletion while another action runs", async () => {
 
   const { controller } = setupController();
 
-  onTestFinished(() => controller.dispose());
   const snapshot = { ...controller.getSnapshot(), busy: true };
   vi.spyOn(controller, "getSnapshot").mockReturnValue(snapshot);
 

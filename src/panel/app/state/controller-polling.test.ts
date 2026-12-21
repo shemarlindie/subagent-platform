@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { expect, test, vi, type TestContext } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { panelSettingsDefaults } from "../../../core/shared/settings/settings-schema.ts";
 import {
@@ -12,31 +12,19 @@ import {
 } from "./controller-test-harness.ts";
 import type { Task } from "./types.ts";
 
-/**
- * Dispose the controller and restore timers after the test.
- * Use "timeouts" to keep the real clock while advancing scheduled callbacks.
- */
-function setupPolling(t: TestContext, timers?: "timeouts" | "all") {
+/** Keep the real clock for tests that only advance scheduled callbacks. */
+function setupPolling(timers: "timeouts" | "all") {
   if (timers === "all") vi.useFakeTimers();
+  else vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void vi.useRealTimers());
 
-  if (timers === "timeouts") {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  }
-
-  const panel = setup();
-
-  t.onTestFinished(() => {
-    panel.controller.dispose();
-    if (timers) vi.useRealTimers();
-  });
-
-  return panel;
+  return setup();
 }
 
 test.for(["boot:1", "boot:2"])(
   "startup reads the pane again only if previews reached a different revision (%s)",
-  async (revision, t) => {
-    const { controller, transport } = setupPolling(t, "all");
+  async (revision) => {
+    const { controller, transport } = setupPolling("all");
 
     transport.handler = (name, args) =>
       name === "app_wait_for_updates" && !args.view ? { revision } : undefined;
@@ -59,16 +47,16 @@ test.for(["boot:1", "boot:2"])(
 test.for(["loads", "fails"] as const)(
   "startup waits for a scope-triggered refresh that %s before following updates",
   async (outcome, t) => {
-    const { controller, transport } = setup();
-    transport.tasks = [task("a")];
     const context = deferred<unknown>();
     const details = deferred<unknown>();
 
     t.onTestFinished(() => {
-      controller.dispose();
       context.resolve({ panel_scope: { conversation_id: null } });
       details.resolve({ events: [] });
     });
+
+    const { controller, transport } = setup();
+    transport.tasks = [task("a")];
 
     transport.handler = (name) => {
       if (name === "get_panel_context") return context.promise;
@@ -114,8 +102,8 @@ test.for(["loads", "fails"] as const)(
   },
 );
 
-test("a startup view dropped for a scope change doesn't set the first wait's revision", async (t) => {
-  const { controller, transport } = setupPolling(t);
+test("a startup view dropped for a scope change doesn't set the first wait's revision", async () => {
+  const { controller, transport } = setup();
   const first = deferred<{ tasks: Task[] }>();
   let lists = 0;
 
@@ -166,8 +154,8 @@ function holdPoll(transport: FakeTransport) {
 
 test.for(["hidden", "submitting"] as const)(
   "the panel reads one fresh view on return after a poll finishes while %s",
-  async (phase, t) => {
-    const { controller, transport, environment } = setupPolling(t, "all");
+  async (phase) => {
+    const { controller, transport, environment } = setupPolling("all");
 
     const finish = holdPoll(transport);
 
@@ -215,8 +203,8 @@ test.for(["hidden", "submitting"] as const)(
 );
 
 for (const phase of ["connect", "read", "poll"] as const) {
-  test(`host teardown during ${phase} stops further reads and refreshes`, async (t) => {
-    const { controller, transport } = setupPolling(t, "timeouts");
+  test(`host teardown during ${phase} stops further reads and refreshes`, async () => {
+    const { controller, transport } = setupPolling("timeouts");
     const gate = deferred<void>();
     if (phase === "connect") transport.connectGate = gate.promise;
     // The console's fallback refresh polls.
@@ -259,14 +247,14 @@ for (const phase of ["connect", "read", "poll"] as const) {
 }
 
 test("a successful queued refresh clears the earlier read's failure", async (t) => {
-  const { controller, transport } = setup();
-  transport.tasks = [task("a")];
   const first = deferred<unknown>();
 
   t.onTestFinished(() => {
-    controller.dispose();
     first.resolve({ tasks: [] });
   });
+
+  const { controller, transport } = setup();
+  transport.tasks = [task("a")];
 
   transport.handler = (name) =>
     name === "app_list_tasks" ? first.promise : undefined;
@@ -288,13 +276,13 @@ test("a successful queued refresh clears the earlier read's failure", async (t) 
 });
 
 test("a successful refresh leaves action failures visible", async (t) => {
-  const { controller, transport } = setup();
   const wait = deferred<unknown>();
 
   t.onTestFinished(() => {
-    controller.dispose();
     wait.resolve({ tasks: [] });
   });
+
+  const { controller, transport } = setup();
 
   await controller.start();
 
@@ -311,8 +299,8 @@ test("a successful refresh leaves action failures visible", async (t) => {
   expect(controller.getSnapshot().actionFailure).toBe("Archive unavailable.");
 });
 
-test("the fallback refresh skips hidden panels and waits for a pending refresh", async (t) => {
-  const { controller, transport, environment } = setupPolling(t, "timeouts");
+test("the fallback refresh skips hidden panels and waits for a pending refresh", async () => {
+  const { controller, transport, environment } = setupPolling("timeouts");
   transport.streamUpdates();
   await controller.start();
   environment.setHidden(true);
@@ -341,8 +329,8 @@ test("the fallback refresh skips hidden panels and waits for a pending refresh",
   assert.equal(transport.updateReads.length, pending + 1);
 });
 
-test("the fallback refresh reports tool failures then retries successfully", async (t) => {
-  const { controller, transport } = setupPolling(t, "timeouts");
+test("the fallback refresh reports tool failures then retries successfully", async () => {
+  const { controller, transport } = setupPolling("timeouts");
   transport.streamUpdates();
   await controller.start();
   let fails = true;
@@ -365,8 +353,8 @@ test("the fallback refresh reports tool failures then retries successfully", asy
   assert.equal(controller.getSnapshot().error, "");
 });
 
-test("embedded startup retries through its update wait when its first read fails", async (t) => {
-  const { controller, transport } = setupPolling(t, "timeouts");
+test("embedded startup retries through its update wait when its first read fails", async () => {
+  const { controller, transport } = setupPolling("timeouts");
   let fails = true;
 
   transport.handler = (name) =>
@@ -396,8 +384,8 @@ test("embedded startup retries through its update wait when its first read fails
   assert.equal(controller.getSnapshot().error, "");
 });
 
-test("the panel retries missing scope when it reopens", async (t) => {
-  const { controller, transport, environment } = setupPolling(t, "all");
+test("the panel retries missing scope when it reopens", async () => {
+  const { controller, transport, environment } = setupPolling("all");
 
   transport.initialConversation = () => Promise.resolve("chat");
   let attempts = 0;
@@ -425,8 +413,8 @@ test("the panel retries missing scope when it reopens", async (t) => {
   assert.equal(controller.getSnapshot().error, "");
 });
 
-test("the task list doesn't wait for workers, whose model discovery can take a while", async (t) => {
-  const { controller, transport } = setupPolling(t);
+test("the task list doesn't wait for workers, whose model discovery can take a while", async () => {
+  const { controller, transport } = setup();
 
   transport.handler = (name) =>
     name === "list_workers" ? new Promise(() => {}) : undefined;
@@ -436,8 +424,8 @@ test("the task list doesn't wait for workers, whose model discovery can take a w
   assert.equal(controller.getSnapshot().workersLoaded, false);
 });
 
-test("background refresh checks readiness without catalogs and reuses ready workers for five minutes", async (t) => {
-  const { controller, transport } = setupPolling(t);
+test("background refresh checks readiness without catalogs and reuses ready workers for five minutes", async () => {
+  const { controller, transport } = setup();
 
   let ready = false;
 
@@ -486,8 +474,8 @@ test("background refresh checks readiness without catalogs and reuses ready work
   assert.equal(controller.getSnapshot().workers[0]?.readiness?.ready, false);
 });
 
-test("a new revision refreshes a visible panel, and a hidden one once it is shown", async (t) => {
-  const { controller, transport, environment } = setupPolling(t, "timeouts");
+test("a new revision refreshes a visible panel, and a hidden one once it is shown", async () => {
+  const { controller, transport, environment } = setupPolling("timeouts");
   await controller.start();
 
   const initial = transport.taskListReadCount;
@@ -506,8 +494,8 @@ test("a new revision refreshes a visible panel, and a hidden one once it is show
   assert.equal(transport.taskListReadCount, initial + 2);
 });
 
-test("each completed refresh restarts the fallback wait", async (t) => {
-  const { controller, transport } = setupPolling(t, "timeouts");
+test("each completed refresh restarts the fallback wait", async () => {
+  const { controller, transport } = setupPolling("timeouts");
   transport.streamUpdates();
   await controller.start();
 
@@ -522,8 +510,8 @@ test("each completed refresh restarts the fallback wait", async (t) => {
   assert.equal(transport.taskListReadCount, initial + 2);
 });
 
-test("a refresh leaves the connection status the transport reports", async (t) => {
-  const { controller, transport } = setupPolling(t);
+test("a refresh leaves the connection status the transport reports", async () => {
+  const { controller, transport } = setup();
   await controller.start();
   assert.equal(controller.getSnapshot().connection, "Connected");
 
@@ -540,8 +528,8 @@ test("a refresh leaves the connection status the transport reports", async (t) =
   assert.equal(controller.getSnapshot().connection, "Connected");
 });
 
-test("a held wait's view older than the one applied is ignored", async (t) => {
-  const { controller, transport } = setupPolling(t);
+test("a held wait's view older than the one applied is ignored", async () => {
+  const { controller, transport } = setup();
   transport.tasks = [task("current")];
   transport.revision = "boot:5";
   const finish = holdPoll(transport);
@@ -558,8 +546,8 @@ test("a held wait's view older than the one applied is ignored", async (t) => {
   );
 });
 
-test("a pending project read is shared, dropped once the global workers change, and kept until replaced", async (t) => {
-  const { controller, transport } = setupPolling(t);
+test("a pending project read is shared, dropped once the global workers change, and kept until replaced", async () => {
+  const { controller, transport } = setup();
 
   let ready = false;
   const projectRead = deferred<unknown>();
@@ -614,8 +602,8 @@ test("a pending project read is shared, dropped once the global workers change, 
   assert.equal(shownReady(), true);
 });
 
-test("a project's workers are read each time a form asks, and a failed read keeps what it showed", async (t) => {
-  const { controller, transport } = setupPolling(t);
+test("a project's workers are read each time a form asks, and a failed read keeps what it showed", async () => {
+  const { controller, transport } = setup();
 
   const worker = (ready: boolean) => ({
     provider: "claude",

@@ -4,9 +4,8 @@ import { test } from "vitest";
 
 import { deferred, setup, task } from "./controller-test-harness.ts";
 
-test("preparing a handoff preserves the preview beneath it and replaces an older draft for the target", async (t) => {
+async function openFilePreview() {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
   const selected = task("task-1", "/repo/a", "thread-one");
 
   transport.context = {
@@ -16,6 +15,12 @@ test("preparing a handoff preserves the preview beneath it and replaces an older
   transport.tasks = [selected];
   await controller.start();
   controller.open({ kind: "file", task: selected, path: "src/auth.ts" });
+
+  return { controller, selected };
+}
+
+test("preparing a handoff preserves the preview beneath it and replaces an older draft for the target", async () => {
+  const { controller, selected } = await openFilePreview();
 
   controller.prepareHandoff(
     selected,
@@ -52,9 +57,8 @@ test("preparing a handoff preserves the preview beneath it and replaces an older
   assert.equal(preview?.kind === "file" && preview.path, "src/auth.ts");
 });
 
-test("prepareHandoff rejects a stale task after scope changes and after disposal", async (t) => {
+test("prepareHandoff rejects a stale task after scope changes and after disposal", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
   const stale = task("old-task", "/repo/a", "old-chat");
   transport.tasks = [stale];
 
@@ -97,18 +101,8 @@ test("prepareHandoff rejects a stale task after scope changes and after disposal
   assert.equal(controller.getSnapshot().dialog, undefined);
 });
 
-test("prepareHandoff does not replace a preview during submission", async (t) => {
-  const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
-  const selected = task("task-1", "/repo/a", "thread-one");
-
-  transport.context = {
-    panel_scope: { conversation_id: "thread-one", repository: "/repo/a" },
-  };
-
-  transport.tasks = [selected];
-  await controller.start();
-  controller.open({ kind: "file", task: selected, path: "src/auth.ts" });
+test("prepareHandoff does not replace a preview during submission", async () => {
+  const { controller, selected } = await openFilePreview();
   const preview = controller.getSnapshot().dialog;
   const gate = deferred<void>();
   const submitting = controller.submit(() => gate.promise);
@@ -126,9 +120,8 @@ test("prepareHandoff does not replace a preview during submission", async (t) =>
   assert.equal(controller.getSnapshot().dialog, undefined);
 });
 
-test("global mode cannot prepare a targeted handoff for a listed task", async (t) => {
+test("global mode cannot prepare a targeted handoff for a listed task", async () => {
   const { controller, transport } = setup(true);
-  t.onTestFinished(() => controller.dispose());
   const selected = task("task-1");
   transport.tasks = [selected];
   await controller.start();

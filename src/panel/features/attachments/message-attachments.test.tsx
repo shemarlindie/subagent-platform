@@ -5,6 +5,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import type { MessageAttachment } from "../../../core/shared/attachments/model.ts";
 import { ControllerContext } from "../../app/state/controller-context.tsx";
+import { setup as setupController } from "../../app/state/controller-test-harness.ts";
 import { Controller } from "../../app/state/controller.ts";
 import type { Transport } from "../../app/state/types.ts";
 import { MessageAttachments } from "./message-attachments.tsx";
@@ -74,12 +75,7 @@ test("hidden chips fold behind a toggle that keeps focus as the row expands and 
   onTestFinished(cleanup);
   stubLayout();
 
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
-  onTestFinished(() => controller.dispose());
+  const { controller } = setupController();
   const attachments = [1, 2, 3, 4].map(note);
 
   const view = render(

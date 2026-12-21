@@ -5,17 +5,35 @@ import { test } from "vitest";
 import {
   defaults,
   deferred,
-  FakeTransport,
   flush,
-  setupWithViewState,
+  setup,
   task,
 } from "./controller-test-harness.ts";
-import { Controller } from "./controller.ts";
 import { chatDigest } from "./persistence/persisted-dialogs.ts";
 import { effectiveFilter, visibleTasks } from "./selectors.ts";
+import type { UiStatePersistence } from "./types.ts";
 
-test("browser view state seeds the first render, restores a task, and persists list navigation", async (t) => {
-  const transport = new FakeTransport();
+function setupWithViewState(initial: UiStatePersistence["initial"]) {
+  const saved: UiStatePersistence["initial"][] = [];
+
+  const { controller, transport } = setup(true, {
+    initial,
+    save: (state) => saved.push(state),
+  });
+
+  return { controller, transport, saved };
+}
+
+test("browser view state seeds the first render, restores a task, and persists list navigation", async () => {
+  const { controller, transport, saved } = setupWithViewState({
+    view: {
+      repository: "/repo/b",
+      selected: "b",
+      filter: "active",
+      search: "Migrate",
+      tab: "details",
+    },
+  });
 
   transport.projects = [
     { repository: "/repo/a", kind: "repository" },
@@ -25,21 +43,6 @@ test("browser view state seeds the first render, restores a task, and persists l
   const selectedTask = task("b", "/repo/b");
   selectedTask.title = "Migrate config";
   transport.tasks = [task("a", "/repo/a"), selectedTask];
-
-  const { controller, saved } = setupWithViewState(
-    {
-      view: {
-        repository: "/repo/b",
-        selected: "b",
-        filter: "active",
-        search: "Migrate",
-        tab: "details",
-      },
-    },
-    transport,
-  );
-
-  t.onTestFinished(() => controller.dispose());
 
   assert.equal(controller.getSnapshot().filter, "active");
   assert.equal(controller.getSnapshot().search, "Migrate");
@@ -82,12 +85,9 @@ test("browser view state seeds the first render, restores a task, and persists l
   assert.equal(saved.at(-1)?.view.search, "Changed");
 });
 
-test("settings section preference persists separately from dialog drafts", async (t) => {
-  const transport = new FakeTransport();
+test("settings section preference persists separately from dialog drafts", async () => {
+  const { controller, saved } = setupWithViewState({ view: {} });
 
-  const { controller, saved } = setupWithViewState({ view: {} }, transport);
-
-  t.onTestFinished(() => controller.dispose());
   await controller.start();
 
   controller.dialogs.saveSettingsSection("models");
@@ -98,41 +98,29 @@ test("settings section preference persists separately from dialog drafts", async
   const latest = saved.at(-1);
   assert.ok(latest);
 
-  const restored = new Controller(
-    new FakeTransport(),
-    { hidden: () => false, wide: () => true },
-    { initial: latest, save: () => {} },
-  );
-
-  t.onTestFinished(() => restored.dispose());
+  const { controller: restored } = setupWithViewState(latest);
   assert.equal(restored.dialogs.lastSettingsSection(), "models");
 });
 
-test("restores saved dialogs in order and removes each deliberate close", async (t) => {
-  const transport = new FakeTransport();
+test("restores saved dialogs in order and removes each deliberate close", async () => {
+  const { controller, transport, saved } = setupWithViewState({
+    view: { selected: "task-1" },
+    dialogs: [
+      {
+        kind: "project",
+        repository: "/repo/draft",
+        draft: { repository: "/repo/draft" },
+      },
+      {
+        kind: "handoff",
+        taskId: "task-1",
+        target: { kind: "file", path: "src/auth.ts" },
+        draft: { message: "continue the migration" },
+      },
+    ],
+  });
+
   transport.tasks = [task("task-1")];
-
-  const { controller, saved } = setupWithViewState(
-    {
-      view: { selected: "task-1" },
-      dialogs: [
-        {
-          kind: "project",
-          repository: "/repo/draft",
-          draft: { repository: "/repo/draft" },
-        },
-        {
-          kind: "handoff",
-          taskId: "task-1",
-          target: { kind: "file", path: "src/auth.ts" },
-          draft: { message: "continue the migration" },
-        },
-      ],
-    },
-    transport,
-  );
-
-  t.onTestFinished(() => controller.dispose());
 
   await controller.start();
   const handoff = controller.getSnapshot().dialog;
@@ -163,8 +151,7 @@ test("restores saved dialogs in order and removes each deliberate close", async 
   assert.equal(saved.at(-1)?.dialogs, undefined);
 });
 
-test("closing a restored preview immediately skips unavailable and stale dialogs beneath it", async (t) => {
-  const transport = new FakeTransport();
+test("closing a restored preview immediately skips unavailable and stale dialogs beneath it", async () => {
   const current = task("task-1");
 
   current.pending_input = {
@@ -174,29 +161,25 @@ test("closing a restored preview immediately skips unavailable and stale dialogs
     input: {},
   };
 
-  transport.tasks = [current];
-
   const project = {
     kind: "project" as const,
     repository: "/repo/draft",
     draft: { repository: "/repo/draft" },
   };
 
-  const { controller, saved } = setupWithViewState(
-    {
-      view: { selected: current.id, page: "projects" },
-      dialogs: [
-        project,
-        { kind: "respond", taskId: current.id, requestId: "old-request" },
-        { kind: "remove-project", repository: "/repo/missing" },
-        { kind: "handoff", taskId: "missing-task" },
-        { kind: "file", taskId: current.id, path: "src/auth.ts" },
-      ],
-    },
-    transport,
-  );
+  const { controller, transport, saved } = setupWithViewState({
+    view: { selected: current.id, page: "projects" },
+    dialogs: [
+      project,
+      { kind: "respond", taskId: current.id, requestId: "old-request" },
+      { kind: "remove-project", repository: "/repo/missing" },
+      { kind: "handoff", taskId: "missing-task" },
+      { kind: "file", taskId: current.id, path: "src/auth.ts" },
+    ],
+  });
 
-  t.onTestFinished(() => controller.dispose());
+  transport.tasks = [current];
+
   await controller.start();
   assert.equal(controller.getSnapshot().dialog?.kind, "file");
 
@@ -208,19 +191,10 @@ test("closing a restored preview immediately skips unavailable and stale dialogs
 });
 
 for (const kind of ["settings", "delegate"] as const) {
-  test(`restored ${kind} drafts survive a failed read, editing and retry`, async (t) => {
-    const transport = new FakeTransport();
+  test(`restored ${kind} drafts survive a failed read, editing and retry`, async () => {
     const firstRead = deferred<unknown>();
     const retryRead = deferred<unknown>();
     let reads = 0;
-
-    transport.handler = (name) => {
-      if (name === "get_settings") {
-        return reads++ === 0 ? firstRead.promise : retryRead.promise;
-      }
-
-      return undefined;
-    };
 
     const field =
       kind === "settings" ? "task-worktree_branch_prefix" : "description";
@@ -232,12 +206,18 @@ for (const kind of ["settings", "delegate"] as const) {
         : { revision: "feature/draft" }),
     };
 
-    const { controller, saved } = setupWithViewState(
-      { view: {}, dialogs: [{ kind, draft }] },
-      transport,
-    );
+    const { controller, transport, saved } = setupWithViewState({
+      view: {},
+      dialogs: [{ kind, draft }],
+    });
 
-    t.onTestFinished(() => controller.dispose());
+    transport.handler = (name) => {
+      if (name === "get_settings") {
+        return reads++ === 0 ? firstRead.promise : retryRead.promise;
+      }
+
+      return undefined;
+    };
 
     function assertReading() {
       const dialog = controller.getSnapshot().dialog;
@@ -290,24 +270,19 @@ for (const kind of ["settings", "delegate"] as const) {
   });
 }
 
-test("a restored filter with no matches falls back to precedence and is removed from the URL", async (t) => {
-  const transport = new FakeTransport();
+test("a restored filter with no matches falls back to precedence and is removed from the URL", async () => {
   const failed = task("failed");
   failed.title = "Migrate failed task";
   failed.status = "failed";
   const completed = task("completed");
   completed.title = "Migrate completed task";
   completed.status = "completed";
+
+  const { controller, transport, saved } = setupWithViewState({
+    view: { filter: "active", search: "Migrate", browsing: true },
+  });
+
   transport.tasks = [completed, failed];
-
-  const { controller, saved } = setupWithViewState(
-    {
-      view: { filter: "active", search: "Migrate", browsing: true },
-    },
-    transport,
-  );
-
-  t.onTestFinished(() => controller.dispose());
 
   assert.equal(controller.getSnapshot().filter, "active");
 
@@ -336,13 +311,10 @@ test("a restored filter with no matches falls back to precedence and is removed 
   assert.equal(saved.at(-1)?.view.filter, undefined);
 });
 
-test("the file preview moves between changed files and saves where it is", async (t) => {
-  const transport = new FakeTransport();
+test("the file preview moves between changed files and saves where it is", async () => {
+  const { controller, transport, saved } = setupWithViewState({ view: {} });
   transport.tasks = [task("task-1")];
 
-  const { controller, saved } = setupWithViewState({ view: {} }, transport);
-
-  t.onTestFinished(() => controller.dispose());
   await controller.start();
 
   // Only an open file preview moves.
@@ -361,11 +333,10 @@ test("the file preview moves between changed files and saves where it is", async
   ]);
 });
 
-test("a refresh that changes nothing notifies no subscriber and saves no view state", async (t) => {
-  const transport = new FakeTransport();
+test("a refresh that changes nothing notifies no subscriber and saves no view state", async () => {
+  const { controller, transport, saved } = setupWithViewState({ view: {} });
   transport.tasks = [task("a", "/repo/a")];
-  const { controller, saved } = setupWithViewState({ view: {} }, transport);
-  t.onTestFinished(() => controller.dispose());
+
   await controller.start();
   await flush();
 
@@ -386,7 +357,7 @@ test("a refresh that changes nothing notifies no subscriber and saves no view st
 });
 
 // Settings reopens at startup, before a real host's panel knows its chat.
-test("a reloaded Settings page reopens only in the chat it was opened in", async (t) => {
+test("a reloaded Settings page reopens only in the chat it was opened in", async () => {
   const stack = {
     view: {},
     dialogs: [{ kind: "settings" as const }],
@@ -394,10 +365,9 @@ test("a reloaded Settings page reopens only in the chat it was opened in", async
   };
 
   async function reload(conversation: string) {
-    const transport = new FakeTransport();
+    const { controller, transport, saved } = setupWithViewState(stack);
     transport.context = { panel_scope: { conversation_id: conversation } };
-    const { controller, saved } = setupWithViewState(stack, transport);
-    t.onTestFinished(() => controller.dispose());
+
     const pages = [controller.getSnapshot().page];
     controller.subscribe(() => pages.push(controller.getSnapshot().page));
     await controller.start();

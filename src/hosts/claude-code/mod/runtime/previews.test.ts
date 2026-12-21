@@ -8,15 +8,11 @@ import { Previews } from "./previews.ts";
 
 function hiddenPanel() {
   vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
   const { controller, environment, transport } = setup();
   environment.setHidden(true);
   const call = vi.fn<NonNullable<typeof transport.handler>>();
   transport.handler = call;
-
-  onTestFinished(() => {
-    controller.dispose();
-    vi.useRealTimers();
-  });
 
   return {
     call,

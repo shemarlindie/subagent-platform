@@ -2,6 +2,8 @@
 // build reject production imports of `*-test-harness` modules.
 import assert from "node:assert/strict";
 
+import { onTestFinished } from "vitest";
+
 import { composeHeldView } from "../../../../dev/panel/scenarios/view-tools.ts";
 import {
   panelSettingsDefaults,
@@ -197,7 +199,8 @@ export class FakeTransport implements Transport {
   }
 }
 
-export function setup(wide = false) {
+/** Create a panel and dispose it when the test finishes. */
+export function setup(wide = false, persistence?: UiStatePersistence) {
   const transport = new FakeTransport();
 
   const visibility = new Set<() => void>();
@@ -217,22 +220,8 @@ export function setup(wide = false) {
     },
   };
 
-  const controller = new Controller(transport, environment);
+  const controller = new Controller(transport, environment, persistence);
+  onTestFinished(() => controller.dispose());
 
   return { transport, controller, environment };
-}
-
-export function setupWithViewState(
-  initial: UiStatePersistence["initial"],
-  transport = new FakeTransport(),
-) {
-  const saved: UiStatePersistence["initial"][] = [];
-
-  const controller = new Controller(
-    transport,
-    { hidden: () => false, wide: () => true },
-    { initial, save: (state) => saved.push(state) },
-  );
-
-  return { transport, controller, saved };
 }

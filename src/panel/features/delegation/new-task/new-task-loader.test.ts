@@ -37,9 +37,8 @@ async function started(wide = true) {
   return harness;
 }
 
-test("a failed start keeps the composer and its draft and returns the error", async (t) => {
+test("a failed start keeps the composer and its draft and returns the error", async () => {
   const { controller, transport } = await started();
-  t.onTestFinished(() => controller.dispose());
 
   transport.handler = (name) =>
     name === "start_task"
@@ -67,9 +66,8 @@ test("a failed start keeps the composer and its draft and returns the error", as
   );
 });
 
-test("a file that fails to load stops the start before the chat project is added", async (t) => {
+test("a file that fails to load stops the start before the chat project is added", async () => {
   const { controller } = setup();
-  t.onTestFinished(() => controller.dispose());
   const addProject = vi.spyOn(controller.projects, "addChatProjectForTask");
 
   const id = newTaskSessionId();
@@ -85,9 +83,8 @@ test("a file that fails to load stops the start before the chat project is added
   assert.equal(addProject.mock.calls.length, 0);
 });
 
-test("a thread's composer starts the task in that conversation and clears only its draft", async (t) => {
+test("a thread's composer starts the task in that conversation and clears only its draft", async () => {
   const { controller, transport } = await started();
-  t.onTestFinished(() => controller.dispose());
   transport.handler = (name) => (name === "start_task" ? task("b") : undefined);
 
   controller.applyScope(
@@ -115,9 +112,8 @@ test("a thread's composer starts the task in that conversation and clears only i
   assert.equal(saved(), values.description);
 });
 
-test("a task that starts after the scope changes is not selected", async (t) => {
+test("a task that starts after the scope changes is not selected", async () => {
   const { controller, transport } = await started();
-  t.onTestFinished(() => controller.dispose());
   const gate = deferred<ReturnType<typeof task>>();
 
   transport.handler = (name) =>
@@ -142,9 +138,8 @@ test("a task that starts after the scope changes is not selected", async (t) => 
   assert.notEqual(controller.getSnapshot().selected, "late");
 });
 
-test("the composer follows project changes and closes for another conversation", async (t) => {
+test("the composer follows project changes and closes for another conversation", async () => {
   const { controller } = await started();
-  t.onTestFinished(() => controller.dispose());
 
   const follows = (scope: Record<string, unknown>) => {
     controller.applyScope({ panel_scope: scope }, false);
@@ -164,9 +159,8 @@ test("the composer follows project changes and closes for another conversation",
   follows({ conversation_id: "chat-1", repository: "/repo/a" });
 });
 
-test("a profile choice saves as its default and rolls back when saving fails", async (t) => {
+test("a profile choice saves as its default and rolls back when saving fails", async () => {
   const { controller, transport } = await started();
-  t.onTestFinished(() => controller.dispose());
   controller.newTasks.open();
   await flush();
 
@@ -209,9 +203,8 @@ test("a profile choice saves as its default and rolls back when saving fails", a
   assert.equal(saved(), "opus");
 });
 
-test("saved defaults keep each confirmed profile choice until a read includes it", async (t) => {
+test("saved defaults keep each confirmed profile choice until a read includes it", async () => {
   const { controller, transport } = await started();
-  t.onTestFinished(() => controller.dispose());
 
   controller.newTasks.open();
   await flush();

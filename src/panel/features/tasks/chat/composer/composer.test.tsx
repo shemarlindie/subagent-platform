@@ -15,6 +15,7 @@ import type { DraftFile } from "../../../attachments/draft-file.ts";
 import { Composer } from "./composer.tsx";
 
 function setup() {
+  onTestFinished(cleanup);
   const { controller } = setupController();
   const current = { ...task("task-1"), status: "completed" as const };
   const write = deferred<unknown>();
@@ -24,9 +25,6 @@ function setup() {
   const reload = vi
     .spyOn(controller, "refresh")
     .mockReturnValue(refresh.promise);
-
-  onTestFinished(cleanup);
-  onTestFinished(() => controller.dispose());
 
   let opening = 0;
 
