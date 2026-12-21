@@ -1,6 +1,7 @@
-import { Controller, type Control } from "react-hook-form";
+import { useController, type Control } from "react-hook-form";
 
 import type { ProviderMetadata } from "../../../../core/shared/providers/metadata.ts";
+import { Button } from "../../../shared/components/button/button.tsx";
 import { FormSwitch } from "../../../shared/forms/form-switch.tsx";
 import type { DelegateValues } from "../delegate-values.ts";
 
@@ -23,41 +24,47 @@ export function SandboxField({
   loading,
 }: SandboxFieldProps) {
   const sandbox = permissions?.sandbox;
-
+  const { field } = useController({ control, name: "sandbox" });
   if (!sandbox && !unresolved) return null;
+  const reason = sandbox?.unavailable;
+  const required = field.value === "on";
 
   return (
     <>
       <div className="sandbox-toggle">
-        <Controller
-          control={control}
-          name="sandbox"
-          render={({ field }) => (
-            <FormSwitch
-              id="sandbox"
-              label="Bash sandbox"
-              title={sandbox?.unavailable ?? sandbox?.help}
-              checked={field.value === "on"}
-              onCheckedChange={(checked) =>
-                field.onChange(checked ? "on" : "off")
-              }
-              onBlur={field.onBlur}
-              describedBy={sandbox ? "sandbox-help" : undefined}
-              disabled={
-                disabled || (!!sandbox?.unavailable && field.value !== "on")
-              }
-              loading={loading}
-            />
-          )}
+        <FormSwitch
+          id="sandbox"
+          label="Bash sandbox"
+          title={reason ?? sandbox?.help}
+          checked={!reason && required}
+          onCheckedChange={(checked) => field.onChange(checked ? "on" : "off")}
+          onBlur={field.onBlur}
+          describedBy={sandbox ? "sandbox-help" : undefined}
+          disabled={disabled || !!reason}
+          loading={loading}
         />
       </div>
       {sandbox && (
         <span
           id="sandbox-help"
-          className={sandbox.unavailable ? "help" : undefined}
-          hidden={!sandbox.unavailable}
+          className={reason ? "help" : undefined}
+          hidden={!reason}
         >
-          {sandbox.unavailable ?? sandbox.help}
+          {reason ?? sandbox.help}
+          {reason && required && (
+            <>
+              {" "}
+              This task still requires the sandbox.{" "}
+              <Button
+                variant="text"
+                underline
+                disabled={disabled || loading}
+                onClick={() => field.onChange("off")}
+              >
+                Remove requirement for this task
+              </Button>
+            </>
+          )}
         </span>
       )}
     </>

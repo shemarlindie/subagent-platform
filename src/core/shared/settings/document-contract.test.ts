@@ -159,7 +159,7 @@ test("only a managed provider's section shows its managed policy", () => {
   }
 });
 
-test("unavailable sandbox settings stay off unless an existing requirement needs clearing", () => {
+test("unavailable sandbox settings show off and offer to clear a saved requirement", () => {
   const path = "providers.claude.sandbox";
   const reason = "Unavailable on this worker.";
 
@@ -177,8 +177,9 @@ test("unavailable sandbox settings stay off unless an existing requirement needs
 
     expect(row).toMatchObject({
       kind: "switch",
-      help: [reason],
-      lockedValue: on ? undefined : false,
+      help: [expect.stringContaining(reason)],
+      lockedValue: false,
+      clearLabel: on ? "Remove requirement" : undefined,
     });
   }
 });

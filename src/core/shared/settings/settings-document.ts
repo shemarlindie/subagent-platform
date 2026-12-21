@@ -197,12 +197,17 @@ export function settingsSections(
           const reason = input.unavailableSwitches?.[row.path];
 
           if (reason) {
-            // An imported requirement stays visible until the user turns it off.
+            const required = settingAt(values, row.path) === true;
+
             return {
               ...row,
-              help: [reason],
-              lockedValue:
-                settingAt(values, row.path) === true ? undefined : false,
+              help: [
+                required
+                  ? reason + " A saved sandbox requirement still blocks tasks."
+                  : reason,
+              ],
+              lockedValue: false,
+              clearLabel: required ? "Remove requirement" : undefined,
             };
           }
 

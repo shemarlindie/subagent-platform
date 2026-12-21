@@ -40,11 +40,14 @@ export const SettingsContext = createContext<{
   current: string[];
   /** The current form values. */
   form: Values;
+  /** Change fields without saving the form. */
+  apply(entries: Values): void;
 }>({
   show: () => {},
   sectionOf: () => undefined,
   current: [],
   form: {},
+  apply: () => {},
 });
 
 /** Help parts in order, with each explicit link to a setting as a button. */
@@ -112,7 +115,9 @@ function rowDescriptions(
     warningId,
   );
 
-  return { warning, warningId, secondaryLabelId, describedBy };
+  const clearLabel = row.kind === "switch" ? row.clearLabel : undefined;
+
+  return { warning, warningId, secondaryLabelId, describedBy, clearLabel };
 }
 
 /** One setting: label and help beside a select, switch, or budget. */
@@ -123,15 +128,12 @@ export function SettingRowView({
   loading = false,
   searchNoteId,
 }: SettingRowProps) {
-  const { form } = useContext(SettingsContext);
+  const settings = useContext(SettingsContext);
   const { name, enabledName = name } = rowFieldNames(row);
   const id = `setting-${name}`;
 
-  const { warning, warningId, secondaryLabelId, describedBy } = rowDescriptions(
-    row,
-    id,
-    searchNoteId,
-  );
+  const { warning, warningId, secondaryLabelId, describedBy, clearLabel } =
+    rowDescriptions(row, id, searchNoteId);
 
   const { errors } = useFormState({ control, name });
   const error = errors[name];
@@ -204,7 +206,7 @@ export function SettingRowView({
         )
       );
   } else {
-    const on = form[enabledName] === "true";
+    const on = settings.form[enabledName] === "true";
     const locked = row.kind === "switch" ? row.lockedValue : undefined;
 
     heading =
@@ -284,6 +286,16 @@ export function SettingRowView({
       <div className="setting-text">
         {heading}
         <Help id={helpId(row.path)} parts={row.help} />
+        {clearLabel && (
+          <Button
+            variant="text"
+            underline
+            disabled={loading}
+            onClick={() => settings.apply({ [name]: "false" })}
+          >
+            {clearLabel}
+          </Button>
+        )}
         {warning && (
           <p id={warningId} className="help warn">
             {warning}

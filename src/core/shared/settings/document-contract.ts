@@ -65,6 +65,8 @@ interface SwitchSettingRow extends SettingRowBase {
   kind: "switch";
   /** Display this policy value while keeping the saved preference. */
   lockedValue?: boolean;
+  /** Offer to clear a saved requirement the worker cannot satisfy. */
+  clearLabel?: string;
   secondaryLabel?: string;
 }
 

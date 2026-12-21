@@ -204,6 +204,7 @@ export function SettingsPage() {
               show: reveal,
               sectionOf: (path) => sectionOf(path)?.title,
               current: paths,
+              apply,
               form,
             }}
           >
