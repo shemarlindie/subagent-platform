@@ -9,7 +9,6 @@ import { Workspaces } from "../../workspaces/workspace.ts";
 import { Store } from "../storage/store.ts";
 import {
   input,
-  pause,
   pendingInput,
   setup,
   TestProvider,
@@ -44,8 +43,6 @@ test("refused commands and their aliases fail on send and queued-message edit, a
     (await c.commands("alice", t.id)).map(({ name }) => name),
     ["compact", "context", "review-plan", "usage"],
   );
-
-  await c.close();
 });
 
 test("without the command list, only supported commands run", async () => {
@@ -60,8 +57,6 @@ test("without the command list, only supported commands run", async () => {
   });
 
   await c.send("alice", t.id, "/compact", "user", { delivery: "queue" });
-
-  await c.close();
 });
 
 test("send receipts survive restart, scope senders and reject conflicting retries", async () => {
@@ -128,77 +123,80 @@ test("send receipts survive restart, scope senders and reject conflicting retrie
   }
 });
 
-test("send retries coalesce before repository validation and rollback receipts", async () => {
+/** Hold project validation while concurrent sends compete for the same idle task. */
+async function delayedValidation() {
   const { c, repo, store } = await setup(undefined, 0);
+  const task = await c.start("owner", input(repo));
+  task.status = "completed";
+  store.save(task);
+  const gate = Promise.withResolvers<void>();
+  let validations = 0;
 
-  try {
-    const task = await c.start("owner", input(repo));
-    task.status = "completed";
-    store.save(task);
-    let release!: () => void;
+  c.projects = {
+    resolve: async () => {
+      validations++;
+      await gate.promise;
 
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+      return repo;
+    },
+  } as unknown as NonNullable<Control["projects"]>;
 
-    let validations = 0;
+  return {
+    c,
+    store,
+    task,
+    release: gate.resolve,
+    validations: () => validations,
+  };
+}
 
-    c.projects = {
-      resolve: async () => {
-        validations++;
-        await gate;
+test("send retries coalesce before repository validation and rollback receipts", async () => {
+  const { c, store, task, release, validations } = await delayedValidation();
 
-        return repo;
-      },
-    } as unknown as NonNullable<Control["projects"]>;
+  const first = c.send("owner", task.id, "Once", "user", {
+    request_id: "concurrent",
+  });
 
-    const first = c.send("owner", task.id, "Once", "user", {
+  const second = c.send("owner", task.id, "Once", "user", {
+    request_id: "concurrent",
+  });
+
+  await until(() => validations() === 1);
+
+  await assert.rejects(
+    c.send("owner", task.id, "Conflict", "user", {
       request_id: "concurrent",
-    });
+    }),
+    /different payload/,
+  );
 
-    const second = c.send("owner", task.id, "Once", "user", {
-      request_id: "concurrent",
-    });
+  release();
+  const results = await Promise.all([first, second]);
+  assert.equal(validations(), 1);
+  assert.equal(results[0].message_id, results[1].message_id);
+  assert.equal(store.messages.delivered(task.id).length, 1);
 
-    await pause();
-    assert.equal(validations, 1);
+  store.database.client.exec(
+    "CREATE TRIGGER fail_send BEFORE UPDATE OF request_id ON task_messages BEGIN SELECT RAISE(ABORT, 'receipt failed'); END",
+  );
 
-    await assert.rejects(
-      c.send("owner", task.id, "Conflict", "user", {
-        request_id: "concurrent",
-      }),
-      /different payload/,
-    );
-
-    release();
-    const results = await Promise.all([first, second]);
-    assert.equal(results[0].message_id, results[1].message_id);
-    assert.equal(store.messages.delivered(task.id).length, 1);
-
-    store.database.client.exec(
-      "CREATE TRIGGER fail_send BEFORE UPDATE OF request_id ON task_messages BEGIN SELECT RAISE(ABORT, 'receipt failed'); END",
-    );
-
-    await assert.rejects(
-      c.send("owner", task.id, "Rollback", "user", {
-        delivery: "queue",
-        request_id: "rollback",
-      }),
-      { name: "SendRejectedError", message: "receipt failed" },
-    );
-
-    assert.equal(store.get(task.id, "owner").queue.length, 0);
-    store.database.client.exec("DROP TRIGGER fail_send");
-
-    await c.send("owner", task.id, "Rollback", "user", {
+  await assert.rejects(
+    c.send("owner", task.id, "Rollback", "user", {
       delivery: "queue",
       request_id: "rollback",
-    });
+    }),
+    { name: "SendRejectedError", message: "receipt failed" },
+  );
 
-    assert.equal(store.get(task.id, "owner").queue.length, 1);
-  } finally {
-    await c.close();
-  }
+  assert.equal(store.get(task.id, "owner").queue.length, 0);
+  store.database.client.exec("DROP TRIGGER fail_send");
+
+  await c.send("owner", task.id, "Rollback", "user", {
+    delivery: "queue",
+    request_id: "rollback",
+  });
+
+  assert.equal(store.get(task.id, "owner").queue.length, 1);
 });
 
 test("interrupt send receipts replay before shutdown finishes", async () => {
@@ -243,49 +241,34 @@ test("interrupt send receipts replay before shutdown finishes", async () => {
 });
 
 test("different requests recheck task state after delayed validation", async () => {
-  const { c, repo, store } = await setup(undefined, 0);
+  const { c, store, task, release, validations } = await delayedValidation();
 
-  try {
-    const task = await c.start("owner", input(repo));
-    task.status = "completed";
-    store.save(task);
-    const gate = Promise.withResolvers<void>();
+  const first = c.send("owner", task.id, "First", "user", {
+    delivery: "queue",
+    request_id: "one",
+  });
 
-    c.projects = {
-      resolve: async () => {
-        await gate.promise;
+  await until(() => validations() === 1);
 
-        return repo;
-      },
-    } as unknown as NonNullable<Control["projects"]>;
+  const second = c.send("owner", task.id, "Second", "user", {
+    delivery: "queue",
+    request_id: "two",
+  });
 
-    const first = c.send("owner", task.id, "First", "user", {
-      delivery: "queue",
-      request_id: "one",
-    });
+  await until(() => validations() === 2);
+  release();
+  const results = await Promise.all([first, second]);
+  assert.equal(results[0].state, "started");
+  assert.equal(results[1].state, "queued");
+  const stored = store.get(task.id, "owner");
 
-    const second = c.send("owner", task.id, "Second", "user", {
-      delivery: "queue",
-      request_id: "two",
-    });
+  assert.deepEqual(
+    store.messages.delivered(task.id).map((m) => m.message),
+    ["First"],
+  );
 
-    await pause();
-    gate.resolve();
-    const results = await Promise.all([first, second]);
-    assert.equal(results[0].state, "started");
-    assert.equal(results[1].state, "queued");
-    const stored = store.get(task.id, "owner");
-
-    assert.deepEqual(
-      store.messages.delivered(task.id).map((m) => m.message),
-      ["First"],
-    );
-
-    assert.equal(stored.queue.length, 1);
-    assert.equal(stored.queue[0]?.message, "Second");
-  } finally {
-    await c.close();
-  }
+  assert.equal(stored.queue.length, 1);
+  assert.equal(stored.queue[0]?.message, "Second");
 });
 
 test.each(["queue", "steer"] as const)(

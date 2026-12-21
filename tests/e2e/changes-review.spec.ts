@@ -1,4 +1,4 @@
-import { openAdvancedTask, send } from "./console-actions.ts";
+import { openAdvancedTask, selectWorktree, send } from "./console-actions.ts";
 import { expect, test } from "./fixtures.ts";
 
 test.use({ reducedMotion: "no-preference" });
@@ -9,8 +9,7 @@ test("review several changed files across scopes, viewed marks and previews", as
   await page.setViewportSize({ width: 1280, height: 640 });
   await openAdvancedTask(page, "Write the first file [fixture:change]");
 
-  await page.getByRole("combobox", { name: "Workspace", exact: true }).click();
-  await page.getByRole("option", { name: /worktree/i }).click();
+  await selectWorktree(page);
   await page.getByRole("button", { name: "Start task", exact: true }).click();
   const history = page.getByRole("region", { name: "Chat history" });
   await expect(history).toContainText("Fixture session turn: 1.");

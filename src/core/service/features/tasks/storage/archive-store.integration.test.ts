@@ -2,36 +2,17 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import { startSchema, type Task } from "../../../../shared/tasks/model.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
 import { ArchiveStore } from "./archive-store.ts";
 import { PinStore } from "./pin-store.ts";
-import { Store } from "./store.ts";
+import { storageTask, testStore } from "./store-test-harness.ts";
 
-function fixture(t: { onTestFinished(fn: () => void): void }) {
-  const store = new Store(":memory:");
-  t.onTestFinished(() => store.close());
+function fixture() {
+  const store = testStore();
   const archive = new ArchiveStore(store);
 
   const save = (id: string, patch: Partial<Task> = {}) => {
-    const task: Task = {
-      ...startSchema.parse({
-        provider: "claude",
-        repository: "/repo",
-        description: "Review",
-      }),
-      title: "Review",
-      id,
-      owner: "alice",
-      status: "completed",
-      created_at: "now",
-      updated_at: "now",
-      created_by: "user",
-      pending_steers: [],
-      queue: [],
-      turn: 1,
-      runtime_ms: 0,
-      ...patch,
-    };
+    const task = { ...storageTask(id, "completed"), ...patch };
 
     store.save(task);
 
@@ -41,8 +22,8 @@ function fixture(t: { onTestFinished(fn: () => void): void }) {
   return { store, archive, save };
 }
 
-test("archive marks and pins are removed with a deleted task", (t) => {
-  const { store, archive, save } = fixture(t);
+test("archive marks and pins are removed with a deleted task", () => {
+  const { store, archive, save } = fixture();
   save("theirs", { owner: "bob" });
 
   const pins = new PinStore(store);
@@ -87,8 +68,8 @@ test("archive marks and pins are removed with a deleted task", (t) => {
   );
 });
 
-test("bulk archive skips running or pending work", (t) => {
-  const { archive, save } = fixture(t);
+test("bulk archive skips running or pending work", () => {
+  const { archive, save } = fixture();
   save("done");
   save("running", { status: "running" });
 

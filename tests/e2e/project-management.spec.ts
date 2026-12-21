@@ -7,6 +7,7 @@ import type { Page } from "@playwright/test";
 import {
   openAdvancedTask,
   openManageProjects,
+  selectWorktree,
   send,
   startTask,
 } from "./console-actions.ts";
@@ -30,8 +31,7 @@ function consoleTools(page: Page, origin: string) {
 
 async function createProjectWorktree(page: Page, title: string) {
   await openAdvancedTask(page, `${title} [fixture:change]`);
-  await page.getByRole("combobox", { name: "Workspace", exact: true }).click();
-  await page.getByRole("option", { name: /worktree/i }).click();
+  await selectWorktree(page);
   await page.getByRole("button", { name: "Start task", exact: true }).click();
 
   await expect(

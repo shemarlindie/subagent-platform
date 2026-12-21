@@ -1,36 +1,22 @@
 import { expect, test } from "vitest";
 
-import { startSchema, type Task } from "../../../../shared/tasks/model.ts";
-import { Store } from "../storage/store.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
+import { storageTask, testStore } from "../storage/store-test-harness.ts";
 import { queueSnapshot } from "./queue.ts";
 import { commitSend } from "./send-acceptance.ts";
 
-function fixture(t: { onTestFinished(fn: () => void): void }) {
-  const store = new Store(":memory:");
-  t.onTestFinished(() => store.close());
+function fixture() {
+  const store = testStore();
   const message = { id: "original", message: "Review", from: "user" as const };
 
   const task: Task = {
-    ...startSchema.parse({
-      provider: "claude",
-      repository: "/repo",
-      description: "Review",
-    }),
-    title: "Review",
-    id: "send",
-    owner: "alice",
-    created_by: "user",
-    status: "running",
-    created_at: "2026-01-01T00:00:00.000Z",
-    updated_at: "2026-01-01T00:00:00.000Z",
+    ...storageTask("send", "running"),
     pending_steers: [message],
     queue: [{ ...message, id: "queued", delivery: "queue" }],
     queue_paused: true,
     error: "Previous failure",
     error_code: "cost_budget_exhausted",
     completed_at: "2026-01-01T00:01:00.000Z",
-    turn: 1,
-    runtime_ms: 0,
     budget: { max_runtime_minutes: 10, max_cost_usd: 1 },
     provider_options: { claude: { approval_decider: "user" } },
     pending_input: {
@@ -46,8 +32,8 @@ function fixture(t: { onTestFinished(fn: () => void): void }) {
   return { store, task };
 }
 
-test("failed send acceptance restores send fields and keeps active references", (t) => {
-  const { store, task } = fixture(t);
+test("failed send acceptance restores send fields and keeps active references", () => {
+  const { store, task } = fixture();
   const before = structuredClone(task);
   const active = { task };
   const { provider_options, pending_input } = task;
@@ -87,8 +73,8 @@ test("failed send acceptance restores send fields and keeps active references", 
   expect(heard).toEqual([]);
 });
 
-test("rollback restores optional send fields that were initially absent", (t) => {
-  const { store, task } = fixture(t);
+test("rollback restores optional send fields that were initially absent", () => {
+  const { store, task } = fixture();
   delete task.queue_paused;
   delete task.error;
   delete task.error_code;
@@ -110,8 +96,8 @@ test("rollback restores optional send fields that were initially absent", (t) =>
   expect(task.completed_at).toBeUndefined();
 });
 
-test("successful send acceptance retains writes and publishes committed events", (t) => {
-  const { store, task } = fixture(t);
+test("successful send acceptance retains writes and publishes committed events", () => {
+  const { store, task } = fixture();
   const heard: string[] = [];
   store.bus.on("event", () => heard.push("event"));
 

@@ -3,10 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import type { PlanStep } from "./plan-contract.ts";
+import { steps } from "./plan-test-harness.ts";
 import { applyPlanUpdate } from "./plan.ts";
-
-const steps = (...statuses: PlanStep["status"][]): PlanStep[] =>
-  statuses.map((status, i) => ({ content: `Step ${i + 1}`, status }));
 
 test("items replace the plan and list changed steps only when the contents match", () => {
   const current = steps("in_progress", "pending");

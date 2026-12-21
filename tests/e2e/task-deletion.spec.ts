@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import {
   openAdvancedTask,
   openManageProjects,
+  selectWorktree,
   startTask,
 } from "./console-actions.ts";
 import { expect, requiredAttribute, test } from "./fixtures.ts";
@@ -33,8 +34,7 @@ test("delete a running task, which stops it first", async ({
   await mkdir(actualRoot);
   await symlink(actualRoot, linkedRoot, "dir");
   await openAdvancedTask(page, "Delete while running [fixture:wait ms=60000]");
-  await page.getByRole("combobox", { name: "Workspace", exact: true }).click();
-  await page.getByRole("option", { name: /worktree/i }).click();
+  await selectWorktree(page);
   await page.getByRole("button", { name: "Start task", exact: true }).click();
   const history = page.getByRole("region", { name: "Chat history" });
   await expect(history).toContainText("Fixture worker running turn 1");
@@ -303,13 +303,7 @@ test.describe("when the session location cannot be verified", () => {
     ] as const) {
       await openAdvancedTask(page, title);
 
-      if (worktree) {
-        await page
-          .getByRole("combobox", { name: "Workspace", exact: true })
-          .click();
-
-        await page.getByRole("option", { name: /worktree/i }).click();
-      }
+      if (worktree) await selectWorktree(page);
 
       await page
         .getByRole("button", { name: "Start task", exact: true })

@@ -1,7 +1,9 @@
 import { fixtureModels } from "../../dev/service/fixture-provider-metadata.ts";
 import {
   askForApproval,
+  openAdvancedTask,
   openManageProjects,
+  selectWorktree,
   startTask,
 } from "./console-actions.ts";
 import { expect, test } from "./fixtures.ts";
@@ -210,15 +212,8 @@ test("create a task, answer input, approve a tool, and continue after reload", a
 test("review recorded worktree edits and retain them after removing the worktree", async ({
   consolePage: page,
 }) => {
-  await page.getByRole("button", { name: "More ways to start a task" }).click();
-  await page.getByRole("menuitem", { name: /Advanced task/ }).click();
-
-  await page
-    .getByLabel("Description", { exact: true })
-    .fill("Review a recorded change [fixture:change]");
-
-  await page.getByRole("combobox", { name: "Workspace", exact: true }).click();
-  await page.getByRole("option", { name: /worktree/i }).click();
+  await openAdvancedTask(page, "Review a recorded change [fixture:change]");
+  await selectWorktree(page);
   await page.getByRole("button", { name: "Start task", exact: true }).click();
 
   await expect(

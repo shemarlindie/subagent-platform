@@ -3,7 +3,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { task as runningTask } from "../../../../shared/tasks/activity/activity-timeline-test-harness.ts";
 import type { ProviderTaskPolicy } from "../../providers/task-policy.ts";
 import { captureTiming } from "../runtime/timing-test-harness.ts";
-import { Store } from "../storage/store.ts";
+import { testStore } from "../storage/store-test-harness.ts";
 import { PendingInput } from "./pending-input.ts";
 
 /** Lets pending requests take their turn without moving the clock. */
@@ -15,8 +15,7 @@ async function setup() {
   const timing = await captureTiming();
   vi.useFakeTimers({ toFake: ["performance"] });
   onTestFinished(() => void vi.useRealTimers());
-  const store = new Store(":memory:");
-  onTestFinished(() => store.close());
+  const store = testStore();
 
   const task = runningTask("running");
   store.save(task);

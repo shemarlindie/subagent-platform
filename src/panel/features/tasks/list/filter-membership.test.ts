@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import { startSchema } from "../../../../core/shared/tasks/model.ts";
 import { statusLabel } from "../../../../core/shared/tasks/task-status.ts";
+import { task as taskFixture } from "../../../app/state/controller-test-harness.ts";
 import {
   effectiveFilter,
   filterCounts,
@@ -14,25 +14,9 @@ import {
 import type { Filter, Snapshot, Task } from "../../../app/state/types.ts";
 
 const task = (patch: Partial<Task>): Task => ({
-  ...startSchema.parse({
-    provider: "claude",
-    repository: "/repo",
-    title: "t",
-    description: "t",
-    worker_profile: "reviewer",
-  }),
-  id: "t",
+  ...taskFixture("t", "/repo"),
   title: "t",
-  owner: "o",
-  repository: "/repo",
-  status: "running",
-  created_at: "",
-  updated_at: "",
-  created_by: "user",
-  pending_steers: [],
-  queue: [],
-  turn: 1,
-  runtime_ms: 0,
+  description: "t",
   ...patch,
 });
 

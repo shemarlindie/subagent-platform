@@ -16,13 +16,11 @@ import type { ModelChoice } from "../../../../core/shared/providers/types.ts";
 import { withSetting } from "../../../../core/shared/settings/settings-schema.ts";
 import { roles } from "../../../../core/shared/tasks/model.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
-import { defaults } from "../../../app/state/controller-test-harness.ts";
-import { Controller } from "../../../app/state/controller.ts";
-import type {
-  NewTaskState,
-  Snapshot,
-  Transport,
-} from "../../../app/state/types.ts";
+import {
+  defaults,
+  setup as setupController,
+} from "../../../app/state/controller-test-harness.ts";
+import type { NewTaskState, Snapshot } from "../../../app/state/types.ts";
 import type { DelegateValues } from "../delegate-values.ts";
 import { ProjectWorkerReads } from "../project-worker-reads.ts";
 import { newTaskSessionId } from "./new-task-values.ts";
@@ -53,11 +51,7 @@ function setup(
 ) {
   onTestFinished(cleanup);
 
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
+  const { controller } = setupController();
   onTestFinished(() => controller.dispose());
 
   if (draft) {

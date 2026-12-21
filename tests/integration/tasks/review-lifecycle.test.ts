@@ -1,25 +1,23 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
+import { readdir, realpath } from "node:fs/promises";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { test } from "vitest";
 
-import { FixtureProvider } from "../../../dev/service/fixture-provider.ts";
 import { Projects } from "../../../src/core/service/features/projects/projects.ts";
-import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
 import { Store } from "../../../src/core/service/features/tasks/storage/store.ts";
 import { Workspaces } from "../../../src/core/service/features/workspaces/workspace.ts";
-import { isServiceVariable } from "../../../src/core/service/platform/service/environment.ts";
 import {
   startSchema,
   type Task,
 } from "../../../src/core/shared/tasks/model.ts";
-import { listenOnFreePort } from "../../support/helpers.ts";
+import { listenOnFreePort, testDirectory } from "../../support/helpers.ts";
+import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
+import { serviceEnv } from "../../support/service.ts";
 
 const exec = promisify(execFile);
 
@@ -27,36 +25,12 @@ test(
   "listener collision fails before persisted task recovery or queued worktree creation",
   { timeout: 20000 },
   async (t) => {
-    const dir = await realpath(
-      await mkdtemp(join(tmpdir(), "review-lifecycle-")),
-    );
-
-    t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
+    const dir = await realpath(await testDirectory(t, "review-lifecycle-"));
     const repository = join(dir, "repository");
     const data = join(dir, "data");
-    await mkdir(repository);
-    execFileSync("git", ["init", "-q", repository]);
-
-    execFileSync("git", [
-      "-C",
-      repository,
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.invalid",
-      "commit",
-      "--allow-empty",
-      "-qm",
-      "initial",
-    ]);
+    await copyCommittedRepository(repository);
 
     const store = new Store(join(data, "service.sqlite"));
-
-    new Control(
-      store,
-      new Workspaces(join(data, "worktrees"), []),
-      new Map([["fixture", new FixtureProvider()]]),
-    );
 
     const projects = new Projects(
       store.database,
@@ -70,7 +44,8 @@ test(
 
       const task: Task = {
         ...startSchema.parse({
-          provider: "fixture",
+          provider: "claude",
+          workspace_strategy: "worktree",
           description: "Review [input]",
           repository,
         }),
@@ -109,24 +84,18 @@ test(
         ),
     );
 
-    const env = { ...process.env };
-
-    for (const key of Object.keys(env)) {
-      if (isServiceVariable(key) || key === "PORT") {
-        delete env[key];
-      }
-    }
-
     await assert.rejects(
       exec(
         process.execPath,
         [fileURLToPath(new URL("../../../dist/main.js", import.meta.url))],
         {
-          env: {
-            ...env,
-            SUBAGENT_PLATFORM_DATA: data,
-            PORT: String(port),
-          },
+          // Even if startup wrongly runs the queued turn, it cannot call a model.
+          env: serviceEnv(
+            { data, port },
+            {
+              SUBAGENT_PLATFORM_CLAUDE_PATH: join(dir, "missing-claude"),
+            },
+          ),
           timeout: 15000,
         },
       ),

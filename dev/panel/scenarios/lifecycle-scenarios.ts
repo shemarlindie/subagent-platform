@@ -220,14 +220,11 @@ const edit = refactor.toolStart("Edit", {
 
 refactor.toolProgress(edit, "Edit", 2);
 
-refactor.streamed(
-  [
-    "The new `payments` module exposes ",
-    "`chargeInvoice` and `refundPayment`. ",
-    "I'm updating the call sites",
-  ],
-  false,
-);
+refactor.streamed([
+  "The new `payments` module exposes ",
+  "`chargeInvoice` and `refundPayment`. ",
+  "I'm updating the call sites",
+]);
 
 // --- Interrupted while a tool was left running, then discarded ----------------
 const release = new Timeline("preview-release", at(75), 500);

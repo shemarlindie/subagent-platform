@@ -14,15 +14,10 @@ import {
   TestProvider,
   until,
 } from "./control-test-harness.ts";
-import { TurnCheckpoints } from "./turn-checkpoints-test-harness.ts";
+import { startHeldTask } from "./turn-checkpoints-test-harness.ts";
 
 test("a queued message waits for its own turn, which follows at once", async () => {
-  const checkpoints = new TurnCheckpoints(1);
-  const recorder = new PromptRecorder({ beforeReply: checkpoints.beforeReply });
-  const { c, store, repo } = await setup(recorder);
-
-  const t = await c.start("alice", input(repo));
-  await checkpoints.ready();
+  const { c, store, task: t, recorder, turns } = await startHeldTask();
 
   const sent = await c.send("alice", t.id, "Then write the docs", "parent", {
     delivery: "queue",
@@ -45,7 +40,7 @@ test("a queued message waits for its own turn, which follows at once", async () 
     },
   ]);
 
-  checkpoints.release();
+  turns.release();
   await until(() => store.get(t.id, "alice").turn === 2);
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.deepEqual(recorder.prompts.slice(1), ["Then write the docs"]);
@@ -90,15 +85,11 @@ test("a queued message waits for its own turn, which follows at once", async () 
 
   assert.equal(idle.state, "started");
   await until(() => store.get(t.id, "alice").turn === 3);
-  await c.close();
 });
 
 test("a steer the turn ends without taking starts the next turn from the front of the queue", async () => {
-  const checkpoints = new TurnCheckpoints(1);
-  const recorder = new PromptRecorder({ beforeReply: checkpoints.beforeReply });
-  const { c, store, repo } = await setup(recorder);
-  const t = await c.start("alice", input(repo, "[late]"));
-  await checkpoints.ready();
+  const { c, store, task: t, recorder, turns } = await startHeldTask("[late]");
+
   const steer = await c.send("alice", t.id, "Late thought", "user");
   assert.equal(steer.state, "pending_steer");
 
@@ -106,7 +97,7 @@ test("a steer the turn ends without taking starts the next turn from the front o
     delivery: "queue",
   });
 
-  checkpoints.release();
+  turns.release();
   await until(() => store.get(t.id, "alice").turn === 3);
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.deepEqual(recorder.prompts.slice(1), ["Late thought", "Afterwards"]);
@@ -124,15 +115,11 @@ test("a steer the turn ends without taking starts the next turn from the front o
   );
 
   assert.deepEqual(eventData(store, t.id, "task.steer_taken"), []);
-  await c.close();
 });
 
 test("an interrupt with pending steers sends them at once as one new turn", async () => {
-  const checkpoints = new TurnCheckpoints(1);
-  const recorder = new PromptRecorder({ beforeReply: checkpoints.beforeReply });
-  const { c, store, repo } = await setup(recorder);
-  const t = await c.start("alice", input(repo, "[late]"));
-  await checkpoints.ready();
+  const { c, store, task: t, recorder } = await startHeldTask("[late]");
+
   await c.send("alice", t.id, "First thought", "user");
   await c.send("alice", t.id, "Later", "user", { delivery: "queue" });
 
@@ -155,29 +142,20 @@ test("an interrupt with pending steers sends them at once as one new turn", asyn
   );
 
   assert.equal(store.get(t.id, "alice").queue_paused, undefined);
-  await c.close();
 });
 
 test("an interrupt with a command runs the pending steers first, then the command in a turn of its own", async () => {
-  const checkpoints = new TurnCheckpoints(1);
-  const recorder = new PromptRecorder({ beforeReply: checkpoints.beforeReply });
-  const { c, store, repo } = await setup(recorder);
-  const t = await c.start("alice", input(repo, "[late]"));
-  await checkpoints.ready();
+  const { c, store, task: t, recorder } = await startHeldTask("[late]");
+
   await c.send("alice", t.id, "First thought", "user");
   await c.send("alice", t.id, "/compact", "user", { delivery: "interrupt" });
   await until(() => store.get(t.id, "alice").turn === 3);
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.deepEqual(recorder.prompts.slice(1), ["First thought", "/compact"]);
-  await c.close();
 });
 
 test("commands sent during a turn wait at the front of the queue in the order sent", async () => {
-  const checkpoints = new TurnCheckpoints(1);
-  const recorder = new PromptRecorder({ beforeReply: checkpoints.beforeReply });
-  const { c, store, repo } = await setup(recorder);
-  const t = await c.start("alice", input(repo, "[late]"));
-  await checkpoints.ready();
+  const { c, store, task: t } = await startHeldTask("[late]");
   await c.send("alice", t.id, "Afterwards", "user", { delivery: "queue" });
   await c.send("alice", t.id, "/compact", "user");
   await c.send("alice", t.id, "/context", "user");
@@ -186,9 +164,6 @@ test("commands sent during a turn wait at the front of the queue in the order se
     store.get(t.id, "alice").queue.map((m) => m.message),
     ["/compact", "/context", "Afterwards"],
   );
-
-  checkpoints.release();
-  await c.close();
 });
 
 test("commands sent or steered while a task waits to start run as turns of their own", async () => {
@@ -211,15 +186,17 @@ test("commands sent or steered while a task waits to start run as turns of their
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.match(recorder.prompts[0] ?? "", /Also check the tests$/);
   assert.deepEqual(recorder.prompts.slice(1), ["/compact", "/usage"]);
-  await c.close();
 });
 
 test("a plain interrupt pauses the queue, keeping pending steers at its front, until resumed or a message is sent", async () => {
-  const checkpoints = new TurnCheckpoints(1, 5);
-  const recorder = new PromptRecorder({ beforeReply: checkpoints.beforeReply });
-  const { c, store, repo } = await setup(recorder);
-  const t = await c.start("alice", input(repo, "[late]"));
-  await checkpoints.ready();
+  const {
+    c,
+    store,
+    task: t,
+    recorder,
+    turns,
+  } = await startHeldTask("[late]", 5);
+
   await c.send("alice", t.id, "Pending", "user");
   await c.send("alice", t.id, "Queued", "user", { delivery: "queue" });
   await c.interrupt("alice", t.id);
@@ -254,7 +231,7 @@ test("a plain interrupt pauses the queue, keeping pending steers at its front, u
 
   // Resume starts the next queued message on an idle task.
   await c.send("alice", t.id, "[late] once more", "user");
-  await checkpoints.ready(5);
+  await turns.ready(5);
   await c.send("alice", t.id, "Kept", "user", { delivery: "queue" });
   await c.interrupt("alice", t.id);
   assert.equal(store.get(t.id, "alice").queue_paused, true);
@@ -262,18 +239,10 @@ test("a plain interrupt pauses the queue, keeping pending steers at its front, u
   await until(() => store.get(t.id, "alice").turn === 6);
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.equal(recorder.prompts.at(-1), "Kept");
-  await c.close();
 });
 
 test("a running task keeps the service from idling, and a paused queue doesn't", async () => {
-  const checkpoints = new TurnCheckpoints(1);
-
-  const { c, store, repo } = await setup(
-    new TestProvider({ beforeReply: checkpoints.beforeReply }),
-  );
-
-  const t = await c.start("alice", input(repo));
-  await checkpoints.ready();
+  const { c, store, task: t } = await startHeldTask();
   assert.equal(c.idle(), false);
 
   // An interrupted task's paused queue waits for a person, so it holds nothing.
@@ -281,15 +250,11 @@ test("a running task keeps the service from idling, and a paused queue doesn't",
   await c.interrupt("alice", t.id);
   assert.equal(store.get(t.id, "alice").queue_paused, true);
   await until(() => c.idle());
-  await c.close();
 });
 
 test("queued messages can be reordered behind the steers the worker already has", async () => {
-  const checkpoints = new TurnCheckpoints(1);
-  const recorder = new PromptRecorder({ beforeReply: checkpoints.beforeReply });
-  const { c, store, repo } = await setup(recorder);
-  const t = await c.start("alice", input(repo, "[late]"));
-  await checkpoints.ready();
+  const { c, store, task: t, recorder } = await startHeldTask("[late]");
+
   await c.send("alice", t.id, "Pending", "user");
 
   const [a, , last] = [
@@ -334,43 +299,30 @@ test("queued messages can be reordered behind the steers the worker already has"
   await until(() => store.get(t.id, "alice").turn === 5);
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.deepEqual(recorder.prompts.slice(1), ["Pending", "C", "B", "A"]);
-  await c.close();
 });
 
 test("a failed steer leaves the queued message available to its running task", async () => {
-  const checkpoint = new TurnCheckpoints(1);
+  const { c, store, task } = await startHeldTask();
 
-  const { c, store, repo } = await setup(
-    new PromptRecorder({ beforeReply: checkpoint.beforeReply }),
+  const sent = await c.send("alice", task.id, "Follow up", "user", {
+    delivery: "queue",
+  });
+
+  store.database.client.exec(`
+    CREATE TEMP TRIGGER fail_queue_event BEFORE INSERT ON events
+    WHEN NEW.type = 'task.queue_changed' BEGIN SELECT RAISE(ABORT, 'queue write failed'); END
+  `);
+
+  assert.throws(
+    () => c.steerQueued("alice", task.id, sent.message_id),
+    /queue write failed/,
   );
 
-  const task = await c.start("alice", input(repo));
+  assert.equal(store.get(task.id, "alice").queue[0]?.id, sent.message_id);
 
-  try {
-    await checkpoint.ready();
-
-    const sent = await c.send("alice", task.id, "Follow up", "user", {
-      delivery: "queue",
-    });
-
-    store.database.client.exec(`
-      CREATE TEMP TRIGGER fail_queue_event BEFORE INSERT ON events
-      WHEN NEW.type = 'task.queue_changed' BEGIN SELECT RAISE(ABORT, 'queue write failed'); END
-    `);
-
-    assert.throws(
-      () => c.steerQueued("alice", task.id, sent.message_id),
-      /queue write failed/,
-    );
-
-    assert.equal(store.get(task.id, "alice").queue[0]?.id, sent.message_id);
-
-    store.database.client.exec("DROP TRIGGER fail_queue_event");
-    const retried = c.steerQueued("alice", task.id, sent.message_id);
-    assert.equal(retried.pending_steers[0]?.id, sent.message_id);
-  } finally {
-    checkpoint.release();
-  }
+  store.database.client.exec("DROP TRIGGER fail_queue_event");
+  const retried = c.steerQueued("alice", task.id, sent.message_id);
+  assert.equal(retried.pending_steers[0]?.id, sent.message_id);
 });
 
 test.each([true, false])(
@@ -512,133 +464,117 @@ test.each([true, false])(
 test("queued steering before provider startup adds the original message to the first turn instructions", async () => {
   const { c, store, repo } = await setup(new TestProvider(), 0);
 
-  try {
-    const task = await c.start("alice", input(repo));
-    assert.equal(store.get(task.id, "alice").status, "queued");
+  const task = await c.start("alice", input(repo));
+  assert.equal(store.get(task.id, "alice").status, "queued");
 
-    const queued = await c.send(
-      "alice",
-      task.id,
-      "Include this in the prompt",
-      "parent",
-      { delivery: "queue" },
-    );
+  const queued = await c.send(
+    "alice",
+    task.id,
+    "Include this in the prompt",
+    "parent",
+    { delivery: "queue" },
+  );
 
-    const paused = store.get(task.id, "alice");
-    paused.queue_paused = true;
-    store.save(paused);
-    c.steerQueued("alice", task.id, queued.message_id);
-    const updated = store.get(task.id, "alice");
-    assert.deepEqual(updated.queue, []);
-    assert.equal(updated.queue_paused, undefined);
-    assert.deepEqual(updated.pending_steers, []);
+  const paused = store.get(task.id, "alice");
+  paused.queue_paused = true;
+  store.save(paused);
+  c.steerQueued("alice", task.id, queued.message_id);
+  const updated = store.get(task.id, "alice");
+  assert.deepEqual(updated.queue, []);
+  assert.equal(updated.queue_paused, undefined);
+  assert.deepEqual(updated.pending_steers, []);
 
-    assert.deepEqual(store.messages.delivered(task.id), [
-      {
-        id: queued.message_id,
-        message: "Include this in the prompt",
-        from: "parent",
-        turn: undefined,
-      },
-    ]);
+  assert.deepEqual(store.messages.delivered(task.id), [
+    {
+      id: queued.message_id,
+      message: "Include this in the prompt",
+      from: "parent",
+      turn: undefined,
+    },
+  ]);
 
-    assert.deepEqual(eventData(store, task.id, "task.instruction"), [
-      {
-        message_id: queued.message_id,
-        message: "Include this in the prompt",
-        from: "parent",
-        delivery: "steer",
-      },
-    ]);
-  } finally {
-    await c.close();
-  }
+  assert.deepEqual(eventData(store, task.id, "task.instruction"), [
+    {
+      message_id: queued.message_id,
+      message: "Include this in the prompt",
+      from: "parent",
+      delivery: "steer",
+    },
+  ]);
 });
 
 test("queued steering rejects idle tasks and input requests without removing the message", async () => {
   const { c, store, repo } = await setup();
 
-  try {
-    const task = await c.start("alice", input(repo, "[input]"));
-    await until(() => !!store.get(task.id, "alice").pending_input);
+  const task = await c.start("alice", input(repo, "[input]"));
+  await until(() => !!store.get(task.id, "alice").pending_input);
 
-    const queued = await c.send("alice", task.id, "Later", "user", {
-      delivery: "queue",
-    });
+  const queued = await c.send("alice", task.id, "Later", "user", {
+    delivery: "queue",
+  });
 
-    assert.equal(queued.state, "queued");
-    assert.deepEqual(store.get(task.id, "alice").pending_steers, []);
+  assert.equal(queued.state, "queued");
+  assert.deepEqual(store.get(task.id, "alice").pending_steers, []);
 
-    assert.throws(
-      () => c.steerQueued("alice", task.id, queued.message_id),
-      /waiting for input/,
-    );
+  assert.throws(
+    () => c.steerQueued("alice", task.id, queued.message_id),
+    /waiting for input/,
+  );
 
-    assert.equal(store.get(task.id, "alice").queue[0]?.id, queued.message_id);
-    await c.interrupt("alice", task.id);
-    assert.throws(() => c.steerQueued("alice", task.id, queued.message_id));
-    assert.equal(store.get(task.id, "alice").queue[0]?.id, queued.message_id);
-    assert.deepEqual(eventData(store, task.id, "task.instruction"), []);
-  } finally {
-    await c.close();
-  }
+  assert.equal(store.get(task.id, "alice").queue[0]?.id, queued.message_id);
+  await c.interrupt("alice", task.id);
+  assert.throws(() => c.steerQueued("alice", task.id, queued.message_id));
+  assert.equal(store.get(task.id, "alice").queue[0]?.id, queued.message_id);
+  assert.deepEqual(eventData(store, task.id, "task.instruction"), []);
 });
 
 test("a restart mid-turn moves pending steers to the front of a paused queue", async () => {
   const { c, store, repo } = await setup();
   c.stopped = true;
 
-  try {
-    const t = await c.start("alice", input(repo));
-    t.status = "running";
-    t.turn = 1;
+  const t = await c.start("alice", input(repo));
+  t.status = "running";
+  t.turn = 1;
 
-    t.pending_steers = [
-      { id: "msg_pending", message: "Lost in the SDK", from: "user" },
-    ];
+  t.pending_steers = [
+    { id: "msg_pending", message: "Lost in the SDK", from: "user" },
+  ];
 
-    t.queue = [
-      {
-        id: "msg_queued",
-        message: "Queued",
-        from: "parent",
-        delivery: "queue",
-      },
-    ];
+  t.queue = [
+    {
+      id: "msg_queued",
+      message: "Queued",
+      from: "parent",
+      delivery: "queue",
+    },
+  ];
 
-    store.save(t);
-    await c.recover();
-    const recovered = store.get(t.id, "alice");
-    assert.equal(recovered.status, "interrupted");
-    assert.equal(recovered.queue_paused, true);
-    assert.deepEqual(recovered.pending_steers, []);
+  store.save(t);
+  await c.recover();
+  const recovered = store.get(t.id, "alice");
+  assert.equal(recovered.status, "interrupted");
+  assert.equal(recovered.queue_paused, true);
+  assert.deepEqual(recovered.pending_steers, []);
 
-    assert.deepEqual(
-      recovered.queue.map((m) => [m.id, m.recorded ?? false]),
-      [
-        ["msg_pending", true],
-        ["msg_queued", false],
-      ],
-    );
+  assert.deepEqual(
+    recovered.queue.map((m) => [m.id, m.recorded ?? false]),
+    [
+      ["msg_pending", true],
+      ["msg_queued", false],
+    ],
+  );
 
-    assert.deepEqual(eventData(store, t.id, "task.queue_changed").at(-1), {
-      queue: [
-        { message_id: "msg_pending", message: "Lost in the SDK", from: "user" },
-        { message_id: "msg_queued", message: "Queued", from: "parent" },
-      ],
-      paused: true,
-    });
-  } finally {
-    await c.close();
-  }
+  assert.deepEqual(eventData(store, t.id, "task.queue_changed").at(-1), {
+    queue: [
+      { message_id: "msg_pending", message: "Lost in the SDK", from: "user" },
+      { message_id: "msg_queued", message: "Queued", from: "parent" },
+    ],
+    paused: true,
+  });
 });
 
 test("a busy task refuses new waiting messages past the limit, and only those", async () => {
-  const checkpoints = new TurnCheckpoints(1, 2);
-  const recorder = new PromptRecorder({ beforeReply: checkpoints.beforeReply });
-  const { c, store, repo } = await setup(recorder);
-  const t = await c.start("alice", input(repo));
-  await checkpoints.ready();
+  const { c, store, task: t, turns } = await startHeldTask(undefined, 2);
 
   await c.send("alice", t.id, "Steer", "user");
 
@@ -691,14 +627,13 @@ test("a busy task refuses new waiting messages past the limit, and only those", 
   // Sends to an idle task and interrupts start a turn with their message.
   const followUp = await c.send("alice", t.id, "Follow up", "user");
   assert.equal(followUp.state, "started");
-  await checkpoints.ready(2);
+  await turns.ready(2);
 
   const interrupt = await c.send("alice", t.id, "Now", "parent", {
     delivery: "interrupt",
   });
 
   assert.equal(interrupt.state, "started");
-  await c.close();
 });
 
 test("archiving with stop ends the turn and discards waiting messages, without resending an uncertain steer", async () => {

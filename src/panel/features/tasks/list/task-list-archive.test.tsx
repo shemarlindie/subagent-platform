@@ -1,15 +1,13 @@
 // @vitest-environment jsdom
 import assert from "node:assert/strict";
 
-import { cleanup, render } from "@testing-library/react";
+import type { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { onTestFinished, test, vi } from "vitest";
+import { test, vi } from "vitest";
 
-import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import { task } from "../../../app/state/controller-test-harness.ts";
-import { Controller } from "../../../app/state/controller.ts";
-import type { Snapshot, Task, Transport } from "../../../app/state/types.ts";
-import { TaskList } from "./task-list.tsx";
+import type { Snapshot, Task } from "../../../app/state/types.ts";
+import { renderTaskList } from "./task-list-test-harness.ts";
 
 const done = (id: string, patch: Partial<Task> = {}): Task => ({
   ...task(id),
@@ -18,33 +16,13 @@ const done = (id: string, patch: Partial<Task> = {}): Task => ({
 });
 
 function setup(patch: Partial<Snapshot>) {
-  onTestFinished(cleanup);
-
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
-  onTestFinished(() => controller.dispose());
-
-  vi.spyOn(controller, "getSnapshot").mockReturnValue({
-    ...controller.getSnapshot(),
-    connected: true,
-    taskListLoading: false,
-    ...patch,
-  });
+  const { controller, view } = renderTaskList(patch);
 
   const tool = vi
     .spyOn(controller, "tool")
     .mockResolvedValue({ task_ids: [], skipped: [] });
 
   const open = vi.spyOn(controller, "open");
-
-  const view = render(
-    <ControllerContext.Provider value={controller}>
-      <TaskList />
-    </ControllerContext.Provider>,
-  );
 
   return { tool, open, view };
 }

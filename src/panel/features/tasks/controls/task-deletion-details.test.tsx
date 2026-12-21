@@ -7,8 +7,7 @@ import type {
   TaskSessionDeletionTarget,
 } from "../../../../core/shared/tasks/deletion-contract.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
-import { Controller } from "../../../app/state/controller.ts";
-import type { Transport } from "../../../app/state/types.ts";
+import { setup as setupController } from "../../../app/state/controller-test-harness.ts";
 import { TaskDeletionDetails } from "./task-deletion-details.tsx";
 
 function removalDetails(tasks: TaskDeletionPreview["tasks"]) {
@@ -18,11 +17,7 @@ function removalDetails(tasks: TaskDeletionPreview["tasks"]) {
     sessionDeletion: { available: true },
   };
 
-  const controller = new Controller(
-    { embedded: true, dispose() {} } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
+  const { controller } = setupController();
   onTestFinished(() => controller.dispose());
 
   return render(
