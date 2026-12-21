@@ -1,42 +1,15 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { assertPrivate } from "../../../../../tests/support/private-file.ts";
 import { ensureDataDirectory } from "./private-storage.ts";
 import { adminToken } from "./token.ts";
 
 const data = (t: import("vitest").TestContext) => testDirectory(t, "ac-token-");
-
-async function assertPrivate(path: string, inherited = false) {
-  if (process.platform !== "win32") {
-    assert.equal((await stat(path)).mode & 0o777, 0o600);
-
-    return;
-  }
-
-  const script = `
-$ErrorActionPreference = 'Stop'
-$acl = [IO.File]::GetAccessControl($env:TOKEN_FILE)
-$rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
-$user = [Security.Principal.WindowsIdentity]::GetCurrent().User
-${inherited ? "$rules[0].IsInherited" : "$acl.AreAccessRulesProtected"} -and $rules.Count -eq 1 -and $rules[0].IdentityReference -eq $user`;
-
-  const result = execFileSync(
-    "powershell.exe",
-    ["-NoProfile", "-NonInteractive", "-Command", script],
-    {
-      env: { ...process.env, TOKEN_FILE: path },
-      encoding: "utf8",
-      windowsHide: true,
-    },
-  );
-
-  assert.equal(result.trim(), "True");
-}
 
 test.runIf(process.platform === "win32")(
   "new service files inherit owner-only access",

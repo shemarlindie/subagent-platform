@@ -40,59 +40,68 @@ async function reset(data: string, answer: string, port = 17317) {
   });
 
   const [code] = await once(child, "exit");
-  expect(code, output).toBe(0);
+
+  return { code, output };
 }
 
 test("declining preserves data", async (t) => {
   const data = await state(t);
-  await reset(data, "no");
+  expect((await reset(data, "no")).code).toBe(0);
   expect(readFileSync(join(data, "keep-me"), "utf8")).toBe("old state");
 });
 
 test("resets a stopped service without starting it", async (t) => {
   const data = await state(t);
-  await reset(data, "reset");
+  expect((await reset(data, "reset")).code).toBe(0);
   expect(readdirSync(data)).toEqual([]);
 });
 
-test.skipIf(process.platform === "win32")(
-  "resets and restarts a running service",
-  async (t) => {
-    const data = await testDirectory(t, "reset-running-service-");
-    const service = { data, port: await freePort() };
+test("requires a clean stop before resetting a running service", async (t) => {
+  const data = await testDirectory(t, "reset-running-service-");
+  const service = { data, port: await freePort() };
 
-    const child = spawn(process.execPath, [resolve("dist/main.js")], {
-      env: serviceEnv(service),
-      stdio: "ignore",
-    });
+  const child = spawn(process.execPath, [resolve("dist/main.js")], {
+    env: serviceEnv(service),
+    stdio: "ignore",
+  });
 
-    t.onTestFinished(async () => {
-      try {
-        if (existsSync(join(data, "service.pid"))) await stopService(service);
-      } finally {
-        if (child.exitCode === null && child.signalCode === null) {
-          child.kill("SIGKILL");
-          await once(child, "exit");
-        }
+  t.onTestFinished(async () => {
+    try {
+      if (existsSync(join(data, "service.pid"))) await stopService(service);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL");
+        await once(child, "exit");
       }
-    });
+    }
+  });
 
-    const ready = () =>
-      fetch(`http://127.0.0.1:${service.port}/health`)
-        .then((response) => response.ok)
-        .catch(() => false);
+  const ready = () =>
+    fetch(`http://127.0.0.1:${service.port}/health`)
+      .then((response) => response.ok)
+      .catch(() => false);
 
-    await expect.poll(ready, { timeout: 10_000 }).toBe(true);
-    const oldPid = Number(readFileSync(join(data, "service.pid"), "utf8"));
-    writeFileSync(join(data, "discard-me"), "old state");
+  await expect.poll(ready, { timeout: 10_000 }).toBe(true);
+  const oldPid = Number(readFileSync(join(data, "service.pid"), "utf8"));
+  writeFileSync(join(data, "discard-me"), "old state");
 
-    await reset(data, "reset", service.port);
-    expect(isProcessRunning(oldPid)).toBe(false);
-    expect(existsSync(join(data, "discard-me"))).toBe(false);
-    await expect.poll(ready, { timeout: 10_000 }).toBe(true);
+  const { code, output } = await reset(data, "reset", service.port);
 
-    expect(Number(readFileSync(join(data, "service.pid"), "utf8"))).not.toBe(
-      oldPid,
-    );
-  },
-);
+  if (process.platform === "win32") {
+    expect(code).toBe(1);
+    expect(output).toContain("Stop the Windows service");
+    expect(isProcessRunning(oldPid)).toBe(true);
+    expect(readFileSync(join(data, "discard-me"), "utf8")).toBe("old state");
+
+    return;
+  }
+
+  expect(code, output).toBe(0);
+  expect(isProcessRunning(oldPid)).toBe(false);
+  expect(existsSync(join(data, "discard-me"))).toBe(false);
+  await expect.poll(ready, { timeout: 10_000 }).toBe(true);
+
+  expect(Number(readFileSync(join(data, "service.pid"), "utf8"))).not.toBe(
+    oldPid,
+  );
+});

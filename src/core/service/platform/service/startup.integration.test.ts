@@ -10,12 +10,6 @@ import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { inspectProcess, isProcessRunning } from "./process-info.ts";
 
 test("unverified service owner output separates details and never stops it", async (t) => {
-  if (process.platform !== "linux" && process.platform !== "darwin") {
-    t.skip("The process-inspection fallback is supported on macOS and Linux");
-
-    return;
-  }
-
   const directory = await testDirectory(
     t,
     `service-startup-${"x".repeat(120)}-`,
@@ -80,8 +74,14 @@ test("unverified service owner output separates details and never stops it", asy
   );
 
   assert.match(output, /\n\nCould not verify/);
-  assert.match(output, /No signal was sent\.\n\nAfter verifying/);
-  assert.match(output, /stop it with:\n\n {2}kill -TERM \d+\n/);
+
+  if (process.platform === "win32") {
+    assert.match(output, /No process was stopped/);
+    assert.match(output, new RegExp("Stop-Process -Id " + owner.pid));
+  } else {
+    assert.match(output, /No signal was sent\.\n\nAfter verifying/);
+    assert.match(output, /stop it with:\n\n {2}kill -TERM \d+\n/);
+  }
 
   const lines = output.split("\n");
 

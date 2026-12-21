@@ -1,18 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import {
-  chmod,
-  mkdir,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test, vi } from "vitest";
 
 import { FixtureProvider } from "../../../../../dev/service/fixture-provider.ts";
+import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
+import { directoryLink } from "../../../../../tests/support/links.ts";
 import { until } from "../../../../../tests/support/until.ts";
 import { taskDeletionPreviewSchema } from "../../../shared/tasks/deletion-contract.generated.ts";
 import { callTool } from "../../platform/server/tools.ts";
@@ -352,7 +347,9 @@ test("project registration requires user authority and grants live persistent ac
       { repository: join(repository, "src") },
       "user",
     ),
-    new RegExp(`inside the Git repository .*Add ${repository} instead`),
+    (error: Error) =>
+      error.message.includes("inside the Git repository") &&
+      error.message.includes(`Add ${repository} instead`),
   );
 
   assert.deepEqual(f.projects.list(), []);
@@ -424,11 +421,11 @@ test("approved parent roots permit child repositories but block siblings and sym
   assert.equal(await f.projects.resolve(inside), inside);
   await assert.rejects(f.projects.resolve(outside), /outside allowed roots/);
   const escape = join(parent, "escape");
-  const kind = process.platform === "win32" ? "junction" : "dir";
-  await symlink(outside, escape, kind);
+
+  await symlink(outside, escape, directoryLink);
   await assert.rejects(f.projects.resolve(escape), /outside allowed roots/);
   const alias = join(f.dir, "alias");
-  await symlink(inside, alias, kind);
+  await symlink(inside, alias, directoryLink);
   assert.equal(await f.projects.resolve(alias), inside);
   await assert.rejects(f.projects.resolve(parent), /git|repository root/i);
 });
@@ -437,7 +434,7 @@ test("registered repository aliases are canonicalized before persistence", async
   const f = await fixture(t);
   const repository = await f.repo("repo");
   const alias = join(f.dir, "alias");
-  await symlink(repository, alias, "dir");
+  await symlink(repository, alias, directoryLink);
   await f.projects.register(alias);
   await f.projects.register(repository);
 
@@ -528,7 +525,7 @@ test("saved-root removal resolves aliases only when exact matching is disabled",
   const repository = await f.repo("linked/repo");
   await f.projects.register(repository);
   const alias = join(f.dir, "alias");
-  await symlink(repository, alias);
+  await symlink(repository, alias, directoryLink);
   f.projects.remove(alias, true);
 
   assert.deepEqual(
@@ -649,7 +646,10 @@ for (const missing of ["deleted", "parent replaced with file"] as const) {
     );
 
     await assert.rejects(f.projects.resolve(unavailable), {
-      code: missing === "deleted" ? "ENOENT" : "ENOTDIR",
+      code:
+        missing === "deleted" || process.platform === "win32"
+          ? "ENOENT"
+          : "ENOTDIR",
     });
 
     await assert.rejects(f.projects.resolve(outside), /outside allowed roots/);
@@ -670,7 +670,7 @@ test("unexpected approved-root filesystem errors still fail closed", async (t) =
   await f.projects.register(broken);
   await f.projects.register(available);
   await rm(broken, { recursive: true });
-  await symlink(broken, broken, "dir");
+  await symlink(broken, broken, directoryLink);
   await assert.rejects(f.projects.resolve(available), { code: "ELOOP" });
 });
 
@@ -766,7 +766,7 @@ test("tasks and interrupted continuations stay bound to the chosen project", asy
           "--git-common-dir",
         ])
       ).trim(),
-      join(b, ".git"),
+      join(b, ".git").replaceAll("\\", "/"),
     );
 
     await control.interrupt("owner", task.id);
@@ -876,7 +876,7 @@ test("registration rejects folders that are too broad or hold service data", asy
   await assert.rejects(f.projects.register(dotted), /extension's own data/);
 });
 
-test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
+test.skipIf(process.getuid?.() === 0)(
   "a folder the service can't read is not added, starts no task and takes no new turn",
   async (t) => {
     const f = await fixture(t);
@@ -895,12 +895,13 @@ test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
     const allowed = join(f.dir, "allowed");
     await mkdir(blocked);
     await mkdir(allowed);
-    await chmod(blocked, 0o000);
-    t.onTestFinished(() => chmod(blocked, 0o755));
+    await blockDirectory(blocked);
 
     await assert.rejects(
       f.projects.register(blocked),
-      /Can't access .*blocked\. On macOS, allow access in System Settings/,
+      process.platform === "win32"
+        ? /Can't access .*blocked\. Check Windows folder permissions/
+        : /Can't access .*blocked\. On macOS, allow access in System Settings/,
     );
 
     assert.deepEqual(f.projects.list(), []);
@@ -916,8 +917,7 @@ test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
       assert.equal(f.store.get(task.id, "owner").status, "completed"),
     );
 
-    await chmod(allowed, 0o000);
-    t.onTestFinished(() => chmod(allowed, 0o755));
+    await blockDirectory(allowed);
 
     await assert.rejects(
       control.start("owner", {

@@ -20,7 +20,7 @@
     "scripts/*.mjs",
     "scripts/audit/comment.mjs"
   ],
-  "ignoreBinaries": ["where"],
+  "ignoreBinaries": ["where", "whoami.exe", "icacls.exe"],
   "ignoreDependencies": ["claude-code"],
   "project": [
     "src/**/*.{ts,tsx,mjs}",
