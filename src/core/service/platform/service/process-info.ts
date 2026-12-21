@@ -227,6 +227,7 @@ function inspectDarwinProcess(pid: number): ProcessInfo | undefined {
 function inspectWindowsProcess(pid: number): ProcessInfo | undefined {
   const script =
     `$ErrorActionPreference = 'Stop'; ` +
+    "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); " +
     `Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}' | ` +
     "Select-Object Name,ExecutablePath,CommandLine,CreationDate | ConvertTo-Json -Compress";
 

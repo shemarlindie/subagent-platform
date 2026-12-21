@@ -28,7 +28,7 @@ test("matches service-recorded identity to a later process inspection", async (t
   }
 
   const directory = await testDirectory(t, "service-owner-");
-  const resultFile = join(directory, "identity.json");
+  const resultFile = join(directory, "identité-東京.json");
 
   const moduleUrl = pathToFileURL(
     resolve("src/core/service/platform/service/process-info.ts"),
@@ -84,6 +84,7 @@ test("matches service-recorded identity to a later process inspection", async (t
   assert.equal(child.pid, owner.pid);
   assert.equal(captured.startedAt, owner.startedAt);
   assert.equal(captured.commandLine, owner.commandLine);
+  assert.ok(owner.commandLine?.includes("identité-東京.json"));
 
   await writeFile(
     join(directory, "service.json"),
