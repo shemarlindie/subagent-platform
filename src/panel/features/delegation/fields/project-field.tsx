@@ -29,7 +29,9 @@ interface ProjectFieldProps {
 const projectPath = {
   placeholder: "Search or enter a path…",
   label: (query: string) =>
-    query.startsWith("/") ? `Use “${query}”` : undefined,
+    /^(?:\/|[a-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/i.test(query)
+      ? `Use “${query}”`
+      : undefined,
 };
 
 export const ProjectField = memo(function ProjectField({

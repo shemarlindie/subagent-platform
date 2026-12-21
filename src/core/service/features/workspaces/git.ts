@@ -27,6 +27,7 @@ export async function git(
   timeoutMs?: number,
 ) {
   const run = exec("git", [...SAFE_CONFIG, "-C", cwd, ...args], {
+    windowsHide: true,
     // Diffs are returned whole, however large.
     maxBuffer: 1024 * 1024 * 1024,
     ...(timeoutMs
@@ -35,13 +36,16 @@ export async function git(
     ...(env ? { env: { ...process.env, ...env } } : {}),
   });
 
-  // Git may exit before reading its input, so writing to it fails with EPIPE,
-  // or ENOTCONN on macOS, where the pipe is a socket pair. Its exit status and
-  // stderr report the command's outcome instead.
+  // If Git exits before reading stdin, trust its exit status and stderr.
+  // Writes can fail with EPIPE, EOF on Windows or ENOTCONN on macOS.
   let stdinError: Error | undefined;
 
   run.child.stdin?.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EPIPE" && error.code !== "ENOTCONN") {
+    if (
+      error.code !== "EPIPE" &&
+      error.code !== "ENOTCONN" &&
+      error.code !== "EOF"
+    ) {
       stdinError = error;
     }
   });
@@ -66,6 +70,7 @@ export async function gitBytes(
   timeoutMs: number,
 ) {
   const run = exec("git", [...SAFE_CONFIG, "-C", cwd, ...args], {
+    windowsHide: true,
     encoding: "buffer",
     maxBuffer: maxBytes,
     timeout: timeoutMs,

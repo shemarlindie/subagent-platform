@@ -45,7 +45,9 @@ export async function accessibleRealpath(path: string) {
 
     if (code === "EPERM" || code === "EACCES") {
       throw new Error(
-        `Can't access ${path}. On macOS, allow access in System Settings > Privacy & Security > Files & Folders, then try again.`,
+        process.platform === "win32"
+          ? `Can't access ${path}. Check Windows folder permissions for the account running the service.`
+          : `Can't access ${path}. On macOS, allow access in System Settings > Privacy & Security > Files & Folders, then try again.`,
         { cause: error },
       );
     }

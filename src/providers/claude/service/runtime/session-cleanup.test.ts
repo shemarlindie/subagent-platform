@@ -174,8 +174,9 @@ test("configured parent links are disclosed and changed disclosure invalidates r
   await writeFile(task.session_state_ref, "main transcript");
   const firstAlias = join(config, "first-alias");
   const secondAlias = join(config, "second-alias");
-  await symlink(config, firstAlias, "dir");
-  await symlink(config, secondAlias, "dir");
+  const kind = process.platform === "win32" ? "junction" : "dir";
+  await symlink(config, firstAlias, kind);
+  await symlink(config, secondAlias, kind);
   vi.stubEnv("CLAUDE_CONFIG_DIR", firstAlias);
 
   const reviewed = await claudeSessionDeletionStatus(task);

@@ -412,16 +412,23 @@ test("registration persists and a running registry sees CLI database updates", a
 test("approved parent roots permit child repositories but block siblings and symlink escapes", async (t) => {
   const f = await fixture(t);
   const parent = join(f.dir, "approved");
-  const inside = await f.repo("approved/trailing space ");
+
+  const inside = await f.repo(
+    process.platform === "win32"
+      ? "approved/Projet été"
+      : "approved/trailing space ",
+  );
+
   const outside = await f.repo("approved-sibling/outside");
   await f.projects.register(parent, "parent");
   assert.equal(await f.projects.resolve(inside), inside);
   await assert.rejects(f.projects.resolve(outside), /outside allowed roots/);
   const escape = join(parent, "escape");
-  await symlink(outside, escape, "dir");
+  const kind = process.platform === "win32" ? "junction" : "dir";
+  await symlink(outside, escape, kind);
   await assert.rejects(f.projects.resolve(escape), /outside allowed roots/);
   const alias = join(f.dir, "alias");
-  await symlink(inside, alias, "dir");
+  await symlink(inside, alias, kind);
   assert.equal(await f.projects.resolve(alias), inside);
   await assert.rejects(f.projects.resolve(parent), /git|repository root/i);
 });
