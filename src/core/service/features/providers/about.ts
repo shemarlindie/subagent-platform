@@ -58,10 +58,7 @@ export async function providerAbout(
 }
 
 /** Only recommend WinGet for binaries inside its matching package directory. */
-export function windowsUpgrade(
-  path: string,
-  id: "OpenAI.Codex" | "Anthropic.ClaudeCode",
-) {
+export function windowsUpgrade(path: string, id: string) {
   if (
     path
       .toLowerCase()
