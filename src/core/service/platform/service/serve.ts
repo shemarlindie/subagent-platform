@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { Projects } from "../../features/projects/projects.ts";
@@ -24,6 +24,7 @@ import { serviceIdentity } from "./identity.ts";
 import { lease } from "./lease.ts";
 import { networkOrigins } from "./network.ts";
 import { PortInUseError } from "./port.ts";
+import { ensureDataDirectory } from "./private-storage.ts";
 import { inspectProcessIdentity } from "./process-info.ts";
 import { databasePath, defaultPort, packagePath } from "./runtime.ts";
 import { adminToken } from "./token.ts";
@@ -68,8 +69,7 @@ export async function serve({
   const lanOrigins = network ? networkOrigins(port) : [];
 
   const data = dataDirectory();
-  mkdirSync(data, { recursive: true, mode: 0o700 });
-  // mkdirSync's mode applies only on creation; tighten an existing directory too.
+  ensureDataDirectory(data);
   chmodSync(data, 0o700);
   const release = await lease(data);
   process.once("exit", release);

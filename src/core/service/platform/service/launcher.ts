@@ -1,11 +1,5 @@
 import { spawn } from "node:child_process";
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-} from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -19,6 +13,7 @@ import {
 } from "./identity.ts";
 import { rotateStartupLog } from "./log-rotation.ts";
 import { freeLoopbackPort, PortInUseError } from "./port.ts";
+import { ensureDataDirectory } from "./private-storage.ts";
 import { isProcessRunning } from "./process-info.ts";
 import { defaultPort, packagePath } from "./runtime.ts";
 import { postServiceApi, type ServiceConnection } from "./service-client.ts";
@@ -299,7 +294,7 @@ export async function connectService(): Promise<ServiceConnection> {
   const launch = () => {
     launches++;
     lastLaunch.exited = false;
-    mkdirSync(data, { recursive: true, mode: 0o700 });
+    ensureDataDirectory(data);
     rotateStartupLog(join(data, "service.log"), leaseReleased);
     const log = openSync(join(data, "service.log"), "a", 0o600);
     const allowedRoots = setting("ALLOWED_ROOTS");

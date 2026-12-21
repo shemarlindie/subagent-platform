@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   chmodSync,
@@ -10,6 +9,7 @@ import {
 import { join } from "node:path";
 
 import { setting } from "./environment.ts";
+import { createPrivateWindowsEntry } from "./private-storage.ts";
 
 // Generated tokens are 43 characters; overrides must be comparably unguessable.
 const minimumTokenLength = 32;
@@ -17,36 +17,11 @@ const minimumTokenLength = 32;
 /** The file that holds the generated admin token. */
 export const adminTokenPath = (data: string) => join(data, "admin-token");
 
-// Windows chmod cannot prevent inherited reads. Create the file with a private
-// ACL before writing any secret, then replace even an older, inherited token.
+// Replace even an older token that inherited wider permissions.
 function writeWindowsToken(path: string, token: string) {
   const temporary = path + "." + randomBytes(16).toString("hex");
 
-  const script = `
-$ErrorActionPreference = 'Stop'
-$user = [Security.Principal.WindowsIdentity]::GetCurrent().User
-$acl = [Security.AccessControl.FileSecurity]::new()
-$acl.SetAccessRuleProtection($true, $false)
-$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($user, 'FullControl', 'Allow'))
-[IO.File]::Create($env:TOKEN_FILE, 4096, [IO.FileOptions]::None, $acl).Dispose()`;
-
-  const powershell = join(
-    process.env.SystemRoot ?? "C:\\Windows",
-    "System32",
-    "WindowsPowerShell",
-    "v1.0",
-    "powershell.exe",
-  );
-
-  execFileSync(
-    powershell,
-    ["-NoProfile", "-NonInteractive", "-Command", script],
-    {
-      env: { ...process.env, TOKEN_FILE: temporary },
-      windowsHide: true,
-      timeout: 10000,
-    },
-  );
+  createPrivateWindowsEntry(temporary, "file");
 
   try {
     writeFileSync(temporary, token, { flag: "r+" });
