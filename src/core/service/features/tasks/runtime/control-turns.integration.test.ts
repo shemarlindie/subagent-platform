@@ -47,7 +47,6 @@ test("fixture invalid-session marker triggers the normal continuation recovery p
   assert.ok(fresh);
   assert.doesNotMatch(fresh, /:invalid$/);
   assert.equal(store.get(t.id, "alice").session_deletion_version, undefined);
-  await c.close();
 });
 
 test("human input is durable and stale input IDs are rejected", async () => {
@@ -64,7 +63,6 @@ test("human input is durable and stale input IDs are rejected", async () => {
   assert.throws(() => c.input("alice", t.id, request.id, true));
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.equal(store.get(t.id, "alice").pending_input, undefined);
-  await c.close();
 });
 
 test("interrupt preserves the session, and a follow-up resumes it with only the new message", async () => {
@@ -92,8 +90,6 @@ test("interrupt preserves the session, and a follow-up resumes it with only the 
   assert.ok(
     !store.events(t.id, "alice").some((e) => e.type === "task.session_started"),
   );
-
-  await c.close();
 });
 
 test("a follow-up without a resumable session starts a new one carrying the conversation", async () => {
@@ -162,8 +158,6 @@ test("a follow-up without a resumable session starts a new one carrying the conv
       .map((e) => e.data),
     [{ reason: "no_session" }],
   );
-
-  await c.close();
 });
 
 test("a command is a resumed turn's whole prompt, and a message starting with a path isn't a command", async () => {
@@ -194,8 +188,6 @@ test("a command is a resumed turn's whole prompt, and a message starting with a 
       [undefined, "/tmp/notes.txt is broken"],
     ],
   );
-
-  await c.close();
 });
 
 test("a session check error keeps the session, and the next follow-up resumes it with the held message", async () => {
@@ -216,7 +208,6 @@ test("a session check error keeps the session, and the next follow-up resumes it
   assert.equal(store.get(t.id, "alice").session_id, session);
   // A resumed session gets only the messages it hasn't received.
   assert.equal(recorder.prompts[1], "Check the lexer\n\nThen the parser");
-  await c.close();
 });
 
 test("a command fails when the session can't resume, and the next message starts a new one", async () => {
@@ -241,7 +232,6 @@ test("a command fails when the session can't resume, and the next message starts
   const prompt = recorder.prompts[1] ?? "";
   assert.match(prompt, /continues in a new session/);
   assert.ok(prompt.endsWith("Summarise it"));
-  await c.close();
 });
 
 test("a turn stopped by its budget resumes after a follow-up raises it", async () => {
@@ -287,8 +277,6 @@ test("a turn stopped by its budget resumes after a follow-up raises it", async (
     max_cost_usd: 2,
     max_runtime_minutes: null,
   });
-
-  await c.close();
 });
 
 test("cost counts each turn once, though a resumed session reports its running total", async () => {
@@ -324,7 +312,6 @@ test("cost counts each turn once, though a resumed session reports its running t
   await until(() => store.get(t.id, "alice").status === "completed");
   const cost = store.get(t.id, "alice").cost_usd;
   assert.ok(cost !== undefined && Math.abs(cost - 1.1) < 1e-9);
-  await c.close();
 });
 
 test("a message whose turn never sent its prompt reaches the next turn", async () => {
@@ -357,8 +344,6 @@ test("a message whose turn never sent its prompt reaches the next turn", async (
   const prompt = provider.prompts.at(-1) ?? "";
   assert.match(prompt, /First/);
   assert.match(prompt, /Second/);
-
-  await c.close();
 });
 
 test.each([false, true])(
@@ -429,8 +414,6 @@ test("a session's effective options and prompt cache are stored apart from what 
     effective: { model: "other" },
     prompt_cache: promptCache,
   });
-
-  await c.close();
 });
 
 test("runtime budget stops a worker waiting for input", async () => {
@@ -444,7 +427,6 @@ test("runtime budget stops a worker waiting for input", async () => {
   await until(() => store.get(t.id, "alice").status === "failed");
   assert.equal(store.get(t.id, "alice").error, undefined);
   assert.equal(store.get(t.id, "alice").error_code, "runtime_budget_exhausted");
-  await c.close();
 });
 
 test("restart recovery marks live task interrupted, ends its plan and clears stale permissions", async () => {
@@ -471,7 +453,6 @@ test("restart recovery marks live task interrupted, ends its plan and clears sta
   assert.equal(store.get(t.id, "alice").pending_input, undefined);
   assert.equal(store.get(t.id, "alice").plan, undefined);
   assert.deepEqual(eventData(store, t.id, "task.plan_ended"), [{ steps }]);
-  await c.close();
 });
 
 test("a follow-up revalidates provider budget support before changing an interrupted task", async () => {
@@ -479,24 +460,20 @@ test("a follow-up revalidates provider budget support before changing an interru
   const { c, repo } = await setup(provider);
   c.stopped = true;
 
-  try {
-    const task = await c.start("alice", {
-      ...input(repo),
-      budget: { max_runtime_minutes: null, max_cost_usd: 1 },
-    });
+  const task = await c.start("alice", {
+    ...input(repo),
+    budget: { max_runtime_minutes: null, max_cost_usd: 1 },
+  });
 
-    await c.interrupt("alice", task.id);
-    provider.capabilities.cost_budget = false;
+  await c.interrupt("alice", task.id);
+  provider.capabilities.cost_budget = false;
 
-    await assert.rejects(
-      c.send("alice", task.id, "Continue", "user"),
-      /does not support cost budgets/,
-    );
+  await assert.rejects(
+    c.send("alice", task.id, "Continue", "user"),
+    /does not support cost budgets/,
+  );
 
-    assert.equal(c.store.get(task.id, "alice").status, "interrupted");
-  } finally {
-    await c.close();
-  }
+  assert.equal(c.store.get(task.id, "alice").status, "interrupted");
 });
 
 test("cancelled queued input rejects promptly without bypassing the active permission or leaving stale requests", async () => {
@@ -536,45 +513,40 @@ test("cancelled queued input rejects promptly without bypassing the active permi
 
   const { c, store, repo } = await setup(provider);
 
-  try {
-    const task = await c.start("alice", {
-      ...input(repo),
-      provider_options: { fixture: { permission_mode: "default" } },
-    });
+  const task = await c.start("alice", {
+    ...input(repo),
+    provider_options: { fixture: { permission_mode: "default" } },
+  });
 
-    await until(
-      () => queuedRejected && !!store.get(task.id, "alice").pending_input,
-    );
+  await until(
+    () => queuedRejected && !!store.get(task.id, "alice").pending_input,
+  );
 
-    const first = pendingInput(store, task.id);
-    assert.equal(first.input.command, "first");
-    assert.equal(firstApproved, false);
-    c.input("alice", task.id, first.id, true);
+  const first = pendingInput(store, task.id);
+  assert.equal(first.input.command, "first");
+  assert.equal(firstApproved, false);
+  c.input("alice", task.id, first.id, true);
 
-    await until(
-      () =>
-        store.get(task.id, "alice").pending_input?.input.command === "third",
-    );
+  await until(
+    () => store.get(task.id, "alice").pending_input?.input.command === "third",
+  );
 
-    assert.throws(() => c.input("alice", task.id, first.id, true), /stale/);
+  assert.throws(() => c.input("alice", task.id, first.id, true), /stale/);
 
-    c.input("alice", task.id, pendingInput(store, task.id).id, false);
+  c.input("alice", task.id, pendingInput(store, task.id).id, false);
 
-    await until(() => store.get(task.id, "alice").status === "completed");
-    assert.equal(firstApproved, true);
-    assert.equal(thirdApproved, false);
-    assert.equal(store.get(task.id, "alice").pending_input, undefined);
+  await until(() => store.get(task.id, "alice").status === "completed");
+  assert.equal(firstApproved, true);
+  assert.equal(thirdApproved, false);
+  assert.equal(store.get(task.id, "alice").pending_input, undefined);
 
-    assert.deepEqual(
-      store
-        .events(task.id, "alice")
-        .filter((e) => e.type === "agent.input_required")
-        .map((e) => (e.data.request as any).input.command),
-      ["first", "third"],
-    );
-  } finally {
-    await c.close();
-  }
+  assert.deepEqual(
+    store
+      .events(task.id, "alice")
+      .filter((e) => e.type === "agent.input_required")
+      .map((e) => (e.data.request as any).input.command),
+    ["first", "third"],
+  );
 });
 
 test("user task renaming checks ownership and persists across active turn updates", async () => {
@@ -582,65 +554,61 @@ test("user task renaming checks ownership and persists across active turn update
   const { callTool } = await import("../../../platform/server/tools.ts");
   const task = await c.start("alice", input(repo, "[input]"));
 
-  try {
-    await until(() => store.get(task.id, "alice").status === "waiting");
+  await until(() => store.get(task.id, "alice").status === "waiting");
 
-    await assert.rejects(
-      callTool(c, "alice", "app_rename_task", {
-        task_id: task.id,
-        title: "New title",
-      }),
-      /User tools require a user interface/,
-    );
+  await assert.rejects(
+    callTool(c, "alice", "app_rename_task", {
+      task_id: task.id,
+      title: "New title",
+    }),
+    /User tools require a user interface/,
+  );
 
-    await assert.rejects(
-      callTool(
-        c,
-        "bob",
-        "app_rename_task",
-        {
-          task_id: task.id,
-          title: "New title",
-        },
-        "user",
-      ),
-      /Task not found/,
-    );
-
-    for (const title of ["   ", "x".repeat(201)]) {
-      await assert.rejects(
-        callTool(
-          c,
-          "alice",
-          "app_rename_task",
-          {
-            task_id: task.id,
-            title,
-          },
-          "user",
-        ),
-      );
-    }
-
-    await callTool(
+  await assert.rejects(
+    callTool(
       c,
-      "alice",
+      "bob",
       "app_rename_task",
       {
         task_id: task.id,
-        title: "  New title  ",
+        title: "New title",
       },
       "user",
-    );
+    ),
+    /Task not found/,
+  );
 
-    assert.equal(store.get(task.id, "alice").title, "New title");
-    assert.equal(c.active.get(task.id)?.task.title, "New title");
-    await c.interrupt("alice", task.id);
-    assert.equal(store.get(task.id, "alice").title, "New title");
-    assert.equal(store.get(task.id, "alice").description, task.description);
-  } finally {
-    await c.close();
+  for (const title of ["   ", "x".repeat(201)]) {
+    await assert.rejects(
+      callTool(
+        c,
+        "alice",
+        "app_rename_task",
+        {
+          task_id: task.id,
+          title,
+        },
+        "user",
+      ),
+    );
   }
+
+  await callTool(
+    c,
+    "alice",
+    "app_rename_task",
+    {
+      task_id: task.id,
+      title: "  New title  ",
+    },
+    "user",
+  );
+
+  assert.equal(store.get(task.id, "alice").title, "New title");
+  assert.equal(c.active.get(task.id)?.task.title, "New title");
+  await c.interrupt("alice", task.id);
+  assert.equal(store.get(task.id, "alice").title, "New title");
+  assert.equal(store.get(task.id, "alice").description, task.description);
 });
 
 test("runtime budget expiry retains recorded edits", async () => {

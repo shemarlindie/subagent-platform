@@ -1,20 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import { test } from "vitest";
 
 import { FixtureProvider } from "../../../../../../dev/service/fixture-provider.ts";
-import { copyCommittedRepository } from "../../../../../../tests/support/repository-test-harness.ts";
-import { until } from "../../../../../../tests/support/until.ts";
 import { approvalModes, type Task } from "../../../../shared/tasks/model.ts";
 import { callTool } from "../../../platform/server/tools.ts";
 import { type RunContext, type TurnOutput } from "../../providers/types.ts";
-import { Workspaces } from "../../workspaces/workspace.ts";
-import { latestReply, pendingInput } from "../runtime/control-test-harness.ts";
-import { Control } from "../runtime/control.ts";
-import { Store } from "../storage/store.ts";
+import {
+  latestReply,
+  pendingInput,
+  setup as setupControl,
+  until,
+} from "../runtime/control-test-harness.ts";
 
 const baseRequest = {
   provider: "fixture",
@@ -42,194 +39,154 @@ class PermissionProvider extends FixtureProvider {
 }
 
 async function setup(provider = new PermissionProvider()) {
-  const dir = await mkdtemp(join(tmpdir(), "approval-test-"));
-  const repo = join(dir, "repo");
-  await copyCommittedRepository(repo);
+  const { c, store, repo } = await setupControl(provider);
 
-  const store = new Store(join(dir, "tasks.sqlite"));
-
-  const c = new Control(
-    store,
-    new Workspaces(join(dir, "worktrees"), [repo]),
-    new Map([[provider.id, provider]]),
-    2,
-  );
-
-  return {
-    c,
-    store,
-    request: { ...baseRequest, repository: repo },
-    cleanup: async () => {
-      await c.close();
-      await rm(dir, { recursive: true, force: true });
-    },
-  };
+  return { c, store, request: { ...baseRequest, repository: repo } };
 }
 
 for (const mode of approvalModes) {
   test(`parent tasks inherit the user's ${mode} default`, async () => {
-    const { c, store, request, cleanup } = await setup();
+    const { c, store, request } = await setup();
 
-    try {
-      c.settings.update(
-        "alice",
-        { set: { approvals: { execution_mode: mode } } },
-        "user",
+    c.settings.update(
+      "alice",
+      { set: { approvals: { execution_mode: mode } } },
+      "user",
+    );
+
+    const task = (await callTool(c, "alice", "start_task", request)) as Task;
+
+    assert.equal(task.approval_mode, mode);
+
+    if (mode === "auto_approve" || mode === "deny") {
+      await until(() => store.get(task.id, "alice").status === "completed");
+
+      assert.equal(
+        JSON.parse(latestReply(store, task.id)).approved,
+        mode === "auto_approve",
       );
 
-      const task = (await callTool(c, "alice", "start_task", request)) as Task;
+      assert.equal(store.get(task.id, "alice").pending_input, undefined);
+      const events = store.events(task.id, "alice", 0);
 
-      assert.equal(task.approval_mode, mode);
+      assert.equal(
+        events.some((e) => e.type === "agent.input_required"),
+        false,
+      );
 
-      if (mode === "auto_approve" || mode === "deny") {
-        await until(() => store.get(task.id, "alice").status === "completed");
+      assert.equal(
+        events.some((e) => e.type === "agent.permission_decided"),
+        true,
+      );
+    } else {
+      await until(() => !!store.get(task.id, "alice").pending_input);
 
-        assert.equal(
-          JSON.parse(latestReply(store, task.id)).approved,
-          mode === "auto_approve",
-        );
-
-        assert.equal(store.get(task.id, "alice").pending_input, undefined);
-        const events = store.events(task.id, "alice", 0);
-
-        assert.equal(
-          events.some((e) => e.type === "agent.input_required"),
-          false,
-        );
-
-        assert.equal(
-          events.some((e) => e.type === "agent.permission_decided"),
-          true,
-        );
-      } else {
-        await until(() => !!store.get(task.id, "alice").pending_input);
-
-        assert.equal(
-          store.get(task.id, "alice").waiting_reason,
-          "waiting_for_permission",
-        );
-      }
-    } finally {
-      await cleanup();
+      assert.equal(
+        store.get(task.id, "alice").waiting_reason,
+        "waiting_for_permission",
+      );
     }
   });
 }
 
 for (const mode of ["auto_approve", "deny"] as const) {
   test(`${mode} still waits for question input and permits parent answers`, async () => {
-    const { c, store, request, cleanup } = await setup(
+    const { c, store, request } = await setup(
       new PermissionProvider("AskUserQuestion"),
     );
 
-    try {
-      const task = await c.start("alice", { ...request, approval_mode: mode });
-      await until(() => !!store.get(task.id, "alice").pending_input);
+    const task = await c.start("alice", { ...request, approval_mode: mode });
+    await until(() => !!store.get(task.id, "alice").pending_input);
 
-      assert.equal(
-        store.get(task.id, "alice").waiting_reason,
-        "waiting_for_user",
-      );
+    assert.equal(
+      store.get(task.id, "alice").waiting_reason,
+      "waiting_for_user",
+    );
 
-      await callTool(c, "alice", "submit_input", {
-        task_id: task.id,
-        request_id: pendingInput(store, task.id).id,
-        approved: true,
-        input: { answer: "Option A" },
-      });
+    await callTool(c, "alice", "submit_input", {
+      task_id: task.id,
+      request_id: pendingInput(store, task.id).id,
+      approved: true,
+      input: { answer: "Option A" },
+    });
 
-      await until(() => store.get(task.id, "alice").status === "completed");
+    await until(() => store.get(task.id, "alice").status === "completed");
 
-      assert.deepEqual(JSON.parse(latestReply(store, task.id)).input, {
-        answer: "Option A",
-      });
-    } finally {
-      await cleanup();
-    }
+    assert.deepEqual(JSON.parse(latestReply(store, task.id)).input, {
+      answer: "Option A",
+    });
   });
 }
 
 test("interruption invalidates pending permission IDs across continuation", async () => {
-  const { c, store, request, cleanup } = await setup();
+  const { c, store, request } = await setup();
 
-  try {
-    const task = await c.start("alice", request);
-    await until(() => !!store.get(task.id, "alice").pending_input);
-    const oldId = pendingInput(store, task.id).id;
-    await c.interrupt("alice", task.id);
-    assert.throws(() => c.input("alice", task.id, oldId, true), /stale/);
-    await c.send("alice", task.id, "Continue", "user");
-    await until(() => !!store.get(task.id, "alice").pending_input);
-    const currentId = pendingInput(store, task.id).id;
-    assert.notEqual(currentId, oldId);
-    assert.throws(() => c.input("alice", task.id, oldId, true), /stale/);
-    c.input("alice", task.id, currentId, false);
-    await until(() => store.get(task.id, "alice").status === "completed");
+  const task = await c.start("alice", request);
+  await until(() => !!store.get(task.id, "alice").pending_input);
+  const oldId = pendingInput(store, task.id).id;
+  await c.interrupt("alice", task.id);
+  assert.throws(() => c.input("alice", task.id, oldId, true), /stale/);
+  await c.send("alice", task.id, "Continue", "user");
+  await until(() => !!store.get(task.id, "alice").pending_input);
+  const currentId = pendingInput(store, task.id).id;
+  assert.notEqual(currentId, oldId);
+  assert.throws(() => c.input("alice", task.id, oldId, true), /stale/);
+  c.input("alice", task.id, currentId, false);
+  await until(() => store.get(task.id, "alice").status === "completed");
 
-    assert.equal(JSON.parse(latestReply(store, task.id)).approved, false);
-  } finally {
-    await cleanup();
-  }
+  assert.equal(JSON.parse(latestReply(store, task.id)).approved, false);
 });
 
 test("parents can restrict approval authority but cannot escalate any saved mode", async () => {
-  const { c, store, request, cleanup } = await setup();
+  const { c, store, request } = await setup();
 
-  try {
-    const ordered = [
-      "deny",
-      "ask_user",
-      "parent_agent",
-      "auto_approve",
-    ] as const;
+  const ordered = ["deny", "ask_user", "parent_agent", "auto_approve"] as const;
 
-    for (let defaultIndex = 0; defaultIndex < ordered.length; defaultIndex++) {
-      c.settings.update(
-        "alice",
-        { set: { approvals: { execution_mode: ordered[defaultIndex] } } },
-        "user",
+  for (let defaultIndex = 0; defaultIndex < ordered.length; defaultIndex++) {
+    c.settings.update(
+      "alice",
+      { set: { approvals: { execution_mode: ordered[defaultIndex] } } },
+      "user",
+    );
+
+    // Rejections must leave the task count unchanged. Check them before
+    // accepted requests run together against this saved mode.
+    for (const approval_mode of ordered.slice(defaultIndex + 1)) {
+      const count = store.all().length;
+
+      await assert.rejects(
+        callTool(c, "alice", "start_task", { ...request, approval_mode }),
+        /exceeds/,
       );
 
-      // Rejections must leave the task count unchanged. Check them before
-      // accepted requests run together against this saved mode.
-      for (const approval_mode of ordered.slice(defaultIndex + 1)) {
-        const count = store.all().length;
-
-        await assert.rejects(
-          callTool(c, "alice", "start_task", { ...request, approval_mode }),
-          /exceeds/,
-        );
-
-        assert.equal(store.all().length, count);
-      }
-
-      await Promise.all(
-        ordered.slice(0, defaultIndex + 1).map(async (approval_mode) => {
-          const task = (await callTool(c, "alice", "start_task", {
-            ...request,
-            approval_mode,
-          })) as Task;
-
-          assert.equal(task.approval_mode, approval_mode);
-
-          if (approval_mode !== "deny" && approval_mode !== "auto_approve") {
-            await until(() => !!store.get(task.id, "alice").pending_input);
-
-            c.input(
-              "alice",
-              task.id,
-              pendingInput(store, task.id).id,
-              false,
-              undefined,
-              undefined,
-              approval_mode === "parent_agent" ? "parent" : "user",
-            );
-          }
-
-          await until(() => store.get(task.id, "alice").status === "completed");
-        }),
-      );
+      assert.equal(store.all().length, count);
     }
-  } finally {
-    await cleanup();
+
+    await Promise.all(
+      ordered.slice(0, defaultIndex + 1).map(async (approval_mode) => {
+        const task = (await callTool(c, "alice", "start_task", {
+          ...request,
+          approval_mode,
+        })) as Task;
+
+        assert.equal(task.approval_mode, approval_mode);
+
+        if (approval_mode !== "deny" && approval_mode !== "auto_approve") {
+          await until(() => !!store.get(task.id, "alice").pending_input);
+
+          c.input(
+            "alice",
+            task.id,
+            pendingInput(store, task.id).id,
+            false,
+            undefined,
+            undefined,
+            approval_mode === "parent_agent" ? "parent" : "user",
+          );
+        }
+
+        await until(() => store.get(task.id, "alice").status === "completed");
+      }),
+    );
   }
 });
