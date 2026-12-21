@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest, windows-11-arm]
     # The MACOS_RUNNER variable moves the macOS checks to a self-hosted runner.
     # The matrix value stays macos-latest so check names don't change.
     runs-on: ${{ matrix.os == 'macos-latest' && vars.MACOS_RUNNER || matrix.os }}
@@ -33,6 +33,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Verify native Windows ARM64 runtime
+        if: matrix.os == 'windows-11-arm'
+        run: node -e "require('node:assert/strict').equal(process.arch, 'arm64')"
       - run: npm ci
       # Exercise marketplace installation with the minimum Codex worker CLI.
       - run: npm install --global @openai/codex@0.172.0

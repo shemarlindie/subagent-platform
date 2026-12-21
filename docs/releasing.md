@@ -137,11 +137,11 @@ The workflow relies on these settings:
 
 ## CI
 
-[CI](../.github/workflows/ci.yml) builds and runs Vitest and Playwright on Linux
-and macOS. Ubuntu also runs source checks and the
-[Claude Code pane checks](claude-code-mod.md#build-and-verification). Windows
-runs the build, package tests and focused settings and project file tests. Parts
-of the suite use POSIX shell fakes. Releases reuse these checks.
+[CI](../.github/workflows/ci.yml) builds and runs the full Vitest and Playwright
+suites on Linux, macOS and Windows (x64 and ARM64). Ubuntu runs the shared
+source checks. Ubuntu and both Windows runners also run the
+[Claude Code pane checks](claude-code-mod.md#build-and-verification). Releases
+reuse these checks.
 
 The self-hosted runner scripts in `dev/ci-runner` and the `MACOS_RUNNER` routing
 in CI are unused.
