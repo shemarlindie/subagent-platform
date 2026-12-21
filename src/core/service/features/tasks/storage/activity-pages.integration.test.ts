@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { expect, test, vi, type TestContext } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { type Event } from "../../../../shared/events/types.ts";
 import {
@@ -8,34 +8,16 @@ import {
   windowActivity,
   windowTurnActivity,
 } from "../../../../shared/tasks/activity/activity-tail.ts";
-import { startSchema, type Task } from "../../../../shared/tasks/model.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
 import * as logging from "../../../platform/logging/logger.ts";
 import { ActivityPages } from "./activity-pages.ts";
 import type { ReadWork } from "./read-metrics.ts";
-import { Store } from "./store.ts";
+import { storageTask, testStore } from "./store-test-harness.ts";
+import type { Store } from "./store.ts";
 
-function fixture(t: TestContext, provider = "claude") {
-  const store = new Store(":memory:");
-  t.onTestFinished(() => store.close());
-
-  const task: Task = {
-    ...startSchema.parse({
-      provider,
-      repository: "/repo",
-      description: "Activity",
-    }),
-    title: "Activity",
-    id: "activity",
-    owner: "alice",
-    status: "running",
-    created_at: "now",
-    updated_at: "now",
-    created_by: "user",
-    pending_steers: [],
-    queue: [],
-    turn: 1,
-    runtime_ms: 0,
-  };
+function fixture(provider = "claude") {
+  const store = testStore();
+  const task = { ...storageTask("activity", "running"), provider };
 
   store.save(task);
 
@@ -82,8 +64,8 @@ function everything(store: Store, id: string) {
   }
 }
 
-test("a page is the newest window and the tally of the rest", (t) => {
-  const { store, task, write } = fixture(t);
+test("a page is the newest window and the tally of the rest", () => {
+  const { store, task, write } = fixture();
   write(EVENT_TAIL_SIZE + 250);
 
   const page = new ActivityPages(store).page(task, 0);
@@ -94,8 +76,8 @@ test("a page is the newest window and the tally of the rest", (t) => {
   assert.equal(page.dropped?.count, 250);
 });
 
-test("a poll returns only the events after its cursor and extends the tally", (t) => {
-  const { store, task, write } = fixture(t);
+test("a poll returns only the events after its cursor and extends the tally", () => {
+  const { store, task, write } = fixture();
   write(EVENT_TAIL_SIZE + 10);
 
   const pages = new ActivityPages(store);
@@ -112,8 +94,8 @@ test("a poll returns only the events after its cursor and extends the tally", (t
   assert.equal(next.events.length, EVENT_TAIL_SIZE);
 });
 
-test("a poll with nothing new does not count the history again", (t) => {
-  const { store, task, write } = fixture(t);
+test("a poll with nothing new does not count the history again", () => {
+  const { store, task, write } = fixture();
   write(EVENT_TAIL_SIZE + 500);
 
   const pages = new ActivityPages(store);
@@ -134,8 +116,8 @@ test("a poll with nothing new does not count the history again", (t) => {
   assert.deepEqual(again.events, []);
 });
 
-test("a turn reads from the previous turn's close through its own close", (t) => {
-  const { store, task, write } = fixture(t);
+test("a turn reads from the previous turn's close through its own close", () => {
+  const { store, task, write } = fixture();
 
   write(5);
   endTurn(store, task, 1);
@@ -182,8 +164,8 @@ function endTurn(store: Store, task: Task, turn: number) {
 const hour = 3_600_000;
 const day = 24 * hour;
 
-test("a Codex poll tallies a late event that happened before its window", (t) => {
-  const { store, task, write } = fixture(t, "codex");
+test("a Codex poll tallies a late event that happened before its window", () => {
+  const { store, task, write } = fixture("codex");
   write(EVENT_TAIL_SIZE + 50, day);
 
   const pages = new ActivityPages(store);
@@ -219,8 +201,8 @@ test("a Codex poll tallies a late event that happened before its window", (t) =>
   assert.deepEqual(counted, [0]);
 });
 
-test("a Codex poll returns a late event inside its window and tallies the one it displaces", (t) => {
-  const { store, task, write } = fixture(t, "codex");
+test("a Codex poll returns a late event inside its window and tallies the one it displaces", () => {
+  const { store, task, write } = fixture("codex");
   write(EVENT_TAIL_SIZE + 50, day);
 
   const pages = new ActivityPages(store);
@@ -238,8 +220,8 @@ test("a Codex poll returns a late event inside its window and tallies the one it
   assert.equal(next.dropped?.count, 51);
 });
 
-test("a Codex turn keeps its delivery bounds and windows by occurrence", (t) => {
-  const { store, task, write } = fixture(t, "codex");
+test("a Codex turn keeps its delivery bounds and windows by occurrence", () => {
+  const { store, task, write } = fixture("codex");
 
   write(5, day);
   endTurn(store, task, 1);

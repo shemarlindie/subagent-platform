@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { test, type TestContext } from "vitest";
+import { test } from "vitest";
 
-import { startSchema, type Task } from "../../../../shared/tasks/model.ts";
 import { ArchiveStore } from "../storage/archive-store.ts";
-import { Store } from "../storage/store.ts";
+import { storageTask, testStore } from "../storage/store-test-harness.ts";
+import type { Store } from "../storage/store.ts";
 import { Drafts } from "./drafts.ts";
 import { UpdateWaits, waitForUpdates, type UpdateRequest } from "./updates.ts";
 
 /** Holds update waits that last until a change or a replacement ends them. */
-function replacementHarness(t: TestContext) {
-  const store = new Store(":memory:");
-  t.onTestFinished(() => store.close());
+function replacementHarness() {
+  const store = testStore();
   const drafts = new Drafts(store.bus);
   const waits = new UpdateWaits();
 
@@ -33,8 +32,8 @@ async function holds(wait: Promise<unknown>) {
   return (await Promise.race([wait, sleep(50, "held")])) === "held";
 }
 
-test("a replacing wait ends the wait it replaces and then holds", async (t) => {
-  const { store, wait } = replacementHarness(t);
+test("a replacing wait ends the wait it replaces and then holds", async () => {
+  const { store, wait } = replacementHarness();
   const replaced = wait("alice", { wait_id: "a" });
   const replacing = wait("alice", { wait_id: "b", replaces: "a" });
 
@@ -44,8 +43,8 @@ test("a replacing wait ends the wait it replaces and then holds", async (t) => {
   await replacing;
 });
 
-test("a replacement that arrives first ends the replaced wait on arrival", async (t) => {
-  const { store, wait } = replacementHarness(t);
+test("a replacement that arrives first ends the replaced wait on arrival", async () => {
+  const { store, wait } = replacementHarness();
   const replacing = wait("alice", { wait_id: "b", replaces: "a" });
   const replaced = wait("alice", { wait_id: "a" });
 
@@ -54,8 +53,8 @@ test("a replacement that arrives first ends the replaced wait on arrival", async
   await replacing;
 });
 
-test("a replacement leaves another owner's wait with the same id held", async (t) => {
-  const { store, wait } = replacementHarness(t);
+test("a replacement leaves another owner's wait with the same id held", async () => {
+  const { store, wait } = replacementHarness();
   const bobs = wait("bob", { wait_id: "a" });
   const alices = wait("alice", { replaces: "a" });
 
@@ -66,33 +65,15 @@ test("a replacement leaves another owner's wait with the same id held", async (t
 });
 
 function completedTask(store: Store) {
-  const task: Task = {
-    ...startSchema.parse({
-      provider: "claude",
-      repository: "/repo",
-      description: "Move them",
-    }),
-    id: "task",
-    conversation_id: "chat",
-    title: "Move them",
-    owner: "alice",
-    created_by: "user",
-    status: "completed",
-    created_at: "",
-    updated_at: "",
-    pending_steers: [],
-    queue: [],
-    turn: 1,
-    runtime_ms: 0,
-  };
+  const task = { ...storageTask("task", "completed"), conversation_id: "chat" };
 
   store.save(task);
 
   return task;
 }
 
-test("draft-only changes and wait replacement both release an update wait", async (t) => {
-  const { store, drafts, wait } = replacementHarness(t);
+test("draft-only changes and wait replacement both release an update wait", async () => {
+  const { store, drafts, wait } = replacementHarness();
   const task = completedTask(store);
   const draft = { task_id: task.id, message_id: "m", after_length: 2 };
   drafts.append("alice", task.id, "m", "Hi");
@@ -126,8 +107,8 @@ test("draft-only changes and wait replacement both release an update wait", asyn
   assert.equal(store.bus.listenerCount("draft"), 0);
 });
 
-test("previews span projects but exclude archived tasks and other chats", async (t) => {
-  const { store, wait } = replacementHarness(t);
+test("previews span projects but exclude archived tasks and other chats", async () => {
+  const { store, wait } = replacementHarness();
   const task = completedTask(store);
   store.save({ ...task, id: "second", project: "/second" });
   store.save({ ...task, id: "archived" });
@@ -147,10 +128,8 @@ test("previews span projects but exclude archived tasks and other chats", async 
   );
 });
 
-test("the view and previews include a write that lands while the view waits for projects", async (t) => {
-  const store = new Store(":memory:");
-  t.onTestFinished(() => store.close());
-
+test("the view and previews include a write that lands while the view waits for projects", async () => {
+  const store = testStore();
   const task = completedTask(store);
 
   const read = await waitForUpdates(

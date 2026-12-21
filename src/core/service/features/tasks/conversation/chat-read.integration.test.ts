@@ -1,37 +1,18 @@
 import assert from "node:assert/strict";
 
-import { test, type TestContext } from "vitest";
+import { test } from "vitest";
 
 import { chatItems } from "../../../../shared/tasks/conversation/chat.ts";
-import { startSchema, type Task } from "../../../../shared/tasks/model.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
 import { Attachments } from "../../attachments/attachments.ts";
-import { Store } from "../storage/store.ts";
+import { storageTask, testStore } from "../storage/store-test-harness.ts";
+import type { Store } from "../storage/store.ts";
 import { TaskFolders } from "../storage/task-folders.ts";
 import { chatRead } from "./chat-read.ts";
 
-const baseTask: Task = {
-  ...startSchema.parse({
-    provider: "claude",
-    repository: "/repo",
-    description: "Move them",
-  }),
-  id: "task",
-  title: "Move them",
-  owner: "alice",
-  created_by: "user",
-  status: "failed",
-  created_at: "",
-  updated_at: "",
-  pending_steers: [],
-  queue: [],
-  turn: 1,
-  runtime_ms: 0,
-};
-
 /** Save the task before recording events for Chat to read. */
-function savedTaskStore(t: TestContext, task: Task) {
-  const store = new Store(":memory:");
-  t.onTestFinished(() => store.close());
+function savedTaskStore(task: Task) {
+  const store = testStore();
   store.save(task);
 
   return store;
@@ -41,9 +22,9 @@ function savedTaskStore(t: TestContext, task: Task) {
 const unusedAttachments = (store: Store) =>
   new Attachments(store, new TaskFolders("/unused/tasks"), "/unused/staged");
 
-test("Chat cursors return the same items as a full read and list attachments with their messages", (t) => {
-  const task = baseTask;
-  const store = savedTaskStore(t, task);
+test("Chat cursors return the same items as a full read and list attachments with their messages", () => {
+  const task = storageTask("task", "failed");
+  const store = savedTaskStore(task);
   const attachments = unusedAttachments(store);
 
   const note = {
@@ -112,10 +93,9 @@ test("Chat cursors return the same items as a full read and list attachments wit
   }
 });
 
-test("Chat replaces interleaved child entries in their own turn across incremental and full reads", (t) => {
-  const task: Task = { ...baseTask, provider: "codex", status: "running" };
-
-  const store = savedTaskStore(t, task);
+test("Chat replaces interleaved child entries in their own turn across incremental and full reads", () => {
+  const task = { ...storageTask("task", "running"), provider: "codex" };
+  const store = savedTaskStore(task);
   const attachments = unusedAttachments(store);
   const read = (after = 0) => chatRead(store, attachments, task, { after });
 
@@ -276,9 +256,9 @@ test("Chat replaces interleaved child entries in their own turn across increment
   );
 });
 
-test("reads short of the latest keep newer items back until they ask for a page or the latest", (t) => {
-  const task: Task = { ...baseTask, status: "completed" };
-  const store = savedTaskStore(t, task);
+test("reads short of the latest keep newer items back until they ask for a page or the latest", () => {
+  const task = storageTask("task", "completed");
+  const store = savedTaskStore(task);
   const attachments = unusedAttachments(store);
 
   for (let turn = 1; turn <= 3; turn++) {
@@ -323,9 +303,9 @@ test("reads short of the latest keep newer items back until they ask for a page 
   assert.equal(latest.newer, undefined);
 });
 
-test("stored Chat events include compaction failures and question answers, and exclude ordinary statuses and permission decisions", (t) => {
-  const task = { ...baseTask, turn: 2 };
-  const store = savedTaskStore(t, task);
+test("stored Chat events include compaction failures and question answers, and exclude ordinary statuses and permission decisions", () => {
+  const task = { ...storageTask("task", "failed"), turn: 2 };
+  const store = savedTaskStore(task);
 
   store.eventOpaque(task, "claude.activity", {
     type: "system",
@@ -367,9 +347,9 @@ test("stored Chat events include compaction failures and question answers, and e
   assert.deepEqual(store.chatEvents(task.id), [failure, answers]);
 });
 
-test("Chat notes older generated images and inline visuals it no longer shows, and leaves out other tools", (t) => {
-  const task = { ...baseTask, turn: 2 };
-  const store = savedTaskStore(t, task);
+test("Chat notes older generated images and inline visuals it no longer shows, and leaves out other tools", () => {
+  const task = { ...storageTask("task", "failed"), turn: 2 };
+  const store = savedTaskStore(task);
 
   store.event(task, "tool.completed", {
     id: "search",

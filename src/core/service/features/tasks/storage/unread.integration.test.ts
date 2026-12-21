@@ -3,40 +3,21 @@ import assert from "node:assert/strict";
 import { eq, sql } from "drizzle-orm";
 import { test } from "vitest";
 
-import { startSchema, type Task } from "../../../../shared/tasks/model.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
 import { attention as needsAttention, tasks } from "./schema.ts";
-import { Store } from "./store.ts";
+import { storageTask, testStore } from "./store-test-harness.ts";
 
-function fixture(t: { onTestFinished(fn: () => void): void }) {
-  const store = new Store(":memory:");
-  t.onTestFinished(() => store.close());
-
-  const task: Task = {
-    ...startSchema.parse({
-      provider: "claude",
-      repository: "/repo",
-      description: "Review",
-    }),
-    title: "Review",
-    id: "read",
-    owner: "alice",
-    status: "running",
-    created_at: "now",
-    updated_at: "now",
-    created_by: "user",
-    pending_steers: [],
-    queue: [],
-    turn: 1,
-    runtime_ms: 0,
-  };
+function fixture() {
+  const store = testStore();
+  const task = storageTask("read", "running");
 
   store.save(task);
 
   return { store, task };
 }
 
-test("a task is unread once it has a reply, outcome or request after what the user saw", (t) => {
-  const { store, task } = fixture(t);
+test("a task is unread once it has a reply, outcome or request after what the user saw", () => {
+  const { store, task } = fixture();
 
   // The user's own messages leave it read.
   store.event(task, "task.started", { turn: 1 });
@@ -69,8 +50,8 @@ test("a task is unread once it has a reply, outcome or request after what the us
   }
 });
 
-test("reading an earlier event never undoes a later one, nor marks events still to come", (t) => {
-  const { store, task } = fixture(t);
+test("reading an earlier event never undoes a later one, nor marks events still to come", () => {
+  const { store, task } = fixture();
   const first = store.event(task, "agent.reply", { text: "One", turn: 1 });
   store.markRead(task, first.id);
   const second = store.event(task, "agent.reply", { text: "Two", turn: 1 });
@@ -96,8 +77,8 @@ test("reading an earlier event never undoes a later one, nor marks events still 
   assert.equal(store.readState(task.id).unread, false);
 });
 
-test("marking unread from an event leaves what came before it read, even moving the read point back", (t) => {
-  const { store, task } = fixture(t);
+test("marking unread from an event leaves what came before it read, even moving the read point back", () => {
+  const { store, task } = fixture();
   const first = store.event(task, "agent.reply", { text: "One", turn: 1 });
   const second = store.event(task, "agent.reply", { text: "Two", turn: 1 });
   store.markRead(task);
@@ -120,8 +101,8 @@ test("marking unread from an event leaves what came before it read, even moving 
   assert.equal(store.readState(task.id).unread, false);
 });
 
-test("marking read or unread announces a change without touching the task", (t) => {
-  const { store, task } = fixture(t);
+test("marking read or unread announces a change without touching the task", () => {
+  const { store, task } = fixture();
   const before = store.get(task.id, "alice");
   const revision = store.revision("alice");
 
@@ -134,8 +115,8 @@ test("marking read or unread announces a change without touching the task", (t) 
   assert.deepEqual(store.get(task.id, "alice"), before);
 });
 
-test("list state gives each listed task its own read state and latest reply", (t) => {
-  const { store, task } = fixture(t);
+test("list state gives each listed task its own read state and latest reply", () => {
+  const { store, task } = fixture();
 
   const save = (id: string, owner: string, conversation_id: string) => {
     const saved = { ...task, id, owner, conversation_id };
@@ -178,8 +159,8 @@ test("list state gives each listed task its own read state and latest reply", (t
   );
 });
 
-test("a task needs attention until it is completed, read and not blocked on the user", (t) => {
-  const { store, task } = fixture(t);
+test("a task needs attention until it is completed, read and not blocked on the user", () => {
+  const { store, task } = fixture();
 
   const attention = () =>
     store.database.orm

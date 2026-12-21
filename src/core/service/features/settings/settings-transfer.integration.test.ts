@@ -17,8 +17,8 @@ const limits = (
   },
 });
 
-test("an export restores every saved default on another owner", (t) => {
-  const settings = transferSettings(t);
+test("an export restores every saved default on another owner", () => {
+  const settings = transferSettings();
 
   settings.update("source", {
     set: {
@@ -61,8 +61,8 @@ test("an export restores every saved default on another owner", (t) => {
   });
 });
 
-test("an import skips unsupported values and preserves omitted settings", (t) => {
-  const settings = transferSettings(t);
+test("an import skips unsupported values and preserves omitted settings", () => {
+  const settings = transferSettings();
 
   settings.update("owner", {
     set: {
@@ -101,8 +101,8 @@ test("an import skips unsupported values and preserves omitted settings", (t) =>
   assert.equal(values.models.providers.claude?.model, "saved-model");
 });
 
-test("an import rejects text that isn't a usable export", (t) => {
-  const settings = transferSettings(t);
+test("an import rejects text that isn't a usable export", () => {
+  const settings = transferSettings();
 
   const attempt = (document: string) => () =>
     importSettings(settings, "owner", { document });
@@ -113,8 +113,8 @@ test("an import rejects text that isn't a usable export", (t) => {
   assert.throws(attempt(exported({ later: 1 })), /No valid settings/);
 });
 
-test("an import refuses a format 1 export from before settings were grouped", (t) => {
-  const settings = transferSettings(t);
+test("an import refuses a format 1 export from before settings were grouped", () => {
+  const settings = transferSettings();
 
   assert.throws(
     () =>
@@ -127,8 +127,8 @@ test("an import refuses a format 1 export from before settings were grouped", (t
   assert.equal(settings.values("owner").task.worker_profile, "implementer");
 });
 
-test("a fresh source restores default budget amounts over the target's saved amounts", (t) => {
-  const settings = transferSettings(t);
+test("a fresh source restores default budget amounts over the target's saved amounts", () => {
+  const settings = transferSettings();
 
   settings.update(
     "target",
