@@ -1,25 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
-import { test, type TestContext } from "vitest";
+import { test } from "vitest";
 
-import { Store } from "../tasks/storage/store.ts";
+import { transferSettings } from "./settings-test-harness.ts";
 import { exportSettings, importSettings } from "./settings-transfer.ts";
-import { Settings } from "./settings.ts";
-
-async function fixture(t: TestContext) {
-  const dir = await mkdtemp(join(tmpdir(), "settings-transfer-"));
-  const store = new Store(join(dir, "settings.sqlite"));
-
-  t.onTestFinished(async () => {
-    store.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  return new Settings(store.database, () => ["claude"]);
-}
 
 const exported = (settings: Record<string, unknown>, format = 2) =>
   JSON.stringify({ format, version: "0.0.0", settings });
@@ -33,8 +17,8 @@ const limits = (
   },
 });
 
-test("an export restores every saved default on another owner", async (t) => {
-  const settings = await fixture(t);
+test("an export restores every saved default on another owner", (t) => {
+  const settings = transferSettings(t);
 
   settings.update("source", {
     set: {
@@ -77,8 +61,8 @@ test("an export restores every saved default on another owner", async (t) => {
   });
 });
 
-test("an import skips unsupported values and preserves omitted settings", async (t) => {
-  const settings = await fixture(t);
+test("an import skips unsupported values and preserves omitted settings", (t) => {
+  const settings = transferSettings(t);
 
   settings.update("owner", {
     set: {
@@ -117,8 +101,8 @@ test("an import skips unsupported values and preserves omitted settings", async 
   assert.equal(values.models.providers.claude?.model, "saved-model");
 });
 
-test("an import rejects text that isn't a usable export", async (t) => {
-  const settings = await fixture(t);
+test("an import rejects text that isn't a usable export", (t) => {
+  const settings = transferSettings(t);
 
   const attempt = (document: string) => () =>
     importSettings(settings, "owner", { document });
@@ -129,8 +113,8 @@ test("an import rejects text that isn't a usable export", async (t) => {
   assert.throws(attempt(exported({ later: 1 })), /No valid settings/);
 });
 
-test("an import refuses a format 1 export from before settings were grouped", async (t) => {
-  const settings = await fixture(t);
+test("an import refuses a format 1 export from before settings were grouped", (t) => {
+  const settings = transferSettings(t);
 
   assert.throws(
     () =>
@@ -143,8 +127,8 @@ test("an import refuses a format 1 export from before settings were grouped", as
   assert.equal(settings.values("owner").task.worker_profile, "implementer");
 });
 
-test("a fresh source restores default budget amounts over the target's saved amounts", async (t) => {
-  const settings = await fixture(t);
+test("a fresh source restores default budget amounts over the target's saved amounts", (t) => {
+  const settings = transferSettings(t);
 
   settings.update(
     "target",

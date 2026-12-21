@@ -1,12 +1,11 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import { expect, test, vi, type TestContext } from "vitest";
 
-import { Store } from "../tasks/storage/store.ts";
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { saveSettingsFile } from "./settings-file.ts";
-import { Settings } from "./settings.ts";
+import { transferSettings } from "./settings-test-harness.ts";
 
 function useHomeFolder(folder: string) {
   vi.stubEnv("HOME", folder);
@@ -14,20 +13,10 @@ function useHomeFolder(folder: string) {
 }
 
 async function fixture(t: TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), "settings-file-"));
-  const store = new Store(join(directory, "settings.sqlite"));
+  const directory = await testDirectory(t, "settings-file-");
   useHomeFolder(directory);
 
-  t.onTestFinished(async () => {
-    vi.unstubAllEnvs();
-    store.close();
-    await rm(directory, { recursive: true, force: true });
-  });
-
-  return {
-    directory,
-    settings: new Settings(store.database, () => ["claude"]),
-  };
+  return { directory, settings: transferSettings(t) };
 }
 
 test("an export creates a private file in the home folder containing the saved defaults", async (t) => {
