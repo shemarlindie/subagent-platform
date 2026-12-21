@@ -459,12 +459,13 @@ describe("packed artifact", () => {
     try {
       const worker = await claudeWorker(client);
 
-      if (!worker.readiness.ready) {
+      if (!worker.readiness.ready && process.env.GITHUB_ACTIONS !== "true") {
         context.skip(
           `No supported Claude Code on this host: ${worker.readiness.message}`,
         );
       }
 
+      assert.ok(worker.readiness.ready, worker.readiness.message);
       assert.equal(worker.model_discovery_error, undefined);
       assert.ok(worker.models?.some((model) => model.value === "default"));
     } finally {

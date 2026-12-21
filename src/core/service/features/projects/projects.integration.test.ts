@@ -930,9 +930,7 @@ test.skipIf(process.getuid?.() === 0)(
       repository: allowed,
     });
 
-    await vi.waitFor(() =>
-      assert.equal(f.store.get(task.id, "owner").status, "completed"),
-    );
+    await until(() => f.store.get(task.id, "owner").status === "completed");
 
     await blockDirectory(allowed);
 

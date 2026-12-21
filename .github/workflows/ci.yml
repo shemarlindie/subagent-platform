@@ -37,8 +37,8 @@ jobs:
         if: matrix.os == 'windows-11-arm'
         run: node -e "require('node:assert/strict').equal(process.arch, 'arm64')"
       - run: npm ci
-      # Exercise marketplace installation with the minimum Codex worker CLI.
-      - run: npm install --global @openai/codex@0.172.0
+      # Exercise marketplace installation and packaged Claude model discovery.
+      - run: npm install --global @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.351
       # These steps run what npm test runs, one after another, so the checks
       # don't compete with the browser tests for the runner's 3 macOS cores.
       # Source checks give the same result on every OS, so only Ubuntu runs
