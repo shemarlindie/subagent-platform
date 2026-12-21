@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import type { Controller } from "../../../app/state/controller.ts";
@@ -106,38 +107,24 @@ test("fenced code highlights languages named with symbols or aliases", () => {
 });
 
 test("fenced code copies its source text without highlight markup", async () => {
-  const writeText = vi.fn(async () => {});
-
-  const previous = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: { writeText },
-  });
-
-  onTestFinished(() => {
-    if (previous) Object.defineProperty(navigator, "clipboard", previous);
-    else Reflect.deleteProperty(navigator, "clipboard");
-  });
+  const user = userEvent.setup();
 
   const { report } = renderWithController(
     "Use `inline` code.\n\n```ts\nconst a = 1;\nconst b = <T>() => a;\n```",
   );
 
-  const [copy, ...others] = screen.getAllByRole("button", {
-    name: "Copy code",
-  });
-
-  assert.ok(copy);
-  expect(others).toHaveLength(0);
+  const copy = screen.getByRole("button", { name: "Copy code" });
 
   // The header names the fence's language.
   expect(screen.getByText("ts")).toBeTruthy();
 
-  fireEvent.click(copy);
+  await user.click(copy);
   await screen.findByRole("button", { name: "Copy code — copied" });
 
-  expect(writeText).toHaveBeenCalledWith("const a = 1;\nconst b = <T>() => a;");
+  expect(await navigator.clipboard.readText()).toBe(
+    "const a = 1;\nconst b = <T>() => a;",
+  );
+
   expect(report).not.toHaveBeenCalled();
 });
 

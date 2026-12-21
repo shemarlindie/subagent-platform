@@ -54,16 +54,11 @@ test("unsupported hosts retain manual registration without executing a picker", 
 });
 
 test("picker rejects overlapping requests and releases its lock after errors", async () => {
-  let fail!: (error: Error) => void;
+  const picker = Promise.withResolvers<{ stdout: string; stderr: string }>();
 
   const pending = browseProject({
     platform: "darwin",
-    execute: fake(
-      async () =>
-        new Promise<{ stdout: string; stderr: string }>((_resolve, reject) => {
-          fail = reject;
-        }),
-    ),
+    execute: fake(() => picker.promise),
   });
 
   await assert.rejects(
@@ -74,7 +69,7 @@ test("picker rejects overlapping requests and releases its lock after errors", a
     /already open/i,
   );
 
-  fail(new Error("osascript failed"));
+  picker.reject(new Error("osascript failed"));
   await assert.rejects(pending, /osascript failed/);
 
   assert.deepEqual(

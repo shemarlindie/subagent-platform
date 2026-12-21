@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import {
   mkdir,
-  mkdtemp,
   open,
   realpath,
   rename,
@@ -9,11 +8,11 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { onTestFinished, test, vi } from "vitest";
+import { test, vi, type TestContext } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { readProjectFile } from "./project-file.ts";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -23,18 +22,12 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 
 /** A temporary folder by its canonical path, as approved projects have. */
-async function folder() {
-  const dir = await realpath(
-    await mkdtemp(join(tmpdir(), "subagent-platform-test-")),
-  );
-
-  onTestFinished(() => rm(dir, { recursive: true, force: true }));
-
-  return dir;
+async function folder(t: TestContext) {
+  return realpath(await testDirectory(t, "project-file-"));
 }
 
-test("a project file reads whole or by line range, within its byte limit", async () => {
-  const project = await folder();
+test("a project file reads whole or by line range, within its byte limit", async (t) => {
+  const project = await folder(t);
   await mkdir(join(project, "folder"));
   await writeFile(join(project, "folder", "note.txt"), "one\ntwo\nthree\n");
 
@@ -60,13 +53,13 @@ test("a project file reads whole or by line range, within its byte limit", async
 });
 
 /** Replaces a parent directory during open and optionally restores it. */
-async function swapAtOpen(restore: boolean) {
+async function swapAtOpen(t: TestContext, restore: boolean) {
   const fs =
     await vi.importActual<typeof import("node:fs/promises")>(
       "node:fs/promises",
     );
 
-  const dir = await folder();
+  const dir = await folder(t);
   const project = join(dir, "project");
   const linked = join(project, "folder");
   await mkdir(linked, { recursive: true });
@@ -91,16 +84,15 @@ async function swapAtOpen(restore: boolean) {
   return project;
 }
 
-test("a folder swapped for a link at the open fails the path check", async () => {
-  await assert.rejects(
-    readProjectFile(await swapAtOpen(false), "folder/note.txt", 1024),
-    /folder\/note\.txt changed while it was read/,
-  );
-});
+test.for(["path", "identity"] as const)(
+  "a folder swapped for a link at open fails the %s check",
+  async (check, t) => {
+    // Restoring the directory hides the swap from the path check.
+    const project = await swapAtOpen(t, check === "identity");
 
-test("a folder swapped back before the checks fails the identity check", async () => {
-  await assert.rejects(
-    readProjectFile(await swapAtOpen(true), "folder/note.txt", 1024),
-    /folder\/note\.txt changed while it was read/,
-  );
-});
+    await assert.rejects(
+      readProjectFile(project, "folder/note.txt", 1024),
+      /folder\/note\.txt changed while it was read/,
+    );
+  },
+);

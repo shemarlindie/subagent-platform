@@ -6,19 +6,12 @@ import {
   type ExecFileOptions,
 } from "node:child_process";
 import { once } from "node:events";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, test, vi } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { gitRepositoryRoot, gitState, gitWorkTreeRoot } from "./git.ts";
 import { Workspaces } from "./workspace.ts";
 
@@ -65,15 +58,13 @@ vi.mock("node:util", async (importOriginal) => {
 
 let directory: string;
 
-beforeEach(async () => {
+beforeEach(async (t) => {
   deadline.child = undefined;
-  directory = await realpath(await mkdtemp(join(tmpdir(), "git-validation-")));
+  directory = await realpath(await testDirectory(t, "git-validation-"));
 });
 
-afterEach(async () => {
+afterEach(() => {
   deadline.expireWhenReady = false;
-  vi.unstubAllEnvs();
-  await rm(directory, { recursive: true, force: true });
 });
 
 async function stalledGit() {

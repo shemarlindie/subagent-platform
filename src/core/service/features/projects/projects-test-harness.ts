@@ -1,0 +1,33 @@
+import { execFileSync } from "node:child_process";
+import { mkdir, realpath } from "node:fs/promises";
+import { join } from "node:path";
+
+import type { TestContext } from "vitest";
+
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { Store } from "../tasks/storage/store.ts";
+import { Workspaces } from "../workspaces/workspace.ts";
+import { Projects } from "./projects.ts";
+
+/** An empty project registry with real Git roots that start without commits. */
+export async function projectFixture(t: TestContext) {
+  const dir = await realpath(await testDirectory(t, "projects-test-"));
+  const db = join(dir, "registry.sqlite");
+  const store = new Store(db);
+  const workspaces = new Workspaces(join(dir, "worktrees"), []);
+  const projects = new Projects(store.database, workspaces);
+
+  t.onTestFinished(() => {
+    if (store.database.client.isOpen) store.close();
+  });
+
+  async function repo(name: string) {
+    const path = join(dir, name);
+    await mkdir(path, { recursive: true });
+    execFileSync("git", ["init", "-q", path]);
+
+    return path;
+  }
+
+  return { dir, db, store, workspaces, projects, repo };
+}

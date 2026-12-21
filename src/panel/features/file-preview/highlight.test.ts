@@ -26,8 +26,5 @@ test("highlighted lines reopen spans that cross line breaks and escape HTML", ()
 
 test("text past the highlighting limit is shown in full without colors", () => {
   const code = `const a = 1;\n${"x".repeat(200_000)}`;
-  const lines = highlightLines(code, "javascript");
-
-  assert.equal(lines.length, 2);
-  assert.equal(lines[0], "const a = 1;");
+  assert.deepEqual(highlightLines(code, "javascript"), code.split("\n"));
 });

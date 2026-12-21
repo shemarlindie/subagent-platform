@@ -7,12 +7,12 @@ import { join } from "node:path";
 import { applyPatch } from "diff";
 import { describe, expect, it } from "vitest";
 
+import { changesFixture, edit } from "./changes-test-harness.ts";
 import { composeHunks, formatFileDiff } from "./compose.ts";
-import { edit, storeFixture } from "./store-test-harness.ts";
 
 describe("durable change scopes", () => {
   it("keeps late edits in their owning task across root turns", async (context) => {
-    const { changes, task } = await storeFixture(context);
+    const { changes, task } = await changesFixture(context);
     task.turn = 2;
     changes.record(task, edit("child.txt"), 1);
     changes.unrecorded(task, "unknown.txt", "command", 1);
@@ -25,7 +25,7 @@ describe("durable change scopes", () => {
   });
 
   it("updates both scopes atomically and announces only committed edits (S1)", async (context) => {
-    const { changes, store, task } = await storeFixture(context);
+    const { changes, store, task } = await changesFixture(context);
     const notifications: string[] = [];
 
     store.bus.on("change", (owner: string) => {
@@ -54,7 +54,7 @@ describe("durable change scopes", () => {
   });
 
   it("serializes calls submitted together onto each scope's latest diff (S1)", async (context) => {
-    const { changes, task } = await storeFixture(context);
+    const { changes, task } = await changesFixture(context);
 
     await Promise.all([
       Promise.resolve().then(() =>
@@ -81,7 +81,7 @@ describe("durable change scopes", () => {
   });
 
   it("keeps the first creation flag, the latest deletion and sticky command provenance (S2)", async (context) => {
-    const { changes, task } = await storeFixture(context);
+    const { changes, task } = await changesFixture(context);
     changes.record(task, edit("file.txt", "base\n", "middle\n"));
 
     changes.record(
@@ -118,7 +118,7 @@ describe("durable change scopes", () => {
   });
 
   it("removes exact reversions and files created then deleted (S3)", async (context) => {
-    const { changes, task } = await storeFixture(context);
+    const { changes, task } = await changesFixture(context);
     changes.record(task, edit("file.txt"));
     changes.record(task, edit("file.txt", "after\n", "before\n"));
 
@@ -137,7 +137,7 @@ describe("durable change scopes", () => {
   });
 
   it("drops contradictory hunks and keeps an incomplete file through later edits (S4)", async (context) => {
-    const { changes, task } = await storeFixture(context);
+    const { changes, task } = await changesFixture(context);
     changes.record(task, edit("file.txt"));
     changes.record(task, edit("file.txt", "unseen edit\n", "later\n"));
 
@@ -168,7 +168,7 @@ describe("durable change scopes", () => {
   });
 
   it("marks named files incomplete and retains a separate command marker (S4, S5)", async (context) => {
-    const { changes, task } = await storeFixture(context);
+    const { changes, task } = await changesFixture(context);
     changes.record(task, edit("file.txt"));
     changes.unrecorded(task, "file.txt");
     changes.unrecorded(task);
@@ -186,7 +186,7 @@ describe("durable change scopes", () => {
   });
 
   it("preserves provenance when an edit tool's diff could not be captured", async (context) => {
-    const { changes, task } = await storeFixture(context);
+    const { changes, task } = await changesFixture(context);
     changes.unrecorded(task, "tool.txt", "tool");
 
     expect(changes.rows(task, "task")[0]).toMatchObject({
@@ -203,7 +203,7 @@ describe("durable change scopes", () => {
   });
 
   it("clears only turn rows and composes the next edit onto independent bases (S6)", async (context) => {
-    const { changes, task } = await storeFixture(context);
+    const { changes, task } = await changesFixture(context);
     changes.record(task, edit("file.txt", "base\n", "first\n"));
     changes.clearTurn(task);
     expect(changes.rows(task, "turn")).toEqual([]);
@@ -224,7 +224,7 @@ describe("durable change scopes", () => {
   });
 
   it("retains interrupted task edits across a database reopen (S7)", async (context) => {
-    const fixture = await storeFixture(context);
+    const fixture = await changesFixture(context);
     fixture.changes.record(fixture.task, edit("file.txt"));
     const before = fixture.changes.rows(fixture.task, "task");
     fixture.task.status = "interrupted";
@@ -236,7 +236,7 @@ describe("durable change scopes", () => {
   });
 
   it("cascades task deletion without removing another task's rows (S8)", async (context) => {
-    const { changes, store, task } = await storeFixture(context);
+    const { changes, store, task } = await changesFixture(context);
     const other = { ...task, id: "changes-other" };
     store.save(other);
     changes.record(task, edit("file.txt"));
@@ -250,7 +250,8 @@ describe("durable change scopes", () => {
 
 describe("canonical edit paths", () => {
   it("matches workspace aliases, symlinked parents and deleted targets (M5)", async (context) => {
-    const { changes, directory, workspace, task } = await storeFixture(context);
+    const { changes, directory, workspace, task } =
+      await changesFixture(context);
 
     const canonical = await realpath(workspace);
     const alias = join(directory, "alias");
@@ -280,7 +281,8 @@ describe("canonical edit paths", () => {
   });
 
   it("drops outside, Git metadata and symlink escapes for recorded and missing edits (M5)", async (context) => {
-    const { changes, directory, workspace, task } = await storeFixture(context);
+    const { changes, directory, workspace, task } =
+      await changesFixture(context);
 
     await mkdir(join(workspace, ".git"));
     await mkdir(join(directory, "outside"));
@@ -309,7 +311,7 @@ describe("canonical edit paths", () => {
 
 describe("Git diff formatting", () => {
   it("produces patches Git applies for created, deleted and quoted paths (C6)", async (context) => {
-    const { workspace } = await storeFixture(context);
+    const { workspace } = await changesFixture(context);
 
     const paths = [
       "plain.txt",

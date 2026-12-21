@@ -17,6 +17,7 @@ import {
   waitFor,
   within,
 } from "./panel-test-support.ts";
+import { holdProjectPicker } from "./project-picker-test-harness.ts";
 
 test("parent approval allows paths but keeps names as search terms", async (t) => {
   const path = "/approved/mobile app ";
@@ -152,8 +153,9 @@ test("task project registration failure preserves the selected project and draft
 });
 
 test("cancelling the task project picker preserves selection and task draft without registering", async (t) => {
-  const { transport, user } = await setupDelegate(t, (transport) =>
-    configureProjectRegistration(transport),
+  const { transport, user } = await setupDelegate(
+    t,
+    configureProjectRegistration,
   );
 
   const dialog = await screen.findByRole("dialog");
@@ -176,40 +178,21 @@ test("cancelling the task project picker preserves selection and task draft with
     "Preserve task while browsing",
   );
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "app_register_project")
-      .length,
-    0,
-  );
-
-  assert.equal(
-    transport.calls.filter((call) => call.name === "start_task").length,
-    0,
+  assert.deepEqual(
+    transport.calls.filter(
+      ({ name }) => name === "app_register_project" || name === "start_task",
+    ),
+    [],
   );
 });
 
 test("pending task project browsing disables Start and ignores selection after scope changes", async (t) => {
-  let finish!: (result: { repository: string }) => void;
+  const { controller, transport, user } = await setup(
+    t,
+    configureProjectRegistration,
+  );
 
-  const { controller, transport, user } = await setup(t, (transport) => {
-    configureProjectRegistration(transport);
-    const original = transport.tool.bind(transport);
-
-    transport.tool = async <T>(
-      name: string,
-      args: Record<string, unknown> = {},
-    ): Promise<T> => {
-      if (name === "app_browse_project") {
-        transport.calls.push({ name, args });
-
-        return new Promise<{ repository: string }>((resolve) => {
-          finish = resolve;
-        }) as Promise<T>;
-      }
-
-      return original<T>(name, args);
-    };
-  });
+  const finish = holdProjectPicker(transport);
 
   await openAdvancedTask(user);
   const dialog = await screen.findByRole("dialog");
@@ -226,18 +209,12 @@ test("pending task project browsing disables Start and ignores selection after s
     controller.applyScope({ panel_scope: { conversation_id: "new-chat" } }),
   );
 
-  await act(async () => {
-    finish({ repository: "/repo/stale-selection" });
-  });
+  await finish("/repo/stale-selection");
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "app_register_project")
-      .length,
-    0,
-  );
-
-  assert.equal(
-    transport.calls.filter((call) => call.name === "start_task").length,
-    0,
+  assert.deepEqual(
+    transport.calls.filter(
+      ({ name }) => name === "app_register_project" || name === "start_task",
+    ),
+    [],
   );
 });

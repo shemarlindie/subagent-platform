@@ -2,23 +2,17 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
+import { listedChange } from "./changes-test-harness.ts";
 import type { ListedChange } from "./types.ts";
 import { nextUnviewed } from "./viewed-files.ts";
 
-const file = (path: string): ListedChange => ({
-  path,
-  status: "modified",
-  additions: 1,
-  deletions: 1,
-  source: "tool",
-  incomplete: false,
-  signature: `${path}:1`,
-  hunks: 1,
-  lines: 2,
-});
-
 test("the next unread file follows the current one, wrapping to the start", () => {
-  const files = [file("a.ts"), file("logo.png"), file("b.ts")];
+  const files = [
+    listedChange("a.ts"),
+    listedChange("logo.png"),
+    listedChange("b.ts"),
+  ];
+
   const [a, logo, b] = files;
   assert.ok(a && logo && b);
 

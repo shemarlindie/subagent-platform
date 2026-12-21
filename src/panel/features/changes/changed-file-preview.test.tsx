@@ -12,33 +12,21 @@ import {
   changedFileDialog,
   ChangedFilePreview,
 } from "./changed-file-preview.tsx";
-import { parseFileDiff } from "./changed-files.ts";
-import type {
-  ChangedFileContent,
-  ChangeList,
-  FileDiffsState,
-} from "./types.ts";
+import {
+  diffs,
+  listedChange,
+  modified,
+  taskId,
+} from "./changes-test-harness.ts";
+import type { ChangedFileContent, ChangeList } from "./types.ts";
 
-const task = { id: "task-1" } as Task;
-
-const diffOf = (path: string, line: string) =>
-  `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+${line}\n`;
+const task = { id: taskId } as Task;
 
 const paths = ["a.ts", "b.ts", "c.ts"];
 
 const data: ChangeList = {
   scope: "task",
-  files: paths.map((path) => ({
-    path,
-    status: "modified",
-    additions: 1,
-    deletions: 1,
-    source: "tool",
-    incomplete: false,
-    signature: path,
-    hunks: 1,
-    lines: 2,
-  })),
+  files: paths.map(listedChange),
   additions: 3,
   deletions: 3,
   revision: "r1",
@@ -47,21 +35,12 @@ const data: ChangeList = {
 const gone =
   "diff --git a/gone.ts b/gone.ts\ndeleted file mode 100644\n--- a/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n";
 
-/** Every file's diff, read. */
-const readDiffs: FileDiffsState = {
-  task: task.id,
-  scope: "task",
-  revision: "r1",
-  files: new Map(
-    [
-      ...paths.map((path) => [path, diffOf(path, `${path} content`)]),
-      ["gone.ts", gone],
-    ].map(([path = "", diff]) => [
-      path,
-      { status: "ready", diff: parseFileDiff(diff) },
-    ]),
+const readDiffs = diffs(data, {
+  ...Object.fromEntries(
+    paths.map((path) => [path, modified(path, path + " content")]),
   ),
-};
+  "gone.ts": gone,
+});
 
 function setup(
   path: string,
@@ -287,15 +266,10 @@ test("moving on from Viewed keeps focus on Viewed, unless the user moved it", as
     files: [
       ...data.files,
       {
-        path: "gone.ts",
+        ...listedChange("gone.ts"),
         status: "deleted",
         additions: 0,
-        deletions: 1,
-        source: "tool",
-        incomplete: false,
-        signature: "gone",
-        hunks: 1,
-        lines: 2,
+        lines: 1,
       },
     ],
   });
@@ -326,18 +300,12 @@ test("moving on from Viewed keeps focus on Viewed, unless the user moved it", as
 });
 
 test("does not reuse another task's preview when the path matches", async () => {
-  let resolveFirst!: (file: ChangedFileContent) => void;
-  let resolveSecond!: (file: ChangedFileContent) => void;
+  const first = Promise.withResolvers<ChangedFileContent>();
+  const second = Promise.withResolvers<ChangedFileContent>();
 
   const reads = new Map([
-    [
-      "task-a",
-      new Promise<ChangedFileContent>((resolve) => (resolveFirst = resolve)),
-    ],
-    [
-      "task-b",
-      new Promise<ChangedFileContent>((resolve) => (resolveSecond = resolve)),
-    ],
+    ["task-a", first.promise],
+    ["task-b", second.promise],
   ]);
 
   const controller = new Controller(
@@ -363,7 +331,7 @@ test("does not reuse another task's preview when the path matches", async () => 
   const view = render(panel("task-a"));
 
   await act(async () =>
-    resolveFirst({
+    first.resolve({
       path: "src/core/shared.txt",
       state: "present",
       size: 15,
@@ -382,7 +350,7 @@ test("does not reuse another task's preview when the path matches", async () => 
   expect(view.container.textContent).not.toContain("Task A content");
 
   await act(async () =>
-    resolveSecond({
+    second.resolve({
       path: "src/core/shared.txt",
       state: "present",
       size: 15,

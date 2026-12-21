@@ -1,26 +1,17 @@
 import assert from "node:assert/strict";
-import { access, chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, test } from "vitest";
+import { test } from "vitest";
 
+import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { git } from "./git.ts";
-
-let dir: string;
-
-beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "workspace-git-"));
-});
-
-afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
-});
 
 // Larger than a pipe buffer, so the write is still pending when Git exits.
 const input = "x".repeat(8 * 1024 * 1024);
 
-test("git ignores input left unread by a command that exits at once", async () => {
+test("git ignores input left unread by a command that exits at once", async (t) => {
+  const dir = await testDirectory(t, "workspace-git-");
   const unhandled: unknown[] = [];
   const onUncaught = (error: unknown) => unhandled.push(error);
   process.on("uncaughtException", onUncaught);
@@ -39,14 +30,17 @@ test("git ignores input left unread by a command that exits at once", async () =
   assert.deepEqual(unhandled, []);
 });
 
-test("git still rejects a failing command that was given input", async () => {
+test("git still rejects a failing command that was given input", async (t) => {
+  const dir = await testDirectory(t, "workspace-git-");
+
   await assert.rejects(
     git(dir, ["rev-parse", "--verify", "HEAD"], undefined, input),
     /not a git repository/,
   );
 });
 
-test("git runs no hook or fsmonitor from repository config", async () => {
+test("git runs no hook or fsmonitor from repository config", async (t) => {
+  const dir = await testDirectory(t, "workspace-git-");
   const marker = join(dir, "ran");
 
   for (const name of [

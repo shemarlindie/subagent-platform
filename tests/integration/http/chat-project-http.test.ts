@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -9,33 +9,30 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { test, type TestContext } from "vitest";
 
 import { fixtureProvider } from "../../../dev/service/fixture-provider-test-helpers.ts";
-import { Projects } from "../../../src/core/service/features/projects/projects.ts";
+import { projectFixture } from "../../../src/core/service/features/projects/projects-test-harness.ts";
+import type { Projects } from "../../../src/core/service/features/projects/projects.ts";
 import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
-import { Store } from "../../../src/core/service/features/tasks/storage/store.ts";
-import { Workspaces } from "../../../src/core/service/features/workspaces/workspace.ts";
 import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { testDirectory } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 import { loginSession, serveWithControl } from "./http-test-harness.ts";
 
 const token = "project-test-token";
 
 async function fixture(t: TestContext) {
-  const dir = await realpath(await testDirectory(t, "chat-project-http-"));
+  const { dir, store, workspaces, projects, repo } = await projectFixture(t);
 
   const html = join(dir, "app.html");
   await writeFile(html, "<!doctype html><title>Project registration</title>");
 
   const c = new Control(
-    new Store(join(dir, "db.sqlite")),
-    new Workspaces(join(dir, "worktrees"), []),
+    store,
+    workspaces,
     new Map([["fixture", fixtureProvider()]]),
   );
 
-  const projects = new Projects(c.store.database, c.workspaces);
   c.projects = projects;
 
   const app = application(
@@ -48,14 +45,6 @@ async function fixture(t: TestContext) {
 
   const base = await serveWithControl(t, c, app);
   const { bearer, post, cookie } = await loginSession(base, token);
-
-  async function repo(name: string) {
-    const repository = join(dir, name);
-    await mkdir(repository, { recursive: true });
-    execFileSync("git", ["init", "-q", repository]);
-
-    return repository;
-  }
 
   const setAuto = async (value: boolean) =>
     assert.equal(

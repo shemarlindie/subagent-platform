@@ -3,13 +3,11 @@ import { execFileSync } from "node:child_process";
 import {
   chmod,
   mkdir,
-  mkdtemp,
   realpath,
   rm,
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { test, vi } from "vitest";
@@ -22,6 +20,7 @@ import { Control } from "../tasks/runtime/control.ts";
 import { Store } from "../tasks/storage/store.ts";
 import { git } from "../workspaces/git.ts";
 import { Workspaces } from "../workspaces/workspace.ts";
+import { projectFixture as fixture } from "./projects-test-harness.ts";
 import { Projects } from "./projects.ts";
 
 // Worker threads don't pass a stubbed HOME to the native homedir().
@@ -33,29 +32,6 @@ vi.mock("node:os", async (importOriginal) => {
     homedir: () => process.env.HOME ?? actual.homedir(),
   };
 });
-
-async function fixture(t: import("vitest").TestContext) {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "projects-test-")));
-  const db = join(dir, "registry.sqlite");
-  const store = new Store(db);
-  const workspaces = new Workspaces(join(dir, "worktrees"), []);
-  const projects = new Projects(store.database, workspaces);
-
-  t.onTestFinished(async () => {
-    if (store.database.client.isOpen) store.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  async function repo(name: string) {
-    const path = join(dir, name);
-    await mkdir(path, { recursive: true });
-    execFileSync("git", ["init", "-q", path]);
-
-    return path;
-  }
-
-  return { dir, db, store, workspaces, projects, repo };
-}
 
 async function removalFixture(t: import("vitest").TestContext) {
   const f = await fixture(t);

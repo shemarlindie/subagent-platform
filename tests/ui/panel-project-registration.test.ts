@@ -13,6 +13,7 @@ import {
   waitFor,
   within,
 } from "./panel-test-support.ts";
+import { holdProjectPicker } from "./project-picker-test-harness.ts";
 
 // The pinned Manage projects… action is always listed, so count only projects.
 const projectOptions = () =>
@@ -204,31 +205,12 @@ test("folder picker failure keeps manual entry available", async (t) => {
 });
 
 test("a delayed native folder selection cannot overwrite a new project dialog after scope changes", async (t) => {
-  let finish!: (result: { repository: string }) => void;
-
   const { controller, transport, user } = await setup(
     t,
-    (transport) => {
-      configureProjectRegistration(transport);
-      const original = transport.tool.bind(transport);
-
-      transport.tool = async <T>(
-        name: string,
-        args: Record<string, unknown> = {},
-      ): Promise<T> => {
-        if (name === "app_browse_project") {
-          transport.calls.push({ name, args });
-
-          return new Promise<{ repository: string }>((resolve) => {
-            finish = resolve;
-          }) as Promise<T>;
-        }
-
-        return original<T>(name, args);
-      };
-    },
-    {},
+    configureProjectRegistration,
   );
+
+  const finish = holdProjectPicker(transport);
 
   act(() => {
     void controller.projects.add();
@@ -258,9 +240,7 @@ test("a delayed native folder selection cannot overwrite a new project dialog af
 
   await pasteText(user, path, "/repo/new-draft");
 
-  await act(async () => {
-    finish({ repository: "/repo/stale-selection" });
-  });
+  await finish("/repo/stale-selection");
 
   assert.equal(path.value, "/repo/new-draft");
 
