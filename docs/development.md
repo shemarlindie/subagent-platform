@@ -485,7 +485,7 @@ Set `MARKETPLACE_SOURCE` to a published marketplace, such as
 
 ### Install a local build
 
-Run from the repo root (macOS or Linux):
+Run these commands from the repository root.
 
 ```sh
 npm run dev:plugin -- install
