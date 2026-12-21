@@ -1,22 +1,6 @@
 import { openAdvancedTask, startTask } from "./console-actions.ts";
+import { firstReplyTest } from "./first-reply-fixtures.ts";
 import { expect, test } from "./fixtures.ts";
-
-/** Holds the first turn before it takes steers, until the test releases it. */
-const heldTest = test.extend<{ firstTurn: PromiseWithResolvers<void> }>({
-  // eslint-disable-next-line no-empty-pattern -- Playwright requires destructured dependencies.
-  firstTurn: async ({}, use) => {
-    await use(Promise.withResolvers<void>());
-  },
-  fixtureProvider: async ({ firstTurn }, use) => {
-    await use({
-      turnDelayMs: 0,
-      replyPaceMs: 0,
-      beforeReply: async ({ task }) => {
-        if (task.turn === 1) await firstTurn.promise;
-      },
-    });
-  },
-});
 
 test("edit, reorder and remove queued messages, then stop and resume after reload", async ({
   consolePage: page,
@@ -207,9 +191,9 @@ test("exhaust the runtime budget, apply a higher limit and continue after reload
   await expect(history).toContainText("Runtime limit reached.");
 });
 
-heldTest(
+firstReplyTest(
   "steer a running turn, interrupt to send a steer now, and clear a paused queue",
-  async ({ consolePage: page, firstTurn }) => {
+  async ({ consolePage: page, firstReply }) => {
     await startTask(page, "Steer the first turn");
     const history = page.getByRole("region", { name: "Chat history" });
     await expect(history).toContainText("Fixture worker running turn 1");
@@ -232,7 +216,7 @@ heldTest(
       }),
     ).toBeVisible();
 
-    firstTurn.resolve();
+    firstReply.release();
     await expect(history).toContainText("Also took: Use the steered path");
     await expect(history).toContainText("Fixture session turn: 1.");
 
