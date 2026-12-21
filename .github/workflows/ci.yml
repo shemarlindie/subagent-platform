@@ -95,15 +95,6 @@ jobs:
           path: test-results/claude-code/search-*/*.json
           if-no-files-found: ignore
 
-  # Keep the required status on main until its ruleset adopts the new names.
-  windows:
-    name: Packaging (windows-latest)
-    needs: checks
-    if: ${{ always() && github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: test "${{ needs.checks.result }}" = success
-
   # A pull request that adds a plugin to the marketplace or changes a listed
   # version may merge only once that version is published. A release must be
   # published from its head commit, which the Release workflow tags v<version>.
