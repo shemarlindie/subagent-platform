@@ -4,7 +4,14 @@ import { join } from "node:path";
 
 import { test, vi } from "vitest";
 
-import { parity, runWithPolicy } from "./claude-test-harness.ts";
+import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
+import {
+  context,
+  parity,
+  runWithPolicy,
+  setClaudeOptions,
+} from "./claude-test-harness.ts";
+import { ClaudeAgentProvider } from "./provider.ts";
 
 test("default settings leave the sandbox and tools to the user's configuration and route prompts to the approver", async () => {
   vi.stubEnv("USER_TOOLCHAIN_HOME", "/synthetic/toolchain");
@@ -39,7 +46,20 @@ test("default settings leave the sandbox and tools to the user's configuration a
   assert.deepEqual(asked, ["WebFetch", "Agent", "NotebookEdit", "Read"]);
 });
 
-test("the sandbox setting turns on Claude Code's sandbox, and subagents can be turned off", async () => {
+test("a required sandbox blocks native Windows turns and stays required elsewhere", async () => {
+  if (process.platform === "win32") {
+    const { c } = await context();
+    const launch = vi.fn();
+    const provider = new ClaudeAgentProvider(launch, readyClaudeCli);
+    c.promptHeld = vi.fn();
+    setClaudeOptions(c.task, { claude_policy: { ...parity, sandbox: true } });
+    await assert.rejects(provider.run(c, "Work"), /requires WSL2/);
+    assert.equal(launch.mock.calls.length, 0);
+    assert.ok(vi.mocked(c.promptHeld).mock.calls.length);
+
+    return;
+  }
+
   const sandboxed = await runWithPolicy({ ...parity, sandbox: true });
 
   assert.deepEqual(sandboxed.options.sandbox, {
@@ -49,7 +69,9 @@ test("the sandbox setting turns on Claude Code's sandbox, and subagents can be t
       denyWrite: [sandboxed.c.attachments, sandboxed.c.visuals.published],
     },
   });
+});
 
+test("subagents can be turned off", async () => {
   const noSubagents = await runWithPolicy({ ...parity, subagents: false });
 
   assert.deepEqual(noSubagents.options.disallowedTools, [

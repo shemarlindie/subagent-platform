@@ -192,7 +192,22 @@ export function settingsSections(
               ],
             }
           : {}),
-        rows: settings.rows.map(applyPolicy),
+        rows: settings.rows.map((row) => {
+          if (row.kind !== "switch") return applyPolicy(row);
+          const reason = input.unavailableSwitches?.[row.path];
+
+          if (reason) {
+            // An imported requirement stays visible until the user turns it off.
+            return {
+              ...row,
+              help: [reason],
+              lockedValue:
+                settingAt(values, row.path) === true ? undefined : false,
+            };
+          }
+
+          return applyPolicy(row);
+        }),
       };
     }),
     {

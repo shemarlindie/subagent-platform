@@ -27,31 +27,39 @@ export function SandboxField({
   if (!sandbox && !unresolved) return null;
 
   return (
-    <div className="sandbox-toggle">
-      <Controller
-        control={control}
-        name="sandbox"
-        render={({ field }) => (
-          <FormSwitch
-            id="sandbox"
-            label="Bash sandbox"
-            title={sandbox?.help}
-            checked={field.value === "on"}
-            onCheckedChange={(checked) =>
-              field.onChange(checked ? "on" : "off")
-            }
-            onBlur={field.onBlur}
-            describedBy={sandbox ? "sandbox-help" : undefined}
-            disabled={disabled}
-            loading={loading}
-          />
-        )}
-      />
+    <>
+      <div className="sandbox-toggle">
+        <Controller
+          control={control}
+          name="sandbox"
+          render={({ field }) => (
+            <FormSwitch
+              id="sandbox"
+              label="Bash sandbox"
+              title={sandbox?.unavailable ?? sandbox?.help}
+              checked={field.value === "on"}
+              onCheckedChange={(checked) =>
+                field.onChange(checked ? "on" : "off")
+              }
+              onBlur={field.onBlur}
+              describedBy={sandbox ? "sandbox-help" : undefined}
+              disabled={
+                disabled || (!!sandbox?.unavailable && field.value !== "on")
+              }
+              loading={loading}
+            />
+          )}
+        />
+      </div>
       {sandbox && (
-        <span id="sandbox-help" hidden>
-          {sandbox.help}
+        <span
+          id="sandbox-help"
+          className={sandbox.unavailable ? "help" : undefined}
+          hidden={!sandbox.unavailable}
+        >
+          {sandbox.unavailable ?? sandbox.help}
         </span>
       )}
-    </div>
+    </>
   );
 }

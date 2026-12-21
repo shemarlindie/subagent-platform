@@ -23,7 +23,7 @@ import { type ProviderReadiness } from "../../../../core/shared/providers/types.
 import type { SettingsValues } from "../../../../core/shared/settings/settings-schema.ts";
 import { slashCommand } from "../../../../core/shared/tasks/conversation/commands.ts";
 import { type Task } from "../../../../core/shared/tasks/model.ts";
-import { claudeMetadata } from "../../shared/metadata.ts";
+import { claudeMetadataFor } from "../../shared/metadata.ts";
 import { claudeSettingsSchema } from "../../shared/settings.ts";
 import { ClaudeCli, claudeCliSupport } from "../configuration/executable.ts";
 import type { SettingsReader } from "../configuration/session-settings.ts";
@@ -72,7 +72,7 @@ const INTERRUPT_GRACE_MS = 10_000;
 export class ClaudeAgentProvider implements Provider {
   id = "claude";
   taskPolicy = claudeTaskPolicy;
-  metadata = claudeMetadata;
+  metadata = claudeMetadataFor(process.platform);
   capabilities = {
     interrupt: true,
     session_continue: true,
@@ -108,7 +108,7 @@ export class ClaudeAgentProvider implements Provider {
     return providerAbout(
       {
         id: this.id,
-        metadata: claudeMetadata,
+        metadata: this.metadata,
         recommended: claudeCliSupport.paired,
         updateUrl: "https://code.claude.com/docs/en/setup#update-claude-code",
         upgrade: claudeUpgradeInfo,
@@ -237,6 +237,12 @@ export class ClaudeAgentProvider implements Provider {
         await this.cli.executable({ retryFailed: true }),
         abortController,
       );
+
+      const { unavailable } = this.metadata.nativePermissions.sandbox;
+
+      if (options.sandbox?.failIfUnavailable && unavailable) {
+        throw new Error(unavailable);
+      }
 
       stream = this.launch({ prompt: inbox, options }) as SteerableQuery;
     } catch (error) {

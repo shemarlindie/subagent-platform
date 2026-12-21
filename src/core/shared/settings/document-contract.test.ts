@@ -158,3 +158,27 @@ test("only a managed provider's section shows its managed policy", () => {
     expect(withPolicy).toEqual(expected);
   }
 });
+
+test("unavailable sandbox settings stay off unless an existing requirement needs clearing", () => {
+  const path = "providers.claude.sandbox";
+  const reason = "Unavailable on this worker.";
+
+  for (const on of [false, true]) {
+    const sections = settingsSections({
+      values: { providers: { claude: { sandbox: on } } },
+      providers: ["claude"],
+      catalogs: [],
+      unavailableSwitches: { [path]: reason },
+    });
+
+    const row = sections
+      .find((s) => s.id === "claude")
+      ?.rows.find((r) => r.kind === "switch" && r.path === path);
+
+    expect(row).toMatchObject({
+      kind: "switch",
+      help: [reason],
+      lockedValue: on ? undefined : false,
+    });
+  }
+});

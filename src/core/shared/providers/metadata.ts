@@ -21,7 +21,13 @@ export interface ProviderMetadata {
     permissionSetting: string;
     approvalDeciderOption?: string;
     /** A Bash sandbox toggle: its task option, settings path and help. */
-    sandbox?: { option: string; setting: string; help: string };
+    sandbox?: {
+      option: string;
+      setting: string;
+      help: string;
+      /** Why this worker cannot enable the sandbox. An existing requirement still applies. */
+      unavailable?: string;
+    };
     options: { value: string; label: string; shortLabel?: string }[];
     formTitle?: string;
     formHelp?: string;

@@ -1,19 +1,27 @@
 // @vitest-environment jsdom
 import assert from "node:assert/strict";
 
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useForm } from "react-hook-form";
 import { expect, test } from "vitest";
 
+import { providerMetadata } from "../../../../core/shared/providers/metadata.ts";
 import type { Worker } from "../../providers/types.ts";
 import type { DelegateValues } from "../delegate-values.ts";
 import { providerOptionDefaults } from "../provider-defaults.ts";
 import { ApprovalField } from "./approval-field.tsx";
 import { BudgetFields } from "./budget-fields.tsx";
 
-function ProviderFields({ worker }: { worker: Worker }) {
+function ProviderFields({
+  worker,
+  sandbox = "off",
+}: {
+  worker: Worker;
+  sandbox?: DelegateValues["sandbox"];
+}) {
   const form = useForm<DelegateValues>({
     defaultValues: {
+      sandbox,
       permission_mode: "inherit",
       approval_decider: "user",
       costMode: "limited",
@@ -35,6 +43,31 @@ function ProviderFields({ worker }: { worker: Worker }) {
     </>
   );
 }
+
+test("an unavailable sandbox can be turned off explicitly but cannot be enabled", (t) => {
+  t.onTestFinished(cleanup);
+  const metadata = structuredClone(providerMetadata("claude"));
+  const sandbox = metadata?.nativePermissions?.sandbox;
+  assert.ok(sandbox);
+  sandbox.unavailable = "Sandbox unavailable on this worker.";
+
+  const worker = {
+    provider: "claude",
+    metadata,
+    profiles: ["reviewer"],
+    capabilities: {},
+  };
+
+  const view = render(<ProviderFields worker={worker} sandbox="on" />);
+  const control = view.getByRole("switch", { name: "Bash sandbox" });
+  assert.equal(control.getAttribute("aria-checked"), "true");
+  assert.ok(view.getByText(sandbox.unavailable));
+  fireEvent.click(control);
+  assert.equal(control.getAttribute("aria-checked"), "false");
+  assert.ok(control.hasAttribute("data-disabled"));
+  fireEvent.click(control);
+  assert.equal(control.getAttribute("aria-checked"), "false");
+});
 
 test("a blocked mode left in the form becomes the mode that would run", async (t) => {
   t.onTestFinished(cleanup);
