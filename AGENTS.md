@@ -63,11 +63,12 @@ check it.
   docs and plans. Check the condition itself, and confirm a case can occur
   before you handle it. Within the affected area, simplify over-engineered code
   and remove duplication, obsolete code and needless indirection.
-- Before changing a provider integration, check how the native CLI behaves and
-  explain your recommendation. Leave decisions and enforcement to the provider.
-  Use lightweight checks to guide users, for example by disabling unavailable
-  options. Depart from native behavior only when a specific platform requirement
-  justifies it. Explain why and describe the trade-offs.
+- Before changing a provider integration, check native behavior and explain your
+  recommendation. Give the desktop app priority over the CLI. Leave decisions
+  and enforcement to the provider. Use lightweight checks to guide users, for
+  example by disabling unavailable options. Depart from native behavior only
+  when a specific platform requirement justifies it. Explain why and describe
+  the trade-offs.
 - Use docstrings to explain what a function or type does and what callers need
   to know. Use short inline comments where they help readers follow the main
   steps. Add detail when a decision or constraint needs explaining.
