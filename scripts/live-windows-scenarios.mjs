@@ -64,8 +64,8 @@ async function withFolders(context, check) {
 }
 
 /** A shell command as the scenario wrote it, without Codex's PowerShell call. */
-function shellCommand(command = "") {
-  const text = command.replaceAll("\\\\", "\\");
+function shellCommand(command) {
+  const text = (command ?? "").replaceAll("\\\\", "\\");
 
   const call =
     /^"[^"]+\\(?:powershell|pwsh)\.exe" (?:-NoProfile )?-Command (["'])(.*)\1$/s;
@@ -73,11 +73,31 @@ function shellCommand(command = "") {
   return call.exec(text)?.[2] ?? text;
 }
 
+/** The tools each provider can name when it asks to run a command on Windows. */
+const commandTools = {
+  codex: ["Codex command"],
+  claude: ["PowerShell", "Bash"],
+};
+
 /**
- * Waits for `done`, denying every permission request except one for exactly
- * `command`. When `command` is set, any other request fails the scenario.
+ * Whether a request asks only to run `command` in `cwd`. Claude Code doesn't
+ * report a folder, and only Codex can ask for network access or permissions.
  */
-function answering({ client, service }, task_id, command, done) {
+function requestsOnly({ tool, input }, { provider, command, cwd }) {
+  return (
+    commandTools[provider].includes(tool) &&
+    shellCommand(input.command) === command &&
+    (input.cwd ?? cwd) === cwd &&
+    !input.network &&
+    !input.permissions
+  );
+}
+
+/**
+ * Waits for `done`, denying every permission request except the `expected`
+ * one. When `expected` is set, any other request fails the scenario.
+ */
+function answering({ client, service }, task_id, expected, done) {
   const requests = new Set();
 
   return until("the commands", async () => {
@@ -86,7 +106,7 @@ function answering({ client, service }, task_id, command, done) {
 
     if (request && !requests.has(request.id)) {
       requests.add(request.id);
-      const approved = shellCommand(request.input?.command) === command;
+      const approved = !!expected && requestsOnly(request, expected);
 
       await panel(service, "app_submit_input", {
         task_id,
@@ -95,8 +115,8 @@ function answering({ client, service }, task_id, command, done) {
       });
 
       assert.ok(
-        approved || !command,
-        "Unexpected request: " + JSON.stringify(request.input),
+        approved || !expected,
+        "Unexpected request: " + JSON.stringify([request.tool, request.input]),
       );
     }
 
@@ -240,7 +260,9 @@ export async function stopped(
     const { requests } = await answering(
       context,
       id,
-      approved ? command : undefined,
+      approved
+        ? { provider: worker.provider, command, cwd: project }
+        : undefined,
       async () =>
         (await exists(marker("foreground.pid"))) &&
         (await exists(marker("background.pid"))),
