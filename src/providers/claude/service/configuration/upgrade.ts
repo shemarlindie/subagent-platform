@@ -76,7 +76,7 @@ export function claudeUpgradeInfo(
       if (windows) return windowsUpgrade(path, "Anthropic.ClaudeCode");
 
       if (environment.platform === "linux") {
-        const linux = await linuxPackageUpgrade(path);
+        const linux = await linuxPackageUpgrade(path, environment.env);
         if (linux) return linux;
       }
 

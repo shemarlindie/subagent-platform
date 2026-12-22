@@ -1,102 +1,81 @@
-import { constants } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { pathToFileURL } from "node:url";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
 import { runAfterTurns } from "../../../../core/service/features/providers/about.ts";
-import { isFile } from "../../../../core/service/features/providers/executable-path.ts";
+import { executableOnPath } from "../../../../core/service/features/providers/executable-path.ts";
+import { workerEnvironment } from "../../../../core/service/platform/service/environment.ts";
 import type { ProviderUpgradeInfo } from "../../../../core/shared/about/types.ts";
 
-// `apt upgrade claude-code` would also upgrade every other package.
+const execute = promisify(execFile);
+
+const packagePath = "/usr/bin/claude";
+
+/** Each query prints the name of the package that owns the executable. */
 const packageManagers = [
   {
-    installation: "apt package",
+    manager: "apt",
+    query: ["dpkg", "-S", packagePath],
+    // `apt upgrade claude-code` would also upgrade every other package.
     command: "sudo apt update && sudo apt install --only-upgrade claude-code",
-    owns: dpkgOwns,
   },
   {
-    installation: "dnf package",
+    manager: "dnf",
+    query: ["rpm", "-qf", "--queryformat", "%{NAME}", packagePath],
     command: "sudo dnf upgrade --refresh claude-code",
-    owns: rpmOwns,
   },
   {
-    installation: "apk package",
+    manager: "apk",
+    query: ["apk", "info", "-q", "--who-owns", packagePath],
     command: "apk update && apk upgrade claude-code",
     note: " Run it as root.",
-    owns: apkOwns,
   },
-];
+] as const;
 
 /**
  * Upgrade guidance when Anthropic's apt, dnf or apk package owns `selected`.
- * Reads the package databases directly, so no package manager runs. Packages
- * replace the executable in place, so any launcher that reaches it follows.
+ * Packages replace the executable in place, so any launcher that reaches it
+ * follows.
  */
 export async function linuxPackageUpgrade(
   selected: string,
-  root = "/",
+  env: NodeJS.ProcessEnv,
 ): Promise<ProviderUpgradeInfo | undefined> {
-  if (selected !== join(root, "usr/bin/claude")) return undefined;
+  if (selected !== packagePath) return undefined;
 
   const owned = await Promise.all(
-    packageManagers.map(({ owns }) => owns(root).catch(() => false)),
+    packageManagers.map(({ manager, query }) => owns(manager, query, env)),
   );
 
-  const [owner, another] = packageManagers.filter((_, index) => owned[index]);
-  if (!owner || another) return undefined;
+  const owner = packageManagers.find((_, index) => owned[index]);
+  if (!owner) return undefined;
 
   return {
-    installation: owner.installation,
+    installation: `${owner.manager} package`,
     command: owner.command,
-    note: `${runAfterTurns}${owner.note ?? ""} Your package repository sets the release channel.`,
+    note: `${runAfterTurns}${"note" in owner ? owner.note : ""} Your package repository sets the release channel.`,
   };
 }
 
-async function dpkgOwns(root: string) {
-  const files = await readFile(
-    join(root, "var/lib/dpkg/info/claude-code.list"),
-    "utf8",
-  );
-
-  return files.split("\n").includes("/usr/bin/claude");
-}
-
-/** Older RHEL releases use another database format and stay unidentified. */
-async function rpmOwns(root: string) {
-  // Other rpm distributions, such as openSUSE, have their own managers.
-  if (!(await isFile(join(root, "usr/bin/dnf"), constants.X_OK))) return false;
-
-  // Immutable access creates no lock or journal files beside the database.
-  const url = pathToFileURL(join(root, "var/lib/rpm/rpmdb.sqlite"));
-  url.search = "immutable=1";
-  const database = new DatabaseSync(url, { readOnly: true });
+async function owns(
+  manager: string,
+  [file, ...args]: readonly [string, ...string[]],
+  env: NodeJS.ProcessEnv,
+) {
+  // openSUSE also uses rpm, but has its own package manager.
+  if (!(await executableOnPath(manager, env, "linux", () => ""))) {
+    return false;
+  }
 
   try {
-    return !!database
-      .prepare(
-        `SELECT 1 FROM Name
-        JOIN Basenames USING (hnum)
-        JOIN Dirnames USING (hnum)
-        WHERE Name.key = 'claude-code'
-          AND Basenames.key = 'claude'
-          AND Dirnames.key = '/usr/bin/'`,
-      )
-      .get();
-  } finally {
-    database.close();
+    const { stdout } = await execute(file, args, {
+      env: workerEnvironment(env),
+      timeout: 5_000,
+    });
+
+    // dpkg adds the path after the name, as in `claude-code: /usr/bin/claude`.
+    return stdout.trim().split(":")[0] === "claude-code";
+  } catch {
+    // Queries fail when no package owns the file.
+    return false;
   }
-}
-
-async function apkOwns(root: string) {
-  const installed = await readFile(join(root, "lib/apk/db/installed"), "utf8");
-
-  // Each record lists a directory (F:) followed by its files (R:).
-  return installed
-    .split("\n\n")
-    .some(
-      (record) =>
-        /^P:claude-code$/m.test(record) &&
-        /^F:usr\/bin\n(?:[^F].*\n)*R:claude$/m.test(record),
-    );
 }
