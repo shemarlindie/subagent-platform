@@ -10,6 +10,7 @@ export const integrationConfig = z.object({
     .nullish(),
   model: z.string().nullish(),
   model_reasoning_effort: z.string().nullish(),
+  developer_instructions: z.string().nullish(),
   mcp_servers: z
     .record(z.string(), z.object({ url: z.string().nullish() }))
     .nullish(),

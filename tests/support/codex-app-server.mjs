@@ -272,6 +272,7 @@ lines.on("line", (line) => {
           model_reasoning_effort: "high",
         }),
         shell_environment_policy: { set: { NATIVE_SETTING: "kept" } },
+        developer_instructions: "Follow the configured instructions.",
         ...config,
       },
       layers,
