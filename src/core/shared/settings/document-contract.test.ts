@@ -159,6 +159,34 @@ test("only a managed provider's section shows its managed policy", () => {
   }
 });
 
+test("a worker problem joins the setting's policy warning", () => {
+  const path = "providers.codex.permission_profile";
+
+  const sections = settingsSections({
+    values: { providers: { codex: { permission_profile: "ask" } } },
+    providers: ["codex"],
+    catalogs: [
+      {
+        provider: "codex",
+        policy: {
+          managed: true,
+          blocked: [{ value: "ask", reason: "Blocked by policy." }],
+          notes: [],
+        },
+      },
+    ],
+    warnings: { [path]: "No sandbox." },
+  });
+
+  const row = sections
+    .flatMap((section) => section.rows)
+    .find((r) => r.kind === "select" && r.path === path);
+
+  expect(row).toMatchObject({
+    warning: expect.stringMatching(/Blocked by policy\..+ No sandbox\.$/),
+  });
+});
+
 test("unavailable sandbox settings show off and offer to clear a saved requirement", () => {
   const path = "providers.claude.sandbox";
   const reason = "Unavailable on this worker.";

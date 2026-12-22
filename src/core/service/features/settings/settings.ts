@@ -241,12 +241,18 @@ export class Settings {
 
     const values = this.shown(this.values(owner, host), groups);
     const unavailableSwitches: Record<string, string> = {};
+    const warnings: Record<string, string> = {};
 
     for (const id of providers) {
-      const sandbox = this.metadata(id)?.nativePermissions?.sandbox;
+      const permissions = this.metadata(id)?.nativePermissions;
+      const sandbox = permissions?.sandbox;
 
       if (sandbox?.unavailable) {
         unavailableSwitches[sandbox.setting] = sandbox.unavailable;
+      }
+
+      if (permissions?.warning) {
+        warnings[permissions.permissionSetting] = permissions.warning;
       }
     }
 
@@ -255,6 +261,7 @@ export class Settings {
       catalogs,
       modelProviders,
       unavailableSwitches,
+      warnings,
     };
 
     const scopes = { values, ...sectionInput };

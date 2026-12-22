@@ -57,7 +57,7 @@ interface SettingRowBase {
 interface SelectSettingRow extends SettingRowBase {
   kind: "select";
   options: SettingOption[];
-  /** An explanation when the selected value conflicts with policy. */
+  /** Why the selected value won't fully apply, such as a policy conflict. */
   warning?: string;
 }
 

@@ -18,9 +18,11 @@ changing `PATH`. The worker requests
 [MXC](https://developers.openai.com/codex/windows/) when available unless your
 settings or managed policy select a sandbox.
 
-If MXC is unavailable and no sandbox is configured, **Ask for approval** prompts
-for every command and **Read only** can't run any. Run `codex` once in a
-terminal under the service account and complete its sandbox setup.
+**Settings > Codex** warns when no sandbox is set up, such as when MXC is
+unavailable. Every command then needs approval and runs without a sandbox, and
+**Read only** can't run any. **Full access** isn't affected. Run `codex` once in
+a terminal under the service account and complete its sandbox setup. Then choose
+**Settings > About > Recheck version**.
 
 ## Upgrade guidance
 

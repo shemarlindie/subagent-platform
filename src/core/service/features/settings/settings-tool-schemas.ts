@@ -29,6 +29,7 @@ export const settingsReadOutputSchema = z.object({
     providers: z.array(z.string()),
     modelProviders: z.array(z.string()),
     unavailableSwitches: z.record(z.string(), z.string()).optional(),
+    warnings: z.record(z.string(), z.string()).optional(),
     catalogs: z.array(z.looseObject({ provider: z.string() })),
   }),
 });

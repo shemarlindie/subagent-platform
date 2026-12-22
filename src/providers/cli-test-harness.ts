@@ -36,7 +36,7 @@ export async function installCodex(root: string) {
     `
     var start = new ProcessStartInfo(${JSON.stringify(process.execPath)}) {
       UseShellExecute = false,
-      Arguments = ${JSON.stringify('"' + codexAppServer + '" ')} + args[0]
+      Arguments = ${JSON.stringify('"' + codexAppServer + '" ')} + string.Join(" ", args)
     };
     using (var child = Process.Start(start)) {
       child.WaitForExit();

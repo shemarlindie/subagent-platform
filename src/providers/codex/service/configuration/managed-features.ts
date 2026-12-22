@@ -79,14 +79,15 @@ function isIntegration(name: string) {
   return integrationFeatures.has(name) || name.startsWith("mcp_");
 }
 
-function preferMxc(
+/** Whether a task asks Codex for MXC because neither settings nor policy choose a sandbox. */
+export function preferMxc(
   catalog: z.infer<typeof featureEntry>[],
   features: FeatureRequirements,
   config?: z.infer<typeof integrationConfig>,
 ) {
   return (
     process.platform === "win32" &&
-    config &&
+    !!config &&
     !config.windows?.sandbox &&
     config.features?.prefer_mxc == null &&
     features?.prefer_mxc === undefined &&
@@ -146,7 +147,6 @@ export function scopedFeatures(
     flags[canonical] = required;
   }
 
-  // Ask Codex to prefer MXC only when neither configuration nor policy chose a backend.
   if (preferMxc(catalog, features, config)) {
     flags.prefer_mxc = true;
   }

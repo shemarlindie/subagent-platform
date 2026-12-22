@@ -6,6 +6,7 @@ import {
   withSetting,
 } from "../../../src/core/shared/settings/settings-schema.ts";
 import { claudeMetadataWithoutSandbox } from "../../../src/providers/claude/shared/metadata.ts";
+import { codexMetadataWithoutSandbox } from "../../../src/providers/codex/shared/metadata.ts";
 import { previewCodexWorker } from "./about.ts";
 import { previewCatalog } from "./preview-models.ts";
 import type { PreviewOptions } from "./tools.ts";
@@ -24,11 +25,17 @@ export const previewSettingsDefaults = (() => {
 export function previewSettings(
   options: Pick<
     PreviewOptions,
-    "autoRegisterChatProject" | "claudeSandboxUnavailable" | "managedPolicy"
+    | "autoRegisterChatProject"
+    | "claudeSandboxUnavailable"
+    | "codexSandboxMissing"
+    | "managedPolicy"
   >,
 ) {
   const { setting, unavailable } =
     claudeMetadataWithoutSandbox.nativePermissions.sandbox;
+
+  const { permissionSetting, warning } =
+    codexMetadataWithoutSandbox.nativePermissions;
 
   const base = withSetting(
     withSetting(
@@ -57,6 +64,9 @@ export function previewSettings(
     ],
     unavailableSwitches: options.claudeSandboxUnavailable
       ? { [setting]: unavailable }
+      : undefined,
+    warnings: options.codexSandboxMissing
+      ? { [permissionSetting]: warning }
       : undefined,
   };
 

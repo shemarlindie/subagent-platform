@@ -62,6 +62,8 @@ export type PreviewOptions = {
   claudeSignInEnding?: boolean;
   /** Reports that Claude can't sandbox Bash, with the sandbox required in settings. */
   claudeSandboxUnavailable?: boolean;
+  /** Reports that Codex has no Windows sandbox set up. */
+  codexSandboxMissing?: boolean;
   /** Managed policies reported by provider discovery. */
   managedPolicy?: Partial<Record<"claude" | "codex", ProviderPolicy>>;
   /** Which plan usage the view reports. Normal when unset. */

@@ -28,6 +28,8 @@ export interface ProviderMetadata {
       /** Why this worker cannot enable the sandbox. An existing requirement still applies. */
       unavailable?: string;
     };
+    /** A problem on this worker that changes what the modes do. */
+    warning?: string;
     options: { value: string; label: string; shortLabel?: string }[];
     formTitle?: string;
     formHelp?: string;
