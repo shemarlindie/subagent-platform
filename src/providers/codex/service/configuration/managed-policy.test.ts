@@ -74,23 +74,35 @@ it("requires the native profile and one-time approvals to fit the managed limits
 
   const features = [
     { name: "code_mode_host", stage: "stable" },
-    { name: "view_image", stage: "stable" },
-    { name: "image_generation", stage: "stable" },
-    { name: "multi_agent", stage: "stable" },
-    { name: "wake_on_agent_messages", stage: "underDevelopment" },
-    { name: "future_tool", stage: "beta" },
     { name: "tool_call_mcp_elicitation", stage: "stable" },
+    { name: "multi_agent", stage: "stable" },
+    { name: "multi_agent_v2", stage: "stable" },
+    { name: "apps", stage: "stable" },
+    { name: "memories", stage: "stable" },
+    { name: "goals", stage: "removed" },
+    { name: "future_tool", stage: "beta" },
   ];
 
-  expect(scopedFeatures(features, null, false)).toMatchObject({
+  expect(scopedFeatures(features, null, false)).toEqual({
     code_mode_host: true,
-    view_image: true,
-    image_generation: true,
-    imagegenext: true,
-    future_tool: false,
-    connectors: false,
+    tool_call_mcp_elicitation: true,
+    multi_agent: false,
     collab: false,
-    codex_hooks: false,
+    multi_agent_v2: false,
+    apps: false,
+    connectors: false,
+    memories: false,
+    memory_tool: false,
+  });
+
+  // Codex keeps the user's choice of runtime and integrations.
+  expect(scopedFeatures(features, { future_tool: true }, true, true)).toEqual({
+    code_mode_host: true,
+    tool_call_mcp_elicitation: true,
+    multi_agent: true,
+    collab: true,
+    memories: false,
+    memory_tool: false,
   });
 
   expect(
@@ -99,15 +111,10 @@ it("requires the native profile and one-time approvals to fit the managed limits
       { multi_agent: true, multi_agent_v2: false },
       false,
     ),
-  ).toMatchObject({
-    multi_agent: true,
-    collab: true,
-    multi_agent_v2: false,
-    wake_on_agent_messages: false,
-  });
+  ).toMatchObject({ multi_agent: true, collab: true, multi_agent_v2: false });
 
-  expect(() => scopedFeatures(features, { future_tool: true }, true)).toThrow(
-    /future_tool/,
+  expect(() => scopedFeatures(features, { memory_tool: true }, true)).toThrow(
+    /memory_tool/,
   );
 
   expect(() =>
@@ -124,7 +131,7 @@ it("requires the native profile and one-time approvals to fit the managed limits
         requiredOnModels: ["model-a"],
         ignoreRules: ["provider/model-b"],
       },
-      featureRequirements: { future_tool: true, apps: false },
+      featureRequirements: { memories: true, apps: false },
       models: { newThread: { model: "fixture", modelReasoningEffort: "low" } },
     },
   }).requirements;
@@ -152,11 +159,11 @@ it("requires the native profile and one-time approvals to fit the managed limits
         label: "Saved workspace access",
         detail: expect.stringContaining("saved"),
       },
-      { label: "Required features", detail: "future_tool" },
+      { label: "Required features", detail: "memories" },
       { label: "Disabled features", detail: "apps" },
       {
         label: "Worker availability",
-        detail: expect.stringContaining("future_tool conflicts"),
+        detail: expect.stringContaining("memories isn't supported"),
       },
       {
         label: "Network",

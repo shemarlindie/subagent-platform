@@ -6,21 +6,26 @@ import type { integrationConfig } from "./integrations.ts";
 
 type FeatureRequirements = Record<string, boolean> | null | undefined;
 
-// This is the tool surface the development worker qualifies with the pinned CLI.
-const workerFeatures = new Set([
+/** Features the worker's questions, approvals and tool calls depend on. */
+const requiredFeatures = new Set([
   "code_mode_host",
   "tool_call_mcp_elicitation",
-  "guardian_approval",
   "default_mode_request_user_input",
-  "shell_tool",
-  "view_image",
-  "image_generation",
-  "unified_exec",
-  "write_stdin_approval",
-  "reasoning_effort_override",
-  "skill_search",
-  "code_mode_host_output_truncation",
-  "code_mode_interrupt",
+]);
+
+/** Features a delegated task can't support. Codex decides every other feature. */
+const disabledFeatures = new Set([
+  // Codex can continue a goal by itself after the task's turn ends.
+  "goals",
+  // Memory work runs in the background and writes to the user's Codex home.
+  "memories",
+  // A worker can't act on suggestions to install apps.
+  "tool_suggest",
+  "browser_use",
+  "browser_use_external",
+  "browser_use_full_cdp_access",
+  "in_app_browser",
+  "computer_use",
 ]);
 
 export function childPolicy(
@@ -37,27 +42,13 @@ export function childPolicy(
 
 export const featureEntry = z.object({ name: z.string(), stage: z.string() });
 
-// The qualified CLI also applies these legacy keys from lower config layers.
+// Codex also applies these legacy names, so an override must set both.
 const featureAliases: Record<string, string> = {
   connectors: "apps",
-  enable_experimental_windows_sandbox: "experimental_windows_sandbox",
-  experimental_use_unified_exec_tool: "unified_exec",
-  request_permissions: "exec_permission_approvals",
-  imagegenext: "image_generation",
   collab: "multi_agent",
   memory_tool: "memories",
-  telepathy: "chronicle",
   codex_hooks: "hooks",
 };
-
-// Leave native search mode and its legacy feature flags to Codex and managed policy.
-const searchFeatures = new Set([
-  "web_search",
-  "web_search_request",
-  "web_search_cached",
-  "hosted_search_policy",
-  "standalone_web_search",
-]);
 
 // These pinned CLI features configure native integration discovery, trust and approvals.
 const integrationFeatures = new Set([
@@ -97,6 +88,10 @@ export function preferMxc(
   );
 }
 
+/**
+ * Feature overrides for a worker thread. Features left out follow the user's
+ * Codex settings and managed policy.
+ */
 export function scopedFeatures(
   catalog: z.infer<typeof featureEntry>[],
   features: FeatureRequirements,
@@ -104,31 +99,27 @@ export function scopedFeatures(
   subagents = false,
   config?: z.infer<typeof integrationConfig>,
 ) {
-  const inherited = (name: string) => {
-    const canonical = featureAliases[name] ?? name;
+  const flags: Record<string, boolean> = {};
 
-    return (
-      // Sandbox selection belongs to native settings and managed policy.
-      name === "prefer_mxc" ||
-      name === "windows_sandbox_service" ||
-      searchFeatures.has(name) ||
-      (integrations && isIntegration(canonical))
-    );
-  };
+  for (const { name, stage } of catalog) {
+    if (stage === "removed") continue;
 
-  const entries = catalog
-    .filter(
-      (feature) => feature.stage !== "removed" && !inherited(feature.name),
-    )
-    .map(({ name }) => [
-      name,
-      name === "multi_agent" ? subagents : workerFeatures.has(name),
-    ]);
-
-  const flags: Record<string, boolean> = Object.fromEntries(entries);
+    if (requiredFeatures.has(name)) {
+      flags[name] = true;
+    } else if (
+      disabledFeatures.has(name) ||
+      (!integrations && isIntegration(name))
+    ) {
+      flags[name] = false;
+    } else if (name === "multi_agent") {
+      flags[name] = subagents;
+    } else if (name === "multi_agent_v2" && !subagents) {
+      // V2 allows children even when agents are disabled.
+      flags[name] = false;
+    }
+  }
 
   for (const [name, required] of Object.entries(features ?? {})) {
-    if (inherited(name)) continue;
     const canonical = featureAliases[name] ?? name;
 
     if (canonical === "multi_agent" || canonical === "multi_agent_v2") {
@@ -136,11 +127,13 @@ export function scopedFeatures(
       continue;
     }
 
+    if (!(canonical in flags)) continue;
+
     if (required && !flags[canonical]) {
       throw new Error(
         isIntegration(canonical)
           ? `Managed Codex feature ${name} requires Use integrations in Settings.`
-          : `Managed Codex feature ${name} conflicts with the worker's restricted tool set.`,
+          : `Managed Codex feature ${name} isn't supported in delegated tasks.`,
       );
     }
 
@@ -163,8 +156,8 @@ export function scopedFeatures(
   }
 
   for (const [alias, canonical] of Object.entries(featureAliases)) {
-    if (inherited(alias)) continue;
-    flags[alias] = flags[canonical] ?? false;
+    const flag = flags[canonical];
+    if (flag !== undefined) flags[alias] = flag;
   }
 
   return flags;

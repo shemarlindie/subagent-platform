@@ -306,7 +306,8 @@ that Auto mode could not check.
 ## Session restrictions
 
 Codex tasks start with the three `providers.codex` settings below. All default
-to on. Web search follows your Codex settings.
+to on. Web search, a Fast service tier and other Codex features follow your
+Codex settings.
 
 | Setting          | Effect                                                                |
 | ---------------- | --------------------------------------------------------------------- |
@@ -343,9 +344,9 @@ repository. If managed policy blocks the workspace profile, **Read only** can't
 show visuals.
 
 Workers exclude the Delegated Work control plugin, its named server and desktop
-turn notifications. Desktop browser and computer-use tools are outside the
-worker’s supported tool set. Workers decline MCP sign-in challenges and forms
-that request additional information.
+turn notifications. Codex goals, memories, app suggestions, and desktop browser
+and computer-use tools are off in tasks. Workers decline MCP sign-in challenges
+and forms that request additional information.
 
 ### Claude session restrictions
 
