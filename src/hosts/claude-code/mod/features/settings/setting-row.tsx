@@ -9,6 +9,7 @@ import { Failure, Help, Warning } from "../../ui/feedback.tsx";
 import { Field } from "../../ui/field.tsx";
 import { Labeled } from "../../ui/labeled.tsx";
 import { Switch } from "../../ui/switch.tsx";
+import { SandboxSetupButtons } from "./sandbox-setup.tsx";
 import type { SettingsForm } from "./settings-form.ts";
 
 /** Help as one line of text, with the settings it names in place. */
@@ -97,6 +98,9 @@ export function SettingRowView(props: SettingRowProps) {
       <Control {...props} />
       {explanation && <Help>{explanation}</Help>}
       {row.warning && <Warning>{row.warning}</Warning>}
+      {row.kind === "select" && row.sandboxSetup && (
+        <SandboxSetupButtons setup={row.sandboxSetup} />
+      )}
       {error && <Failure>{error}</Failure>}
     </Box>
   );

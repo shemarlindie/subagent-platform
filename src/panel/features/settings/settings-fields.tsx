@@ -12,6 +12,7 @@ import { FormFieldError } from "../../shared/forms/form-field-error.tsx";
 import { FormSelect } from "../../shared/forms/form-select.tsx";
 import { FormSwitch } from "../../shared/forms/form-switch.tsx";
 import { descriptionIds } from "../../shared/utils/description-ids.ts";
+import { SandboxSetupButtons } from "../providers/sandbox-setup-buttons.tsx";
 import { workerProfileIconName } from "../tasks/list/worker-profile-icons.ts";
 import { SettingsSearchHighlight } from "./search/settings-search-highlight.tsx";
 import {
@@ -113,6 +114,20 @@ function rowDescriptions(
   );
 
   return { warning, warningId, secondaryLabelId, describedBy };
+}
+
+/** Why a value won't fully apply, with the buttons that fix it. */
+function RowWarning({ id, row }: { id?: string; row: SettingRowProps["row"] }) {
+  return (
+    <>
+      <p id={id} className="help warn">
+        {row.warning}
+      </p>
+      {row.kind === "select" && row.sandboxSetup && (
+        <SandboxSetupButtons setup={row.sandboxSetup} />
+      )}
+    </>
+  );
 }
 
 /** One setting: label and help beside a select, switch, or budget. */
@@ -284,11 +299,7 @@ export function SettingRowView({
       <div className="setting-text">
         {heading}
         <Help id={helpId(row.path)} parts={row.help} />
-        {warning && (
-          <p id={warningId} className="help warn">
-            {warning}
-          </p>
-        )}
+        {warning && <RowWarning id={warningId} row={row} />}
       </div>
       <div className="setting-control">{field}</div>
       <FormFieldError

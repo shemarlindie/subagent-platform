@@ -10,6 +10,7 @@ import {
 import { newTaskSessionId } from "../../features/delegation/new-task/new-task-values.ts";
 import { ProjectWorkerReads } from "../../features/delegation/project-worker-reads.ts";
 import { ProjectActions } from "../../features/projects/project-actions.ts";
+import { SandboxSetupActions } from "../../features/providers/sandbox-setup-actions.ts";
 import { workersStale } from "../../features/providers/worker-freshness.ts";
 import { PanelSettingsActions } from "../../features/settings/panel-settings-actions.ts";
 import { DraftFollower } from "../../features/tasks/chat/drafts/draft-follower.ts";
@@ -203,6 +204,7 @@ export class Controller {
     refresh: () => this.run(() => this.refresh()),
   };
 
+  readonly sandboxSetup = new SandboxSetupActions(this.formContext);
   readonly newTasks = new NewTaskLoader({
     ...this.formContext,
     seedDraft: (dialog, draft) =>

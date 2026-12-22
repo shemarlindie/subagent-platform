@@ -8,6 +8,7 @@ import type { DelegateValues } from "../delegate-values.ts";
 import type { TaskWorker } from "../delegation.ts";
 import { useTaskPermission } from "../use-task-permission.ts";
 import { SandboxField } from "./sandbox-field.tsx";
+import { SandboxWarning } from "./sandbox-warning.tsx";
 
 interface ApprovalFieldProps {
   form: UseFormReturn<DelegateValues>;
@@ -66,6 +67,7 @@ export const ApprovalField = memo(function ApprovalField({
           loading={loading}
         />
       </div>
+      <SandboxWarning control={control} worker={worker} defaults={defaults} />
       <Presence show={Boolean(permissions?.approvalDecider) || unresolved}>
         <Field id="approval-decider" label="Approval decision maker">
           <FormSelect

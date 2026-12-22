@@ -39,6 +39,34 @@ export function taskPermission(worker: TaskWorker, selected: string) {
   };
 }
 
+/** The worker's sandbox warning and setup, when the mode a task would run needs one. */
+export function sandboxWarning(
+  worker: TaskWorker,
+  selected: string,
+  defaults: unknown,
+) {
+  const { permissions, value } = taskPermission(worker, selected);
+  if (!permissions?.warning) return;
+
+  // An inherited mode is unknown until settings load.
+  if (value === "inherit" && !defaults) return;
+
+  const mode =
+    value === "inherit"
+      ? providerOptionDefaults(worker, defaults).permission_mode
+      : value;
+
+  if (permissions.warningExcept?.includes(mode)) return;
+
+  return {
+    warning: permissions.warning,
+    setup: {
+      provider: worker.provider,
+      options: permissions.sandboxSetup ?? [],
+    },
+  };
+}
+
 /** The permission field for a worker: its value, choices and help. */
 export function permissionField(
   worker: TaskWorker,

@@ -14,6 +14,7 @@ import type {
   ProviderCommand,
   ProviderPolicy,
   ProviderReadiness,
+  SandboxSetupStatus,
   SessionDeletionStatus,
 } from "../../../shared/providers/types.ts";
 import type { SettingsValues } from "../../../shared/settings/settings-schema.ts";
@@ -177,12 +178,21 @@ export interface PlanUsageReader {
   watch(listener: () => void): void;
 }
 
+/** Sets up the provider's command sandbox. Only the user may start it. */
+export interface ProviderSandboxSetup {
+  /** Starts one of the metadata's `sandboxSetup` options, or keeps the running setup. */
+  start(option: string): void;
+  /** Resolves when the setup ends, or after `ms` while it still runs. */
+  wait(ms: number): Promise<SandboxSetupStatus>;
+}
+
 export interface Provider {
   id: string;
   capabilities: Capabilities;
   metadata?: ProviderMetadata;
   about?(refresh: boolean): Promise<ProviderAbout>;
   folderTrust?: ProviderFolderTrust;
+  sandboxSetup?: ProviderSandboxSetup;
   taskPolicy: ProviderTaskPolicy;
   /** Checks the local runtime the provider launches; auth and network failures surface later. */
   readiness?(

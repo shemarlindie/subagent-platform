@@ -1,3 +1,5 @@
+import type { SandboxSetup } from "../providers/sandbox-setup-contract.ts";
+
 /** Help text in order: plain text, or a link naming the setting path it opens. */
 export type HelpPart = string | { text: string; setting: string };
 
@@ -59,6 +61,8 @@ interface SettingRowBase {
 interface SelectSettingRow extends SettingRowBase {
   kind: "select";
   options: SettingOption[];
+  /** Setup that fixes the warning. */
+  sandboxSetup?: SandboxSetup;
 }
 
 interface SwitchSettingRow extends SettingRowBase {

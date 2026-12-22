@@ -30,12 +30,28 @@ export const codexMetadata = {
   },
 } satisfies ProviderMetadata;
 
-/** For a Windows worker where Codex reports that no sandbox is configured. */
-export const codexMetadataWithoutSandbox = {
-  ...codexMetadata,
-  nativePermissions: {
-    ...codexMetadata.nativePermissions,
-    warning:
-      "Codex has no sandbox set up on this PC. Except with Full access, every command needs approval and approved commands run without a sandbox. Read only can't run commands. To set up a sandbox, run codex in a terminal.",
-  },
-} satisfies ProviderMetadata;
+/** Codex's Windows sandbox setup modes, in the order its desktop app tries them. */
+export const sandboxModes = ["elevated", "unelevated"] as const;
+
+export type SandboxMode = (typeof sandboxModes)[number];
+
+/** For a Windows worker where Codex reports no sandbox. Policy can limit the setup modes. */
+export const codexMetadataWithoutSandbox = (
+  allowed: readonly SandboxMode[] = sandboxModes,
+) =>
+  ({
+    ...codexMetadata,
+    nativePermissions: {
+      ...codexMetadata.nativePermissions,
+      warning:
+        "Codex has no sandbox set up on this PC. Except with Full access, every command needs approval and approved commands run without a sandbox. Read only can't run commands.",
+      warningExcept: ["full-access"],
+      sandboxSetup: allowed.map((value, index) => ({
+        value,
+        label:
+          index === 0
+            ? "Set up sandbox"
+            : "Continue without administrator access",
+      })),
+    },
+  }) satisfies ProviderMetadata;

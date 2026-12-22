@@ -19,6 +19,7 @@ import { codexFolderTrust } from "./configuration/folder-trust.ts";
 import { launchSettings } from "./configuration/launch-settings.ts";
 import { projectTrust } from "./configuration/project-trust.ts";
 import { CodexSandboxCheck } from "./configuration/sandbox-check.ts";
+import { CodexSandboxSetup } from "./configuration/sandbox-setup.ts";
 import { codexUpgradeInfo } from "./configuration/upgrade.ts";
 import { CodexProvider } from "./runtime/provider.ts";
 
@@ -68,6 +69,15 @@ export const codexRegistration = {
       async updateMetadata(refresh: boolean) {
         worker.metadata = await sandbox.metadata(refresh);
       },
+      sandboxSetup: new CodexSandboxSetup(
+        serviceFolder,
+        () => discovery.localLaunch(),
+        async (): Promise<void> => {
+          // A check that began before setup ended would miss it, so let it settle.
+          await worker.updateMetadata(false);
+          await worker.updateMetadata(true);
+        },
+      ),
       folderTrust: codexFolderTrust((read, cwd) =>
         discovery.withConfigClient(read, cwd),
       ),

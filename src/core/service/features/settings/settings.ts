@@ -14,6 +14,7 @@ import {
   providerDefinitions,
   providerSettingsFor,
 } from "../../../shared/providers/registry.ts";
+import type { SandboxSetup } from "../../../shared/providers/sandbox-setup-contract.ts";
 import {
   profileModel,
   resolveModelDefaults,
@@ -210,6 +211,35 @@ export class Settings {
     };
   }
 
+  /** What this worker limits or can't do, by the setting that shows it. */
+  private workerProblems(providers: string[]) {
+    const unavailableSwitches: Record<string, string> = {};
+    const warnings: Record<string, string> = {};
+    const sandboxSetups: Record<string, SandboxSetup> = {};
+
+    for (const id of providers) {
+      const permissions = this.metadata(id)?.nativePermissions;
+      const sandbox = permissions?.sandbox;
+
+      if (sandbox?.unavailable) {
+        unavailableSwitches[sandbox.setting] = sandbox.unavailable;
+      }
+
+      if (permissions?.warning) {
+        warnings[permissions.permissionSetting] = permissions.warning;
+      }
+
+      if (permissions?.sandboxSetup?.length) {
+        sandboxSetups[permissions.permissionSetting] = {
+          provider: id,
+          options: permissions.sandboxSetup,
+        };
+      }
+    }
+
+    return { unavailableSwitches, warnings, sandboxSetups };
+  }
+
   read(
     owner: string,
     catalogs: ScopeInput["catalogs"] = [],
@@ -240,28 +270,12 @@ export class Settings {
     );
 
     const values = this.shown(this.values(owner, host), groups);
-    const unavailableSwitches: Record<string, string> = {};
-    const warnings: Record<string, string> = {};
-
-    for (const id of providers) {
-      const permissions = this.metadata(id)?.nativePermissions;
-      const sandbox = permissions?.sandbox;
-
-      if (sandbox?.unavailable) {
-        unavailableSwitches[sandbox.setting] = sandbox.unavailable;
-      }
-
-      if (permissions?.warning) {
-        warnings[permissions.permissionSetting] = permissions.warning;
-      }
-    }
 
     const sectionInput = {
       providers,
       catalogs,
       modelProviders,
-      unavailableSwitches,
-      warnings,
+      ...this.workerProblems(providers),
     };
 
     const scopes = { values, ...sectionInput };
