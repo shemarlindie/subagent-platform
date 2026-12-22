@@ -25,9 +25,9 @@ import type { ProviderReadiness } from "../../../../core/shared/providers/types.
  * accepted without an upper bound.
  */
 export const claudeCliSupport = {
-  sdk: "0.3.351",
+  sdk: "0.3.355",
   minimum: "2.1.324",
-  paired: "2.1.351",
+  paired: "2.1.355",
 } as const;
 
 /** Names an explicit Claude Code executable, which replaces the PATH lookup. */

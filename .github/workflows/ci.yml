@@ -46,7 +46,7 @@ jobs:
       # Exercise marketplace installation with the minimum Codex worker CLI, and
       # packaged Claude model discovery.
       - if: matrix.suite != 'browser'
-        run: npm install --global @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.351
+        run: npm install --global @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.355
       # Source checks give the same result on every OS, so only Ubuntu runs
       # them. Later steps still run after a failed check, so one run reports
       # every failure. The timeouts stop a stuck step well before GitHub's 6
