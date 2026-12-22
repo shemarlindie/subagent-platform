@@ -208,18 +208,14 @@ export function settingsSections(
             };
           }
 
-          const required = settingAt(values, row.path) === true;
-
-          return {
-            ...row,
-            help: [
-              required
-                ? reason + " A saved sandbox requirement still blocks tasks."
-                : reason,
-            ],
-            lockedValue: false,
-            clearLabel: required ? "Remove requirement" : undefined,
-          };
+          // A saved requirement can still be turned off.
+          return settingAt(values, row.path) === true
+            ? {
+                ...row,
+                help: undefined,
+                warning: `${reason} Tasks can't start while this is on.`,
+              }
+            : { ...row, help: [reason], lockedValue: false };
         }),
       };
     }),

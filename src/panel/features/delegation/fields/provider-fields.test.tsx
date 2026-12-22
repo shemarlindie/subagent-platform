@@ -44,7 +44,7 @@ function ProviderFields({
   );
 }
 
-test("an unavailable sandbox shows off and keeps its requirement until explicitly cleared", (t) => {
+test("an unavailable sandbox can only be turned off", (t) => {
   t.onTestFinished(cleanup);
   const metadata = structuredClone(providerMetadata("claude"));
   const sandbox = metadata?.nativePermissions?.sandbox;
@@ -60,12 +60,9 @@ test("an unavailable sandbox shows off and keeps its requirement until explicitl
 
   const view = render(<ProviderFields worker={worker} sandbox="on" />);
   const control = view.getByRole("switch", { name: "Bash sandbox" });
-  const clear = { name: "Remove requirement for this task" };
-  assert.equal(control.getAttribute("aria-checked"), "false");
-  assert.ok(control.hasAttribute("data-disabled"));
+  assert.equal(control.getAttribute("aria-checked"), "true");
   fireEvent.click(control);
-  fireEvent.click(view.getByRole("button", clear));
-  assert.equal(view.queryByRole("button", clear), null);
+  assert.equal(control.getAttribute("aria-checked"), "false");
   assert.ok(view.getByText(sandbox.unavailable));
   assert.ok(control.hasAttribute("data-disabled"));
 });

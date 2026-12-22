@@ -1,7 +1,6 @@
 import { useController, type Control } from "react-hook-form";
 
 import type { ProviderMetadata } from "../../../../core/shared/providers/metadata.ts";
-import { Button } from "../../../shared/components/button/button.tsx";
 import { FormSwitch } from "../../../shared/forms/form-switch.tsx";
 import type { DelegateValues } from "../delegate-values.ts";
 
@@ -36,35 +35,22 @@ export function SandboxField({
           id="sandbox"
           label="Bash sandbox"
           title={reason ?? sandbox?.help}
-          checked={!reason && required}
+          checked={required}
           onCheckedChange={(checked) => field.onChange(checked ? "on" : "off")}
           onBlur={field.onBlur}
           describedBy={sandbox ? "sandbox-help" : undefined}
-          disabled={disabled || !!reason}
+          disabled={disabled || (!!reason && !required)}
           loading={loading}
         />
       </div>
       {sandbox && (
         <span
           id="sandbox-help"
-          className={reason ? "help" : undefined}
+          className={required ? "help warn" : "help"}
           hidden={!reason}
         >
           {reason ?? sandbox.help}
-          {reason && required && (
-            <>
-              {" "}
-              This task still requires the sandbox.{" "}
-              <Button
-                variant="text"
-                underline
-                disabled={disabled || loading}
-                onClick={() => field.onChange("off")}
-              >
-                Remove requirement for this task
-              </Button>
-            </>
-          )}
+          {reason && required && " This task can't start while this is on."}
         </span>
       )}
     </>

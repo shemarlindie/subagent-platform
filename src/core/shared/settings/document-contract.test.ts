@@ -187,7 +187,7 @@ test("a worker problem joins the setting's policy warning", () => {
   });
 });
 
-test("unavailable sandbox settings show off and offer to clear a saved requirement", () => {
+test("an unavailable sandbox can only be turned off", () => {
   const path = "providers.claude.sandbox";
   const reason = "Unavailable on this worker.";
 
@@ -203,11 +203,12 @@ test("unavailable sandbox settings show off and offer to clear a saved requireme
       .find((s) => s.id === "claude")
       ?.rows.find((r) => r.kind === "switch" && r.path === path);
 
-    expect(row).toMatchObject({
-      kind: "switch",
-      help: [expect.stringContaining(reason)],
-      lockedValue: false,
-      clearLabel: on ? "Remove requirement" : undefined,
-    });
+    expect(row).toMatchObject(
+      on
+        ? { warning: expect.stringContaining(reason) }
+        : { lockedValue: false, help: [reason] },
+    );
+
+    if (on) expect(row).not.toHaveProperty("lockedValue");
   }
 });

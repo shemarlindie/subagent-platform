@@ -52,21 +52,19 @@ interface SettingRowBase {
   help?: HelpPart[];
   /** Other words settings search matches, such as synonyms. */
   keywords?: string[];
+  /** Why the current value won't fully apply, such as a policy conflict. */
+  warning?: string;
 }
 
 interface SelectSettingRow extends SettingRowBase {
   kind: "select";
   options: SettingOption[];
-  /** Why the selected value won't fully apply, such as a policy conflict. */
-  warning?: string;
 }
 
 interface SwitchSettingRow extends SettingRowBase {
   kind: "switch";
   /** Display this policy value while keeping the saved preference. */
   lockedValue?: boolean;
-  /** Offer to clear a saved requirement the worker cannot satisfy. */
-  clearLabel?: string;
   secondaryLabel?: string;
 }
 

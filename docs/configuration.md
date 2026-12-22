@@ -397,10 +397,10 @@ listens on loopback by default. For trusted LAN development, see
 
 ### If the Claude Bash sandbox cannot start
 
-The switch is off and disabled when Claude Code reports that it can't sandbox
-Bash on this worker. A saved requirement still blocks tasks until you remove it.
-Follow [sandbox setup](https://code.claude.com/docs/en/sandbox-setup) for your
-platform, then choose **Settings > About > Recheck version**.
+You can't turn the sandbox on when Claude Code reports that it can't sandbox
+Bash on this worker. If it's already on, tasks can't start until you turn it
+off. Follow [sandbox setup](https://code.claude.com/docs/en/sandbox-setup) for
+your platform, then choose **Settings > About > Recheck version**.
 
 On Linux, the sandbox uses bubblewrap, which needs unprivileged user namespaces.
 Ubuntu 24.04 blocks them by default. If sandboxed Bash commands fail to run,

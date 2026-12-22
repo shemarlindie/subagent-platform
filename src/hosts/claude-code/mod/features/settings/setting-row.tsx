@@ -3,7 +3,6 @@ import {
   type HelpPart,
   type SettingRow,
 } from "../../../../../panel/features/settings/settings-layout.ts";
-import { Action } from "../../ui/action.tsx";
 import { Choice } from "../../ui/choice.tsx";
 import { Box } from "../../ui/elements.ts";
 import { Failure, Help, Warning } from "../../ui/feedback.tsx";
@@ -92,20 +91,12 @@ function Control({ row, form }: SettingRowProps) {
 export function SettingRowView(props: SettingRowProps) {
   const { row, form, explanation } = props;
   const error = form.error(rowFieldNames(row).name);
-  const warning = row.kind === "select" ? row.warning : undefined;
 
   return (
     <Box flexDirection="column">
       <Control {...props} />
-      {row.kind === "switch" && row.clearLabel && (
-        <Action
-          id={"clear-" + row.path}
-          label={row.clearLabel}
-          onPress={() => form.set(rowFieldNames(row).name, "false")}
-        />
-      )}
       {explanation && <Help>{explanation}</Help>}
-      {warning && <Warning>{warning}</Warning>}
+      {row.warning && <Warning>{row.warning}</Warning>}
       {error && <Failure>{error}</Failure>}
     </Box>
   );
