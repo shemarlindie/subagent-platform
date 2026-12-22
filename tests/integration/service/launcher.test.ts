@@ -427,6 +427,17 @@ test(
   },
 );
 
+test("a new data directory gets its own service when another one holds the port", async (t) => {
+  const dir = await data(t);
+  stopOnFinish(t, dir);
+
+  const { origin } = await identified(t, { apiVersion, launcher: "stdio" });
+  await writeFile(join(dir, "service.json"), JSON.stringify({ origin }));
+
+  const own = await connect({ SUBAGENT_PLATFORM_DATA: dir });
+  assert.notEqual(own.origin, origin);
+});
+
 test("a chosen port another program holds fails with a clear message", async (t) => {
   const dir = await data(t);
 

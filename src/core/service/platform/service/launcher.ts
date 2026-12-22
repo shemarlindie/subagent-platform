@@ -100,6 +100,19 @@ export async function connectService(): Promise<ServiceConnection> {
   const foreign = (cause?: unknown) =>
     new PortInUseError(Number(url.port || 80), { cause });
 
+  /**
+   * Whether a health response comes from this data directory's service. Without
+   * a token here, it can't, because a service creates one before it listens.
+   */
+  const isOwnService = (challenge: string, proof: unknown) => {
+    try {
+      return provesToken(token(), challenge, proof);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+  };
+
   const probe = async () => {
     const { origin } = url;
     // The service must prove it holds the token before a request carries it.
@@ -133,7 +146,7 @@ export async function connectService(): Promise<ServiceConnection> {
 
     if (
       health?.service !== "subagent-platform" ||
-      !provesToken(token(), challenge, health.proof)
+      !isOwnService(challenge, health.proof)
     ) {
       throw foreign();
     }
