@@ -29,11 +29,7 @@ import {
 import { previewPinTool } from "./pin-tools.ts";
 import { previewPlanUsage, type PreviewPlanUsageState } from "./plan-usage.ts";
 import { previewChat } from "./preview-chat.ts";
-import {
-  previewClaudeReadiness,
-  previewClaudeUnavailable,
-  previewClaudeWorker,
-} from "./preview-claude-worker.ts";
+import { previewClaudeWorker } from "./preview-claude-worker.ts";
 import {
   previewSettings,
   previewSettingsDefaults,
@@ -466,13 +462,7 @@ export function previewTool(
   );
 
   const fixtures: Record<string, unknown> = {
-    app_get_about: options.claudeUnavailable
-      ? previewAbout(previewClaudeUnavailable, true, options.runsIn)
-      : previewAbout(
-          previewClaudeReadiness(options.claudeSignInEnding),
-          false,
-          options.runsIn,
-        ),
+    app_get_about: previewAbout(options),
     ...previewRuntimeChoice(options.runsIn, args.distro),
     app_check_plugin_installs: { duplicate: false },
     app_preview_task_deletion: previewTaskDeletion(tasks, args),

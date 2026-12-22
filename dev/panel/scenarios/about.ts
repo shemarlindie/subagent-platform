@@ -4,6 +4,11 @@ import type {
   ProviderReadiness,
 } from "../../../src/core/shared/providers/types.ts";
 import { roles } from "../../../src/core/shared/tasks/model.ts";
+import {
+  previewClaudeReadiness,
+  previewClaudeUnavailable,
+} from "./preview-claude-worker.ts";
+import type { PreviewOptions } from "./tools.ts";
 
 const previewCodexReadiness = {
   ready: true,
@@ -48,11 +53,14 @@ export const previewRuntimeChoice = (
   };
 };
 
-export const previewAbout = (
-  claude: ProviderReadiness,
-  behind: boolean,
-  runsIn?: PreviewRuntime,
-): AboutInfo => ({
+export const previewAbout = ({
+  claudeUnavailable = false,
+  claudeSignInEnding,
+  runsIn,
+}: Pick<
+  PreviewOptions,
+  "claudeUnavailable" | "claudeSignInEnding" | "runsIn"
+>): AboutInfo => ({
   build: {
     version: "0.2.0",
     built_at: "2026-11-08T09:30:00.000Z",
@@ -77,11 +85,13 @@ export const previewAbout = (
     claude: {
       displayName: "Claude",
       cliName: "Claude Code",
-      readiness: claude,
+      readiness: claudeUnavailable
+        ? previewClaudeUnavailable
+        : previewClaudeReadiness(claudeSignInEnding),
       // A new distro starts signed out.
       ...(runsIn === "wsl" && { sign_in_command: "claude auth login" }),
       updateUrl: "https://code.claude.com/docs/en/setup#update-claude-code",
-      recommended: { version: "2.1.328", behind },
+      recommended: { version: "2.1.328", behind: claudeUnavailable },
       upgrade: {
         installation: "Homebrew (stable)",
         command: "'/opt/homebrew/bin/brew' upgrade --cask claude-code",
