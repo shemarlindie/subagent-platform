@@ -6,7 +6,6 @@ import { splitModel } from "../../../core/shared/providers/model-provider.ts";
 import { unsupportedEffortWarning } from "../../../core/shared/settings/settings-document.ts";
 import { buttonClass } from "../../shared/components/button/button.tsx";
 import { Icon } from "../../shared/components/icons/icons.tsx";
-import { SkeletonShape } from "../../shared/components/loading-skeleton/loading-skeleton.tsx";
 import { FormFieldError } from "../../shared/forms/form-field-error.tsx";
 import { FormSelect } from "../../shared/forms/form-select.tsx";
 import { descriptionIds } from "../../shared/utils/description-ids.ts";
@@ -30,7 +29,6 @@ interface SearchExpansion {
 interface ModelTableProps extends SettingsControls {
   scopes: { scope: ModelScope; match?: SettingsSearchMatch }[];
   loading?: boolean;
-  reserveProviderScope?: boolean;
 }
 
 function warningId(field: string, warning?: string) {
@@ -47,7 +45,6 @@ export function ModelTable({
   control,
   register,
   loading = false,
-  reserveProviderScope = false,
 }: ModelTableProps) {
   const selectProps = {
     control,
@@ -241,13 +238,6 @@ export function ModelTable({
           </div>
         );
       })}
-      {loading && reserveProviderScope && (
-        <div className="model-table-row" aria-hidden="true">
-          <SkeletonShape className="settings-model-loading-label" />
-          <SkeletonShape className="settings-model-loading-control" />
-          <SkeletonShape className="settings-model-loading-control" />
-        </div>
-      )}
     </div>
   );
 }
