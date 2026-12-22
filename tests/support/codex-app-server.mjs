@@ -58,7 +58,14 @@ const send = (value) => {
 
 // Codex exits once its input closes.
 const lines = createInterface({ input: process.stdin });
-lines.on("close", () => process.exit(exitCode));
+
+lines.on("close", () => {
+  if (process.platform === "win32") {
+    appendFileSync(join(codexHome, "signals"), "EOF\n");
+  }
+
+  process.exit(exitCode);
+});
 
 lines.on("line", (line) => {
   if (process.stdout.writableEnded) return;
@@ -187,6 +194,7 @@ lines.on("line", (line) => {
         "code_mode_host",
         "tool_call_mcp_elicitation",
         "multi_agent_v2",
+        ...(mode.startsWith("mxc") ? ["prefer_mxc"] : []),
       ].map((name) => ({
         name,
         stage: "stable",
@@ -216,6 +224,15 @@ lines.on("line", (line) => {
       data: loaded ? [thread.id, ...(children?.loaded() ?? [])] : [],
       nextCursor: null,
     });
+  }
+
+  if (method === "windowsSandbox/readiness") {
+    const ready =
+      !mode.startsWith("mxc") ||
+      (mode === "mxc available" &&
+        process.argv.includes("features.prefer_mxc=true"));
+
+    reply({ status: ready ? "ready" : "notConfigured" });
   }
 
   if (method === "config/read") {

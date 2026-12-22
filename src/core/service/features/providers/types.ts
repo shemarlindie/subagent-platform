@@ -189,6 +189,8 @@ export interface Provider {
     options?: CheckOptions,
     repository?: string,
   ): Promise<ProviderReadiness>;
+  /** Updates `metadata` with what a ready worker supports now. Reuses a recent check unless `refresh`. */
+  updateMetadata?(refresh: boolean): Promise<void>;
   /**
    * The models a session offers. `repository` is an approved project folder
    * whose own settings apply. Without one, settings outside any project do.

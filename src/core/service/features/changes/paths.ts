@@ -10,6 +10,8 @@ import {
   sep,
 } from "node:path";
 
+import { untrustedNetworkPath } from "../workspaces/workspace.ts";
+
 /**
  * Resolve missing targets through their nearest existing parent, including
  * deleted files. The native call returns stored letter case on
@@ -31,7 +33,9 @@ function canonical(path: string): string {
 /** Tool paths are canonical workspace-relative paths, excluding Git metadata. */
 export function changePath(workspace: string, path: string) {
   const root = realpathSync.native(workspace);
-  const target = canonical(resolve(workspace, path));
+  const requested = resolve(workspace, path);
+  if (untrustedNetworkPath(requested, [workspace, root])) return undefined;
+  const target = canonical(requested);
   const rel = relative(root, target);
 
   if (

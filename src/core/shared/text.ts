@@ -31,6 +31,10 @@ export const fieldLabel = (key: string) => {
 export const shellQuote = (value: string) =>
   `'${value.replaceAll("'", "'\\''")}'`;
 
+/** PowerShell treats smart single quotes as string delimiters too. */
+export const powershellQuote = (path: string) =>
+  "'" + path.replace(/['\u2018-\u201b]/g, "$&$&") + "'";
+
 const compactCount = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumFractionDigits: 1,

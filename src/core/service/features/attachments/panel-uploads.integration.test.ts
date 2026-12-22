@@ -100,7 +100,7 @@ test("a send reuses a staged file, and the host opens stored files by path", asy
     "user",
   )) as { id: string; path: string };
 
-  assert.match(staged.path, /\/Spec\.pdf$/);
+  assert.match(staged.path, /[\\/]Spec\.pdf$/);
   assert.deepEqual(await readFile(staged.path), pdf);
 
   const send = () =>

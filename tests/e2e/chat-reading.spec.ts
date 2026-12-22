@@ -304,6 +304,8 @@ test("a long conversation opens at its latest turns and loads earlier ones above
   consolePage: page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
+  // Building three pages through the composer takes 30 sequential round trips.
+  test.slow();
   const request = "Start a long conversation";
   await startTask(page, request);
   const history = page.getByRole("region", { name: "Chat history" });

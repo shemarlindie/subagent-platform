@@ -1,7 +1,8 @@
-import { readFile, readlink, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import assert from "node:assert/strict";
+import { readlink, realpath } from "node:fs/promises";
 
-import { exec } from "./live-codex-package.mjs";
+import { windowsPowerShell } from "../src/core/service/platform/service/environment.ts";
+import { exec, servicePid } from "./live-package.mjs";
 
 /** A process's working folder, or undefined once it exits. */
 async function workingFolder(pid) {
@@ -29,9 +30,33 @@ async function workingFolder(pid) {
  * server is the only one started in its worktree.
  */
 export async function taskServer(service, folder) {
-  const parent = Number(
-    await readFile(join(service.data, "service.pid"), "utf8"),
-  );
+  const parent = await servicePid(service);
+
+  if (process.platform === "win32") {
+    // Windows does not report the working folder, but the disposable service
+    // runs one scenario at a time.
+    const { stdout } = await exec(
+      windowsPowerShell,
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `Get-CimInstance Win32_Process -ErrorAction Stop -Filter "ParentProcessId = ${parent}" |
+          Where-Object { $_.ExecutablePath -eq $env:QUALIFICATION_CODEX -and $_.CommandLine -match ' app-server( |$)' } |
+          Select-Object -ExpandProperty ProcessId`,
+      ],
+      {
+        env: { ...process.env, QUALIFICATION_CODEX: service.executable },
+        windowsHide: true,
+        timeout: 10000,
+      },
+    );
+
+    if (!stdout.trim()) return;
+    assert.match(stdout.trim(), /^\d+$/, "Expected one task server");
+
+    return Number(stdout.trim());
+  }
 
   const target = await realpath(folder);
 

@@ -240,7 +240,31 @@ export class Settings {
     );
 
     const values = this.shown(this.values(owner, host), groups);
-    const scopes = { values, providers, catalogs, modelProviders };
+    const unavailableSwitches: Record<string, string> = {};
+    const warnings: Record<string, string> = {};
+
+    for (const id of providers) {
+      const permissions = this.metadata(id)?.nativePermissions;
+      const sandbox = permissions?.sandbox;
+
+      if (sandbox?.unavailable) {
+        unavailableSwitches[sandbox.setting] = sandbox.unavailable;
+      }
+
+      if (permissions?.warning) {
+        warnings[permissions.permissionSetting] = permissions.warning;
+      }
+    }
+
+    const sectionInput = {
+      providers,
+      catalogs,
+      modelProviders,
+      unavailableSwitches,
+      warnings,
+    };
+
+    const scopes = { values, ...sectionInput };
 
     const resolved = modelScopes(scopes);
     const sections = settingsSections(scopes, resolved);
@@ -284,7 +308,7 @@ export class Settings {
       values,
       defaults: this.shown(this.defaults(host), groups),
       sections,
-      section_input: { providers, modelProviders, catalogs },
+      section_input: sectionInput,
     });
   }
 

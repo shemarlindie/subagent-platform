@@ -128,7 +128,9 @@ for (const advanced of [false, true]) {
     await start.click();
 
     if (advanced) {
-      // A second user changes trust while the form still shows the first read.
+      // Wait for the form to read the old version before a second user changes it.
+      await expect(prompt).toContainText(repository);
+
       const concurrent = await page.request.post(
         "/api/tools/app_write_folder_trust",
         {

@@ -92,7 +92,18 @@ test("isolated built service flushes lifecycle and correlated timing on shutdown
   const uploadId = upload.headers.get("x-request-id");
   expect(uploadId).toEqual(expect.any(String));
 
-  child.kill("SIGTERM");
+  // Windows terminates the process immediately on SIGTERM.
+  if (process.platform === "win32") {
+    const response = await fetch(`${origin}/api/service/drain`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "X-Subagent-Platform": "1" },
+    });
+
+    expect(response.status).toBe(202);
+  } else {
+    child.kill("SIGTERM");
+  }
+
   expect(await exited).toBe(0);
 
   const records = await readRecords(join(data, "service.jsonl"));
@@ -118,7 +129,7 @@ test("isolated built service flushes lifecycle and correlated timing on shutdown
   expect(records).toContainEqual(
     expect.objectContaining({
       event: "service.stopping",
-      signal: "SIGTERM",
+      signal: process.platform === "win32" ? "drain" : "SIGTERM",
       parent_pid: process.pid,
       active_tasks: 0,
     }),

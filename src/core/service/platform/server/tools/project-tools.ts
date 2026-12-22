@@ -106,7 +106,7 @@ export function projectTools(c: Control, owner: string) {
     }),
     app_browse_project: tool({
       description:
-        "User interface only: open a native folder picker on the local macOS service host. Returns a path or null on cancellation; never registers a project.",
+        "User interface only: open a native folder picker on the local Windows or macOS service host. Returns a path or null on cancellation; never registers a project.",
       schema: z.strictObject({}),
       run: () => browseProject(),
     }),

@@ -5,6 +5,7 @@ import {
   realpath,
   rename,
   symlink,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { delimiter, dirname, join } from "node:path";
@@ -12,7 +13,13 @@ import { delimiter, dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
-import { codexAppServer, writeExecutable } from "../../../cli-test-harness.ts";
+import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
+import { windowsCommand } from "../../../../../tests/support/windows-command.ts";
+import {
+  codexAppServer,
+  installCodex,
+  writeExecutable,
+} from "../../../cli-test-harness.ts";
 import { AppServerClient } from "../runtime/app-server-client.ts";
 import { CodexDiscovery } from "./discovery.ts";
 import { CodexCli } from "./executable.ts";
@@ -21,7 +28,7 @@ import { launchSettings } from "./launch-settings.ts";
 it("isolates discovery failures and refreshes the installed CLI and paginated catalog", async (t) => {
   const root = await testDirectory(t, "codex-discovery-");
 
-  await symlink(codexAppServer, join(root, "codex"));
+  await installCodex(root);
 
   const env = {
     PATH: [root, dirname(process.execPath)].join(delimiter),
@@ -39,10 +46,10 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
 
   expect(launch.env).toEqual(env);
 
-  const discovery = new CodexDiscovery(root, env, "darwin", "arm64");
+  const discovery = new CodexDiscovery(root, env, process.platform, "arm64");
 
   expect(
-    (await new CodexDiscovery(root, env, "win32", "arm64").read()).readiness
+    (await new CodexDiscovery(root, env, "aix", "arm64").read()).readiness
       .ready,
   ).toBe(false);
 
@@ -72,7 +79,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   clock.mockRestore();
 
   await writeFile(mode, "signed-out");
-  const signedOut = new CodexDiscovery(root, env, "darwin", "arm64");
+  const signedOut = new CodexDiscovery(root, env, process.platform, "arm64");
 
   await signedOut.withConfigClient(async (client) => {
     expect(client.home).toBe(join(await realpath(root), "parent-home"));
@@ -201,12 +208,14 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   expect(
     policy?.notes.some(({ label }) => label === "Worker availability"),
   ).toBe(false);
-}, 25_000);
+});
 
 it("exposes quota only for the current ChatGPT workspace and ignores a late account response", async (t) => {
   const root = await testDirectory(t, "codex-quota-");
 
-  await symlink(process.execPath, join(root, "node"));
+  if (process.platform !== "win32") {
+    await symlink(process.execPath, join(root, "node"));
+  }
 
   const discovery = new CodexDiscovery(root, {
     HOME: root,
@@ -229,7 +238,7 @@ it("exposes quota only for the current ChatGPT workspace and ignores a late acco
   expect(reader.current()).toBeNull();
 
   await select("old");
-  await symlink(codexAppServer, join(root, "codex"));
+  await installCodex(root);
   await reader.refreshNow();
   expect(reader.current()).toBeNull();
   await select("ready");
@@ -292,42 +301,72 @@ it("exposes quota only for the current ChatGPT workspace and ignores a late acco
   }
 });
 
-it("detects replacement of the npm platform binary behind an unchanged launcher", async (t) => {
-  const root = await testDirectory(t, "codex-npm-");
-  const cli = new CodexCli({ PATH: root }, "darwin", "x64");
-  expect((await cli.status({})).message).toContain("Install Codex");
-  const packages = join(root, "node_modules/@openai");
-  const wrapper = join(packages, "codex/bin/codex.js");
-  const dependency = join(packages, "codex-darwin-x64");
-  const binary = join(dependency, "vendor/x86_64-apple-darwin/bin/codex");
-  await writeExecutable(wrapper, `exec "${binary}" "$@"`);
-  const firstPackage = join(root, "package-one");
-  await mkdir(firstPackage);
-  await symlink(firstPackage, dependency);
-  await writeFile(join(dependency, "package.json"), "{}");
+testDirectoryLinks(
+  "detects replacement of the npm platform binary behind an unchanged launcher",
+  async (linkDirectory, t) => {
+    const root = await testDirectory(t, "codex-npm-");
+    const windows = process.platform === "win32";
 
-  await symlink(wrapper, join(root, "codex"));
-  const output = join(root, "version");
-  const calls = join(root, "calls");
-  const program = `echo probe >> "${calls}"\n/bin/cat "${output}"`;
-  await writeExecutable(binary, program);
-  expect((await cli.status({ retryFailed: true })).ready).toBe(false);
-  await writeFile(output, "codex-cli 0.172.0");
-  expect((await cli.status({})).ready).toBe(false);
-  expect((await cli.status({ retryFailed: true })).ready).toBe(true);
-  await writeFile(output, "codex-cli 0.100.0");
-  expect((await cli.status({ retryFailed: true })).ready).toBe(true);
-  await writeExecutable(binary + ".new", program);
-  await rename(binary + ".new", binary);
-  expect((await cli.status({})).details.problem).toBe("too_old");
-  // A linked installation can repoint the platform package and keep the old files.
-  const nextPackage = join(root, "package-two");
-  const nextBinary = join(nextPackage, "vendor/x86_64-apple-darwin/bin/codex");
-  await writeExecutable(nextBinary, program);
-  await writeFile(join(nextPackage, "package.json"), "{}");
-  await writeFile(output, "codex-cli 0.180.0");
-  await symlink(nextPackage, dependency + ".new");
-  await rename(dependency + ".new", dependency);
-  expect((await cli.status({})).details.version).toBe("0.180.0");
-  expect(await readFile(calls, "utf8")).toBe("probe\nprobe\nprobe\nprobe\n");
-});
+    const cli = new CodexCli(
+      { PATH: root },
+      windows ? "win32" : "darwin",
+      "x64",
+    );
+
+    expect((await cli.status({})).message).toContain("Install Codex");
+    const packages = join(root, "node_modules/@openai");
+    const wrapper = join(packages, "codex/bin/codex.js");
+
+    const dependency = join(
+      packages,
+      windows ? "codex-win32-x64" : "codex-darwin-x64",
+    );
+
+    const vendor = windows
+      ? "vendor/x86_64-pc-windows-msvc/bin/codex.exe"
+      : "vendor/x86_64-apple-darwin/bin/codex";
+
+    const binary = join(dependency, vendor);
+    await writeExecutable(wrapper, `exec "${binary}" "$@"`);
+    const firstPackage = join(root, "package-one");
+    await mkdir(firstPackage);
+    await linkDirectory(firstPackage, dependency);
+    await writeFile(join(dependency, "package.json"), "{}");
+
+    if (windows) await writeFile(join(root, "codex.cmd"), "");
+    else await symlink(wrapper, join(root, "codex"));
+    const output = join(root, "version");
+    const calls = join(root, "calls");
+    const program = `echo probe >> "${calls}"\n/bin/cat "${output}"`;
+
+    const install = (path: string) =>
+      windows
+        ? windowsCommand(
+            path,
+            `File.AppendAllText(${JSON.stringify(calls)},"probe\\n");if(File.Exists(${JSON.stringify(output)})) Console.Write(File.ReadAllText(${JSON.stringify(output)}));`,
+          )
+        : writeExecutable(path, program);
+
+    await install(binary);
+    expect((await cli.status({ retryFailed: true })).ready).toBe(false);
+    await writeFile(output, "codex-cli 0.172.0");
+    expect((await cli.status({})).ready).toBe(false);
+    expect((await cli.status({ retryFailed: true })).ready).toBe(true);
+    await writeFile(output, "codex-cli 0.100.0");
+    expect((await cli.status({ retryFailed: true })).ready).toBe(true);
+    await install(binary + ".new");
+    await rename(binary + ".new", binary);
+    expect((await cli.status({})).details.problem).toBe("too_old");
+    // A linked installation can repoint the platform package and keep the old files.
+    const nextPackage = join(root, "package-two");
+    const nextBinary = join(nextPackage, vendor);
+    await install(nextBinary);
+    await writeFile(join(nextPackage, "package.json"), "{}");
+    await writeFile(output, "codex-cli 0.180.0");
+    await linkDirectory(nextPackage, dependency + ".new");
+    if (windows) await unlink(dependency);
+    await rename(dependency + ".new", dependency);
+    expect((await cli.status({})).details.version).toBe("0.180.0");
+    expect(await readFile(calls, "utf8")).toBe("probe\nprobe\nprobe\nprobe\n");
+  },
+);

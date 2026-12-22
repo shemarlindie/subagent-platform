@@ -1,18 +1,14 @@
 import assert from "node:assert/strict";
-import {
-  mkdir,
-  open,
-  realpath,
-  rename,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, open, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test, vi, type TestContext } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import {
+  testDirectoryLinks,
+  type LinkDirectory,
+} from "../../../../../tests/support/links.ts";
 import { readProjectFile } from "./project-file.ts";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -53,7 +49,11 @@ test("a project file reads whole or by line range, within its byte limit", async
 });
 
 /** Replaces a parent directory during open and optionally restores it. */
-async function swapAtOpen(t: TestContext, restore: boolean) {
+async function swapAtOpen(
+  t: TestContext,
+  linkDirectory: LinkDirectory,
+  restore: boolean,
+) {
   const fs =
     await vi.importActual<typeof import("node:fs/promises")>(
       "node:fs/promises",
@@ -67,10 +67,12 @@ async function swapAtOpen(t: TestContext, restore: boolean) {
   await writeFile(join(linked, "note.txt"), "inside\n");
   await writeFile(join(dir, "outside", "note.txt"), "outside\n");
 
+  const replacement = join(dir, "replacement");
+  await linkDirectory(join(dir, "outside"), replacement);
+
   vi.mocked(open).mockImplementationOnce(async (...args) => {
     await rename(linked, join(project, "aside"));
-    // Use a directory junction on Windows for this fixture.
-    await symlink(join(dir, "outside"), linked, "junction");
+    await rename(replacement, linked);
     const file = await fs.open(...args);
 
     if (restore) {
@@ -84,15 +86,17 @@ async function swapAtOpen(t: TestContext, restore: boolean) {
   return project;
 }
 
-test.for(["path", "identity"] as const)(
-  "a folder swapped for a link at open fails the %s check",
-  async (check, t) => {
-    // Restoring the directory hides the swap from the path check.
-    const project = await swapAtOpen(t, check === "identity");
+for (const check of ["path", "identity"]) {
+  testDirectoryLinks(
+    "a folder swapped at open fails the " + check + " check",
+    async (linkDirectory, t) => {
+      // Restoring the directory hides the swap from the path check.
+      const project = await swapAtOpen(t, linkDirectory, check === "identity");
 
-    await assert.rejects(
-      readProjectFile(project, "folder/note.txt", 1024),
-      /folder\/note\.txt changed while it was read/,
-    );
-  },
-);
+      await assert.rejects(
+        readProjectFile(project, "folder/note.txt", 1024),
+        /folder\/note\.txt changed while it was read/,
+      );
+    },
+  );
+}

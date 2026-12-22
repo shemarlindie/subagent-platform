@@ -314,14 +314,15 @@ test("cost counts each turn once, though a resumed session reports its running t
   assert.ok(cost !== undefined && Math.abs(cost - 1.1) < 1e-9);
 });
 
-test("a message whose turn never sent its prompt reaches the next turn", async () => {
+test("a message the worker refused after its prompt was sent reaches only the next turn", async () => {
   class Holding extends PromptRecorder {
     hold = false;
 
     override async run(c: RunContext, p: string) {
       if (this.hold) {
+        c.promptSent();
         c.promptHeld();
-        throw new Error("Stopped before the prompt");
+        throw new Error("Refused to start");
       }
 
       return super.run(c, p);
@@ -332,6 +333,7 @@ test("a message whose turn never sent its prompt reaches the next turn", async (
   const { c, store, repo } = await setup(provider);
   const t = await c.start("alice", input(repo));
   await until(() => store.get(t.id, "alice").status === "completed");
+  const session = store.get(t.id, "alice").session_id;
 
   provider.hold = true;
   await c.send("alice", t.id, "First", "parent");
@@ -344,6 +346,12 @@ test("a message whose turn never sent its prompt reaches the next turn", async (
   const prompt = provider.prompts.at(-1) ?? "";
   assert.match(prompt, /First/);
   assert.match(prompt, /Second/);
+  assert.equal(store.get(t.id, "alice").session_id, session);
+
+  await c.send("alice", t.id, "Third", "parent");
+  await until(() => store.get(t.id, "alice").turn === 4);
+  await until(() => store.get(t.id, "alice").status === "completed");
+  assert.doesNotMatch(provider.prompts.at(-1) ?? "", /First|Second/);
 });
 
 test.each([false, true])(

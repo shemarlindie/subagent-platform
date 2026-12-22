@@ -8,10 +8,10 @@ import { join } from "node:path";
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
 
-import { setting } from "../src/core/service/platform/service/environment.ts";
+import { ClaudeCli } from "../src/providers/claude/service/configuration/executable.ts";
 import { claudeEnvironment } from "../src/providers/claude/service/configuration/execution-environment.ts";
 
-const executable = setting("CLAUDE_PATH") || "claude";
+const executable = await new ClaudeCli().executable();
 
 const policy = {
   availableModels: ["haiku"],
@@ -74,7 +74,7 @@ async function idleSession(cached, read) {
     release();
     // Wait for Claude Code to finish writing its configuration before removal.
     await session.return();
-    rmSync(home, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 6 });
   }
 }
 

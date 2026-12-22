@@ -44,6 +44,12 @@ try {
   }
 
   const running = pid > 0 && isProcessRunning(pid);
+
+  // SIGTERM force-kills on Windows, so the service cannot drain active turns.
+  if (running && process.platform === "win32") {
+    throw new Error("Stop the Windows service before resetting its data.");
+  }
+
   const owner = running ? inspectProcess(pid) : undefined;
 
   if (running && (!owner || !isExtensionService(owner, lock))) {

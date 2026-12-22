@@ -14,7 +14,7 @@ export const ESTIMATED_COST_LABEL = "Estimated cost";
 export function taskMeta(task?: Task) {
   const project = task
     ? [
-        task.repository.split("/").at(-1),
+        task.repository.split(/[\\/]/).at(-1),
         ...(hasRevision(task) ? [task.revision] : []),
         task.workspace_strategy === "current_repo"
           ? "project folder"

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { windowsCommand } from "../../../../../tests/support/windows-command.ts";
 import { gitRepositoryRoot, gitState, gitWorkTreeRoot } from "./git.ts";
 import { Workspaces } from "./workspace.ts";
 
@@ -72,11 +73,18 @@ async function stalledGit() {
   const pidFile = join(directory, "git.pid");
   await mkdir(bin);
 
-  await writeFile(
-    join(bin, "git"),
-    `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nprocess.on("SIGTERM", () => {});\nprocess.stdout.write("ready\\n");\nsetInterval(() => {}, 1000);\n`,
-    { mode: 0o700 },
-  );
+  if (process.platform === "win32") {
+    await windowsCommand(
+      join(bin, "git.exe"),
+      `File.WriteAllText(${JSON.stringify(pidFile)}, Process.GetCurrentProcess().Id.ToString());Console.WriteLine("ready");System.Threading.Thread.Sleep(-1);`,
+    );
+  } else {
+    await writeFile(
+      join(bin, "git"),
+      `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nprocess.on("SIGTERM", () => {});\nprocess.stdout.write("ready\\n");\nsetInterval(() => {}, 1000);\n`,
+      { mode: 0o700 },
+    );
+  }
 
   vi.stubEnv("PATH", bin);
 
@@ -135,11 +143,18 @@ test("the repository root is a real path even when Git prints another spelling",
   await mkdir(bin);
   await mkdir(join(directory, "child"));
 
-  await writeFile(
-    join(bin, "git"),
-    `#!${process.execPath}\nconsole.log(${JSON.stringify(join(directory, "child", ".."))} + "/");\n`,
-    { mode: 0o700 },
-  );
+  if (process.platform === "win32") {
+    await windowsCommand(
+      join(bin, "git.exe"),
+      `Console.WriteLine(${JSON.stringify(directory + "/")});`,
+    );
+  } else {
+    await writeFile(
+      join(bin, "git"),
+      `#!${process.execPath}\nconsole.log(${JSON.stringify(join(directory, "child", ".."))} + "/");\n`,
+      { mode: 0o700 },
+    );
+  }
 
   vi.stubEnv("PATH", bin);
 

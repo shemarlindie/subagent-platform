@@ -1,4 +1,3 @@
-import { symlink } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 
 import { vi } from "vitest";
@@ -8,16 +7,17 @@ import {
   until,
 } from "../../../../core/service/features/tasks/runtime/control-test-harness.ts";
 import type { Store } from "../../../../core/service/features/tasks/storage/store.ts";
-import { codexAppServer } from "../../../cli-test-harness.ts";
+import { installCodex } from "../../../cli-test-harness.ts";
 import { codexRegistration } from "../registration.ts";
 
 /** Run the registered Codex provider against a disposable native protocol fixture. */
 export async function setupCodex() {
   const { c, dir, db, repo, store } = await setup();
 
-  await symlink(codexAppServer, join(dir, "codex"));
+  await installCodex(dir);
   vi.stubEnv("PATH", dir + delimiter + process.env.PATH);
   vi.stubEnv("HOME", dir);
+  if (process.platform === "win32") vi.stubEnv("USERPROFILE", dir);
   vi.stubEnv("CODEX_HOME", undefined);
   const mode = join(dir, "discovery-mode");
   const provider = codexRegistration.create(store, dir);

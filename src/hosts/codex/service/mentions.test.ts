@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { test } from "vitest";
 
 import { testDirectory } from "../../../../tests/support/helpers.ts";
+import { assertPrivate } from "../../../../tests/support/private-file.ts";
 import {
   mentionSearchLogFilename,
   mentionTestModeEnv,
@@ -70,7 +71,7 @@ test("composer mention search returns Claude for the server name and provider qu
 });
 
 test("mention test mode always returns a sample and logs the query as JSONL", async (t) => {
-  const directory = await testDirectory(t, "codex-mention-test-");
+  const directory = join(await testDirectory(t, "codex-mention-test-"), "data");
 
   const env = {
     SUBAGENT_PLATFORM_DATA: directory,
@@ -107,5 +108,5 @@ test("mention test mode always returns a sample and logs the query as JSONL", as
     testMode: true,
   });
 
-  assert.equal((await stat(logPath)).mode & 0o777, 0o600);
+  await assertPrivate(logPath, true);
 });

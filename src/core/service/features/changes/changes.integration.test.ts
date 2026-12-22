@@ -1,8 +1,9 @@
-import { rm, symlink, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { linkedFile } from "../../../../../tests/support/links.ts";
 import { changesFixture, edit } from "./changes-test-harness.ts";
 
 describe("change reads", () => {
@@ -84,7 +85,11 @@ describe("change reads", () => {
 
     await expect(changes.changedFile(task, "")).rejects.toThrow(/not among/u);
     await rm(join(workspace, "file.txt"));
-    await symlink(join(directory, "secret.txt"), join(workspace, "file.txt"));
+
+    await linkedFile(
+      join(directory, "secret.txt"),
+      join(workspace, "file.txt"),
+    );
 
     await expect(changes.changedFile(task, "file.txt")).rejects.toThrow(
       /outside/u,

@@ -27,6 +27,24 @@ export const within = (parent: string, path: string) => {
   return child !== ".." && !child.startsWith(`..${sep}`) && !isAbsolute(child);
 };
 
+/** Network paths can carry a prefix, as in `\\?\UNC\server\share`. */
+export const withoutUncPrefix = (path: string) =>
+  path.replace(/^\\\\[?.]\\UNC\\/i, "\\\\");
+
+/**
+ * Whether an absolute path names a Windows network location outside every
+ * `trusted` folder. Resolving one contacts its host, so check it first. This
+ * compares names only and can't see a mapped drive or a local link to a share.
+ */
+export function untrustedNetworkPath(path: string, trusted: string[]) {
+  const target = withoutUncPrefix(path);
+
+  return (
+    /^\\\\(?![?.]\\[a-z]:)/i.test(target) &&
+    !trusted.some((folder) => within(withoutUncPrefix(folder), target))
+  );
+}
+
 /**
  * A folder's real path, once the service can read it. macOS privacy controls
  * and file permissions both surface here, so the user learns what to change.
@@ -45,7 +63,9 @@ export async function accessibleRealpath(path: string) {
 
     if (code === "EPERM" || code === "EACCES") {
       throw new Error(
-        `Can't access ${path}. On macOS, allow access in System Settings > Privacy & Security > Files & Folders, then try again.`,
+        process.platform === "darwin"
+          ? `Can't access ${path}. On macOS, allow access in System Settings > Privacy & Security > Files & Folders, then try again.`
+          : `Can't access ${path}. Check folder permissions for the account running the service.`,
         { cause: error },
       );
     }

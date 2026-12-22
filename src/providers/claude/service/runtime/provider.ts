@@ -19,6 +19,7 @@ import {
   type TurnOutput,
 } from "../../../../core/service/features/providers/types.ts";
 import * as logger from "../../../../core/service/platform/logging/logger.ts";
+import type { ProviderMetadata } from "../../../../core/shared/providers/metadata.ts";
 import { type ProviderReadiness } from "../../../../core/shared/providers/types.ts";
 import type { SettingsValues } from "../../../../core/shared/settings/settings-schema.ts";
 import { slashCommand } from "../../../../core/shared/tasks/conversation/commands.ts";
@@ -39,6 +40,7 @@ import { ClaudeDiscovery } from "./discovery.ts";
 import { recordEffectiveSettings } from "./effective-settings.ts";
 import { ClaudePlanUsage } from "./plan-usage.ts";
 import { recordPromptCache } from "./prompt-cache.ts";
+import { ClaudeSandboxCheck } from "./sandbox-check.ts";
 import {
   claudeSessionDeletionStatus,
   deleteClaudeSession,
@@ -72,7 +74,7 @@ const INTERRUPT_GRACE_MS = 10_000;
 export class ClaudeAgentProvider implements Provider {
   id = "claude";
   taskPolicy = claudeTaskPolicy;
-  metadata = claudeMetadata;
+  metadata: ProviderMetadata = claudeMetadata;
   capabilities = {
     interrupt: true,
     session_continue: true,
@@ -91,6 +93,7 @@ export class ClaudeAgentProvider implements Provider {
 
   private discoveries = new Map<string, ClaudeDiscovery>();
   private commandLists: ClaudeCommands;
+  private sandbox: ClaudeSandboxCheck;
   readonly planUsage: ClaudePlanUsage;
   /** When the claude.ai sign-in ends, as the latest result reported it. */
   private credentialExpiresAt?: string;
@@ -102,9 +105,13 @@ export class ClaudeAgentProvider implements Provider {
   ) {
     this.commandLists = new ClaudeCommands(launch, cli);
     this.planUsage = new ClaudePlanUsage(launch, cli);
+    this.sandbox = new ClaudeSandboxCheck(launch, cli);
   }
 
   async about(refresh: boolean) {
+    const readiness = await this.readiness({ refresh });
+    if (refresh) await this.updateMetadata(true);
+
     return providerAbout(
       {
         id: this.id,
@@ -113,7 +120,7 @@ export class ClaudeAgentProvider implements Provider {
         updateUrl: "https://code.claude.com/docs/en/setup#update-claude-code",
         upgrade: claudeUpgradeInfo,
       },
-      await this.readiness({ refresh }),
+      readiness,
       refresh,
     );
   }
@@ -124,6 +131,10 @@ export class ClaudeAgentProvider implements Provider {
     return this.credentialExpiresAt
       ? { ...status, credential_expires_at: this.credentialExpiresAt }
       : status;
+  }
+
+  async updateMetadata(refresh: boolean) {
+    this.metadata = await this.sandbox.metadata(refresh);
   }
 
   async deleteSession(task: Task, expectedVersion?: string) {
@@ -465,6 +476,9 @@ export class ClaudeAgentProvider implements Provider {
           logger.logEvent("warn", "provider.startup_refused", {
             reason: refusal.startup_failure_reason,
           });
+
+          // The refused session never took the prompt, so the next turn sends it.
+          c.promptHeld();
 
           throw new Error(refusal.errors.join("; "));
         }

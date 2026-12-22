@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+import { windowsPowerShell } from "../../platform/service/environment.ts";
+
 const execute = promisify(execFile);
 
 const script = `try
@@ -10,15 +12,30 @@ on error number -128
   return ""
 end try`;
 
+const windowsScript = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$picker = New-Object System.Windows.Forms.FolderBrowserDialog
+$picker.Description = 'Choose a folder to add to Delegated Work'
+$picker.ShowNewFolderButton = $false
+try {
+  if ($picker.ShowDialog() -eq 'OK') {
+    [Console]::Write($picker.SelectedPath)
+  }
+} finally { $picker.Dispose() }`;
+
 let pending = false;
 
 /** Runs on the service host. Selection alone never grants repository access. */
 export async function browseProject(
   options = { platform: process.platform as string, execute },
 ) {
-  if (options.platform !== "darwin") {
+  const windows = options.platform === "win32";
+
+  if (!windows && options.platform !== "darwin") {
     throw new Error(
-      "Folder browsing is available on macOS. Enter an absolute folder path instead.",
+      "Folder browsing is available on macOS and Windows. Enter an absolute folder path instead.",
     );
   }
 
@@ -30,10 +47,13 @@ export async function browseProject(
 
   try {
     const { stdout } = await options.execute(
-      "/usr/bin/osascript",
-      ["-e", script],
+      windows ? windowsPowerShell : "/usr/bin/osascript",
+      windows
+        ? ["-NoProfile", "-NonInteractive", "-STA", "-Command", windowsScript]
+        : ["-e", script],
       {
         timeout: 120000,
+        windowsHide: true,
         maxBuffer: 16384,
       },
     );
@@ -42,6 +62,12 @@ export async function browseProject(
     const repository = stdout.replace(/\r?\n$/, "");
 
     return { repository: repository || null };
+  } catch (error) {
+    if (!windows) throw error;
+    throw new Error(
+      "Could not open the Windows folder picker. Enter an absolute folder path instead.",
+      { cause: error },
+    );
   } finally {
     pending = false;
   }

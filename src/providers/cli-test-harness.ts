@@ -1,6 +1,8 @@
 import { mkdir, symlink, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { windowsCommand } from "../../tests/support/windows-command.ts";
 
 /** Native protocol fixture for discovery, task start and turn execution. */
 export const codexAppServer = fileURLToPath(
@@ -21,4 +23,37 @@ export async function linkExecutable(path: string, target: string) {
   await symlink(target, path);
 
   return path;
+}
+
+/** Put the protocol fixture on PATH, including its --version entrypoint. */
+export async function installCodex(root: string) {
+  if (process.platform !== "win32") {
+    return symlink(codexAppServer, join(root, "codex"));
+  }
+
+  await windowsCommand(
+    join(root, "codex.exe"),
+    `
+    var start = new ProcessStartInfo(${JSON.stringify(process.execPath)}) {
+      UseShellExecute = false,
+      Arguments = ${JSON.stringify('"' + codexAppServer + '" ')} + string.Join(" ", args)
+    };
+    using (var child = Process.Start(start)) {
+      child.WaitForExit();
+      Environment.ExitCode = child.ExitCode;
+    }`,
+  );
+}
+
+/** A launcher that returns the given Claude version response. */
+export async function fakeClaude(
+  path: string,
+  output = "2.1.324 (Claude Code)",
+) {
+  return process.platform === "win32"
+    ? windowsCommand(
+        path + ".exe",
+        `Console.WriteLine(${JSON.stringify(output)});`,
+      )
+    : writeExecutable(path, `echo '${output}'`);
 }
