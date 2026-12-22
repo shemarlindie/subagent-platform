@@ -509,6 +509,10 @@ turns get up to 10 minutes to finish before the rest are interrupted.
 Development services are left alone. A failed requested stop returns exit 1 even
 if installation or removal succeeded.
 
+On Windows, quit Codex in the system tray and any terminals before running these
+commands for Codex. Its proxy locks the installed plugin, so the script stops
+without changing anything while Codex is open.
+
 Restart the host to load the new proxy and skills. For same-version backend
 changes, stop the service too. The next proxy call starts it again. After
 uninstalling, close existing host connections so the service can exit when idle.

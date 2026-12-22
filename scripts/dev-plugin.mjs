@@ -1,8 +1,9 @@
 // Install/update this checkout's plugin in a host, or uninstall it:
 //   npm run dev:plugin -- install|update|uninstall [--host codex|claude-code] [--stop-service]
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync, renameSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { locateClaudeCli } from "../src/providers/claude/service/configuration/executable.ts";
@@ -73,6 +74,26 @@ function remove(command, args, absent) {
   }
 }
 
+/**
+ * Exits if Windows would stop Codex from replacing the plugin. Codex runs the
+ * proxy from the plugin's cache folder, which locks it. Renaming the folder to
+ * its own name fails while it is locked and otherwise changes nothing.
+ */
+function requireUnlocked(folder) {
+  try {
+    renameSync(folder, folder);
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    if (!["EBUSY", "EPERM"].includes(error.code)) throw error;
+
+    console.error(
+      `${folder} is in use. Quit Codex in the system tray and any terminals, then try again.`,
+    );
+
+    process.exit(1);
+  }
+}
+
 /** Each host's CLI steps and messages. */
 const hosts = {
   async codex() {
@@ -91,6 +112,15 @@ const hosts = {
         "Codex was not found on PATH. Set CODEX_BIN to its executable.",
       );
     }
+
+    requireUnlocked(
+      join(
+        process.env.CODEX_HOME || join(homedir(), ".codex"),
+        "plugins/cache",
+        marketplace,
+        name,
+      ),
+    );
 
     return {
       plugin,
