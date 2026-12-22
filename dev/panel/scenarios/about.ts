@@ -14,9 +14,44 @@ const previewCodexReadiness = {
   },
 } satisfies ProviderReadiness;
 
+/** Where a Windows computer runs the service. */
+export type PreviewRuntime = "windows" | "wsl";
+
+const previewRuntimes = {
+  windows: {
+    platform: "win32",
+    arch: "x64",
+    data_directory: "C:\\Users\\avery\\.local\\share\\subagent-platform",
+  },
+  wsl: {
+    platform: "linux",
+    arch: "x64",
+    data_directory:
+      "\\\\wsl.localhost\\Ubuntu\\home\\avery\\.local\\share\\subagent-platform",
+    wsl_distro: "Ubuntu",
+  },
+} satisfies Record<PreviewRuntime, Partial<AboutInfo["runtime"]>>;
+
+/** The proxy's own tools for choosing where the plugin runs. */
+export const previewRuntimeChoice = (
+  runsIn: PreviewRuntime | undefined,
+  chosen: unknown,
+) => {
+  const distros = ["Ubuntu", "Debian"];
+
+  return {
+    app_get_runtime_choice: {
+      distro: runsIn === "wsl" ? "Ubuntu" : null,
+      distros,
+    },
+    app_set_runtime_choice: { distro: chosen, distros },
+  };
+};
+
 export const previewAbout = (
   claude: ProviderReadiness,
   behind: boolean,
+  runsIn?: PreviewRuntime,
 ): AboutInfo => ({
   build: {
     version: "0.2.0",
@@ -36,12 +71,15 @@ export const previewAbout = (
     arch: "arm64",
     launcher: "stdio",
     data_directory: "/Users/avery/.local/share/subagent-platform",
+    ...(runsIn && previewRuntimes[runsIn]),
   },
   providers: {
     claude: {
       displayName: "Claude",
       cliName: "Claude Code",
       readiness: claude,
+      // A new distro starts signed out.
+      ...(runsIn === "wsl" && { sign_in_command: "claude auth login" }),
       updateUrl: "https://code.claude.com/docs/en/setup#update-claude-code",
       recommended: { version: "2.1.328", behind },
       upgrade: {

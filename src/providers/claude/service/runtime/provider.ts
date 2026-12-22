@@ -28,6 +28,7 @@ import { claudeMetadata } from "../../shared/metadata.ts";
 import { claudeSettingsSchema } from "../../shared/settings.ts";
 import { ClaudeCli, claudeCliSupport } from "../configuration/executable.ts";
 import type { SettingsReader } from "../configuration/session-settings.ts";
+import { claudeSignedOut } from "../configuration/sign-in.ts";
 import { claudeTaskPolicy } from "../configuration/task-policy.ts";
 import { claudeUpgradeInfo } from "../configuration/upgrade.ts";
 import {
@@ -112,7 +113,12 @@ export class ClaudeAgentProvider implements Provider {
     const readiness = await this.readiness({ refresh });
     if (refresh) await this.updateMetadata(true);
 
-    return providerAbout(
+    const { executable } = readiness.details;
+
+    const signedOut =
+      readiness.ready && executable && (await claudeSignedOut(executable));
+
+    const about = await providerAbout(
       {
         id: this.id,
         metadata: claudeMetadata,
@@ -123,6 +129,10 @@ export class ClaudeAgentProvider implements Provider {
       readiness,
       refresh,
     );
+
+    return signedOut
+      ? { ...about, sign_in_command: "claude auth login" }
+      : about;
   }
 
   async readiness(options?: CheckOptions): Promise<ProviderReadiness> {

@@ -8,6 +8,7 @@ import { packagePath } from "../service/runtime.ts";
 import { requireDistroSetup } from "./distro-setup.ts";
 import { withoutWindowsFolders } from "./drive-mounts.ts";
 import { readChosenDistro, runtimeChoicePath } from "./runtime-choice.ts";
+import { runtimeTools } from "./runtime-tools.ts";
 import { wslPaths } from "./windows-host.ts";
 import { proxyCommand, wslExecutable } from "./wsl-command.ts";
 
@@ -19,8 +20,9 @@ import { proxyCommand, wslExecutable } from "./wsl-command.ts";
  */
 export async function runHostProxy(
   entry: "stdio.js" | "claude-code-stdio.js",
-  options: Omit<StdioProxyOptions, "paths" | "connect">,
+  host: Pick<StdioProxyOptions, "host" | "name" | "extend">,
 ) {
+  const entryPath = packagePath("dist", entry);
   const paths = wslPaths();
 
   if (paths) {
@@ -29,12 +31,16 @@ export async function runHostProxy(
       paths.drives,
     );
 
-    return runStdioProxy({ ...options, paths });
+    return runStdioProxy({
+      ...host,
+      paths,
+      ownTools: runtimeTools(entryPath),
+    });
   }
 
-  if (process.platform !== "win32") return runStdioProxy(options);
+  if (process.platform !== "win32") return runStdioProxy(host);
 
-  const entryPath = packagePath("dist", entry);
+  const options = { ...host, ownTools: runtimeTools(entryPath) };
   let distro: string | undefined;
 
   try {

@@ -8,7 +8,13 @@ import {
 import { budgetRaiseSchema } from "../../../src/core/shared/tasks/model.ts";
 import * as taskList from "../../../src/core/shared/tasks/task-list.ts";
 import { fixtureCommands } from "../../service/fixture-provider-metadata.ts";
-import { catalogRead, previewAbout, previewCodexWorker } from "./about.ts";
+import {
+  catalogRead,
+  previewAbout,
+  previewCodexWorker,
+  previewRuntimeChoice,
+  type PreviewRuntime,
+} from "./about.ts";
 import { PREVIEW_ARCHIVE_TOOLS, previewArchiveTool } from "./archive-tools.ts";
 import { previewTasks } from "./fixtures.ts";
 import { livePreview, type PreviewData } from "./live-preview.ts";
@@ -64,6 +70,8 @@ export type PreviewOptions = {
   claudeSandboxUnavailable?: boolean;
   /** Reports that Codex has no Windows sandbox set up. */
   codexSandboxMissing?: boolean;
+  /** Reports a Windows computer, with the service on Windows or in WSL. */
+  runsIn?: PreviewRuntime;
   /** Managed policies reported by provider discovery. */
   managedPolicy?: Partial<Record<"claude" | "codex", ProviderPolicy>>;
   /** Which plan usage the view reports. Normal when unset. */
@@ -454,8 +462,13 @@ export function previewTool(
 
   const fixtures: Record<string, unknown> = {
     app_get_about: options.claudeUnavailable
-      ? previewAbout(previewClaudeUnavailable, true)
-      : previewAbout(previewClaudeReadiness(options.claudeSignInEnding), false),
+      ? previewAbout(previewClaudeUnavailable, true, options.runsIn)
+      : previewAbout(
+          previewClaudeReadiness(options.claudeSignInEnding),
+          false,
+          options.runsIn,
+        ),
+    ...previewRuntimeChoice(options.runsIn, args.distro),
     app_check_plugin_installs: { duplicate: false },
     app_preview_task_deletion: previewTaskDeletion(tasks, args),
     open_subagent_platform: openPanel(args, options),

@@ -1,12 +1,19 @@
 import type {
   AboutInfo,
   ProviderAbout,
+  RuntimeChoice,
 } from "../../../../../core/shared/about/types.ts";
 import {
   aboutDiagnostics,
   aboutSections,
 } from "../../../../../panel/features/settings/about-details.ts";
+import {
+  runtimeNote,
+  runtimeOptions,
+  WINDOWS,
+} from "../../../../../panel/features/settings/runtime-choice.ts";
 import { Action } from "../../ui/action.tsx";
+import { Choice } from "../../ui/choice.tsx";
 import { CommandLine } from "../../ui/command-line.tsx";
 import { Disclosure } from "../../ui/disclosure.tsx";
 import { Box, Link, Text } from "../../ui/elements.ts";
@@ -18,6 +25,7 @@ import { view } from "../../ui/view.ts";
 
 const ATTEMPT = "page:about-attempt";
 const INFO = "page:about-info";
+const CHOSEN = "page:about-runtime-chosen";
 
 /** The service's details, kept while they are read again. */
 function aboutInfo() {
@@ -86,6 +94,39 @@ function Cli({ version, cli, pending, error, onRecheck }: CliProps) {
   );
 }
 
+/** Where the plugin runs, with the choice for its next start. */
+function Runtime({ distro }: { distro: string | undefined }) {
+  const { controller, local } = view();
+
+  const read = local.load("page:about-runtime", () =>
+    controller.tool<RuntimeChoice>("app_get_runtime_choice"),
+  );
+
+  const choice = local.get<RuntimeChoice>(CHOSEN) ?? read.value;
+
+  return (
+    <Box flexDirection="column" gap="xs">
+      <Choice
+        label="Runs in"
+        help={runtimeNote(choice, distro)}
+        value={(choice ? choice.distro : distro) ?? WINDOWS}
+        options={runtimeOptions(choice, distro)}
+        onSelect={(value) =>
+          controller.run(async () => {
+            local.set(
+              CHOSEN,
+              await controller.tool<RuntimeChoice>("app_set_runtime_choice", {
+                distro: value === WINDOWS ? null : value,
+              }),
+            );
+          })
+        }
+      />
+      {read.error && <Failure>{read.error}</Failure>}
+    </Box>
+  );
+}
+
 /** Versions and runtime details, read only while About shows. */
 export function About() {
   const { controller, host, state } = view();
@@ -109,8 +150,12 @@ export function About() {
       {sections.map(({ title, rows }) => (
         <Section title={title}>
           <Box flexDirection="column" gap="xs">
-            {rows.map(({ label, value, cli, dataDirectory }) =>
-              cli ? (
+            {rows.map(({ label, value, cli, dataDirectory, runtime }) => {
+              if (runtime) {
+                return <Runtime distro={info.runtime.wsl_distro} />;
+              }
+
+              return cli ? (
                 <Cli
                   version={value}
                   cli={cli}
@@ -133,8 +178,8 @@ export function About() {
                     </Box>
                   )}
                 </FactRow>
-              ),
-            )}
+              );
+            })}
           </Box>
         </Section>
       ))}

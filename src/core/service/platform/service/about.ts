@@ -43,6 +43,7 @@ export async function aboutInfo(
       arch: process.arch,
       launcher: serviceIdentity().launcher,
       data_directory: hostPath(dataDirectory()),
+      wsl_distro: wslPaths()?.distro,
     },
     providers: Object.fromEntries(providers),
   };

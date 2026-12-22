@@ -12,6 +12,7 @@ import {
 } from "./settings-about-search.ts";
 import { SettingsDataDirectory } from "./settings-data-directory.tsx";
 import { SettingsProviderVersion } from "./settings-provider-version.tsx";
+import { SettingsRuntime } from "./settings-runtime.tsx";
 
 type SettingsAboutContentProps = {
   info: AboutInfo;
@@ -59,7 +60,7 @@ export function SettingsAboutContent({
             <SettingsSearchHighlight text={title} />
           </h3>
           <dl>
-            {rows.map(({ label, value, cli, dataDirectory }) => {
+            {rows.map(({ label, value, cli, dataDirectory, runtime }) => {
               if (cli) {
                 return (
                   <SettingsProviderVersion
@@ -77,11 +78,23 @@ export function SettingsAboutContent({
                 );
               }
 
+              if (runtime) {
+                return (
+                  <SettingsRuntime
+                    key={label}
+                    value={value}
+                    distro={info.runtime.wsl_distro}
+                  />
+                );
+              }
+
               return dataDirectory ? (
                 <SettingsDataDirectory
                   key={label}
                   path={value}
-                  platform={info.runtime.platform}
+                  platform={
+                    info.runtime.wsl_distro ? "win32" : info.runtime.platform
+                  }
                 />
               ) : (
                 <div key={label}>

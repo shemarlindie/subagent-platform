@@ -563,9 +563,14 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
       // The proxy advertises the service's tool contract: names, metadata,
       // schemas, annotations and descriptions. It also lists the Codex host's
-      // own tools, which the HTTP MCP server leaves out.
-      const { app_check_plugin_installs: hostTool, ...shared } =
-        definitionsByName(stdioTools);
+      // own tools, which the HTTP MCP server leaves out, and on Windows the
+      // tools the proxy runs itself.
+      const {
+        app_check_plugin_installs: hostTool,
+        app_get_runtime_choice: _read,
+        app_set_runtime_choice: _write,
+        ...shared
+      } = definitionsByName(stdioTools);
 
       assert.ok(hostTool);
       assert.deepEqual(shared, definitionsByName(tools));

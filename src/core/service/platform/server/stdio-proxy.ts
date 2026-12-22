@@ -30,6 +30,7 @@ import {
   toolStructuredContent,
   withConversation,
 } from "./tools.ts";
+import type { AnyTool } from "./tools/definition.ts";
 
 /**
  * How long a proxied call may take: the folder picker waits for the user,
@@ -72,6 +73,8 @@ export interface StdioProxyOptions {
   ) => void | Promise<string[]>;
   /** Set in a WSL distro, where the host still sends Windows paths. */
   paths?: WslPaths;
+  /** Tools this proxy runs itself, without the service. */
+  ownTools?: Record<string, AnyTool>;
   /** Finds or starts the service. The default is this machine's own. */
   connect?: () => Promise<ServiceConnection>;
 }
@@ -86,6 +89,7 @@ export async function runStdioProxy({
   name,
   extend,
   paths,
+  ownTools = {},
   connect = connectService,
 }: StdioProxyOptions) {
   const service = serviceClient(async () => {
@@ -96,7 +100,10 @@ export async function runStdioProxy({
   });
 
   // Definitions supply schemas only; the proxy forwards calls to the service.
-  const tools = definitions({} as Control, "local", "parent", host);
+  const tools = {
+    ...definitions({} as Control, "local", "parent", host),
+    ...ownTools,
+  };
 
   const hintsFor = (meta?: Record<string, unknown>): HostHints => {
     const { directory, ...hints } = readHints(host, meta);
@@ -112,6 +119,14 @@ export async function runStdioProxy({
 
     if (!d) {
       return { error: `Unknown tool: ${tool}` };
+    }
+
+    if (Object.hasOwn(ownTools, tool)) {
+      try {
+        return { result: await d.run(d.schema.parse(input)) };
+      } catch (error) {
+        return { error: (error as Error).message };
+      }
     }
 
     let args = input;

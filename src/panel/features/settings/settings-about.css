@@ -119,6 +119,11 @@
   grid-column: 1 / -1;
   font-family: var(--font-sans);
 }
+.settings-about .settings-runtime-note {
+  grid-column: 1 / -1;
+  font-family: var(--font-sans);
+  color: var(--muted);
+}
 .settings-claude-upgrade .command-line {
   width: 100%;
 }

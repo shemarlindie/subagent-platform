@@ -4,11 +4,16 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { dataDirectory } from "../service/environment.ts";
+import { windowsDataEnv } from "./windows-folders.ts";
 
 const runtimeChoice = z.strictObject({ distro: z.string().trim().min(1) });
 
-/** The Windows file that names the WSL2 distro both plugins run in. */
-export const runtimeChoicePath = () => join(dataDirectory(), "runtime.json");
+/**
+ * The file that names the WSL2 distro both plugins run in. It stays in the
+ * native Windows data directory, which a proxy in WSL reaches too.
+ */
+export const runtimeChoicePath = () =>
+  join(process.env[windowsDataEnv] ?? dataDirectory(), "runtime.json");
 
 /** The chosen distro, or undefined for native Windows, the default. */
 export function readChosenDistro() {

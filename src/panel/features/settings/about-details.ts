@@ -6,6 +6,7 @@ import {
   formatUserDateTime,
   type UserDateTimePreferences,
 } from "../../shared/utils/user-date-time.ts";
+import { runtimeLabel } from "./runtime-choice.ts";
 
 function workingTree(dirty?: boolean) {
   if (dirty === undefined) return "Unknown";
@@ -21,7 +22,7 @@ const SDK_LABELS: Record<string, string> = {
 
 /**
  * `copy` replaces the displayed value in copied diagnostics. `cli` and
- * `dataDirectory` mark the rows that offer more than their value.
+ * `dataDirectory` and `runtime` mark the rows that offer more than their value.
  */
 type AboutRow = {
   label: string;
@@ -29,13 +30,15 @@ type AboutRow = {
   copy?: string;
   cli?: ProviderAbout;
   dataDirectory?: true;
+  runtime?: true;
 };
 
 type AboutSection = { title: string; rows: AboutRow[] };
 
 /** A provider's CLI version, status and location. */
-function providerSection(cli: ProviderAbout): AboutSection {
+function providerSection(cli: ProviderAbout, distro?: string): AboutSection {
   const { displayName, cliName, readiness, upgrade } = cli;
+  const { sign_in_command: signIn } = cli;
   const { version, minimum_version: minimum, executable } = readiness.details;
 
   return {
@@ -46,6 +49,14 @@ function providerSection(cli: ProviderAbout): AboutSection {
         label: "CLI status",
         value: readiness.ready ? "Ready" : "Needs attention",
       },
+      ...(signIn
+        ? [
+            {
+              label: "Sign-in",
+              value: `Signed out. Run ${signIn} in ${distro ?? "a terminal"}.`,
+            },
+          ]
+        : []),
       ...(minimum ? [{ label: "Minimum CLI version", value: minimum }] : []),
       ...(upgrade
         ? [{ label: "Installation", value: upgrade.installation }]
@@ -91,7 +102,9 @@ export function aboutSections(
           : []),
       ],
     },
-    ...Object.values(providers).map(providerSection),
+    ...Object.values(providers).map((cli) =>
+      providerSection(cli, runtime.wsl_distro),
+    ),
     {
       title: "SDKs",
       rows: build.sdks.map(({ name, version }) => ({
@@ -102,6 +115,15 @@ export function aboutSections(
     {
       title: "Service runtime",
       rows: [
+        ...(runtime.platform === "win32" || runtime.wsl_distro
+          ? [
+              {
+                label: "Runs in",
+                value: runtimeLabel(runtime.wsl_distro),
+                runtime: true as const,
+              },
+            ]
+          : []),
         { label: "Node.js", value: runtime.node },
         { label: "Platform", value: `${runtime.platform} · ${runtime.arch}` },
         {

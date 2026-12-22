@@ -25,8 +25,18 @@ export interface AboutInfo {
     arch: string;
     launcher: string;
     data_directory: string;
+    /** The WSL distro the service runs in, when it does. */
+    wsl_distro?: string;
   };
   providers: Record<string, ProviderAbout>;
+}
+
+/** Where the plugin runs after the hosts restart. */
+export interface RuntimeChoice {
+  /** The chosen WSL2 distro, or null for Windows. */
+  distro: string | null;
+  /** The distros to choose from. */
+  distros: string[];
 }
 
 export interface ProviderAbout {
@@ -36,4 +46,6 @@ export interface ProviderAbout {
   recommended?: { version: string; behind: boolean };
   upgrade?: ProviderUpgradeInfo;
   updateUrl?: string;
+  /** The command that signs in, when the CLI says no one is signed in. */
+  sign_in_command?: string;
 }
