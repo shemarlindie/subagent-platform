@@ -70,6 +70,7 @@ export async function serve({
 
   const data = dataDirectory();
   ensureDataDirectory(data);
+  // Creation doesn't change an existing directory, so tighten it on POSIX.
   chmodSync(data, 0o700);
   const release = await lease(data);
   process.once("exit", release);
