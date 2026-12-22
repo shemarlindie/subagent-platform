@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { access, mkdir, readFile, realpath } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { delimiter, isAbsolute, join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -8,7 +16,8 @@ import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-import { serviceEnv } from "../tests/support/service.ts";
+import { extractPackage } from "../tests/support/packed-package.ts";
+import { freePort, serviceEnv, stopService } from "../tests/support/service.ts";
 
 export const exec = promisify(execFile);
 
@@ -19,7 +28,7 @@ function outsideCheckout(path) {
 }
 
 /** Exercise the package through the same stdio entry the host launches. */
-export async function connect(pkg, service, cwd) {
+async function connect(pkg, service, cwd) {
   const env = serviceEnv(service);
   delete env.NODE_OPTIONS;
   delete env.NODE_PATH;
@@ -100,6 +109,24 @@ export async function until(description, check) {
   throw new Error("Timed out waiting for " + description);
 }
 
+/** Deletes a task and its native session once `check` accepts the preview. */
+export async function deleteTask(service, task, check = () => {}) {
+  const selection = { task_ids: [task.id], delete_agent_task: true };
+  const preview = await panel(service, "app_preview_task_deletion", selection);
+  assert.equal(preview.tasks.length, 1);
+  assert.equal(preview.tasks[0].id, task.id);
+  check(preview.tasks[0]);
+  assert.ok(preview.confirmation);
+
+  const removed = await panel(service, "app_delete_tasks", {
+    ...selection,
+    confirmation: preview.confirmation,
+  });
+
+  assert.equal(removed.status, "deleted");
+  await assert.rejects(access(task.session_state_ref), { code: "ENOENT" });
+}
+
 export function completed(client, id, turn) {
   return until("turn " + turn + " to complete", async () => {
     const task = await call(client, "get_task", { task_id: id });
@@ -120,7 +147,7 @@ export function completed(client, id, turn) {
   });
 }
 
-export async function project(root, git) {
+async function project(root, git) {
   const dir = join(root, git ? "repository" : "folder");
   await mkdir(dir);
 
@@ -147,7 +174,7 @@ export async function project(root, git) {
 }
 
 /** Identify the selected installation, including the service launched by the proxy. */
-export async function checkPackage(pkg, service) {
+async function checkPackage(pkg, service) {
   assert.ok(
     outsideCheckout(await realpath(pkg)),
     "Extract outside the checkout",
@@ -164,4 +191,106 @@ export async function checkPackage(pkg, service) {
   assert.equal(await realpath(info.installRoot), pkg);
 
   return about.build;
+}
+
+/** Runs `check` against the packaged service with its own data, then stops it. */
+export async function withPackage(check) {
+  const root = await realpath(
+    await mkdtemp(join(tmpdir(), "package-qualification-")),
+  );
+
+  const service = { data: join(root, "data"), port: await freePort() };
+  const context = { service };
+  const failures = [];
+
+  try {
+    const { pkg } = await extractPackage(root);
+
+    context.register = (dir) =>
+      exec(
+        process.execPath,
+        [join(pkg, "dist/projects-cli.js"), "register", dir],
+        { env: serviceEnv(service), cwd: root },
+      );
+
+    // The proxy starts a service when none is running.
+    context.connect = async () => {
+      await context.client?.close();
+      context.client = await connect(pkg, service, root);
+    };
+
+    context.repository = await project(root, true);
+    context.folder = await project(root, false);
+    await context.register(context.repository);
+    await context.register(context.folder);
+    await context.connect();
+
+    context.workers = await call(context.client, "list_workers", {
+      catalog: "omit",
+    });
+
+    context.build = await checkPackage(pkg, service);
+    await check(context);
+  } catch (error) {
+    failures.push(error);
+  }
+
+  // Attempt every cleanup step in order. Preserve service data if cleanup fails.
+  const cleanupFailures = [];
+
+  for (const cleanup of [
+    () => context.client?.close(),
+    () =>
+      stopService(service).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+      }),
+  ]) {
+    try {
+      await cleanup();
+    } catch (error) {
+      cleanupFailures.push(error);
+    }
+  }
+
+  if (!cleanupFailures.length) {
+    await rm(root, { recursive: true, force: true, maxRetries: 6 }).catch(
+      (error) => cleanupFailures.push(error),
+    );
+  }
+
+  if (cleanupFailures.length) {
+    throw new AggregateError(
+      [...failures, ...cleanupFailures],
+      "Qualification cleanup failed. Inspect " + root,
+    );
+  }
+
+  if (failures.length) throw failures[0];
+}
+
+/** Runs one scenario and prints its outcome with the build and CLI it used. */
+export async function report(context, worker, details, scenario) {
+  const { build } = context;
+
+  const record = {
+    ...details,
+    platform: process.platform,
+    arch: process.arch,
+    cli: worker.readiness.details.version,
+    plugin: build.version,
+    commit: build.commit ?? null,
+    built_at: build.built_at,
+    dirty: build.dirty ?? null,
+  };
+
+  try {
+    const evidence = await scenario(context);
+    console.log(JSON.stringify({ ...record, outcome: "passed", ...evidence }));
+  } catch (error) {
+    console.error(
+      JSON.stringify({ ...record, outcome: "failed", message: error.message }),
+    );
+
+    throw error;
+  }
 }

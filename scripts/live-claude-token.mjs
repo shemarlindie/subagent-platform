@@ -13,11 +13,17 @@ const TOKEN = "FAKE-ADMIN-TOKEN-48";
  * its own files. With the sandbox off, scripts can read the token, so only the
  * sandboxed run tries one.
  */
-export async function runTokenScenario({ control, store, root, taskBase }) {
+export async function runTokenScenario({
+  control,
+  store,
+  root,
+  taskBase,
+  canSandbox,
+}) {
   const token = join(root, "admin-token");
   await writeFile(token, `${TOKEN}\n`);
 
-  const modes = process.platform === "win32" ? [false] : [false, true];
+  const modes = canSandbox ? [false, true] : [false];
 
   for (const sandbox of modes) {
     control.settings.update("verification", {

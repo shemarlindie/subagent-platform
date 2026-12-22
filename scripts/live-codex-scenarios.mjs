@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { access, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
-import { call, completed, panel, until } from "./live-codex-package.mjs";
 import { taskServer } from "./live-codex-servers.mjs";
+import { call, completed, deleteTask, panel, until } from "./live-package.mjs";
 
 export const model = "gpt-6-luna";
 
@@ -94,23 +94,11 @@ async function sessionLifecycle(service, task) {
   await deleteSession(service, task);
 }
 
-async function deleteSession(service, task, children = []) {
-  const selection = { task_ids: [task.id], delete_agent_task: true };
-  const preview = await panel(service, "app_preview_task_deletion", selection);
-  assert.equal(preview.tasks.length, 1);
-  assert.equal(preview.tasks[0].id, task.id);
-  assert.equal(preview.tasks[0].session?.tree?.root, task.session_id);
-  assert.deepEqual(preview.tasks[0].session.tree.children, children);
-  assert.ok(preview.confirmation);
-
-  const removed = await panel(service, "app_delete_tasks", {
-    ...selection,
-    confirmation: preview.confirmation,
+const deleteSession = (service, task, children = []) =>
+  deleteTask(service, task, ({ session }) => {
+    assert.equal(session?.tree?.root, task.session_id);
+    assert.deepEqual(session.tree.children, children);
   });
-
-  assert.equal(removed.status, "deleted");
-  await assert.rejects(access(task.session_state_ref), { code: "ENOENT" });
-}
 
 export async function folder(context) {
   const id = await start(

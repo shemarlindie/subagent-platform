@@ -16,8 +16,11 @@ See [Session restrictions](configuration.md#session-restrictions) and
 Use WinGet or install Codex globally with npm. Restart the service after
 changing `PATH`. The worker requests
 [MXC](https://developers.openai.com/codex/windows/) when available unless your
-settings or managed policy select a sandbox. If commands fail to start, check
-the CLI’s sandbox setup under the service account.
+settings or managed policy select a sandbox.
+
+If MXC is unavailable and no sandbox is configured, **Ask for approval** prompts
+for every command and **Read only** can't run any. Run `codex` once in a
+terminal under the service account and complete its sandbox setup.
 
 ## Upgrade guidance
 
@@ -48,7 +51,8 @@ history.
 
 Check the printed CLI path. Results name the build, CLI, model and outcome.
 Append scenario names to run a subset. Windows and Linux run `reads` by default.
-You can also select it on macOS.
+You can also select it on macOS. Windows also runs the
+[sandbox and service loss checks](#check-the-windows-sandbox-and-service-loss).
 
 - `command` checks token usage, compaction, archive, restore and deletion in a
   Git checkout.
@@ -69,6 +73,24 @@ version since the qualified one, and handle changes that affect tasks.
 
 When a newer candidate passes, set `qualified` in
 `src/providers/codex/service/configuration/executable.ts` to its version.
+
+### Check the Windows sandbox and service loss
+
+These scenarios run on x64 and ARM64. Their projects and blocked folders are
+temporary folders in your home folder, because sandboxes can write to Temp.
+
+| Scenario    | Checks                                                                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `sandbox`   | **Ask for approval** writes in the project, **Read only** reads it, and neither writes outside. Nothing is approved.                 |
+| `interrupt` | Interrupting a turn stops its sandboxed command and that command's background process.                                               |
+| `service`   | Killing the isolated service does the same. A new service then continues the same session.                                           |
+| `approved`  | Killing the service stops a command approved to run outside the sandbox. The result reports what happened to its background process. |
+
+`command_exit_ms` is the time the command took to stop. The checks wait past the
+time its late write was due.
+
+Claude shares the `interrupt` and `service` checks. See
+[Live Claude checks](claude-verification.md#live-claude-checks).
 
 ### Check Linux managed policy
 

@@ -7,7 +7,7 @@ import {
   inspectProcess,
   isExtensionService,
 } from "../src/core/service/platform/service/process-info.ts";
-import { exec } from "./live-codex-package.mjs";
+import { exec } from "./live-package.mjs";
 
 /** A process's working folder, or undefined once it exits. */
 async function workingFolder(pid) {

@@ -18,7 +18,10 @@ import {
   runFoldersScenario,
 } from "./live-claude-edits.mjs";
 import { runIsolatedScenario } from "./live-claude-isolated.mjs";
+import { runRefusalScenario } from "./live-claude-refusal.mjs";
 import { runTokenScenario } from "./live-claude-token.mjs";
+import { report, withPackage } from "./live-package.mjs";
+import { stopped } from "./live-windows-scenarios.mjs";
 
 /** A task's latest reply text, or "" before it has replied. */
 const latestReply = (store, id) =>
@@ -47,17 +50,10 @@ assert.ok(
     "edits",
     "folders",
     "token",
+    ...(process.platform === "win32" ? ["interrupt", "service"] : []),
   ].includes(scenario),
-  "Choose read, resume, sandbox, mcp, budget, parity, isolated, edits, folders, or token",
+  "Choose read, resume, sandbox, mcp, budget, parity, isolated, edits, folders, or token. Windows adds interrupt and service",
 );
-
-if (process.platform === "win32" && scenario === "sandbox") {
-  console.error(
-    "Claude Code Bash sandboxing requires WSL2 on Windows. Run this scenario inside WSL2.",
-  );
-
-  process.exit(1);
-}
 
 // Every task runs on this model and effort; an empty value inherits the CLI default.
 const modelChoice = {
@@ -84,6 +80,32 @@ console.log(
 console.log(
   `Model ${modelChoice.model || "default"}, effort ${modelChoice.reasoning_effort}`,
 );
+
+if (["interrupt", "service"].includes(scenario)) {
+  const worker = {
+    provider: "claude",
+    ...modelChoice,
+    provider_options: { claude: { permission_mode: "default" } },
+  };
+
+  await withPackage((context) =>
+    report(
+      context,
+      context.workers.find((candidate) => candidate.provider === "claude"),
+      { scenario, requested_model: modelChoice.model },
+      () =>
+        stopped(context, worker, {
+          by: scenario,
+          approved: true,
+          // On Windows, Claude Code exits with the service and leaves its
+          // Bash command running.
+          leavesCommand: scenario === "service",
+        }),
+    ),
+  );
+
+  process.exit();
+}
 
 const edits = scenario === "edits" ? observedEditsProvider(cli) : undefined;
 
@@ -199,17 +221,27 @@ execFileSync("git", [
 const taskBase = { provider: "claude", ...modelChoice, repository: repo };
 
 const store = new Store(join(root, "tasks.sqlite"));
+const claude = provider();
+await claude.updateMetadata(true);
+
+const canSandbox = !claude.metadata.nativePermissions.sandbox.unavailable;
 
 const control = new Control(
   store,
   new Workspaces(join(root, "worktrees"), [repo]),
-  new Map([["claude", provider()]]),
+  new Map([["claude", claude]]),
 );
 
-if (scenario === "token") {
+if (scenario === "sandbox" && !canSandbox) {
+  try {
+    await runRefusalScenario({ control, store, taskBase });
+  } finally {
+    await control.close();
+  }
+} else if (scenario === "token") {
   // Worktrees live in the data directory, beside the admin token.
   process.env.SUBAGENT_PLATFORM_DATA = root;
-  await runTokenScenario({ control, store, root, taskBase });
+  await runTokenScenario({ control, store, root, taskBase, canSandbox });
 } else if (scenario === "isolated") {
   await runIsolatedScenario({ control, store, repo, root, taskBase });
 } else if (scenario === "folders") {
