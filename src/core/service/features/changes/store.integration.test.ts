@@ -313,6 +313,9 @@ describe("canonical edit paths", () => {
         "metadata/config",
         ".",
         ...(caseInsensitive ? [".GIT/config"] : []),
+        ...(process.platform === "win32"
+          ? ["\\\\host.invalid\\share\\file.txt"]
+          : []),
       ]) {
         changes.record(task, edit(path));
         changes.unrecorded(task, path);

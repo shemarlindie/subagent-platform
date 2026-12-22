@@ -62,11 +62,11 @@ test("file links open their path without a line suffix where a view opens files"
 
   render(
     <FileLinkContext value={openFile}>
-      <MarkdownView content="[a](src/a.ts:42-50) [b](/w/my%20b.ts#L3) [c](README.md:12:3) [d](docs/d.md) [e](Makefile:12) [drive](C:/dev/app.ts:8) [backslash](D:%5Csrc%5Capp.ts#L3)" />
+      <MarkdownView content="[a](src/a.ts:42-50) [b](/w/my%20b.ts#L3) [c](README.md:12:3) [d](docs/d.md) [e](Makefile:12) [drive](C:/dev/app.ts:8) [backslash](D:%5Csrc%5Capp.ts#L3) [share](%5C%5Cserver%5Cshare%5Capp.ts#L3)" />
     </FileLinkContext>,
   );
 
-  const names = ["a", "b", "c", "d", "e", "drive", "backslash"];
+  const names = ["a", "b", "c", "d", "e", "drive", "backslash", "share"];
   for (const name of names) fireEvent.click(screen.getByText(name));
 
   // Each link is idle again once its open settles.
@@ -82,6 +82,7 @@ test("file links open their path without a line suffix where a view opens files"
     "Makefile",
     "C:/dev/app.ts",
     "D:\\src\\app.ts",
+    "\\\\server\\share\\app.ts",
   ]);
 });
 

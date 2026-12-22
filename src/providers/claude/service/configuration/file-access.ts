@@ -1,7 +1,11 @@
 import { realpath } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { within } from "../../../../core/service/features/workspaces/workspace.ts";
+import {
+  untrustedNetworkPath,
+  within,
+  withoutUncPrefix,
+} from "../../../../core/service/features/workspaces/workspace.ts";
 import { dataDirectory } from "../../../../core/service/platform/service/environment.ts";
 import { adminTokenPath } from "../../../../core/service/platform/service/token.ts";
 import { scalarText } from "../../../../core/shared/text.ts";
@@ -47,14 +51,25 @@ async function actualPath(path: string) {
   }
 }
 
-/** The resolved path a native file tool's input names. */
-async function toolTarget(input: Record<string, unknown>, workspace: string) {
+/**
+ * The path a native file tool's input names, resolved unless it is a network
+ * path outside the workspace, the data directory and `trusted`.
+ */
+async function toolTarget(
+  input: Record<string, unknown>,
+  workspace: string,
+  trusted: string,
+) {
   const path = scalarText(
     input.file_path ?? input.notebook_path ?? input.path,
     workspace,
   );
 
-  return actualPath(resolve(workspace, path));
+  const target = withoutUncPrefix(resolve(workspace, path));
+
+  return untrustedNetworkPath(target, [workspace, dataDirectory(), trusted])
+    ? target
+    : actualPath(target);
 }
 
 /** Folders the worker reads and must not change. */
@@ -71,7 +86,7 @@ export async function deniedFileAccess(
   const writes = writeTools.includes(tool);
   const search = searchTools.includes(tool);
   if (tool !== "Read" && !writes && !search) return;
-  const target = await toolTarget(input, workspace);
+  const target = await toolTarget(input, workspace, dirname(token));
 
   if (search ? within(target, token) : target === token) {
     return "The admin token is off limits";
@@ -100,7 +115,7 @@ export async function writesStaging(
 ) {
   return (
     writeTools.includes(tool) &&
-    within(staging, await toolTarget(input, workspace))
+    within(staging, await toolTarget(input, workspace, staging))
   );
 }
 

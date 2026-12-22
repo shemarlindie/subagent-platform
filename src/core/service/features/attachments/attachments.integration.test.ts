@@ -249,6 +249,15 @@ test("each attachment kind is snapshotted with its generated title, and invalid 
     ],
   ];
 
+  if (process.platform === "win32") {
+    const path = "\\\\host.invalid\\share\\note.txt";
+
+    rejected.push([
+      { attachments: [{ source: "file", path, summary: "S." }] },
+      /outside the project/,
+    ]);
+  }
+
   for (const [extra, error] of rejected) {
     await assert.rejects(c.start("alice", { ...input(repo), ...extra }), error);
   }
