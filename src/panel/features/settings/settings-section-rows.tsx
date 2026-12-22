@@ -37,7 +37,6 @@ export function SettingsSectionRows({
           return (
             <ModelTable
               loading={loading}
-              reserveProviderScope={loading && section.id === "models"}
               key={row.scopes.map((scope) => scope.id).join(":")}
               scopes={scopes}
               control={control}

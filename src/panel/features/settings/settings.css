@@ -172,16 +172,6 @@
   align-items: center;
   color: var(--accent);
 }
-.settings-model-loading-control {
-  width: 100%;
-  height: 30px;
-  border-radius: 6px;
-}
-.settings-model-loading-label {
-  width: min(72%, 100px);
-  height: 8px;
-  margin-inline-start: 2px;
-}
 .settings-loading-input:disabled {
   border-color: var(--line);
   background: var(--hover);
@@ -402,9 +392,6 @@ input[type="number"]::-webkit-inner-spin-button {
   .model-table-row > .setting-label {
     grid-column: 1 / -1;
     margin-top: 6px;
-  }
-  .settings-model-loading-label {
-    grid-column: 1 / -1;
   }
 }
 .model-id {
