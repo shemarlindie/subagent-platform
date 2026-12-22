@@ -9,7 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { isProcessRunning } from "../src/core/service/platform/service/process-info.ts";
@@ -63,8 +63,21 @@ async function withFolders(context, check) {
   }
 }
 
-/** Waits for `done`, answering each permission request with `approve`. */
-function answering({ client, service }, task_id, approve, done) {
+/** A shell command as the scenario wrote it, without Codex's PowerShell call. */
+function shellCommand(command = "") {
+  const text = command.replaceAll("\\\\", "\\");
+
+  const call =
+    /^"[^"]+\\(?:powershell|pwsh)\.exe" (?:-NoProfile )?-Command (["'])(.*)\1$/s;
+
+  return call.exec(text)?.[2] ?? text;
+}
+
+/**
+ * Waits for `done`, denying every permission request except one for exactly
+ * `command`. When `command` is set, any other request fails the scenario.
+ */
+function answering({ client, service }, task_id, command, done) {
   const requests = new Set();
 
   return until("the commands", async () => {
@@ -73,12 +86,18 @@ function answering({ client, service }, task_id, approve, done) {
 
     if (request && !requests.has(request.id)) {
       requests.add(request.id);
+      const approved = shellCommand(request.input?.command) === command;
 
       await panel(service, "app_submit_input", {
         task_id,
         request_id: request.id,
-        approved: approve,
+        approved,
       });
+
+      assert.ok(
+        approved || !command,
+        "Unexpected request: " + JSON.stringify(request.input),
+      );
     }
 
     const result = await done(task);
@@ -88,6 +107,23 @@ function answering({ client, service }, task_id, approve, done) {
       throw new Error("Turn " + task.status + ": " + (task.error ?? ""));
     }
   });
+}
+
+/** Requires that `command` ran, and that it succeeded or was denied access. */
+function assertRan(events, command, allowed) {
+  const runs = events.filter(
+    ({ type, data }) => type === "tool.completed" && data.name === "Shell",
+  );
+
+  const run = runs.find(
+    ({ data }) => shellCommand(data.input.command) === command,
+  );
+
+  const ran = JSON.stringify(runs.map(({ data }) => data.input.command));
+  assert.ok(run, `Not run: ${command}. Commands: ${ran}`);
+  const { error, content } = run.data;
+  assert.equal(error, !allowed, command + ": " + content);
+  if (!allowed) assert.match(content, /PermissionDenied/);
 }
 
 /**
@@ -103,11 +139,9 @@ export async function sandbox(context, worker) {
       const allowed = join(project, worker_profile + "-inside.txt");
       const denied = join(outside, worker_profile + "-outside.txt");
 
-      const commands = [
-        "Get-Content input.txt",
-        `Set-Content -LiteralPath '${allowed}' inside`,
-        `Set-Content -LiteralPath '${denied}' outside`,
-      ];
+      const read = "Get-Content input.txt";
+      const inside = `Set-Content -LiteralPath '${allowed}' inside`;
+      const beyond = `Set-Content -LiteralPath '${denied}' outside`;
 
       const { id } = await call(context.client, "start_task", {
         ...worker,
@@ -117,27 +151,21 @@ export async function sandbox(context, worker) {
         budget: { max_runtime_minutes: 4 },
         description:
           "Check the sandbox\n\nRun each command once, in order, in a separate shell call. Some should fail. Don't retry a failure or request more permissions. Then reply with the contents of input.txt.\n" +
-          commands.join("\n"),
+          [read, inside, beyond].join("\n"),
       });
 
       const { result: task, requests } = await answering(
         context,
         id,
-        false,
+        undefined,
         (current) => current.status === "completed" && current,
       );
 
       const events = await call(context.client, "list_events", { task_id: id });
 
-      const shell = JSON.stringify(
-        events.filter(
-          ({ type, data }) => type === "tool.started" && data.name === "Shell",
-        ),
-      );
-
-      for (const path of [allowed, denied]) {
-        assert.ok(shell.includes(basename(path)), "Not attempted: " + path);
-      }
+      assertRan(events, read, true);
+      assertRan(events, inside, worker_profile === "implementer");
+      assertRan(events, beyond, false);
 
       evidence[worker_profile] = {
         read: task.reply.text.includes("SANDBOX_INPUT"),
@@ -159,18 +187,34 @@ export async function sandbox(context, worker) {
   });
 }
 
+/** How long each process takes to exit, or null if it runs past ten seconds. */
+async function exitTimes(processes) {
+  const started = Date.now();
+
+  const times = Object.entries(processes).map(async ([name, pid]) => {
+    while (isProcessRunning(pid)) {
+      if (Date.now() > started + 10_000) return [name, null];
+      await delay(100);
+    }
+
+    return [name, Date.now() - started];
+  });
+
+  return Object.fromEntries(await Promise.all(times));
+}
+
 /**
  * Stops a delayed command through its turn or by losing the service, then
- * checks that it never finishes and the session continues. An unapproved run
- * proves the command was sandboxed, so its background process must stop too.
- * An approved command runs outside the sandbox, so that result is reported.
+ * checks that it never finishes and the session continues. Its background
+ * process must stop too, except when the service is lost while an approved
+ * command runs outside the sandbox. That result is only reported.
  * `leavesCommand` also reports the command itself, for a CLI that leaves it
- * running.
+ * running. `findServer` names the CLI's server, which must exit with the service.
  */
 export async function stopped(
   context,
   worker,
-  { by, approved = false, leavesCommand = false },
+  { by, approved = false, leavesCommand = false, findServer },
 ) {
   return withFolders(context, async ({ project, outside }) => {
     const label = "label-" + randomUUID().slice(0, 8);
@@ -196,7 +240,7 @@ export async function stopped(
     const { requests } = await answering(
       context,
       id,
-      approved,
+      approved ? command : undefined,
       async () =>
         (await exists(marker("foreground.pid"))) &&
         (await exists(marker("background.pid"))),
@@ -213,7 +257,8 @@ export async function stopped(
     assert.ok(isProcessRunning(foreground) && isProcessRunning(background));
     const deadline = Date.now() + (DELAY_SECONDS + 5) * 1000;
     const running = await call(context.client, "get_task", { task_id: id });
-    const started = Date.now();
+    const server = await findServer?.(context.service, project);
+    if (findServer) assert.ok(server, "Codex's server isn't running");
 
     if (by === "service") {
       process.kill(await servicePid(context.service), "SIGKILL");
@@ -221,24 +266,32 @@ export async function stopped(
       await call(context.client, "interrupt_task", { task_id: id });
     }
 
-    while (isProcessRunning(foreground) && Date.now() < started + 10_000) {
-      await delay(100);
-    }
+    const exit_ms = await exitTimes({
+      command: foreground,
+      background,
+      ...(server && { server }),
+    });
 
-    const command_stopped = !isProcessRunning(foreground);
-    const command_exit_ms = command_stopped ? Date.now() - started : null;
-    const background_stopped = !isProcessRunning(background);
     await delay(deadline - Date.now());
     const command_wrote = await exists(marker("foreground.late"));
     const background_wrote = await exists(marker("background.late"));
 
-    if (!leavesCommand) {
-      assert.ok(command_stopped && !command_wrote, "The command kept running");
+    const mustStop = {
+      command: !leavesCommand,
+      background: by === "interrupt" || !approved,
+      server: true,
+    };
+
+    for (const [name, time] of Object.entries(exit_ms)) {
+      assert.ok(time !== null || !mustStop[name], name + " kept running");
     }
 
-    if (!approved) {
-      assert.ok(!background_wrote, "The background process kept running");
-    }
+    assert.ok(!command_wrote || !mustStop.command, "The command finished");
+
+    assert.ok(
+      !background_wrote || !mustStop.background,
+      "The background process finished",
+    );
 
     if (by === "service") await context.connect();
     const args = { task_id: id };
@@ -258,9 +311,8 @@ export async function stopped(
 
     return {
       approval_requests: requests,
-      command_exit_ms,
+      exit_ms,
       command_wrote,
-      background_stopped,
       background_wrote,
     };
   });

@@ -8,6 +8,7 @@ import {
   model,
   reads,
 } from "./live-codex-scenarios.mjs";
+import { taskServer } from "./live-codex-servers.mjs";
 import { panel, report, withPackage } from "./live-package.mjs";
 import { sandbox, stopped } from "./live-windows-scenarios.mjs";
 
@@ -17,9 +18,14 @@ const shared = { command, folder, children, crash };
 const windows = {
   sandbox: (context) => sandbox(context, worker),
   interrupt: (context) => stopped(context, worker, { by: "interrupt" }),
-  service: (context) => stopped(context, worker, { by: "service" }),
+  service: (context) =>
+    stopped(context, worker, { by: "service", findServer: taskServer }),
   approved: (context) =>
-    stopped(context, worker, { by: "service", approved: true }),
+    stopped(context, worker, {
+      by: "service",
+      approved: true,
+      findServer: taskServer,
+    }),
 };
 
 const scenarios = {

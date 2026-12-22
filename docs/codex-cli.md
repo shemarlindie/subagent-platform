@@ -83,10 +83,11 @@ temporary folders in your home folder, because sandboxes can write to Temp.
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `sandbox`   | **Ask for approval** writes in the project, **Read only** reads it, and neither writes outside. Nothing is approved.                 |
 | `interrupt` | Interrupting a turn stops its sandboxed command and that command's background process.                                               |
-| `service`   | Killing the isolated service does the same. A new service then continues the same session.                                           |
+| `service`   | Killing the isolated service does the same and stops Codex's server. A new service then continues the same session.                  |
 | `approved`  | Killing the service stops a command approved to run outside the sandbox. The result reports what happened to its background process. |
 
-`command_exit_ms` is the time the command took to stop.
+`exit_ms` lists how long each process took to stop, or `null` if it kept
+running.
 
 Claude shares the `interrupt` and `service` checks. See
 [Live Claude checks](claude-verification.md#live-claude-checks).
