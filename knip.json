@@ -6,6 +6,7 @@
     "src/hosts/claude-code/mod/runtime/timers.ts",
     "src/hosts/claude-code/service/stdio.ts",
     "src/core/service/projects-cli.ts",
+    "src/core/service/start-service.ts",
     "src/core/service/platform/service/node-version.ts",
     "src/panel/app/app.ts",
     "src/**/*-contract.ts",

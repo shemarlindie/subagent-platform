@@ -1,0 +1,112 @@
+import { spawn } from "node:child_process";
+import { closeSync, openSync } from "node:fs";
+import { join } from "node:path";
+import { text } from "node:stream/consumers";
+
+import { isProcessRunning } from "./process-info.ts";
+import { packagePath } from "./runtime.ts";
+
+/** What the starter entry reads as JSON from stdin. */
+export type StartRequest = { data: string; env: NodeJS.ProcessEnv };
+
+/**
+ * Names the Linux path of `wsl.exe` when a Windows host runs this proxy inside
+ * a WSL distro.
+ */
+export const wslExecutableEnv = "SUBAGENT_PLATFORM_WSL_EXE";
+
+/** Spawns the packaged service detached, logging to its data directory. */
+export function spawnService({ data, env }: StartRequest) {
+  const log = openSync(join(data, "service.log"), "a", 0o600);
+
+  const child = spawn(
+    process.execPath,
+    ["--enable-source-maps", packagePath("dist/main.js")],
+    {
+      // Windows cannot delete a running process's working directory, so the
+      // service runs in its data directory and updates can remove the package.
+      cwd: data,
+      detached: true,
+      windowsHide: true,
+      stdio: ["ignore", log, log],
+      env,
+    },
+  );
+
+  child.unref();
+  closeSync(log);
+
+  return child;
+}
+
+/**
+ * Starts the service from a WSL session of its own and returns its process ID.
+ * WSL stops the distro soon after the session that started a detached process
+ * is killed, which happens to the proxy's session when its host is killed. A
+ * session that ends cleanly leaves the service running.
+ */
+async function spawnInWslSession(wsl: string, request: StartRequest) {
+  const starter = spawn(
+    wsl,
+    [
+      "-d",
+      process.env.WSL_DISTRO_NAME ?? "",
+      "--exec",
+      process.execPath,
+      packagePath("dist/start-service.js"),
+    ],
+    { stdio: "pipe" },
+  );
+
+  // Other users can read a command line, so the environment goes over stdin.
+  // The exit code reports a starter that closes stdin early.
+  starter.stdin.on("error", () => {});
+  starter.stdin.end(JSON.stringify(request));
+
+  const [output, errors, code] = await Promise.all([
+    text(starter.stdout),
+    text(starter.stderr),
+    new Promise<number | null>((resolve, reject) => {
+      starter.once("error", reject);
+      starter.once("exit", resolve);
+    }),
+  ]);
+
+  const pid = Number(output);
+
+  if (code !== 0 || !Number.isInteger(pid) || pid <= 0) {
+    throw new Error(
+      `WSL could not start the extension service (exit code ${code}): ${(errors || output).trim()}`,
+    );
+  }
+
+  return pid;
+}
+
+/** Starts the service and returns a check for whether that process has exited. */
+export function startService(
+  request: StartRequest,
+  onError: (error: Error) => void,
+) {
+  const wsl = process.env[wslExecutableEnv];
+
+  if (wsl) {
+    let pid: number | undefined;
+
+    spawnInWslSession(wsl, request).then((started) => {
+      pid = started;
+    }, onError);
+
+    return () => pid !== undefined && !isProcessRunning(pid);
+  }
+
+  let exited = false;
+
+  spawnService(request)
+    .on("error", onError)
+    .on("exit", () => {
+      exited = true;
+    });
+
+  return () => exited;
+}

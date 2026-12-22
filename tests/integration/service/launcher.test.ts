@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
-import { access, readFile, writeFile } from "node:fs/promises";
+import { access, chmod, readFile, writeFile } from "node:fs/promises";
 import {
   createServer,
   type IncomingMessage,
@@ -23,6 +23,7 @@ import {
 } from "../../../src/core/service/platform/service/health-proof.ts";
 import { serviceIdentity } from "../../../src/core/service/platform/service/identity.ts";
 import { connectService } from "../../../src/core/service/platform/service/launcher.ts";
+import { wslExecutableEnv } from "../../../src/core/service/platform/service/service-process.ts";
 import { serveTestServer, testDirectory } from "../../support/helpers.ts";
 import { freePort, stopService } from "../../support/service.ts";
 
@@ -190,6 +191,21 @@ async function identified(
   return { origin, drains };
 }
 
+/**
+ * A stand-in for `wsl.exe` inside a distro. It records its command line and
+ * runs the command after `--exec` with a bare environment, as WSL does.
+ */
+async function fakeWsl(
+  dir: string,
+  command = 'shift 3; exec env -i PATH="$PATH" HOME="$HOME" "$@"',
+) {
+  const path = join(dir, "wsl.exe");
+  await writeFile(path, `#!/bin/sh\necho "$@" >> "$0.log"\n${command}\n`);
+  await chmod(path, 0o755);
+
+  return { [wslExecutableEnv]: path, WSL_DISTRO_NAME: "Test" };
+}
+
 /** A data directory whose service.json describes a service at `origin`. */
 async function serviceData(
   t: import("vitest").TestContext,
@@ -311,11 +327,12 @@ test.for([
   },
 );
 
-test(
-  "launcher starts the service again once a stopping service releases the lease",
+test.for(process.platform === "win32" ? ["directly"] : ["directly", "in WSL"])(
+  "launcher starts the service %s again once a stopping service releases the lease",
   { timeout: 30000 },
-  async (t) => {
+  async (mode, t) => {
     const dir = await data(t);
+    const wsl = mode === "in WSL" ? await fakeWsl(dir) : {};
     stopOnFinish(t, dir);
     const port = await freePort();
 
@@ -328,7 +345,13 @@ test(
     const connecting = writeFile(
       join(dir, "service.pid"),
       String(stopping.pid),
-    ).then(() => connect({ SUBAGENT_PLATFORM_DATA: dir, PORT: String(port) }));
+    ).then(() =>
+      connect({
+        ...wsl,
+        SUBAGENT_PLATFORM_DATA: dir,
+        PORT: String(port),
+      }),
+    );
 
     // A failed assertion can release the lease while the launcher is still retrying.
     t.onTestFinished(async () => {
@@ -353,6 +376,30 @@ test(
     const health = await (await fetch(`${result.origin}/health`)).json();
     assert.equal(health.status, "ok");
     assert.equal(health.launcher, "stdio");
+
+    if (mode === "in WSL") {
+      const commands = await readFile(join(dir, "wsl.exe.log"), "utf8");
+      assert.match(commands, /^-d Test --exec \S+ \S+start-service\.js$/m);
+      // The environment stays off the command line, where other users can read it.
+      assert.equal(commands.includes(String(port)), false);
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "launcher reports why WSL could not start the service",
+  async (t) => {
+    const dir = await data(t);
+    const wsl = await fakeWsl(dir, "echo no interop >&2; exit 1");
+
+    await assert.rejects(
+      connect({
+        ...wsl,
+        SUBAGENT_PLATFORM_DATA: dir,
+        PORT: String(await freePort()),
+      }),
+      /WSL could not start the extension service \(exit code 1\): no interop/,
+    );
   },
 );
 

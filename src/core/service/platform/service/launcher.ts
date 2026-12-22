@@ -1,5 +1,4 @@
-import { spawn } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -15,8 +14,9 @@ import { rotateStartupLog } from "./log-rotation.ts";
 import { freeLoopbackPort, PortInUseError } from "./port.ts";
 import { ensureDataDirectory } from "./private-storage.ts";
 import { isProcessRunning } from "./process-info.ts";
-import { defaultPort, packagePath } from "./runtime.ts";
+import { defaultPort } from "./runtime.ts";
 import { postServiceApi, type ServiceConnection } from "./service-client.ts";
+import { startService } from "./service-process.ts";
 
 /** A service that is starting or stopping, which the launcher waits for. */
 class ServiceTransitionError extends Error {}
@@ -289,26 +289,17 @@ export async function connectService(): Promise<ServiceConnection> {
   let spawnError: Error | undefined;
   let launches = 0;
   /** Whether the last service this launcher started has exited. */
-  const lastLaunch = { exited: false };
+  let lastExited = () => false;
 
   const launch = () => {
     launches++;
-    lastLaunch.exited = false;
     ensureDataDirectory(data);
     rotateStartupLog(join(data, "service.log"), leaseReleased);
-    const log = openSync(join(data, "service.log"), "a", 0o600);
     const allowedRoots = setting("ALLOWED_ROOTS");
 
-    const child = spawn(
-      process.execPath,
-      ["--enable-source-maps", packagePath("dist/main.js")],
+    lastExited = startService(
       {
-        // Windows cannot delete a running process's working directory, so the
-        // service runs in its data directory and updates can remove the package.
-        cwd: data,
-        detached: true,
-        windowsHide: true,
-        stdio: ["ignore", log, log],
+        data,
         env: {
           ...process.env,
           SUBAGENT_PLATFORM_DATA: data,
@@ -324,18 +315,10 @@ export async function connectService(): Promise<ServiceConnection> {
           [launcherEnv]: "stdio",
         },
       },
+      (error) => {
+        spawnError = error;
+      },
     );
-
-    child.on("error", (e) => {
-      spawnError = e;
-    });
-
-    child.on("exit", () => {
-      lastLaunch.exited = true;
-    });
-
-    child.unref();
-    closeSync(log);
   };
 
   if (needsLaunch) launch();
@@ -373,7 +356,7 @@ export async function connectService(): Promise<ServiceConnection> {
       // last launch exited. Start again once that service has let go.
       if (
         !explicit &&
-        (launches === 0 || lastLaunch.exited) &&
+        (launches === 0 || lastExited()) &&
         launches < maxLaunches &&
         leaseReleased() &&
         // Another program can take the port before the service binds it.
