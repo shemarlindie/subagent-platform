@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { expect, test } from "vitest";
 
@@ -48,5 +48,22 @@ test.skipIf(process.platform === "win32").for(Object.entries(managers))(
     await owner("claude-code");
     expect((await upgrade("/usr/bin/claude"))?.command).toBe(command);
     expect(await upgrade("/usr/local/bin/claude")).toBeUndefined();
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "a relative PATH entry cannot answer for the installed package manager",
+  async (t) => {
+    const root = await testDirectory(t, "claude-linux-package-");
+    const installed = join(root, "installed");
+    const other = join(root, "other");
+
+    await writeExecutable(join(installed, "apk"), "echo another-package");
+    await writeExecutable(join(other, "apk"), "echo claude-code");
+
+    const PATH = `${relative(process.cwd(), other)}:${installed}`;
+
+    const upgrade = await linuxPackageUpgrade("/usr/bin/claude", { PATH });
+    expect(upgrade).toBeUndefined();
   },
 );

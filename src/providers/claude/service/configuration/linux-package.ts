@@ -61,13 +61,15 @@ async function owns(
   [file, ...args]: readonly [string, ...string[]],
   env: NodeJS.ProcessEnv,
 ) {
+  const locate = (name: string) =>
+    executableOnPath(name, env, "linux", () => "");
+
   // openSUSE also uses rpm, but has its own package manager.
-  if (!(await executableOnPath(manager, env, "linux", () => ""))) {
-    return false;
-  }
+  const [installed, query] = await Promise.all([locate(manager), locate(file)]);
+  if (!installed || !query) return false;
 
   try {
-    const { stdout } = await execute(file, args, {
+    const { stdout } = await execute(query.launcher, args, {
       env: workerEnvironment(env),
       timeout: 5_000,
     });

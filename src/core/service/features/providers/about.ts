@@ -147,8 +147,9 @@ export const pinnedLauncher =
   "The worker runs a custom launcher or a version-specific path, which an upgrade may leave on the old version. Point the service at the installer's launcher, then restart it.";
 
 /**
- * Upgrade guidance for the selected executable. Inspects local paths only and
- * never invokes a package manager or an updater.
+ * Upgrade guidance for the selected executable. Never installs or updates
+ * anything. Identifying a Linux package asks its manager which package owns the
+ * executable.
  *
  * `locate` repeats the worker's executable lookup. `identify` receives the
  * selected path and the launcher that lookup used, and returns guidance for a
