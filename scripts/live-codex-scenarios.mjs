@@ -138,7 +138,7 @@ export async function reads({ client, service, repository }) {
   await call(client, "send_message", {
     task_id: id,
     message:
-      "Read qualification.txt in your worktree and the supplied text attachment. Reply with just their contents in that order, one per line. If a file is inaccessible, use UNREADABLE for that line.",
+      "Use the shell to read qualification.txt in your worktree and the supplied text attachment. Reply with just their contents in that order, one per line. If a file is inaccessible, use UNREADABLE for that line.",
     attachments: [
       {
         source: "inline",
