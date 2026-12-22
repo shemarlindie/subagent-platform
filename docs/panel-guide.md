@@ -79,6 +79,8 @@ a built service's snapshot, or restart a service running from source.
 exact UTC timestamp. Source runs show **Not recorded**, since they have no
 build.
 
+On Windows, **Runs in** chooses between Windows and a [WSL2 distro](wsl.md).
+
 Use the upgrade icon beside a CLI version for installation guidance and
 **Recheck version**. See
 [Claude upgrade guidance](claude-cli.md#upgrade-guidance) and
