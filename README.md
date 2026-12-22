@@ -41,7 +41,7 @@ computer. The worker uses your local Claude Code sign-in. If you set
 
 <!-- prettier-ignore -->
 > [!NOTE]
-> [Windows support](docs/codex-cli.md#windows) is experimental. Claude’s optional [Bash sandbox](docs/configuration.md#if-the-claude-bash-sandbox-cannot-start) requires WSL2.
+> [Windows support](docs/codex-cli.md#windows) is experimental. Claude’s optional [Bash sandbox](docs/configuration.md#if-the-claude-bash-sandbox-cannot-start) may be unavailable there.
 >
 > This is an early release. Expect rough edges, and settings or behavior may
 > change between versions. Please report problems in

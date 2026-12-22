@@ -5,10 +5,7 @@ import {
   windowActivity,
   windowTurnActivity,
 } from "../../../src/core/shared/tasks/activity/activity-tail.ts";
-import {
-  budgetRaiseSchema,
-  roles,
-} from "../../../src/core/shared/tasks/model.ts";
+import { budgetRaiseSchema } from "../../../src/core/shared/tasks/model.ts";
 import * as taskList from "../../../src/core/shared/tasks/task-list.ts";
 import { fixtureCommands } from "../../service/fixture-provider-metadata.ts";
 import { catalogRead, previewAbout, previewCodexWorker } from "./about.ts";
@@ -29,8 +26,8 @@ import { previewChat } from "./preview-chat.ts";
 import {
   previewClaudeReadiness,
   previewClaudeUnavailable,
-} from "./preview-claude-readiness.ts";
-import { previewCatalog } from "./preview-models.ts";
+  previewClaudeWorker,
+} from "./preview-claude-worker.ts";
 import {
   previewSettings,
   previewSettingsDefaults,
@@ -63,6 +60,8 @@ export type PreviewOptions = {
   claudeUnavailable?: boolean;
   /** Reports Claude's claude.ai sign-in ending within the warning period. */
   claudeSignInEnding?: boolean;
+  /** Reports that Claude can't sandbox Bash, with the sandbox required in settings. */
+  claudeSandboxUnavailable?: boolean;
   /** Managed policies reported by provider discovery. */
   managedPolicy?: Partial<Record<"claude" | "codex", ProviderPolicy>>;
   /** Which plan usage the view reports. Normal when unset. */
@@ -542,23 +541,7 @@ export function previewTool(
             ),
     },
     list_workers: catalogRead(args.catalog, [
-      {
-        provider: "claude",
-        profiles: [...roles],
-        // The service skips model discovery while the CLI isn't ready.
-        ...(options.claudeUnavailable
-          ? { readiness: previewClaudeUnavailable }
-          : {
-              ...previewCatalog(options.managedPolicy?.claude, args.repository),
-              readiness: previewClaudeReadiness(options.claudeSignInEnding),
-            }),
-        capabilities: {
-          cost_budget: true,
-          interrupt: true,
-          session_continue: true,
-          interactive_input: true,
-        },
-      },
+      previewClaudeWorker(options, args.repository),
       { ...previewCodexWorker, policy: options.managedPolicy?.codex },
     ]),
     // Built with the service's own section builder, so the preview matches it.

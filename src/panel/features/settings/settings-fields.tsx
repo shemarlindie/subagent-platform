@@ -287,14 +287,16 @@ export function SettingRowView({
         {heading}
         <Help id={helpId(row.path)} parts={row.help} />
         {clearLabel && (
-          <Button
-            variant="text"
-            underline
-            disabled={loading}
-            onClick={() => settings.apply({ [name]: "false" })}
-          >
-            {clearLabel}
-          </Button>
+          <p className="help">
+            <Button
+              variant="text"
+              underline
+              disabled={loading}
+              onClick={() => settings.apply({ [name]: "false" })}
+            >
+              {clearLabel}
+            </Button>
+          </p>
         )}
         {warning && (
           <p id={warningId} className="help warn">

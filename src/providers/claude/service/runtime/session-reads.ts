@@ -18,7 +18,7 @@ export async function withReadSession<T>(
   launch: typeof query,
   settingsFiles: boolean,
   options: Options,
-  read: (session: Query & SettingsReader) => Promise<T>,
+  read: (session: Query & SettingsReader, endInput: () => void) => Promise<T>,
   partial?: (error: unknown) => T,
 ) {
   const abortController = new AbortController();
@@ -45,7 +45,7 @@ export async function withReadSession<T>(
 
   try {
     const result = within(
-      Promise.resolve().then(() => read(session)),
+      Promise.resolve().then(() => read(session, () => prompt.end())),
       "Claude Code didn't answer in time",
       READ_TIMEOUT_MS,
       () => abortController.abort(),

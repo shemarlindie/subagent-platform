@@ -95,6 +95,7 @@ const defaults: Settings = {
   autoRegister: true,
   claudeUnavailable: false,
   claudeSignInEnding: false,
+  claudeSandboxUnavailable: false,
   managedPolicy: "",
   planUsage: "normal",
   successfulBudgetUpdates: false,
@@ -312,6 +313,7 @@ export function Host() {
     autoRegister,
     claudeUnavailable,
     claudeSignInEnding,
+    claudeSandboxUnavailable,
     managedPolicy,
     planUsage,
     successfulBudgetUpdates,
@@ -334,6 +336,7 @@ export function Host() {
     autoRegister,
     claudeUnavailable,
     claudeSignInEnding,
+    claudeSandboxUnavailable,
     managedPolicy,
     planUsage,
     successfulBudgetUpdates,
@@ -686,6 +689,16 @@ export function Host() {
                 onChange={(checked) => update({ claudeSignInEnding: checked })}
               >
                 Claude sign-in ending
+              </FixtureCheck>
+              <FixtureCheck
+                checked={claudeSandboxUnavailable}
+                live={source === "live"}
+                liveTitle="The live service checks your installed Claude Code."
+                onChange={(checked) =>
+                  update({ claudeSandboxUnavailable: checked })
+                }
+              >
+                Claude sandbox unavailable
               </FixtureCheck>
               <label
                 title={

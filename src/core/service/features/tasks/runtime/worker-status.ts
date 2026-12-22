@@ -29,6 +29,10 @@ export async function workerStatus(
     repository,
   );
 
+  if (readiness?.ready !== false) {
+    await provider.updateMetadata?.(catalog === "refresh");
+  }
+
   const known = { ...worker(provider), ...(readiness && { readiness }) };
 
   // Model discovery launches the runtime, so it waits until that is ready.

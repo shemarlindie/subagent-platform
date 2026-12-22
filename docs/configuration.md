@@ -398,10 +398,11 @@ listens on loopback by default. For trusted LAN development, see
 
 ### If the Claude Bash sandbox cannot start
 
-On Windows, [Bash sandboxing](https://code.claude.com/docs/en/sandbox-setup)
-requires WSL2. The switch stays off and disabled on a native Windows worker. A
-saved requirement still blocks tasks until you remove it or use a supported
-worker.
+The switch is off and disabled when Claude Code reports that it can't sandbox
+Bash on this worker. A saved requirement still blocks tasks until you remove it.
+See [sandbox setup](https://code.claude.com/docs/en/sandbox-setup) for what each
+platform needs. After changing the setup, choose **Recheck version** in
+**Settings > About**.
 
 On Linux, the sandbox uses bubblewrap, which needs unprivileged user namespaces.
 Ubuntu 24.04 blocks them by default. If sandboxed Bash commands fail to run,

@@ -2,15 +2,11 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { query } from "@anthropic-ai/claude-agent-sdk";
 import { test, vi } from "vitest";
 
 import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
-import {
-  context,
-  parity,
-  runWithPolicy,
-  setClaudeOptions,
-} from "./claude-test-harness.ts";
+import { parity, runWithPolicy } from "./claude-test-harness.ts";
 import { ClaudeAgentProvider } from "./provider.ts";
 
 test("default settings leave the sandbox and tools to the user's configuration and route prompts to the approver", async () => {
@@ -46,20 +42,7 @@ test("default settings leave the sandbox and tools to the user's configuration a
   assert.deepEqual(asked, ["WebFetch", "Agent", "NotebookEdit", "Read"]);
 });
 
-test("a required sandbox blocks native Windows turns and stays required elsewhere", async () => {
-  if (process.platform === "win32") {
-    const { c } = await context();
-    const launch = vi.fn();
-    const provider = new ClaudeAgentProvider(launch, readyClaudeCli);
-    c.promptHeld = vi.fn();
-    setClaudeOptions(c.task, { claude_policy: { ...parity, sandbox: true } });
-    await assert.rejects(provider.run(c, "Work"), /requires WSL2/);
-    assert.equal(launch.mock.calls.length, 0);
-    assert.ok(vi.mocked(c.promptHeld).mock.calls.length);
-
-    return;
-  }
-
+test("a required sandbox stays required, so Claude Code refuses the turn where it can't run", async () => {
   const sandboxed = await runWithPolicy({ ...parity, sandbox: true });
 
   assert.deepEqual(sandboxed.options.sandbox, {
@@ -69,6 +52,62 @@ test("a required sandbox blocks native Windows turns and stays required elsewher
       denyWrite: [sandboxed.c.attachments, sandboxed.c.visuals.published],
     },
   });
+});
+
+test("only Claude Code's sandbox refusal turns the switch off, until the check expires or is refreshed", async (t) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  t.onTestFinished(() => void vi.useRealTimers());
+  let answer: () => object[] = () => [];
+  const options: unknown[] = [];
+
+  const launch = vi.fn((input: { options: { sandbox?: object } }) => {
+    options.push(input.options.sandbox);
+
+    return {
+      async *[Symbol.asyncIterator]() {
+        yield* answer();
+      },
+      close: () => {},
+    };
+  });
+
+  const provider = new ClaudeAgentProvider(
+    launch as unknown as typeof query,
+    readyClaudeCli,
+  );
+
+  const unavailable = async (refresh = false) => {
+    await provider.updateMetadata(refresh);
+
+    return !!provider.metadata.nativePermissions?.sandbox?.unavailable;
+  };
+
+  const refused = (startup_failure_reason: string) => () => [
+    { type: "result", startup_failure_reason },
+  ];
+
+  assert.equal(await unavailable(), false, "started");
+
+  assert.deepEqual(options, [{ enabled: true, failIfUnavailable: true }]);
+
+  answer = refused("sandbox_required_unavailable");
+  assert.equal(await unavailable(), false, "reused");
+  assert.equal(await unavailable(true), true, "refreshed");
+
+  answer = refused("config_file_invalid");
+  assert.equal(await unavailable(), true, "reused");
+  vi.advanceTimersByTime(5 * 60_000);
+  assert.equal(await unavailable(), false, "another refusal");
+
+  answer = refused("sandbox_required_unavailable");
+  assert.equal(await unavailable(true), true, "refreshed");
+
+  answer = () => {
+    throw new Error("Claude Code didn't start");
+  };
+
+  assert.equal(await unavailable(true), false, "failed check");
+  assert.equal(launch.mock.calls.length, 5);
 });
 
 test("subagents can be turned off", async () => {

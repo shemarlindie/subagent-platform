@@ -27,9 +27,9 @@ npm run panel:capture -- --surface claude-code list \
   `--width 360`, `480` or `760`, or set `--size WIDTHxHEIGHT` in pixels. Use
   `--theme light` or `dark`.
 - `--host '{"planUsage":"limited"}'` sets fixture options. Both support
-  `claudeUnavailable`, `claudeSignInEnding`, `managedPolicy`, `planUsage`,
-  `successfulBudgetUpdates`, `slowAsyncReads`, `taskList`, `addedProjects`,
-  `removedProjects` and `projectNames`. See
+  `claudeUnavailable`, `claudeSignInEnding`, `claudeSandboxUnavailable`,
+  `managedPolicy`, `planUsage`, `successfulBudgetUpdates`, `slowAsyncReads`,
+  `taskList`, `addedProjects`, `removedProjects` and `projectNames`. See
   [host controls](#scope-and-host-controls) for values.
 - Steps run in order. `--click`, `--hover` and `--wait` take a
   [Playwright selector](https://playwright.dev/docs/other-locators) that matches

@@ -19,11 +19,12 @@ import {
   type TurnOutput,
 } from "../../../../core/service/features/providers/types.ts";
 import * as logger from "../../../../core/service/platform/logging/logger.ts";
+import type { ProviderMetadata } from "../../../../core/shared/providers/metadata.ts";
 import { type ProviderReadiness } from "../../../../core/shared/providers/types.ts";
 import type { SettingsValues } from "../../../../core/shared/settings/settings-schema.ts";
 import { slashCommand } from "../../../../core/shared/tasks/conversation/commands.ts";
 import { type Task } from "../../../../core/shared/tasks/model.ts";
-import { claudeMetadataFor } from "../../shared/metadata.ts";
+import { claudeMetadata } from "../../shared/metadata.ts";
 import { claudeSettingsSchema } from "../../shared/settings.ts";
 import { ClaudeCli, claudeCliSupport } from "../configuration/executable.ts";
 import type { SettingsReader } from "../configuration/session-settings.ts";
@@ -39,6 +40,7 @@ import { ClaudeDiscovery } from "./discovery.ts";
 import { recordEffectiveSettings } from "./effective-settings.ts";
 import { ClaudePlanUsage } from "./plan-usage.ts";
 import { recordPromptCache } from "./prompt-cache.ts";
+import { ClaudeSandboxCheck } from "./sandbox-check.ts";
 import {
   claudeSessionDeletionStatus,
   deleteClaudeSession,
@@ -72,7 +74,7 @@ const INTERRUPT_GRACE_MS = 10_000;
 export class ClaudeAgentProvider implements Provider {
   id = "claude";
   taskPolicy = claudeTaskPolicy;
-  metadata = claudeMetadataFor(process.platform);
+  metadata: ProviderMetadata = claudeMetadata;
   capabilities = {
     interrupt: true,
     session_continue: true,
@@ -91,6 +93,7 @@ export class ClaudeAgentProvider implements Provider {
 
   private discoveries = new Map<string, ClaudeDiscovery>();
   private commandLists: ClaudeCommands;
+  private sandbox: ClaudeSandboxCheck;
   readonly planUsage: ClaudePlanUsage;
   /** When the claude.ai sign-in ends, as the latest result reported it. */
   private credentialExpiresAt?: string;
@@ -102,18 +105,22 @@ export class ClaudeAgentProvider implements Provider {
   ) {
     this.commandLists = new ClaudeCommands(launch, cli);
     this.planUsage = new ClaudePlanUsage(launch, cli);
+    this.sandbox = new ClaudeSandboxCheck(launch, cli);
   }
 
   async about(refresh: boolean) {
+    const readiness = await this.readiness({ refresh });
+    if (refresh) await this.updateMetadata(true);
+
     return providerAbout(
       {
         id: this.id,
-        metadata: this.metadata,
+        metadata: claudeMetadata,
         recommended: claudeCliSupport.paired,
         updateUrl: "https://code.claude.com/docs/en/setup#update-claude-code",
         upgrade: claudeUpgradeInfo,
       },
-      await this.readiness({ refresh }),
+      readiness,
       refresh,
     );
   }
@@ -124,6 +131,10 @@ export class ClaudeAgentProvider implements Provider {
     return this.credentialExpiresAt
       ? { ...status, credential_expires_at: this.credentialExpiresAt }
       : status;
+  }
+
+  async updateMetadata(refresh: boolean) {
+    this.metadata = await this.sandbox.metadata(refresh);
   }
 
   async deleteSession(task: Task, expectedVersion?: string) {
@@ -237,12 +248,6 @@ export class ClaudeAgentProvider implements Provider {
         await this.cli.executable({ retryFailed: true }),
         abortController,
       );
-
-      const { unavailable } = this.metadata.nativePermissions.sandbox;
-
-      if (options.sandbox?.failIfUnavailable && unavailable) {
-        throw new Error(unavailable);
-      }
 
       stream = this.launch({ prompt: inbox, options }) as SteerableQuery;
     } catch (error) {
