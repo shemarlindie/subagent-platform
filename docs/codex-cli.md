@@ -2,7 +2,7 @@
 
 [Install Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 0.172.0 or later
 on the service's `PATH` and run `codex login`. The worker supports x64 and ARM64
-on macOS, Linux and Windows (preview).
+on macOS, Linux and Windows (experimental).
 
 Select **Codex** in the task form, or pass `provider: "codex"` to `start_task`.
 If the task won't start, check the CLI path, version and sign-in in **Settings >
@@ -13,22 +13,20 @@ See [Session restrictions](configuration.md#session-restrictions) and
 
 ## Windows
 
-Use WinGet or install Codex globally with npm. Restart the service after
+Install Codex with WinGet or globally with npm, and restart the service after
 changing `PATH`. The worker requests
 [MXC](https://developers.openai.com/codex/windows/) when available unless your
 settings or managed policy select a sandbox.
 
-**Settings > Codex** warns when no sandbox is set up, such as when MXC is
-unavailable. Every command then needs approval and runs without a sandbox, and
-**Read only** can't run any. **Full access** isn't affected. Run `codex` once in
-a terminal under the service account and complete its sandbox setup. Then choose
-**Settings > About > Recheck version**.
+**Settings > Codex** warns when no sandbox is set up. Every command then needs
+approval and runs without a sandbox, and **Read only** can't run any. **Full
+access** isn't affected. To set one up, run `codex` in a terminal under the
+service account, then choose **Settings > About > Recheck version**.
 
 ## Upgrade guidance
 
 **Settings > About** shows upgrade commands for recognized standalone, WinGet,
-Homebrew and global npm installs. For other installs, choose the matching tab in
-the linked guide.
+Homebrew and global npm installs. Other installs get a link to the Codex guide.
 
 ## For maintainers
 
@@ -88,8 +86,7 @@ temporary folders in your home folder, because sandboxes can write to Temp.
 | `service`   | Killing the isolated service does the same. A new service then continues the same session.                                           |
 | `approved`  | Killing the service stops a command approved to run outside the sandbox. The result reports what happened to its background process. |
 
-`command_exit_ms` is the time the command took to stop. The checks wait past the
-time its late write was due.
+`command_exit_ms` is the time the command took to stop.
 
 Claude shares the `interrupt` and `service` checks. See
 [Live Claude checks](claude-verification.md#live-claude-checks).

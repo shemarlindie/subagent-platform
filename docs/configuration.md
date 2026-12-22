@@ -74,9 +74,8 @@ environment override replaces the file's token without writing to the file. Give
 clients the same override. Only the service account can read the generated
 token.
 
-On Windows, new NTFS data directories and their contents are private to the
-service account. Restrict access yourself before reusing an existing directory.
-On macOS and Linux, the service sets the directory mode to `0700`.
+The service also keeps its data directory private to its account. On Windows
+this applies only to a new NTFS directory, so restrict an existing one yourself.
 
 - The stdio proxy reads the token and adds it to forwarded requests. When it
   connects, it sends `/health` a random challenge, and the service answers with
@@ -400,9 +399,8 @@ listens on loopback by default. For trusted LAN development, see
 
 The switch is off and disabled when Claude Code reports that it can't sandbox
 Bash on this worker. A saved requirement still blocks tasks until you remove it.
-See [sandbox setup](https://code.claude.com/docs/en/sandbox-setup) for what each
-platform needs. After changing the setup, choose **Recheck version** in
-**Settings > About**.
+Follow [sandbox setup](https://code.claude.com/docs/en/sandbox-setup) for your
+platform, then choose **Settings > About > Recheck version**.
 
 On Linux, the sandbox uses bubblewrap, which needs unprivileged user namespaces.
 Ubuntu 24.04 blocks them by default. If sandboxed Bash commands fail to run,
