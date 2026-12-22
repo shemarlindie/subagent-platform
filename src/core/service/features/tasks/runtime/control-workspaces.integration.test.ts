@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test, vi } from "vitest";
@@ -74,7 +74,7 @@ test("worktree branches use the owner's prefix, and Git rejects invalid names", 
 });
 
 test("a stopped task's worktree is removed, keeping the branch, then the branch can be deleted", async () => {
-  const { c, store, repo } = await setup();
+  const { c, store, repo, dir } = await setup();
 
   const branches = () =>
     execFileSync("git", [
@@ -167,11 +167,21 @@ test("a stopped task's worktree is removed, keeping the branch, then the branch 
     const paused = await c.start("alice", input(repo, "[input]"));
     await until(() => !!store.get(paused.id, "alice").pending_input);
     await c.interrupt("alice", paused.id);
-    await removeTaskWorktree(c, "alice", paused.id);
+    const deleted = store.get(paused.id, "alice").workspace;
+    assert.ok(deleted);
+
+    // Both folders are gone when the task resumes, but only the task's own
+    // worktree is forgotten. The other may be out of reach for now.
+    const other = join(dir, "other");
+    execFileSync("git", ["-C", repo, "worktree", "add", "--detach", other]);
+    await rename(other, `${other}-moved`);
+    await rm(deleted, { recursive: true });
     await c.send("alice", paused.id, "Carry on", "user");
     await until(() => store.get(paused.id, "alice").status === "completed");
     const resumed = store.get(paused.id, "alice").workspace;
     assert.ok(resumed && existsSync(resumed));
+    await rename(`${other}-moved`, other);
+    execFileSync("git", ["-C", other, "status"]);
     await removeTaskWorktree(c, "alice", paused.id);
     await deleteTaskBranch(c, "alice", paused.id);
     await c.send("alice", paused.id, "Once more", "user");
