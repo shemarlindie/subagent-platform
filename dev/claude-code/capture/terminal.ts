@@ -29,7 +29,7 @@ export async function terminal(
     "--setting-sources",
     "project",
     "--model",
-    "haiku",
+    "claude-haiku-5-5",
     "--tools",
     "Read",
   ]);

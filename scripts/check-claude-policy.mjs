@@ -14,7 +14,7 @@ import { claudeEnvironment } from "../src/providers/claude/service/configuration
 const executable = await new ClaudeCli().executable();
 
 const policy = {
-  availableModels: ["haiku"],
+  availableModels: ["claude-haiku-5-5"],
   disableAutoMode: "disable",
   permissions: { disableBypassPermissionsMode: "disable" },
 };
@@ -111,6 +111,7 @@ if (!open) {
     "policy: effective settings turn off Auto and Bypass",
   );
 
+  // The CLI lists a model allowed by its full ID under its alias.
   check(
     limited.models.includes("haiku") && !limited.models.includes("opus"),
     "policy: supportedModels follows availableModels",

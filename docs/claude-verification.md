@@ -79,10 +79,11 @@ Bash, `folders` and `token` skip their sandbox checks.
 Each scenario uses a temporary fixture and a small native cost limit. Claude
 checks cost after each response, so a response can exceed the limit.
 
-Tasks run on `haiku` at `medium` effort to keep costs low. Set
-`SUBAGENT_PLATFORM_LIVE_MODEL` to a model ID or alias, or
-`SUBAGENT_PLATFORM_LIVE_EFFORT` to `default` or a reasoning value, to override
-them. An empty value inherits the Claude Code default:
+Tasks run on `claude-haiku-5-5` at `medium` effort to keep costs low. The full
+ID matters because Claude Code runs Sonnet for the `haiku` alias in plan mode,
+where read-only profiles start. Set `SUBAGENT_PLATFORM_LIVE_MODEL` to a model ID
+or alias, or `SUBAGENT_PLATFORM_LIVE_EFFORT` to `default` or a reasoning value,
+to override them. An empty value inherits the Claude Code default:
 
 ```sh
 SUBAGENT_PLATFORM_LIVE_VERIFY=1 SUBAGENT_PLATFORM_LIVE_MODEL=sonnet \

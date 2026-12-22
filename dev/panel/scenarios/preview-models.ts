@@ -31,7 +31,15 @@ const previewModels: [ModelChoice, ...ModelChoice[]] = [
   },
   {
     value: "haiku",
-    resolvedModel: "claude-haiku-4-5",
+    resolvedModel: "claude-haiku-5-5",
+    displayName: "Haiku 5.5",
+    description: "Fastest for quick answers",
+    supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
+    resolvedEffort: "high",
+  },
+  {
+    value: "claude-haiku-4-5-20251001",
+    resolvedModel: "claude-haiku-4-5-20251001",
     displayName: "Haiku 4.5",
     description: "Fastest for quick answers",
     supportsEffort: false,

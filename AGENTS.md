@@ -110,10 +110,11 @@ check it.
 - Validate the resulting behavior and the relevant architectural boundaries.
   Focused checks are enough while iterating.
 - Confirm external behavior or an unproven approach with a small probe or
-  prototype before building on it. For CLI probes, prefer a live call with Haiku
-  for Claude or Luna for Codex. Use a mock API when a live call is unavailable
-  or the behavior under test is independent of the model’s response. Report what
-  ran live and what was simulated.
+  prototype before building on it. For CLI probes, prefer a live call with
+  `claude-haiku-5-5` for Claude or `gpt-6-luna` for Codex, or a newer Haiku or
+  Luna if the worker catalog lists one. Use a mock API when a live call is
+  unavailable or the behavior under test is independent of the model’s response.
+  Report what ran live and what was simulated.
 - Before any commit, push or pull request, you must run the full
   `review-and-improve` skill on changes not yet reviewed. Commits that only
   change release notes and versions are exempt.
