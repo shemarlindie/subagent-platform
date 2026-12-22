@@ -15,6 +15,13 @@ export type StartRequest = { data: string; env: NodeJS.ProcessEnv };
  */
 export const wslExecutableEnv = "SUBAGENT_PLATFORM_WSL_EXE";
 
+/**
+ * Starts Windows programs through the whole distro's socket, which WSL always
+ * creates. By default they go through their session, so they can close with the
+ * app behind it, and new ones hang after that.
+ */
+const distroInterop = { WSL_INTEROP: "/run/WSL/1_interop" };
+
 /** Spawns the packaged service detached, logging to its data directory. */
 export function spawnService({ data, env }: StartRequest) {
   const log = openSync(join(data, "service.log"), "a", 0o600);
@@ -45,7 +52,7 @@ export function spawnService({ data, env }: StartRequest) {
  * is killed, which happens to the proxy's session when its host is killed. A
  * session that ends cleanly leaves the service running.
  */
-async function spawnInWslSession(wsl: string, request: StartRequest) {
+async function spawnInWslSession(wsl: string, { data, env }: StartRequest) {
   const starter = spawn(
     wsl,
     [
@@ -55,13 +62,16 @@ async function spawnInWslSession(wsl: string, request: StartRequest) {
       process.execPath,
       packagePath("dist/start-service.js"),
     ],
-    { stdio: "pipe" },
+    { stdio: "pipe", env: { ...process.env, ...distroInterop } },
   );
 
   // Other users can read a command line, so the environment goes over stdin.
   // The exit code reports a starter that closes stdin early.
   starter.stdin.on("error", () => {});
-  starter.stdin.end(JSON.stringify(request));
+
+  starter.stdin.end(
+    JSON.stringify({ data, env: { ...env, ...distroInterop } }),
+  );
 
   const [output, errors, code] = await Promise.all([
     text(starter.stdout),

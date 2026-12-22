@@ -216,22 +216,23 @@ Model-visible tools may read settings and change ordinary defaults.
 `get_settings` marks user-only setting groups with `userOnly: true` in its
 schema. App-only tools carry user authority:
 
-| Tool                                                                      | User authority                                                        |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `app_start_task`                                                          | Task overrides and first-use folder trust                             |
-| `app_submit_input`                                                        | Answers to permissions routed to the user                             |
-| `app_update_settings`, `app_import_settings`                              | Sensitive settings                                                    |
-| `app_set_up_sandbox`                                                      | Setting up the provider's command sandbox on this PC                  |
-| `app_raise_budget`                                                        | Budget increases on existing tasks                                    |
-| `app_register_project`, `app_browse_project`                              | Direct registration and folder browsing                               |
-| `app_trust_task_folder`                                                   | Trust an undecided project for future turns of the selected task      |
-| `app_read_folder_trust`, `app_write_folder_trust`                         | Read and change native project trust                                  |
-| `app_rename_project`, `app_remove_project`, `app_remove_missing_projects` | [Project management](panel-guide.md#manage-projects)                  |
-| `app_set_tasks_archived`, `app_preview_task_deletion`, `app_delete_tasks` | [Archive](panel-guide.md#archive-tasks) and deletion                  |
-| `app_set_task_read`, `app_mark_tasks_read`, `app_mark_task_unread_from`   | [Read state](panel-guide.md#read-and-unread-tasks)                    |
-| `app_set_task_pins`                                                       | [Pinned tasks](panel-guide.md#pin-tasks)                              |
-| `app_mark_updates_seen`                                                   | Mark [pending updates](panel-guide.md#pending-worker-updates) as seen |
-| `app_steer_queued_message`                                                | Moving a queued message into the running turn                         |
+| Tool                                                                      | User authority                                                                   |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `app_start_task`                                                          | Task overrides and first-use folder trust                                        |
+| `app_submit_input`                                                        | Answers to permissions routed to the user                                        |
+| `app_update_settings`, `app_import_settings`                              | Sensitive settings                                                               |
+| `app_set_up_sandbox`                                                      | Setting up the provider's command sandbox on this PC                             |
+| `app_get_runtime_choice`, `app_set_runtime_choice`                        | [Windows or a WSL2 distro](wsl.md), answered by the host's proxy on a Windows PC |
+| `app_raise_budget`                                                        | Budget increases on existing tasks                                               |
+| `app_register_project`, `app_browse_project`                              | Direct registration and folder browsing                                          |
+| `app_trust_task_folder`                                                   | Trust an undecided project for future turns of the selected task                 |
+| `app_read_folder_trust`, `app_write_folder_trust`                         | Read and change native project trust                                             |
+| `app_rename_project`, `app_remove_project`, `app_remove_missing_projects` | [Project management](panel-guide.md#manage-projects)                             |
+| `app_set_tasks_archived`, `app_preview_task_deletion`, `app_delete_tasks` | [Archive](panel-guide.md#archive-tasks) and deletion                             |
+| `app_set_task_read`, `app_mark_tasks_read`, `app_mark_task_unread_from`   | [Read state](panel-guide.md#read-and-unread-tasks)                               |
+| `app_set_task_pins`                                                       | [Pinned tasks](panel-guide.md#pin-tasks)                                         |
+| `app_mark_updates_seen`                                                   | Mark [pending updates](panel-guide.md#pending-worker-updates) as seen            |
+| `app_steer_queued_message`                                                | Moving a queued message into the running turn                                    |
 
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
 `include` or `only`. Archived tasks carry `archived_at`.

@@ -193,14 +193,20 @@ async function identified(
 
 /**
  * A stand-in for `wsl.exe` inside a distro. It records its command line and
- * runs the command after `--exec` with a bare environment, as WSL does.
+ * runs the command after `--exec` with a bare environment, as WSL does. It also
+ * keeps the starter's request, which holds the service's environment.
  */
 async function fakeWsl(
   dir: string,
-  command = 'shift 3; exec env -i PATH="$PATH" HOME="$HOME" "$@"',
+  command = 'shift 3; tee "$0.stdin" | env -i PATH="$PATH" HOME="$HOME" "$@"',
 ) {
   const path = join(dir, "wsl.exe");
-  await writeFile(path, `#!/bin/sh\necho "$@" >> "$0.log"\n${command}\n`);
+
+  await writeFile(
+    path,
+    `#!/bin/sh\necho "$WSL_INTEROP $@" >> "$0.log"\n${command}\n`,
+  );
+
   await chmod(path, 0o755);
 
   return { [wslExecutableEnv]: path, WSL_DISTRO_NAME: "Test" };
@@ -379,9 +385,18 @@ test.for(process.platform === "win32" ? ["directly"] : ["directly", "in WSL"])(
 
     if (mode === "in WSL") {
       const commands = await readFile(join(dir, "wsl.exe.log"), "utf8");
-      assert.match(commands, /^-d Test --exec \S+ \S+start-service\.js$/m);
+
+      assert.match(
+        commands,
+        /^\/run\/WSL\/1_interop -d Test --exec \S+ \S+start-service\.js$/m,
+      );
+
       // The environment stays off the command line, where other users can read it.
       assert.equal(commands.includes(String(port)), false);
+
+      // Neither the starter nor the service depends on the proxy's session.
+      const request = await readFile(join(dir, "wsl.exe.stdin"), "utf8");
+      assert.equal(JSON.parse(request).env.WSL_INTEROP, "/run/WSL/1_interop");
     }
   },
 );

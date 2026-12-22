@@ -48,7 +48,7 @@ export async function runHostProxy(
     if (distro) await requireDistroSetup(distro, entryPath);
   } catch (error) {
     const unavailable = new Error(
-      `${(error as Error).message} Then restart the app. To run on Windows instead, delete ${runtimeChoicePath()} and restart the app.`,
+      `${(error as Error).message} Restart the app to try again. To run on Windows instead, delete ${runtimeChoicePath()} and restart the app.`,
       { cause: error },
     );
 
