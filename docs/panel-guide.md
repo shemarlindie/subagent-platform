@@ -290,8 +290,7 @@ restore your browsing section, scroll position and expanded editors. An invalid
 hidden field clears search and receives focus. Section resets are available
 after clearing search.
 
-On Windows, **Runtime** chooses between Windows and a [WSL2 distro](wsl.md). The
-choice applies at the next restart and doesn't need **Save**.
+On Windows, **Runtime** chooses between Windows and a [WSL2 distro](wsl.md).
 
 Use **Import and export** to save, copy or import your defaults as JSON. Save
 your settings changes first. If copying fails, select and copy the text shown in

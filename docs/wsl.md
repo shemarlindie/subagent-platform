@@ -1,8 +1,7 @@
 # Run in WSL2 from Windows
 
-On Windows, the plugin can run its service and workers in a WSL2 distro while
-Codex and Claude Code stay on Windows. Both apps then share that service. Native
-Windows is the default.
+The plugin can run its service and workers in a WSL2 distro while Codex and
+Claude Code stay on Windows. By default, everything runs on Windows.
 
 ## Set up the distro
 
@@ -26,12 +25,10 @@ interop and drive mounting must stay on.
 2. Restart Codex and Claude Code.
 
 Choose **Windows** in the same place to switch back. Windows and each distro
-keep their own tasks, settings, sign-ins and approved projects, and tasks don't
-move between them.
+keep their own tasks, settings, sign-ins and approved projects.
 
-If the distro stops working, the plugin reports why and doesn't start on Windows
-instead. When you can't open Settings, delete `runtime.json` in the Windows data
-directory, then restart both apps.
+If the distro stops working and you can't open Settings, delete `runtime.json`
+on Windows, then restart both apps.
 
 ```powershell
 Remove-Item "$HOME\.local\share\subagent-platform\runtime.json"
@@ -39,15 +36,9 @@ Remove-Item "$HOME\.local\share\subagent-platform\runtime.json"
 
 ## Projects and limits
 
-- Projects work from Windows drives and from inside the distro. Paste either a
-  Windows path or a Linux path. Projects inside Linux are usually faster.
-- Folders in another distro or on a network share don't work.
-- A worktree that Git for Windows created can't be opened. Use the main checkout
-  or a clone inside Linux.
-- Don't run `git worktree prune` in Linux on a repository with worktrees made on
-  Windows. It removes their records.
+- Use projects on Windows drives or inside the distro, where Git is faster.
+  Folders in another distro or on a network share don't work.
+- Worktrees made by Git for Windows don't open. Use the main checkout or a clone
+  inside Linux. Running `git worktree prune` in Linux removes their records.
 - `wsl --shutdown` and `wsl --terminate` interrupt running tasks. Send a message
   to continue them.
-
-The service exits as it does elsewhere, and WSL then stops the distro if nothing
-else uses it.
