@@ -109,7 +109,7 @@ export async function deniedFileAccess(
 
   if (
     (search ? within(target, token) : target === token) ||
-    (await reachesWindowsToken(target, search))
+    (await reachesWindowsToken(target))
   ) {
     return "The admin token is off limits";
   }

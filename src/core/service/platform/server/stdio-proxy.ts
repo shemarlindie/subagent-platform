@@ -106,12 +106,10 @@ export async function runStdioProxy({
   };
 
   const hintsFor = (meta?: Record<string, unknown>): HostHints => {
-    const { directory, ...hints } = readHints(host, meta);
-    if (directory === undefined) return hints;
+    const hints = readHints(host, meta);
+    if (!paths || !hints.directory) return hints;
 
-    const usable = paths ? linuxDirectoryHint(paths, directory) : directory;
-
-    return usable === undefined ? hints : { ...hints, directory: usable };
+    return { ...hints, directory: linuxDirectoryHint(paths, hints.directory) };
   };
 
   const forwardTool: ForwardTool = async (tool, input, meta) => {

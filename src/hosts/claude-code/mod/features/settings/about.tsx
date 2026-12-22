@@ -109,8 +109,8 @@ export function About() {
       {sections.map(({ title, rows }) => (
         <Section title={title}>
           <Box flexDirection="column" gap="xs">
-            {rows.map(({ label, value, cli, dataDirectory }) => {
-              return cli ? (
+            {rows.map(({ label, value, cli, dataDirectory }) =>
+              cli ? (
                 <Cli
                   version={value}
                   cli={cli}
@@ -133,8 +133,8 @@ export function About() {
                     </Box>
                   )}
                 </FactRow>
-              );
-            })}
+              ),
+            )}
           </Box>
         </Section>
       ))}

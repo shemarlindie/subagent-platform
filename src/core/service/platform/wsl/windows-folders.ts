@@ -61,13 +61,9 @@ export function windowsAdminToken() {
   return data ? adminTokenPath(data) : undefined;
 }
 
-/** Whether a file tool's target reaches the native token, or a search covers it. */
-export async function reachesWindowsToken(target: string, search: boolean) {
+/** Whether a file tool's target is the native token or a folder that holds it. */
+export async function reachesWindowsToken(target: string) {
   const token = windowsAdminToken();
-  if (!token) return false;
 
-  return search
-    ? isOrIsInside(target, token)
-    : (await identity(token)) !== undefined &&
-        (await identity(token)) === (await identity(target));
+  return token !== undefined && isOrIsInside(target, token);
 }
