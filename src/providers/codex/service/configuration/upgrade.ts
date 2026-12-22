@@ -23,7 +23,14 @@ export function codexUpgradeInfo(
     selected,
     () => locateCodex(env, platform),
     async (path, launcher) => {
-      const npm = npmUpgrade(path, launcher, "codex", "@openai/codex");
+      const npm = await npmUpgrade(
+        path,
+        launcher,
+        "codex",
+        "@openai/codex",
+        platform,
+      );
+
       if (npm) return npm;
 
       const windows = platform === "win32";
@@ -54,7 +61,7 @@ export function codexUpgradeInfo(
         if (target === (windows ? current : join(current, exe))) {
           return {
             installation: "Standalone installer",
-            command: updateCommand(launcher),
+            command: updateCommand(launcher, platform),
             note:
               runAfterTurns +
               " The installer may update PATH and restart the Codex background server.",

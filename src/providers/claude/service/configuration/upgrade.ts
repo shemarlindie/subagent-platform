@@ -30,11 +30,12 @@ export function claudeUpgradeInfo(
       return "path" in located ? located : undefined;
     },
     async (path, launcher) => {
-      const npm = npmUpgrade(
+      const npm = await npmUpgrade(
         path,
         launcher,
         "claude",
         "@anthropic-ai/claude-code",
+        environment.platform,
         runAfterTurns +
           " For the stable channel, replace @latest with @stable.",
       );
@@ -64,7 +65,7 @@ export function claudeUpgradeInfo(
 
         return {
           installation: "Native installer",
-          command: updateCommand(native),
+          command: updateCommand(native, environment.platform),
           note:
             runAfterTurns +
             " Claude's updater follows its configured release channel and policy.",

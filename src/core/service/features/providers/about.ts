@@ -1,5 +1,6 @@
 import { constants } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { realpath } from "node:fs/promises";
+import { join, posix, resolve, win32 } from "node:path";
 
 import compareVersions from "semver/functions/compare.js";
 
@@ -74,26 +75,39 @@ export function windowsUpgrade(path: string, id: string) {
   return undefined;
 }
 
-/** Only a global launcher paired with its package identifies an npm prefix. */
-export function npmUpgrade(
+/**
+ * Only a global launcher paired with its package identifies an npm prefix. The
+ * launcher can reach the prefix through a link or another letter case, so
+ * compare real paths and keep the user's spelling in the command.
+ */
+export async function npmUpgrade(
   path: string,
   launcher: string,
   cli: string,
   pkg: string,
+  platform: NodeJS.Platform,
   note = runAfterTurns,
-): ProviderUpgradeInfo | undefined {
-  if (!path.includes(sep + "node_modules" + sep)) return undefined;
-  const windows = process.platform === "win32";
-  const bin = dirname(launcher);
-  const prefix = windows ? bin : dirname(bin);
-  const modules = join(prefix, windows ? "node_modules" : "lib/node_modules");
+): Promise<ProviderUpgradeInfo | undefined> {
+  const windows = platform === "win32";
+  const paths = windows ? win32 : posix;
+  if (!path.includes(paths.sep + "node_modules" + paths.sep)) return undefined;
+  const bin = paths.dirname(launcher);
+  const prefix = windows ? bin : paths.dirname(bin);
+
+  const modules = await realpath(
+    paths.join(prefix, windows ? "node_modules" : "lib/node_modules"),
+  ).catch(() => undefined);
 
   // npm.cmd also passes its arguments through cmd.exe.
   const global = windows
     ? !launcher.endsWith(".exe") && !/[&^%!]/.test(prefix)
-    : launcher === join(prefix, "bin", cli);
+    : launcher === paths.join(prefix, "bin", cli);
 
-  if (global && path.startsWith(join(modules, pkg) + sep)) {
+  if (
+    global &&
+    modules &&
+    path.startsWith(paths.join(modules, pkg) + paths.sep)
+  ) {
     const install = windows ? "npm.cmd" : "npm";
     const quoted = windows ? powershellQuote(prefix) : shellQuote(prefix);
 
@@ -111,9 +125,9 @@ export function npmUpgrade(
 }
 
 /** Invoke the selected launcher even when another installation is first on PATH. */
-export function updateCommand(launcher: string) {
+export function updateCommand(launcher: string, platform: NodeJS.Platform) {
   const command =
-    process.platform === "win32"
+    platform === "win32"
       ? "& " + powershellQuote(launcher)
       : shellQuote(launcher);
 

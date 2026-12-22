@@ -1,9 +1,10 @@
-import { realpath, rm } from "node:fs/promises";
+import { realpath, rm, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { expect, test } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { directoryLink } from "../../../../../tests/support/links.ts";
 import { linkExecutable, writeExecutable } from "../../../cli-test-harness.ts";
 import { claudePathVariable } from "./executable.ts";
 import { claudeUpgradeInfo } from "./upgrade.ts";
@@ -118,8 +119,9 @@ test.runIf(process.platform === "win32")(
   },
 );
 
-test("Claude npm upgrades use the selected prefix and explain the stable channel", async (t) => {
-  const root = await realpath(await testDirectory(t, "claude-upgrade-"));
+test("Claude npm upgrades use the selected prefix, even through a link, and explain the stable channel", async (t) => {
+  const directory = await realpath(await testDirectory(t, "claude-upgrade-"));
+  const root = join(directory, "Prefix");
   const windows = process.platform === "win32";
 
   const pkg = join(
@@ -134,16 +136,28 @@ test("Claude npm upgrades use the selected prefix and explain the stable channel
     ? await writeExecutable(join(root, "claude.cmd"))
     : await linkExecutable(join(root, "bin/claude"), binary);
 
-  const info = await claudeUpgradeInfo(binary, environment(launcher));
+  const linked = join(directory, "linked");
+  await symlink(root, linked, directoryLink);
 
-  expect(info.command).toBe(
-    (windows ? "npm.cmd" : "npm") +
-      " install --global --prefix '" +
-      root +
-      "' @anthropic-ai/claude-code@latest",
-  );
+  // Windows paths can also differ in letter case.
+  const prefixes = [root, linked, ...(windows ? [root.toLowerCase()] : [])];
 
-  expect(info.note).toContain("@stable");
+  for (const prefix of prefixes) {
+    const info = await claudeUpgradeInfo(
+      binary,
+      environment(launcher.replace(root, () => prefix)),
+    );
+
+    expect(info.command).toBe(
+      (windows ? "npm.cmd" : "npm") +
+        " install --global --prefix '" +
+        prefix +
+        "' @anthropic-ai/claude-code@latest",
+    );
+
+    expect(info.note).toContain("@stable");
+  }
+
   const pinned = await claudeUpgradeInfo(binary, environment(binary, true));
   expect(pinned.command).toBeUndefined();
 });

@@ -4,6 +4,7 @@ import { delimiter, dirname, join } from "node:path";
 import { expect, test } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { directoryLink } from "../../../../../tests/support/links.ts";
 import { linkExecutable, writeExecutable } from "../../../cli-test-harness.ts";
 import { codexUpgradeInfo } from "./upgrade.ts";
 
@@ -94,11 +95,16 @@ test.runIf(process.platform === "win32")(
 
     expect((await info(binary, ...path)).command).toBeUndefined();
 
-    const npm = await info(binary, prefix);
+    const linked = join(prefix, "linked");
+    await symlink(prefix, linked, directoryLink);
 
-    expect(npm.command).toBe(
-      "npm.cmd install --global --prefix '" + prefix + "' @openai/codex@latest",
-    );
+    for (const selected of [prefix, linked]) {
+      expect((await info(binary, selected)).command).toBe(
+        "npm.cmd install --global --prefix '" +
+          selected +
+          "' @openai/codex@latest",
+      );
+    }
   },
 );
 
