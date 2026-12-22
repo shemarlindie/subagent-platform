@@ -56,8 +56,9 @@ assert.ok(
 );
 
 // Every task runs on this model and effort; an empty value inherits the CLI default.
+// The `haiku` alias runs Sonnet in plan mode, so name the full ID.
 const modelChoice = {
-  model: process.env.SUBAGENT_PLATFORM_LIVE_MODEL ?? "haiku",
+  model: process.env.SUBAGENT_PLATFORM_LIVE_MODEL ?? "claude-haiku-5-5",
   reasoning_effort:
     (process.env.SUBAGENT_PLATFORM_LIVE_EFFORT ?? "medium") || "default",
 };
