@@ -1,15 +1,14 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
 
 import {
   runStdioProxy,
   type StdioProxyOptions,
 } from "../server/stdio-proxy.ts";
 import { packagePath } from "../service/runtime.ts";
-import { wslExecutableEnv } from "../service/service-process.ts";
 import { requireDistroSetup } from "./distro-setup.ts";
-import { parseDriveMounts, withoutWindowsFolders } from "./drive-mounts.ts";
+import { withoutWindowsFolders } from "./drive-mounts.ts";
 import { readChosenDistro, runtimeChoicePath } from "./runtime-choice.ts";
+import { wslPaths } from "./windows-host.ts";
 import { proxyCommand, wslExecutable } from "./wsl-command.ts";
 
 /**
@@ -22,12 +21,15 @@ export async function runHostProxy(
   entry: "stdio.js" | "claude-code-stdio.js",
   options: Omit<StdioProxyOptions, "paths" | "connect">,
 ) {
-  if (process.env[wslExecutableEnv]) {
-    const drives = parseDriveMounts(readFileSync("/proc/mounts", "utf8"));
-    const { PATH = "", WSL_DISTRO_NAME: distro = "" } = process.env;
-    process.env.PATH = withoutWindowsFolders(PATH, drives);
+  const paths = wslPaths();
 
-    return runStdioProxy({ ...options, paths: { distro, drives } });
+  if (paths) {
+    process.env.PATH = withoutWindowsFolders(
+      process.env.PATH ?? "",
+      paths.drives,
+    );
+
+    return runStdioProxy({ ...options, paths });
   }
 
   if (process.platform !== "win32") return runStdioProxy(options);

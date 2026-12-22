@@ -1,5 +1,6 @@
 import type { MessageAttachment } from "../../../core/shared/attachments/model.ts";
 import type { Event } from "../../../core/shared/events/types.ts";
+import type { WslPaths } from "../../../core/shared/filesystem/wsl-paths.ts";
 import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
 import type { PanelSettings } from "../../../core/shared/settings/settings-schema.ts";
 import type { PendingTaskUpdates } from "../../../core/shared/tasks/conversation/parent-updates.ts";
@@ -304,6 +305,8 @@ export type Snapshot = {
   autoRegisterChat?: boolean;
   /** The account's plan usage, from the latest view, when plan limits apply. */
   planUsage?: PlanUsage;
+  /** Where Windows finds the service's files, when it runs in WSL. */
+  wsl?: WslPaths;
   error: string;
   /** A user action failure that stays visible until dismissed. */
   actionFailure?: string;

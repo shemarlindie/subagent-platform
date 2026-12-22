@@ -34,6 +34,7 @@ import {
   panelContextInput,
   resolvePanelContext,
 } from "../../panel/panel-context.ts";
+import { hostPath } from "../../wsl/windows-host.ts";
 import {
   messageInput,
   queuedMessage,
@@ -311,7 +312,7 @@ export function agentTools(context: ToolContext) {
         const message = conversation(
           task,
           c.store.conversationEvents(task.id, MESSAGE_EVENTS),
-          (file) => c.visuals.path(task.id, file),
+          (file) => hostPath(c.visuals.path(task.id, file)),
         ).find((m) => m.id === a.message_id);
 
         if (!message) throw new Error("Message not found");

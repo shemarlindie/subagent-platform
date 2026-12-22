@@ -6,6 +6,7 @@ import type {
   ExtensionBuildInfo,
 } from "../../../shared/about/types.ts";
 import type { Control } from "../../features/tasks/runtime/control.ts";
+import { hostPath, windowsProgram, wslPaths } from "../wsl/windows-host.ts";
 import { collectBuildInfo } from "./build-info.ts";
 import { dataDirectory } from "./environment.ts";
 import { serviceIdentity } from "./identity.ts";
@@ -41,7 +42,7 @@ export async function aboutInfo(
       platform: process.platform,
       arch: process.arch,
       launcher: serviceIdentity().launcher,
-      data_directory: dataDirectory(),
+      data_directory: hostPath(dataDirectory()),
     },
     providers: Object.fromEntries(providers),
   };
@@ -54,9 +55,11 @@ const FILE_MANAGERS: Partial<Record<string, string>> = {
 
 /** Opens the data directory in the service host's file manager. */
 export async function openDataDirectory() {
-  const command = FILE_MANAGERS[process.platform] ?? "xdg-open";
+  const command = wslPaths()
+    ? windowsProgram("../explorer.exe")
+    : (FILE_MANAGERS[process.platform] ?? "xdg-open");
 
-  const child = spawn(command, [dataDirectory()], {
+  const child = spawn(command, [hostPath(dataDirectory())], {
     detached: true,
     stdio: "ignore",
   });

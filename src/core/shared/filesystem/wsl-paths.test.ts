@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { toLinuxPath } from "./wsl-paths.ts";
+import { toLinuxPath, toWindowsPath } from "./wsl-paths.ts";
 
 const paths = {
   distro: "Ubuntu",
@@ -30,4 +30,15 @@ test.for([
   "\\\\?\\UNC\\server\\share",
 ])("%s is refused instead of guessed", (path) => {
   expect(() => toLinuxPath(paths, path)).toThrow("can't be reached");
+});
+
+test.for([
+  ["/mnt/c/Users/me/a b", "C:\\Users\\me\\a b"],
+  ["/mnt/c", "C:\\"],
+  ["/mnt/cargo", "\\\\wsl.localhost\\Ubuntu\\mnt\\cargo"],
+  ["/home/me/repo", "\\\\wsl.localhost\\Ubuntu\\home\\me\\repo"],
+  ["src/app.ts", "src/app.ts"],
+] as const)("%s opens in Windows as %s", ([linux, windows]) => {
+  expect(toWindowsPath(paths, linux)).toBe(windows);
+  expect(toWindowsPath(undefined, linux)).toBe(linux);
 });

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 
-import { test } from "vitest";
+import { test, vi } from "vitest";
 
+import { wslExecutableEnv } from "../../platform/service/service-process.ts";
 import { browseProject } from "./project-picker.ts";
 
 type Execute = NonNullable<Parameters<typeof browseProject>[0]>["execute"];
@@ -42,6 +43,28 @@ test("canceling the Windows picker chooses nothing", async () => {
   });
 
   assert.equal(result.repository, null);
+});
+
+test("a service in WSL uses the Windows picker and adds the folder's Linux path", async () => {
+  vi.stubEnv(wslExecutableEnv, "/mnt/c/Windows/System32/wsl.exe");
+  let command: unknown;
+
+  const result = await browseProject({
+    platform: "linux",
+    wsl: { distro: "Ubuntu", drives: [{ drive: "C:", path: "/mnt/c" }] },
+    execute: fake(async (path) => {
+      command = path;
+
+      return { stdout: "C:\\Users\\me\\repo", stderr: "" };
+    }),
+  });
+
+  assert.match(
+    String(command).replaceAll("\\", "/"),
+    /^\/mnt\/c\/Windows\/System32\/.*powershell\.exe$/,
+  );
+
+  assert.deepEqual(result, { repository: "/mnt/c/Users/me/repo" });
 });
 
 test("unsupported hosts retain manual registration without executing a picker", async () => {

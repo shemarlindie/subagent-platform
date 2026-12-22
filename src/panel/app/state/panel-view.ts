@@ -1,3 +1,4 @@
+import type { WslPaths } from "../../../core/shared/filesystem/wsl-paths.ts";
 import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
 import type { PanelSettings } from "../../../core/shared/settings/settings-schema.ts";
 import type { ActivityPage } from "../../../core/shared/tasks/activity/activity-tail.ts";
@@ -40,6 +41,8 @@ export type PanelView = {
   chat?: ChatRead;
   activity?: ActivityPage;
   pending?: { tasks: PendingTaskUpdates[] };
+  /** Set when the service runs in WSL, so the panel can open its files. */
+  wsl?: WslPaths;
   /** Set while a newer service waits for running turns to end before it takes over. */
   updating?: true;
 };
@@ -51,6 +54,7 @@ export function viewSettings(view: PanelView) {
     panelSettings: view.settings,
     autoRegisterChat: view.auto_register_chat,
     planUsage: view.plan_usage,
+    wsl: view.wsl,
   };
 }
 

@@ -5,6 +5,10 @@ import { z } from "zod";
 
 import { logError } from "../../../core/service/platform/logging/logger.ts";
 import { workerEnvironment } from "../../../core/service/platform/service/environment.ts";
+import {
+  windowsProgram,
+  wslPaths,
+} from "../../../core/service/platform/wsl/windows-host.ts";
 import type { PluginInstallCheck } from "../../../core/shared/panel/plugin-installs.ts";
 import { locateCodex } from "../../../providers/codex/service/configuration/executable.ts";
 import { parentPlugins } from "../../../providers/codex/service/configuration/integrations.ts";
@@ -30,25 +34,39 @@ function pluginInstalls(output: unknown): PluginInstallCheck {
   };
 }
 
+/** The host's Codex CLI is on Windows, not the service's PATH, when it runs in WSL. */
+async function pluginListCommand() {
+  const args = ["plugin", "list", "--marketplace", marketplace, "--json"];
+
+  if (wslPaths()) {
+    return {
+      path: windowsProgram("cmd.exe"),
+      args: ["/d", "/c", "codex", ...args],
+      // cmd.exe looks in its own folder first and can't start in a Linux one.
+      cwd: windowsProgram("."),
+    };
+  }
+
+  const found = await locateCodex(process.env, process.platform);
+
+  return found && { path: found.path, args, cwd: undefined };
+}
+
 /**
- * Asks the Codex CLI on the service's PATH, in its Codex home, whether both
- * plugin IDs are installed. Finds no duplicate when the check can't run.
+ * Asks the host's Codex CLI, in its Codex home, whether both plugin IDs are
+ * installed. Finds no duplicate when the check can't run.
  */
 export async function checkPluginInstalls(): Promise<PluginInstallCheck> {
   try {
-    const found = await locateCodex(process.env, process.platform);
+    const command = await pluginListCommand();
+    if (!command) return { duplicate: false };
 
-    if (!found) return { duplicate: false };
-
-    const { stdout } = await execute(
-      found.path,
-      ["plugin", "list", "--marketplace", marketplace, "--json"],
-      {
-        env: workerEnvironment(process.env),
-        timeout: 10_000,
-        windowsHide: true,
-      },
-    );
+    const { stdout } = await execute(command.path, command.args, {
+      cwd: command.cwd,
+      env: workerEnvironment(process.env),
+      timeout: 10_000,
+      windowsHide: true,
+    });
 
     return pluginInstalls(JSON.parse(stdout));
   } catch (error) {

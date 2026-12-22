@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import { toWindowsPath } from "../../../../core/shared/filesystem/wsl-paths.ts";
 import {
   useController,
   useSnapshot,
@@ -15,6 +16,7 @@ import type { OpenFileLink } from "../../file-preview/markdown/file-link-context
 export function useHostFileOpener(): OpenFileLink | undefined {
   const controller = useController();
   const canOpenFiles = useSnapshot((state) => state.host.canOpenFiles);
+  const wsl = useSnapshot((state) => state.wsl);
   const { transport } = controller;
 
   return useMemo(() => {
@@ -22,10 +24,10 @@ export function useHostFileOpener(): OpenFileLink | undefined {
     const openFile = transport.openFile.bind(transport);
 
     return (path: string) =>
-      openFile(path).catch((error: unknown) =>
+      openFile(toWindowsPath(wsl, path)).catch((error: unknown) =>
         controller.reportActionFailure(errorMessage(error)),
       );
-  }, [controller, transport, canOpenFiles]);
+  }, [controller, transport, canOpenFiles, wsl]);
 }
 
 /**

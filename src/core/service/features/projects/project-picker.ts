@@ -1,7 +1,12 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+import {
+  toLinuxPath,
+  type WslPaths,
+} from "../../../shared/filesystem/wsl-paths.ts";
 import { windowsPowerShell } from "../../platform/service/environment.ts";
+import { windowsProgram, wslPaths } from "../../platform/wsl/windows-host.ts";
 
 const execute = promisify(execFile);
 
@@ -27,11 +32,27 @@ try {
 
 let pending = false;
 
+type PickerOptions = {
+  platform: string;
+  execute: typeof execute;
+  /** Set when the service runs in WSL, where the picker is Windows' own. */
+  wsl?: WslPaths;
+};
+
 /** Runs on the service host. Selection alone never grants repository access. */
 export async function browseProject(
-  options = { platform: process.platform as string, execute },
+  options: PickerOptions = {
+    platform: process.platform,
+    execute,
+    wsl: wslPaths(),
+  },
 ) {
-  const windows = options.platform === "win32";
+  const { wsl } = options;
+  const windows = options.platform === "win32" || wsl !== undefined;
+
+  const powerShell = wsl
+    ? windowsProgram("WindowsPowerShell/v1.0/powershell.exe")
+    : windowsPowerShell;
 
   if (!windows && options.platform !== "darwin") {
     throw new Error(
@@ -44,10 +65,11 @@ export async function browseProject(
   }
 
   pending = true;
+  let selected: string;
 
   try {
     const { stdout } = await options.execute(
-      windows ? windowsPowerShell : "/usr/bin/osascript",
+      windows ? powerShell : "/usr/bin/osascript",
       windows
         ? ["-NoProfile", "-NonInteractive", "-STA", "-Command", windowsScript]
         : ["-e", script],
@@ -59,9 +81,7 @@ export async function browseProject(
     );
 
     // osascript appends one line ending; preserve spaces in directory names.
-    const repository = stdout.replace(/\r?\n$/, "");
-
-    return { repository: repository || null };
+    selected = stdout.replace(/\r?\n$/, "");
   } catch (error) {
     if (!windows) throw error;
     throw new Error(
@@ -71,4 +91,8 @@ export async function browseProject(
   } finally {
     pending = false;
   }
+
+  if (!selected) return { repository: null };
+
+  return { repository: wsl ? toLinuxPath(wsl, selected) : selected };
 }

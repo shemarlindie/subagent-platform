@@ -80,3 +80,30 @@ test("Codex file citations open their own paths, and a declined open is reported
   // Code keeps a directive example literal.
   expect(screen.getByText(/^:codex-file-citation/).tagName).toBe("CODE");
 });
+
+test("a service in WSL has its files opened by their Windows paths", () => {
+  const openFile = vi.fn(async () => {});
+
+  const state = {
+    host: { canOpenFiles: true },
+    wsl: { distro: "Ubuntu", drives: [] },
+  };
+
+  const controller = {
+    transport: { openFile },
+    subscribe: () => () => {},
+    getSnapshot: () => state,
+  } as unknown as Controller;
+
+  render(
+    <ControllerContext value={controller}>
+      <Reply />
+    </ControllerContext>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "cache.md" }));
+
+  expect(openFile).toHaveBeenCalledWith(
+    "\\\\wsl.localhost\\Ubuntu\\tmp\\notes\\cache.md",
+  );
+});

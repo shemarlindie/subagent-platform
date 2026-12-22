@@ -5,6 +5,7 @@ import {
 } from "../../../../shared/tasks/conversation/messages.ts";
 import { busyStatuses } from "../../../../shared/tasks/model.ts";
 import { planSummary } from "../../../../shared/tasks/plan.ts";
+import { hostPath } from "../../../platform/wsl/windows-host.ts";
 import type { Visuals } from "../../visuals/visuals.ts";
 import type { Store } from "../storage/store.ts";
 import type { Drafts } from "./drafts.ts";
@@ -103,7 +104,7 @@ function readMessages(
 
   // A read from the start includes the request, which has no event.
   const messages = conversation(task, events, (file) =>
-    visuals.path(id, file),
+    hostPath(visuals.path(id, file)),
   ).filter((m) => m.event_id > after || (after === 0 && m.kind === "request"));
 
   return {
