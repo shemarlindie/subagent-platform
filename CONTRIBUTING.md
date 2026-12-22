@@ -67,9 +67,6 @@ as `feat/undo-redo` or `fix/composer-reload-text`. Add the issue number when
 there is one, such as `fix/123-composer-reload-text`. Version numbers keep their
 dots, as in `chore/release-v1.2.0`.
 
-The Conventions check enforces these forms on pull request titles, branch names
-and commit subjects. Only branches with a type prefix can be pushed.
-
 ## Claude model calls
 
 `npm test` makes no model calls. The opt-in scenarios in

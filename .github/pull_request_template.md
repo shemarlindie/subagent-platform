@@ -1,6 +1,6 @@
 ## What changed and why
 
-<!-- Say what the change does and the problem it solves. Link the issue if there is one. -->
+<!-- summary: Describe the change and the problem it solves. Link any related issue. -->
 
 ## What it looks like
 
@@ -25,11 +25,11 @@
 
 ## How you checked it
 
-<!-- Describe checks CI doesn't run, such as browser checks against fixtures or live Claude checks. Leave out CI results, which GitHub shows on the pull request. -->
+<!-- checks: Describe checks CI doesn't run, such as manual browser tests or tasks with a live worker. -->
 
 ## Notes for review
 
-<!-- List design decisions, departures from established patterns and remaining concerns. Delete this section if there are none. -->
+<!-- notes: List design decisions, departures from established patterns, and remaining concerns. Omit this section if empty. -->
 
 ## Checklist
 
