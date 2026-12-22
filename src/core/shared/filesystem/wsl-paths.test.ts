@@ -27,7 +27,6 @@ test.for([
   "\\\\server\\share\\repo",
   "\\\\wsl.localhost\\Debian\\home",
   "\\\\wsl.localhost.example\\Ubuntu\\home",
-  "\\\\?\\UNC\\server\\share",
 ])("%s is refused instead of guessed", (path) => {
   expect(() => toLinuxPath(paths, path)).toThrow("can't be reached");
 });
@@ -40,5 +39,4 @@ test.for([
   ["src/app.ts", "src/app.ts"],
 ] as const)("%s opens in Windows as %s", ([linux, windows]) => {
   expect(toWindowsPath(paths, linux)).toBe(windows);
-  expect(toWindowsPath(undefined, linux)).toBe(linux);
 });

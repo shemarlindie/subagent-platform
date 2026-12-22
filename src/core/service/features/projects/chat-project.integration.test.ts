@@ -10,11 +10,7 @@ import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import { Control } from "../tasks/runtime/control.ts";
 import { git } from "../workspaces/git.ts";
-import {
-  autoRegisterChatProject,
-  currentChatProject,
-  sessionProject,
-} from "./chat-project.ts";
+import { autoRegisterChatProject, currentChatProject } from "./chat-project.ts";
 import { hostProjectCandidate } from "./host-project.ts";
 import { projectFixture } from "./projects-test-harness.ts";
 
@@ -441,15 +437,8 @@ test.runIf(process.platform === "linux")(
       "gitdir: C:/repo/.git/worktrees/worktree\n",
     );
 
-    const directory = hostDirectory(worktree);
-
     await assert.rejects(
-      sessionProject(f.control, directory),
-      /Git for Windows created/,
-    );
-
-    await assert.rejects(
-      currentChatProject(f.control, "alice", directory),
+      currentChatProject(f.control, "alice", hostDirectory(worktree)),
       /Git for Windows created/,
     );
   },
