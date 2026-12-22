@@ -12,12 +12,15 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { isProcessRunning } from "../src/core/service/platform/service/process-info.ts";
 import {
-  inspectProcess,
-  isExtensionService,
-  isProcessRunning,
-} from "../src/core/service/platform/service/process-info.ts";
-import { call, completed, deleteTask, panel, until } from "./live-package.mjs";
+  call,
+  completed,
+  deleteTask,
+  panel,
+  servicePid,
+  until,
+} from "./live-package.mjs";
 
 const DELAY_SECONDS = 25;
 
@@ -156,20 +159,6 @@ export async function sandbox(context, worker) {
   });
 }
 
-/** Kills only the service that owns the disposable data directory. */
-async function killService({ data }) {
-  const lock = join(data, "service.pid");
-  const pid = Number(await readFile(lock, "utf8"));
-  const owner = inspectProcess(pid);
-
-  assert.ok(
-    owner && isExtensionService(owner, lock),
-    "Cannot verify the qualification service",
-  );
-
-  process.kill(pid, "SIGKILL");
-}
-
 /**
  * Stops a delayed command through its turn or by losing the service, then
  * checks that it never finishes and the session continues. An unapproved run
@@ -226,8 +215,11 @@ export async function stopped(
     const running = await call(context.client, "get_task", { task_id: id });
     const started = Date.now();
 
-    if (by === "service") await killService(context.service);
-    else await call(context.client, "interrupt_task", { task_id: id });
+    if (by === "service") {
+      process.kill(await servicePid(context.service), "SIGKILL");
+    } else {
+      await call(context.client, "interrupt_task", { task_id: id });
+    }
 
     while (isProcessRunning(foreground) && Date.now() < started + 10_000) {
       await delay(100);

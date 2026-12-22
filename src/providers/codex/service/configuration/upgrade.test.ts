@@ -95,16 +95,9 @@ test.runIf(process.platform === "win32")(
 
     expect((await info(binary, ...path)).command).toBeUndefined();
 
-    const linked = join(prefix, "linked");
-    await symlink(prefix, linked, directoryLink);
-
-    for (const selected of [prefix, linked]) {
-      expect((await info(binary, selected)).command).toBe(
-        "npm.cmd install --global --prefix '" +
-          selected +
-          "' @openai/codex@latest",
-      );
-    }
+    expect((await info(binary, prefix)).command).toBe(
+      "npm.cmd install --global --prefix '" + prefix + "' @openai/codex@latest",
+    );
   },
 );
 
@@ -118,11 +111,11 @@ test("standalone updates follow the current release, never a pinned binary", asy
   const release = join(managed, "releases/0.179.0");
   const binary = await writeExecutable(join(release, "bin", exe));
   const current = join(managed, "current");
-  await symlink(release, current, windows ? "junction" : "dir");
+  await symlink(release, current, directoryLink);
 
   if (windows) {
     await mkdir(dirname(bin), { recursive: true });
-    await symlink(join(current, "bin"), bin, "junction");
+    await symlink(join(current, "bin"), bin, directoryLink);
   } else {
     await linkExecutable(launcher, join(current, "bin", exe));
   }

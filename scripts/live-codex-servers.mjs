@@ -1,13 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile, readlink, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { readlink, realpath } from "node:fs/promises";
 
 import { windowsPowerShell } from "../src/core/service/platform/service/environment.ts";
-import {
-  inspectProcess,
-  isExtensionService,
-} from "../src/core/service/platform/service/process-info.ts";
-import { exec } from "./live-package.mjs";
+import { exec, servicePid } from "./live-package.mjs";
 
 /** A process's working folder, or undefined once it exits. */
 async function workingFolder(pid) {
@@ -35,20 +30,11 @@ async function workingFolder(pid) {
  * server is the only one started in its worktree.
  */
 export async function taskServer(service, folder) {
-  const parent = Number(
-    await readFile(join(service.data, "service.pid"), "utf8"),
-  );
+  const parent = await servicePid(service);
 
   if (process.platform === "win32") {
-    // Windows does not report the working folder. The disposable service
-    // runs one scenario at a time. Refuse an ambiguous or stale owner.
-    const owner = inspectProcess(parent);
-
-    assert.ok(
-      owner && isExtensionService(owner, join(service.data, "service.pid")),
-      "Cannot verify the qualification service",
-    );
-
+    // Windows does not report the working folder, but the disposable service
+    // runs one scenario at a time.
     const { stdout } = await exec(
       windowsPowerShell,
       [

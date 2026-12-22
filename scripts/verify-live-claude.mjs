@@ -245,7 +245,7 @@ if (scenario === "sandbox" && !canSandbox) {
 } else if (scenario === "isolated") {
   await runIsolatedScenario({ control, store, repo, root, taskBase });
 } else if (scenario === "folders") {
-  await runFoldersScenario({ control, store, root, taskBase });
+  await runFoldersScenario({ control, store, root, taskBase, canSandbox });
 } else if (scenario === "edits") {
   await runEditsScenario({
     control,

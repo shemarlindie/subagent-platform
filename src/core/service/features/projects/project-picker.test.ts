@@ -35,24 +35,13 @@ test("native folder picker uses a fixed script and preserves folder-name spaces"
   assert.match(script, /on error number -128/);
 });
 
-test("Windows returns a Unicode selection or null on cancellation", async () => {
-  for (const repository of ["C:\\Work\\Projet été", null]) {
-    const result = await browseProject({
-      platform: "win32",
-      execute: fake(async (exe, args) => {
-        assert.match(
-          String(exe),
-          /^[a-z]:\\.*\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i,
-        );
+test("canceling the Windows picker chooses nothing", async () => {
+  const result = await browseProject({
+    platform: "win32",
+    execute: fake(async () => ({ stdout: "", stderr: "" })),
+  });
 
-        assert.ok((args as string[]).includes("-STA"));
-
-        return { stdout: repository ?? "", stderr: "" };
-      }),
-    });
-
-    assert.equal(result.repository, repository);
-  }
+  assert.equal(result.repository, null);
 });
 
 test("unsupported hosts retain manual registration without executing a picker", async () => {

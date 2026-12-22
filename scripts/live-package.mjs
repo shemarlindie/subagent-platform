@@ -16,6 +16,10 @@ import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
+import {
+  inspectProcess,
+  isExtensionService,
+} from "../src/core/service/platform/service/process-info.ts";
 import { extractPackage } from "../tests/support/packed-package.ts";
 import { freePort, serviceEnv, stopService } from "../tests/support/service.ts";
 
@@ -145,6 +149,20 @@ export function completed(client, id, turn) {
 
     return task.status === "completed" && task;
   });
+}
+
+/** The PID of the disposable service, after verifying that it owns its data. */
+export async function servicePid({ data }) {
+  const lock = join(data, "service.pid");
+  const pid = Number(await readFile(lock, "utf8"));
+  const owner = inspectProcess(pid);
+
+  assert.ok(
+    owner && isExtensionService(owner, lock),
+    "Cannot verify the qualification service",
+  );
+
+  return pid;
 }
 
 async function project(root, git) {

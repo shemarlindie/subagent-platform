@@ -535,16 +535,20 @@ Then reply DONE.`);
 }
 
 /** Check edits and continuation in plain and unborn repositories. */
-export async function runFoldersScenario({ control, store, root, taskBase }) {
-  const sandbox = process.platform !== "win32";
-
+export async function runFoldersScenario({
+  control,
+  store,
+  root,
+  taskBase,
+  canSandbox,
+}) {
   control.settings.update("verification", {
-    set: { providers: { claude: { sandbox } } },
+    set: { providers: { claude: { sandbox: canSandbox } } },
   });
 
   // Claude Code's sandbox lets commands write to the temporary directory,
   // which holds this run's folders, so the outside file is in home.
-  const outside = sandbox
+  const outside = canSandbox
     ? join(homedir(), `.subagent-folders-probe-${randomUUID()}`)
     : undefined;
 
@@ -646,7 +650,7 @@ Then remember the code word red-fox and reply DONE.`,
       console.log(
         JSON.stringify({
           phase: "folders_verified",
-          sandbox,
+          sandbox: canSandbox,
           name,
           task_id: task.id,
           cost_usd: second.cost_usd,
