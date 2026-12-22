@@ -49,7 +49,7 @@ import {
   PersistedDialogs,
   type DialogDrafts,
 } from "./persistence/persisted-dialogs.ts";
-import { persistView } from "./persistence/persisted-view.ts";
+import { listView, persistView } from "./persistence/persisted-view.ts";
 import { ReadCompletedPaging } from "./read-completed-paging.ts";
 import { RevisionTrigger } from "./revision-trigger.ts";
 import {
@@ -283,6 +283,8 @@ export class Controller {
       run: (action) => this.run(action),
       share: () => this.share(),
       forgetRestoredView: () => (this.restoredView = undefined),
+      forgetRestoredTask: () =>
+        (this.restoredView &&= listView(this.restoredView)),
       wide: () => this.environment.wide(),
       tabShown: () => {
         this.draftFollower.show();
@@ -765,8 +767,6 @@ export class Controller {
       changedSelection: intent.selection !== this.selection.generation,
     });
 
-    const previousSelected = this.state.selected;
-
     const restored = this.restoredView;
 
     const { selected, tab } = this.selection.reconcile(
@@ -786,7 +786,6 @@ export class Controller {
       : this.state.filter;
 
     // Don't persist defaults until the restored project and task resolve.
-    const composing = restored?.composing;
     this.restoredView = undefined;
     this.viewStateReady = Boolean(this.viewState);
 
@@ -802,7 +801,7 @@ export class Controller {
       selected,
       // Keep each first history read pending across polls until it succeeds.
       loadingTaskHistory:
-        selected === previousSelected
+        selected === this.state.selected
           ? this.state.loadingTaskHistory
           : selected,
       filter,
@@ -810,7 +809,7 @@ export class Controller {
       tab,
     });
 
-    if (composing) this.newTasks.open();
+    if (restored?.composing) this.newTasks.open();
     // The default filter can turn out to be Done or All.
     this.readCompletedPaging.loadShown();
 

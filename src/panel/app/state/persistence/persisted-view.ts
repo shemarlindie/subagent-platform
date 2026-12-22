@@ -15,3 +15,15 @@ export function persistView(state: Snapshot): PersistedViewState {
     ...(state.browsing ? { browsing: true } : {}),
   };
 }
+
+/**
+ * The part of a restored view that still applies once the user leaves its
+ * task before the first task list arrives.
+ */
+export function listView({
+  repository,
+  filter,
+  search,
+}: PersistedViewState): PersistedViewState {
+  return { repository, filter, search };
+}

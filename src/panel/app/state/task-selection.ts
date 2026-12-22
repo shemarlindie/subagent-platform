@@ -11,6 +11,8 @@ interface TaskSelectionContext {
   share(): Promise<void>;
   /** Drops the view restored from the URL once the user or host chooses a task. */
   forgetRestoredView(): void;
+  /** Drops only the URL's task once the user leaves it, keeping its project. */
+  forgetRestoredTask(): void;
   /** Whether the panel is wide enough to open a task by default. */
   wide(): boolean;
   /** Follows a tab change, such as by reading the new tab's data. */
@@ -91,6 +93,7 @@ export class TaskSelection {
 
   /** Clears the selection. `browsing` keeps the list from choosing one again. */
   leave(browsing: boolean) {
+    this.context.forgetRestoredTask();
     this.explicitSelection = false;
     ++this.selectionGeneration;
     this.tabIntentRevision++;
