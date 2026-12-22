@@ -24,10 +24,11 @@ run any. **Full access** isn't affected.
 
 **Set up sandbox** runs Codex's own setup and asks for administrator access. It
 adds sandbox accounts and network rules to the PC. If that fails, **Continue
-without administrator access** offers Codex's `unelevated` sandbox. Managed
-policy can limit both. Setup saves `windows.sandbox` in your Codex settings, and
-the worker then stops requesting MXC. To undo it, run `codex sandbox uninstall`
-as an administrator and remove that setting.
+without administrator access** offers Codex's `unelevated` sandbox, which can't
+fully block internet access. Managed policy can limit both. Setup saves
+`windows.sandbox` in your Codex settings, and the worker then stops requesting
+MXC. To undo it, run `codex sandbox uninstall` as an administrator and remove
+that setting.
 
 ## Upgrade guidance
 

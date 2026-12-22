@@ -3,13 +3,14 @@ import { setupButtons } from "../../../../../panel/features/providers/sandbox-se
 import { Action } from "../../ui/action.tsx";
 import { Actions } from "../../ui/actions.tsx";
 import { Box } from "../../ui/elements.ts";
-import { Failure } from "../../ui/feedback.tsx";
+import { Failure, Help } from "../../ui/feedback.tsx";
 import { view } from "../../ui/view.ts";
 
 /** The buttons that fix a sandbox warning, and why the last setup failed. */
 export function SandboxSetupButtons({ setup }: { setup: SandboxSetup }) {
   const { controller } = view();
   const status = controller.getSnapshot().sandboxSetup[setup.provider];
+  const buttons = setupButtons(setup, status);
 
   return (
     <Box flexDirection="column">
@@ -17,7 +18,7 @@ export function SandboxSetupButtons({ setup }: { setup: SandboxSetup }) {
         <Failure>{`Sandbox setup failed: ${status.error}`}</Failure>
       )}
       <Actions>
-        {setupButtons(setup, status).map(({ value, label }) => (
+        {buttons.map(({ value, label }) => (
           <Action
             key={value}
             id={`sandbox-setup-${value}`}
@@ -27,6 +28,9 @@ export function SandboxSetupButtons({ setup }: { setup: SandboxSetup }) {
           />
         ))}
       </Actions>
+      {buttons.map(
+        ({ value, help }) => help && <Help key={value}>{help}</Help>,
+      )}
     </Box>
   );
 }

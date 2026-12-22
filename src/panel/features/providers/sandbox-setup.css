@@ -4,3 +4,8 @@
   gap: 8px;
   margin: 8px 0;
 }
+.sandbox-setup-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}

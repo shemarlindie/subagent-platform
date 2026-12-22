@@ -2,6 +2,8 @@
 export interface SandboxSetupOption {
   value: string;
   label: string;
+  /** What the user should know before choosing it. */
+  help?: string;
 }
 
 /** The setup a provider offers. Each option after the first is for when setup fails. */

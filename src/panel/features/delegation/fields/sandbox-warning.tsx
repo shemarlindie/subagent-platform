@@ -23,9 +23,8 @@ export function SandboxWarning({
   if (!shown) return null;
 
   return (
-    <>
-      <p className="help warn">{shown.warning}</p>
-      <SandboxSetupButtons setup={shown.setup} />
-    </>
+    <p className="help warn">
+      {shown.warning} <SandboxSetupButtons setup={shown.setup} inline />
+    </p>
   );
 }

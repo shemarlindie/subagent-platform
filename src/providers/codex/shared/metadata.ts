@@ -52,6 +52,9 @@ export const codexMetadataWithoutSandbox = (
           index === 0
             ? "Set up sandbox"
             : "Continue without administrator access",
+        ...(value === "unelevated" && {
+          help: "Without administrator access, the sandbox can't fully block internet access.",
+        }),
       })),
     },
   }) satisfies ProviderMetadata;

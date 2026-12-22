@@ -4,6 +4,7 @@ import * as z from "zod";
 const sandboxSetupOptionSchema = z.object({
   value: z.string(),
   label: z.string(),
+  help: z.string().optional(),
 });
 
 export const sandboxSetupSchema = z.object({
