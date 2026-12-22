@@ -108,6 +108,7 @@ export function gitTag(git?: GitState) {
   return git === "no_commits" ? "No commits" : undefined;
 }
 
+/** Names the folder, so the copied command can't set up the current one. */
 export const gitInitCommand = (folder: string) =>
   "git init " +
   (windowsPath(folder) ? powershellQuote(folder) : shellQuote(folder));

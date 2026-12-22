@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream, existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { extname, join } from "node:path";
+import { extname, join, normalize, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 
@@ -107,9 +107,10 @@ export async function renderer(prefix = "") {
 
   const archive = custom || (await pinnedArchive());
 
-  const files = listPackage(archive, { isPack: false }).filter((file) =>
-    file.startsWith("/assets/v1/"),
-  );
+  // The archive library uses the platform's separator.
+  const files = listPackage(archive, { isPack: false })
+    .map((file) => file.replaceAll(sep, "/"))
+    .filter((file) => file.startsWith("/assets/v1/"));
 
   const asset = (name: string, extension = ".js") => {
     const path = files.find(
@@ -158,7 +159,7 @@ export async function renderer(prefix = "") {
 
       return {
         contentType,
-        body: extractFile(archive, path.slice(1)),
+        body: extractFile(archive, normalize(path.slice(1))),
       };
     },
   };
