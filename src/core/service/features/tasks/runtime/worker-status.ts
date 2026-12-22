@@ -29,23 +29,34 @@ export async function workerStatus(
     repository,
   );
 
-  const known = { ...worker(provider), ...(readiness && { readiness }) };
+  const ready = readiness?.ready !== false;
+  const refresh = catalog === "refresh";
+  const metadata = ready ? provider.updateMetadata?.(refresh) : undefined;
+
+  // Built after the update, which can replace the provider metadata.
+  const known = () => ({
+    ...worker(provider),
+    ...(readiness && { readiness }),
+  });
 
   // Model discovery launches the runtime, so it waits until that is ready.
-  if (catalog === "omit" || !provider.models || readiness?.ready === false) {
-    return known;
+  if (catalog === "omit" || !provider.models || !ready) {
+    await metadata;
+
+    return known();
   }
 
-  const models = await provider
-    .models(settings, repository, catalog === "refresh")
-    .catch(() => undefined);
+  const [models] = await Promise.all([
+    provider.models(settings, repository, refresh).catch(() => undefined),
+    metadata,
+  ]);
 
   const policy = await provider
     .policy?.(settings, repository)
     .catch(() => undefined);
 
   return {
-    ...known,
+    ...known(),
     ...(models
       ? { models }
       : {

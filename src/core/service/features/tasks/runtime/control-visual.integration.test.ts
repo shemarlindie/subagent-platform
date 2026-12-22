@@ -98,6 +98,14 @@ test("a worker shows staged files as numbered visuals, whose published copies Ch
       ],
       ["missing.svg", /There is no file at missing.svg./],
       [join(repo, "outside.svg"), /The file must be in .*staging/],
+      ...(process.platform === "win32"
+        ? ([
+            [
+              "\\\\host.invalid\\share\\chart.svg",
+              /The file must be in .*staging/,
+            ],
+          ] as const)
+        : []),
       ["notes.txt", /must be an .html, .svg, .png or .jpg file/],
       ["broken.png", /isn't a whole PNG image/],
       ["huge.png", /over the 50 MB limit/],

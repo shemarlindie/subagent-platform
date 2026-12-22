@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { type Options } from "@anthropic-ai/claude-agent-sdk";
 import { expect, test, vi } from "vitest";
@@ -9,6 +9,11 @@ import {
   fakeClaudePath,
   readyClaudeCli,
 } from "../../../../../tests/support/claude-cli.ts";
+import {
+  directoryLink,
+  linkedFile,
+  testDirectoryLinks,
+} from "../../../../../tests/support/links.ts";
 import {
   claudeOverrideDefaults,
   resolveClaudePolicy,
@@ -78,69 +83,84 @@ test("M6 PostToolUse records subagent edits and returns an empty result after re
   );
 });
 
-test("every task denies the admin token, and its hook denies file tools on it", async () => {
-  const { c, data, workspace: repo } = await context();
-  // The deny rule must name the real token even when the service uses a symlink.
-  const alias = join(repo, "linked-data");
-  await symlink(data, alias, "dir");
-  vi.stubEnv("SUBAGENT_PLATFORM_DATA", alias);
-  const token = join(data, "admin-token");
-  await writeFile(token, "token");
-  // Worktrees live in the data directory.
-  const workspace = join(data, "worktrees", "task-test");
-  await mkdir(workspace, { recursive: true });
-  await writeFile(join(workspace, "own.txt"), "own");
-  await symlink(token, join(workspace, "link"));
-  c.task.workspace = workspace;
-  c.task.worker_profile = "implementer";
+const rule = (path: string) =>
+  path
+    .replace(/^([A-Z]):/i, (_, drive: string) => "/" + drive.toLowerCase())
+    .replaceAll("\\", "/");
 
-  setClaudeOptions(c.task, {
-    permission_mode: "default",
-    claude_policy: resolveClaudePolicy(claudeOverrideDefaults),
-  });
+testDirectoryLinks(
+  "every task denies the admin token, and its hook denies file tools on it",
+  async (linkDirectory) => {
+    const { c, data, workspace: repo } = await context();
+    // The deny rule must name the real token even when the service uses a symlink.
+    const alias = join(repo, "linked-data");
+    await linkDirectory(data, alias);
+    vi.stubEnv("SUBAGENT_PLATFORM_DATA", alias);
+    const token = join(data, "admin-token");
+    await writeFile(token, "token");
+    // Worktrees live in the data directory.
+    const workspace = join(data, "worktrees", "task-test");
+    await mkdir(workspace, { recursive: true });
+    await writeFile(join(workspace, "own.txt"), "own");
+    const link = await linkedFile(token, join(workspace, "link"));
+    c.task.workspace = workspace;
+    c.task.worker_profile = "implementer";
 
-  const options = await claudeTurnOptions(
-    c,
-    fakeClaudePath,
-    new AbortController(),
-  );
+    setClaudeOptions(c.task, {
+      permission_mode: "default",
+      claude_policy: resolveClaudePolicy(claudeOverrideDefaults),
+    });
 
-  expect(options.settings.permissions?.deny).toContain(`Read(/${token})`);
+    const options = await claudeTurnOptions(
+      c,
+      fakeClaudePath,
+      new AbortController(),
+    );
 
-  assert.equal(
-    adminTokenRule("C:\\data\\admin-token"),
-    "Read(//c/data/admin-token)",
-  );
+    expect(options.settings.permissions?.deny).toContain(
+      `Read(/${rule(token)})`,
+    );
 
-  expect(options.hooks?.PreToolUse?.[0]?.onFailure).toBe("block");
-  const hook = preToolUseHook(options);
+    assert.equal(
+      adminTokenRule("C:\\data\\admin-token"),
+      "Read(//c/data/admin-token)",
+    );
 
-  const decision = async (tool: string, input: object) =>
-    (
-      (await hook(
-        {
-          hook_event_name: "PreToolUse",
-          tool_name: tool,
-          tool_input: input,
-          session_id: "x",
-          transcript_path: "x",
-          cwd: workspace,
-          tool_use_id: "x",
-        },
-        "x",
-        { signal: c.signal },
-      )) as any
-    ).hookSpecificOutput?.permissionDecision;
+    expect(options.hooks?.PreToolUse?.[0]?.onFailure).toBe("block");
+    const hook = preToolUseHook(options);
 
-  assert.equal(await decision("Read", { file_path: token }), "deny");
-  assert.equal(await decision("Read", { file_path: "link" }), "deny");
-  assert.equal(await decision("Write", { file_path: token }), "deny");
-  assert.equal(await decision("Grep", { pattern: "x", path: data }), "deny");
-  assert.equal(await decision("Glob", { pattern: "*", path: data }), "deny");
-  assert.equal(await decision("Read", { file_path: "own.txt" }), undefined);
-  assert.equal(await decision("Edit", { file_path: "own.txt" }), undefined);
-  assert.equal(await decision("Grep", { pattern: "x" }), undefined);
-});
+    const decision = async (tool: string, input: object) =>
+      (
+        (await hook(
+          {
+            hook_event_name: "PreToolUse",
+            tool_name: tool,
+            tool_input: input,
+            session_id: "x",
+            transcript_path: "x",
+            cwd: workspace,
+            tool_use_id: "x",
+          },
+          "x",
+          { signal: c.signal },
+        )) as any
+      ).hookSpecificOutput?.permissionDecision;
+
+    assert.equal(await decision("Read", { file_path: token }), "deny");
+
+    assert.equal(
+      await decision("Read", { file_path: relative(workspace, link) }),
+      "deny",
+    );
+
+    assert.equal(await decision("Write", { file_path: token }), "deny");
+    assert.equal(await decision("Grep", { pattern: "x", path: data }), "deny");
+    assert.equal(await decision("Glob", { pattern: "*", path: data }), "deny");
+    assert.equal(await decision("Read", { file_path: "own.txt" }), undefined);
+    assert.equal(await decision("Edit", { file_path: "own.txt" }), undefined);
+    assert.equal(await decision("Grep", { pattern: "x" }), undefined);
+  },
+);
 
 test("a task's attachments and published visuals are readable and fixed, and its visual staging folder writable: rules, the sandbox's write list and the hook", async () => {
   const { c, workspace } = await context();
@@ -172,15 +192,15 @@ test("a task's attachments and published visuals are readable and fixed, and its
   expect(options.settings).toMatchObject({
     permissions: {
       allow: expect.arrayContaining([
-        `Edit(/${staging}/**)`,
-        `Write(/${staging}/**)`,
+        `Edit(/${rule(staging)}/**)`,
+        `Write(/${rule(staging)}/**)`,
       ]),
       deny: [
         expect.stringMatching(/^Read/),
-        `Edit(/${folder}/**)`,
-        `Write(/${folder}/**)`,
-        `Edit(/${published}/**)`,
-        `Write(/${published}/**)`,
+        `Edit(/${rule(folder)}/**)`,
+        `Write(/${rule(folder)}/**)`,
+        `Edit(/${rule(published)}/**)`,
+        `Write(/${rule(published)}/**)`,
       ],
     },
   });
@@ -199,10 +219,25 @@ test("a task's attachments and published visuals are readable and fixed, and its
 
   assert.equal((await write(join(staging, "chart.svg"))).behavior, "allow");
   assert.equal((await write(join(workspace, "a.ts"))).behavior, "deny");
+  assert.equal((await write(join(staging, "new", "a.svg"))).behavior, "allow");
+
+  // A link in staging can lead a write elsewhere, even to a missing target.
+  await mkdir(staging, { recursive: true });
+  await symlink(workspace, join(staging, "link"), directoryLink);
+
+  await symlink(
+    join(workspace, "gone"),
+    join(staging, "broken"),
+    directoryLink,
+  );
+
+  for (const path of ["link/new/a.svg", "broken", "broken/a.svg"]) {
+    assert.equal((await write(join(staging, path))).behavior, "deny", path);
+  }
 
   const file = join(folder, "1-note.txt");
   await writeFile(file, "note");
-  await symlink(file, join(workspace, "note-link"));
+  const link = await linkedFile(file, join(workspace, "note-link"));
 
   assert.equal(
     await editDecision(options, "Write", join(folder, "new")),
@@ -210,7 +245,12 @@ test("a task's attachments and published visuals are readable and fixed, and its
   );
 
   assert.equal(await editDecision(options, "NotebookEdit", file), "deny");
-  assert.equal(await editDecision(options, "Edit", "note-link"), "deny");
+
+  assert.equal(
+    await editDecision(options, "Edit", relative(workspace, link)),
+    "deny",
+  );
+
   assert.equal(await editDecision(options, "Read", file), undefined);
   assert.equal(await editDecision(options, "Edit", "a.ts"), undefined);
 });

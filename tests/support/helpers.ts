@@ -11,7 +11,10 @@ import type { TestContext } from "vitest";
 /** Create a scratch directory and remove it after the test's later cleanup hooks. */
 export async function testDirectory(t: TestContext, prefix: string) {
   const dir = await mkdtemp(join(tmpdir(), prefix));
-  t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
+
+  t.onTestFinished(() =>
+    rm(dir, { recursive: true, force: true, maxRetries: 6 }),
+  );
 
   return dir;
 }

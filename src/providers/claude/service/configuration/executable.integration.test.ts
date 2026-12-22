@@ -2,13 +2,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdir, realpath, rename, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 
 import compareVersions from "semver/functions/compare.js";
 import { beforeEach, test, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
-import { linkExecutable, writeExecutable } from "../../../cli-test-harness.ts";
+import {
+  linkedFile,
+  testDirectoryLinks,
+} from "../../../../../tests/support/links.ts";
+import { windowsCommand } from "../../../../../tests/support/windows-command.ts";
+import { fakeClaude, writeExecutable } from "../../../cli-test-harness.ts";
 import {
   ClaudeCli,
   claudeCliSupport,
@@ -25,24 +30,20 @@ beforeEach(async (t) => {
   root = await realpath(await testDirectory(t, "claude-cli-"));
 });
 
-/** Print the given Claude version response. */
-function fakeClaude(path: string, output = "2.1.324 (Claude Code)") {
-  return writeExecutable(path, `echo '${output}'`);
-}
-
-const posix = (env: NodeJS.ProcessEnv): ClaudeCliEnvironment => ({
+const native = (env: NodeJS.ProcessEnv): ClaudeCliEnvironment => ({
   env,
-  platform: "linux",
+  platform: process.platform,
 });
 
 test("the override wins over PATH and is resolved through symlinks", async () => {
   const onPath = await fakeClaude(join(root, "bin", "claude"));
   const target = await fakeClaude(join(root, "custom dir", "claude-2.1.293"));
-  const link = await linkExecutable(join(root, "links", "claude"), target);
+
+  const link = await linkedFile(target, join(root, "links"));
 
   assert.deepEqual(
     await locateClaudeCli(
-      posix({ PATH: dirname(onPath), [claudePathVariable]: link }),
+      native({ PATH: dirname(onPath), [claudePathVariable]: link }),
     ),
     { path: target, launcher: link },
   );
@@ -53,7 +54,7 @@ test("an invalid override is an error, not a fallback to PATH", async () => {
 
   for (const override of ["claude", join(root, "missing", "claude")]) {
     const located = await locateClaudeCli(
-      posix({ PATH: dirname(onPath), [claudePathVariable]: override }),
+      native({ PATH: dirname(onPath), [claudePathVariable]: override }),
     );
 
     assert.ok("problem" in located);
@@ -62,38 +63,44 @@ test("an invalid override is an error, not a fallback to PATH", async () => {
   }
 });
 
-test("PATH lookup takes the first executable claude, resolved through symlinks", async () => {
-  const notExecutable = join(root, "plain", "claude");
-  await mkdir(dirname(notExecutable));
-  await writeFile(notExecutable, "");
-  const target = await fakeClaude(join(root, "Caskroom", "2.1.293", "claude"));
+testDirectoryLinks(
+  "PATH lookup resolves the first executable Claude launcher",
+  async (linkDirectory) => {
+    const notExecutable = join(root, "plain", "claude");
+    await mkdir(dirname(notExecutable));
+    await writeFile(notExecutable, "");
 
-  const linked = await linkExecutable(
-    join(root, "with space", "claude"),
-    target,
-  );
+    const target = await fakeClaude(
+      join(root, "Caskroom", "2.1.293", "claude"),
+    );
 
-  const directory = join(root, "directory", "claude");
-  await mkdir(directory, { recursive: true });
-  const later = await fakeClaude(join(root, "later", "claude"));
+    const bin = join(root, "with space");
 
-  const PATH = [
-    "",
-    "relative/bin",
-    dirname(notExecutable),
-    dirname(directory),
-    dirname(linked),
-    dirname(later),
-  ].join(":");
+    await linkDirectory(dirname(target), bin);
+    const linked = join(bin, basename(target));
 
-  assert.deepEqual(await locateClaudeCli(posix({ PATH })), {
-    path: target,
-    launcher: linked,
-  });
-});
+    const directory = join(root, "directory", "claude");
+    await mkdir(directory, { recursive: true });
+    const later = await fakeClaude(join(root, "later", "claude"));
+
+    const PATH = [
+      "",
+      "relative/bin",
+      dirname(notExecutable),
+      dirname(directory),
+      dirname(linked),
+      dirname(later),
+    ].join(delimiter);
+
+    assert.deepEqual(await locateClaudeCli(native({ PATH })), {
+      path: target,
+      launcher: linked,
+    });
+  },
+);
 
 test("a missing CLI names the install step and the override", async () => {
-  const located = await locateClaudeCli(posix({ PATH: join(root, "empty") }));
+  const located = await locateClaudeCli(native({ PATH: join(root, "empty") }));
 
   assert.ok("problem" in located);
   assert.equal(located.problem, "missing");
@@ -130,7 +137,7 @@ test("Windows finds claude.exe, or the binary behind npm's launchers", async () 
 
   assert.deepEqual(await locateClaudeCli(windows(`${npm};${native}`)), {
     path: exe,
-    launcher: exe,
+    launcher: join(npm, "claude.cmd"),
   });
 
   assert.deepEqual(await locateClaudeCli(windows(`${native};${npm}`)), {
@@ -199,10 +206,10 @@ test("prerelease, malformed, failing and hanging CLIs are rejected", async () =>
     "unrecognized",
   );
 
-  const failing = await writeExecutable(
-    join(root, "failing", "claude"),
-    "exit 3",
-  );
+  const failing =
+    process.platform === "win32"
+      ? await windowsCommand(join(root, "fail.exe"), "Environment.ExitCode=3;")
+      : await writeExecutable(join(root, "failing", "claude"), "exit 3");
 
   assert.equal(await problem(validateClaudeCli(failing)), "unlaunchable");
 
@@ -211,10 +218,13 @@ test("prerelease, malformed, failing and hanging CLIs are rejected", async () =>
   await writeFile(noPermission, "#!/bin/sh\necho '2.1.293 (Claude Code)'\n");
   assert.equal(await problem(validateClaudeCli(noPermission)), "unlaunchable");
 
-  const hanging = await writeExecutable(
-    join(root, "hanging", "claude"),
-    "exec sleep 5",
-  );
+  const hanging =
+    process.platform === "win32"
+      ? await windowsCommand(
+          join(root, "hang.exe"),
+          "System.Threading.Thread.Sleep(5000);",
+        )
+      : await writeExecutable(join(root, "hanging", "claude"), "exec sleep 5");
 
   const timedOut = await validateClaudeCli(hanging, 200);
   assert.equal(timedOut.details.problem, "unlaunchable");
@@ -224,7 +234,7 @@ test("prerelease, malformed, failing and hanging CLIs are rejected", async () =>
 test("validation is reused until the binary is replaced", async () => {
   const path = await fakeClaude(join(root, "bin", "claude"));
   const validate = vi.fn(validateClaudeCli);
-  const cli = new ClaudeCli(() => posix({ PATH: dirname(path) }), validate);
+  const cli = new ClaudeCli(() => native({ PATH: dirname(path) }), validate);
 
   assert.equal(await cli.executable(), path);
   vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3600000);
@@ -250,7 +260,7 @@ test("validation is reused until the binary is replaced", async () => {
 test("explicit use retries a failed probe while background reads reuse it", async () => {
   const path = await fakeClaude(join(root, "bin", "claude"), "broken");
   const validate = vi.fn(validateClaudeCli);
-  const cli = new ClaudeCli(() => posix({ PATH: dirname(path) }), validate);
+  const cli = new ClaudeCli(() => native({ PATH: dirname(path) }), validate);
 
   const start = Date.now();
   const clock = vi.spyOn(Date, "now").mockReturnValue(start);
@@ -270,7 +280,7 @@ test("an unsupported CLI reports its path, version and the supported range", asy
   );
 
   const { message, message_parts, ...status } = await new ClaudeCli(() =>
-    posix({ PATH: dirname(path) }),
+    native({ PATH: dirname(path) }),
   ).status();
 
   assert.ok(message?.includes(path));

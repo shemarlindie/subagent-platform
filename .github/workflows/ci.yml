@@ -19,11 +19,17 @@ concurrency:
 
 jobs:
   checks:
-    name: Checks (${{ matrix.os }})
+    name: ${{ matrix.suite == 'browser' && 'Browser' || 'Checks' }} (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        # Separate runners let Windows browser and CLI tests run in parallel.
+        include:
+          - { os: windows-latest, suite: vitest }
+          - { os: windows-latest, suite: browser }
+          - { os: windows-11-arm, suite: vitest }
+          - { os: windows-11-arm, suite: browser }
     # The MACOS_RUNNER variable moves the macOS checks to a self-hosted runner.
     # The matrix value stays macos-latest so check names don't change.
     runs-on: ${{ matrix.os == 'macos-latest' && vars.MACOS_RUNNER || matrix.os }}
@@ -33,11 +39,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Verify native Windows ARM64 runtime
+        if: matrix.os == 'windows-11-arm'
+        run: node -e "require('node:assert/strict').equal(process.arch, 'arm64')"
       - run: npm ci
-      # Exercise marketplace installation with the minimum Codex worker CLI.
-      - run: npm install --global @openai/codex@0.172.0
-      # These steps run what npm test runs, one after another, so the checks
-      # don't compete with the browser tests for the runner's 3 macOS cores.
+      # Exercise marketplace installation with the minimum Codex worker CLI, and
+      # packaged Claude model discovery.
+      - if: matrix.suite != 'browser'
+        run: npm install --global @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.351
       # Source checks give the same result on every OS, so only Ubuntu runs
       # them. Later steps still run after a failed check, so one run reports
       # every failure. The timeouts stop a stuck step well before GitHub's 6
@@ -52,15 +61,16 @@ jobs:
         run: npm run build:bundles
         timeout-minutes: 5
       - name: Unit and integration tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: npx vitest run
-        timeout-minutes: 10
+        if: ${{ !cancelled() && matrix.suite != 'browser' && steps.build.outcome == 'success' }}
+        # Concurrent CLI and PowerShell startups can stall on Windows.
+        run: npx vitest run ${{ runner.os == 'Windows' && '--maxWorkers=2' || '' }}
+        timeout-minutes: 15
       # Usually under 30 seconds. The limit allows a slow Ubuntu package mirror
       # and stops a stalled one, which otherwise retries for many minutes.
       - name: Install Chromium
         id: chromium
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: npx playwright install --with-deps chromium
+        if: ${{ !cancelled() && matrix.suite != 'vitest' && steps.build.outcome == 'success' }}
+        run: npx playwright install ${{ runner.os == 'Windows' && '--only-shell' || '--with-deps' }} chromium
         timeout-minutes: 5
       - name: Browser tests
         id: browser
@@ -76,34 +86,15 @@ jobs:
 
       - name: Claude Code pane interactions
         id: pane
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.os != 'macos-latest' && matrix.suite != 'vitest' && steps.build.outcome == 'success' }}
         run: node --import tsx scripts/test-mod.mjs
         timeout-minutes: 5
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.pane.outcome == 'failure' }}
         with:
-          name: claude-pane-failures
+          name: claude-pane-failures-${{ matrix.os }}
           path: test-results/claude-code/search-*/*.json
           if-no-files-found: ignore
-
-  # Parts of the suite use POSIX shell fakes, so Windows runs the build and
-  # packaging, settings-file and project-file tests until the rest is shown to
-  # run there.
-  windows:
-    name: Packaging (windows-latest)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm install --global @openai/codex@0.172.0
-      - run: npm run build
-      - run: npx vitest run tests/integration/package
-      - run: npx vitest run src/core/service/features/settings/settings-file.integration.test.ts
-      - run: npx vitest run src/core/service/features/attachments/project-file.test.ts
 
   # A pull request that adds a plugin to the marketplace or changes a listed
   # version may merge only once that version is published. A release must be

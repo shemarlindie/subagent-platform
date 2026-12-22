@@ -91,13 +91,12 @@ function Control({ row, form }: SettingRowProps) {
 export function SettingRowView(props: SettingRowProps) {
   const { row, form, explanation } = props;
   const error = form.error(rowFieldNames(row).name);
-  const warning = row.kind === "select" ? row.warning : undefined;
 
   return (
     <Box flexDirection="column">
       <Control {...props} />
       {explanation && <Help>{explanation}</Help>}
-      {warning && <Warning>{warning}</Warning>}
+      {row.warning && <Warning>{row.warning}</Warning>}
       {error && <Failure>{error}</Failure>}
     </Box>
   );

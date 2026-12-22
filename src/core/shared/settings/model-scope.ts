@@ -40,6 +40,10 @@ export interface ScopeInput {
   providers: string[];
   catalogs: Catalog[];
   modelProviders?: string[];
+  /** Worker limits the settings dialog must retain while editing. */
+  unavailableSwitches?: Record<string, string>;
+  /** Worker problems to show on a setting, by path. */
+  warnings?: Record<string, string>;
 }
 
 const modelOption = (

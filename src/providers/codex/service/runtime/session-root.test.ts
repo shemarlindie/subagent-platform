@@ -1,48 +1,58 @@
-import { realpath, symlink } from "node:fs/promises";
-import { join } from "node:path";
+import { realpath } from "node:fs/promises";
+import { join, toNamespacedPath } from "node:path";
 
-import { expect, test } from "vitest";
+import { expect } from "vitest";
 
 import { task } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { readSessionRoot } from "./session-root.ts";
 
-test("verifies a removed worktree through its linked parent directory", async (t) => {
-  const home = await realpath(await testDirectory(t, "codex-root-"));
-  const linked = join(home, "linked");
-  await symlink(home, linked, "dir");
-  const id = "thread";
-  const path = join(home, "sessions", "rollout-" + id + ".jsonl");
+testDirectoryLinks(
+  "verifies a removed worktree through its linked parent directory",
+  async (linkDirectory, t) => {
+    const home = await realpath(await testDirectory(t, "codex-root-"));
+    const linked = join(home, "linked");
 
-  const target = {
-    ...task(),
-    provider_options: { codex: { effective: { home } } },
-    workspace_strategy: "worktree" as const,
-    workspace: join(linked, "removed"),
-    session_id: id,
-    session_state_ref: path,
-  };
+    await linkDirectory(home, linked);
 
-  const thread = {
-    id,
-    path: join(linked, "sessions", "rollout-" + id + ".jsonl"),
-    cwd: join(home, "removed"),
-    parentThreadId: null,
-  };
+    const id = "thread";
+    const path = join(home, "sessions", "rollout-" + id + ".jsonl");
 
-  const client = {
-    home,
-    reportedHome: linked,
-    request: async () => ({ thread }),
-  };
+    const target = {
+      ...task(),
+      provider_options: { codex: { effective: { home } } },
+      workspace_strategy: "worktree" as const,
+      workspace: join(linked, "removed"),
+      session_id: id,
+      session_state_ref: path,
+    };
 
-  await expect(readSessionRoot(client, target)).resolves.toMatchObject({
-    thread: { ...thread, path },
-  });
+    const thread = {
+      id,
+      path: join(linked, "sessions", "rollout-" + id + ".jsonl"),
+      cwd: join(home, "removed"),
+      parentThreadId: null,
+    };
 
-  thread.cwd = join(home, "other");
+    const client = {
+      home,
+      reportedHome: linked,
+      request: async () => ({ thread }),
+    };
 
-  await expect(readSessionRoot(client, target)).rejects.toThrow(
-    /different session root/,
-  );
-});
+    await expect(readSessionRoot(client, target)).resolves.toMatchObject({
+      thread: { ...thread, path },
+    });
+
+    client.reportedHome = home;
+    thread.path = toNamespacedPath(path);
+    expect((await readSessionRoot(client, target)).ref).toBe(path);
+
+    thread.cwd = join(home, "other");
+
+    await expect(readSessionRoot(client, target)).rejects.toThrow(
+      /different session root/,
+    );
+  },
+);

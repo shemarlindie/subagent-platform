@@ -5,6 +5,8 @@ import {
   settingsDefaults,
   withSetting,
 } from "../../../src/core/shared/settings/settings-schema.ts";
+import { claudeMetadataWithoutSandbox } from "../../../src/providers/claude/shared/metadata.ts";
+import { codexMetadataWithoutSandbox } from "../../../src/providers/codex/shared/metadata.ts";
 import { previewCodexWorker } from "./about.ts";
 import { previewCatalog } from "./preview-models.ts";
 import type { PreviewOptions } from "./tools.ts";
@@ -21,11 +23,27 @@ export const previewSettingsDefaults = (() => {
 })();
 
 export function previewSettings(
-  options: Pick<PreviewOptions, "autoRegisterChatProject" | "managedPolicy">,
+  options: Pick<
+    PreviewOptions,
+    | "autoRegisterChatProject"
+    | "claudeSandboxUnavailable"
+    | "codexSandboxMissing"
+    | "managedPolicy"
+  >,
 ) {
+  const { setting, unavailable } =
+    claudeMetadataWithoutSandbox.nativePermissions.sandbox;
+
+  const { permissionSetting, warning } =
+    codexMetadataWithoutSandbox.nativePermissions;
+
   const base = withSetting(
     withSetting(
-      previewSettingsDefaults,
+      withSetting(
+        previewSettingsDefaults,
+        setting,
+        !!options.claudeSandboxUnavailable,
+      ),
       "projects.auto_register_chat",
       options.autoRegisterChatProject ?? true,
     ),
@@ -44,6 +62,12 @@ export function previewSettings(
       { provider: "claude", ...previewCatalog(options.managedPolicy?.claude) },
       { ...previewCodexWorker, policy: options.managedPolicy?.codex },
     ],
+    unavailableSwitches: options.claudeSandboxUnavailable
+      ? { [setting]: unavailable }
+      : undefined,
+    warnings: options.codexSandboxMissing
+      ? { [permissionSetting]: warning }
+      : undefined,
   };
 
   return {

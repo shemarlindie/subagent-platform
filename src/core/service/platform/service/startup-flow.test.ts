@@ -105,111 +105,145 @@ async function setup(t: TestContext, answer?: string) {
   return { readline, stderrWrite };
 }
 
-beforeEach((t) => {
-  if (process.platform === "win32") {
-    t.skip("Windows uses manual process handling");
-  }
-
+beforeEach(() => {
   vi.resetAllMocks();
 });
 
-test("does not signal the verified owner unless the user confirms", async (t) => {
-  const { readline } = await setup(t, "n");
-  const kill = vi.spyOn(process, "kill");
+test.runIf(process.platform === "win32")(
+  "Windows leaves a verified service running and shows how to stop it",
+  async (t) => {
+    const { readline, stderrWrite } = await setup(t, "yes");
+    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+    await startService({ hosts: [host], registrations: [] });
 
-  await startService({ hosts: [host], registrations: [] });
+    const output = stderrWrite.mock.calls
+      .map(([chunk]) => String(chunk))
+      .join("");
 
-  assert.equal(
-    readline.question.mock.calls[0]?.[0],
-    "\nSend SIGTERM to this process and retry startup? [y/N] ",
-  );
+    assert.match(output, /This service owns the lock/);
+    assert.ok(output.includes("Stop-Process -Id " + owner.pid));
+    assert.equal(readline.question.mock.calls.length, 0);
+    assert.equal(kill.mock.calls.length, 0);
+    assert.equal(process.exitCode, 1);
+  },
+);
 
-  assert.equal(kill.mock.calls.length, 0);
-  assert.equal(mocks.serve.mock.calls.length, 1);
-  assert.equal(process.exitCode, 1);
-});
+const signalTest = test.skipIf(process.platform === "win32");
 
-test("sends SIGTERM only after confirmation and retries startup", async (t) => {
-  const { readline, stderrWrite } = await setup(t, "yes");
-  const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+signalTest(
+  "does not signal the verified owner unless the user confirms",
+  async (t) => {
+    const { readline } = await setup(t, "n");
+    const kill = vi.spyOn(process, "kill");
 
-  await startService({ hosts: [host], registrations: [], network: true });
+    await startService({ hosts: [host], registrations: [] });
 
-  const expected = { hosts: [host], registrations: [], network: true };
-  assert.deepEqual(mocks.serve.mock.calls, [[expected], [expected]]);
-  assert.deepEqual(kill.mock.calls, [[owner.pid, "SIGTERM"]]);
-  assert.equal(readline.close.mock.calls.length, 1);
-
-  assert.match(
-    stderrWrite.mock.calls.map(([chunk]) => String(chunk)).join(""),
-    new RegExp(`Process ${owner.pid} stopped; retrying startup\\.\\n\\n`),
-  );
-});
-
-test("does not signal if process identity changes after confirmation", async (t) => {
-  const { readline } = await setup(t, "yes");
-
-  mocks.inspectProcess
-    .mockReset()
-    .mockReturnValueOnce(owner)
-    .mockReturnValueOnce({ ...owner, startedAt: "different-process" });
-
-  mocks.isSameProcess.mockReturnValue(false);
-  const kill = vi.spyOn(process, "kill");
-
-  await startService({ hosts: [host], registrations: [] });
-
-  assert.equal(readline.question.mock.calls.length, 1);
-  assert.equal(kill.mock.calls.length, 0);
-  assert.equal(mocks.serve.mock.calls.length, 1);
-  assert.equal(process.exitCode, 1);
-});
-
-test("an interrupted prompt exits as interrupted without signaling", async (t) => {
-  await setup(t);
-  const kill = vi.spyOn(process, "kill");
-
-  await startService({ hosts: [host], registrations: [] });
-
-  assert.equal(kill.mock.calls.length, 0);
-  assert.equal(mocks.serve.mock.calls.length, 1);
-  assert.equal(process.exitCode, 130);
-});
-
-test("offers SIGKILL when the owner outlives SIGTERM, then retries", async (t) => {
-  const { readline } = await setup(t, "y");
-  let running = true;
-  mocks.isProcessRunning.mockImplementation(() => running);
-
-  const kill = vi.spyOn(process, "kill").mockImplementation((_pid, signal) => {
-    if (signal === "SIGKILL") running = false;
-
-    return true;
-  });
-
-  vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
-
-  t.onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
-  const started = startService({ hosts: [host], registrations: [] });
-  // SIGTERM's wait for the process to stop runs out.
-  await vi.advanceTimersByTimeAsync(6000);
-  await started;
-
-  assert.deepEqual(
-    readline.question.mock.calls.map(([prompt]) => prompt),
-    [
+    assert.equal(
+      readline.question.mock.calls[0]?.[0],
       "\nSend SIGTERM to this process and retry startup? [y/N] ",
-      "\nIt is still running. Force terminate it with SIGKILL? [y/N] ",
-    ],
-  );
+    );
 
-  assert.deepEqual(kill.mock.calls, [
-    [owner.pid, "SIGTERM"],
-    [owner.pid, "SIGKILL"],
-  ]);
+    assert.equal(kill.mock.calls.length, 0);
+    assert.equal(mocks.serve.mock.calls.length, 1);
+    assert.equal(process.exitCode, 1);
+  },
+);
 
-  assert.equal(mocks.serve.mock.calls.length, 2);
-});
+signalTest(
+  "sends SIGTERM only after confirmation and retries startup",
+  async (t) => {
+    const { readline, stderrWrite } = await setup(t, "yes");
+    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+
+    await startService({ hosts: [host], registrations: [], network: true });
+
+    const expected = { hosts: [host], registrations: [], network: true };
+    assert.deepEqual(mocks.serve.mock.calls, [[expected], [expected]]);
+    assert.deepEqual(kill.mock.calls, [[owner.pid, "SIGTERM"]]);
+    assert.equal(readline.close.mock.calls.length, 1);
+
+    assert.match(
+      stderrWrite.mock.calls.map(([chunk]) => String(chunk)).join(""),
+      new RegExp(`Process ${owner.pid} stopped; retrying startup\\.\\n\\n`),
+    );
+  },
+);
+
+signalTest(
+  "does not signal if process identity changes after confirmation",
+  async (t) => {
+    const { readline } = await setup(t, "yes");
+
+    mocks.inspectProcess
+      .mockReset()
+      .mockReturnValueOnce(owner)
+      .mockReturnValueOnce({ ...owner, startedAt: "different-process" });
+
+    mocks.isSameProcess.mockReturnValue(false);
+    const kill = vi.spyOn(process, "kill");
+
+    await startService({ hosts: [host], registrations: [] });
+
+    assert.equal(readline.question.mock.calls.length, 1);
+    assert.equal(kill.mock.calls.length, 0);
+    assert.equal(mocks.serve.mock.calls.length, 1);
+    assert.equal(process.exitCode, 1);
+  },
+);
+
+signalTest(
+  "an interrupted prompt exits as interrupted without signaling",
+  async (t) => {
+    await setup(t);
+    const kill = vi.spyOn(process, "kill");
+
+    await startService({ hosts: [host], registrations: [] });
+
+    assert.equal(kill.mock.calls.length, 0);
+    assert.equal(mocks.serve.mock.calls.length, 1);
+    assert.equal(process.exitCode, 130);
+  },
+);
+
+signalTest(
+  "offers SIGKILL when the owner outlives SIGTERM, then retries",
+  async (t) => {
+    const { readline } = await setup(t, "y");
+    let running = true;
+    mocks.isProcessRunning.mockImplementation(() => running);
+
+    const kill = vi
+      .spyOn(process, "kill")
+      .mockImplementation((_pid, signal) => {
+        if (signal === "SIGKILL") running = false;
+
+        return true;
+      });
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+
+    t.onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    const started = startService({ hosts: [host], registrations: [] });
+    // SIGTERM's wait for the process to stop runs out.
+    await vi.advanceTimersByTimeAsync(6000);
+    await started;
+
+    assert.deepEqual(
+      readline.question.mock.calls.map(([prompt]) => prompt),
+      [
+        "\nSend SIGTERM to this process and retry startup? [y/N] ",
+        "\nIt is still running. Force terminate it with SIGKILL? [y/N] ",
+      ],
+    );
+
+    assert.deepEqual(kill.mock.calls, [
+      [owner.pid, "SIGTERM"],
+      [owner.pid, "SIGKILL"],
+    ]);
+
+    assert.equal(mocks.serve.mock.calls.length, 2);
+  },
+);

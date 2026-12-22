@@ -1,4 +1,4 @@
-import { realpath } from "node:fs/promises";
+import { opendir, realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,6 +14,7 @@ export const isGitRoot = (candidate: { git?: GitState }) =>
 
 /** A failed probe of a folder macOS or file permissions may be hiding. */
 const permissionDenied = (error: unknown) =>
+  ["EACCES", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "") ||
   /Operation not permitted|Permission denied/.test(
     String((error as { stderr?: unknown }).stderr),
   );
@@ -49,6 +50,8 @@ export async function hostProjectCandidate(
     let root: string | undefined;
 
     try {
+      // Git for Windows can report no repository even when the folder is unreadable.
+      await (await opendir(cwd)).close();
       root = await gitWorkTreeRoot(cwd);
     } catch (error) {
       if (!session && permissionDenied(error)) return { repository: cwd };

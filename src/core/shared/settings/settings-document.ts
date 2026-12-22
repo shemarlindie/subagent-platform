@@ -192,7 +192,31 @@ export function settingsSections(
               ],
             }
           : {}),
-        rows: settings.rows.map(applyPolicy),
+        rows: settings.rows.map((row) => {
+          const reason =
+            row.kind === "switch" && input.unavailableSwitches?.[row.path];
+
+          if (!reason) {
+            const shown = applyPolicy(row);
+            if (shown.kind !== "select") return shown;
+            const warning = input.warnings?.[shown.path];
+            if (!warning) return shown;
+
+            return {
+              ...shown,
+              warning: [shown.warning, warning].filter(Boolean).join(" "),
+            };
+          }
+
+          // A saved requirement can still be turned off.
+          return settingAt(values, row.path) === true
+            ? {
+                ...row,
+                help: undefined,
+                warning: `${reason} Tasks can't start while this is on.`,
+              }
+            : { ...row, help: [reason], lockedValue: false };
+        }),
       };
     }),
     {

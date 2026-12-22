@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { access, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
-import { call, completed, panel, until } from "./live-codex-package.mjs";
 import { taskServer } from "./live-codex-servers.mjs";
+import { call, completed, deleteTask, panel, until } from "./live-package.mjs";
 
 export const model = "gpt-6-luna";
 
@@ -94,23 +94,11 @@ async function sessionLifecycle(service, task) {
   await deleteSession(service, task);
 }
 
-async function deleteSession(service, task, children = []) {
-  const selection = { task_ids: [task.id], delete_agent_task: true };
-  const preview = await panel(service, "app_preview_task_deletion", selection);
-  assert.equal(preview.tasks.length, 1);
-  assert.equal(preview.tasks[0].id, task.id);
-  assert.equal(preview.tasks[0].session?.tree?.root, task.session_id);
-  assert.deepEqual(preview.tasks[0].session.tree.children, children);
-  assert.ok(preview.confirmation);
-
-  const removed = await panel(service, "app_delete_tasks", {
-    ...selection,
-    confirmation: preview.confirmation,
+const deleteSession = (service, task, children = []) =>
+  deleteTask(service, task, ({ session }) => {
+    assert.equal(session?.tree?.root, task.session_id);
+    assert.deepEqual(session.tree.children, children);
   });
-
-  assert.equal(removed.status, "deleted");
-  await assert.rejects(access(task.session_state_ref), { code: "ENOENT" });
-}
 
 export async function folder(context) {
   const id = await start(
@@ -136,7 +124,8 @@ export async function reads({ client, service, repository }) {
     workspace_strategy: "worktree",
     repository,
     budget: { max_runtime_minutes: 4 },
-    description: "Check Linux read access\n\nReply READY without using tools.",
+    description:
+      "Check worktree read access\n\nReply READY without using tools.",
   });
 
   const first = await completed(client, id, 1);
@@ -149,7 +138,7 @@ export async function reads({ client, service, repository }) {
   await call(client, "send_message", {
     task_id: id,
     message:
-      "Read qualification.txt in your worktree and the supplied text attachment. Reply with just their contents in that order, one per line. If a file is inaccessible, use UNREADABLE for that line.",
+      "Use the shell to read qualification.txt in your worktree and the supplied text attachment. Reply with just their contents in that order, one per line. If a file is inaccessible, use UNREADABLE for that line.",
     attachments: [
       {
         source: "inline",
@@ -184,14 +173,15 @@ export async function reads({ client, service, repository }) {
 export async function children(context) {
   const { client, service } = context;
 
-  const uuidCommand =
-    process.platform === "linux"
-      ? "cat /proc/sys/kernel/random/uuid"
-      : "uuidgen";
+  const delayedAnswer = {
+    win32: "Start-Sleep -Seconds 20; [guid]::NewGuid().ToString()",
+    linux: "sleep 20 && cat /proc/sys/kernel/random/uuid",
+    darwin: "sleep 20 && uuidgen",
+  }[process.platform];
 
   const id = await start(
     context,
-    `Delegate a delayed answer\n\nSpawn exactly one native child. Tell it to run \`sleep 20 && ${uuidCommand}\` in its shell, then return ONLY the UUID as its final answer. Do not wait, close the child, or run commands yourself. Immediately reply exactly ROOT_READY.`,
+    `Delegate a delayed answer\n\nSpawn exactly one native child. Tell it to run \`${delayedAnswer}\` in its shell, then return ONLY the UUID as its final answer. Do not wait, close the child, or run commands yourself. Immediately reply exactly ROOT_READY.`,
     "worktree",
   );
 
@@ -261,9 +251,12 @@ export async function children(context) {
 export async function crash(context) {
   const { client, service } = context;
 
+  const wait =
+    process.platform === "win32" ? "Start-Sleep -Seconds 12" : "sleep 12";
+
   const id = await start(
     context,
-    "Wait in a disposable worktree\n\nRun sleep 12 in the shell, then reply DONE.",
+    `Wait in a disposable worktree\n\nRun ${wait} in the shell, then reply DONE.`,
     "worktree",
   );
 

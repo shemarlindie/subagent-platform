@@ -141,8 +141,8 @@ desktop installation delivers this metadata.
 
 ### Folder picker
 
-The macOS folder picker runs on the service machine. On other platforms, enter
-the path.
+On Windows and macOS, **Browse** opens a folder picker on the service machine.
+You can also paste an absolute path, including a Windows drive or UNC path.
 
 ## Composer mentions
 

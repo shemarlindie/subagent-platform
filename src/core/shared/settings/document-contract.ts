@@ -52,13 +52,13 @@ interface SettingRowBase {
   help?: HelpPart[];
   /** Other words settings search matches, such as synonyms. */
   keywords?: string[];
+  /** Why the current value won't fully apply, such as a policy conflict. */
+  warning?: string;
 }
 
 interface SelectSettingRow extends SettingRowBase {
   kind: "select";
   options: SettingOption[];
-  /** An explanation when the selected value conflicts with policy. */
-  warning?: string;
 }
 
 interface SwitchSettingRow extends SettingRowBase {

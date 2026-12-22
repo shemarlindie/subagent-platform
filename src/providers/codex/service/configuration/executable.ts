@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 
 import parseVersion from "semver/functions/parse.js";
 
@@ -35,7 +35,7 @@ async function nativeExecutable(
   platform = process.platform,
   arch: string = process.arch,
 ) {
-  if (!path.endsWith("/@openai/codex/bin/codex.js")) return path;
+  if (!path.endsWith(join(sep, "@openai/codex/bin/codex.js"))) return path;
 
   let root = dirname(dirname(path));
 
@@ -54,10 +54,29 @@ async function nativeExecutable(
 
   const cpu = arch === "x64" ? "x86_64" : "aarch64";
 
+  if (platform === "win32") {
+    return join(root, "vendor", `${cpu}-pc-windows-msvc`, "bin", "codex.exe");
+  }
+
   const target =
     platform === "darwin" ? `${cpu}-apple-darwin` : `${cpu}-unknown-linux-musl`;
 
   return join(root, "vendor", target, "bin", "codex");
+}
+
+/** Resolve npm's Windows launcher to its native binary without invoking a shell. */
+export function locateCodex(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  arch: string = process.arch,
+) {
+  return executableOnPath("codex", env, platform, async (modules) => {
+    const script = join(modules, "@openai/codex/bin/codex.js");
+
+    if (!(await isFile(script))) return undefined;
+
+    return nativeExecutable(script, platform, arch);
+  });
 }
 
 /** An npm upgrade can replace the native package while retaining its launcher. */
@@ -92,15 +111,15 @@ export class CodexCli {
 
     try {
       if (
-        !["darwin", "linux"].includes(this.platform) ||
+        !["darwin", "linux", "win32"].includes(this.platform) ||
         !["arm64", "x64"].includes(this.arch)
       ) {
         throw new Error(
-          "Codex worker checks cover arm64 and x64 macOS and Linux.",
+          "Codex worker checks cover arm64 and x64 macOS, Linux and Windows.",
         );
       }
 
-      const found = await executableOnPath("codex", this.env, this.platform);
+      const found = await locateCodex(this.env, this.platform, this.arch);
 
       if (!found) {
         throw new Error(

@@ -97,7 +97,7 @@ function rowDescriptions(
   id: string,
   searchNoteId?: string,
 ) {
-  const warning = row.kind === "select" ? row.warning : undefined;
+  const { warning } = row;
   const warningId = warning && `${id}-warning`;
 
   const secondaryLabelId =

@@ -27,6 +27,28 @@ test("workspace file paths resolve to existing files and say why others can't op
     await assert.rejects(workspaceFilePath(workspace, path), reason);
   }
 
+  if (process.platform === "win32") {
+    for (const path of [
+      "\\\\host.invalid\\share\\a.ts",
+      "//host.invalid/share/a.ts",
+      "/\\host.invalid/share/a.ts",
+      "\\\\?\\UNC\\host.invalid\\share\\a.ts",
+    ]) {
+      await assert.rejects(
+        workspaceFilePath(workspace, path),
+        /outside the task workspace/,
+      );
+    }
+
+    assert.equal(
+      await workspaceFilePath(
+        workspace,
+        "\\\\?\\" + join(workspace, "src/a.ts"),
+      ),
+      join(workspace, "src", "a.ts"),
+    );
+  }
+
   await assert.rejects(
     workspaceFilePath(join(root, "removed"), "a.ts"),
     /workspace was removed/,

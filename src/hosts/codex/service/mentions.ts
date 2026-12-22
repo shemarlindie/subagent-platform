@@ -1,4 +1,4 @@
-import { mkdir, open } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import {
@@ -12,6 +12,7 @@ import {
   dataDirectory,
   setting,
 } from "../../../core/service/platform/service/environment.ts";
+import { ensureDataDirectory } from "../../../core/service/platform/service/private-storage.ts";
 
 interface WorkerAvailability {
   provider: string;
@@ -211,7 +212,7 @@ async function logMentionSearch(
   env: NodeJS.ProcessEnv,
 ) {
   const directory = dataDirectory(env);
-  await mkdir(directory, { recursive: true, mode: 0o700 });
+  ensureDataDirectory(directory);
 
   const log = await open(join(directory, mentionSearchLogFilename), "a", 0o600);
 

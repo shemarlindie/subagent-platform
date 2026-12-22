@@ -5,6 +5,7 @@ import { providerAbout } from "../../../core/service/features/providers/about.ts
 import type { CheckOptions } from "../../../core/service/features/providers/cached-read.ts";
 import type { ProviderRegistration } from "../../../core/service/features/providers/registration.ts";
 import { setting } from "../../../core/service/platform/service/environment.ts";
+import type { ProviderMetadata } from "../../../core/shared/providers/metadata.ts";
 import type { SettingsValues } from "../../../core/shared/settings/settings-schema.ts";
 import { codexDefinition } from "../shared/definition.ts";
 import {
@@ -17,6 +18,7 @@ import { qualified } from "./configuration/executable.ts";
 import { codexFolderTrust } from "./configuration/folder-trust.ts";
 import { launchSettings } from "./configuration/launch-settings.ts";
 import { projectTrust } from "./configuration/project-trust.ts";
+import { CodexSandboxCheck } from "./configuration/sandbox-check.ts";
 import { codexUpgradeInfo } from "./configuration/upgrade.ts";
 import { CodexProvider } from "./runtime/provider.ts";
 
@@ -26,6 +28,7 @@ export const codexRegistration = {
     const serviceFolder = join(data, "codex-workers");
     mkdirSync(serviceFolder, { recursive: true, mode: 0o700 });
     const discovery = new CodexDiscovery(serviceFolder);
+    const sandbox = new CodexSandboxCheck(serviceFolder, discovery);
 
     const provider = new CodexProvider({
       serviceFolder,
@@ -58,8 +61,13 @@ export const codexRegistration = {
       },
     });
 
-    return Object.assign(provider, {
-      metadata: codexDefinition.metadata,
+    const metadata: ProviderMetadata = codexDefinition.metadata;
+
+    const worker = Object.assign(provider, {
+      metadata,
+      async updateMetadata(refresh: boolean) {
+        worker.metadata = await sandbox.metadata(refresh);
+      },
       folderTrust: codexFolderTrust((read, cwd) =>
         discovery.withConfigClient(read, cwd),
       ),
@@ -78,19 +86,24 @@ export const codexRegistration = {
           repository,
           codexSettings.parse(settings?.providers.codex).project_config,
         ),
-      about: async (refresh: boolean) =>
-        providerAbout(
+      about: async (refresh: boolean) => {
+        const { readiness } = await discovery.read({ refresh });
+        if (refresh && readiness.ready) await worker.updateMetadata(true);
+
+        return providerAbout(
           {
             id: codexDefinition.id,
             metadata: codexDefinition.metadata,
             recommended: qualified,
-            updateUrl:
-              "https://learn.chatgpt.com/docs/developer-commands?surface=cli#cli-codex-update",
+            updateUrl: "https://learn.chatgpt.com/docs/codex/cli",
             upgrade: codexUpgradeInfo,
           },
-          (await discovery.read({ refresh })).readiness,
+          readiness,
           refresh,
-        ),
+        );
+      },
     });
+
+    return worker;
   },
 } satisfies ProviderRegistration;

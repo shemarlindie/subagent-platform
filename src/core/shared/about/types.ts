@@ -2,7 +2,7 @@ import type { ProviderReadiness } from "../providers/types.ts";
 
 export interface ProviderUpgradeInfo {
   installation: string;
-  /** Only provided when the command targets the detected installation. POSIX shell syntax. */
+  /** Only provided when the command targets the detected installation. */
   command?: string;
   note: string;
 }

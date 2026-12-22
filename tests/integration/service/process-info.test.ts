@@ -15,7 +15,7 @@ import {
 import { testDirectory } from "../../support/helpers.ts";
 
 test("matches service-recorded identity to a later process inspection", async (t) => {
-  if (process.platform !== "linux" && process.platform !== "darwin") {
+  if (!["linux", "darwin", "win32"].includes(process.platform)) {
     t.skip("The service identity reader is not supported on this platform");
 
     return;
@@ -28,7 +28,7 @@ test("matches service-recorded identity to a later process inspection", async (t
   }
 
   const directory = await testDirectory(t, "service-owner-");
-  const resultFile = join(directory, "identity.json");
+  const resultFile = join(directory, "identité-東京.json");
 
   const moduleUrl = pathToFileURL(
     resolve("src/core/service/platform/service/process-info.ts"),
@@ -37,6 +37,8 @@ test("matches service-recorded identity to a later process inspection", async (t
   const childScript = [
     'import { writeFileSync } from "node:fs";',
     `const { inspectProcessIdentity } = await import(${JSON.stringify(moduleUrl)});`,
+    // A desktop host may launch the service without PowerShell on PATH.
+    'if (process.platform === "win32") process.env.PATH = "";',
     "const identity = inspectProcessIdentity(process.pid);",
     "if (!identity) process.exit(2);",
     `writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify(identity));`,
@@ -84,6 +86,7 @@ test("matches service-recorded identity to a later process inspection", async (t
   assert.equal(child.pid, owner.pid);
   assert.equal(captured.startedAt, owner.startedAt);
   assert.equal(captured.commandLine, owner.commandLine);
+  assert.ok(owner.commandLine?.includes("identité-東京.json"));
 
   await writeFile(
     join(directory, "service.json"),

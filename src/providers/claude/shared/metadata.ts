@@ -40,3 +40,15 @@ export const claudeMetadata = {
       "Who answers permission requests that Claude Code doesn't decide itself.",
   },
 } satisfies ProviderMetadata;
+
+/** For a worker where Claude Code reports it can't sandbox Bash. */
+export const claudeMetadataWithoutSandbox = {
+  ...claudeMetadata,
+  nativePermissions: {
+    ...claudeMetadata.nativePermissions,
+    sandbox: {
+      ...claudeMetadata.nativePermissions.sandbox,
+      unavailable: "Claude Code can't sandbox Bash on this worker.",
+    },
+  },
+} satisfies ProviderMetadata;

@@ -95,6 +95,8 @@ const defaults: Settings = {
   autoRegister: true,
   claudeUnavailable: false,
   claudeSignInEnding: false,
+  claudeSandboxUnavailable: false,
+  codexSandboxMissing: false,
   managedPolicy: "",
   planUsage: "normal",
   successfulBudgetUpdates: false,
@@ -312,6 +314,8 @@ export function Host() {
     autoRegister,
     claudeUnavailable,
     claudeSignInEnding,
+    claudeSandboxUnavailable,
+    codexSandboxMissing,
     managedPolicy,
     planUsage,
     successfulBudgetUpdates,
@@ -334,6 +338,8 @@ export function Host() {
     autoRegister,
     claudeUnavailable,
     claudeSignInEnding,
+    claudeSandboxUnavailable,
+    codexSandboxMissing,
     managedPolicy,
     planUsage,
     successfulBudgetUpdates,
@@ -686,6 +692,24 @@ export function Host() {
                 onChange={(checked) => update({ claudeSignInEnding: checked })}
               >
                 Claude sign-in ending
+              </FixtureCheck>
+              <FixtureCheck
+                checked={claudeSandboxUnavailable}
+                live={source === "live"}
+                liveTitle="The live service checks your installed Claude Code."
+                onChange={(checked) =>
+                  update({ claudeSandboxUnavailable: checked })
+                }
+              >
+                Claude sandbox unavailable
+              </FixtureCheck>
+              <FixtureCheck
+                checked={codexSandboxMissing}
+                live={source === "live"}
+                liveTitle="The live service checks your installed Codex."
+                onChange={(checked) => update({ codexSandboxMissing: checked })}
+              >
+                Codex sandbox missing
               </FixtureCheck>
               <label
                 title={

@@ -149,6 +149,13 @@ async function sessionProject(task: SessionLocation) {
     );
   }
 
+  // Windows reports a missing child even when its parent is a regular file.
+  const store = await entryAt(root);
+
+  if (store && !store.isDirectory()) {
+    throw new Error("The Claude projects folder is invalid.");
+  }
+
   const parent = await entryAt(project);
 
   if (parent && !parent.isDirectory()) {

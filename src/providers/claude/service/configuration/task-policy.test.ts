@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
-import { chmod, writeFile } from "node:fs/promises";
+import { access, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { test } from "vitest";
+import { test, vi } from "vitest";
 
+import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import type { Task } from "../../../../core/shared/tasks/model.ts";
 import { claudeTaskPolicy } from "./task-policy.ts";
+
+vi.mock("node:fs/promises", { spy: true });
 
 test("Claude continuation reports only a missing transcript as a missing session", async (t) => {
   const dir = await testDirectory(t, "claude-policy-");
@@ -21,7 +24,14 @@ test("Claude continuation reports only a missing transcript as a missing session
   await assert.doesNotReject(claudeTaskPolicy.validateSession({} as Task));
 
   // An unreadable transcript may come back, so the session is kept.
-  await chmod(dir, 0o000);
-  t.onTestFinished(() => chmod(dir, 0o700));
+  if (process.platform === "win32") {
+    // Windows can check existence even when directory listing is denied.
+    vi.mocked(access).mockRejectedValueOnce(
+      Object.assign(new Error("denied"), { code: "EACCES" }),
+    );
+  } else {
+    await blockDirectory(dir);
+  }
+
   await assert.rejects(validate(), { code: "EACCES" });
 });

@@ -82,6 +82,7 @@ export async function threadPolicy(
       managed?.featureRequirements,
       options.integrations,
       subagents,
+      config,
     ),
     ...(!subagents && { agents: { enabled: false } }),
     notify: [],

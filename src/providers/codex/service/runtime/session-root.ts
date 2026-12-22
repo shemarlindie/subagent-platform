@@ -1,5 +1,12 @@
 import { realpath } from "node:fs/promises";
-import { basename, dirname, join, relative, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  join,
+  relative,
+  sep,
+  toNamespacedPath,
+} from "node:path";
 
 import { z } from "zod";
 
@@ -16,6 +23,15 @@ export type SessionClient = Pick<
 
 /** Codex may return either spelling, including for a rollout already removed during cleanup. */
 export function physicalRolloutPath(client: SessionClient, path: string) {
+  // Resume can return the extended spelling, even for a removed rollout.
+  if (process.platform === "win32") {
+    const prefix = toNamespacedPath(client.reportedHome) + sep;
+
+    if (path.startsWith(prefix)) {
+      path = client.reportedHome + sep + path.slice(prefix.length);
+    }
+  }
+
   if (client.home === client.reportedHome) return path;
   const suffix = relative(client.reportedHome, path);
 

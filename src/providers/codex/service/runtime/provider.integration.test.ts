@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { expect, it, vi } from "vitest";
 
@@ -52,8 +53,18 @@ it.for([
     );
   }
 
+  // Windows cannot execute a Node shebang. Node takes the first CLI argument as its script.
+  const windows = process.platform === "win32";
+
+  if (windows) {
+    await writeFile(
+      join(root, "app-server"),
+      `import(${JSON.stringify(pathToFileURL(codexAppServer).href)})`,
+    );
+  }
+
   const launch = {
-    executable: codexAppServer,
+    executable: windows ? process.execPath : codexAppServer,
     env: { PATH: process.env.PATH, HOME: root, CODEX_HOME: root },
     args: [],
   };
@@ -364,7 +375,10 @@ it.for([
     expect(ctx.steerTaken).not.toHaveBeenCalled();
     expect(ctx.promptHeld).not.toHaveBeenCalled();
     expect(ctx.promptSent).toHaveBeenCalledOnce();
-    expect(await readFile(join(root, "signals"), "utf8")).toBe("SIGTERM\n");
+
+    expect(await readFile(join(root, "signals"), "utf8")).toBe(
+      windows ? "EOF\n" : "SIGTERM\n",
+    );
 
     return;
   }

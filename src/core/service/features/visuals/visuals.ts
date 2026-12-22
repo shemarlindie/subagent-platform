@@ -24,7 +24,7 @@ import { filePage } from "../attachments/attachment-page.ts";
 import { ReportingInputError } from "../providers/reporting/reporting-input-error.ts";
 import type { Store } from "../tasks/storage/store.ts";
 import type { TaskFolders } from "../tasks/storage/task-folders.ts";
-import { within } from "../workspaces/workspace.ts";
+import { untrustedNetworkPath, within } from "../workspaces/workspace.ts";
 
 const MAX_BYTES = ATTACHMENT_LIMITS.messageBytes;
 
@@ -111,16 +111,18 @@ export class Visuals {
    */
   showStaged(t: Task, title: string, path: string, replaces?: number) {
     const { staging } = this.folders(t.id);
-    const root = realPath(staging);
-    const source = realPath(resolve(staging, path));
+    const requested = resolve(staging, path);
 
-    if (!source) throw new ReportingInputError(`There is no file at ${path}.`);
-
-    if (!root || !within(root, source)) {
-      throw new ReportingInputError(
+    const outside = () =>
+      new ReportingInputError(
         `The file must be in ${staging}. Write it there, then show it.`,
       );
-    }
+
+    if (untrustedNetworkPath(requested, [staging])) throw outside();
+    const root = realPath(staging);
+    const source = realPath(requested);
+    if (!source) throw new ReportingInputError(`There is no file at ${path}.`);
+    if (!root || !within(root, source)) throw outside();
 
     return this.show(t, title, source, replaces);
   }

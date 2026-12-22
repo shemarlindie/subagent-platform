@@ -1,6 +1,9 @@
 /** How a Markdown link's target is treated. */
 type LinkKind = "fragment" | "external" | "file" | "text";
 
+/** A drive-rooted Windows path, including Markdown-encoded backslashes. */
+export const drivePath = /^[a-z]:(?:[\\/]|%5c)/i;
+
 /** A line suffix after a colon: `:42`, `:42-50` or `:42:7`. */
 export const COLON_LINE = String.raw`:\d+(?:[-:]\d+)?`;
 
@@ -15,7 +18,14 @@ const LINE_SUFFIX = new RegExp(
  */
 export function linkedFilePath(href: string) {
   const path = href.replace(LINE_SUFFIX, "");
-  if (!path || /^[a-z][a-z\d+.-]*:|^\/\/|[?#]/i.test(path)) return undefined;
+
+  if (
+    !path ||
+    /^\/\/|[?#]/.test(path) ||
+    (!drivePath.test(path) && /^[a-z][a-z\d+.-]*:/i.test(path))
+  ) {
+    return undefined;
+  }
 
   try {
     return decodeURIComponent(path);

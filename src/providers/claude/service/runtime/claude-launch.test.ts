@@ -283,9 +283,12 @@ test("private variables ignore case only on Windows, which reads names in any ca
   assert.deepEqual(kept("darwin"), ["Subagent_Platform_Token", "port"]);
 });
 
-test("a refusal shows Claude Code's own text, and result failures keep their codes, diagnostics and sent prompt", async () => {
+test("a refusal shows Claude Code's own text and holds the prompt, and result failures keep their codes, diagnostics and sent prompt", async () => {
+  let held = 0;
+
   const run = async (result: Record<string, unknown>) => {
     const { c } = await context();
+    c.promptHeld = () => held++;
     setClaudeOptions(c.task, { permission_mode: "default" });
 
     const launch = () =>
@@ -314,6 +317,8 @@ test("a refusal shows Claude Code's own text, and result failures keep their cod
     { message: "Sign in with your organization." },
   );
 
+  assert.equal(held, 1);
+
   await assert.rejects(run({}), {
     code: "error_during_execution",
     message: "Sign in with your organization.",
@@ -323,6 +328,8 @@ test("a refusal shows Claude Code's own text, and result failures keep their cod
     code: "cost_budget_exhausted",
     message: "",
   });
+
+  assert.equal(held, 1);
 });
 
 test("Claude asks for a plain reply before the custom instructions, with no structured output tool", async () => {

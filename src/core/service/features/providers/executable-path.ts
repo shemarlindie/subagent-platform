@@ -21,7 +21,7 @@ export async function executableOnPath(
   name: string,
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
-  windowsLauncher?: (directory: string) => Promise<string | undefined>,
+  windowsNpmBinary: (modules: string) => string | Promise<string | undefined>,
 ) {
   const windows = platform === "win32";
 
@@ -31,25 +31,39 @@ export async function executableOnPath(
 
   const directories = variable && env[variable];
 
-  const resolve =
-    windows && windowsLauncher
-      ? windowsLauncher
-      : async (directory: string) => {
-          const path = join(directory, name);
+  async function resolve(directory: string) {
+    const binary = join(directory, windows ? name + ".exe" : name);
 
-          return (await isFile(path, constants.X_OK)) ? path : undefined;
-        };
+    if (await isFile(binary, windows ? constants.F_OK : constants.X_OK)) {
+      return { binary, launcher: binary };
+    }
+
+    if (!windows) return undefined;
+
+    // npm's Windows shims point to a package. Run its binary without a shell.
+    for (const suffix of [".cmd", ".ps1", ""]) {
+      const launcher = join(directory, name + suffix);
+      if (!(await isFile(launcher))) continue;
+      const target = await windowsNpmBinary(join(directory, "node_modules"));
+
+      return target && (await isFile(target))
+        ? { binary: target, launcher }
+        : undefined;
+    }
+
+    return undefined;
+  }
 
   for (const directory of (directories ?? "").split(windows ? ";" : ":")) {
     if (!(windows ? win32.isAbsolute(directory) : isAbsolute(directory))) {
       continue;
     }
 
-    const launcher = await resolve(directory);
-    if (!launcher) continue;
+    const found = await resolve(directory);
+    if (!found) continue;
 
     try {
-      return { path: await realpath(launcher), launcher };
+      return { path: await realpath(found.binary), launcher: found.launcher };
     } catch {
       // The candidate may have disappeared between the permission and identity checks.
     }
