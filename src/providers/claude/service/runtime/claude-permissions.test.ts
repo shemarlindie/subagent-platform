@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 import { type Options } from "@anthropic-ai/claude-agent-sdk";
@@ -10,6 +10,7 @@ import {
   readyClaudeCli,
 } from "../../../../../tests/support/claude-cli.ts";
 import {
+  directoryLink,
   linkedFile,
   testDirectoryLinks,
 } from "../../../../../tests/support/links.ts";
@@ -218,6 +219,21 @@ test("a task's attachments and published visuals are readable and fixed, and its
 
   assert.equal((await write(join(staging, "chart.svg"))).behavior, "allow");
   assert.equal((await write(join(workspace, "a.ts"))).behavior, "deny");
+  assert.equal((await write(join(staging, "new", "a.svg"))).behavior, "allow");
+
+  // A link in staging can lead a write elsewhere, even to a missing target.
+  await mkdir(staging, { recursive: true });
+  await symlink(workspace, join(staging, "link"), directoryLink);
+
+  await symlink(
+    join(workspace, "gone"),
+    join(staging, "broken"),
+    directoryLink,
+  );
+
+  for (const path of ["link/new/a.svg", "broken", "broken/a.svg"]) {
+    assert.equal((await write(join(staging, path))).behavior, "deny", path);
+  }
 
   const file = join(folder, "1-note.txt");
   await writeFile(file, "note");

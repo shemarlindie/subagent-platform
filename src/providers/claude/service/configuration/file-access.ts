@@ -6,6 +6,7 @@ import {
   within,
   withoutUncPrefix,
 } from "../../../../core/service/features/workspaces/workspace.ts";
+import { entryAt } from "../../../../core/service/platform/filesystem/entry-at.ts";
 import { dataDirectory } from "../../../../core/service/platform/service/environment.ts";
 import { adminTokenPath } from "../../../../core/service/platform/service/token.ts";
 import { scalarText } from "../../../../core/shared/text.ts";
@@ -18,7 +19,9 @@ const searchTools = ["Grep", "Glob"];
  * task without the sandbox it runs in.
  */
 export async function claudeAdminToken() {
-  return adminTokenPath(await actualPath(dataDirectory()));
+  const { path } = await actualPath(dataDirectory());
+
+  return adminTokenPath(path);
 }
 
 /**
@@ -38,16 +41,31 @@ function rulePath(path: string) {
   return `/${posix}`;
 }
 
-/** A path with symlinks resolved. A new file resolves through its folder. */
-async function actualPath(path: string) {
+type ActualPath = {
+  path: string;
+  /** False when a write could land elsewhere, such as through a broken link. */
+  verified: boolean;
+};
+
+/** A path with symlinks resolved. A new file resolves through its folders. */
+async function actualPath(path: string): Promise<ActualPath> {
   try {
-    return await realpath(path);
+    return { path: await realpath(path), verified: true };
   } catch {
-    try {
-      return join(await realpath(dirname(path)), basename(path));
-    } catch {
-      return path;
-    }
+    const parent = dirname(path);
+    if (parent === path) return { path, verified: false };
+
+    const folder = await actualPath(parent);
+
+    const missing = await entryAt(path).then(
+      (entry) => !entry,
+      () => false,
+    );
+
+    return {
+      path: join(folder.path, basename(path)),
+      verified: folder.verified && missing,
+    };
   }
 }
 
@@ -59,7 +77,7 @@ async function toolTarget(
   input: Record<string, unknown>,
   workspace: string,
   trusted: string,
-) {
+): Promise<ActualPath> {
   const path = scalarText(
     input.file_path ?? input.notebook_path ?? input.path,
     workspace,
@@ -68,7 +86,7 @@ async function toolTarget(
   const target = withoutUncPrefix(resolve(workspace, path));
 
   return untrustedNetworkPath(target, [workspace, dataDirectory(), trusted])
-    ? target
+    ? { path: target, verified: false }
     : actualPath(target);
 }
 
@@ -86,7 +104,7 @@ export async function deniedFileAccess(
   const writes = writeTools.includes(tool);
   const search = searchTools.includes(tool);
   if (tool !== "Read" && !writes && !search) return;
-  const target = await toolTarget(input, workspace, dirname(token));
+  const { path: target } = await toolTarget(input, workspace, dirname(token));
 
   if (search ? within(target, token) : target === token) {
     return "The admin token is off limits";
@@ -104,8 +122,8 @@ export async function deniedFileAccess(
 }
 
 /**
- * Whether a file tool writes in the visual staging folder. Plan mode asks for
- * every write despite an allow rule.
+ * Whether a file tool certainly writes in the visual staging folder. Plan mode
+ * asks for every write despite an allow rule.
  */
 export async function writesStaging(
   staging: string,
@@ -113,10 +131,10 @@ export async function writesStaging(
   input: Record<string, unknown>,
   workspace: string,
 ) {
-  return (
-    writeTools.includes(tool) &&
-    within(staging, await toolTarget(input, workspace, staging))
-  );
+  if (!writeTools.includes(tool)) return false;
+  const { path, verified } = await toolTarget(input, workspace, staging);
+
+  return verified && within(staging, path);
 }
 
 /**
