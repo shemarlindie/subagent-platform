@@ -39,7 +39,7 @@ when you choose **Recheck version**.
 ### Upgrade guidance
 
 **Settings > About** offers upgrade commands for recognized native, WinGet,
-Homebrew and global npm installs.
+Homebrew, global npm, apt, dnf and apk installs.
 
 ## When the CLI isn't ready
 
