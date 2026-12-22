@@ -430,7 +430,8 @@ test.runIf(process.platform === "linux")(
   async (t) => {
     const f = await fixture(t);
     const worktree = join(f.dir, "worktree");
-    await mkdir(worktree);
+    const folder = join(worktree, "src");
+    await mkdir(folder, { recursive: true });
 
     await writeFile(
       join(worktree, ".git"),
@@ -438,7 +439,7 @@ test.runIf(process.platform === "linux")(
     );
 
     await assert.rejects(
-      currentChatProject(f.control, "alice", hostDirectory(worktree)),
+      currentChatProject(f.control, "alice", hostDirectory(folder)),
       /Git for Windows created/,
     );
   },
