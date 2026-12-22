@@ -5,8 +5,10 @@ import { windowsPowerShell } from "../../platform/service/environment.ts";
 
 const execute = promisify(execFile);
 
+const prompt = "Choose a folder to add to Delegated Work";
+
 const script = `try
-  set selectedFolder to choose folder with prompt "Choose a folder to add to Delegated Work"
+  set selectedFolder to choose folder with prompt "${prompt}"
   return POSIX path of selectedFolder
 on error number -128
   return ""
@@ -20,10 +22,10 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $picker = New-Object System.Windows.Forms.FolderBrowserDialog
-$picker.Description = 'Choose a folder to add to Delegated Work'
+$picker.Description = '${prompt}'
 $picker.ShowNewFolderButton = $false
 $owner = New-Object System.Windows.Forms.Form -Property @{
-  Text = 'Delegated Work'
+  Text = $picker.Description
   FormBorderStyle = 'None'
   Width = 0
   Height = 0
