@@ -472,6 +472,9 @@ export class ClaudeAgentProvider implements Provider {
             reason: refusal.startup_failure_reason,
           });
 
+          // The refused session never took the prompt, so the next turn sends it.
+          c.promptHeld();
+
           throw new Error(refusal.errors.join("; "));
         }
 
