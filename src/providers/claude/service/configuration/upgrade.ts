@@ -12,6 +12,7 @@ import {
 } from "../../../../core/service/features/providers/about.ts";
 import type { ProviderUpgradeInfo } from "../../../../core/shared/about/types.ts";
 import { locateClaudeCli, type ClaudeCliEnvironment } from "./executable.ts";
+import { linuxPackageUpgrade } from "./linux-package.ts";
 
 /** Offer a command only when it updates the worker's own installation. */
 export function claudeUpgradeInfo(
@@ -73,6 +74,11 @@ export function claudeUpgradeInfo(
       }
 
       if (windows) return windowsUpgrade(path, "Anthropic.ClaudeCode");
+
+      if (environment.platform === "linux") {
+        const linux = await linuxPackageUpgrade(path);
+        if (linux) return linux;
+      }
 
       return homebrewCask(path, launcher, "claude", {
         "claude-code": "Homebrew (stable)",

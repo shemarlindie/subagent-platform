@@ -39,7 +39,8 @@ when you choose **Recheck version**.
 ### Upgrade guidance
 
 **Settings > About** offers upgrade commands for recognized native, WinGet,
-Homebrew and global npm installs.
+Homebrew, global npm, apt, dnf and apk installs. RHEL 8 packages aren't
+recognized, so upgrade those with `sudo dnf upgrade --refresh claude-code`.
 
 ## When the CLI isn't ready
 
