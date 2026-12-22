@@ -36,13 +36,13 @@ function paneSections(sections: SettingSection[]) {
   );
 }
 
-/** The document and values last saved here, which edits count from. */
+/** The opening and last saved values, which edits count from. */
 const SAVED = "page:saved";
 /** Whether a save found errors, which then show beside their fields. */
 const CHECKED = "page:checked";
 export const DISCARDING = "page:discarding";
 
-type Saved = { doc: SettingsDocument; values: Values };
+type Saved = { opened: SettingsDocument["values"]; values: Values };
 
 /** The open document, and its form as edited and as last saved. */
 function formValues({
@@ -63,7 +63,7 @@ function formValues({
   }
 
   const saved = local.get<Saved>(SAVED);
-  const baseline = saved?.doc === settings ? saved.values : initial;
+  const baseline = saved?.opened === values ? saved.values : initial;
 
   const total = sections.reduce(
     (sum, section) => sum + editCount(section, form, baseline),
@@ -194,7 +194,7 @@ export function settingsForm() {
         false,
         () => {
           local.hold(SAVED, {
-            doc: settings,
+            opened: settings.values,
             values: current.form,
           } satisfies Saved);
 

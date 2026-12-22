@@ -159,8 +159,13 @@ test("only a managed provider's section shows its managed policy", () => {
   }
 });
 
-test("a worker problem joins the setting's policy warning", () => {
+test("a worker problem joins the setting's policy warning and offers its setup", () => {
   const path = "providers.codex.permission_profile";
+
+  const sandboxSetup = {
+    provider: "codex",
+    options: [{ value: "elevated", label: "Set up sandbox" }],
+  };
 
   const sections = settingsSections({
     values: { providers: { codex: { permission_profile: "ask" } } },
@@ -176,6 +181,7 @@ test("a worker problem joins the setting's policy warning", () => {
       },
     ],
     warnings: { [path]: "No sandbox." },
+    sandboxSetups: { [path]: sandboxSetup },
   });
 
   const row = sections
@@ -184,6 +190,7 @@ test("a worker problem joins the setting's policy warning", () => {
 
   expect(row).toMatchObject({
     warning: expect.stringMatching(/Blocked by policy\..+ No sandbox\.$/),
+    sandboxSetup,
   });
 });
 

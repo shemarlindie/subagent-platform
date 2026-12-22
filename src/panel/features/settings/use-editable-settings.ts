@@ -37,12 +37,15 @@ export function useEditableSettings(settings?: SettingsDocument) {
     ready: Boolean(settings),
   });
 
+  // A reread for new warnings keeps the opening values, and so the last save.
   const [saved, setSaved] = useState<{
-    doc: SettingsDocument;
+    opened: SettingsDocument["values"];
     values: Values;
   }>();
 
-  const baseline = saved && saved.doc === settings ? saved.values : initial;
+  const baseline =
+    saved && saved.opened === settings?.values ? saved.values : initial;
+
   const watched = useWatch({ control: fields.control });
 
   const form = useMemo(
@@ -65,7 +68,7 @@ export function useEditableSettings(settings?: SettingsDocument) {
     fields,
     baseline,
     saved: (submitted: Values) =>
-      settings && setSaved({ doc: settings, values: submitted }),
+      settings && setSaved({ opened: settings.values, values: submitted }),
     form,
     shownSections,
     edits,

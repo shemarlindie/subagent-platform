@@ -21,6 +21,7 @@ export const requirements = z.object({
       additionalDeveloperInstructions: z.string().nullish(),
       allowedWebSearchModes: z.array(z.string()).nullish(),
       allowedSandboxModes: z.array(z.string()).nullish(),
+      allowedWindowsSandboxImplementations: z.array(z.string()).nullish(),
       allowedPermissionProfiles: z.record(z.string(), z.boolean()).nullish(),
       allowedApprovalsReviewers: z.array(z.string()).nullish(),
       allowedApprovalPolicies: z.array(z.unknown()).nullish(),

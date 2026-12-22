@@ -6,9 +6,9 @@ import {
   withSetting,
 } from "../../../src/core/shared/settings/settings-schema.ts";
 import { claudeMetadataWithoutSandbox } from "../../../src/providers/claude/shared/metadata.ts";
-import { codexMetadataWithoutSandbox } from "../../../src/providers/codex/shared/metadata.ts";
 import { previewCodexWorker } from "./about.ts";
 import { previewCatalog } from "./preview-models.ts";
+import { previewSandboxMetadata } from "./sandbox-setup.ts";
 import type { PreviewOptions } from "./tools.ts";
 
 // A new user's settings with the development workers enabled, as the service reports them.
@@ -34,8 +34,7 @@ export function previewSettings(
   const { setting, unavailable } =
     claudeMetadataWithoutSandbox.nativePermissions.sandbox;
 
-  const { permissionSetting, warning } =
-    codexMetadataWithoutSandbox.nativePermissions;
+  const codex = previewSandboxMetadata(options)?.nativePermissions;
 
   const base = withSetting(
     withSetting(
@@ -65,9 +64,13 @@ export function previewSettings(
     unavailableSwitches: options.claudeSandboxUnavailable
       ? { [setting]: unavailable }
       : undefined,
-    warnings: options.codexSandboxMissing
-      ? { [permissionSetting]: warning }
-      : undefined,
+    warnings: codex && { [codex.permissionSetting]: codex.warning },
+    sandboxSetups: codex && {
+      [codex.permissionSetting]: {
+        provider: "codex",
+        options: codex.sandboxSetup,
+      },
+    },
   };
 
   return {

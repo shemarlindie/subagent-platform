@@ -205,6 +205,7 @@ export function settingsSections(
             return {
               ...shown,
               warning: [shown.warning, warning].filter(Boolean).join(" "),
+              sandboxSetup: input.sandboxSetups?.[shown.path],
             };
           }
 

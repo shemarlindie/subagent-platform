@@ -217,6 +217,7 @@ test("MCP advertises app-only aliases and lets the parent agent answer delegated
     "app_start_task",
     "app_submit_input",
     "app_update_settings",
+    "app_set_up_sandbox",
     "app_register_project",
     "app_browse_project",
     "app_remove_worktree",

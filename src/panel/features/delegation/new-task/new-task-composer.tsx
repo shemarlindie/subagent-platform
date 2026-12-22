@@ -29,6 +29,7 @@ import { DELEGATE_FORM_FIELDS } from "../delegate-initial-values.ts";
 import { readFailure } from "../delegate-reads.ts";
 import type { DelegateValues } from "../delegate-values.ts";
 import { composerWorker, taskWorkerStatus } from "../delegation.ts";
+import { SandboxWarning } from "../fields/sandbox-warning.tsx";
 import { WorkspaceNoteView } from "../fields/workspace-note-view.tsx";
 import { useAsyncDefaults, useTaskWorker } from "../use-async-defaults.ts";
 import { useProjectWorkers } from "../use-project-workers.ts";
@@ -304,6 +305,11 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
                 savedStrategy: newTask.defaults?.task.workspace_strategy,
                 readOnly: readOnlyRole(worker.profile),
               })}
+            />
+            <SandboxWarning
+              control={form.control}
+              worker={worker}
+              defaults={newTask.defaults}
             />
           </div>
         </div>
