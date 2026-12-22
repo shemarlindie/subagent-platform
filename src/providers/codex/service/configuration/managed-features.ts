@@ -88,37 +88,24 @@ export function preferMxc(
   );
 }
 
-/**
- * Feature overrides for a worker thread. Features left out follow the user's
- * Codex settings and managed policy.
- */
-export function scopedFeatures(
-  catalog: z.infer<typeof featureEntry>[],
+/** The value a task needs for a feature, or undefined to leave it to Codex. */
+function taskFlag(name: string, integrations: boolean, subagents: boolean) {
+  if (requiredFeatures.has(name)) return true;
+  if (disabledFeatures.has(name)) return false;
+  if (!integrations && isIntegration(name)) return false;
+  if (name === "multi_agent") return subagents;
+
+  // V2 allows children even when agents are disabled.
+  if (name === "multi_agent_v2" && !subagents) return false;
+
+  return undefined;
+}
+
+/** Apply managed requirements to the task's flags, or fail when they conflict. */
+function applyRequirements(
+  flags: Record<string, boolean>,
   features: FeatureRequirements,
-  integrations: boolean,
-  subagents = false,
-  config?: z.infer<typeof integrationConfig>,
 ) {
-  const flags: Record<string, boolean> = {};
-
-  for (const { name, stage } of catalog) {
-    if (stage === "removed") continue;
-
-    if (requiredFeatures.has(name)) {
-      flags[name] = true;
-    } else if (
-      disabledFeatures.has(name) ||
-      (!integrations && isIntegration(name))
-    ) {
-      flags[name] = false;
-    } else if (name === "multi_agent") {
-      flags[name] = subagents;
-    } else if (name === "multi_agent_v2" && !subagents) {
-      // V2 allows children even when agents are disabled.
-      flags[name] = false;
-    }
-  }
-
   for (const [name, required] of Object.entries(features ?? {})) {
     const canonical = featureAliases[name] ?? name;
 
@@ -139,6 +126,27 @@ export function scopedFeatures(
 
     flags[canonical] = required;
   }
+}
+
+/**
+ * Feature overrides for a worker thread. Features left out follow the user's
+ * Codex settings and managed policy.
+ */
+export function scopedFeatures(
+  catalog: z.infer<typeof featureEntry>[],
+  features: FeatureRequirements,
+  integrations: boolean,
+  subagents = false,
+  config?: z.infer<typeof integrationConfig>,
+) {
+  const flags: Record<string, boolean> = {};
+
+  for (const { name, stage } of catalog) {
+    const flag = taskFlag(name, integrations, subagents);
+    if (stage !== "removed" && flag !== undefined) flags[name] = flag;
+  }
+
+  applyRequirements(flags, features);
 
   if (preferMxc(catalog, features, config)) {
     flags.prefer_mxc = true;
@@ -156,8 +164,7 @@ export function scopedFeatures(
   }
 
   for (const [alias, canonical] of Object.entries(featureAliases)) {
-    const flag = flags[canonical];
-    if (flag !== undefined) flags[alias] = flag;
+    if (canonical in flags) flags[alias] = flags[canonical] ?? false;
   }
 
   return flags;
