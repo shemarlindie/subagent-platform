@@ -158,3 +158,57 @@ test("only a managed provider's section shows its managed policy", () => {
     expect(withPolicy).toEqual(expected);
   }
 });
+
+test("a worker problem joins the setting's policy warning", () => {
+  const path = "providers.codex.permission_profile";
+
+  const sections = settingsSections({
+    values: { providers: { codex: { permission_profile: "ask" } } },
+    providers: ["codex"],
+    catalogs: [
+      {
+        provider: "codex",
+        policy: {
+          managed: true,
+          blocked: [{ value: "ask", reason: "Blocked by policy." }],
+          notes: [],
+        },
+      },
+    ],
+    warnings: { [path]: "No sandbox." },
+  });
+
+  const row = sections
+    .flatMap((section) => section.rows)
+    .find((r) => r.kind === "select" && r.path === path);
+
+  expect(row).toMatchObject({
+    warning: expect.stringMatching(/Blocked by policy\..+ No sandbox\.$/),
+  });
+});
+
+test("an unavailable sandbox can only be turned off", () => {
+  const path = "providers.claude.sandbox";
+  const reason = "Unavailable on this worker.";
+
+  for (const on of [false, true]) {
+    const sections = settingsSections({
+      values: { providers: { claude: { sandbox: on } } },
+      providers: ["claude"],
+      catalogs: [],
+      unavailableSwitches: { [path]: reason },
+    });
+
+    const row = sections
+      .find((s) => s.id === "claude")
+      ?.rows.find((r) => r.kind === "switch" && r.path === path);
+
+    expect(row).toMatchObject(
+      on
+        ? { warning: expect.stringContaining(reason) }
+        : { lockedValue: false, help: [reason] },
+    );
+
+    if (on) expect(row).not.toHaveProperty("lockedValue");
+  }
+});

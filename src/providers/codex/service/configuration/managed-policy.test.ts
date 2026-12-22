@@ -9,6 +9,33 @@ import {
   workspaceRoots,
 } from "./managed-policy.ts";
 
+it.runIf(process.platform === "win32")(
+  "leaves explicit Windows sandbox settings and requirements to Codex",
+  () => {
+    const catalog = ["code_mode_host", "prefer_mxc"].map((name) => ({
+      name,
+      stage: "stable",
+    }));
+
+    expect(scopedFeatures(catalog, null, false, false, {}).prefer_mxc).toBe(
+      true,
+    );
+
+    for (const config of [
+      { windows: { sandbox: "elevated" } },
+      { features: { prefer_mxc: false } },
+    ]) {
+      expect(
+        scopedFeatures(catalog, null, false, false, config),
+      ).not.toHaveProperty("prefer_mxc");
+    }
+
+    expect(
+      scopedFeatures(catalog, { prefer_mxc: false }, false, false, {}),
+    ).not.toHaveProperty("prefer_mxc");
+  },
+);
+
 it("requires the native profile and one-time approvals to fit the managed limits", () => {
   expect(resolvePreset(null, "auto")).toMatchObject({
     approvalPolicy: "on-request",

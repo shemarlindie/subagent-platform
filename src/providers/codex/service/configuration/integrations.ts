@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 export const integrationConfig = z.object({
+  windows: z.object({ sandbox: z.string().nullish() }).nullish(),
+  features: z.object({ prefer_mxc: z.boolean().nullish() }).nullish(),
   agents: z.object({ enabled: z.boolean().nullish() }).nullish(),
   plugins: z.record(z.string(), z.unknown()).nullish(),
   projects: z

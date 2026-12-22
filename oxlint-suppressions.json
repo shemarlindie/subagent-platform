@@ -19,11 +19,6 @@
       "count": 1
     }
   },
-  "src/core/service/platform/service/serve.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/core/shared/tasks/activity/activity-status.ts": {
     "complexity": {
       "count": 1

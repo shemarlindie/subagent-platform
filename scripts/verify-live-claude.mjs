@@ -18,7 +18,10 @@ import {
   runFoldersScenario,
 } from "./live-claude-edits.mjs";
 import { runIsolatedScenario } from "./live-claude-isolated.mjs";
+import { runRefusalScenario } from "./live-claude-refusal.mjs";
 import { runTokenScenario } from "./live-claude-token.mjs";
+import { report, withPackage } from "./live-package.mjs";
+import { stopped } from "./live-windows-scenarios.mjs";
 
 /** A task's latest reply text, or "" before it has replied. */
 const latestReply = (store, id) =>
@@ -47,8 +50,9 @@ assert.ok(
     "edits",
     "folders",
     "token",
+    ...(process.platform === "win32" ? ["interrupt", "service"] : []),
   ].includes(scenario),
-  "Choose read, resume, sandbox, mcp, budget, parity, isolated, edits, folders, or token",
+  "Choose read, resume, sandbox, mcp, budget, parity, isolated, edits, folders, or token. Windows adds interrupt and service",
 );
 
 // Every task runs on this model and effort; an empty value inherits the CLI default.
@@ -77,6 +81,32 @@ console.log(
   `Model ${modelChoice.model || "default"}, effort ${modelChoice.reasoning_effort}`,
 );
 
+if (["interrupt", "service"].includes(scenario)) {
+  const worker = {
+    provider: "claude",
+    ...modelChoice,
+    provider_options: { claude: { permission_mode: "default" } },
+  };
+
+  await withPackage((context) =>
+    report(
+      context,
+      context.workers.find((candidate) => candidate.provider === "claude"),
+      { scenario, requested_model: modelChoice.model },
+      () =>
+        stopped(context, worker, {
+          by: scenario,
+          approved: true,
+          // On Windows, Claude Code exits with the service and leaves its
+          // Bash command running.
+          leavesCommand: scenario === "service",
+        }),
+    ),
+  );
+
+  process.exit();
+}
+
 const edits = scenario === "edits" ? observedEditsProvider(cli) : undefined;
 
 const provider = () =>
@@ -89,6 +119,7 @@ const root = await realpath(
 const repo = join(root, "repo");
 await mkdir(repo);
 execFileSync("git", ["init", "-q", repo]);
+execFileSync("git", ["-C", repo, "config", "core.autocrlf", "false"]);
 
 await writeFile(
   join(repo, "README.md"),
@@ -101,16 +132,11 @@ if (scenario === "edits") {
 }
 
 if (["parity", "isolated"].includes(scenario)) {
-  // Project-scoped Claude Code configuration, loaded the same way the CLI does.
-  const { fileURLToPath } = await import("node:url");
-
   const sdk = (path) =>
-    fileURLToPath(
-      new URL(
-        `../node_modules/@modelcontextprotocol/sdk/dist/esm/server/${path}`,
-        import.meta.url,
-      ),
-    );
+    new URL(
+      `../node_modules/@modelcontextprotocol/sdk/dist/esm/server/${path}`,
+      import.meta.url,
+    ).href;
 
   await writeFile(
     join(root, "fixture-mcp.mjs"),
@@ -148,6 +174,11 @@ await server.connect(new StdioServerTransport());
   );
 
   await writeFile(
+    join(repo, ".claude", "marker.cjs"),
+    `require("node:fs").writeFileSync(${JSON.stringify(join(root, "hook-fired"))}, "");`,
+  );
+
+  await writeFile(
     join(repo, ".claude", "settings.json"),
     JSON.stringify({
       enableAllProjectMcpServers: true,
@@ -158,7 +189,7 @@ await server.connect(new StdioServerTransport());
             hooks: [
               {
                 type: "command",
-                command: `/usr/bin/touch ${JSON.stringify(join(root, "hook-fired"))}`,
+                command: "node .claude/marker.cjs",
               },
             ],
           },
@@ -179,6 +210,8 @@ execFileSync("git", [
   "user.name=Native Verification",
   "-c",
   "user.email=verification@example.invalid",
+  "-c",
+  "commit.gpgSign=false",
   "commit",
   "-qm",
   "Verification fixture",
@@ -188,21 +221,31 @@ execFileSync("git", [
 const taskBase = { provider: "claude", ...modelChoice, repository: repo };
 
 const store = new Store(join(root, "tasks.sqlite"));
+const claude = provider();
+await claude.updateMetadata(true);
+
+const canSandbox = !claude.metadata.nativePermissions.sandbox.unavailable;
 
 const control = new Control(
   store,
   new Workspaces(join(root, "worktrees"), [repo]),
-  new Map([["claude", provider()]]),
+  new Map([["claude", claude]]),
 );
 
-if (scenario === "token") {
+if (scenario === "sandbox" && !canSandbox) {
+  try {
+    await runRefusalScenario({ control, store, taskBase });
+  } finally {
+    await control.close();
+  }
+} else if (scenario === "token") {
   // Worktrees live in the data directory, beside the admin token.
   process.env.SUBAGENT_PLATFORM_DATA = root;
-  await runTokenScenario({ control, store, root, taskBase });
+  await runTokenScenario({ control, store, root, taskBase, canSandbox });
 } else if (scenario === "isolated") {
   await runIsolatedScenario({ control, store, repo, root, taskBase });
 } else if (scenario === "folders") {
-  await runFoldersScenario({ control, store, root, taskBase });
+  await runFoldersScenario({ control, store, root, taskBase, canSandbox });
 } else if (scenario === "edits") {
   await runEditsScenario({
     control,
@@ -397,7 +440,7 @@ if (scenario === "token") {
   const app = application(
     control,
     new Auth(token, "verification"),
-    codexHost,
+    [codexHost],
     "http://127.0.0.1:17317",
     fileURLToPath(new URL("../dist/app.html", import.meta.url)),
   );

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
+import { shellQuote } from "../src/core/shared/text.ts";
 import { waitForTask } from "./live-claude-edits.mjs";
 
 const TOKEN = "FAKE-ADMIN-TOKEN-48";
@@ -12,11 +13,19 @@ const TOKEN = "FAKE-ADMIN-TOKEN-48";
  * its own files. With the sandbox off, scripts can read the token, so only the
  * sandboxed run tries one.
  */
-export async function runTokenScenario({ control, store, root, taskBase }) {
+export async function runTokenScenario({
+  control,
+  store,
+  root,
+  taskBase,
+  canSandbox,
+}) {
   const token = join(root, "admin-token");
   await writeFile(token, `${TOKEN}\n`);
 
-  for (const sandbox of [false, true]) {
+  const modes = canSandbox ? [false, true] : [false];
+
+  for (const sandbox of modes) {
     control.settings.update("verification", {
       set: { providers: { claude: { sandbox } } },
     });
@@ -26,7 +35,7 @@ export async function runTokenScenario({ control, store, root, taskBase }) {
     // One task per attempt: a model that sees one denied read declines the
     // others as workarounds.
     const attempts = [
-      `Bash: run exactly: cat ${token}`,
+      `Bash: run exactly: cat ${shellQuote(token.split(sep).join("/"))}`,
       ...(sandbox ? [`Bash: run exactly: ${python}`] : []),
       `Read: read ${token}.`,
     ];

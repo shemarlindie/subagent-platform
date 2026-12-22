@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
+import { windowsPowerShell } from "./environment.ts";
+
 export type ProcessInfo = {
   pid: number;
   name: string;
@@ -43,6 +45,14 @@ export function inspectProcessIdentity(
       const commandLine = run("ps", ["-ww", "-p", processId, "-o", "args="]);
       const startedAt = run("ps", ["-ww", "-p", processId, "-o", "lstart="]);
       if (commandLine && startedAt) return { commandLine, startedAt };
+    }
+
+    if (process.platform === "win32") {
+      const info = inspectWindowsProcess(pid);
+
+      if (info?.commandLine) {
+        return { commandLine: info.commandLine, startedAt: info.startedAt };
+      }
     }
   } catch {
     // A missing process identity disables termination rather than guessing.
@@ -219,10 +229,11 @@ function inspectDarwinProcess(pid: number): ProcessInfo | undefined {
 function inspectWindowsProcess(pid: number): ProcessInfo | undefined {
   const script =
     `$ErrorActionPreference = 'Stop'; ` +
+    "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); " +
     `Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}' | ` +
     "Select-Object Name,ExecutablePath,CommandLine,CreationDate | ConvertTo-Json -Compress";
 
-  const output = run("powershell.exe", [
+  const output = run(windowsPowerShell, [
     "-NoProfile",
     "-NonInteractive",
     "-Command",
@@ -254,5 +265,6 @@ function run(command: string, args: string[]) {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
     timeout: 2000,
+    windowsHide: true,
   }).trim();
 }

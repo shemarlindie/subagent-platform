@@ -1,17 +1,32 @@
 # Codex worker
 
-On macOS or Linux (arm64 or x64), install Codex CLI 0.172.0 or later on the
-service's `PATH` and run `codex login`. Select **Codex** in the task form, or
-pass `provider: "codex"` to `start_task`. If the task won't start, check the CLI
-path, version and sign-in in **Settings > About**.
+[Install Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 0.172.0 or later
+on the service's `PATH` and run `codex login`. The worker supports x64 and ARM64
+on macOS, Linux and Windows (experimental).
+
+Select **Codex** in the task form, or pass `provider: "codex"` to `start_task`.
+If the task won't start, check the CLI path, version and sign-in in **Settings >
+About**.
 
 See [Session restrictions](configuration.md#session-restrictions) and
 [Task continuation](task-continuation.md) for permissions and recovery.
 
+## Windows
+
+Install Codex with WinGet or globally with npm, and restart the service after
+changing `PATH`. The worker requests
+[MXC](https://developers.openai.com/codex/windows/) when available unless your
+settings or managed policy select a sandbox.
+
+**Settings > Codex** warns when no sandbox is set up. Every command then needs
+approval and runs without a sandbox, and **Read only** can't run any. **Full
+access** isn't affected. To set one up, run `codex` in a terminal under the
+service account, then choose **Settings > About > Recheck version**.
+
 ## Upgrade guidance
 
-**Settings > About** offers a copyable upgrade command for a Homebrew cask or a
-global npm package when the worker runs that installation's launcher.
+**Settings > About** shows upgrade commands for recognized standalone, WinGet,
+Homebrew and global npm installs. Other installs get a link to the Codex guide.
 
 ## For maintainers
 
@@ -26,14 +41,18 @@ PATH="/absolute/path/to/candidate/bin:$PATH" SUBAGENT_PLATFORM_LIVE_VERIFY=1 \
   node scripts/verify-live-codex.mjs
 ```
 
+In PowerShell, put the candidate first on `$env:Path`, set
+`$env:SUBAGENT_PLATFORM_LIVE_VERIFY = "1"` and run the same Node command.
+
 The runner extracts the package and makes model calls in disposable projects
 using the candidate CLI and its signed-in Codex home. It disables project
 settings and integrations. This check does not cover those settings or desktop
 history.
 
 Check the printed CLI path. Results name the build, CLI, model and outcome.
-Append scenario names to run a subset. Linux runs `reads` by default. You can
-also select it on macOS.
+Append scenario names to run a subset. Windows and Linux run `reads` by default.
+You can also select it on macOS. Windows also runs the
+[sandbox and service loss checks](#check-the-windows-sandbox-and-service-loss).
 
 - `command` checks token usage, compaction, archive, restore and deletion in a
   Git checkout.
@@ -54,6 +73,24 @@ version since the qualified one, and handle changes that affect tasks.
 
 When a newer candidate passes, set `qualified` in
 `src/providers/codex/service/configuration/executable.ts` to its version.
+
+### Check the Windows sandbox and service loss
+
+These scenarios run on x64 and ARM64. Their projects and blocked folders are
+temporary folders in your home folder, because sandboxes can write to Temp.
+
+| Scenario    | Checks                                                                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `sandbox`   | **Ask for approval** writes in the project, **Read only** reads it, and neither writes outside. Nothing is approved.                 |
+| `interrupt` | Interrupting a turn stops its sandboxed command and that command's background process.                                               |
+| `service`   | Killing the isolated service does the same and stops Codex's server. A new service then continues the same session.                  |
+| `approved`  | Killing the service stops a command approved to run outside the sandbox. The result reports what happened to its background process. |
+
+`exit_ms` lists how long each process took to stop, or `null` if it kept
+running.
+
+Claude shares the `interrupt` and `service` checks. See
+[Live Claude checks](claude-verification.md#live-claude-checks).
 
 ### Check Linux managed policy
 

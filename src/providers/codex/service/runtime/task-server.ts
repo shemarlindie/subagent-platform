@@ -31,6 +31,7 @@ export class TaskServer {
     // Codex reports failures through the protocol, so stderr is discarded.
     const child = spawn(settings.executable, ["app-server", ...settings.args], {
       cwd: workspace,
+      windowsHide: true,
       env: settings.env,
       stdio: ["pipe", "pipe", "ignore"],
     });
@@ -79,7 +80,7 @@ export class TaskServer {
   }
 
   /**
-   * Stops the server with SIGTERM and waits for a clean exit, which ends its
+   * Stops the server and waits for a clean exit, which ends its
    * commands. One that doesn't exit in time is killed. Throws unless the
    * server exited cleanly. A server that never started has no work to end.
    */
@@ -93,9 +94,18 @@ export class TaskServer {
       return;
     }
 
-    if (!child.kill("SIGTERM")) {
+    // On Windows SIGTERM forcibly kills the process and hides its exit code.
+    const windows = process.platform === "win32";
+
+    if (
+      child.exitCode !== null ||
+      child.signalCode !== null ||
+      (!windows && !child.kill("SIGTERM"))
+    ) {
       throw new Error("Codex exited before graceful shutdown.");
     }
+
+    if (windows) child.stdin.end();
 
     try {
       const [code, signal] = await within(
@@ -103,7 +113,7 @@ export class TaskServer {
         "Codex did not exit after shutdown.",
       );
 
-      if (code !== 0 && signal !== "SIGTERM") {
+      if (code !== 0 && (windows || signal !== "SIGTERM")) {
         throw new Error("Codex exited unexpectedly during shutdown.");
       }
     } catch (error) {

@@ -13,10 +13,16 @@ import {
   truncate,
   writeFile,
 } from "node:fs/promises";
-import { dirname, extname, join } from "node:path";
+import { dirname, extname, join, relative } from "node:path";
 
 import { onTestFinished, test } from "vitest";
 
+import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
+import {
+  directoryLink,
+  linkedFile,
+  testDirectoryLinks,
+} from "../../../../../tests/support/links.ts";
 import { AttachmentError } from "../../../shared/attachments/attachment-error.ts";
 import {
   ATTACHMENT_LIMITS,
@@ -85,7 +91,11 @@ test("each attachment kind is snapshotted with its generated title, and invalid 
   const root = join(dir, "tasks");
   await writeFile(join(repo, "notes.md"), "one\ntwo\nthree\n");
   await writeFile(join(repo, "README.md"), "changed\n");
-  await symlink("notes.md", join(repo, "alias.md"));
+
+  const alias = await linkedFile(
+    join(repo, "notes.md"),
+    join(repo, "alias.md"),
+  );
 
   const t = await c.start("alice", {
     ...input(repo),
@@ -117,7 +127,7 @@ test("each attachment kind is snapshotted with its generated title, and invalid 
         text: "x",
         path: "example.png",
       },
-      { source: "file", path: "alias.md", summary: "Linked notes." },
+      { source: "file", path: relative(repo, alias), summary: "Linked notes." },
     ],
   });
 
@@ -163,7 +173,12 @@ test("each attachment kind is snapshotted with its generated title, and invalid 
   // A PDF whose first line is text.
   await writeFile(join(repo, "spec.pdf"), "%PDF-1.4\n%%EOF\n");
   await writeFile(join(dir, "outside.txt"), "outside");
-  await symlink(join(dir, "outside.txt"), join(repo, "escape.txt"));
+
+  const escape = await linkedFile(
+    join(dir, "outside.txt"),
+    join(repo, "escape.txt"),
+  );
+
   await mkdir(join(repo, "nested", ".GIT"), { recursive: true });
   await writeFile(join(repo, "nested", ".GIT", "config"), "[core]\n");
 
@@ -217,7 +232,9 @@ test("each attachment kind is snapshotted with its generated title, and invalid 
     ],
     [
       {
-        attachments: [{ source: "file", path: "escape.txt", summary: "S." }],
+        attachments: [
+          { source: "file", path: relative(repo, escape), summary: "S." },
+        ],
       },
       /outside the project/,
     ],
@@ -231,6 +248,15 @@ test("each attachment kind is snapshotted with its generated title, and invalid 
       /Git metadata/,
     ],
   ];
+
+  if (process.platform === "win32") {
+    const path = "\\\\host.invalid\\share\\note.txt";
+
+    rejected.push([
+      { attachments: [{ source: "file", path, summary: "S." }] },
+      /outside the project/,
+    ]);
+  }
 
   for (const [extra, error] of rejected) {
     await assert.rejects(c.start("alice", { ...input(repo), ...extra }), error);
@@ -313,12 +339,43 @@ test("a diff snapshot holds untracked regular files and unusual names, runs no f
   // Direct reads take the canonical path a task's approved project has.
   const repo = await realpath(given.repo);
   const marker = join(dir, "filter-ran");
-  await writeFile(join(repo, "with\ttab.txt"), "old\n");
+
+  const tracked =
+    process.platform === "win32" ? "with [space].txt" : "with\ttab.txt";
+
+  await writeFile(join(repo, tracked), "old\n");
   git(repo, "add", ".");
   commit(repo);
-  await writeFile(join(repo, "with\ttab.txt"), "new\n");
-  await writeFile(join(repo, "with\nnewline.txt"), "fresh\n");
-  await symlink("README.md", join(repo, "untracked-link"));
+  await writeFile(join(repo, tracked), "new\n");
+
+  await writeFile(
+    join(
+      repo,
+      process.platform === "win32" ? "new café.txt" : "with\nnewline.txt",
+    ),
+    "fresh\n",
+  );
+
+  if (process.platform !== "win32") {
+    await symlink("README.md", join(repo, "untracked-link"));
+  } else {
+    await mkdir(join(dir, "untracked"));
+    await writeFile(join(dir, "untracked", "file"), "excluded");
+
+    await symlink(
+      join(dir, "untracked"),
+      join(repo, "untracked-link"),
+      directoryLink,
+    );
+
+    await assert.rejects(
+      uncommittedDiff(repo, undefined, 4096),
+      /outside the project/,
+    );
+
+    await rm(join(repo, "untracked-link"));
+  }
+
   await writeFile(join(repo, ".gitattributes"), "*.txt filter=probe\n");
   git(repo, "config", "filter.probe.clean", `touch '${marker}'; cat`);
   git(repo, "config", "diff.noprefix", "true");
@@ -332,10 +389,9 @@ test("a diff snapshot holds untracked regular files and unusual names, runs no f
   assert.ok(diff);
   assert.equal(diff.files, 3);
 
-  assert.deepEqual(
-    (await uncommittedDiff(repo, ["with\ttab.txt"], 1024)).files,
-    ["with\ttab.txt"],
-  );
+  assert.deepEqual((await uncommittedDiff(repo, [tracked], 1024)).files, [
+    tracked,
+  ]);
 
   const snapshot = join(c.attachments.folder(t.id), diff.file);
   const text = await readFile(snapshot, "utf8");
@@ -459,7 +515,7 @@ test("attachments stay out of the task body, go with the task, and legacy contex
   );
 });
 
-test("failed starts and overlapping project removal leave no folder, and the sweep removes only orphans", async () => {
+test("failed starts and overlapping project removal leave no folder", async () => {
   const { c, store, repo, dir } = await setup();
   const root = join(dir, "tasks");
   c.workspaces.allowedRoots = [];
@@ -508,22 +564,31 @@ test("failed starts and overlapping project removal leave no folder, and the swe
   await assert.rejects(start, /being deleted/);
   assert.deepEqual(store.all(), []);
   assert.deepEqual(await taskFolders(root), []);
-
-  const orphan = `task_${randomUUID()}`;
-  await mkdir(join(root, orphan));
-  await mkdir(join(root, "keep"));
-  await mkdir(join(dir, "elsewhere"));
-  await symlink(join(dir, "elsewhere"), join(root, `task_${randomUUID()}`));
-  await c.recover();
-
-  assert.deepEqual(
-    (await readdir(root)).filter((name) => !name.startsWith("task_")),
-    ["keep"],
-  );
-
-  assert.ok(!(await readdir(root)).includes(orphan));
-  assert.equal((await taskFolders(root)).length, 1);
 });
+
+testDirectoryLinks(
+  "attachment recovery removes only orphan folders",
+  async (linkDirectory) => {
+    const { c, dir } = await setup();
+    const root = join(dir, "tasks");
+    const orphan = `task_${randomUUID()}`;
+    await mkdir(join(root, orphan), { recursive: true });
+    await mkdir(join(root, "keep"));
+    await mkdir(join(dir, "elsewhere"));
+
+    const alias = `task_${randomUUID()}`;
+    await linkDirectory(join(dir, "elsewhere"), join(root, alias));
+
+    await c.recover();
+
+    assert.deepEqual(
+      (await readdir(root)).filter((name) => !name.startsWith("task_")),
+      ["keep"],
+    );
+
+    assert.deepEqual(await taskFolders(root), [alias]);
+  },
+);
 
 test("attachment pages keep characters whole, stay with one version and report a missing file", async () => {
   const { c, repo } = await setup();
@@ -569,7 +634,7 @@ test("attachment pages keep characters whole, stay with one version and report a
   assert.equal((await read("alice")).state, "unavailable");
 });
 
-test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
+test.skipIf(process.getuid?.() === 0)(
   "the sweep logs a folder it can't remove and goes on to the next",
   async () => {
     const { c, dir } = await setup();
@@ -580,8 +645,13 @@ test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
     await mkdir(join(root, stuck, "locked"), { recursive: true });
     await writeFile(join(root, stuck, "locked", "file"), "x");
     await mkdir(join(root, orphan));
-    await chmod(join(root, stuck, "locked"), 0o500);
-    onTestFinished(() => chmod(join(root, stuck, "locked"), 0o700));
+
+    if (process.platform === "win32") {
+      await blockDirectory(join(root, stuck, "locked"));
+    } else {
+      await chmod(join(root, stuck, "locked"), 0o500);
+      onTestFinished(() => chmod(join(root, stuck, "locked"), 0o700));
+    }
 
     await c.recover();
 

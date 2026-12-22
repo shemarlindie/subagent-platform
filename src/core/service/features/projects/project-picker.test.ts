@@ -35,6 +35,15 @@ test("native folder picker uses a fixed script and preserves folder-name spaces"
   assert.match(script, /on error number -128/);
 });
 
+test("canceling the Windows picker chooses nothing", async () => {
+  const result = await browseProject({
+    platform: "win32",
+    execute: fake(async () => ({ stdout: "", stderr: "" })),
+  });
+
+  assert.equal(result.repository, null);
+});
+
 test("unsupported hosts retain manual registration without executing a picker", async () => {
   let executed = false;
 

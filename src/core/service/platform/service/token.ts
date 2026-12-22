@@ -1,14 +1,25 @@
 import { randomBytes } from "node:crypto";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { setting } from "./environment.ts";
+import { ensurePrivateFile } from "./private-storage.ts";
 
 // Generated tokens are 43 characters; overrides must be comparably unguessable.
 const minimumTokenLength = 32;
 
 /** The file that holds the generated admin token. */
 export const adminTokenPath = (data: string) => join(data, "admin-token");
+
+/** The stored token, or an empty string when the file is missing or blank. */
+function storedToken(path: string) {
+  try {
+    return readFileSync(path, "utf8").trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw error;
+  }
+}
 
 export function adminToken(data: string, env = process.env) {
   const override = setting("TOKEN", env);
@@ -24,19 +35,14 @@ export function adminToken(data: string, env = process.env) {
   }
 
   const path = adminTokenPath(data);
-  let token: string | undefined;
+  const stored = storedToken(path);
 
-  try {
-    token = readFileSync(path, "utf8").trim();
-  } catch {}
+  // An existing file can have wider permissions, so restrict it before writing.
+  ensurePrivateFile(path);
+  if (stored) return stored;
 
-  if (!token) {
-    token = randomBytes(32).toString("base64url");
-    writeFileSync(path, token, { mode: 0o600 });
-  }
-
-  // writeFileSync's mode applies only on creation; tighten pre-existing files too.
-  chmodSync(path, 0o600);
+  const token = randomBytes(32).toString("base64url");
+  writeFileSync(path, token);
 
   return token;
 }

@@ -1,5 +1,6 @@
 import { constants } from "node:fs";
-import { join, resolve } from "node:path";
+import { realpath } from "node:fs/promises";
+import { join, posix, resolve, win32 } from "node:path";
 
 import compareVersions from "semver/functions/compare.js";
 
@@ -9,7 +10,7 @@ import type {
 } from "../../../shared/about/types.ts";
 import type { ProviderMetadata } from "../../../shared/providers/metadata.ts";
 import type { ProviderReadiness } from "../../../shared/providers/types.ts";
-import { shellQuote } from "../../../shared/text.ts";
+import { powershellQuote, shellQuote } from "../../../shared/text.ts";
 import { logEvent } from "../../platform/logging/logger.ts";
 import { isFile } from "./executable-path.ts";
 
@@ -55,6 +56,82 @@ export async function providerAbout(
         }
       : undefined,
   };
+}
+
+/** Only recommend WinGet for binaries inside its matching package directory. */
+export function windowsUpgrade(path: string, id: string) {
+  if (
+    path
+      .toLowerCase()
+      .includes(("\\WinGet\\Packages\\" + id + "_").toLowerCase())
+  ) {
+    return {
+      installation: "WinGet",
+      command: "winget upgrade --id " + id + " --exact",
+      note: runAfterTurns,
+    };
+  }
+
+  return undefined;
+}
+
+/**
+ * Only a global launcher paired with its package identifies an npm prefix. The
+ * launcher can reach the prefix through a link or another letter case, so
+ * compare real paths and keep the user's spelling in the command.
+ */
+export async function npmUpgrade(
+  path: string,
+  launcher: string,
+  cli: string,
+  pkg: string,
+  platform: NodeJS.Platform,
+  note = runAfterTurns,
+): Promise<ProviderUpgradeInfo | undefined> {
+  const windows = platform === "win32";
+  const paths = windows ? win32 : posix;
+  if (!path.includes(paths.sep + "node_modules" + paths.sep)) return undefined;
+  const bin = paths.dirname(launcher);
+  const prefix = windows ? bin : paths.dirname(bin);
+
+  const modules = await realpath(
+    paths.join(prefix, windows ? "node_modules" : "lib/node_modules"),
+  ).catch(() => undefined);
+
+  // npm.cmd also passes its arguments through cmd.exe.
+  const global = windows
+    ? !launcher.endsWith(".exe") && !/[&^%!]/.test(prefix)
+    : launcher === paths.join(prefix, "bin", cli);
+
+  if (
+    global &&
+    modules &&
+    path.startsWith(paths.join(modules, pkg) + paths.sep)
+  ) {
+    const install = windows ? "npm.cmd" : "npm";
+    const quoted = windows ? powershellQuote(prefix) : shellQuote(prefix);
+
+    return {
+      installation: "npm (global)",
+      command: `${install} install --global --prefix ${quoted} ${pkg}@latest`,
+      note,
+    };
+  }
+
+  return {
+    installation: "Node package",
+    note: "Update this package with the package manager that installed it, then recheck.",
+  };
+}
+
+/** Invoke the selected launcher even when another installation is first on PATH. */
+export function updateCommand(launcher: string, platform: NodeJS.Platform) {
+  const command =
+    platform === "win32"
+      ? "& " + powershellQuote(launcher)
+      : shellQuote(launcher);
+
+  return command + " update";
 }
 
 const unidentified = {

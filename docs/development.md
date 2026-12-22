@@ -485,7 +485,7 @@ Set `MARKETPLACE_SOURCE` to a published marketplace, such as
 
 ### Install a local build
 
-Run from the repo root (macOS or Linux):
+Run these commands from the repository root.
 
 ```sh
 npm run dev:plugin -- install
@@ -525,6 +525,7 @@ npm test
 ```
 
 Install Chromium once after setup, and again when a Playwright upgrade needs it.
+Windows command fixtures use the C# compiler included with .NET Framework 4.x.
 
 - `npm run typecheck` checks schema freshness and TypeScript across production,
   development and test code.
@@ -701,8 +702,8 @@ Wait for mutations to finish before reloading. A modal hiding background content
 from role queries does not prove that the mutation succeeded.
 
 Rerun against an existing build with `npx playwright test`. Failures keep traces
-and screenshots in `test-results/`, which CI uploads when a Linux or macOS run
-fails. A failed streamed reply flow in `chat-reading.spec.ts` also saves
+and screenshots in `test-results/`, which CI uploads when browser tests fail. A
+failed streamed reply flow in `chat-reading.spec.ts` also saves
 `chat-scroll.json`, which logs Chat's scroll position, scroll button and rows
 with each scroll event and reader input. Traces do not record scroll positions
 after each change. Inspect a trace with `npx playwright show-trace <trace.zip>`.

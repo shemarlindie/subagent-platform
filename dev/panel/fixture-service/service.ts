@@ -46,17 +46,23 @@ type FixtureStore = {
   initialized: Set<string>;
 };
 
-// One store per module instance. Vite re-runs this module after a source edit,
-// so the old store is closed and a new one is seeded with the new code.
-const previous = (globalThis as { __fixtureStore?: FixtureStore })
-  .__fixtureStore;
+// The store outlives this module, which Vite re-runs after a source edit.
+const shared = globalThis as {
+  __fixtureStore?: FixtureStore;
+  __fixtureStoreCleanup?: boolean;
+};
 
-if (previous) {
-  previous.store.close();
-  rmSync(previous.directory, { recursive: true, force: true });
+/** Closes the store and removes its files. Windows can't delete an open database. */
+export function closeFixtureService() {
+  const fixture = shared.__fixtureStore;
+  if (!fixture) return;
+  delete shared.__fixtureStore;
+  fixture.store.close();
+  rmSync(fixture.directory, { recursive: true, force: true });
 }
 
-let current: FixtureStore | undefined;
+// Seed a new store with the new code after a reload.
+closeFixtureService();
 
 /**
  * Synchronous calls block the worker, so a stuck Git call would otherwise
@@ -319,7 +325,7 @@ function seedViewedImages({ store, directory }: FixtureStore) {
 
 /** Seed task metadata first, leaving repositories and edit replay until requested. */
 function fixtureStore() {
-  if (current) return current;
+  if (shared.__fixtureStore) return shared.__fixtureStore;
   const directory = mkdtempSync(join(tmpdir(), "panel-fixture-service-"));
   const store = new Store(join(directory, "fixtures.sqlite"));
   const workspaces = new Workspaces(join(directory, "worktrees"), []);
@@ -328,15 +334,15 @@ function fixtureStore() {
   // They never run a task, so they need no providers.
   const control = new Control(store, workspaces, new Map());
 
-  current = { store, control, directory, initialized: new Set() };
-  (globalThis as { __fixtureStore?: FixtureStore }).__fixtureStore = current;
+  const fixture = { store, control, directory, initialized: new Set<string>() };
+  shared.__fixtureStore = fixture;
 
   for (const task of previewTasks) store.save(structuredClone(task));
   seedAttachments(control);
   seedVisuals(control);
-  seedViewedImages(current);
+  seedViewedImages(fixture);
 
-  return current;
+  return fixture;
 }
 
 /** Build a task once so later reads preserve worktree and branch actions. */
@@ -355,18 +361,10 @@ function initializeTask(fixture: FixtureStore, task: Task) {
   fixture.initialized.add(task.id);
 }
 
-// Registered once across reloads; it removes whichever store is current.
-const global = globalThis as { __fixtureStoreCleanup?: boolean };
-
-if (!global.__fixtureStoreCleanup) {
-  global.__fixtureStoreCleanup = true;
-
-  process.once("exit", () => {
-    const store = (globalThis as { __fixtureStore?: FixtureStore })
-      .__fixtureStore;
-
-    if (store) rmSync(store.directory, { recursive: true, force: true });
-  });
+// Registered once across reloads. It removes whichever store is current.
+if (!shared.__fixtureStoreCleanup) {
+  shared.__fixtureStoreCleanup = true;
+  process.once("exit", closeFixtureService);
 }
 
 export async function fixtureServiceTool(
@@ -390,14 +388,4 @@ export async function fixtureServiceTool(
       : args,
     "user",
   );
-}
-
-/** Closes and removes the store; for tests. */
-export function closeFixtureService() {
-  if (!current) return;
-  const { store, directory } = current;
-  store.close();
-  rmSync(directory, { recursive: true, force: true });
-  current = undefined;
-  delete (globalThis as { __fixtureStore?: FixtureStore }).__fixtureStore;
 }

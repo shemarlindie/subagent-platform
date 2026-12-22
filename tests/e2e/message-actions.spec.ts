@@ -9,6 +9,14 @@ test("sent messages copy literal text and show their sent times", async ({
   firstReply,
 }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  // Windows clipboard text uses CRLF even when the message contains LF.
+  const clipboard = async () =>
+    (await page.evaluate(() => navigator.clipboard.readText())).replaceAll(
+      "\r\n",
+      "\n",
+    );
+
   const request = "Keep **this** `a<b>` literal\n\n- first line";
   const followUp = "Follow **this** `c<d>` literally\n\n- next line";
   const history = page.getByRole("region", { name: "Chat history" });
@@ -27,9 +35,7 @@ test("sent messages copy literal text and show their sent times", async ({
   await copy.focus();
   await copy.press("Enter");
 
-  await expect
-    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toBe(request);
+  await expect.poll(clipboard).toBe(request);
 
   const initialTime = initial.locator(".chat-message-actions button").filter({
     has: page.locator("time"),
@@ -67,9 +73,7 @@ test("sent messages copy literal text and show their sent times", async ({
     .getByRole("button", { name: "Copy message", exact: true })
     .click();
 
-  await expect
-    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toBe(followUp);
+  await expect.poll(clipboard).toBe(followUp);
 
   const task = page
     .getByRole("complementary", { name: "Delegated tasks" })

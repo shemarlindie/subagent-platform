@@ -5,7 +5,6 @@ import {
   realpath,
   rename,
   rm,
-  symlink,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -13,6 +12,10 @@ import { dirname, join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import {
+  linkedFile,
+  testDirectoryLinks,
+} from "../../../../../tests/support/links.ts";
 import {
   claudeSessionDeletionStatus,
   deleteClaudeSession,
@@ -130,83 +133,95 @@ test("unverified recorded locations block cleanup", async () => {
   );
 });
 
-test("links in the recorded project, transcript and session tree block cleanup", async () => {
-  const outside = join(config, "outside");
-  const saved = join(outside, "saved.txt");
-  await mkdir(outside);
-  await writeFile(saved, "saved output");
-  await writeFile(task.session_state_ref, "keep transcript");
-  const linkedProject = join(config, "projects", "linked");
+testDirectoryLinks(
+  "links in the recorded project, transcript and session tree block cleanup",
+  async (linkDirectory) => {
+    const outside = join(config, "outside");
+    const saved = join(outside, "saved.txt");
+    await mkdir(outside);
+    await writeFile(saved, "saved output");
+    await writeFile(task.session_state_ref, "keep transcript");
+    const linkedProject = join(config, "projects", "linked");
 
-  for (const [path, type] of [
-    [linkedProject, "dir"],
-    [task.session_state_ref, "file"],
-    [join(project, id), "dir"],
-    [join(project, id, "subagents"), "dir"],
-  ] as const) {
-    await mkdir(dirname(path), { recursive: true });
-    if (path === task.session_state_ref) await rm(path);
-    await symlink(type === "file" ? saved : outside, path, type);
+    for (const [path, type] of [
+      [linkedProject, "dir"],
+      [task.session_state_ref, "file"],
+      [join(project, id), "dir"],
+      [join(project, id, "subagents"), "dir"],
+    ] as const) {
+      await mkdir(dirname(path), { recursive: true });
+      if (path === task.session_state_ref) await rm(path);
 
-    const target =
-      path === linkedProject
-        ? { ...task, session_state_ref: join(linkedProject, `${id}.jsonl`) }
-        : task;
+      if (type === "file") {
+        await linkedFile(saved, path);
+      } else {
+        await linkDirectory(outside, path);
+      }
 
-    expect(await claudeSessionDeletionStatus(target)).toMatchObject({
-      available: false,
+      const target =
+        path === linkedProject
+          ? { ...task, session_state_ref: join(linkedProject, `${id}.jsonl`) }
+          : task;
+
+      expect(await claudeSessionDeletionStatus(target)).toMatchObject({
+        available: false,
+      });
+
+      await expect(deleteClaudeSession(target)).rejects.toThrow();
+      expect(await readFile(saved, "utf8")).toBe("saved output");
+      expect(existsSync(task.session_state_ref)).toBe(true);
+      await rm(path);
+
+      if (path === task.session_state_ref) {
+        await writeFile(path, "keep transcript");
+      }
+    }
+  },
+);
+
+testDirectoryLinks(
+  "configured parent links are disclosed and changed disclosure invalidates review",
+  async (linkDirectory) => {
+    const directory = join(project, id);
+    await mkdir(directory);
+    await writeFile(task.session_state_ref, "main transcript");
+    const firstAlias = join(config, "first-alias");
+    const secondAlias = join(config, "second-alias");
+
+    await linkDirectory(config, firstAlias);
+    await linkDirectory(config, secondAlias);
+    vi.stubEnv("CLAUDE_CONFIG_DIR", firstAlias);
+
+    const reviewed = await claudeSessionDeletionStatus(task);
+
+    expect(reviewed).toMatchObject({
+      available: true,
+      resources: [
+        {
+          path: task.session_state_ref,
+          kind: "file",
+          symlinks: [{ path: firstAlias, target: config }],
+        },
+        {
+          path: directory,
+          kind: "directory",
+          symlinks: [{ path: firstAlias, target: config }],
+        },
+      ],
     });
 
-    await expect(deleteClaudeSession(target)).rejects.toThrow();
-    expect(await readFile(saved, "utf8")).toBe("saved output");
-    expect(existsSync(task.session_state_ref)).toBe(true);
-    await rm(path);
+    expect(reviewed.version).toEqual(expect.any(String));
 
-    if (path === task.session_state_ref) {
-      await writeFile(path, "keep transcript");
-    }
-  }
-});
+    vi.stubEnv("CLAUDE_CONFIG_DIR", secondAlias);
 
-test("configured parent links are disclosed and changed disclosure invalidates review", async () => {
-  const directory = join(project, id);
-  await mkdir(directory);
-  await writeFile(task.session_state_ref, "main transcript");
-  const firstAlias = join(config, "first-alias");
-  const secondAlias = join(config, "second-alias");
-  await symlink(config, firstAlias, "dir");
-  await symlink(config, secondAlias, "dir");
-  vi.stubEnv("CLAUDE_CONFIG_DIR", firstAlias);
+    await expect(deleteClaudeSession(task, reviewed.version)).rejects.toThrow(
+      "Session files changed",
+    );
 
-  const reviewed = await claudeSessionDeletionStatus(task);
+    expect(await readFile(task.session_state_ref, "utf8")).toBe(
+      "main transcript",
+    );
 
-  expect(reviewed).toMatchObject({
-    available: true,
-    resources: [
-      {
-        path: task.session_state_ref,
-        kind: "file",
-        symlinks: [{ path: firstAlias, target: config }],
-      },
-      {
-        path: directory,
-        kind: "directory",
-        symlinks: [{ path: firstAlias, target: config }],
-      },
-    ],
-  });
-
-  expect(reviewed.version).toEqual(expect.any(String));
-
-  vi.stubEnv("CLAUDE_CONFIG_DIR", secondAlias);
-
-  await expect(deleteClaudeSession(task, reviewed.version)).rejects.toThrow(
-    "Session files changed",
-  );
-
-  expect(await readFile(task.session_state_ref, "utf8")).toBe(
-    "main transcript",
-  );
-
-  expect(existsSync(directory)).toBe(true);
-});
+    expect(existsSync(directory)).toBe(true);
+  },
+);

@@ -3,7 +3,7 @@ import {
   projectKey,
 } from "../../../core/shared/projects/project-key.ts";
 import type { GitState } from "../../../core/shared/tasks/model.ts";
-import { shellQuote } from "../../../core/shared/text.ts";
+import { powershellQuote, shellQuote } from "../../../core/shared/text.ts";
 import type { Snapshot } from "../../app/state/types.ts";
 import type { Project } from "./types.ts";
 
@@ -25,14 +25,21 @@ export function registeredRepository(projects: Project[], repository: string) {
   );
 }
 
+// Use the service's paths even when the panel runs on a different OS.
+const windowsPath = (path: string) => /^[a-z]:[\\/]|^\\\\/i.test(path);
+
 /** Presentation of canonical registry paths; the service still validates access. */
 export function projectApproved(projects: Project[], repository: string) {
-  return projects.some(
-    (project) =>
-      project.repository === repository ||
-      (project.kind === "parent" &&
-        repository.startsWith(`${project.repository.replace(/\/$/, "")}/`)),
-  );
+  return projects.some(({ repository: root, kind }) => {
+    if (root === repository) return true;
+    if (kind !== "parent") return false;
+
+    const separator = windowsPath(root) ? "\\" : "/";
+
+    return repository.startsWith(
+      root.endsWith(separator) ? root : root + separator,
+    );
+  });
 }
 
 /** Pick one target per group. Prefer the main checkout when it is registered. */
@@ -101,9 +108,15 @@ export function gitTag(git?: GitState) {
   return git === "no_commits" ? "No commits" : undefined;
 }
 
-/** A POSIX command to copy, so it can't set up whichever folder is current. */
+/** Names the folder, so the copied command can't set up the current one. */
 export const gitInitCommand = (folder: string) =>
-  `git init ${shellQuote(folder)}`;
+  "git init " +
+  (windowsPath(folder) ? powershellQuote(folder) : shellQuote(folder));
+
+export const changeDirectoryCommand = (folder: string) =>
+  windowsPath(folder)
+    ? "Set-Location -LiteralPath " + powershellQuote(folder)
+    : "cd " + shellQuote(folder);
 
 /** A project's path for a menu, with its tag when it has one. */
 export function projectPathLabel(project: Project) {

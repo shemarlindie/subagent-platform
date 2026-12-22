@@ -32,6 +32,9 @@ export type Settings = {
   claudeUnavailable: boolean;
   /** Fixtures only; the live service reports the user's own sign-in. */
   claudeSignInEnding: boolean;
+  /** Fixtures only; the live service asks the installed Claude Code. */
+  claudeSandboxUnavailable: boolean;
+  codexSandboxMissing: boolean;
   /** Fixtures only, as JSON; the live service asks each provider. */
   managedPolicy: string;
   /** Fixtures only; the live service reads the account's plan usage. */
@@ -331,6 +334,8 @@ export function fixtureOptions(settings: Partial<Settings>) {
     autoRegisterChatProject: settings.autoRegister,
     claudeUnavailable: settings.claudeUnavailable,
     claudeSignInEnding: settings.claudeSignInEnding,
+    claudeSandboxUnavailable: settings.claudeSandboxUnavailable,
+    codexSandboxMissing: settings.codexSandboxMissing,
     managedPolicy: settings.managedPolicy
       ? parseManagedPolicies(settings.managedPolicy)
       : undefined,

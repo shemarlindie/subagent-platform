@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -16,6 +16,7 @@ import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
+import { testDirectoryLinks } from "../../support/links.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 import { loginSession, serveWithControl } from "./http-test-harness.ts";
 
@@ -317,90 +318,93 @@ test("Claude Code tasks use the session's project without an approval step", asy
   assert.ok(!registered(f).includes(other));
 });
 
-test("a plain Claude Code session stays inside its own folder even with other approvals", async (t) => {
-  const f = await fixture(t);
-  const parent = join(f.dir, "reports");
-  const child = join(parent, "client");
-  const notes = join(child, "notes");
-  await mkdir(notes, { recursive: true });
-  await f.projects.register(parent);
+testDirectoryLinks(
+  "a plain Claude Code session stays inside its own folder even with other approvals",
+  async (linkDirectory, t) => {
+    const f = await fixture(t);
+    const parent = join(f.dir, "reports");
+    const child = join(parent, "client");
+    const notes = join(child, "notes");
+    await mkdir(notes, { recursive: true });
+    await f.projects.register(parent);
 
-  const headers = {
-    ...f.bearer,
-    "X-Host": "claude-code",
-    ...hostHeader(child),
-  };
+    const headers = {
+      ...f.bearer,
+      "X-Host": "claude-code",
+      ...hostHeader(child),
+    };
 
-  const current = await f.post("/api/tools/get_current_project", {}, headers);
-  assert.equal((await current.json()).result.repository, child);
+    const current = await f.post("/api/tools/get_current_project", {}, headers);
+    assert.equal((await current.json()).result.repository, child);
 
-  const panel = await f.post(
-    "/api/tools/get_panel_context",
-    { host_directory: pathToFileURL(child).href },
-    headers,
-  );
-
-  assert.equal(
-    (await panel.json()).result.panel_project_candidate.repository,
-    child,
-  );
-
-  assert.deepEqual(registered(f), [parent]);
-
-  const start = (repository?: string, directory = child) =>
-    f.post(
-      "/api/tools/start_task",
-      { description: "Review the reports", provider: "fixture", repository },
-      { ...headers, ...hostHeader(directory) },
+    const panel = await f.post(
+      "/api/tools/get_panel_context",
+      { host_directory: pathToFileURL(child).href },
+      headers,
     );
 
-  assert.equal((await start(parent)).status, 400);
+    assert.equal(
+      (await panel.json()).result.panel_project_candidate.repository,
+      child,
+    );
 
-  const pane = await f.post(
-    "/api/user-tools/app_start_task",
-    startTask(parent),
-    headers,
-  );
+    assert.deepEqual(registered(f), [parent]);
 
-  assert.equal(pane.status, 400);
-  assert.match((await pane.json()).error, /can only use its project/);
+    const start = (repository?: string, directory = child) =>
+      f.post(
+        "/api/tools/start_task",
+        { description: "Review the reports", provider: "fixture", repository },
+        { ...headers, ...hostHeader(directory) },
+      );
 
-  const missing = await f.post("/api/tools/start_task", startTask(parent), {
-    ...f.bearer,
-    "X-Host": "claude-code",
-  });
+    assert.equal((await start(parent)).status, 400);
 
-  assert.equal(missing.status, 400);
-  assert.match((await missing.json()).error, /session's folder/);
+    const pane = await f.post(
+      "/api/user-tools/app_start_task",
+      startTask(parent),
+      headers,
+    );
 
-  const outside = join(child, "outside");
-  await symlink(parent, outside, "junction");
-  assert.equal((await start(outside)).status, 400);
-  assert.equal((await start(parent, join(f.dir, "gone"))).status, 400);
+    assert.equal(pane.status, 400);
+    assert.match((await pane.json()).error, /can only use its project/);
 
-  for (const target of [undefined, notes]) {
-    const response = await start(target);
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).result.repository, child);
-  }
+    const missing = await f.post("/api/tools/start_task", startTask(parent), {
+      ...f.bearer,
+      "X-Host": "claude-code",
+    });
 
-  assert.deepEqual(registered(f), [parent, child]);
+    assert.equal(missing.status, 400);
+    assert.match((await missing.json()).error, /session's folder/);
 
-  const code = await f.repo("reports/client/code");
-  const refused = await start(code);
-  assert.equal(refused.status, 400);
+    const outside = join(child, "outside");
+    await linkDirectory(parent, outside);
+    assert.equal((await start(outside)).status, 400);
+    assert.equal((await start(parent, join(f.dir, "gone"))).status, 400);
 
-  const { error } = await refused.json();
-  assert.match(error, /Open a session in the nested repository/);
-  assert.doesNotMatch(error, /console/i);
-  assert.ok(error.includes(code));
+    for (const target of [undefined, notes]) {
+      const response = await start(target);
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).result.repository, child);
+    }
 
-  await f.projects.register(code);
-  assert.equal((await start(code)).status, 200);
+    assert.deepEqual(registered(f), [parent, child]);
 
-  await f.projects.register(notes);
-  const draft = join(notes, "draft");
-  await mkdir(draft);
-  const nested = await start(draft);
-  assert.equal((await nested.json()).result.repository, notes);
-});
+    const code = await f.repo("reports/client/code");
+    const refused = await start(code);
+    assert.equal(refused.status, 400);
+
+    const { error } = await refused.json();
+    assert.match(error, /Open a session in the nested repository/);
+    assert.doesNotMatch(error, /console/i);
+    assert.ok(error.includes(code));
+
+    await f.projects.register(code);
+    assert.equal((await start(code)).status, 200);
+
+    await f.projects.register(notes);
+    const draft = join(notes, "draft");
+    await mkdir(draft);
+    const nested = await start(draft);
+    assert.equal((await nested.json()).result.repository, notes);
+  },
+);

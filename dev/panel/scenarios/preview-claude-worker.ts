@@ -1,4 +1,8 @@
 import type { ProviderReadiness } from "../../../src/core/shared/providers/types.ts";
+import { roles } from "../../../src/core/shared/tasks/model.ts";
+import { claudeMetadataWithoutSandbox } from "../../../src/providers/claude/shared/metadata.ts";
+import { previewCatalog } from "./preview-models.ts";
+import type { PreviewOptions } from "./tools.ts";
 
 const previewClaudeReady = {
   ready: true,
@@ -40,3 +44,28 @@ export const previewClaudeUnavailable = {
     supported_versions: "2.1.324+",
   },
 } satisfies ProviderReadiness;
+
+/** The Claude worker the host options describe. */
+export const previewClaudeWorker = (
+  options: PreviewOptions,
+  repository: unknown,
+) => ({
+  provider: "claude",
+  profiles: [...roles],
+  // The service skips model discovery while the CLI isn't ready.
+  ...(options.claudeUnavailable
+    ? { readiness: previewClaudeUnavailable }
+    : {
+        ...previewCatalog(options.managedPolicy?.claude, repository),
+        readiness: previewClaudeReadiness(options.claudeSignInEnding),
+      }),
+  ...(options.claudeSandboxUnavailable && {
+    metadata: claudeMetadataWithoutSandbox,
+  }),
+  capabilities: {
+    cost_budget: true,
+    interrupt: true,
+    session_continue: true,
+    interactive_input: true,
+  },
+});

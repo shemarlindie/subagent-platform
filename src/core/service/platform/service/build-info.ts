@@ -27,6 +27,7 @@ export function collectBuildInfo(root: string): ExtensionBuildInfo {
       execFileSync("git", ["-C", root, ...args], {
         encoding: "utf8",
         timeout: 2000,
+        windowsHide: true,
         maxBuffer: 1024 * 1024,
         stdio: ["ignore", "pipe", "ignore"],
       }).trim();

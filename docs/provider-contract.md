@@ -57,8 +57,9 @@ end, so the CLI cannot run them as an extra turn. An interrupt ends the current
 turn and keeps the session where possible.
 
 A worker must exit with the service. Claude's CLI and Codex's app server are
-child processes that exit when it does. On restart, task control ends the turns
-that were running.
+child processes that exit when it does, though on Windows Claude's CLI can leave
+its running command behind. On restart, task control ends the turns that were
+running.
 
 A provider with `retainsExecution` gets `RunContext.execution` on every turn,
 which records its prompt and steer submissions. Its rules:

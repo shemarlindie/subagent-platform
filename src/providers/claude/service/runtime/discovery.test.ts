@@ -171,11 +171,15 @@ test("a mode the user's settings turn off doesn't name managed policy", async ()
 });
 
 test("Bypass is blocked as root, unless Claude Code is sandboxed", async () => {
-  vi.spyOn(process, "getuid").mockReturnValue(0);
+  vi.stubGlobal(
+    "process",
+    Object.assign(Object.create(process), { getuid: () => 0 }),
+  );
+
   vi.stubEnv("IS_SANDBOX", "");
 
   onTestFinished(() => {
-    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
 

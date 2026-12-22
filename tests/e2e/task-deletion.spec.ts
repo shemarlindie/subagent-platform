@@ -32,7 +32,13 @@ test("delete a running task, which stops it first", async ({
   const linkedRoot = join(consoleService.directory, "worktrees");
   const actualRoot = join(consoleService.directory, "actual-worktrees");
   await mkdir(actualRoot);
-  await symlink(actualRoot, linkedRoot, "dir");
+
+  await symlink(
+    actualRoot,
+    linkedRoot,
+    process.platform === "win32" ? "junction" : "dir",
+  );
+
   await openAdvancedTask(page, "Delete while running [fixture:wait ms=60000]");
   await selectWorktree(page);
   await page.getByRole("button", { name: "Start task", exact: true }).click();

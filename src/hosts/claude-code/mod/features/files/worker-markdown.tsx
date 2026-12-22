@@ -1,6 +1,9 @@
 import { fileName } from "../../../../../panel/features/file-preview/file-format.ts";
 import { citationParts } from "../../../../../panel/features/file-preview/markdown/codex-citations.ts";
-import { linkedFilePath } from "../../../../../panel/features/file-preview/markdown/link-kind.ts";
+import {
+  drivePath,
+  linkedFilePath,
+} from "../../../../../panel/features/file-preview/markdown/link-kind.ts";
 import { Markdown } from "../../ui/elements.ts";
 
 /** Keep literal filenames out of Markdown syntax, queries and fragments. */
@@ -11,7 +14,15 @@ const markdownPath = (path: string) =>
   );
 
 /** A file URL for surfaces that support local links. */
-export const fileUrl = (path: string) => `file://${markdownPath(path)}`;
+export const fileUrl = (path: string) => {
+  const drive = drivePath.test(path);
+  if (!drive && !path.startsWith("\\\\")) return "file://" + markdownPath(path);
+
+  // A UNC path already includes the two slashes before its host.
+  return (
+    (drive ? "file:///" : "file:") + markdownPath(path.replaceAll("\\", "/"))
+  );
+};
 
 /** A Markdown link to a file, labeled with its name. */
 export const fileLink = (path: string, href = fileUrl(path)) =>
@@ -20,7 +31,14 @@ export const fileLink = (path: string, href = fileUrl(path)) =>
 /** Resolve links once. Only authored links can have a line suffix. */
 function linkFiles(text: string, folder?: string) {
   const target = (path: string) => {
-    if (path.startsWith("/")) return fileUrl(path);
+    if (path.startsWith("/") || drivePath.test(path)) return fileUrl(path);
+
+    // Only turn a network path into a file URL inside the current project.
+    if (path.startsWith("\\\\")) {
+      return folder && path.startsWith(folder.replace(/\\$/, "") + "\\")
+        ? fileUrl(path)
+        : undefined;
+    }
 
     return folder ? fileUrl(`${folder}/${path}`) : undefined;
   };

@@ -7,13 +7,12 @@ import {
 import type { ProviderDefinition } from "../../../core/shared/providers/registry.ts";
 import { settingAt } from "../../../core/shared/settings/setting-path.ts";
 import { titleCase } from "../../../core/shared/text.ts";
+import { codexMetadata } from "./metadata.ts";
 import {
   codexSettings,
   loadProjectSettings,
-  permissionHelp,
   profileChoices,
   profileLabels,
-  readOnlyHelp,
   settingRow,
   storedOptions,
 } from "./settings.ts";
@@ -22,27 +21,7 @@ const profile = settingRow("permission_profile");
 
 export const codexDefinition = {
   id: "codex",
-  metadata: {
-    displayName: "Codex",
-    searchKeywords: ["codex", "openai", "chatgpt"],
-    cliName: "Codex",
-    signInCommand: "codex login",
-    nativePermissions: {
-      permissionOption: "permission_profile",
-      permissionSetting: profile.path,
-      readOnlyMode: "read-only",
-      requiredReadOnlyModeHelp: readOnlyHelp,
-      approvalDeciderOption: "approval_decider",
-      options: [
-        { value: "inherit", label: "Use extension setting" },
-        ...profileChoices,
-      ],
-      formTitle: profile.label,
-      help: permissionHelp,
-      approvalDecider: true,
-      approvalDeciderHelp: "Human-only requests always go to you.",
-    },
-  },
+  metadata: codexMetadata,
   settings: {
     schema: codexSettings,
     rows: [

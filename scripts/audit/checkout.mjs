@@ -77,7 +77,8 @@ export function checkouts(temp, target) {
   // Use the same installed tools for both revisions.
   const archive = join(temp, "base.tar");
   git("archive", "--output", archive, base);
-  execFileSync("tar", ["-xf", archive, "-C", root]);
+  // GNU tar treats a drive letter in an absolute archive path as a remote host.
+  execFileSync("tar", ["-xf", "../base.tar"], { cwd: root });
   symlinkSync(resolve("node_modules"), join(root, "node_modules"), "junction");
   const previous = checkout(root, git("ls-tree", "-rz", "--name-only", base));
 
