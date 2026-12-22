@@ -65,12 +65,12 @@ jobs:
         # Concurrent CLI and PowerShell startups can stall on Windows.
         run: npx vitest run ${{ runner.os == 'Windows' && '--maxWorkers=2' || '' }}
         timeout-minutes: 15
-      # Usually under 30 seconds. The limit allows a slow Ubuntu package mirror
-      # and stops a stalled one, which otherwise retries for many minutes.
+      # The tests run headless, and hosted runner images already have the system
+      # libraries the headless shell needs.
       - name: Install Chromium
         id: chromium
         if: ${{ !cancelled() && matrix.suite != 'vitest' && steps.build.outcome == 'success' }}
-        run: npx playwright install ${{ runner.os == 'Windows' && '--only-shell' || '--with-deps' }} chromium
+        run: npx playwright install --only-shell chromium
         timeout-minutes: 5
       - name: Browser tests
         id: browser
