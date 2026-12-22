@@ -40,6 +40,10 @@ import {
 } from "./preview-settings.ts";
 import { missingTaskFolder, projectsWith } from "./project-scenarios.ts";
 import { PREVIEW_QUEUE_TOOLS, previewQueueTool } from "./queue-tools.ts";
+import {
+  previewSandboxMetadata,
+  previewSandboxSetup,
+} from "./sandbox-setup.ts";
 import { previewTaskDeletion } from "./task-deletion-tools.ts";
 import {
   lightList,
@@ -425,6 +429,7 @@ export function previewTool(
 
   if (PREVIEW_UNREAD_TOOLS.includes(name)) return previewUnreadTool(name, args);
   if (name === "app_mark_updates_seen") return previewMarkSeen(args);
+  if (name === "app_set_up_sandbox") return previewSandboxSetup(args.option);
 
   if (PREVIEW_ARCHIVE_TOOLS.includes(name)) {
     return previewArchiveTool(previewTasks, args);
@@ -557,7 +562,11 @@ export function previewTool(
     },
     list_workers: catalogRead(args.catalog, [
       previewClaudeWorker(options, args.repository),
-      { ...previewCodexWorker, policy: options.managedPolicy?.codex },
+      {
+        ...previewCodexWorker,
+        metadata: previewSandboxMetadata(options),
+        policy: options.managedPolicy?.codex,
+      },
     ]),
     // Built with the service's own section builder, so the preview matches it.
     get_settings: previewSettings(options),

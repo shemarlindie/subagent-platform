@@ -18,10 +18,17 @@ changing `PATH`. The worker requests
 [MXC](https://developers.openai.com/codex/windows/) when available unless your
 settings or managed policy select a sandbox.
 
-**Settings > Codex** warns when no sandbox is set up. Every command then needs
-approval and runs without a sandbox, and **Read only** can't run any. **Full
-access** isn't affected. To set one up, run `codex` in a terminal under the
-service account, then choose **Settings > About > Recheck version**.
+**Settings > Codex** and the new task form warn when no sandbox is set up. Every
+command then needs approval and runs without a sandbox, and **Read only** can't
+run any. **Full access** isn't affected.
+
+**Set up sandbox** runs Codex's own setup and asks for administrator access. It
+adds sandbox accounts and network rules to the PC. If that fails, **Continue
+without administrator access** offers Codex's `unelevated` sandbox, which can't
+fully block internet access. Managed policy can limit both. Setup saves
+`windows.sandbox` in your Codex settings, and the worker then stops requesting
+MXC. To undo it, run `codex sandbox uninstall` as an administrator and remove
+that setting.
 
 ## Upgrade guidance
 

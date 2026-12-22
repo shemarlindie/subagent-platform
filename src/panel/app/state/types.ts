@@ -2,6 +2,7 @@ import type { MessageAttachment } from "../../../core/shared/attachments/model.t
 import type { Event } from "../../../core/shared/events/types.ts";
 import type { WslPaths } from "../../../core/shared/filesystem/wsl-paths.ts";
 import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
+import type { SandboxSetupStatus } from "../../../core/shared/providers/types.ts";
 import type { PanelSettings } from "../../../core/shared/settings/settings-schema.ts";
 import type { PendingTaskUpdates } from "../../../core/shared/tasks/conversation/parent-updates.ts";
 import type { GitState } from "../../../core/shared/tasks/model.ts";
@@ -239,6 +240,8 @@ export type Snapshot = {
    * forms. Cleared when the project list or global workers change.
    */
   projectWorkers: Record<string, Worker[]>;
+  /** Sandbox setups the user started here, by provider. */
+  sandboxSetup: Record<string, SandboxSetupStatus>;
   projects: Project[];
   /** True once the project registry has been read successfully. */
   projectsLoaded: boolean;

@@ -1,5 +1,6 @@
 import type { reasoningLevels } from "../tasks/reasoning.ts";
 import { providerDefinitions } from "./registry.ts";
+import type { SandboxSetupOption } from "./sandbox-setup-contract.ts";
 
 /** Serializable presentation contract for built-in providers; no SDK objects. */
 export interface ProviderMetadata {
@@ -30,6 +31,10 @@ export interface ProviderMetadata {
     };
     /** A problem on this worker that changes what the modes do. */
     warning?: string;
+    /** Modes the warning doesn't affect. */
+    warningExcept?: string[];
+    /** Ways the user can fix the warning. Each later one is offered after a failure. */
+    sandboxSetup?: SandboxSetupOption[];
     options: { value: string; label: string; shortLabel?: string }[];
     formTitle?: string;
     formHelp?: string;

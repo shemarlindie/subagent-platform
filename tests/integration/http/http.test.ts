@@ -186,7 +186,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     assert.equal(
       (opener._meta as any).ui.resourceUri,
-      "ui://subagent-platform/app-v9",
+      "ui://subagent-platform/app-v10",
     );
 
     const resources = await client.listResources();
@@ -195,7 +195,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       resources.resources.some(
         (resource) =>
           resource.name === "Delegated Work" &&
-          resource.uri === "ui://subagent-platform/app-v9",
+          resource.uri === "ui://subagent-platform/app-v10",
       ),
     );
 
@@ -220,7 +220,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     assert.ok(uiContent);
 
-    assert.equal(uiContent.uri, "ui://subagent-platform/app-v9");
+    assert.equal(uiContent.uri, "ui://subagent-platform/app-v10");
     assert.equal(uiContent.mimeType, "text/html;profile=mcp-app");
     assert.ok("text" in uiContent);
 

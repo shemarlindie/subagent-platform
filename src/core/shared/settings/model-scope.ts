@@ -17,6 +17,7 @@ import {
   runtimeDefault,
   withEffortCap,
 } from "../providers/policy.ts";
+import type { SandboxSetup } from "../providers/sandbox-setup-contract.ts";
 import type { ModelChoice, ProviderPolicy } from "../providers/types.ts";
 import { roles } from "../tasks/model.ts";
 import { reasoningLevels } from "../tasks/reasoning.ts";
@@ -44,6 +45,8 @@ export interface ScopeInput {
   unavailableSwitches?: Record<string, string>;
   /** Worker problems to show on a setting, by path. */
   warnings?: Record<string, string>;
+  /** Sandbox setup that fixes a setting's warning, by path. */
+  sandboxSetups?: Record<string, SandboxSetup>;
 }
 
 const modelOption = (

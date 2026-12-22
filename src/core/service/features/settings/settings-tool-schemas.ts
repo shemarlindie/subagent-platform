@@ -1,6 +1,7 @@
 /** The read and update contracts of the settings tools. */
 import { z } from "zod";
 
+import { sandboxSetupSchema } from "../../../shared/providers/sandbox-setup-contract.generated.ts";
 import { sectionSchema } from "../../../shared/settings/settings-document.ts";
 import {
   settingPaths,
@@ -30,6 +31,7 @@ export const settingsReadOutputSchema = z.object({
     modelProviders: z.array(z.string()),
     unavailableSwitches: z.record(z.string(), z.string()).optional(),
     warnings: z.record(z.string(), z.string()).optional(),
+    sandboxSetups: z.record(z.string(), sandboxSetupSchema).optional(),
     catalogs: z.array(z.looseObject({ provider: z.string() })),
   }),
 });

@@ -45,6 +45,25 @@ export function userTools(
       schema: z.strictObject({}),
       run: () => openDataDirectory(),
     }),
+    app_set_up_sandbox: tool({
+      description:
+        "User interface only: set up the provider's command sandbox on this computer with the option the user pressed. Without an option, wait for a running setup. Returns within 20 seconds.",
+      schema: z.strictObject({
+        provider: z.string(),
+        option: z.string().optional(),
+      }),
+      run: async ({ provider, option }) => {
+        const setup = c.providers.get(provider)?.sandboxSetup;
+
+        if (!setup) {
+          throw new Error("Sandbox setup is unavailable for this worker.");
+        }
+
+        if (option) setup.start(option);
+
+        return setup.wait(20_000);
+      },
+    }),
     ...host?.tools?.(context),
     ...projectTools(c, owner),
     app_start_task: tool({

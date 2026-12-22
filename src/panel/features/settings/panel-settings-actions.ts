@@ -13,6 +13,21 @@ interface PanelSettingsActionsContext {
   tool<T>(name: string, args?: Record<string, unknown>): Promise<T>;
 }
 
+/**
+ * Rereads an open Settings page's warnings. The page keeps the values it opened
+ * with, so a setting changed elsewhere doesn't look like the user's edit.
+ */
+export async function reloadSettings(context: PanelSettingsActionsContext) {
+  const { dialog } = context.snapshot();
+  if (dialog?.kind !== "settings" || !dialog.settings) return;
+  const settings = await context.tool<SettingsDocument>("get_settings");
+
+  if (!context.closed() && context.snapshot().dialog === dialog) {
+    const { values } = dialog.settings;
+    context.patch({ dialog: { ...dialog, settings: { ...settings, values } } });
+  }
+}
+
 /** Loads the Settings page and saves panel controls changed outside it. */
 export class PanelSettingsActions {
   private request = 0;

@@ -65,6 +65,12 @@ export type {
   SessionDeletionStatus,
 } from "./session-deletion-contract.ts";
 
+/** Where a sandbox setup the user started stands. An error describes its last failure. */
+export interface SandboxSetupStatus {
+  running: boolean;
+  error?: string;
+}
+
 /**
  * What policy limits for new tasks, in terms the panel can show. Absent means
  * nothing known, never that policy allows everything, so tasks are

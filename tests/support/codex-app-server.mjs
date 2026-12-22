@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -233,6 +239,22 @@ lines.on("line", (line) => {
         process.argv.includes("features.prefer_mxc=true"));
 
     reply({ status: ready ? "ready" : "notConfigured" });
+  }
+
+  // Only setup without administrator access succeeds, as after a declined prompt.
+  if (method === "windowsSandbox/setupStart") {
+    const success = params.mode === "unelevated";
+    if (success) writeFileSync(modeFile, "ready");
+    reply({ started: true });
+
+    send({
+      method: "windowsSandbox/setupCompleted",
+      params: {
+        mode: params.mode,
+        success,
+        error: success ? null : "The administrator prompt was declined.",
+      },
+    });
   }
 
   if (method === "config/read") {

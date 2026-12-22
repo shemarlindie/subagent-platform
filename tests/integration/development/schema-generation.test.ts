@@ -23,6 +23,7 @@ const repository = fileURLToPath(new URL("../../../", import.meta.url));
 const contracts = [
   "src/core/shared/settings/document-contract",
   "src/core/shared/panel/panel-contract",
+  "src/core/shared/providers/sandbox-setup-contract",
 ];
 
 const panelContract = "src/core/shared/panel/panel-contract.ts";

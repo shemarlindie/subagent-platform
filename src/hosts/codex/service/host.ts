@@ -50,7 +50,7 @@ export const codexHost: AppHostAdapter = {
     globalName: "app_open_subagent_platform_global",
     // Bump the URI when resource metadata or the panel's tool calls change, to
     // invalidate host caches.
-    uri: "ui://subagent-platform/app-v9",
+    uri: "ui://subagent-platform/app-v10",
     toolMeta: {
       "openai/ui": {
         entrypoints: [{ type: "thread" }],

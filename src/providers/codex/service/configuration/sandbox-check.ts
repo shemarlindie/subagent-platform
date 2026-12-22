@@ -6,6 +6,8 @@ import type { ProviderMetadata } from "../../../../core/shared/providers/metadat
 import {
   codexMetadata,
   codexMetadataWithoutSandbox,
+  sandboxModes,
+  type SandboxMode,
 } from "../../shared/metadata.ts";
 import type { AppServerClient } from "../runtime/app-server-client.ts";
 import { listEntries } from "../runtime/list-entries.ts";
@@ -23,10 +25,16 @@ async function configured(client: AppServerClient) {
   return status !== "notConfigured";
 }
 
-/** Whether Codex has no Windows sandbox, counting MXC when a task would request it. */
-async function sandboxMissing(cwd: string, launch: LaunchSettings) {
-  const { ready, mxc } = await withTaskServer(cwd, launch, async (client) => {
-    if (await configured(client)) return { ready: true, mxc: false };
+/**
+ * The setup modes policy allows when Codex has no Windows sandbox, or undefined
+ * when it has one. MXC counts when a task would request it.
+ */
+async function missingSandbox(
+  cwd: string,
+  launch: LaunchSettings,
+): Promise<SandboxMode[] | undefined> {
+  const missing = await withTaskServer(cwd, launch, async (client) => {
+    if (await configured(client)) return undefined;
 
     const [{ config }, managed, features] = await Promise.all([
       client
@@ -36,18 +44,22 @@ async function sandboxMissing(cwd: string, launch: LaunchSettings) {
       listEntries(client, "experimentalFeature/list", featureEntry),
     ]);
 
+    const allowed = managed?.allowedWindowsSandboxImplementations;
+
     return {
-      ready: false,
+      modes: sandboxModes.filter((mode) => allowed?.includes(mode) ?? true),
       mxc: preferMxc(features, managed?.featureRequirements, config),
     };
   });
 
-  if (ready || !mxc) return !ready;
+  if (!missing?.mxc) return missing?.modes;
 
   // Codex reports readiness for the features its server started with.
   const args = [...launch.args, "-c", "features.prefer_mxc=true"];
 
-  return !(await withTaskServer(cwd, { ...launch, args }, configured));
+  return (await withTaskServer(cwd, { ...launch, args }, configured))
+    ? undefined
+    : missing.modes;
 }
 
 /**
@@ -55,7 +67,7 @@ async function sandboxMissing(cwd: string, launch: LaunchSettings) {
  * minutes, as completing Codex's sandbox setup changes it.
  */
 export class CodexSandboxCheck {
-  private missing = new CachedRead<boolean>({
+  private missing = new CachedRead<SandboxMode[] | undefined>({
     failureEvent: "provider.sandbox_check_failed",
   });
 
@@ -75,14 +87,14 @@ export class CodexSandboxCheck {
       .get(
         async () =>
           within(
-            sandboxMissing(this.folder, await this.discovery.localLaunch()),
+            missingSandbox(this.folder, await this.discovery.localLaunch()),
             "The Codex sandbox check timed out.",
             12_000,
           ),
         { refresh },
       )
-      .catch(() => false);
+      .catch(() => undefined);
 
-    return missing ? codexMetadataWithoutSandbox : codexMetadata;
+    return missing ? codexMetadataWithoutSandbox(missing) : codexMetadata;
   }
 }
