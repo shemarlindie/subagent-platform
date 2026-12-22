@@ -15,8 +15,9 @@ on error number -128
 end try`;
 
 // Windows opens a background process's window behind the app in use. Restoring a
-// minimized window is an exception, so an empty owner window does that first and
-// the picker opens in front with focus. The owner also adds a taskbar button.
+// minimized window still brings it forward, so an invisible owner window does that
+// first and the picker opens in front with focus. The owner also adds a taskbar
+// button.
 const windowsScript = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -27,8 +28,7 @@ $picker.ShowNewFolderButton = $false
 $owner = New-Object System.Windows.Forms.Form -Property @{
   Text = $picker.Description
   FormBorderStyle = 'None'
-  Width = 0
-  Height = 0
+  Opacity = 0
   WindowState = 'Minimized'
 }
 try {
