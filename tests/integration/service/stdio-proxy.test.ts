@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import {
   createServer,
   type IncomingMessage,
@@ -435,5 +435,35 @@ test(
 
     assert.match(second.stderr(), /exceeded maximum size/);
     await waitForExit(pid);
+  },
+);
+
+test.runIf(process.platform === "win32").for([
+  {
+    problem: "a missing distro",
+    entry: "dist/stdio.js",
+    choice: '{"distro":"subagent-platform-missing"}',
+    message: /WSL could not start subagent-platform-missing/,
+  },
+  {
+    problem: "an invalid choice",
+    entry: "dist/claude-code-stdio.js",
+    choice: "{",
+    message: /chooses the WSL distro is not valid/,
+  },
+])(
+  "$problem reports how to recover and never starts a Windows service",
+  async ({ entry, choice, message }, t) => {
+    const data = await testDirectory(t, "stdio-proxy-wsl-");
+    const file = join(data, "runtime.json");
+    await writeFile(file, choice);
+    const { client } = await proxy(t, { data }, {}, entry);
+    const result = await client.callTool({ name: "list_projects" });
+    const text = JSON.stringify(result.content);
+
+    expect(result.isError).toBe(true);
+    expect(text).toMatch(message);
+    expect(text).toContain(`delete ${JSON.stringify(file).slice(1, -1)}`);
+    await assert.rejects(readFile(join(data, "service.log")));
   },
 );

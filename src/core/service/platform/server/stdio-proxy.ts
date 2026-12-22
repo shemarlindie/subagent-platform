@@ -11,7 +11,11 @@ import { readHints, type HostAdapter } from "../host/host-adapter.ts";
 import { delegationPanel } from "../panel/panel.ts";
 import { connectService } from "../service/launcher.ts";
 import { packagePath, packageVersion } from "../service/runtime.ts";
-import { holdPresence, serviceClient } from "../service/service-client.ts";
+import {
+  holdPresence,
+  serviceClient,
+  type ServiceConnection,
+} from "../service/service-client.ts";
 import { productGlyphIcons } from "./product-glyph.ts";
 import {
   definitions,
@@ -60,6 +64,8 @@ export interface StdioProxyOptions {
     server: McpServer,
     forwardTool: ForwardTool,
   ) => void | Promise<string[]>;
+  /** Finds or starts the service. The default is this machine's own. */
+  connect?: () => Promise<ServiceConnection>;
 }
 
 /**
@@ -67,9 +73,14 @@ export interface StdioProxyOptions {
  * launches the shared service and forwards every tool call to its tool API,
  * with the hints the host attached.
  */
-export async function runStdioProxy({ host, name, extend }: StdioProxyOptions) {
+export async function runStdioProxy({
+  host,
+  name,
+  extend,
+  connect = connectService,
+}: StdioProxyOptions) {
   const service = serviceClient(async () => {
-    const connection = await connectService();
+    const connection = await connect();
     holdPresence(connection);
 
     return connection;

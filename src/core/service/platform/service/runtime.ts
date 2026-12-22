@@ -61,10 +61,13 @@ export function readPackageFile(...segments: string[]) {
   }
 }
 
+const manifest = JSON.parse(readPackageFile("package.json"));
+
 /** The installed package's version. package.json is the only version source. */
-export const packageVersion: string = JSON.parse(
-  readPackageFile("package.json"),
-).version;
+export const packageVersion: string = manifest.version;
+
+/** The oldest Node.js major version the package supports. */
+export const minimumNode = Number(manifest.engines.node.match(/\d+/)[0]);
 
 /** The service database, shared with the projects CLI. */
 export function databasePath(data: string) {
