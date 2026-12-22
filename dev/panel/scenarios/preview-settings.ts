@@ -29,6 +29,7 @@ export function previewSettings(
     | "claudeSandboxUnavailable"
     | "codexSandboxMissing"
     | "managedPolicy"
+    | "runsIn"
   >,
 ) {
   const { setting, unavailable } =
@@ -79,5 +80,8 @@ export function previewSettings(
     defaults: previewSettingsDefaults,
     sections: settingsSections({ ...sectionInput, values }),
     section_input: sectionInput,
+    runtime: options.runsIn && {
+      distro: options.runsIn === "wsl" ? "Ubuntu" : null,
+    },
   };
 }

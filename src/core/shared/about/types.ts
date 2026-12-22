@@ -31,6 +31,12 @@ export interface AboutInfo {
   providers: Record<string, ProviderAbout>;
 }
 
+/** Where the service of a Windows PC runs now. */
+export interface ActiveRuntime {
+  /** A WSL2 distro, or null for Windows. */
+  distro: string | null;
+}
+
 /** Where the plugin runs after the hosts restart. */
 export interface RuntimeChoice {
   /** The chosen WSL2 distro, or null for Windows. */

@@ -1,3 +1,4 @@
+import type { ActiveRuntime } from "../../../core/shared/about/types.ts";
 import type { ScopeInput } from "../../../core/shared/settings/model-scope.ts";
 import type { SettingSection } from "../../../core/shared/settings/settings-document.ts";
 import type { SettingsValues } from "../../../core/shared/settings/settings-schema.ts";
@@ -25,4 +26,6 @@ export type SettingsDocument = {
   sections: SettingSection[];
   /** Older services leave it out, so their sections show as saved. */
   section_input?: Omit<ScopeInput, "values">;
+  /** Set when the service belongs to a Windows PC, where the user can move it. */
+  runtime?: ActiveRuntime;
 };

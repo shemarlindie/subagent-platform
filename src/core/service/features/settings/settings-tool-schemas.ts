@@ -34,6 +34,8 @@ export const settingsReadOutputSchema = z.object({
     sandboxSetups: z.record(z.string(), sandboxSetupSchema).optional(),
     catalogs: z.array(z.looseObject({ provider: z.string() })),
   }),
+  // Where the service of a Windows PC runs, as a WSL2 distro or null for Windows.
+  runtime: z.object({ distro: z.string().nullable() }).optional(),
 });
 
 export const settingsUpdateOutputSchema = z.object({ values: valuesSchema });

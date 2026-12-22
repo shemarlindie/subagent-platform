@@ -49,6 +49,7 @@ import { scalarText } from "../../../shared/text.ts";
 import { type Database } from "../../platform/database/database.ts";
 import { checkStored, decodeStored } from "../../platform/database/decode.ts";
 import type { HostAdapter } from "../../platform/host/host-adapter.ts";
+import { activeRuntime } from "../../platform/wsl/windows-host.ts";
 import { userSettings } from "./schema.ts";
 import {
   settingsReadOutputSchema,
@@ -323,6 +324,7 @@ export class Settings {
       defaults: this.shown(this.defaults(host), groups),
       sections,
       section_input: sectionInput,
+      runtime: activeRuntime(),
     });
   }
 

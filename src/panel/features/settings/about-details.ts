@@ -22,7 +22,7 @@ const SDK_LABELS: Record<string, string> = {
 
 /**
  * `copy` replaces the displayed value in copied diagnostics. `cli` and
- * `dataDirectory` and `runtime` mark the rows that offer more than their value.
+ * `dataDirectory` mark the rows that offer more than their value.
  */
 type AboutRow = {
   label: string;
@@ -30,7 +30,6 @@ type AboutRow = {
   copy?: string;
   cli?: ProviderAbout;
   dataDirectory?: true;
-  runtime?: true;
 };
 
 type AboutSection = { title: string; rows: AboutRow[] };
@@ -120,7 +119,6 @@ export function aboutSections(
               {
                 label: "Runs in",
                 value: runtimeLabel(runtime.wsl_distro),
-                runtime: true as const,
               },
             ]
           : []),

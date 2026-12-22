@@ -79,8 +79,6 @@ a built service's snapshot, or restart a service running from source.
 exact UTC timestamp. Source runs show **Not recorded**, since they have no
 build.
 
-On Windows, **Runs in** chooses between Windows and a [WSL2 distro](wsl.md).
-
 Use the upgrade icon beside a CLI version for installation guidance and
 **Recheck version**. See
 [Claude upgrade guidance](claude-cli.md#upgrade-guidance) and
@@ -291,6 +289,9 @@ outside the current results. Clear search or press Escape in its field to
 restore your browsing section, scroll position and expanded editors. An invalid
 hidden field clears search and receives focus. Section resets are available
 after clearing search.
+
+On Windows, **Runtime** chooses between Windows and a [WSL2 distro](wsl.md). The
+choice applies at the next restart and doesn't need **Save**.
 
 Use **Import and export** to save, copy or import your defaults as JSON. Save
 your settings changes first. If copying fails, select and copy the text shown in

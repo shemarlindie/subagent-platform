@@ -4,30 +4,53 @@ import type { RuntimeChoice } from "../../../core/shared/about/types.ts";
 import { useController } from "../../app/state/controller-context.tsx";
 import { SelectField } from "../../shared/components/select/select-field.tsx";
 import { errorMessage } from "../../shared/utils/error-message.ts";
-import { runtimeNote, runtimeOptions, WINDOWS } from "./runtime-choice.ts";
+import {
+  RUNTIME_KEYWORDS,
+  RUNTIME_TITLE,
+  runtimeNote,
+  runtimeOptions,
+  WINDOWS,
+} from "./runtime-choice.ts";
+import { SettingsSearchHighlight } from "./search/settings-search-highlight.tsx";
+import type { SettingsSearch } from "./search/settings-search.ts";
+import type { SettingsSectionView } from "./settings-sections.tsx";
+import type { SettingsDocument } from "./types.ts";
 
-type SettingsRuntimeProps = {
-  /** Where the service runs now. */
-  value: string;
-  /** The distro the service runs in now. */
-  distro?: string;
-};
+/**
+ * Where the plugin runs, on a Windows PC. Its choice applies at once, apart
+ * from Save. Only an embedded panel's host can change it.
+ */
+export function runtimeSections(
+  search: SettingsSearch,
+  settings: SettingsDocument | undefined,
+  embedded: boolean,
+): SettingsSectionView[] {
+  if (!settings?.runtime || !embedded) return [];
+  const found = search.matches(RUNTIME_KEYWORDS);
 
-/** Where the plugin runs, with the choice for its next start where the host's proxy offers it. */
-export function SettingsRuntime({ value, distro }: SettingsRuntimeProps) {
+  return [
+    {
+      id: "runtime",
+      title: RUNTIME_TITLE,
+      hidden: !found,
+      matches: found ? 1 : 0,
+      score: 3,
+      content: <SettingsRuntime active={settings.runtime.distro} />,
+    },
+  ];
+}
+
+function SettingsRuntime({ active }: { active: string | null }) {
   const controller = useController();
-  const { embedded } = controller.transport;
   const [choice, setChoice] = useState<RuntimeChoice>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    if (!embedded) return;
-
     controller
       .tool<RuntimeChoice>("app_get_runtime_choice")
       .then(setChoice, (reason: unknown) => setError(errorMessage(reason)));
-  }, [controller, embedded]);
+  }, [controller]);
 
   function choose(next: string) {
     setSaving(true);
@@ -42,34 +65,32 @@ export function SettingsRuntime({ value, distro }: SettingsRuntimeProps) {
   }
 
   return (
-    <div className="settings-about-action-row">
-      <dt id="settings-runtime-label">Runs in</dt>
-      <dd className="settings-about-action-value">
-        {embedded ? (
-          <SelectField
-            id="settings-runtime"
-            label="Runs in"
-            value={(choice ? choice.distro : distro) ?? WINDOWS}
-            options={runtimeOptions(choice, distro)}
-            loading={saving}
-            loadingLabel="Checking…"
-            disabled={!choice}
-            describedBy="settings-runtime-note"
-            onValueChange={choose}
-          />
-        ) : (
-          <span>{value}</span>
-        )}
-      </dd>
-      {embedded && (
-        <dd id="settings-runtime-note" className="settings-runtime-note">
-          {runtimeNote(choice, distro)}
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-        </dd>
+    <div className="setting-row">
+      <div className="setting-text">
+        <label htmlFor="settings-runtime" className="setting-label">
+          <SettingsSearchHighlight text="Runs in" />
+        </label>
+        <p id="settings-runtime-note" className="help">
+          {runtimeNote(choice, active)}
+        </p>
+      </div>
+      <div className="setting-control">
+        <SelectField
+          id="settings-runtime"
+          label="Runs in"
+          value={(choice ? choice.distro : active) ?? WINDOWS}
+          options={runtimeOptions(choice, active)}
+          loading={saving}
+          loadingLabel="Checking…"
+          disabled={!choice}
+          describedBy="settings-runtime-note"
+          onValueChange={choose}
+        />
+      </div>
+      {error && (
+        <p className="form-error setting-error" role="alert">
+          {error}
+        </p>
       )}
     </div>
   );

@@ -21,7 +21,7 @@ interop and drive mounting must stay on.
 
 ## Switch
 
-1. Choose the distro in **Settings > About > Runs in**. The plugin checks it
+1. Choose the distro in **Settings > Runtime > Runs in**. The plugin checks it
    first and explains anything missing.
 2. Restart Codex and Claude Code.
 
