@@ -1,6 +1,9 @@
+import { homedir } from "node:os";
 import { win32 } from "node:path";
 
+import { dataDirectory } from "../service/environment.ts";
 import { wslExecutableEnv } from "../service/service-process.ts";
+import { windowsDataEnv, windowsHomeEnv } from "./windows-folders.ts";
 
 export const wslExecutable = win32.join(
   process.env.SystemRoot ?? "C:\\Windows",
@@ -18,10 +21,12 @@ const checkEnv = "SUBAGENT_PLATFORM_SETUP_CHECK";
 const sharedVariables = [
   "SUBX_PANE_VERIFIER/u",
   "CLAUDE_CODE_SESSION_ID/u",
-  "CLAUDE_PROJECT_DIR/u",
+  "CLAUDE_PROJECT_DIR/up",
   `${checkEnv}/u`,
   `${entryEnv}/up`,
   `${wslExecutableEnv}/up`,
+  `${windowsHomeEnv}/up`,
+  `${windowsDataEnv}/up`,
 ].join(":");
 
 /**
@@ -49,6 +54,8 @@ function wslCommand(distro: string, entry: string, command: string) {
       ...process.env,
       [entryEnv]: entry,
       [wslExecutableEnv]: wslExecutable,
+      [windowsHomeEnv]: homedir(),
+      [windowsDataEnv]: dataDirectory(),
       WSLENV: sharedVariables,
       // Without this, wsl.exe writes its own messages in UTF-16.
       WSL_UTF8: "1",

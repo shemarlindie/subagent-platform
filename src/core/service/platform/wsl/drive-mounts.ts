@@ -1,7 +1,6 @@
 import { posix } from "node:path";
 
-/** A Windows drive mounted in the distro, such as `C:` at `/mnt/c`. */
-export type DriveMount = { drive: string; path: string };
+import type { DriveMount } from "../../../shared/filesystem/wsl-paths.ts";
 
 /** Reads the mounted Windows drives from `/proc/mounts`. */
 export function parseDriveMounts(mounts: string): DriveMount[] {

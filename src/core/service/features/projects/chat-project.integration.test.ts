@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, rename } from "node:fs/promises";
+import { copyFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -10,7 +10,11 @@ import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import { Control } from "../tasks/runtime/control.ts";
 import { git } from "../workspaces/git.ts";
-import { autoRegisterChatProject, currentChatProject } from "./chat-project.ts";
+import {
+  autoRegisterChatProject,
+  currentChatProject,
+  sessionProject,
+} from "./chat-project.ts";
 import { hostProjectCandidate } from "./host-project.ts";
 import { projectFixture } from "./projects-test-harness.ts";
 
@@ -421,6 +425,32 @@ test.skipIf(process.getuid?.() === 0)(
     assert.equal(
       await autoRegisterChatProject(f.control, "alice", hostDirectory(folder)),
       undefined,
+    );
+  },
+);
+
+test.runIf(process.platform === "linux")(
+  "a session in a worktree made by Git for Windows names the cause",
+  async (t) => {
+    const f = await fixture(t);
+    const worktree = join(f.dir, "worktree");
+    await mkdir(worktree);
+
+    await writeFile(
+      join(worktree, ".git"),
+      "gitdir: C:/repo/.git/worktrees/worktree\n",
+    );
+
+    const directory = hostDirectory(worktree);
+
+    await assert.rejects(
+      sessionProject(f.control, directory),
+      /Git for Windows created/,
+    );
+
+    await assert.rejects(
+      currentChatProject(f.control, "alice", directory),
+      /Git for Windows created/,
     );
   },
 );

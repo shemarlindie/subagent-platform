@@ -20,13 +20,14 @@ import { proxyCommand, wslExecutable } from "./wsl-command.ts";
  */
 export async function runHostProxy(
   entry: "stdio.js" | "claude-code-stdio.js",
-  options: StdioProxyOptions,
+  options: Omit<StdioProxyOptions, "paths" | "connect">,
 ) {
   if (process.env[wslExecutableEnv]) {
-    process.env.PATH = withoutWindowsFolders(
-      process.env.PATH ?? "",
-      parseDriveMounts(readFileSync("/proc/mounts", "utf8")),
-    );
+    const drives = parseDriveMounts(readFileSync("/proc/mounts", "utf8"));
+    const { PATH = "", WSL_DISTRO_NAME: distro = "" } = process.env;
+    process.env.PATH = withoutWindowsFolders(PATH, drives);
+
+    return runStdioProxy({ ...options, paths: { distro, drives } });
   }
 
   if (process.platform !== "win32") return runStdioProxy(options);

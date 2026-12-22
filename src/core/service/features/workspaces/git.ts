@@ -115,6 +115,16 @@ function probeError(error: unknown) {
     : error;
 }
 
+/** A linked worktree that Git for Windows made, opened from WSL. */
+export class WindowsWorktreeError extends Error {
+  constructor(folder: string, options?: ErrorOptions) {
+    super(
+      `${folder} is a worktree that Git for Windows created, so Git in WSL can't open it. Use the main checkout, or a clone inside Linux.`,
+      options,
+    );
+  }
+}
+
 /**
  * The work tree containing `cwd`, or undefined only when Git reports that it
  * has none. Any other failure still throws, because a failed probe must never
@@ -127,6 +137,15 @@ export async function gitWorkTreeRoot(cwd: string) {
   } catch (error) {
     const stderr = String((error as { stderr?: unknown }).stderr);
     if (stderr.includes("not a git repository (or any")) return undefined;
+
+    // Git treats the Windows path in the worktree's .git file as relative.
+    if (
+      process.platform === "linux" &&
+      /not a git repository: .*\/[a-z]:\//i.test(stderr)
+    ) {
+      throw new WindowsWorktreeError(cwd, { cause: error });
+    }
+
     throw error;
   }
 }

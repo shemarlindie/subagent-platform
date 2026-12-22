@@ -16,6 +16,7 @@ import { projectRepository } from "../../features/projects/projects.ts";
 import type { Control } from "../../features/tasks/runtime/control.ts";
 import type { TaskFilters } from "../../features/tasks/storage/task-rows.ts";
 import { linkedCheckout } from "../../features/workspaces/checkout.ts";
+import { WindowsWorktreeError } from "../../features/workspaces/git.ts";
 
 export const panelContextInput = z.strictObject({
   conversation_id: z.string().min(1).max(256).nullable().optional(),
@@ -75,7 +76,13 @@ export async function resolvePanelContext(
 
   const hint =
     args.repository === undefined && args.task_id === undefined
-      ? await resolveHostProject(c, owner, args.host_directory, session)
+      ? await resolveHostProject(c, owner, args.host_directory, session).catch(
+          (error: unknown) => {
+            // The panel still opens. Starting a task reports the problem.
+            if (error instanceof WindowsWorktreeError) return undefined;
+            throw error;
+          },
+        )
       : undefined;
 
   const requested = args.repository ?? source?.repository;
