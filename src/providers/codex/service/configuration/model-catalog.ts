@@ -28,15 +28,19 @@ const catalogModel = z.object({
     .optional(),
 });
 
-/** What the user's settings and managed policy choose for new threads. */
+type CatalogModel = z.infer<typeof catalogModel>;
+
+/** What managed policy, then the user's settings, choose for new threads. */
 type ThreadDefaults = {
-  effort: string | null | undefined;
-  tier: string | null | undefined;
+  model?: string | null;
+  effort?: string | null;
+  tier?: string | null;
   features: Parameters<typeof catalogSpeeds>[1][];
 };
 
 const configRead = z.object({
   config: integrationConfig.pick({
+    model: true,
     model_reasoning_effort: true,
     service_tier: true,
     features: true,
@@ -52,11 +56,10 @@ function modelLabel(displayName: string) {
   return match ? `${match[1]} ${match[2]}` : displayName;
 }
 
-function addModel(
-  models: ModelChoice[],
-  model: z.infer<typeof catalogModel>,
+function modelChoice(
+  model: CatalogModel,
   defaults: ThreadDefaults,
-) {
+): ModelChoice {
   const levels = model.supportedReasoningEfforts.flatMap((entry) => {
     const parsed = effort.safeParse(entry.reasoningEffort);
 
@@ -66,7 +69,7 @@ function addModel(
   const speeds = catalogSpeeds(model.serviceTiers ?? [], ...defaults.features);
   const speed = tierSpeed(defaults.tier);
 
-  const choice = {
+  return {
     value: model.model,
     resolvedModel: model.model,
     displayName: modelLabel(model.displayName),
@@ -79,16 +82,38 @@ function addModel(
     ...(speeds.length && { speeds }),
     ...(speeds.some(({ id }) => id === speed) && { resolvedSpeed: speed }),
   };
+}
 
-  if (model.isDefault) {
-    models.unshift({ ...choice, value: "default", displayName: "Default" });
-  }
+/**
+ * The Default entry, for the model a thread runs when its task names none.
+ * Codex marks its own default in the catalog, which settings and managed policy
+ * override. The model they choose can be hidden or missing from the catalog.
+ */
+function defaultChoice(
+  models: CatalogModel[],
+  defaults: ThreadDefaults,
+): ModelChoice[] {
+  const model = models.find((entry) =>
+    defaults.model ? entry.model === defaults.model : entry.isDefault,
+  );
 
-  models.push(choice);
+  const named = { value: "default", displayName: "Default" };
+  if (model) return [{ ...modelChoice(model, defaults), ...named }];
+  if (!defaults.model) return [];
+
+  return [
+    {
+      ...named,
+      resolvedModel: defaults.model,
+      description: `Use the default model (currently ${defaults.model})`,
+      resolvedEffort: effort.safeParse(defaults.effort).data,
+    },
+  ];
 }
 
 export async function discoverModels(client: AppServerClient, cwd: string) {
-  const models: ModelChoice[] = [];
+  const models: CatalogModel[] = [];
+  const defaults: ThreadDefaults = { features: [] };
 
   async function readPages() {
     const [{ config }, managed] = await Promise.all([
@@ -100,26 +125,25 @@ export async function discoverModels(client: AppServerClient, cwd: string) {
 
     const required = managed?.models?.newThread;
 
-    const defaults = {
-      effort: required?.modelReasoningEffort ?? config.model_reasoning_effort,
-      tier: required?.serviceTier ?? config.service_tier,
-      features: [config.features, managed?.featureRequirements],
-    };
+    defaults.model = required?.model ?? config.model;
+
+    defaults.effort =
+      required?.modelReasoningEffort ?? config.model_reasoning_effort;
+
+    defaults.tier = required?.serviceTier ?? config.service_tier;
+    defaults.features = [config.features, managed?.featureRequirements];
 
     let malformed: z.ZodError | undefined;
 
-    for await (const page of listPages(client, "model/list", z.unknown())) {
+    const pages = listPages(client, "model/list", z.unknown(), {
+      includeHidden: true,
+    });
+
+    for await (const page of pages) {
       for (const raw of page) {
         const parsed = catalogModel.safeParse(raw);
-
-        if (!parsed.success) {
-          malformed = parsed.error;
-          continue;
-        }
-
-        if (!parsed.data.hidden) {
-          addModel(models, parsed.data, defaults);
-        }
+        if (parsed.success) models.push(parsed.data);
+        else malformed = parsed.error;
       }
     }
 
@@ -139,5 +163,10 @@ export async function discoverModels(client: AppServerClient, cwd: string) {
     );
   }
 
-  return [...models];
+  return [
+    ...defaultChoice(models, defaults),
+    ...models
+      .filter(({ hidden }) => !hidden)
+      .map((model) => modelChoice(model, defaults)),
+  ];
 }

@@ -273,6 +273,7 @@ lines.on("line", (line) => {
     reply({
       config: {
         ...(basename(params.cwd ?? "") === "other-project" && {
+          model: "second",
           model_reasoning_effort: "high",
         }),
         shell_environment_policy: { set: { NATIVE_SETTING: "kept" } },

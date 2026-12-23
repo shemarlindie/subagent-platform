@@ -146,12 +146,12 @@ function withResolvedDefaults(
       ...named,
       resolvedModel: applied,
       description: `Use the default model (currently ${match?.displayName ?? applied})${managed ? " · Set by managed policy" : ""}`,
+      speeds: match?.speeds,
+      resolvedSpeed: match?.resolvedSpeed,
       ...(match
         ? {
             supportsEffort: match.supportsEffort,
             supportedEffortLevels: match.supportedEffortLevels,
-            speeds: match.speeds,
-            resolvedSpeed: match.resolvedSpeed,
           }
         : {}),
     };

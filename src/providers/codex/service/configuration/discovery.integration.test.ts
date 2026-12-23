@@ -181,11 +181,12 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   expect(
     (await discovery.models(false, project)).map((choice) => [
       choice.value,
+      choice.resolvedModel,
       choice.resolvedEffort,
     ]),
   ).toEqual([
-    ["default", "high"],
-    ["first", "high"],
+    ["default", "second", "high"],
+    ["first", "first", "high"],
   ]);
 
   await writeFile(mode, "managed");
@@ -196,9 +197,14 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
     details: { version: "0.180.0+build.2", minimum_version: "0.172.0" },
   });
 
-  expect((await discovery.models(false, project))[0]?.resolvedEffort).toBe(
-    "low",
-  );
+  // Codex's own default offers Fast, and the managed model isn't known to.
+  expect((await discovery.models(false, project))[0]).toEqual({
+    value: "default",
+    displayName: "Default",
+    resolvedModel: "managed-model",
+    description: "Use the default model (currently managed-model)",
+    resolvedEffort: "low",
+  });
 
   expect(policy?.notes).toContainEqual({
     label: "Required features",

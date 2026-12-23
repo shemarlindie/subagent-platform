@@ -222,7 +222,15 @@ export class CodexDiscovery {
           throw new Error(discoveryError(error), { cause: error });
         }),
       { refresh },
-      [path, version, home, cwd, projectConfig, policy?.default_effort],
+      [
+        path,
+        version,
+        home,
+        cwd,
+        projectConfig,
+        policy?.default_model?.id,
+        policy?.default_effort,
+      ],
     );
   }
 
