@@ -326,10 +326,10 @@ running, that turn waits for them to finish so Codex can reload its settings.
 **Dismiss** hides the notice for that task. Change saved choices in
 [Manage projects](panel-guide.md#manage-projects).
 
-Codex inherits the service environment except for `PORT` and extension-private
-variables. Commands follow your `shell_environment_policy`. If you set
-`CODEX_HOME`, use an absolute path to share one home across tasks, Settings and
-plan usage.
+Codex inherits the service environment except for `PORT`, extension-private
+variables and `CODEX_INTERNAL_ORIGINATOR_OVERRIDE`. Commands follow your
+`shell_environment_policy`. If you set `CODEX_HOME`, use an absolute path to
+share one home across tasks, Settings and plan usage.
 
 Codex managed policy can override the task’s **Allow subagents** setting.
 
@@ -347,6 +347,9 @@ Workers exclude the Delegated Work control plugin, its named server and desktop
 turn notifications. Codex goals, memories, app suggestions, and desktop browser
 and computer-use tools are off in tasks. Workers decline MCP sign-in challenges
 and forms that request additional information.
+
+Delegated tasks can appear in the Codex app's list. Codex has no setting to hide
+them.
 
 ### Claude session restrictions
 

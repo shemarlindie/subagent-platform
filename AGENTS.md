@@ -115,6 +115,8 @@ check it.
   Luna if the worker catalog lists one. Use a mock API when a live call is
   unavailable or the behavior under test is independent of the model’s response.
   Report what ran live and what was simulated.
+- Clean up [probe sessions](docs/development.md#probe-sessions), even after
+  failures.
 - Before any commit, push or pull request, you must run the full
   `review-and-improve` skill on changes not yet reviewed. Commits that only
   change release notes and versions are exempt.

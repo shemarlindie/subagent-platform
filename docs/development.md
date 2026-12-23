@@ -592,13 +592,18 @@ path as unused, declare its entry point in `knip.json`.
 [UI verification](ui-verification.md) covers manual browser checks.
 [Live Claude checks](claude-verification.md#live-claude-checks) and
 [Codex CLI qualification](codex-cli.md#qualify-a-candidate-cli) cover opt-in
-tests that make model calls. Probes that run Claude Code outside the provider
-should carry the extension's entrypoint, as worker sessions do. Pass
-`claudeEnvironment(process.env)` as the Agent SDK's `env`, or prefix a CLI run
-with `CLAUDE_CODE_ENTRYPOINT=subagent-platform`. Before changing performance
-behavior, compare message latency and scheduler work with the timing records,
-transport measurements and resource samples in
+tests that make model calls. Before changing performance behavior, compare
+message latency and scheduler work with the timing records, transport
+measurements and resource samples in
 [Measure performance](logging.md#measure-performance).
+
+### Probe sessions
+
+Save a session only if the probe needs to resume or inspect it, and delete it
+afterwards, even if the probe fails. Outside the provider, use the workers'
+identity settings for
+[Claude](../src/providers/claude/service/configuration/execution-environment.ts)
+or [Codex](../src/providers/codex/service/configuration/client-identity.ts).
 
 ### Choosing test coverage
 

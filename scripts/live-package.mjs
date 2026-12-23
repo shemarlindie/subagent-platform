@@ -20,6 +20,7 @@ import {
   inspectProcess,
   isExtensionService,
 } from "../src/core/service/platform/service/process-info.ts";
+import { busyStatuses } from "../src/core/shared/tasks/model.ts";
 import { extractPackage } from "../tests/support/packed-package.ts";
 import { freePort, serviceEnv, stopService } from "../tests/support/service.ts";
 
@@ -211,6 +212,34 @@ async function checkPackage(pkg, service) {
   return about.build;
 }
 
+/** Deletes the native sessions a failed scenario left, naming any it can't. */
+async function deleteSessions(context) {
+  // The scenario may have stopped the service, and connecting starts it again.
+  await context.connect();
+  const { client, service } = context;
+  const failures = [];
+
+  const tasks = await call(client, "list_tasks", { archived: "include" });
+
+  for (const { id } of tasks) {
+    const args = { task_id: id };
+    let task = await call(client, "get_task", args);
+
+    try {
+      if (busyStatuses.includes(task.status)) {
+        await call(client, "interrupt_task", args);
+        task = await call(client, "get_task", args);
+      }
+
+      if (task.session_id) await deleteTask(service, task);
+    } catch (error) {
+      failures.push(`Session ${task.session_id} remains: ${error.message}`);
+    }
+  }
+
+  if (failures.length) throw new Error(failures.join("\n"));
+}
+
 /** Runs `check` against the packaged service with its own data, then stops it. */
 export async function withPackage(check) {
   const root = await realpath(
@@ -257,6 +286,7 @@ export async function withPackage(check) {
   const cleanupFailures = [];
 
   for (const cleanup of [
+    () => failures.length && context.build && deleteSessions(context),
     () => context.client?.close(),
     () =>
       stopService(service).catch((error) => {
