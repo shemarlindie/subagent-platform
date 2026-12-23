@@ -592,13 +592,24 @@ path as unused, declare its entry point in `knip.json`.
 [UI verification](ui-verification.md) covers manual browser checks.
 [Live Claude checks](claude-verification.md#live-claude-checks) and
 [Codex CLI qualification](codex-cli.md#qualify-a-candidate-cli) cover opt-in
-tests that make model calls. Probes that run Claude Code outside the provider
-should carry the extension's entrypoint, as worker sessions do. Pass
-`claudeEnvironment(process.env)` as the Agent SDK's `env`, or prefix a CLI run
-with `CLAUDE_CODE_ENTRYPOINT=subagent-platform`. Before changing performance
-behavior, compare message latency and scheduler work with the timing records,
-transport measurements and resource samples in
+tests that make model calls. Before changing performance behavior, compare
+message latency and scheduler work with the timing records, transport
+measurements and resource samples in
 [Measure performance](logging.md#measure-performance).
+
+### Probe sessions
+
+Don't save a probe's session unless the probe needs to resume or inspect it.
+Delete a saved session as soon as the probe no longer needs it, even if the
+probe fails. Probes that run outside the provider should identify themselves as
+worker sessions do.
+
+| Probe            | Skip saving                | Identify                                          | Delete                    |
+| ---------------- | -------------------------- | ------------------------------------------------- | ------------------------- |
+| Claude Agent SDK | `persistSession: false`    | Pass `claudeEnvironment(process.env)` as `env`    | `deleteSession`           |
+| Claude Code CLI  | `--no-session-persistence` | Set `CLAUDE_CODE_ENTRYPOINT=subagent-platform`    | The SDK's `deleteSession` |
+| Codex app-server | `ephemeral: true`          | Send the worker's `clientInfo` and `threadSource` | `thread/delete`           |
+| Codex CLI        | `codex exec --ephemeral`   | Not available                                     | `codex delete`            |
 
 ### Choosing test coverage
 
