@@ -324,6 +324,7 @@ function previewViewPart(
 
   return {
     ...previewChat(taskFor(task), events, args),
+    models: previewTaskModels(options, task),
     ...(missingTaskFolder(task) && { missing: true }),
   };
 }
@@ -535,7 +536,6 @@ export function previewTool(
       namedTask?.provider === "codex",
     ),
     app_list_commands: { commands: previewCommands(namedTask) },
-    app_list_task_models: { models: previewTaskModels(options, namedTask) },
     list_workers: catalogRead(args.catalog, [
       previewClaudeWorker(options, args.repository),
       {

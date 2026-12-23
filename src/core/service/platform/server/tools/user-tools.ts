@@ -107,13 +107,6 @@ export function userTools(
       schema: taskId,
       run: async (a) => ({ commands: await c.commands(owner, a.task_id) }),
     }),
-    app_list_task_models: tool({
-      readOnly: true,
-      description:
-        "User interface only: the models a task's next turn is offered, under the settings the task started with.",
-      schema: taskId,
-      run: async (a) => ({ models: await c.taskModels(owner, a.task_id) }),
-    }),
     app_raise_budget: tool({
       description:
         "User interface only: apply higher task budget limits without sending a message or starting a turn. Each limit can only increase or be set to null to remove the limit.",

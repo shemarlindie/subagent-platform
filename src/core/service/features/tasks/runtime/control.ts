@@ -81,6 +81,7 @@ import { decideDelivery, uncertainSteer } from "./steer-delivery.ts";
 import { TaskChanges } from "./task-changes.ts";
 import { DeletionSelection, type ProjectSelection } from "./task-deletion.ts";
 import { trustTaskFolder } from "./task-folder-trust.ts";
+import { TaskModels } from "./task-models.ts";
 import { startTask, type StartArguments } from "./task-start.ts";
 import { measureTaskWait, recordTaskTiming, sendRef } from "./timing.ts";
 import { runTaskTurn } from "./turn-execution.ts";
@@ -134,6 +135,7 @@ export class Control {
   updateWaits = new UpdateWaits();
   /** The panel's activity pages, with each task's tally of older events. */
   activity: ActivityPages;
+  taskModels: TaskModels;
   projects?: Projects;
   attachments: Attachments;
   /** Each task's data folder, `<data>/tasks/<task id>`, which holds its attachments and visuals. */
@@ -175,6 +177,16 @@ export class Control {
     this.prompts = new SessionPrompts(store, this.attachments);
     this.drafts = new Drafts(store.bus);
     this.activity = new ActivityPages(store);
+
+    this.taskModels = new TaskModels(
+      async (task) => {
+        const folder = await this.approvedFolder(task.repository);
+        const provider = providers.get(task.provider);
+
+        return (await provider?.taskModels?.(task, folder)) ?? [];
+      },
+      (owner) => store.markChanged(owner),
+    );
 
     // Plan usage is the account's, so every owner's panel shows it.
     for (const provider of providers.values()) {
@@ -413,20 +425,11 @@ export class Control {
     return task;
   }
 
-  /** The models a task's next turn is offered, under the task's own settings. */
-  async taskModels(owner: string, id: string) {
-    const task = this.store.get(id, owner);
-    const folder = await this.approvedFolder(task.repository);
-    const provider = this.providers.get(task.provider);
-
-    return (await provider?.taskModels?.(task, folder)) ?? [];
-  }
-
-  /** Sets the speed of the task's next turn, if `taskModels` offers it. */
+  /** Sets the speed of the task's next turn, if its models offer it. */
   async setSpeed(owner: string, id: string, speed: string) {
-    const { model } = this.currentTask(owner, id);
-    const models = await this.taskModels(owner, id).catch(() => []);
-    requireSpeed(models, model, speed);
+    const current = this.currentTask(owner, id);
+    const models = await this.taskModels.read(current).catch(() => []);
+    requireSpeed(models, current.model, speed);
 
     // The task can start a turn or be deleted during the read.
     const task = this.currentTask(owner, id);

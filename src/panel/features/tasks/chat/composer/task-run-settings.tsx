@@ -15,7 +15,6 @@ import {
   runSettings,
 } from "./run-settings.ts";
 import { TaskSettingsPopover } from "./task-settings-popover.tsx";
-import { useTaskModels } from "./use-task-models.ts";
 
 type TaskRunSettingsProps = { task: Task };
 
@@ -23,14 +22,15 @@ type TaskRunSettingsProps = { task: Task };
 export function TaskRunSettings({ task }: TaskRunSettingsProps) {
   const workers = useSnapshot((state) => state.workers);
 
-  const items = useSnapshot((state) =>
-    state.chat?.task === task.id ? state.chat.items : undefined,
+  const chat = useSnapshot((state) =>
+    state.chat?.task === task.id ? state.chat : undefined,
   );
 
+  const items = chat?.items;
   const limits = useMemo(() => latestSettingLimits(items), [items]);
   const effective = effectiveRunSettings(task);
 
-  const models = useTaskModels(task);
+  const models = chat?.models ?? [];
   const worker = workers.find((item) => item.provider === task.provider);
   const profile = titleCase(task.worker_profile);
   const settings = runSettings(task, worker, models, effective, limits);

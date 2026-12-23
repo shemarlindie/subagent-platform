@@ -44,8 +44,6 @@ function setup(
   const { controller } = setupController();
   const tool = vi.spyOn(controller, "tool").mockResolvedValue({});
   vi.spyOn(controller, "refresh").mockResolvedValue();
-  // The settings summary reads the task's models, which these tests don't use.
-  vi.spyOn(controller.taskDetails.models, "follow").mockReturnValue();
 
   // The open task is listed, as the inspector opens it from the task list.
   const snapshot = {

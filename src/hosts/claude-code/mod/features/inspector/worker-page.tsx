@@ -18,7 +18,6 @@ import {
   latestSettingLimits,
   runSettings,
 } from "../../../../../panel/features/tasks/chat/composer/run-settings.ts";
-import { taskModelsKey } from "../../../../../panel/features/tasks/shared/task-models.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Page } from "../../layout/page.tsx";
 import { Action } from "../../ui/action.tsx";
@@ -42,9 +41,8 @@ type WorkerDetails = ReturnType<typeof taskWorker>;
  * its next turn is offered give the model's display name and speeds.
  */
 function taskWorker(task: Task) {
-  const { controller, state } = view();
-  controller.taskDetails.models.follow(task);
-  const models = state.taskModels[taskModelsKey(task)] ?? [];
+  const { state } = view();
+  const models = (state.chat?.task === task.id && state.chat.models) || [];
 
   return {
     worker: state.workers.find(({ provider }) => provider === task.provider),

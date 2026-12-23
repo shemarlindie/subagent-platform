@@ -1,10 +1,7 @@
 import type { MessageAttachment } from "../../../core/shared/attachments/model.ts";
 import type { Event } from "../../../core/shared/events/types.ts";
 import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
-import type {
-  ModelChoice,
-  SandboxSetupStatus,
-} from "../../../core/shared/providers/types.ts";
+import type { SandboxSetupStatus } from "../../../core/shared/providers/types.ts";
 import type { PanelSettings } from "../../../core/shared/settings/settings-schema.ts";
 import type { PendingTaskUpdates } from "../../../core/shared/tasks/conversation/parent-updates.ts";
 import type { GitState } from "../../../core/shared/tasks/model.ts";
@@ -242,8 +239,6 @@ export type Snapshot = {
    * forms. Cleared when the project list or global workers change.
    */
   projectWorkers: Record<string, Worker[]>;
-  /** The models each followed task's next turn is offered, by `taskModelsKey`. */
-  taskModels: Record<string, ModelChoice[]>;
   /** Sandbox setups the user started here, by provider. */
   sandboxSetup: Record<string, SandboxSetupStatus>;
   projects: Project[];

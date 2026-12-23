@@ -6,7 +6,6 @@ import type { ChatItem } from "../../../../../core/shared/tasks/conversation/cha
 import { ControllerContext } from "../../../../app/state/controller-context.tsx";
 import { setup, task } from "../../../../app/state/controller-test-harness.ts";
 import type { Task } from "../../../../app/state/types.ts";
-import { taskModelsKey } from "../../shared/task-models.ts";
 import { TaskRunSettings } from "./task-run-settings.tsx";
 
 function settingsOf(overrides: Partial<Task>, items: ChatItem[] = []) {
@@ -16,9 +15,11 @@ function settingsOf(overrides: Partial<Task>, items: ChatItem[] = []) {
 
   vi.spyOn(controller, "getSnapshot").mockReturnValue({
     ...controller.getSnapshot(),
-    chat: { task: "task-1", cursor: 2, items },
-    taskModels: {
-      [taskModelsKey(shown)]: [
+    chat: {
+      task: "task-1",
+      cursor: 2,
+      items,
+      models: [
         {
           value: "opus",
           resolvedModel: "claude-opus-5-5",
