@@ -32,7 +32,7 @@ test("an export restores every saved default on another owner", () => {
       providers: {
         claude: {
           permission_mode: "acceptEdits",
-          settings_files: false,
+          claude_code_settings: false,
           user_mcp: false,
         },
       },

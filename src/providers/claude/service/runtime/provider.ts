@@ -189,14 +189,14 @@ export class ClaudeAgentProvider implements Provider {
    * session loads.
    */
   private async discovery(settings?: SettingsValues, repository?: string) {
-    const { settings_files } = claudeSettingsSchema.parse(
+    const { claude_code_settings: useSettings } = claudeSettingsSchema.parse(
       settings?.providers.claude,
     );
 
     const status = await this.cli.status();
     const { executable: path, version } = status.details;
     if (!status.ready || !path) throw new Error(status.message);
-    const key = JSON.stringify([path, version, repository, settings_files]);
+    const key = JSON.stringify([path, version, repository, useSettings]);
 
     let discovery = this.discoveries.get(key);
 
@@ -204,7 +204,7 @@ export class ClaudeAgentProvider implements Provider {
       discovery = new ClaudeDiscovery(
         this.launch,
         path,
-        { settings_files },
+        { claude_code_settings: useSettings },
         undefined,
         repository,
       );

@@ -362,12 +362,12 @@ requests name the extension as the client.
 These user-only settings under `providers.claude` apply to delegated sessions.
 Each task keeps the values it started with.
 
-| Setting          | Default | Choices                                                                                                                                                       |
-| ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sandbox`        | `false` | `true` requires Claude Code’s Bash sandbox. Otherwise Claude Code settings and managed policy apply.                                                          |
-| `subagents`      | `true`  | `false` blocks the Agent tool and its legacy Task name.                                                                                                       |
-| `settings_files` | `true`  | `false` loads no user, project or local settings files, so their instructions, skills, hooks, permission rules, sandbox settings and MCP servers don't apply. |
-| `user_mcp`       | `true`  | `false` ignores MCP servers from your Claude Code configuration, including `.mcp.json`, user-scope and plugin servers. `settings_files: false` does the same. |
+| Setting                | Default | Choices                                                                                                                                                             |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sandbox`              | `false` | `true` requires Claude Code’s Bash sandbox. Otherwise Claude Code settings and managed policy apply.                                                                |
+| `subagents`            | `true`  | `false` blocks the Agent tool and its legacy Task name.                                                                                                             |
+| `claude_code_settings` | `true`  | `false` loads no user, project or local settings, so their instructions, skills, hooks, permission rules, sandbox settings and MCP servers don't apply.             |
+| `user_mcp`             | `true`  | `false` ignores MCP servers from your Claude Code configuration, including `.mcp.json`, user-scope and plugin servers. `claude_code_settings: false` does the same. |
 
 The parent agent can turn on the Claude sandbox for one task. Only you can turn
 it off when the setting is on. See [Task tools](mcp-reference.md#task-tools).
@@ -427,8 +427,8 @@ turn used.
 ### Claude policy
 
 Claude Code enforces managed settings from the admin console, device management
-or a `managed-settings.json` file, even when `settings_files` is off. The panel
-shows the settings an idle Claude session reports and caches them for five
+or a `managed-settings.json` file, even when `claude_code_settings` is off. The
+panel shows the settings an idle Claude session reports and caches them for five
 minutes. An API key on a custom `ANTHROPIC_BASE_URL` receives no console policy.
 
 | Policy                                                                                                                     | New tasks                                                                    | Panel                                                                                                                      |

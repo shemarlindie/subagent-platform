@@ -354,7 +354,7 @@ test("Claude tasks keep their session settings, and read-only profiles start in 
         claude: {
           sandbox: true,
           subagents: false,
-          settings_files: false,
+          claude_code_settings: false,
           user_mcp: false,
         },
       },
@@ -378,7 +378,7 @@ test("Claude tasks keep their session settings, and read-only profiles start in 
   assert.deepEqual(taskOptions(store.get(write.id, "alice")).claude_policy, {
     sandbox: true,
     subagents: false,
-    settings_files: false,
+    claude_code_settings: false,
     user_mcp: false,
   });
 
@@ -393,7 +393,7 @@ test("Claude tasks keep their session settings, and read-only profiles start in 
   c.settings.update("alice", {
     set: {
       providers: {
-        claude: { sandbox: false, settings_files: true, user_mcp: true },
+        claude: { sandbox: false, claude_code_settings: true, user_mcp: true },
       },
     },
   });
@@ -401,7 +401,7 @@ test("Claude tasks keep their session settings, and read-only profiles start in 
   assert.deepEqual(taskOptions(store.get(write.id, "alice")).claude_policy, {
     sandbox: true,
     subagents: false,
-    settings_files: false,
+    claude_code_settings: false,
     user_mcp: false,
   });
 

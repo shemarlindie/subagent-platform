@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { test } from "vitest";
+import { test, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { extensionPluginOff } from "./extension-plugin.ts";
+import { savedSettings } from "./saved-settings.ts";
 
-test("the extension's plugin is off for every marketplace the settings files enable it from", async (t) => {
+test("the extension's plugin is off for every marketplace the settings enable it from", async (t) => {
   const root = await testDirectory(t, "extension-plugin-");
   const config = join(root, "config");
   const workspace = join(root, "workspace");
@@ -32,11 +33,10 @@ test("the extension's plugin is off for every marketplace the settings files ena
     settings({ "subagent-platform@local-dev": true }),
   );
 
-  assert.deepEqual(
-    await extensionPluginOff(workspace, { CLAUDE_CONFIG_DIR: config }),
-    {
-      "subagent-platform@shemarlindie": false,
-      "subagent-platform@local-dev": false,
-    },
-  );
+  vi.stubEnv("CLAUDE_CONFIG_DIR", config);
+
+  assert.deepEqual(extensionPluginOff(await savedSettings(true, workspace)), {
+    "subagent-platform@shemarlindie": false,
+    "subagent-platform@local-dev": false,
+  });
 });

@@ -13,7 +13,7 @@
         "claude_policy": {
           "sandbox": false,
           "subagents": true,
-          "settings_files": true,
+          "claude_code_settings": true,
           "user_mcp": true
         }
       }

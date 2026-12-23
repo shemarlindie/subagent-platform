@@ -131,7 +131,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
   private timer?: ReturnType<typeof setTimeout>;
   private watchers = new Set<() => void>();
   private warnedEventShape = false;
-  private settingsFiles = claudeOverrideDefaults.settings_files;
+  private useSettings = claudeOverrideDefaults.claude_code_settings;
 
   constructor(
     private launch: typeof query,
@@ -156,7 +156,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
    * window past a warning threshold, so this reads the undocumented
    * `unifiedWindows`. Anything unexpected leaves the value as it is.
    */
-  fromMessage(message: SDKMessage, settingsFiles: boolean) {
+  fromMessage(message: SDKMessage, useSettings: boolean) {
     if (message.type !== "rate_limit_event") return;
 
     // Typed, but checked anyway, as throwing here would fail the turn.
@@ -186,7 +186,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
 
     // Only a read gives the plan and the per-model windows.
     if (!this.value) {
-      this.refresh(settingsFiles);
+      this.refresh(useSettings);
 
       return;
     }
@@ -227,11 +227,11 @@ export class ClaudePlanUsage implements PlanUsageReader {
 
   /**
    * Reads now, or as soon as the interval allows. Without a watcher nothing
-   * would show the result, so nothing is read. Reads load settings files as
+   * would show the result, so nothing is read. Reads use Claude Code settings as
    * the latest caller's settings or turn says.
    */
-  refresh(settingsFiles?: boolean) {
-    if (settingsFiles !== undefined) this.settingsFiles = settingsFiles;
+  refresh(useSettings?: boolean) {
+    if (useSettings !== undefined) this.useSettings = useSettings;
     if (!this.watchers.size) return;
 
     if (this.reading) {
@@ -277,13 +277,14 @@ export class ClaudePlanUsage implements PlanUsageReader {
     return this.start();
   }
 
-  /** Reads load settings files as the latest caller's settings say. */
+  /** Reads use Claude Code settings as the latest caller's settings say. */
   private followSettings(settings?: SettingsValues) {
-    const settingsFiles =
+    const useSettings =
       settings &&
-      claudeSettingsSchema.parse(settings.providers.claude).settings_files;
+      claudeSettingsSchema.parse(settings.providers.claude)
+        .claude_code_settings;
 
-    if (settingsFiles !== undefined) this.settingsFiles = settingsFiles;
+    if (useSettings !== undefined) this.useSettings = useSettings;
   }
 
   private start() {
@@ -328,7 +329,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
   private async read() {
     const usage = await withReadSession(
       this.launch,
-      this.settingsFiles,
+      this.useSettings,
       {
         pathToClaudeCodeExecutable: await this.cli.executable(),
         cwd: tmpdir(),

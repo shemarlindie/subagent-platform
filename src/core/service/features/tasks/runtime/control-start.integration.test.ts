@@ -69,14 +69,15 @@ test("discovery and effort validation use each owner's current settings", async 
       value: "configured-model",
       displayName: "Configured model",
       description: "",
-      supportsEffort: settings?.providers.claude?.settings_files === false,
+      supportsEffort:
+        settings?.providers.claude?.claude_code_settings === false,
     },
   ];
 
   const { c, repo, store } = await setup(provider);
 
   c.settings.update("alice", {
-    set: { providers: { claude: { settings_files: false } } },
+    set: { providers: { claude: { claude_code_settings: false } } },
   });
 
   const alice = (await c.availableWorkers("alice"))[0];
@@ -101,7 +102,7 @@ test("discovery and effort validation use each owner's current settings", async 
   );
 
   c.settings.update("alice", {
-    set: { providers: { claude: { settings_files: true } } },
+    set: { providers: { claude: { claude_code_settings: true } } },
   });
 
   await assert.rejects(

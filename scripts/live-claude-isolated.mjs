@@ -15,8 +15,8 @@ export async function runIsolatedScenario({
 }) {
   try {
     for (const settings of [
-      { settings_files: false, user_mcp: true },
-      { settings_files: true, user_mcp: false },
+      { claude_code_settings: false, user_mcp: true },
+      { claude_code_settings: true, user_mcp: false },
     ]) {
       await rm(join(root, "hook-fired"), { force: true });
 
@@ -84,7 +84,7 @@ export async function runIsolatedScenario({
 
       assert.equal(
         native.skills.includes("marker-skill"),
-        settings.settings_files,
+        settings.claude_code_settings,
         "Project skill loading differs from settings policy",
       );
 
@@ -109,7 +109,7 @@ export async function runIsolatedScenario({
 
       assert.equal(
         hookFired,
-        settings.settings_files,
+        settings.claude_code_settings,
         "Project hook loading differs from settings policy",
       );
 
