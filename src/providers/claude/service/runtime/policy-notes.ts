@@ -109,6 +109,7 @@ const IGNORED = new Set([
   "prependPlugins",
   "appendPlugins",
   "pluginConfigs",
+  "pluginRedirects",
   "pluginTrustMessage",
   "pluginSuggestionMarketplaces",
   "extraKnownMarketplaces",

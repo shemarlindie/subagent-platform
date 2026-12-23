@@ -82,6 +82,8 @@ const acrossTurns = "Each turn starts a new Claude Code process.";
 const userSettings = "It changes Claude Code settings outside the task.";
 const outsideWork = "It starts work outside the task and its budget.";
 const account = "It changes your Claude account.";
+const artifacts = "Tasks can't publish artifacts to claude.ai.";
+const terminal = "It changes only the terminal's display.";
 
 /**
  * Claude Code's own commands that tasks run. Its other commands are refused
@@ -118,24 +120,36 @@ const refusalReasons = new Map([
   ["model", modelSettings],
   ["effort", modelSettings],
   ["fast", modelSettings],
+  ["advisor", modelSettings],
   ["clear", conversation],
   ["rename", "Rename the task instead."],
   ["loop", acrossTurns],
   ["goal", acrossTurns],
+  ["reload-plugins", acrossTurns],
+  ["reload-skills", acrossTurns],
   ["config", userSettings],
   ["autocompact", userSettings],
   ["output-style", userSettings],
   ["import", userSettings],
   ["auto-mode-setup", userSettings],
   ["update-config", userSettings],
+  ["mcp", userSettings],
+  ["plugin-authoring", userSettings],
   ["doctor", userSettings],
   ["ultrareview", outsideWork],
   ["batch", outsideWork],
+  ["eval-builder", outsideWork],
   ["schedule", outsideWork],
   ["design-consent", account],
   ["design-revoke", account],
   ["extra-usage", account],
   ["usage-credits", account],
+  ["design", artifacts],
+  ["design-sync", artifacts],
+  ["slides", artifacts],
+  ["whiteboard", artifacts],
+  ["color", terminal],
+  ["focus", terminal],
 ]);
 
 export const claudeTaskPolicy = {
