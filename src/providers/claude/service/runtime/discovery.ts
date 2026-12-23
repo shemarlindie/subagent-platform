@@ -26,9 +26,10 @@ import {
 import {
   accountFastSpeed,
   creditsCoverFastMode,
-  savedFastMode,
+  savesFastMode,
   supportsFastMode,
 } from "../configuration/fast-mode.ts";
+import { savedSettings } from "../configuration/saved-settings.ts";
 import {
   policySettings,
   readSessionSettings,
@@ -316,7 +317,7 @@ export class ClaudeDiscovery {
     private executable: string,
     private configuration: Pick<
       ClaudePolicy,
-      "settings_files"
+      "claude_code_settings"
     > = claudeOverrideDefaults,
     private resolve: typeof resolveSettings = resolveSettings,
     private cwd?: string,
@@ -341,7 +342,7 @@ export class ClaudeDiscovery {
 
   private async discover(includeModels: boolean) {
     const started = performance.now();
-    const { settings_files } = this.configuration;
+    const { claude_code_settings } = this.configuration;
 
     // Outside any project unless one is given, as a folder's own settings
     // apply only to tasks there.
@@ -351,7 +352,7 @@ export class ClaudeDiscovery {
 
     return withReadSession<Discovered>(
       this.launch,
-      settings_files,
+      claude_code_settings,
       {
         pathToClaudeCodeExecutable: this.executable,
         cwd,
@@ -368,7 +369,10 @@ export class ClaudeDiscovery {
           ? await withSpeeds(
               session,
               await session.initializationResult(),
-              () => savedFastMode(settings_files, cwd, this.resolve),
+              async () =>
+                savesFastMode(
+                  await savedSettings(claude_code_settings, cwd, this.resolve),
+                ),
             )
           : [];
 

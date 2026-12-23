@@ -28,7 +28,7 @@ test("an export creates a private file in the home folder containing the saved d
         worktree_branch_prefix: "exported/",
         budget: { max_cost_usd: { enabled: false, amount: 17 } },
       },
-      providers: { claude: { settings_files: false, user_mcp: false } },
+      providers: { claude: { claude_code_settings: false, user_mcp: false } },
     },
   });
 
@@ -43,7 +43,7 @@ test("an export creates a private file in the home folder containing the saved d
         worktree_branch_prefix: "exported/",
         budget: { max_cost_usd: { enabled: false, amount: 17 } },
       },
-      providers: { claude: { settings_files: false, user_mcp: false } },
+      providers: { claude: { claude_code_settings: false, user_mcp: false } },
     },
   });
 

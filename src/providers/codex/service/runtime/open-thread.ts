@@ -10,6 +10,7 @@ import { recordSpeed } from "../../../../core/service/features/providers/speed-r
 import { workerInstructions } from "../../../../core/service/features/providers/worker-instructions.ts";
 import { logEvent } from "../../../../core/service/platform/logging/logger.ts";
 import { optionsForProvider } from "../../../../core/shared/providers/options.ts";
+import { threadIdentity } from "../configuration/client-identity.ts";
 import { workspaceRoots } from "../configuration/managed-policy.ts";
 import { threadPolicy } from "../configuration/permissions.ts";
 import { tierSpeed } from "../configuration/speed.ts";
@@ -213,6 +214,7 @@ export async function openThread(
       })
     : client.request("thread/start", {
         ...params,
+        ...threadIdentity,
         projectId: await projectFor(client, ctx.task.repository),
         dynamicTools: effective.subagents
           ? [...dynamicTools, childResultTool]

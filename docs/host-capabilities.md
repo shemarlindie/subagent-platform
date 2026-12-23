@@ -40,9 +40,8 @@ authenticated MCP Apps bridge and needs no browser bearer token. The panel
 pauses [long polling](architecture.md#context-and-result-delivery) when the host
 marks the document as hidden.
 
-Host support for long-lived MCP calls needs separate verification. See the
-[MCP reference](mcp-reference.md#app-and-user-authority) for the wait contract
-and [Transport](panel-guide.md#transport) for refresh behavior.
+Host support for long-lived MCP calls needs separate verification. See
+[Transport](panel-guide.md#transport) for refresh behavior.
 
 ## Panel messages to the parent chat
 
@@ -50,7 +49,7 @@ The panel sends nothing to the chat on its own. In a thread panel, **Ask Codex**
 and **Send to Codex** in
 [Pending worker updates](panel-guide.md#pending-worker-updates) use the portable
 `App.sendMessage` call. Codex sends the text at once, or queues it behind an
-active turn. Global panels send nothing to the chat.
+active turn.
 
 ### Observed and unverified behavior
 
@@ -112,27 +111,21 @@ unsupported, malformed, unavailable or unapproved hint falls back to explicit
 project selection or same-chat task history. The adapter reads directory context
 only and inherits no host permission profile.
 
-The adapter follows public Codex source at
-[`c5d242fa`](https://github.com/openai/codex/commit/c5d242fa7907bff1b7a7e26e95febc548c0a6963)
-and the reviewed `rust-v0.160.0` release:
+The adapter follows the public Codex source, last checked at `rust-v0.180.0`:
 
-- [MCP tool metadata](https://github.com/openai/codex/blob/c5d242fa7907bff1b7a7e26e95febc548c0a6963/codex-rs/core/src/mcp_tool_call.rs)
-  supplies optional `threadId` and `sessionId`.
-- [MCP client capability detection](https://github.com/openai/codex/blob/c5d242fa7907bff1b7a7e26e95febc548c0a6963/codex-rs/codex-mcp/src/rmcp_client.rs)
-  opts into sandbox metadata through `experimental`.
-- [Sandbox serialization](https://github.com/openai/codex/blob/c5d242fa7907bff1b7a7e26e95febc548c0a6963/codex-rs/codex-mcp/src/runtime.rs)
-  and
-  [PathUri](https://github.com/openai/codex/blob/c5d242fa7907bff1b7a7e26e95febc548c0a6963/codex-rs/utils/path-uri/src/lib.rs)
-  define the camelCase cwd field and file-URI form.
-
-Public CLI and core source does not prove that a particular closed-source
-desktop installation delivers this metadata.
+- [MCP tool metadata](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/mcp_tool_call.rs)
+  supplies `threadId`.
+- [Sandbox metadata](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/codex-mcp/src/sandbox_metadata.rs)
+  defines the capability names and `sandboxCwd`. It lists
+  `codex/sandbox-state-meta` as a deprecated alias of `codex/sandbox-state`.
+- [PathUri](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/utils/path-uri/src/lib.rs)
+  defines the file URI form.
 
 ### Context precedence
 
 - The conversation comes from an explicit argument, then the optional
   [`openai/session`](https://developers.openai.com/plugins/reference), then the
-  Codex `threadId`. The service never substitutes `sessionId` for `threadId`.
+  Codex `threadId`.
 - An explicitly selected owned task supplies its own scope. Conflicting
   repository, revision or conversation arguments cause an error.
 - `conversation_id: null` bypasses host correlation and means all chats.

@@ -14,7 +14,7 @@ import { type ClaudePolicy } from "../../shared/permissions.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 import { claudeEnvironment } from "../configuration/execution-environment.ts";
 import { extensionPluginOff } from "../configuration/extension-plugin.ts";
-import { FAST_SPEED, savedFastMode } from "../configuration/fast-mode.ts";
+import { FAST_SPEED, savesFastMode } from "../configuration/fast-mode.ts";
 import {
   adminTokenRule,
   claudeAdminToken,
@@ -22,6 +22,7 @@ import {
   folderRules,
   writesStaging,
 } from "../configuration/file-access.ts";
+import { savedSettings } from "../configuration/saved-settings.ts";
 import { recordClaudeFileEdits } from "./file-edits.ts";
 import { isWorkerTool, workerToolNames } from "./worker-tool-names.ts";
 import {
@@ -47,10 +48,12 @@ const uncheckedPresentation: InputPresentation = {
 /** Which Claude Code settings a session loads, and whether their MCP servers join the extension's. */
 function settingsOptions(policy: ClaudePolicy) {
   return {
-    settingSources: policy.settings_files ? ["user", "project", "local"] : [],
+    settingSources: policy.claude_code_settings
+      ? ["user", "project", "local"]
+      : [],
     // Strict MCP config also ignores servers outside settings files, such as
     // `.mcp.json`, user-scope servers and plugins.
-    ...(policy.settings_files && policy.user_mcp
+    ...(policy.claude_code_settings && policy.user_mcp
       ? {}
       : { strictMcpConfig: true }),
   } satisfies Partial<Options>;
@@ -88,6 +91,7 @@ export async function claudeTurnOptions(
 
   const { workspace } = c.task;
   if (!workspace) throw new Error("The task has no workspace.");
+  const saved = await savedSettings(policy.claude_code_settings, workspace);
   const adminToken = await claudeAdminToken();
   const attachments = c.attachments;
   const { staging, published } = c.visuals;
@@ -122,10 +126,8 @@ export async function claudeTurnOptions(
       bashEditDiffEnabled: true,
       fastMode: c.task.speed
         ? c.task.speed === FAST_SPEED
-        : await savedFastMode(policy.settings_files, workspace),
-      ...(policy.settings_files
-        ? { enabledPlugins: await extensionPluginOff(workspace) }
-        : {}),
+        : savesFastMode(saved),
+      enabledPlugins: extensionPluginOff(saved),
       permissions: {
         allow: [...workerToolNames, ...folderRules(staging)],
         // Inside the sandbox, Claude Code applies these to every program.

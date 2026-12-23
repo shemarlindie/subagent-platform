@@ -6,6 +6,7 @@ import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
 
 import { within } from "../../../../core/service/platform/timeout.ts";
+import { clientInfo } from "../configuration/client-identity.ts";
 import { listEntries } from "./list-entries.ts";
 
 const frame = z.object({
@@ -96,7 +97,7 @@ export class AppServerClient {
 
     try {
       const initialized = await client.request("initialize", {
-        clientInfo: { name: "subagent-platform", version: "1" },
+        clientInfo,
         capabilities: { experimentalApi: true, requiredHumanApproval: true },
       });
 

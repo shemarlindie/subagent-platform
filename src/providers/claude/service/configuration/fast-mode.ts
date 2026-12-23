@@ -1,8 +1,8 @@
-import {
-  resolveSettings,
-  type ModelInfo,
-  type Query,
-  type SDKControlInitializeResponse,
+import type {
+  ModelInfo,
+  Query,
+  SDKControlInitializeResponse,
+  Settings,
 } from "@anthropic-ai/claude-agent-sdk";
 
 import { logError } from "../../../../core/service/platform/logging/logger.ts";
@@ -67,23 +67,7 @@ export const supportsFastMode = ({
  * Whether the user's own settings turn fast mode on for new sessions. SDK
  * sessions ignore that setting, so tasks read it and ask for fast mode.
  */
-export async function savedFastMode(
-  settingsFiles: boolean,
-  cwd: string,
-  resolve = resolveSettings,
-) {
-  if (!settingsFiles) return false;
-
-  try {
-    const { effective } = await resolve({
-      cwd,
-      settingSources: ["user", "project", "local"],
-    });
-
-    return !!effective.fastMode && !effective.fastModePerSessionOptIn;
-  } catch (error) {
-    logError("provider.fast_mode_read_failed", error);
-
-    return false;
-  }
-}
+export const savesFastMode = ({
+  fastMode,
+  fastModePerSessionOptIn,
+}: Settings) => !!fastMode && !fastModePerSessionOptIn;

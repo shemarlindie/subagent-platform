@@ -73,8 +73,8 @@ type CommandLifecycle = {
 /** How long an interrupt may take before the process is stopped instead. */
 const INTERRUPT_GRACE_MS = 10_000;
 
-const loadsSettingsFiles = (settings?: SettingsValues) =>
-  claudeSettingsSchema.parse(settings?.providers.claude).settings_files;
+const usesClaudeCodeSettings = (settings?: SettingsValues) =>
+  claudeSettingsSchema.parse(settings?.providers.claude).claude_code_settings;
 
 export class ClaudeAgentProvider implements Provider {
   id = "claude";
@@ -179,19 +179,19 @@ export class ClaudeAgentProvider implements Provider {
     refresh = false,
   ) {
     return (
-      await this.discovery(loadsSettingsFiles(settings), repository)
+      await this.discovery(usesClaudeCodeSettings(settings), repository)
     ).models(refresh);
   }
 
   async taskModels(task: Task, repository?: string) {
-    const { settings_files } = readClaudeTaskOptions(task).claude_policy;
+    const { claude_code_settings } = readClaudeTaskOptions(task).claude_policy;
 
-    return (await this.discovery(settings_files, repository)).models();
+    return (await this.discovery(claude_code_settings, repository)).models();
   }
 
   async policy(settings?: SettingsValues, repository?: string) {
     return (
-      await this.discovery(loadsSettingsFiles(settings), repository)
+      await this.discovery(usesClaudeCodeSettings(settings), repository)
     ).policy();
   }
 
@@ -203,11 +203,11 @@ export class ClaudeAgentProvider implements Provider {
    * One discovery per project folder and configuration, as both change what a
    * session loads.
    */
-  private async discovery(settings_files: boolean, repository?: string) {
+  private async discovery(useSettings: boolean, repository?: string) {
     const status = await this.cli.status();
     const { executable: path, version } = status.details;
     if (!status.ready || !path) throw new Error(status.message);
-    const key = JSON.stringify([path, version, repository, settings_files]);
+    const key = JSON.stringify([path, version, repository, useSettings]);
 
     let discovery = this.discoveries.get(key);
 
@@ -215,7 +215,7 @@ export class ClaudeAgentProvider implements Provider {
       discovery = new ClaudeDiscovery(
         this.launch,
         path,
-        { settings_files },
+        { claude_code_settings: useSettings },
         undefined,
         repository,
       );

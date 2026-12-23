@@ -115,12 +115,14 @@ check it.
   Luna if the worker catalog lists one. Use a mock API when a live call is
   unavailable or the behavior under test is independent of the model’s response.
   Report what ran live and what was simulated.
+- Clean up [probe sessions](docs/development.md#probe-sessions), even after
+  failures.
 - Before any commit, push or pull request, you must run the full
   `review-and-improve` skill on changes not yet reviewed. Commits that only
   change release notes and versions are exempt.
 - HTTP integration suites need localhost TCP listeners on `127.0.0.1`. Request
   sandbox escalation up front if needed. Never skip these tests because listener
-  binding is denied. CI runners need the same access.
+  binding is denied.
 - Report meaningful design decisions, intentional departures from established
   patterns and remaining concerns, in proportion to the change.
 
@@ -192,7 +194,7 @@ documentation, commit messages, pull requests, plans and chat replies.
   point, then add the context, reasons and examples the reader needs.
 - Be concise, precise and consistent. Keep claims accurate, explain uncertainty
   and avoid repetition. Skip obvious or expected behavior, including what stays
-  the same.
+  the same. Don't deny things no reader would assume.
 - Use short paragraphs. Add headings, lists or tables when they help.
 - Avoid semicolons and dashes in sentences. Keep them where needed in code,
   commands, formatting and hyphenated words.

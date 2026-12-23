@@ -33,7 +33,7 @@ function commandsByName(commands: SlashCommand[]): ProviderCommand[] {
 /**
  * The commands a task's session offers, including its project's skills, read
  * in the task's folder by a session without a turn. Each folder and
- * settings-file choice keeps its own cached list.
+ * settings choice keeps its own cached list.
  */
 export class ClaudeCommands {
   private reads = new CommandCache();
@@ -46,18 +46,18 @@ export class ClaudeCommands {
   list(task: Task) {
     // Before its first turn, a task has only its repository.
     const cwd = task.workspace ?? task.repository;
-    const { settings_files } = readClaudeTaskOptions(task).claude_policy;
-    const key = JSON.stringify([cwd, settings_files]);
+    const { claude_code_settings } = readClaudeTaskOptions(task).claude_policy;
+    const key = JSON.stringify([cwd, claude_code_settings]);
 
-    return this.reads.get(key, () => this.discover(cwd, settings_files));
+    return this.reads.get(key, () => this.discover(cwd, claude_code_settings));
   }
 
-  private async discover(cwd: string, settingsFiles: boolean) {
+  private async discover(cwd: string, useSettings: boolean) {
     const started = performance.now();
 
     const found = await withReadSession(
       this.launch,
-      settingsFiles,
+      useSettings,
       {
         pathToClaudeCodeExecutable: await this.cli.executable(),
         cwd,

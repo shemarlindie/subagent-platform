@@ -117,7 +117,7 @@ test("Claude model discovery reads in a project folder, caching each folder and 
 
   const noFiles = withSetting(
     settings,
-    "providers.claude.settings_files",
+    "providers.claude.claude_code_settings",
     false,
   );
 
@@ -164,7 +164,7 @@ test("Claude command discovery reads the task's folder as its session would, kee
         permission_source: "task",
         claude_policy: resolveClaudePolicy({
           ...claudeOverrideDefaults,
-          settings_files: false,
+          claude_code_settings: false,
         }),
       },
     },
@@ -247,7 +247,7 @@ test("Claude discovery keeps concurrent requests, results and failures separate 
 
   const isolated = withSetting(
     defaults,
-    "providers.claude.settings_files",
+    "providers.claude.claude_code_settings",
     false,
   );
 
