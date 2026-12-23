@@ -86,6 +86,15 @@ When a newer candidate passes, set `qualified` in
 These scenarios run on x64 and ARM64. Their projects and blocked folders are
 temporary folders in your home folder, because sandboxes can write to Temp.
 
+Codex's sandbox can't start commands in an SSH session. Over SSH, sign in on the
+PC with the same account, then run the checks in its desktop session. From
+PowerShell in the checkout:
+
+```powershell
+$env:SUBAGENT_PLATFORM_LIVE_VERIFY = "1"
+powershell -ExecutionPolicy Bypass -File scripts/desktop-session.ps1 "node scripts/verify-live-codex.mjs"
+```
+
 | Scenario    | Checks                                                                                                                               |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `sandbox`   | **Ask for approval** writes in the project, **Read only** reads it, and neither writes outside. Nothing is approved.                 |
