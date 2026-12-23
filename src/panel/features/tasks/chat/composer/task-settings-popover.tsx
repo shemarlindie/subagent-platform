@@ -17,7 +17,8 @@ type TaskSettingsPopoverProps = {
 
 /**
  * The composer's settings summary as a button. Hovering or clicking opens the
- * settings in full, with the speed to use from the next turn.
+ * settings in full, with the speed to use from the next turn when the model
+ * offers more than Standard.
  */
 export function TaskSettingsPopover({
   task,
@@ -58,18 +59,20 @@ export function TaskSettingsPopover({
             }
           >
             {facts}
-            <SpeedRow
-              choices={speed.choices}
-              value={speed.id}
-              status={speed.status}
-              paused={speed.paused}
-              describe={(choice) => taskSpeedNote(speed, choice)}
-              onValueChange={(next) =>
-                controller.run(() =>
-                  controller.taskActions.setSpeed(task, next),
-                )
-              }
-            />
+            {speed.choices.length > 0 && (
+              <SpeedRow
+                choices={speed.choices}
+                value={speed.id}
+                status={speed.status}
+                paused={speed.paused}
+                describe={(choice) => taskSpeedNote(speed, choice)}
+                onValueChange={(next) =>
+                  controller.run(() =>
+                    controller.taskActions.setSpeed(task, next),
+                  )
+                }
+              />
+            )}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

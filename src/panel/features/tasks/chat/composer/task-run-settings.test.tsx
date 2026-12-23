@@ -42,8 +42,8 @@ function settingsOf(overrides: Partial<Task>, items: ChatItem[] = []) {
 
   return {
     list: view.getByRole("list", { name: "Task settings" }),
-    // The summary item names what the task started with, and its tooltip shows it.
-    summary: view.getByRole("listitem", { name: /^Worker profile/ }),
+    // The summary button names what the task started with, and its popover shows it.
+    summary: view.getByRole("button", { name: /^Worker profile/ }),
   };
 }
 
