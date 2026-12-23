@@ -19,8 +19,23 @@ export function withProviderOptions(
  * What a session reports beside what its task requested: what it runs with,
  * its speed, and its latest prompt cache and context usage records.
  */
-export type SessionOptionKey =
-  "effective" | "speed" | "prompt_cache" | "context_usage" | "token_usage";
+const SESSION_OPTIONS = [
+  "effective",
+  "speed",
+  "prompt_cache",
+  "context_usage",
+  "token_usage",
+] as const;
+
+export type SessionOptionKey = (typeof SESSION_OPTIONS)[number];
+
+/** A task's provider options without what its session reported. */
+export const requestedOptions = (options: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(options).filter(
+      ([key]) => !(SESSION_OPTIONS as readonly string[]).includes(key),
+    ),
+  );
 
 /** A task's options with one value its session reported. */
 export function withSessionOption(

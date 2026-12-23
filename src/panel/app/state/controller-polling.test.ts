@@ -585,10 +585,8 @@ test("a pending project read is shared, dropped once the global workers change, 
   await flush();
   assert.deepEqual(controller.getSnapshot().projectWorkers, {});
 
-  // A view that follows the folder reads it again, then only after a change.
-  controller.projectWorkerReads.follow("/repo");
+  void controller.projectWorkerReads.load("/repo");
   await flush();
-  controller.projectWorkerReads.follow("/repo");
   assert.equal(projectReads(), 2);
 
   const shownReady = () =>
@@ -602,8 +600,6 @@ test("a pending project read is shared, dropped once the global workers change, 
   await flush();
   assert.equal(controller.getSnapshot().projects.length, 1);
   assert.equal(shownReady(), true);
-  controller.projectWorkerReads.follow("/repo");
-  assert.equal(projectReads(), 3);
 });
 
 test("a project's workers are read each time a form asks, and a failed read keeps what it showed", async () => {

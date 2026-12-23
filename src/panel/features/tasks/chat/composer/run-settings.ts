@@ -70,18 +70,14 @@ export function effectiveRunSettings(task: Task) {
 export function runSettings(
   task: Task,
   worker: Worker | undefined,
+  models: readonly ModelChoice[],
   effective: ReturnType<typeof effectiveRunSettings>,
   limits: Map<string, Limit>,
 ): RunSetting[] {
   const reasoning = effective.effort ?? (task.reasoning_effort || "default");
 
   const settings: RunSetting[] = [
-    modelSetting(
-      task,
-      worker?.models ?? [],
-      effective.model,
-      limits.get("model"),
-    ),
+    modelSetting(task, models, effective.model, limits.get("model")),
     {
       name: "Reasoning",
       label:

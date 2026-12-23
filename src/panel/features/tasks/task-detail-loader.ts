@@ -9,6 +9,7 @@ import {
 import { mergeChat } from "./chat/chat-state.ts";
 import type { DraftFollower } from "./chat/drafts/draft-follower.ts";
 import type { TimingReporter } from "./controls/timing-reporter.ts";
+import { TaskModelReads } from "./shared/task-models.ts";
 
 interface TaskDetailContext {
   timing: Pick<TimingReporter, "observe" | "merge">;
@@ -71,10 +72,14 @@ export function detailReads(state: Snapshot) {
 
 /**
  * Merges the selected task's Chat and Activity without replacing newer
- * views, and reads turn history.
+ * views, and reads turn history and the models its next turn is offered.
  */
 export class TaskDetailLoader {
-  constructor(private context: TaskDetailContext) {}
+  readonly models: TaskModelReads;
+
+  constructor(private context: TaskDetailContext) {
+    this.models = new TaskModelReads(context);
+  }
 
   /**
    * Merges the Chat and Activity a view read for its request's selection.

@@ -18,6 +18,7 @@ import {
   latestSettingLimits,
   runSettings,
 } from "../../../../../panel/features/tasks/chat/composer/run-settings.ts";
+import { taskModelsKey } from "../../../../../panel/features/tasks/shared/task-models.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Page } from "../../layout/page.tsx";
 import { Action } from "../../ui/action.tsx";
@@ -37,36 +38,34 @@ const COMPACT = "/compact";
 type WorkerDetails = ReturnType<typeof taskWorker>;
 
 /**
- * The worker running a task, what it reports and the task's speed. Listed
- * workers leave out their model catalogs, so the task's project is read for
- * the model's display name and speeds, as the Codex panel's chat does.
+ * The worker running a task, what it reports and the task's speed. The models
+ * its next turn is offered give the model's display name and speeds.
  */
 function taskWorker(task: Task) {
   const { controller, state } = view();
-  const { repository } = task;
-
-  controller.projectWorkerReads.follow(repository);
-
-  const worker = (state.projectWorkers[repository] ?? state.workers).find(
-    ({ provider }) => provider === task.provider,
-  );
+  controller.taskDetails.models.follow(task);
+  const models = state.taskModels[taskModelsKey(task)] ?? [];
 
   return {
-    worker,
+    worker: state.workers.find(({ provider }) => provider === task.provider),
+    models,
     effective: effectiveRunSettings(task),
-    speed: taskSpeed(task, worker?.models ?? []),
+    speed: taskSpeed(task, models),
   };
 }
 
 /** The task's model, reasoning and permissions, as the worker reports them. */
-function taskSettings(task: Task, { worker, effective }: WorkerDetails) {
+function taskSettings(
+  task: Task,
+  { worker, models, effective }: WorkerDetails,
+) {
   const { chat } = view().state;
 
   const limits = latestSettingLimits(
     chat?.task === task.id ? chat.items : undefined,
   );
 
-  return runSettings(task, worker, effective, limits);
+  return runSettings(task, worker, models, effective, limits);
 }
 
 /** How full the context window is, as a whole percentage. */

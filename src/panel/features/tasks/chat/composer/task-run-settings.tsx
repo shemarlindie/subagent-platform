@@ -4,7 +4,6 @@ import { titleCase, withFinalPeriod } from "../../../../../core/shared/text.ts";
 import { useSnapshot } from "../../../../app/state/controller-context.tsx";
 import type { Task } from "../../../../app/state/types.ts";
 import { Icon } from "../../../../shared/components/icons/icons.tsx";
-import { useProjectWorkers } from "../../../delegation/use-project-workers.ts";
 import { SpeedMark } from "../../../speed/speed-mark.tsx";
 import { taskSpeed } from "../../../speed/task-speed.ts";
 import { taskWorkerIconName } from "../../list/worker-profile-icons.ts";
@@ -16,6 +15,7 @@ import {
   runSettings,
 } from "./run-settings.ts";
 import { TaskSettingsPopover } from "./task-settings-popover.tsx";
+import { useTaskModels } from "./use-task-models.ts";
 
 type TaskRunSettingsProps = { task: Task };
 
@@ -30,16 +30,11 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
   const limits = useMemo(() => latestSettingLimits(items), [items]);
   const effective = effectiveRunSettings(task);
 
-  // A project's own settings can change the models and speeds its tasks get.
-  const catalog = useProjectWorkers(task.repository, workers);
-
-  const worker = catalog.workers.find(
-    (item) => item.provider === task.provider,
-  );
-
+  const models = useTaskModels(task);
+  const worker = workers.find((item) => item.provider === task.provider);
   const profile = titleCase(task.worker_profile);
-  const settings = runSettings(task, worker, effective, limits);
-  const speed = taskSpeed(task, worker?.models ?? []);
+  const settings = runSettings(task, worker, models, effective, limits);
+  const speed = taskSpeed(task, models);
 
   const rows = [{ name: "Worker profile", label: profile }, ...settings];
 

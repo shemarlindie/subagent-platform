@@ -9,7 +9,7 @@ import type { Worker } from "../../app/state/types.ts";
 /** Stable, so a pending read doesn't render memoized fields again. */
 const NO_WORKERS: Worker[] = [];
 
-/** Model choices and policy for a form's or task's approved folder, or the global scope. */
+/** Model choices and policy for a form's approved folder or the global scope. */
 export function useProjectWorkers(
   repository: string | undefined,
   fallback: Worker[],

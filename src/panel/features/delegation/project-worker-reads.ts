@@ -19,24 +19,13 @@ const current = (basis: ReadBasis, state: Snapshot) =>
 
 /**
  * Reads workers as tasks in a project folder would find them, when a new-task
- * form or a task in the folder opens, and again when the project list or global
- * workers change.
+ * form opens on the folder, and again when the project list or global workers
+ * change.
  */
 export class ProjectWorkerReads {
   private pending = new Map<string, ReadBasis & { refresh: boolean }>();
-  private latest = new Map<string, ReadBasis>();
 
   constructor(private context: ProjectWorkerReadsContext) {}
-
-  /**
-   * Reads a folder's workers once, and again after the project list or global
-   * workers change. A view can call it on every render.
-   */
-  follow(repository: string) {
-    const latest = this.latest.get(repository);
-    if (latest && current(latest, this.context.snapshot())) return;
-    void this.load(repository);
-  }
 
   /**
    * Reads a folder's workers, unless a current read is pending. A failed read
@@ -54,7 +43,6 @@ export class ProjectWorkerReads {
 
     const basis = { projects: state.projects, workers: state.workers, refresh };
     pending.set(repository, basis);
-    this.latest.set(repository, basis);
 
     const workers = await context
       .tool<Worker[]>("list_workers", {

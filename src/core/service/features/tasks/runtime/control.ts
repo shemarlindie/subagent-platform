@@ -413,17 +413,20 @@ export class Control {
     return task;
   }
 
-  /** Sets the speed of the task's next turn, if its model offers it under the task's own settings. */
+  /** The models a task's next turn is offered, under the task's own settings. */
+  async taskModels(owner: string, id: string) {
+    const task = this.store.get(id, owner);
+    const folder = await this.approvedFolder(task.repository);
+    const provider = this.providers.get(task.provider);
+
+    return (await provider?.taskModels?.(task, folder)) ?? [];
+  }
+
+  /** Sets the speed of the task's next turn, if `taskModels` offers it. */
   async setSpeed(owner: string, id: string, speed: string) {
-    const current = this.currentTask(owner, id);
-    const folder = await this.approvedFolder(current.repository);
-
-    const models = await this.providers
-      .get(current.provider)
-      ?.taskModels?.(current, folder)
-      .catch(() => undefined);
-
-    requireSpeed(models ?? [], current.model, speed);
+    const { model } = this.currentTask(owner, id);
+    const models = await this.taskModels(owner, id).catch(() => []);
+    requireSpeed(models, model, speed);
 
     // The task can start a turn or be deleted during the read.
     const task = this.currentTask(owner, id);

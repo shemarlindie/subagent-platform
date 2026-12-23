@@ -6,29 +6,24 @@ import type { ChatItem } from "../../../../../core/shared/tasks/conversation/cha
 import { ControllerContext } from "../../../../app/state/controller-context.tsx";
 import { setup, task } from "../../../../app/state/controller-test-harness.ts";
 import type { Task } from "../../../../app/state/types.ts";
+import { taskModelsKey } from "../../shared/task-models.ts";
 import { TaskRunSettings } from "./task-run-settings.tsx";
 
 function settingsOf(overrides: Partial<Task>, items: ChatItem[] = []) {
   onTestFinished(cleanup);
   const { controller } = setup();
+  const shown = { ...task("task-1"), ...overrides };
 
   vi.spyOn(controller, "getSnapshot").mockReturnValue({
     ...controller.getSnapshot(),
     chat: { task: "task-1", cursor: 2, items },
-    projectWorkers: {
-      [task("task-1").repository]: [
+    taskModels: {
+      [taskModelsKey(shown)]: [
         {
-          provider: "claude",
-          profiles: [],
-          capabilities: {},
-          models: [
-            {
-              value: "opus",
-              resolvedModel: "claude-opus-5-5",
-              displayName: "Opus 5.5",
-              description: "",
-            },
-          ],
+          value: "opus",
+          resolvedModel: "claude-opus-5-5",
+          displayName: "Opus 5.5",
+          description: "",
         },
       ],
     },
@@ -36,7 +31,7 @@ function settingsOf(overrides: Partial<Task>, items: ChatItem[] = []) {
 
   const view = render(
     <ControllerContext.Provider value={controller}>
-      <TaskRunSettings task={{ ...task("task-1"), ...overrides }} />
+      <TaskRunSettings task={shown} />
     </ControllerContext.Provider>,
   );
 

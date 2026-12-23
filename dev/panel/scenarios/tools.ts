@@ -7,9 +7,9 @@ import {
 } from "../../../src/core/shared/tasks/activity/activity-tail.ts";
 import { budgetRaiseSchema } from "../../../src/core/shared/tasks/model.ts";
 import * as taskList from "../../../src/core/shared/tasks/task-list.ts";
-import { fixtureCommands } from "../../service/fixture-provider-metadata.ts";
 import { catalogRead, previewAbout, previewCodexWorker } from "./about.ts";
 import { PREVIEW_ARCHIVE_TOOLS, previewArchiveTool } from "./archive-tools.ts";
+import { previewCommands, previewTaskModels } from "./composer-tools.ts";
 import { previewTasks } from "./fixtures.ts";
 import { livePreview, type PreviewData } from "./live-preview.ts";
 import {
@@ -466,6 +466,8 @@ export function previewTool(
     projects.filter((row) => !row.inherited).map((row) => row.repository),
   );
 
+  const namedTask = tasks.find((task) => task.id === args.task_id);
+
   const fixtures: Record<string, unknown> = {
     app_get_about: options.claudeUnavailable
       ? previewAbout(previewClaudeUnavailable, true)
@@ -530,32 +532,10 @@ export function previewTool(
     app_get_turn_activity: windowTurnActivity(
       lightEventsFor(args.task_id),
       Number(args.turn),
-      tasks.find((task) => task.id === args.task_id)?.provider === "codex",
+      namedTask?.provider === "codex",
     ),
-    app_list_commands: {
-      // The service leaves out the commands tasks refuse.
-      commands:
-        tasks.find((task) => task.id === args.task_id)?.provider === "codex"
-          ? [
-              {
-                name: "compact",
-                description: "Summarize the current task conversation",
-                aliases: [],
-                argument_hint: "",
-                builtin: true,
-              },
-              {
-                name: "review-plan",
-                description: "Review the project plan against the code",
-                aliases: [],
-                argument_hint: "",
-                builtin: false,
-              },
-            ]
-          : fixtureCommands.filter(
-              ({ name }) => !["clear", "color", "model"].includes(name),
-            ),
-    },
+    app_list_commands: { commands: previewCommands(namedTask) },
+    app_list_task_models: { models: previewTaskModels(options, namedTask) },
     list_workers: catalogRead(args.catalog, [
       previewClaudeWorker(options, args.repository),
       {
