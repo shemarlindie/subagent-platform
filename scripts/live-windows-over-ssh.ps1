@@ -1,7 +1,8 @@
 <#
-Runs a command in your signed-in Windows desktop session and prints its output
-when it finishes. Use it over SSH, where Codex's sandbox can't start commands.
-Sign in on the PC with the same account first.
+Runs live checks on a Windows PC over SSH. Codex's sandbox can't start commands
+in an SSH session, so this runs the given command in your signed-in desktop
+session and prints its output when it finishes. Sign in on the PC with the same
+account first.
 #>
 param([Parameter(Mandatory)][string]$Command)
 

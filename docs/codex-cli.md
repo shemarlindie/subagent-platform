@@ -92,7 +92,7 @@ PC with the same account, then run the checks in its desktop session:
 
 ```powershell
 $env:SUBAGENT_PLATFORM_LIVE_VERIFY = "1"
-powershell -ExecutionPolicy Bypass -File scripts/run-in-windows-desktop-session.ps1 "node scripts/verify-live-codex.mjs"
+powershell -ExecutionPolicy Bypass -File scripts/live-windows-over-ssh.ps1 "node scripts/verify-live-codex.mjs"
 ```
 
 | Scenario    | Checks                                                                                                                               |
