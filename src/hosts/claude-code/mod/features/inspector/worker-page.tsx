@@ -42,12 +42,10 @@ type WorkerDetails = ReturnType<typeof taskWorker>;
  * the model's display name and speeds, as the Codex panel's chat does.
  */
 function taskWorker(task: Task) {
-  const { controller, local, state } = view();
+  const { controller, state } = view();
   const { repository } = task;
 
-  local.load(`worker-catalog:${repository}:${state.workersLoaded}`, () =>
-    controller.projectWorkerReads.load(repository),
-  );
+  controller.projectWorkerReads.follow(repository);
 
   const worker = (state.projectWorkers[repository] ?? state.workers).find(
     ({ provider }) => provider === task.provider,
