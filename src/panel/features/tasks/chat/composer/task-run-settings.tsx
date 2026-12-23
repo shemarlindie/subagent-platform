@@ -5,6 +5,7 @@ import { titleCase, withFinalPeriod } from "../../../../../core/shared/text.ts";
 import { useSnapshot } from "../../../../app/state/controller-context.tsx";
 import type { Task } from "../../../../app/state/types.ts";
 import { Icon } from "../../../../shared/components/icons/icons.tsx";
+import { Presence } from "../../../../shared/components/motion/presence.tsx";
 import { SpeedMark } from "../../../speed/speed-mark.tsx";
 import { taskSpeed } from "../../../speed/task-speed.ts";
 import { taskWorkerIconName } from "../../list/worker-profile-icons.ts";
@@ -85,7 +86,9 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
             <Icon name={taskWorkerIconName(task.worker_profile)} size={10} />
             <span className="visually-hidden">{profile}</span>
           </span>
-          <SpeedMark speed={speed} />
+          <Presence show={speed.id !== STANDARD_SPEED} as="span" variant="fold">
+            <SpeedMark speed={speed} />
+          </Presence>
           {settings.map(({ name, label, compact }) => (
             <span
               key={name}

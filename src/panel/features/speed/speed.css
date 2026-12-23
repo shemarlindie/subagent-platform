@@ -44,7 +44,9 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  margin: -2px 4px -2px 0;
+  margin-block: -2px;
+  /* Padding, since Presence folds it with the bolt. */
+  padding-inline-end: 4px;
   vertical-align: -0.1em;
   color: var(--text);
 }

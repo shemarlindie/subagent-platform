@@ -122,7 +122,7 @@
 }
 /* The button's gap already spaces it. */
 .profile-settings-toggle .speed-mark {
-  margin-inline-end: 0;
+  padding-inline-end: 0;
 }
 .profile-settings-caret {
   display: inline-flex;

@@ -3,6 +3,7 @@ import { useRef, type ReactNode } from "react";
 
 import { useController } from "../../../../app/state/controller-context.tsx";
 import type { Task } from "../../../../app/state/types.ts";
+import { Presence } from "../../../../shared/components/motion/presence.tsx";
 import { SpeedRow } from "../../../speed/speed-row.tsx";
 import type { TaskSpeed } from "../../../speed/task-speed.ts";
 
@@ -59,7 +60,7 @@ export function TaskSettingsPopover({
             }
           >
             {facts}
-            {speed.choices.length > 0 && (
+            <Presence show={speed.choices.length > 0}>
               <SpeedRow
                 choices={speed.choices}
                 value={speed.id}
@@ -71,7 +72,7 @@ export function TaskSettingsPopover({
                   )
                 }
               />
-            )}
+            </Presence>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

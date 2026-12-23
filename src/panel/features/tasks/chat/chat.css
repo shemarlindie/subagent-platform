@@ -1008,8 +1008,7 @@ button.task-run-summary[data-popup-open] {
   margin-inline-end: 6px;
 }
 /* The model name is the one that can run long. */
-.task-run-summary .task-run-profile + .task-run-setting,
-.task-run-summary .speed-mark + .task-run-setting {
+.task-run-summary > :not(.task-run-setting) + .task-run-setting {
   display: block;
   flex: 0 1 auto;
   min-width: 0;
