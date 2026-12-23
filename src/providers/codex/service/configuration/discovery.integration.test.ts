@@ -183,10 +183,11 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
       choice.value,
       choice.resolvedModel,
       choice.resolvedEffort,
+      choice.speeds?.map(({ id }) => id),
     ]),
   ).toEqual([
-    ["default", "second", "high"],
-    ["first", "first", "high"],
+    ["default", "second", "high", undefined],
+    ["first", "first", "high", ["fast"]],
   ]);
 
   await writeFile(mode, "managed");

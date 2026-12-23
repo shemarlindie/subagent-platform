@@ -274,6 +274,7 @@ lines.on("line", (line) => {
       config: {
         ...(basename(params.cwd ?? "") === "other-project" && {
           model: "second",
+          features: { ultrafast_mode: false },
           model_reasoning_effort: "high",
         }),
         shell_environment_policy: { set: { NATIVE_SETTING: "kept" } },
