@@ -41,9 +41,8 @@ export function inspectProcessIdentity(
     }
 
     if (process.platform === "darwin") {
-      const processId = String(pid);
-      const commandLine = run("ps", ["-ww", "-p", processId, "-o", "args="]);
-      const startedAt = run("ps", ["-ww", "-p", processId, "-o", "lstart="]);
+      const commandLine = readDarwinField(pid, "args");
+      const startedAt = readDarwinField(pid, "lstart");
       if (commandLine && startedAt) return { commandLine, startedAt };
     }
 
@@ -192,16 +191,15 @@ function linuxStartedAt(fields: string[]) {
 }
 
 function inspectDarwinProcess(pid: number): ProcessInfo | undefined {
-  const processId = String(pid);
-  const name = run("ps", ["-ww", "-p", processId, "-o", "comm="]);
-  const commandLine = run("ps", ["-ww", "-p", processId, "-o", "args="]);
-  const startedAt = run("ps", ["-ww", "-p", processId, "-o", "lstart="]);
+  const name = readDarwinField(pid, "comm");
+  const commandLine = readDarwinField(pid, "args");
+  const startedAt = readDarwinField(pid, "lstart");
   if (!name || !commandLine || !startedAt) return;
 
   let executablePath: string | undefined;
 
   try {
-    const files = run("lsof", ["-a", "-p", processId, "-d", "txt", "-Fn"]);
+    const files = run("lsof", ["-a", "-p", String(pid), "-d", "txt", "-Fn"]);
 
     let descriptor = "";
 
@@ -224,6 +222,18 @@ function inspectDarwinProcess(pid: number): ProcessInfo | undefined {
     commandLine,
     startedAt,
   };
+}
+
+/**
+ * Reads one `ps` field in a fixed locale. macOS `ps` otherwise escapes
+ * non-ASCII text or translates dates to suit the caller, so a service and a
+ * terminal could read different identities for the same process.
+ */
+function readDarwinField(pid: number, field: "args" | "comm" | "lstart") {
+  return run("ps", ["-ww", "-p", String(pid), "-o", `${field}=`], {
+    ...process.env,
+    LC_ALL: "en_US.UTF-8",
+  });
 }
 
 function inspectWindowsProcess(pid: number): ProcessInfo | undefined {
@@ -260,8 +270,9 @@ function inspectWindowsProcess(pid: number): ProcessInfo | undefined {
   };
 }
 
-function run(command: string, args: string[]) {
+function run(command: string, args: string[], env?: NodeJS.ProcessEnv) {
   return execFileSync(command, args, {
+    env,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
     timeout: 2000,
