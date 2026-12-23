@@ -175,7 +175,7 @@ test("validation accepts the minimum and newer releases but rejects older versio
     assert.equal(status.details.version, version);
   }
 
-  const old = await check("2.1.323");
+  const old = await check("2.1.351");
   assert.equal(old.ready, false);
   assert.equal(!old.ready && old.details.problem, "too_old");
 });

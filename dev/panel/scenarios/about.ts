@@ -43,7 +43,7 @@ export const previewAbout = (
       cliName: "Claude Code",
       readiness: claude,
       updateUrl: "https://code.claude.com/docs/en/setup#update-claude-code",
-      recommended: { version: "2.1.328", behind },
+      recommended: { version: "2.1.352", behind },
       upgrade: {
         installation: "Homebrew (stable)",
         command: "'/opt/homebrew/bin/brew' upgrade --cask claude-code",

@@ -140,8 +140,6 @@ const refusalReasons = new Map([
   ["batch", outsideWork],
   ["eval-builder", outsideWork],
   ["schedule", outsideWork],
-  ["design-consent", account],
-  ["design-revoke", account],
   ["extra-usage", account],
   ["usage-credits", account],
   ["design", artifacts],

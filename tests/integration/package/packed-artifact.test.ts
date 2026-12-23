@@ -562,7 +562,7 @@ describe("packed artifact", () => {
 
       const supported = await fakeClaude(
         join(bin, "supported", "claude"),
-        "2.1.324 (Claude Code)",
+        "2.1.352 (Claude Code)",
       );
 
       const old = await fakeClaude(
@@ -596,7 +596,7 @@ describe("packed artifact", () => {
 
         assert.deepEqual(worker.readiness.details, {
           executable: supported,
-          version: "2.1.324",
+          version: "2.1.352",
           supported_versions: worker.readiness.details.supported_versions,
         });
 
@@ -622,7 +622,7 @@ describe("packed artifact", () => {
         worker = await claudeWorker(client);
         assert.equal(worker.readiness.ready, true);
         assert.equal(worker.readiness.details.version, "9.0.0");
-        assert.equal(worker.readiness.details.supported_versions, "2.1.324+");
+        assert.equal(worker.readiness.details.supported_versions, "2.1.352+");
 
         // A configured path that stops resolving is an error, not a PATH fallback.
         await unlink(alias);
