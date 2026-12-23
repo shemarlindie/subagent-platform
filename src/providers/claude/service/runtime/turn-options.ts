@@ -21,6 +21,7 @@ import {
   folderRules,
   writesStaging,
 } from "../configuration/file-access.ts";
+import { savedSettings } from "../configuration/saved-settings.ts";
 import { recordClaudeFileEdits } from "./file-edits.ts";
 import { isWorkerTool, workerToolNames } from "./worker-tool-names.ts";
 import {
@@ -87,6 +88,7 @@ export async function claudeTurnOptions(
 
   const { workspace } = c.task;
   if (!workspace) throw new Error("The task has no workspace.");
+  const saved = await savedSettings(policy.settings_files, workspace);
   const adminToken = await claudeAdminToken();
   const attachments = c.attachments;
   const { staging, published } = c.visuals;
@@ -119,9 +121,7 @@ export async function claudeTurnOptions(
     settingsDelivery: "initialize",
     settings: {
       bashEditDiffEnabled: true,
-      ...(policy.settings_files
-        ? { enabledPlugins: await extensionPluginOff(workspace) }
-        : {}),
+      enabledPlugins: extensionPluginOff(saved),
       permissions: {
         allow: [...workerToolNames, ...folderRules(staging)],
         // Inside the sandbox, Claude Code applies these to every program.
