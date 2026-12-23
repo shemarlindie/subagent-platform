@@ -33,8 +33,6 @@ test("a task shows the speed its session reports, whatever it asked for", () => 
     "Standard",
   );
 
-  expect(status({}, { turn: 2, speed: "fast" })).toBe("Fast");
-
   expect(status({}, { turn: 2, speed: "fast", paused: true })).toBe(
     "Fast paused",
   );

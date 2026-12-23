@@ -77,7 +77,7 @@ const profileScopes = z.strictObject(
   ) as Record<(typeof roles)[number], ReturnType<typeof modelScope>>,
 );
 
-/** A provider's defaults also hold a speed, which profiles leave out. */
+/** A provider's defaults also hold a speed. */
 const providerScope = (label: string) =>
   modelScope(label)
     .unwrap()

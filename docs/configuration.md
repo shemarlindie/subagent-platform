@@ -271,15 +271,14 @@ discovery is unavailable, but reasoning support may then be unknown.
 Some models offer speeds faster than Standard, such as Fast, which cost more. A
 task uses the first of these that applies:
 
-1. The task's own `speed`. An agent sets it only when you ask for a speed, and
-   the start fails if the model doesn't offer it.
+1. The task's own `speed`. An agent sets it only when you ask for one.
 2. `models.providers.<provider>.speed`. Tasks skip it when their model doesn't
    offer that speed.
 3. Your Codex or Claude Code settings. Claude tasks read `fastMode` only when
    **Load settings files** is on.
 
-Worker profiles don't set a speed. The panel shows speeds only for models and
-accounts that offer them. On a Claude subscription, Fast needs usage credits.
+The panel hides speeds your account can't use. On a Claude subscription, Fast
+needs usage credits.
 
 ## Custom instructions for worker profiles
 

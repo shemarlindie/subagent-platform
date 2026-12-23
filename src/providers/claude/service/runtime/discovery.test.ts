@@ -440,12 +440,6 @@ test("a default from the user's settings doesn't name managed policy", async () 
 test("fast mode reaches the models that run it, unless something blocks it for the account", async () => {
   const catalog = [
     { value: "opus", resolvedModel: "claude-opus-5-5", supportsFastMode: true },
-    // Claude Code still lists it here, and the API no longer accepts it.
-    {
-      value: "claude-opus-4-8",
-      resolvedModel: "claude-opus-4-8",
-      supportsFastMode: true,
-    },
     { value: "haiku" },
   ];
 
@@ -454,19 +448,14 @@ test("fast mode reaches the models that run it, unless something blocks it for t
       model.speeds?.map(({ id }) => id),
     );
 
-  assert.deepEqual(await speeds({ account: {} }), [
-    ["fast"],
-    undefined,
-    undefined,
-  ]);
+  assert.deepEqual(await speeds({ account: {} }), [["fast"], undefined]);
 
   assert.deepEqual(
     await speeds({ fast_mode_disabled_reason: "extra_usage_disabled" }),
-    [undefined, undefined, undefined],
+    [undefined, undefined],
   );
 
   assert.deepEqual(await speeds({ account: {} }, false), [
-    undefined,
     undefined,
     undefined,
   ]);

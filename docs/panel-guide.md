@@ -254,10 +254,9 @@ Pick a Codex model to run the task on Codex, even if Claude is your default.
 #### Choose a speed
 
 When a model offers faster speeds, the bolts at the bottom of the model menu and
-in **Advanced task** set the task's [speed](configuration.md#speed). Hover over
-one to see what it costs. To change a running task's speed from its next turn,
-hover over the settings below its composer. In Claude Code, use **Speed** on the
-task's **Worker** page.
+in **Advanced task** set the task's [speed](configuration.md#speed). To change
+it later, hover over the settings below the composer. In Claude Code, use
+**Speed** on the task's **Worker** page. Changes apply from the next turn.
 
 #### Task options
 
