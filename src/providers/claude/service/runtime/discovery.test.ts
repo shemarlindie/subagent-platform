@@ -25,6 +25,7 @@ function discovery({
   efforts = {},
   switchFails = false,
   account = {},
+  credits = true,
 }: {
   policy?: object;
   /** The merged settings, which include policy. */
@@ -40,6 +41,8 @@ function discovery({
   switchFails?: boolean;
   /** What the session reports about the account's fast mode. */
   account?: object;
+  /** Whether usage credits can cover a request. */
+  credits?: boolean;
 }) {
   let flagModel: string | undefined;
 
@@ -62,6 +65,9 @@ function discovery({
       new Promise((resolve) =>
         setTimeout(() => resolve({ ...account, models: catalog }), modelsAfter),
       ),
+    usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => ({
+      rate_limits: { extra_usage: { is_enabled: credits } },
+    }),
     setPermissionMode: () => {
       throw new Error("Discovery must not switch modes");
     },
@@ -443,8 +449,8 @@ test("fast mode reaches the models that run it, unless something blocks it for t
     { value: "haiku" },
   ];
 
-  const speeds = async (account: object) =>
-    (await discovery({ catalog, account }).models()).map((model) =>
+  const speeds = async (account: object, credits = true) =>
+    (await discovery({ catalog, account, credits }).models()).map((model) =>
       model.speeds?.map(({ id }) => id),
     );
 
@@ -458,4 +464,10 @@ test("fast mode reaches the models that run it, unless something blocks it for t
     await speeds({ fast_mode_disabled_reason: "extra_usage_disabled" }),
     [undefined, undefined, undefined],
   );
+
+  assert.deepEqual(await speeds({ account: {} }, false), [
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });

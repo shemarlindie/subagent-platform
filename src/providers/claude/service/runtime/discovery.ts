@@ -25,6 +25,7 @@ import {
 } from "../../shared/permissions.ts";
 import {
   accountFastSpeed,
+  creditsCoverFastMode,
   savedFastMode,
   supportsFastMode,
 } from "../configuration/fast-mode.ts";
@@ -158,19 +159,27 @@ function withResolvedDefaults(
 }
 
 /** The catalog, with the speeds this account can run each model at. */
-function withSpeeds(
-  session: SDKControlInitializeResponse,
-  fastMode: boolean,
-): ModelChoice[] {
-  const fast = accountFastSpeed(session);
+async function withSpeeds(
+  session: Query,
+  initialized: SDKControlInitializeResponse,
+  savedFast: () => Promise<boolean>,
+): Promise<ModelChoice[]> {
+  const { models } = initialized;
+  const fast = accountFastSpeed(initialized);
 
-  return session.models.map((model) =>
-    fast && supportsFastMode(model)
-      ? {
-          ...model,
-          speeds: [fast],
-          ...(fastMode && { resolvedSpeed: fast.id }),
-        }
+  if (
+    !fast ||
+    !models.some(supportsFastMode) ||
+    !(await creditsCoverFastMode(session))
+  ) {
+    return models;
+  }
+
+  const resolvedSpeed = (await savedFast()) ? { resolvedSpeed: fast.id } : {};
+
+  return models.map((model) =>
+    supportsFastMode(model)
+      ? { ...model, speeds: [fast], ...resolvedSpeed }
       : model,
   );
 }
@@ -363,9 +372,10 @@ export class ClaudeDiscovery {
       },
       async (session) => {
         models = includeModels
-          ? withSpeeds(
+          ? await withSpeeds(
+              session,
               await session.initializationResult(),
-              await savedFastMode(settings_files, cwd, this.resolve),
+              () => savedFastMode(settings_files, cwd, this.resolve),
             )
           : [];
 
@@ -383,7 +393,7 @@ export class ClaudeDiscovery {
         };
       },
       (error) => {
-        // A policy timeout still leaves a usable catalog if supportedModels answered.
+        // A policy timeout still leaves a usable catalog if the session listed its models.
         if (!models) throw error;
         logError("provider.policy_read_failed", error);
 

@@ -2,10 +2,12 @@ import {
   resolveSettings,
   type AccountInfo,
   type ModelInfo,
+  type Query,
   type SDKControlInitializeResponse,
 } from "@anthropic-ai/claude-agent-sdk";
 
 import { logError } from "../../../../core/service/platform/logging/logger.ts";
+import { within } from "../../../../core/service/platform/timeout.ts";
 import type { SpeedChoice } from "../../../../core/shared/providers/types.ts";
 
 /** The speed ID for Claude Code's fast mode. */
@@ -30,6 +32,29 @@ export const accountFastSpeed = ({
   SDKControlInitializeResponse,
   "account" | "fast_mode_disabled_reason"
 >) => (blocked ? undefined : fastSpeed(account));
+
+/**
+ * Whether the account can pay for fast mode. Claude Code offers it on
+ * subscriptions whose usage credits can't cover a request, and says so only in
+ * its usage report. An account it can't check keeps fast mode.
+ */
+export async function creditsCoverFastMode(session: Query) {
+  try {
+    const { rate_limits: limits } = await within(
+      session.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({
+        skipBehaviors: true,
+      }),
+      "Claude Code didn't report usage credits in time",
+      5000,
+    );
+
+    return limits?.extra_usage?.is_enabled !== false;
+  } catch (error) {
+    logError("provider.usage_credits_read_failed", error);
+
+    return true;
+  }
+}
 
 /**
  * Whether a model runs in fast mode. Claude Code 2.1.357 still lists Opus 4.8,

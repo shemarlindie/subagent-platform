@@ -279,7 +279,7 @@ task uses the first of these that applies:
    **Load settings files** is on.
 
 Worker profiles don't set a speed. The panel shows speeds only for models and
-accounts that offer them.
+accounts that offer them. On a Claude subscription, Fast needs usage credits.
 
 ## Custom instructions for worker profiles
 
