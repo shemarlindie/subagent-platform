@@ -5,6 +5,7 @@ import type { Readable, Writable } from "node:stream";
 
 import { z } from "zod";
 
+import { packageVersion } from "../../../../core/service/platform/service/runtime.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
 import { listEntries } from "./list-entries.ts";
 
@@ -96,7 +97,11 @@ export class AppServerClient {
 
     try {
       const initialized = await client.request("initialize", {
-        clientInfo: { name: "subagent-platform", version: "1" },
+        clientInfo: {
+          name: "subagent-platform",
+          title: "Subagent Platform",
+          version: packageVersion,
+        },
         capabilities: { experimentalApi: true, requiredHumanApproval: true },
       });
 

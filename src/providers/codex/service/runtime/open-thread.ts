@@ -209,6 +209,8 @@ export async function openThread(
       })
     : client.request("thread/start", {
         ...params,
+        serviceName: "subagent-platform",
+        threadSource: "subagent-platform",
         projectId: await projectFor(client, ctx.task.repository),
         dynamicTools: effective.subagents
           ? [...dynamicTools, childResultTool]
