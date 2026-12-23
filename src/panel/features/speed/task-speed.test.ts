@@ -30,7 +30,7 @@ const speed = (overrides: Partial<Task>, speed?: SpeedReport) =>
 const status = (...args: Parameters<typeof speed>) => speed(...args).status;
 
 test("a task shows the speed its session reports, whatever it asked for", () => {
-  expect(status({ speed: "fast" }, { speed: "standard" })).toBe("Standard");
+  expect(status({ speed: "standard" }, { speed: "fast" })).toBe("Fast");
   expect(status({}, { speed: "fast", paused: true })).toBe("Fast paused");
 });
 

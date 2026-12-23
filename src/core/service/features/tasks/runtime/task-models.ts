@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import type { ModelChoice } from "../../../../shared/providers/types.ts";
-import type { Task } from "../../../../shared/tasks/model.ts";
+import { taskFolder, type Task } from "../../../../shared/tasks/model.ts";
 import { LruCache } from "../../../platform/lru-cache.ts";
 import { KeyedReads } from "../../providers/keyed-reads.ts";
 import type { Provider } from "../../providers/types.ts";
@@ -21,10 +21,10 @@ export class TaskModels {
 
   /** Reads a task's models, at most every five minutes until its turn, folder or trust changes. */
   async read(task: Task) {
-    const { id, turn, workspace, folder_trust_pending: untrusted } = task;
+    const { id, turn, folder_trust_pending } = task;
 
     const models = await this.reads.get(
-      JSON.stringify([id, turn, workspace, untrusted]),
+      JSON.stringify([id, turn, taskFolder(task), folder_trust_pending]),
       async () => (await (await this.provider(task))?.taskModels?.(task)) ?? [],
     );
 

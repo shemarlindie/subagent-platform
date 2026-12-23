@@ -4,21 +4,16 @@ import {
   speedChoices,
   STANDARD_SPEED,
 } from "../../../core/shared/providers/speed.ts";
-import type { SpeedChoice } from "../../../core/shared/providers/types.ts";
 import { busyStatuses } from "../../../core/shared/tasks/model.ts";
 import { titleCase, withFinalPeriod } from "../../../core/shared/text.ts";
 import type { Task } from "../../app/state/types.ts";
 import type { ChatState } from "../tasks/chat/chat-state.ts";
 
-const SPEED_PAUSED =
-  "Running at Standard for now, because of a rate limit or usage credits.";
-
 export type TaskSpeed = ReturnType<typeof taskSpeed>;
 
 /**
  * A task's speed: the one picked for its next turn, or else the one its session
- * reports. Its chat has the models the next turn is offered, and each speed the
- * task's model offers says what it gains and costs the task now.
+ * reports. Each choice its model offers says what it gains and costs now.
  */
 export function taskSpeed(
   task: Task,
@@ -32,20 +27,20 @@ export function taskSpeed(
   const next = running && id !== current;
   const paused = running && !next && !!report?.paused;
 
-  const describe = ({ id: choice, description, switchNote }: SpeedChoice) => {
-    if (choice !== id && switchNote) {
-      return `${withFinalPeriod(description)} ${switchNote}`;
-    }
-
-    return paused && choice === id ? SPEED_PAUSED : description;
-  };
-
   const model = catalogEntry(chat?.models ?? [], task.model || "default");
 
-  const choices = speedChoices(model?.speeds, id).map((choice) => ({
-    ...choice,
-    description: describe(choice),
-  }));
+  const choices = speedChoices(model?.speeds, id).map((choice) => {
+    let { description } = choice;
+
+    if (choice.id !== id && choice.switchNote) {
+      description = `${withFinalPeriod(description)} ${choice.switchNote}`;
+    } else if (choice.id === id && paused) {
+      description =
+        "Running at Standard for now. A rate limit or usage credits can cause this.";
+    }
+
+    return { ...choice, description };
+  });
 
   let status =
     choices.find((choice) => choice.id === id)?.name ?? titleCase(id);

@@ -29,4 +29,10 @@ test("views get a task's last-read models, and each turn's read is announced onl
   await models.read(turn(3));
   expect(load).toHaveBeenCalledTimes(3);
   expect(changed.mock.calls).toEqual([["alice"]]);
+
+  // Without its worktree, the task follows its repository's settings.
+  const worktree = { ...turn(3), repository: "/repo", workspace: "/worktree" };
+  await models.read(worktree);
+  await models.read({ ...worktree, workspace_removed: true });
+  expect(load).toHaveBeenCalledTimes(5);
 });
