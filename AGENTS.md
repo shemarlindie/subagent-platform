@@ -115,6 +115,10 @@ check it.
   Luna if the worker catalog lists one. Use a mock API when a live call is
   unavailable or the behavior under test is independent of the model’s response.
   Report what ran live and what was simulated.
+- Leave no Codex sessions behind from probes. Use an ephemeral session, such as
+  `codex exec --ephemeral`, unless the probe needs a saved one. Otherwise send
+  the worker's client name and `threadSource`, and delete the session at the
+  end, even if the probe fails.
 - Before any commit, push or pull request, you must run the full
   `review-and-improve` skill on changes not yet reviewed. Commits that only
   change release notes and versions are exempt.

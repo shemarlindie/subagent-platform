@@ -72,8 +72,10 @@ You can also select it on macOS. Windows also runs the
 - `reads` checks that a researcher can read a fresh worktree file and an
   attachment on a follow-up turn.
 
-Successful scenarios delete their native sessions. A failed run can leave files
-under `sessions` or `archived_sessions` in the Codex home used for the run.
+The runner deletes the native sessions it created, including after a failure. If
+it can't, it prints their IDs and keeps the run's data folder. Stopping the
+runner early can leave files under `sessions` or `archived_sessions` in the
+Codex home used for the run.
 
 Read the [release notes](https://github.com/openai/codex/releases) for every
 version since the qualified one, and handle changes that affect tasks.
