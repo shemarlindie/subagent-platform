@@ -69,6 +69,14 @@ export function modelRejectingEffort(
   return allows(effort) ? undefined : metadata?.value;
 }
 
+/** The provider's models in a project folder, or none when they can't be read. */
+export const projectModels = async (
+  provider: Provider | undefined,
+  settings: SettingsValues,
+  repository: string | undefined,
+) =>
+  (await provider?.models?.(settings, repository).catch(() => undefined)) ?? [];
+
 /**
  * The model that doesn't offer a speed. Unknown models defer to the provider,
  * and every model runs at Standard.
@@ -85,6 +93,25 @@ export function modelRejectingSpeed(
     entry.speeds?.some(({ id }) => id === speed)
     ? undefined
     : entry;
+}
+
+/** Fails when a task's model doesn't offer a speed someone asked for. */
+export function requireSpeed(
+  models: ModelChoice[],
+  model: string | undefined,
+  speed: string,
+) {
+  const rejecting = modelRejectingSpeed(models, model, speed);
+  if (!rejecting) return;
+
+  const offered = [
+    STANDARD_SPEED,
+    ...(rejecting.speeds ?? []).map(({ id }) => id),
+  ];
+
+  throw new Error(
+    `Model ${rejecting.value} does not offer ${speed} speed. It offers ${offered.join(", ")}.`,
+  );
 }
 
 /**
@@ -190,8 +217,7 @@ export async function limitTurnModel(
 
   if (!policy?.available_models) return undefined;
 
-  const models =
-    (await provider.models?.(defaults, repository).catch(() => [])) ?? [];
+  const models = await projectModels(provider, defaults, repository);
 
   if (modelAllowed(policy, models, t.model)) return undefined;
 

@@ -17,6 +17,8 @@ import { Composer } from "./composer.tsx";
 function setup() {
   onTestFinished(cleanup);
   const { controller } = setupController();
+  // The settings summary reads the project's models, which these tests don't use.
+  vi.spyOn(controller.projectWorkerReads, "load").mockResolvedValue();
   const current = { ...task("task-1"), status: "completed" as const };
   const write = deferred<unknown>();
   const refresh = deferred<void>();

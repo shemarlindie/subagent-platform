@@ -19,13 +19,13 @@ const status = (overrides: Partial<Task>, speed?: SpeedReport) =>
     {
       ...task("task-1"),
       provider: "claude",
+      model: "opus",
       status: "running",
       turn: 2,
       provider_options: { claude: { speed } },
       ...overrides,
     },
     models,
-    "opus",
   ).status;
 
 test("a task shows the speed its session reports, whatever it asked for", () => {

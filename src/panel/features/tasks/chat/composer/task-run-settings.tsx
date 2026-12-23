@@ -30,10 +30,9 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
 
   const limits = useMemo(() => latestSettingLimits(items), [items]);
   const effective = effectiveRunSettings(task);
-  const namedModel = effective.model ?? task.model;
 
-  // The chat needs a display name, shared across chats outside any project.
-  const catalog = useProjectWorkers(undefined, workers, !!namedModel);
+  // A project's own settings can change the models and speeds its tasks get.
+  const catalog = useProjectWorkers(task.repository, workers);
 
   const worker = catalog.workers.find(
     (item) => item.provider === task.provider,
@@ -41,7 +40,7 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
 
   const profile = titleCase(task.worker_profile);
   const settings = runSettings(task, worker, effective, limits);
-  const speed = taskSpeed(task, worker?.models ?? [], namedModel);
+  const speed = taskSpeed(task, worker?.models ?? []);
 
   const rows = [{ name: "Worker profile", label: profile }, ...settings];
 

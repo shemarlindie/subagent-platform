@@ -48,6 +48,7 @@ import {
 } from "./budget.ts";
 import { observeExecution } from "./execution-logging.ts";
 import { executionOwner } from "./execution-owner.ts";
+import { projectModels, requireSpeed } from "./policy-check.ts";
 import { ProjectGuard } from "./project-guard.ts";
 import { QueueWaits } from "./queue-wait.ts";
 import {
@@ -250,6 +251,13 @@ export class Control {
     return [...this.providers.values()].map(worker);
   }
 
+  /** A folder whose own settings a read may use, if its project is approved. */
+  private async approvedFolder(repository: string | undefined) {
+    return repository
+      ? projectRepository(this, repository).catch(() => undefined)
+      : undefined;
+  }
+
   /**
    * Workers as tasks in `repository` would find them. An unapproved or unknown
    * folder reads what applies outside any project, so nothing launches there.
@@ -259,18 +267,11 @@ export class Control {
     repository?: string,
     catalog?: CatalogRead,
   ) {
-    const folder =
-      repository &&
-      (await projectRepository(this, repository).catch(() => undefined));
+    const folder = await this.approvedFolder(repository);
 
     return Promise.all(
       [...this.providers.values()].map((provider) =>
-        workerStatus(
-          provider,
-          this.settings.values(owner),
-          folder || undefined,
-          catalog,
-        ),
+        workerStatus(provider, this.settings.values(owner), folder, catalog),
       ),
     );
   }
@@ -412,8 +413,19 @@ export class Control {
     return task;
   }
 
-  /** Sets the speed the task's next turn starts to use. */
-  setSpeed(owner: string, id: string, speed: string) {
+  /** Sets the speed of the task's next turn, if its model offers it in its project. */
+  async setSpeed(owner: string, id: string, speed: string) {
+    const { provider, model, repository } = this.currentTask(owner, id);
+
+    const models = await projectModels(
+      this.providers.get(provider),
+      this.settings.values(owner),
+      await this.approvedFolder(repository),
+    );
+
+    requireSpeed(models, model, speed);
+
+    // The task can start a turn or be deleted during the read.
     const task = this.currentTask(owner, id);
 
     task.speed = speed;

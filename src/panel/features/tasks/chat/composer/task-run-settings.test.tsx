@@ -16,7 +16,7 @@ function settingsOf(overrides: Partial<Task>, items: ChatItem[] = []) {
     ...controller.getSnapshot(),
     chat: { task: "task-1", cursor: 2, items },
     projectWorkers: {
-      "": [
+      [task("task-1").repository]: [
         {
           provider: "claude",
           profiles: [],

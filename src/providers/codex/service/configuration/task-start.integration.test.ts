@@ -187,7 +187,7 @@ it("uses the task's saved researcher instructions across resume", async () => {
 });
 
 it("runs a task at the speed it asks for, then at the one picked for its next turn", async () => {
-  const { c, store, input } = await setupCodex();
+  const { c, store, provider, input } = await setupCodex();
   const requests = vi.spyOn(AppServerClient.prototype, "request");
 
   const tiers = () =>
@@ -216,6 +216,17 @@ it("runs a task at the speed it asks for, then at the one picked for its next tu
   });
 
   expect(tiers()).toEqual(["priority", "default"]);
+
+  // The project's own settings turn Fast off.
+  vi.spyOn(provider, "models").mockImplementation(async (_, repository) =>
+    repository ? [{ value: "first", displayName: "", description: "" }] : [],
+  );
+
+  await expect(c.setSpeed("alice", id, "fast")).rejects.toThrow(
+    "Model first does not offer fast speed. It offers standard.",
+  );
+
+  vi.mocked(provider.models).mockRestore();
 
   // Without a speed, a new thread follows the user's own Codex settings.
   await finished(store, (await c.start("alice", input)).id);

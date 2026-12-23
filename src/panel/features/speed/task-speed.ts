@@ -18,14 +18,10 @@ export type TaskSpeed = ReturnType<typeof taskSpeed>;
 
 /**
  * A task's speed: the one its session reports, or the one the user picked
- * since. A pick during a turn waits for the next one. `model` is the model the
- * task runs, whose speeds it can change to.
+ * since. A pick during a turn waits for the next one. `models` is the catalog
+ * of the task's project, which decides the speeds it can change to.
  */
-export function taskSpeed(
-  task: Task,
-  models: readonly ModelChoice[],
-  model: string | undefined,
-) {
+export function taskSpeed(task: Task, models: readonly ModelChoice[]) {
   const report = reportedSpeed(task);
   const running = ["starting", "running", "waiting"].includes(task.status);
 
@@ -36,7 +32,7 @@ export function taskSpeed(
   const id = reported ? report.speed : (task.speed ?? STANDARD_SPEED);
   const paused = running && !!reported && !!report.paused;
   const next = running && !reported && !!task.speed_from_turn;
-  const choices = speedChoices(modelSpeeds(models, model));
+  const choices = speedChoices(modelSpeeds(models, task.model));
 
   const name =
     choices.find((choice) => choice.id === id)?.name ?? titleCase(id);

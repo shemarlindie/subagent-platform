@@ -1,4 +1,3 @@
-import { STANDARD_SPEED } from "../../../../shared/providers/speed.ts";
 import type { ModelChoice } from "../../../../shared/providers/types.ts";
 import type { SettingsValues } from "../../../../shared/settings/settings-schema.ts";
 import {
@@ -15,6 +14,8 @@ import {
   checkStartPolicy,
   modelRejectingEffort,
   modelRejectingSpeed,
+  projectModels,
+  requireSpeed,
   type Requested,
 } from "./policy-check.ts";
 import { generateTaskTitle } from "./task-title.ts";
@@ -37,9 +38,7 @@ export async function resolveStart(
   let models: Promise<ModelChoice[]> | undefined;
 
   const catalog = () =>
-    (models ??=
-      provider.models?.(defaults, repository).catch(() => []) ??
-      Promise.resolve([]));
+    (models ??= projectModels(provider, defaults, repository));
 
   const {
     model,
@@ -136,19 +135,11 @@ async function offeredSpeed(
   catalog: () => Promise<ModelChoice[]>,
 ) {
   if (!speed) return undefined;
-  const rejecting = modelRejectingSpeed(await catalog(), model, speed);
+  const models = await catalog();
+  if (requested) requireSpeed(models, model, speed);
+
+  const rejecting = modelRejectingSpeed(models, model, speed);
   if (!rejecting) return speed;
-
-  if (requested) {
-    const offered = [
-      STANDARD_SPEED,
-      ...(rejecting.speeds ?? []).map(({ id }) => id),
-    ];
-
-    throw new Error(
-      `Model ${rejecting.value} does not offer ${speed} speed. It offers ${offered.join(", ")}.`,
-    );
-  }
 
   logEvent("info", "task.saved_speed_skipped", {
     provider,

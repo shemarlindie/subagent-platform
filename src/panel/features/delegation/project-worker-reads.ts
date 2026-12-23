@@ -19,8 +19,8 @@ const current = (basis: ReadBasis, state: Snapshot) =>
 
 /**
  * Reads workers as tasks in a project folder would find them, when a new-task
- * form opens on the folder, and again when the project list or global workers
- * change.
+ * form or a task in the folder opens, and again when the project list or global
+ * workers change.
  */
 export class ProjectWorkerReads {
   private pending = new Map<string, ReadBasis & { refresh: boolean }>();

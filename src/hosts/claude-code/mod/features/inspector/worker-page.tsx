@@ -38,29 +38,25 @@ type WorkerDetails = ReturnType<typeof taskWorker>;
 
 /**
  * The worker running a task, what it reports and the task's speed. Listed
- * workers leave out their model catalogs, so a task that names a model reads
- * the catalog outside any project for its display name and speeds, as the
- * Codex panel's chat does.
+ * workers leave out their model catalogs, so the task's project is read for
+ * the model's display name and speeds, as the Codex panel's chat does.
  */
 function taskWorker(task: Task) {
   const { controller, local, state } = view();
-  const effective = effectiveRunSettings(task);
-  const model = effective.model ?? task.model;
+  const { repository } = task;
 
-  if (model) {
-    local.load(`worker-catalog:${state.workersLoaded}`, () =>
-      controller.projectWorkerReads.load(""),
-    );
-  }
+  local.load(`worker-catalog:${repository}:${state.workersLoaded}`, () =>
+    controller.projectWorkerReads.load(repository),
+  );
 
-  const worker = (state.projectWorkers[""] ?? state.workers).find(
+  const worker = (state.projectWorkers[repository] ?? state.workers).find(
     ({ provider }) => provider === task.provider,
   );
 
   return {
     worker,
-    effective,
-    speed: taskSpeed(task, worker?.models ?? [], model),
+    effective: effectiveRunSettings(task),
+    speed: taskSpeed(task, worker?.models ?? []),
   };
 }
 

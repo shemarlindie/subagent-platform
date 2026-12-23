@@ -9,11 +9,10 @@ import type { Worker } from "../../app/state/types.ts";
 /** Stable, so a pending read doesn't render memoized fields again. */
 const NO_WORKERS: Worker[] = [];
 
-/** Model choices and policy for a form's approved folder or the global scope. */
+/** Model choices and policy for a form's or task's approved folder, or the global scope. */
 export function useProjectWorkers(
   repository: string | undefined,
   fallback: Worker[],
-  enabled = true,
 ) {
   const controller = useController();
 
@@ -25,11 +24,11 @@ export function useProjectWorkers(
   const { projects, workers } = useSnapshot(["projects", "workers"]);
 
   useEffect(() => {
-    if (enabled) void controller.projectWorkerReads.load(scope);
-  }, [controller, scope, enabled, projects, workers]);
+    void controller.projectWorkerReads.load(scope);
+  }, [controller, scope, projects, workers]);
 
   return {
-    workers: loaded ?? (enabled && repository ? NO_WORKERS : fallback),
-    pending: enabled && !loaded,
+    workers: loaded ?? (repository ? NO_WORKERS : fallback),
+    pending: !loaded,
   };
 }
