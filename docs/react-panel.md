@@ -114,10 +114,7 @@ inspect pending states in the fixture UI.
 ## Shared controls
 
 - `SearchField` shares Base UI input and clear-button controls between task and
-  settings search. It clears on Escape and restores focus after clearing. Its
-  `/` shortcut focuses the field on the visible page, and an inline key hint
-  shows while the field is empty and unfocused. Tasks also blur on Escape when
-  empty.
+  settings search.
 - `Notice` shows banner messages, and `NoticeText` shows expandable long text.
   Keep shared presentation out of feature-specific banner classes.
 - `Icon` renders the shared icon catalog, and `Chevron` renders compact carets.
@@ -216,10 +213,9 @@ chat. Collapsing the panel hides dialogs and keeps their drafts.
 
 ## Build and verification
 
-`scripts/build-panel.mjs` builds self-contained HTML with no runtime CDN
-requests. It uses its own build configuration, separate from the development
-host, and rejects service, development and test code in the bundle. Edit the
-source files and rebuild to regenerate the HTML.
+`scripts/build-panel.mjs` builds the self-contained HTML. It uses its own build
+configuration, separate from the development host, and rejects service,
+development and test code in the bundle.
 
 Controller and transport tests cover scope, races and lifecycle. Component tests
 cover interactions and draft preservation. Use

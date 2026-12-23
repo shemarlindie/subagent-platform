@@ -268,20 +268,9 @@ differences under `effective` and emits `agent.limited` for each new one. Codex
 stores the verified thread settings and emits any new permission reduction
 notice when a thread opens.
 
-`prompt_cache` stores the request time and TTL for the cache timer. Claude
-updates the time on a `message_start` that reads or writes the cache and on
-`compact_boundary`. Reads and compactions reuse the last TTL from a cache write.
-Without one, the timer stays hidden.
-
-`context_usage` holds how full the context window was after the latest main
-response, as `/context` reports it. Claude measures with
-`getContextUsage({ detail: "summary" })`, which makes no API call, on each main
-`message_delta` and on `compact_boundary`. A turn waits up to 2 seconds for a
-measurement still running before it closes the stream, and drops one that takes
-longer. At `compact_boundary` it waits before recording the event, and keeps the
-total as the compaction's `context_tokens_after`. Claude Code's own
-`post_tokens` counts only the summary, so the compaction note shows `pre_tokens`
-→ `context_tokens_after`.
+`prompt_cache` holds what the cache timer shows, and `context_usage` what the
+context meter shows. Claude records them in `prompt-cache.ts` and
+`context-usage.ts` under `src/providers/claude/service/runtime/`.
 
 A provider calls `RunContext.promptSent` once the worker has the prompt, and
 `RunContext.promptHeld` if the turn ends before then. The next turn sends held

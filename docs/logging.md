@@ -118,16 +118,15 @@ and session lifetime. Never paste token values into a diagnostic report.
 - Event loop utilization and p99/max delay in milliseconds for the sample.
 - The number of active tasks.
 
-Samples cover only the Node service process. CPU fields report milliseconds, not
-percentages, and cannot attribute work to individual concurrent operations. An
-event-loop stall can extend the sample interval beyond 60 seconds.
+Samples cover only the Node service process. An event-loop stall can extend the
+sample interval beyond 60 seconds.
 
 `provider.first_event` and `provider.first_text` measure time from SDK session
 launch to the first SDK event and text delta. `provider.result` records result
 subtype, error status, API duration, input/output and cache token counts, cost
 and provider turn count. Use them to separate provider latency from service
-overhead. They record no generated text. A missing result event can mean
-execution ended before the provider returned a result.
+overhead. A missing result event can mean execution ended before the provider
+returned a result.
 
 `SUBAGENT_PLATFORM_LOG_LEVEL` sets the threshold at service startup:
 
@@ -166,7 +165,6 @@ At info level, `storage.read_summary` combines active reads per operation in a
 `tally_rows`, `error_count` and `slow_count`. A slow read takes at least
 `slow_threshold_ms`, initially 50 ms. `window_ms` reports the actual elapsed
 window, which can be longer if the event loop stalls or shorter at shutdown.
-Empty windows produce no record. Aggregates never split by task or owner.
 Shutdown flushes available summaries through the best-effort writer.
 
 ### Event storage per turn
@@ -216,10 +214,10 @@ Records exclude message text and repository paths.
 | `archive_cleanup`       | Removing archived tasks' clean worktrees an hour after archiving           | `worktree_count`, `removed_count`        |
 
 `send_ref` is the first 16 hexadecimal digits of the SHA-256 hash of the send's
-request ID. The service never records the ID itself. A retried send reuses its
-ID, so the panel's `transport` record and the service's `send_storage` record
-for one send share a `send_ref`. Callers can reuse a request ID on another task,
-so join records on `instance_id`, `task_id` and `send_ref` together.
+request ID. A retried send reuses its ID, so the panel's `transport` record and
+the service's `send_storage` record for one send share a `send_ref`. Callers can
+reuse a request ID on another task, so join records on `instance_id`, `task_id`
+and `send_ref` together.
 
 Scheduler scans report their work counts, so you can assess scan cost before
 changing scheduling. An interrupt shutdown that has not settled has no record
@@ -253,7 +251,7 @@ not measure active compute.
 #### Panel calls
 
 The panel reports message sends, interrupts and load diagnostics through the
-app-only `app_record_timing` tool. Its own reporting calls are never timed.
+app-only `app_record_timing` tool.
 
 - The panel batches active records on a five-second cadence, or sooner for a
   full batch of send and interrupt records. `timestamp` marks when the service
@@ -338,8 +336,7 @@ messages. As a backstop, the logger:
 `logError` keeps the error type, a classification, a restricted error code, the
 cause type and up to eight stack frames. It omits the message and cause text.
 Categories include authentication, rate limit, abort, timeout, connection,
-budget and policy failures, with `unknown` as the fallback. They are for
-diagnosis only and do not change error handling.
+budget and policy failures, with `unknown` as the fallback.
 
 Stack frames can still contain local file paths, so review logs before sharing
 them. Raw stdout and stderr and opt-in mention-search logs skip these redaction

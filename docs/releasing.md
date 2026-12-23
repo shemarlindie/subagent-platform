@@ -119,8 +119,10 @@ supported worker CLI. See [Codex worker setup](codex-cli.md) and
 The publish job uses npm trusted publishing, configured on npmjs.com for
 workflow `release.yml` with direct `npm publish` allowed. If a prerelease fails
 to set the `next` tag, also allow `npm dist-tag`. The job installs npm 11.21.0,
-because Node 24's bundled npm can't set dist-tags through OIDC. The publish step
-also passes the `NPM_TOKEN` secret, which isn't configured, so it has no effect.
+because Node 24's bundled npm can't set dist-tags through OIDC. Trusted
+publishing can only be set up once a package exists, so a new package's first
+publish needs the `NPM_TOKEN` secret. It isn't configured now. Add it for that
+publish, then remove and revoke it.
 
 ## Repository settings
 
@@ -143,5 +145,5 @@ and Windows (x64 and ARM64). Ubuntu also runs source checks. Ubuntu and Windows
 run the [Claude Code pane checks](claude-code-mod.md#build-and-verification).
 Releases reuse these checks.
 
-The self-hosted runner scripts in `dev/ci-runner` and the `MACOS_RUNNER` routing
-in CI are unused.
+The scripts in `dev/ci-runner` and the `MACOS_RUNNER` variable are kept for
+running the macOS checks on a self-hosted runner. Neither is in use now.

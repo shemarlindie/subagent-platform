@@ -8,13 +8,20 @@ labels: bug
 
 <!-- What you did, what you expected and what happened instead. -->
 
-## Versions
+## Diagnostics
 
-- Extension version (`/health` at http://127.0.0.1:17317/health, or `~/.codex/plugins/cache/shemarlindie/subagent-platform/`):
-- Codex (`codex --version`, or the desktop app version):
-- Claude Code (`claude --version`):
-- Node.js (`node --version`):
-- Operating system:
+<!--
+In Delegated Work, open Settings > About and choose Copy diagnostics. If the
+panel doesn't open, list your extension, Codex or Claude Code, Node.js and
+operating system versions instead.
+Remove anything private first.
+-->
+
+```text
+
+```
+
+- Host app and version (Codex or Claude Code):
 
 ## Service log
 

@@ -477,9 +477,6 @@ Host settings:
 - **Sandbox cwd** supplies the chat directory. The default is the checkout,
   which is not a fixture project and shows **Allow tasks here**. Enter
   `/demo/website` to open that project.
-- **Automatically add chat projects** matches the user setting of that name.
-- **Claude Code unavailable** shows readiness notices in the panel and the New
-  task form.
 - **Plan usage** previews usage levels, stale readings, unavailable quota and no
   plan.
 - **Managed policy (JSON)** takes discovery policies keyed by `claude` or
@@ -591,10 +588,9 @@ Automated tests and fixture screenshots cannot show message delivery or
 placement in Codex. For changes that affect the panel in Codex, build and open
 an approved repository in Codex, then check:
 
-| Change            | Check                                                                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Any panel change  | Scope and New task prefills, without submitting. Then reopen an existing task.                                                              |
-| Entrypoints       | The sidebar entrypoint and switching between inline and expanded.                                                                           |
-| Folder browsing   | On macOS, **Browse** and cancel leaves the selection unchanged. Choosing a valid Git root registers and selects it without starting a task. |
-| Scope             | Two chats with different projects stay separate.                                                                                            |
-| Composer mentions | Temporarily disabled.                                                                                                                       |
+| Change           | Check                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Any panel change | Scope and New task prefills, without submitting. Then reopen an existing task.                                                              |
+| Entrypoints      | The sidebar entrypoint and switching between inline and expanded.                                                                           |
+| Folder browsing  | On macOS, **Browse** and cancel leaves the selection unchanged. Choosing a valid Git root registers and selects it without starting a task. |
+| Scope            | Two chats with different projects stay separate.                                                                                            |

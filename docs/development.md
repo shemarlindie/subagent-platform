@@ -174,8 +174,7 @@ host or `http://<service-computer-LAN-IP>:17317` for the standalone console.
 
 The dev host proxy adds the admin token, so anyone who can reach the dev host
 can control the service in live mode. Use these flags only on a trusted local
-network. Firewall rules decide which computers can connect. Public and
-multi-user hosting are out of scope.
+network. Public and multi-user hosting are out of scope.
 
 ## Recorded fixtures
 
@@ -381,8 +380,7 @@ Pick the validation source by what the contract owns:
 
 The generator discovers `src/**/*-contract.ts`, excluding generated files and
 `*-contract.test.ts`. Contracts need no central registration, and imports
-between them resolve to their generated validators. Schema generation never
-changes migrations.
+between them resolve to their generated validators.
 
 JSDoc supplies rules that plain types cannot express. Supported annotations
 include `@strict` to reject extra properties, `@format url` and `@default` for
@@ -468,10 +466,8 @@ Two suites in `npm test` check the Codex package:
   checkout. It fails if the package's top-level file list changes.
 - `tests/integration/package/marketplace-install.test.ts` assembles a release
   from `dist/`, packs it with npm and installs the extracted package with the
-  Codex CLI into a temporary `CODEX_HOME`. It runs the MCP command Codex reports
-  against an isolated data directory and port. It checks the reported version,
-  tool listing and calls, and service startup. It needs the Codex CLI
-  (`CODEX_BIN` or `codex` on `PATH`) and skips without it.
+  Codex CLI into a temporary `CODEX_HOME`. It needs the Codex CLI (`CODEX_BIN`
+  or `codex` on `PATH`) and skips without it.
 
 To run the marketplace test alone after a build:
 
@@ -571,15 +567,10 @@ npx prettier --write <files> && npx oxlint --fix <files> && npx prettier --write
 Prettier runs twice because its wrapping can trigger lint fixes, such as braces,
 that it then formats. Prettier also sorts imports.
 
-markdownlint checks Markdown for broken heading fragments, missing references,
-empty links, missing alt text and similar mistakes. Its rules are in
-`.markdownlint-cli2.jsonc`. Check cross-file links yourself after moving
+markdownlint doesn't check cross-file links, so check them yourself after moving
 documentation.
 
-Oxlint lints JavaScript and TypeScript, with type-aware rules from tsgolint
-under `--type-aware`. It enforces the
-[runtime boundaries](architecture.md#code-ownership), React hook rules and
-type-aware checks. Editors show these findings through the Oxc extension.
+Oxlint also enforces the [runtime boundaries](architecture.md#code-ownership).
 TypeScript checks for missing values in indexed reads. Type inputs by the data
 they can contain, and handle missing values when reading them.
 
@@ -628,10 +619,6 @@ their owning code. Cross-runtime, HTTP, MCP, package and process suites go in
 socket and child-process tests are integration tests even with fake services or
 executables. A temporary directory alone does not make one.
 
-Process tests should launch built `dist/` service entrypoints unless the source
-loader is itself under test. Keep real process, socket and Git boundaries when
-optimizing these tests.
-
 Add unit tests only for parser boundaries, permission rules, async races, stale
 responses, Unicode handling, state reconciliation and similar rules that the
 change can break. Use jsdom tests for deterministic failures, concurrent edits,
@@ -667,6 +654,25 @@ Test tooling under `dev/` only for fixture coverage contracts, such as SDK and
 event coverage, and for the scrubbing that keeps private data out of committed
 fixtures. Product tests that run the fixture worker cover the rest.
 
+#### Test levels
+
+Apply the [shared level rules](../AGENTS.md#test-and-documentation-levels) at
+every level.
+
+| Level | Scope                                                                                                            |
+| ----- | ---------------------------------------------------------------------------------------------------------------- |
+| 1     | Add no new tests or cases. Report material coverage gaps.                                                        |
+| 2     | Cover the main changed or fixed behavior with the smallest useful test. Extend existing coverage where suitable. |
+| 3     | Also cover concrete failure cases of the changed behavior.                                                       |
+| 4     | Also cover distinct risks in directly affected behavior and boundaries.                                          |
+| 5     | Broad coverage for complex or high-impact behavior, including recovery and compatibility where relevant.         |
+
+#### Writing tests
+
+Process tests should launch built `dist/` service entrypoints unless the source
+loader is itself under test. Keep real process, socket and Git boundaries when
+optimizing these tests.
+
 Wait for readiness signals or explicit checkpoints instead of fixed sleeps. Use
 worker checkpoints for queue and steer assertions, reserving elapsed-time waits
 for timing behavior. Held checkpoints must remain interruptible during cleanup.
@@ -685,26 +691,12 @@ Compare DOM nodes with Vitest's `expect`, never Node's assertion equality
 methods. Formatting a failed Node assertion can hang on jsdom's document graph.
 Use `toBe` for identity, `toEqual` for structure and `toBeNull` for absence.
 
-#### Test levels
-
-Apply the [shared level rules](../AGENTS.md#test-and-documentation-levels) at
-every level.
-
-| Level | Scope                                                                                                            |
-| ----- | ---------------------------------------------------------------------------------------------------------------- |
-| 1     | Add no new tests or cases. Report material coverage gaps.                                                        |
-| 2     | Cover the main changed or fixed behavior with the smallest useful test. Extend existing coverage where suitable. |
-| 3     | Also cover concrete failure cases of the changed behavior.                                                       |
-| 4     | Also cover distinct risks in directly affected behavior and boundaries.                                          |
-| 5     | Broad coverage for complex or high-impact behavior, including recovery and compatibility where relevant.         |
-
 ### Browser flows
 
 `npm run test:e2e` builds, then runs workers on half the CPU cores, or 2 workers
 on CI, which retries a failed test once. Each test starts a disposable service
 on an OS-assigned loopback port, with its own SQLite database, settings, fixture
-worker and Git repository. Teardown closes the service and removes its files
-even when the test fails. In a sandbox, allow localhost TCP listeners and
+worker and Git repository. In a sandbox, allow localhost TCP listeners and
 browser processes.
 
 Wait for mutations to finish before reloading. A modal hiding background content
@@ -714,10 +706,9 @@ Rerun against an existing build with `npx playwright test`. Failures keep traces
 and screenshots in `test-results/`, which CI uploads when browser tests fail. A
 failed streamed reply flow in `chat-reading.spec.ts` also saves
 `chat-scroll.json`, which logs Chat's scroll position, scroll button and rows
-with each scroll event and reader input. Traces do not record scroll positions
-after each change. Inspect a trace with `npx playwright show-trace <trace.zip>`.
-Give concurrent Playwright commands distinct `--output` directories so one run
-cannot delete another's results.
+with each scroll event and reader input. Inspect a trace with
+`npx playwright show-trace <trace.zip>`. Give concurrent Playwright commands
+distinct `--output` directories so one run cannot delete another's results.
 
 [Browser flows](../tests/e2e/README.md) describes how the flows set up state,
 how to measure their performance and what they leave to other checks.

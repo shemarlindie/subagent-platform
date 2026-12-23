@@ -2,9 +2,9 @@
 
 ## Report a problem
 
-Open an issue with the bug report template. Include the versions it asks for and
-relevant logs. [Diagnose a problem](docs/logging.md#diagnose-a-problem) explains
-which logs to check. Remove anything private first, and never paste the
+Open an issue with the bug report template. Include the diagnostics it asks for
+and relevant logs. [Diagnose a problem](docs/logging.md#diagnose-a-problem)
+explains which logs to check. Remove anything private first, and never paste the
 `admin-token` file or its contents.
 
 For security reports and fixes, see the [security policy](SECURITY.md).
@@ -15,8 +15,7 @@ Open an issue before starting a large change, so we can agree on the approach
 first. Small fixes and documentation corrections can go straight to a pull
 request.
 
-1. Read the guides in the
-   [documentation reading order](README.md#documentation).
+1. Read the guides for your work area in [What to read](AGENTS.md#what-to-read).
 2. Follow [Setup](docs/development.md#setup) and make your change on a
    [named branch](#commits-pull-requests-and-branches).
 3. Follow [Choosing test coverage](docs/development.md#choosing-test-coverage)

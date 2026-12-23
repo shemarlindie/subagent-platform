@@ -98,8 +98,6 @@ tool from Claude.
 | Claude and Codex providers      | Runtime configuration, event translation, session continuation, streaming and interrupts |
 | Claude Code or Codex app-server | Tool use and context                                                                     |
 
-`list_workers` reports each provider’s readiness, features and limits.
-
 ## Code ownership
 
 | Area                                     | Responsibility                                                               |
@@ -238,8 +236,6 @@ panels let the current poll finish and pause until they reopen. Claude Desktop
 keeps the same poll running while the conversation has active tasks. It receives
 compact task previews only when they change. After a pause or connection
 failure, the next poll returns immediately.
-
-The browser console receives updates through server-sent events (SSE).
 
 The parent can long-poll `list_messages` for worker results. The service records
 which updates the parent has read, and the panel can send the rest to the chat
