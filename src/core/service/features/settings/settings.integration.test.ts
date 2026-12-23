@@ -925,7 +925,12 @@ test("removed providers fall back on effective reads without rewriting saved def
 test("Claude session restrictions are scalar user-only settings with stored defaults", async (t) => {
   const f = await fixture(t);
 
-  const keys = ["sandbox", "subagents", "settings_files", "user_mcp"] as const;
+  const keys = [
+    "sandbox",
+    "subagents",
+    "claude_code_settings",
+    "user_mcp",
+  ] as const;
 
   const before = f.settings.values("alice");
 
@@ -959,7 +964,7 @@ test("Claude session restrictions are scalar user-only settings with stored defa
         claude: {
           sandbox: true,
           subagents: true,
-          settings_files: false,
+          claude_code_settings: false,
           user_mcp: false,
         },
       },
@@ -970,7 +975,7 @@ test("Claude session restrictions are scalar user-only settings with stored defa
   const after = f.settings.values("alice");
   assert.equal(after.providers.claude?.sandbox, true);
   assert.equal(after.providers.claude?.subagents, true);
-  assert.equal(after.providers.claude?.settings_files, false);
+  assert.equal(after.providers.claude?.claude_code_settings, false);
   assert.equal(after.providers.claude?.user_mcp, false);
   assert.equal(after.task.budget.max_runtime_minutes.enabled, false);
 

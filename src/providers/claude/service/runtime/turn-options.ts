@@ -47,10 +47,12 @@ const uncheckedPresentation: InputPresentation = {
 /** Which Claude Code settings a session loads, and whether their MCP servers join the extension's. */
 function settingsOptions(policy: ClaudePolicy) {
   return {
-    settingSources: policy.settings_files ? ["user", "project", "local"] : [],
+    settingSources: policy.claude_code_settings
+      ? ["user", "project", "local"]
+      : [],
     // Strict MCP config also ignores servers outside settings files, such as
     // `.mcp.json`, user-scope servers and plugins.
-    ...(policy.settings_files && policy.user_mcp
+    ...(policy.claude_code_settings && policy.user_mcp
       ? {}
       : { strictMcpConfig: true }),
   } satisfies Partial<Options>;
@@ -88,7 +90,7 @@ export async function claudeTurnOptions(
 
   const { workspace } = c.task;
   if (!workspace) throw new Error("The task has no workspace.");
-  const saved = await savedSettings(policy.settings_files, workspace);
+  const saved = await savedSettings(policy.claude_code_settings, workspace);
   const adminToken = await claudeAdminToken();
   const attachments = c.attachments;
   const { staging, published } = c.visuals;

@@ -288,7 +288,7 @@ export class ClaudeDiscovery {
     private executable: string,
     private configuration: Pick<
       ClaudePolicy,
-      "settings_files"
+      "claude_code_settings"
     > = claudeOverrideDefaults,
     private resolve: typeof resolveSettings = resolveSettings,
     private cwd?: string,
@@ -318,7 +318,7 @@ export class ClaudeDiscovery {
 
     return withReadSession<Discovered>(
       this.launch,
-      this.configuration.settings_files,
+      this.configuration.claude_code_settings,
       {
         pathToClaudeCodeExecutable: this.executable,
         // Outside any project unless one is given, as a folder's own settings
