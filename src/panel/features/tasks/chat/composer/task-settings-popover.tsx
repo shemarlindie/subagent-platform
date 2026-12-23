@@ -4,7 +4,7 @@ import { useRef, type ReactNode } from "react";
 import { useController } from "../../../../app/state/controller-context.tsx";
 import type { Task } from "../../../../app/state/types.ts";
 import { SpeedRow } from "../../../speed/speed-row.tsx";
-import { taskSpeedNote, type TaskSpeed } from "../../../speed/task-speed.ts";
+import type { TaskSpeed } from "../../../speed/task-speed.ts";
 
 type TaskSettingsPopoverProps = {
   task: Task;
@@ -50,7 +50,7 @@ export function TaskSettingsPopover({
         >
           <Popover.Popup
             ref={popup}
-            className="task-settings-popup"
+            className="menu-popup task-settings-popup"
             aria-label="Task settings"
             initialFocus={() =>
               popup.current?.querySelector<HTMLElement>(
@@ -65,7 +65,6 @@ export function TaskSettingsPopover({
                 value={speed.id}
                 status={speed.status}
                 paused={speed.paused}
-                describe={(choice) => taskSpeedNote(speed, choice)}
                 onValueChange={(next) =>
                   controller.run(() =>
                     controller.taskActions.setSpeed(task, next),

@@ -1,7 +1,6 @@
 import { useFormContext } from "react-hook-form";
 
 import { splitModel } from "../../../../../core/shared/providers/model-provider.ts";
-import { STANDARD_SPEED } from "../../../../../core/shared/providers/speed.ts";
 import type { Worker } from "../../../../app/state/types.ts";
 import { ChipSelect } from "../../../../shared/components/select/chip-select.tsx";
 import { SpeedMark } from "../../../speed/speed-mark.tsx";
@@ -51,15 +50,13 @@ export function ModelChip({
 
   // A faster speed marks the chip, whose name and tooltip say which.
   const marked = <O extends { value: string; chipLabel: string }>(option: O) =>
-    option.value === value &&
-    speed.current &&
-    speed.current.id !== STANDARD_SPEED
+    option.value === value && speed.faster
       ? {
           ...option,
-          chipLabel: `${option.chipLabel}, ${speed.current.name} speed`,
+          chipLabel: `${option.chipLabel}, ${speed.faster.name} speed`,
           chipContent: (
             <>
-              <SpeedMark speed={speed.current} />
+              <SpeedMark speed={speed.faster} />
               {option.chipLabel}
             </>
           ),

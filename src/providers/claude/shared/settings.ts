@@ -5,7 +5,6 @@ import {
   settingSwitch,
   settingText,
 } from "../../../core/shared/settings/setting-text.ts";
-import { speedRow } from "../../../core/shared/settings/speed-setting.ts";
 import {
   claudeOverrideDefaults,
   claudePermissionModes,
@@ -64,10 +63,6 @@ export const claudeSettingRows: SettingRow[] = [
       label: permissionLabel(mode),
     })),
   },
-  speedRow(
-    "claude",
-    "For new tasks on models with fast mode. On a subscription, Fast is billed to usage credits.",
-  ),
   { kind: "switch", ...row("sandbox") },
   { kind: "switch", ...row("subagents") },
   { kind: "switch", ...row("settings_files") },

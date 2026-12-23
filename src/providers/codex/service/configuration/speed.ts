@@ -36,7 +36,8 @@ export const requestedTier = (
     ? speedTier(speed)
     : (managed?.models?.newThread?.serviceTier ?? undefined);
 
-type Features =
+/** Feature switches, from the user's settings or managed policy. */
+export type Features =
   | z.infer<typeof integrationConfig>["features"]
   | Record<string, boolean | undefined>;
 
@@ -46,8 +47,8 @@ type Features =
  * an error when a thread starts.
  */
 export function catalogSpeeds(
-  tiers: { id: string; name: string; description: string }[],
-  ...sources: Features[]
+  tiers: SpeedChoice[],
+  sources: Features[],
 ): SpeedChoice[] {
   const off = (feature: "fast_mode" | "ultrafast_mode") =>
     sources.some((features) => features?.[feature] === false);

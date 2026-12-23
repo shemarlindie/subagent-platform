@@ -3,7 +3,6 @@ import {
   modelAllowed,
   MODELS_LIMITED,
 } from "../../../../../core/shared/providers/policy.ts";
-import { STANDARD_SPEED } from "../../../../../core/shared/providers/speed.ts";
 import type { SpeedChoice } from "../../../../../core/shared/providers/types.ts";
 import type { NewTaskState, Worker } from "../../../../app/state/types.ts";
 import type { TaskWorker } from "../../delegation.ts";
@@ -74,7 +73,7 @@ export function settingsSummary(
   workers: Worker[],
   { options, inheritedMode }: ReturnType<typeof permissionField>,
   [model = "", reasoning = "default", permission = ""]: string[],
-  speed: SpeedChoice | undefined,
+  faster: SpeedChoice | undefined,
 ) {
   const modelLabel = modelChipLabel(
     resolved.models,
@@ -108,7 +107,7 @@ export function settingsSummary(
       supportsReasoning &&
         (reasoningShort ? `${reasoningText} reasoning` : reasoningText),
       permissionText,
-      speed && speed.id !== STANDARD_SPEED && `${speed.name} speed`,
+      faster && `${faster.name} speed`,
     ]),
   };
 }

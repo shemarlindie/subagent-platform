@@ -4,12 +4,11 @@ import {
   speedChoices,
   STANDARD_SPEED,
 } from "../../../core/shared/providers/speed.ts";
-import type {
-  ModelChoice,
-  SpeedChoice,
-} from "../../../core/shared/providers/types.ts";
+import type { SpeedChoice } from "../../../core/shared/providers/types.ts";
+import { busyStatuses } from "../../../core/shared/tasks/model.ts";
 import { titleCase, withFinalPeriod } from "../../../core/shared/text.ts";
 import type { Task } from "../../app/state/types.ts";
+import type { ChatState } from "../tasks/chat/chat-state.ts";
 
 const SPEED_PAUSED =
   "Running at Standard for now, because of a rate limit or usage credits.";
@@ -17,45 +16,42 @@ const SPEED_PAUSED =
 export type TaskSpeed = ReturnType<typeof taskSpeed>;
 
 /**
- * A task's speed: the one its session reports, or the one the user picked
- * since. A pick during a turn waits for the next one. `models` is the catalog
- * of the task's project, which decides the speeds it can change to.
+ * A task's speed: the one picked for its next turn, or else the one its session
+ * reports. Its chat has the models the next turn is offered, and each speed the
+ * task's model offers says what it gains and costs the task now.
  */
-export function taskSpeed(task: Task, models: readonly ModelChoice[]) {
+export function taskSpeed(
+  task: Task,
+  chat: Pick<ChatState, "models"> | undefined,
+) {
   const report = reportedSpeed(task);
-  const running = ["starting", "running", "waiting"].includes(task.status);
+  const current = report?.speed ?? task.speed ?? STANDARD_SPEED;
+  const id = task.next_speed ?? current;
 
-  const reported =
-    report &&
-    (report.turn >= (task.speed_from_turn ?? 0) || report.speed === task.speed);
+  const running = busyStatuses.includes(task.status);
+  const next = running && id !== current;
+  const paused = running && !next && !!report?.paused;
 
-  const id = reported ? report.speed : (task.speed ?? STANDARD_SPEED);
-  const paused = running && !!reported && !!report.paused;
-  const next = running && !reported && !!task.speed_from_turn;
-  const model = catalogEntry(models, task.model || "default");
-  const choices = speedChoices(model?.speeds);
+  const describe = ({ id: choice, description, switchNote }: SpeedChoice) => {
+    if (choice !== id && switchNote) {
+      return `${withFinalPeriod(description)} ${switchNote}`;
+    }
 
-  const name =
+    return paused && choice === id ? SPEED_PAUSED : description;
+  };
+
+  const model = catalogEntry(chat?.models ?? [], task.model || "default");
+
+  const choices = speedChoices(model?.speeds).map((choice) => ({
+    ...choice,
+    description: describe(choice),
+  }));
+
+  let status =
     choices.find((choice) => choice.id === id)?.name ?? titleCase(id);
 
-  let status = name;
-  if (paused) status = `${name} paused`;
-  if (next) status = `${name} next turn`;
+  if (paused) status += " paused";
+  if (next) status += " next turn";
 
-  return { id, name, status, paused, next, choices };
-}
-
-/** What a speed gains and costs a task, from where the task is now. */
-export function taskSpeedNote(
-  { id, paused }: Pick<TaskSpeed, "id" | "paused">,
-  { id: choice, description, switchNote }: SpeedChoice,
-) {
-  if (choice !== id) {
-    return [description, switchNote]
-      .map((note) => note && withFinalPeriod(note))
-      .filter(Boolean)
-      .join(" ");
-  }
-
-  return paused ? SPEED_PAUSED : withFinalPeriod(description);
+  return { id, status, paused, next, choices };
 }

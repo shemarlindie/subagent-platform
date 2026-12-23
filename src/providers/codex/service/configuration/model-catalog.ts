@@ -8,7 +8,7 @@ import type { AppServerClient } from "../runtime/app-server-client.ts";
 import { listPages } from "../runtime/list-entries.ts";
 import { integrationConfig } from "./integrations.ts";
 import { readRequirements } from "./managed-policy.ts";
-import { catalogSpeeds, tierSpeed } from "./speed.ts";
+import { catalogSpeeds, tierSpeed, type Features } from "./speed.ts";
 
 const effort = z.enum(reasoningLevels);
 
@@ -35,7 +35,7 @@ type ThreadDefaults = {
   model?: string | null;
   effort?: string | null;
   tier?: string | null;
-  features: Parameters<typeof catalogSpeeds>[1][];
+  features: Features[];
 };
 
 const configRead = z.object({
@@ -66,7 +66,7 @@ function modelChoice(
     return parsed.success ? [parsed.data] : [];
   });
 
-  const speeds = catalogSpeeds(model.serviceTiers ?? [], ...defaults.features);
+  const speeds = catalogSpeeds(model.serviceTiers ?? [], defaults.features);
   const speed = tierSpeed(defaults.tier);
 
   return {

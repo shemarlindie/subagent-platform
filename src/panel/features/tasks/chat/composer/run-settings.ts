@@ -17,6 +17,7 @@ import {
 } from "../../../delegation/permission-label.ts";
 import { compactReasoningLabel } from "../../../delegation/setting-labels.ts";
 import { requiredRolePermission } from "../../../delegation/task-permission.ts";
+import type { ChatState } from "../chat-state.ts";
 
 type RunSetting = {
   name: string;
@@ -29,7 +30,7 @@ type RunSetting = {
 type Limit = EventPayloadMap["agent.limited"];
 
 /** Keep the latest recorded explanation for each setting in this task's chat. */
-export function latestSettingLimits(items: ChatItem[] | undefined) {
+function latestSettingLimits(items: ChatItem[] | undefined) {
   const limits = new Map<string, Limit>();
 
   for (const item of items ?? []) {
@@ -54,7 +55,7 @@ function matchingReason(
 }
 
 /** Read session-reported values independently of the labels used in task details. */
-export function effectiveRunSettings(task: Task) {
+function effectiveRunSettings(task: Task) {
   const options = optionsForProvider(task.provider_options, task.provider);
   const model = settingAt(options.effective, "model");
   const effort = settingAt(options.effective, "effort");
@@ -66,14 +67,16 @@ export function effectiveRunSettings(task: Task) {
   };
 }
 
-/** Build the footer and tooltip from the same effective and requested values. */
+/** The task's model, reasoning and permissions, from its chat and what its session reports. */
 export function runSettings(
   task: Task,
-  worker: Worker | undefined,
-  models: readonly ModelChoice[],
-  effective: ReturnType<typeof effectiveRunSettings>,
-  limits: Map<string, Limit>,
+  workers: Worker[],
+  chat: ChatState | undefined,
 ): RunSetting[] {
+  const worker = workers.find(({ provider }) => provider === task.provider);
+  const effective = effectiveRunSettings(task);
+  const limits = latestSettingLimits(chat?.items);
+  const models = chat?.models ?? [];
   const reasoning = effective.effort ?? (task.reasoning_effort || "default");
 
   const settings: RunSetting[] = [

@@ -48,7 +48,7 @@ import {
 } from "./budget.ts";
 import { observeExecution } from "./execution-logging.ts";
 import { executionOwner } from "./execution-owner.ts";
-import { requireSpeed } from "./policy-check.ts";
+import { speedRejection } from "./policy-check.ts";
 import { ProjectGuard } from "./project-guard.ts";
 import { QueueWaits } from "./queue-wait.ts";
 import {
@@ -91,6 +91,7 @@ import {
   recordTurnFailure,
   rootReply,
 } from "./turn-outcome.ts";
+import { countTurn } from "./turn-startup.ts";
 import { worker, workerStatus, type CatalogRead } from "./worker-status.ts";
 
 export class Control {
@@ -316,7 +317,7 @@ export class Control {
         if (this.sessionArchiving.has(t.id)) continue;
 
         t.status = "starting";
-        t.turn++;
+        countTurn(t);
         delete t.run_started_at;
         this.store.save(t);
         this.activate(t);
@@ -429,20 +430,20 @@ export class Control {
   async setSpeed(owner: string, id: string, speed: string) {
     const current = this.currentTask(owner, id);
     const models = await this.taskModels.read(current).catch(() => []);
-    requireSpeed(models, current.model, speed);
+    const rejection = speedRejection(models, current.model, speed);
+    if (rejection) throw new Error(rejection);
 
     // The task can start a turn or be deleted during the read.
     const task = this.currentTask(owner, id);
 
-    task.speed = speed;
-    task.speed_from_turn = task.turn + 1;
+    task.next_speed = speed;
     this.store.save(task);
 
     logEvent("info", "task.speed_changed", {
       task_id: id,
       provider: task.provider,
       speed,
-      from_turn: task.speed_from_turn,
+      turn: task.turn + 1,
     });
 
     return task;

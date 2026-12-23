@@ -120,8 +120,8 @@ export async function claudeTurnOptions(
     settingsDelivery: "initialize",
     settings: {
       bashEditDiffEnabled: true,
-      fastMode: c.speed
-        ? c.speed === FAST_SPEED
+      fastMode: c.task.speed
+        ? c.task.speed === FAST_SPEED
         : await savedFastMode(policy.settings_files, workspace),
       ...(policy.settings_files
         ? { enabledPlugins: await extensionPluginOff(workspace) }

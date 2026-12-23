@@ -1,3 +1,4 @@
+import type { SpeedChoice } from "../../../../../core/shared/providers/types.ts";
 import { Chevron } from "../../../../shared/components/chevron.tsx";
 import { LoadingSpinner } from "../../../../shared/components/loading-spinner/loading-spinner.tsx";
 import { SpeedMark } from "../../../speed/speed-mark.tsx";
@@ -10,8 +11,8 @@ type ProfileSettingsToggleProps = {
   summary: string;
   /** The same settings in full, for the label and tooltip. */
   description: string;
-  /** The speed in effect, which a bolt marks when it's faster. */
-  speed?: { id: string };
+  /** The speed in effect when it's faster than Standard, which a bolt marks. */
+  speed: SpeedChoice | undefined;
   loading: boolean;
   onToggle: () => void;
 };
@@ -40,7 +41,7 @@ export function ProfileSettingsToggle({
       disabled={loading}
       onClick={onToggle}
     >
-      {!expanded && !loading && speed && <SpeedMark speed={speed} />}
+      {!expanded && speed && <SpeedMark speed={speed} />}
       {!expanded && (
         <span className="profile-settings-summary">
           {loading ? "Loading settings" : summary}

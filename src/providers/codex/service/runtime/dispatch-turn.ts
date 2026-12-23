@@ -75,7 +75,7 @@ export async function dispatchTurn(
       clientUserMessageId: state.promptId,
       effort: state.policy.effective?.effort,
       // A thread that stays loaded takes a changed speed here.
-      ...(ctx.speed && { serviceTier: speedTier(ctx.speed) }),
+      ...(ctx.task.speed && { serviceTier: speedTier(ctx.task.speed) }),
     });
 
     return z.object({ turn: nativeTurn }).parse(start).turn;

@@ -1,5 +1,6 @@
-import { Fragment, useMemo } from "react";
+import { Fragment } from "react";
 
+import { STANDARD_SPEED } from "../../../../../core/shared/providers/speed.ts";
 import { titleCase, withFinalPeriod } from "../../../../../core/shared/text.ts";
 import { useSnapshot } from "../../../../app/state/controller-context.tsx";
 import type { Task } from "../../../../app/state/types.ts";
@@ -9,11 +10,7 @@ import { taskSpeed } from "../../../speed/task-speed.ts";
 import { taskWorkerIconName } from "../../list/worker-profile-icons.ts";
 import { ContextUsageMeter } from "./context-usage-meter.tsx";
 import { PromptCacheTimer } from "./prompt-cache-timer.tsx";
-import {
-  effectiveRunSettings,
-  latestSettingLimits,
-  runSettings,
-} from "./run-settings.ts";
+import { runSettings } from "./run-settings.ts";
 import { TaskSettingsPopover } from "./task-settings-popover.tsx";
 
 type TaskRunSettingsProps = { task: Task };
@@ -26,15 +23,9 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
     state.chat?.task === task.id ? state.chat : undefined,
   );
 
-  const items = chat?.items;
-  const limits = useMemo(() => latestSettingLimits(items), [items]);
-  const effective = effectiveRunSettings(task);
-
-  const models = chat?.models ?? [];
-  const worker = workers.find((item) => item.provider === task.provider);
   const profile = titleCase(task.worker_profile);
-  const settings = runSettings(task, worker, models, effective, limits);
-  const speed = taskSpeed(task, models);
+  const settings = runSettings(task, workers, chat);
+  const speed = taskSpeed(task, chat);
 
   const rows = [{ name: "Worker profile", label: profile }, ...settings];
 
@@ -53,7 +44,7 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
     ...overrides.flatMap(({ name, label, reason }) =>
       reason ? [`${name}: ${label}`, reason] : [`${name}: ${label}`],
     ),
-    ...(speed.choices.length ? [`Speed: ${speed.status}`] : []),
+    ...(speed.id === STANDARD_SPEED ? [] : [`Speed: ${speed.status}`]),
   ]
     .map(withFinalPeriod)
     .join(" ");
@@ -94,7 +85,7 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
             <Icon name={taskWorkerIconName(task.worker_profile)} size={10} />
             <span className="visually-hidden">{profile}</span>
           </span>
-          {speed.choices.length > 0 && <SpeedMark speed={speed} />}
+          <SpeedMark speed={speed} />
           {settings.map(({ name, label, compact }) => (
             <span
               key={name}

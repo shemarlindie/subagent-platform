@@ -3,7 +3,7 @@ import * as z from "zod";
 import type { Task } from "../tasks/model.ts";
 import { optionsForProvider } from "./options.ts";
 import type { SpeedReport } from "./session-reports.ts";
-import type { ModelChoice, SpeedChoice } from "./types.ts";
+import type { SpeedChoice } from "./types.ts";
 
 /** The speed every model runs at, which catalogs leave out of `speeds`. */
 export const STANDARD_SPEED = "standard";
@@ -23,13 +23,6 @@ const STANDARD: SpeedChoice = {
 /** Standard and the speeds faster than it, or nothing when it's the only one. */
 export const speedChoices = (faster: SpeedChoice[] = []) =>
   faster.length ? [STANDARD, ...faster] : [];
-
-/** Every speed faster than Standard that an account's models offer. */
-export function accountSpeeds(models: readonly ModelChoice[]) {
-  const speeds = models.flatMap((model) => model.speeds ?? []);
-
-  return [...new Map(speeds.map((speed) => [speed.id, speed])).values()];
-}
 
 /** The latest speed a task's session reported. */
 export const reportedSpeed = ({

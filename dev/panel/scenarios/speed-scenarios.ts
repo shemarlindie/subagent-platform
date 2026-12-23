@@ -45,7 +45,7 @@ export const speedTasks: Task[] = [
     provider_options: {
       claude: {
         ...settingOptions().claude,
-        speed: { turn: 1, speed: "fast", paused: true },
+        speed: { speed: "fast", paused: true },
       },
     },
     ...timestamps(260, 2),
@@ -56,10 +56,9 @@ export const speedTasks: Task[] = [
     title: "Split the importer fixtures",
     description: "Give each importer test its own fixture.",
     status: "running",
-    speed: "fast",
-    speed_from_turn: 2,
+    next_speed: "fast",
     provider_options: {
-      codex: { ...codexOptions, speed: { turn: 1, speed: "standard" } },
+      codex: { ...codexOptions, speed: { speed: "standard" } },
     },
     ...timestamps(262, 2),
   },
@@ -71,7 +70,7 @@ export const speedTasks: Task[] = [
     status: "completed",
     speed: "ultrafast",
     provider_options: {
-      codex: { ...codexOptions, speed: { turn: 1, speed: "ultrafast" } },
+      codex: { ...codexOptions, speed: { speed: "ultrafast" } },
     },
     runtime_ms: 21000,
     ...timestamps(264, 1),

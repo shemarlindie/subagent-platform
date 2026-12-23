@@ -207,13 +207,13 @@ it("runs a task at the speed it asks for, then at the one picked for its next tu
   await c.setSpeed("alice", id, "standard");
 
   expect(await finished(store, id)).toMatchObject({
-    provider_options: { codex: { speed: { turn: 1, speed: "fast" } } },
+    provider_options: { codex: { speed: { speed: "fast" } } },
   });
 
   await c.send("alice", id, "Continue", "user");
 
   expect(await finished(store, id, 2)).toMatchObject({
-    provider_options: { codex: { speed: { turn: 2, speed: "standard" } } },
+    provider_options: { codex: { speed: { speed: "standard" } } },
   });
 
   expect(tiers()).toEqual(["priority", "default"]);

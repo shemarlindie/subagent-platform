@@ -65,41 +65,22 @@ export function modelRejectingEffort(
   return allows(effort) ? undefined : metadata?.value;
 }
 
-/**
- * The model that doesn't offer a speed. Unknown models defer to the provider,
- * and every model runs at Standard.
- */
-export function modelRejectingSpeed(
+/** Why a model can't run at a speed. Unknown models defer to the provider. */
+export function speedRejection(
   models: ModelChoice[],
   model: string | undefined,
   speed: string,
 ) {
   const entry = catalogEntry(models, model || "default");
 
-  return !entry ||
-    speed === STANDARD_SPEED ||
-    entry.speeds?.some(({ id }) => id === speed)
-    ? undefined
-    : entry;
-}
-
-/** Fails when a task's model doesn't offer a speed someone asked for. */
-export function requireSpeed(
-  models: ModelChoice[],
-  model: string | undefined,
-  speed: string,
-) {
-  const rejecting = modelRejectingSpeed(models, model, speed);
-  if (!rejecting) return;
-
   const offered = [
     STANDARD_SPEED,
-    ...(rejecting.speeds ?? []).map(({ id }) => id),
+    ...(entry?.speeds ?? []).map(({ id }) => id),
   ];
 
-  throw new Error(
-    `Model ${rejecting.value} does not offer ${speed} speed. It offers ${offered.join(", ")}.`,
-  );
+  return !entry || offered.includes(speed)
+    ? undefined
+    : `Model ${entry.value} does not offer ${speed} speed. It offers ${offered.join(", ")}.`;
 }
 
 /**

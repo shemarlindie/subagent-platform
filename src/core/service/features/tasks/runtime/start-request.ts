@@ -13,8 +13,7 @@ import { validateBudgets } from "./budget.ts";
 import {
   checkStartPolicy,
   modelRejectingEffort,
-  modelRejectingSpeed,
-  requireSpeed,
+  speedRejection,
   type Requested,
 } from "./policy-check.ts";
 import { generateTaskTitle } from "./task-title.ts";
@@ -75,13 +74,18 @@ export async function resolveStart(
 
   const effort = rejecting ? undefined : fitted;
 
-  const speed = await offeredSpeed(
-    provider.id,
-    input.speed,
-    requested.speed,
-    model,
-    catalog,
-  );
+  const speedReason =
+    input.speed && speedRejection(await catalog(), model, input.speed);
+
+  // As with effort, a requested speed fails and a saved one is skipped.
+  if (speedReason) {
+    if (requested.speed) throw new Error(speedReason);
+
+    logEvent("info", "task.saved_speed_skipped", {
+      provider: provider.id,
+      reason: speedReason,
+    });
+  }
 
   // Policy may have replaced the saved effort, so check the one that runs.
   const options = provider.taskPolicy.prepareStart({
@@ -98,7 +102,7 @@ export async function resolveStart(
     ...input,
     model,
     reasoning_effort: effort,
-    speed,
+    speed: speedReason ? undefined : input.speed,
     ...options,
     title: generateTaskTitle(input.description),
     description: input.description.trim(),
@@ -122,33 +126,6 @@ export async function resolveStart(
   }
 
   return { req, limited };
-}
-
-/**
- * The task's speed, if its model offers it. A speed the request names fails
- * when the model doesn't, and a saved one is skipped.
- */
-async function offeredSpeed(
-  provider: string,
-  speed: string | undefined,
-  requested: boolean,
-  model: string | undefined,
-  catalog: () => Promise<ModelChoice[]>,
-) {
-  if (!speed) return undefined;
-  const models = await catalog();
-  if (requested) requireSpeed(models, model, speed);
-
-  const rejecting = modelRejectingSpeed(models, model, speed);
-  if (!rejecting) return speed;
-
-  logEvent("info", "task.saved_speed_skipped", {
-    provider,
-    model: rejecting.value,
-    speed,
-  });
-
-  return undefined;
 }
 
 /**

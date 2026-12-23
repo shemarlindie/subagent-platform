@@ -946,15 +946,10 @@ body[data-expanded-panel="true"]
   grid-template-columns: max-content minmax(0, 1fr);
   margin-top: 0;
 }
-/* Its speed switch needs a menu's surface to stand out from. */
 .task-settings-popup {
-  --bg: var(--raised-bg);
   min-width: 260px;
   max-width: 320px;
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--text);
-  box-shadow: var(--raised-shadow);
+  padding: 0;
   font-size: 12px;
 }
 .task-settings-popup > .task-run-tooltip {

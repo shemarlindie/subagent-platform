@@ -1,6 +1,5 @@
 import {
   resolveSettings,
-  type AccountInfo,
   type ModelInfo,
   type Query,
   type SDKControlInitializeResponse,
@@ -13,25 +12,23 @@ import type { SpeedChoice } from "../../../../core/shared/providers/types.ts";
 /** The speed ID for Claude Code's fast mode. */
 export const FAST_SPEED = "fast";
 
-const fastSpeed = ({ subscriptionType }: Partial<AccountInfo> = {}) =>
-  ({
-    id: FAST_SPEED,
-    name: "Fast",
-    description: `Up to 2.5x speed, ${subscriptionType ? "billed to usage credits" : "at a higher price per token"}`,
-    switchNote: "Turning it on mid-conversation costs extra.",
-  }) satisfies SpeedChoice;
-
 /**
  * Fast mode, when the account can use it. Claude Code names what blocks it
  * only to a session that asks for fast mode.
  */
-export const accountFastSpeed = ({
+export function accountFastSpeed({
   account,
   fast_mode_disabled_reason: blocked,
-}: Pick<
-  SDKControlInitializeResponse,
-  "account" | "fast_mode_disabled_reason"
->) => (blocked ? undefined : fastSpeed(account));
+}: SDKControlInitializeResponse): SpeedChoice | undefined {
+  if (blocked) return undefined;
+
+  return {
+    id: FAST_SPEED,
+    name: "Fast",
+    description: `Up to 2.5x speed, ${account.subscriptionType ? "billed to usage credits" : "at a higher price per token"}`,
+    switchNote: "Turning it on mid-conversation costs extra.",
+  };
+}
 
 /**
  * Whether the account can pay for fast mode. Claude Code offers it on

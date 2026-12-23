@@ -21,7 +21,7 @@ import {
   profileInstructionsMaxLength,
   settingSchemaAt,
 } from "./settings-schema.ts";
-import { speedPath, withSpeeds } from "./speed-setting.ts";
+import { speedRow } from "./speed-setting.ts";
 
 export const sectionSchema = settingSectionSchema;
 
@@ -179,12 +179,11 @@ export function settingsSections(
       const models =
         input.catalogs.find(({ provider }) => provider === id)?.models ?? [];
 
-      const source = metadata.cliName ?? metadata.displayName;
-
-      const rows = settings.rows.flatMap((row) =>
-        row.kind === "select" && row.path === speedPath(id)
-          ? withSpeeds(row, source, models, values)
-          : [row],
+      // The default speed follows the permission menu.
+      const rows = settings.rows.toSpliced(
+        1,
+        0,
+        ...speedRow(id, metadata, models, values),
       );
 
       return {

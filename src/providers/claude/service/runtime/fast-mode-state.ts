@@ -1,6 +1,6 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 
-import { recordTurnSpeed } from "../../../../core/service/features/providers/speed-report.ts";
+import { recordSpeed } from "../../../../core/service/features/providers/speed-report.ts";
 import type { RunContext } from "../../../../core/service/features/providers/types.ts";
 import {
   reportedSpeed,
@@ -23,12 +23,12 @@ export function recordFastMode(c: RunContext, m: SDKMessage) {
     const { speed } = m.message.usage;
     if (!speed) return;
 
-    recordTurnSpeed(c, {
+    recordSpeed(c, {
       speed: FAST_SPEED,
       ...(speed === "standard" && { paused: true }),
     });
   } else if (m.type === "system" && m.subtype === "init" && m.fast_mode_state) {
-    recordTurnSpeed(c, {
+    recordSpeed(c, {
       speed: m.fast_mode_state === "off" ? STANDARD_SPEED : FAST_SPEED,
       ...(m.fast_mode_state === "cooldown" && { paused: true }),
     });

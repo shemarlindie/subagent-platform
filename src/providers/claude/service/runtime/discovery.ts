@@ -165,15 +165,8 @@ async function withSpeeds(
   savedFast: () => Promise<boolean>,
 ): Promise<ModelChoice[]> {
   const { models } = initialized;
-  const fast = accountFastSpeed(initialized);
-
-  if (
-    !fast ||
-    !models.some(supportsFastMode) ||
-    !(await creditsCoverFastMode(session))
-  ) {
-    return models;
-  }
+  const fast = models.some(supportsFastMode) && accountFastSpeed(initialized);
+  if (!fast || !(await creditsCoverFastMode(session))) return models;
 
   const resolvedSpeed = (await savedFast()) ? { resolvedSpeed: fast.id } : {};
 

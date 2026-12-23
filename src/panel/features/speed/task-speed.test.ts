@@ -21,34 +21,24 @@ const status = (overrides: Partial<Task>, speed?: SpeedReport) =>
       provider: "claude",
       model: "opus",
       status: "running",
-      turn: 2,
       provider_options: { claude: { speed } },
       ...overrides,
     },
-    models,
+    { models },
   ).status;
 
 test("a task shows the speed its session reports, whatever it asked for", () => {
-  expect(status({ speed: "fast" }, { turn: 2, speed: "standard" })).toBe(
-    "Standard",
-  );
-
-  expect(status({}, { turn: 2, speed: "fast", paused: true })).toBe(
-    "Fast paused",
-  );
+  expect(status({ speed: "fast" }, { speed: "standard" })).toBe("Standard");
+  expect(status({}, { speed: "fast", paused: true })).toBe("Fast paused");
 });
 
 test("a speed picked during a turn waits for the next one", () => {
-  const report = { turn: 2, speed: "standard" };
-  const picked = { speed: "fast", speed_from_turn: 3 };
+  const report = { speed: "standard" };
+  const picked = { next_speed: "fast" };
 
   expect(status(picked, report)).toBe("Fast next turn");
   expect(status({ ...picked, status: "completed" }, report)).toBe("Fast");
 
   // Picking the running speed again leaves nothing to wait for.
-  expect(status({ ...picked, speed: "standard" }, report)).toBe("Standard");
-
-  expect(status({ ...picked, turn: 3 }, { turn: 3, speed: "fast" })).toBe(
-    "Fast",
-  );
+  expect(status({ next_speed: "standard" }, report)).toBe("Standard");
 });

@@ -8,7 +8,7 @@ import {
   modelReasoning,
   runtimeDefault,
 } from "../../../core/shared/providers/policy.ts";
-import { STANDARD_SPEED } from "../../../core/shared/providers/speed.ts";
+import { speedChoices } from "../../../core/shared/providers/speed.ts";
 import type {
   ModelChoice,
   ProviderPolicy,
@@ -21,7 +21,6 @@ import {
   modelIdFits,
 } from "../../../core/shared/tasks/model.ts";
 import { reasoningLevels } from "../../../core/shared/tasks/reasoning.ts";
-import { scalarText } from "../../../core/shared/text.ts";
 import type { Defaults, Worker } from "../../app/state/types.ts";
 import type { TaskWorker } from "./delegation.ts";
 
@@ -66,14 +65,9 @@ export function modelDefaults(
     reasoningLevels;
 
   const inheritedLevel = supported.find((level) => level === preferred);
-  const { speeds = [], resolvedSpeed } = catalogEntry(models, runs) ?? {};
-  const savedSpeed = scalarText(settingAt(defaults, speedPath(provider)));
-
-  const speed =
-    [savedSpeed, resolvedSpeed].find(
-      (id) =>
-        id === STANDARD_SPEED || speeds.some((choice) => choice.id === id),
-    ) ?? STANDARD_SPEED;
+  const running = catalogEntry(models, runs);
+  const speeds = speedChoices(running?.speeds);
+  const speedAt = (id: unknown) => speeds.find((speed) => speed.id === id);
 
   return {
     provider,
@@ -87,7 +81,10 @@ export function modelDefaults(
     supported,
     cap,
     speeds,
-    speed,
+    speed:
+      speedAt(settingAt(defaults, speedPath(provider))) ??
+      speedAt(running?.resolvedSpeed) ??
+      speeds[0],
   };
 }
 

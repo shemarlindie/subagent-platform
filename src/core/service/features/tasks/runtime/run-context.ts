@@ -22,9 +22,6 @@ export function runContext(
 
   return {
     task: t,
-    get speed() {
-      return a.speed;
-    },
     execution: retains
       ? {
           ...retainedRoots(c, provider, a),

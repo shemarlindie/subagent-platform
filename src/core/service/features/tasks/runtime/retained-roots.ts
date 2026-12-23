@@ -9,6 +9,7 @@ import {
   recordQueueChange,
 } from "./queue.ts";
 import { publishTurn, rootReply } from "./turn-outcome.ts";
+import { countTurn } from "./turn-startup.ts";
 
 /** Finishes and starts root turns on an execution that still owns descendants. */
 export function retainedRoots(
@@ -80,7 +81,7 @@ export function retainedRoots(
         task.run_started_at = new Date(start).toISOString();
         // A spent budget throws here, which leaves the message queued.
         deadline = runtimeDeadline(task, start);
-        task.turn++;
+        countTurn(task);
         delete task.root_finished_at;
         changes.clearTurn(task);
         store.event(task, "task.started", { turn: task.turn });
@@ -100,7 +101,6 @@ export function retainedRoots(
       // The new root turn's limits apply once it is saved. The armed timer reads the new deadline.
       active.prompted = true;
       active.deadline = deadline;
-      active.speed = task.speed;
 
       return root;
     },

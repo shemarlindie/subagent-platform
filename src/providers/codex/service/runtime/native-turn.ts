@@ -1,6 +1,10 @@
+import { z } from "zod";
+
 import { ExecutionLost } from "../../../../core/service/features/providers/run-error.ts";
+import { recordSpeed } from "../../../../core/service/features/providers/speed-report.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
 import { slashCommand } from "../../../../core/shared/tasks/conversation/commands.ts";
+import { tierSpeed } from "../configuration/speed.ts";
 import { nativeReporting } from "../reporting/calls.ts";
 import { ConnectionLost, NativeRequestError } from "./app-server-client.ts";
 import { childAgents } from "./child-agents.ts";
@@ -10,7 +14,6 @@ import { trackPatch } from "./file-approvals.ts";
 import { finishNativeTurn } from "./finish-turn.ts";
 import { nativeTurn, type NativeTurn } from "./native-history.ts";
 import { openThread } from "./open-thread.ts";
-import { recordSpeed, threadSettings } from "./speed-report.ts";
 import type { LaunchSettings } from "./task-server.ts";
 import type { ConnectedTurn, ExecutionState } from "./turn-context.ts";
 import { routeRequests } from "./turn-requests.ts";
@@ -19,6 +22,10 @@ export interface CodexTurnSettings extends LaunchSettings {
   discoveryHome: string;
   model: string;
 }
+
+const threadSettings = z.object({
+  threadSettings: z.object({ serviceTier: z.string().nullish() }),
+});
 
 /** Subscribes before dispatch so an immediate completion cannot race the start reply. */
 export async function runNativeTurn(
@@ -79,7 +86,8 @@ export async function runNativeTurn(
     if (!root) return children.notify(params.threadId, method, params);
 
     if (method === "thread/settings/updated") {
-      recordSpeed(ctx, threadSettings.parse(params).threadSettings.serviceTier);
+      const { serviceTier } = threadSettings.parse(params).threadSettings;
+      recordSpeed(ctx, { speed: tierSpeed(serviceTier) });
 
       return;
     }

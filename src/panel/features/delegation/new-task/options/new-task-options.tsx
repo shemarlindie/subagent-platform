@@ -192,13 +192,13 @@ export function NewTaskOptions({
           .filter(Boolean)
           .join(" ")}
         expanded={expanded}
-        speed={speed.current}
+        speed={speed.faster}
         {...settingsSummary(
           resolved,
           project.workers,
           permission,
           [model, reasoning, permission.value],
-          speed.current,
+          speed.faster,
         )}
         loading={settingsLoading}
         onToggle={() => setExpanded(!expanded)}

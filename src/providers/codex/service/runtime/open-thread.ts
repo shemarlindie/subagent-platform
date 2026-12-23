@@ -6,11 +6,13 @@ import {
   ExecutionLost,
   RunError,
 } from "../../../../core/service/features/providers/run-error.ts";
+import { recordSpeed } from "../../../../core/service/features/providers/speed-report.ts";
 import { workerInstructions } from "../../../../core/service/features/providers/worker-instructions.ts";
 import { logEvent } from "../../../../core/service/platform/logging/logger.ts";
 import { optionsForProvider } from "../../../../core/shared/providers/options.ts";
 import { workspaceRoots } from "../configuration/managed-policy.ts";
 import { threadPolicy } from "../configuration/permissions.ts";
+import { tierSpeed } from "../configuration/speed.ts";
 import { codexReportingPrompt } from "../reporting/calls.ts";
 import {
   NativeRequestError,
@@ -25,7 +27,6 @@ import {
   setRootArchived,
   verifySessionHome,
 } from "./session-root.ts";
-import { recordSpeed } from "./speed-report.ts";
 import type { CodexContext, ConnectedTurn } from "./turn-context.ts";
 
 const session = z.object({
@@ -263,7 +264,7 @@ export async function openThread(
   // A loaded thread already has its verified policy in this execution.
   if (fresh) {
     recordPolicy(ctx, client.home, fresh, result);
-    recordSpeed(ctx, result.serviceTier);
+    recordSpeed(ctx, { speed: tierSpeed(result.serviceTier) });
   }
 
   // The session goes last, so a saved session always has the home that

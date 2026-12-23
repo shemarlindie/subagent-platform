@@ -447,8 +447,7 @@ export function previewTool(
   if (name === "app_set_task_speed") {
     const task = previewTasks.find((task) => task.id === args.task_id);
     if (!task) throw new Error("Task not found");
-    task.speed = String(args.speed);
-    task.speed_from_turn = task.turn + 1;
+    task.next_speed = String(args.speed);
 
     return task;
   }

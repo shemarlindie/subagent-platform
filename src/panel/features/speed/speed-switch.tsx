@@ -11,8 +11,6 @@ export type SpeedSwitchProps = {
   choices: SpeedChoice[];
   value: string;
   paused?: boolean;
-  /** What a choice's tooltip says under its name, its description by default. */
-  describe?: (choice: SpeedChoice) => string;
   onValueChange: (speed: string) => void;
 };
 
@@ -21,7 +19,6 @@ export const SpeedSwitch = ({
   choices,
   value,
   paused,
-  describe = ({ description }) => withFinalPeriod(description),
   onValueChange,
 }: SpeedSwitchProps) => (
   <ToggleGroup
@@ -30,24 +27,26 @@ export const SpeedSwitch = ({
     value={[value]}
     onValueChange={([next]) => next && onValueChange(next)}
   >
-    {choices.map((choice) => (
+    {choices.map(({ id, name, description }) => (
       <TooltipWrapper
-        key={choice.id}
-        label={`${choice.name}. ${describe(choice)}`}
-        triggerLabel={choice.name}
+        key={id}
+        label={`${name}. ${withFinalPeriod(description)}`}
+        triggerLabel={name}
         content={
           <>
-            <span className="speed-tooltip-name">{choice.name}</span>
-            <span className="speed-tooltip-note">{describe(choice)}</span>
+            <span className="speed-tooltip-name">{name}</span>
+            <span className="speed-tooltip-note">
+              {withFinalPeriod(description)}
+            </span>
           </>
         }
       >
         <Toggle
-          value={choice.id}
+          value={id}
           className="view-option"
-          data-paused={(paused && choice.id === value) || undefined}
+          data-paused={(paused && id === value) || undefined}
         >
-          <SpeedIcon speed={choice.id} size={13} />
+          <SpeedIcon speed={id} size={13} />
         </Toggle>
       </TooltipWrapper>
     ))}
