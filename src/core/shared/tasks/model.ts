@@ -2,6 +2,7 @@ import * as z from "zod";
 
 import { panelAttachmentsSchema } from "../attachments/model.ts";
 import { splitModel } from "../providers/model-provider.ts";
+import { speedSchema } from "../providers/speed.ts";
 import type { TaskPlan } from "./plan.ts";
 import { reasoningLevels } from "./reasoning.ts";
 import type { TurnState } from "./turn-state.ts";
@@ -96,6 +97,11 @@ export const startSchema = z.object({
   reasoning_effort: reasoningSchema
     .optional()
     .describe("Reasoning. The default inherits configured defaults."),
+  speed: speedSchema
+    .optional()
+    .describe(
+      "Set only when the user asks for a speed. Use standard or the ID of one of the model's speeds from list_workers. Faster speeds cost more. A speed the model doesn't offer fails. Leave it out to use the user's default.",
+    ),
   description: z
     .string()
     .min(1)
@@ -204,6 +210,8 @@ export type GitState = "ready" | "no_commits" | "none";
 
 /** Attachments live in their own table, so the task body never holds them. */
 export interface Task extends Omit<Start, "attachments">, TurnState {
+  /** The first turn that uses the speed the user changed to. */
+  speed_from_turn?: number;
   /** Main checkout for grouping. Omitted for an ordinary root, null for missing history. */
   project?: string | null;
   /** Linked checkout's branch at task start, independent of a managed workspace branch. */

@@ -25,6 +25,7 @@ import {
   setRootArchived,
   verifySessionHome,
 } from "./session-root.ts";
+import { recordSpeed } from "./speed-report.ts";
 import type { CodexContext, ConnectedTurn } from "./turn-context.ts";
 
 const session = z.object({
@@ -33,6 +34,7 @@ const session = z.object({
   model: z.string(),
   modelProvider: z.literal("openai"),
   reasoningEffort: z.string().nullish(),
+  serviceTier: z.string().nullish(),
   activePermissionProfile: z.object({ id: z.string() }),
   approvalPolicy: z.unknown(),
   approvalsReviewer: z.string(),
@@ -161,6 +163,7 @@ export async function openThread(
         model,
         permissions,
         config: fresh.config,
+        serviceTier: fresh.serviceTier,
         modelProvider: "openai",
         approvalPolicy,
         approvalsReviewer,
@@ -256,8 +259,12 @@ export async function openThread(
   }
 
   const path = sessionPath(ctx, client, result.thread, threadId);
+
   // A loaded thread already has its verified policy in this execution.
-  if (fresh) recordPolicy(ctx, client.home, fresh, result);
+  if (fresh) {
+    recordPolicy(ctx, client.home, fresh, result);
+    recordSpeed(ctx, result.serviceTier);
+  }
 
   // The session goes last, so a saved session always has the home that
   // verifies it. A new thread that fails before this is replaced next time.

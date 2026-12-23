@@ -76,13 +76,17 @@ export function catalogEntry(models: readonly ModelChoice[], value: string) {
   );
 }
 
+/** The catalog's Default entry. */
+export const runtimeEntry = (models: readonly ModelChoice[]) =>
+  models.find(({ value }) => value === "default");
+
 /**
  * The model, by name, the catalog's Default entry runs, and that model's
  * default reasoning: the provider's own defaults, or managed defaults.
  * `modelReasons` is false when the default model has no reasoning levels.
  */
 export function runtimeDefault(models: readonly ModelChoice[]) {
-  const entry = models.find(({ value }) => value === "default");
+  const entry = runtimeEntry(models);
 
   return {
     model: entry?.resolvedModel && modelName(models, entry.resolvedModel),

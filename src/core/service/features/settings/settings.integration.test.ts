@@ -148,9 +148,11 @@ test("settings sections have unique IDs and cover every shown value once", async
 
   // The execution approval mode is for agents and execution providers. The
   // panel presents native permission settings instead. Previews set their
-  // wrap settings from their own menus.
+  // wrap settings from their own menus. A speed is listed once the provider's
+  // models offer more than Standard.
   const unlisted = [
     "approvals.execution_mode",
+    "models.providers.fixture.speed",
     "panel.attachment_wrap_lines",
     "panel.changes_wrap_lines",
   ];

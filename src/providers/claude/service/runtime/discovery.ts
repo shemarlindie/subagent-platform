@@ -4,6 +4,7 @@ import {
   query,
   resolveSettings,
   type Query,
+  type SDKControlInitializeResponse,
   type Settings,
 } from "@anthropic-ai/claude-agent-sdk";
 
@@ -22,6 +23,11 @@ import {
   MODE_DISABLED_BY_POLICY,
   type ClaudePolicy,
 } from "../../shared/permissions.ts";
+import {
+  accountFastSpeed,
+  savedFastMode,
+  supportsFastMode,
+} from "../configuration/fast-mode.ts";
 import {
   policySettings,
   readSessionSettings,
@@ -143,10 +149,30 @@ function withResolvedDefaults(
         ? {
             supportsEffort: match.supportsEffort,
             supportedEffortLevels: match.supportedEffortLevels,
+            speeds: match.speeds,
+            resolvedSpeed: match.resolvedSpeed,
           }
         : {}),
     };
   });
+}
+
+/** The catalog, with the speeds this account can run each model at. */
+function withSpeeds(
+  session: SDKControlInitializeResponse,
+  fastMode: boolean,
+): ModelChoice[] {
+  const fast = accountFastSpeed(session);
+
+  return session.models.map((model) =>
+    fast && supportsFastMode(model)
+      ? {
+          ...model,
+          speeds: [fast],
+          ...(fastMode && { resolvedSpeed: fast.id }),
+        }
+      : model,
+  );
 }
 
 /** What applies to new tasks, given the session's settings. */
@@ -313,17 +339,22 @@ export class ClaudeDiscovery {
 
   private async discover(includeModels: boolean) {
     const started = performance.now();
+    const { settings_files } = this.configuration;
+
+    // Outside any project unless one is given, as a folder's own settings
+    // apply only to tasks there.
+    const cwd = this.cwd ?? tmpdir();
 
     let models: ModelChoice[] | undefined;
 
     return withReadSession<Discovered>(
       this.launch,
-      this.configuration.settings_files,
+      settings_files,
       {
         pathToClaudeCodeExecutable: this.executable,
-        // Outside any project unless one is given, as a folder's own settings
-        // apply only to tasks there.
-        cwd: this.cwd ?? tmpdir(),
+        cwd,
+        // Hooks stay off, as in other reads.
+        settings: { disableAllHooks: true, fastMode: true },
         permissionMode: "default",
         canUseTool: async () => ({
           behavior: "deny",
@@ -331,7 +362,12 @@ export class ClaudeDiscovery {
         }),
       },
       async (session) => {
-        models = includeModels ? await session.supportedModels() : [];
+        models = includeModels
+          ? withSpeeds(
+              await session.initializationResult(),
+              await savedFastMode(settings_files, cwd, this.resolve),
+            )
+          : [];
 
         const { settings, efforts, policy } = await readPolicy(
           session,

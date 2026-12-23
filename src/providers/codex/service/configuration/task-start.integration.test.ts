@@ -185,3 +185,38 @@ it("uses the task's saved researcher instructions across resume", async () => {
   expect(turns).not.toContain(original);
   expect(turns).not.toContain(edited);
 });
+
+it("runs a task at the speed it asks for, then at the one picked for its next turn", async () => {
+  const { c, store, input } = await setupCodex();
+  const requests = vi.spyOn(AppServerClient.prototype, "request");
+
+  const tiers = () =>
+    requests.mock.calls.flatMap(([method, params]) =>
+      ["thread/start", "thread/resume"].includes(method)
+        ? [params?.serviceTier]
+        : [],
+    );
+
+  await expect(c.start("alice", { ...input, speed: "warp" })).rejects.toThrow(
+    "Model first does not offer warp speed. It offers standard, fast, ultrafast.",
+  );
+
+  const { id } = await c.start("alice", { ...input, speed: "fast" });
+
+  expect(await finished(store, id)).toMatchObject({
+    provider_options: { codex: { speed: { turn: 1, speed: "fast" } } },
+  });
+
+  c.setSpeed("alice", id, "standard");
+  await c.send("alice", id, "Continue", "user");
+
+  expect(await finished(store, id, 2)).toMatchObject({
+    provider_options: { codex: { speed: { turn: 2, speed: "standard" } } },
+  });
+
+  expect(tiers()).toEqual(["priority", "default"]);
+
+  // Without a speed, a new thread follows the user's own Codex settings.
+  await finished(store, (await c.start("alice", input)).id);
+  expect(tiers().at(-1)).toBeUndefined();
+});

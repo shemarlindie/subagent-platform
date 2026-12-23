@@ -119,7 +119,7 @@ const supportedCommands = new Set([
 const refusalReasons = new Map([
   ["model", modelSettings],
   ["effort", modelSettings],
-  ["fast", modelSettings],
+  ["fast", "Change the task's speed in the panel instead."],
   ["advisor", modelSettings],
   ["clear", conversation],
   ["rename", "Rename the task instead."],

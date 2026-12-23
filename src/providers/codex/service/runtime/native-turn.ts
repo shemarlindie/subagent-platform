@@ -10,6 +10,7 @@ import { trackPatch } from "./file-approvals.ts";
 import { finishNativeTurn } from "./finish-turn.ts";
 import { nativeTurn, type NativeTurn } from "./native-history.ts";
 import { openThread } from "./open-thread.ts";
+import { recordSpeed, threadSettings } from "./speed-report.ts";
 import type { LaunchSettings } from "./task-server.ts";
 import type { ConnectedTurn, ExecutionState } from "./turn-context.ts";
 import { routeRequests } from "./turn-requests.ts";
@@ -76,6 +77,12 @@ export async function runNativeTurn(
 
     trackPatch(state, method, params);
     if (!root) return children.notify(params.threadId, method, params);
+
+    if (method === "thread/settings/updated") {
+      recordSpeed(ctx, threadSettings.parse(params).threadSettings.serviceTier);
+
+      return;
+    }
 
     if (
       method === "turn/started" &&

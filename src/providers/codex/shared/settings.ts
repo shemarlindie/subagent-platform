@@ -1,6 +1,9 @@
 import * as z from "zod";
 
-import { contextUsageSchema } from "../../../core/shared/providers/session-reports.ts";
+import {
+  contextUsageSchema,
+  speedReportSchema,
+} from "../../../core/shared/providers/session-reports.ts";
 import {
   settingSwitch,
   settingText,
@@ -73,6 +76,7 @@ export const storedOptions = codexSettings.unwrap().extend({
   context_usage: contextUsageSchema.optional(),
   token_usage: sessionTokens.optional(),
   approval_decider: approvalDeciderSchema,
+  speed: speedReportSchema.optional(),
   effective: z
     .object({
       home: z.string(),

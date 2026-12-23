@@ -13,7 +13,7 @@ import {
   type TaskMessage,
 } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
-import { logError } from "../../../platform/logging/logger.ts";
+import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
 import { Changes } from "../../changes/changes.ts";
@@ -408,6 +408,24 @@ export class Control {
 
     task.title = normalized;
     this.store.save(task);
+
+    return task;
+  }
+
+  /** Sets the speed the task's next turn starts to use. */
+  setSpeed(owner: string, id: string, speed: string) {
+    const task = this.currentTask(owner, id);
+
+    task.speed = speed;
+    task.speed_from_turn = task.turn + 1;
+    this.store.save(task);
+
+    logEvent("info", "task.speed_changed", {
+      task_id: id,
+      provider: task.provider,
+      speed,
+      from_turn: task.speed_from_turn,
+    });
 
     return task;
   }

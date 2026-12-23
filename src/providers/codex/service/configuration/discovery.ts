@@ -217,7 +217,7 @@ export class CodexDiscovery {
         withTaskServer(this.discoveryCwd(workspace), launch, (client) => {
           client.verifyDiscoveryHome(home);
 
-          return discoverModels(client, cwd, policy?.default_effort);
+          return discoverModels(client, cwd);
         }).catch((error: unknown) => {
           throw new Error(discoveryError(error), { cause: error });
         }),

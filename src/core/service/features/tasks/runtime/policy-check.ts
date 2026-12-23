@@ -3,12 +3,14 @@ import { optionsForProvider } from "../../../../shared/providers/options.ts";
 import {
   aboveEffortCap,
   blockedReason,
+  catalogEntry,
   effortCap,
   effortCapReason,
   modelAllowed,
   modelReasoning,
   resolvedModel,
 } from "../../../../shared/providers/policy.ts";
+import { STANDARD_SPEED } from "../../../../shared/providers/speed.ts";
 import type { ModelChoice } from "../../../../shared/providers/types.ts";
 import type { SettingsValues } from "../../../../shared/settings/settings-schema.ts";
 import type { Start, Task } from "../../../../shared/tasks/model.ts";
@@ -45,8 +47,15 @@ function explicitMode(provider: Provider, input: Start) {
     : undefined;
 }
 
+/** Whether a start request names a speed itself. `default` inherits the saved one. */
+export function speedRequested(input: unknown) {
+  const { speed } = input as { speed?: unknown };
+
+  return !!speed && speed !== "default";
+}
+
 /** Which choices a start request makes itself, as opposed to saved defaults. */
-export type Requested = { model: boolean; effort: boolean };
+export type Requested = { model: boolean; effort: boolean; speed: boolean };
 
 /** Unknown models and unknown effort levels defer to the provider. */
 export function modelRejectingEffort(
@@ -58,6 +67,24 @@ export function modelRejectingEffort(
   const { metadata, allows } = modelReasoning(models, model || "default");
 
   return allows(effort) ? undefined : metadata?.value;
+}
+
+/**
+ * The model that doesn't offer a speed. Unknown models defer to the provider,
+ * and every model runs at Standard.
+ */
+export function modelRejectingSpeed(
+  models: ModelChoice[],
+  model: string | undefined,
+  speed: string,
+) {
+  const entry = catalogEntry(models, model || "default");
+
+  return !entry ||
+    speed === STANDARD_SPEED ||
+    entry.speeds?.some(({ id }) => id === speed)
+    ? undefined
+    : entry;
 }
 
 /**

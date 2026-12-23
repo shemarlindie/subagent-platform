@@ -15,6 +15,7 @@ import {
   scopedFeatures,
 } from "./managed-features.ts";
 import { readRequirements, resolvePreset } from "./managed-policy.ts";
+import { requestedTier } from "./speed.ts";
 import { readWorkspaceSkills } from "./workspace-skills.ts";
 
 /** Report a managed reduction once until the task regains its requested access. */
@@ -95,6 +96,7 @@ export async function threadPolicy(
   return {
     available,
     config: configOverrides,
+    serviceTier: requestedTier(task.speed, managed),
     userInstructions: config.developer_instructions,
     limited: permissionLimit(
       requested,

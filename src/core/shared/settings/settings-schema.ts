@@ -6,6 +6,7 @@
 import * as z from "zod";
 
 import { providerDefinitions } from "../providers/registry.ts";
+import { speedSchema } from "../providers/speed.ts";
 import {
   approvalDeciderSchema,
   approvalModeSchema,
@@ -70,11 +71,32 @@ const modelScope = (label: string) =>
     })
     .prefault({});
 
-const scopes = <T extends string>(ids: readonly T[]) =>
+const profileScopes = z.strictObject(
+  Object.fromEntries(
+    roles.map((role) => [role, modelScope(titleCase(role))]),
+  ) as Record<(typeof roles)[number], ReturnType<typeof modelScope>>,
+);
+
+/** A provider's defaults also hold a speed, which profiles leave out. */
+const providerScope = (label: string) =>
+  modelScope(label)
+    .unwrap()
+    .extend({
+      speed: speedSchema
+        .meta({
+          title: `${label} default speed`,
+          description:
+            "The speed of new tasks. default follows the provider's own settings. Otherwise use standard or the ID of a speed from list_workers. Faster speeds cost more, so set one only when the user asks.",
+        })
+        .default("default"),
+    })
+    .prefault({});
+
+const providerScopes = () =>
   z.strictObject(
     Object.fromEntries(
-      ids.map((id) => [id, modelScope(titleCase(id))]),
-    ) as Record<T, ReturnType<typeof modelScope>>,
+      providerDefinitions().map(({ id }) => [id, providerScope(titleCase(id))]),
+    ),
   );
 
 const profileSettings = (label: string) =>
@@ -169,10 +191,8 @@ const buildSchema = () =>
     }),
     models: z
       .strictObject({
-        providers: scopes(providerDefinitions().map(({ id }) => id)).prefault(
-          {},
-        ),
-        profiles: scopes(roles).prefault({}),
+        providers: providerScopes().prefault({}),
+        profiles: profileScopes.prefault({}),
       })
       .prefault({}),
     // Instructions steer future workers, so only the user changes them.

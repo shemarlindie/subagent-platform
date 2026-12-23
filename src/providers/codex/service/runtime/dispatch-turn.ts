@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { RunError } from "../../../../core/service/features/providers/run-error.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
+import { speedTier } from "../configuration/speed.ts";
 import {
   readWorkspaceSkills,
   type WorkspaceSkill,
@@ -73,6 +74,8 @@ export async function dispatchTurn(
       input,
       clientUserMessageId: state.promptId,
       effort: state.policy.effective?.effort,
+      // A thread that stays loaded takes a changed speed here.
+      ...(ctx.task.speed && { serviceTier: speedTier(ctx.task.speed) }),
     });
 
     return z.object({ turn: nativeTurn }).parse(start).turn;

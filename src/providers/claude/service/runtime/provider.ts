@@ -38,6 +38,7 @@ import { ClaudeCommands } from "./command-discovery.ts";
 import { contextUsageRecorder } from "./context-usage.ts";
 import { ClaudeDiscovery } from "./discovery.ts";
 import { recordEffectiveSettings } from "./effective-settings.ts";
+import { recordFastMode } from "./fast-mode-state.ts";
 import { ClaudePlanUsage } from "./plan-usage.ts";
 import { recordPromptCache } from "./prompt-cache.ts";
 import { ClaudeSandboxCheck } from "./sandbox-check.ts";
@@ -437,6 +438,8 @@ export class ClaudeAgentProvider implements Provider {
 
         localOutput = normalize(c, m, measured) ?? localOutput;
         this.planUsage.fromMessage(m, Boolean(options.settingSources?.length));
+
+        if ("fast_mode_state" in m) recordFastMode(c, m.fast_mode_state);
 
         if (m.type === "system" && m.subtype === "init" && !started) {
           started = true;

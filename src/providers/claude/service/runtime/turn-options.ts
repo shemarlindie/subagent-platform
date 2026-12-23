@@ -14,6 +14,7 @@ import { type ClaudePolicy } from "../../shared/permissions.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 import { claudeEnvironment } from "../configuration/execution-environment.ts";
 import { extensionPluginOff } from "../configuration/extension-plugin.ts";
+import { FAST_SPEED, savedFastMode } from "../configuration/fast-mode.ts";
 import {
   adminTokenRule,
   claudeAdminToken,
@@ -119,6 +120,9 @@ export async function claudeTurnOptions(
     settingsDelivery: "initialize",
     settings: {
       bashEditDiffEnabled: true,
+      fastMode: c.task.speed
+        ? c.task.speed === FAST_SPEED
+        : await savedFastMode(policy.settings_files, workspace),
       ...(policy.settings_files
         ? { enabledPlugins: await extensionPluginOff(workspace) }
         : {}),

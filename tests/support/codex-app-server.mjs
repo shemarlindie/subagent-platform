@@ -186,6 +186,10 @@ lines.on("line", (line) => {
         { reasoningEffort: "high" },
         { reasoningEffort: "unknown" },
       ],
+      serviceTiers: [
+        { id: "priority", name: "Fast", description: "1.5x speed" },
+        { id: "ultrafast", name: "Ultrafast", description: "3x speed" },
+      ],
     };
 
     reply({

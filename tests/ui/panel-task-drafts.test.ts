@@ -302,6 +302,7 @@ test("More options preserves a pending composer draft and fills Advanced task de
             claude: {
               model: defaults.models.providers.claude?.model ?? "",
               reasoning_effort: "high",
+              speed: "default",
             },
           },
         },

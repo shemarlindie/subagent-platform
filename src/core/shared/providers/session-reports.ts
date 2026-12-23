@@ -28,3 +28,13 @@ export const contextUsageSchema = z.strictObject({
 });
 
 export type ContextUsage = z.infer<typeof contextUsageSchema>;
+
+/** The speed a turn runs at, as its session reports it. */
+export const speedReportSchema = z.strictObject({
+  turn: z.number().int().nonnegative(),
+  speed: z.string(),
+  /** A rate limit paused the speed, which resumes by itself. */
+  paused: z.literal(true).optional(),
+});
+
+export type SpeedReport = z.infer<typeof speedReportSchema>;

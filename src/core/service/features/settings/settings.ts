@@ -40,6 +40,7 @@ import {
   userOnlySetting,
   type SettingsValues,
 } from "../../../shared/settings/settings-schema.ts";
+import { speedPath } from "../../../shared/settings/speed-setting.ts";
 import {
   modelNameSchema,
   reasoningSchema,
@@ -455,9 +456,16 @@ export class Settings {
     const reasoning =
       args.reasoning_effort === "default" ? undefined : args.reasoning_effort;
 
+    const speeds = [
+      args.speed,
+      settingAt(defaults, speedPath(scalarText(provider))),
+    ];
+
     return Object.assign({}, args, {
       model: splitModel(model).model || saved.model,
       reasoning_effort: reasoning ?? saved.reasoning_effort,
+      // Left out, the task runs at the speed the provider's own settings choose.
+      speed: speeds.find((speed) => speed && speed !== "default"),
       provider,
       worker_profile: args.worker_profile ?? task.worker_profile,
       workspace_strategy: args.workspace_strategy ?? task.workspace_strategy,

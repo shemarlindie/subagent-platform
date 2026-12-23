@@ -6,6 +6,7 @@ import {
 } from "../../../core/shared/providers/policy.ts";
 import type { ProviderDefinition } from "../../../core/shared/providers/registry.ts";
 import { settingAt } from "../../../core/shared/settings/setting-path.ts";
+import { speedRow } from "../../../core/shared/settings/speed-setting.ts";
 import { titleCase } from "../../../core/shared/text.ts";
 import { codexMetadata } from "./metadata.ts";
 import {
@@ -26,6 +27,7 @@ export const codexDefinition = {
     schema: codexSettings,
     rows: [
       { kind: "select", ...profile, options: profileChoices },
+      speedRow("codex", "For new tasks. Faster speeds use more of your plan."),
       ...(["project_config", "integrations", "subagents"] as const).map(
         (key) => ({ kind: "switch" as const, ...settingRow(key) }),
       ),
