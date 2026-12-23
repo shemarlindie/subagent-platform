@@ -1,8 +1,5 @@
-import {
-  variableKey,
-  workerEnvironment,
-} from "../../../../core/service/platform/service/environment.ts";
 import type { LaunchSettings } from "../runtime/task-server.ts";
+import { codexEnvironment } from "./client-identity.ts";
 
 /** Use the native CLI environment for both discovery and task execution. */
 export function launchSettings(
@@ -12,12 +9,7 @@ export function launchSettings(
 ): LaunchSettings {
   return {
     executable: path,
-    env: Object.fromEntries(
-      Object.entries(workerEnvironment(env)).filter(
-        // Codex would use an inherited value in place of our client name.
-        ([name]) => variableKey(name) !== "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
-      ),
-    ),
+    env: codexEnvironment(env),
     args: integrations
       ? []
       : [

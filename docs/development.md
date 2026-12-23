@@ -600,15 +600,10 @@ measurements and resource samples in
 ### Probe sessions
 
 Save a session only if the probe needs to resume or inspect it, and delete it
-afterwards, even if the probe fails. Outside the provider, identify the session
-as workers do.
-
-| Probe            | Skip saving                | Identify                                     | Delete                    |
-| ---------------- | -------------------------- | -------------------------------------------- | ------------------------- |
-| Claude Agent SDK | `persistSession: false`    | `env: claudeEnvironment(process.env)`        | `deleteSession`           |
-| Claude Code CLI  | `--no-session-persistence` | `CLAUDE_CODE_ENTRYPOINT=subagent-platform`   | The SDK's `deleteSession` |
-| Codex app-server | `ephemeral: true`          | The worker's `clientInfo` and `threadSource` | `thread/delete`           |
-| Codex CLI        | `codex exec --ephemeral`   | Not available                                | `codex delete`            |
+afterwards, even if the probe fails. Outside the provider, use the workers'
+identity settings for
+[Claude](../src/providers/claude/service/configuration/execution-environment.ts)
+or [Codex](../src/providers/codex/service/configuration/client-identity.ts).
 
 ### Choosing test coverage
 
