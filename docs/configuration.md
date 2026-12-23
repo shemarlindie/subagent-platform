@@ -348,9 +348,8 @@ turn notifications. Codex goals, memories, app suggestions, and desktop browser
 and computer-use tools are off in tasks. Workers decline MCP sign-in challenges
 and forms that request additional information.
 
-Sessions and requests name `subagent-platform` as the client. Delegated tasks
-can still appear in the Codex app's list, because Codex records every
-`codex app-server` session as `vscode`.
+Delegated tasks can appear in the Codex app's list. Codex has no setting to hide
+them.
 
 ### Claude session restrictions
 

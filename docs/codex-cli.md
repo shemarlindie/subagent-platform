@@ -72,10 +72,9 @@ You can also select it on macOS. Windows also runs the
 - `reads` checks that a researcher can read a fresh worktree file and an
   attachment on a follow-up turn.
 
-The runner deletes the native sessions it created, including after a failure. If
-it can't, it prints their IDs and keeps the run's data folder. Stopping the
-runner early can leave files under `sessions` or `archived_sessions` in the
-Codex home used for the run.
+The runner deletes its sessions, even after a failure, and prints the IDs of any
+it can't. Stopping it early can leave files under `sessions` or
+`archived_sessions` in the Codex home.
 
 Read the [release notes](https://github.com/openai/codex/releases) for every
 version since the qualified one, and handle changes that affect tasks.
@@ -89,8 +88,7 @@ These scenarios run on x64 and ARM64. Their projects and blocked folders are
 temporary folders in your home folder, because sandboxes can write to Temp.
 
 Codex's sandbox can't start commands in an SSH session. Over SSH, sign in on the
-PC with the same account, then run the checks in its desktop session. From
-PowerShell in the checkout:
+PC with the same account, then run the checks in its desktop session:
 
 ```powershell
 $env:SUBAGENT_PLATFORM_LIVE_VERIFY = "1"

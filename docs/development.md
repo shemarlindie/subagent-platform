@@ -599,17 +599,16 @@ measurements and resource samples in
 
 ### Probe sessions
 
-Don't save a probe's session unless the probe needs to resume or inspect it.
-Delete a saved session as soon as the probe no longer needs it, even if the
-probe fails. Probes that run outside the provider should identify themselves as
-worker sessions do.
+Save a session only if the probe needs to resume or inspect it, and delete it
+afterwards, even if the probe fails. Outside the provider, identify the session
+as workers do.
 
-| Probe            | Skip saving                | Identify                                          | Delete                    |
-| ---------------- | -------------------------- | ------------------------------------------------- | ------------------------- |
-| Claude Agent SDK | `persistSession: false`    | Pass `claudeEnvironment(process.env)` as `env`    | `deleteSession`           |
-| Claude Code CLI  | `--no-session-persistence` | Set `CLAUDE_CODE_ENTRYPOINT=subagent-platform`    | The SDK's `deleteSession` |
-| Codex app-server | `ephemeral: true`          | Send the worker's `clientInfo` and `threadSource` | `thread/delete`           |
-| Codex CLI        | `codex exec --ephemeral`   | Not available                                     | `codex delete`            |
+| Probe            | Skip saving                | Identify                                     | Delete                    |
+| ---------------- | -------------------------- | -------------------------------------------- | ------------------------- |
+| Claude Agent SDK | `persistSession: false`    | `env: claudeEnvironment(process.env)`        | `deleteSession`           |
+| Claude Code CLI  | `--no-session-persistence` | `CLAUDE_CODE_ENTRYPOINT=subagent-platform`   | The SDK's `deleteSession` |
+| Codex app-server | `ephemeral: true`          | The worker's `clientInfo` and `threadSource` | `thread/delete`           |
+| Codex CLI        | `codex exec --ephemeral`   | Not available                                | `codex delete`            |
 
 ### Choosing test coverage
 
