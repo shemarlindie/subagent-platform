@@ -145,6 +145,7 @@ it("uses the task's saved researcher instructions across resume", async () => {
 
   expect(start?.config).not.toHaveProperty("shell_environment_policy");
   const prompt = start?.developerInstructions;
+  expect(prompt).toMatch(/^Follow the configured instructions\.\n\n/);
   expect(prompt).toContain("independent researcher");
   expect(prompt).toContain(first.workspace);
   expect(prompt).toContain("Never modify the primary checkout");

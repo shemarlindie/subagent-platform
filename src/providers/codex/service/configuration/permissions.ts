@@ -95,6 +95,7 @@ export async function threadPolicy(
   return {
     available,
     config: configOverrides,
+    userInstructions: config.developer_instructions,
     limited: permissionLimit(
       requested,
       preset.mode,

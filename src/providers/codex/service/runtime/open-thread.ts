@@ -170,11 +170,18 @@ export async function openThread(
           cwd,
           ctx.visuals.staging,
         ),
-        developerInstructions: workerInstructions(
-          ctx.task,
-          "Use request_user_input when available for questions. Follow the configured Codex permission profile and native approval flow for tool execution.",
-          codexReportingPrompt,
-        ),
+        // This field replaces the user's configured instructions, so include them.
+        // Child agents inherit both.
+        developerInstructions: [
+          fresh.userInstructions,
+          workerInstructions(
+            ctx.task,
+            "Use request_user_input when available for questions. Follow the configured Codex permission profile and native approval flow for tool execution.",
+            codexReportingPrompt,
+          ),
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
       }
     : {};
 
