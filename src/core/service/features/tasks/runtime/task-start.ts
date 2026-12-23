@@ -17,7 +17,7 @@ import type { SettingsHost } from "../../settings/settings.ts";
 import { linkedCheckout } from "../../workspaces/checkout.ts";
 import type { Control } from "./control.ts";
 import { logStartLimited } from "./execution-logging.ts";
-import { effortRequested, speedRequested } from "./policy-check.ts";
+import { requestNames } from "./policy-check.ts";
 import type { ProjectGuard } from "./project-guard.ts";
 import { resolveProjectWorkspace, resolveStart } from "./start-request.ts";
 
@@ -117,8 +117,8 @@ export async function startTask(
     authority,
     {
       model: !!(input as { model?: unknown }).model,
-      effort: effortRequested(input),
-      speed: speedRequested(input),
+      effort: requestNames(input, "reasoning_effort"),
+      speed: requestNames(input, "speed"),
     },
     repository,
   );

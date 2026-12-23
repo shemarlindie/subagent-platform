@@ -1,5 +1,5 @@
+import { catalogEntry } from "../../../core/shared/providers/policy.ts";
 import {
-  modelSpeeds,
   reportedSpeed,
   speedChoices,
   STANDARD_SPEED,
@@ -32,7 +32,8 @@ export function taskSpeed(task: Task, models: readonly ModelChoice[]) {
   const id = reported ? report.speed : (task.speed ?? STANDARD_SPEED);
   const paused = running && !!reported && !!report.paused;
   const next = running && !reported && !!task.speed_from_turn;
-  const choices = speedChoices(modelSpeeds(models, task.model));
+  const model = catalogEntry(models, task.model || "default");
+  const choices = speedChoices(model?.speeds);
 
   const name =
     choices.find((choice) => choice.id === id)?.name ?? titleCase(id);

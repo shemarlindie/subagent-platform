@@ -1,4 +1,4 @@
-import { runtimeEntry } from "../providers/policy.ts";
+import { catalogEntry } from "../providers/policy.ts";
 import {
   accountSpeeds,
   speedChoices,
@@ -44,7 +44,9 @@ export function withSpeeds(
 
   if (!choices.length) return [];
 
-  const inherited = runtimeEntry(models)?.resolvedSpeed ?? STANDARD_SPEED;
+  const inherited =
+    catalogEntry(models, "default")?.resolvedSpeed ?? STANDARD_SPEED;
+
   const saved = scalarText(settingAt(values, row.path), "default");
 
   const label = (speed: string) =>

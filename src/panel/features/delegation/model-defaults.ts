@@ -8,10 +8,7 @@ import {
   modelReasoning,
   runtimeDefault,
 } from "../../../core/shared/providers/policy.ts";
-import {
-  modelSpeeds,
-  STANDARD_SPEED,
-} from "../../../core/shared/providers/speed.ts";
+import { STANDARD_SPEED } from "../../../core/shared/providers/speed.ts";
 import type {
   ModelChoice,
   ProviderPolicy,
@@ -69,12 +66,11 @@ export function modelDefaults(
     reasoningLevels;
 
   const inheritedLevel = supported.find((level) => level === preferred);
-  const speeds = modelSpeeds(models, runs);
-
+  const { speeds = [], resolvedSpeed } = catalogEntry(models, runs) ?? {};
   const savedSpeed = scalarText(settingAt(defaults, speedPath(provider)));
 
   const speed =
-    [savedSpeed, catalogEntry(models, runs)?.resolvedSpeed].find(
+    [savedSpeed, resolvedSpeed].find(
       (id) =>
         id === STANDARD_SPEED || speeds.some((choice) => choice.id === id),
     ) ?? STANDARD_SPEED;

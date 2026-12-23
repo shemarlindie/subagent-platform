@@ -71,12 +71,6 @@ const modelScope = (label: string) =>
     })
     .prefault({});
 
-const profileScopes = z.strictObject(
-  Object.fromEntries(
-    roles.map((role) => [role, modelScope(titleCase(role))]),
-  ) as Record<(typeof roles)[number], ReturnType<typeof modelScope>>,
-);
-
 /** A provider's defaults also hold a speed. */
 const providerScope = (label: string) =>
   modelScope(label)
@@ -92,11 +86,15 @@ const providerScope = (label: string) =>
     })
     .prefault({});
 
-const providerScopes = () =>
+const scopes = <T extends string, S extends z.ZodType>(
+  ids: readonly T[],
+  scope: (label: string) => S,
+) =>
   z.strictObject(
-    Object.fromEntries(
-      providerDefinitions().map(({ id }) => [id, providerScope(titleCase(id))]),
-    ),
+    Object.fromEntries(ids.map((id) => [id, scope(titleCase(id))])) as Record<
+      T,
+      S
+    >,
   );
 
 const profileSettings = (label: string) =>
@@ -191,8 +189,11 @@ const buildSchema = () =>
     }),
     models: z
       .strictObject({
-        providers: providerScopes().prefault({}),
-        profiles: profileScopes.prefault({}),
+        providers: scopes(
+          providerDefinitions().map(({ id }) => id),
+          providerScope,
+        ).prefault({}),
+        profiles: scopes(roles, modelScope).prefault({}),
       })
       .prefault({}),
     // Instructions steer future workers, so only the user changes them.

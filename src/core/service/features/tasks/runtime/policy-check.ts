@@ -28,11 +28,14 @@ const modelLimit = (model: string): EventPayloadMap["agent.limited"] => ({
   reason: `Running with the default model. Managed policy doesn't allow ${model}.`,
 });
 
-/** Whether a start request names an effort itself. `default` inherits the saved one. */
-export function effortRequested(input: unknown) {
-  const { reasoning_effort: effort } = input as { reasoning_effort?: unknown };
+/** Whether a start request makes a choice itself. `default` inherits the saved one. */
+export function requestNames(
+  input: unknown,
+  choice: "reasoning_effort" | "speed",
+) {
+  const value = (input as Partial<Record<typeof choice, unknown>>)[choice];
 
-  return !!effort && effort !== "default";
+  return !!value && value !== "default";
 }
 
 /** The mode a request names itself, as opposed to the saved default it inherits. */
@@ -45,13 +48,6 @@ function explicitMode(provider: Provider, input: Start) {
   return typeof mode === "string" && mode !== "inherit"
     ? { option, value: mode }
     : undefined;
-}
-
-/** Whether a start request names a speed itself. `default` inherits the saved one. */
-export function speedRequested(input: unknown) {
-  const { speed } = input as { speed?: unknown };
-
-  return !!speed && speed !== "default";
 }
 
 /** Which choices a start request makes itself, as opposed to saved defaults. */
@@ -130,7 +126,10 @@ export async function checkStartPolicy(
   const mode = explicitMode(provider, input);
   const { model, reasoning_effort } = input;
 
-  if (!provider.policy || (!mode && !model && !effortRequested(input))) {
+  if (
+    !provider.policy ||
+    (!mode && !model && !requestNames(input, "reasoning_effort"))
+  ) {
     return { model, reasoning_effort };
   }
 

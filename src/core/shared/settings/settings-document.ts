@@ -176,6 +176,17 @@ export function settingsSections(
     ...enabledSettings.map(({ id, metadata, settings }) => {
       const policy = policies.find((entry) => entry.id === id);
 
+      const models =
+        input.catalogs.find(({ provider }) => provider === id)?.models ?? [];
+
+      const source = metadata.cliName ?? metadata.displayName;
+
+      const rows = settings.rows.flatMap((row) =>
+        row.kind === "select" && row.path === speedPath(id)
+          ? withSpeeds(row, source, models, values)
+          : [row],
+      );
+
       return {
         id,
         title: metadata.displayName,
@@ -193,48 +204,31 @@ export function settingsSections(
               ],
             }
           : {}),
-        rows: settings.rows.flatMap((row): SettingRow[] => {
-          if (row.kind === "select" && row.path === speedPath(id)) {
-            const models = input.catalogs.find(
-              ({ provider }) => provider === id,
-            )?.models;
-
-            return withSpeeds(
-              row,
-              metadata.cliName ?? metadata.displayName,
-              models ?? [],
-              values,
-            );
-          }
-
+        rows: rows.map((row) => {
           const reason =
             row.kind === "switch" && input.unavailableSwitches?.[row.path];
 
           if (!reason) {
             const shown = applyPolicy(row);
-            if (shown.kind !== "select") return [shown];
+            if (shown.kind !== "select") return shown;
             const warning = input.warnings?.[shown.path];
-            if (!warning) return [shown];
+            if (!warning) return shown;
 
-            return [
-              {
-                ...shown,
-                warning: [shown.warning, warning].filter(Boolean).join(" "),
-                sandboxSetup: input.sandboxSetups?.[shown.path],
-              },
-            ];
+            return {
+              ...shown,
+              warning: [shown.warning, warning].filter(Boolean).join(" "),
+              sandboxSetup: input.sandboxSetups?.[shown.path],
+            };
           }
 
           // A saved requirement can still be turned off.
-          return [
-            settingAt(values, row.path) === true
-              ? {
-                  ...row,
-                  help: undefined,
-                  warning: `${reason} Tasks can't start while this is on.`,
-                }
-              : { ...row, help: [reason], lockedValue: false },
-          ];
+          return settingAt(values, row.path) === true
+            ? {
+                ...row,
+                help: undefined,
+                warning: `${reason} Tasks can't start while this is on.`,
+              }
+            : { ...row, help: [reason], lockedValue: false };
         }),
       };
     }),
