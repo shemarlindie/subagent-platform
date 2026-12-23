@@ -3,6 +3,8 @@ import {
   modelAllowed,
   MODELS_LIMITED,
 } from "../../../../../core/shared/providers/policy.ts";
+import { STANDARD_SPEED } from "../../../../../core/shared/providers/speed.ts";
+import type { SpeedChoice } from "../../../../../core/shared/providers/types.ts";
 import type { NewTaskState, Worker } from "../../../../app/state/types.ts";
 import type { TaskWorker } from "../../delegation.ts";
 import { modelDefaults } from "../../model-defaults.ts";
@@ -53,6 +55,8 @@ export function resolvedOptions(
     reasoning: resolved?.providerReasoning,
     supported: resolved?.supported ?? [],
     cap: resolved?.cap,
+    speeds: resolved?.speeds,
+    speed: resolved?.speed,
     modelsFooter: modelsFooter(workers),
     // The model and reasoning chips edit the profile's settings, so Default
     // clears them and inherits the provider's, or the runtime default.
@@ -61,15 +65,16 @@ export function resolvedOptions(
 }
 
 /**
- * The model, reasoning and permission in effect: abbreviated for the
- * summary (`Sonnet 5.5 · H · Ask`) and in full, as the chips read them, for
- * its label.
+ * The model, reasoning and permission in effect: abbreviated for the summary
+ * (`Sonnet 5.5 · H · Ask`) and in full, as the chips read them, for its label,
+ * which also names a faster speed.
  */
 export function settingsSummary(
   resolved: ResolvedOptions,
   workers: Worker[],
   { options, inheritedMode }: ReturnType<typeof permissionField>,
   [model = "", reasoning = "default", permission = ""]: string[],
+  speed: SpeedChoice | undefined,
 ) {
   const modelLabel = modelChipLabel(
     resolved.models,
@@ -103,6 +108,7 @@ export function settingsSummary(
       supportsReasoning &&
         (reasoningShort ? `${reasoningText} reasoning` : reasoningText),
       permissionText,
+      speed && speed.id !== STANDARD_SPEED && `${speed.name} speed`,
     ]),
   };
 }

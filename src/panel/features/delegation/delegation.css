@@ -31,8 +31,32 @@
 .task-model-fields {
   overflow-wrap: anywhere;
 }
+/* The model's help follows its field, and spans below the row on wide panels. */
 .task-model-fields > .help {
   grid-column: 1 / -1;
+}
+@media (min-width: 641px) {
+  .task-model-fields > .help {
+    grid-row: 2;
+  }
+}
+/* The speed switch shares the fields' row and matches their height. */
+.task-model-fields:has(> .task-speed-field) {
+  grid-template-columns: 1fr 1fr auto;
+}
+@media (max-width: 640px) {
+  .task-model-fields:has(> .task-speed-field) {
+    grid-template-columns: 1fr auto;
+  }
+  .task-model-fields:has(> .task-speed-field) > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+.task-speed-field .speed-switch {
+  height: 37px;
+}
+.task-speed-field .view-option {
+  height: auto;
 }
 
 .task-budget-fields {

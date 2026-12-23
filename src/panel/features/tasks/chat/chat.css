@@ -895,6 +895,7 @@ body[data-expanded-panel="true"]
   white-space: nowrap;
 }
 .task-run-settings li,
+.task-run-summary,
 .task-run-summary > span {
   display: inline-flex;
   flex: none;
@@ -945,6 +946,20 @@ body[data-expanded-panel="true"]
   grid-template-columns: max-content minmax(0, 1fr);
   margin-top: 0;
 }
+/* Its speed switch needs a menu's surface to stand out from. */
+.task-settings-popup {
+  --bg: var(--raised-bg);
+  min-width: 260px;
+  max-width: 320px;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--raised-shadow);
+  font-size: 12px;
+}
+.task-settings-popup > .task-run-tooltip {
+  padding: 9px 10px;
+}
 .task-run-tooltip > .task-run-override-intro {
   display: block;
   grid-column: 1 / -1;
@@ -978,15 +993,28 @@ body[data-expanded-panel="true"]
   color: var(--muted);
   font-size: 0.8em;
 }
+.task-run-settings .task-run-summary-item,
 .task-run-settings .task-run-summary {
   flex: 0 1 auto;
   min-width: 0;
+}
+button.task-run-summary {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+button.task-run-summary:hover,
+button.task-run-summary[data-popup-open] {
+  color: var(--text);
 }
 .task-run-summary .task-run-profile {
   margin-inline-end: 6px;
 }
 /* The model name is the one that can run long. */
-.task-run-summary .task-run-profile + span {
+.task-run-summary .task-run-profile + .task-run-setting,
+.task-run-summary .speed-mark + .task-run-setting {
   display: block;
   flex: 0 1 auto;
   min-width: 0;
@@ -999,7 +1027,7 @@ body[data-expanded-panel="true"]
   margin-inline: 6px;
 }
 /* A rule sets the task's settings apart from the usage stats before them. */
-.task-run-settings li + .task-run-summary::before {
+.task-run-settings li + .task-run-summary-item::before {
   content: "";
   width: 1px;
   height: 0.75em;

@@ -51,6 +51,7 @@ import {
   crashedWorktreeTask,
   uncertainDeliveryTask,
 } from "./recovery-scenarios.ts";
+import { speedTasks, speedTimelines } from "./speed-scenarios.ts";
 import {
   viewedImageTasks,
   viewedImageTimelines,
@@ -137,6 +138,7 @@ export const previewTasks: Task[] = [
     projectTasks,
     managedPolicyTasks,
     promptCacheTasks,
+    speedTasks,
     contextUsageTasks,
     planTasks,
     visualTasks,
@@ -153,6 +155,7 @@ const timelinesById = new Map(
     ...liveTimelines,
     ...managedPolicyTimelines,
     ...promptCacheTimelines,
+    ...speedTimelines,
     ...contextUsageTimelines,
   ].map((timeline) => [timeline.taskId, timeline]),
 );
@@ -196,6 +199,9 @@ export const previewEvents: Event[] = [
     "preview-policy-lowered",
     "preview-cache-countdown",
     "preview-context-full",
+    "preview-speed-paused",
+    "preview-speed-next",
+    "preview-speed-ultrafast",
   ].flatMap((id) => byId(timelinesById, id).events),
   ...statusTimelines.flatMap((timeline) => timeline.events),
   ...planTimelines.flatMap((timeline) => timeline.events),

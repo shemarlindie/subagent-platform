@@ -1,7 +1,13 @@
 import { promptCacheLeft } from "../../../../../core/shared/providers/prompt-cache.ts";
+import { STANDARD_SPEED } from "../../../../../core/shared/providers/speed.ts";
 import { slashCommand } from "../../../../../core/shared/tasks/conversation/commands.ts";
 import { formatCount } from "../../../../../core/shared/text.ts";
 import { providerName } from "../../../../../panel/features/providers/provider-name.ts";
+import {
+  taskSpeed,
+  taskSpeedNote,
+  type TaskSpeed,
+} from "../../../../../panel/features/speed/task-speed.ts";
 import { contextUsage } from "../../../../../panel/features/tasks/chat/composer/context-usage.ts";
 import {
   PROMPT_CACHE_HELP,
@@ -16,6 +22,7 @@ import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Page } from "../../layout/page.tsx";
 import { Action } from "../../ui/action.tsx";
 import { Card } from "../../ui/card.tsx";
+import { Choice } from "../../ui/choice.tsx";
 import { Box, Text } from "../../ui/elements.ts";
 import { Facts, type Fact } from "../../ui/facts.tsx";
 import { Failure, Help } from "../../ui/feedback.tsx";
@@ -27,21 +34,20 @@ import { taskHeading } from "./navigation.ts";
 
 const COMPACT = "/compact";
 
+type WorkerDetails = ReturnType<typeof taskWorker>;
+
 /**
- * The task's model, reasoning and permissions, as the worker reports them.
- * Listed workers leave out their model catalogs, so a task that names a model
- * reads the catalog outside any project for its display name, as the Codex
- * panel's chat does.
+ * The worker running a task, what it reports and the task's speed. Listed
+ * workers leave out their model catalogs, so a task that names a model reads
+ * the catalog outside any project for its display name and speeds, as the
+ * Codex panel's chat does.
  */
-function taskSettings(task: Task) {
+function taskWorker(task: Task) {
   const { controller, local, state } = view();
   const effective = effectiveRunSettings(task);
+  const model = effective.model ?? task.model;
 
-  const limits = latestSettingLimits(
-    state.chat?.task === task.id ? state.chat.items : undefined,
-  );
-
-  if (effective.model ?? task.model) {
+  if (model) {
     local.load(`worker-catalog:${state.workersLoaded}`, () =>
       controller.projectWorkerReads.load(""),
     );
@@ -49,6 +55,21 @@ function taskSettings(task: Task) {
 
   const worker = (state.projectWorkers[""] ?? state.workers).find(
     ({ provider }) => provider === task.provider,
+  );
+
+  return {
+    worker,
+    effective,
+    speed: taskSpeed(task, worker?.models ?? [], model),
+  };
+}
+
+/** The task's model, reasoning and permissions, as the worker reports them. */
+function taskSettings(task: Task, { worker, effective }: WorkerDetails) {
+  const { chat } = view().state;
+
+  const limits = latestSettingLimits(
+    chat?.task === task.id ? chat.items : undefined,
   );
 
   return runSettings(task, worker, effective, limits);
@@ -59,20 +80,31 @@ const contextPercent = (share: number) => `${Math.round(share * 100)}%`;
 
 /** The desk's one-line worker summary, such as "Codex · GPT-5.5 · 62% context". */
 export function workerSummary(task: Task) {
-  const model = taskSettings(task).find(({ name }) => name === "Model");
+  const details = taskWorker(task);
+  const { speed } = details;
+
+  const model = taskSettings(task, details).find(
+    ({ name }) => name === "Model",
+  );
+
   const usage = contextUsage(task);
 
   return [
     providerName(task.provider, view().state.workers),
     model?.compact,
+    speed.choices.length > 0 &&
+      speed.id !== STANDARD_SPEED &&
+      (speed.paused ? `${speed.name} (paused)` : speed.name),
     usage && `${contextPercent(usage.share)} context`,
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
+type WorkerFactsProps = { task: Task; details: WorkerDetails };
+
 /** The worker, its settings and the prompt cache, with what each one means. */
-function WorkerFacts({ task }: { task: Task }) {
+function WorkerFacts({ task, details }: WorkerFactsProps) {
   const now = Date.now();
   const cache = promptCacheLeft(task, now);
   const cacheText = cache && promptCacheText(cache);
@@ -82,11 +114,13 @@ function WorkerFacts({ task }: { task: Task }) {
       label: "Worker",
       value: providerName(task.provider, view().state.workers),
     },
-    ...taskSettings(task).map(({ name, label, requested, reason }) => ({
-      label: name,
-      value: `${label}${requested ? ` (requested ${requested})` : ""}`,
-      note: reason,
-    })),
+    ...taskSettings(task, details).map(
+      ({ name, label, requested, reason }) => ({
+        label: name,
+        value: `${label}${requested ? ` (requested ${requested})` : ""}`,
+        note: reason,
+      }),
+    ),
   ];
 
   // The label rounds down to whole minutes remaining until expiry.
@@ -101,6 +135,42 @@ function WorkerFacts({ task }: { task: Task }) {
   }
 
   return <Facts facts={facts} />;
+}
+
+type SpeedChoiceProps = { task: Task; speed: TaskSpeed };
+
+/** Changes the task's speed, when its model offers more than Standard. */
+function SpeedChoice({ task, speed }: SpeedChoiceProps) {
+  const { controller } = view();
+  const { id, name, next, choices } = speed;
+  const standard = id === STANDARD_SPEED;
+
+  // Standard has nothing to explain, so it says what faster speeds cost.
+  const described = choices.filter((choice) => (choice.id === id) !== standard);
+
+  const prefix = (choice: { name: string }) =>
+    standard ? `${choice.name}: ` : "";
+
+  return (
+    <Choice
+      label="Speed"
+      value={id}
+      options={choices.map((choice) => ({
+        value: choice.id,
+        label: choice.name,
+      }))}
+      help={
+        next
+          ? `${name} starts next turn.`
+          : described
+              .map((choice) => prefix(choice) + taskSpeedNote(speed, choice))
+              .join(" ")
+      }
+      onSelect={(picked) => {
+        controller.run(() => controller.taskActions.setSpeed(task, picked));
+      }}
+    />
+  );
 }
 
 /** Where the latest `/compact` stands, once Chat reaches the latest turn. */
@@ -196,9 +266,14 @@ function ContextCard({ task }: { task: Task }) {
 
 /** The worker running the task, its settings and its context window. */
 export function WorkerPage({ task }: { task: Task }) {
+  const details = taskWorker(task);
+
   return (
     <Page title="Worker" {...taskHeading(task)}>
-      <WorkerFacts task={task} />
+      <WorkerFacts task={task} details={details} />
+      {details.speed.choices.length > 0 && (
+        <SpeedChoice task={task} speed={details.speed} />
+      )}
       <ContextCard task={task} />
     </Page>
   );

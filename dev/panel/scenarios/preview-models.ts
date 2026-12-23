@@ -2,7 +2,15 @@ import { modelAllowed } from "../../../src/core/shared/providers/policy.ts";
 import type {
   ModelChoice,
   ProviderPolicy,
+  SpeedChoice,
 } from "../../../src/core/shared/providers/types.ts";
+
+const fast: SpeedChoice = {
+  id: "fast",
+  name: "Fast",
+  description: "Up to 2.5x speed, billed to usage credits",
+  switchNote: "Turning it on mid-conversation costs extra.",
+};
 
 const previewModels: [ModelChoice, ...ModelChoice[]] = [
   {
@@ -12,6 +20,7 @@ const previewModels: [ModelChoice, ...ModelChoice[]] = [
     description: "Opus 5.5 · Best for everyday, complex tasks",
     supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
     resolvedEffort: "high",
+    speeds: [fast],
   },
   {
     value: "opus",
@@ -20,6 +29,7 @@ const previewModels: [ModelChoice, ...ModelChoice[]] = [
     description: "For complex work and everyday tasks",
     supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
     resolvedEffort: "high",
+    speeds: [fast],
   },
   {
     value: "sonnet",
@@ -74,6 +84,7 @@ function managedDefault({ default_model }: ProviderPolicy): ModelChoice {
     description: `Use the default model (currently ${default_model.name}) · Set by managed policy`,
     supportedEffortLevels: runs?.supportedEffortLevels,
     supportsEffort: runs?.supportsEffort,
+    speeds: runs?.speeds,
   };
 }
 
@@ -83,6 +94,7 @@ const projectDefaults: Record<string, Partial<ModelChoice>> = {
     resolvedModel: "claude-sonnet-5-5",
     resolvedEffort: "low",
     supportedEffortLevels: ["low", "medium", "high"],
+    speeds: undefined,
   },
 };
 

@@ -75,6 +75,24 @@ const luna = {
   resolvedEffort: "low",
 } satisfies ModelChoice;
 
+const astra = {
+  ...luna,
+  value: "gpt-6.3-astra",
+  resolvedModel: "gpt-6.3-astra",
+  displayName: "6.3 Astra",
+  supportedEffortLevels: ["low", "medium", "high"],
+  resolvedEffort: "medium",
+  speeds: [
+    { id: "fast", name: "Fast", description: "2x speed, increased usage" },
+    {
+      id: "ultrafast",
+      name: "Ultrafast",
+      description:
+        "The fastest available responses for latency-sensitive work.",
+    },
+  ],
+} satisfies ModelChoice;
+
 /** Like the service, a read that omits the catalog lists no models. */
 export const catalogRead = <T extends object>(
   catalog: unknown,
@@ -88,7 +106,7 @@ export const previewCodexWorker = {
   provider: "codex",
   profiles: [...roles],
   readiness: previewCodexReadiness,
-  models: [{ ...luna, value: "default", displayName: "Default" }, luna],
+  models: [{ ...luna, value: "default", displayName: "Default" }, luna, astra],
   capabilities: {
     interrupt: true,
     session_continue: true,

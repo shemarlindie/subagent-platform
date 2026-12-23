@@ -51,6 +51,7 @@ export function startTaskArguments(
     // The worker already follows a tagged model's provider.
     model: splitModel(values.model).model,
     reasoning_effort: values.reasoning_effort,
+    ...(values.speed !== "default" && { speed: values.speed }),
     revision: strategy === "current_repo" ? "HEAD" : values.revision,
     workspace_strategy: strategy,
     conversation_id: conversation ?? null,

@@ -10,6 +10,8 @@ export type DelegateValues = {
   profile: string;
   model: string;
   reasoning_effort: string;
+  /** A speed ID, or `default`. */
+  speed: string;
   revision: string;
   workspace_strategy: "" | "worktree" | "current_repo";
   runtimeMode: string;

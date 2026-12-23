@@ -46,6 +46,8 @@ type ChipSelectProps = {
   iconOnly?: boolean;
   /** Adds a search input to the menu, as in `LookupField`. */
   searchable?: boolean;
+  /** A related control pinned under a searchable menu's options. */
+  control?: ReactNode;
   /** Plural noun for a search's empty message, such as "models". */
   itemsLabel?: string;
 };
@@ -67,6 +69,7 @@ export function ChipSelect({
   tooltip,
   action,
   footer,
+  control,
   iconOnly = false,
   searchable = false,
   itemsLabel,
@@ -123,7 +126,7 @@ export function ChipSelect({
     return (
       <LookupField
         {...{ id, label, options, value, onValueChange, action, footer }}
-        {...{ disabled, loading, itemsLabel, trigger }}
+        {...{ control, disabled, loading, itemsLabel, trigger }}
       />
     );
   }

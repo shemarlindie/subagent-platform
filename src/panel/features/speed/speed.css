@@ -1,0 +1,53 @@
+/* The speed's name and a bolt for each speed, under a menu's list or facts. */
+.speed-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  border-top: 1px solid var(--line);
+  padding: 4px 4px 4px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.speed-row-title {
+  color: var(--muted);
+}
+.speed-row-status {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.speed-switch .view-option {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 22px;
+  padding: 0;
+}
+.speed-switch .view-option:hover {
+  color: var(--text);
+}
+.speed-switch .view-option[data-paused] svg {
+  opacity: 0.4;
+}
+.speed-tooltip-name {
+  display: block;
+  font-weight: 600;
+}
+.speed-tooltip-note {
+  display: block;
+  margin-top: 2px;
+}
+/* The negative margins keep the bolt from making its line of text taller. */
+.speed-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin: -2px 4px -2px 0;
+  vertical-align: -0.1em;
+  color: var(--text);
+}
+.speed-mark[data-inactive] {
+  color: var(--muted);
+}

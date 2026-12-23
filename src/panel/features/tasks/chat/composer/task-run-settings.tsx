@@ -6,6 +6,8 @@ import type { Task } from "../../../../app/state/types.ts";
 import { Icon } from "../../../../shared/components/icons/icons.tsx";
 import { TooltipWrapper } from "../../../../shared/components/tooltip.tsx";
 import { useProjectWorkers } from "../../../delegation/use-project-workers.ts";
+import { SpeedMark } from "../../../speed/speed-mark.tsx";
+import { taskSpeed } from "../../../speed/task-speed.ts";
 import { taskWorkerIconName } from "../../list/worker-profile-icons.ts";
 import { ContextUsageMeter } from "./context-usage-meter.tsx";
 import { PromptCacheTimer } from "./prompt-cache-timer.tsx";
@@ -14,6 +16,7 @@ import {
   latestSettingLimits,
   runSettings,
 } from "./run-settings.ts";
+import { TaskSettingsPopover } from "./task-settings-popover.tsx";
 
 type TaskRunSettingsProps = { task: Task };
 
@@ -38,6 +41,7 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
 
   const profile = titleCase(task.worker_profile);
   const settings = runSettings(task, worker, effective, limits);
+  const speed = taskSpeed(task, worker?.models ?? [], namedModel);
 
   const rows = [{ name: "Worker profile", label: profile }, ...settings];
 
@@ -60,66 +64,85 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
     .map(withFinalPeriod)
     .join(" ");
 
+  const facts = (
+    <span className="run-setting-tooltip-rows task-run-tooltip">
+      {rows.map(({ name, label }) => (
+        <span key={name}>
+          <span>{name}</span>
+          <span>{label}</span>
+        </span>
+      ))}
+      {overrides.length > 0 && (
+        <span className="task-run-override-intro">{overrideIntro}</span>
+      )}
+      {overrides.map(({ name, label, reason }) => (
+        <Fragment key={name}>
+          <span>
+            <span>{name}</span>
+            <span>{label}</span>
+          </span>
+          {reason && <small>{reason}</small>}
+        </Fragment>
+      ))}
+    </span>
+  );
+
+  const summary = (
+    <>
+      <span className="task-run-profile">
+        <Icon name={taskWorkerIconName(task.worker_profile)} size={10} />
+        <span className="visually-hidden">{profile}</span>
+      </span>
+      {speed.choices.length > 0 && <SpeedMark speed={speed} />}
+      {settings.map(({ name, label, compact }) => (
+        <span
+          key={name}
+          className="task-run-setting"
+          data-compact={compact ? undefined : "hidden"}
+        >
+          {compact === label ? (
+            label
+          ) : (
+            <>
+              <span className="visually-hidden">{label}</span>
+              {compact && (
+                <span className="task-run-setting-compact" aria-hidden="true">
+                  {compact}
+                </span>
+              )}
+            </>
+          )}
+        </span>
+      ))}
+    </>
+  );
+
   return (
     <ul className="task-run-settings" aria-label="Task settings">
       <PromptCacheTimer task={task} />
       <ContextUsageMeter task={task} />
-      {/* One item, so the whole summary opens its tooltip. */}
-      <TooltipWrapper
-        label={description}
-        content={
-          <span className="run-setting-tooltip-rows task-run-tooltip">
-            {rows.map(({ name, label }) => (
-              <span key={name}>
-                <span>{name}</span>
-                <span>{label}</span>
-              </span>
-            ))}
-            {overrides.length > 0 && (
-              <span className="task-run-override-intro">{overrideIntro}</span>
-            )}
-            {overrides.map(({ name, label, reason }) => (
-              <Fragment key={name}>
-                <span>
-                  <span>{name}</span>
-                  <span>{label}</span>
-                </span>
-                {reason && <small>{reason}</small>}
-              </Fragment>
-            ))}
-          </span>
-        }
-      >
-        <li className="task-run-summary run-setting-trigger" tabIndex={0}>
-          <span className="task-run-profile">
-            <Icon name={taskWorkerIconName(task.worker_profile)} size={10} />
-            <span className="visually-hidden">{profile}</span>
-          </span>
-          {settings.map(({ name, label, compact }) => (
-            <span
-              key={name}
-              className="task-run-setting"
-              data-compact={compact ? undefined : "hidden"}
-            >
-              {compact === label ? (
-                label
-              ) : (
-                <>
-                  <span className="visually-hidden">{label}</span>
-                  {compact && (
-                    <span
-                      className="task-run-setting-compact"
-                      aria-hidden="true"
-                    >
-                      {compact}
-                    </span>
-                  )}
-                </>
-              )}
-            </span>
-          ))}
+      {/* One item, so the whole summary opens the settings in full. */}
+      {speed.choices.length > 0 ? (
+        <li className="task-run-summary-item">
+          <TaskSettingsPopover
+            task={task}
+            speed={speed}
+            label={`${description} Speed: ${speed.status}.`}
+            facts={facts}
+          >
+            {summary}
+          </TaskSettingsPopover>
         </li>
-      </TooltipWrapper>
+      ) : (
+        <TooltipWrapper label={description} content={facts}>
+          <li
+            className="task-run-summary-item task-run-summary run-setting-trigger"
+            tabIndex={0}
+          >
+            {summary}
+          </li>
+        </TooltipWrapper>
+      )}
     </ul>
   );
 }

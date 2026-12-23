@@ -2,21 +2,29 @@ import { providerMetadata } from "../../../core/shared/providers/metadata.ts";
 import { splitModel } from "../../../core/shared/providers/model-provider.ts";
 import {
   aboveEffortCap,
+  catalogEntry,
   effortCapReason,
   modelAllowed,
   modelReasoning,
   runtimeDefault,
 } from "../../../core/shared/providers/policy.ts";
+import {
+  modelSpeeds,
+  STANDARD_SPEED,
+} from "../../../core/shared/providers/speed.ts";
 import type {
   ModelChoice,
   ProviderPolicy,
 } from "../../../core/shared/providers/types.ts";
 import { resolveModelDefaults } from "../../../core/shared/settings/model-defaults.ts";
+import { settingAt } from "../../../core/shared/settings/setting-path.ts";
+import { speedPath } from "../../../core/shared/settings/speed-setting.ts";
 import {
   MODEL_ID_TOO_LONG,
   modelIdFits,
 } from "../../../core/shared/tasks/model.ts";
 import { reasoningLevels } from "../../../core/shared/tasks/reasoning.ts";
+import { scalarText } from "../../../core/shared/text.ts";
 import type { Defaults, Worker } from "../../app/state/types.ts";
 import type { TaskWorker } from "./delegation.ts";
 
@@ -27,8 +35,9 @@ import type { TaskWorker } from "./delegation.ts";
  * `providerModel` and `providerReasoning` skip the profile's setting. The
  * runtime model is a name, as it has no value of its own. A saved level the
  * model doesn't support is skipped. The reasoning the model that runs has by
- * default fills in next, where the model supports it. Also returns the
- * selected model's metadata and its supported effort levels.
+ * default fills in next, where the model supports it. Speed resolves the same
+ * way from the provider's setting. Also returns the selected model's metadata,
+ * its supported effort levels and the speeds it offers.
  */
 export function modelDefaults(
   defaults: Defaults,
@@ -60,6 +69,15 @@ export function modelDefaults(
     reasoningLevels;
 
   const inheritedLevel = supported.find((level) => level === preferred);
+  const speeds = modelSpeeds(models, runs);
+
+  const savedSpeed = scalarText(settingAt(defaults, speedPath(provider)));
+
+  const speed =
+    [savedSpeed, catalogEntry(models, runs)?.resolvedSpeed].find(
+      (id) =>
+        id === STANDARD_SPEED || speeds.some((choice) => choice.id === id),
+    ) ?? STANDARD_SPEED;
 
   return {
     provider,
@@ -72,6 +90,8 @@ export function modelDefaults(
     metadata,
     supported,
     cap,
+    speeds,
+    speed,
   };
 }
 

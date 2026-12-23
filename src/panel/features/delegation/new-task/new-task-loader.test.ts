@@ -20,6 +20,7 @@ const values: DelegateValues = {
   profile: "implementer",
   model: "",
   reasoning_effort: "default",
+  speed: "default",
   revision: "HEAD",
   workspace_strategy: "current_repo",
   runtimeMode: "none",

@@ -350,6 +350,12 @@ export class TaskActions {
     );
   }
 
+  /** Sets the speed of a task's next turn, throwing when the service refuses. */
+  async setSpeed(task: Task, speed: string) {
+    await this.context.tool("app_set_task_speed", { task_id: task.id, speed });
+    await this.context.refresh();
+  }
+
   /**
    * Removes queued messages, which undo puts back at their places. Clearing
    * the whole queue names each message, so redo leaves later ones queued.
