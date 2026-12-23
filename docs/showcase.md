@@ -35,8 +35,7 @@ measure elements must divide by `currentCSSZoom`, as `autoListEffects` does.
 
 Add `--video` to record one playback loop per theme as WebM video. Video
 defaults to 60 fps at 3200×2000. Use `--fps <n>` for another frame rate and
-`--scale 1` for a 1600×1000 export. Higher scales and frame rates take more
-resources and produce larger files. The command reuses a running dev server or
+`--scale 1` for a 1600×1000 export. The command reuses a running dev server or
 starts one.
 
 Add `--frames` to capture one playback loop per theme as lossless PNG frames,
@@ -128,8 +127,7 @@ done
 
 The palette comes from the frames themselves, and `dither=none` keeps flat UI
 and text crisp. `diff_mode=rectangle` redraws only the changed area of each
-frame. Both themes use the same settings, and neither needs lossy compression to
-fit the budget.
+frame.
 
 GIF frame delays use whole hundredths of a second, so 50, 33⅓, 25 and 20 fps
 keep even timing. The GIF uses 33⅓ fps because 50 fps makes it much larger,

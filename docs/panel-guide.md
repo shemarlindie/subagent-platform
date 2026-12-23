@@ -17,19 +17,13 @@ This guide uses Codex labels and controls. See
   selection and **All chats**.
 - Opening an owned task uses that task's scope.
 
-Global history never selects a project. See
-[Host capabilities](host-capabilities.md#project-context-and-registration) for
-how the panel resolves context.
+See [Host capabilities](host-capabilities.md#project-context-and-registration)
+for how the panel resolves context.
 
-On narrow panels, **Panel actions** includes **Settings** and **Allow tasks
-here** when needed.
-
-Changing scope closes unsent forms. An action you already submitted still
-completes, but its result never selects work in the new scope.
+Changing scope closes unsent forms.
 
 Inline mode shows the scope, nonzero counts and one task. Click the task to open
-it, or **Open panel** to expand when the host supports it. Returning to inline
-mode keeps the selection and form drafts.
+it, or **Open panel** to expand when the host supports it.
 
 ### Manage projects
 
@@ -53,18 +47,16 @@ Confirm separately to discard uncommitted edits or delete provider sessions.
 
 - **Workspace.** Tasks work in the approved checkout by default, including its
   uncommitted changes. Choose `worktree` to work from a committed revision in a
-  separate checkout. The service never merges changes. Worktrees separate
-  checkouts but don't restrict commands, so they aren't security sandboxes. See
+  separate checkout. The service never merges changes. See
   [Worktree actions](#worktree-actions).
 - **Folders without commits.** Tasks use the project folder even when your
   default is an isolated worktree.
 - **Permissions.** Codex reviewers and researchers have read-only project
   access. Claude defaults to plan mode for those profiles. See
   [Worker permissions](configuration.md#worker-permissions).
-- **Budgets.** Runtime and cost budgets span turns. Claude checks cost after
-  each response, so a response can exceed the limit. Costs are estimates at API
+- **Budgets.** Runtime and cost budgets span turns. Costs are estimates at API
   list prices, and cost limits apply to these estimates. See
-  [Steering, queues and budgets](#steering-queues-and-budgets).
+  [Raise a task budget](task-continuation.md#raise-a-task-budget).
 
 ## Tasks and settings
 
@@ -74,10 +66,6 @@ Confirm separately to discard uncommitted edits or delete provider sessions.
 reports, including the selected CLI path and the data directory. Local commit
 and working tree details describe the build or source startup. Rebuild to update
 a built service's snapshot, or restart a service running from source.
-
-**Built at** shows the build time in local time. Copied diagnostics include its
-exact UTC timestamp. Source runs show **Not recorded**, since they have no
-build.
 
 Use the upgrade icon beside a CLI version for installation guidance and
 **Recheck version**. See
@@ -98,27 +86,15 @@ checkout paths. The task list offers these filters:
 | Done            | Completed tasks and tasks you stopped.                                                      |
 | All             | Every task.                                                                                 |
 
-The default is the first nonempty filter after Unread. Counts respect the
-project and search filters. Press `/` to search and Escape to clear it.
+The default is the first nonempty filter after Unread. Press `/` to search and
+Escape to clear it.
 
 Under **All projects**, linked worktrees share the main checkout's group. The
 label shows the launch branch or a short path. **Missing checkouts** holds older
 tasks with no known project.
 
 A task's dot is yellow when it needs input or waits for a rate limit, gray when
-queued, pulsing gray while working and the accent color when unread. Dots on
-collapsed groups flag activity in hidden tasks. Search and counts include tasks
-beyond the current page.
-
-While you view a task, a toast announces new tasks in the current scope. If
-several tasks arrive together, the toast shows the newest one. Notifications
-stay quiet while you compose a task, have a dialog open, wait for a submitted
-request or browse the list or another page.
-
-Use the header's task list toggle to show or hide the list. Wide panels show a
-resizable list beside the inspector and remember its width and collapsed state.
-Narrow panels switch between the list and task content without changing those
-preferences.
+queued, pulsing gray while working and the accent color when unread.
 
 ### Act on several tasks
 
@@ -129,10 +105,9 @@ the other.
 
 The list header shows the selection count. Right-click or hold the list, or
 press Shift+F10, to archive, pin or unpin the selection, mark it read or unread,
-or select all shown rows. A row you right-click joins the selection, and
-selections in collapsed groups still count. **Undo** reverses the whole action.
-Press Escape or click blank space to exit. Changing the search, filter, project,
-or conversation clears the selection.
+or select all shown rows. **Undo** reverses the whole action. Press Escape or
+click blank space to exit. Changing the search, filter, project, or conversation
+clears the selection.
 
 ### Pin tasks
 
@@ -146,8 +121,7 @@ still apply.
 ### Read and unread tasks
 
 A task becomes unread when it has a worker message or reply, a turn end, a
-failure, or a question or permission request you haven't seen. Your own messages
-never make a task unread. The compact panel adds **N unread** to its counts.
+failure, or a question or permission request you haven't seen.
 
 A task becomes read when its Chat tab shows the latest message. Opening an
 unread task places a **New** divider above the first unseen item and scrolls to
@@ -159,8 +133,7 @@ it.
   that reply on.
 - **Mark all read** beside the filter count marks every listed task.
 
-The service stores read state, so it survives reloads. Codex reading replies
-through `list_messages` doesn't mark tasks read.
+Codex reading replies through `list_messages` doesn't mark tasks read.
 
 ### Archive tasks
 
@@ -205,23 +178,12 @@ You can undo these changes:
   changed.
 - Marking a file viewed in Changes.
 
-Undo and redo always show a toast that says what changed, and name the task when
-it isn't on screen. Pressing them again while the toast is open adds each step
-to its list, and the toast's **Undo** or **Redo** button reverses every step it
-lists. Quick presses all count, in order.
+Limits:
 
-- If undo or redo fails, a warning toast says why, for example when a queued
-  message was already sent. The panel forgets a change that failed entirely.
-  When only some tasks fail, the ones that changed stay reversible.
-- Text fields, open dialogs and the Settings page keep their own undo. Settings
-  saves nothing until you choose **Save**.
-- A new change clears what you could redo. The history lasts while the panel is
-  open, including after you switch project or conversation.
-- Undo puts removed queued messages back in their places with their original
-  text and sender. A task that isn't working keeps them in a paused queue, so
-  undo never starts a turn.
-- Undoing an archive reopens the task that archiving closed, when the current
-  task list includes it.
+- Text fields, open dialogs and the Settings page keep their own undo.
+- The history lasts while the panel is open, including after you switch project
+  or conversation.
+- Undoing a queued message's removal pauses the queue if the task isn't working.
 
 Sending, steering, interrupting, resuming a queue, answering requests, raising
 budgets and deleting can't be undone.
@@ -255,40 +217,23 @@ Pick a Codex model to run the task on Codex, even if Claude is your default.
 
 **More options…** opens **Advanced task** with your message and selections,
 where you can set the workspace, revision, approval decision maker, Bash sandbox
-and budgets without changing saved defaults. The form blocks unsupported cost
-budgets and warns that a response can exceed the limit.
-
-Neither form attaches conversation text. Switching conversations closes the
-new-task composer.
+and budgets without changing saved defaults.
 
 To rename a task, click its title in the inspector.
 
 ### Edit settings
 
-**Settings** opens a full-width page with **Back to Tasks**. It offers
-per-section resets, validates budgets and asks before discarding unsaved edits.
-**Save** sends changed fields and keeps the page open. Drafts survive switching
-sections, and failed reads offer a retry. Each provider has its own section
-under **Providers** with its permission choice, session restrictions and managed
-policy. See [Configuration](configuration.md) for permission and approval
-defaults.
+**Settings** opens a full-width page with **Back to Tasks**. Each provider has
+its own section under **Providers** with its permission choice, session
+restrictions and managed policy. See [Configuration](configuration.md) for
+permission and approval defaults.
 
 **Inherit** shows the model or reasoning level the row will use when known. See
 [Model and reasoning defaults](configuration.md#model-and-reasoning-defaults).
 
 Search settings by section name, label, description, setting path or choice.
-Press `/` to start searching. Results appear together under section headings and
-remain editable. The count includes each setting row, profile row or About
-detail once, and **Managed policy** counts once as a whole. Matching words are
-highlighted, and choice or alias matches explain why the result appears. For
-example, “timeout” finds Runtime limit and “spending” finds Cost limit.
-Searching for custom instructions opens matching instruction editors.
-
-Search keeps drafts and stays open after saving. **Save** includes changes
-outside the current results. Clear search or press Escape in its field to
-restore your browsing section, scroll position and expanded editors. An invalid
-hidden field clears search and receives focus. Section resets are available
-after clearing search.
+Press `/` to start searching. Related words also work, so “timeout” finds
+Runtime limit. **Save** includes changes outside the current results.
 
 Use **Import and export** to save, copy or import your defaults as JSON. Save
 your settings changes first. If copying fails, select and copy the text shown in
@@ -308,10 +253,7 @@ to Codex appear in Activity only. Worker and parent-agent text renders as
 [Markdown](../src/panel/features/file-preview/README.md#markdown), and your text
 shows as typed. Workers link the workspace files they mention, and a link opens
 the file in Codex's viewer where
-[the host can open files](host-capabilities.md#opening-files). Draft replies
-stream a paragraph at a time, and the stored message replaces them, adding the
-last paragraph. Code blocks in Chat and Activity have a copy action in their
-header.
+[the host can open files](host-capabilities.md#opening-files).
 
 Chat shows the name and time of each recorded child agent launch. Active
 children stay pinned above the composer and any plan. Two or more share a card.
@@ -322,18 +264,10 @@ recorded outcome for a child, its card shows **Outcome not reported**.
 In **New task**, **Advanced task** or a follow-up, choose **Attach files**, drop
 files onto the message or paste a file or screenshot. A message takes
 [up to 20 files](mcp-reference.md#attachments) totaling 50 MiB. Select a chip to
-preview text and images before sending. After sending, hover or focus a chip for
-its summary, or select it to open the file in
-[the available viewer](host-capabilities.md#opening-files). Extra chips fold
-behind **+N more**.
-
-Your messages and the parent agent's offer **Copy message** and the time sent.
-Actions appear on hover or keyboard focus, and stay visible on touch devices.
+preview text and images before sending.
 
 Turn outcomes show duration, estimated cost and time. Their actions copy the
-response, ask Codex about it or open that turn's activity. Hover or activate a
-timestamp for its full date and time. Failures keep their error. Notes mark
-compaction, new sessions and recreated worktrees.
+response, ask Codex about it or open that turn's activity.
 
 A worker's [plan](mcp-reference.md#worker-plans) shows as a card above the
 working status until it finishes or its turn ends, then stays in Chat as a
@@ -394,8 +328,6 @@ service rules.
   **Apply** saves a higher limit without sending a message. Limits can only
   increase.
 
-A pending question or permission request collapses the composer.
-
 When Claude reports cache usage, the timer estimates how long the prompt cache
 stays warm. A follow-up may reuse cached input. The context meter shows how full
 the context window was after the latest response, with a breakdown in its
@@ -404,8 +336,8 @@ tooltip.
 ### Questions and permissions
 
 Questions appear as inline cards with single or multiple choices, custom
-answers, skips and **Respond**. Several questions form a stack you can step
-through. Unsent answers survive switching tasks until reload.
+answers, skips and **Respond**. Unsent answers survive switching tasks until
+reload.
 
 Permission requests show their full payload in Chat, laid out like Activity
 details, with commands formatted as code. MCP tool requests from either provider
@@ -414,14 +346,8 @@ show one field per argument. Add an optional message, then choose **Deny** or
 
 ### Reading position
 
-Chat and Activity follow new content while you are at the end. Chat glides to
-new content as incoming messages and streamed paragraphs expand and fade in. The
-working status stays above the composer as the conversation scrolls. Sending a
-message returns Chat to the latest content and resumes following. Replies keep
-their place when the saved message arrives. When you scroll into history, your
-position holds as content streams or loads, and a button returns to the latest
-content. Each tab remembers its own position. Chat opens at its latest messages
-and loads earlier ones as you scroll up.
+Chat and Activity follow new content while you are at the end. Scroll up to hold
+your place.
 
 ## Activity timeline
 
@@ -433,8 +359,6 @@ changes have their own rows.
 
 - Worker and parent-agent text renders as Markdown, as in Chat. Your messages
   and tool output show as written.
-- Attachments on a request or follow-up fold into a count that expands to their
-  details.
 - Activity shows when each child agent starts, finishes, or is interrupted.
   Child messages and tool calls appear on branches labeled with the child’s name
   when available. A Claude child is named by its task description.
@@ -442,13 +366,6 @@ changes have their own rows.
   summaries. Shell rows show the last lines of output. Commands that read, list
   or search files omit output by default. With full events enabled, successful
   reads show output in **Debug details**.
-- Web search rows show the query below the title. Claude shows it while the
-  search runs, then adds the search's summary and the pages found. Codex shows
-  it once the search returns, along with each page it opens and the text it
-  looks for there.
-- Thinking shows elapsed time.
-- Rate-limit groups show the latest utilization and reset time for each window.
-- Turn outcomes show duration, token usage and cumulative session cost.
 - File tool rows show the path and options. Successful results show "File
   content isn't stored." The **Changes** tab shows the edits, and tasks run with
   full events also show file contents.
@@ -497,23 +414,15 @@ worker can capture.
 ### Diffs and file previews
 
 Expand a file to read its diff, or open **Preview** for format-specific views.
-Changes reads a file's diff when the file opens. A failed read offers **Retry**.
-Previews show the file as it is now, including later edits by others. Deleted
-files show removed lines. A diff the panel can't parse shows **Diff
-unavailable**. Long lists open only the first file and remember your choices.
-See [file previews](../src/panel/features/file-preview/README.md#large-content)
-for supported formats and size limits.
+Previews show the file as it is now, including later edits by others. See
+[file previews](../src/panel/features/file-preview/README.md#large-content) for
+supported formats and size limits.
 
 **Viewed** marks a file read and collapses it. A later change to the file makes
 it unread again. **Preview all** starts at the first unviewed file, and marking
 a file viewed in the preview moves to the next one.
 
-With two or more files, a floating **Files** button stays near the bottom while
-you scroll. It opens a file tree grouped by folder, with status letters, viewed
-checks and a highlight for the file being read. Picking a file opens its diff
-and scrolls it to the top, adding space after the last file when needed. The
-navigator stays open between picks. Collapse it with its close button, **Files**
-or Escape. It starts collapsed when you open Changes.
+With two or more files, **Files** opens a file tree for jumping between diffs.
 
 **File preview options → Wrap lines** wraps source and diff lines. **Open**
 shows the file in Codex's viewer, where
@@ -540,10 +449,7 @@ Turn on **Settings > Appearance > Plan usage meter** to see the percentage used
 in the most-used quota window. In a task, the meter shows that worker's account.
 Open the meter to refresh it and see each window and reset time.
 
-Chat and Activity show the context token counts before and after a Codex
-compaction when both are available. The context ring shows the latest response's
-token breakdown. Activity shows turn usage when both token counts are available.
-Details shows the session token total. Codex does not report per-task cost.
+Codex does not report per-task cost.
 
 ## Pending worker updates
 
@@ -590,12 +496,8 @@ files and remote branches stay intact.
 
 ## Transport
 
-The panel updates as the service reports changes. Refreshes keep forms and
-reading positions, and hidden or submitting panels wait to refresh. The header
-shows connection status only when there is a problem. A failed connection shows
-**Reconnecting…** in the header toolbar and retries, and a failed first
-connection shows **Connection failed**. Narrow panels show a warning icon
-instead, and hovering or tapping it shows the status. While a
+The panel updates as the service reports changes. The header shows connection
+status only when there is a problem. While a
 [plugin update](task-continuation.md#updates-and-service-handoff) waits for
 running turns to finish, the header shows **Updating…**. Changes has
 [its own refresh rules](#changes-tab).

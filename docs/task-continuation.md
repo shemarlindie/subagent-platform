@@ -19,10 +19,6 @@ across restarts, updates and backups.
      Merging its changes is up to you.
 3. Select the worker profile and limits, then submit the task.
 
-Worktrees isolate files only.
-[Session restrictions](configuration.md#session-restrictions) control what the
-worker may run.
-
 ## Continue a task
 
 Send a message in Chat, or call `send_message` from the parent agent, to start
@@ -46,8 +42,7 @@ children or read a finished child’s exact answer, even after a restart.
 
 An isolated worktree removed with **Remove worktree** or by archive cleanup is
 recreated on the next turn from the task's branch, or from its base commit if
-the branch was deleted too. Uncommitted changes discarded during removal do not
-return.
+the branch was deleted too.
 
 ## Reconnect after a restart
 
@@ -117,7 +112,6 @@ budget controls in Chat to raise a limit without sending a message. A
 
 - Each limit can only increase. `null` removes it, and an unlimited limit cannot
   become finite.
-- Applying a budget without a message needs at least one changed limit.
 - Budget updates affect that task only. Settings changes apply to new tasks.
 - Runtime includes time spent waiting for input. A higher limit takes effect
   when the next turn starts. Until then, Codex and its remaining child work keep

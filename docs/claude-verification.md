@@ -76,8 +76,7 @@ In PowerShell, set `$env:SUBAGENT_PLATFORM_LIVE_VERIFY = "1"` and run
 `npx tsx scripts/verify-live-claude.mjs read`. Where Claude Code can't sandbox
 Bash, `folders` and `token` skip their sandbox checks.
 
-Each scenario uses a temporary fixture and a small native cost limit. Claude
-checks cost after each response, so a response can exceed the limit.
+Each scenario uses a temporary fixture and a small native cost limit.
 
 Tasks run on `claude-haiku-5-5` at `medium` effort to keep costs low. The full
 ID matters because Claude Code runs Sonnet for the `haiku` alias in plan mode,
@@ -93,8 +92,7 @@ SUBAGENT_PLATFORM_LIVE_VERIFY=1 SUBAGENT_PLATFORM_LIVE_MODEL=sonnet \
 Run `parity` and `isolated` together before releasing settings-loading or MCP
 policy changes. The `isolated` scenario uses two tasks, each with a $0.25 cost
 limit. It checks native startup tools, servers and skill visibility, plus the
-fixture's hook and server startup markers. These checks cover the project
-fixture. They do not inventory every user configuration source.
+fixture's hook and server startup markers.
 
 ### Edit recording
 
@@ -116,8 +114,7 @@ turn-end shutdown.
 Run this scenario whenever you qualify a CLI or SDK version. The local mapper
 fixtures hold captured CLI 2.1.300 responses for the main worker, subagents and
 skipped diffs, plus synthetic cases. The captured large-file case replaces its 3
-MB original content with a size marker and keeps its hunks. These fixtures do
-not establish compatibility with a different live CLI.
+MB original content with a size marker and keeps its hunks.
 
 Some cases have no live coverage:
 

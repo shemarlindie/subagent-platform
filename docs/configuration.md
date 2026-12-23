@@ -186,9 +186,7 @@ Settings uses. See
 
 Each budget limit has `enabled` and `amount`, so turning a limit off keeps its
 amount. Editing the amount leaves the limit off until you turn it on. New tasks
-get the amount as their limit when it's on, and no limit when it's off. The app
-sets no upper bound on runtime or cost, and a provider rejects limits it cannot
-support before the task runs. See
+get the amount as their limit when it's on, and no limit when it's off. See
 [Raise a task budget](task-continuation.md#raise-a-task-budget) for existing
 tasks.
 
@@ -204,11 +202,9 @@ Exports preserve your saved defaults, including the current host's provider and
 inactive budget amounts. Importing sets the provider for the receiving host
 only. Approve projects separately on each computer.
 
-**Export file** saves a JSON file. In a browser, it's a normal download that
-follows your browser's preferences. In a host that supports file downloads, the
-host saves it. Otherwise, the service creates the file in the home folder of the
-computer running it and shows the full path. **Copy JSON** copies the same
-export for pasting elsewhere, including when saving a file fails.
+**Export file** saves a JSON file. If your host can't download files, the
+service saves it in the home folder of the computer running it. **Copy JSON**
+copies the same export.
 
 To import a saved file, open it and paste its JSON into **Paste copied
 settings**.
@@ -446,8 +442,7 @@ minutes. An API key on a custom `ANTHROPIC_BASE_URL` receives no console policy.
 | `permissions.denyInsteadOfPrompting`                                                                                       | Claude denies calls that need approval and cannot ask questions.             | The approval decision maker shows a warning.                                                                               |
 | Hooks, permission rules, file access, sandbox, MCP servers, `claudeMd`, `alwaysThinkingEnabled: false` and `fallbackModel` | Claude Code enforces these settings.                                         | **Managed policy** summarizes restrictions without exposing rules or instructions. **Also set** lists other relevant keys. |
 
-A blocked choice applies again if the policy lifts. Imported settings can still
-contain blocked values. The same checks apply to them.
+A blocked choice applies again if the policy lifts.
 
 The model is checked before every turn, because policy can change while a task
 runs. A model it now excludes gives way to Default, with a note.
@@ -457,5 +452,3 @@ Limits:
 - A mode that reads as allowed may still fall back, and Chat then says so.
 - The extension's model matching is simpler than Claude Code's, so it can refuse
   an older ID of an allowed family. An alias still works.
-- A denied tool call doesn't say who set the rule, so denials aren't attributed
-  to managed policy.
