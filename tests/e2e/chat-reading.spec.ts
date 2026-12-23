@@ -570,7 +570,9 @@ streamingTest(
     // In history, the paragraph being read stays put while the reply grows.
     await send(page, "Stream while reading [fixture:reply lines=30]");
     await expect(streaming).toBeVisible();
-    // Leave only after Chat reaches the reply. Leaving earlier skips unseen rows.
+    // Leave only after Chat reaches the reply and shows the message before it,
+    // which can load later. Leaving earlier makes the skipped rows unread.
+    await expect(history).toContainText("Fixture worker running turn 3.");
     await expect.poll(() => distanceFromEnd(history)).toBeLessThanOrEqual(2);
     await scrollChatUp(page, 900);
     await expect(latest).toBeVisible();
