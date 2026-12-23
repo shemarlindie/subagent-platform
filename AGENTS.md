@@ -122,7 +122,7 @@ check it.
   change release notes and versions are exempt.
 - HTTP integration suites need localhost TCP listeners on `127.0.0.1`. Request
   sandbox escalation up front if needed. Never skip these tests because listener
-  binding is denied. CI runners need the same access.
+  binding is denied.
 - Report meaningful design decisions, intentional departures from established
   patterns and remaining concerns, in proportion to the change.
 
@@ -194,7 +194,7 @@ documentation, commit messages, pull requests, plans and chat replies.
   point, then add the context, reasons and examples the reader needs.
 - Be concise, precise and consistent. Keep claims accurate, explain uncertainty
   and avoid repetition. Skip obvious or expected behavior, including what stays
-  the same.
+  the same. Don't deny things no reader would assume.
 - Use short paragraphs. Add headings, lists or tables when they help.
 - Avoid semicolons and dashes in sentences. Keep them where needed in code,
   commands, formatting and hyphenated words.
