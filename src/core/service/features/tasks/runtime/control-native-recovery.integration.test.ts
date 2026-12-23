@@ -426,8 +426,10 @@ test("a published root retains its slot and hands off the queued message exactly
     ready.resolve();
     await followUp.promise;
     assert.equal(ctx.task.queue[0]?.message, "continue");
+    assert.equal(ctx.speed, undefined);
     const next = execution.nextRoot();
     assert.ok(next);
+    assert.equal(ctx.speed, "fast");
     assert.equal(ctx.task.turn, 2);
     assert.ok(next.submission.text.endsWith("continue"));
     execution.publishRoot({ reply: "second" }, Date.now());
@@ -446,6 +448,7 @@ test("a published root retains its slot and hands off the queued message exactly
   assert.deepEqual(reordered.pending_steers, []);
   assert.equal(message.state, "queued");
   assert.equal(store.get(other.id, "alice").status, "queued");
+  await c.setSpeed("alice", root.id, "fast");
   followUp.resolve();
   await until(() => store.get(other.id, "alice").status === "completed");
   assert.equal(run.mock.calls.length, 2);

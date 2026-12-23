@@ -100,6 +100,7 @@ export function retainedRoots(
       // The new root turn's limits apply once it is saved. The armed timer reads the new deadline.
       active.prompted = true;
       active.deadline = deadline;
+      active.speed = task.speed;
 
       return root;
     },

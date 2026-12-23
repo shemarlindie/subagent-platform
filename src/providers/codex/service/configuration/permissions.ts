@@ -96,7 +96,7 @@ export async function threadPolicy(
   return {
     available,
     config: configOverrides,
-    serviceTier: requestedTier(task.speed, managed),
+    serviceTier: requestedTier(ctx.speed, managed),
     userInstructions: config.developer_instructions,
     limited: permissionLimit(
       requested,

@@ -22,6 +22,8 @@ export class ActiveTurn {
   prompted = false;
   /** When the current root turn runs out of time, or null without a limit. */
   deadline: number | null = null;
+  /** The speed the current root turn started with. Later changes apply to the next one. */
+  speed?: string;
   private ended = false;
   private timer?: NodeJS.Timeout;
 
@@ -30,6 +32,8 @@ export class ActiveTurn {
     private control: Control,
     readonly done: Promise<void>,
   ) {
+    this.speed = task.speed;
+
     this.input = new PendingInput(
       task,
       control.store,

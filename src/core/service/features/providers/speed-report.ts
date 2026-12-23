@@ -5,7 +5,11 @@ import type { RunContext } from "./types.ts";
 
 /** Stores the speed a session reports for the current turn when it changes. */
 export function recordTurnSpeed(
-  { task, sessionOption }: Pick<RunContext, "task" | "sessionOption">,
+  {
+    task,
+    speed: requested,
+    sessionOption,
+  }: Pick<RunContext, "task" | "speed" | "sessionOption">,
   { speed, paused }: Omit<SpeedReport, "turn">,
 ) {
   const before = reportedSpeed(task);
@@ -22,7 +26,7 @@ export function recordTurnSpeed(
   sessionOption("speed", { turn, speed, ...(paused && { paused }) });
 
   logEvent("info", "provider.speed", {
-    requested: task.speed,
+    requested,
     speed,
     paused,
   });

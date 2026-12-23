@@ -72,6 +72,11 @@ export interface RunContext {
   ): void;
   task: Task;
   /**
+   * The speed the current turn asks for. The user can change `task.speed`
+   * while the turn runs, which applies to the next one.
+   */
+  readonly speed?: string;
+  /**
    * The real path of the task's data folder, which exists when the turn
    * starts. The worker reads its attachments and visuals there.
    */

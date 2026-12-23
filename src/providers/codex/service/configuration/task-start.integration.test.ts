@@ -202,12 +202,13 @@ it("runs a task at the speed it asks for, then at the one picked for its next tu
   );
 
   const { id } = await c.start("alice", { ...input, speed: "fast" });
+  // The first turn has started, and Codex hasn't opened its thread.
+  await c.setSpeed("alice", id, "standard");
 
   expect(await finished(store, id)).toMatchObject({
     provider_options: { codex: { speed: { turn: 1, speed: "fast" } } },
   });
 
-  c.setSpeed("alice", id, "standard");
   await c.send("alice", id, "Continue", "user");
 
   expect(await finished(store, id, 2)).toMatchObject({
