@@ -48,7 +48,7 @@ export async function installCodex(root: string) {
 /** A launcher that returns the given Claude version response. */
 export async function fakeClaude(
   path: string,
-  output = "2.1.324 (Claude Code)",
+  output = "2.1.352 (Claude Code)",
 ) {
   return process.platform === "win32"
     ? windowsCommand(

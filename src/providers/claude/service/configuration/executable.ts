@@ -26,7 +26,7 @@ import type { ProviderReadiness } from "../../../../core/shared/providers/types.
  */
 export const claudeCliSupport = {
   sdk: "0.3.357",
-  minimum: "2.1.324",
+  minimum: "2.1.352",
   paired: "2.1.357",
 } as const;
 
