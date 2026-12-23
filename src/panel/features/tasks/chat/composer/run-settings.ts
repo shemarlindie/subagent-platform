@@ -2,8 +2,8 @@ import type { EventPayloadMap } from "../../../../../core/shared/events/event-co
 import { providerMetadata } from "../../../../../core/shared/providers/metadata.ts";
 import { optionsForProvider } from "../../../../../core/shared/providers/options.ts";
 import {
+  catalogEntry,
   flexibleModel,
-  modelName,
   resolvedModel,
 } from "../../../../../core/shared/providers/policy.ts";
 import type { ModelChoice } from "../../../../../core/shared/providers/types.ts";
@@ -103,6 +103,24 @@ export function runSettings(
   return settings;
 }
 
+/**
+ * A model's catalog name. Before the catalog arrives, or when it leaves the
+ * model out, a Claude or GPT ID gives the same name, such as Opus 5.5 for
+ * `claude-opus-5-5`. A custom ID stays as typed.
+ */
+function modelLabel(models: readonly ModelChoice[], id: string) {
+  const name = catalogEntry(models, id)?.displayName;
+  if (name) return name;
+  if (!/^((claude|gpt)-[a-z0-9.-]+|[a-z]+)$/.test(id)) return id;
+
+  return id
+    .replace(/^(claude|gpt)-|-\d{8}$/g, "")
+    .replace(/(\d)-(?=\d)/g, "$1.")
+    .split("-")
+    .map(titleCase)
+    .join(" ");
+}
+
 /** A policy fallback to Default can leave the original model only in the limit notice. */
 function modelSetting(
   task: Task,
@@ -111,7 +129,7 @@ function modelSetting(
   limit: Limit | undefined,
 ): RunSetting {
   const model = effective ?? task.model;
-  const label = model ? modelName(models, model) : "Default model";
+  const label = model ? modelLabel(models, model) : "Default model";
 
   const fallback =
     (!task.model || task.model === "default") && limit?.effective === "default";
@@ -127,7 +145,7 @@ function modelSetting(
     name: "Model",
     label,
     compact: label,
-    requested: changed ? modelName(models, requested) : undefined,
+    requested: changed ? modelLabel(models, requested) : undefined,
     reason: fallback
       ? limit.reason
       : matchingReason(limit, requested, model ?? ""),

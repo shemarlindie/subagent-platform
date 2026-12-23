@@ -71,7 +71,7 @@ test("each override uses the reason for its current setting and values", () => {
 
   const { summary } = settingsOf(
     {
-      model: "sonnet",
+      model: "claude-haiku-4-5-20251001",
       reasoning_effort: "xhigh",
       provider_options: {
         claude: { effective: { model: "claude-opus-5-5", effort: "high" } },
@@ -80,7 +80,11 @@ test("each override uses the reason for its current setting and values", () => {
     [
       {
         ...note,
-        limit: { setting: "model", requested: "sonnet", effective: "haiku" },
+        limit: {
+          setting: "model",
+          requested: "claude-haiku-4-5-20251001",
+          effective: "haiku",
+        },
         text: "Stale model reason.",
       },
       {
@@ -98,7 +102,7 @@ test("each override uses the reason for its current setting and values", () => {
   );
 
   expect(summary.getAttribute("aria-label")).toContain(
-    "The task couldn’t use these requested settings. Model: sonnet. Reasoning: Xhigh. Managed policy caps reasoning.",
+    "The task couldn’t use these requested settings. Model: Haiku 4.5. Reasoning: Xhigh. Managed policy caps reasoning.",
   );
 
   expect(summary.getAttribute("aria-label")).not.toContain(
