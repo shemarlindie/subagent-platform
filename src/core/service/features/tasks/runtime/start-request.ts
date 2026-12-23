@@ -14,7 +14,6 @@ import {
   checkStartPolicy,
   modelRejectingEffort,
   modelRejectingSpeed,
-  projectModels,
   requireSpeed,
   type Requested,
 } from "./policy-check.ts";
@@ -38,7 +37,9 @@ export async function resolveStart(
   let models: Promise<ModelChoice[]> | undefined;
 
   const catalog = () =>
-    (models ??= projectModels(provider, defaults, repository));
+    (models ??=
+      provider.models?.(defaults, repository).catch(() => []) ??
+      Promise.resolve([]));
 
   const {
     model,

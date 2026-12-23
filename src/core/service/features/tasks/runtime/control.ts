@@ -48,7 +48,7 @@ import {
 } from "./budget.ts";
 import { observeExecution } from "./execution-logging.ts";
 import { executionOwner } from "./execution-owner.ts";
-import { projectModels, requireSpeed } from "./policy-check.ts";
+import { requireSpeed } from "./policy-check.ts";
 import { ProjectGuard } from "./project-guard.ts";
 import { QueueWaits } from "./queue-wait.ts";
 import {
@@ -413,17 +413,17 @@ export class Control {
     return task;
   }
 
-  /** Sets the speed of the task's next turn, if its model offers it in its project. */
+  /** Sets the speed of the task's next turn, if its model offers it under the task's own settings. */
   async setSpeed(owner: string, id: string, speed: string) {
-    const { provider, model, repository } = this.currentTask(owner, id);
+    const current = this.currentTask(owner, id);
+    const folder = await this.approvedFolder(current.repository);
 
-    const models = await projectModels(
-      this.providers.get(provider),
-      this.settings.values(owner),
-      await this.approvedFolder(repository),
-    );
+    const models = await this.providers
+      .get(current.provider)
+      ?.taskModels?.(current, folder)
+      .catch(() => undefined);
 
-    requireSpeed(models, model, speed);
+    requireSpeed(models ?? [], current.model, speed);
 
     // The task can start a turn or be deleted during the read.
     const task = this.currentTask(owner, id);

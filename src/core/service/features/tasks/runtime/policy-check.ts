@@ -69,14 +69,6 @@ export function modelRejectingEffort(
   return allows(effort) ? undefined : metadata?.value;
 }
 
-/** The provider's models in a project folder, or none when they can't be read. */
-export const projectModels = async (
-  provider: Provider | undefined,
-  settings: SettingsValues,
-  repository: string | undefined,
-) =>
-  (await provider?.models?.(settings, repository).catch(() => undefined)) ?? [];
-
 /**
  * The model that doesn't offer a speed. Unknown models defer to the provider,
  * and every model runs at Standard.
@@ -217,7 +209,8 @@ export async function limitTurnModel(
 
   if (!policy?.available_models) return undefined;
 
-  const models = await projectModels(provider, defaults, repository);
+  const models =
+    (await provider.models?.(defaults, repository).catch(() => [])) ?? [];
 
   if (modelAllowed(policy, models, t.model)) return undefined;
 

@@ -7,6 +7,7 @@ import type { ProviderRegistration } from "../../../core/service/features/provid
 import { setting } from "../../../core/service/platform/service/environment.ts";
 import type { ProviderMetadata } from "../../../core/shared/providers/metadata.ts";
 import type { SettingsValues } from "../../../core/shared/settings/settings-schema.ts";
+import type { Task } from "../../../core/shared/tasks/model.ts";
 import { codexDefinition } from "../shared/definition.ts";
 import {
   codexSettings,
@@ -96,6 +97,15 @@ export const codexRegistration = {
           repository,
           codexSettings.parse(settings?.providers.codex).project_config,
         ),
+      taskModels(task: Task, repository?: string) {
+        const options = storedOptions.parse(task.provider_options?.codex);
+
+        return discovery.models(
+          false,
+          repository,
+          loadProjectSettings(options, task.turn + 1),
+        );
+      },
       about: async (refresh: boolean) => {
         const { readiness } = await discovery.read({ refresh });
         if (refresh && readiness.ready) await worker.updateMetadata(true);

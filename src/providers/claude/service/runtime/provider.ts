@@ -26,6 +26,7 @@ import { slashCommand } from "../../../../core/shared/tasks/conversation/command
 import { type Task } from "../../../../core/shared/tasks/model.ts";
 import { claudeMetadata } from "../../shared/metadata.ts";
 import { claudeSettingsSchema } from "../../shared/settings.ts";
+import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 import { ClaudeCli, claudeCliSupport } from "../configuration/executable.ts";
 import type { SettingsReader } from "../configuration/session-settings.ts";
 import { claudeTaskPolicy } from "../configuration/task-policy.ts";
@@ -71,6 +72,9 @@ type CommandLifecycle = {
 
 /** How long an interrupt may take before the process is stopped instead. */
 const INTERRUPT_GRACE_MS = 10_000;
+
+const loadsSettingsFiles = (settings?: SettingsValues) =>
+  claudeSettingsSchema.parse(settings?.providers.claude).settings_files;
 
 export class ClaudeAgentProvider implements Provider {
   id = "claude";
@@ -174,11 +178,21 @@ export class ClaudeAgentProvider implements Provider {
     repository?: string,
     refresh = false,
   ) {
-    return (await this.discovery(settings, repository)).models(refresh);
+    return (
+      await this.discovery(loadsSettingsFiles(settings), repository)
+    ).models(refresh);
+  }
+
+  async taskModels(task: Task, repository?: string) {
+    const { settings_files } = readClaudeTaskOptions(task).claude_policy;
+
+    return (await this.discovery(settings_files, repository)).models();
   }
 
   async policy(settings?: SettingsValues, repository?: string) {
-    return (await this.discovery(settings, repository)).policy();
+    return (
+      await this.discovery(loadsSettingsFiles(settings), repository)
+    ).policy();
   }
 
   commands(task: Task) {
@@ -189,11 +203,7 @@ export class ClaudeAgentProvider implements Provider {
    * One discovery per project folder and configuration, as both change what a
    * session loads.
    */
-  private async discovery(settings?: SettingsValues, repository?: string) {
-    const { settings_files } = claudeSettingsSchema.parse(
-      settings?.providers.claude,
-    );
-
+  private async discovery(settings_files: boolean, repository?: string) {
     const status = await this.cli.status();
     const { executable: path, version } = status.details;
     if (!status.ready || !path) throw new Error(status.message);
