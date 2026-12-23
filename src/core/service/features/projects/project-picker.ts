@@ -5,25 +5,42 @@ import { windowsPowerShell } from "../../platform/service/environment.ts";
 
 const execute = promisify(execFile);
 
+const prompt = "Choose a folder to add to Delegated Work";
+
 const script = `try
-  set selectedFolder to choose folder with prompt "Choose a folder to add to Delegated Work"
+  set selectedFolder to choose folder with prompt "${prompt}"
   return POSIX path of selectedFolder
 on error number -128
   return ""
 end try`;
 
+// Windows opens a background process's window behind the app in use. Restoring a
+// minimized window still brings it forward, so an invisible owner window does that
+// first and the picker opens in front with focus. The owner also adds a taskbar
+// button.
 const windowsScript = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $picker = New-Object System.Windows.Forms.FolderBrowserDialog
-$picker.Description = 'Choose a folder to add to Delegated Work'
+$picker.Description = '${prompt}'
 $picker.ShowNewFolderButton = $false
+$owner = New-Object System.Windows.Forms.Form -Property @{
+  Text = $picker.Description
+  FormBorderStyle = 'None'
+  Opacity = 0
+  WindowState = 'Minimized'
+}
 try {
-  if ($picker.ShowDialog() -eq 'OK') {
+  $owner.Show()
+  $owner.WindowState = 'Normal'
+  if ($picker.ShowDialog($owner) -eq 'OK') {
     [Console]::Write($picker.SelectedPath)
   }
-} finally { $picker.Dispose() }`;
+} finally {
+  $picker.Dispose()
+  $owner.Dispose()
+}`;
 
 let pending = false;
 
