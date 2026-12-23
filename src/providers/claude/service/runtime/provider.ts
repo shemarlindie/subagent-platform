@@ -19,11 +19,12 @@ import {
   type TurnOutput,
 } from "../../../../core/service/features/providers/types.ts";
 import * as logger from "../../../../core/service/platform/logging/logger.ts";
+import { LruCache } from "../../../../core/service/platform/lru-cache.ts";
 import type { ProviderMetadata } from "../../../../core/shared/providers/metadata.ts";
 import { type ProviderReadiness } from "../../../../core/shared/providers/types.ts";
 import type { SettingsValues } from "../../../../core/shared/settings/settings-schema.ts";
 import { slashCommand } from "../../../../core/shared/tasks/conversation/commands.ts";
-import { type Task } from "../../../../core/shared/tasks/model.ts";
+import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { claudeMetadata } from "../../shared/metadata.ts";
 import { claudeSettingsSchema } from "../../shared/settings.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
@@ -73,7 +74,7 @@ type CommandLifecycle = {
 /** How long an interrupt may take before the process is stopped instead. */
 const INTERRUPT_GRACE_MS = 10_000;
 
-const usesClaudeCodeSettings = (settings?: SettingsValues) =>
+const usesSettings = (settings?: SettingsValues) =>
   claudeSettingsSchema.parse(settings?.providers.claude).claude_code_settings;
 
 export class ClaudeAgentProvider implements Provider {
@@ -96,7 +97,7 @@ export class ClaudeAgentProvider implements Provider {
     slash_commands: true,
   };
 
-  private discoveries = new Map<string, ClaudeDiscovery>();
+  private discoveries = new LruCache<string, ClaudeDiscovery>(32);
   private commandLists: ClaudeCommands;
   private sandbox: ClaudeSandboxCheck;
   readonly planUsage: ClaudePlanUsage;
@@ -178,21 +179,20 @@ export class ClaudeAgentProvider implements Provider {
     repository?: string,
     refresh = false,
   ) {
-    return (
-      await this.discovery(usesClaudeCodeSettings(settings), repository)
-    ).models(refresh);
+    return (await this.discovery(usesSettings(settings), repository)).models(
+      refresh,
+    );
   }
 
-  async taskModels(task: Task, repository?: string) {
+  async taskModels(task: Task) {
     const { claude_code_settings } = readClaudeTaskOptions(task).claude_policy;
+    const folder = taskFolder(task);
 
-    return (await this.discovery(claude_code_settings, repository)).models();
+    return (await this.discovery(claude_code_settings, folder)).models();
   }
 
   async policy(settings?: SettingsValues, repository?: string) {
-    return (
-      await this.discovery(usesClaudeCodeSettings(settings), repository)
-    ).policy();
+    return (await this.discovery(usesSettings(settings), repository)).policy();
   }
 
   commands(task: Task) {

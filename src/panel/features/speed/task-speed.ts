@@ -42,7 +42,7 @@ export function taskSpeed(
 
   const model = catalogEntry(chat?.models ?? [], task.model || "default");
 
-  const choices = speedChoices(model?.speeds).map((choice) => ({
+  const choices = speedChoices(model?.speeds, id).map((choice) => ({
     ...choice,
     description: describe(choice),
   }));

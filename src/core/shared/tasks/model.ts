@@ -279,3 +279,7 @@ export interface Task extends Omit<Start, "attachments">, TurnState {
 
 /** A task without its context, as the panel lists it. */
 export type TaskView = Omit<Task, "context">;
+
+/** The folder whose settings a task follows: its workspace, once it has one. */
+export const taskFolder = (task: Task) =>
+  (!task.workspace_removed && task.workspace) || task.repository;

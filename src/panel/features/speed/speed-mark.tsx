@@ -6,11 +6,10 @@ type SpeedMarkProps = {
 };
 
 /**
- * The bolt beside a model's name, shown only for a faster speed. It stays a
- * faint outline while that speed is paused or waits for the next turn.
+ * The bolt beside a model's name for a faster speed. It stays a faint outline
+ * while that speed is paused or waits for the next turn.
  */
 export function SpeedMark({ speed: { id, paused, next } }: SpeedMarkProps) {
-  if (id === STANDARD_SPEED) return null;
   const inactive = paused || next;
 
   return (

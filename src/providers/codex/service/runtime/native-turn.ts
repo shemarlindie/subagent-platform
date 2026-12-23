@@ -87,7 +87,7 @@ export async function runNativeTurn(
 
     if (method === "thread/settings/updated") {
       const { serviceTier } = threadSettings.parse(params).threadSettings;
-      recordSpeed(ctx, { speed: tierSpeed(serviceTier) });
+      recordSpeed(ctx, tierSpeed(serviceTier));
 
       return;
     }

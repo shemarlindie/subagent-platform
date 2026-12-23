@@ -266,7 +266,7 @@ export async function openThread(
   // A loaded thread already has its verified policy in this execution.
   if (fresh) {
     recordPolicy(ctx, client.home, fresh, result);
-    recordSpeed(ctx, { speed: tierSpeed(result.serviceTier) });
+    recordSpeed(ctx, tierSpeed(result.serviceTier));
   }
 
   // The session goes last, so a saved session always has the home that

@@ -28,15 +28,8 @@ const modelLimit = (model: string): EventPayloadMap["agent.limited"] => ({
   reason: `Running with the default model. Managed policy doesn't allow ${model}.`,
 });
 
-/** Whether a start request makes a choice itself. `default` inherits the saved one. */
-export function requestNames(
-  input: unknown,
-  choice: "reasoning_effort" | "speed",
-) {
-  const value = (input as Partial<Record<typeof choice, unknown>>)[choice];
-
-  return !!value && value !== "default";
-}
+/** Whether a start request's value is a choice. `default` inherits the saved one. */
+export const isChoice = (value: unknown) => !!value && value !== "default";
 
 /** The mode a request names itself, as opposed to the saved default it inherits. */
 function explicitMode(provider: Provider, input: Start) {
@@ -65,22 +58,21 @@ export function modelRejectingEffort(
   return allows(effort) ? undefined : metadata?.value;
 }
 
-/** Why a model can't run at a speed. Unknown models defer to the provider. */
-export function speedRejection(
-  models: ModelChoice[],
+/**
+ * Why a model can't run at a speed. Every model runs at Standard, so only a
+ * faster speed reads the models. Unknown models defer to the provider.
+ */
+export async function speedRejection(
+  readModels: () => Promise<ModelChoice[]>,
   model: string | undefined,
   speed: string,
 ) {
-  const entry = catalogEntry(models, model || "default");
+  if (speed === STANDARD_SPEED) return undefined;
+  const entry = catalogEntry(await readModels(), model || "default");
+  const faster = entry?.speeds?.map(({ id }) => id) ?? [];
+  if (!entry || faster.includes(speed)) return undefined;
 
-  const offered = [
-    STANDARD_SPEED,
-    ...(entry?.speeds ?? []).map(({ id }) => id),
-  ];
-
-  return !entry || offered.includes(speed)
-    ? undefined
-    : `Model ${entry.value} does not offer ${speed} speed. It offers ${offered.join(", ")}.`;
+  return `Model ${entry.value} does not offer ${speed} speed. It offers ${[STANDARD_SPEED, ...faster].join(", ")}.`;
 }
 
 /**
@@ -107,10 +99,7 @@ export async function checkStartPolicy(
   const mode = explicitMode(provider, input);
   const { model, reasoning_effort } = input;
 
-  if (
-    !provider.policy ||
-    (!mode && !model && !requestNames(input, "reasoning_effort"))
-  ) {
+  if (!provider.policy || (!mode && !model && !isChoice(reasoning_effort))) {
     return { model, reasoning_effort };
   }
 

@@ -13,7 +13,7 @@ export const speedPath = (provider: string) =>
 
 /**
  * A provider's default speed setting, with every speed its models offer.
- * There's none when Standard is the only one.
+ * There's none when Standard is the only one and no faster speed is saved.
  */
 export function speedRow(
   provider: string,
@@ -23,9 +23,13 @@ export function speedRow(
 ): SettingRow[] {
   const faster = models.flatMap((model) => model.speeds ?? []);
 
-  const choices = speedChoices([
-    ...new Map(faster.map((speed) => [speed.id, speed])).values(),
-  ]).map(({ id, name, description }) => ({
+  const path = speedPath(provider);
+  const saved = scalarText(settingAt(values, path), "default");
+
+  const choices = speedChoices(
+    [...new Map(faster.map((speed) => [speed.id, speed])).values()],
+    saved === "default" ? undefined : saved,
+  ).map(({ id, name, description }) => ({
     value: id,
     label: name,
     description,
@@ -33,18 +37,10 @@ export function speedRow(
 
   if (!choices.length) return [];
 
-  const label = (speed: string) =>
-    choices.find(({ value }) => value === speed)?.label ?? titleCase(speed);
+  const { resolvedSpeed = STANDARD_SPEED } =
+    catalogEntry(models, "default") ?? {};
 
-  const path = speedPath(provider);
-  const saved = scalarText(settingAt(values, path), "default");
-
-  const inherited =
-    catalogEntry(models, "default")?.resolvedSpeed ?? STANDARD_SPEED;
-
-  // A saved speed stays selectable when the account no longer offers it.
-  const missing =
-    saved !== "default" && !choices.some(({ value }) => value === saved);
+  const inherited = choices.find(({ value }) => value === resolvedSpeed);
 
   return [
     {
@@ -58,11 +54,10 @@ export function speedRow(
       options: [
         {
           value: "default",
-          label: `Default (${label(inherited)})`,
+          label: `Default (${inherited?.label})`,
           description: `Follows your ${cliName ?? displayName} settings`,
         },
         ...choices,
-        ...(missing ? [{ value: saved, label: label(saved) }] : []),
       ],
     },
   ];

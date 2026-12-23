@@ -3,6 +3,7 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 
 import { providerMetadata } from "../../../../shared/providers/metadata.ts";
+import { slashCommand } from "../../../../shared/tasks/conversation/commands.ts";
 import { checkWaitingLimit } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import {
   busyStatuses,
@@ -180,12 +181,7 @@ export class Control {
     this.activity = new ActivityPages(store);
 
     this.taskModels = new TaskModels(
-      async (task) => {
-        const folder = await this.approvedFolder(task.repository);
-        const provider = providers.get(task.provider);
-
-        return (await provider?.taskModels?.(task, folder)) ?? [];
-      },
+      (task) => this.approvedProvider(task),
       (owner) => store.markChanged(owner),
     );
 
@@ -264,13 +260,6 @@ export class Control {
     return [...this.providers.values()].map(worker);
   }
 
-  /** A folder whose own settings a read may use, if its project is approved. */
-  private async approvedFolder(repository: string | undefined) {
-    return repository
-      ? projectRepository(this, repository).catch(() => undefined)
-      : undefined;
-  }
-
   /**
    * Workers as tasks in `repository` would find them. An unapproved or unknown
    * folder reads what applies outside any project, so nothing launches there.
@@ -280,7 +269,9 @@ export class Control {
     repository?: string,
     catalog?: CatalogRead,
   ) {
-    const folder = await this.approvedFolder(repository);
+    const folder =
+      repository &&
+      (await projectRepository(this, repository).catch(() => undefined));
 
     return Promise.all(
       [...this.providers.values()].map((provider) =>
@@ -429,8 +420,13 @@ export class Control {
   /** Sets the speed of the task's next turn, if its models offer it. */
   async setSpeed(owner: string, id: string, speed: string) {
     const current = this.currentTask(owner, id);
-    const models = await this.taskModels.read(current).catch(() => []);
-    const rejection = speedRejection(models, current.model, speed);
+
+    const rejection = await speedRejection(
+      () => this.taskModels.read(current),
+      current.model,
+      speed,
+    );
+
     if (rejection) throw new Error(rejection);
 
     // The task can start a turn or be deleted during the read.
@@ -906,19 +902,27 @@ export class Control {
     return t;
   }
 
+  /** A task's provider, to read from the task's folder while its project is approved. */
+  private async approvedProvider(t: Task) {
+    await this.projects?.resolve(t.repository);
+
+    return this.providers.get(t.provider);
+  }
+
   /** The slash commands a task can run, for suggestions. */
-  commands(owner: string, id: string) {
+  async commands(owner: string, id: string) {
     const t = this.store.get(id, owner);
 
-    return taskCommands(this.providers.get(t.provider), t);
+    return taskCommands(await this.approvedProvider(t), t);
   }
 
   /**
    * Refuses a command the task's provider won't run in a task. It may wait for
    * command discovery, so callers read the task again afterwards.
    */
-  private checkCommand(t: Task, message: string) {
-    return checkCommand(this.providers.get(t.provider), t, message);
+  private async checkCommand(t: Task, message: string) {
+    if (!slashCommand(message)) return;
+    await checkCommand(await this.approvedProvider(t), t, message);
   }
 
   /** Moves a queued message to `index`, behind steers the worker already has. */

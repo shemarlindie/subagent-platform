@@ -21,16 +21,10 @@ export function recordFastMode(c: RunContext, m: SDKMessage) {
     }
 
     const { speed } = m.message.usage;
-    if (!speed) return;
-
-    recordSpeed(c, {
-      speed: FAST_SPEED,
-      ...(speed === "standard" && { paused: true }),
-    });
+    if (speed) recordSpeed(c, FAST_SPEED, speed === "standard");
   } else if (m.type === "system" && m.subtype === "init" && m.fast_mode_state) {
-    recordSpeed(c, {
-      speed: m.fast_mode_state === "off" ? STANDARD_SPEED : FAST_SPEED,
-      ...(m.fast_mode_state === "cooldown" && { paused: true }),
-    });
+    const state = m.fast_mode_state;
+    const speed = state === "off" ? STANDARD_SPEED : FAST_SPEED;
+    recordSpeed(c, speed, state === "cooldown");
   }
 }

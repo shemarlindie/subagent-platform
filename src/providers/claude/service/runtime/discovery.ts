@@ -4,7 +4,6 @@ import {
   query,
   resolveSettings,
   type Query,
-  type SDKControlInitializeResponse,
   type Settings,
 } from "@anthropic-ai/claude-agent-sdk";
 
@@ -27,7 +26,6 @@ import {
   accountFastSpeed,
   creditsCoverFastMode,
   savesFastMode,
-  supportsFastMode,
 } from "../configuration/fast-mode.ts";
 import { savedSettings } from "../configuration/saved-settings.ts";
 import {
@@ -162,17 +160,23 @@ function withResolvedDefaults(
 /** The catalog, with the speeds this account can run each model at. */
 async function withSpeeds(
   session: Query,
-  initialized: SDKControlInitializeResponse,
-  savedFast: () => Promise<boolean>,
+  saved: () => Promise<Settings>,
 ): Promise<ModelChoice[]> {
+  const initialized = await session.initializationResult();
   const { models } = initialized;
-  const fast = models.some(supportsFastMode) && accountFastSpeed(initialized);
+
+  const fast =
+    models.some((model) => model.supportsFastMode) &&
+    accountFastSpeed(initialized);
+
   if (!fast || !(await creditsCoverFastMode(session))) return models;
 
-  const resolvedSpeed = (await savedFast()) ? { resolvedSpeed: fast.id } : {};
+  const resolvedSpeed = savesFastMode(await saved())
+    ? { resolvedSpeed: fast.id }
+    : {};
 
   return models.map((model) =>
-    supportsFastMode(model)
+    model.supportsFastMode
       ? { ...model, speeds: [fast], ...resolvedSpeed }
       : model,
   );
@@ -366,13 +370,8 @@ export class ClaudeDiscovery {
       },
       async (session) => {
         models = includeModels
-          ? await withSpeeds(
-              session,
-              await session.initializationResult(),
-              async () =>
-                savesFastMode(
-                  await savedSettings(claude_code_settings, cwd, this.resolve),
-                ),
+          ? await withSpeeds(session, () =>
+              savedSettings(claude_code_settings, cwd, this.resolve),
             )
           : [];
 

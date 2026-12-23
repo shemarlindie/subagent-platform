@@ -1,5 +1,4 @@
 import type {
-  ModelInfo,
   Query,
   SDKControlInitializeResponse,
   Settings,
@@ -52,16 +51,6 @@ export async function creditsCoverFastMode(session: Query) {
     return true;
   }
 }
-
-/**
- * Whether a model runs in fast mode. Claude Code 2.1.357 still lists Opus 4.8,
- * whose fast mode the API no longer accepts.
- */
-export const supportsFastMode = ({
-  supportsFastMode,
-  resolvedModel,
-}: ModelInfo) =>
-  supportsFastMode && !resolvedModel?.startsWith("claude-opus-4-8");
 
 /**
  * Whether the user's own settings turn fast mode on for new sessions. SDK

@@ -211,7 +211,7 @@ export interface Provider {
     refresh?: boolean,
   ): Promise<ModelChoice[]>;
   /** The models a task's next turn is offered, under the settings the task started with. */
-  taskModels?(task: Task, repository?: string): Promise<ModelChoice[]>;
+  taskModels?(task: Task): Promise<ModelChoice[]>;
   /** What managed policy limits for new tasks. Nothing means nothing known. */
   policy?(
     settings?: SettingsValues,

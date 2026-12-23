@@ -1,9 +1,9 @@
 import type { query, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
-import { CommandCache } from "../../../../core/service/features/providers/command-cache.ts";
+import { KeyedReads } from "../../../../core/service/features/providers/keyed-reads.ts";
 import { logEvent } from "../../../../core/service/platform/logging/logger.ts";
 import type { ProviderCommand } from "../../../../core/shared/providers/types.ts";
-import type { Task } from "../../../../core/shared/tasks/model.ts";
+import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 import type { ClaudeCli } from "../configuration/executable.ts";
 import { withReadSession } from "./session-reads.ts";
@@ -36,7 +36,7 @@ function commandsByName(commands: SlashCommand[]): ProviderCommand[] {
  * settings choice keeps its own cached list.
  */
 export class ClaudeCommands {
-  private reads = new CommandCache();
+  private reads = new KeyedReads<ProviderCommand[]>("provider.commands_failed");
 
   constructor(
     private launch: typeof query,
@@ -44,8 +44,7 @@ export class ClaudeCommands {
   ) {}
 
   list(task: Task) {
-    // Before its first turn, a task has only its repository.
-    const cwd = task.workspace ?? task.repository;
+    const cwd = taskFolder(task);
     const { claude_code_settings } = readClaudeTaskOptions(task).claude_policy;
     const key = JSON.stringify([cwd, claude_code_settings]);
 

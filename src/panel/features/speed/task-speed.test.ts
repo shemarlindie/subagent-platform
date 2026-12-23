@@ -14,7 +14,7 @@ const models = [
   },
 ];
 
-const status = (overrides: Partial<Task>, speed?: SpeedReport) =>
+const speed = (overrides: Partial<Task>, speed?: SpeedReport) =>
   taskSpeed(
     {
       ...task("task-1"),
@@ -25,7 +25,9 @@ const status = (overrides: Partial<Task>, speed?: SpeedReport) =>
       ...overrides,
     },
     { models },
-  ).status;
+  );
+
+const status = (...args: Parameters<typeof speed>) => speed(...args).status;
 
 test("a task shows the speed its session reports, whatever it asked for", () => {
   expect(status({ speed: "fast" }, { speed: "standard" })).toBe("Standard");
@@ -41,4 +43,12 @@ test("a speed picked during a turn waits for the next one", () => {
 
   // Picking the running speed again leaves nothing to wait for.
   expect(status({ next_speed: "standard" }, report)).toBe("Standard");
+});
+
+test("a selected speed the model no longer offers can still be turned off", () => {
+  const ids = (selected: string) =>
+    speed({ model: "haiku", next_speed: selected }).choices.map(({ id }) => id);
+
+  expect(ids("fast")).toEqual(["standard", "fast"]);
+  expect(ids("standard")).toEqual([]);
 });

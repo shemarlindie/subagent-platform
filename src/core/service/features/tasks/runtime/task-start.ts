@@ -7,6 +7,7 @@ import { REQUEST_ID } from "../../../../shared/tasks/conversation/messages.ts";
 import {
   startSchema,
   type InputAuthority,
+  type Start,
   type Task,
 } from "../../../../shared/tasks/model.ts";
 import { scalarText } from "../../../../shared/text.ts";
@@ -17,7 +18,7 @@ import type { SettingsHost } from "../../settings/settings.ts";
 import { linkedCheckout } from "../../workspaces/checkout.ts";
 import type { Control } from "./control.ts";
 import { logStartLimited } from "./execution-logging.ts";
-import { requestNames } from "./policy-check.ts";
+import { isChoice } from "./policy-check.ts";
 import type { ProjectGuard } from "./project-guard.ts";
 import { resolveProjectWorkspace, resolveStart } from "./start-request.ts";
 
@@ -86,6 +87,7 @@ export async function startTask(
   ...[owner, input, authority = "user", interaction, host]: StartArguments
 ) {
   const catalogs = await modelCatalogs(c, owner, input);
+  const asked = input as Partial<Record<keyof Start, unknown>>;
 
   const parsed = startSchema.parse(
     c.settings.taskInput(owner, input, catalogs, host),
@@ -116,9 +118,9 @@ export async function startTask(
     c.settings.values(owner),
     authority,
     {
-      model: !!(input as { model?: unknown }).model,
-      effort: requestNames(input, "reasoning_effort"),
-      speed: requestNames(input, "speed"),
+      model: !!asked.model,
+      effort: isChoice(asked.reasoning_effort),
+      speed: isChoice(asked.speed),
     },
     repository,
   );

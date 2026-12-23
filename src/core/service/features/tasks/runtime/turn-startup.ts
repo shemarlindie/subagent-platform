@@ -34,12 +34,6 @@ export async function startTurn(
 ) {
   const timing = { task_id: t.id, turn: t.turn };
   const { projects } = c;
-  const limited = await limitTurnModel(provider, t, c.settings.values(t.owner));
-
-  if (limited) {
-    c.store.event(t, "agent.limited", limited);
-    logStartLimited(t, limited);
-  }
 
   if (projects) {
     await measureTaskWait(
@@ -48,6 +42,13 @@ export async function startTurn(
       () => projects.resolve(t.repository),
       { signal },
     );
+  }
+
+  const limited = await limitTurnModel(provider, t, c.settings.values(t.owner));
+
+  if (limited) {
+    c.store.event(t, "agent.limited", limited);
+    logStartLimited(t, limited);
   }
 
   await measureTaskWait(
