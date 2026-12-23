@@ -439,7 +439,7 @@ export class ClaudeAgentProvider implements Provider {
         localOutput = normalize(c, m, measured) ?? localOutput;
         this.planUsage.fromMessage(m, Boolean(options.settingSources?.length));
 
-        if ("fast_mode_state" in m) recordFastMode(c, m.fast_mode_state);
+        recordFastMode(c, m);
 
         if (m.type === "system" && m.subtype === "init" && !started) {
           started = true;

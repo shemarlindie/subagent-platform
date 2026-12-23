@@ -33,7 +33,7 @@ export type ContextUsage = z.infer<typeof contextUsageSchema>;
 export const speedReportSchema = z.strictObject({
   turn: z.number().int().nonnegative(),
   speed: z.string(),
-  /** A rate limit paused the speed, which resumes by itself. */
+  /** Requests run at Standard for now, though the speed is still on. */
   paused: z.literal(true).optional(),
 });
 

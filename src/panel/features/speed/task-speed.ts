@@ -11,7 +11,8 @@ import type {
 import { titleCase, withFinalPeriod } from "../../../core/shared/text.ts";
 import type { Task } from "../../app/state/types.ts";
 
-const SPEED_PAUSED = "Paused by a rate limit. Resumes automatically.";
+const SPEED_PAUSED =
+  "Running at Standard for now, because of a rate limit or usage credits.";
 
 export type TaskSpeed = ReturnType<typeof taskSpeed>;
 
