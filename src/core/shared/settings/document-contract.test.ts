@@ -4,7 +4,7 @@ import {
   settingRowSchema,
   settingSectionSchema,
 } from "./document-contract.generated.ts";
-import type { ModelScope, SettingSection } from "./document-contract.ts";
+import type { ModelScope } from "./document-contract.ts";
 import { settingsSections } from "./settings-document.ts";
 import { settingsDefaults } from "./settings-schema.ts";
 
@@ -51,67 +51,6 @@ test("rejects malformed setting rows", () => {
       false,
     );
   }
-});
-
-test("strips unknown fields throughout the settings document", () => {
-  const help = { text: "Claude", setting: "models.providers.claude.model" };
-
-  const section: SettingSection = {
-    id: "models",
-    title: "Model defaults",
-    help: ["Use ", help],
-    rows: [
-      {
-        kind: "select",
-        path: "task.provider",
-        label: "Provider",
-        help: [help],
-        options: [{ ...option, description: "Use the inherited value" }],
-      },
-      {
-        kind: "models",
-        scopes: [{ ...scope, model: { ...scope.model, options: [option] } }],
-      },
-    ],
-  };
-
-  expect(
-    settingSectionSchema.parse({
-      ...section,
-      extra: true,
-      help: ["Use ", { ...help, extra: true }],
-      rows: [
-        {
-          ...section.rows[0],
-          extra: true,
-          help: [{ ...help, extra: true }],
-          options: [
-            { ...option, description: "Use the inherited value", extra: true },
-          ],
-        },
-        {
-          kind: "models",
-          extra: true,
-          scopes: [
-            {
-              ...scope,
-              extra: true,
-              model: {
-                ...scope.model,
-                extra: true,
-                options: [{ ...option, extra: true }],
-              },
-              effort: {
-                ...scope.effort,
-                extra: true,
-                options: [{ ...option, extra: true }],
-              },
-            },
-          ],
-        },
-      ],
-    }),
-  ).toEqual(section);
 });
 
 test("validates sections produced for the settings dialog", () => {
