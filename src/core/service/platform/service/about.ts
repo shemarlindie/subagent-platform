@@ -5,8 +5,9 @@ import type {
   AboutInfo,
   ExtensionBuildInfo,
 } from "../../../shared/about/types.ts";
+import { toWindowsPath } from "../../../shared/filesystem/wsl-paths.ts";
 import type { Control } from "../../features/tasks/runtime/control.ts";
-import { hostPath, windowsProgram, wslPaths } from "../wsl/windows-host.ts";
+import { windowsProgram, wslPaths } from "../wsl/windows-host.ts";
 import { collectBuildInfo } from "./build-info.ts";
 import { dataDirectory } from "./environment.ts";
 import { serviceIdentity } from "./identity.ts";
@@ -32,6 +33,8 @@ export async function aboutInfo(
     ),
   );
 
+  const wsl = wslPaths();
+
   return {
     build,
     installation: existsSync(packagePath("src", "main.ts"))
@@ -42,8 +45,8 @@ export async function aboutInfo(
       platform: process.platform,
       arch: process.arch,
       launcher: serviceIdentity().launcher,
-      data_directory: hostPath(dataDirectory()),
-      wsl_distro: wslPaths()?.distro,
+      data_directory: toWindowsPath(wsl, dataDirectory()),
+      wsl_distro: wsl?.distro,
     },
     providers: Object.fromEntries(providers),
   };
@@ -56,11 +59,13 @@ const FILE_MANAGERS: Partial<Record<string, string>> = {
 
 /** Opens the data directory in the service host's file manager. */
 export async function openDataDirectory() {
-  const command = wslPaths()
+  const wsl = wslPaths();
+
+  const command = wsl
     ? windowsProgram("../explorer.exe")
     : (FILE_MANAGERS[process.platform] ?? "xdg-open");
 
-  const child = spawn(command, [hostPath(dataDirectory())], {
+  const child = spawn(command, [toWindowsPath(wsl, dataDirectory())], {
     detached: true,
     stdio: "ignore",
   });

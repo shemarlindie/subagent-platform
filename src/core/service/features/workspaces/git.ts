@@ -118,14 +118,7 @@ function probeError(error: unknown) {
 }
 
 /** A linked worktree that Git for Windows made, opened from WSL. */
-export class WindowsWorktreeError extends Error {
-  constructor(folder: string, options?: ErrorOptions) {
-    super(
-      `${folder} is a worktree that Git for Windows created, so Git in WSL can't open it. Use the main checkout, or a clone inside Linux.`,
-      options,
-    );
-  }
-}
+export class WindowsWorktreeError extends Error {}
 
 /** Git stores one path per pointer. Ignore devices, symlinks and oversized files. */
 export async function gitPointer(path: string) {
@@ -164,7 +157,10 @@ export async function gitWorkTreeRoot(cwd: string) {
     if (stderr.includes("not a git repository (or any")) return undefined;
 
     if (process.platform === "linux" && (await inWindowsWorktree(cwd))) {
-      throw new WindowsWorktreeError(cwd, { cause: error });
+      throw new WindowsWorktreeError(
+        `${cwd} is a worktree that Git for Windows created, so Git for Linux can't open it. Use the main checkout, or a clone inside Linux.`,
+        { cause: error },
+      );
     }
 
     throw error;

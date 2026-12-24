@@ -1,8 +1,8 @@
-import { readFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import { adminTokenPath } from "../service/token.ts";
-import { parseDriveMounts } from "./drive-mounts.ts";
+import { wslPaths } from "./windows-host.ts";
 
 /** The Windows profile folder and native data directory, as Linux paths. */
 export const windowsHomeEnv = "SUBAGENT_PLATFORM_WINDOWS_HOME";
@@ -34,24 +34,33 @@ async function isOrIsInside(folder: string, path: string) {
 }
 
 /**
+ * Whether a path is in the native service's data directory, contains it or is
+ * another name for its admin token. Always false outside WSL.
+ */
+export async function overlapsWindowsData(path: string) {
+  const data = process.env[windowsDataEnv];
+
+  return (
+    data !== undefined &&
+    ((await isOrIsInside(data, path)) ||
+      (await isOrIsInside(path, adminTokenPath(data))))
+  );
+}
+
+/**
  * Why a folder on Windows can't be a plain project of a service in WSL, the
  * same way native Windows refuses it. Undefined when it can, or outside WSL.
  */
 export async function windowsFolderProblem(folder: string) {
   const home = process.env[windowsHomeEnv];
-  const data = process.env[windowsDataEnv];
-  if (!home || !data) return undefined;
+  const wsl = wslPaths();
+  if (!home || !wsl) return undefined;
 
-  const drives = parseDriveMounts(await readFile("/proc/mounts", "utf8"));
-
-  for (const path of [home, ...drives.map((drive) => drive.path)]) {
+  for (const path of [home, ...wsl.drives.map((drive) => drive.path)]) {
     if (await isOrIsInside(folder, path)) return "too-broad";
   }
 
-  return (await isOrIsInside(folder, data)) ||
-    (await isOrIsInside(data, folder))
-    ? "own-data"
-    : undefined;
+  return (await overlapsWindowsData(folder)) ? "own-data" : undefined;
 }
 
 /** The native service's token when this service runs in WSL, which can read it. */
@@ -59,11 +68,4 @@ export function windowsAdminToken() {
   const data = process.env[windowsDataEnv];
 
   return data ? adminTokenPath(data) : undefined;
-}
-
-/** Whether a file tool's target is the native token or a folder that holds it. */
-export async function reachesWindowsToken(target: string) {
-  const token = windowsAdminToken();
-
-  return token !== undefined && isOrIsInside(target, token);
 }

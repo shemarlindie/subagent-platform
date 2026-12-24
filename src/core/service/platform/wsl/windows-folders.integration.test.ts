@@ -1,4 +1,4 @@
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, test, vi } from "vitest";
@@ -6,6 +6,7 @@ import { expect, test, vi } from "vitest";
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { deniedFileAccess } from "../../../../providers/claude/service/configuration/file-access.ts";
 import { assertPlainFolderAllowed } from "../../features/projects/projects.ts";
+import { wslExecutableEnv } from "../service/service-process.ts";
 import { windowsDataEnv, windowsHomeEnv } from "./windows-folders.ts";
 
 // Links stand in for the other spellings a Windows drive accepts.
@@ -21,6 +22,7 @@ test.runIf(process.platform === "linux")(
     await mkdir(project, { recursive: true });
     await writeFile(join(data, "admin-token"), "secret");
     await symlink(home, alias);
+    vi.stubEnv(wslExecutableEnv, "/mnt/c/Windows/System32/wsl.exe");
     vi.stubEnv(windowsHomeEnv, home);
     vi.stubEnv(windowsDataEnv, data);
     vi.stubEnv("SUBAGENT_PLATFORM_DATA", join(drive, "linux-data"));
@@ -48,9 +50,14 @@ test.runIf(process.platform === "linux")(
         project,
       );
 
-    expect(await denied("Read", join(data, "admin-token"))).toBeDefined();
+    const token = join(data, "admin-token");
+    expect(await denied("Read", token)).toBeDefined();
     expect(await denied("Grep", alias)).toBeDefined();
     expect(await denied("Read", join(project, "a.ts"))).toBeUndefined();
     expect(await denied("Grep", project)).toBeUndefined();
+
+    // The native service would accept a token that a worker wrote.
+    await rm(token);
+    expect(await denied("Write", token)).toBeDefined();
   },
 );

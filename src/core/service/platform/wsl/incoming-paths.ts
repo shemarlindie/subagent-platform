@@ -1,9 +1,41 @@
+import { win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import {
-  toLinuxPath,
-  type WslPaths,
-} from "../../../shared/filesystem/wsl-paths.ts";
+import type { WslPaths } from "../../../shared/filesystem/wsl-paths.ts";
+
+/**
+ * A Windows path as the distro sees it. Absolute Linux paths are returned
+ * unchanged. Throws for a Windows location the distro can't reach.
+ */
+export function toLinuxPath({ distro, drives }: WslPaths, path: string) {
+  if (path.startsWith("/")) return path;
+
+  const plain = path
+    // Verbatim forms, as in `\\?\C:\folder` and `\\?\UNC\server\share`.
+    .replace(/^\\\\[?.]\\UNC\\/i, "\\\\")
+    .replace(/^\\\\[?.]\\(?=[a-z]:)/i, "");
+
+  if (!win32.parse(plain).root) return plain.replaceAll("\\", "/");
+
+  // Windows rules resolve `..`, so it can't climb out of the drive's mount.
+  const windows = win32.normalize(plain).replaceAll("\\", "/");
+  const [, drive, inDrive] = windows.match(/^([a-z]:)(\/.*)$/i) ?? [];
+  const mount = drives.find(({ drive: d }) => d === drive?.toUpperCase());
+  if (mount) return `${mount.path}${inDrive}`;
+
+  const [, host = "", share = "", inShare] =
+    windows.match(/^\/\/([^/]+)\/([^/]+)(\/.*)$/) ?? [];
+
+  if (
+    inShare &&
+    ["wsl.localhost", "wsl$"].includes(host.toLowerCase()) &&
+    share.toLowerCase() === distro.toLowerCase()
+  ) {
+    return inShare;
+  }
+
+  throw new Error(`${path} can't be reached from the WSL distro ${distro}.`);
+}
 
 /**
  * A Windows host's directory hint as a Linux `file:` URI, or undefined when the

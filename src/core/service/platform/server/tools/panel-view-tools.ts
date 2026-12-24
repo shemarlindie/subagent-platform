@@ -157,6 +157,7 @@ export function panelViewTools(
         const read = {
           settings: settings.panel,
           auto_register_chat: settings.projects.auto_register_chat,
+          ...(wsl && { wsl }),
           ...(planUsage && { plan_usage: planUsage }),
           projects: c.projects?.withKnownGit(known) ?? [],
           folder_trust_revision: c.folderTrustRevision,
@@ -185,12 +186,10 @@ export function panelViewTools(
         return { ...read, ...(c.draining && { updating: true }) };
       });
 
-      const sent = { ...read, ...(wsl && { wsl }) };
-
       // The panel logs the size with the view's delivery time.
       return {
-        ...sent,
-        json_bytes: Buffer.byteLength(JSON.stringify(sent)),
+        ...read,
+        json_bytes: Buffer.byteLength(JSON.stringify(read)),
         built_at: Date.now(),
       };
     };

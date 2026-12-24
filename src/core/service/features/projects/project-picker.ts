@@ -1,11 +1,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import {
-  toLinuxPath,
-  type WslPaths,
-} from "../../../shared/filesystem/wsl-paths.ts";
+import type { WslPaths } from "../../../shared/filesystem/wsl-paths.ts";
 import { windowsPowerShell } from "../../platform/service/environment.ts";
+import { toLinuxPath } from "../../platform/wsl/incoming-paths.ts";
 import { windowsProgram, wslPaths } from "../../platform/wsl/windows-host.ts";
 
 const execute = promisify(execFile);

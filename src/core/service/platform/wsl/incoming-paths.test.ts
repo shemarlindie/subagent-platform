@@ -1,8 +1,37 @@
 import { expect, test } from "vitest";
 
-import { linuxArguments, linuxDirectoryHint } from "./incoming-paths.ts";
+import {
+  linuxArguments,
+  linuxDirectoryHint,
+  toLinuxPath,
+} from "./incoming-paths.ts";
 
 const paths = { distro: "Ubuntu", drives: [{ drive: "C:", path: "/mnt/c" }] };
+
+test.for([
+  ["C:\\Users\\me\\a b", "/mnt/c/Users/me/a b"],
+  ["c:/Users/me", "/mnt/c/Users/me"],
+  ["C:\\", "/mnt/c/"],
+  ["C:\\..\\dev\\repo", "/mnt/c/dev/repo"],
+  ["\\\\?\\C:\\repo", "/mnt/c/repo"],
+  ["\\\\wsl.localhost\\ubuntu\\home\\me", "/home/me"],
+  ["\\\\wsl$\\Ubuntu", "/"],
+  ["\\\\?\\UNC\\wsl.localhost\\Ubuntu\\home", "/home"],
+  ["/home/me/repo", "/home/me/repo"],
+  ["//home/me", "//home/me"],
+] as const)("%s reaches Linux as %s", ([windows, linux]) => {
+  expect(toLinuxPath(paths, windows)).toBe(linux);
+});
+
+test.for([
+  "D:\\repo",
+  "C:",
+  "\\\\server\\share\\repo",
+  "\\\\wsl.localhost\\Debian\\home",
+  "\\\\wsl.localhost.example\\Ubuntu\\home",
+])("%s is refused instead of guessed", (path) => {
+  expect(() => toLinuxPath(paths, path)).toThrow("can't be reached");
+});
 
 test.for([
   ["file:///C:/Users/me/a%20b", "file:///mnt/c/Users/me/a%20b"],
@@ -25,7 +54,7 @@ test("only arguments that name real files are converted", () => {
       attachments: [
         label,
         { source: "file", path: "C:\\repo\\a.ts" },
-        { source: "diff", paths: ["C:\\repo\\a.ts", "src/b.ts"] },
+        { source: "diff", paths: ["C:\\repo\\a.ts", "src\\b.ts", "src/c.ts"] },
         { source: "diff" },
       ],
     }),
@@ -36,7 +65,7 @@ test("only arguments that name real files are converted", () => {
     attachments: [
       label,
       { source: "file", path: "/mnt/c/repo/a.ts" },
-      { source: "diff", paths: ["/mnt/c/repo/a.ts", "src/b.ts"] },
+      { source: "diff", paths: ["/mnt/c/repo/a.ts", "src/b.ts", "src/c.ts"] },
       { source: "diff" },
     ],
   });
