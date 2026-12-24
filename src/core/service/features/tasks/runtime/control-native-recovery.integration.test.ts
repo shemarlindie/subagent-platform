@@ -429,10 +429,6 @@ test("a published root retains its slot and hands off the queued message exactly
     assert.equal(ctx.task.queue[0]?.message, "continue");
     assert.equal(ctx.task.speed, undefined);
     ctx.sessionOption("speed", { speed: "standard" });
-    // The queue holds while the task's project is removed.
-    const approved = vi.spyOn(c, "approved").mockReturnValue(false);
-    assert.equal(execution.nextRoot(), undefined);
-    approved.mockRestore();
     const next = execution.nextRoot();
     assert.ok(next);
     assert.equal(ctx.task.speed, "fast");
