@@ -219,6 +219,7 @@ describe("packed artifact", () => {
       "dist/main.js",
       "dist/stdio.js",
       "dist/projects-cli.js",
+      "dist/start-service.js",
       "dist/app.html",
       "dist/THIRD_PARTY_LICENSES.txt",
       "dist/app.html.THIRD_PARTY_LICENSES.txt",

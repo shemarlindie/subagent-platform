@@ -18,6 +18,7 @@ import {
   validChallenge,
 } from "../service/health-proof.ts";
 import { serviceIdentity } from "../service/identity.ts";
+import { windowsDataHeader } from "../service/service-client.ts";
 import { Auth } from "./auth.ts";
 import { mcp } from "./mcp.ts";
 import { authRejectionLogger, requestLogging } from "./request-logging.ts";
@@ -118,8 +119,8 @@ export function application(
       `ac_session=${key}; HttpOnly; Path=/; Max-Age=3600; SameSite=${sessionOrigin.startsWith("https:") ? "None; Secure" : "Strict"}`,
     );
 
-  // The install root stays in service.json: /health may be reachable from the network.
-  const { version, apiVersion, launcher } = serviceIdentity();
+  // Folders stay in service.json: /health may be reachable from the network.
+  const { version, apiVersion, launcher, windowsData } = serviceIdentity();
 
   app.get("/health", (req, res) => {
     const challenge = req.headers[challengeHeader];
@@ -305,6 +306,18 @@ export function application(
   });
 
   app.post(["/api/tools/:name", "/api/user-tools/:name"], async (req, res) => {
+    // A proxy can reach a service in WSL that works for other apps, since
+    // earlier releases don't check it before they connect.
+    if (
+      bearer(req) &&
+      req.headers[windowsDataHeader] !==
+        (windowsData && encodeURIComponent(windowsData))
+    ) {
+      res.status(409).json({ error: "This service in WSL is for other apps" });
+
+      return;
+    }
+
     try {
       // The raw token is an administrator credential. MCP hosts must enforce
       // app-only tool visibility; console users authenticate with a session cookie.

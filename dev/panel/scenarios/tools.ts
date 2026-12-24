@@ -7,7 +7,13 @@ import {
 } from "../../../src/core/shared/tasks/activity/activity-tail.ts";
 import { budgetRaiseSchema } from "../../../src/core/shared/tasks/model.ts";
 import * as taskList from "../../../src/core/shared/tasks/task-list.ts";
-import { catalogRead, previewAbout, previewCodexWorker } from "./about.ts";
+import {
+  catalogRead,
+  previewAbout,
+  previewCodexWorker,
+  previewRuntimeChoice,
+  type PreviewRuntime,
+} from "./about.ts";
 import { PREVIEW_ARCHIVE_TOOLS, previewArchiveTool } from "./archive-tools.ts";
 import { previewCommands, previewTaskModels } from "./composer-tools.ts";
 import { previewTasks } from "./fixtures.ts";
@@ -23,11 +29,7 @@ import {
 import { previewPinTool } from "./pin-tools.ts";
 import { previewPlanUsage, type PreviewPlanUsageState } from "./plan-usage.ts";
 import { previewChat } from "./preview-chat.ts";
-import {
-  previewClaudeReadiness,
-  previewClaudeUnavailable,
-  previewClaudeWorker,
-} from "./preview-claude-worker.ts";
+import { previewClaudeWorker } from "./preview-claude-worker.ts";
 import {
   previewSettings,
   previewSettingsDefaults,
@@ -68,6 +70,8 @@ export type PreviewOptions = {
   claudeSandboxUnavailable?: boolean;
   /** Reports that Codex has no Windows sandbox set up. */
   codexSandboxMissing?: boolean;
+  /** Reports a Windows computer, with the service on Windows or in WSL. */
+  runsIn?: PreviewRuntime;
   /** Managed policies reported by provider discovery. */
   managedPolicy?: Partial<Record<"claude" | "codex", ProviderPolicy>>;
   /** Which plan usage the view reports. Normal when unset. */
@@ -469,9 +473,8 @@ export function previewTool(
   const namedTask = tasks.find((task) => task.id === args.task_id);
 
   const fixtures: Record<string, unknown> = {
-    app_get_about: options.claudeUnavailable
-      ? previewAbout(previewClaudeUnavailable, true)
-      : previewAbout(previewClaudeReadiness(options.claudeSignInEnding), false),
+    app_get_about: previewAbout(options),
+    ...previewRuntimeChoice(options.runsIn, args.distro),
     app_check_plugin_installs: { duplicate: false },
     app_preview_task_deletion: previewTaskDeletion(tasks, args),
     open_subagent_platform: openPanel(args, options),

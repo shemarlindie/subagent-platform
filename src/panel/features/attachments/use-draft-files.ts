@@ -1,6 +1,7 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 
 import type { StagedFile } from "../../../core/shared/attachments/model.ts";
+import { toWindowsPath } from "../../../core/shared/filesystem/wsl-paths.ts";
 import { useController } from "../../app/state/controller-context.tsx";
 import { useSessionState } from "../../app/state/session/use-session-state.ts";
 import { errorMessage } from "../../shared/utils/error-message.ts";
@@ -95,7 +96,9 @@ export function useDraftFiles(
       ),
     });
 
-    await transport.openFile(staged.path);
+    await transport.openFile(
+      toWindowsPath(controller.getSnapshot().wsl, staged.path),
+    );
   }
 
   function add(selected: File[]) {

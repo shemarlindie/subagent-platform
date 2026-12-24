@@ -15,6 +15,7 @@ const READ_FIELDS = [
   "pendingUpdates",
   "panelSettings",
   "planUsage",
+  "wsl",
 ] satisfies (keyof Snapshot)[];
 
 /**

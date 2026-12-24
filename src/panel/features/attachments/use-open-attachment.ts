@@ -1,4 +1,5 @@
 import type { MessageAttachment } from "../../../core/shared/attachments/model.ts";
+import { toWindowsPath } from "../../../core/shared/filesystem/wsl-paths.ts";
 import { useController } from "../../app/state/controller-context.tsx";
 import { findTask } from "../../app/state/selectors.ts";
 import { errorMessage } from "../../shared/utils/error-message.ts";
@@ -28,7 +29,7 @@ export function useOpenAttachment(
         },
       );
 
-      await transport.openFile(path);
+      await transport.openFile(toWindowsPath(state.wsl, path));
 
       return;
     }

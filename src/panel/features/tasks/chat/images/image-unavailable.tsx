@@ -1,3 +1,5 @@
+import { toWindowsPath } from "../../../../../core/shared/filesystem/wsl-paths.ts";
+import { useSnapshot } from "../../../../app/state/controller-context.tsx";
 import { Button } from "../../../../shared/components/button/button.tsx";
 import { CopyButton } from "../../../../shared/components/copy-button/copy-button.tsx";
 import { Icon } from "../../../../shared/components/icons/icons.tsx";
@@ -17,6 +19,7 @@ export function ImageUnavailable({
   onClose,
 }: ImageUnavailableProps) {
   const openFile = useHostFileOpener();
+  const wsl = useSnapshot((state) => state.wsl);
 
   /** Closes the gallery first, since it would cover a failure's message. */
   function open() {
@@ -35,7 +38,11 @@ export function ImageUnavailable({
             Open
           </Button>
         )}
-        <CopyButton text={path} label="Copy path" iconSize={11} />
+        <CopyButton
+          text={toWindowsPath(wsl, path)}
+          label="Copy path"
+          iconSize={11}
+        />
       </div>
     </div>
   );

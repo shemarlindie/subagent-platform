@@ -1,3 +1,4 @@
+import { toWindowsPath } from "../../../../../core/shared/filesystem/wsl-paths.ts";
 import { fileName } from "../../../../../panel/features/file-preview/file-format.ts";
 import { citationParts } from "../../../../../panel/features/file-preview/markdown/codex-citations.ts";
 import {
@@ -5,6 +6,7 @@ import {
   linkedFilePath,
 } from "../../../../../panel/features/file-preview/markdown/link-kind.ts";
 import { Markdown } from "../../ui/elements.ts";
+import { view } from "../../ui/view.ts";
 
 /** Keep literal filenames out of Markdown syntax, queries and fragments. */
 const markdownPath = (path: string) =>
@@ -13,8 +15,12 @@ const markdownPath = (path: string) =>
     (char) => "%" + char.charCodeAt(0).toString(16),
   );
 
+/** A path as the user's computer opens it, when the service runs in WSL. */
+export const hostPath = (path: string) => toWindowsPath(view().state.wsl, path);
+
 /** A file URL for surfaces that support local links. */
-export const fileUrl = (path: string) => {
+export const fileUrl = (servicePath: string) => {
+  const path = hostPath(servicePath);
   const drive = drivePath.test(path);
   if (!drive && !path.startsWith("\\\\")) return "file://" + markdownPath(path);
 

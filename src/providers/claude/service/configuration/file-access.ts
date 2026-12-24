@@ -9,6 +9,7 @@ import {
 import { entryAt } from "../../../../core/service/platform/filesystem/entry-at.ts";
 import { dataDirectory } from "../../../../core/service/platform/service/environment.ts";
 import { adminTokenPath } from "../../../../core/service/platform/service/token.ts";
+import { overlapsWindowsData } from "../../../../core/service/platform/wsl/windows-folders.ts";
 import { scalarText } from "../../../../core/shared/text.ts";
 
 const writeTools = ["Edit", "Write", "NotebookEdit"];
@@ -108,6 +109,10 @@ export async function deniedFileAccess(
 
   if (search ? within(target, token) : target === token) {
     return "The admin token is off limits";
+  }
+
+  if (await overlapsWindowsData(target)) {
+    return "The extension's data on Windows is off limits";
   }
 
   if (writes && within(readOnly.attachments, target)) {

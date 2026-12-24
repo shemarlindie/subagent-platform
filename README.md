@@ -41,7 +41,7 @@ computer. The worker uses your local Claude Code sign-in. If you set
 
 <!-- prettier-ignore -->
 > [!NOTE]
-> [Windows support](docs/codex-cli.md#windows) is experimental. Claude’s optional [Bash sandbox](docs/configuration.md#if-the-claude-bash-sandbox-cannot-start) may be unavailable there.
+> [Windows support](docs/codex-cli.md#windows) is experimental. Claude’s optional [Bash sandbox](docs/configuration.md#if-the-claude-bash-sandbox-cannot-start) may be unavailable there. You can also [run it in WSL2](docs/wsl.md).
 >
 > This is an early release. Expect rough edges, and settings or behavior may
 > change between versions. Please report problems in
@@ -166,6 +166,7 @@ branches.
 | Configure permissions, budgets and repository access   | [Configuration](docs/configuration.md)         |
 | Delegate and review work in Codex                      | [Panel guide](docs/panel-guide.md)             |
 | Diagnose service errors, authentication or performance | [Logging and diagnostics](docs/logging.md)     |
+| Run the service and workers in WSL2 from Windows       | [WSL2](docs/wsl.md)                            |
 | Set up the Codex worker                                | [Codex worker](docs/codex-cli.md)              |
 | Set up or troubleshoot Claude Code                     | [Claude Code CLI](docs/claude-cli.md)          |
 

@@ -4,6 +4,11 @@ import type {
   ProviderReadiness,
 } from "../../../src/core/shared/providers/types.ts";
 import { roles } from "../../../src/core/shared/tasks/model.ts";
+import {
+  previewClaudeReadiness,
+  previewClaudeUnavailable,
+} from "./preview-claude-worker.ts";
+import type { PreviewOptions } from "./tools.ts";
 
 const previewCodexReadiness = {
   ready: true,
@@ -14,10 +19,47 @@ const previewCodexReadiness = {
   },
 } satisfies ProviderReadiness;
 
-export const previewAbout = (
-  claude: ProviderReadiness,
-  behind: boolean,
-): AboutInfo => ({
+/** Where a Windows computer runs the service. */
+export type PreviewRuntime = "windows" | "wsl";
+
+const previewRuntimes = {
+  windows: {
+    platform: "win32",
+    arch: "x64",
+    data_directory: "C:\\Users\\avery\\.local\\share\\subagent-platform",
+  },
+  wsl: {
+    platform: "linux",
+    arch: "x64",
+    data_directory:
+      "\\\\wsl.localhost\\Ubuntu\\home\\avery\\.local\\share\\subagent-platform",
+    wsl_distro: "Ubuntu",
+  },
+} satisfies Record<PreviewRuntime, Partial<AboutInfo["runtime"]>>;
+
+/** What the tools for choosing where the plugin runs return. */
+export const previewRuntimeChoice = (
+  runsIn: PreviewRuntime | undefined,
+  chosen: unknown,
+) => {
+  // From inside a distro, only that one is offered.
+  const distro = runsIn === "wsl" ? "Ubuntu" : null;
+  const distros = distro ? [distro] : ["Ubuntu", "Debian"];
+
+  return {
+    app_get_runtime_choice: { distro, distros },
+    app_set_runtime_choice: { distro: chosen, distros },
+  };
+};
+
+export const previewAbout = ({
+  claudeUnavailable = false,
+  claudeSignInEnding,
+  runsIn,
+}: Pick<
+  PreviewOptions,
+  "claudeUnavailable" | "claudeSignInEnding" | "runsIn"
+>): AboutInfo => ({
   build: {
     version: "0.2.0",
     built_at: "2026-11-08T09:30:00.000Z",
@@ -36,14 +78,17 @@ export const previewAbout = (
     arch: "arm64",
     launcher: "stdio",
     data_directory: "/Users/avery/.local/share/subagent-platform",
+    ...(runsIn && previewRuntimes[runsIn]),
   },
   providers: {
     claude: {
       displayName: "Claude",
       cliName: "Claude Code",
-      readiness: claude,
+      readiness: claudeUnavailable
+        ? previewClaudeUnavailable
+        : previewClaudeReadiness(claudeSignInEnding),
       updateUrl: "https://code.claude.com/docs/en/setup#update-claude-code",
-      recommended: { version: "2.1.352", behind },
+      recommended: { version: "2.1.352", behind: claudeUnavailable },
       upgrade: {
         installation: "Homebrew (stable)",
         command: "'/opt/homebrew/bin/brew' upgrade --cask claude-code",

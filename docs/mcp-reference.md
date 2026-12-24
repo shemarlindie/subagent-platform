@@ -220,6 +220,7 @@ schema. App-only tools carry user authority:
 | `app_submit_input`                                                        | Answers to permissions routed to the user                             |
 | `app_update_settings`, `app_import_settings`                              | Sensitive settings                                                    |
 | `app_set_up_sandbox`                                                      | Setting up the provider's command sandbox on this PC                  |
+| `app_get_runtime_choice`, `app_set_runtime_choice`                        | Running on Windows or in [WSL2](wsl.md)                               |
 | `app_raise_budget`                                                        | Budget increases on existing tasks                                    |
 | `app_register_project`, `app_browse_project`                              | Direct registration and folder browsing                               |
 | `app_trust_task_folder`                                                   | Trust an undecided project for future turns of the selected task      |

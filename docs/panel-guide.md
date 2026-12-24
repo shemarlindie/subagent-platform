@@ -242,6 +242,8 @@ Search settings by section name, label, description, setting path or choice.
 Press `/` to start searching. Related words also work, so “timeout” finds
 Runtime limit. **Save** includes changes outside the current results.
 
+On Windows, **Runtime** chooses between Windows and a [WSL2 distro](wsl.md).
+
 Use **Import and export** to save, copy or import your defaults as JSON. Save
 your settings changes first. If copying fails, select and copy the text shown in
 the panel. For exported settings and file locations, see

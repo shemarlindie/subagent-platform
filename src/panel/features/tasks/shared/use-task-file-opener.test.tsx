@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import type { Controller } from "../../../app/state/controller.ts";
+import type { Snapshot } from "../../../app/state/types.ts";
 import { FileCitationContext } from "../../file-preview/markdown/file-link-context.ts";
 import { MarkdownView } from "../../file-preview/markdown/markdown-view.tsx";
 import { useHostFileOpener } from "./use-task-file-opener.ts";
@@ -37,18 +38,19 @@ function Reply() {
   );
 }
 
-test("Codex file citations open their own paths, and a declined open is reported", async () => {
+function renderReply(state: Partial<Snapshot>) {
   const openFile = vi.fn(async (path: string) => {
     if (path === notes) throw new Error("Codex can't open this file.");
   });
 
   const reportActionFailure = vi.fn();
+  const snapshot = { host: { canOpenFiles: true }, ...state };
 
   const controller = {
     transport: { openFile },
     reportActionFailure,
     subscribe: () => () => {},
-    getSnapshot: () => ({ host: { canOpenFiles: true } }),
+    getSnapshot: () => snapshot,
   } as unknown as Controller;
 
   render(
@@ -56,6 +58,12 @@ test("Codex file citations open their own paths, and a declined open is reported
       <Reply />
     </ControllerContext>,
   );
+
+  return { openFile, reportActionFailure };
+}
+
+test("Codex file citations open their own paths, and a declined open is reported", async () => {
+  const { openFile, reportActionFailure } = renderReply({});
 
   fireEvent.click(
     screen.getByRole("button", {
@@ -79,4 +87,14 @@ test("Codex file citations open their own paths, and a declined open is reported
 
   // Code keeps a directive example literal.
   expect(screen.getByText(/^:codex-file-citation/).tagName).toBe("CODE");
+});
+
+test("a service in WSL has its files opened by their Windows paths", () => {
+  const { openFile } = renderReply({ wsl: { distro: "Ubuntu", drives: [] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "cache.md" }));
+
+  expect(openFile).toHaveBeenCalledWith(
+    "\\\\wsl.localhost\\Ubuntu\\tmp\\notes\\cache.md",
+  );
 });

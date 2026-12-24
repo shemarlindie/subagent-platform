@@ -37,6 +37,7 @@ check it.
   [version qualification](docs/claude-verification.md#qualifying-claude-code-versions).
 - Codex worker readiness or CLI qualification:
   [Codex worker](docs/codex-cli.md).
+- Running in WSL2 from Windows: [WSL2](docs/wsl.md).
 - Settings, budgets or repository access: relevant
   [Configuration](docs/configuration.md) sections.
 - MCP tools, user authority or panel inputs:

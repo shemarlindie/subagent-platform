@@ -1,14 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { parseEnv } from "node:util";
 
-import {
-  runStdioProxy,
-  type ForwardTool,
-} from "../../../core/service/platform/server/stdio-proxy.ts";
+import type { ForwardTool } from "../../../core/service/platform/server/stdio-proxy.ts";
 import {
   installRoot,
   packagePath,
 } from "../../../core/service/platform/service/runtime.ts";
+import { runHostProxy } from "../../../core/service/platform/wsl/host-proxy.ts";
 import { unwrapToolReply } from "../../../core/shared/panel/tool-reply.ts";
 
 import "../../../providers/register.ts";
@@ -65,7 +63,7 @@ async function extendWithMentions(server: McpServer, forwardTool: ForwardTool) {
   return [mentionSearchToolName];
 }
 
-await runStdioProxy({
+await runHostProxy("stdio.js", {
   host: codexHost,
   name: "subx",
   extend: extendWithMentions,

@@ -6,6 +6,7 @@ import type {
 
 import type { RunContext } from "../../../../core/service/features/providers/types.ts";
 import { workerInstructions } from "../../../../core/service/features/providers/worker-instructions.ts";
+import { windowsAdminToken } from "../../../../core/service/platform/wsl/windows-folders.ts";
 import {
   readOnlyRole,
   type InputPresentation,
@@ -93,6 +94,7 @@ export async function claudeTurnOptions(
   if (!workspace) throw new Error("The task has no workspace.");
   const saved = await savedSettings(policy.claude_code_settings, workspace);
   const adminToken = await claudeAdminToken();
+  const windowsToken = windowsAdminToken();
   const attachments = c.attachments;
   const { staging, published } = c.visuals;
 
@@ -133,6 +135,7 @@ export async function claudeTurnOptions(
         // Inside the sandbox, Claude Code applies these to every program.
         deny: [
           adminTokenRule(adminToken),
+          ...(windowsToken ? [adminTokenRule(windowsToken)] : []),
           ...folderRules(attachments),
           ...folderRules(published),
         ],

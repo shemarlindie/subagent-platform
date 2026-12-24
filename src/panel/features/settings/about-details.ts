@@ -6,6 +6,7 @@ import {
   formatUserDateTime,
   type UserDateTimePreferences,
 } from "../../shared/utils/user-date-time.ts";
+import { runtimeLabel } from "./runtime-choice.ts";
 
 function workingTree(dirty?: boolean) {
   if (dirty === undefined) return "Unknown";
@@ -102,6 +103,14 @@ export function aboutSections(
     {
       title: "Service runtime",
       rows: [
+        ...(runtime.platform === "win32" || runtime.wsl_distro
+          ? [
+              {
+                label: "Runs in",
+                value: runtimeLabel(runtime.wsl_distro),
+              },
+            ]
+          : []),
         { label: "Node.js", value: runtime.node },
         { label: "Platform", value: `${runtime.platform} · ${runtime.arch}` },
         {

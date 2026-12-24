@@ -81,7 +81,9 @@ export function SettingsAboutContent({
                 <SettingsDataDirectory
                   key={label}
                   path={value}
-                  platform={info.runtime.platform}
+                  platform={
+                    info.runtime.wsl_distro ? "win32" : info.runtime.platform
+                  }
                 />
               ) : (
                 <div key={label}>

@@ -3,7 +3,7 @@ import { Action } from "../../ui/action.tsx";
 import { copyIcon, copyLabel, copyPress } from "../../ui/copied.ts";
 import { Link } from "../../ui/elements.ts";
 import { isTerminal } from "../../ui/view.ts";
-import { fileUrl } from "./worker-markdown.tsx";
+import { fileUrl, hostPath } from "./worker-markdown.tsx";
 
 type FileActionsProps = {
   path: string;
@@ -23,7 +23,7 @@ export function FileActions({ path, openable = false }: FileActionsProps) {
         icon={copyIcon(id)}
         label={copyLabel(id, "Copy path")}
         quiet
-        onPress={copyPress(id, path)}
+        onPress={copyPress(id, hostPath(path))}
       />
     </PageLinks>
   );

@@ -33,6 +33,7 @@ const { values } = parseArgs({
 
 for (const entry of [
   "dist/main.js",
+  "dist/start-service.js",
   "dist/stdio.js",
   "dist/mod.js",
   "dist/claude-code-stdio.js",

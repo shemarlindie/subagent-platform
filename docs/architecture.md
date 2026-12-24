@@ -118,6 +118,7 @@ tool from Claude.
 | `src/core/service/platform/server`       | HTTP and MCP authentication, transport, tool dispatch and the stdio proxy    |
 | `src/core/service/platform/panel`        | Embedded resource, launch scope and optional host context                    |
 | `src/core/service/platform/service`      | Local runtime paths, launcher, lease and startup                             |
+| `src/core/service/platform/wsl`          | Relaying a Windows host's proxy into a WSL2 distro                           |
 | `src/core/service/platform/database`     | SQLite connection, migrations and transactions                               |
 | `src/core/service/platform/logging`      | Structured logs, crash logs and runtime metrics                              |
 | `src/panel/app`                          | Panel composition, navigation and application state                          |
