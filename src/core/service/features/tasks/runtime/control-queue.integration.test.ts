@@ -5,6 +5,7 @@ import { test, vi } from "vitest";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
 import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import { callTool } from "../../../platform/server/tools.ts";
+import { Projects } from "../../projects/projects.ts";
 import type { RunContext } from "../../providers/types.ts";
 import {
   eventData,
@@ -85,6 +86,26 @@ test("a queued message waits for its own turn, which follows at once", async () 
 
   assert.equal(idle.state, "started");
   await until(() => store.get(t.id, "alice").turn === 3);
+});
+
+test("a queued message waits when the project is removed during the turn", async () => {
+  const { c, store, task: t, recorder, turns } = await startHeldTask();
+  c.projects = new Projects(store.database, c.workspaces);
+  await c.projects.register(t.repository);
+  c.projects.remove(t.repository);
+
+  await c.send("alice", t.id, "Then write the docs", "user", {
+    delivery: "queue",
+  });
+
+  turns.release();
+  await until(() => !!store.get(t.id, "alice").queue_paused);
+  assert.equal(store.get(t.id, "alice").status, "completed");
+
+  await c.projects.register(t.repository);
+  c.resumeQueue("alice", t.id);
+  await until(() => recorder.prompts.length === 2);
+  assert.equal(recorder.prompts[1], "Then write the docs");
 });
 
 test("a steer the turn ends without taking starts the next turn from the front of the queue", async () => {

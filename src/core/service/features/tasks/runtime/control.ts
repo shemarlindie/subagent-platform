@@ -228,10 +228,15 @@ export class Control {
         continue;
       }
 
-      endLostTurn(this.store, t, this.runsCommands(t), (cause) =>
-        this.store.database.afterCommit(() =>
-          this.queueWaits.queued(t.id, cause),
-        ),
+      endLostTurn(
+        this.store,
+        t,
+        this.runsCommands(t),
+        this.approved(t),
+        (cause) =>
+          this.store.database.afterCommit(() =>
+            this.queueWaits.queued(t.id, cause),
+          ),
       );
     }
 
@@ -373,10 +378,17 @@ export class Control {
       try {
         this.drafts.clear(t.id);
 
-        recordFinishedTurn(this.store, a, begin, costBefore, worker, (cause) =>
-          this.store.database.afterCommit(() =>
-            this.queueWaits.queued(t.id, cause),
-          ),
+        recordFinishedTurn(
+          this.store,
+          a,
+          begin,
+          costBefore,
+          worker,
+          this.approved(t),
+          (cause) =>
+            this.store.database.afterCommit(() =>
+              this.queueWaits.queued(t.id, cause),
+            ),
         );
       } finally {
         // Release even if recording the outcome fails. Settle metrics before the next turn.
@@ -395,6 +407,11 @@ export class Control {
   /** Whether the task's provider runs a message's slash command. */
   private runsCommands(t: Task) {
     return !!this.providers.get(t.provider)?.capabilities.slash_commands;
+  }
+
+  /** Whether the task's project is still approved, so another turn can start. */
+  approved(t: Task) {
+    return this.projects?.covers(t.repository, t.project) ?? true;
   }
 
   /** Holds execution controls while asynchronous deletion removes task resources. */
@@ -849,15 +866,16 @@ export class Control {
       return accept("queued", () => queueSent(this.store, t, m, delivery));
     }
 
-    const result = accept(
-      !a || delivery === "interrupt" ? "started" : "pending_steer",
-      () => {
-        if (a) t.pending_steers.push(m);
-        else this.store.messages.deliver(t.id, [m]);
-        recordMessage(this.store, t, m, delivery);
-        this.store.save(t);
-      },
-    );
+    // An interrupt's message waits when the next turn can't start.
+    const interrupted = this.approved(t) ? "started" : "queued";
+    const running = delivery === "interrupt" ? interrupted : "pending_steer";
+
+    const result = accept(a ? running : "started", () => {
+      if (a) t.pending_steers.push(m);
+      else this.store.messages.deliver(t.id, [m]);
+      recordMessage(this.store, t, m, delivery);
+      this.store.save(t);
+    });
 
     if (a && delivery === "interrupt") {
       result.task = await this.interrupt(owner, id, true);

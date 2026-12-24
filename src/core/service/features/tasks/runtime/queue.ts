@@ -168,25 +168,30 @@ export function advanceQueue(store: Store, t: Task, busy: boolean) {
   return true;
 }
 
-/** Advance eligible messages in the same transaction as their previous turn's outcome. */
+/**
+ * Advance eligible messages in the same transaction as their previous turn's
+ * outcome. Without project approval no turn can start, so they all wait.
+ */
 export function advanceAfterTurn(
   store: Store,
   t: Task,
   sendPending: boolean | undefined,
   runsCommands: boolean,
+  approved: boolean,
   queued: (cause: QueueCause) => void,
 ) {
   const before = queueSnapshot(t);
 
   const spent = runtimeSpent(t);
   if (spent) t.queue_paused = true;
-  const taken = finishSteers(t, sendPending && !spent, runsCommands);
+  const sendNow = sendPending && !spent && approved;
+  const taken = finishSteers(t, sendNow, runsCommands);
 
   if (taken.length) {
     store.messages.deliver(t.id, taken);
     requeue(t);
     queued("interrupt_send");
-  } else if (t.status !== "completed") {
+  } else if (t.status !== "completed" || !approved) {
     if (t.queue.length) t.queue_paused = true;
   } else if (!t.queue_paused && deliverNext(store, t)) {
     requeue(t);

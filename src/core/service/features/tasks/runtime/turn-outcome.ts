@@ -23,6 +23,7 @@ export function endLostTurn(
   store: Store,
   t: Task,
   runsCommands: boolean,
+  approved: boolean,
   queued: (cause: QueueCause) => void,
 ) {
   const finished = t.root_finished_at;
@@ -44,7 +45,7 @@ export function endLostTurn(
 
     store.transaction(() => {
       endPlan(store, t);
-      advanceAfterTurn(store, t, false, runsCommands, queued);
+      advanceAfterTurn(store, t, false, runsCommands, approved, queued);
       store.save(t);
       recordStatusEvent(store, t);
     });
@@ -135,6 +136,7 @@ export function recordFinishedTurn(
   begin: number,
   costBefore: number,
   provider: Provider | undefined,
+  approved: boolean,
   queued: (cause: QueueCause) => void,
 ) {
   const t = a.task;
@@ -168,6 +170,7 @@ export function recordFinishedTurn(
       t,
       a.interrupt === "send",
       !!provider?.capabilities.slash_commands,
+      approved,
       queued,
     );
 
