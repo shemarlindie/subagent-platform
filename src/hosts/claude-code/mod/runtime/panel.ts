@@ -156,6 +156,8 @@ export async function createPanel(host: Host): Promise<Panel> {
     clearPages(state);
     requestFile.retain(selectedTask(state)?.pending_input?.id);
     if (transport.visible) notify(state);
+    // A connection that recovers while the pane is closed needs no toast.
+    else if (state.connection === CONNECTION.connected) warned = false;
     transport.offline = connectionTrouble(state.connection);
     previous = state;
 

@@ -1,5 +1,6 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
+import { CONNECTION } from "../../../../panel/app/state/connection.ts";
 import {
   flush,
   setup,
@@ -18,6 +19,7 @@ function hiddenPanel() {
     call,
     previews: new Previews("chat", vi.fn()),
     follow: controller.followPreviews,
+    connection: () => controller.getSnapshot().connection,
   };
 }
 
@@ -118,8 +120,8 @@ test("a replaced first read cannot restore a task after a restart", async () => 
   expect(previews.task(done.id)).toBeUndefined();
 });
 
-test("switching sessions interrupts a reconnect delay", async () => {
-  const { call, previews, follow } = hiddenPanel();
+test("switching sessions interrupts a reconnect delay and restores the connection", async () => {
+  const { call, previews, follow, connection } = hiddenPanel();
 
   call
     .mockRejectedValueOnce(new Error("offline"))
@@ -127,9 +129,12 @@ test("switching sessions interrupts a reconnect delay", async () => {
 
   follow(previews);
   await flush();
+  expect(connection()).toBe(CONNECTION.reconnecting);
   const current = new Previews("next", vi.fn());
   follow(current);
   await flush();
+  // A lost connection blocks marking a preview read.
+  expect(connection()).toBe(CONNECTION.connected);
   expect(current.task(done.id)).toEqual(done);
   expect(previews.task(done.id)).toBeUndefined();
 });
