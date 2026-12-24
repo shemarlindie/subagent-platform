@@ -8,24 +8,33 @@ interface ProjectWorkerReadsContext {
 }
 
 /**
- * The state a folder's read follows. Approving or removing a project changes
- * what the read finds, and new global workers, such as Claude becoming ready,
- * call for a reread. Earlier results stay until it lands, so forms stay usable.
+ * The state a folder's read follows. Approving or removing a project or
+ * changing folder trust changes what the read finds, and new global workers,
+ * such as Claude becoming ready, call for a reread. Earlier results stay until
+ * it lands, so forms stay usable.
  */
-type ReadBasis = Pick<Snapshot, "projects" | "workers">;
+type ReadBasis = Pick<Snapshot, "projects" | "workers" | "folderTrustRevision">;
 
 const current = (basis: ReadBasis, state: Snapshot) =>
-  basis.projects === state.projects && basis.workers === state.workers;
+  basis.projects === state.projects &&
+  basis.workers === state.workers &&
+  basis.folderTrustRevision === state.folderTrustRevision;
 
 /**
  * Reads workers as tasks in a project folder would find them, when a new-task
- * form opens on the folder, and again when the project list or global workers
- * change.
+ * form opens on the folder, and again when the project list, global workers or
+ * folder trust change.
  */
 export class ProjectWorkerReads {
   private pending = new Map<string, ReadBasis & { refresh: boolean }>();
 
   constructor(private context: ProjectWorkerReadsContext) {}
+
+  /** Rereads the open form's folder, which can inherit another folder's trust. */
+  folderTrustChanged() {
+    const { folderTrustRevision } = this.context.snapshot();
+    this.context.patch({ folderTrustRevision: folderTrustRevision + 1 });
+  }
 
   /**
    * Reads a folder's workers, unless a current read is pending. A failed read
@@ -41,7 +50,8 @@ export class ProjectWorkerReads {
       return;
     }
 
-    const basis = { projects: state.projects, workers: state.workers, refresh };
+    const { projects, workers: global, folderTrustRevision } = state;
+    const basis = { projects, workers: global, folderTrustRevision, refresh };
     pending.set(repository, basis);
 
     const workers = await context

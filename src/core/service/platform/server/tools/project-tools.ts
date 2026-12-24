@@ -77,7 +77,13 @@ export function projectTools(c: Control, owner: string) {
           decision.repository,
         );
 
-        return trust.write(decision, check);
+        try {
+          return await trust.write(decision, check);
+        } finally {
+          // Trust can change the models of open tasks, including in linked worktrees.
+          c.taskModels.clear();
+          c.store.sharedChanged();
+        }
       },
     }),
     app_trust_task_folder: tool({

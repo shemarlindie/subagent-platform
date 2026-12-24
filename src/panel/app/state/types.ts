@@ -236,9 +236,11 @@ export type Snapshot = {
   workers: Worker[];
   /**
    * Workers as tasks in a folder would find them, by folder, for the new-task
-   * forms. Cleared when the project list or global workers change.
+   * forms.
    */
   projectWorkers: Record<string, Worker[]>;
+  /** Changes when the user changes folder trust here. */
+  folderTrustRevision: number;
   /** Sandbox setups the user started here, by provider. */
   sandboxSetup: Record<string, SandboxSetupStatus>;
   projects: Project[];

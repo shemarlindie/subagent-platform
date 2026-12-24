@@ -137,7 +137,11 @@ type WithClient = <T>(
   cwd: string,
 ) => Promise<T>;
 
-export function codexFolderTrust(connect: WithClient): ProviderFolderTrust {
+/** `changed` follows each attempt to save trust, as a failed one can still apply. */
+export function codexFolderTrust(
+  connect: WithClient,
+  changed?: () => void,
+): ProviderFolderTrust {
   async function save(
     decision: TrustChange,
     check: () => void,
@@ -156,6 +160,8 @@ export function codexFolderTrust(connect: WithClient): ProviderFolderTrust {
 
       return result;
     } finally {
+      changed?.();
+
       logEvent(
         outcome === "verified" ? "info" : "warn",
         decision.version === undefined

@@ -251,8 +251,7 @@ it("runs a task at the speed it asks for, then at the one picked for its next tu
   await c.trustTaskFolder("alice", id);
   models.mockRejectedValue(new Error("Offline"));
   await expect(c.setSpeed("alice", id, "fast")).rejects.toThrow("Offline");
-  // Codex may have listed the models before the user trusted the folder.
-  expect(models).toHaveBeenLastCalledWith(true, workspace, true);
+  expect(models).toHaveBeenLastCalledWith(false, workspace, true);
 
   await expect(c.start("alice", { ...input, speed: "fast" })).rejects.toThrow(
     "Offline",
@@ -264,4 +263,25 @@ it("runs a task at the speed it asks for, then at the one picked for its next tu
   // Without a speed, a new thread follows the user's own Codex settings.
   await finished(store, (await c.start("alice", input)).id);
   expect(tiers().at(-1)).toBeUndefined();
+});
+
+it("lists a folder's models again after an attempt to change trust", async () => {
+  const { provider, mode, input } = await setupCodex();
+  const { repository } = input;
+
+  const listed = async () =>
+    (await provider.models(undefined, repository)).map(({ value }) => value);
+
+  const before = await listed();
+  await writeFile(mode, "partial catalog");
+  expect(await listed()).toEqual(before);
+
+  // Another session's change makes this version outdated.
+  const { error } = await provider.folderTrust.write(
+    { repository, version: "outdated", choice: "trusted" },
+    () => {},
+  );
+
+  expect(error).toBeDefined();
+  expect(await listed()).toEqual(["default", "first"]);
 });

@@ -79,8 +79,9 @@ export const codexRegistration = {
           await worker.updateMetadata(true);
         },
       ),
-      folderTrust: codexFolderTrust((read, cwd) =>
-        discovery.withConfigClient(read, cwd),
+      folderTrust: codexFolderTrust(
+        (read, cwd) => discovery.withConfigClient(read, cwd),
+        () => discovery.folderTrustChanged(),
       ),
       planUsage: discovery.planUsage,
       readiness: async (options?: CheckOptions, repository?: string) =>
@@ -102,8 +103,7 @@ export const codexRegistration = {
         const turn = task.turn + 1;
 
         return discovery.models(
-          // Trusting the folder changes what its settings offer.
-          options.project_trust_from_turn === turn,
+          false,
           taskFolder(task),
           loadProjectSettings(options, turn),
         );
