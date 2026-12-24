@@ -3,6 +3,7 @@ import { useContext } from "react";
 import type { AboutInfo } from "../../../core/shared/about/types.ts";
 import { useSnapshot } from "../../app/state/controller-context.tsx";
 import { CopyButton } from "../../shared/components/copy-button/copy-button.tsx";
+import { ReadinessMessage } from "../providers/readiness-message.tsx";
 import { aboutDiagnostics, aboutSections } from "./about-details.ts";
 import { SettingsSearchContext } from "./search/settings-search-context.ts";
 import { SettingsSearchHighlight } from "./search/settings-search-highlight.tsx";
@@ -59,7 +60,7 @@ export function SettingsAboutContent({
             <SettingsSearchHighlight text={title} />
           </h3>
           <dl>
-            {rows.map(({ label, value, cli, dataDirectory }) => {
+            {rows.map(({ label, value, cli, dataDirectory, problem }) => {
               if (cli) {
                 return (
                   <SettingsProviderVersion
@@ -90,7 +91,14 @@ export function SettingsAboutContent({
                   <dt>
                     <SettingsSearchHighlight text={label} />
                   </dt>
-                  <dd>{value}</dd>
+                  <dd>
+                    {value}
+                    {problem && (
+                      <p className="settings-about-readiness">
+                        <ReadinessMessage readiness={problem} />
+                      </p>
+                    )}
+                  </dd>
                 </div>
               );
             })}

@@ -115,8 +115,8 @@ export class ClaudeAgentProvider implements Provider {
     this.sandbox = new ClaudeSandboxCheck(launch, cli);
   }
 
-  async about(refresh: boolean) {
-    const readiness = await this.readiness({ refresh });
+  async about(refresh: boolean, repository?: string) {
+    const readiness = await this.readiness({ refresh }, repository);
     if (refresh) await this.updateMetadata(true);
 
     return providerAbout(

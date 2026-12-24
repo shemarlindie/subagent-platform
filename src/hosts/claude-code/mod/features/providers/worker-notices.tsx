@@ -9,16 +9,11 @@ import {
 import type { Worker } from "../../../../../panel/features/providers/types.ts";
 import { Action } from "../../ui/action.tsx";
 import { Actions } from "../../ui/actions.tsx";
-import { Box, Text } from "../../ui/elements.ts";
+import { Box } from "../../ui/elements.ts";
 import { Notice } from "../../ui/notice.tsx";
 import { redrawAt, view } from "../../ui/view.ts";
 import { openSettingsPage } from "../settings/settings-page.tsx";
-
-const inlineCode = (text: string) => (
-  <Text mono size="footnote">
-    {text}
-  </Text>
-);
+import { inlineCode, readinessMessage } from "./readiness-message.tsx";
 
 /** Says when a worker's sign-in ends, until the user hides it for a day. */
 function SignInNotice({ worker }: { worker: Worker }) {
@@ -72,11 +67,7 @@ function Unready({ worker }: { worker: Worker }) {
     <Notice
       tone="error"
       heading={`${providerName(provider, state.workers)} can't start tasks`}
-      message={
-        readiness.message_parts?.map((part) =>
-          typeof part === "string" ? part : inlineCode(part.code),
-        ) ?? readiness.message
-      }
+      message={readinessMessage(readiness)}
     >
       <Actions>
         <Action

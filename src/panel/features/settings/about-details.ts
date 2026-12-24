@@ -2,6 +2,7 @@ import type {
   AboutInfo,
   ProviderAbout,
 } from "../../../core/shared/about/types.ts";
+import type { ProviderReadiness } from "../../../core/shared/providers/types.ts";
 import {
   formatUserDateTime,
   type UserDateTimePreferences,
@@ -30,6 +31,8 @@ type AboutRow = {
   copy?: string;
   cli?: ProviderAbout;
   dataDirectory?: true;
+  /** Why the CLI needs attention, shown below the value. */
+  problem?: ProviderReadiness;
 };
 
 type AboutSection = { title: string; rows: AboutRow[] };
@@ -46,6 +49,7 @@ function providerSection(cli: ProviderAbout): AboutSection {
       {
         label: "CLI status",
         value: readiness.ready ? "Ready" : "Needs attention",
+        problem: readiness.ready ? undefined : readiness,
       },
       ...(minimum ? [{ label: "Minimum CLI version", value: minimum }] : []),
       ...(upgrade
