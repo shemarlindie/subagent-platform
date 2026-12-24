@@ -143,7 +143,7 @@ test("an import rejects text that isn't a usable export", () => {
 
   assert.throws(attempt("{"), /aren't valid JSON/);
   assert.throws(attempt('{"settings": 1}'), /isn't a settings export/);
-  assert.throws(attempt(exported({}, 4)), /Update the extension/);
+  assert.throws(attempt(exported({}, 4)), /Update the plugin/);
   assert.throws(attempt(exported({ later: 1 })), /No valid settings/);
 });
 

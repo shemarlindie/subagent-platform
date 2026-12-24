@@ -42,7 +42,7 @@ export async function assertPlainFolderAllowed(folder: string) {
 
   if (within(folder, data) || within(data, folder)) {
     throw new Error(
-      `${folder} includes this extension's own data. Choose a different folder.`,
+      `${folder} includes Subagent Platform's own data. Choose a different folder.`,
     );
   }
 }

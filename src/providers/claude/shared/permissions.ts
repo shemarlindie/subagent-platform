@@ -36,7 +36,7 @@ export const claudeOverrideDefaults: ClaudePolicy = {
 const permissionLabels: Partial<
   Record<ClaudePermissionMode | "inherit", string>
 > = {
-  inherit: "Use extension setting",
+  inherit: "Use saved default",
   default: "Default — ask for approval",
   acceptEdits: "Accept edits",
   plan: "Plan — read only",
@@ -61,9 +61,9 @@ export const permissionModeName = (mode: string) =>
  * "Plan", and the default mode reads by what it does, "Ask for approval".
  */
 function shortPermissionLabel(label: string) {
-  // Keeps the mode it names, as in "Extension setting (Auto)".
-  if (label.startsWith("Use extension setting")) {
-    return label.replace("Use extension setting", "Extension setting");
+  // Keeps the mode it names, as in "Saved default (Auto)".
+  if (label.startsWith("Use saved default")) {
+    return label.replace("Use saved default", "Saved default");
   }
 
   const [name = label, detail] = label.split(" — ");

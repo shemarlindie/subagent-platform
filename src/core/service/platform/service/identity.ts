@@ -66,7 +66,7 @@ export function handoff(
       ? { action: "use" }
       : {
           action: "refuse",
-          message: `A different extension service (${described}, not started by the plugin) is running at ${origin}. Stop it, or give development its own SUBAGENT_PLATFORM_DATA and PORT.`,
+          message: `A different Subagent Platform service (${described}, not started by the plugin) is running at ${origin}. Stop it, or give development its own SUBAGENT_PLATFORM_DATA and PORT.`,
         };
   }
 
@@ -79,7 +79,7 @@ export function handoff(
       ? { action: "use" }
       : {
           action: "refuse",
-          message: `A newer extension service (${described}) is running at ${origin}; update the plugin to ${running.version} or later.`,
+          message: `A newer Subagent Platform service (${described}) is running at ${origin}; update the plugin to ${running.version} or later.`,
         };
   }
 

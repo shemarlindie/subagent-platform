@@ -61,7 +61,7 @@ async function pluginService() {
   } catch (error) {
     if (error.cause?.code === "ECONNREFUSED") return;
     throw new Error(
-      `The service at ${origin} didn't answer as the extension service.`,
+      `The service at ${origin} didn't answer as the Subagent Platform service.`,
       { cause: error },
     );
   }

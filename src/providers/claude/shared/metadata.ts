@@ -28,13 +28,13 @@ export const claudeMetadata = {
     },
     formTitle: "Claude permission mode",
     formHelp:
-      'Claude Code\'s permission mode. "Use extension setting" uses your saved default.',
+      'Claude Code\'s permission mode. "Use saved default" uses your choice in Settings.',
     options: (["inherit", ...claudePermissionModes] as const).map((value) => ({
       value,
       label: permissionLabel(value),
       shortLabel: permissionModeName(value),
     })),
-    help: 'Claude Code\'s permission mode. "Use extension setting" uses your saved default.',
+    help: 'Claude Code\'s permission mode. "Use saved default" uses your choice in Settings.',
     approvalDecider: true,
     approvalDeciderHelp:
       "Who answers permission requests that Claude Code doesn't decide itself.",

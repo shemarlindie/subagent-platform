@@ -135,7 +135,7 @@ function AttachmentPreview({ task, attachment }: AttachmentPreviewProps) {
       {page?.state === "unavailable" && (
         <p className="help">
           This attachment's file is unavailable. It was removed from the
-          extension's data folder or changed there.
+          service's data folder or changed there.
         </p>
       )}
     </div>

@@ -64,7 +64,7 @@ export function aboutSections(
 
   return [
     {
-      title: "Extension",
+      title: "Plugin",
       rows: [
         { label: "Version", value: build.version },
         {

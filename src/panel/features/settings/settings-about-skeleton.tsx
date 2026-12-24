@@ -5,7 +5,7 @@ import {
 
 export function SettingsAboutSkeleton({ providers }: { providers: string[] }) {
   const groups = [
-    { title: "Extension", rows: 3 },
+    { title: "Plugin", rows: 3 },
     ...providers.map((title) => ({ title, rows: 4 })),
     { title: "SDKs", rows: 3 },
     { title: "Service runtime", rows: 3 },

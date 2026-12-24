@@ -65,7 +65,7 @@ export function reportingTools(c: RunContext) {
         '- First call: items with the whole plan in order, the step you\'re starting in_progress and the rest pending. If you must look around first, make "Look at how X works" step one and send a refined list once you know.',
         "- Next step: advance: true with the call that starts it. wrap_up checks off the rest.",
         "- Out of order: done with the 1-based numbers of finished steps and start with the number of the step you're on, in one call, never several advances in a row.",
-        "- Plan changed, including right after a message from the user or Codex: items again with the whole new list, so the panel never shows an abandoned plan.",
+        "- Plan changed, including right after a message from the user or the parent agent: items again with the whole new list, so the panel never shows an abandoned plan.",
         "Keep exactly one step in progress while you work, and none once all are done.",
       ].join("\n"),
       {
@@ -140,7 +140,7 @@ export function reportingTools(c: RunContext) {
       "wrap_up",
       [
         "Fill the box the user's panel shows under your final reply: a recap of where things stand and, when the next move is the user's call, one question with buttons that answer it.",
-        "Call it once the turn's work is done, in every turn where you kept a plan, changed files, ran commands or did multi-step work. Skip it for short answers and pure conversation. It checks off your plan, so no closing update_plan is needed. A message from the user or Codex after it means the work goes on, so call it again once that's done.",
+        "Call it once the turn's work is done, in every turn where you kept a plan, changed files, ran commands or did multi-step work. Skip it for short answers and pure conversation. It checks off your plan, so no closing update_plan is needed. A message from the user or the parent agent after it means the work goes on, so call it again once that's done.",
         "Then write your final reply, the full answer. The recap never replaces it, and a reply written before the call is lost.",
         "When the work leaves a real next step, make it the ask, with a button to do it. Finish unfinished or unverified parts of this task now or name them in the recap, never offer them as a follow-up. Don't repeat an offer the user passed over unless what it acts on changed.",
       ].join("\n"),
@@ -153,7 +153,7 @@ export function reportingTools(c: RunContext) {
         ask: z
           .string()
           .describe(
-            `Only when the next move is the user's call, such as a choice or a go-ahead: that one decision in at most ${MAX_ASK} characters, with no reason, recommendation or list of the options. Codex reads every reply and the user sees the panel, so either may answer it.`,
+            `Only when the next move is the user's call, such as a choice or a go-ahead: that one decision in at most ${MAX_ASK} characters, with no reason, recommendation or list of the options. The parent agent reads every reply and the user sees the panel, so either may answer it.`,
           )
           .optional(),
         actions: z
@@ -162,7 +162,7 @@ export function reportingTools(c: RunContext) {
               label: z
                 .string()
                 .describe(
-                  `A reply button of at most ${MAX_ACTION_LABEL} characters: an answer back to you that the user or Codex could send, such as "Yes, fix it". A click sends it as the user's answer.`,
+                  `A reply button of at most ${MAX_ACTION_LABEL} characters: an answer back to you that the user or the parent agent could send, such as "Yes, fix it". A click sends it as the user's answer.`,
                 ),
             }),
           )

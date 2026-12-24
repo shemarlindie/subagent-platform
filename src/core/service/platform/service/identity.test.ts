@@ -42,6 +42,6 @@ test("never downgrades a newer plugin service", () => {
 
   assert.match(
     (refused as { message: string }).message,
-    /newer extension service \(version 0\.3\.0\).*update the plugin/,
+    /newer Subagent Platform service \(version 0\.3\.0\).*update the plugin/,
   );
 });

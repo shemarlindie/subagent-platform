@@ -237,7 +237,7 @@ test("launcher refuses an incompatible service it didn't start", async (t) => {
 
   await assert.rejects(
     connect({ SUBAGENT_PLATFORM_DATA: dir }),
-    /different extension service \(version 9\.0\.0, not started by the plugin\)/,
+    /different Subagent Platform service \(version 9\.0\.0, not started by the plugin\)/,
   );
 
   assert.deepEqual(drains, []);

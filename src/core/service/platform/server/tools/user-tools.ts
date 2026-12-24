@@ -35,7 +35,7 @@ export function userTools(
     app_get_about: tool({
       readOnly: true,
       description:
-        "User interface only: extension build, SDK versions and local runtime diagnostics.",
+        "User interface only: plugin build, SDK versions and local runtime diagnostics.",
       schema: z.strictObject({ refresh: z.boolean().default(false) }),
       run: ({ refresh }) => aboutInfo(c, refresh),
     }),

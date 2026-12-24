@@ -49,7 +49,7 @@ export function DuplicatePluginNotice() {
       <div className="worker-readiness" role="status">
         <Notice
           tone="warning"
-          heading="Both versions of this extension are installed"
+          heading="Both versions of this plugin are installed"
           message="Make sure Subagent Platform for Codex is enabled, then uninstall Subagent Extension for Codex. Your tasks and settings carry over."
           actions={
             <Button variant="primary" onClick={openGuide}>
