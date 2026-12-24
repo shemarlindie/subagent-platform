@@ -7,8 +7,8 @@ Use this guide to build, run, change and check the project from a checkout.
   panel.
 - [Database and migrations](database.md) covers schema changes, transactions and
   event notifications.
-- [Claude execution verification](claude-verification.md) covers CLI and SDK
-  qualification and opt-in authenticated scenarios.
+- [Worker verification](worker-verification.md) covers CLI and SDK qualification
+  and opt-in authenticated scenarios.
 - [Releasing and CI](releasing.md) covers publishing versions and CI.
 - [Showcase captures](showcase.md) covers the README's images and video.
 
@@ -65,7 +65,7 @@ for the fixture session. For native checks, follow the
 ## Run the service
 
 Both service modes offer Claude and Codex. For setup, see
-[Claude Code CLI](claude-cli.md) and [Codex worker](codex-cli.md).
+[Claude worker](claude-cli.md) and [Codex worker](codex-cli.md).
 
 | Use           | Command                        | Apply backend changes            |
 | ------------- | ------------------------------ | -------------------------------- |
@@ -433,7 +433,7 @@ development tools.
 
 - The service bundle includes its runtime packages, so an extracted package runs
   without `node_modules`. It ships no Claude Code binary and launches the
-  installed [Claude Code CLI](claude-cli.md).
+  installed [Claude worker](claude-cli.md).
 - The entries `dist/main.js`, `dist/stdio.js`, `dist/claude-code-stdio.js` and
   `dist/projects-cli.js` print what to install when Node is older than
   `engines.node`.
@@ -581,10 +581,10 @@ complexity suppressions in `oxlint-suppressions.json`. Remove them with
 path as unused, declare its entry point in `knip.json`.
 
 [UI verification](ui-verification.md) covers manual browser checks.
-[Live Claude checks](claude-verification.md#live-claude-checks) and
-[Codex CLI qualification](codex-cli.md#qualify-a-candidate-cli) cover opt-in
-tests that make model calls. Before changing performance behavior, compare
-message latency and scheduler work with the timing records, transport
+[Live Claude checks](worker-verification.md#live-claude-checks) and
+[Codex CLI qualification](worker-verification.md#qualify-a-candidate-codex-cli)
+cover opt-in tests that make model calls. Before changing performance behavior,
+compare message latency and scheduler work with the timing records, transport
 measurements and resource samples in
 [Measure performance](logging.md#measure-performance).
 

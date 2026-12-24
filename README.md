@@ -127,7 +127,7 @@ Uninstalling keeps your tasks, settings and worktrees. To remove them, see
 | Tools report the service is unavailable                        | Read the [service logs](docs/logging.md#diagnose-a-problem), starting with `service.jsonl` and `service.log` in `~/.local/share/subagent-platform`.                 |
 | `A different Subagent Platform service … is running`           | Stop the other service and try again.                                                                                                                               |
 | `Port … is already in use`                                     | Choose a free port or remove the address override. See [Service address](docs/configuration.md#service-address).                                                    |
-| Worker tasks can't start                                       | Check the worker’s readiness in Settings → About. See [Claude Code CLI](docs/claude-cli.md) or [Codex worker](docs/codex-cli.md).                                   |
+| Worker tasks can't start                                       | Check the worker’s readiness in Settings → About. See [Claude worker](docs/claude-cli.md) or [Codex worker](docs/codex-cli.md).                                     |
 | Panel shows **Updating…** or **Reconnecting…** after an update | Running turns have up to 10 minutes to finish before they're interrupted. See [Updates and service handoff](docs/task-continuation.md#updates-and-service-handoff). |
 
 ## Documentation
@@ -137,7 +137,7 @@ Uninstalling keeps your tasks, settings and worktrees. To remove them, see
 | Follow, answer and review tasks                      | [Panel guide](docs/panel-guide.md)             |
 | Configure permissions, budgets and repository access | [Configuration](docs/configuration.md)         |
 | Continue, recover or back up tasks                   | [Task continuation](docs/task-continuation.md) |
-| Set up or fix the Claude worker                      | [Claude Code CLI](docs/claude-cli.md)          |
+| Set up or fix the Claude worker                      | [Claude worker](docs/claude-cli.md)            |
 | Set up or fix the Codex worker                       | [Codex worker](docs/codex-cli.md)              |
 | Diagnose errors, sign-in or performance              | [Logging and diagnostics](docs/logging.md)     |
 

@@ -33,10 +33,11 @@ check it.
   [Provider contract](docs/provider-contract.md) and relevant
   [Configuration](docs/configuration.md) sections.
 - Claude executable selection, readiness or SDK/CLI upgrades:
-  [Claude Code CLI](docs/claude-cli.md) and
-  [version qualification](docs/claude-verification.md#qualifying-claude-code-versions).
-- Codex worker readiness or CLI qualification:
-  [Codex worker](docs/codex-cli.md).
+  [Claude worker](docs/claude-cli.md) and
+  [version qualification](docs/worker-verification.md#qualifying-claude-code-versions).
+- Codex worker readiness or CLI qualification: [Codex worker](docs/codex-cli.md)
+  and
+  [CLI qualification](docs/worker-verification.md#qualify-a-candidate-codex-cli).
 - Settings, budgets or repository access: relevant
   [Configuration](docs/configuration.md) sections.
 - MCP tools, user authority or panel inputs:
@@ -48,8 +49,8 @@ check it.
   [Database and migrations](docs/database.md) for schema changes or migrations.
 - Capability claims or verification gaps:
   [Host capabilities](docs/host-capabilities.md) and
-  [Claude execution verification](docs/claude-verification.md). Inspect evidence
-  only for the claim at hand.
+  [Worker verification](docs/worker-verification.md). Inspect evidence only for
+  the claim at hand.
 
 ## Code conventions
 

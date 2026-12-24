@@ -58,4 +58,4 @@ these limits:
 - The fake worker establishes extension routing and persistence. It does not
   establish native Claude permissions, live Codex placement or host message
   delivery. Use [UI verification](../../docs/ui-verification.md) and
-  [Claude execution verification](../../docs/claude-verification.md) for those.
+  [Worker verification](../../docs/worker-verification.md) for those.

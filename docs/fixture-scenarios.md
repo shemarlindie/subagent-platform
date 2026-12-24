@@ -91,7 +91,7 @@ Choose the task's simulated permission mode and approval decision maker in
 Set `providers.claude.subagents` to `false` to check the blocked subagent path.
 A read-only worker profile starts in `plan`. These checks cover routing and
 presentation only. Use the
-[live Claude checks](claude-verification.md#live-claude-checks) for native
+[live Claude checks](worker-verification.md#live-claude-checks) for native
 permission and sandbox behavior.
 
 Set these environment variables when starting the demo to simulate readiness,
@@ -119,7 +119,8 @@ sessions are gone and the service continues their tasks in fresh sessions.
 ## Queue, scheduling, and task-control scenarios
 
 These scenarios exercise real task controls with the fake worker. See
-[Steering, queues and budgets](panel-guide.md#steering-queues-and-budgets) for the queue and steering controls.
+[Steering, queues and budgets](panel-guide.md#steering-queues-and-budgets) for
+the queue and steering controls.
 
 | Check              | Procedure and expected result                                                                                                                                                              |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

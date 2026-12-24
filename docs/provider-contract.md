@@ -5,8 +5,7 @@ provider owns and how it behaves across a task's lifecycle.
 
 - [Configuration](configuration.md) covers user-facing permissions and session
   restrictions.
-- [Claude execution verification](claude-verification.md) covers live execution
-  checks.
+- [Worker verification](worker-verification.md) covers live execution checks.
 
 Export a browser-safe `ProviderDefinition` from the provider's `shared` folder.
 It supplies the ID, discovery metadata, settings and task facts. Native

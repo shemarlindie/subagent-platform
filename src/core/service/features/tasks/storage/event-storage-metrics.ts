@@ -3,7 +3,9 @@ import { logEvent } from "../../../platform/logging/logger.ts";
 
 interface Counters {
   event_count: number;
+  /** UTF-8 bytes of event data and original response JSON. */
   json_bytes: number;
+  /** Events that store an original response, which needs full events. */
   original_response_event_count: number;
 }
 

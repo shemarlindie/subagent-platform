@@ -69,8 +69,8 @@ dots, as in `chore/release-v1.2.0`.
 ## Claude model calls
 
 `npm test` makes no model calls. The opt-in scenarios in
-[Claude execution verification](docs/claude-verification.md) run real Claude
-tasks and can incur costs, so run them only when your change needs them.
+[Worker verification](docs/worker-verification.md) run real Claude tasks and can
+incur costs, so run them only when your change needs them.
 
 ## License
 

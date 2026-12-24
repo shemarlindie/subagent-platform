@@ -138,7 +138,7 @@ Stop the servers you started and reset the host settings you changed, as the
 ## Live-only checks
 
 Fixtures can't show these. They need the
-[live Claude checks](../../../docs/claude-verification.md#live-claude-checks)
+[live Claude checks](../../../docs/worker-verification.md#live-claude-checks)
 or [checks in Codex](../../../docs/ui-verification.md#checks-in-codex):
 
 - Native Claude permission and sandbox enforcement. The fixture simulates the

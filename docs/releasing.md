@@ -114,7 +114,7 @@ The workflow (`.github/workflows/release.yml`):
 
 Pin the Codex install checks in both CI and Release to the minimum supported
 worker CLI. See [Codex worker setup](codex-cli.md) and
-[qualifying a candidate CLI](codex-cli.md#qualify-a-candidate-cli).
+[qualifying a candidate CLI](worker-verification.md#qualify-a-candidate-codex-cli).
 
 ## npm publishing
 

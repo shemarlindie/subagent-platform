@@ -3,9 +3,16 @@ import { logEvent, withLogContext } from "../../../platform/logging/logger.ts";
 type ReadOperation =
   "task_list" | "chat" | "activity_latest" | "activity_turn" | "view";
 
+/** What one read did, as `storage.read` logs it. */
 export interface ReadWork {
+  /** Tasks or events returned, or the tasks a view lists. */
   rows: number;
+  /** Older events Activity read to count the ones it leaves out. */
   tally_rows: number;
+  /**
+   * Whether latest Activity reused its tally of older events. Turn Activity
+   * always counts them again, as `none`.
+   */
   cache?: "hit" | "miss" | "none";
 }
 
