@@ -8,6 +8,9 @@ import { join } from "node:path";
 
 import type { TestContext } from "vitest";
 
+/** The requesting host, for tests where the host doesn't matter. */
+export const testHost = { id: "codex", defaultProvider: "claude" };
+
 /** Create a scratch directory and remove it after the test's later cleanup hooks. */
 export async function testDirectory(t: TestContext, prefix: string) {
   const dir = await mkdtemp(join(tmpdir(), prefix));

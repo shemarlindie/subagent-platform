@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { test, vi } from "vitest";
 
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
 import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import { callTool } from "../../../platform/server/tools.ts";
@@ -191,7 +192,7 @@ test("commands sent or steered while a task waits to start run as turns of their
   const recorder = new PromptRecorder();
   // No concurrency, so the task waits to start.
   const { c, store, repo } = await setup(recorder, 0);
-  const t = await c.start("alice", input(repo));
+  const t = await c.start("alice", input(repo), testHost);
   const sent = await c.send("alice", t.id, "/compact", "user");
   await c.send("alice", t.id, "Also check the tests", "user");
 
@@ -379,7 +380,7 @@ test.each([true, false])(
     const { c, store, repo } = await setup(provider);
 
     try {
-      const task = await c.start("alice", input(repo));
+      const task = await c.start("alice", input(repo), testHost);
       await until(() => !!context);
 
       const first = await c.send("alice", task.id, "First", "user", {
@@ -485,7 +486,7 @@ test.each([true, false])(
 test("queued steering before provider startup adds the original message to the first turn instructions", async () => {
   const { c, store, repo } = await setup(new TestProvider(), 0);
 
-  const task = await c.start("alice", input(repo));
+  const task = await c.start("alice", input(repo), testHost);
   assert.equal(store.get(task.id, "alice").status, "queued");
 
   const queued = await c.send(
@@ -527,7 +528,7 @@ test("queued steering before provider startup adds the original message to the f
 test("queued steering rejects idle tasks and input requests without removing the message", async () => {
   const { c, store, repo } = await setup();
 
-  const task = await c.start("alice", input(repo, "[input]"));
+  const task = await c.start("alice", input(repo, "[input]"), testHost);
   await until(() => !!store.get(task.id, "alice").pending_input);
 
   const queued = await c.send("alice", task.id, "Later", "user", {
@@ -553,7 +554,7 @@ test("a restart mid-turn moves pending steers to the front of a paused queue", a
   const { c, store, repo } = await setup();
   c.stopped = true;
 
-  const t = await c.start("alice", input(repo));
+  const t = await c.start("alice", input(repo), testHost);
   t.status = "running";
   t.turn = 1;
 
@@ -684,7 +685,7 @@ test("archiving with stop ends the turn and discards waiting messages, without r
   });
 
   const { c, repo, store } = await setup(worker);
-  const t = await c.start("alice", input(repo));
+  const t = await c.start("alice", input(repo), testHost);
   await ready.promise;
   const steer = await c.send("alice", t.id, "Steer", "user");
   await c.send("alice", t.id, "Later", "user", { delivery: "queue" });
@@ -695,6 +696,7 @@ test("archiving with stop ends the turn and discards waiting messages, without r
       "alice",
       "app_set_tasks_archived",
       { task_ids: [t.id], archived: true, stop },
+      testHost,
       "user",
     );
 

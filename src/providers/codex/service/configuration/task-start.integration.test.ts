@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { expect, it, vi } from "vitest";
 
+import { testHost } from "../../../../../tests/support/helpers.ts";
 import { Projects } from "../../../../core/service/features/projects/projects.ts";
 import { AppServerClient } from "../runtime/app-server-client.ts";
 import { CodexDiscovery } from "./discovery.ts";
@@ -11,7 +12,12 @@ import { finished, setupCodex } from "./task-start-test-harness.ts";
 
 it("preserves the session and unsent input when a new worker opens another home", async () => {
   const { c, store, provider, input, dir } = await setupCodex();
-  const first = await finished(store, (await c.start("alice", input)).id);
+
+  const first = await finished(
+    store,
+    (await c.start("alice", input, testHost)).id,
+  );
+
   expect(first.status, first.error).toBe("completed");
   const home = await realpath(input.repository);
   vi.stubEnv("CODEX_HOME", home);
@@ -65,7 +71,13 @@ it("assigns a new worktree chat to the Desktop project rooted at its repository"
 
   const task = await finished(
     store,
-    (await c.start("alice", { ...input, workspace_strategy: "worktree" })).id,
+    (
+      await c.start(
+        "alice",
+        { ...input, workspace_strategy: "worktree" },
+        testHost,
+      )
+    ).id,
   );
 
   expect(task.status, task.error).toBe("completed");
@@ -85,7 +97,7 @@ it("runs an explicit model after readiness expires during a catalog outage", asy
   const now = Date.now.bind(Date);
   vi.spyOn(Date, "now").mockImplementation(() => now() + 31_000);
 
-  const task = await c.start("alice", input);
+  const task = await c.start("alice", input, testHost);
 
   expect(await finished(store, task.id)).toMatchObject({ status: "completed" });
   const calls = await readFile(mode + ".calls", "utf8");
@@ -95,7 +107,11 @@ it("runs an explicit model after readiness expires during a catalog outage", asy
   expect((await provider.readiness({ refresh: true })).ready).toBe(false);
   await writeFile(mode, "ready");
 
-  const inherited = await c.start("alice", { ...input, model: "default" });
+  const inherited = await c.start(
+    "alice",
+    { ...input, model: "default" },
+    testHost,
+  );
 
   expect(await finished(store, inherited.id)).toMatchObject({
     status: "completed",
@@ -113,9 +129,13 @@ it("uses the task's saved researcher instructions across resume", async () => {
       .map(([, params]) => params);
 
   const setInstructions = (instructions: string) =>
-    c.settings.update("alice", {
-      set: { profiles: { researcher: { instructions } } },
-    });
+    c.settings.update(
+      "alice",
+      {
+        set: { profiles: { researcher: { instructions } } },
+      },
+      testHost,
+    );
 
   const input = {
     ...defaults,
@@ -135,7 +155,7 @@ it("uses the task's saved researcher instructions across resume", async () => {
   const original = "Sign replies with the word Juniper.";
   const edited = "Sign replies with the word Cedar.";
   setInstructions(original);
-  const first = await completed((await c.start("alice", input)).id);
+  const first = await completed((await c.start("alice", input, testHost)).id);
   const start = paramsFor("thread/start")[0];
   assert.ok(first.workspace);
   expect(start?.cwd).toBe(await realpath(first.workspace));
@@ -179,7 +199,7 @@ it("uses the task's saved researcher instructions across resume", async () => {
     }),
   ]);
 
-  await completed((await c.start("alice", input)).id);
+  await completed((await c.start("alice", input, testHost)).id);
   const nextPrompt = paramsFor("thread/start")[1]?.developerInstructions;
   expect(nextPrompt).toContain(edited);
   expect(nextPrompt).not.toContain(original);
@@ -199,15 +219,21 @@ it("runs a task at the speed it asks for, then at the one picked for its next tu
         : [],
     );
 
-  await expect(c.start("alice", { ...input, speed: "warp" })).rejects.toThrow(
+  await expect(
+    c.start("alice", { ...input, speed: "warp" }, testHost),
+  ).rejects.toThrow(
     "Model first does not offer warp speed. It offers standard, fast, ultrafast.",
   );
 
-  const { id } = await c.start("alice", {
-    ...input,
-    workspace_strategy: "worktree",
-    speed: "fast",
-  });
+  const { id } = await c.start(
+    "alice",
+    {
+      ...input,
+      workspace_strategy: "worktree",
+      speed: "fast",
+    },
+    testHost,
+  );
 
   // The first turn has started, and Codex hasn't opened its thread.
   await c.setSpeed("alice", id, "standard");
@@ -253,15 +279,15 @@ it("runs a task at the speed it asks for, then at the one picked for its next tu
   await expect(c.setSpeed("alice", id, "fast")).rejects.toThrow("Offline");
   expect(models).toHaveBeenLastCalledWith(false, workspace, true);
 
-  await expect(c.start("alice", { ...input, speed: "fast" })).rejects.toThrow(
-    "Offline",
-  );
+  await expect(
+    c.start("alice", { ...input, speed: "fast" }, testHost),
+  ).rejects.toThrow("Offline");
 
   await c.setSpeed("alice", id, "standard");
   models.mockRestore();
 
   // Without a speed, a new thread follows the user's own Codex settings.
-  await finished(store, (await c.start("alice", input)).id);
+  await finished(store, (await c.start("alice", input, testHost)).id);
   expect(tiers().at(-1)).toBeUndefined();
 });
 

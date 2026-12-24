@@ -13,7 +13,7 @@ import {
 } from "../../../../core/service/platform/logging/logger.ts";
 import type { ActivityRateLimitWindow } from "../../../../core/shared/providers/activity/types.ts";
 import type { PlanUsage } from "../../../../core/shared/providers/plan-usage.ts";
-import type { SettingsValues } from "../../../../core/shared/settings/settings-schema.ts";
+import type { SharedSettings } from "../../../../core/shared/settings/settings-schema.ts";
 import { claudeOverrideDefaults } from "../../shared/permissions.ts";
 import { claudeRateLimitLabels } from "../../shared/rate-limit-windows.ts";
 import { claudeSettingsSchema } from "../../shared/settings.ts";
@@ -138,7 +138,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
     private cli: Pick<ClaudeCli, "executable">,
   ) {}
 
-  current(settings?: SettingsValues) {
+  current(settings?: SharedSettings) {
     this.followSettings(settings);
     // From the last success, so a failed read is retried at the interval.
     if (Date.now() - this.lastRead >= PLAN_USAGE_STALE_MS) this.refresh();
@@ -262,7 +262,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
    * Reads for a user opening the meter, unless a read started in the last
    * `PLAN_USAGE_OPEN_INTERVAL_MS`. Resolves once the running read ends.
    */
-  refreshNow(settings?: SettingsValues) {
+  refreshNow(settings?: SharedSettings) {
     this.followSettings(settings);
     if (this.reading) return this.reading;
 
@@ -278,7 +278,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
   }
 
   /** Reads use Claude Code settings as the latest caller's settings say. */
-  private followSettings(settings?: SettingsValues) {
+  private followSettings(settings?: SharedSettings) {
     const useSettings =
       settings &&
       claudeSettingsSchema.parse(settings.providers.claude)

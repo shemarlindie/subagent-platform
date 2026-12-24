@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 
 import { expect, it, onTestFinished } from "vitest";
 
+import { testHost } from "../../../../../tests/support/helpers.ts";
 import { Control } from "../../../../core/service/features/tasks/runtime/control.ts";
 import { Store } from "../../../../core/service/features/tasks/storage/store.ts";
 import { eventPayload } from "../../../../core/shared/events/payload.ts";
@@ -19,7 +20,7 @@ it("records a new permission notice only when access falls again across a restar
   const { c, store, input, mode, db, dir } = await setupCodex();
   await writeFile(mode, "managed");
 
-  const task = await c.start("alice", input);
+  const task = await c.start("alice", input, testHost);
 
   const limited = {
     setting: "permission_profile",
@@ -102,11 +103,19 @@ it.each([
     const { c, store, input, mode } = await setupCodex();
     await writeFile(mode, "managed");
 
-    c.settings.update("alice", {
-      set: { providers: { codex: { permission_profile: profile } } },
-    });
+    c.settings.update(
+      "alice",
+      {
+        set: { providers: { codex: { permission_profile: profile } } },
+      },
+      testHost,
+    );
 
-    const task = await c.start("alice", { ...input, worker_profile: role });
+    const task = await c.start(
+      "alice",
+      { ...input, worker_profile: role },
+      testHost,
+    );
 
     expect(await finished(store, task.id)).toMatchObject({
       status: "completed",
@@ -125,7 +134,7 @@ it.each([
 it("rejects an invalid session before recording the effective profile or notice", async () => {
   const { c, store, input, mode } = await setupCodex();
   await writeFile(mode, "managed invalid session");
-  const task = await c.start("alice", input);
+  const task = await c.start("alice", input, testHost);
   const failed = await finished(store, task.id);
 
   expect(failed).toMatchObject({

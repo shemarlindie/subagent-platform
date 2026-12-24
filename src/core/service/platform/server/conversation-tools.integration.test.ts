@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 
 import { fixtureProvider } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { FixtureProvider } from "../../../../../dev/service/fixture-provider.ts";
+import { testHost } from "../../../../../tests/support/helpers.ts";
 import type { PlanUsage } from "../../../shared/providers/plan-usage.ts";
 import { panelSettingsDefaults } from "../../../shared/settings/settings-schema.ts";
 import { SendRejectedError } from "../../../shared/tasks/conversation/send-errors.ts";
@@ -31,10 +32,10 @@ async function setup(provider: Provider = fixtureProvider()) {
   const { c, store, repo } = await setupControl(provider);
 
   const parent = <T>(name: string, args: Record<string, unknown>) =>
-    callTool(c, "alice", name, args, "parent") as Promise<T>;
+    callTool(c, "alice", name, args, testHost, "parent") as Promise<T>;
 
   const user = <T>(name: string, args: Record<string, unknown>) =>
-    callTool(c, "alice", name, args, "user") as Promise<T>;
+    callTool(c, "alice", name, args, testHost, "user") as Promise<T>;
 
   const start = (description: string, budget?: Task["budget"]) =>
     parent<Task>("start_task", {
@@ -97,7 +98,7 @@ type Messages = {
 };
 
 test("tools reject unknown fields, and their names mark app-only tools and fit the host name budget", async () => {
-  const tools = definitions({} as Control, "alice");
+  const tools = definitions({} as Control, "alice", testHost);
 
   for (const [name, d] of Object.entries(tools)) {
     assert.equal(!!d.userOnly, name.startsWith("app_"), name);
@@ -115,11 +116,11 @@ test("tools reject unknown fields, and their names mark app-only tools and fit t
   }
 
   await expect(
-    callTool({} as Control, "alice", "app_steer_queued_message", {}),
+    callTool({} as Control, "alice", "app_steer_queued_message", {}, testHost),
   ).rejects.toThrow(/User tools require a user interface/);
 
   await expect(
-    callTool({} as Control, "alice", "app_save_settings_file", {}),
+    callTool({} as Control, "alice", "app_save_settings_file", {}, testHost),
   ).rejects.toThrow(/User tools require a user interface/);
 });
 
@@ -338,7 +339,7 @@ test("the user can steer an existing queued message and its original sender surv
   const args = { task_id: task.id, message_id: queued.message_id };
 
   await expect(
-    callTool(c, "bob", "app_steer_queued_message", args, "user"),
+    callTool(c, "bob", "app_steer_queued_message", args, testHost, "user"),
   ).rejects.toThrow(/Task not found/);
 
   expect(store.get(task.id, "alice").queue).toHaveLength(1);
@@ -727,6 +728,7 @@ test("an update wait returns once the owner's revision changes, and a change end
         "bob",
         "app_wait_for_updates",
         { draft: { task_id: t.id } },
+        testHost,
         "user",
       ),
       { revision: store.revision("bob"), draft: null, running: false },

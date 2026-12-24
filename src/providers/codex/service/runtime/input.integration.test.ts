@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { testHost } from "../../../../../tests/support/helpers.ts";
 import type {
   Provider,
   RunContext,
@@ -142,9 +143,13 @@ it("routes native approvals by profile and decider", async () => {
 
   const { c, repo, store } = await setup(worker);
 
-  c.settings.update("alice", {
-    set: { approvals: { decider: "parent_agent" } },
-  });
+  c.settings.update(
+    "alice",
+    {
+      set: { approvals: { decider: "parent_agent" } },
+    },
+    testHost,
+  );
 
   for (const permission_profile of ["auto", "full-access"]) {
     await expect(
@@ -156,16 +161,21 @@ it("routes native approvals by profile and decider", async () => {
           description: "Fixture",
           provider_options: { codex: { permission_profile } },
         },
+        testHost,
         "parent",
       ),
     ).rejects.toThrow(/Only the user can broaden/);
   }
 
-  const t = await c.start("alice", {
-    provider: "codex",
-    repository: repo,
-    description: "Fixture",
-  });
+  const t = await c.start(
+    "alice",
+    {
+      provider: "codex",
+      repository: repo,
+      description: "Fixture",
+    },
+    testHost,
+  );
 
   await until(() => !!store.get(t.id, "alice").pending_input);
   const first = pendingInput(store, t.id);

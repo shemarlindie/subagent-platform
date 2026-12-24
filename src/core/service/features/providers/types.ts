@@ -17,7 +17,7 @@ import type {
   SandboxSetupStatus,
   SessionDeletionStatus,
 } from "../../../shared/providers/types.ts";
-import type { SettingsValues } from "../../../shared/settings/settings-schema.ts";
+import type { SharedSettings } from "../../../shared/settings/settings-schema.ts";
 import type {
   ApprovalDecider,
   InputAuthority,
@@ -171,9 +171,9 @@ export interface PlanUsageReader {
    * The last value read: undefined before the first read, null when no plan
    * limits apply. A missing or old value starts a read.
    */
-  current(settings?: SettingsValues): PlanUsage | null | undefined;
+  current(settings?: SharedSettings): PlanUsage | null | undefined;
   /** Reads for a user, more often than `current` would. Resolves once read. */
-  refreshNow(settings?: SettingsValues): Promise<void>;
+  refreshNow(settings?: SharedSettings): Promise<void>;
   /** Notifies the panel when the displayed quota may have changed. */
   watch(listener: () => void): void;
 }
@@ -206,7 +206,7 @@ export interface Provider {
    * whose own settings apply. Without one, settings outside any project do.
    */
   models?(
-    settings?: SettingsValues,
+    settings?: SharedSettings,
     repository?: string,
     refresh?: boolean,
   ): Promise<ModelChoice[]>;
@@ -214,7 +214,7 @@ export interface Provider {
   taskModels?(task: Task): Promise<ModelChoice[]>;
   /** What managed policy limits for new tasks. Nothing means nothing known. */
   policy?(
-    settings?: SettingsValues,
+    settings?: SharedSettings,
     repository?: string,
   ): Promise<ProviderPolicy | undefined>;
   /** The task’s slash commands, for suggestions and send checks. Providers can cache them. */

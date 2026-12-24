@@ -31,7 +31,7 @@ export async function trustTaskFolder(
 
       const options = trust.trustedOptions(
         current,
-        c.settings.values(task.owner).providers[current.provider],
+        c.settings.shared(task.owner).providers[current.provider],
       );
 
       return { current, options };

@@ -1,5 +1,5 @@
 import type { ModelChoice } from "../../../../shared/providers/types.ts";
-import type { SettingsValues } from "../../../../shared/settings/settings-schema.ts";
+import type { SharedSettings } from "../../../../shared/settings/settings-schema.ts";
 import {
   readOnlyRole,
   type InputAuthority,
@@ -28,7 +28,7 @@ import { generateTaskTitle } from "./task-title.ts";
 export async function resolveStart(
   provider: Provider,
   input: Start,
-  defaults: SettingsValues,
+  defaults: SharedSettings,
   authority: InputAuthority,
   requested: Requested,
   repository: string,
@@ -138,7 +138,7 @@ export async function resolveStart(
 export async function resolveProjectWorkspace(
   repository: string,
   req: Pick<Start, "revision" | "workspace_strategy" | "worker_profile">,
-  defaults: SettingsValues,
+  defaults: SharedSettings,
   worktreeRequested: boolean,
 ): Promise<Pick<Task, "workspace_strategy" | "workspace_fallback">> {
   const savedWorktree = defaults.task.workspace_strategy === "worktree";

@@ -76,7 +76,7 @@ export async function runStdioProxy({ host, name, extend }: StdioProxyOptions) {
   });
 
   // Definitions supply schemas only; the proxy forwards calls to the service.
-  const tools = definitions({} as Control, "local", "parent", host);
+  const tools = definitions({} as Control, "local", host);
 
   const forwardTool: ForwardTool = async (tool, args, meta) => {
     const d = Object.hasOwn(tools, tool) ? tools[tool] : undefined;
