@@ -1,0 +1,38 @@
+import { expect, test, vi } from "vitest";
+
+import type { ModelChoice } from "../../../../shared/providers/types.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
+import type { Provider } from "../../providers/types.ts";
+import { TaskModels } from "./task-models.ts";
+
+test("views get a task's last-read models, and each turn's read is announced only on a change", async () => {
+  const opus = [{ value: "opus", displayName: "Opus", description: "" }];
+  const load = vi.fn<() => Promise<ModelChoice[]>>();
+  const changed = vi.fn<(owner: string) => void>();
+
+  const models = new TaskModels(
+    () => Promise.resolve({ taskModels: load } as unknown as Provider),
+    changed,
+  );
+
+  const turn = (turn: number) => ({ id: "t", owner: "alice", turn }) as Task;
+
+  load.mockRejectedValueOnce(new Error("Not ready")).mockResolvedValue(opus);
+
+  expect(models.current(turn(1))).toBeUndefined();
+  await expect(models.read(turn(1))).rejects.toThrow("Not ready");
+
+  await models.read(turn(2));
+  expect(models.current(turn(2))).toBe(opus);
+  expect(load).toHaveBeenCalledTimes(2);
+
+  await models.read(turn(3));
+  expect(load).toHaveBeenCalledTimes(3);
+  expect(changed.mock.calls).toEqual([["alice"]]);
+
+  // Without its worktree, the task follows its repository's settings.
+  const worktree = { ...turn(3), repository: "/repo", workspace: "/worktree" };
+  await models.read(worktree);
+  await models.read({ ...worktree, workspace_removed: true });
+  expect(load).toHaveBeenCalledTimes(5);
+});

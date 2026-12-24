@@ -24,6 +24,8 @@ function discovery({
   applied,
   efforts = {},
   switchFails = false,
+  account = {},
+  credits = true,
 }: {
   policy?: object;
   /** The merged settings, which include policy. */
@@ -37,6 +39,10 @@ function discovery({
   /** Each model's default reasoning, by model ID. */
   efforts?: Record<string, string>;
   switchFails?: boolean;
+  /** What the session reports about the account's fast mode. */
+  account?: object;
+  /** Whether usage credits can cover a request. */
+  credits?: boolean;
 }) {
   let flagModel: string | undefined;
 
@@ -55,8 +61,13 @@ function discovery({
       if (switchFails) throw new Error("Session ended");
       flagModel = model;
     },
-    supportedModels: () =>
-      new Promise((resolve) => setTimeout(() => resolve(catalog), modelsAfter)),
+    initializationResult: () =>
+      new Promise((resolve) =>
+        setTimeout(() => resolve({ ...account, models: catalog }), modelsAfter),
+      ),
+    usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => ({
+      rate_limits: { extra_usage: { is_enabled: credits } },
+    }),
     setPermissionMode: () => {
       throw new Error("Discovery must not switch modes");
     },
@@ -117,7 +128,7 @@ test("a policy deadline preserves the catalog and closes the stalled session", a
     signal = options?.abortController?.signal;
 
     return {
-      supportedModels: async () => models,
+      initializationResult: async () => ({ models }),
       getSettings: () => pending.promise,
       close,
     };
@@ -206,7 +217,7 @@ test("discovery runs outside any project", async () => {
     options = args.options;
 
     return {
-      supportedModels: async () => models,
+      initializationResult: async () => ({ models }),
       close: () => {},
     };
   };
@@ -224,7 +235,7 @@ test("a session that ends during the policy read keeps its models until a catalo
   let reads = 0;
 
   const launch = () => ({
-    supportedModels: async () => models,
+    initializationResult: async () => ({ models }),
     getSettings: async () => {
       reads += 1;
       if (reads === 1) throw new Error("Query closed before response received");
@@ -342,6 +353,8 @@ test("the managed default model and reasoning reach the Default entry and the po
       "Use the default model (currently Sonnet) · Set by managed policy",
     supportsEffort: undefined,
     supportedEffortLevels: ["low", "medium", "high"],
+    speeds: undefined,
+    resolvedSpeed: undefined,
     resolvedEffort: "low",
   });
 
@@ -422,4 +435,28 @@ test("a default from the user's settings doesn't name managed policy", async () 
     (await defaultEntry(read))?.description,
     "Use the default model (currently Sonnet)",
   );
+});
+
+test("fast mode reaches the models that run it, unless something blocks it for the account", async () => {
+  const catalog = [
+    { value: "opus", resolvedModel: "claude-opus-5-5", supportsFastMode: true },
+    { value: "haiku" },
+  ];
+
+  const speeds = async (account: object, credits = true) =>
+    (await discovery({ catalog, account, credits }).models()).map((model) =>
+      model.speeds?.map(({ id }) => id),
+    );
+
+  assert.deepEqual(await speeds({ account: {} }), [["fast"], undefined]);
+
+  assert.deepEqual(
+    await speeds({ fast_mode_disabled_reason: "extra_usage_disabled" }),
+    [undefined, undefined],
+  );
+
+  assert.deepEqual(await speeds({ account: {} }, false), [
+    undefined,
+    undefined,
+  ]);
 });

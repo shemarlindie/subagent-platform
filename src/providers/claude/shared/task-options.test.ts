@@ -9,7 +9,7 @@ import {
 const policy = {
   sandbox: true,
   subagents: false,
-  settings_files: true,
+  claude_code_settings: true,
   user_mcp: true,
 };
 

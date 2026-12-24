@@ -1,5 +1,5 @@
 import type { ModelChoice } from "../../../../shared/providers/types.ts";
-import type { SettingsValues } from "../../../../shared/settings/settings-schema.ts";
+import type { SharedSettings } from "../../../../shared/settings/settings-schema.ts";
 import {
   readOnlyRole,
   type InputAuthority,
@@ -13,6 +13,7 @@ import { validateBudgets } from "./budget.ts";
 import {
   checkStartPolicy,
   modelRejectingEffort,
+  speedRejection,
   type Requested,
 } from "./policy-check.ts";
 import { generateTaskTitle } from "./task-title.ts";
@@ -27,17 +28,17 @@ import { generateTaskTitle } from "./task-title.ts";
 export async function resolveStart(
   provider: Provider,
   input: Start,
-  defaults: SettingsValues,
+  defaults: SharedSettings,
   authority: InputAuthority,
   requested: Requested,
   repository: string,
 ) {
   let models: Promise<ModelChoice[]> | undefined;
 
-  const catalog = () =>
-    (models ??=
-      provider.models?.(defaults, repository).catch(() => []) ??
-      Promise.resolve([]));
+  const readModels = () =>
+    (models ??= provider.models?.(defaults, repository) ?? Promise.resolve([]));
+
+  const catalog = () => readModels().catch(() => []);
 
   const {
     model,
@@ -73,6 +74,21 @@ export async function resolveStart(
 
   const effort = rejecting ? undefined : fitted;
 
+  // As with effort, a requested speed fails and a saved one is skipped. A
+  // requested one also fails when the models can't be read.
+  const { speed } = input;
+  const read = requested.speed ? readModels : catalog;
+  const speedReason = speed && (await speedRejection(read, model, speed));
+
+  if (speedReason) {
+    if (requested.speed) throw new Error(speedReason);
+
+    logEvent("info", "task.saved_speed_skipped", {
+      provider: provider.id,
+      reason: speedReason,
+    });
+  }
+
   // Policy may have replaced the saved effort, so check the one that runs.
   const options = provider.taskPolicy.prepareStart({
     input: { ...input, model, reasoning_effort: effort },
@@ -88,6 +104,7 @@ export async function resolveStart(
     ...input,
     model,
     reasoning_effort: effort,
+    speed: speedReason ? undefined : speed,
     ...options,
     title: generateTaskTitle(input.description),
     description: input.description.trim(),
@@ -121,7 +138,7 @@ export async function resolveStart(
 export async function resolveProjectWorkspace(
   repository: string,
   req: Pick<Start, "revision" | "workspace_strategy" | "worker_profile">,
-  defaults: SettingsValues,
+  defaults: SharedSettings,
   worktreeRequested: boolean,
 ): Promise<Pick<Task, "workspace_strategy" | "workspace_fallback">> {
   const savedWorktree = defaults.task.workspace_strategy === "worktree";

@@ -163,8 +163,8 @@ test("rename a project and remove its approval while retaining task history and 
   for (const width of [1280, 420]) {
     await page.setViewportSize({ width, height: 800 });
 
-    await expect(approvalNotice).toHaveText(
-      "Add this project again before starting another turn. You can still view its task history.",
+    await expect(approvalNotice).toContainText(
+      "This task's project was removed. Add it again to continue.",
     );
 
     const bounds = await approvalNotice.evaluate((notice) => {
@@ -209,6 +209,20 @@ test("rename a project and remove its approval while retaining task history and 
       encoding: "utf8",
     }).trim(),
   ).not.toBe("");
+
+  await page.getByRole("tab", { name: "Chat" }).click();
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await message.fill("Continue after adding the project");
+  await expect(send).toBeDisabled();
+  await approvalNotice.getByRole("button", { name: "Add project" }).click();
+  await expect(approvalNotice).toHaveCount(0);
+  await expect(message).toBeFocused();
+  await send.click();
+
+  await expect(
+    page.getByRole("region", { name: "Chat history" }),
+  ).toContainText("Fixture session turn: 2.");
 });
 
 test("remove project task data, worktrees and agent sessions while preserving checkout files across reload", async ({

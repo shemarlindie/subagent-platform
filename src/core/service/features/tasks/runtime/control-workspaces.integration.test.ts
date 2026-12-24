@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { test, vi } from "vitest";
 
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import {
   ARCHIVE_CLEANUP_DELAY_MS,
   cleanArchivedTasks,
@@ -27,16 +28,24 @@ test("worktree branches use the owner's prefix, and Git rejects invalid names", 
 
   try {
     assert.throws(() =>
-      c.settings.update("alice", {
-        set: { task: { worktree_branch_prefix: "a b/" } },
-      }),
+      c.settings.update(
+        "alice",
+        {
+          set: { task: { worktree_branch_prefix: "a b/" } },
+        },
+        testHost,
+      ),
     );
 
-    c.settings.update("alice", {
-      set: { task: { worktree_branch_prefix: "work/" } },
-    });
+    c.settings.update(
+      "alice",
+      {
+        set: { task: { worktree_branch_prefix: "work/" } },
+      },
+      testHost,
+    );
 
-    const t = await c.start("alice", input(repo));
+    const t = await c.start("alice", input(repo), testHost);
     await until(() => store.get(t.id, "alice").status === "completed");
     const name = `investigate-${t.id.slice(5, 11)}`;
     assert.equal(store.get(t.id, "alice").branch, `work/${name}`);
@@ -55,11 +64,15 @@ test("worktree branches use the owner's prefix, and Git rejects invalid names", 
     ]);
 
     // Allowed characters can still form an invalid ref.
-    c.settings.update("alice", {
-      set: { task: { worktree_branch_prefix: "a..b/" } },
-    });
+    c.settings.update(
+      "alice",
+      {
+        set: { task: { worktree_branch_prefix: "a..b/" } },
+      },
+      testHost,
+    );
 
-    const bad = await c.start("alice", input(repo));
+    const bad = await c.start("alice", input(repo), testHost);
     await until(() => store.get(bad.id, "alice").status === "failed");
 
     assert.match(
@@ -94,7 +107,7 @@ test("a stopped task's worktree is removed, keeping the branch, then the branch 
       .trim();
 
   try {
-    const running = await c.start("alice", input(repo, "[input]"));
+    const running = await c.start("alice", input(repo, "[input]"), testHost);
     await until(() => !!store.get(running.id, "alice").pending_input);
 
     await assert.rejects(
@@ -164,7 +177,7 @@ test("a stopped task's worktree is removed, keeping the branch, then the branch 
 
     // The next message recreates the worktree: from its branch, or from the
     // base commit once the branch is gone too.
-    const paused = await c.start("alice", input(repo, "[input]"));
+    const paused = await c.start("alice", input(repo, "[input]"), testHost);
     await until(() => !!store.get(paused.id, "alice").pending_input);
     await c.interrupt("alice", paused.id);
     const deleted = store.get(paused.id, "alice").workspace;
@@ -214,8 +227,8 @@ test("archive cleanup an hour later removes clean worktrees and keeps those with
   const { c, store, repo } = await setup();
 
   try {
-    const clean = await c.start("alice", input(repo));
-    const dirty = await c.start("alice", input(repo));
+    const clean = await c.start("alice", input(repo), testHost);
+    const dirty = await c.start("alice", input(repo), testHost);
 
     await until(() =>
       [clean, dirty].every(
@@ -261,7 +274,7 @@ test("an archived task keeps its pin and worktree for an hour, and unarchives wi
   const { c, store, repo } = await setup();
 
   try {
-    const t = await c.start("alice", input(repo));
+    const t = await c.start("alice", input(repo), testHost);
     await until(() => store.get(t.id, "alice").status === "completed");
     c.pins.setPins("alice", [{ task_id: t.id, pinned: true }]);
 
@@ -305,8 +318,8 @@ test("an undo during a session archive leaves the session unarchived", async () 
   const { c, store, repo } = await setup(provider);
 
   try {
-    const t = await c.start("alice", input(repo));
-    const next = await c.start("alice", input(repo));
+    const t = await c.start("alice", input(repo), testHost);
+    const next = await c.start("alice", input(repo), testHost);
 
     await until(() =>
       [t, next].every(
@@ -369,7 +382,7 @@ test("a worktree removal holds the task's next turn and its deletion until it fi
   const removals = holdRemovals(c);
 
   try {
-    const t = await c.start("alice", input(repo));
+    const t = await c.start("alice", input(repo), testHost);
     await until(() => store.get(t.id, "alice").status === "completed");
     const preview = await c.taskDeletionPreview("alice", [t.id], false);
 
@@ -417,9 +430,9 @@ test("archive cleanup continues past a task deleted during an earlier removal", 
   const removals = holdRemovals(c);
 
   try {
-    const first = (await c.start("alice", input(repo))).id;
-    const deleted = (await c.start("alice", input(repo))).id;
-    const last = (await c.start("alice", input(repo))).id;
+    const first = (await c.start("alice", input(repo), testHost)).id;
+    const deleted = (await c.start("alice", input(repo), testHost)).id;
+    const last = (await c.start("alice", input(repo), testHost)).id;
     const ids = [first, deleted, last];
 
     await until(() =>
@@ -448,8 +461,8 @@ test("archiving again during cleanup cancels the old cleanup and waits an hour",
   const removals = holdRemovals(c);
 
   try {
-    const first = (await c.start("alice", input(repo))).id;
-    const second = (await c.start("alice", input(repo))).id;
+    const first = (await c.start("alice", input(repo), testHost)).id;
+    const second = (await c.start("alice", input(repo), testHost)).id;
 
     await until(() =>
       [first, second].every(
@@ -493,7 +506,7 @@ test("cleanup skips a task with a worktree change running, and a later sweep cle
       .map((row) => row.task_id);
 
   try {
-    const t = await c.start("alice", input(repo));
+    const t = await c.start("alice", input(repo), testHost);
     await until(() => store.get(t.id, "alice").status === "completed");
     await setTasksArchived(c, "alice", [t.id], true).sessions;
     const removing = removeTaskWorktree(c, "alice", t.id);
@@ -512,7 +525,7 @@ test("cleanup skips a task with a worktree change running, and a later sweep cle
 
 test("startup cleans up archives that fell due while the service was stopped", async () => {
   const { c, store, repo } = await setup();
-  const t = await c.start("alice", input(repo));
+  const t = await c.start("alice", input(repo), testHost);
   await until(() => store.get(t.id, "alice").status === "completed");
   vi.useFakeTimers({ toFake: ["Date"] });
 
@@ -536,8 +549,8 @@ test("shutdown waits for a worktree removal and stops archive cleanup", async ()
   const closeStore = vi.spyOn(store, "close");
 
   try {
-    const first = (await c.start("alice", input(repo))).id;
-    const second = (await c.start("alice", input(repo))).id;
+    const first = (await c.start("alice", input(repo), testHost)).id;
+    const second = (await c.start("alice", input(repo), testHost)).id;
 
     await until(() =>
       [first, second].every(
@@ -581,7 +594,7 @@ test("deletion removes task data, managed Git resources and selected sessions", 
   };
 
   try {
-    const t = await c.start("alice", input(repo, "[input]"));
+    const t = await c.start("alice", input(repo, "[input]"), testHost);
     await until(() => !!store.get(t.id, "alice").pending_input);
     const stopped = store.get(t.id, "alice");
     assert.ok(stopped.workspace && existsSync(stopped.workspace));
@@ -627,7 +640,7 @@ test("tasks without a recorded session leave session deletion available for the 
   };
 
   const stopped = async () => {
-    const task = await c.start("alice", input(repo, "[input]"));
+    const task = await c.start("alice", input(repo, "[input]"), testHost);
     await until(() => !!store.get(task.id, "alice").pending_input);
     await c.interrupt("alice", task.id);
 
@@ -687,7 +700,7 @@ test("deletion locks execution and duplicate cleanup until it finishes", async (
   };
 
   try {
-    const task = await c.start("alice", input(repo, "[input]"));
+    const task = await c.start("alice", input(repo, "[input]"), testHost);
     await until(() => !!store.get(task.id, "alice").pending_input);
     await c.interrupt("alice", task.id);
     const preview = await c.taskDeletionPreview("alice", [task.id], true);
@@ -728,7 +741,7 @@ test("a follow-up already awaiting project validation cannot resurrect a deleted
   let validating = false;
 
   try {
-    const task = await c.start("alice", input(repo, "[input]"));
+    const task = await c.start("alice", input(repo, "[input]"), testHost);
     await until(() => !!store.get(task.id, "alice").pending_input);
     await c.interrupt("alice", task.id);
 
@@ -757,7 +770,7 @@ test("deleting a task keeps a worktree outside the managed folder and its branch
   const { c, store, repo, dir } = await setup();
 
   try {
-    const task = await c.start("alice", input(repo));
+    const task = await c.start("alice", input(repo), testHost);
     await until(() => store.get(task.id, "alice").status === "completed");
     const moved = store.get(task.id, "alice");
     const outside = join(dir, "outside-worktree");
@@ -795,7 +808,7 @@ test("changed worktree targets refuse reviewed deletion and keep repurposed chec
   const { c, store, repo } = await setup();
 
   try {
-    const task = await c.start("alice", input(repo));
+    const task = await c.start("alice", input(repo), testHost);
     await until(() => store.get(task.id, "alice").status === "completed");
     const stopped = store.get(task.id, "alice");
     const { workspace, branch } = stopped;

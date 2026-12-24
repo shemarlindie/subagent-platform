@@ -85,6 +85,32 @@ test("browser view state seeds the first render, restores a task, and persists l
   assert.equal(saved.at(-1)?.view.search, "Changed");
 });
 
+test("opening the composer while a linked task still loads keeps it open in the linked project", async () => {
+  const { controller, transport } = setupWithViewState({
+    view: { repository: "/repo/b", selected: "b", tab: "details" },
+  });
+
+  const projectRead = deferred<unknown>();
+
+  transport.handler = (name) =>
+    name === "list_projects" ? projectRead.promise : undefined;
+
+  transport.tasks = [task("b", "/repo/b")];
+
+  const started = controller.start();
+  await flush();
+  controller.newTasks.open();
+  assert.ok(controller.getSnapshot().newTask);
+
+  projectRead.resolve([{ repository: "/repo/b", kind: "repository" }]);
+  await started;
+  await flush();
+
+  assert.equal(controller.getSnapshot().repository, "/repo/b");
+  assert.ok(controller.getSnapshot().newTask);
+  assert.equal(controller.getSnapshot().selected, undefined);
+});
+
 test("settings section preference persists separately from dialog drafts", async () => {
   const { controller, saved } = setupWithViewState({ view: {} });
 

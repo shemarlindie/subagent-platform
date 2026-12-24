@@ -48,7 +48,12 @@ test("matches service-recorded identity to a later process inspection", async (t
   const child = spawn(
     process.execPath,
     ["--import", "tsx", "--input-type=module", "-e", childScript],
-    { cwd: process.cwd(), stdio: "ignore" },
+    {
+      cwd: process.cwd(),
+      // A desktop host may use another locale, which changes macOS ps output.
+      env: { ...process.env, LC_ALL: "fr_FR.UTF-8" },
+      stdio: "ignore",
+    },
   );
 
   await once(child, "spawn");

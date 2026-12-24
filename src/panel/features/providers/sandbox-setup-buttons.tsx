@@ -37,6 +37,7 @@ export function SandboxSetupButtons({
             key={value}
             {...look}
             disabled={status?.running}
+            focusableWhenDisabled
             onClick={() =>
               controller.run(() =>
                 controller.sandboxSetup.start(setup.provider, value),

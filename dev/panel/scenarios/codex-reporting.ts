@@ -243,6 +243,10 @@ codexReporting.add("tool.completed", {
   input: { query: "openai prompt caching · cached tokens usage" },
 });
 
+const sleep = { id: "sleep", name: "Sleep", input: { duration: "Up to 30s" } };
+codexReporting.add("tool.started", sleep);
+codexReporting.add("tool.completed", sleep);
+
 codexReporting.add("tool.started", { id: "search", name: "Web search" });
 
 codexReporting.add("tool.completed", {

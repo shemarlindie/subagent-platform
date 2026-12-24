@@ -3,14 +3,19 @@ import { optionsForProvider } from "../../../../shared/providers/options.ts";
 import {
   aboveEffortCap,
   blockedReason,
+  catalogEntry,
   effortCap,
   effortCapReason,
   modelAllowed,
   modelReasoning,
   resolvedModel,
 } from "../../../../shared/providers/policy.ts";
+import {
+  offersSpeed,
+  STANDARD_SPEED,
+} from "../../../../shared/providers/speed.ts";
 import type { ModelChoice } from "../../../../shared/providers/types.ts";
-import type { SettingsValues } from "../../../../shared/settings/settings-schema.ts";
+import type { SharedSettings } from "../../../../shared/settings/settings-schema.ts";
 import type { Start, Task } from "../../../../shared/tasks/model.ts";
 import { labelFromKey, withFinalPeriod } from "../../../../shared/text.ts";
 import { PolicyRejectedError } from "../../../platform/logging/error-metadata.ts";
@@ -26,12 +31,8 @@ const modelLimit = (model: string): EventPayloadMap["agent.limited"] => ({
   reason: `Running with the default model. Managed policy doesn't allow ${model}.`,
 });
 
-/** Whether a start request names an effort itself. `default` inherits the saved one. */
-export function effortRequested(input: unknown) {
-  const { reasoning_effort: effort } = input as { reasoning_effort?: unknown };
-
-  return !!effort && effort !== "default";
-}
+/** Whether a start request's value is a choice. `default` inherits the saved one. */
+export const isChoice = (value: unknown) => !!value && value !== "default";
 
 /** The mode a request names itself, as opposed to the saved default it inherits. */
 function explicitMode(provider: Provider, input: Start) {
@@ -46,7 +47,7 @@ function explicitMode(provider: Provider, input: Start) {
 }
 
 /** Which choices a start request makes itself, as opposed to saved defaults. */
-export type Requested = { model: boolean; effort: boolean };
+export type Requested = { model: boolean; effort: boolean; speed: boolean };
 
 /** Unknown models and unknown effort levels defer to the provider. */
 export function modelRejectingEffort(
@@ -61,6 +62,23 @@ export function modelRejectingEffort(
 }
 
 /**
+ * Why a model can't run at a speed. Every model runs at Standard, so only a
+ * faster speed reads the models. Unknown models defer to the provider.
+ */
+export async function speedRejection(
+  readModels: () => Promise<ModelChoice[]>,
+  model: string | undefined,
+  speed: string,
+) {
+  if (speed === STANDARD_SPEED) return undefined;
+  const entry = catalogEntry(await readModels(), model || "default");
+  if (!entry || offersSpeed(entry, speed)) return undefined;
+  const faster = entry.speeds?.map(({ id }) => id) ?? [];
+
+  return `Model ${entry.value} does not offer ${speed} speed. It offers ${[STANDARD_SPEED, ...faster].join(", ")}.`;
+}
+
+/**
  * Fits a start request to managed policy. A choice the request makes itself fails
  * with the reason, so whoever asked can act on it. A saved model no longer
  * allowed gives way to the default with a note, since nobody asked for it just
@@ -72,7 +90,7 @@ export function modelRejectingEffort(
 export async function checkStartPolicy(
   provider: Provider,
   input: Start,
-  defaults: SettingsValues,
+  defaults: SharedSettings,
   requested: Requested,
   repository: string,
   catalog: () => Promise<ModelChoice[]>,
@@ -84,7 +102,7 @@ export async function checkStartPolicy(
   const mode = explicitMode(provider, input);
   const { model, reasoning_effort } = input;
 
-  if (!provider.policy || (!mode && !model && !effortRequested(input))) {
+  if (!provider.policy || (!mode && !model && !isChoice(reasoning_effort))) {
     return { model, reasoning_effort };
   }
 
@@ -151,7 +169,7 @@ export async function checkStartPolicy(
 export async function limitTurnModel(
   provider: Provider,
   t: Task,
-  defaults: SettingsValues,
+  defaults: SharedSettings,
 ) {
   if (!t.model || !provider.policy) return undefined;
 

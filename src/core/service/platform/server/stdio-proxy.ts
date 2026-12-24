@@ -101,7 +101,7 @@ export async function runStdioProxy({
 
   // Definitions supply schemas only; the proxy forwards calls to the service.
   const tools = {
-    ...definitions({} as Control, "local", "parent", host),
+    ...definitions({} as Control, "local", host),
     ...ownTools,
   };
 

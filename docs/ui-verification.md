@@ -477,9 +477,6 @@ Host settings:
 - **Sandbox cwd** supplies the chat directory. The default is the checkout,
   which is not a fixture project and shows **Allow tasks here**. Enter
   `/demo/website` to open that project.
-- **Automatically add chat projects** matches the user setting of that name.
-- **Claude Code unavailable** shows readiness notices in the panel and the New
-  task form.
 - **Plan usage** previews usage levels, stale readings, unavailable quota and no
   plan.
 - **Managed policy (JSON)** takes discovery policies keyed by `claude` or
@@ -515,6 +512,9 @@ Host settings:
 | Find legacy config readers                   | Managed policy lowered the reasoning: the note in Chat and the effective level in run settings and Details.                                                                                                       |
 | Map the upload retry paths                   | Prompt cache timer counts down from 2m 30s at load, through the warning under 2 minutes, to expired. Context usage at 25%.                                                                                        |
 | Port the transcript reader                   | Context usage at 81%, in the warning color, close to auto-compact.                                                                                                                                                |
+| Tune the export batch size                   | Claude task whose Fast speed is paused.                                                                                                                                                                           |
+| Split the importer fixtures                  | Codex task at Standard that moves to Fast on its next turn. Its model also offers Ultrafast.                                                                                                                      |
+| Rename the date helpers                      | Finished Codex task at Ultrafast.                                                                                                                                                                                 |
 | Review reconnect behavior                    | A child finishes during the next turn and appears once in its original history. Active children stay above the plan.                                                                                              |
 | Check the release is ready                   | Two concurrent Claude children. One finishes and one fails.                                                                                                                                                       |
 | Document the cache policy                    | Codex child Chat outcomes, root and child Activity, image views, reasoning summaries, web actions, shell output, compaction, usage, reply file citations, a wrap-up and whole-tree deletion consent.              |
@@ -591,10 +591,9 @@ Automated tests and fixture screenshots cannot show message delivery or
 placement in Codex. For changes that affect the panel in Codex, build and open
 an approved repository in Codex, then check:
 
-| Change            | Check                                                                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Any panel change  | Scope and New task prefills, without submitting. Then reopen an existing task.                                                              |
-| Entrypoints       | The sidebar entrypoint and switching between inline and expanded.                                                                           |
-| Folder browsing   | On macOS, **Browse** and cancel leaves the selection unchanged. Choosing a valid Git root registers and selects it without starting a task. |
-| Scope             | Two chats with different projects stay separate.                                                                                            |
-| Composer mentions | Temporarily disabled.                                                                                                                       |
+| Change           | Check                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Any panel change | Scope and New task prefills, without submitting. Then reopen an existing task.                                                              |
+| Entrypoints      | The sidebar entrypoint and switching between inline and expanded.                                                                           |
+| Folder browsing  | On macOS, **Browse** and cancel leaves the selection unchanged. Choosing a valid Git root registers and selects it without starting a task. |
+| Scope            | Two chats with different projects stay separate.                                                                                            |

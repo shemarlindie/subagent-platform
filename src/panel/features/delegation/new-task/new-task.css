@@ -90,7 +90,7 @@
 .new-task-options[data-expanded="false"] {
   flex-wrap: nowrap;
 }
-.new-task-options[data-expanded="false"] > .chip-tooltip-anchor {
+.new-task-options[data-expanded="false"] > .chip-select {
   flex: none;
   max-width: 50%;
 }
@@ -119,6 +119,10 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The button's gap already spaces it. */
+.profile-settings-toggle .speed-mark {
+  padding-inline-end: 0;
 }
 .profile-settings-caret {
   display: inline-flex;

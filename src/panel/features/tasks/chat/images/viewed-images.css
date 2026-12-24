@@ -148,10 +148,6 @@
   background: var(--dialog-bg);
   box-shadow: var(--raised-shadow);
 }
-.image-gallery-bar button[aria-disabled="true"] {
-  opacity: 0.4;
-  cursor: default;
-}
 .image-gallery-name {
   flex: 1;
   min-width: 0;
@@ -183,8 +179,8 @@
   font-size: inherit;
   transition: none;
 }
-.image-gallery-zoom-level > button:not([aria-disabled="false"]:hover),
-.image-gallery-zoom-level > output:has(+ button[aria-disabled="false"]:hover) {
+.image-gallery-zoom-level > button:is(:not(:hover), [data-disabled]),
+.image-gallery-zoom-level > output:has(+ button:hover:not([data-disabled])) {
   color: transparent;
 }
 .image-gallery-note {

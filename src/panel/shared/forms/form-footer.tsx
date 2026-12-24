@@ -54,6 +54,7 @@ export const FormFooter = memo(function FormFooter({
           type="submit"
           variant={variant}
           disabled={busy || stale || disabled}
+          focusableWhenDisabled
         >
           {busy ? "Working…" : label}
         </Button>

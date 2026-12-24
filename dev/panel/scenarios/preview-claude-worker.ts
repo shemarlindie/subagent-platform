@@ -7,9 +7,9 @@ import type { PreviewOptions } from "./tools.ts";
 const previewClaudeReady = {
   ready: true,
   details: {
-    executable: "/opt/homebrew/Caskroom/claude-code/2.1.328/claude",
-    version: "2.1.328",
-    supported_versions: "2.1.324+",
+    executable: "/opt/homebrew/Caskroom/claude-code/2.1.352/claude",
+    version: "2.1.352",
+    supported_versions: "2.1.352+",
   },
 } satisfies ProviderReadiness;
 
@@ -30,7 +30,7 @@ const versionPrefix = "Claude Code 2.1.200 at ";
 const oldExecutable = "/opt/homebrew/Caskroom/claude-code/2.1.200/claude";
 
 const upgradeAdvice =
-  " is older than the supported 2.1.324+. Update it using its original installer (see https://code.claude.com/docs/en/setup), or set SUBAGENT_PLATFORM_CLAUDE_PATH to a supported copy.";
+  " is older than the supported 2.1.352+. Update it using its original installer (see https://code.claude.com/docs/en/setup), or set SUBAGENT_PLATFORM_CLAUDE_PATH to a supported copy.";
 
 /** A located CLI that is older than the supported range. */
 export const previewClaudeUnavailable = {
@@ -41,7 +41,7 @@ export const previewClaudeUnavailable = {
     problem: "too_old",
     executable: oldExecutable,
     version: "2.1.200",
-    supported_versions: "2.1.324+",
+    supported_versions: "2.1.352+",
   },
 } satisfies ProviderReadiness;
 

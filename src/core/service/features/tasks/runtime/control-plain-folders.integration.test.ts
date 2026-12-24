@@ -6,7 +6,10 @@ import { join } from "node:path";
 import { test, type TestContext } from "vitest";
 
 import { blockDirectory } from "../../../../../../tests/support/block-directory.ts";
-import { testDirectory } from "../../../../../../tests/support/helpers.ts";
+import {
+  testDirectory,
+  testHost,
+} from "../../../../../../tests/support/helpers.ts";
 import { copyCommittedRepository } from "../../../../../../tests/support/repository-test-harness.ts";
 import { Workspaces } from "../../workspaces/workspace.ts";
 import { Store } from "../storage/store.ts";
@@ -38,13 +41,17 @@ async function folders(context: TestContext, provider = new TestProvider()) {
   context.onTestFinished(() => c.close());
 
   const start = (repository: string, extra: Record<string, unknown> = {}) =>
-    c.start("alice", {
-      provider: "fixture",
-      repository,
-      description: "Write",
-      worker_profile: "implementer",
-      ...extra,
-    });
+    c.start(
+      "alice",
+      {
+        provider: "fixture",
+        repository,
+        description: "Write",
+        worker_profile: "implementer",
+        ...extra,
+      },
+      testHost,
+    );
 
   const finished = async (id: string, turn = 1) => {
     await until(() => {
@@ -99,9 +106,13 @@ test("an explicit worktree or revision fails at once without commits", async (co
     );
   }
 
-  f.c.settings.update("alice", {
-    set: { task: { workspace_strategy: "worktree" } },
-  });
+  f.c.settings.update(
+    "alice",
+    {
+      set: { task: { workspace_strategy: "worktree" } },
+    },
+    testHost,
+  );
 
   await assert.rejects(
     f.start(f.plain, { revision: "main" }),
@@ -115,9 +126,13 @@ test("a saved worktree default falls back, and only a writing task reports it", 
   // A current_repo default loses nothing.
   assert.equal((await f.start(f.plain)).workspace_fallback, undefined);
 
-  f.c.settings.update("alice", {
-    set: { task: { workspace_strategy: "worktree" } },
-  });
+  f.c.settings.update(
+    "alice",
+    {
+      set: { task: { workspace_strategy: "worktree" } },
+    },
+    testHost,
+  );
 
   const plain = await f.start(f.plain);
   assert.equal(plain.workspace_strategy, "current_repo");

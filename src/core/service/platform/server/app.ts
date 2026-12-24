@@ -315,11 +315,11 @@ export function application(
         res.locals.owner,
         String(req.params.name),
         req.body,
+        requestHost(hosts, req.headers["x-host"]),
         userRoute || (!bearer(req) && auth.ownerFor(req.headers.cookie))
           ? "user"
           : "parent",
         bearer(req) ? hostDirectory(req.headers) : undefined,
-        requestHost(hosts, req.headers["x-host"]),
         userRoute,
       );
 

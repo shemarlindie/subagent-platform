@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { CachedRead } from "../../../../core/service/features/providers/cached-read.ts";
 import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
+import { KeyedReads } from "../../../../core/service/features/providers/keyed-reads.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
 import { formattedMessage } from "../../../../core/shared/formatted-message.ts";
 import type {
@@ -72,9 +73,10 @@ export class CodexDiscovery {
   private cli: CodexCli;
   private accountRequest = 0;
   private observedRequest = 0;
-  private catalog = new CachedRead<ModelChoice[]>({
-    failureEvent: "provider.discovery_failed",
-  });
+  private catalogs = new KeyedReads<ModelChoice[]>(
+    "provider.discovery_failed",
+    5 * 60_000,
+  );
 
   private policy = new CachedRead<{
     value: Discovery;
@@ -212,19 +214,32 @@ export class CodexDiscovery {
     const cwd = workspace ?? this.root;
     launch.args.push(...projectTrust(cwd, cwd, projectConfig));
 
-    return this.catalog.get(
+    const key = JSON.stringify([
+      path,
+      version,
+      home,
+      cwd,
+      projectConfig,
+      policy?.default_model?.id,
+      policy?.default_effort,
+    ]);
+
+    return this.catalogs.get(
+      key,
       () =>
         withTaskServer(this.discoveryCwd(workspace), launch, (client) => {
           client.verifyDiscoveryHome(home);
 
-          return discoverModels(client, cwd, policy?.default_effort);
+          return discoverModels(client, cwd);
         }).catch((error: unknown) => {
           throw new Error(discoveryError(error), { cause: error });
         }),
-      { refresh },
-      [path, version, home, cwd, projectConfig, policy?.default_effort],
+      refresh,
     );
   }
+
+  /** Lists every folder's models anew, as linked worktrees can inherit a folder's trust. */
+  readonly clearModels = () => this.catalogs.clear();
 
   readonly planUsage = new CodexPlanUsage(() =>
     this.withConfigClient(async (client) => {

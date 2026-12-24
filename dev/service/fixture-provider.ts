@@ -161,6 +161,10 @@ export class FixtureProvider implements Provider {
     return this.modelChoices.map(cloneFixtureModel);
   }
 
+  taskModels() {
+    return this.models();
+  }
+
   async commands() {
     return fixtureCommands.map((command) => ({ ...command }));
   }

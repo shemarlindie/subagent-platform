@@ -327,18 +327,14 @@ test("a restored Codex Researcher draft shows and sends its required mode", asyn
     name: "Permission mode: Read only",
   });
 
-  assert.ok(mode.matches(":disabled"));
+  assert.equal(mode.getAttribute("aria-disabled"), "true");
 
   await user.tab({ shift: true });
 
   const reason = "Read only (required by role)";
 
-  const anchor = view.getByRole("group", {
-    name: "Permission mode: Read only",
-  });
-
-  assert.equal(document.activeElement, anchor);
-  assert.equal(anchor.getAttribute("aria-description"), reason);
+  assert.equal(document.activeElement, mode);
+  assert.equal(mode.getAttribute("aria-description"), reason);
   assert.equal((await view.findByRole("tooltip")).textContent, reason);
 
   await user.type(

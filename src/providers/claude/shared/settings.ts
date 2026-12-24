@@ -19,7 +19,7 @@ export const claudeSettingsSchema = z
       .meta({
         title: "Claude permission mode",
         description:
-          "Tasks use this mode unless you choose another. Your other Claude Code settings still apply while Load settings files is on.",
+          'Tasks use this mode unless you choose another. Your other Claude Code settings still apply while "Use Claude Code settings" is on.',
       })
       .default("auto"),
     // Restriction titles drop "Claude": their settings section already names it.
@@ -33,15 +33,15 @@ export const claudeSettingsSchema = z
       "Allow subagents",
       "Delegated sessions may start subagents with the Agent tool.",
     ),
-    settings_files: settingSwitch(
-      claudeOverrideDefaults.settings_files,
-      "Load settings files",
+    claude_code_settings: settingSwitch(
+      claudeOverrideDefaults.claude_code_settings,
+      "Use Claude Code settings",
       "Sessions load your user, project and local Claude Code settings, including instructions, skills, hooks, permission rules, sandbox settings and MCP servers. Off ignores all of them, including your deny rules and sandbox.",
     ),
     user_mcp: settingSwitch(
       claudeOverrideDefaults.user_mcp,
       "Use MCP servers",
-      "Sessions may use MCP servers from your Claude Code configuration, such as project, user and plugin servers. This also requires Load settings files. Off leaves only the extension's own server.",
+      'Sessions may use MCP servers from your Claude Code configuration, such as project, user and plugin servers. This also requires "Use Claude Code settings". Off leaves only the extension\'s own server.',
     ),
   })
   .prefault({});
@@ -65,6 +65,6 @@ export const claudeSettingRows: SettingRow[] = [
   },
   { kind: "switch", ...row("sandbox") },
   { kind: "switch", ...row("subagents") },
-  { kind: "switch", ...row("settings_files") },
+  { kind: "switch", ...row("claude_code_settings") },
   { kind: "switch", ...row("user_mcp") },
 ];

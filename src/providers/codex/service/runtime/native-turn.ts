@@ -1,6 +1,10 @@
+import { z } from "zod";
+
 import { ExecutionLost } from "../../../../core/service/features/providers/run-error.ts";
+import { recordSpeed } from "../../../../core/service/features/providers/speed-report.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
 import { slashCommand } from "../../../../core/shared/tasks/conversation/commands.ts";
+import { tierSpeed } from "../configuration/speed.ts";
 import { nativeReporting } from "../reporting/calls.ts";
 import { ConnectionLost, NativeRequestError } from "./app-server-client.ts";
 import { childAgents } from "./child-agents.ts";
@@ -18,6 +22,10 @@ export interface CodexTurnSettings extends LaunchSettings {
   discoveryHome: string;
   model: string;
 }
+
+const threadSettings = z.object({
+  threadSettings: z.object({ serviceTier: z.string().nullish() }),
+});
 
 /** Subscribes before dispatch so an immediate completion cannot race the start reply. */
 export async function runNativeTurn(
@@ -76,6 +84,13 @@ export async function runNativeTurn(
 
     trackPatch(state, method, params);
     if (!root) return children.notify(params.threadId, method, params);
+
+    if (method === "thread/settings/updated") {
+      const { serviceTier } = threadSettings.parse(params).threadSettings;
+      recordSpeed(ctx, tierSpeed(serviceTier));
+
+      return;
+    }
 
     if (
       method === "turn/started" &&

@@ -7,6 +7,7 @@ import { test, vi } from "vitest";
 
 import { FixtureProvider } from "../../../../../dev/service/fixture-provider.ts";
 import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
+import { testHost } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { until } from "../../../../../tests/support/until.ts";
 import { taskDeletionPreviewSchema } from "../../../shared/tasks/deletion-contract.generated.ts";
@@ -45,11 +46,15 @@ async function removalFixture(t: import("vitest").TestContext) {
   t.onTestFinished(() => control.close());
 
   const task = (path = repository) =>
-    control.start("owner", {
-      provider: provider.id,
-      description: "Preserved task data",
-      repository: path,
-    });
+    control.start(
+      "owner",
+      {
+        provider: provider.id,
+        description: "Preserved task data",
+        repository: path,
+      },
+      testHost,
+    );
 
   return { ...f, control, provider, repository, task };
 }
@@ -103,6 +108,7 @@ test("a missing folder batch requires the reviewed folders and keeps unverifiabl
       "owner",
       "app_preview_task_deletion",
       { missing: paths },
+      testHost,
       "user",
     ),
   );
@@ -127,6 +133,7 @@ test("a missing folder batch requires the reviewed folders and keeps unverifiabl
         delete_tasks: true,
         confirmation: preview.confirmation,
       },
+      testHost,
       "user",
     );
 
@@ -162,6 +169,7 @@ test("a pending folder trust change requires its project registration even under
         version: "1",
         choice: "trusted",
       },
+      testHost,
       "user",
     );
 
@@ -181,6 +189,7 @@ test("removing project task data deletes its tasks, history and approval", async
         "owner",
         "app_preview_task_deletion",
         { repository: f.repository },
+        testHost,
         "user",
       ),
     );
@@ -220,6 +229,7 @@ test("removing project task data deletes its tasks, history and approval", async
       delete_tasks: true,
       confirmation: current.confirmation,
     },
+    testHost,
     "user",
   );
 
@@ -320,12 +330,12 @@ test("project registration requires user authority and grants live persistent ac
   const tool = "app_register_project";
 
   await assert.rejects(
-    callTool(control, "owner", tool, { repository }),
+    callTool(control, "owner", tool, { repository }, testHost),
     /user interface/i,
   );
 
   await assert.rejects(
-    callTool(control, "owner", "app_browse_project", {}),
+    callTool(control, "owner", "app_browse_project", {}, testHost),
     /user interface/i,
   );
 
@@ -333,7 +343,14 @@ test("project registration requires user authority and grants live persistent ac
   assert.deepEqual(f.projects.list(), []);
 
   await assert.rejects(
-    callTool(control, "owner", tool, { repository: "relative/path" }, "user"),
+    callTool(
+      control,
+      "owner",
+      tool,
+      { repository: "relative/path" },
+      testHost,
+      "user",
+    ),
     /absolute/i,
   );
 
@@ -345,6 +362,7 @@ test("project registration requires user authority and grants live persistent ac
       "owner",
       tool,
       { repository: join(repository, "src") },
+      testHost,
       "user",
     ),
     (error: Error) =>
@@ -355,12 +373,12 @@ test("project registration requires user authority and grants live persistent ac
   assert.deepEqual(f.projects.list(), []);
 
   assert.deepEqual(
-    await callTool(control, "owner", tool, { repository }, "user"),
+    await callTool(control, "owner", tool, { repository }, testHost, "user"),
     { repository, kind: "repository" },
   );
 
   assert.equal(await f.projects.resolve(repository), repository);
-  await callTool(control, "owner", tool, { repository }, "user");
+  await callTool(control, "owner", tool, { repository }, testHost, "user");
   assert.equal(f.projects.list().length, 1);
   const reopened = new Store(f.db);
 
@@ -600,11 +618,15 @@ test("removing approval preserves task history and files but blocks new tasks an
   control.projects = f.projects;
 
   try {
-    const task = await control.start("owner", {
-      provider: "fixture",
-      description: "Review [input]",
-      repository,
-    });
+    const task = await control.start(
+      "owner",
+      {
+        provider: "fixture",
+        description: "Review [input]",
+        repository,
+      },
+      testHost,
+    );
 
     await until(() => !!f.store.get(task.id, "owner").pending_input);
     const waiting = f.store.get(task.id, "owner");
@@ -617,11 +639,15 @@ test("removing approval preserves task history and files but blocks new tasks an
     const stopped = f.store.get(task.id, "owner");
 
     await assert.rejects(
-      control.start("owner", {
-        provider: "fixture",
-        description: "Another task",
-        repository,
-      }),
+      control.start(
+        "owner",
+        {
+          provider: "fixture",
+          description: "Another task",
+          repository,
+        },
+        testHost,
+      ),
       /outside allowed roots/,
     );
 
@@ -752,23 +778,31 @@ test("tasks and interrupted continuations stay bound to the chosen project", asy
 
   try {
     await assert.rejects(
-      control.start("owner", {
-        provider: "fixture",
-        title: "relative",
-        description: "relative",
-        repository: "relative/project",
-      }),
+      control.start(
+        "owner",
+        {
+          provider: "fixture",
+          title: "relative",
+          description: "relative",
+          repository: "relative/project",
+        },
+        testHost,
+      ),
       /absolute repository path/,
     );
 
     assert.equal(f.store.all().length, 0);
 
-    const task = await control.start("owner", {
-      provider: "fixture",
-      title: "Review [input]",
-      description: "Review [input]",
-      repository: b,
-    });
+    const task = await control.start(
+      "owner",
+      {
+        provider: "fixture",
+        title: "Review [input]",
+        description: "Review [input]",
+        repository: b,
+      },
+      testHost,
+    );
 
     await until(() => f.store.get(task.id, "owner").status === "waiting");
     const started = f.store.get(task.id, "owner");
@@ -924,22 +958,30 @@ test.skipIf(process.getuid?.() === 0)(
     assert.deepEqual(f.projects.list(), []);
     await f.projects.register(allowed);
 
-    const task = await control.start("owner", {
-      provider: provider.id,
-      description: "Plain folder task",
-      repository: allowed,
-    });
+    const task = await control.start(
+      "owner",
+      {
+        provider: provider.id,
+        description: "Plain folder task",
+        repository: allowed,
+      },
+      testHost,
+    );
 
     await until(() => f.store.get(task.id, "owner").status === "completed");
 
     await blockDirectory(allowed);
 
     await assert.rejects(
-      control.start("owner", {
-        provider: provider.id,
-        description: "Blocked at start",
-        repository: allowed,
-      }),
+      control.start(
+        "owner",
+        {
+          provider: provider.id,
+          description: "Blocked at start",
+          repository: allowed,
+        },
+        testHost,
+      ),
       /Can't access .*allowed/,
     );
 

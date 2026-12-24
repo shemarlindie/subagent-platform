@@ -22,6 +22,8 @@ type LookupFieldProps = SelectFieldProps & {
   action?: SelectAction;
   /** Replaces the field's trigger, such as with a chip. It renders a `Combobox.Trigger`. */
   trigger?: ReactNode;
+  /** Pinned under the options. Using it keeps the list open. */
+  control?: ReactNode;
 };
 
 /** Option values under a heading. The leading group, with no heading, holds ungrouped options. */
@@ -179,6 +181,7 @@ export function LookupField(props: LookupFieldProps) {
               }}
             </Combobox.List>
             {props.footer && <p className="select-footer">{props.footer}</p>}
+            {props.control}
           </Combobox.Popup>
         </Combobox.Positioner>
       </Combobox.Portal>

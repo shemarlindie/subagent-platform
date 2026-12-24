@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test } from "vitest";
 
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import type { RunContext } from "../../providers/types.ts";
 import {
   input,
@@ -43,7 +44,7 @@ const turnPhases = [
 test("each turn records its queue wait, startup steps and provider run", async () => {
   const timing = await captureTiming();
   const { c, store, repo } = await setup();
-  const task = await c.start("alice", input(repo));
+  const task = await c.start("alice", input(repo), testHost);
   await until(() => store.get(task.id, "alice").status === "completed");
 
   await c.send("alice", task.id, "Continue", "user", {
@@ -112,7 +113,7 @@ test("each turn records its queue wait, startup steps and provider run", async (
 test("a provider run reports the time it waited for the user", async () => {
   const timing = await captureTiming();
   const { c, store, repo } = await setup();
-  const task = await c.start("alice", input(repo, "[input]"));
+  const task = await c.start("alice", input(repo, "[input]"), testHost);
   await until(() => !!store.get(task.id, "alice").pending_input);
   await new Promise((resolve) => setTimeout(resolve, 20));
   const request = pendingInput(store, task.id);
@@ -133,10 +134,10 @@ test("queue waits end once when a waiting task is interrupted or deleted", async
   const timing = await captureTiming();
   const provider = new Held();
   const { c, store, repo } = await setup(provider, 1);
-  const held = await c.start("alice", input(repo, "Hold"));
+  const held = await c.start("alice", input(repo, "Hold"), testHost);
   await until(() => !!provider.release);
-  const interrupted = await c.start("alice", input(repo));
-  const deleted = await c.start("alice", input(repo));
+  const interrupted = await c.start("alice", input(repo), testHost);
+  const deleted = await c.start("alice", input(repo), testHost);
 
   await c.interrupt("alice", interrupted.id);
   await c.delete("alice", deleted.id);

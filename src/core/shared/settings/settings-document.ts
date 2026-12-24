@@ -21,6 +21,7 @@ import {
   profileInstructionsMaxLength,
   settingSchemaAt,
 } from "./settings-schema.ts";
+import { speedRow } from "./speed-setting.ts";
 
 export const sectionSchema = settingSectionSchema;
 
@@ -175,6 +176,16 @@ export function settingsSections(
     ...enabledSettings.map(({ id, metadata, settings }) => {
       const policy = policies.find((entry) => entry.id === id);
 
+      const models =
+        input.catalogs.find(({ provider }) => provider === id)?.models ?? [];
+
+      // The default speed follows the permission menu.
+      const rows = settings.rows.toSpliced(
+        1,
+        0,
+        ...speedRow(id, metadata, models, values),
+      );
+
       return {
         id,
         title: metadata.displayName,
@@ -192,7 +203,7 @@ export function settingsSections(
               ],
             }
           : {}),
-        rows: settings.rows.map((row) => {
+        rows: rows.map((row) => {
           const reason =
             row.kind === "switch" && input.unavailableSwitches?.[row.path];
 

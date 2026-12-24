@@ -10,6 +10,7 @@ import { AsyncControl } from "../../../shared/forms/async-control.tsx";
 import { Field } from "../../../shared/forms/fields.tsx";
 import { FormSelect } from "../../../shared/forms/form-select.tsx";
 import { providerName } from "../../providers/provider-name.ts";
+import { SpeedSwitch } from "../../speed/speed-switch.tsx";
 import { pendingPlaceholder, type DelegateValues } from "../delegate-values.ts";
 import { advancedWorker, type TaskWorker } from "../delegation.ts";
 import {
@@ -17,6 +18,7 @@ import {
   reasoningUnknown,
   validateReasoning,
 } from "../model-defaults.ts";
+import { useFormSpeed } from "../use-form-speed.ts";
 import { ModelAutocomplete } from "./model-autocomplete.tsx";
 
 interface ModelFieldsProps {
@@ -71,6 +73,8 @@ export const ModelFields = memo(function ModelFields({
   const resolved = modelDefaults(defaults, workers, worker, selectedModel);
 
   const { provider, reasoning, workerInfo, supported } = resolved;
+  const loading = !settingsReady || !workersReady;
+  const speed = useFormSpeed(form, resolved, loading);
 
   // A blank model can run on another provider than the typed one, so the
   // placeholder and help name the model blank inherits there.
@@ -105,11 +109,33 @@ export const ModelFields = memo(function ModelFields({
                   : pendingPlaceholder(settingsLoading)
               }
               describedBy="model-help"
-              disabled={!settingsReady || !workersReady}
+              disabled={loading}
             />
           </AsyncControl>
         </Field>
       </div>
+      <p id="model-help" className="help">
+        Runs on {providerName(provider, workers)}. Leave blank to use{" "}
+        {inherited || "the worker's default"}.{" "}
+        {workerInfo?.model_discovery_error ? (
+          <>
+            The model list is unavailable. Enter a model ID or alias.{" "}
+            <Button
+              variant="text"
+              underline
+              disabled={retrying}
+              focusableWhenDisabled
+              onClick={retry}
+            >
+              {retrying ? "Retrying…" : "Retry model list"}
+            </Button>
+          </>
+        ) : (
+          "Choose a model from the list or enter a model ID or alias."
+        )}
+        {reasoningUnknown(resolved) &&
+          " Reasoning support for this model is unknown."}
+      </p>
       <div>
         <Field id="reasoning-effort" label="Reasoning">
           <FormSelect
@@ -117,7 +143,7 @@ export const ModelFields = memo(function ModelFields({
             name="reasoning_effort"
             id="reasoning-effort"
             label="Reasoning"
-            disabled={!settingsReady || !workersReady}
+            disabled={loading}
             loading={
               workersLoading ||
               (settingsLoading &&
@@ -149,27 +175,16 @@ export const ModelFields = memo(function ModelFields({
           />
         </Field>
       </div>
-      <p id="model-help" className="help">
-        Runs on {providerName(provider, workers)}. Leave blank to use{" "}
-        {inherited || "the worker's default"}.{" "}
-        {workerInfo?.model_discovery_error ? (
-          <>
-            The model list is unavailable. Enter a model ID or alias.{" "}
-            <Button
-              variant="text"
-              underline
-              disabled={retrying}
-              onClick={retry}
-            >
-              {retrying ? "Retrying…" : "Retry model list"}
-            </Button>
-          </>
-        ) : (
-          "Choose a model from the list or enter a model ID or alias."
-        )}
-        {reasoningUnknown(resolved) &&
-          " Reasoning support for this model is unknown."}
-      </p>
+      {speed.current && (
+        <div className="task-speed-field">
+          <span className="label">Speed</span>
+          <SpeedSwitch
+            choices={speed.choices}
+            value={speed.current.id}
+            onValueChange={(next) => form.setValue("speed", next)}
+          />
+        </div>
+      )}
     </div>
   );
 });

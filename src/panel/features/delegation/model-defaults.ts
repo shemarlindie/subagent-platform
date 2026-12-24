@@ -2,16 +2,20 @@ import { providerMetadata } from "../../../core/shared/providers/metadata.ts";
 import { splitModel } from "../../../core/shared/providers/model-provider.ts";
 import {
   aboveEffortCap,
+  catalogEntry,
   effortCapReason,
   modelAllowed,
   modelReasoning,
   runtimeDefault,
 } from "../../../core/shared/providers/policy.ts";
+import { speedChoices } from "../../../core/shared/providers/speed.ts";
 import type {
   ModelChoice,
   ProviderPolicy,
 } from "../../../core/shared/providers/types.ts";
 import { resolveModelDefaults } from "../../../core/shared/settings/model-defaults.ts";
+import { settingAt } from "../../../core/shared/settings/setting-path.ts";
+import { speedPath } from "../../../core/shared/settings/speed-setting.ts";
 import {
   MODEL_ID_TOO_LONG,
   modelIdFits,
@@ -27,8 +31,9 @@ import type { TaskWorker } from "./delegation.ts";
  * `providerModel` and `providerReasoning` skip the profile's setting. The
  * runtime model is a name, as it has no value of its own. A saved level the
  * model doesn't support is skipped. The reasoning the model that runs has by
- * default fills in next, where the model supports it. Also returns the
- * selected model's metadata and its supported effort levels.
+ * default fills in next, where the model supports it. Speed resolves the same
+ * way from the provider's setting. Also returns the selected model's metadata,
+ * its supported effort levels and the speeds it offers.
  */
 export function modelDefaults(
   defaults: Defaults,
@@ -60,6 +65,9 @@ export function modelDefaults(
     reasoningLevels;
 
   const inheritedLevel = supported.find((level) => level === preferred);
+  const running = catalogEntry(models, runs);
+  const speeds = speedChoices(running?.speeds);
+  const speedAt = (id: unknown) => speeds.find((speed) => speed.id === id);
 
   return {
     provider,
@@ -72,6 +80,11 @@ export function modelDefaults(
     metadata,
     supported,
     cap,
+    speeds,
+    speed:
+      speedAt(settingAt(defaults, speedPath(provider))) ??
+      speedAt(running?.resolvedSpeed) ??
+      speeds[0],
   };
 }
 

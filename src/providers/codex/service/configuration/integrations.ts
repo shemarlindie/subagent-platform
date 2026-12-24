@@ -2,7 +2,13 @@ import { z } from "zod";
 
 export const integrationConfig = z.object({
   windows: z.object({ sandbox: z.string().nullish() }).nullish(),
-  features: z.object({ prefer_mxc: z.boolean().nullish() }).nullish(),
+  features: z
+    .object({
+      prefer_mxc: z.boolean().nullish(),
+      fast_mode: z.boolean().nullish(),
+      ultrafast_mode: z.boolean().nullish(),
+    })
+    .nullish(),
   agents: z.object({ enabled: z.boolean().nullish() }).nullish(),
   plugins: z.record(z.string(), z.unknown()).nullish(),
   projects: z
@@ -10,6 +16,8 @@ export const integrationConfig = z.object({
     .nullish(),
   model: z.string().nullish(),
   model_reasoning_effort: z.string().nullish(),
+  service_tier: z.string().nullish(),
+  developer_instructions: z.string().nullish(),
   mcp_servers: z
     .record(z.string(), z.object({ url: z.string().nullish() }))
     .nullish(),

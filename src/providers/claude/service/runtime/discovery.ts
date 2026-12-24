@@ -23,6 +23,12 @@ import {
   type ClaudePolicy,
 } from "../../shared/permissions.ts";
 import {
+  accountFastSpeed,
+  creditsCoverFastMode,
+  savesFastMode,
+} from "../configuration/fast-mode.ts";
+import { savedSettings } from "../configuration/saved-settings.ts";
+import {
   policySettings,
   readSessionSettings,
   settingsBlockMode,
@@ -139,6 +145,8 @@ function withResolvedDefaults(
       ...named,
       resolvedModel: applied,
       description: `Use the default model (currently ${match?.displayName ?? applied})${managed ? " · Set by managed policy" : ""}`,
+      speeds: match?.speeds,
+      resolvedSpeed: match?.resolvedSpeed,
       ...(match
         ? {
             supportsEffort: match.supportsEffort,
@@ -147,6 +155,31 @@ function withResolvedDefaults(
         : {}),
     };
   });
+}
+
+/** The catalog, with the speeds this account can run each model at. */
+async function withSpeeds(
+  session: Query,
+  saved: () => Promise<Settings>,
+): Promise<ModelChoice[]> {
+  const initialized = await session.initializationResult();
+  const { models } = initialized;
+
+  const fast =
+    models.some((model) => model.supportsFastMode) &&
+    accountFastSpeed(initialized);
+
+  if (!fast || !(await creditsCoverFastMode(session))) return models;
+
+  const resolvedSpeed = savesFastMode(await saved())
+    ? { resolvedSpeed: fast.id }
+    : {};
+
+  return models.map((model) =>
+    model.supportsFastMode
+      ? { ...model, speeds: [fast], ...resolvedSpeed }
+      : model,
+  );
 }
 
 /** What applies to new tasks, given the session's settings. */
@@ -288,7 +321,7 @@ export class ClaudeDiscovery {
     private executable: string,
     private configuration: Pick<
       ClaudePolicy,
-      "settings_files"
+      "claude_code_settings"
     > = claudeOverrideDefaults,
     private resolve: typeof resolveSettings = resolveSettings,
     private cwd?: string,
@@ -313,17 +346,22 @@ export class ClaudeDiscovery {
 
   private async discover(includeModels: boolean) {
     const started = performance.now();
+    const { claude_code_settings } = this.configuration;
+
+    // Outside any project unless one is given, as a folder's own settings
+    // apply only to tasks there.
+    const cwd = this.cwd ?? tmpdir();
 
     let models: ModelChoice[] | undefined;
 
     return withReadSession<Discovered>(
       this.launch,
-      this.configuration.settings_files,
+      claude_code_settings,
       {
         pathToClaudeCodeExecutable: this.executable,
-        // Outside any project unless one is given, as a folder's own settings
-        // apply only to tasks there.
-        cwd: this.cwd ?? tmpdir(),
+        cwd,
+        // Hooks stay off, as in other reads.
+        settings: { disableAllHooks: true, fastMode: true },
         permissionMode: "default",
         canUseTool: async () => ({
           behavior: "deny",
@@ -331,7 +369,11 @@ export class ClaudeDiscovery {
         }),
       },
       async (session) => {
-        models = includeModels ? await session.supportedModels() : [];
+        models = includeModels
+          ? await withSpeeds(session, () =>
+              savedSettings(claude_code_settings, cwd, this.resolve),
+            )
+          : [];
 
         const { settings, efforts, policy } = await readPolicy(
           session,
@@ -347,7 +389,7 @@ export class ClaudeDiscovery {
         };
       },
       (error) => {
-        // A policy timeout still leaves a usable catalog if supportedModels answered.
+        // A policy timeout still leaves a usable catalog if the session listed its models.
         if (!models) throw error;
         logError("provider.policy_read_failed", error);
 

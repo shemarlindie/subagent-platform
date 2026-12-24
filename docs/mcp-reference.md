@@ -38,8 +38,7 @@ when known.
 
 `list_workers` caches model lists, including partial results and failures, for
 five minutes. Set `catalog` to `refresh` to retry now or `omit` for readiness
-only. Claude's catalog follows the project and its settings. Codex shares a
-catalog across projects that use the same Codex home and CLI.
+only. Each folder has its own list, which follows its settings.
 
 Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120
@@ -107,7 +106,7 @@ Use references for project content and inline attachments for short material
 that exists only in the chat, such as decisions or another task's result.
 
 - Inline `format` is `diff`, `code`, `markdown` or `text`. Its `path` is only a
-  label that picks highlighting. The service never reads it.
+  label that picks highlighting.
 - References resolve from the task's approved project folder, also for worktree
   tasks. A path must stay inside the folder after symlinks resolve, and outside
   `.git`. `paths` takes up to 50 literal paths of at most 1,024 characters.
@@ -203,7 +202,6 @@ with `app_get_file_change` when the file opens. A file read returns
 - In a folder without Git, Claude Code reports no Bash edit data, so any command
   sets `unrecorded_commands`, even one that only read files. `Write` and `Edit`
   are still recorded. A Git repository without commits records both.
-- Highly repetitive text can produce a valid diff that is not minimal.
 - An `Edit` to an existing empty file appears as an added file.
 - Claude renames appear as a deletion and an addition.
 
@@ -230,6 +228,7 @@ schema. App-only tools carry user authority:
 | `app_rename_project`, `app_remove_project`, `app_remove_missing_projects` | [Project management](panel-guide.md#manage-projects)                  |
 | `app_set_tasks_archived`, `app_preview_task_deletion`, `app_delete_tasks` | [Archive](panel-guide.md#archive-tasks) and deletion                  |
 | `app_set_task_read`, `app_mark_tasks_read`, `app_mark_task_unread_from`   | [Read state](panel-guide.md#read-and-unread-tasks)                    |
+| `app_set_task_speed`                                                      | A task's [speed](configuration.md#speed) from its next turn           |
 | `app_set_task_pins`                                                       | [Pinned tasks](panel-guide.md#pin-tasks)                              |
 | `app_mark_updates_seen`                                                   | Mark [pending updates](panel-guide.md#pending-worker-updates) as seen |
 | `app_steer_queued_message`                                                | Moving a queued message into the running turn                         |
@@ -237,39 +236,8 @@ schema. App-only tools carry user authority:
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
 `include` or `only`. Archived tasks carry `archived_at`.
 
-Filter `app_list_tasks` by `project` for a group or `repository` for one
-checkout. With `archived: "only"`, set `archive_root` to a saved path or `null`
-for **Other archived tasks**. `include` adds tasks outside the filters.
-
-By default, the list skips completed tasks you've read unless they're pinned,
-included or newest. `read_completed` counts omissions by project. Set it to
-`all` to include them or `page` for 25 per project. Pass the returned cursors
-back in `read_completed_through`. Use `read_completed_page` for a project's next
-page and `search` to limit pages to matches.
-
 Before deleting tasks, show the user the resources from
-`app_preview_task_deletion`. Reuse its `confirmation` and `delete_agent_task`
-choice. Preview again if resources change.
-
-- `app_delete_tasks` takes the same `task_ids`.
-- `app_remove_project` takes the same `repository`. If a task reports
-  `changedFiles`, set `discard_changes: true` only after the user agrees to
-  discard those edits.
-- For `app_remove_missing_projects`, preview with `missing` and pass the same
-  paths as `repositories`.
-
-Both project tools require `delete_tasks: true` for task deletion.
-
-`app_get_original_response` reads an original response saved with
-[full-event recording](configuration.md#environment-variables). Pass `task_id`
-and the event's `response_ref`. It returns `{ available: true, original }`, or
-`{ available: false }` if the response is unavailable.
-
-`app_record_timing` accepts best-effort panel diagnostics in strict batches of 1
-to 50 records, with an optional bounded `dropped_count`. It rejects unknown
-fields and arbitrary metadata, and stores only the hash of a send request ID.
-See [Panel calls](logging.md#panel-calls) for accepted operations, fields,
-timing boundaries and delivery limits.
+`app_preview_task_deletion`. Preview again if resources change.
 
 For permissions routed to `parent_agent`, use `submit_input` with the pending
 request ID. User-routed permissions, human-only Codex commands and Claude calls
@@ -277,86 +245,8 @@ that Auto mode could not check require the panel's **Approve** or **Deny**
 buttons. The parent can answer questions. The service checks ownership and the
 request ID for every answer.
 
-Project rename and removal use the saved canonical path, so they work after the
-directory is gone. Read points belong to the user and drive unread status and
-Chat's **New** divider.
-
-`app_steer_queued_message` keeps the message's ID, text and sender. The worker
-must have no pending input request. If the turn can no longer accept the steer,
-the message stays at the front of the queue.
-
-`app_restore_queued_messages` undoes queued message removals. The panel names
-each message and the position to restore. The service takes the text, sender and
-steer state from the task's removed messages, so it restores only messages that
-were removed and haven't been restored since. Task results leave the removed
-messages out. A task that isn't busy gets a paused queue, so restoring never
-starts a turn, and an archived task returns to the task lists. A restore that
-would pass the [waiting message limit](#waiting-message-limit) fails and changes
-nothing. `app_clear_queue` takes optional `message_ids` so redo removes only the
-restored messages.
-
-`app_wait_for_updates` waits up to 25 seconds for a revision or targeted reply
-draft to change. It returns immediately if you omit `after` or leave `wait_ms`
-at 0. Set `replaces` to the previous `wait_id` to end that wait, even if the
-earlier request arrives up to 30 seconds after its replacement.
-
-A revision is `bootId:count`. Compare counts only within one boot. A service
-restart changes the boot ID. Saving settings advances the revision.
-
-With `previews.conversation_id`, the reply includes the conversation's
-unarchived task previews and their hash, independent of the pane's filters and
-paging. Pass the last poll’s revision in `after` and its preview hash in
-`previews.hash` to omit unchanged previews. An empty list clears the previews.
-
-With `view`, the reply includes a snapshot at that revision unless only the
-draft changed. It includes `values.panel` from `get_settings`, projects from
-`list_projects` and a list with the same inputs and result as `app_list_tasks`.
-Request Chat or Activity with `task_id` and an `after` cursor, and pending
-updates with `conversation_id`. Chat returns `missing: true` for a missing
-checkout.
-
-The first Chat read (cursor 0) returns the latest page, at least 50 items from
-the start of a turn. When an unread task's first unread item is earlier, it
-starts at that item's turn instead, unless the read passes `latest: true`.
-`older: true` means earlier items remain. While they do, the panel passes its
-first item's ID as `from`, and reads return only items from that turn on. Adding
-`older: true` returns the page before it as `earlier`. `newer`, `to` and `later`
-work the same way after the panel's last item. Messages include their
-`attachments`, without where the service stores them. The view has `plan_usage`
-when the `plan_usage_meter` panel setting is on and the provider has quota to
-show. Empty `windows` means quota is unavailable. A reading with `stale: true`
-keeps its last successful `read_at`. `app_refresh_plan_usage` reads at most once
-every 10 seconds. The view has `updating: true` while the service
-[drains for an update](task-continuation.md#updates-and-service-handoff).
-
-`app_get_attachment` reads an attachment by `task_id`, the `message_id` of the
-message it came with (`request` for the task's request) and its `position` in
-that message. Text pages hold up to 512 KiB and end on whole characters. Image
-and document content uses base64 and includes its MIME type. Each page returns
-the attachment's metadata. Pass `next_cursor` for the next page. A cursor fails
-once the stored file's content changes. Missing or unreadable snapshots return
-`state: "unavailable"`. See [Transport](panel-guide.md#transport) for panel
-refresh behavior.
-
-`app_get_visual` returns the same pages for a published visual, given `task_id`
-and the `file` its `agent.visual` event recorded. Pages include the visual's
-MIME type and the file's absolute path. A missing or changed file is an error.
-
-`app_get_viewed_image` returns the same pages for an image the worker viewed,
-read from disk by `task_id` and the `path` in its event's `viewed_image`. The
-path can be anywhere. A missing file returns `state: "unavailable"`. A path the
-worker didn't view is an error, as is a file that is over 10 MB or not a PNG,
-JPEG, GIF or WebP image.
-
-For [hosts that open files](host-capabilities.md#opening-files),
-`app_get_attachment_path` returns the absolute path of the same attachment's
-stored file, and fails when the file is missing. `app_get_task_file_path` does
-the same for a file in a task's workspace, given a workspace-relative or
-absolute `path`. `app_stage_file` takes a draft file's `name` and base64 `data`,
-writes a copy and returns `{ id, path }`. A panel send can then pass
-`{ source: "upload", name, summary, staged: id }` in place of `data`. A copy not
-staged again for a day can be removed, and a send fails once its copy is gone or
-changed.
+Each app-only tool's description in `src/core/service/platform/server/tools/`
+covers its inputs, paging and results.
 
 The Codex panel uses the
 [MCP Apps bridge](host-capabilities.md#panel-network-access). The
@@ -388,16 +278,4 @@ defines the parent protocol. Each rule appears once in what the model sees:
 
 Tool descriptions own each tool's contract, because hosts can drop server
 instructions. The delegation skill covers the judgment calls the tools leave to
-the agent and defers to the tool descriptions. Together they give this protocol:
-
-1. Keep polling with `wait_seconds` while the worker runs, passing `next_cursor`
-   as `after`. A timeout or empty message list does not mean the task completed.
-2. Inspect `status`, `running`, `pending_input` and `queued_messages`. Handle
-   input, failures and interruptions explicitly. Check the final reply before
-   reporting success, and answer its wrap-up's `ask` on turns you sent. A queued
-   follow-up is still pending work.
-3. If you lose the cursor, read again from `after: 0`.
-
-The parent polls for results. The panel counts
-[pending worker updates](panel-guide.md#pending-worker-updates) the parent
-hasn't read.
+the agent and defers to the tool descriptions.

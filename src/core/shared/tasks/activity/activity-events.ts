@@ -221,7 +221,13 @@ export function childLabel(origin?: ChildAgentOrigin) {
 function toolTarget(input: Record<string, unknown>) {
   return typeof input.pattern === "string"
     ? [input.pattern, string(input.path)].filter(Boolean).join(" · ")
-    : string(input.file_path ?? input.path ?? input.command ?? input.query);
+    : string(
+        input.file_path ??
+          input.path ??
+          input.command ??
+          input.query ??
+          input.duration,
+      );
 }
 
 export function toolTitle(events: ActivityGroup["events"]) {

@@ -10,7 +10,6 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 
-import { providerAbout } from "../../../../core/service/features/providers/about.ts";
 import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
 import { RunError } from "../../../../core/service/features/providers/run-error.ts";
 import {
@@ -19,18 +18,19 @@ import {
   type TurnOutput,
 } from "../../../../core/service/features/providers/types.ts";
 import * as logger from "../../../../core/service/platform/logging/logger.ts";
+import { LruCache } from "../../../../core/service/platform/lru-cache.ts";
 import type { ProviderMetadata } from "../../../../core/shared/providers/metadata.ts";
 import { type ProviderReadiness } from "../../../../core/shared/providers/types.ts";
-import type { SettingsValues } from "../../../../core/shared/settings/settings-schema.ts";
+import type { SharedSettings } from "../../../../core/shared/settings/settings-schema.ts";
 import { slashCommand } from "../../../../core/shared/tasks/conversation/commands.ts";
-import { type Task } from "../../../../core/shared/tasks/model.ts";
+import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { claudeMetadata } from "../../shared/metadata.ts";
 import { claudeSettingsSchema } from "../../shared/settings.ts";
-import { ClaudeCli, claudeCliSupport } from "../configuration/executable.ts";
+import { readClaudeTaskOptions } from "../../shared/task-options.ts";
+import { claudeAbout } from "../configuration/about.ts";
+import { ClaudeCli } from "../configuration/executable.ts";
 import type { SettingsReader } from "../configuration/session-settings.ts";
-import { claudeSignedOut } from "../configuration/sign-in.ts";
 import { claudeTaskPolicy } from "../configuration/task-policy.ts";
-import { claudeUpgradeInfo } from "../configuration/upgrade.ts";
 import {
   claudeMessageNormalizer,
   type ClaudeMeasurements,
@@ -39,6 +39,7 @@ import { ClaudeCommands } from "./command-discovery.ts";
 import { contextUsageRecorder } from "./context-usage.ts";
 import { ClaudeDiscovery } from "./discovery.ts";
 import { recordEffectiveSettings } from "./effective-settings.ts";
+import { recordFastMode } from "./fast-mode-state.ts";
 import { ClaudePlanUsage } from "./plan-usage.ts";
 import { recordPromptCache } from "./prompt-cache.ts";
 import { ClaudeSandboxCheck } from "./sandbox-check.ts";
@@ -72,6 +73,9 @@ type CommandLifecycle = {
 /** How long an interrupt may take before the process is stopped instead. */
 const INTERRUPT_GRACE_MS = 10_000;
 
+const usesSettings = (settings?: SharedSettings) =>
+  claudeSettingsSchema.parse(settings?.providers.claude).claude_code_settings;
+
 export class ClaudeAgentProvider implements Provider {
   id = "claude";
   taskPolicy = claudeTaskPolicy;
@@ -92,7 +96,7 @@ export class ClaudeAgentProvider implements Provider {
     slash_commands: true,
   };
 
-  private discoveries = new Map<string, ClaudeDiscovery>();
+  private discoveries = new LruCache<string, ClaudeDiscovery>(32);
   private commandLists: ClaudeCommands;
   private sandbox: ClaudeSandboxCheck;
   readonly planUsage: ClaudePlanUsage;
@@ -113,26 +117,7 @@ export class ClaudeAgentProvider implements Provider {
     const readiness = await this.readiness({ refresh });
     if (refresh) await this.updateMetadata(true);
 
-    const { executable } = readiness.details;
-
-    const signedOut =
-      readiness.ready && executable && (await claudeSignedOut(executable));
-
-    const about = await providerAbout(
-      {
-        id: this.id,
-        metadata: claudeMetadata,
-        recommended: claudeCliSupport.paired,
-        updateUrl: "https://code.claude.com/docs/en/setup#update-claude-code",
-        upgrade: claudeUpgradeInfo,
-      },
-      readiness,
-      refresh,
-    );
-
-    return signedOut
-      ? { ...about, sign_in_command: "claude auth login" }
-      : about;
+    return claudeAbout(readiness, refresh);
   }
 
   async readiness(options?: CheckOptions): Promise<ProviderReadiness> {
@@ -179,15 +164,24 @@ export class ClaudeAgentProvider implements Provider {
   }
 
   async models(
-    settings?: SettingsValues,
+    settings?: SharedSettings,
     repository?: string,
     refresh = false,
   ) {
-    return (await this.discovery(settings, repository)).models(refresh);
+    return (await this.discovery(usesSettings(settings), repository)).models(
+      refresh,
+    );
   }
 
-  async policy(settings?: SettingsValues, repository?: string) {
-    return (await this.discovery(settings, repository)).policy();
+  async taskModels(task: Task) {
+    const { claude_code_settings } = readClaudeTaskOptions(task).claude_policy;
+    const folder = taskFolder(task);
+
+    return (await this.discovery(claude_code_settings, folder)).models();
+  }
+
+  async policy(settings?: SharedSettings, repository?: string) {
+    return (await this.discovery(usesSettings(settings), repository)).policy();
   }
 
   commands(task: Task) {
@@ -198,15 +192,11 @@ export class ClaudeAgentProvider implements Provider {
    * One discovery per project folder and configuration, as both change what a
    * session loads.
    */
-  private async discovery(settings?: SettingsValues, repository?: string) {
-    const { settings_files } = claudeSettingsSchema.parse(
-      settings?.providers.claude,
-    );
-
+  private async discovery(useSettings: boolean, repository?: string) {
     const status = await this.cli.status();
     const { executable: path, version } = status.details;
     if (!status.ready || !path) throw new Error(status.message);
-    const key = JSON.stringify([path, version, repository, settings_files]);
+    const key = JSON.stringify([path, version, repository, useSettings]);
 
     let discovery = this.discoveries.get(key);
 
@@ -214,7 +204,7 @@ export class ClaudeAgentProvider implements Provider {
       discovery = new ClaudeDiscovery(
         this.launch,
         path,
-        { settings_files },
+        { claude_code_settings: useSettings },
         undefined,
         repository,
       );
@@ -447,6 +437,8 @@ export class ClaudeAgentProvider implements Provider {
 
         localOutput = normalize(c, m, measured) ?? localOutput;
         this.planUsage.fromMessage(m, Boolean(options.settingSources?.length));
+
+        recordFastMode(c, m);
 
         if (m.type === "system" && m.subtype === "init" && !started) {
           started = true;

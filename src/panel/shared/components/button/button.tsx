@@ -1,3 +1,4 @@
+import { Button as BaseButton } from "@base-ui/react/button";
 import type { ComponentProps } from "react";
 
 /**
@@ -18,6 +19,8 @@ type VariantProps =
 export type ButtonProps = Omit<ComponentProps<"button">, "type"> & {
   /** Defaults to "button", so submitting a form is always explicit. */
   type?: "button" | "submit";
+  /** Keeps focus and the tooltip when the button becomes disabled. */
+  focusableWhenDisabled?: boolean;
 } & VariantProps;
 
 // Default buttons use the themes' plain `button` rule, so they need no class.
@@ -59,7 +62,7 @@ export function Button({
   ...rest
 }: ButtonProps) {
   return (
-    <button
+    <BaseButton
       type={type}
       className={buttonClass(variant, { underline, className })}
       {...rest}

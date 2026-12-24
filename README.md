@@ -56,7 +56,7 @@ npm must be on the `PATH` Codex starts with.
 Set up the worker you want to use:
 
 - **Claude (default).** Install
-  [Claude Code](https://code.claude.com/docs/en/setup) 2.1.324 or later and run
+  [Claude Code](https://code.claude.com/docs/en/setup) 2.1.352 or later and run
   `claude` to sign in.
 - **Codex.** Follow [Codex worker setup](docs/codex-cli.md).
 
@@ -158,8 +158,6 @@ branches.
 
 ## Documentation
 
-Before working on the codebase, see [What to read](AGENTS.md#what-to-read).
-
 ### Use and operate the extension
 
 | Task                                                   | Guide                                          |
@@ -172,31 +170,12 @@ Before working on the codebase, see [What to read](AGENTS.md#what-to-read).
 | Set up the Codex worker                                | [Codex worker](docs/codex-cli.md)              |
 | Set up or troubleshoot Claude Code                     | [Claude Code CLI](docs/claude-cli.md)          |
 
-### Develop and verify changes
+### Work on the codebase
 
-| Task                                                          | Guide                                                                            |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Report a problem or propose a change                          | [Contributing](CONTRIBUTING.md)                                                  |
-| Report a security problem                                     | [Security policy](SECURITY.md)                                                   |
-| Follow code, test and writing conventions                     | [Agent instructions](AGENTS.md)                                                  |
-| Understand runtime ownership and system boundaries            | [Architecture](docs/architecture.md)                                             |
-| Build, test, connect or preview the extension                 | [Local development](docs/development.md)                                         |
-| Change shared panel behavior and state                        | [Panel architecture](docs/panel-architecture.md)                                 |
-| Change the panel UI                                           | [React panel](docs/react-panel.md) or [Claude Code mod](docs/claude-code-mod.md) |
-| Check UI layouts and behavior in the browser                  | [UI verification](docs/ui-verification.md)                                       |
-| Exercise fixture worker task behavior without model calls     | [Fixture scenarios](docs/fixture-scenarios.md)                                   |
-| Change storage, migrations or transactions                    | [Database and migrations](docs/database.md)                                      |
-| Qualify Claude CLI/SDK updates or run authenticated scenarios | [Claude execution verification](docs/claude-verification.md)                     |
-| Capture the README's showcase images and video                | [Showcase captures](docs/showcase.md)                                            |
-| Publish a release or maintain CI                              | [Releasing and CI](docs/releasing.md)                                            |
-
-### Integrate providers and hosts
-
-| Task                                             | Guide                                          |
-| ------------------------------------------------ | ---------------------------------------------- |
-| Implement provider execution and task policy     | [Provider contract](docs/provider-contract.md) |
-| Change MCP tools, user authority or panel inputs | [MCP reference](docs/mcp-reference.md)         |
-| Integrate project/chat context and host delivery | [Host capabilities](docs/host-capabilities.md) |
+See [Contributing](CONTRIBUTING.md) to propose a change and
+[What to read](AGENTS.md#what-to-read) for the guide to each area. Maintainers
+can also use [Releasing and CI](docs/releasing.md) and
+[Showcase captures](docs/showcase.md).
 
 ## License
 

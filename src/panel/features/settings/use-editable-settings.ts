@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useWatch } from "react-hook-form";
 
+import { providerDefinitions } from "../../../core/shared/providers/registry.ts";
 import { settingsSections } from "../../../core/shared/settings/settings-document.ts";
 import type { SettingsDocument } from "../../app/state/types.ts";
 import { usePersistedDialogForm } from "../../shared/forms/use-persisted-dialog-form.ts";
@@ -11,13 +12,16 @@ import {
   type Values,
 } from "./settings-layout.ts";
 
-// While settings load, only rows independent of the enabled providers are known.
+// While settings load, assume every provider with settings is enabled, so the
+// menu and a linked provider section keep their place.
 let placeholders: ReturnType<typeof settingsSections> | undefined;
 
 const loadingSections = () =>
   (placeholders ??= settingsSections({
     values: {},
-    providers: [],
+    providers: providerDefinitions()
+      .filter(({ settings }) => settings)
+      .map(({ id }) => id),
     catalogs: [],
   }));
 

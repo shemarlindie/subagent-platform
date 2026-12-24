@@ -28,3 +28,12 @@ export const contextUsageSchema = z.strictObject({
 });
 
 export type ContextUsage = z.infer<typeof contextUsageSchema>;
+
+/** The speed a task runs at, as its session reports it. */
+export const speedReportSchema = z.strictObject({
+  speed: z.string(),
+  /** Requests run at Standard for now, though the speed is still on. */
+  paused: z.literal(true).optional(),
+});
+
+export type SpeedReport = z.infer<typeof speedReportSchema>;

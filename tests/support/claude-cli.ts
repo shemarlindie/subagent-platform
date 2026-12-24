@@ -9,8 +9,8 @@ export const readyClaudeCli: Pick<ClaudeCli, "status" | "executable"> = {
     ready: true,
     details: {
       executable: fakeClaudePath,
-      version: "2.1.324",
-      supported_versions: "2.1.324+",
+      version: "2.1.352",
+      supported_versions: "2.1.352+",
     },
   }),
   executable: async () => fakeClaudePath,

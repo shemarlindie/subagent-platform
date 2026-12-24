@@ -13,7 +13,6 @@ const NO_WORKERS: Worker[] = [];
 export function useProjectWorkers(
   repository: string | undefined,
   fallback: Worker[],
-  enabled = true,
 ) {
   const controller = useController();
 
@@ -21,15 +20,19 @@ export function useProjectWorkers(
   const scope = repository ?? "";
   const loaded = useSnapshot((state) => state.projectWorkers[scope]);
 
-  // A change to either list calls for a reread and drops pending reads.
-  const { projects, workers } = useSnapshot(["projects", "workers"]);
+  // A change to any of these calls for a reread and drops pending reads.
+  const { projects, workers, folderTrustRevision } = useSnapshot([
+    "projects",
+    "workers",
+    "folderTrustRevision",
+  ]);
 
   useEffect(() => {
-    if (enabled) void controller.projectWorkerReads.load(scope);
-  }, [controller, scope, enabled, projects, workers]);
+    void controller.projectWorkerReads.load(scope);
+  }, [controller, scope, projects, workers, folderTrustRevision]);
 
   return {
-    workers: loaded ?? (enabled && repository ? NO_WORKERS : fallback),
-    pending: enabled && !loaded,
+    workers: loaded ?? (repository ? NO_WORKERS : fallback),
+    pending: !loaded,
   };
 }

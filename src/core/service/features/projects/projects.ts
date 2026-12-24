@@ -123,12 +123,23 @@ export class Projects {
     return roots;
   }
 
-  async register(path: string, kind: "repository" | "parent" = "repository") {
+  /** `exact` keeps a path that became a link from approving its target. */
+  async register(
+    path: string,
+    kind: "repository" | "parent" = "repository",
+    exact = false,
+  ) {
     if (!isAbsolute(path)) {
       throw new Error("Registration requires an absolute path");
     }
 
     const actual = await accessibleRealpath(path);
+
+    if (exact && actual !== path) {
+      throw new Error(
+        `${path} now leads to ${actual}. Restore the original folder to add it again.`,
+      );
+    }
 
     if (!(await stat(actual)).isDirectory()) {
       throw new Error("Project root must be a directory");
@@ -391,13 +402,18 @@ export class Projects {
     }
   }
 
+  /** Whether saved approvals cover a checkout, directly or through its main checkout. */
+  covers(repository: string, main?: string | null) {
+    return this.refresh().some((root) =>
+      root.kind === "repository"
+        ? root.path === repository || root.path === main
+        : within(root.path, repository),
+    );
+  }
+
   /** Read saved approvals again inside the write transaction to catch revocation. */
   private assertApproved(actual: string, inheritedFrom?: string) {
-    const approved = this.refresh().some((root) =>
-      root.kind === "repository"
-        ? root.path === actual || root.path === inheritedFrom
-        : within(root.path, actual),
-    );
+    const approved = this.covers(actual, inheritedFrom);
 
     if (!approved) {
       throw new Error(

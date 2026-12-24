@@ -164,10 +164,12 @@ test("cancelling the task project picker preserves selection and task draft with
 
   await waitFor(() =>
     assert.equal(
-      within(dialog).getByRole<HTMLButtonElement>("button", {
-        name: "Browse…",
-      }).disabled,
-      false,
+      within(dialog)
+        .getByRole("button", {
+          name: "Browse…",
+        })
+        .getAttribute("aria-disabled"),
+      "false",
     ),
   );
 
@@ -198,12 +200,12 @@ test("pending task project browsing disables Start and ignores selection after s
   const dialog = await screen.findByRole("dialog");
   await enterTask(user, "A pending folder selection");
 
-  const start = within(dialog).getByRole<HTMLButtonElement>("button", {
+  const start = within(dialog).getByRole("button", {
     name: "Start task",
   });
 
   await user.click(within(dialog).getByRole("button", { name: "Browse…" }));
-  assert.equal(start.disabled, true);
+  assert.equal(start.getAttribute("aria-disabled"), "true");
 
   await act(async () =>
     controller.applyScope({ panel_scope: { conversation_id: "new-chat" } }),

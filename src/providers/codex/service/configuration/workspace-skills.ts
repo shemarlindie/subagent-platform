@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { Task } from "../../../../core/shared/tasks/model.ts";
+import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { loadProjectSettings, storedOptions } from "../../shared/settings.ts";
 import type { AppServerClient } from "../runtime/app-server-client.ts";
 import {
@@ -32,7 +32,7 @@ const catalogue = z.object({
 
 /** Resolve skills and thread overrides from the same workspace and native configuration. */
 export async function readWorkspaceSkills(client: AppServerClient, task: Task) {
-  const cwd = task.workspace ?? task.repository;
+  const cwd = taskFolder(task);
   const options = storedOptions.parse(task.provider_options?.codex);
 
   const loadProject = loadProjectSettings(options, task.turn);

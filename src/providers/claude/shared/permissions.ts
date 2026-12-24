@@ -29,7 +29,7 @@ export type PermissionMode = z.infer<typeof permissionModeSchema>;
 export const claudeOverrideDefaults: ClaudePolicy = {
   sandbox: false,
   subagents: true,
-  settings_files: true,
+  claude_code_settings: true,
   user_mcp: true,
 };
 
@@ -112,7 +112,7 @@ export const claudePolicySchema = z.object({
   sandbox: z.boolean(),
   subagents: z.boolean(),
   /** Load the user's, project's and local Claude Code settings. */
-  settings_files: z.boolean(),
+  claude_code_settings: z.boolean(),
   /** Offer MCP servers from the user's Claude Code configuration alongside the extension's own. */
   user_mcp: z.boolean(),
 });

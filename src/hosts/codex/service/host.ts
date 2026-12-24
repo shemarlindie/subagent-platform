@@ -25,7 +25,7 @@ const panelTool = "open_subagent_platform";
 export const codexHost: AppHostAdapter = {
   id: "codex",
   defaultProvider: "claude",
-  // Opts in to sandbox metadata, verified in the public rust-v0.160.0 source.
+  // Opts in to sandbox metadata, verified in the public rust-v0.180.0 source.
   capabilities: { experimental: { "codex/sandbox-state-meta": {} } },
   instructions: serverInstructions(
     "Delegate work to Claude without leaving Codex.",

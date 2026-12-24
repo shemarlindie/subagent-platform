@@ -16,7 +16,7 @@ import {
 /** Run a bounded control read without submitting a turn or loading tools, hooks or MCP servers. */
 export async function withReadSession<T>(
   launch: typeof query,
-  settingsFiles: boolean,
+  useSettings: boolean,
   options: Options,
   read: (session: Query & SettingsReader, endInput: () => void) => Promise<T>,
   partial?: (error: unknown) => T,
@@ -27,15 +27,14 @@ export async function withReadSession<T>(
   const session = launch({
     prompt,
     options: {
-      // Match the task environment and the user's settings-file policy.
+      // Match the task environment and the user's settings choice.
       env: claudeEnvironment(process.env),
       abortController,
       persistSession: false,
-      settingSources: settingsFiles ? ["user", "project", "local"] : [],
-      // Reading must not run the user's settings-file hooks on every refresh.
+      settingSources: useSettings ? ["user", "project", "local"] : [],
+      // Reading must not run the user's own hooks on every refresh.
       settings: { disableAllHooks: true },
-      // Stdin delivery needs Claude Code 2.1.327, above the supported minimum.
-      settingsDelivery: "argv",
+      settingsDelivery: "initialize",
       strictMcpConfig: true,
       mcpServers: {},
       tools: [],

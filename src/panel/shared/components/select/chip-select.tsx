@@ -1,6 +1,7 @@
+import { Button } from "@base-ui/react/button";
 import { Combobox } from "@base-ui/react/combobox";
 import { Select } from "@base-ui/react/select";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { Chevron } from "../chevron.tsx";
 import { Icon, type IconName } from "../icons/icons.tsx";
@@ -46,6 +47,8 @@ type ChipSelectProps = {
   iconOnly?: boolean;
   /** Adds a search input to the menu, as in `LookupField`. */
   searchable?: boolean;
+  /** A related control pinned under a searchable menu's options. */
+  control?: ReactNode;
   /** Plural noun for a search's empty message, such as "models". */
   itemsLabel?: string;
 };
@@ -67,6 +70,7 @@ export function ChipSelect({
   tooltip,
   action,
   footer,
+  control,
   iconOnly = false,
   searchable = false,
   itemsLabel,
@@ -77,31 +81,7 @@ export function ChipSelect({
   // a dialog it opens restores focus there.
   const actionChosen = useRef(false);
 
-  // Works around a Base UI 1.9 bug fixed in mui/base-ui#5903. Remove this
-  // guard after upgrading past 1.9.
-  //
-  // `committed` is the value Base UI holds until the latest render syncs.
-  // When the options drop it, Base UI 1.9 resets the value, with reason
-  // "none", even if this render's value is listed. The fix resets only a
-  // value that isn't listed, and a chip passes an unlisted value as null, so
-  // it never resets a chip. A closed chip's typeahead uses the same reason,
-  // but starts from a listed value.
-  const committed = useRef<string | null>(null);
-
-  useEffect(() => {
-    committed.current = selected ? value : null;
-  });
-
-  const choose = (
-    next: string | null,
-    { reason }: Select.Root.ChangeEventDetails,
-  ) => {
-    const last = committed.current;
-
-    const reset =
-      last !== null && !options.some((option) => option.value === last);
-
-    if (reason === "none" && reset) return;
+  const choose = (next: string | null) => {
     if (next === SELECT_ACTION_VALUE) actionChosen.current = true;
     else onValueChange(next ?? "");
   };
@@ -114,7 +94,7 @@ export function ChipSelect({
 
   const trigger = (
     <ChipSelectTrigger
-      {...{ id, label, selected, placeholder, disabled, loading, tooltip }}
+      {...{ id, label, selected, placeholder, loading, tooltip }}
       {...{ iconOnly, searchable }}
     />
   );
@@ -123,7 +103,7 @@ export function ChipSelect({
     return (
       <LookupField
         {...{ id, label, options, value, onValueChange, action, footer }}
-        {...{ disabled, loading, itemsLabel, trigger }}
+        {...{ control, disabled, loading, itemsLabel, trigger }}
       />
     );
   }
@@ -148,7 +128,6 @@ type ChipSelectTriggerProps = Pick<
 > & {
   selected?: ChipOption;
   placeholder: string;
-  disabled: boolean;
   loading: boolean;
   iconOnly: boolean;
   searchable: boolean;
@@ -160,7 +139,6 @@ function ChipSelectTrigger({
   label,
   selected,
   placeholder,
-  disabled,
   loading,
   tooltip,
   iconOnly,
@@ -169,42 +147,31 @@ function ChipSelectTrigger({
   const text = selected ? (selected.chipLabel ?? selected.label) : placeholder;
   const name = `${label}: ${loading ? "loading" : text}`;
 
-  // Only a disabled chip with an explanation needs a separate focus stop.
-  const anchor =
-    disabled && tooltip && !loading
-      ? {
-          role: "group",
-          tabIndex: 0,
-          "aria-label": name,
-          "aria-description": tooltip,
-        }
-      : { "aria-label": undefined };
-
   const Trigger = searchable ? Combobox.Trigger : Select.Trigger;
 
   return (
     <TooltipWrapper
       label={tooltip ?? name}
+      triggerLabel={name}
       content={loading || tooltip ? undefined : selected?.tooltipContent}
     >
-      <span className="chip-tooltip-anchor" {...anchor}>
-        <Trigger
-          id={id}
-          className="chip-select"
-          aria-label={name}
-          aria-busy={loading || undefined}
-          aria-description={tooltip}
-          data-placeholder={selected ? undefined : ""}
-          data-icon-only={iconOnly || undefined}
-        >
-          <ChipSelectValue
-            icon={selected?.icon}
-            text={loading ? label : (selected?.chipContent ?? text)}
-            loading={loading}
-            iconOnly={iconOnly}
-          />
-        </Trigger>
-      </span>
+      <Trigger
+        id={id}
+        className="chip-select"
+        // Select takes a disabled trigger out of the tab order, so put it back.
+        render={<Button focusableWhenDisabled tabIndex={0} />}
+        aria-busy={loading || undefined}
+        aria-description={tooltip}
+        data-placeholder={selected ? undefined : ""}
+        data-icon-only={iconOnly || undefined}
+      >
+        <ChipSelectValue
+          icon={selected?.icon}
+          text={loading ? label : (selected?.chipContent ?? text)}
+          loading={loading}
+          iconOnly={iconOnly}
+        />
+      </Trigger>
     </TooltipWrapper>
   );
 }

@@ -22,7 +22,10 @@ const script = resolve("scripts/prepare-release.mjs");
 const marketplace = ".agents/plugins/marketplace.json";
 const plugin = "plugins/codex/plugin.json";
 
-/** A main checkout at 0.1.0 with a bare origin and a fake gh that records its arguments. */
+/**
+ * A main checkout at 0.1.0 with a bare origin. Its fake gh records its arguments
+ * and lists the release pull request set in `env.GH_PR`, as "state\nnumber".
+ */
 async function fixture(t: TestContext) {
   const root = await realpath(await testDirectory(t, "prepare-"));
 
@@ -35,6 +38,7 @@ async function fixture(t: TestContext) {
     ...process.env,
     PATH: `${bin}${delimiter}${process.env.PATH}`,
     GH_ARGS: ghArgs,
+    GH_PR: "",
     GIT_AUTHOR_NAME: "Test",
     GIT_AUTHOR_EMAIL: "test@example.invalid",
     GIT_COMMITTER_NAME: "Test",
@@ -80,12 +84,12 @@ async function fixture(t: TestContext) {
   if (process.platform === "win32") {
     await windowsCommand(
       join(bin, "gh.exe"),
-      'File.WriteAllText(Environment.GetEnvironmentVariable("GH_ARGS"),string.Join("\\n",args)+"\\n");',
+      'File.WriteAllText(Environment.GetEnvironmentVariable("GH_ARGS"),string.Join("\\n",args)+"\\n");if(args[1]=="list")Console.Write(Environment.GetEnvironmentVariable("GH_PR"));',
     );
   } else {
     await writeFile(
       join(bin, "gh"),
-      '#!/bin/sh\nprintf "%s\\n" "$@" > "$GH_ARGS"\n',
+      '#!/bin/sh\nprintf "%s\\n" "$@" > "$GH_ARGS"\nif [ "$2" = list ]; then printf "%s" "$GH_PR"; fi\n',
     );
 
     await chmod(join(bin, "gh"), 0o755);
@@ -104,6 +108,7 @@ async function fixture(t: TestContext) {
 
   return {
     checkout,
+    env,
     git,
     ghArgs,
     notes: (text: string) => appendFile(join(checkout, "CHANGELOG.md"), text),
@@ -293,6 +298,29 @@ test("picks the next version from the commits since the last release", async (t)
   );
 });
 
+test("releases the next version after a published one's pull request is closed", async (t) => {
+  const { env, git, prepare } = await fixture(t);
+
+  await git("commit", "-q", "--allow-empty", "-m", "feat: a feature");
+  await git("push", "-q");
+  await prepare("0.2.0");
+  await git("tag", "v0.2.0");
+  await git("push", "-q", "origin", "v0.2.0");
+  env.GH_PR = "CLOSED\n1";
+
+  await git("switch", "-q", "main");
+  await git("commit", "-q", "--allow-empty", "-m", "fix: a fix");
+  await git("push", "-q");
+  await prepare();
+
+  // The feature is in v0.2.0, so only the fix counts toward the version. The
+  // notes cover both, since main never listed v0.2.0.
+  assert.match(
+    (await git("show", "origin/chore/release-v0.2.1:CHANGELOG.md")).stdout,
+    /## 0\.2\.1\n\n### Features\n\n- A feature\n\n### Fixes\n\n- A fix\n\n## 0\.1\.0/,
+  );
+});
+
 test("keeps notes already written", async (t) => {
   const { git, notes, prepare } = await fixture(t);
   await notes("\n## 0.2.0\n\nNotes.\n");
@@ -306,7 +334,7 @@ test("keeps notes already written", async (t) => {
 });
 
 test("changes nothing when it refuses and keeps only the notes when declined", async (t) => {
-  const { checkout, git, notes, prepare } = await fixture(t);
+  const { checkout, env, git, notes, prepare } = await fixture(t);
 
   const refusal = (version?: string) =>
     prepare(version, "n\n").then(
@@ -349,6 +377,12 @@ test("changes nothing when it refuses and keeps only the notes when declined", a
 
   await git("push", "-q", "origin", "v0.4.0");
   assert.match(await refusal("0.5.0"), /Check whether/);
+
+  env.GH_PR = "MERGED\n1";
+  assert.match(await refusal("0.5.0"), /Check whether/);
+
+  env.GH_PR = "OPEN\n1";
+  assert.match(await refusal("0.5.0"), /#1 is still open/);
 
   assert.equal((await git("branch", "--list", "chore/*")).stdout, "");
 });

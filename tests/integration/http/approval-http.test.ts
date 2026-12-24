@@ -21,7 +21,7 @@ import { Workspaces } from "../../../src/core/service/features/workspaces/worksp
 import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
-import { testDirectory } from "../../support/helpers.ts";
+import { testDirectory, testHost } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 import { until } from "../../support/until.ts";
 import { loginSession, serveWithControl } from "./http-test-harness.ts";
@@ -98,7 +98,7 @@ test("console cookie can configure modes and approve while generic bearer API ca
   );
 
   assert.equal(
-    c.settings.values("local").approvals.execution_mode,
+    c.settings.values("local", testHost).approvals.execution_mode,
     "parent_agent",
   );
 
@@ -153,7 +153,10 @@ test("authenticated admin user-tools route supports user settings, starts, and d
     200,
   );
 
-  assert.equal(c.settings.values("local").approvals.execution_mode, "deny");
+  assert.equal(
+    c.settings.values("local", testHost).approvals.execution_mode,
+    "deny",
+  );
 
   const restricted = await post("/api/tools/start_task", {
     ...start,

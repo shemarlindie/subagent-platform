@@ -3,7 +3,10 @@ import { join } from "node:path";
 
 import { test, type TestContext } from "vitest";
 
-import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import {
+  testDirectory,
+  testHost,
+} from "../../../../../tests/support/helpers.ts";
 import { sectionPaths } from "../../../../panel/features/settings/settings-layout.ts";
 import { claudeOverrideDefaults } from "../../../../providers/claude/shared/permissions.ts";
 import type { ModelChoice } from "../../../shared/providers/types.ts";
@@ -15,7 +18,6 @@ import {
   settingsReadOutputSchema,
   settingsUpdateOutputSchema,
 } from "./settings-tool-schemas.ts";
-import { exportSettings, importSettings } from "./settings-transfer.ts";
 import { Settings } from "./settings.ts";
 
 type Read = ReturnType<Settings["read"]>;
@@ -102,7 +104,7 @@ async function fixture(t: TestContext) {
 
 test("settings expose only enabled providers, off budgets with amounts, and a default per value", async (t) => {
   const { settings } = await fixture(t);
-  const result = settings.read("alice");
+  const result = settings.read("alice", testHost);
   assert.deepEqual(settingsReadOutputSchema.parse(result), result);
   assert.equal(result.schema.type, "object");
   assert.deepEqual(schemaField(result, "task.provider").enum, ["fixture"]);
@@ -140,7 +142,7 @@ test("settings expose only enabled providers, off budgets with amounts, and a de
 
 test("settings sections have unique IDs and cover every shown value once", async (t) => {
   const { settings } = await fixture(t);
-  const result = settings.read("alice");
+  const result = settings.read("alice", testHost);
   const ids = result.sections.map((section) => section.id);
 
   assert.equal(new Set(ids).size, ids.length);
@@ -148,9 +150,11 @@ test("settings sections have unique IDs and cover every shown value once", async
 
   // The execution approval mode is for agents and execution providers. The
   // panel presents native permission settings instead. Previews set their
-  // wrap settings from their own menus.
+  // wrap settings from their own menus. A speed is listed once the provider's
+  // models offer more than Standard.
   const unlisted = [
     "approvals.execution_mode",
+    "models.providers.fixture.speed",
     "panel.attachment_wrap_lines",
     "panel.changes_wrap_lines",
   ];
@@ -218,13 +222,17 @@ test("disabled providers' model defaults are hidden but kept, and listed models 
   const f = await fixture(t);
   f.setProviders(["fixture", "claude"]);
 
-  f.settings.update("alice", {
-    set: { models: { providers: { claude: { model: "kept" } } } },
-  });
+  f.settings.update(
+    "alice",
+    {
+      set: { models: { providers: { claude: { model: "kept" } } } },
+    },
+    testHost,
+  );
 
   // Only the fixture provider is enabled now.
   f.setProviders(["fixture"]);
-  const hidden = f.settings.read("alice");
+  const hidden = f.settings.read("alice", testHost);
 
   assert.equal(schemaNode(hidden, "models.providers.claude"), undefined);
 
@@ -266,7 +274,7 @@ test("disabled providers' model defaults are hidden but kept, and listed models 
 
   // Enabling the provider again shows the saved value.
   f.setProviders(["fixture", "claude"]);
-  const shown = f.settings.read("alice");
+  const shown = f.settings.read("alice", testHost);
   assert.ok(listed(shown).includes("models.providers.claude.model"));
 
   assert.equal(
@@ -279,17 +287,21 @@ test("native model controls scope discovered models and derive reasoning choices
   const f = await fixture(t);
   f.setProviders(["claude"]);
 
-  f.settings.update("alice", {
-    set: {
-      task: { provider: "claude" },
-      models: {
-        profiles: { reviewer: { model: "claude:custom-saved-model" } },
-        providers: {
-          claude: { model: "claude-model", reasoning_effort: "max" },
+  f.settings.update(
+    "alice",
+    {
+      set: {
+        task: { provider: "claude" },
+        models: {
+          profiles: { reviewer: { model: "claude:custom-saved-model" } },
+          providers: {
+            claude: { model: "claude-model", reasoning_effort: "max" },
+          },
         },
       },
     },
-  });
+    testHost,
+  );
 
   const persisted = f.stored();
 
@@ -313,7 +325,7 @@ test("native model controls scope discovered models and derive reasoning choices
     },
   ];
 
-  const result = f.settings.read("alice", catalogs);
+  const result = f.settings.read("alice", testHost, catalogs);
   const field = (path: string) => schemaField(result, path);
 
   assert.deepEqual(field("models.providers.claude.model").enum, [
@@ -330,25 +342,33 @@ test("native model controls scope discovered models and derive reasoning choices
   ]);
 
   // A bare ID saved earlier stays the value of the option it matches.
-  f.settings.update("alice", {
-    set: { models: { profiles: { reviewer: { model: "claude-model" } } } },
-  });
+  f.settings.update(
+    "alice",
+    {
+      set: { models: { profiles: { reviewer: { model: "claude-model" } } } },
+    },
+    testHost,
+  );
 
   assert.deepEqual(
     schemaField(
-      f.settings.read("alice", catalogs),
+      f.settings.read("alice", testHost, catalogs),
       "models.profiles.reviewer.model",
     ).enum,
     ["", "claude-model", "claude:default"],
   );
 
-  f.settings.update("alice", {
-    set: {
-      models: {
-        profiles: { reviewer: { model: "claude:custom-saved-model" } },
+  f.settings.update(
+    "alice",
+    {
+      set: {
+        models: {
+          profiles: { reviewer: { model: "claude:custom-saved-model" } },
+        },
       },
     },
-  });
+    testHost,
+  );
 
   assert.ok(
     field("models.profiles.reviewer.reasoning_effort").enum?.includes("none"),
@@ -413,17 +433,21 @@ test("settings preserve custom models and unknown metadata while disabling effor
   const f = await fixture(t);
   const fixtureEffort = "models.providers.fixture.reasoning_effort";
 
-  f.settings.update("alice", {
-    set: {
-      models: {
-        providers: {
-          fixture: { model: "custom-model", reasoning_effort: "high" },
+  f.settings.update(
+    "alice",
+    {
+      set: {
+        models: {
+          providers: {
+            fixture: { model: "custom-model", reasoning_effort: "high" },
+          },
         },
       },
     },
-  });
+    testHost,
+  );
 
-  const unknown = f.settings.read("alice", [
+  const unknown = f.settings.read("alice", testHost, [
     {
       provider: "fixture",
       models: [
@@ -445,15 +469,19 @@ test("settings preserve custom models and unknown metadata while disabling effor
 
   assert.ok(schemaField(unknown, fixtureEffort).enum?.includes("none"));
 
-  f.settings.update("alice", {
-    set: {
-      models: { providers: { fixture: { model: "" } } },
+  f.settings.update(
+    "alice",
+    {
+      set: {
+        models: { providers: { fixture: { model: "" } } },
+      },
     },
-  });
+    testHost,
+  );
 
   const persisted = f.stored();
 
-  const disabled = f.settings.read("alice", [
+  const disabled = f.settings.read("alice", testHost, [
     {
       provider: "fixture",
       models: [
@@ -492,7 +520,7 @@ test("settings preserve custom models and unknown metadata while disabling effor
   assert.equal(fixtureScope?.id, "fixture");
   assert.equal(fixtureScope?.effort.unsupported, true);
 
-  const missing = f.settings.read("alice", [{ provider: "fixture" }]);
+  const missing = f.settings.read("alice", testHost, [{ provider: "fixture" }]);
 
   assert.equal(
     schemaField(missing, "models.providers.fixture.model").enum,
@@ -510,22 +538,26 @@ test("settings preserve custom models and unknown metadata while disabling effor
 test("model and reasoning defaults resolve independently from task through role and provider", async (t) => {
   const { settings } = await fixture(t);
 
-  settings.update("alice", {
-    set: {
-      task: { worker_profile: "reviewer" },
-      models: {
-        providers: {
-          fixture: { model: "provider-model", reasoning_effort: "medium" },
-        },
-        profiles: {
-          reviewer: { model: "role-model", reasoning_effort: "high" },
+  settings.update(
+    "alice",
+    {
+      set: {
+        task: { worker_profile: "reviewer" },
+        models: {
+          providers: {
+            fixture: { model: "provider-model", reasoning_effort: "medium" },
+          },
+          profiles: {
+            reviewer: { model: "role-model", reasoning_effort: "high" },
+          },
         },
       },
     },
-  });
+    testHost,
+  );
 
   const resolve = (args: Record<string, unknown> = {}) => {
-    const input = settings.taskInput("alice", args);
+    const input = settings.taskInput("alice", args, testHost);
 
     return [input.model, input.reasoning_effort];
   };
@@ -552,14 +584,18 @@ test("model and reasoning defaults resolve independently from task through role 
     "medium",
   ]);
 
-  settings.update("alice", {
-    set: {
-      models: {
-        profiles: { reviewer: { model: "" } },
-        providers: { fixture: { reasoning_effort: "default" } },
+  settings.update(
+    "alice",
+    {
+      set: {
+        models: {
+          profiles: { reviewer: { model: "" } },
+          providers: { fixture: { reasoning_effort: "default" } },
+        },
       },
     },
-  });
+    testHost,
+  );
 
   assert.deepEqual(resolve(), ["provider-model", "high"]);
 
@@ -568,9 +604,13 @@ test("model and reasoning defaults resolve independently from task through role 
     undefined,
   ]);
 
-  settings.update("alice", {
-    set: { models: { providers: { fixture: { model: "" } } } },
-  });
+  settings.update(
+    "alice",
+    {
+      set: { models: { providers: { fixture: { model: "" } } } },
+    },
+    testHost,
+  );
 
   assert.deepEqual(resolve({ worker_profile: "researcher" }), [
     undefined,
@@ -582,44 +622,63 @@ test("effective provider and role select the matching defaults and isolate owner
   const f = await fixture(t);
   f.setProviders(["fixture", "claude"]);
 
-  f.settings.update("alice", {
-    set: {
-      task: { provider: "claude", worker_profile: "researcher" },
-      models: {
-        providers: {
-          claude: { model: "claude-model" },
-          fixture: { model: "fixture-model" },
-        },
-        profiles: {
-          researcher: { reasoning_effort: "high" },
-          reviewer: { model: "review-model" },
+  f.settings.update(
+    "alice",
+    {
+      set: {
+        task: { provider: "claude", worker_profile: "researcher" },
+        models: {
+          providers: {
+            claude: { model: "claude-model" },
+            fixture: { model: "fixture-model" },
+          },
+          profiles: {
+            researcher: { reasoning_effort: "high" },
+            reviewer: { model: "review-model" },
+          },
         },
       },
     },
-  });
+    testHost,
+  );
 
-  const defaults = f.settings.taskInput("alice", {});
+  const defaults = f.settings.taskInput("alice", {}, testHost);
   assert.equal(defaults.model, "claude-model");
   assert.equal(defaults.reasoning_effort, "high");
 
   assert.equal(
-    f.settings.taskInput("alice", { provider: "fixture" }).model,
+    f.settings.taskInput("alice", { provider: "fixture" }, testHost).model,
     "fixture-model",
   );
 
   assert.equal(
-    f.settings.taskInput("alice", { worker_profile: "reviewer" }).model,
+    f.settings.taskInput("alice", { worker_profile: "reviewer" }, testHost)
+      .model,
     "review-model",
   );
 
-  assert.equal(f.settings.taskInput("bob", {}).model, undefined);
-  assert.equal(f.settings.taskInput("bob", {}).reasoning_effort, undefined);
-  f.reopen();
-  assert.equal(f.settings.taskInput("alice", {}).model, "claude-model");
-  assert.equal(f.settings.taskInput("alice", {}).reasoning_effort, "high");
+  assert.equal(f.settings.taskInput("bob", {}, testHost).model, undefined);
 
   assert.equal(
-    f.settings.values("bob").models.profiles.researcher.reasoning_effort,
+    f.settings.taskInput("bob", {}, testHost).reasoning_effort,
+    undefined,
+  );
+
+  f.reopen();
+
+  assert.equal(
+    f.settings.taskInput("alice", {}, testHost).model,
+    "claude-model",
+  );
+
+  assert.equal(
+    f.settings.taskInput("alice", {}, testHost).reasoning_effort,
+    "high",
+  );
+
+  assert.equal(
+    f.settings.values("bob", testHost).models.profiles.researcher
+      .reasoning_effort,
     "default",
   );
 });
@@ -628,18 +687,22 @@ test("a task runs on the provider its model or its profile's model belongs to", 
   const f = await fixture(t);
   f.setProviders(["fixture", "claude"]);
 
-  f.settings.update("alice", {
-    set: {
-      task: { provider: "claude", worker_profile: "reviewer" },
-      models: {
-        profiles: {
-          reviewer: { model: "fixture:fast" },
-          researcher: { model: "listed" },
-          implementer: { model: "default" },
+  f.settings.update(
+    "alice",
+    {
+      set: {
+        task: { provider: "claude", worker_profile: "reviewer" },
+        models: {
+          profiles: {
+            reviewer: { model: "fixture:fast" },
+            researcher: { model: "listed" },
+            implementer: { model: "default" },
+          },
         },
       },
     },
-  });
+    testHost,
+  );
 
   const choice = (value: string) => ({
     value,
@@ -657,7 +720,7 @@ test("a task runs on the provider its model or its profile's model belongs to", 
   ];
 
   const start = (args: Record<string, unknown> = {}) => {
-    const input = f.settings.taskInput("alice", args, catalogs);
+    const input = f.settings.taskInput("alice", args, testHost, catalogs);
 
     return [input.provider, input.model];
   };
@@ -695,16 +758,20 @@ test("a task runs on the provider its model or its profile's model belongs to", 
 test("invalid settings updates cannot partially persist other settings", async (t) => {
   const f = await fixture(t);
 
-  f.settings.update("alice", {
-    set: {
-      models: {
-        providers: {
-          fixture: { model: "saved-model", reasoning_effort: "medium" },
+  f.settings.update(
+    "alice",
+    {
+      set: {
+        models: {
+          providers: {
+            fixture: { model: "saved-model", reasoning_effort: "medium" },
+          },
         },
+        task: { budget: budgets({}, { enabled: true, amount: 121 }) },
       },
-      task: { budget: budgets({}, { enabled: true, amount: 121 }) },
     },
-  });
+    testHost,
+  );
 
   const original = f.stored();
   const runtime = (amount: number) => budgets({}, { amount });
@@ -742,7 +809,7 @@ test("invalid settings updates cannot partially persist other settings", async (
 
   for (const [set, error] of invalid) {
     assert.throws(
-      () => f.settings.update("alice", { set }),
+      () => f.settings.update("alice", { set }, testHost),
       error ?? Error,
       JSON.stringify(set),
     );
@@ -754,15 +821,19 @@ test("invalid settings updates cannot partially persist other settings", async (
 test("invalid task selections fail before inherited defaults can hide them", async (t) => {
   const { settings } = await fixture(t);
 
-  settings.update("alice", {
-    set: {
-      models: {
-        providers: {
-          fixture: { model: "fallback-model", reasoning_effort: "high" },
+  settings.update(
+    "alice",
+    {
+      set: {
+        models: {
+          providers: {
+            fixture: { model: "fallback-model", reasoning_effort: "high" },
+          },
         },
       },
     },
-  });
+    testHost,
+  );
 
   for (const args of [
     { model: 123 },
@@ -771,14 +842,19 @@ test("invalid task selections fail before inherited defaults can hide them", asy
     { reasoning_effort: "unsupported" },
     { reasoning_effort: null },
   ]) {
-    assert.throws(() => settings.taskInput("alice", args));
+    assert.throws(() => settings.taskInput("alice", args, testHost));
   }
 });
 
 test("a model's length limit counts its ID, not its provider tag", async (t) => {
   const { settings } = await fixture(t);
   const id = "x".repeat(200);
-  const input = settings.taskInput("alice", { model: `fixture:${id}` });
+
+  const input = settings.taskInput(
+    "alice",
+    { model: `fixture:${id}` },
+    testHost,
+  );
 
   assert.equal(input.model, id);
 });
@@ -786,20 +862,28 @@ test("a model's length limit counts its ID, not its provider tag", async (t) => 
 test("budget switches keep the amount across edits and restart", async (t) => {
   const f = await fixture(t);
 
-  f.settings.update("alice", {
-    set: {
-      task: {
-        budget: budgets(
-          { enabled: true, amount: 7 },
-          { enabled: true, amount: 9 },
-        ),
+  f.settings.update(
+    "alice",
+    {
+      set: {
+        task: {
+          budget: budgets(
+            { enabled: true, amount: 7 },
+            { enabled: true, amount: 9 },
+          ),
+        },
       },
     },
-  });
+    testHost,
+  );
 
-  const disabled = f.settings.update("alice", {
-    set: { task: { budget: budgets({ enabled: false }) } },
-  });
+  const disabled = f.settings.update(
+    "alice",
+    {
+      set: { task: { budget: budgets({ enabled: false }) } },
+    },
+    testHost,
+  );
 
   assert.deepEqual(settingsUpdateOutputSchema.parse(disabled), disabled);
 
@@ -809,7 +893,10 @@ test("budget switches keep the amount across edits and restart", async (t) => {
   });
 
   assert.deepEqual(
-    settingAt(f.settings.read("alice").values, "task.budget.max_cost_usd"),
+    settingAt(
+      f.settings.read("alice", testHost).values,
+      "task.budget.max_cost_usd",
+    ),
     {
       enabled: false,
       amount: 7,
@@ -817,24 +904,31 @@ test("budget switches keep the amount across edits and restart", async (t) => {
   );
 
   const taskBudget = () =>
-    f.settings.taskInput("alice", { description: "Review" }).budget;
+    f.settings.taskInput("alice", { description: "Review" }, testHost).budget;
 
   assert.equal(taskBudget().max_cost_usd, null);
 
   // A host resubmits the amount when another setting changes. The off switch wins.
-  f.settings.update("alice", {
-    set: {
-      task: {
-        worker_profile: "implementer",
-        budget: budgets({ enabled: false, amount: 11 }),
+  f.settings.update(
+    "alice",
+    {
+      set: {
+        task: {
+          worker_profile: "implementer",
+          budget: budgets({ enabled: false, amount: 11 }),
+        },
       },
     },
-  });
+    testHost,
+  );
 
   f.reopen();
 
   assert.deepEqual(
-    settingAt(f.settings.read("alice").values, "task.budget.max_cost_usd"),
+    settingAt(
+      f.settings.read("alice", testHost).values,
+      "task.budget.max_cost_usd",
+    ),
     {
       enabled: false,
       amount: 11,
@@ -842,20 +936,31 @@ test("budget switches keep the amount across edits and restart", async (t) => {
   );
 
   // Editing the amount leaves the limit off.
-  f.settings.update("alice", {
-    set: { task: { budget: budgets({ amount: 12 }) } },
-  });
+  f.settings.update(
+    "alice",
+    {
+      set: { task: { budget: budgets({ amount: 12 }) } },
+    },
+    testHost,
+  );
 
-  assert.deepEqual(f.settings.values("alice").task.budget.max_cost_usd, {
-    enabled: false,
-    amount: 12,
-  });
+  assert.deepEqual(
+    f.settings.values("alice", testHost).task.budget.max_cost_usd,
+    {
+      enabled: false,
+      amount: 12,
+    },
+  );
 
   assert.equal(taskBudget().max_cost_usd, null);
 
-  const enabled = f.settings.update("alice", {
-    set: { task: { budget: budgets({ enabled: true }) } },
-  });
+  const enabled = f.settings.update(
+    "alice",
+    {
+      set: { task: { budget: budgets({ enabled: true }) } },
+    },
+    testHost,
+  );
 
   assert.deepEqual(settingAt(enabled.values, "task.budget.max_cost_usd"), {
     enabled: true,
@@ -863,10 +968,17 @@ test("budget switches keep the amount across edits and restart", async (t) => {
   });
 
   assert.deepEqual(taskBudget(), { max_runtime_minutes: 9, max_cost_usd: 12 });
-  assert.equal(f.settings.values("alice").task.worker_profile, "implementer");
+
+  assert.equal(
+    f.settings.values("alice", testHost).task.worker_profile,
+    "implementer",
+  );
 
   assert.deepEqual(
-    settingAt(f.settings.read("bob").values, "task.budget.max_cost_usd"),
+    settingAt(
+      f.settings.read("bob", testHost).values,
+      "task.budget.max_cost_usd",
+    ),
     {
       enabled: false,
       amount: 5,
@@ -878,31 +990,35 @@ test("removed providers fall back on effective reads without rewriting saved def
   const f = await fixture(t);
   f.setProviders(["claude", "fixture"]);
 
-  f.settings.update("alice", {
-    set: {
-      task: {
-        provider: "claude",
-        budget: budgets({}, { enabled: true, amount: 7 }),
+  f.settings.update(
+    "alice",
+    {
+      set: {
+        task: {
+          provider: "claude",
+          budget: budgets({}, { enabled: true, amount: 7 }),
+        },
       },
     },
-  });
+    testHost,
+  );
 
   const persisted = f.stored();
   f.setProviders(["fixture"]);
   f.reopen();
 
   assert.equal(
-    settingAt(f.settings.read("alice").values, "task.provider"),
+    settingAt(f.settings.read("alice", testHost).values, "task.provider"),
     "fixture",
   );
 
   assert.equal(
-    f.settings.taskInput("alice", { description: "Review" }).provider,
+    f.settings.taskInput("alice", { description: "Review" }, testHost).provider,
     "fixture",
   );
 
   assert.deepEqual(
-    schemaField(f.settings.read("alice"), "task.provider").enum,
+    schemaField(f.settings.read("alice", testHost), "task.provider").enum,
     ["fixture"],
   );
 
@@ -910,14 +1026,17 @@ test("removed providers fall back on effective reads without rewriting saved def
   f.setProviders(["claude", "fixture"]);
 
   assert.equal(
-    settingAt(f.settings.read("alice").values, "task.provider"),
+    settingAt(f.settings.read("alice", testHost).values, "task.provider"),
     "claude",
   );
 
-  assert.deepEqual(f.settings.values("alice").task.budget.max_runtime_minutes, {
-    enabled: true,
-    amount: 7,
-  });
+  assert.deepEqual(
+    f.settings.values("alice", testHost).task.budget.max_runtime_minutes,
+    {
+      enabled: true,
+      amount: 7,
+    },
+  );
 
   assert.deepEqual(f.stored(), persisted);
 });
@@ -925,9 +1044,14 @@ test("removed providers fall back on effective reads without rewriting saved def
 test("Claude session restrictions are scalar user-only settings with stored defaults", async (t) => {
   const f = await fixture(t);
 
-  const keys = ["sandbox", "subagents", "settings_files", "user_mcp"] as const;
+  const keys = [
+    "sandbox",
+    "subagents",
+    "claude_code_settings",
+    "user_mcp",
+  ] as const;
 
-  const before = f.settings.values("alice");
+  const before = f.settings.values("alice", testHost);
 
   assert.deepEqual(
     Object.fromEntries(
@@ -936,7 +1060,7 @@ test("Claude session restrictions are scalar user-only settings with stored defa
     claudeOverrideDefaults,
   );
 
-  const read = f.settings.read("alice");
+  const read = f.settings.read("alice", testHost);
   assert.equal(schemaField(read, "providers").userOnly, true);
 
   for (const key of keys) {
@@ -953,31 +1077,39 @@ test("Claude session restrictions are scalar user-only settings with stored defa
     ...keys.map((key) => `providers.claude.${key}`),
   ]);
 
-  f.settings.update("alice", {
-    set: {
-      providers: {
-        claude: {
-          sandbox: true,
-          subagents: true,
-          settings_files: false,
-          user_mcp: false,
+  f.settings.update(
+    "alice",
+    {
+      set: {
+        providers: {
+          claude: {
+            sandbox: true,
+            subagents: true,
+            claude_code_settings: false,
+            user_mcp: false,
+          },
         },
       },
     },
-  });
+    testHost,
+  );
 
   f.reopen();
-  const after = f.settings.values("alice");
+  const after = f.settings.values("alice", testHost);
   assert.equal(after.providers.claude?.sandbox, true);
   assert.equal(after.providers.claude?.subagents, true);
-  assert.equal(after.providers.claude?.settings_files, false);
+  assert.equal(after.providers.claude?.claude_code_settings, false);
   assert.equal(after.providers.claude?.user_mcp, false);
   assert.equal(after.task.budget.max_runtime_minutes.enabled, false);
 
   assert.throws(() =>
-    f.settings.update("alice", {
-      set: { providers: { claude: { sandbox: "extension" } } },
-    }),
+    f.settings.update(
+      "alice",
+      {
+        set: { providers: { claude: { sandbox: "extension" } } },
+      },
+      testHost,
+    ),
   );
 });
 
@@ -992,52 +1124,73 @@ test("settings accept a new built-in's metadata without provider-ID handling", a
     }),
   );
 
-  const result = settings.read("alice");
+  const result = settings.read("alice", testHost);
   assert.equal(settingAt(result.values, "task.provider"), "new-built-in");
   assert.deepEqual(schemaField(result, "task.provider").enum, ["new-built-in"]);
 
-  settings.update("alice", {
-    set: {
-      task: { provider: "new-built-in" },
-      models: { profiles: { implementer: { model: "new-model" } } },
+  settings.update(
+    "alice",
+    {
+      set: {
+        task: { provider: "new-built-in" },
+        models: { profiles: { implementer: { model: "new-model" } } },
+      },
     },
-  });
+    testHost,
+  );
 
-  assert.equal(settings.taskInput("alice", {}).model, "new-model");
+  assert.equal(settings.taskInput("alice", {}, testHost).model, "new-model");
 });
 
 test("execution approval defaults do not change native Claude settings", async (t) => {
   const f = await fixture(t);
   f.setProviders(["claude", "fixture"]);
 
-  f.settings.update("alice", {
-    set: {
-      providers: { claude: { permission_mode: "plan" } },
-      approvals: { decider: "parent_agent" },
+  f.settings.update(
+    "alice",
+    {
+      set: {
+        providers: { claude: { permission_mode: "plan" } },
+        approvals: { decider: "parent_agent" },
+      },
     },
-  });
+    testHost,
+  );
 
-  f.settings.update("alice", {
-    set: { approvals: { execution_mode: "auto_approve" } },
-  });
+  f.settings.update(
+    "alice",
+    {
+      set: { approvals: { execution_mode: "auto_approve" } },
+    },
+    testHost,
+  );
 
-  const values = f.settings.values("alice");
+  const values = f.settings.values("alice", testHost);
   assert.equal(values.providers.claude?.permission_mode, "plan");
   assert.equal(values.approvals.decider, "parent_agent");
   assert.equal(values.approvals.execution_mode, "auto_approve");
 
-  const claudeInput = f.settings.taskInput("alice", { provider: "claude" });
+  const claudeInput = f.settings.taskInput(
+    "alice",
+    { provider: "claude" },
+    testHost,
+  );
+
   assert.equal("approval_mode" in claudeInput, false);
   assert.equal("provider_options" in claudeInput, false);
 
   assert.equal(
-    f.settings.taskInput("alice", { provider: "fixture" }).approval_mode,
+    f.settings.taskInput("alice", { provider: "fixture" }, testHost)
+      .approval_mode,
     undefined,
   );
 
   assert.equal(
-    f.settings.taskInput("alice", { provider: "claude", approval_mode: "deny" })
-      .approval_mode,
+    f.settings.taskInput(
+      "alice",
+      { provider: "claude", approval_mode: "deny" },
+      testHost,
+    ).approval_mode,
     "deny",
   );
 });
@@ -1067,9 +1220,12 @@ test("updates to user-only settings need user authority and save nothing", async
       "Automatically add chat projects",
     ],
   ] as const) {
-    assert.throws(() => f.settings.update("alice", { set }, "parent"), {
-      message: `Changing ${title} requires a user decision in settings`,
-    });
+    assert.throws(
+      () => f.settings.update("alice", { set }, testHost, "parent"),
+      {
+        message: `Changing ${title} requires a user decision in settings`,
+      },
+    );
   }
 
   assert.deepEqual(f.stored(), before);
@@ -1083,20 +1239,21 @@ test("updates to user-only settings need user authority and save nothing", async
         models: { providers: { fixture: { model: "agent-model" } } },
       },
     },
+    testHost,
     "parent",
   );
 
-  assert.equal(f.settings.values("alice").task.worker_profile, "implementer");
+  assert.equal(
+    f.settings.values("alice", testHost).task.worker_profile,
+    "implementer",
+  );
 });
 
 test("malformed or pre-grouping stored settings fail with their owner instead of resetting to defaults", async (t) => {
   const f = await fixture(t);
 
   f.seedStored("alice", {
-    task: {
-      provider: "fixture",
-      budget: { max_cost_usd: { amount: "lots" } },
-    },
+    task: { budget: { max_cost_usd: { amount: "lots" } } },
   });
 
   // A body saved with the flat keys used before settings were grouped.
@@ -1104,127 +1261,45 @@ test("malformed or pre-grouping stored settings fail with their owner instead of
 
   for (const owner of ["alice", "bob"]) {
     const malformed = new RegExp(`Stored settings for ${owner} is malformed`);
-    assert.throws(() => f.settings.values(owner), malformed);
-    assert.throws(() => f.settings.read(owner), malformed);
+    assert.throws(() => f.settings.values(owner, testHost), malformed);
+    assert.throws(() => f.settings.read(owner, testHost), malformed);
   }
 });
 
-test("legacy global defaults are discarded without losing provider and profile settings", async (t) => {
+test("each host saves its own provider and profile models, starting from its default", async (t) => {
   const f = await fixture(t);
+  f.setProviders(["claude", "codex"]);
+  const codex = { id: "codex", defaultProvider: "claude" };
+  const claudeCode = { id: "claude-code", defaultProvider: "codex" };
 
-  const legacy = {
-    ...f.settings.defaults(),
-    models: {
-      ...f.settings.defaults().models,
-      global: { model: "obsolete-model", reasoning_effort: "max" },
-      providers: {
-        fixture: { model: "provider-model", reasoning_effort: "high" },
-      },
-      profiles: {
-        implementer: { model: "profile-model", reasoning_effort: "default" },
-      },
-    },
+  const choices = (host: typeof codex) => {
+    const { task, models } = f.settings.values("alice", host);
+
+    return [task.provider, models.profiles.implementer.model];
   };
 
-  f.seedStored("alice", legacy);
-
-  f.reopen();
-
-  const read = f.settings.read("alice");
-  assert.equal(schemaNode(read, "models.global"), undefined);
-  assert.equal(settingAt(read.values, "models.global"), undefined);
-  assert.equal(f.settings.taskInput("alice", {}).model, "profile-model");
-  assert.equal(f.settings.taskInput("alice", {}).reasoning_effort, "high");
-
-  assert.equal(
-    JSON.parse(exportSettings(f.settings, "alice").document).settings.models
-      .global,
-    undefined,
-  );
-
-  const imported = importSettings(f.settings, "bob", {
-    document: JSON.stringify({ format: 2, settings: legacy }),
-  });
-
-  assert.deepEqual(imported.ignored, [
-    "models.global.model",
-    "models.global.reasoning_effort",
-  ]);
-
-  assert.deepEqual(f.settings.values("bob"), f.settings.values("alice"));
-
-  assert.throws(() =>
-    f.settings.update("alice", {
-      set: { models: { global: { model: "revived" } } },
-    }),
-  );
-
-  f.settings.update("alice", {
-    set: {
-      models: {
-        profiles: { implementer: { model: "" } },
-        providers: { fixture: { model: "", reasoning_effort: "default" } },
+  const save = (host: typeof codex, provider: string, model: string) =>
+    f.settings.update(
+      "alice",
+      {
+        set: {
+          task: { provider },
+          models: { profiles: { implementer: { model } } },
+        },
       },
-    },
-  });
+      host,
+    );
+
+  assert.deepEqual(choices(codex), ["claude", ""]);
+  save(codex, "codex", "claude:opus");
+  assert.deepEqual(choices(claudeCode), ["codex", ""]);
+  save(claudeCode, "claude", "listed");
 
   f.reopen();
-  assert.equal(f.settings.taskInput("alice", {}).model, undefined);
-  assert.equal(f.settings.taskInput("alice", {}).reasoning_effort, undefined);
+  assert.deepEqual(choices(codex), ["codex", "claude:opus"]);
+  assert.deepEqual(choices(claudeCode), ["claude", "listed"]);
 
-  const persisted = f.store.database.client
-    .prepare("SELECT body FROM user_settings WHERE owner = ?")
-    .get("alice") as { body: string };
-
-  assert.equal(JSON.parse(persisted.body).models.global, undefined);
-});
-
-const codex = { id: "codex", defaultProvider: "claude" };
-const claudeCode = { id: "claude-code", defaultProvider: "codex" };
-
-test("each host saves its own task provider, starting from its default", async (t) => {
-  const f = await fixture(t);
-  f.setProviders(["claude", "codex"]);
-
-  const initialProvider = (host: typeof codex) =>
-    f.settings.taskInput("alice", { description: "Review" }, [], host).provider;
-
-  assert.equal(initialProvider(codex), "claude");
-  assert.equal(initialProvider(claudeCode), "codex");
-
-  // Each host keeps the provider it saved last.
-  for (const [host, provider] of [
-    [codex, "codex"],
-    [claudeCode, "claude"],
-  ] as const) {
-    f.settings.update("alice", { set: { task: { provider } } }, "user", host);
-  }
-
-  assert.equal(f.settings.values("alice", codex).task.provider, "codex");
-  const { values, defaults } = f.settings.read("alice", [], claudeCode);
-  assert.equal(settingAt(values, "task.provider"), "claude");
-  assert.equal(settingAt(defaults, "task.provider"), "codex");
-});
-
-test("the previous single-host provider stays with Codex after an upgrade", async (t) => {
-  const f = await fixture(t);
-  f.setProviders(["claude", "codex"]);
-  const saved = f.settings.defaults();
-  saved.task.provider = "codex";
-
-  f.seedStored("alice", saved);
-
-  assert.equal(f.settings.taskInput("alice", {}, [], codex).provider, "codex");
-
-  f.settings.update(
-    "alice",
-    { set: { task: { provider: "claude" } } },
-    "user",
-    claudeCode,
-  );
-
-  f.reopen();
-
-  assert.equal(f.settings.values("alice", codex).task.provider, "codex");
-  assert.equal(f.settings.values("alice", claudeCode).task.provider, "claude");
+  // An untagged model needs catalogs only in the host that saved it.
+  assert.equal(f.settings.needsCatalogs("alice", {}, claudeCode), true);
+  assert.equal(f.settings.needsCatalogs("alice", {}, codex), false);
 });

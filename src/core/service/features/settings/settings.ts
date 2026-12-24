@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { once } from "../../../shared/once.ts";
 import {
   providerMetadata,
   type ProviderMetadata,
@@ -31,15 +32,20 @@ import {
   unsupportedEffortWarning,
 } from "../../../shared/settings/settings-document.ts";
 import {
+  hostSetting,
+  hostSettingsPatchSchema,
   mergeSettings,
   settingPaths,
   settingSchemaAt,
   settingsDefaults,
   settingsPatchSchema,
-  settingsSchema,
+  sharedSettingsSchema,
   userOnlySetting,
+  withSetting,
   type SettingsValues,
+  type SharedSettings,
 } from "../../../shared/settings/settings-schema.ts";
+import { speedPath } from "../../../shared/settings/speed-setting.ts";
 import {
   modelNameSchema,
   reasoningSchema,
@@ -47,7 +53,7 @@ import {
 } from "../../../shared/tasks/model.ts";
 import { scalarText } from "../../../shared/text.ts";
 import { type Database } from "../../platform/database/database.ts";
-import { checkStored, decodeStored } from "../../platform/database/decode.ts";
+import { decodeStored } from "../../platform/database/decode.ts";
 import type { HostAdapter } from "../../platform/host/host-adapter.ts";
 import { activeRuntime } from "../../platform/wsl/windows-host.ts";
 import { userSettings } from "./schema.ts";
@@ -84,18 +90,17 @@ function enabledEntries<T>(record: Record<string, T>, ids: string[]) {
 const limit = ({ enabled, amount }: { enabled: boolean; amount: number }) =>
   enabled ? amount : null;
 
-/** Each host saves its own default task provider. */
+/** The host a request came from, whose own settings apply. */
 export type SettingsHost = Pick<HostAdapter, "id" | "defaultProvider">;
 
-/** The stored body: the values, plus each host's saved task provider. */
-const storedSchema = z.looseObject({
-  host_providers: z.record(z.string(), z.string()).optional(),
-});
+/** The stored body: shared settings, and what the user saved in each host. */
+const storedSchema = once(() =>
+  sharedSettingsSchema().extend({
+    hosts: z.record(z.string(), hostSettingsPatchSchema()).default({}),
+  }),
+);
 
-type SavedSettings = {
-  values: SettingsValues;
-  hostProviders: Record<string, string>;
-};
+type StoredSettings = z.infer<ReturnType<typeof storedSchema>>;
 
 export class Settings {
   readonly providers: () => [string, ...string[]];
@@ -120,75 +125,51 @@ export class Settings {
     };
   }
 
-  /** The values a new user starts with, which resets restore. */
-  defaults(host?: SettingsHost): SettingsValues {
-    const providers = this.providers();
+  /** The values a new user starts with in a host, which resets restore. */
+  defaults(host: SettingsHost): SettingsValues {
+    return settingsDefaults(this.enabledProvider(host.defaultProvider));
+  }
 
-    return settingsDefaults(
-      host && providers.includes(host.defaultProvider)
-        ? host.defaultProvider
-        : providers[0],
+  shared(owner: string): SharedSettings {
+    return this.saved(owner);
+  }
+
+  /** The settings in one host, with a provider that's still enabled. */
+  values(owner: string, host: SettingsHost): SettingsValues {
+    return this.inHost(this.saved(owner), host);
+  }
+
+  private inHost(
+    { hosts, ...shared }: StoredSettings,
+    host: SettingsHost,
+  ): SettingsValues {
+    const values = mergeSettings(
+      mergeSettings(this.defaults(host), shared),
+      hosts[host.id] ?? {},
     );
-  }
 
-  /**
-   * The owner's saved settings, with a provider that's still enabled. With a
-   * host, the task provider is the one saved for that host, or its default.
-   */
-  values(owner: string, host?: SettingsHost): SettingsValues {
-    return this.effective(this.saved(owner), host);
-  }
-
-  /** Applies the requested host to a freshly read or merged settings object. */
-  private effective(
-    { values, hostProviders }: SavedSettings,
-    host?: SettingsHost,
-  ) {
-    const provider = host
-      ? (hostProviders[host.id] ?? host.defaultProvider)
-      : values.task.provider;
-
-    // A saved provider can disappear when the service configuration changes.
-    const enabled = this.providers();
-
-    values.task.provider = enabled.includes(provider) ? provider : enabled[0];
+    values.task.provider = this.enabledProvider(values.task.provider);
 
     return values;
   }
 
-  private saved(owner: string): SavedSettings {
+  /** A saved provider can disappear when the service configuration changes. */
+  private enabledProvider(provider: string) {
+    const enabled = this.providers();
+
+    return enabled.includes(provider) ? provider : enabled[0];
+  }
+
+  private saved(owner: string): StoredSettings {
     const row = this.database.orm
       .select({ body: userSettings.body })
       .from(userSettings)
       .where(eq(userSettings.owner, owner))
       .get();
 
-    if (!row) return { values: this.defaults(), hostProviders: {} };
-
-    const record = `settings for ${owner}`;
-
-    const { host_providers: hostProviders, ...stored } = decodeStored(
-      storedSchema,
-      row.body,
-      record,
-    );
-
-    // Retired global defaults never migrate into provider or profile choices.
-    if (
-      stored.models &&
-      typeof stored.models === "object" &&
-      !Array.isArray(stored.models)
-    ) {
-      delete (stored.models as Record<string, unknown>).global;
-    }
-
-    const values = checkStored(settingsSchema(), stored, record);
-
-    // Before host-specific defaults, Codex was the only host.
-    return {
-      values,
-      hostProviders: hostProviders ?? { codex: values.task.provider },
-    };
+    return row
+      ? decodeStored(storedSchema(), row.body, `settings for ${owner}`)
+      : storedSchema().parse({ task: {} });
   }
 
   /** A fixture worker can show another provider’s settings alongside its own model defaults. */
@@ -243,8 +224,8 @@ export class Settings {
 
   read(
     owner: string,
+    host: SettingsHost,
     catalogs: ScopeInput["catalogs"] = [],
-    host?: SettingsHost,
   ) {
     const providers = this.providers();
     const groups = this.groups(providers);
@@ -328,12 +309,12 @@ export class Settings {
     });
   }
 
-  /** Saves a partial update. With a host, the task provider is saved for it. */
+  /** Saves a partial update. */
   update(
     owner: string,
     input: unknown,
+    host: SettingsHost,
     authority: InputAuthority = "user",
-    host?: SettingsHost,
   ) {
     const { set } = settingsUpdateSchema().parse(input);
 
@@ -358,20 +339,17 @@ export class Settings {
     }
 
     // Synchronous read/merge/write preserves omitted fields across concurrent requests.
-    const saved = this.saved(owner);
-    const current = this.effective(saved);
-    const { hostProviders } = saved;
-
-    const values = settingsSchema().parse(
-      mergeSettings(current, z.record(z.string(), z.unknown()).parse(set)),
+    const saved = settingPaths(set).reduce(
+      (merged, path) =>
+        withSetting(
+          merged,
+          hostSetting(path) ? `hosts.${host.id}.${path}` : path,
+          settingAt(set, path),
+        ),
+      this.saved(owner),
     );
 
-    if (host && provider !== undefined) {
-      hostProviders[host.id] = scalarText(provider);
-      values.task.provider = current.task.provider;
-    }
-
-    const body = JSON.stringify({ ...values, host_providers: hostProviders });
+    const body = JSON.stringify(saved);
 
     this.database.orm
       .insert(userSettings)
@@ -382,7 +360,7 @@ export class Settings {
     this.changed(owner);
 
     return {
-      values: this.shown(this.effective({ values, hostProviders }, host)),
+      values: this.shown(this.inHost(saved, host)),
     };
   }
 
@@ -392,9 +370,9 @@ export class Settings {
    * only a catalog can place. A request that names both a provider and a
    * model runs them as given.
    */
-  needsCatalogs(owner: string, input: unknown) {
+  needsCatalogs(owner: string, input: unknown, host: SettingsHost) {
     const args = z.record(z.string(), z.unknown()).parse(input);
-    const values = this.values(owner);
+    const values = this.values(owner, host);
     const requested = scalarText(args.model);
     if (requested && args.provider !== undefined) return false;
 
@@ -417,8 +395,8 @@ export class Settings {
   taskInput(
     owner: string,
     input: unknown,
+    host: SettingsHost,
     catalogs: ModelCatalog[] = [],
-    host?: SettingsHost,
   ) {
     const args = z.record(z.string(), z.unknown()).parse(input);
 
@@ -457,9 +435,16 @@ export class Settings {
     const reasoning =
       args.reasoning_effort === "default" ? undefined : args.reasoning_effort;
 
+    const speeds = [
+      args.speed,
+      settingAt(defaults, speedPath(scalarText(provider))),
+    ];
+
     return Object.assign({}, args, {
       model: splitModel(model).model || saved.model,
       reasoning_effort: reasoning ?? saved.reasoning_effort,
+      // Left out, the task runs at the speed the provider's own settings choose.
+      speed: speeds.find((speed) => speed && speed !== "default"),
       provider,
       worker_profile: args.worker_profile ?? task.worker_profile,
       workspace_strategy: args.workspace_strategy ?? task.workspace_strategy,

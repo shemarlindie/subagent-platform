@@ -4,7 +4,7 @@ import { isAbsolute } from "node:path";
 
 import { z } from "zod";
 
-import { CommandCache } from "../../../../core/service/features/providers/command-cache.ts";
+import { KeyedReads } from "../../../../core/service/features/providers/keyed-reads.ts";
 import {
   ExecutionLost,
   RunError,
@@ -15,7 +15,8 @@ import type {
   TurnOutput,
 } from "../../../../core/service/features/providers/types.ts";
 import { logError } from "../../../../core/service/platform/logging/logger.ts";
-import type { Task } from "../../../../core/shared/tasks/model.ts";
+import type { ProviderCommand } from "../../../../core/shared/providers/types.ts";
+import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { storedOptions } from "../../shared/settings.ts";
 import { codexTaskPolicy } from "../configuration/task-policy.ts";
 import { readWorkspaceSkills } from "../configuration/workspace-skills.ts";
@@ -57,7 +58,10 @@ function commandReadFailed(error: unknown): never {
 }
 
 export class CodexProvider implements Provider {
-  private commandCache = new CommandCache();
+  private commandReads = new KeyedReads<ProviderCommand[]>(
+    "provider.commands_failed",
+  );
+
   readonly id = "codex";
   readonly taskPolicy = codexTaskPolicy;
   readonly capabilities = {
@@ -147,7 +151,7 @@ export class CodexProvider implements Provider {
   async commands(task: Task) {
     // Slash commands always start a new turn.
     task = { ...task, turn: task.turn + 1 };
-    const cwd = task.workspace ?? task.repository;
+    const cwd = taskFolder(task);
 
     const settings = await this.options
       .settings(task, false)
@@ -173,7 +177,7 @@ export class CodexProvider implements Provider {
       integrations,
     ]);
 
-    return this.commandCache.get(key, discover);
+    return this.commandReads.get(key, discover);
   }
 
   async run(ctx: RunContext, prompt: string) {

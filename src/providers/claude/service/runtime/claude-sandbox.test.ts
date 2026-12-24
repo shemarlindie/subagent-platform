@@ -126,7 +126,11 @@ test("settings choose whether sessions load Claude Code settings and their MCP s
   assert.equal(loaded.options.strictMcpConfig, undefined);
 
   // Without settings, servers from other MCP configuration stay out too.
-  const noSettings = await runWithPolicy({ ...parity, settings_files: false });
+  const noSettings = await runWithPolicy({
+    ...parity,
+    claude_code_settings: false,
+  });
+
   assert.deepEqual(noSettings.options.settingSources, []);
   assert.equal(noSettings.options.strictMcpConfig, true);
 

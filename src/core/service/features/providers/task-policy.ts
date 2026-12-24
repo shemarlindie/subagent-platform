@@ -8,7 +8,7 @@ import type { Settings } from "../settings/settings.ts";
 
 interface TaskPreparation {
   input: Start;
-  defaults: ReturnType<Settings["values"]>;
+  defaults: ReturnType<Settings["shared"]>;
   authority: InputAuthority;
 }
 

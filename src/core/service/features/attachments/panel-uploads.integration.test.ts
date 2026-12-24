@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { test } from "vitest";
 
+import { testHost } from "../../../../../tests/support/helpers.ts";
 import { callTool } from "../../platform/server/tools.ts";
 import {
   input,
@@ -35,13 +36,17 @@ test("only panel tools can supply local file bytes for worker snapshots", async 
     attachments: [upload("notes.txt", Buffer.from(text).toString("base64"))],
   };
 
-  await assert.rejects(callTool(c, "alice", "start_task", start), /source/);
+  await assert.rejects(
+    callTool(c, "alice", "start_task", start, testHost),
+    /source/,
+  );
 
   const { id } = (await callTool(
     c,
     "alice",
     "app_start_task",
     start,
+    testHost,
     "user",
   )) as { id: string };
 
@@ -61,7 +66,7 @@ test("only panel tools can supply local file bytes for worker snapshots", async 
   };
 
   await assert.rejects(
-    callTool(c, "alice", "send_message", followUp),
+    callTool(c, "alice", "send_message", followUp, testHost),
     /source/,
   );
 
@@ -70,6 +75,7 @@ test("only panel tools can supply local file bytes for worker snapshots", async 
     "alice",
     "app_send_message",
     followUp,
+    testHost,
     "user",
   )) as { message_id: string };
 
@@ -88,7 +94,7 @@ test("only panel tools can supply local file bytes for worker snapshots", async 
 
 test("a send reuses a staged file, and the host opens stored files by path", async () => {
   const { c, repo, store } = await setup();
-  const { id } = await c.start("alice", input(repo));
+  const { id } = await c.start("alice", input(repo), testHost);
   await until(() => store.get(id, "alice").status === "completed");
   const pdf = Buffer.from("%PDF-1.4\n%%EOF\n");
 
@@ -97,6 +103,7 @@ test("a send reuses a staged file, and the host opens stored files by path", asy
     "alice",
     "app_stage_file",
     { name: "Spec.pdf", data: pdf.toString("base64") },
+    testHost,
     "user",
   )) as { id: string; path: string };
 
@@ -120,6 +127,7 @@ test("a send reuses a staged file, and the host opens stored files by path", asy
           },
         ],
       },
+      testHost,
       "user",
     ) as Promise<{ message_id: string }>;
 
@@ -132,12 +140,19 @@ test("a send reuses a staged file, and the host opens stored files by path", asy
   const located = { task_id: id, message_id, position: 1 };
 
   assert.deepEqual(
-    await callTool(c, "alice", "app_get_attachment_path", located, "user"),
+    await callTool(
+      c,
+      "alice",
+      "app_get_attachment_path",
+      located,
+      testHost,
+      "user",
+    ),
     { path: stored },
   );
 
   await assert.rejects(
-    callTool(c, "bob", "app_get_attachment_path", located, "user"),
+    callTool(c, "bob", "app_get_attachment_path", located, testHost, "user"),
   );
 
   // An edited or expired copy can't stand in for what the user attached.
@@ -149,7 +164,7 @@ test("a send reuses a staged file, and the host opens stored files by path", asy
 
 test("a rejected upload batch leaves no follow-up or partial snapshot", async () => {
   const { c, repo, store } = await setup();
-  const { id } = await c.start("alice", input(repo));
+  const { id } = await c.start("alice", input(repo), testHost);
   await until(() => store.get(id, "alice").status === "completed");
   const count = store.messages.delivered(id).length;
   const valid = upload("notes.txt", "YWJj");
@@ -164,6 +179,7 @@ test("a rejected upload batch leaves no follow-up or partial snapshot", async ()
         message: "Review",
         attachments: [valid, upload("bad.bin", "YWJ=")],
       },
+      testHost,
       "user",
     ),
     /Invalid base64/,

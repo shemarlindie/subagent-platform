@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { test, vi } from "vitest";
 
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { Projects } from "../../projects/projects.ts";
 import { git } from "../../workspaces/git.ts";
 import { input, setup, TestProvider, until } from "./control-test-harness.ts";
@@ -15,7 +16,7 @@ test("deleting a waiting tree checks the review before and after stopping it", a
   });
 
   const { c, store, repo } = await setup(provider);
-  const task = await c.start("alice", input(repo, "[input]"));
+  const task = await c.start("alice", input(repo, "[input]"), testHost);
   await until(() => !!store.get(task.id, "alice").pending_input);
   const native = vi.spyOn(provider, "deleteSession");
   const read = () => c.taskDeletionPreview("alice", [task.id], true);
@@ -77,7 +78,7 @@ test("local cleanup after an explicit stop keeps the recorded session", async ()
   });
 
   const { c, store, repo } = await setup(provider);
-  const task = await c.start("alice", input(repo, "[input]"));
+  const task = await c.start("alice", input(repo, "[input]"), testHost);
   await until(() => !!store.get(task.id, "alice").pending_input);
   const recorded = store.get(task.id, "alice");
   assert.ok(recorded.session_id);
@@ -113,12 +114,17 @@ test.each([false, true])(
     const first = await c.start(
       "alice",
       input(repository, "Review release notes"),
+      testHost,
     );
 
-    const second = await c.start("alice", {
-      ...input(repository),
-      provider: tree.id,
-    });
+    const second = await c.start(
+      "alice",
+      {
+        ...input(repository),
+        provider: tree.id,
+      },
+      testHost,
+    );
 
     const ids = [first.id, second.id];
 
@@ -162,7 +168,7 @@ test("project removal requires consent for the current worktree edits", async ()
   const { c, store, repo } = await setup();
   c.projects = new Projects(store.database, c.workspaces);
   const { repository } = await c.projects.register(repo);
-  const task = await c.start("alice", input(repository));
+  const task = await c.start("alice", input(repository), testHost);
   await until(() => store.get(task.id, "alice").status === "completed");
   const { workspace } = store.get(task.id, "alice");
   assert.ok(workspace);
@@ -194,7 +200,7 @@ test.each(["task", "project"])(
     const { c, store, repo } = await setup(provider);
     c.projects = new Projects(store.database, c.workspaces);
     const { repository } = await c.projects.register(repo);
-    const task = await c.start("alice", input(repository));
+    const task = await c.start("alice", input(repository), testHost);
     await until(() => store.get(task.id, "alice").status === "completed");
     const status = provider.sessionDeletionStatus.bind(provider);
     let version = "reviewed";

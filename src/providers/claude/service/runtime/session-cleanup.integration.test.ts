@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test, vi } from "vitest";
 
 import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
+import { testHost } from "../../../../../tests/support/helpers.ts";
 import {
   input,
   setup,
@@ -69,7 +70,7 @@ test("Claude cleanup retries retain the task until leftover session data is remo
   fixture.sessionDeletionStatus = (task) => claude.sessionDeletionStatus(task);
 
   try {
-    const task = await c.start("alice", input(repo, "[input]"));
+    const task = await c.start("alice", input(repo, "[input]"), testHost);
     await until(() => !!store.get(task.id, "alice").pending_input);
     await c.interrupt("alice", task.id);
     const stopped = store.get(task.id, "alice");

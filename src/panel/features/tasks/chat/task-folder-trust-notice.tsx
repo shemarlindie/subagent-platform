@@ -14,25 +14,13 @@ import { Notice } from "../../../shared/components/notice/notice.tsx";
 import { errorMessage } from "../../../shared/utils/error-message.ts";
 import { FolderTrustStatus } from "../../projects/folder-trust-status.tsx";
 import { registeredRepository } from "../../projects/selectors.ts";
+import { focusComposer } from "./focus-composer.ts";
 import { TRUST_NOTICES } from "./notice-keys.ts";
 import { useDismissedNotices } from "./timeline/dismissed-notices.ts";
 
 interface TaskFolderTrustNoticeProps {
   taskId: string;
   repository: string;
-}
-
-function focusComposer(node: HTMLDivElement | null) {
-  if (!node?.contains(document.activeElement)) return;
-
-  const composer = node
-    .closest(".chat-footer")
-    ?.querySelector(".chat-composer");
-
-  (
-    composer?.querySelector<HTMLElement>("textarea, [contenteditable=true]") ??
-    composer?.querySelector("button")
-  )?.focus();
 }
 
 /** An undecided folder can be trusted from the task where the user first sees it. */
@@ -61,13 +49,11 @@ export function TaskFolderTrustNotice({
   }, [visible]);
 
   function dismissNotice() {
-    if (busy) return;
     focusComposer(card.current);
     dismiss(taskId);
   }
 
   async function save() {
-    if (busy) return;
     setBusy(true);
     setReview(undefined);
 
@@ -101,10 +87,20 @@ export function TaskFolderTrustNotice({
       message={folderTrustHelp}
       actions={
         <>
-          <Button variant="text" aria-disabled={busy} onClick={dismissNotice}>
+          <Button
+            variant="text"
+            disabled={busy}
+            focusableWhenDisabled
+            onClick={dismissNotice}
+          >
             Dismiss
           </Button>
-          <Button aria-disabled={busy} onClick={() => void save()}>
+          <Button
+            disabled={busy}
+            focusableWhenDisabled
+            aria-busy={busy || undefined}
+            onClick={() => void save()}
+          >
             {busy ? "Saving…" : "Trust folder"}
           </Button>
         </>

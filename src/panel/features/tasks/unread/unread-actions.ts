@@ -13,10 +13,15 @@ import {
 /** A task's read fields as the list shows them; empty once it's read. */
 type ReadFields = Pick<Task, "unread" | "read_through">;
 
+/** What marking a task read needs, which a compact preview also has. */
+type ReadTarget = Pick<Task, "id" | "title" | "read_through"> & {
+  unread?: boolean;
+};
+
 const fieldsFrom = (state: ReadState): ReadFields =>
   state.unread ? { unread: true, read_through: state.through } : {};
 
-const fieldsOf = (task: Task): ReadFields =>
+const fieldsOf = (task: ReadTarget): ReadFields =>
   task.unread ? { unread: true, read_through: task.read_through } : {};
 
 type ReadOutcome = { changed: Task[]; failure?: TaskBatchFailure };
@@ -150,14 +155,14 @@ export class UnreadActions {
   }
 
   /** Marks a task read, clearing the open task's "New" divider. */
-  markRead(task: Task, through?: number) {
+  markRead(task: ReadTarget, through?: number) {
     return this.remember(task, () => this.read(task, through), {
       label: `Marked ${quote(task.title)} read`,
       redo: () => this.read(task, through),
     });
   }
 
-  private async read(task: Task, through?: number) {
+  private async read(task: ReadTarget, through?: number) {
     this.release(task.id);
     const previous = this.clearDivider([task.id]);
 
@@ -211,7 +216,11 @@ export class UnreadActions {
     });
   }
 
-  private async unreadFrom(task: Task, from: number, restore?: ReadFields) {
+  private async unreadFrom(
+    task: ReadTarget,
+    from: number,
+    restore?: ReadFields,
+  ) {
     const { selected, newMark: previous } = this.context.snapshot();
     const open = task.id === selected;
     const showDivider = open || !restore;
@@ -370,7 +379,7 @@ export class UnreadActions {
    * had when the change ran, by default.
    */
   private remember(
-    task: Task,
+    task: ReadTarget,
     start: () => Promise<void>,
     steps: Pick<UndoEntry, "label" | "redo">,
     undo = (before: ReadFields) => this.restore(task, before),
@@ -388,7 +397,7 @@ export class UnreadActions {
   }
 
   /** The task as the list shows it now, which may be newer than `task`. */
-  private current = (task: Task) =>
+  private current = <T extends ReadTarget>(task: T) =>
     this.context.snapshot().tasks.find((item) => item.id === task.id) ?? task;
 
   /**
@@ -396,13 +405,13 @@ export class UnreadActions {
    * read. An open task gets its "New" divider back and stays unread while
    * the user reads it, as after marking it unread.
    */
-  private restore(task: Task, fields: ReadFields) {
+  private restore(task: ReadTarget, fields: ReadFields) {
     return fields.unread
       ? this.unreadFrom(task, (fields.read_through ?? 0) + 1, fields)
       : this.read(task);
   }
 
-  private mark(task: Task, read: boolean, through?: number) {
+  private mark(task: ReadTarget, read: boolean, through?: number) {
     return this.record(
       task,
       read ? {} : { unread: true },
@@ -417,7 +426,7 @@ export class UnreadActions {
    * "New" divider; the service's answer adds the marker.
    */
   private async record(
-    task: Task,
+    task: ReadTarget,
     shown: ReadFields,
     name: string,
     args: Record<string, unknown>,

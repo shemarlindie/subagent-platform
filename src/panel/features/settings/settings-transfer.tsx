@@ -161,10 +161,18 @@ function SettingsTransfer({
         Save or copy your settings as JSON. Save your changes first.
       </p>
       <div className="settings-transfer-actions">
-        <Button disabled={disabled} onClick={() => void exportSaved("save")}>
+        <Button
+          disabled={disabled}
+          focusableWhenDisabled
+          onClick={() => void exportSaved("save")}
+        >
           {exporting === "save" ? "Saving…" : "Export file"}
         </Button>
-        <Button disabled={disabled} onClick={() => void exportSaved("copy")}>
+        <Button
+          disabled={disabled}
+          focusableWhenDisabled
+          onClick={() => void exportSaved("copy")}
+        >
           {exporting === "copy" ? "Copying…" : "Copy JSON"}
         </Button>
       </div>

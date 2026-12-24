@@ -138,6 +138,8 @@ type WithClient = <T>(
 ) => Promise<T>;
 
 export function codexFolderTrust(connect: WithClient): ProviderFolderTrust {
+  const listeners = new Set<() => void>();
+
   async function save(
     decision: TrustChange,
     check: () => void,
@@ -156,6 +158,8 @@ export function codexFolderTrust(connect: WithClient): ProviderFolderTrust {
 
       return result;
     } finally {
+      for (const changed of listeners) changed();
+
       logEvent(
         outcome === "verified" ? "info" : "warn",
         decision.version === undefined
@@ -174,6 +178,7 @@ export function codexFolderTrust(connect: WithClient): ProviderFolderTrust {
     read: (repository) =>
       connect((client) => read(client, repository), repository),
     write: save,
+    watch: (listener) => void listeners.add(listener),
     trustTask: (task, check) =>
       save(
         { repository: task.repository, choice: "trusted" },

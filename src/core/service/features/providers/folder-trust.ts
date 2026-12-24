@@ -19,6 +19,8 @@ export interface ProviderFolderTrust {
     interaction: true | FolderDecision | undefined,
     check: () => void,
   ): Promise<TrustPrompt | undefined>;
+  /** Notifies after each attempt to save trust, as a failed one can still apply. */
+  watch(listener: () => void): void;
 }
 
 /** Stops task creation before any task or attachment is saved. */

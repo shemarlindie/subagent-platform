@@ -186,6 +186,10 @@ lines.on("line", (line) => {
         { reasoningEffort: "high" },
         { reasoningEffort: "unknown" },
       ],
+      serviceTiers: [
+        { id: "priority", name: "Fast", description: "1.5x speed" },
+        { id: "ultrafast", name: "Ultrafast", description: "3x speed" },
+      ],
     };
 
     reply({
@@ -269,9 +273,12 @@ lines.on("line", (line) => {
     reply({
       config: {
         ...(basename(params.cwd ?? "") === "other-project" && {
+          model: "second",
+          features: { ultrafast_mode: false },
           model_reasoning_effort: "high",
         }),
         shell_environment_policy: { set: { NATIVE_SETTING: "kept" } },
+        developer_instructions: "Follow the configured instructions.",
         ...config,
       },
       layers,

@@ -134,6 +134,7 @@ export function SettingsProviderVersion({
           )}
           <Button
             disabled={pending}
+            focusableWhenDisabled
             aria-busy={pending || undefined}
             onClick={onRecheck}
           >

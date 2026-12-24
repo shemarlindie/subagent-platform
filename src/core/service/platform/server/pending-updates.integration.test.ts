@@ -3,7 +3,10 @@ import { join } from "node:path";
 import { expect, test, type TestContext } from "vitest";
 
 import { fixtureProvider } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
-import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import {
+  testDirectory,
+  testHost,
+} from "../../../../../tests/support/helpers.ts";
 import type { PendingTaskUpdates } from "../../../shared/tasks/conversation/parent-updates.ts";
 import { startSchema, type Task } from "../../../shared/tasks/model.ts";
 import { Control } from "../../features/tasks/runtime/control.ts";
@@ -51,10 +54,10 @@ async function setup(t: TestContext) {
   };
 
   const parent = (name: string, args: Record<string, unknown>) =>
-    callTool(c, "alice", name, args, "parent");
+    callTool(c, "alice", name, args, testHost, "parent");
 
   const user = (name: string, args: Record<string, unknown>) =>
-    callTool(c, "alice", name, args, "user");
+    callTool(c, "alice", name, args, testHost, "user");
 
   const pending = async () =>
     (

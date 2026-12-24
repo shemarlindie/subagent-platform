@@ -1,3 +1,4 @@
+import { withSessionOption } from "../../../../shared/providers/options.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
 import { RunError } from "../../providers/run-error.ts";
@@ -8,6 +9,16 @@ import type { Control } from "./control.ts";
 import { logStartLimited } from "./execution-logging.ts";
 import { limitTurnModel } from "./policy-check.ts";
 import { measureTaskWait } from "./timing.ts";
+
+/** Moves a task to its next turn, which runs at the speed picked for it. */
+export function countTurn(t: Task) {
+  t.turn++;
+  if (!t.next_speed) return;
+  t.speed = t.next_speed;
+  delete t.next_speed;
+  // The session's last report is about the earlier speed.
+  t.provider_options = withSessionOption(t, "speed", undefined);
+}
 
 /**
  * Readies a turn up to the provider run and records each step's timing:
@@ -23,12 +34,6 @@ export async function startTurn(
 ) {
   const timing = { task_id: t.id, turn: t.turn };
   const { projects } = c;
-  const limited = await limitTurnModel(provider, t, c.settings.values(t.owner));
-
-  if (limited) {
-    c.store.event(t, "agent.limited", limited);
-    logStartLimited(t, limited);
-  }
 
   if (projects) {
     await measureTaskWait(
@@ -37,6 +42,13 @@ export async function startTurn(
       () => projects.resolve(t.repository),
       { signal },
     );
+  }
+
+  const limited = await limitTurnModel(provider, t, c.settings.shared(t.owner));
+
+  if (limited) {
+    c.store.event(t, "agent.limited", limited);
+    logStartLimited(t, limited);
   }
 
   await measureTaskWait(
@@ -92,7 +104,7 @@ async function prepareWorkspace(c: Control, t: Task) {
   if (!t.workspace) {
     await c.workspaces.create(
       t,
-      c.settings.values(t.owner).task.worktree_branch_prefix,
+      c.settings.shared(t.owner).task.worktree_branch_prefix,
       (branch, path) => worktreeClaimed(c.store.database.orm, branch, path),
     );
 

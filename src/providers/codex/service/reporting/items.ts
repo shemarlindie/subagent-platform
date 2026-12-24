@@ -98,6 +98,15 @@ export function nativeTool(
     case "webSearch":
       return { id, name: "Web search" };
 
+    case "sleep":
+      if (typeof item.durationMs !== "number") return undefined;
+
+      return {
+        id,
+        name: "Sleep",
+        input: { duration: `Up to ${item.durationMs / 1000}s` },
+      };
+
     case "commandExecution":
       return { id, name: "Shell", input: { command: item.command } };
 
