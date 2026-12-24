@@ -44,7 +44,7 @@ export class Previews {
     return this.snapshot?.tasks.find((task) => task.id === id);
   }
 
-  /** Prefer the composer pin, then attention, unread results and ongoing work. */
+  /** Prefer the composer pin, then attention, active work and the latest unread result. */
   private select() {
     const tasks = this.snapshot?.tasks;
     const kept = this.composerPin && this.task(this.composerPin);
@@ -53,8 +53,10 @@ export class Previews {
     this.summary =
       kept ||
       tasks?.find((task) => rowFilter(task.kind) === "attention") ||
-      tasks?.find((task) => task.unread && !task.busy) ||
-      tasks?.find((task) => rowFilter(task.kind) === "active");
+      tasks?.find((task) => rowFilter(task.kind) === "active") ||
+      tasks
+        ?.filter((task) => task.unread && !task.busy)
+        .toSorted((a, b) => (b.last_activity ?? 0) - (a.last_activity ?? 0))[0];
 
     this.redraw();
   }
