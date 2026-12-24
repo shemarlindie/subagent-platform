@@ -151,10 +151,13 @@ const hostSettingsSchema = once(() =>
       // enabled provider, and reads replace one that's no longer enabled.
       provider: z.string().meta({ title: "Provider" }),
     }),
+    models: z
+      .strictObject({ profiles: scopes(roles, modelScope).prefault({}) })
+      .prefault({}),
   }),
 );
 
-const sharedSettingsSchema = once(() =>
+export const sharedSettingsSchema = once(() =>
   z.strictObject({
     // Defaults for `start_task`, under its field names.
     task: z.strictObject({
@@ -204,7 +207,6 @@ const sharedSettingsSchema = once(() =>
           providerDefinitions().map(({ id }) => id),
           providerScope,
         ).prefault({}),
-        profiles: scopes(roles, modelScope).prefault({}),
       })
       .prefault({}),
     // Instructions steer future workers, so only the user changes them.
@@ -262,13 +264,19 @@ const sharedSettingsSchema = once(() =>
 );
 
 /** Every setting, as a host reads and changes them. */
-export const settingsSchema = once(() => {
+const settingsSchema = once(() => {
   const host = hostSettingsSchema().shape;
   const shared = sharedSettingsSchema().shape;
 
   return z.strictObject({
     ...shared,
     task: z.strictObject({ ...host.task.shape, ...shared.task.shape }),
+    models: z
+      .strictObject({
+        ...shared.models.unwrap().shape,
+        ...host.models.unwrap().shape,
+      })
+      .prefault({}),
   });
 });
 
@@ -286,8 +294,11 @@ export const settingsDefaults = (provider: string): SettingsValues =>
   settingsSchema().parse({ task: { provider } });
 
 /** The schema at a dotted path, or undefined when the path isn't a setting. */
-export function settingSchemaAt(path: string): z.ZodType | undefined {
-  let current: z.ZodType | undefined = settingsSchema();
+export function settingSchemaAt(
+  path: string,
+  root: z.ZodType = settingsSchema(),
+): z.ZodType | undefined {
+  let current: z.ZodType | undefined = root;
 
   for (const key of path.split(".")) {
     const object = current && unwrapped(current);
@@ -309,6 +320,10 @@ export function userOnlySetting(path: string) {
     return schema !== undefined && settingMeta(schema).userOnly === true;
   });
 }
+
+/** Whether each host saves its own value for a path. */
+export const hostSetting = (path: string) =>
+  settingSchemaAt(path, hostSettingsSchema()) !== undefined;
 
 /** Every leaf path present in nested values, in order. */
 export function settingPaths(values: unknown, prefix = ""): string[] {
@@ -362,19 +377,22 @@ export function mergeSettings<T extends Record<string, unknown>>(
  * The update schema: every key optional, defaults removed and objects strict,
  * so unknown paths fail and each leaf keeps its title.
  */
-function deepPartial(schema: z.ZodType): z.ZodType {
-  const inner = unwrapped(schema);
-
-  if (!(inner instanceof z.ZodObject)) return inner;
-
-  const shape = inner.shape as Record<string, z.ZodType>;
+function deepPartial(schema: z.ZodObject): z.ZodObject {
+  const shape = schema.shape as Record<string, z.ZodType>;
 
   const partial = z.strictObject(
     Object.fromEntries(
-      Object.entries(shape).map(([key, value]) => [
-        key,
-        deepPartial(value).optional(),
-      ]),
+      Object.entries(shape).map(([key, value]) => {
+        const inner = unwrapped(value);
+
+        return [
+          key,
+          (inner instanceof z.ZodObject
+            ? deepPartial(inner)
+            : inner
+          ).optional(),
+        ];
+      }),
     ),
   );
 
@@ -384,3 +402,8 @@ function deepPartial(schema: z.ZodType): z.ZodType {
 }
 
 export const settingsPatchSchema = once(() => deepPartial(settingsSchema()));
+
+/** What a user can have saved in one host. */
+export const hostSettingsPatchSchema = once(() =>
+  deepPartial(hostSettingsSchema()),
+);

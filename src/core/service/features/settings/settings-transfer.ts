@@ -43,7 +43,7 @@ const documentSchema = z.object({
   settings: z.looseObject({}),
 });
 
-/** Exports the owner's settings, with the requesting host's task provider. */
+/** Exports the owner's settings, with the requesting host's own choices. */
 export function exportSettings(
   settings: Settings,
   owner: string,

@@ -18,7 +18,6 @@ import {
   settingsReadOutputSchema,
   settingsUpdateOutputSchema,
 } from "./settings-tool-schemas.ts";
-import { exportSettings, importSettings } from "./settings-transfer.ts";
 import { Settings } from "./settings.ts";
 
 type Read = ReturnType<Settings["read"]>;
@@ -1254,10 +1253,7 @@ test("malformed or pre-grouping stored settings fail with their owner instead of
   const f = await fixture(t);
 
   f.seedStored("alice", {
-    task: {
-      provider: "fixture",
-      budget: { max_cost_usd: { amount: "lots" } },
-    },
+    task: { budget: { max_cost_usd: { amount: "lots" } } },
   });
 
   // A body saved with the flat keys used before settings were grouped.
@@ -1270,149 +1266,40 @@ test("malformed or pre-grouping stored settings fail with their owner instead of
   }
 });
 
-test("legacy global defaults are discarded without losing provider and profile settings", async (t) => {
+test("each host saves its own provider and profile models, starting from its default", async (t) => {
   const f = await fixture(t);
+  f.setProviders(["claude", "codex"]);
+  const codex = { id: "codex", defaultProvider: "claude" };
+  const claudeCode = { id: "claude-code", defaultProvider: "codex" };
 
-  const legacy = {
-    ...f.settings.defaults(testHost),
-    models: {
-      ...f.settings.defaults(testHost).models,
-      global: { model: "obsolete-model", reasoning_effort: "max" },
-      providers: {
-        fixture: { model: "provider-model", reasoning_effort: "high" },
-      },
-      profiles: {
-        implementer: { model: "profile-model", reasoning_effort: "default" },
-      },
-    },
+  const choices = (host: typeof codex) => {
+    const { task, models } = f.settings.values("alice", host);
+
+    return [task.provider, models.profiles.implementer.model];
   };
 
-  f.seedStored("alice", legacy);
-
-  f.reopen();
-
-  const read = f.settings.read("alice", testHost);
-  assert.equal(schemaNode(read, "models.global"), undefined);
-  assert.equal(settingAt(read.values, "models.global"), undefined);
-
-  assert.equal(
-    f.settings.taskInput("alice", {}, testHost).model,
-    "profile-model",
-  );
-
-  assert.equal(
-    f.settings.taskInput("alice", {}, testHost).reasoning_effort,
-    "high",
-  );
-
-  assert.equal(
-    JSON.parse(exportSettings(f.settings, "alice", testHost).document).settings
-      .models.global,
-    undefined,
-  );
-
-  const imported = importSettings(
-    f.settings,
-    "bob",
-    {
-      document: JSON.stringify({ format: 2, settings: legacy }),
-    },
-    testHost,
-  );
-
-  assert.deepEqual(imported.ignored, [
-    "models.global.model",
-    "models.global.reasoning_effort",
-  ]);
-
-  assert.deepEqual(
-    f.settings.values("bob", testHost),
-    f.settings.values("alice", testHost),
-  );
-
-  assert.throws(() =>
+  const save = (host: typeof codex, provider: string, model: string) =>
     f.settings.update(
       "alice",
       {
-        set: { models: { global: { model: "revived" } } },
-      },
-      testHost,
-    ),
-  );
-
-  f.settings.update(
-    "alice",
-    {
-      set: {
-        models: {
-          profiles: { implementer: { model: "" } },
-          providers: { fixture: { model: "", reasoning_effort: "default" } },
+        set: {
+          task: { provider },
+          models: { profiles: { implementer: { model } } },
         },
       },
-    },
-    testHost,
-  );
+      host,
+    );
+
+  assert.deepEqual(choices(codex), ["claude", ""]);
+  save(codex, "codex", "claude:opus");
+  assert.deepEqual(choices(claudeCode), ["codex", ""]);
+  save(claudeCode, "claude", "listed");
 
   f.reopen();
-  assert.equal(f.settings.taskInput("alice", {}, testHost).model, undefined);
+  assert.deepEqual(choices(codex), ["codex", "claude:opus"]);
+  assert.deepEqual(choices(claudeCode), ["claude", "listed"]);
 
-  assert.equal(
-    f.settings.taskInput("alice", {}, testHost).reasoning_effort,
-    undefined,
-  );
-
-  const persisted = f.store.database.client
-    .prepare("SELECT body FROM user_settings WHERE owner = ?")
-    .get("alice") as { body: string };
-
-  assert.equal(JSON.parse(persisted.body).models.global, undefined);
-});
-
-const codex = { id: "codex", defaultProvider: "claude" };
-const claudeCode = { id: "claude-code", defaultProvider: "codex" };
-
-test("each host saves its own task provider, starting from its default", async (t) => {
-  const f = await fixture(t);
-  f.setProviders(["claude", "codex"]);
-
-  const initialProvider = (host: typeof codex) =>
-    f.settings.taskInput("alice", { description: "Review" }, host).provider;
-
-  assert.equal(initialProvider(codex), "claude");
-  assert.equal(initialProvider(claudeCode), "codex");
-
-  // Each host keeps the provider it saved last.
-  for (const [host, provider] of [
-    [codex, "codex"],
-    [claudeCode, "claude"],
-  ] as const) {
-    f.settings.update("alice", { set: { task: { provider } } }, host);
-  }
-
-  assert.equal(f.settings.values("alice", codex).task.provider, "codex");
-  const { values, defaults } = f.settings.read("alice", claudeCode);
-  assert.equal(settingAt(values, "task.provider"), "claude");
-  assert.equal(settingAt(defaults, "task.provider"), "codex");
-});
-
-test("the previous single-host provider stays with Codex after an upgrade", async (t) => {
-  const f = await fixture(t);
-  f.setProviders(["claude", "codex"]);
-  const saved = f.settings.defaults(testHost);
-  saved.task.provider = "codex";
-
-  f.seedStored("alice", saved);
-
-  assert.equal(f.settings.taskInput("alice", {}, codex).provider, "codex");
-
-  f.settings.update(
-    "alice",
-    { set: { task: { provider: "claude" } } },
-    claudeCode,
-  );
-
-  f.reopen();
-
-  assert.equal(f.settings.values("alice", codex).task.provider, "codex");
-  assert.equal(f.settings.values("alice", claudeCode).task.provider, "claude");
+  // An untagged model needs catalogs only in the host that saved it.
+  assert.equal(f.settings.needsCatalogs("alice", {}, claudeCode), true);
+  assert.equal(f.settings.needsCatalogs("alice", {}, codex), false);
 });

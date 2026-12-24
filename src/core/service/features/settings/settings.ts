@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { once } from "../../../shared/once.ts";
 import {
   providerMetadata,
   type ProviderMetadata,
@@ -31,13 +32,16 @@ import {
   unsupportedEffortWarning,
 } from "../../../shared/settings/settings-document.ts";
 import {
+  hostSetting,
+  hostSettingsPatchSchema,
   mergeSettings,
   settingPaths,
   settingSchemaAt,
   settingsDefaults,
   settingsPatchSchema,
-  settingsSchema,
+  sharedSettingsSchema,
   userOnlySetting,
+  withSetting,
   type SettingsValues,
   type SharedSettings,
 } from "../../../shared/settings/settings-schema.ts";
@@ -49,7 +53,7 @@ import {
 } from "../../../shared/tasks/model.ts";
 import { scalarText } from "../../../shared/text.ts";
 import { type Database } from "../../platform/database/database.ts";
-import { checkStored, decodeStored } from "../../platform/database/decode.ts";
+import { decodeStored } from "../../platform/database/decode.ts";
 import type { HostAdapter } from "../../platform/host/host-adapter.ts";
 import { userSettings } from "./schema.ts";
 import {
@@ -88,15 +92,14 @@ const limit = ({ enabled, amount }: { enabled: boolean; amount: number }) =>
 /** The host a request came from, whose own settings apply. */
 export type SettingsHost = Pick<HostAdapter, "id" | "defaultProvider">;
 
-/** The stored body: the values, plus each host's saved task provider. */
-const storedSchema = z.looseObject({
-  host_providers: z.record(z.string(), z.string()).optional(),
-});
+/** The stored body: shared settings, and what the user saved in each host. */
+const storedSchema = once(() =>
+  sharedSettingsSchema().extend({
+    hosts: z.record(z.string(), hostSettingsPatchSchema()).default({}),
+  }),
+);
 
-type SavedSettings = {
-  values: SettingsValues;
-  hostProviders: Record<string, string>;
-};
+type StoredSettings = z.infer<ReturnType<typeof storedSchema>>;
 
 export class Settings {
   readonly providers: () => [string, ...string[]];
@@ -127,7 +130,7 @@ export class Settings {
   }
 
   shared(owner: string): SharedSettings {
-    return this.saved(owner).values;
+    return this.saved(owner);
   }
 
   /** The settings in one host, with a provider that's still enabled. */
@@ -135,11 +138,16 @@ export class Settings {
     return this.inHost(this.saved(owner), host);
   }
 
-  /** Applies the requested host to a freshly read or merged settings object. */
-  private inHost({ values, hostProviders }: SavedSettings, host: SettingsHost) {
-    values.task.provider = this.enabledProvider(
-      hostProviders[host.id] ?? host.defaultProvider,
+  private inHost(
+    { hosts, ...shared }: StoredSettings,
+    host: SettingsHost,
+  ): SettingsValues {
+    const values = mergeSettings(
+      mergeSettings(this.defaults(host), shared),
+      hosts[host.id] ?? {},
     );
+
+    values.task.provider = this.enabledProvider(values.task.provider);
 
     return values;
   }
@@ -151,44 +159,16 @@ export class Settings {
     return enabled.includes(provider) ? provider : enabled[0];
   }
 
-  private saved(owner: string): SavedSettings {
+  private saved(owner: string): StoredSettings {
     const row = this.database.orm
       .select({ body: userSettings.body })
       .from(userSettings)
       .where(eq(userSettings.owner, owner))
       .get();
 
-    if (!row) {
-      return {
-        values: settingsDefaults(this.providers()[0]),
-        hostProviders: {},
-      };
-    }
-
-    const record = `settings for ${owner}`;
-
-    const { host_providers: hostProviders, ...stored } = decodeStored(
-      storedSchema,
-      row.body,
-      record,
-    );
-
-    // Retired global defaults never migrate into provider or profile choices.
-    if (
-      stored.models &&
-      typeof stored.models === "object" &&
-      !Array.isArray(stored.models)
-    ) {
-      delete (stored.models as Record<string, unknown>).global;
-    }
-
-    const values = checkStored(settingsSchema(), stored, record);
-
-    // Before host-specific defaults, Codex was the only host.
-    return {
-      values,
-      hostProviders: hostProviders ?? { codex: values.task.provider },
-    };
+    return row
+      ? decodeStored(storedSchema(), row.body, `settings for ${owner}`)
+      : storedSchema().parse({ task: {} });
   }
 
   /** A fixture worker can show another provider’s settings alongside its own model defaults. */
@@ -327,7 +307,7 @@ export class Settings {
     });
   }
 
-  /** Saves a partial update, with the task provider saved for the host. */
+  /** Saves a partial update. */
   update(
     owner: string,
     input: unknown,
@@ -357,18 +337,17 @@ export class Settings {
     }
 
     // Synchronous read/merge/write preserves omitted fields across concurrent requests.
-    const { values: current, hostProviders } = this.saved(owner);
-
-    const values = settingsSchema().parse(
-      mergeSettings(current, z.record(z.string(), z.unknown()).parse(set)),
+    const saved = settingPaths(set).reduce(
+      (merged, path) =>
+        withSetting(
+          merged,
+          hostSetting(path) ? `hosts.${host.id}.${path}` : path,
+          settingAt(set, path),
+        ),
+      this.saved(owner),
     );
 
-    if (provider !== undefined) {
-      hostProviders[host.id] = scalarText(provider);
-      values.task.provider = current.task.provider;
-    }
-
-    const body = JSON.stringify({ ...values, host_providers: hostProviders });
+    const body = JSON.stringify(saved);
 
     this.database.orm
       .insert(userSettings)
@@ -379,7 +358,7 @@ export class Settings {
     this.changed(owner);
 
     return {
-      values: this.shown(this.inHost({ values, hostProviders }, host)),
+      values: this.shown(this.inHost(saved, host)),
     };
   }
 
