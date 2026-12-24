@@ -70,7 +70,7 @@ export function TaskPreview({ task, previews }: TaskPreviewProps) {
                 );
 
               // A closed pane stops following changes once no task is working.
-              controller.followPreviews(previews);
+              controller.reconnect();
             }}
           />
         )}
