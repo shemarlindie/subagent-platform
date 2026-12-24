@@ -35,7 +35,14 @@ type DeskAction = {
  * project, so a task has at most two.
  */
 function deskActions(task: Task) {
-  const result = requestResult(view().local, task.pending_input?.id);
+  const { local, state } = view();
+
+  const result = requestResult(
+    local,
+    task.pending_input?.id,
+    state.chat?.task === task.id ? state.chat.items : undefined,
+  );
+
   const spent = spentBudget(task);
   const actions: DeskAction[] = [];
 

@@ -1,4 +1,6 @@
+import type { ChatItem } from "../../../../../core/shared/tasks/conversation/chat.ts";
 import { replyExcerpt } from "../../../../../core/shared/tasks/conversation/reply.ts";
+import { SKIPPED_ANSWER } from "../../../../../panel/features/tasks/controls/question-answers.ts";
 import {
   permissionAction,
   type PermissionAction,
@@ -14,10 +16,35 @@ type RequestResult = PermissionAction & { tone?: "success" | "error" };
 
 type ShownRequest = { id: string; result?: RequestResult };
 
+/** The parent agent's answers to a request, once Chat has them. */
+function parentAnswer(
+  id: string,
+  items: ChatItem[],
+): RequestResult | undefined {
+  const sent = items.find(
+    (item) => item.kind === "answers" && item.request_id === id,
+  );
+
+  if (sent?.kind !== "answers" || sent.from !== "parent") return undefined;
+
+  const answers = sent.answers.filter(({ answer }) => answer.trim());
+  const [first, ...more] = answers;
+  if (!first) return undefined;
+  const answer = first.answer === SKIPPED_ANSWER ? "Skipped" : first.answer;
+
+  return {
+    text: more.length
+      ? `Parent agent answered ${answers.length} questions`
+      : clip(`Parent agent answered: ${answer}`, 120),
+    tone: "success",
+  };
+}
+
 /** Record the visible request and show its outcome, even before a refresh. */
 export function requestResult(
   local: LocalState,
   id?: string,
+  items: ChatItem[] = [],
 ): RequestResult | undefined {
   const shown = local.get<ShownRequest>(REQUEST);
 
@@ -28,10 +55,13 @@ export function requestResult(
   }
 
   if (shown?.result) return shown.result;
+  if (!shown || id) return undefined;
 
-  return shown && !id
-    ? { text: "This request is no longer pending." }
-    : undefined;
+  return (
+    parentAnswer(shown.id, items) ?? {
+      text: "This request is no longer pending.",
+    }
+  );
 }
 
 /** Ignore a late confirmation if the user has moved to another request or task. */
