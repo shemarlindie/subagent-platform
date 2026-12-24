@@ -3,9 +3,7 @@
 Use this guide when you implement or change a provider. It defines what a
 provider owns and how it behaves across a task's lifecycle.
 
-- [Configuration](configuration.md) covers user-facing permissions and session
-  restrictions.
-- [Worker verification](worker-verification.md) covers live execution checks.
+See [Worker verification](worker-verification.md) for live execution checks.
 
 Export a browser-safe `ProviderDefinition` from the provider's `shared` folder.
 It supplies the ID, discovery metadata, settings and task facts. Native
@@ -55,10 +53,8 @@ queue. Claude uses native streaming input and cancels untaken messages at turn
 end, so the CLI cannot run them as an extra turn. An interrupt ends the current
 turn and keeps the session where possible.
 
-A worker must exit with the service. Claude's CLI and Codex's app server are
-child processes that exit when it does, though on Windows Claude's CLI can leave
-its running command behind. On restart, task control ends the turns that were
-running.
+A worker must exit with the service. On restart, task control ends the turns
+that were running.
 
 A provider with `retainsExecution` gets `RunContext.execution` on every turn,
 which records its prompt and steer submissions. Its rules:
@@ -96,12 +92,10 @@ A provider passes the worker's wrap-up with `RunContext.wrappedUp`. Task control
 checks off the plan and adds the latest wrap-up to the turn's `agent.reply` as
 `wrap_up`. A steer taken after it drops it.
 
-Claude workers get `update_plan`, `wrap_up`, `show_visual` and `visual_guide`
-from the in-process `subx` MCP server. Their calls need no approval and show no
-tool rows. Subagents can't call them. `visual_guide` returns style rules for
-visuals, plus a section for each kind the worker names. A `SessionStart` hook
-gives an open plan back to the worker after a compaction. Claude Code's
-`Artifact` tool is blocked, since it publishes to the signed-in claude.ai
+Claude workers get these reporting tools from the in-process `subx` MCP server.
+Their calls need no approval and show no tool rows, and subagents can't call
+them. A `SessionStart` hook gives an open plan back after a compaction. Claude
+Code's `Artifact` tool is blocked, since it publishes to the signed-in claude.ai
 account outside the task.
 
 Codex identifies completed items by thread, turn and item ID. Child activity
@@ -138,12 +132,8 @@ through their parent directory. It drops paths outside the task workspace or
 inside `.git`, and composes each edit into the durable task and latest-turn
 diffs immediately.
 
-- Turn start clears only the latest-turn rows.
-- Steers the CLI runs as extra turns stay attributed to the current service
-  turn.
-- Failed and interrupted turns keep their edits.
-- Late child edits update the task diff. They also update the latest-turn diff
-  if no newer turn has started.
+Turn start clears only the latest-turn rows. Late child edits update the task
+diff, and the latest-turn diff if no newer turn has started.
 
 The changes feature owns composition and persistence. A contradictory or missing
 edit marks that file incomplete and clears its hunks, and later edits cannot
@@ -153,9 +143,8 @@ reads and recording limits.
 ### Claude edit recording
 
 Claude records edits in a `PostToolUse` hook beside its permission hook,
-including subagent calls. The hook maps `tool_response` through the pure
-`claudeFileEdits` function. Main-worker stream results support fixture replay,
-but subagent stream results lack the data recording needs. Recording errors are
+including subagent calls, and maps `tool_response` through `claudeFileEdits`.
+Subagent stream results lack the data recording needs. Recording errors are
 logged and never block or deny a tool.
 
 The mapper handles each response this way:
@@ -208,10 +197,6 @@ provider rejects it with `start_rejected`, the service records
 
 ## Presentation and settings
 
-Worker discovery exposes serializable `Provider.metadata` for delegation forms,
-including native permission controls, effort choices and budget help. Providers
-also define their settings schemas and sections.
-
 The approval decision maker is shared by every provider. A provider whose native
 checks leave permission requests open sets `nativePermissions.approvalDecider`,
 and its task policy defaults the task's decider to the `approvals.decider`
@@ -230,21 +215,12 @@ incomplete event data for inspection. See
 [Architecture](architecture.md#code-ownership) for the shared event validation
 boundary.
 
-Claude omits original responses by default. Enable
-[full-event recording](configuration.md#environment-variables) to retain them
-for diagnostics and fixture recording. In that mode, every event derived from
-one received response carries the same unique `response_ref`, and only the first
-also carries the response as `raw_response`. The store keeps that original
-outside the event data and drops `raw_response` from any event without a
-`response_ref`.
-
-Claude events also omit file contents by default. Read, Write, Edit and
-NotebookEdit calls keep their paths and options in `tool.started.input`, without
-`content`, `old_string`, `new_string` or `new_source`. A successful result's
-`tool.completed.content` reads "File content isn't stored." and a failed result
-keeps its error text. Approval prompts and the Changes tab read their own
-copies, so they keep full file contents. Full-event recording keeps file
-contents in the events.
+Claude leaves original responses and file contents out of events by default.
+Tool inputs keep paths and options, and a successful file read or edit shows
+"File content isn't stored."
+[Full events](configuration.md#environment-variables) keep both. Every event
+derived from one response then carries the same `response_ref`, and only the
+first carries it as `raw_response`.
 
 ## Stored provider state
 
@@ -254,8 +230,7 @@ Store and validate provider-specific options under
 Claude tasks store their native permission mode, permission source, approval
 decision maker and resolved session restrictions under
 `provider_options.claude`. The shared `approval_mode` serves providers with
-whole-execution approval. Changing the execution approval default does not
-change Claude's native defaults.
+whole-execution approval.
 
 A session can run with less than a task asked for, such as when managed policy
 rules out its mode. Requested values stay as they were.

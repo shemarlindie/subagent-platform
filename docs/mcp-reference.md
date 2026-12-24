@@ -5,32 +5,26 @@ HTTP `/mcp` endpoint also serve the Delegated Work MCP App. Claude Code's
 [native pane](host-capabilities.md#claude-code) uses a private
 [`panel_call` tool](architecture.md#runtime-boundaries) for panel actions.
 
-The HTTP endpoint uses the MCP 2.0 server SDK for protocol revision
-`2026-07-28`, including `server/discover`, tools, resources and stateless
-connections. Use tool discovery for current input schemas.
-
-- [Host capabilities](host-capabilities.md) covers host context, entrypoints,
-  mentions and verification gaps.
-- [Configuration](configuration.md) covers settings and repository access.
+The HTTP endpoint uses protocol revision `2026-07-28`. Use tool discovery for
+current input schemas.
 
 ## Task tools
 
 To delegate a task:
 
-1. In Claude Code, `start_task` uses the
-   [session project](host-capabilities.md#claude-code-session-project) by
-   default. In Codex, pass the absolute `repository` path from
-   `get_current_project` or `list_projects`. Skip `missing` checkouts and follow
-   `next_step` for [approval](configuration.md#repository-access).
-2. Call `list_workers` with the repository when known. Check `policy` for
-   [managed limits](configuration.md#managed-policy) before starting the task.
-3. Read replies with `list_messages`, which supports long polling. Read recorded
-   edits with `get_changes`, using `scope: "turn"` for the latest turn. Use
-   `list_tasks` for summaries and `get_task` for a task's full state.
-4. Continue with `send_message`. Inspect pending input before answering it with
+1. In Codex, get the `repository` path from `get_current_project` or
+   `list_projects`. Skip `missing` checkouts and follow `next_step` for
+   [approval](configuration.md#repository-access). In Claude Code, `start_task`
+   uses the [session project](host-capabilities.md#claude-code-session-project).
+2. Call `list_workers` with the repository when known. Check `readiness`, and
+   `policy` for [managed limits](configuration.md#managed-policy).
+3. Call `start_task` with the full request in `description`.
+4. Read replies with `list_messages`, which supports long polling. Read recorded
+   edits with `get_changes`. Use `list_tasks` for summaries and `get_task` for a
+   task's full state.
+5. Continue with `send_message`. Inspect pending input before answering it with
    `submit_input` and its request ID. A supported command, such as `/compact`,
-   runs in its own turn. See
-   [Steering, queues and budgets](panel-guide.md#steering-queues-and-budgets).
+   runs in its own turn.
 
 For linked worktrees, `project` identifies the main checkout, `inherited`
 indicates approval through it and `checkout_branch` names the current branch
@@ -45,8 +39,7 @@ worker request. The task title is the first sentence of that line, cut to 120
 characters. The service names worktree branches and folders from the title.
 
 Omit [`workspace_strategy`](panel-guide.md#start-a-task) to use the saved
-default, initially `current_repo`. Follow-up turns keep the conversation scope
-and workspace.
+default, initially `current_repo`.
 
 Set per-task permissions under `provider_options.codex` or
 `provider_options.claude`. Claude also accepts `sandbox: true` to sandbox Bash
@@ -66,11 +59,11 @@ doesn't end a `list_messages` wait.
 
 `list_messages` and `get_message` return a reply's `wrap_up` with a `recap` and
 an `ask` with `actions` when the next move waits on someone. Each action is a
-`{ label }`, which the panel shows as a button that sends it. `blocked` means
-the worker can't go on until someone answers. `list_tasks` summaries include
-`reply.recap` and, when set, `reply.ask` and `reply.blocked`. If you started the
-turn with `send_message`, answer the `ask`. Ask the user only when the decision
-is theirs.
+`{ label }` to send back as the answer. The Codex panel shows them as buttons.
+`blocked` means the worker can't go on until someone answers. `list_tasks`
+summaries include `reply.recap` and, when set, `reply.ask` and `reply.blocked`.
+If you started the turn with `send_message`, answer the `ask`. Ask the user only
+when the decision is theirs.
 
 ### Worker visuals
 
@@ -111,13 +104,9 @@ that exists only in the chat, such as decisions or another task's result.
   tasks. A path must stay inside the folder after symlinks resolve, and outside
   `.git`. `paths` takes up to 50 literal paths of at most 1,024 characters.
 - A diff fails in a folder without Git, in a repository with no commits, and
-  when there are no changes. Tracked changes show as `git diff HEAD` shows them,
-  with Git's built-in line-ending and encoding conversions, so a change to line
-  endings alone may not show. External diff, textconv and clean filter commands
-  never run. Untracked regular files show their checkout bytes, and untracked
-  symlinks are left out. It shows submodule commit changes and skips changes
-  inside submodule working trees. Binary changes fail and name the file, so
-  `paths` can leave it out.
+  when there are no changes. Binary changes also fail and name the file, so
+  `paths` can leave it out. A change to line endings alone may not show.
+  Untracked symlinks and changes inside submodules are left out.
 - File references take any regular file. Images and documents keep their type,
   other binary files are stored as `application/octet-stream`, and a line range
   needs a text file. Path checks are best-effort and do not provide filesystem
@@ -131,9 +120,8 @@ with a user request or follow-up.
 ### Waiting message limit
 
 A task holds at most 10 waiting messages, counting queued messages and pending
-steers. While a turn runs, a steer or queued send fails at the limit for both
-the user and the parent agent. Interrupts and sends to an idle task start a turn
-with their message, so the limit doesn't apply to them.
+steers. Further steers and queued sends fail. Interrupts and sends to an idle
+task still work.
 
 ### Retrying message sends
 
@@ -247,14 +235,10 @@ request ID for every answer.
 Each app-only tool's description in `src/core/service/platform/server/tools/`
 covers its inputs, paging and results.
 
-The Codex panel uses the
-[MCP Apps bridge](host-capabilities.md#panel-network-access). The
-[Claude Code pane](architecture.md#runtime-boundaries) uses `panel_call`.
-
 ### Settings transfer
 
 `app_export_settings` returns a JSON string in `document`. The export contains a
-`format` number, the extension `version` and the user's saved nested `settings`.
+`format` number, the plugin `version` and the user's saved nested `settings`.
 Format 3 supports provider-tagged profile models. `app_import_settings` accepts
 format 2 and 3 with user authority and lists the dotted paths it skips.
 

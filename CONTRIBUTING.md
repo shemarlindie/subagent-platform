@@ -66,11 +66,11 @@ as `feat/undo-redo` or `fix/composer-reload-text`. Add the issue number when
 there is one, such as `fix/123-composer-reload-text`. Version numbers keep their
 dots, as in `chore/release-v1.2.0`.
 
-## Claude model calls
+## Live model calls
 
-`npm test` makes no model calls. The opt-in scenarios in
-[Worker verification](docs/worker-verification.md) run real Claude tasks and can
-incur costs, so run them only when your change needs them.
+`npm test` makes no model calls. The opt-in checks in
+[Worker verification](docs/worker-verification.md) run real Claude and Codex
+tasks and can cost money, so run them only when your change needs them.
 
 ## License
 

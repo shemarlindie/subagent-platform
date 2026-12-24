@@ -60,9 +60,6 @@ SVG content is markup.
 
 ## Large content
 
-The service pages transfers, and the panel reads all pages before rendering.
-Paging does not limit the number of rows the viewer can render.
-
 Source, table and diff viewers defer offscreen row blocks through `LazyBlock`,
 retaining measured height to preserve reading position. Keep each block attached
 to the active scroll container as the layout changes. Collapsed diff files

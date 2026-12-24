@@ -56,10 +56,6 @@ selection fields and `TabList` for consistent keyboard and focus behavior. When
 selection changes outside a tab strip, reveal the selected tab without scrolling
 its parent.
 
-The new-task project chip opens **Add project…** with `forNewTask` set. After
-registration, `controller.newTasks.projectAdded` selects the project without
-changing the task list's scope.
-
 ## Motion
 
 Motion shows what changed and eases the size changes that
@@ -118,31 +114,20 @@ inspect pending states in the fixture UI.
 - `Notice` shows banner messages, and `NoticeText` shows expandable long text.
   Keep shared presentation out of feature-specific banner classes.
 - `Icon` renders the shared icon catalog, and `Chevron` renders compact carets.
-  Icons are decorative unless given a label. Each icon is an SVG in
-  `assets/icons` listed in `ICON_NAMES`. Its artwork fills the 24-unit viewBox.
-  Scale the source geometry and stroke width together until the artwork, strokes
-  included, reaches the edges on its longer axis, and center it on the other.
-  The icon unit test checks this fit and accepts only `path`, `circle`, `rect`
-  and `g` elements without transforms, with unitless numbers. Every file sets a
-  stroke width on the root `<svg>`. Set only `size` at the call site. `Icon`
-  uses a 1.5px line from 15px to 18px and scales it outside that range. A
-  heavier line can extend past the viewBox. Ellipsis dots keep their source
-  diameter. Render squares a little smaller than circles beside them.
+  Icons are decorative unless given a label. To add one, put an SVG in
+  `assets/icons` and list it in `ICON_NAMES`. Scale the artwork and its strokes
+  together until they fill the 24-unit viewBox on the longer axis, and center
+  them on the other. The icon unit test checks this and the allowed elements.
+  Set only `size` at the call site.
 - The `view-switch` and `view-option` classes style a Base UI `ToggleGroup` as a
   segmented control.
 - `ProgressBar` and `ProgressRing` draw a decorative fill for a 0 to 1 value in
   the current color. Pair them with text or a label that states the value.
 - `TooltipWrapper` labels controls for mouse and keyboard users. Base UI turns
   tooltips off for touch, so use `Infotip` for info triggers whose note must
-  open on tap. Plain labels get compact padding, and formatted content gets even
-  padding through `tooltip-popup-rich`. To show text the panel cuts off, measure
-  it with `useClampOverflow`, disable the tooltip while the text fits, pass
-  `triggerLabel={null}`, and make the text focusable only while it's cut off, as
-  `ActivitySummary` does.
+  open on tap. To show text the panel cuts off, follow `ActivitySummary`.
 - `Button` variants cover primary, secondary, toolbar and inline actions. Pass
-  `type="submit"` explicitly for form submission. Base UI button parts can reuse
-  `buttonClass`. Domain controls such as task rows may keep their own native
-  buttons and styles.
+  `type="submit"` explicitly for form submission.
 
 ## Page navigation
 
@@ -217,10 +202,8 @@ chat. Collapsing the panel hides dialogs and keeps their drafts.
 configuration, separate from the development host, and rejects service,
 development and test code in the bundle.
 
-Controller and transport tests cover scope, races and lifecycle. Component tests
-cover interactions and draft preservation. Use
-[UI verification](ui-verification.md) for browser layout and native host
-placement.
+Use [UI verification](ui-verification.md) for browser layout and placement in
+Codex.
 
 ### Render report
 

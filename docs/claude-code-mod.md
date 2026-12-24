@@ -202,10 +202,9 @@ set `SUBAGENT_PLATFORM_CLAUDE_PATH` to its absolute path.
   [desktop replay](ui-verification.md#claude-code-pane-captures), run
   `npm run panel:capture -- --surface claude-code search`.
 
-Follow the [design review](ui-verification.md#design-review). For fields, type
-through a redraw and submit with Enter. For navigation, leave and return with a
-draft or a pending read. Check terminal controls and graphical rendering
-separately.
+For fields, type through a redraw and submit with Enter. For navigation, leave
+and return with a draft or a pending read. Check terminal controls and graphical
+rendering separately.
 
 ## Check in Claude Desktop
 

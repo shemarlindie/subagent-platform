@@ -5,8 +5,8 @@
 Security reports and fixes are welcome through
 [issues](https://github.com/shemarlindie/subagent-platform/issues) and
 [pull requests](https://github.com/shemarlindie/subagent-platform/pulls).
-Include the extension version, the impact and steps to reproduce the problem.
-Don't include your admin token or other credentials.
+Include the plugin version, the impact and steps to reproduce the problem. Don't
+include your admin token or other credentials.
 
 For sensitive details, use GitHub's
 [private vulnerability reporting](https://github.com/shemarlindie/subagent-platform/security/advisories/new)
@@ -24,7 +24,7 @@ These are in scope:
 
 These are out of scope:
 
-- What Claude Code does with the permissions you granted it. Worktrees aren't
-  security sandboxes. See [Configuration](docs/configuration.md).
+- What Claude Code or Codex does with the permissions you granted it. Worktrees
+  aren't security sandboxes. See [Configuration](docs/configuration.md).
 - Access by someone who already has your user account or your admin token.
 - Services you exposed to the network with `--host`.
