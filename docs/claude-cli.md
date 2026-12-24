@@ -11,7 +11,7 @@ installs. After a fix, choose **Recheck version**.
 
 | Problem                             | Fix                                                                                                                    |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Not found on the service's `PATH`   | Install Claude Code, add its folder to the `PATH` your app starts with, or set `SUBAGENT_PLATFORM_CLAUDE_PATH`.        |
+| Not found on the service's `PATH`   | Install Claude Code, add its folder to that `PATH`, or set `SUBAGENT_PLATFORM_CLAUDE_PATH`.                            |
 | Older than the supported range      | Update it with the step the message names.                                                                             |
 | Could not be run                    | Reinstall Claude Code, or point the override at a working copy.                                                        |
 | `SUBAGENT_PLATFORM_CLAUDE_PATH` ... | Set it to an absolute path that exists, or unset it.                                                                   |

@@ -279,8 +279,9 @@ If the export came from a newer version, update the plugin first. See
 
 ## Environment variables
 
-These configure the service. The plugin reads them from its MCP environment, and
-[a checkout](development.md#setup) can load them from `.env`. Give every client
+These configure the service. The plugin reads them from its MCP environment, or
+from the distro's login shell in [WSL2](wsl.md).
+[A checkout](development.md#setup) can load them from `.env`. Give every client
 the same values.
 
 | Variable                          | Default                                | Meaning                                                                                                                                   |

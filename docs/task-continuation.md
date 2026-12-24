@@ -74,6 +74,9 @@ To follow new releases again, remove the marketplace and add it without a tag.
 
 ## Preserve service state
 
+Windows and each WSL2 distro keep separate data and worker sessions, so back up
+each one you use.
+
 1. Close your apps and wait for the service to exit.
 2. Back up the whole data directory, `~/.local/share/subagent-platform` by
    default. Copying only the database can miss recent changes.
@@ -95,6 +98,7 @@ the worktrees the service creates. For older installations, check
    worktrees.
 2. Uninstall the plugin wherever you installed it, close those apps and wait for
    the service to exit.
-3. Delete the data directory.
-4. In each repository you used, run `git worktree prune` and delete the task
-   branches you no longer need.
+3. Delete the data directory. Windows and each WSL2 distro have their own.
+4. In each repository you used, run `git worktree prune`, then delete the task
+   branches you no longer need. In WSL2, skip pruning if the repository has
+   [worktrees made by Git for Windows](wsl.md#projects-and-limits).

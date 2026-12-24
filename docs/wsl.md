@@ -6,20 +6,19 @@ Claude Code stay on Windows. By default, everything runs on Windows.
 ## Set up inside the distro
 
 1. Install Node.js 24 or later and Git for Linux.
-2. Install the CLIs you want to use, then run `claude auth login` and
-   `codex login`. Windows sign-ins, settings and environment variables don't
-   carry over.
+2. Install the worker CLIs you want to use. Sign in with `claude auth login` for
+   Claude or `codex login` for Codex. Windows sign-ins, settings and environment
+   variables don't carry over.
 3. For the Claude
    [Bash sandbox](configuration.md#if-the-claude-bash-sandbox-cannot-start),
    install `bubblewrap` and `socat`.
 
-Your login shell must find `node`, `claude` and `codex`. WSL's defaults for
-interop and drive mounting must stay on.
+Your login shell must find `node`, `git` and the CLIs you installed. WSL's
+defaults for interop and drive mounting must stay on.
 
 ## Switch
 
-1. Choose the distro in **Settings > Runtime > Runs in**. The plugin checks it
-   first and explains anything missing.
+1. Choose the distro in **Settings > Runtime > Runs in**.
 2. Restart Codex and Claude Code.
 
 Choose **Windows** in the same place to switch back, or before you switch to

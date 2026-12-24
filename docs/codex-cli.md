@@ -9,8 +9,8 @@ Codex is the default worker in Claude Code. In Codex, ask for it by name or pick
 a Codex model in the task form.
 
 If a task won't start, open **Settings → About**. It shows the CLI's path,
-version and sign-in, with an upgrade command for most installs. The service uses
-the first `codex` on the `PATH` your app starts with.
+version and sign-in, with an upgrade command for most installs. The service runs
+the first `codex` on its own `PATH`, which can differ from your terminal's.
 
 ## Windows
 
