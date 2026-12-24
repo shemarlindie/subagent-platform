@@ -286,6 +286,7 @@ export function previewRows(
       error: tasks.error,
       error_code: tasks.error_code,
       unread: readFields.unread,
+      last_activity: tasks.last_activity_event_id,
       pending_input: { tool: taskInputRequests.tool },
     })
     .from(tasks)

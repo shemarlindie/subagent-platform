@@ -163,8 +163,8 @@ with `open_panel`.
 
 On Desktop, click a task preview above the composer or under a `start_task` call
 to open the task. **Mark as read** shows while the task is unread. The preview
-above the composer prioritizes its own pin, then tasks needing attention, unread
-results and active work. Otherwise, **Delegated Work** opens the pane.
+above the composer prioritizes its own pin, then tasks needing attention, active
+work and the latest unread result. Otherwise, **Delegated Work** opens the pane.
 
 - **Needs you** lists permissions, questions, budget limits and folder trust.
   Claude Code can also answer questions. Your answer or decision stays visible
