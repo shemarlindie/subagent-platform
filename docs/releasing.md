@@ -7,13 +7,11 @@ in either host.
 
 ## Release a version
 
-Users add `main`'s marketplace, which installs the plugin from npm at the exact
-version it lists. Codex reads `.agents/plugins/marketplace.json` and Claude Code
-reads `.claude-plugin/marketplace.json`. Both plugins release together at one
-version. Codex refreshes its marketplace on startup, and Claude Code when the
-user updates it, so a version reaches users once `main` lists it. Each release
-has its own branch. Use the `release` skill to go through these steps with an
-agent.
+Users add `main`'s marketplace, `.agents/plugins/marketplace.json` for Codex or
+`.claude-plugin/marketplace.json` for Claude Code. It installs the plugin from
+npm at the exact version it lists, so a version reaches users once `main` lists
+it. Each release has its own branch. Use the `release` skill to go through these
+steps with an agent.
 
 1. On an up-to-date `main`, run `npm run release:prepare`. Pass a version to
    choose it yourself, which a prerelease needs:
@@ -51,15 +49,13 @@ its last version, so existing installs keep working. Releases leave that entry
 alone.
 
 The merge must follow the publish. If `main` lists an unpublished version,
-updates fail in both hosts and keep the installed version. Codex doesn't retry
-once the version is published, so its users stay behind until `main`'s
-marketplace changes again. The workflow merges only after the publish and
-installs pass, and the **Listed version published** check guards against other
-merges. When a pull request adds a plugin or raises its listed version, the
-check fails until npm has the version and `v<version>` points at the pull
-request's head commit. When it lowers the version, as a rollback does, that
-version only has to be tagged and on npm. The workflow re-runs the check before
-merging.
+updates fail and keep the installed version, and Codex doesn't retry until
+`main`'s marketplace changes again. The workflow merges only after the publish
+and installs pass, and the **Listed version published** check guards against
+other merges. When a pull request adds a plugin or raises its listed version,
+the check fails until npm has the version and `v<version>` points at the pull
+request's head commit. A rollback's version only has to be published. The
+workflow re-runs the check before merging.
 
 A version with a prerelease suffix, such as `1.2.0-beta.1`, makes a prerelease.
 It follows the same steps and publishes under the npm `next` tag. The workflow
@@ -68,8 +64,8 @@ marketplace at its tag, and a later release replaces its running service through
 [updates and service handoff](task-continuation.md#updates-and-service-handoff).
 
 To roll back, open a pull request that sets only the plugin's marketplace
-`version` to an earlier release, in one marketplace or both. That version is
-already on npm, so it can merge at once.
+`version` to an earlier release, in one marketplace or both. It can merge at
+once.
 
 The workflow stops before publishing when the branch has no open pull request
 into `main`, the pull request's head isn't the commit the run is for, the pull
@@ -78,9 +74,9 @@ request conflicts with `main` or one of its required checks failed.
 If the workflow fails before its npm publish step, fix the problem on the branch
 and run it again. Once either package is published, the version is spent,
 because npm versions can't be republished. If the publish job fails before it
-creates the GitHub release, re-run the failed jobs. The re-run skips a package
-this commit already published and continues. If it needs a new commit, close the
-pull request without merging and release the next version.
+creates the GitHub release, re-run the failed jobs, which skip a package that is
+already published. If the fix needs a new commit, close the pull request without
+merging and release the next version.
 
 If an install fails because npm returns 404 for the tarball, npm's CDN hasn't
 caught up yet. Wait a few minutes and re-run the failed jobs.
@@ -116,9 +112,8 @@ The workflow (`.github/workflows/release.yml`):
    the release branch and starts CI on `main`. GitHub doesn't start CI for
    merges made by the workflow.
 
-The Claude Code install needs no sign-in. Pin the Codex install checks in both
-CI and Release to the minimum supported worker CLI. See
-[Codex worker setup](codex-cli.md) and
+Pin the Codex install checks in both CI and Release to the minimum supported
+worker CLI. See [Codex worker setup](codex-cli.md) and
 [qualifying a candidate CLI](codex-cli.md#qualify-a-candidate-cli).
 
 ## npm publishing
@@ -128,20 +123,8 @@ package with workflow `release.yml` and direct `npm publish` allowed. If a
 prerelease fails to set the `next` tag, also allow `npm dist-tag`. The job
 installs npm 11.21.0, because Node 24's bundled npm can't set dist-tags through
 OIDC. Trusted publishing can only be set up once a package exists, so a new
-package's first publish needs the `NPM_TOKEN` secret, which isn't configured
-now.
-
-`@subagent-platform/claude-code-plugin` isn't on npm yet. For its first release:
-
-1. On npmjs.com, create a short-lived granular access token that can publish new
-   packages in the `@subagent-platform` scope without a one-time password.
-2. Add it as the repository secret `NPM_TOKEN`.
-3. Run the release. npm tries trusted publishing first for each package and
-   falls back to the token for the new one. If the token doesn't work, the job
-   stops before publishing anything. Replace the token and re-run the failed
-   jobs.
-4. Set up trusted publishing for the new package, then delete the secret and
-   revoke the token.
+package's first publish needs a temporary `NPM_TOKEN` secret. Delete the secret
+and revoke the token afterward.
 
 ## Repository settings
 

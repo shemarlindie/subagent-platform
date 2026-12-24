@@ -33,7 +33,6 @@ test("main's marketplace installs each plugin from npm at an exact version", asy
   expect(names.sort()).toEqual(Object.keys(packages).sort());
 });
 
-// The list is empty until the plugin's first release adds it.
 test("main's Claude Code marketplace installs the plugin from npm at an exact version", async () => {
   const { name } = await read(".agents/plugins/marketplace.json");
   const listing = await read(".claude-plugin/marketplace.json");

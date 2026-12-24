@@ -85,9 +85,6 @@ claude plugin marketplace add shemarlindie/subagent-platform
 claude plugin install subagent-platform@shemarlindie
 ```
 
-The marketplace offers this plugin starting with the first release after 0.16.0.
-Until then, install a [local build](docs/development.md#install-a-local-build).
-
 ## Start a task
 
 In Claude Code, ask Claude to delegate to [Codex](docs/codex-cli.md), the
@@ -115,9 +112,8 @@ own, unless you pinned a version below. To check now:
 codex plugin marketplace upgrade shemarlindie
 ```
 
-Claude Code updates the plugin when you run these commands and restart it. To
-update automatically, turn on auto-update for `shemarlindie` under
-**Marketplaces** in `/plugin`.
+In Claude Code, turn on auto-update for `shemarlindie` under **Marketplaces** in
+`/plugin`, or run these commands and restart it:
 
 ```sh
 claude plugin marketplace update shemarlindie

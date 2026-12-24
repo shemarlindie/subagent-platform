@@ -137,8 +137,7 @@ async function checkServer(
   assert.equal(health.launcher, "stdio");
 }
 
-// Without a host's CLI there is nothing to install with. CI installs both, so a
-// missing one fails there.
+// CI installs both CLIs, so a missing one fails there.
 const skipCodex = !codex && !process.env.CI;
 
 describe.skipIf(skipCodex)("marketplace install with the Codex CLI", () => {

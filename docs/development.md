@@ -455,9 +455,8 @@ Adding the checkout itself (`codex plugin marketplace add ./`) adds `main`'s
 marketplace, which installs the version it lists from npm, so test local builds
 with `./release/<host>`.
 
-Each assembled marketplace takes its name and owner details from `main`'s
-marketplace for that host. The name `shemarlindie` is part of the plugin ID and
-its `PLUGIN_DATA` path, so it must not change.
+Each assembled marketplace takes its name from `main`'s. The name `shemarlindie`
+is part of the plugin ID and its `PLUGIN_DATA` path, so it must not change.
 
 Two suites in `npm test` check the packages:
 
@@ -466,9 +465,9 @@ Two suites in `npm test` check the packages:
   the checkout. It fails if the package's top-level file list changes.
 - `tests/integration/package/marketplace-install.test.ts` assembles each release
   from `dist/`, packs it with npm and installs the extracted package with its
-  host's CLI into a temporary home. It finds the CLIs through `CODEX_BIN`,
-  `SUBAGENT_PLATFORM_CLAUDE_PATH` or `PATH`. A missing CLI skips its test, or
-  fails it when `CI` is set.
+  host's CLI into a temporary home. It uses `CODEX_BIN` and
+  `SUBAGENT_PLATFORM_CLAUDE_PATH`, or the CLIs on `PATH`. Outside CI, a missing
+  CLI skips its test.
 
 To run the marketplace tests alone after a build:
 

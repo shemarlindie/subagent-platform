@@ -146,10 +146,8 @@ jobs:
       - run: npm install --global npm@11.21.0
 
       # NPM_TOKEN is only for a new package's first publish, because npm trusted
-      # publishing (OIDC) can only be set up once the package exists. npm tries
-      # OIDC first and falls back to the token. Claude Code goes first, so a bad
-      # token stops the release before Codex's publish.
-      # A re-run skips a package this commit already published.
+      # publishing (OIDC) can only be set up once the package exists. Claude
+      # Code goes first, so a bad token stops the release before Codex's publish.
       - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
