@@ -54,8 +54,8 @@ updates fail and keep the installed version, and Codex doesn't retry until
 and installs pass, and the **Listed version published** check guards against
 other merges. When a pull request adds a plugin or raises its listed version,
 the check fails until npm has the version and `v<version>` points at the pull
-request's head commit. A rollback's version only has to be published. The
-workflow re-runs the check before merging.
+request's head commit. A rollback only needs the version's tag and npm package.
+The workflow re-runs the check before merging.
 
 A version with a prerelease suffix, such as `1.2.0-beta.1`, makes a prerelease.
 It follows the same steps and publishes under the npm `next` tag. The workflow
@@ -74,9 +74,9 @@ request conflicts with `main` or one of its required checks failed.
 If the workflow fails before its npm publish step, fix the problem on the branch
 and run it again. Once either package is published, the version is spent,
 because npm versions can't be republished. If the publish job fails before it
-creates the GitHub release, re-run the failed jobs, which skip a package that is
-already published. If the fix needs a new commit, close the pull request without
-merging and release the next version.
+creates the GitHub release, re-run the failed jobs, which skip a package this
+commit already published. If the fix needs a new commit, close the pull request
+without merging and release the next version.
 
 If an install fails because npm returns 404 for the tarball, npm's CDN hasn't
 caught up yet. Wait a few minutes and re-run the failed jobs.
@@ -123,8 +123,9 @@ package with workflow `release.yml` and direct `npm publish` allowed. If a
 prerelease fails to set the `next` tag, also allow `npm dist-tag`. The job
 installs npm 11.21.0, because Node 24's bundled npm can't set dist-tags through
 OIDC. Trusted publishing can only be set up once a package exists, so a new
-package's first publish needs a temporary `NPM_TOKEN` secret. Delete the secret
-and revoke the token afterward.
+package's first publish needs a temporary `NPM_TOKEN` secret: a granular token
+that can publish new packages in the scope without a one-time password. After
+that publish, set up trusted publishing, delete the secret and revoke the token.
 
 ## Repository settings
 
