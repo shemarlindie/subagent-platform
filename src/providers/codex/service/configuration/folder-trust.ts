@@ -137,11 +137,9 @@ type WithClient = <T>(
   cwd: string,
 ) => Promise<T>;
 
-/** `changed` follows each attempt to save trust, as a failed one can still apply. */
-export function codexFolderTrust(
-  connect: WithClient,
-  changed?: () => void,
-): ProviderFolderTrust {
+export function codexFolderTrust(connect: WithClient): ProviderFolderTrust {
+  const listeners = new Set<() => void>();
+
   async function save(
     decision: TrustChange,
     check: () => void,
@@ -160,7 +158,7 @@ export function codexFolderTrust(
 
       return result;
     } finally {
-      changed?.();
+      for (const changed of listeners) changed();
 
       logEvent(
         outcome === "verified" ? "info" : "warn",
@@ -180,6 +178,7 @@ export function codexFolderTrust(
     read: (repository) =>
       connect((client) => read(client, repository), repository),
     write: save,
+    watch: (listener) => void listeners.add(listener),
     trustTask: (task, check) =>
       save(
         { repository: task.repository, choice: "trusted" },

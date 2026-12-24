@@ -30,12 +30,6 @@ export class ProjectWorkerReads {
 
   constructor(private context: ProjectWorkerReadsContext) {}
 
-  /** Rereads the open form's folder, which can inherit another folder's trust. */
-  folderTrustChanged() {
-    const { folderTrustRevision } = this.context.snapshot();
-    this.context.patch({ folderTrustRevision: folderTrustRevision + 1 });
-  }
-
   /**
    * Reads a folder's workers, unless a current read is pending. A failed read
    * keeps the folder's previous choices. On a first failure, ready global

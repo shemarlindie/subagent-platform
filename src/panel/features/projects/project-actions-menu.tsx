@@ -74,7 +74,6 @@ export function ProjectActionsMenu({
       setPrompt({ error: errorMessage(failure) });
     } finally {
       setSaving(false);
-      controller.projectWorkerReads.folderTrustChanged();
     }
   }
 
