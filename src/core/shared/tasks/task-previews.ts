@@ -12,13 +12,15 @@ export function taskPreview(
     id: string;
     title: string;
     unread?: boolean;
+    /** ID of the newest event that marks the task unread. */
+    last_activity?: number;
   },
 ) {
   return {
     id: task.id,
     title: task.title,
     ...rowStatus(task),
-    ...(task.unread && { unread: true }),
+    ...(task.unread && { unread: true, last_activity: task.last_activity }),
     ...(busyStatuses.includes(task.status) && { busy: true }),
   };
 }

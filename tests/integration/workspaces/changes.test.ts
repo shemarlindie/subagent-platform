@@ -14,6 +14,7 @@ import type {
   ChangedFileContent,
   Changes,
 } from "../../../src/core/shared/changes/changes.ts";
+import { testHost } from "../../support/helpers.ts";
 import { until } from "../../support/until.ts";
 import { git, workspaceFixture } from "./workspace-test-harness.ts";
 
@@ -26,7 +27,7 @@ async function setup(context: TestContext) {
     name: string,
     args: Record<string, unknown>,
     authority: "parent" | "user" = "parent",
-  ) => callTool(c, "alice", name, args, authority) as Promise<T>;
+  ) => callTool(c, "alice", name, args, testHost, authority) as Promise<T>;
 
   const start = async (
     run: (context: RunContext, prompt: string) => Promise<void>,
@@ -38,12 +39,16 @@ async function setup(context: TestContext) {
       return { reply: "Done" };
     };
 
-    const task = await c.start("alice", {
-      repository: repo,
-      provider: "fixture",
-      description: "Edit files",
-      workspace_strategy,
-    });
+    const task = await c.start(
+      "alice",
+      {
+        repository: repo,
+        provider: "fixture",
+        description: "Edit files",
+        workspace_strategy,
+      },
+      testHost,
+    );
 
     return done(task.id);
   };
@@ -344,11 +349,15 @@ test("starting, steering, waiting for input and finishing create no task snapsho
     return { reply: "Done" };
   };
 
-  const t = await s.c.start("alice", {
-    repository: s.repo,
-    description: "Edit and ask",
-    provider: "fixture",
-  });
+  const t = await s.c.start(
+    "alice",
+    {
+      repository: s.repo,
+      description: "Edit and ask",
+      provider: "fixture",
+    },
+    testHost,
+  );
 
   await until(() => s.c.store.get(t.id, "alice").status === "running");
   expect(git(s.repo, "for-each-ref", "refs/agent-tasks")).toBe("");

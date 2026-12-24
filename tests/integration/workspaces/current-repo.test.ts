@@ -9,6 +9,7 @@ import {
   startSchema,
   type Task,
 } from "../../../src/core/shared/tasks/model.ts";
+import { testHost } from "../../support/helpers.ts";
 import { git, workspaceFixture } from "./workspace-test-harness.ts";
 
 async function setup(context: TestContext) {
@@ -93,13 +94,17 @@ test("current repository review prompts leave out the working tree diff", async 
 
   const before = s.git("status", "--porcelain");
 
-  const started = await s.c.start("alice", {
-    repository: s.repo,
-    title: "Review my uncommitted edits",
-    description: "Review my uncommitted edits",
-    provider: "fixture",
-    workspace_strategy: "current_repo",
-  });
+  const started = await s.c.start(
+    "alice",
+    {
+      repository: s.repo,
+      title: "Review my uncommitted edits",
+      description: "Review my uncommitted edits",
+      provider: "fixture",
+      workspace_strategy: "current_repo",
+    },
+    testHost,
+  );
 
   const completed = await s.done(started.id);
   assert.equal(completed.status, "completed", completed.error);
@@ -131,7 +136,7 @@ test("current repository settings persist, are owner-scoped, and allow task over
   s.c.stopped = true;
 
   assert.equal(
-    s.c.settings.values("alice").task.workspace_strategy,
+    s.c.settings.values("alice", testHost).task.workspace_strategy,
     "current_repo",
   );
 
@@ -146,41 +151,57 @@ test("current repository settings persist, are owner-scoped, and allow task over
 
   assert.equal(
     (
-      await s.c.start("alice", {
-        repository: s.repo,
-        title: "Review defaults",
-        description: "Review defaults",
-      })
+      await s.c.start(
+        "alice",
+        {
+          repository: s.repo,
+          title: "Review defaults",
+          description: "Review defaults",
+        },
+        testHost,
+      )
     ).workspace_strategy,
     "current_repo",
   );
 
-  s.c.settings.update("alice", {
-    set: { task: { workspace_strategy: "worktree" } },
-  });
+  s.c.settings.update(
+    "alice",
+    {
+      set: { task: { workspace_strategy: "worktree" } },
+    },
+    testHost,
+  );
 
   assert.equal(
-    s.c.settings.values("alice").task.workspace_strategy,
+    s.c.settings.values("alice", testHost).task.workspace_strategy,
     "worktree",
   );
 
   assert.equal(
-    s.c.settings.values("bob").task.workspace_strategy,
+    s.c.settings.values("bob", testHost).task.workspace_strategy,
     "current_repo",
   );
 
-  const inherited = await s.c.start("alice", {
-    repository: s.repo,
-    title: "Review",
-    description: "Review",
-  });
+  const inherited = await s.c.start(
+    "alice",
+    {
+      repository: s.repo,
+      title: "Review",
+      description: "Review",
+    },
+    testHost,
+  );
 
-  const overridden = await s.c.start("alice", {
-    repository: s.repo,
-    title: "Implement",
-    description: "Implement",
-    workspace_strategy: "current_repo",
-  });
+  const overridden = await s.c.start(
+    "alice",
+    {
+      repository: s.repo,
+      title: "Implement",
+      description: "Implement",
+      workspace_strategy: "current_repo",
+    },
+    testHost,
+  );
 
   assert.equal(inherited.workspace_strategy, "worktree");
   assert.equal(overridden.workspace_strategy, "current_repo");
@@ -189,8 +210,10 @@ test("current repository settings persist, are owner-scoped, and allow task over
     await import("../../../src/core/service/features/settings/settings.ts");
 
   assert.equal(
-    new Settings(s.c.store.database, () => ["fixture"]).values("alice").task
-      .workspace_strategy,
+    new Settings(s.c.store.database, () => ["fixture"]).values(
+      "alice",
+      testHost,
+    ).task.workspace_strategy,
     "worktree",
   );
 });
@@ -247,14 +270,18 @@ test("current repository write profiles edit the checkout while preserving unrel
     };
   };
 
-  const started = await s.c.start("alice", {
-    repository: s.repo,
-    title: "Update implementation.ts",
-    description: "Update implementation.ts",
-    provider: "fixture",
-    worker_profile: "implementer",
-    workspace_strategy: "current_repo",
-  });
+  const started = await s.c.start(
+    "alice",
+    {
+      repository: s.repo,
+      title: "Update implementation.ts",
+      description: "Update implementation.ts",
+      provider: "fixture",
+      worker_profile: "implementer",
+      workspace_strategy: "current_repo",
+    },
+    testHost,
+  );
 
   const completed = await s.done(started.id);
   assert.equal(completed.status, "completed", completed.error);

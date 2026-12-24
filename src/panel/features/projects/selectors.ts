@@ -4,7 +4,7 @@ import {
 } from "../../../core/shared/projects/project-key.ts";
 import type { GitState } from "../../../core/shared/tasks/model.ts";
 import { powershellQuote, shellQuote } from "../../../core/shared/text.ts";
-import type { Snapshot } from "../../app/state/types.ts";
+import type { Snapshot, Task } from "../../app/state/types.ts";
 import type { Project } from "./types.ts";
 
 export function projectDisplayName(
@@ -41,6 +41,15 @@ export function projectApproved(projects: Project[], repository: string) {
     );
   });
 }
+
+/** Whether the task needs its project added again. A missing checkout has its own message. */
+export const projectRemoved = (state: Snapshot, task: Task | undefined) =>
+  Boolean(
+    task &&
+    state.projectsLoaded &&
+    !(state.chat?.task === task.id && state.chat.missing) &&
+    !projectApproved(state.projects, task.repository),
+  );
 
 /** Pick one target per group. Prefer the main checkout when it is registered. */
 export function projectChoices({

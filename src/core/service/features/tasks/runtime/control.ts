@@ -138,6 +138,8 @@ export class Control {
   /** The panel's activity pages, with each task's tally of older events. */
   activity: ActivityPages;
   taskModels: TaskModels;
+  /** Changes with each attempt to save folder trust and each service start, so forms reread their models. */
+  folderTrustRevision = randomUUID();
   projects?: Projects;
   attachments: Attachments;
   /** Each task's data folder, `<data>/tasks/<task id>`, which holds its attachments and visuals. */
@@ -185,9 +187,16 @@ export class Control {
       (owner) => store.markChanged(owner),
     );
 
-    // Plan usage is the account's, so every owner's panel shows it.
+    // Plan usage and folder trust are the account's, so every owner's panel
+    // follows them.
     for (const provider of providers.values()) {
       provider.planUsage?.watch(() => store.sharedChanged());
+
+      provider.folderTrust?.watch(() => {
+        this.folderTrustRevision = randomUUID();
+        this.taskModels.clear();
+        store.sharedChanged();
+      });
     }
   }
 
@@ -219,10 +228,15 @@ export class Control {
         continue;
       }
 
-      endLostTurn(this.store, t, this.runsCommands(t), (cause) =>
-        this.store.database.afterCommit(() =>
-          this.queueWaits.queued(t.id, cause),
-        ),
+      endLostTurn(
+        this.store,
+        t,
+        this.runsCommands(t),
+        this.approved(t),
+        (cause) =>
+          this.store.database.afterCommit(() =>
+            this.queueWaits.queued(t.id, cause),
+          ),
       );
     }
 
@@ -275,7 +289,7 @@ export class Control {
 
     return Promise.all(
       [...this.providers.values()].map((provider) =>
-        workerStatus(provider, this.settings.values(owner), folder, catalog),
+        workerStatus(provider, this.settings.shared(owner), folder, catalog),
       ),
     );
   }
@@ -364,10 +378,17 @@ export class Control {
       try {
         this.drafts.clear(t.id);
 
-        recordFinishedTurn(this.store, a, begin, costBefore, worker, (cause) =>
-          this.store.database.afterCommit(() =>
-            this.queueWaits.queued(t.id, cause),
-          ),
+        recordFinishedTurn(
+          this.store,
+          a,
+          begin,
+          costBefore,
+          worker,
+          this.approved(t),
+          (cause) =>
+            this.store.database.afterCommit(() =>
+              this.queueWaits.queued(t.id, cause),
+            ),
         );
       } finally {
         // Release even if recording the outcome fails. Settle metrics before the next turn.
@@ -386,6 +407,11 @@ export class Control {
   /** Whether the task's provider runs a message's slash command. */
   private runsCommands(t: Task) {
     return !!this.providers.get(t.provider)?.capabilities.slash_commands;
+  }
+
+  /** Whether the task's project is still approved, so another turn can start. */
+  approved(t: Task) {
+    return this.projects?.covers(t.repository, t.project) ?? true;
   }
 
   /** Holds execution controls while asynchronous deletion removes task resources. */
@@ -840,15 +866,16 @@ export class Control {
       return accept("queued", () => queueSent(this.store, t, m, delivery));
     }
 
-    const result = accept(
-      !a || delivery === "interrupt" ? "started" : "pending_steer",
-      () => {
-        if (a) t.pending_steers.push(m);
-        else this.store.messages.deliver(t.id, [m]);
-        recordMessage(this.store, t, m, delivery);
-        this.store.save(t);
-      },
-    );
+    // An interrupt's message waits when the next turn can't start.
+    const interrupted = this.approved(t) ? "started" : "queued";
+    const running = delivery === "interrupt" ? interrupted : "pending_steer";
+
+    const result = accept(a ? running : "started", () => {
+      if (a) t.pending_steers.push(m);
+      else this.store.messages.deliver(t.id, [m]);
+      recordMessage(this.store, t, m, delivery);
+      this.store.save(t);
+    });
 
     if (a && delivery === "interrupt") {
       result.task = await this.interrupt(owner, id, true);

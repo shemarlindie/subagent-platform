@@ -15,7 +15,7 @@ import { countTurn } from "./turn-startup.ts";
 export function retainedRoots(
   control: Pick<
     Control,
-    "store" | "changes" | "stopped" | "drafts" | "prompts"
+    "store" | "changes" | "stopped" | "drafts" | "prompts" | "approved"
   >,
   provider: Provider,
   active: ActiveTurn,
@@ -61,6 +61,7 @@ export function retainedRoots(
         control.stopped ||
         task.queue_paused ||
         !next ||
+        !control.approved(task) ||
         active.abort.signal.aborted
       ) {
         return;

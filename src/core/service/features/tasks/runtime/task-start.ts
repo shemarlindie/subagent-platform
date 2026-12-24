@@ -36,10 +36,9 @@ type StartContext = Pick<
 export type StartArguments = [
   owner: string,
   input: unknown,
+  host: SettingsHost,
   authority?: InputAuthority,
   interaction?: true | FolderDecision,
-  // The requesting host, whose saved provider is the default.
-  host?: SettingsHost,
 ];
 
 /**
@@ -52,9 +51,10 @@ async function modelCatalogs(
   c: StartContext,
   owner: string,
   input: unknown,
+  host: SettingsHost,
 ): Promise<ModelCatalog[]> {
-  if (!c.settings.needsCatalogs(owner, input)) return [];
-  const settings = c.settings.values(owner);
+  if (!c.settings.needsCatalogs(owner, input, host)) return [];
+  const settings = c.settings.shared(owner);
 
   const repository = await projectRepository(
     c,
@@ -84,13 +84,13 @@ async function modelCatalogs(
 export async function startTask(
   c: StartContext,
   guard: ProjectGuard,
-  ...[owner, input, authority = "user", interaction, host]: StartArguments
+  ...[owner, input, host, authority = "user", interaction]: StartArguments
 ) {
-  const catalogs = await modelCatalogs(c, owner, input);
+  const catalogs = await modelCatalogs(c, owner, input, host);
   const asked = input as Partial<Record<keyof Start, unknown>>;
 
   const parsed = startSchema.parse(
-    c.settings.taskInput(owner, input, catalogs, host),
+    c.settings.taskInput(owner, input, host, catalogs),
   );
 
   assertSelectedProviderOptions(parsed.provider, parsed.provider_options);
@@ -115,7 +115,7 @@ export async function startTask(
   } = await resolveStart(
     provider,
     parsed,
-    c.settings.values(owner),
+    c.settings.shared(owner),
     authority,
     {
       model: !!asked.model,
@@ -130,7 +130,7 @@ export async function startTask(
     const workspace = await resolveProjectWorkspace(
       repository,
       req,
-      c.settings.values(owner),
+      c.settings.shared(owner),
       (input as { workspace_strategy?: unknown }).workspace_strategy ===
         "worktree",
     );

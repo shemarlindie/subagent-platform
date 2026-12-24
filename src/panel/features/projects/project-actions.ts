@@ -303,6 +303,35 @@ export class ProjectActions {
     }
   }
 
+  /**
+   * Approves an open task's removed project again, keeping the current view.
+   * Fails if the task's path now leads to another folder.
+   */
+  async addAgain(repository: string) {
+    this.context.projectWrite();
+
+    try {
+      await this.context.tool("app_register_project", {
+        repository,
+        exact: true,
+      });
+    } finally {
+      this.context.projectWrite();
+    }
+
+    if (this.closed()) return;
+
+    if (this.state().projectCandidate === repository) {
+      this.patch({ projectCandidate: undefined, projectCandidateAuto: false });
+    }
+
+    this.context.undo.record(
+      this.undoSteps.addition({ repository, kind: "repository" }),
+    );
+
+    await this.context.refresh().catch((error) => this.context.report(error));
+  }
+
   async register(repository: string) {
     const { scopeVersion: scope, dialog } = this.state();
     const forNewTask = dialog?.kind === "project" && dialog.forNewTask;

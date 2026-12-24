@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { structuredPatch } from "diff";
 import { test, vi } from "vitest";
 
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { Store } from "../storage/store.ts";
 import {
@@ -24,6 +25,7 @@ test("fixture invalid-session marker triggers the normal continuation recovery p
   const t = await c.start(
     "alice",
     input(repo, "[fixture:session state=invalid]"),
+    testHost,
   );
 
   await until(() => store.get(t.id, "alice").status === "completed");
@@ -51,7 +53,7 @@ test("fixture invalid-session marker triggers the normal continuation recovery p
 
 test("human input is durable and stale input IDs are rejected", async () => {
   const { c, store, repo } = await setup();
-  const t = await c.start("alice", input(repo, "[input]"));
+  const t = await c.start("alice", input(repo, "[input]"), testHost);
   await until(() => !!store.get(t.id, "alice").pending_input);
   const request = pendingInput(store, t.id);
   assert.throws(() => c.input("alice", t.id, "stale", true));
@@ -68,7 +70,7 @@ test("human input is durable and stale input IDs are rejected", async () => {
 test("interrupt preserves the session, and a follow-up resumes it with only the new message", async () => {
   const recorder = new PromptRecorder();
   const { c, store, repo } = await setup(recorder);
-  const t = await c.start("alice", input(repo, "[input]"));
+  const t = await c.start("alice", input(repo, "[input]"), testHost);
   await until(() => !!store.get(t.id, "alice").pending_input);
   await c.interrupt("alice", t.id);
   const previous = store.get(t.id, "alice").session_id;
@@ -95,7 +97,7 @@ test("interrupt preserves the session, and a follow-up resumes it with only the 
 test("a follow-up without a resumable session starts a new one carrying the conversation", async () => {
   const recorder = new PromptRecorder();
   const { c, store, repo } = await setup(recorder);
-  const t = await c.start("alice", input(repo, "Review the parser"));
+  const t = await c.start("alice", input(repo, "Review the parser"), testHost);
   await until(() => store.get(t.id, "alice").status === "completed");
 
   await c.send(
@@ -142,7 +144,7 @@ test("a follow-up without a resumable session starts a new one carrying the conv
   assert.equal(store.get(t.id, "alice").session_owner, c.ownerWorker);
 
   // A task that failed before its session existed starts one, too.
-  const early = await c.start("alice", input(repo, "Early"));
+  const early = await c.start("alice", input(repo, "Early"), testHost);
   await until(() => store.get(early.id, "alice").status === "completed");
   const failed = store.get(early.id, "alice");
   failed.status = "failed";
@@ -165,10 +167,14 @@ test("a command is a resumed turn's whole prompt, and a message starting with a 
   const runs = vi.spyOn(provider, "run");
   const { c, store, repo } = await setup(provider);
 
-  const t = await c.start("alice", {
-    ...input(repo),
-    workspace_strategy: "current_repo",
-  });
+  const t = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      workspace_strategy: "current_repo",
+    },
+    testHost,
+  );
 
   for (const [turn, message] of [
     [2, "/compact keep the test plan"],
@@ -197,6 +203,7 @@ test("a session check error keeps the session, and the next follow-up resumes it
   const t = await c.start(
     "alice",
     input(repo, "[fixture:session state=unreadable]"),
+    testHost,
   );
 
   await until(() => store.get(t.id, "alice").status === "completed");
@@ -213,7 +220,7 @@ test("a session check error keeps the session, and the next follow-up resumes it
 test("a command fails when the session can't resume, and the next message starts a new one", async () => {
   const recorder = new PromptRecorder();
   const { c, store, repo } = await setup(recorder);
-  const t = await c.start("alice", input(repo, "Review the parser"));
+  const t = await c.start("alice", input(repo, "Review the parser"), testHost);
   await until(() => store.get(t.id, "alice").status === "completed");
   const moved = store.get(t.id, "alice");
   moved.session_owner = "another-worker";
@@ -237,10 +244,14 @@ test("a command fails when the session can't resume, and the next message starts
 test("a turn stopped by its budget resumes after a follow-up raises it", async () => {
   const { c, store, repo } = await setup();
 
-  const t = await c.start("alice", {
-    ...input(repo),
-    budget: { max_runtime_minutes: 20, max_cost_usd: 1 },
-  });
+  const t = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      budget: { max_runtime_minutes: 20, max_cost_usd: 1 },
+    },
+    testHost,
+  );
 
   await until(() => store.get(t.id, "alice").status === "completed");
   const spent = store.get(t.id, "alice");
@@ -298,7 +309,7 @@ test("cost counts each turn once, though a resumed session reports its running t
   }
 
   const { c, store, repo } = await setup(new Costly());
-  const t = await c.start("alice", input(repo));
+  const t = await c.start("alice", input(repo), testHost);
   await until(() => store.get(t.id, "alice").status === "completed");
   await c.send("alice", t.id, "Again", "user");
   await until(() => store.get(t.id, "alice").turn === 2);
@@ -331,7 +342,7 @@ test("a message the worker refused after its prompt was sent reaches only the ne
 
   const provider = new Holding();
   const { c, store, repo } = await setup(provider);
-  const t = await c.start("alice", input(repo));
+  const t = await c.start("alice", input(repo), testHost);
   await until(() => store.get(t.id, "alice").status === "completed");
   const session = store.get(t.id, "alice").session_id;
 
@@ -359,7 +370,7 @@ test.each([false, true])(
   async (received) => {
     const provider = new PromptRecorder();
     const { c, store, repo, db } = await setup(provider);
-    const t = await c.start("alice", input(repo));
+    const t = await c.start("alice", input(repo), testHost);
     await until(() => store.get(t.id, "alice").status === "completed");
 
     // The service stops while the turn is still running.
@@ -413,7 +424,7 @@ test("a session's effective options and prompt cache are stored apart from what 
 
   const { c, store, repo } = await setup(new Limited());
 
-  const t = await c.start("alice", input(repo));
+  const t = await c.start("alice", input(repo), testHost);
   await until(() => store.get(t.id, "alice").status === "completed");
   const stored = store.get(t.id, "alice");
 
@@ -427,10 +438,14 @@ test("a session's effective options and prompt cache are stored apart from what 
 test("runtime budget stops a worker waiting for input", async () => {
   const { c, store, repo } = await setup();
 
-  const t = await c.start("alice", {
-    ...input(repo, "[input]"),
-    budget: { max_runtime_minutes: 0.002, max_cost_usd: 1 },
-  });
+  const t = await c.start(
+    "alice",
+    {
+      ...input(repo, "[input]"),
+      budget: { max_runtime_minutes: 0.002, max_cost_usd: 1 },
+    },
+    testHost,
+  );
 
   await until(() => store.get(t.id, "alice").status === "failed");
   assert.equal(store.get(t.id, "alice").error, undefined);
@@ -439,7 +454,7 @@ test("runtime budget stops a worker waiting for input", async () => {
 
 test("restart recovery marks live task interrupted, ends its plan and clears stale permissions", async () => {
   const { c, store, repo } = await setup();
-  const t = await c.start("alice", input(repo, "[input]"));
+  const t = await c.start("alice", input(repo, "[input]"), testHost);
   await until(() => !!store.get(t.id, "alice").pending_input);
   await c.interrupt("alice", t.id);
   const old = store.get(t.id, "alice");
@@ -468,10 +483,14 @@ test("a follow-up revalidates provider budget support before changing an interru
   const { c, repo } = await setup(provider);
   c.stopped = true;
 
-  const task = await c.start("alice", {
-    ...input(repo),
-    budget: { max_runtime_minutes: null, max_cost_usd: 1 },
-  });
+  const task = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      budget: { max_runtime_minutes: null, max_cost_usd: 1 },
+    },
+    testHost,
+  );
 
   await c.interrupt("alice", task.id);
   provider.capabilities.cost_budget = false;
@@ -521,10 +540,14 @@ test("cancelled queued input rejects promptly without bypassing the active permi
 
   const { c, store, repo } = await setup(provider);
 
-  const task = await c.start("alice", {
-    ...input(repo),
-    provider_options: { fixture: { permission_mode: "default" } },
-  });
+  const task = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      provider_options: { fixture: { permission_mode: "default" } },
+    },
+    testHost,
+  );
 
   await until(
     () => queuedRejected && !!store.get(task.id, "alice").pending_input,
@@ -560,15 +583,21 @@ test("cancelled queued input rejects promptly without bypassing the active permi
 test("user task renaming checks ownership and persists across active turn updates", async () => {
   const { c, store, repo } = await setup();
   const { callTool } = await import("../../../platform/server/tools.ts");
-  const task = await c.start("alice", input(repo, "[input]"));
+  const task = await c.start("alice", input(repo, "[input]"), testHost);
 
   await until(() => store.get(task.id, "alice").status === "waiting");
 
   await assert.rejects(
-    callTool(c, "alice", "app_rename_task", {
-      task_id: task.id,
-      title: "New title",
-    }),
+    callTool(
+      c,
+      "alice",
+      "app_rename_task",
+      {
+        task_id: task.id,
+        title: "New title",
+      },
+      testHost,
+    ),
     /User tools require a user interface/,
   );
 
@@ -581,6 +610,7 @@ test("user task renaming checks ownership and persists across active turn update
         task_id: task.id,
         title: "New title",
       },
+      testHost,
       "user",
     ),
     /Task not found/,
@@ -596,6 +626,7 @@ test("user task renaming checks ownership and persists across active turn update
           task_id: task.id,
           title,
         },
+        testHost,
         "user",
       ),
     );
@@ -609,6 +640,7 @@ test("user task renaming checks ownership and persists across active turn update
       task_id: task.id,
       title: "  New title  ",
     },
+    testHost,
     "user",
   );
 
@@ -647,11 +679,15 @@ test("runtime budget expiry retains recorded edits", async () => {
   try {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 
-    const task = await c.start("alice", {
-      ...input(repo),
-      conversation_id: "parent-chat",
-      budget: { max_runtime_minutes: 0.01, max_cost_usd: null },
-    });
+    const task = await c.start(
+      "alice",
+      {
+        ...input(repo),
+        conversation_id: "parent-chat",
+        budget: { max_runtime_minutes: 0.01, max_cost_usd: null },
+      },
+      testHost,
+    );
 
     const context = await started.promise;
     await vi.advanceTimersByTimeAsync(599);

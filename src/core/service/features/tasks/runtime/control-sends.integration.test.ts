@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { expect, test } from "vitest";
 
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { Workspaces } from "../../workspaces/workspace.ts";
@@ -18,7 +19,7 @@ import { Control } from "./control.ts";
 
 test("refused commands and their aliases fail on send and queued-message edit, and suggestions leave them out", async () => {
   const { c, repo } = await setup();
-  const t = await c.start("alice", input(repo, "[late]"));
+  const t = await c.start("alice", input(repo, "[late]"), testHost);
 
   const queued = await c.send("alice", t.id, "Later", "user", {
     delivery: "queue",
@@ -49,7 +50,7 @@ test("without the command list, only supported commands run", async () => {
   const provider = new TestProvider();
   provider.commands = () => Promise.reject(new Error("Discovery failed"));
   const { c, repo } = await setup(provider);
-  const t = await c.start("alice", input(repo, "[late]"));
+  const t = await c.start("alice", input(repo, "[late]"), testHost);
 
   await assert.rejects(c.send("alice", t.id, "/reset", "parent"), {
     message:
@@ -61,7 +62,7 @@ test("without the command list, only supported commands run", async () => {
 
 test("send receipts survive restart, scope senders and reject conflicting retries", async () => {
   const { c, repo, db, dir } = await setup(undefined, 0);
-  const task = await c.start("owner", input(repo));
+  const task = await c.start("owner", input(repo), testHost);
 
   const sent = await c.send("owner", task.id, "Follow up", "user", {
     delivery: "queue",
@@ -126,7 +127,7 @@ test("send receipts survive restart, scope senders and reject conflicting retrie
 /** Hold project validation while concurrent sends compete for the same idle task. */
 async function delayedValidation() {
   const { c, repo, store } = await setup(undefined, 0);
-  const task = await c.start("owner", input(repo));
+  const task = await c.start("owner", input(repo), testHost);
   task.status = "completed";
   store.save(task);
   const gate = Promise.withResolvers<void>();
@@ -214,7 +215,7 @@ test("interrupt send receipts replay before shutdown finishes", async () => {
   const { c, repo, store } = await setup(provider);
 
   try {
-    const task = await c.start("owner", input(repo));
+    const task = await c.start("owner", input(repo), testHost);
     const context = await started.promise;
 
     const first = c.send("owner", task.id, "Next", "user", {
@@ -288,7 +289,7 @@ test.each(["queue", "steer"] as const)(
     const { c, repo, store } = await setup(provider);
 
     try {
-      const task = await c.start("owner", input(repo));
+      const task = await c.start("owner", input(repo), testHost);
       await started.promise;
 
       store.database.client.exec(
@@ -338,7 +339,7 @@ test("accepted interrupt sends retain uncertain delivery if stopping fails", asy
   const interrupt = c.interrupt;
 
   try {
-    const task = await c.start("owner", input(repo));
+    const task = await c.start("owner", input(repo), testHost);
     await started.promise;
     const failure = new Error("Shutdown failed");
 
@@ -369,9 +370,9 @@ test("accepted interrupt sends retain uncertain delivery if stopping fails", asy
 
 test("drain finishes running turns and leaves queued tasks for the next service", async () => {
   const { c, store, repo, db } = await setup(new TestProvider(), 1);
-  const running = await c.start("alice", input(repo, "[input]"));
+  const running = await c.start("alice", input(repo, "[input]"), testHost);
   await until(() => !!store.get(running.id, "alice").pending_input);
-  const queued = await c.start("alice", input(repo, "Queued work"));
+  const queued = await c.start("alice", input(repo, "Queued work"), testHost);
   const drained = c.drain(5000);
 
   c.input("alice", running.id, pendingInput(store, running.id).id, true, {
@@ -389,7 +390,7 @@ test("drain finishes running turns and leaves queued tasks for the next service"
 
 test("drain stops waiting at its limit, and close interrupts the turn left", async () => {
   const { c, store, repo, db } = await setup();
-  const t = await c.start("alice", input(repo, "[input]"));
+  const t = await c.start("alice", input(repo, "[input]"), testHost);
   await until(() => !!store.get(t.id, "alice").pending_input);
   await c.drain(20);
   assert.ok(c.active.has(t.id));

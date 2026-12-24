@@ -99,8 +99,8 @@ export interface ToolContext {
   c: Control;
   owner: string;
   authority: InputAuthority;
-  /** The requesting host, whose saved provider is the task default. */
-  host?: Pick<
+  /** The requesting host, whose own settings apply. */
+  host: Pick<
     HostAdapter,
     "id" | "defaultProvider" | "planUsageProvider" | "sessionProject" | "tools"
   >;

@@ -16,6 +16,7 @@ import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
+import { testHost } from "../../support/helpers.ts";
 import { testDirectoryLinks } from "../../support/links.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 import { loginSession, serveWithControl } from "./http-test-harness.ts";
@@ -115,7 +116,11 @@ test("HTTP auto-registration rejects model opt-out, body and cookie spoofing, an
   });
 
   assert.equal(modelChange.status, 400);
-  assert.equal(f.c.settings.values("local").projects.auto_register_chat, true);
+
+  assert.equal(
+    f.c.settings.values("local", testHost).projects.auto_register_chat,
+    true,
+  );
 
   assert.equal(
     (

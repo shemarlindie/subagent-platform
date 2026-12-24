@@ -1,5 +1,5 @@
 import type { WorkerStatus } from "../../../../shared/providers/types.ts";
-import type { SettingsValues } from "../../../../shared/settings/settings-schema.ts";
+import type { SharedSettings } from "../../../../shared/settings/settings-schema.ts";
 import { roles } from "../../../../shared/tasks/model.ts";
 import type { Provider } from "../../providers/types.ts";
 
@@ -18,7 +18,7 @@ export const worker = (p: Provider) => ({
  */
 export async function workerStatus(
   provider: Provider,
-  settings: SettingsValues,
+  settings: SharedSettings,
   repository?: string,
   catalog: CatalogRead = "read",
 ): Promise<ReturnType<typeof worker> & WorkerStatus> {

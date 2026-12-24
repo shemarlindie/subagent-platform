@@ -35,7 +35,7 @@ export async function resolveHostProject(
         session ||
         (isGitRoot(candidate) &&
           !!c.projects &&
-          c.settings.values(owner).projects.auto_register_chat),
+          c.settings.shared(owner).projects.auto_register_chat),
     },
   };
 }
@@ -56,7 +56,7 @@ export async function autoRegisterChatProject(
   repository?: string,
 ) {
   try {
-    if (!c.projects || !c.settings.values(owner).projects.auto_register_chat) {
+    if (!c.projects || !c.settings.shared(owner).projects.auto_register_chat) {
       return undefined;
     }
 

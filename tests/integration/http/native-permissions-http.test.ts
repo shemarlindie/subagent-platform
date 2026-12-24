@@ -7,6 +7,7 @@ import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { setupClaudePermissions } from "../../../src/providers/claude/service/configuration/permissions-test-harness.ts";
+import { testHost } from "../../support/helpers.ts";
 import {
   jsonPost,
   listenOnLoopback,
@@ -17,9 +18,13 @@ import {
 async function setup(t: TestContext) {
   const { c, request } = await setupClaudePermissions();
 
-  c.settings.update("local", {
-    set: { providers: { claude: { permission_mode: "acceptEdits" } } },
-  });
+  c.settings.update(
+    "local",
+    {
+      set: { providers: { claude: { permission_mode: "acceptEdits" } } },
+    },
+    testHost,
+  );
 
   const app = application(
     c,

@@ -1,5 +1,10 @@
-import type { Task } from "../../../../app/state/types.ts";
-import type { ComposerMode, SpentBudget } from "../chat-model.ts";
+import type { Snapshot, Task } from "../../../../app/state/types.ts";
+import { projectRemoved } from "../../../projects/selectors.ts";
+import {
+  composerMode,
+  type ComposerMode,
+  type SpentBudget,
+} from "../chat-model.ts";
 
 const QUEUE_KEY = /Mac|iPhone|iPad/.test(navigator.userAgent)
   ? "⌘ + Enter"
@@ -31,6 +36,28 @@ export function composerLabels(mode: ComposerMode, task?: Task) {
       mode === "busy" ? "Send into the current turn (Enter)" : "Send (Enter)",
     continueLabel: mode === "busy" ? "Steer" : "Send",
   };
+}
+
+const SEND_BLOCKS = {
+  missing: {
+    hint: "Restore the missing checkout to send messages.",
+    expandLabel: "Show composer (checkout missing)",
+  },
+  removed: {
+    hint: "Add the project again to send messages.",
+    expandLabel: "Show composer (project removed)",
+  },
+};
+
+/** Why the task's folder can't take a message now. A running turn still can after its project is removed. */
+export function sendBlock(state: Snapshot, task: Task) {
+  if (state.chat?.task === task.id && state.chat.missing) {
+    return SEND_BLOCKS.missing;
+  }
+
+  return composerMode(task) === "idle" && projectRemoved(state, task)
+    ? SEND_BLOCKS.removed
+    : undefined;
 }
 
 /** The label on the button that reopens a collapsed composer. */

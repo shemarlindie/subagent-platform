@@ -6,7 +6,7 @@ import type { CheckOptions } from "../../../core/service/features/providers/cach
 import type { ProviderRegistration } from "../../../core/service/features/providers/registration.ts";
 import { setting } from "../../../core/service/platform/service/environment.ts";
 import type { ProviderMetadata } from "../../../core/shared/providers/metadata.ts";
-import type { SettingsValues } from "../../../core/shared/settings/settings-schema.ts";
+import type { SharedSettings } from "../../../core/shared/settings/settings-schema.ts";
 import { taskFolder, type Task } from "../../../core/shared/tasks/model.ts";
 import { codexDefinition } from "../shared/definition.ts";
 import {
@@ -31,6 +31,12 @@ export const codexRegistration = {
     mkdirSync(serviceFolder, { recursive: true, mode: 0o700 });
     const discovery = new CodexDiscovery(serviceFolder);
     const sandbox = new CodexSandboxCheck(serviceFolder, discovery);
+
+    const folderTrust = codexFolderTrust((read, cwd) =>
+      discovery.withConfigClient(read, cwd),
+    );
+
+    folderTrust.watch(discovery.clearModels);
 
     const provider = new CodexProvider({
       serviceFolder,
@@ -79,16 +85,14 @@ export const codexRegistration = {
           await worker.updateMetadata(true);
         },
       ),
-      folderTrust: codexFolderTrust((read, cwd) =>
-        discovery.withConfigClient(read, cwd),
-      ),
+      folderTrust,
       planUsage: discovery.planUsage,
       readiness: async (options?: CheckOptions, repository?: string) =>
         (await discovery.read(options, repository)).readiness,
-      policy: async (_settings?: SettingsValues, repository?: string) =>
+      policy: async (_settings?: SharedSettings, repository?: string) =>
         (await discovery.read({}, repository)).policy,
       models: (
-        settings?: SettingsValues,
+        settings?: SharedSettings,
         repository?: string,
         refresh?: boolean,
       ) =>
@@ -102,8 +106,7 @@ export const codexRegistration = {
         const turn = task.turn + 1;
 
         return discovery.models(
-          // Trusting the folder changes what its settings offer.
-          options.project_trust_from_turn === turn,
+          false,
           taskFolder(task),
           loadProjectSettings(options, turn),
         );

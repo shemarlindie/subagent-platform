@@ -1,3 +1,4 @@
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { input, PromptRecorder, setup } from "./control-test-harness.ts";
 
@@ -9,7 +10,7 @@ export async function startHeldTask(
   const turns = new TurnCheckpoints(1, ...laterTurns);
   const recorder = new PromptRecorder({ beforeReply: turns.beforeReply });
   const { c, store, repo } = await setup(recorder);
-  const task = await c.start("alice", input(repo, description));
+  const task = await c.start("alice", input(repo, description), testHost);
   const context = await turns.ready();
 
   return { c, store, task, context, recorder, turns };

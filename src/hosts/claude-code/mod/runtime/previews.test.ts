@@ -1,5 +1,6 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
+import { CONNECTION } from "../../../../panel/app/state/connection.ts";
 import {
   flush,
   setup,
@@ -18,6 +19,7 @@ function hiddenPanel() {
     call,
     previews: new Previews("chat", vi.fn()),
     follow: controller.followPreviews,
+    connection: () => controller.getSnapshot().connection,
   };
 }
 
@@ -70,7 +72,7 @@ test("a hidden preview follows work, keeps the finished composer pin and stops p
   expect(previews.composerPin).toBeUndefined();
 });
 
-test("an unread result stays above working tasks until marked read", () => {
+test("a working task shows before the latest unread result", () => {
   const previews = new Previews("chat", vi.fn());
 
   const working = {
@@ -81,7 +83,8 @@ test("an unread result stays above working tasks until marked read", () => {
     unread: true,
   };
 
-  const unread = { ...done, unread: true };
+  const unread = { ...done, unread: true, last_activity: 2 };
+  const newer = { ...unread, id: "newer", last_activity: 1 };
   const input = { ...done, id: "ask", kind: "input" as const };
 
   previews.receive({ hash: "attention", tasks: [working, unread, input] });
@@ -90,10 +93,10 @@ test("an unread result stays above working tasks until marked read", () => {
   expect(previews.summary).toBe(working);
   previews.toggleComposerPin(working.id);
 
-  previews.receive({ hash: "unread", tasks: [working, unread] });
-  expect(previews.summary).toBe(unread);
-  previews.receive({ hash: "read", tasks: [working, done] });
+  previews.receive({ hash: "unread", tasks: [unread, working] });
   expect(previews.summary).toBe(working);
+  previews.receive({ hash: "idle", tasks: [newer, unread] });
+  expect(previews.summary).toBe(unread);
 });
 
 test("a replaced first read cannot restore a task after a restart", async () => {
@@ -118,8 +121,8 @@ test("a replaced first read cannot restore a task after a restart", async () => 
   expect(previews.task(done.id)).toBeUndefined();
 });
 
-test("switching sessions interrupts a reconnect delay", async () => {
-  const { call, previews, follow } = hiddenPanel();
+test("switching sessions interrupts a reconnect delay and restores the connection", async () => {
+  const { call, previews, follow, connection } = hiddenPanel();
 
   call
     .mockRejectedValueOnce(new Error("offline"))
@@ -127,9 +130,12 @@ test("switching sessions interrupts a reconnect delay", async () => {
 
   follow(previews);
   await flush();
+  expect(connection()).toBe(CONNECTION.reconnecting);
   const current = new Previews("next", vi.fn());
   follow(current);
   await flush();
+  // A lost connection blocks marking a preview read.
+  expect(connection()).toBe(CONNECTION.connected);
   expect(current.task(done.id)).toEqual(done);
   expect(previews.task(done.id)).toBeUndefined();
 });

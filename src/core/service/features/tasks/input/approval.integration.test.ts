@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { FixtureProvider } from "../../../../../../dev/service/fixture-provider.ts";
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { approvalModes, type Task } from "../../../../shared/tasks/model.ts";
 import { callTool } from "../../../platform/server/tools.ts";
 import { type RunContext, type TurnOutput } from "../../providers/types.ts";
@@ -51,10 +52,16 @@ for (const mode of approvalModes) {
     c.settings.update(
       "alice",
       { set: { approvals: { execution_mode: mode } } },
-      "user",
+      testHost,
     );
 
-    const task = (await callTool(c, "alice", "start_task", request)) as Task;
+    const task = (await callTool(
+      c,
+      "alice",
+      "start_task",
+      request,
+      testHost,
+    )) as Task;
 
     assert.equal(task.approval_mode, mode);
 
@@ -95,7 +102,12 @@ for (const mode of ["auto_approve", "deny"] as const) {
       new PermissionProvider("AskUserQuestion"),
     );
 
-    const task = await c.start("alice", { ...request, approval_mode: mode });
+    const task = await c.start(
+      "alice",
+      { ...request, approval_mode: mode },
+      testHost,
+    );
+
     await until(() => !!store.get(task.id, "alice").pending_input);
 
     assert.equal(
@@ -103,12 +115,18 @@ for (const mode of ["auto_approve", "deny"] as const) {
       "waiting_for_user",
     );
 
-    await callTool(c, "alice", "submit_input", {
-      task_id: task.id,
-      request_id: pendingInput(store, task.id).id,
-      approved: true,
-      input: { answer: "Option A" },
-    });
+    await callTool(
+      c,
+      "alice",
+      "submit_input",
+      {
+        task_id: task.id,
+        request_id: pendingInput(store, task.id).id,
+        approved: true,
+        input: { answer: "Option A" },
+      },
+      testHost,
+    );
 
     await until(() => store.get(task.id, "alice").status === "completed");
 
@@ -121,7 +139,7 @@ for (const mode of ["auto_approve", "deny"] as const) {
 test("interruption invalidates pending permission IDs across continuation", async () => {
   const { c, store, request } = await setup();
 
-  const task = await c.start("alice", request);
+  const task = await c.start("alice", request, testHost);
   await until(() => !!store.get(task.id, "alice").pending_input);
   const oldId = pendingInput(store, task.id).id;
   await c.interrupt("alice", task.id);
@@ -146,7 +164,7 @@ test("parents can restrict approval authority but cannot escalate any saved mode
     c.settings.update(
       "alice",
       { set: { approvals: { execution_mode: ordered[defaultIndex] } } },
-      "user",
+      testHost,
     );
 
     // Rejections must leave the task count unchanged. Check them before
@@ -155,7 +173,13 @@ test("parents can restrict approval authority but cannot escalate any saved mode
       const count = store.all().length;
 
       await assert.rejects(
-        callTool(c, "alice", "start_task", { ...request, approval_mode }),
+        callTool(
+          c,
+          "alice",
+          "start_task",
+          { ...request, approval_mode },
+          testHost,
+        ),
         /exceeds/,
       );
 
@@ -164,10 +188,16 @@ test("parents can restrict approval authority but cannot escalate any saved mode
 
     await Promise.all(
       ordered.slice(0, defaultIndex + 1).map(async (approval_mode) => {
-        const task = (await callTool(c, "alice", "start_task", {
-          ...request,
-          approval_mode,
-        })) as Task;
+        const task = (await callTool(
+          c,
+          "alice",
+          "start_task",
+          {
+            ...request,
+            approval_mode,
+          },
+          testHost,
+        )) as Task;
 
         assert.equal(task.approval_mode, approval_mode);
 

@@ -30,7 +30,7 @@ import { useDraftFiles } from "../../../attachments/use-draft-files.ts";
 import { providerName } from "../../../providers/provider-name.ts";
 import { composerMode, spentBudget } from "../chat-model.ts";
 import { CommandMenu } from "./command-menu.tsx";
-import { composerLabels, expandLabel } from "./composer-labels.ts";
+import { composerLabels, expandLabel, sendBlock } from "./composer-labels.ts";
 import { sendDraft, stopTurn } from "./send-draft.ts";
 import { TaskRunSettings } from "./task-run-settings.tsx";
 import { useTaskCommands } from "./use-task-commands.ts";
@@ -66,9 +66,7 @@ export function Composer({
     "conversation",
   ]);
 
-  const missing = useSnapshot(
-    (state) => state.chat?.task === task?.id && state.chat?.missing,
-  );
+  const blocked = useSnapshot((state) => task && sendBlock(state, task));
 
   const provider = task ? providerName(task.provider, workers) : "agent";
   const sessionTaskId = task?.id ?? taskId ?? "loading";
@@ -215,7 +213,7 @@ export function Composer({
   ]);
 
   const send = async (delivery: Delivery) => {
-    if (disabled || !task || spent || missing) return;
+    if (disabled || !task || spent || blocked) return;
 
     await sendDraft(controller, task, delivery, () => {
       // Resume following at the gesture, so a later acknowledgement cannot
@@ -280,8 +278,8 @@ export function Composer({
           >
             <Icon name="chevron-down" size={11} />
             <span>
-              {missing
-                ? "Show composer (checkout missing)"
+              {blocked
+                ? blocked.expandLabel
                 : expandLabel(
                     spent,
                     hasMessage || attachments.files.length > 0,
@@ -322,7 +320,7 @@ export function Composer({
                   "aria-label": "Message",
                   disabled,
                   "aria-describedby": descriptionIds(
-                    spent && !missing ? undefined : "chat-composer-hint",
+                    spent && !blocked ? undefined : "chat-composer-hint",
                     error ? "chat-composer-error" : undefined,
                   ),
                   rows: 1,
@@ -338,7 +336,7 @@ export function Composer({
                 {/* While a turn runs, an empty composer's button stops it. */}
                 {sending ||
                 mode === "idle" ||
-                (mode === "busy" && hasMessage && !missing) ? (
+                (mode === "busy" && hasMessage && !blocked) ? (
                   <TooltipWrapper
                     label={
                       showContinuePrompt
@@ -368,7 +366,7 @@ export function Composer({
                         busy ||
                         sending ||
                         !hasMessage ||
-                        missing ||
+                        Boolean(blocked) ||
                         Boolean(spent)
                       }
                       onClick={() => controller.run(() => send("steer"))}
@@ -390,11 +388,7 @@ export function Composer({
             <div role="status">
               <FormFieldHint
                 id="chat-composer-hint"
-                message={
-                  missing
-                    ? "Restore the missing checkout to send messages."
-                    : (pendingFeedback ?? feedback)
-                }
+                message={blocked?.hint ?? pendingFeedback ?? feedback}
               />
             </div>
             {task && <TaskRunSettings task={task} />}

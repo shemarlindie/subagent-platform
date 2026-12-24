@@ -1,5 +1,6 @@
 import type { RenderChildren } from "claude-code";
 
+import { projectRemoved } from "../../../../../panel/features/projects/selectors.ts";
 import { spentBudget } from "../../../../../panel/features/tasks/chat/chat-model.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Box, Text } from "../../ui/elements.ts";
@@ -15,6 +16,7 @@ import {
 } from "../chat/folder-trust-card.tsx";
 import { LimitCard } from "../chat/limit-card.tsx";
 import { RequestCard } from "../chat/pending-input.tsx";
+import { RemovedProjectCard } from "../chat/removed-project-card.tsx";
 
 /** Scrolls the pane to the section when an action arrives. */
 const NEEDS_YOU = "needs-you";
@@ -22,11 +24,15 @@ const NEEDS_YOU = "needs-you";
 /** The actions the open desk last showed, to notice one arriving. */
 const SHOWN = "preview:needs-you:shown";
 
-type DeskAction = { id: "request" | "limit" | "trust"; card: RenderChildren };
+type DeskAction = {
+  id: "request" | "limit" | "project" | "trust";
+  card: RenderChildren;
+};
 
 /**
  * What only the user can do, blocking actions first. A request exists only
- * during a turn and a limit only after one, so a task has at most two.
+ * during a turn and a limit only after one. Folder trust needs an approved
+ * project, so a task has at most two.
  */
 function deskActions(task: Task) {
   const result = requestResult(view().local, task.pending_input?.id);
@@ -42,6 +48,10 @@ function deskActions(task: Task) {
       id: "limit",
       card: <LimitCard task={task} spent={spent} />,
     });
+  }
+
+  if (projectRemoved(view().state, task)) {
+    actions.push({ id: "project", card: <RemovedProjectCard task={task} /> });
   }
 
   if (needsFolderTrust(task)) {

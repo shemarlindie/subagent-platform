@@ -36,6 +36,11 @@ export class TaskModels {
     return models;
   }
 
+  /** Rereads each task's models when next asked. */
+  clear() {
+    this.reads.clear();
+  }
+
   /** The last models read, without waiting. `changed` follows if they differ now. */
   current(task: Task) {
     void this.read(task).catch(() => undefined);

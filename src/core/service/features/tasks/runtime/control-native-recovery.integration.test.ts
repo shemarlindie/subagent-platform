@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { test, vi } from "vitest";
 
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { reportedSpeed } from "../../../../shared/providers/speed.ts";
 import { callTool } from "../../../platform/server/tools.ts";
 import { RunError } from "../../providers/run-error.ts";
@@ -43,7 +44,7 @@ test("a receipt found at turn end preserves the order of later steers", async ()
   });
 
   const { c, repo, store } = await setup(worker);
-  const task = await c.start("alice", input(repo));
+  const task = await c.start("alice", input(repo), testHost);
   await ready.promise;
   const first = await c.send("alice", task.id, "first", "user");
   await c.send("alice", task.id, "second", "user");
@@ -85,7 +86,7 @@ test("a taken steer lets the next one submit in the same turn", async () => {
   });
 
   const { c, repo } = await setup(worker);
-  const task = await c.start("alice", input(repo));
+  const task = await c.start("alice", input(repo), testHost);
   await ready.promise;
   const first = await c.send("alice", task.id, "first", "user");
   const second = await c.send("alice", task.id, "second", "user");
@@ -138,7 +139,7 @@ test.each([true, false])(
     });
 
     const { c, store, repo, db } = await setup(worker, 1);
-    const task = await c.start("alice", input(repo));
+    const task = await c.start("alice", input(repo), testHost);
     await until(() => run.mock.calls.length === 1);
 
     const first = await c.send("alice", task.id, "first", "parent", {
@@ -183,6 +184,7 @@ test.each([true, false])(
           "alice",
           "app_resolve_steer_delivery",
           args,
+          testHost,
           "parent",
         ),
         /user interface/,
@@ -193,6 +195,7 @@ test.each([true, false])(
         "alice",
         "app_resolve_steer_delivery",
         args,
+        testHost,
         "user",
       );
 
@@ -201,6 +204,7 @@ test.each([true, false])(
         "alice",
         "app_resolve_steer_delivery",
         args,
+        testHost,
         "user",
       );
 
@@ -235,7 +239,7 @@ test.each([
     });
 
     const { c, store, repo } = await setup(worker, 1);
-    const task = await c.start("alice", input(repo));
+    const task = await c.start("alice", input(repo), testHost);
     await until(() => store.get(task.id, "alice").status === "completed");
     const session = store.get(task.id, "alice").session_id;
 
@@ -278,7 +282,7 @@ test("rejected input waits for the next follow-up, and a command gets its own tu
   });
 
   const { c, store, repo } = await setup(worker);
-  const task = await c.start("alice", input(repo));
+  const task = await c.start("alice", input(repo), testHost);
   await until(() => store.get(task.id, "alice").status === "completed");
 
   const run = vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
@@ -314,6 +318,7 @@ test("a command rejected at dispatch stays out of the next turn", async () => {
   const task = await c.start(
     "alice",
     input(repo, "/compact is the subject of this task"),
+    testHost,
   );
 
   await until(() => store.get(task.id, "alice").status === "completed");
@@ -352,7 +357,13 @@ test.each(["ordinary", "/compact"])(
     });
 
     const { c, store, repo } = await setup(worker);
-    const task = await c.start("alice", input(repo, "Review the parser"));
+
+    const task = await c.start(
+      "alice",
+      input(repo, "Review the parser"),
+      testHost,
+    );
+
     await until(() => store.get(task.id, "alice").status === "completed");
 
     const run = vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
@@ -388,7 +399,7 @@ test.each(["ordinary", "/compact"])(
 
 test("a budget increase on a send releases older messages in order", async () => {
   const { c, repo, store } = await setup();
-  const task = await c.start("alice", input(repo));
+  const task = await c.start("alice", input(repo), testHost);
   await until(() => store.get(task.id, "alice").status === "completed");
   const exhausted = store.get(task.id, "alice");
   exhausted.budget.max_runtime_minutes = 1;
@@ -441,9 +452,9 @@ test("a published root retains its slot and hands off the queued message exactly
   });
 
   const { c, repo, store } = await setup(worker, 1);
-  const root = await c.start("alice", input(repo));
+  const root = await c.start("alice", input(repo), testHost);
   await ready.promise;
-  const other = await c.start("alice", input(repo));
+  const other = await c.start("alice", input(repo), testHost);
   const later = await c.send("alice", root.id, "later", "user");
   const message = await c.send("alice", root.id, "continue", "user");
   const reordered = c.steerQueued("alice", root.id, message.message_id);
@@ -496,10 +507,14 @@ test.each([2, null])(
     try {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 
-      const task = await c.start("alice", {
-        ...input(repo),
-        budget: { max_runtime_minutes: 1 },
-      });
+      const task = await c.start(
+        "alice",
+        {
+          ...input(repo),
+          budget: { max_runtime_minutes: 1 },
+        },
+        testHost,
+      );
 
       const ctx = await started.promise;
       const active = c.active.get(task.id);
@@ -549,10 +564,14 @@ test("a retained handoff after the budget is spent leaves the message queued", a
   try {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 
-    const task = await c.start("alice", {
-      ...input(repo),
-      budget: { max_runtime_minutes: 1 },
-    });
+    const task = await c.start(
+      "alice",
+      {
+        ...input(repo),
+        budget: { max_runtime_minutes: 1 },
+      },
+      testHost,
+    );
 
     const ctx = await started.promise;
     await c.send("alice", task.id, "continue", "user");
@@ -587,7 +606,7 @@ test.each(["running", "published", "published past its budget"])(
     });
 
     const { c, store, repo } = await setup(worker, 1);
-    const task = await c.start("alice", input(repo));
+    const task = await c.start("alice", input(repo), testHost);
     await until(() => store.get(task.id, "alice").status === "completed");
     const run = vi.spyOn(worker, "run");
     const started = Date.now() - 5000;

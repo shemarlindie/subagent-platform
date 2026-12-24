@@ -18,6 +18,7 @@ import { dirname, extname, join, relative } from "node:path";
 import { onTestFinished, test } from "vitest";
 
 import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
+import { testHost } from "../../../../../tests/support/helpers.ts";
 import {
   directoryLink,
   linkedFile,
@@ -97,39 +98,47 @@ test("each attachment kind is snapshotted with its generated title, and invalid 
     join(repo, "alias.md"),
   );
 
-  const t = await c.start("alice", {
-    ...input(repo),
-    attachments: [
-      {
-        source: "inline",
-        summary: "A decision.",
-        format: "markdown",
-        text: "Use X.",
-      },
-      {
-        source: "diff",
-        summary: "The changes.",
-        paths: ["README.md", "notes.md"],
-      },
-      { source: "file", path: "notes.md", summary: "Notes." },
-      {
-        source: "file",
-        path: "notes.md",
-        start_line: 2,
-        end_line: 9,
-        summary: "Tail.",
-      },
-      { source: "file", path: "notes.md", summary: "Mine.", title: "Custom" },
-      {
-        source: "inline",
-        summary: "A label.",
-        format: "code",
-        text: "x",
-        path: "example.png",
-      },
-      { source: "file", path: relative(repo, alias), summary: "Linked notes." },
-    ],
-  });
+  const t = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      attachments: [
+        {
+          source: "inline",
+          summary: "A decision.",
+          format: "markdown",
+          text: "Use X.",
+        },
+        {
+          source: "diff",
+          summary: "The changes.",
+          paths: ["README.md", "notes.md"],
+        },
+        { source: "file", path: "notes.md", summary: "Notes." },
+        {
+          source: "file",
+          path: "notes.md",
+          start_line: 2,
+          end_line: 9,
+          summary: "Tail.",
+        },
+        { source: "file", path: "notes.md", summary: "Mine.", title: "Custom" },
+        {
+          source: "inline",
+          summary: "A label.",
+          format: "code",
+          text: "x",
+          path: "example.png",
+        },
+        {
+          source: "file",
+          path: relative(repo, alias),
+          summary: "Linked notes.",
+        },
+      ],
+    },
+    testHost,
+  );
 
   const attachments = c.attachments.list(t.id);
 
@@ -259,15 +268,22 @@ test("each attachment kind is snapshotted with its generated title, and invalid 
   }
 
   for (const [extra, error] of rejected) {
-    await assert.rejects(c.start("alice", { ...input(repo), ...extra }), error);
+    await assert.rejects(
+      c.start("alice", { ...input(repo), ...extra }, testHost),
+      error,
+    );
   }
 
   // The wrapper keeps the class, so tool logs record a rejection.
   await assert.rejects(
-    c.start("alice", {
-      ...input(repo),
-      attachments: [{ source: "file", path: "missing.txt", summary: "S." }],
-    }),
+    c.start(
+      "alice",
+      {
+        ...input(repo),
+        attachments: [{ source: "file", path: "missing.txt", summary: "S." }],
+      },
+      testHost,
+    ),
     AttachmentError,
   );
 
@@ -296,16 +312,20 @@ test("file references keep any file's bytes, typed by their content", async () =
     await writeFile(join(repo, path), bytes);
   }
 
-  const t = await c.start("alice", {
-    ...input(repo),
-    attachments: Object.keys(files).map((path) => ({
-      source: "file",
-      path,
-      summary: "S.",
-      // A title without the suffix, which the type check must not use.
-      ...(path === "spec.pdf" ? { title: "Spec" } : {}),
-    })),
-  });
+  const t = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      attachments: Object.keys(files).map((path) => ({
+        source: "file",
+        path,
+        summary: "S.",
+        // A title without the suffix, which the type check must not use.
+        ...(path === "spec.pdf" ? { title: "Spec" } : {}),
+      })),
+    },
+    testHost,
+  );
 
   const attachments = c.attachments.list(t.id);
 
@@ -328,6 +348,7 @@ test("file references keep any file's bytes, typed by their content", async () =
     "alice",
     "app_get_attachment",
     { task_id: t.id, message_id: "request", position: 4 },
+    testHost,
     "user",
   )) as AttachmentPage;
 
@@ -380,10 +401,14 @@ test("a diff snapshot holds untracked regular files and unusual names, runs no f
   git(repo, "config", "filter.probe.clean", `touch '${marker}'; cat`);
   git(repo, "config", "diff.noprefix", "true");
 
-  const t = await c.start("alice", {
-    ...input(repo),
-    attachments: [{ source: "diff", summary: "The changes." }],
-  });
+  const t = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      attachments: [{ source: "diff", summary: "The changes." }],
+    },
+    testHost,
+  );
 
   const [diff] = c.attachments.list(t.id);
   assert.ok(diff);
@@ -457,17 +482,21 @@ test("attachments stay out of the task body, go with the task, and legacy contex
   const recorder = new PromptRecorder();
   const { c, store, repo } = await setup(recorder);
 
-  const t = await c.start("alice", {
-    ...input(repo),
-    attachments: [
-      {
-        source: "inline",
-        summary: "A decision.",
-        format: "text",
-        text: "Use X.",
-      },
-    ],
-  });
+  const t = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      attachments: [
+        {
+          source: "inline",
+          summary: "A decision.",
+          format: "text",
+          text: "Use X.",
+        },
+      ],
+    },
+    testHost,
+  );
 
   await until(() => store.get(t.id, "alice").status === "completed");
 
@@ -499,7 +528,7 @@ test("attachments stay out of the task body, go with the task, and legacy contex
   );
 
   // A task stored before attachments keeps its context and exact prompt.
-  const legacy = await c.start("alice", input(repo));
+  const legacy = await c.start("alice", input(repo), testHost);
   await until(() => store.get(legacy.id, "alice").status === "completed");
 
   store.save({
@@ -533,7 +562,7 @@ test("failed starts and overlapping project removal leave no folder", async () =
   );
 
   await assert.rejects(
-    c.start("alice", { ...input(repo), attachments }),
+    c.start("alice", { ...input(repo), attachments }, testHost),
     /event write failed/,
   );
 
@@ -556,7 +585,7 @@ test("failed starts and overlapping project removal leave no folder", async () =
     return rows;
   };
 
-  const start = c.start("alice", { ...input(repo), attachments });
+  const start = c.start("alice", { ...input(repo), attachments }, testHost);
   await prepared;
   assert.equal((await taskFolders(root)).length, 1);
   await c.removeProject("alice", repository, true);
@@ -596,10 +625,14 @@ test("attachment pages keep characters whole, stay with one version and report a
   const text = `a${"é".repeat(300_000)}\n`;
   await writeFile(join(repo, "long.txt"), text);
 
-  const t = await c.start("alice", {
-    ...input(repo),
-    attachments: [{ source: "file", path: "long.txt", summary: "Long." }],
-  });
+  const t = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      attachments: [{ source: "file", path: "long.txt", summary: "Long." }],
+    },
+    testHost,
+  );
 
   const read = (owner: string, cursor?: string) =>
     callTool(
@@ -612,6 +645,7 @@ test("attachment pages keep characters whole, stay with one version and report a
         position: 1,
         ...(cursor ? { cursor } : {}),
       },
+      testHost,
       "user",
     ) as Promise<AttachmentPage>;
 
@@ -673,20 +707,30 @@ test("follow-up attachments number within their message, come from the project f
   // Only in the project folder, so the worktree task can't read it itself.
   await writeFile(join(repo, "notes.md"), "one\ntwo\nthree\n");
 
-  const t = await c.start("alice", {
-    ...input(repo),
-    attachments: [
-      { source: "inline", summary: "A decision.", format: "text", text: "X" },
-    ],
-  });
+  const t = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      attachments: [
+        { source: "inline", summary: "A decision.", format: "text", text: "X" },
+      ],
+    },
+    testHost,
+  );
 
   await until(() => store.get(t.id, "alice").status === "completed");
 
-  const sent = (await callTool(c, "alice", "send_message", {
-    task_id: t.id,
-    message: "Check this",
-    attachments: [{ source: "file", path: "notes.md", summary: "Notes." }],
-  })) as { message_id: string };
+  const sent = (await callTool(
+    c,
+    "alice",
+    "send_message",
+    {
+      task_id: t.id,
+      message: "Check this",
+      attachments: [{ source: "file", path: "notes.md", summary: "Notes." }],
+    },
+    testHost,
+  )) as { message_id: string };
 
   await until(() => store.get(t.id, "alice").turn === 2);
   await until(() => store.get(t.id, "alice").status === "completed");
@@ -736,7 +780,7 @@ test("steers and queued messages need an approved project and carry their snapsh
 
   const { c, store, repo } = await setup(provider);
   await writeFile(join(repo, "notes.md"), "before\n");
-  const t = await c.start("alice", input(repo));
+  const t = await c.start("alice", input(repo), testHost);
   await until(() => !!context);
   const folder = c.attachments.folder(t.id);
 
@@ -811,7 +855,7 @@ test("steers and queued messages need an approved project and carry their snapsh
 
 test("a failed send keeps no message or snapshot, and retries match on attachments", async () => {
   const { c, store, repo } = await setup();
-  const t = await c.start("alice", input(repo));
+  const t = await c.start("alice", input(repo), testHost);
   await until(() => store.get(t.id, "alice").status === "completed");
   const messages = store.messages.delivered(t.id).length;
   const folder = c.attachments.folder(t.id);
@@ -859,6 +903,7 @@ test("a failed send keeps no message or snapshot, and retries match on attachmen
         request_id: "retry",
         attachments: [note(text)],
       },
+      testHost,
       "user",
     )) as { message_id: string };
 

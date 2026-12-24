@@ -42,84 +42,98 @@ const manifest = JSON.parse(readFileSync("package.json", "utf8"));
 
 // The last release is the newest final tag. Prerelease tags don't count, since
 // their pull requests close without merging. main must contain the tag, or list
-// its version when a squashed release pull request left the tag off main.
-const since = run("git", ["tag", "--list", "v*", "--sort=-v:refname"])
+// its version when a squashed release pull request left the tag off main. Otherwise
+// its release pull request must have closed without merging.
+const latest = run("git", ["tag", "--list", "v*", "--sort=-v:refname"])
   .split("\n")
   .find((tag) => tag && !tag.includes("-"));
 
 const onMain =
-  since && run("git", ["tag", "--merged", "HEAD", "--list", since]) === since;
+  latest &&
+  run("git", ["tag", "--merged", "HEAD", "--list", latest]) === latest;
+
+// The release the drafted notes start from.
+let since = latest;
 
 // Reports what it found, and a fix only for a cause it confirms.
-if (since && !onMain && since !== `v${manifest.version}`) {
-  const detected = `${since} is the newest release tag, but main doesn't contain it and lists ${manifest.version}.`;
+if (latest && !onMain && latest !== `v${manifest.version}`) {
+  const detected = `${latest} is the newest release tag, but main doesn't contain it and lists ${manifest.version}.`;
 
-  if (!run("git", ["ls-remote", "--tags", "origin", `refs/tags/${since}`])) {
+  if (!run("git", ["ls-remote", "--tags", "origin", `refs/tags/${latest}`])) {
     fail(
-      `${detected}\nThe tag is only local. Delete it with: git tag -d ${since}`,
+      `${detected}\nThe tag is only local. Delete it with: git tag -d ${latest}`,
     );
   }
 
-  const open = run("gh", [
+  const [state, number] = run("gh", [
     "pr",
     "list",
     "--base",
     "main",
     "--head",
-    `chore/release-${since}`,
+    `chore/release-${latest}`,
+    "--state",
+    "all",
+    "--limit",
+    "1",
     "--json",
-    "number",
+    "state,number",
     "--jq",
-    ".[0].number",
-  ]);
+    ".[] | .state, .number",
+  ]).split("\n");
 
-  if (open) {
+  if (state === "OPEN") {
     fail(
-      `${detected}\nIts release pull request #${open} is still open. Finish its release as docs/releasing.md describes, then run this again.`,
+      `${detected}\nIts release pull request #${number} is still open. Finish its release as docs/releasing.md describes, then run this again.`,
     );
   }
 
-  fail(
-    `${detected}\nCheck whether its release pull request was squashed and main was then rolled back, or whether it was released from another branch.`,
-  );
-}
+  if (state !== "CLOSED") {
+    fail(
+      `${detected}\nCheck whether its release pull request was squashed and main was then rolled back, or whether it was released from another branch.`,
+    );
+  }
 
-if (since && !onMain) {
+  // A published version whose pull request closed without merging never reached
+  // users, so the next version's notes also cover its commits.
+  since = `v${manifest.version}`;
+
   console.warn(
-    `main lists ${manifest.version}, but ${since} isn't in main's history. Counting from ${since}.`,
+    `${detected}\nIts release pull request #${number} was closed without merging. Drafting notes from ${since}.`,
+  );
+} else if (latest && !onMain) {
+  console.warn(
+    `main lists ${manifest.version}, but ${latest} isn't in main's history. Counting from ${latest}.`,
   );
 }
 
-const messages = run("git", [
-  "log",
-  "--format=%B%x00",
-  since ? `${since}..HEAD` : "HEAD",
-])
-  .split("\0")
-  .map((message) => message.trim())
-  .filter(Boolean);
+/** Conventional commits on main since a release. Other commits are left out. */
+const commitsSince = (tag) =>
+  run("git", ["log", "--format=%B%x00", tag ? `${tag}..HEAD` : "HEAD"])
+    .split("\0")
+    .map((message) => message.trim())
+    .filter(Boolean)
+    .flatMap((message) => {
+      const [, type, bang, description] =
+        message.split("\n")[0].match(/^(\w+)(?:\(.+?\))?(!?): (.+)$/) ?? [];
 
-/** Conventional commits since the last release. Other commits are left out. */
-const commits = messages.flatMap((message) => {
-  const [, type, bang, description] =
-    message.split("\n")[0].match(/^(\w+)(?:\(.+?\))?(!?): (.+)$/) ?? [];
+      if (!type) return [];
 
-  if (!type) return [];
-
-  return [
-    {
-      type,
-      description: `${description[0].toUpperCase()}${description.slice(1)}`,
-      breaking: bang === "!" || /^BREAKING CHANGE:/m.test(message),
-    },
-  ];
-});
+      return [
+        {
+          type,
+          description: `${description[0].toUpperCase()}${description.slice(1)}`,
+          breaking: bang === "!" || /^BREAKING CHANGE:/m.test(message),
+        },
+      ];
+    });
 
 /** The next version after the last release, by semver from the commit types. */
 function nextVersion() {
-  if (!since) fail("There's no release tag yet, so pass a version");
+  if (!latest) fail("There's no release tag yet, so pass a version");
 
-  const [major, minor, patch] = since.slice(1).split(".").map(Number);
+  const commits = commitsSince(latest);
+  const [major, minor, patch] = latest.slice(1).split(".").map(Number);
   const breaking = commits.some((commit) => commit.breaking);
 
   // Before 1.0, a breaking change bumps the minor version.
@@ -159,6 +173,8 @@ function withDraft(changelog) {
         ? items.map((commit) => `- ${commit.description}`)
         : ["None"]),
     ].join("\n");
+
+  const commits = commitsSince(since);
 
   // Breaking commits of any type go only under Breaking changes. It and
   // Performance are left out when they have no commits.
@@ -283,7 +299,7 @@ run(npm[0], [
 setVersion(pluginPath, plugin.version);
 for (const listing of listings) await listPlugin(listing);
 
-if (!requested) console.log(`The next version after ${since} is ${version}.`);
+if (!requested) console.log(`The next version after ${latest} is ${version}.`);
 
 if (!yes) {
   const prompt = createInterface({

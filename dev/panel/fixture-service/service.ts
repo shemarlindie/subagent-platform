@@ -26,6 +26,7 @@ import { callTool } from "../../../src/core/service/platform/server/tools.ts";
 import { eventPayload } from "../../../src/core/shared/events/payload.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import { isImageVisual } from "../../../src/core/shared/tasks/visual.ts";
+import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { FIXTURE_SERVICE_TOOLS } from "../host/host-helpers.ts";
 import { previewAttachments } from "../scenarios/attachment-scenarios.ts";
 import {
@@ -386,6 +387,7 @@ export async function fixtureServiceTool(
     name === "app_get_viewed_image"
       ? { ...args, path: viewedImagePath(fixture.directory, String(args.path)) }
       : args,
+    codexHost,
     "user",
   );
 }

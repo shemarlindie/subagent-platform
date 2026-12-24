@@ -15,7 +15,7 @@ import {
   STANDARD_SPEED,
 } from "../../../../shared/providers/speed.ts";
 import type { ModelChoice } from "../../../../shared/providers/types.ts";
-import type { SettingsValues } from "../../../../shared/settings/settings-schema.ts";
+import type { SharedSettings } from "../../../../shared/settings/settings-schema.ts";
 import type { Start, Task } from "../../../../shared/tasks/model.ts";
 import { labelFromKey, withFinalPeriod } from "../../../../shared/text.ts";
 import { PolicyRejectedError } from "../../../platform/logging/error-metadata.ts";
@@ -90,7 +90,7 @@ export async function speedRejection(
 export async function checkStartPolicy(
   provider: Provider,
   input: Start,
-  defaults: SettingsValues,
+  defaults: SharedSettings,
   requested: Requested,
   repository: string,
   catalog: () => Promise<ModelChoice[]>,
@@ -169,7 +169,7 @@ export async function checkStartPolicy(
 export async function limitTurnModel(
   provider: Provider,
   t: Task,
-  defaults: SettingsValues,
+  defaults: SharedSettings,
 ) {
   if (!t.model || !provider.policy) return undefined;
 

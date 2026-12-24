@@ -4,7 +4,10 @@ import "../../../providers/register.ts";
 
 import { App } from "./app/app.tsx";
 import { startedTask } from "./features/previews/history.ts";
-import { HistoryCard, TaskPreview } from "./features/previews/task-preview.tsx";
+import {
+  ComposerPreview,
+  HistoryCard,
+} from "./features/previews/task-preview.tsx";
 import {
   callPanelTool,
   MCP_SERVER,
@@ -341,7 +344,7 @@ export function register(on: On) {
       const task = previews.summary;
 
       return drawWith($.ui.resolve(event), panel, event, () => (
-        <TaskPreview task={task} previews={previews} />
+        <ComposerPreview task={task} previews={previews} />
       ));
     },
   );

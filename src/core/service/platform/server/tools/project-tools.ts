@@ -93,6 +93,10 @@ export function projectTools(c: Control, owner: string) {
         "User interface only: approve and persist a folder selected by the user, with or without Git. Does not approve its parent or nested repositories.",
       schema: z.strictObject({
         repository: z.string().min(1).max(maxPathLength),
+        exact: z
+          .boolean()
+          .optional()
+          .describe("Refuse a path that leads to another folder."),
       }),
       run: async (a) => {
         if (!c.projects) {
@@ -101,7 +105,7 @@ export function projectTools(c: Control, owner: string) {
           );
         }
 
-        return c.projects.register(a.repository);
+        return c.projects.register(a.repository, "repository", a.exact);
       },
     }),
     app_browse_project: tool({

@@ -1,5 +1,6 @@
 import { fixtureProviderCapabilities } from "../../dev/service/fixture-provider-metadata.ts";
 import { folderChoice } from "../../src/core/shared/projects/folder-trust.ts";
+import type { ModelChoice } from "../../src/core/shared/providers/types.ts";
 import { codexFolderTrust } from "../../src/providers/codex/service/configuration/folder-trust.ts";
 import { codexTaskPolicy } from "../../src/providers/codex/service/configuration/task-policy.ts";
 import { codexDefinition } from "../../src/providers/codex/shared/definition.ts";
@@ -11,18 +12,39 @@ import {
   openAdvancedTask,
   openManageProjects,
   send,
+  startTask,
 } from "./console-actions.ts";
 import { expect, test } from "./fixtures.ts";
 import { startConsoleService } from "./server.ts";
 
 test.use({
-  inProcessService: async ({ fixtureProvider }, use) => {
+  inProcessService: async ({ fixtureProvider: _ }, use) => {
     const projects: Record<string, { trust_level: string }> = {};
     let version = 0;
 
+    /** The project's own settings choose a model with a faster speed. */
+    const models = async (repository = ""): Promise<ModelChoice[]> => {
+      const trusted = projects[repository]?.trust_level === "trusted";
+
+      return [
+        {
+          value: "default",
+          displayName: "Default",
+          resolvedModel: trusted ? "project" : "user",
+          description: "",
+          ...(trusted && {
+            speeds: [{ id: "fast", name: "Fast", description: "" }],
+          }),
+        },
+        { value: "project", displayName: "Project model", description: "" },
+        { value: "user", displayName: "User model", description: "" },
+      ];
+    };
+
     const service = await startConsoleService({
       ...codexDefinition,
-      models: async () => fixtureProvider.modelChoices ?? [],
+      models: (_, repository) => models(repository),
+      taskModels: (task) => models(task.repository),
       capabilities: fixtureProviderCapabilities,
       taskPolicy: codexTaskPolicy,
       folderTrust: codexFolderTrust(async (operation) =>
@@ -282,4 +304,38 @@ test("an undecided chat task can dismiss the notice or trust the folder for its 
 
   await send(page, "Check project settings again");
   await expect(history).toContainText("Turn 3: settings on.");
+});
+
+test("the open task and New task form follow a folder trust change in Manage projects", async ({
+  consolePage: page,
+}) => {
+  const trustFolder = async (choice: string) => {
+    await openManageProjects(page);
+    await page.getByRole("button", { name: "Actions for repository" }).click();
+    await page.getByRole("menuitem", { name: "Codex folder trust…" }).click();
+    await page.getByRole("button", { name: choice, exact: true }).click();
+    await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  };
+
+  await startTask(page, "Check project settings");
+  await page.getByRole("button", { name: "Trust folder and start" }).click();
+  await page.getByRole("button", { name: /Default model/ }).click();
+
+  const settings = page.getByRole("dialog", { name: "Task settings" });
+  const speed = settings.getByText("Speed", { exact: true });
+
+  await expect(speed).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await trustFolder("Mark untrusted");
+  await page.getByRole("button", { name: /Default model/ }).click();
+  await expect(settings).toBeVisible();
+  await expect(speed).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "New task", exact: true }).click();
+  const options = page.getByRole("group", { name: "Task options" });
+  await expect(options).toContainText("User model");
+  await trustFolder("Trust folder");
+  await expect(options).toContainText("Project model");
 });

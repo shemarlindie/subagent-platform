@@ -190,21 +190,18 @@ get the amount as their limit when it's on, and no limit when it's off. See
 [Raise a task budget](task-continuation.md#raise-a-task-budget) for existing
 tasks.
 
-Each host saves its own default provider. If you disable the selected provider,
-new tasks use the first enabled provider. The panel hides disabled providers’
-model defaults but keeps them saved.
+If you disable the selected provider, new tasks use the first enabled provider.
 
 ### Copy settings between computers
 
 Open **Settings** and choose **Import and export**.
 
-Exports preserve your saved defaults, including the current host's provider and
-inactive budget amounts. Importing sets the provider for the receiving host
-only. Approve projects separately on each computer.
+An export includes the default provider and worker profile models of the app you
+export from. If you use both Codex and Claude Code, export and import in each.
+Approve projects separately on each computer.
 
-**Export file** saves a JSON file. If your host can't download files, the
-service saves it in the home folder of the computer running it. **Copy JSON**
-copies the same export.
+If your host can't download files, **Export file** saves to the home folder of
+the computer running the service.
 
 To import a saved file, open it and paste its JSON into **Paste copied
 settings**.
@@ -212,10 +209,9 @@ settings**.
 **Import settings** replaces matching defaults with valid values from the
 export. It can also change permissions and other user-only settings. Import
 skips unknown settings, invalid values and an unavailable default provider, then
-lists what it skipped. Omitted and skipped settings keep their current values.
-Update the receiving extension before importing settings from a newer format.
-See [Settings transfer](mcp-reference.md#settings-transfer) for supported
-formats.
+lists what it skipped. Update the receiving extension before importing settings
+from a newer format. See [Settings transfer](mcp-reference.md#settings-transfer)
+for supported formats.
 
 ## Model and reasoning defaults
 
