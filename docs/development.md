@@ -1,16 +1,7 @@
 # Local development
 
-Use this guide to build, run, change and check the project from a checkout.
-
-- [Architecture](architecture.md) covers code ownership and runtime boundaries.
-- [UI verification](ui-verification.md) covers browser and Codex checks of the
-  panel.
-- [Database and migrations](database.md) covers schema changes, transactions and
-  event notifications.
-- [Worker verification](worker-verification.md) covers CLI and SDK qualification
-  and opt-in authenticated scenarios.
-- [Releasing and CI](releasing.md) covers publishing versions and CI.
-- [Showcase captures](showcase.md) covers the README's images and video.
+Use this guide to build, run, change and check the project from a checkout. See
+[UI verification](ui-verification.md) for checking the panels in a browser.
 
 Run every command from the project root. You need Node.js 24 or later and Git.
 
@@ -26,25 +17,15 @@ cp -n .env.example .env
 `npm run prepare` if you skipped install scripts or switched to a branch that
 uses a different version of the types.
 
-`npm run dev`, `npm start`, `npm run projects`, `npm run dev:reset` and
-`npm run dev:ui` load `.env` when present. Shell variables take precedence.
-`.env` is gitignored, and the example keeps data in `.subagent-platform/live`.
-See the [configuration table](configuration.md#environment-variables) for every
+The npm commands below load `.env` when present, and shell variables take
+precedence. The example keeps data in `.subagent-platform/live`. See the
+[configuration table](configuration.md#environment-variables) for every
 variable.
 
-The service, the panel dev host and the stdio proxy must use the same
-`SUBAGENT_PLATFORM_DATA`, which holds the database and admin token.
-[Connect Codex from a checkout](#connect-codex-from-a-checkout) shows how to
-give Codex the same directory.
-
 If the plugin is installed too, give the checkout its own `PORT`, such as
-`17318`, in `.env` and the MCP environment. Otherwise the plugin's proxy finds
-the checkout's service on port 17317, and a plugin update can
-[hand over](task-continuation.md#updates-and-service-handoff) a checkout service
-that a stdio proxy started.
-
-Use `npm run projects` to manage
-[repository access](configuration.md#repository-access) from the checkout.
+`17318`, in `.env` and in any MCP environment. Otherwise the plugin finds the
+checkout's service, and a plugin update can
+[replace it](task-continuation.md#updates-and-service-handoff).
 
 ## Choosing a development tool
 
@@ -58,34 +39,23 @@ Use `npm run projects` to manage
 Use `npm run panel:capture` to
 [drive either panel](ui-verification.md#drive-either-panel) with fixtures. For
 terminal checks, run `npm run dev:mod`, then the `claude --plugin-dir` command
-it prints. Enter `/delegated-work` to open the pane. Panel settings last only
-for the fixture session. For native checks, follow the
+it prints, and enter `/delegated-work`. For native checks, follow the
 [isolated Claude Desktop setup](claude-code-mod.md#check-in-claude-desktop).
 
 ## Run the service
-
-Both service modes offer Claude and Codex. For setup, see
-[Claude worker](claude-cli.md) and [Codex worker](codex-cli.md).
 
 | Use           | Command                        | Apply backend changes            |
 | ------------- | ------------------------------ | -------------------------------- |
 | Development   | `npm run build && npm run dev` | Restarts when sources change.    |
 | Built service | `npm run build && npm start`   | Rebuild and restart the service. |
 
-Both modes run in the foreground at `http://127.0.0.1:17317` and serve the
-embedded panel and standalone console from `dist/app.html`. `npm run dev` does
-not rebuild the panel, so follow [What reloads when](#what-reloads-when) after
-edits. Use the [panel dev host](#panel-dev-host) for UI work with Fast Refresh.
+Both serve the panel from `dist/app.html` at `http://127.0.0.1:17317`.
+`npm run dev` doesn't rebuild the panel, so follow
+[What reloads when](#what-reloads-when) after edits. Ctrl-C stops the service
+and interrupts active turns.
 
-Ctrl-C stops the service cleanly and interrupts active turns. See
-[Reconnect after a restart](task-continuation.md#reconnect-after-a-restart) for
-recovery after an unexpected stop.
-
-Only one service can own a data directory. If Codex is open with the plugin
-enabled, its stdio proxy may already have started one. On macOS and Linux, an
-interactive start shows the owner's process details and asks before sending it
-SIGTERM. If it is still running after five seconds, a second prompt offers
-SIGKILL. Non-interactive starts and Windows never stop other processes.
+Only one service can own a data directory. If one is running, an interactive
+start on macOS or Linux shows it and asks before stopping it.
 
 Check the service from another terminal:
 
@@ -101,9 +71,7 @@ with the contents of `<data-directory>/admin-token`.
 ### Reset service data
 
 `npm run dev:reset` asks for confirmation, clears the configured data directory
-and restarts the service only if it was running. The replacement uses the
-current build in the background and logs to `<data-directory>/service.log`. On
-Windows, stop the service manually first.
+and restarts the service if it was running. On Windows, stop the service first.
 
 ## Panel dev host
 
@@ -124,29 +92,22 @@ and direct links.
 
 ### Codex data sources
 
-**Data: fixtures** checks the UI without a production service. Prepared fixtures
-cannot start provider tasks, but supported Chat interactions update simulated
-state. Fixtures live in `dev/panel/scenarios/` and stay out of the production
-bundle. Most tool calls use browser fixtures. Changes and worktree calls listed
-in `FIXTURE_SERVICE_TOOLS` run real service code on Vite against disposable
-repositories. The fixture service creates each task's repository and recorded
-edits on its first call for that task. Source edits reset this state.
+**Data: fixtures** needs no service. Interactions update simulated state, and
+prepared fixtures can't start tasks. Changes and worktree calls listed in
+`FIXTURE_SERVICE_TOOLS` run real service code against disposable repositories,
+which reset when you edit the source. Fixtures live in `dev/panel/scenarios/`
+and stay out of the production bundle.
 
-**Data: live** connects to the service's `/mcp` endpoint through the Vite proxy
-at `/service`. The proxy adds the admin token server-side and drops the browser
-`Origin` header, so the token never reaches the page.
+**Data: live** connects to a running service through the Vite proxy, which adds
+the admin token so it never reaches the page.
 
 - The proxy finds the service from `SUBAGENT_PLATFORM_URL`, then
   `SUBAGENT_PLATFORM_ORIGIN`, then the data directory's `service.json`, then
-  port 17317. It ignores `PORT`, which sets the dev host's own port in this
-  process.
-- It reads the token from `SUBAGENT_PLATFORM_TOKEN` or the data directory's
-  `admin-token`.
-- Start the service first, and restart Vite after the service changes ports.
+  port 17317. `PORT` sets the dev host's own port.
+- Start the service first, and restart Vite after its port changes.
 
-For a fixture worker, follow [Demo](#demo). For Claude execution against
-throwaway data, give both processes the same data directory. The dev host reads
-the service's port from `service.json`:
+For a fixture worker, follow [Demo](#demo). For real workers with throwaway
+data, give both processes the same data directory:
 
 ```sh
 SUBAGENT_PLATFORM_DATA=/tmp/panel-dev PORT=4399 npm run dev
@@ -155,26 +116,21 @@ SUBAGENT_PLATFORM_DATA=/tmp/panel-dev npm run dev:ui
 
 ### Access from your local network
 
-Both commands listen on loopback only. Pass `--host` to listen on network
-interfaces:
+Pass `--host` to listen on network interfaces:
 
 ```sh
 npm run dev -- --host
 npm run dev:ui -- --host
 ```
 
-On another computer, open `http://<service-computer-LAN-IP>:5317` for the dev
-host or `http://<service-computer-LAN-IP>:17317` for the standalone console.
+Then open `http://<service-computer-LAN-IP>:5317` for the dev host or
+`http://<service-computer-LAN-IP>:17317` for the console. The dev host's live
+mode needs `--host` only on `dev:ui`. Restart after your network addresses
+change.
 
-- The service binds all IPv4 interfaces and prints its network URLs at startup.
-- The console still requires the admin token. It accepts LAN origins from the
-  interface addresses found at startup, so restart after those change.
-- Codex and the dev host proxy still connect through loopback. For dev host live
-  mode alone, only `dev:ui` needs `--host`.
-
-The dev host proxy adds the admin token, so anyone who can reach the dev host
-can control the service in live mode. Use these flags only on a trusted local
-network. Public and multi-user hosting are out of scope.
+The dev host adds the admin token, so anyone who can reach it can control the
+service in live mode. Use these flags only on a trusted local network. Public
+and multi-user hosting are out of scope.
 
 ## Recorded fixtures
 
@@ -184,9 +140,8 @@ The dev host has two kinds of task fixtures:
 - Recorded tasks in `dev/panel/recorded/`. Codex fixtures keep normalized
   events. Claude fixtures also keep the original SDK messages.
 
-`dev/panel/scenarios/fixtures.ts` assembles both into the registry the dev host
-and replay tests use. `dev/panel/scenarios/preview-sdk-fixtures.test.ts` replays
-Claude SDK messages through the provider.
+`dev/panel/scenarios/fixtures.ts` registers both. Add a line to
+`fixture-notes.ts` beside it when a title doesn't say what the fixture shows.
 
 For Claude, start the service with `SUBAGENT_PLATFORM_FULL_EVENTS=1` before
 running the task. Codex can record with the default event settings. Export the
@@ -208,32 +163,21 @@ The recorder replaces machine paths, identifiers and thinking signatures,
 removes local Claude configuration and private usage details, and shifts event
 IDs and times. Claude events are derived again from the sanitized SDK responses.
 
-Captured Claude edits populate Changes. File previews still need a fixture
-workspace or prepared content.
-
 Review the output before committing, because prompts and file contents can still
 hold private information. The recorder rejects common machine identifiers, but
-that check cannot prove the recording is safe to share. Add literal replacements
-with repeatable `--replace <from>=<to>` arguments, quoting values with spaces or
-shell characters, such as `--replace 'internal-name=/demo/name'`.
+that check cannot prove the recording is safe to share. Use
+`--replace '<from>=<to>'` for anything else, as often as you need.
 
 ## Connect Codex from a checkout
 
-Installed users get the plugin from the marketplace
-([README](../README.md#install)). To run a checkout, build it, pick one
-transport and add its example to `~/.codex/config.toml`. Both transports expose
-the same task tools and MCP App.
+To run a checkout in Codex without installing it, build it, pick one transport
+and add its example to `~/.codex/config.toml`. To install a local build as a
+plugin in either app, see [Install a local build](#install-a-local-build).
 
 - Remove the plugin first, or Codex runs both servers.
-- Replace the existing server entry when switching transports. Do not combine
-  stdio and HTTP settings.
-- To return to the plugin, delete `[mcp_servers.subx]` and its `env` or
-  `http_headers` tables, and stop the checkout's service. The plugin never stops
-  a service it didn't start.
-
-See the
-[Codex MCP configuration reference](https://learn.chatgpt.com/docs/extend/mcp#configure-with-configtoml)
-for supported options.
+- Replace the existing server entry when switching transports.
+- To return to the plugin, delete `[mcp_servers.subx]` and its tables, and stop
+  the checkout's service.
 
 ### Stdio
 
@@ -250,22 +194,12 @@ args = ["<checkout-root>/dist/stdio.js"]
 SUBAGENT_PLATFORM_DATA = "<checkout-root>/.subagent-platform/live"
 ```
 
-The proxy reads the admin token and connects to the local service, starting it
-when needed. See [Task continuation](task-continuation.md) for recovery and
-state, and [Admin token](configuration.md#admin-token) for token overrides.
+The proxy starts the service when needed.
 
 ### Streamable HTTP
 
-Codex does not start the service over HTTP, so keep it running:
-
-```sh
-npm run build && npm start
-```
-
-For development, use `npm run build && npm run dev` and follow
-[What reloads when](#what-reloads-when) after edits.
-
-Configure the authenticated `/mcp` endpoint:
+Codex doesn't start the service over HTTP, so keep `npm start` or `npm run dev`
+running. Then configure the endpoint:
 
 ```toml
 [mcp_servers.subx]
@@ -275,23 +209,16 @@ url = "http://127.0.0.1:17317/mcp"
 Authorization = "Bearer <admin-token>"
 ```
 
-Replace `<admin-token>` with the contents of `<data-directory>/admin-token`, or
-with `SUBAGENT_PLATFORM_TOKEN` if the service uses that override. Codex needs no
-data directory setting over HTTP.
-
-Update the URL if you changed the service port. Keep the token and configuration
-private, and never paste them into chats or commit them. Unlike the stdio proxy,
-an HTTP client sends the token without checking that the
-[service holds it](configuration.md#admin-token). On a computer shared with
-other users, prefer stdio.
+Replace `<admin-token>` with the contents of `<data-directory>/admin-token`, and
+keep the file private. An HTTP client sends the token without checking that the
+[real service](configuration.md#admin-token) holds the port, so prefer stdio on
+a computer you share.
 
 ### Verify either connection
 
-Reload the MCP connection in Codex and open **Delegated Work** from a chat. The
-panel shows the same tasks as the dev host in live mode. `codex mcp list` shows
-the configured server. Reconnect after changing tool metadata. To check UI
-changes in Codex, see
-[UI verification](ui-verification.md#measurement-and-checks-in-codex).
+Reload the MCP connection in Codex and open **Delegated Work** from a chat. It
+shows the same tasks as the dev host in live mode. See
+[Checks in Codex](ui-verification.md#checks-in-codex) for what to look at.
 
 ## Demo
 
@@ -320,12 +247,8 @@ For UI hot reload, connect the dev host to the demo:
    global**, then **Relaunch**.
 3. Select the demo repository in New task.
 
-The panel sends real requests, so you can create tasks, send follow-ups, answer
-questions and interrupt turns. The explicit variables keep Vite from using a
-service configured in `.env`.
-
-[Fixture scenarios](fixture-scenarios.md) lists the prompt triggers, expected
-outcomes, queue controls and failure cases.
+[Fixture scenarios](fixture-scenarios.md) lists the prompts that trigger each
+worker behavior.
 
 ### Drive the demo from scripts
 
@@ -364,9 +287,6 @@ curl -s http://127.0.0.1:17317/api/tools/get_settings \
 | Tool metadata or panel resource URI  | Restart the service, then reload the MCP connection in Codex            |
 | `.env` or `vite.config.ts`           | Restart the affected processes                                          |
 
-The service reads panel HTML from `dist/` on each resource request, so a rebuilt
-UI needs no restart.
-
 ## Generated validation schemas
 
 Pick the validation source by what the contract owns:
@@ -378,14 +298,9 @@ Pick the validation source by what the contract owns:
 | Database rows                                                                                                                                   | Validators derived from Drizzle tables at deserialization. Serialized JSON needs its own payload validation. See [Database and migrations](database.md). |
 | Internal data that needs no runtime validation                                                                                                  | Plain TypeScript.                                                                                                                                        |
 
-The generator discovers `src/**/*-contract.ts`, excluding generated files and
-`*-contract.test.ts`. Contracts need no central registration, and imports
-between them resolve to their generated validators.
-
-JSDoc supplies rules that plain types cannot express. Supported annotations
-include `@strict` to reject extra properties, `@format url` and `@default` for
-omitted input values. Contracts describe parsed output, so a default can make an
-input property optional even when the output requires it.
+The generator finds every `src/**/*-contract.ts`. JSDoc supplies rules that
+types can't express, such as `@strict` to reject extra properties, `@format url`
+and `@default`.
 
 To add a contract:
 
@@ -401,28 +316,15 @@ To add a contract:
 
 2. Run `npm run schemas:generate`. This creates the adjacent
    `message-contract.generated.ts`, which exports `messageSchema`.
-3. Call the generated validator at the boundary and use the source type
-   internally:
-
-   ```ts
-   import { messageSchema } from "./message-contract.generated.ts";
-   import type { Message } from "./message-contract.ts";
-
-   export function decodeMessage(input: unknown): Message {
-     return messageSchema.parse(input);
-   }
-   ```
-
-4. Add focused tests beside the contract for accepted and rejected data and any
-   annotation behavior. Run `npm run typecheck`.
+3. Call `messageSchema.parse(input)` at the boundary and use the source type
+   internally.
+4. Test accepted and rejected data beside the contract.
 
 Commit the source, generated file and tests together.
 
 A contract can import types only from other contracts. A type from anywhere else
-would generate a permissive `z.any()`, so the generator rejects it. Data built
-from handwritten schemas belongs in handwritten Zod, as Claude task options do
-in `src/providers/claude/shared/task-options.ts`. Do not feed Drizzle inferred
-types into this generator.
+would generate a permissive `z.any()`, so the generator rejects it. Write those
+schemas by hand, as in `src/providers/claude/shared/task-options.ts`.
 
 ## Build
 
@@ -431,57 +333,39 @@ builds the service, browser panel (`dist/app.html`) and Claude Code mod
 (`dist/mod.js`). The builds enforce runtime boundaries and exclude tests and
 development tools.
 
-- The service bundle includes its runtime packages, so an extracted package runs
-  without `node_modules`. It ships no Claude Code binary and launches the
-  installed [Claude worker](claude-cli.md).
-- The entries `dist/main.js`, `dist/stdio.js`, `dist/claude-code-stdio.js` and
-  `dist/projects-cli.js` print what to install when Node is older than
-  `engines.node`.
-
 `npm run release:assemble` builds a local marketplace in `release/<host>` for
-each plugin in `plugins/<host>`. Both packages include the service, browser
-panel, migrations, assets, delegation skill, README and license. Each ships its
-own proxy. Only the Claude Code package includes the mod.
+each plugin in `plugins/<host>`. Each package bundles the service, browser
+panel, migrations, assets, delegation skill, README and license, so it runs
+without `node_modules`. Only the Claude Code package includes the mod. Neither
+includes a worker CLI or `docs/`.
 
 The package name, description and keywords come from
-`plugins/<host>/package.json`, and the plugin ID from the host's plugin
-manifest, `plugins/codex/plugin.json` or
-`plugins/claude-code/.claude-plugin/plugin.json`. The root `package.json`
-supplies the version and other metadata. Packages omit scripts, dependencies and
-the guides under `docs/`. The [release workflow](releasing.md) publishes both
-packages.
+`plugins/<host>/package.json`, the plugin ID from the host's plugin manifest,
+and the version from the root `package.json`. The marketplace name
+`shemarlindie` is part of the plugin ID and its data path, so it must not
+change.
 
-Adding the checkout itself (`codex plugin marketplace add ./`) adds `main`'s
-marketplace, which installs the version it lists from npm, so test local builds
-with `./release/<host>`.
-
-Each assembled marketplace takes its name from `main`'s. The name `shemarlindie`
-is part of the plugin ID and its `PLUGIN_DATA` path, so it must not change.
+To test a build, add `./release/<host>` as the marketplace. Adding the checkout
+itself installs the published version its marketplace lists.
 
 Two suites in `npm test` check the packages:
 
-- `tests/integration/package/packed-artifact.test.ts` checks startup,
-  transports, CLI readiness and restarts from an extracted Codex package outside
-  the checkout. It fails if the package's top-level file list changes.
-- `tests/integration/package/marketplace-install.test.ts` assembles each release
-  from `dist/`, packs it with npm and installs the extracted package with its
-  host's CLI into a temporary home. It uses `CODEX_BIN` and
-  `SUBAGENT_PLATFORM_CLAUDE_PATH`, or the CLIs on `PATH`. Outside CI, a missing
-  CLI skips its test.
+- `packed-artifact.test.ts` runs an extracted Codex package outside the
+  checkout. It fails if the package's top-level file list changes.
+- `marketplace-install.test.ts` installs both packages with each app's CLI into
+  a temporary home. It uses `CODEX_BIN` and `SUBAGENT_PLATFORM_CLAUDE_PATH`, or
+  the CLIs on `PATH`. Outside CI, a missing CLI skips its test.
 
-To run the marketplace tests alone after a build:
+To run one alone after a build:
 
 ```sh
 npx vitest run tests/integration/package/marketplace-install.test.ts
 ```
 
 Set `MARKETPLACE_SOURCE` to a published marketplace, such as
-`owner/repo@v1.2.3`, to install from it. Its version must match the checkout's
-`package.json`. The release workflow does this after publishing.
+`owner/repo@v1.2.3`, to install from it. Its version must match the checkout's.
 
 ### Install a local build
-
-Run these commands from the repository root.
 
 ```sh
 npm run dev:plugin -- install
@@ -489,33 +373,21 @@ npm run dev:plugin -- update
 npm run dev:plugin -- uninstall
 ```
 
-These commands target Codex. Append `--host claude-code` to any command for
-Claude Code. Both plugins share a service and data, so install the same build in
-both hosts.
+These target Codex. Append `--host claude-code` for Claude Code. Both plugins
+share a service and data, so install the same build in both apps. Restart the
+app to load it.
 
 Install and update replace the plugin and its `shemarlindie` marketplace with
-the local build from `release/<host>`. Uninstall keeps task data and is safe to
-repeat.
+the local build. Uninstall keeps task data.
 
-A terminal prompt offers to stop the running plugin service, defaulting to No.
-Noninteractive runs leave it alone. Add `--stop-service` to any command to stop
-without asking. This uses the
-[service handoff](task-continuation.md#updates-and-service-handoff), so running
-turns get up to 10 minutes to finish before the rest are interrupted.
-Development services are left alone. A failed requested stop returns exit 1 even
-if installation or removal succeeded.
-
-On Windows, quit Codex in the system tray and any terminals before running these
-commands for Codex. Its proxy locks the installed plugin, so the script stops
-without changing anything while Codex is open.
-
-Restart the host to load the new proxy and skills. For same-version backend
-changes, stop the service too. The next proxy call starts it again. After
-uninstalling, close existing host connections so the service can exit when idle.
-
-The script reads `SUBAGENT_PLATFORM_DATA` from the shell and ignores `.env`. It
-uses `codex` or `claude` on `PATH` unless you set `CODEX_BIN` or
-`SUBAGENT_PLATFORM_CLAUDE_PATH`. Codex also honors `CODEX_HOME`.
+- The script asks whether to stop the running plugin service, or use
+  `--stop-service`. Running turns get up to 10 minutes to finish. Stop it when
+  you change backend code without changing the version.
+- On Windows, quit Codex in the system tray and close any terminals running it
+  before you change the Codex plugin.
+- The script reads `SUBAGENT_PLATFORM_DATA`, `CODEX_BIN`,
+  `SUBAGENT_PLATFORM_CLAUDE_PATH` and `CODEX_HOME` from the shell and ignores
+  `.env`.
 
 ## Checks
 
@@ -527,14 +399,10 @@ npm test
 Install Chromium once after setup, and again when a Playwright upgrade needs it.
 Windows command fixtures use the C# compiler included with .NET Framework 4.x.
 
-- `npm run typecheck` checks schema freshness and TypeScript across production,
-  development and test code.
-- `npm test` checks schema freshness, then runs formatting, lint, unused code
-  and TypeScript checks alongside the build, Playwright and Vitest. Run
+- `npm test` runs every check, the build, Playwright and Vitest. Run the
   [Claude Code pane checks](claude-code-mod.md#build-and-verification)
   separately with `npm run test:mod`.
-- `npm run check` runs the checks and build without tests. It checks schemas
-  without rewriting them and builds fresh bundles without repeating type checks.
+- `npm run check` runs the checks and build without tests.
 
 Before pushing, run the [code audit](../scripts/audit/README.md).
 
@@ -564,28 +432,17 @@ Format edited files with:
 npx prettier --write <files> && npx oxlint --fix <files> && npx prettier --write <files>
 ```
 
-Prettier runs twice because its wrapping can trigger lint fixes, such as braces,
-that it then formats. Prettier also sorts imports.
+Prettier runs twice because its wrapping can trigger lint fixes that it then
+formats.
 
-markdownlint doesn't check cross-file links, so check them yourself after moving
-documentation.
-
-Oxlint also enforces the [runtime boundaries](architecture.md#code-ownership).
-TypeScript checks for missing values in indexed reads. Type inputs by the data
-they can contain, and handle missing values when reading them.
-
-Lint also limits file length and complexity. Lower or remove exceptions when
-refactoring, and explain any increase a change needs. Lint fails on stale
-complexity suppressions in `oxlint-suppressions.json`. Remove them with
+Oxlint also enforces the [import rules](architecture.md#import-rules) and limits
+file length and complexity. Lower or remove exceptions when refactoring, and
+explain any increase. Remove stale complexity suppressions with
 `npx oxlint --type-aware --prune-suppressions`. If Knip reports a file loaded by
 path as unused, declare its entry point in `knip.json`.
 
-[UI verification](ui-verification.md) covers manual browser checks.
-[Live Claude checks](worker-verification.md#live-claude-checks) and
-[Codex CLI qualification](worker-verification.md#qualify-a-candidate-codex-cli)
-cover opt-in tests that make model calls. Before changing performance behavior,
-compare message latency and scheduler work with the timing records, transport
-measurements and resource samples in
+[Worker verification](worker-verification.md) covers opt-in checks that make
+model calls. Before changing performance behavior, compare timings with
 [Measure performance](logging.md#measure-performance).
 
 ### Probe sessions
@@ -613,11 +470,9 @@ mocks where useful. Keep actions and assertions clear.
 | Integration tests | `*.integration.test.ts` beside the owning code, or `tests/integration/`        | Service, transport, process and Git boundaries that need direct control or the console cannot reach                         |
 | Unit tests        | `*.test.ts` or `*.test.tsx` beside the module, and jsdom suites in `tests/ui/` | Complicated logic and cases broader tests cannot reliably exercise                                                          |
 
-Feature integration tests with real SQLite, Git or worker execution sit beside
-their owning code. Cross-runtime, HTTP, MCP, package and process suites go in
-`tests/integration/`. Classify a test by its fixtures and assertions. Real
-socket and child-process tests are integration tests even with fake services or
-executables. A temporary directory alone does not make one.
+Classify a test by its fixtures and assertions. Real socket and child-process
+tests are integration tests even with fake services or executables.
+Cross-runtime, HTTP, MCP, package and process suites go in `tests/integration/`.
 
 Add unit tests only for parser boundaries, permission rules, async races, stale
 responses, Unicode handling, state reconciliation and similar rules that the
@@ -637,18 +492,20 @@ would silently produce wrong results, which a lost index does not.
 [Change a schema](database.md#change-a-schema) describes how to check a
 migration.
 
-Test behavior and documented contracts. Skip assertions that only copy constant
-tables, property projections, CSS declarations, SVG artwork or placeholder
-markup. Skip tests for code too simple to fail in a meaningful way, such as
-getters, pass-through wrappers, one-line mappings and plain prop forwarding.
-Test them through the callers that depend on them. Check display text that is
-obviously wrong when broken, such as a formatted label, in the browser, and test
-it only when it has many branches or variations. Derive expected results
-independently of the production helper being tested. Keep parameterized cases,
-including viewport and theme loops, only when they protect distinct rules or
-boundaries. Leave framework and standard-library behavior to their own tests.
-Use the smallest fixtures that cross the relevant boundary, such as one row past
-a rendering block, unless the test checks scale itself.
+Test behavior and documented contracts:
+
+- Skip assertions that only copy constant tables, property projections, CSS
+  declarations, SVG artwork or placeholder markup.
+- Skip code too simple to fail in a meaningful way, such as getters, wrappers
+  and prop forwarding. Test it through its callers.
+- Check display text that is obviously wrong when broken in the browser. Test it
+  only when it has many branches.
+- Derive expected results independently of the production helper.
+- Keep parameterized cases, including viewport and theme loops, only when they
+  protect distinct rules or boundaries.
+- Leave framework and standard-library behavior to their own tests.
+- Use the smallest fixtures that cross the relevant boundary, unless the test
+  checks scale itself.
 
 Test tooling under `dev/` only for fixture coverage contracts, such as SDK and
 event coverage, and for the scrubbing that keeps private data out of committed
@@ -693,25 +550,9 @@ Use `toBe` for identity, `toEqual` for structure and `toBeNull` for absence.
 
 ### Browser flows
 
-`npm run test:e2e` builds, then runs workers on half the CPU cores, or 2 workers
-on CI, which retries a failed test once. Each test starts a disposable service
-on an OS-assigned loopback port, with its own SQLite database, settings, fixture
-worker and Git repository. In a sandbox, allow localhost TCP listeners and
-browser processes.
-
-Wait for mutations to finish before reloading. A modal hiding background content
-from role queries does not prove that the mutation succeeded.
-
-Rerun against an existing build with `npx playwright test`. Failures keep traces
-and screenshots in `test-results/`, which CI uploads when browser tests fail. A
-failed streamed reply flow in `chat-reading.spec.ts` also saves
-`chat-scroll.json`, which logs Chat's scroll position, scroll button and rows
-with each scroll event and reader input. Inspect a trace with
-`npx playwright show-trace <trace.zip>`. Give concurrent Playwright commands
-distinct `--output` directories so one run cannot delete another's results.
-
-[Browser flows](../tests/e2e/README.md) describes how the flows set up state,
-how to measure their performance and what they leave to other checks.
+`npm run test:e2e` builds, then runs the browser flows. See
+[Browser flows](../tests/e2e/README.md) for running them, reading traces and
+setting up state.
 
 ## Troubleshooting
 

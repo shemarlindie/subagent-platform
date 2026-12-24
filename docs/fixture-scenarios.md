@@ -54,11 +54,9 @@ encoding for spaces. For example:
 [fixture:stream frame=content_block_delta delta=thinking text=Fixture%20thought]
 ```
 
-Activity fixtures go through the shared presentation mapper. They skip Claude's
-SDK and the provider event normalizer. Their type maps cover the installed SDK
-variants. `dev/service/fixture-events.ts` and the modules beside it hold the
-variants and default payloads. Unknown activity or content types show the
-generic fallback.
+`dev/service/fixture-events.ts` and the modules beside it hold the variants and
+default payloads. Unknown types show the generic fallback. These events skip
+Claude's SDK and the provider event normalizer.
 
 Content markers support assistant/user text, thinking, image, document, tool,
 empty and error content. `type=tool_use outcome=running` leaves a started tool
@@ -125,7 +123,7 @@ the queue and steering controls.
 | Check              | Procedure and expected result                                                                                                                                                              |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Scheduler capacity | Start the demo with `SUBAGENT_PLATFORM_CONCURRENCY=1`, then start two tasks with `[fixture:wait ms=15000]`. The second remains queued until capacity opens.                                |
-| Queue and steer    | Send messages during a wait. `[fixture:slow]` takes steers at checkpoints. `[fixture:late]` leaves them for the next turn. Unconsumed steers precede queued messages.                      |
+| Queue and steer    | Send messages during a wait, with `[fixture:slow]` or `[fixture:late]`. Unconsumed steers precede queued messages.                                                                         |
 | Pause and resume   | Queue messages, then interrupt. A plain interrupt pauses the queue. **Interrupt and send now** starts the next turn. **Resume**, **Clear**, and a new idle-task message exercise recovery. |
 | Queue editing      | Queue several messages during a wait, then edit, drag or remove them. Once a message starts, the service must reject those actions.                                                        |
 | Pending input      | Use `[fixture:question]` or `[fixture:permission]`. A steer must reject while input is pending. After resolving it, submitting its old request ID must also reject.                        |

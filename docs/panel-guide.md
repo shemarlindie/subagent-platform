@@ -125,10 +125,13 @@ Code**. You can edit the message before it's sent.
 
 ## Review changes
 
-**Changes** shows the edits a task recorded, for the whole task or only its
-latest turn. The diffs stay available after you commit the files or remove the
-worktree. Some edits can't be recorded, and the tab says so when that happens.
-See [Recording limits](mcp-reference.md#recording-limits).
+**Changes** lists the files a task edited, for the whole task or only its latest
+turn. The record stays after you commit the files or remove the worktree. Some
+edits can't be recorded, and the view says so when that happens. See
+[Recording limits](mcp-reference.md#recording-limits).
+
+In Claude Code, select a file or **Ask Claude Code** to have Claude go through
+the changes with you. The Codex panel shows the diffs.
 
 In Codex, **Preview** shows a file as it is now, including later edits by
 others. **Viewed** collapses a file until it changes again.
