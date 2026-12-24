@@ -9,8 +9,9 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
+import { SegmentedOption } from "./segmented-option.tsx";
 import { TooltipWrapper } from "./tooltip.tsx";
 
 test("scrolling closes an open tooltip at once, even inside a nested container", async () => {
@@ -48,4 +49,26 @@ test("scrolling a tooltip's own text keeps it open", async () => {
   fireEvent.scroll(tooltip);
 
   expect(screen.queryByRole("tooltip")).not.toBeNull();
+});
+
+test("a disabled segmented option can't be picked but still shows why", async () => {
+  onTestFinished(cleanup);
+  const onPressedChange = vi.fn();
+
+  const view = render(
+    <SegmentedOption
+      disabled
+      tooltip="Fast is off"
+      onPressedChange={onPressedChange}
+    >
+      Fast
+    </SegmentedOption>,
+  );
+
+  const user = userEvent.setup();
+  await user.hover(view.getByRole("button"));
+  expect((await screen.findByRole("tooltip")).textContent).toBe("Fast is off");
+
+  await user.click(view.getByRole("button"));
+  expect(onPressedChange).not.toHaveBeenCalled();
 });

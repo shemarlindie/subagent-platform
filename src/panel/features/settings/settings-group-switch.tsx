@@ -1,5 +1,6 @@
-import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
+
+import { SegmentedOption } from "../../shared/components/segmented-option.tsx";
 
 interface SettingsGroupSwitchProps {
   label: string;
@@ -23,9 +24,9 @@ export function SettingsGroupSwitch({
       onValueChange={(next) => next[0] && onValueChange(next[0])}
     >
       {sections.map((section) => (
-        <Toggle key={section.id} value={section.id} className="view-option">
+        <SegmentedOption key={section.id} value={section.id}>
           {section.title}
-        </Toggle>
+        </SegmentedOption>
       ))}
     </ToggleGroup>
   );
