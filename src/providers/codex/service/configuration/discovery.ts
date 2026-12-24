@@ -41,6 +41,8 @@ const accountResponse = z.object({
       planType: z.string().nullish(),
     })
     .nullable(),
+  /** False when the configured model provider uses its own credentials. */
+  requiresOpenaiAuth: z.boolean().optional(),
   userId: z.string().nullish(),
   workspaceRouting: z.object({ chatgptAccountId: z.string() }).nullish(),
 });
@@ -258,9 +260,10 @@ export class CodexDiscovery {
   private async readAccount(client: AppServerClient, observe = true) {
     const request = ++this.accountRequest;
 
-    const { account, userId, workspaceRouting } = accountResponse.parse(
-      await client.request("account/read", { refreshToken: false }),
-    );
+    const { account, requiresOpenaiAuth, userId, workspaceRouting } =
+      accountResponse.parse(
+        await client.request("account/read", { refreshToken: false }),
+      );
 
     const scope = JSON.stringify([
       account?.type,
@@ -274,7 +277,11 @@ export class CodexDiscovery {
       this.observeAccount(request, scope, account?.type !== "chatgpt");
     }
 
-    return { scope, type: account?.type };
+    return {
+      scope,
+      type: account?.type,
+      signedOut: !account && requiresOpenaiAuth === true,
+    };
   }
 
   /** Keep a later account or installation observation if calls return out of order. */
@@ -296,9 +303,9 @@ export class CodexDiscovery {
     installation: ProviderReadiness,
     observeAccount: boolean,
   ): Promise<Discovery> {
-    const { type } = await this.readAccount(client, observeAccount);
+    const { signedOut } = await this.readAccount(client, observeAccount);
 
-    if (!type) {
+    if (signedOut) {
       return {
         readiness: {
           ready: false,

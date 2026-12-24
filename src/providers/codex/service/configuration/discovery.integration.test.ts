@@ -91,6 +91,10 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
 
   expect(await calls()).not.toContain("account/read");
 
+  // A model provider with its own credentials needs no OpenAI account.
+  await writeFile(mode, "custom provider");
+  expect((await discovery.read({ refresh: true })).readiness.ready).toBe(true);
+
   for (const [value, message] of [
     ["prerelease", "too old"],
     ["unreadable", "Check codex --version"],
