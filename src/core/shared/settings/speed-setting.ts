@@ -28,7 +28,7 @@ export function speedRow(
 
   const choices = speedChoices(
     [...new Map(faster.map((speed) => [speed.id, speed])).values()],
-    saved === "default" ? undefined : saved,
+    saved === "default" ? STANDARD_SPEED : saved,
   ).map(({ id, name, description }) => ({
     value: id,
     label: name,

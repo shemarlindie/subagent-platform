@@ -1,14 +1,13 @@
-import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 
 import type { SpeedChoice } from "../../../core/shared/providers/types.ts";
-import { withFinalPeriod } from "../../../core/shared/text.ts";
-import { TooltipWrapper } from "../../shared/components/tooltip.tsx";
+import { SegmentedOption } from "../../shared/components/segmented-option.tsx";
 import { SpeedIcon } from "./speed-icon.tsx";
+import { speedNote } from "./speed-note.ts";
 
 export type SpeedSwitchProps = {
   /** Standard, then each faster speed. */
-  choices: SpeedChoice[];
+  choices: (SpeedChoice & { note?: string; disabled?: boolean })[];
   value: string;
   paused?: boolean;
   onValueChange: (speed: string) => void;
@@ -27,28 +26,17 @@ export const SpeedSwitch = ({
     value={[value]}
     onValueChange={([next]) => next && onValueChange(next)}
   >
-    {choices.map(({ id, name, description }) => (
-      <TooltipWrapper
-        key={id}
-        label={`${name}. ${withFinalPeriod(description)}`}
-        triggerLabel={name}
-        content={
-          <>
-            <span className="speed-tooltip-name">{name}</span>
-            <span className="speed-tooltip-note">
-              {withFinalPeriod(description)}
-            </span>
-          </>
-        }
+    {choices.map((choice) => (
+      <SegmentedOption
+        key={choice.id}
+        value={choice.id}
+        aria-label={choice.name}
+        tooltip={choice.note ?? speedNote(choice)}
+        disabled={choice.disabled}
+        data-paused={(paused && choice.id === value) || undefined}
       >
-        <Toggle
-          value={id}
-          className="view-option"
-          data-paused={(paused && id === value) || undefined}
-        >
-          <SpeedIcon speed={id} size={13} />
-        </Toggle>
-      </TooltipWrapper>
+        <SpeedIcon speed={choice.id} size={13} />
+      </SegmentedOption>
     ))}
   </ToggleGroup>
 );

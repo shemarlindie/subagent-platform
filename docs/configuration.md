@@ -272,7 +272,8 @@ task uses the first of these that applies:
 3. Your Codex or Claude Code settings. Claude tasks read `fastMode` only when
    **Use Claude Code settings** is on.
 
-On a Claude subscription, Fast appears only when usage credits are on.
+On a Claude subscription, Fast is hidden when Claude Code reports that usage
+credits are off.
 
 ## Custom instructions for worker profiles
 

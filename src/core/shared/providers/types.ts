@@ -39,8 +39,6 @@ export interface SpeedChoice {
   name: string;
   /** What it gains and costs. */
   description: string;
-  /** What turning it on partway through a conversation adds, as a sentence. */
-  switchNote?: string;
 }
 
 /** A slash command a task's session offers. */

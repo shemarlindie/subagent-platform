@@ -9,7 +9,6 @@ const fast: SpeedChoice = {
   id: "fast",
   name: "Fast",
   description: "Up to 2.5x speed, billed to usage credits",
-  switchNote: "Turning it on mid-conversation costs extra.",
 };
 
 const previewModels: [ModelChoice, ...ModelChoice[]] = [

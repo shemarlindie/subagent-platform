@@ -4,7 +4,7 @@ import type { Task } from "../tasks/model.ts";
 import { titleCase } from "../text.ts";
 import { optionsForProvider } from "./options.ts";
 import type { SpeedReport } from "./session-reports.ts";
-import type { SpeedChoice } from "./types.ts";
+import type { ModelChoice, SpeedChoice } from "./types.ts";
 
 /** The speed every model runs at, which catalogs leave out of `speeds`. */
 export const STANDARD_SPEED = "standard";
@@ -22,25 +22,28 @@ const STANDARD: SpeedChoice = {
 };
 
 /**
- * Standard and the speeds faster than it, or nothing when it's the only one. A
- * selected speed stays listed once withdrawn, so it can be turned off.
+ * Standard and the speeds faster than it, or nothing when it's the only one.
+ * Speeds in use stay listed once withdrawn, so they can be turned off.
  */
-export function speedChoices(
-  faster: SpeedChoice[] = [],
-  selected = STANDARD_SPEED,
-) {
+export function speedChoices(faster: SpeedChoice[] = [], ...inUse: string[]) {
   const choices = [STANDARD, ...faster];
 
-  if (!choices.some(({ id }) => id === selected)) {
+  for (const speed of inUse) {
+    if (choices.some(({ id }) => id === speed)) continue;
+
     choices.push({
-      id: selected,
-      name: titleCase(selected),
+      id: speed,
+      name: titleCase(speed),
       description: "May no longer be available",
     });
   }
 
   return choices.length > 1 ? choices : [];
 }
+
+/** Whether a model runs at a speed. Every model runs at Standard. */
+export const offersSpeed = ({ speeds }: ModelChoice, speed: string) =>
+  speed === STANDARD_SPEED || !!speeds?.some(({ id }) => id === speed);
 
 /** The latest speed a task's session reported. */
 export const reportedSpeed = ({

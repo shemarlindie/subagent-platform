@@ -1,10 +1,7 @@
 import { promptCacheLeft } from "../../../../../core/shared/providers/prompt-cache.ts";
 import { STANDARD_SPEED } from "../../../../../core/shared/providers/speed.ts";
 import { slashCommand } from "../../../../../core/shared/tasks/conversation/commands.ts";
-import {
-  formatCount,
-  withFinalPeriod,
-} from "../../../../../core/shared/text.ts";
+import { formatCount } from "../../../../../core/shared/text.ts";
 import { providerName } from "../../../../../panel/features/providers/provider-name.ts";
 import { taskSpeed } from "../../../../../panel/features/speed/task-speed.ts";
 import { contextUsage } from "../../../../../panel/features/tasks/chat/composer/context-usage.ts";
@@ -51,7 +48,7 @@ export function workerSummary(task: Task) {
   return [
     providerName(task.provider, view().state.workers),
     model?.compact,
-    speed.id !== STANDARD_SPEED && speed.status,
+    speed.mark.id !== STANDARD_SPEED && speed.status,
     usage && `${contextPercent(usage.share)} context`,
   ]
     .filter(Boolean)
@@ -93,7 +90,7 @@ function WorkerFacts({ task }: { task: Task }) {
 /** Changes the task's speed, when its model offers more than Standard. */
 function SpeedChoice({ task }: { task: Task }) {
   const { controller } = view();
-  const { id, next, choices } = taskSpeed(task, taskChat(task));
+  const { id, status, next, choices } = taskSpeed(task, taskChat(task));
   if (!choices.length) return null;
 
   return (
@@ -103,15 +100,10 @@ function SpeedChoice({ task }: { task: Task }) {
       options={choices.map((choice) => ({
         value: choice.id,
         label: choice.name,
+        disabled: choice.disabled,
       }))}
-      help={[
-        ...(next ? ["Starts next turn"] : []),
-        // Standard is always first.
-        ...choices
-          .slice(1)
-          .map(({ name, description }) => `${name}: ${description}`),
-      ]
-        .map(withFinalPeriod)
+      help={[next && `${status}.`, ...choices.map(({ hint }) => hint)]
+        .filter(Boolean)
         .join(" ")}
       onSelect={(picked) => {
         controller.run(() => controller.taskActions.setSpeed(task, picked));

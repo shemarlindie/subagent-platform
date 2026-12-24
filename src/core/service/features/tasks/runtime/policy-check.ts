@@ -10,7 +10,10 @@ import {
   modelReasoning,
   resolvedModel,
 } from "../../../../shared/providers/policy.ts";
-import { STANDARD_SPEED } from "../../../../shared/providers/speed.ts";
+import {
+  offersSpeed,
+  STANDARD_SPEED,
+} from "../../../../shared/providers/speed.ts";
 import type { ModelChoice } from "../../../../shared/providers/types.ts";
 import type { SettingsValues } from "../../../../shared/settings/settings-schema.ts";
 import type { Start, Task } from "../../../../shared/tasks/model.ts";
@@ -69,8 +72,8 @@ export async function speedRejection(
 ) {
   if (speed === STANDARD_SPEED) return undefined;
   const entry = catalogEntry(await readModels(), model || "default");
-  const faster = entry?.speeds?.map(({ id }) => id) ?? [];
-  if (!entry || faster.includes(speed)) return undefined;
+  if (!entry || offersSpeed(entry, speed)) return undefined;
+  const faster = entry.speeds?.map(({ id }) => id) ?? [];
 
   return `Model ${entry.value} does not offer ${speed} speed. It offers ${[STANDARD_SPEED, ...faster].join(", ")}.`;
 }

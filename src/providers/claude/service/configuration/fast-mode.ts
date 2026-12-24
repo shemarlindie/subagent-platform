@@ -25,7 +25,6 @@ export function accountFastSpeed({
     id: FAST_SPEED,
     name: "Fast",
     description: `Up to 2.5x speed, ${account.subscriptionType ? "billed to usage credits" : "at a higher price per token"}`,
-    switchNote: "Turning it on mid-conversation costs extra.",
   };
 }
 

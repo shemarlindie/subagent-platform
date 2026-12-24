@@ -45,7 +45,7 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
     ...overrides.flatMap(({ name, label, reason }) =>
       reason ? [`${name}: ${label}`, reason] : [`${name}: ${label}`],
     ),
-    ...(speed.id === STANDARD_SPEED ? [] : [`Speed: ${speed.status}`]),
+    ...(speed.mark.id === STANDARD_SPEED ? [] : [`Speed: ${speed.status}`]),
   ]
     .map(withFinalPeriod)
     .join(" ");
@@ -86,8 +86,12 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
             <Icon name={taskWorkerIconName(task.worker_profile)} size={10} />
             <span className="visually-hidden">{profile}</span>
           </span>
-          <Presence show={speed.id !== STANDARD_SPEED} as="span" variant="fold">
-            <SpeedMark speed={speed} />
+          <Presence
+            show={speed.mark.id !== STANDARD_SPEED}
+            as="span"
+            variant="fold"
+          >
+            <SpeedMark speed={speed.mark} />
           </Presence>
           {settings.map(({ name, label, compact }) => (
             <span

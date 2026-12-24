@@ -65,7 +65,7 @@ export function TaskSettingsPopover({
                 choices={speed.choices}
                 value={speed.id}
                 status={speed.status}
-                paused={speed.paused}
+                paused={speed.paused && !speed.next}
                 onValueChange={(next) =>
                   controller.run(() =>
                     controller.taskActions.setSpeed(task, next),
