@@ -7,6 +7,9 @@ body,
   height: 100%;
   margin: 0;
 }
+#root {
+  min-height: 0;
+}
 :root {
   color-scheme: dark;
 }
@@ -24,27 +27,7 @@ body,
   transition: grid-template-columns 450ms ease;
 }
 .window.split {
-  grid-template-columns: minmax(0, 1fr) 600px;
-}
-.window[data-fade="in"] {
-  /* Matches OPENING_DELAY_MS in playback.ts. */
-  animation: showcase-opening 400ms ease-out 400ms both;
-}
-.window[data-fade="out"] {
-  animation: showcase-opening 400ms ease-in reverse both;
-}
-@keyframes showcase-opening {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .window[data-fade] {
-    animation: none;
-  }
+  grid-template-columns: minmax(0, 1fr) 571px;
 }
 /* The panel loads behind the closed pane, at its open width, so it appears
    ready. At 640px or less it shows only the selected task, as in Codex's
@@ -60,31 +43,7 @@ body,
 }
 .side-pane iframe {
   display: block;
-  width: 600px;
+  width: 571px;
   height: 100%;
   border: 0;
-}
-.controls {
-  position: fixed;
-  bottom: 12px;
-  left: 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: rgba(60, 60, 60, 0.92);
-  color: #fff;
-  font:
-    12px system-ui,
-    sans-serif;
-}
-.controls button {
-  min-width: 28px;
-  border: 0;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.12);
-  color: inherit;
-  font: inherit;
-  padding: 3px 8px;
 }

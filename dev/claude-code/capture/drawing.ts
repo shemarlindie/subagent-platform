@@ -5,6 +5,7 @@ import type { FrameLocator, Page } from "@playwright/test";
 
 import { MCP_SERVER } from "../../../src/hosts/claude-code/mod/panel-call.ts";
 import type { Size } from "../../panel/capture/panel-layout.ts";
+import { replayFrame } from "./desktop.ts";
 import { cli, type Session } from "./session.ts";
 
 type Element = {
@@ -123,7 +124,7 @@ export async function openPane(
   await request("ui_attach", {
     ...client,
     viewport: { columns, rows, isFullscreen: true },
-    draws: ["Pane"],
+    draws: ["Pane", "AbovePrompt", "ToolUse"],
   });
 
   // A cold fixture server can still be starting when the CLI accepts commands.
@@ -175,7 +176,11 @@ export async function drawing(
     surface,
     { width: columns, height: rows },
     () => {
-      if (active) void page?.evaluate("window.invalidate()").catch(() => {});
+      if (!active || !page) return;
+
+      void replayFrame(page)
+        .evaluate("window.invalidate()")
+        .catch(() => {});
     },
   );
 

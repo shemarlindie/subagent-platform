@@ -1,6 +1,6 @@
 import { CodexIcon } from "./codex-icon.tsx";
 
-const MODEL = "GPT-6.1 Sol";
+const MODEL = "GPT-6.3 Astra";
 const EFFORT = "Medium";
 
 type CodexComposerProps = { working: boolean; draft?: string };

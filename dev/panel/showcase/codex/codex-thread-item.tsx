@@ -9,7 +9,7 @@ type CodexThreadItemProps = {
   embed?: CodexEmbed;
 };
 
-/** One message, activity row, app or list in Codex's thread. */
+/** One message, activity row or app in Codex's thread. */
 export function CodexThreadItem({ item, embed }: CodexThreadItemProps) {
   switch (item.kind) {
     case "user":
@@ -36,15 +36,5 @@ export function CodexThreadItem({ item, embed }: CodexThreadItemProps) {
       );
     case "app":
       return <CodexAppItem name={item.name} embed={embed} />;
-    case "list":
-      return (
-        <ul className="codex-list">
-          {item.items.map((text) => (
-            <li key={text}>
-              <CodexText text={text} />
-            </li>
-          ))}
-        </ul>
-      );
   }
 }

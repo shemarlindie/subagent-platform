@@ -1,215 +1,74 @@
-// The showcase's curated collaboration: what Codex shows in its thread and
-// what the panel shows for Claude at each step. Steps are cumulative.
+// The Codex demo's chat and task: Claude reviews a fix, and Codex asks for one
+// more check.
 import type { Draft } from "../../../src/core/shared/tasks/conversation/drafts.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import { settingOptions, taskBase } from "../scenarios/scenario-context.ts";
 import { begin, Timeline } from "../scenarios/timeline.ts";
+import { planAt } from "./plan.ts";
 
 export const STORY_THREAD = "showcase-thread";
 export const STORY_REPOSITORY = "/demo/acme-api";
-const taskId = "showcase-logging-review";
-const startedAt = "2026-10-26T09:00:00.000Z";
+const startedAt = "2026-12-24T09:00:00.000Z";
 
-type CodexRowIcon = "files" | "mcp" | "extension" | "edit" | "terminal";
+type CodexRowIcon = "mcp" | "extension" | "edit" | "terminal";
 
 export type CodexItem =
-  | { kind: "user"; text: string }
-  | { kind: "prose"; text: string }
+  | { kind: "user" | "prose"; text: string }
   | { kind: "row"; icon: CodexRowIcon; text: string }
   /** An app Codex opens from a tool result, inline first. */
-  | { kind: "app"; name: string }
-  | { kind: "list"; items: string[] };
+  | { kind: "app"; name: string };
 
-/** The story at one time: a step, and how much of its reply has streamed. */
-export type StoryMoment = { step: number; streamed?: number };
+export const PROMPT = "Ask Claude to review the login fix.";
+const FOLLOW_UP = "Check the refresh tokens too.";
 
-export type StoryStep = {
-  label: string;
-  /** Items Codex adds to its thread in this step. */
-  codex: CodexItem[];
-  /** Codex's working line while this is the latest step. */
-  working?: string;
-  /**
-   * Claude's events for this step. Omit while the task doesn't exist yet.
-   * `state.running` carries a tool call a step leaves running to the next.
-   */
-  panel?: (t: Timeline, state: { running: string }) => void;
-  /** Claude's reply that ends the step's turn, streamed during playback. */
-  reply?: { text: string; duration_ms: number; total_cost_usd: number };
-  /** The task's status and turn after this step's events. Set with `panel`. */
-  status?: Task["status"];
-  turn?: number;
-};
-
-const brief =
-  "Review our logging design before I implement it. Today the service calls `console.log` in 40 places, has no request IDs and doesn't log auth failures. Give prioritized, concrete guidance. Don't edit files.";
-
-const guidance = `Here's what I'd prioritize:
-
-1. **One structured logger.** Emit JSON lines from a shared \`logger\` with \`level\`, \`event\` and \`request_id\`, and replace the \`console.log\` calls.
-2. **Redact at the logger.** Strip \`authorization\`, cookies and tokens in one place, never at call sites.
-3. **Log auth outcomes by reason.** Record missing, invalid and expired tokens separately, at \`warn\`.
-
-Rotate by size (10 MB, 5 files). Per-query timing can wait.`;
-
-const reviewRequest =
-  "The implementation is in the working tree: `src/logging/logger.ts`, request IDs in `app.ts`, redaction and auth reasons. Tests pass. Please review the changes. No edits.";
-
-const review = `Looks good, with one fix before merging:
-
-- **\`middleware.ts:42\` logs the raw header** when parsing fails. Log only the failure reason.
-
-Redaction, request IDs and rotation work as described, and the new tests cover all three auth reasons.`;
-
-export const story: StoryStep[] = [
+/** Codex's chat, in the order its items appear. */
+export const chat: CodexItem[] = [
+  { kind: "user", text: PROMPT },
+  { kind: "prose", text: "I'll ask Claude for a review." },
+  { kind: "row", icon: "mcp", text: "MCP start_task on subx" },
+  { kind: "app", name: "Subagent Platform for Codex" },
+  { kind: "row", icon: "extension", text: "Read Claude's review" },
   {
-    label: "Ask Codex",
-    codex: [
-      {
-        kind: "user",
-        text: "Let's improve logging across the service. Work closely with Claude for design feedback and a final review.",
-      },
-      {
-        kind: "prose",
-        text: "I'll map the current logging, then ask Claude to review the design before I build it.",
-      },
-      { kind: "row", icon: "files", text: "Read 8 files, ran a command" },
-    ],
-    working: "Thinking",
+    kind: "prose",
+    text: "The login fix is good. I'll ask Claude to check the refresh tokens too.",
   },
+  { kind: "row", icon: "mcp", text: "MCP send_message on subx" },
+  { kind: "row", icon: "extension", text: "Read Claude's reply" },
+  { kind: "row", icon: "edit", text: "Edited refresh.ts" },
+  { kind: "row", icon: "terminal", text: "Ran npm test" },
   {
-    label: "Delegate to Claude",
-    codex: [
-      {
-        kind: "row",
-        icon: "mcp",
-        text: "MCP start_task on subx",
-      },
-      { kind: "app", name: "Subagent Platform for Codex" },
-      {
-        kind: "prose",
-        text: "Claude is reviewing the design. I'll keep mapping call sites in the meantime.",
-      },
-    ],
-    working: "Thinking",
-    status: "running",
-    turn: 1,
-    panel: (t, state) => {
-      begin(t, ["Read", "Grep"]);
-      t.say("Reading the request pipeline and the current log calls.");
-
-      t.tool(
-        "Grep",
-        { pattern: "console\\.log", path: "src" },
-        "src/server/app.ts:18\nsrc/auth/middleware.ts:42",
-      );
-
-      t.tool(
-        "Read",
-        { file_path: "src/server/app.ts" },
-        "1\timport express from 'express';",
-      );
-
-      state.running = t.toolStart("Read", {
-        file_path: "src/auth/middleware.ts",
-      });
-    },
-  },
-  {
-    label: "Claude advises",
-    codex: [
-      { kind: "row", icon: "extension", text: "Read Claude's reply" },
-      {
-        kind: "prose",
-        text: "Claude recommends one structured logger with request IDs, redaction in the logger, and auth failures logged by reason. I'm implementing that now.",
-      },
-      { kind: "row", icon: "edit", text: "Edited 9 files" },
-      { kind: "row", icon: "terminal", text: "Ran npm test" },
-    ],
-    working: "Thinking",
-    status: "completed",
-    turn: 1,
-    panel: (t, state) => {
-      t.toolDone(state.running, "1\texport function authenticate(req) {");
-
-      t.ticks(160).think("Rank the gaps by risk.");
-    },
-    reply: { text: guidance, duration_ms: 48_000, total_cost_usd: 0.31 },
-  },
-  {
-    label: "Codex asks for review",
-    codex: [
-      {
-        kind: "row",
-        icon: "extension",
-        text: "Sent the changes to Claude for review",
-      },
-    ],
-    working: "Waiting for Claude's review",
-    status: "running",
-    turn: 2,
-    panel: (t, state) => {
-      t.add(
-        "task.instruction",
-        {
-          message_id: "msg_showcase_review",
-          message: reviewRequest,
-          from: "parent",
-          delivery: "queue",
-        },
-        90_000,
-      )
-        .add("task.queued", {}, 100)
-        .add("task.started", { turn: 2 }, 300);
-
-      t.tool(
-        "Read",
-        { file_path: "src/logging/logger.ts" },
-        "1\texport const logger = createLogger();",
-      );
-
-      state.running = t.toolStart("Read", {
-        file_path: "src/auth/middleware.ts",
-      });
-    },
-  },
-  {
-    label: "Claude reviews",
-    codex: [
-      { kind: "row", icon: "extension", text: "Read Claude's review" },
-      { kind: "row", icon: "edit", text: "Edited middleware.ts" },
-      { kind: "row", icon: "terminal", text: "Ran npm test" },
-      {
-        kind: "prose",
-        text: "Implemented with Claude's design feedback and review.",
-      },
-      {
-        kind: "list",
-        items: [
-          "Structured JSON logs with request IDs.",
-          "Secrets redacted in one place.",
-          "Auth failures logged by reason.",
-          "Size-based log rotation.",
-        ],
-      },
-    ],
-    status: "completed",
-    turn: 2,
-    panel: (t, state) => {
-      t.toolDone(
-        state.running,
-        "42\t  log.debug('auth header', req.headers.authorization);",
-      );
-    },
-    reply: { text: review, duration_ms: 36_000, total_cost_usd: 0.22 },
+    kind: "prose",
+    text: "Claude found the same bug in the refresh tokens, so I fixed that too. All 49 tests pass.",
   },
 ];
 
+/** Where the task is, and how much of its reply has streamed, from 0 to 1. */
+export type Moment = { step: number; streamed?: number };
+
+/** The task's steps, in order. */
+export const STEP = {
+  reading: 0,
+  checking: 1,
+  testing: 2,
+  reviewed: 3,
+  following: 4,
+  done: 5,
+};
+
+const plan = ["Read the diff", "Check the token logic", "Check the test"];
+
+const review =
+  "The fix is right. `isExpired` no longer reads the clock itself, and the test passes a fixed time.";
+
+const followUpReview =
+  "**Refresh tokens have the same bug.** `refresh.ts:31` still reads the clock, so its test could fail the same way.";
+
 const storyTask: Task = {
   ...taskBase,
-  id: taskId,
-  title: "Review the logging design",
-  description: brief,
+  id: "showcase-login-review",
+  title: "Review the login fix",
+  description:
+    "Review the login fix in the working tree. `isExpired` now takes the time as an argument. Don't edit files.",
   worker_profile: "reviewer",
   // A read-only profile starts in plan mode.
   provider_options: {
@@ -219,7 +78,7 @@ const storyTask: Task = {
       permission_source: "profile",
     },
   },
-  model: "opus",
+  model: "claude-opus-5-6",
   reasoning_effort: "medium",
   created_by: "parent",
   conversation_id: STORY_THREAD,
@@ -231,74 +90,101 @@ const storyTask: Task = {
 };
 
 /**
- * Adds a step's reply: the start of its stream, then, unless `streamed` holds
- * the part shown so far, the stored message and the turn's end. Frames share
- * the stream events so a playing panel's event ids only ever grow.
+ * Adds a turn's reply: the start of its stream, then the stored message and the
+ * turn's end once it has all streamed.
  */
 function addReply(
   t: Timeline,
-  { turn }: StoryStep,
-  { text, ...result }: NonNullable<StoryStep["reply"]>,
-  streamed?: string,
-) {
+  turn: number,
+  text: string,
+  streamed: number,
+): Draft | undefined {
   const id = `msg_showcase_${turn}`;
-
   t.streamed([text.slice(0, 1)], id);
-  if (streamed !== undefined) return { message_id: id, text: streamed };
+
+  if (streamed < 1) {
+    return {
+      message_id: id,
+      text: text.slice(0, Math.max(1, Math.ceil(text.length * streamed))),
+    };
+  }
 
   t.stream({ type: "content_block_stop", index: 0 })
     .stream({ type: "message_stop" })
     .say(text, id)
-    .finish(text, turn, result);
+    .finish(text, turn, { duration_ms: 21_000, total_cost_usd: 0.11 });
 
   return undefined;
 }
 
-/**
- * The task, events and clock at a moment, or none before Codex delegates.
- * `streamed`, from 0 to 1, shows the step's reply part way through streaming.
- */
-export function storyAt({ step, streamed }: StoryMoment) {
-  const steps = story.slice(0, step + 1);
-  const last = steps.findLast((s) => s.panel);
-  if (!last) return undefined;
+function addReview(t: Timeline, { step, streamed = 1 }: Moment) {
+  const planned = (current: number) =>
+    t.add("agent.plan", { steps: planAt(plan, current) });
 
-  const timeline = new Timeline(taskId, startedAt, 1);
-  const state = { running: "" };
-  let draft: Draft | undefined;
+  begin(t, ["Read", "Grep"]);
+  planned(0);
+  t.say("Reading the diff and its callers.");
+  const reading = t.toolStart("Read", { file_path: "src/auth/token.ts" });
+  if (step < STEP.checking) return undefined;
 
-  for (const s of steps) {
-    s.panel?.(timeline, state);
-    if (!s.reply) continue;
+  t.toolDone(reading, "3\texport function isExpired(token, now) {");
+  planned(1);
+  const checking = t.toolStart("Grep", { pattern: "isExpired", path: "src" });
+  if (step < STEP.testing) return undefined;
 
-    const partial =
-      s === steps.at(-1) && streamed !== undefined && streamed < 1
-        ? s.reply.text.slice(
-            0,
-            Math.max(1, Math.ceil(s.reply.text.length * streamed)),
-          )
-        : undefined;
+  t.toolDone(checking, "src/auth/login.ts:12\nsrc/auth/refresh.ts:31");
+  planned(2);
+  const testing = t.toolStart("Read", { file_path: "tests/login.test.ts" });
+  if (step < STEP.reviewed) return undefined;
 
-    draft = addReply(timeline, s, s.reply, partial);
-  }
+  t.toolDone(testing, "6\t  expect(isExpired(token, NOW)).toBe(true);");
+  planned(plan.length);
 
-  const { events } = timeline;
-  const turnStarted = events.findLast((e) => e.type === "task.started");
+  return addReply(t, 1, review, step === STEP.reviewed ? streamed : 1);
+}
+
+function addFollowUp(t: Timeline, { step, streamed = 1 }: Moment) {
+  t.add(
+    "task.instruction",
+    {
+      message_id: "msg_showcase_follow_up",
+      message: FOLLOW_UP,
+      from: "parent",
+      delivery: "queue",
+    },
+    9000,
+  )
+    .add("task.queued", {}, 100)
+    .add("task.started", { turn: 2 }, 300);
+
+  const reading = t.toolStart("Read", { file_path: "src/auth/refresh.ts" });
+  if (step < STEP.done) return undefined;
+  t.toolDone(reading, "31\t  return token.exp <= Date.now() / 1000;");
+
+  return addReply(t, 2, followUpReview, streamed);
+}
+
+/** The task, events and clock at a moment. */
+export function storyAt(moment: Moment) {
+  const { step } = moment;
+  const t = new Timeline(storyTask.id, startedAt, 1);
+  let draft = addReview(t, moment);
+  if (step >= STEP.following) draft = addFollowUp(t, moment);
+
+  const running =
+    step < STEP.reviewed || step === STEP.following || draft !== undefined;
 
   const task: Task = {
     ...storyTask,
-    status: draft ? "running" : (last.status ?? "running"),
-    turn: last.turn ?? 1,
-    run_started_at: turnStarted?.timestamp ?? startedAt,
-    updated_at: timeline.end,
+    status: running ? "running" : "completed",
+    turn: step < STEP.following ? 1 : 2,
+    run_started_at:
+      t.events.findLast((e) => e.type === "task.started")?.timestamp ??
+      startedAt,
+    updated_at: t.end,
+    ...(step < STEP.reviewed && { plan: { steps: planAt(plan, step) } }),
   };
 
-  // The frame's clock: a few seconds after the latest event.
-  const now = Date.parse(timeline.end) + 4000;
-
-  return { task, events, draft, now };
+  // The panel's clock: a few seconds after the latest event.
+  return { task, events: t.events, draft, now: Date.parse(t.end) + 4000 };
 }
-
-/** The panel's clock at a moment, or the real time before Codex delegates. */
-export const storyClock = (moment: StoryMoment) =>
-  storyAt(moment)?.now ?? Date.now();

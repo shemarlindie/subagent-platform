@@ -85,10 +85,6 @@
 .codex-row-icon.mcp {
   color: var(--codex-mcp);
 }
-.codex-list {
-  margin: -6px 0 0;
-  padding-left: 22px;
-}
 .codex-working {
   color: var(--codex-muted);
 }

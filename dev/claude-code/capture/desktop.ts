@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Frame, Page } from "@playwright/test";
 
 import type { Size } from "../../panel/capture/panel-layout.ts";
 import { screenshotPanel } from "../../panel/capture/panel-screenshot.ts";
@@ -7,15 +7,34 @@ import type { Driver } from "../../panel/capture/steps.ts";
 import { renderer } from "./renderer.ts";
 import type { FixtureCall } from "./session.ts";
 
-/** Replay a fixture drawing through the pinned desktop renderer, offline. */
+const origin = "https://mod.invalid";
+const ZOOMED_PATH = "/zoomed";
+
+/** The frame that holds the replay, which is the page itself unless zoomed. */
+export const replayFrame = (page: Page) =>
+  page.frame({ url: origin + "/" }) ?? page.mainFrame();
+
+/** Zooming around the replay keeps the pane's own measurements correct. */
+const zoomed = (zoom: number) => `<!doctype html>
+<style>
+  html { zoom: ${zoom}; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  iframe { display: block; width: 100%; height: 100%; min-height: 0; border: 0; }
+</style>
+<iframe src="/"></iframe>`;
+
+/**
+ * Replay a fixture drawing through the pinned desktop renderer, offline. With
+ * `zoom`, the replay runs in a frame that the page enlarges.
+ */
 export async function desktop(
   page: Page,
   draw: (size: Size) => Promise<object>,
   theme: string,
   interactive: boolean,
+  zoom?: number,
 ) {
   const assets = await renderer();
-  const origin = "https://mod.invalid";
 
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
@@ -23,6 +42,10 @@ export async function desktop(
 
     if (url.pathname === "/") {
       return route.fulfill({ contentType: "text/html", body: assets.html });
+    }
+
+    if (zoom && url.pathname === ZOOMED_PATH) {
+      return route.fulfill({ contentType: "text/html", body: zoomed(zoom) });
     }
 
     const file = assets.file(url.pathname);
@@ -45,26 +68,31 @@ export async function desktop(
     if (message.type() === "error") logged.push(message.text());
   });
 
-  await page.goto(origin);
+  await page.goto(origin + (zoom ? ZOOMED_PATH : ""));
 
   if (errors.length) {
     throw new Error("Claude Desktop replay failed: " + errors.join(", "));
   }
 
-  await page.evaluate("window.measured");
-  const grid = await page.evaluate<Size>("window.viewport");
+  const view = replayFrame(page);
+  await view.evaluate("window.measured");
+  const grid = await view.evaluate<Size>("window.viewport");
   const frame = await draw(grid);
 
-  await paint(page, frame, interactive);
+  await paint(view, frame, interactive);
 
-  await page.evaluate(() => document.fonts.ready);
+  await view.evaluate(() => document.fonts.ready);
   if (errors.length) throw new Error(errors.join(", "));
 
   return { asset: assets.asset, grid };
 }
 
-export async function paint(page: Page, frame: object, interactive: boolean) {
-  await page.evaluate(
+export async function paint(
+  view: Page | Frame,
+  frame: object,
+  interactive: boolean,
+) {
+  await view.evaluate(
     ({ frame, interactive }) =>
       (
         window as unknown as {
@@ -74,7 +102,7 @@ export async function paint(page: Page, frame: object, interactive: boolean) {
     { frame, interactive },
   );
 
-  await page.waitForFunction(() =>
+  await view.waitForFunction(() =>
     document
       .querySelector("[data-plugin-drawn]")
       ?.shadowRoot?.textContent.trim(),

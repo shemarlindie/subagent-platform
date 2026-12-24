@@ -8,7 +8,7 @@ import darkStyles from "../host/host-styles-dark.json";
 import lightStyles from "../host/host-styles-light.json";
 import { connectPanel } from "../host/panel-bridge.ts";
 import type { StoryFeed } from "./story-feed.ts";
-import { storyClock } from "./story.ts";
+import { storyAt } from "./story.ts";
 
 export type Theme = "light" | "dark";
 
@@ -19,8 +19,6 @@ type StoryPanelProps = {
   feed: StoryFeed;
   theme: Theme;
   mode: PanelMode;
-  /** Lets the panel's clock run on between the times `now` sets. */
-  tick: boolean;
   now: number;
 };
 
@@ -52,32 +50,28 @@ function hostContext(theme: Theme, mode: PanelMode) {
  * The real panel on the story, launched once per mount. Key it to relaunch,
  * since its feed, theme and mode are fixed at launch.
  */
-export function StoryPanel({ feed, theme, mode, tick, now }: StoryPanelProps) {
+export function StoryPanel({ feed, theme, mode, now }: StoryPanelProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number>();
 
   useEffect(() => {
     const iframe = frame.current;
     if (!iframe) return;
-    const start = storyClock(feed.current());
+    const start = storyAt(feed.current()).now;
 
-    const bridge = connectPanel(
-      iframe,
-      `./panel.html?now=${start}${tick ? "&tick" : ""}`,
-      {
-        name: "Showcase",
-        capabilities,
-        hostContext: hostContext(theme, mode),
-        callTool: (name, args) => feed.call(name, args),
-        launch: async () => feed.launch(),
-        onHeight: setHeight,
-      },
-    );
+    const bridge = connectPanel(iframe, `./panel.html?now=${start}`, {
+      name: "Showcase",
+      capabilities,
+      hostContext: hostContext(theme, mode),
+      callTool: (name, args) => feed.call(name, args),
+      launch: async () => feed.launch(),
+      onHeight: setHeight,
+    });
 
     return () => void bridge.close();
-  }, [feed, theme, mode, tick]);
+  }, [feed, theme, mode]);
 
-  // A playing panel's clock jumps to each new event, then runs on.
+  // The panel's clock jumps to each new event, then runs on.
   useEffect(() => {
     (frame.current?.contentWindow as ShowcaseWindow | null)?.setShowcaseNow?.(
       now,

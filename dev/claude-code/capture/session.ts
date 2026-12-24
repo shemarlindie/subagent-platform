@@ -14,6 +14,7 @@ import { promisify } from "node:util";
 
 import { locateClaudeCli } from "../../../src/providers/claude/service/configuration/executable.ts";
 import type { ProjectEdits } from "../../panel/host/host-helpers.ts";
+import type { Moment } from "../showcase/story.ts";
 
 export type FixtureCall = {
   name: string;
@@ -73,10 +74,16 @@ export async function withSession<T>(
   theme: string,
   bundle: string | undefined,
   capture: (session: Session) => Promise<T>,
-  fixtures: { host?: Record<string, unknown>; task?: string } = {},
+  fixtures: {
+    host?: Record<string, unknown>;
+    task?: string;
+    /** Serves the showcase's story, at the moment `preview.time` returns. */
+    story?: boolean;
+  } = {},
   preview?: {
-    time?: () => { elapsed: number; epoch: number };
-    closed: Promise<void>;
+    time?: () => { elapsed: number; epoch: number } | Moment;
+    /** Ends the session early, as when a dev host tab closes. */
+    closed?: Promise<void>;
     onCall: (call: FixtureCall) => void;
   },
 ) {
@@ -186,7 +193,7 @@ export async function withSession<T>(
     });
 
     // The tab can close while the CLI is still starting.
-    const result = await (preview
+    const result = await (preview?.closed
       ? Promise.race([running, preview.closed])
       : running);
 

@@ -97,7 +97,13 @@
       // These exports belong to the pinned desktop build in renderer.ts.
       import { cS as accountContext } from "account";
       import { yq as createRoot, gl as jsx } from "frame";
-      import { Iw as events, $O as Pane, iq as roster } from "pane";
+      import {
+        NB as ComposerSlot,
+        vq as Drawing,
+        Iw as events,
+        $O as Pane,
+        iq as roster,
+      } from "pane";
       import {
         Ai as createRoute,
         AL as createRouter,
@@ -129,22 +135,50 @@
       };
       // The pane reads the app's router, so give it one with a single route.
       const router = createRouter({ routeTree: createRoute({}) });
-      createRoot(document.querySelector("#pane")).render(
-        jsx(intlContext.Provider, {
-          value: intl,
-          children: jsx(accountContext.Provider, {
-            // Links to images read the signed-in account.
-            value: { account: { uuid: "preview" } },
-            children: jsx(RouterContext, {
-              router,
-              children: jsx(Pane, {
-                sessionId: "preview",
-                pane,
-                placement: "dock",
-                lightsHovers: false,
-              }),
+      const mount = (selector, element) =>
+        createRoot(document.querySelector(selector)).render(
+          jsx(intlContext.Provider, {
+            value: intl,
+            children: jsx(accountContext.Provider, {
+              // Links to images read the signed-in account.
+              value: { account: { uuid: "preview" } },
+              children: jsx(RouterContext, { router, children: element }),
             }),
           }),
+        );
+      // The showcase adds the plugin's preview to the composer it draws.
+      window.mountComposerSlot = (selector) =>
+        mount(
+          selector,
+          jsx(ComposerSlot, {
+            sessionId: "preview",
+            isWorking: true,
+            onDrawnChange() {},
+          }),
+        );
+      // Its chat has no native row, so only the card the plugin adds is drawn.
+      window.mountTaskCard = (selector, props) =>
+        mount(
+          selector,
+          jsx(Drawing, {
+            sessionId: "preview",
+            component: "ToolUse",
+            instanceId: "start-task",
+            propsOf: () => props,
+            isHeld: false,
+            onHeldChange() {},
+            onDrawnChange() {},
+            onVerdictChange() {},
+            shapeTree: (tree) => tree.children?.at(-1) ?? tree,
+          }),
+        );
+      mount(
+        "#pane",
+        jsx(Pane, {
+          sessionId: "preview",
+          pane,
+          placement: "dock",
+          lightsHovers: false,
         }),
       );
     </script>

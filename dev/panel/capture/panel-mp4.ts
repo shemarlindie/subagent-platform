@@ -135,7 +135,10 @@ export const concatInput = (frames: string) => [
   ...["-i", join(frames, "frames.ffconcat")],
 ];
 
-/** The showcase's H.264 settings, before the output file. */
+/**
+ * The showcase's H.264 settings, before the output file. The Mac's hardware
+ * encoder was slower here and made files at least three times larger.
+ */
 export const ENCODING = [
   ...["-c:v", "libx264", "-preset", "slow", "-tune", "animation"],
   ...["-crf", "12", "-movflags", "+faststart", "-an"],

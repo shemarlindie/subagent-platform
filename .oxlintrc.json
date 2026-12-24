@@ -419,8 +419,8 @@
         "dev/panel/host/**/*.{ts,tsx}",
         "dev/panel/showcase/**/*.{ts,tsx}"
       ],
-      // Node scripts beside the showcase they capture.
-      "excludeFiles": ["dev/panel/showcase/capture.ts"],
+      // Node scripts beside the showcase they record.
+      "excludeFiles": ["dev/panel/showcase/{capture,demo,stage}.ts"],
       "env": {
         "browser": true
       },

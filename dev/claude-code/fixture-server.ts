@@ -32,21 +32,31 @@ import {
   inspectToolArgs,
   inspectToolResult,
 } from "../panel/host/inspect-tool.ts";
+import { previewChanges } from "../panel/scenarios/change-fixtures.ts";
 import { previewTasks } from "../panel/scenarios/fixtures.ts";
 import { livePreview } from "../panel/scenarios/live-preview.ts";
 import { previewPlanUsage } from "../panel/scenarios/plan-usage.ts";
 import { PREVIEW_THREAD } from "../panel/scenarios/scenario-context.ts";
+import {
+  storyAt,
+  storyChanges,
+  storyEdited,
+  storyTask,
+  type Moment,
+} from "./showcase/story.ts";
 
 const {
   host = {},
   task,
   log,
   clock,
+  story,
 } = JSON.parse(process.env.MOD_CAPTURE ?? "{}") as {
   host?: Partial<Settings>;
   task?: string;
   log?: string;
   clock?: boolean;
+  story?: boolean;
 };
 
 const options = fixtureOptions({ successfulBudgetUpdates: true, ...host });
@@ -60,6 +70,8 @@ let opening = true;
 
 /** Fixture waits return at once, so they pause to keep the panel from spinning. */
 const WAIT_PAUSE_MS = 400;
+/** Short enough for a recorded reply to stream smoothly. */
+const STORY_PAUSE_MS = 60;
 
 /**
  * The desk's own actions. An answer leaves the request listed, as the service
@@ -81,16 +93,41 @@ function deskAction(name: string, args: Record<string, unknown>) {
   };
 }
 
+/** Where the replay is, from the process that runs it. */
+async function clockValue<T>() {
+  if (!log) throw new Error("The replay has no clock");
+
+  return (await (await fetch(log)).json()) as T;
+}
+
+// The changes service reads the preview tasks.
+if (story) previewTasks.push(storyTask);
+let edited: boolean | undefined;
+
+/** The story's files change only once its worker has edited them. */
+function seedStoryChanges(moment: Moment) {
+  const next = storyEdited(moment);
+  if (next === edited) return;
+  edited = next;
+  previewChanges[storyTask.id] = () => storyChanges(next);
+  // The store reads each task's files once, so start another.
+  closeFixtureService();
+}
+
 async function result(name: string, args: Record<string, unknown>) {
   const action = deskAction(name, args);
   if (action) return action;
 
   if (FIXTURE_SERVICE_TOOLS.includes(name)) {
+    if (story) seedStoryChanges(await clockValue<Moment>());
+
     return fixtureServiceTool(name, args);
   }
 
   if (name === "app_wait_for_updates") {
-    await new Promise((resolve) => setTimeout(resolve, WAIT_PAUSE_MS));
+    await new Promise((resolve) =>
+      setTimeout(resolve, story ? STORY_PAUSE_MS : WAIT_PAUSE_MS),
+    );
   }
 
   // Only the launch request selects a task. Later scope changes belong to the pane.
@@ -108,13 +145,13 @@ async function result(name: string, args: Record<string, unknown>) {
 
   let data;
 
-  if (clock && log) {
-    const response = await fetch(log);
-
-    const { elapsed, epoch } = (await response.json()) as {
+  if (story) {
+    data = storyAt(await clockValue<Moment>());
+  } else if (clock) {
+    const { elapsed, epoch } = await clockValue<{
       elapsed: number;
       epoch: number;
-    };
+    }>();
 
     data = { ...livePreview(elapsed, epoch), tasks: previewTasks };
   }

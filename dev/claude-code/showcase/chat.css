@@ -1,0 +1,127 @@
+/* Approximates a chat in Claude Desktop around the replayed pane, using the
+   fonts and colors the replay loads. */
+body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--cds-surface-0, var(--cds-surface-1));
+  color: var(--cds-text-primary);
+  transition: grid-template-columns 400ms ease;
+}
+body.split {
+  grid-template-columns: minmax(0, 1fr) 571px;
+}
+.side {
+  overflow: hidden;
+  border-left: 1px solid transparent;
+}
+.split .side {
+  border-color: color-mix(in srgb, currentColor 12%, transparent);
+}
+.side #pane {
+  width: 571px;
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100vh;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.chat-title {
+  padding: 14px 24px;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+.chat-items,
+.chat-composer {
+  width: min(700px, calc(100% - 56px));
+  margin: 0 auto;
+}
+.chat-items {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 16px 0 22px;
+}
+.chat-items > * {
+  animation: chat-rise 260ms ease-out;
+}
+@keyframes chat-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.chat-user {
+  align-self: flex-end;
+  max-width: 80%;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.chat-tool {
+  opacity: 0.62;
+}
+.chat-tool::after {
+  content: " ›";
+}
+.chat-working {
+  color: #d97757;
+}
+.chat-working::before {
+  content: "✻ ";
+}
+.chat-composer {
+  margin-bottom: 18px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.chat-slot {
+  position: relative;
+}
+.chat-input {
+  min-height: 24px;
+  padding: 13px 15px 6px;
+}
+.chat-input:empty::before {
+  content: "Type / for commands";
+  opacity: 0.5;
+}
+.chat-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 12px 11px 15px;
+  font-size: 12.5px;
+}
+.chat-bar .muted {
+  opacity: 0.6;
+}
+.chat-bar .model {
+  margin-left: auto;
+}
+.chat-send {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: #d97757;
+  color: #fff;
+}
+/* The replay sizes this surface for the pane, which cuts off the card. */
+.chat-card [data-plugin-drawn] {
+  display: block;
+}
+.chat-card > div > div {
+  max-height: none !important;
+}

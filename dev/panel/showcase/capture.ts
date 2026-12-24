@@ -1,208 +1,191 @@
-// Captures every showcase step in both themes as PNGs, or one playback loop per
-// theme as WebM with --video or as lossless PNG frames with --frames:
-// npm run showcase:capture [-- --out dir --scale 2 --video --fps 60 --frames]
-// Reuses a running panel-dev server, or starts one for the capture.
-import { mkdir, rm } from "node:fs/promises";
-import { join, resolve } from "node:path";
-import { parseArgs } from "node:util";
+// Records the README demos as a GIF and an MP4 per app and theme, or saves
+// stills of their main moments:
+// npm run showcase:capture [-- --app codex --theme dark --music track.mp3 --stills]
+import { execFile } from "node:child_process";
+import { mkdir, rename } from "node:fs/promises";
+import { join } from "node:path";
+import { parseArgs, promisify } from "node:util";
 
-import type { Browser, Page } from "@playwright/test";
-
+import { withClaudeCodeDemo } from "../../claude-code/showcase/demo.ts";
 import { devServer, withBrowser } from "../capture/capture-browser.ts";
-import { withCleanup } from "../capture/capture-cleanup.ts";
-import {
-  checkCaptureFrames,
-  describeFrameCheck,
-} from "../capture/frame-check.ts";
+import { withCleanup, withTempDir } from "../capture/capture-cleanup.ts";
+import { concatInput, encodePanelMp4 } from "../capture/panel-mp4.ts";
 import { capturePngFrames } from "../capture/screencast.ts";
-import { PLAYBACK_MS } from "./playback.ts";
-import { story, storyAt } from "./story.ts";
+import { openCodexDemo } from "./demo.ts";
+import { Stage, type Demo } from "./stage.ts";
 
-const VIEWPORT = { width: 1600, height: 1000 };
-const THEMES = ["dark", "light"] as const;
+const APPS = ["claude-code", "codex"];
+const THEMES = ["dark", "light"];
+const GIF_SIZE = { width: 1440, height: 960 };
+const MP4_SIZE = { width: 3240, height: 2160 };
+
+type Target = { app: string; theme: string };
+
+type Size = { width: number; height: number };
+
+const run = promisify(execFile);
 
 const { values } = parseArgs({
   options: {
+    app: { type: "string" },
+    theme: { type: "string" },
     out: { type: "string", default: "showcase-captures" },
-    scale: { type: "string", default: "2" },
-    video: { type: "boolean", default: false },
-    frames: { type: "boolean", default: false },
-    fps: { type: "string", default: "60" },
-    zoom: { type: "string", default: "1.4" },
+    music: { type: "string" },
+    stills: { type: "boolean", default: false },
   },
 });
 
-function positive(name: "scale" | "fps" | "zoom", integer = false) {
-  const value = Number(values[name]);
+function chosen(name: "app" | "theme", all: string[]) {
+  const value = values[name];
+  if (value === undefined) return all;
 
-  if (
-    !(value > 0 && Number.isFinite(value)) ||
-    (integer && !Number.isInteger(value))
-  ) {
-    throw new Error(
-      `--${name} must be a positive ${integer ? "integer" : "number"}`,
-    );
+  if (!all.includes(value)) {
+    throw new Error(`--${name} must be ${all.join(" or ")}`);
   }
 
-  return value;
+  return [value];
 }
 
-const scale = positive("scale");
-const fps = positive("fps", true);
-const pageZoom = positive("zoom");
+const apps = chosen("app", APPS);
+const themes = chosen("theme", THEMES);
 
-// Chromium's screencast frames use CSS viewport pixels, whatever the device
-// scale. Every capture opens a viewport at the export size and zooms the page
-// back to the showcase layout, so stills match video frames.
-const size = {
-  width: Math.round(VIEWPORT.width * scale),
-  height: Math.round(VIEWPORT.height * scale),
-};
+const outputName = ({ app, theme }: Target) =>
+  join(values.out, `${app}-${theme}`);
 
-async function openShowcase(page: Page, query: string) {
-  await page.goto(`${server.origin}/showcase.html?${query}`);
+const server = apps.includes("codex")
+  ? await devServer("/showcase.html")
+  : undefined;
 
-  await page.evaluate((zoom) => {
-    document.documentElement.style.zoom = String(zoom);
-  }, scale * pageZoom);
+/** Opens an app's demo at its first frame, then runs `record`. */
+async function withDemo(
+  { app, theme }: Target,
+  size: Size,
+  record: (demo: Demo) => Promise<void>,
+) {
+  // Each demo gets a browser, since a browser traces one recording at a time.
+  await withBrowser(undefined, async (browser) => {
+    // Chromium's screencast uses CSS pixels, whatever the device scale, so the
+    // page opens at the export size and the demo zooms its layout to fit.
+    const page = await browser.newPage({ viewport: size });
+    page.setDefaultTimeout(10_000);
+
+    if (server && app === "codex") {
+      await record(await openCodexDemo(page, server.origin, theme));
+    } else {
+      await withClaudeCodeDemo(page, theme, record);
+    }
+  });
 }
 
-const server = await devServer("/showcase.html");
+async function saveStills(target: Target) {
+  const name = outputName(target);
+  await mkdir(name, { recursive: true });
 
-const out = resolve(values.out);
+  await withDemo(target, MP4_SIZE, async (demo) => {
+    const stage = new Stage(demo, name);
+    await stage.prepare(target.theme);
+    await demo.play(stage);
+    await stage.close();
+  });
 
-async function captureSteps(browser: Browser) {
-  const page = await browser.newPage({ viewport: size });
+  await run("ffmpeg", [
+    ...["-y", "-v", "error", "-pattern_type", "glob"],
+    ...["-i", join(name, "*.png"), "-frames:v", "1"],
+    ...["-vf", "scale=960:-1,tile=3x3:padding=8:color=gray"],
+    `${name}.png`,
+  ]);
 
-  for (const theme of THEMES) {
-    for (const [step, { label, panel }] of story.entries()) {
-      await openShowcase(page, `step=${step}&theme=${theme}&capture`);
+  console.log(`${name}.png`);
+}
 
-      // The panel opens once Codex delegates.
-      if (storyAt({ step })) {
-        await page
-          .frameLocator("iframe")
-          .getByText("Parent agent")
-          .first()
-          .waitFor();
-      }
+async function recordFrames(target: Target, size: Size, frames: string) {
+  await withDemo(target, size, async (demo) => {
+    const stage = new Stage(demo);
+    await stage.prepare(target.theme);
 
-      // Lets the panel finish layout and its entrance transitions.
-      await page.waitForTimeout(panel ? 1200 : 400);
+    const check = await capturePngFrames(
+      demo.page,
+      frames,
+      async () => {
+        await demo.play(stage);
+        await stage.close();
+      },
+      size,
+    );
 
-      const name = `${step + 1}-${label.toLowerCase().replace(/\W+/g, "-")}-${theme}.png`;
-      await page.screenshot({ path: join(out, name) });
-      console.log(join(values.out, name));
+    console.log(`${outputName(target)} at ${size.width} px: ${check}`);
+  });
+}
+
+async function encodeGif(frames: string, file: string) {
+  // The palette comes from the frames, and no dithering keeps text crisp.
+  // GIF delays are whole hundredths of a second, so 33⅓ fps keeps even timing.
+  await run("ffmpeg", [
+    ...["-y", "-v", "error", ...concatInput(frames)],
+    "-filter_complex",
+    "fps=100/3,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
+    file,
+  ]);
+
+  await run("gifsicle", ["-O3", "--batch", file]);
+}
+
+/** Mixes music in quietly, cut to the video's length with a short fade out. */
+async function addMusic(video: string, music: string) {
+  const { stdout } = await run("ffprobe", [
+    ...["-v", "error", "-show_entries", "format=duration"],
+    ...["-of", "csv=p=0", video],
+  ]);
+
+  const length = Number(stdout);
+  const mixed = `${video}.mixed.mp4`;
+
+  await run("ffmpeg", [
+    ...["-y", "-v", "error", "-i", video, "-i", music],
+    "-filter_complex",
+    `[1:a]atrim=0:${length},asetpts=PTS-STARTPTS,volume=0.35,afade=t=out:st=${length - 1}:d=1[a]`,
+    ...["-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac"],
+    ...["-b:a", "128k", "-movflags", "+faststart", mixed],
+  ]);
+
+  await rename(mixed, video);
+}
+
+async function encode(target: Target, size: Size, frames: string) {
+  const name = outputName(target);
+  if (size === GIF_SIZE) return encodeGif(frames, `${name}.gif`);
+
+  await encodePanelMp4(frames, `${name}.mp4`, { x: 0, y: 0, ...size });
+  if (values.music) await addMusic(`${name}.mp4`, values.music);
+}
+
+/** Runs `step` for each app, letting both clean up before a failure ends it. */
+async function together(step: (app: string) => Promise<void>) {
+  const results = await Promise.allSettled(apps.map(step));
+  const failed = results.find(({ status }) => status === "rejected");
+  if (failed?.status === "rejected") throw failed.reason;
+}
+
+async function capture() {
+  await mkdir(values.out, { recursive: true });
+
+  for (const theme of themes) {
+    if (values.stills) {
+      await together((app) => saveStills({ app, theme }));
+      continue;
+    }
+
+    // Both apps record together. Encoding waits, since it would cost frames.
+    for (const size of [GIF_SIZE, MP4_SIZE]) {
+      await withTempDir("showcase-", async (dir) => {
+        const each = (step: typeof recordFrames) =>
+          together((app) => step({ app, theme }, size, join(dir, app)));
+
+        await each(recordFrames);
+        await each(encode);
+      });
     }
   }
 }
 
-// Starts playback on a prepared page so neither startup nor resizing is
-// recorded.
-async function startPlayback(browser: Browser, theme: string) {
-  const page = await browser.newPage({ viewport: size });
-  await openShowcase(page, `step=0&theme=${theme}`);
-  await page.addStyleTag({ content: ".controls { display: none; }" });
-
-  const started = await page
-    .getByText("Play", { exact: true })
-    .evaluate((button) => {
-      if (!(button instanceof HTMLButtonElement)) {
-        throw new Error("Play button not found");
-      }
-
-      button.click();
-
-      return performance.now();
-    });
-
-  return { page, started };
-}
-
-async function remainingPlaybackMs(page: Page, started: number) {
-  const elapsed = await page.evaluate(
-    (start) => performance.now() - start,
-    started,
-  );
-
-  return Math.max(0, PLAYBACK_MS - elapsed);
-}
-
-// Plays the story once unrecorded, since a fresh browser's first-run work
-// drops frames in the first capture.
-async function warmUp(browser: Browser) {
-  const { page, started } = await startPlayback(browser, THEMES[0]);
-  await page.waitForTimeout(await remainingPlaybackMs(page, started));
-  await page.close();
-}
-
-async function captureVideo(browser: Browser) {
-  for (const theme of THEMES) {
-    const { page, started } = await startPlayback(browser, theme);
-    const name = `showcase-${theme}.webm`;
-
-    const result = await checkCaptureFrames(page, async () => {
-      const shots: number[] = [];
-
-      await page.screencast.start({
-        path: join(out, name),
-        size,
-        fps,
-        quality: 100,
-        onFrame: ({ timestamp }) => {
-          shots.push(timestamp);
-        },
-      });
-
-      await withCleanup(
-        () =>
-          remainingPlaybackMs(page, started).then((ms) =>
-            page.waitForTimeout(ms),
-          ),
-        () => page.screencast.stop(),
-      );
-
-      return shots;
-    });
-
-    await page.close();
-
-    console.log(`${join(values.out, name)} (${describeFrameCheck(result)})`);
-  }
-}
-
-async function captureFrames(browser: Browser) {
-  for (const theme of THEMES) {
-    const name = `showcase-${theme}-frames`;
-    const dir = join(out, name);
-    await rm(dir, { recursive: true, force: true });
-    const { page, started } = await startPlayback(browser, theme);
-
-    const result = await capturePngFrames(
-      page,
-      dir,
-      () =>
-        remainingPlaybackMs(page, started).then((ms) =>
-          page.waitForTimeout(ms),
-        ),
-      size,
-    );
-
-    await page.close();
-    console.log(`${join(values.out, name)} (${result})`);
-  }
-}
-
-await withBrowser(server, async (browser) => {
-  await mkdir(out, { recursive: true });
-
-  if (values.frames) {
-    await warmUp(browser);
-    await captureFrames(browser);
-  } else if (values.video) {
-    await warmUp(browser);
-    await captureVideo(browser);
-  } else {
-    await captureSteps(browser);
-  }
-});
+await withCleanup(capture, async () => server?.close?.());

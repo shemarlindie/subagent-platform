@@ -10,7 +10,7 @@ import {
   STORY_REPOSITORY,
   STORY_THREAD,
   storyAt,
-  type StoryMoment,
+  type Moment,
 } from "./story.ts";
 
 type WaitArgs = {
@@ -23,22 +23,20 @@ type WaitArgs = {
 
 type WaitRead = { revision: string; draft?: Draft | null };
 
-function storyData(moment: StoryMoment): PreviewData {
-  const current = storyAt(moment);
+function storyData(moment: Moment): PreviewData {
+  const { task, events, draft } = storyAt(moment);
 
   return {
-    tasks: current ? [current.task] : [],
+    tasks: [task],
     taskFor: (task) => task,
-    eventsFor: (id) =>
-      current && id === current.task.id ? current.events : [],
-    draftFor: (id) =>
-      current && id === current.task.id ? current.draft : undefined,
-    revision: `showcase:${moment.step}:${current?.events.length ?? 0}`,
+    eventsFor: (id) => (id === task.id ? events : []),
+    draftFor: (id) => (id === task.id ? draft : undefined),
+    revision: `showcase:${moment.step}:${events.length}`,
   };
 }
 
 function storyTool(
-  moment: StoryMoment,
+  moment: Moment,
   name: string,
   args: Record<string, unknown>,
 ): CallToolResult {
@@ -72,10 +70,10 @@ export class StoryFeed {
   private waiters = new Set<() => void>();
   /** Waits a later wait replaced, which end as the service ends them. */
   private replaced = new Set<string>();
-  constructor(private moment: StoryMoment) {}
+  constructor(private moment: Moment) {}
 
   /** Moves the story on, waking the waits it may answer. */
-  set(moment: StoryMoment) {
+  set(moment: Moment) {
     if (
       moment.step === this.moment.step &&
       moment.streamed === this.moment.streamed
@@ -98,11 +96,9 @@ export class StoryFeed {
 
   /** Opens the panel on the story task, as Codex does after start_task. */
   launch() {
-    const current = storyAt(this.moment);
-
     return storyTool(this.moment, "open_subagent_platform", {
       conversation_id: STORY_THREAD,
-      ...(current ? { task_id: current.task.id } : {}),
+      task_id: storyAt(this.moment).task.id,
     });
   }
 
