@@ -5,13 +5,14 @@ import { z } from "zod";
 import { CachedRead } from "../../../../core/service/features/providers/cached-read.ts";
 import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
 import { KeyedReads } from "../../../../core/service/features/providers/keyed-reads.ts";
+import { signedOutReadiness } from "../../../../core/service/features/providers/signed-out.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
-import { formattedMessage } from "../../../../core/shared/formatted-message.ts";
 import type {
   ModelChoice,
   ProviderPolicy,
   ProviderReadiness,
 } from "../../../../core/shared/providers/types.ts";
+import { codexMetadata } from "../../shared/metadata.ts";
 import { CodexPlanUsage } from "../reporting/plan-usage.ts";
 import {
   NativeRequestError,
@@ -307,15 +308,10 @@ export class CodexDiscovery {
 
     if (signedOut) {
       return {
-        readiness: {
-          ready: false,
-          details: installation.details,
-          ...formattedMessage(
-            "Run ",
-            { code: "codex login" },
-            ", then recheck.",
-          ),
-        },
+        readiness: signedOutReadiness(
+          installation,
+          codexMetadata.signInCommand,
+        ),
       };
     }
 

@@ -109,6 +109,19 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
     expect(readiness.message).toContain(message);
   }
 
+  // Windows keeps separate sign-ins, so the message names the distro.
+  await writeFile(mode, "signed-out");
+  vi.stubEnv("SUBAGENT_PLATFORM_WSL_EXE", "/mnt/c/Windows/System32/wsl.exe");
+  vi.stubEnv("WSL_DISTRO_NAME", "Ubuntu");
+
+  expect((await discovery.read({ refresh: true })).readiness).toMatchObject({
+    ready: false,
+    message: "Run codex login in Ubuntu, then recheck.",
+    details: { problem: "signed_out", version: "0.172.0" },
+  });
+
+  vi.unstubAllEnvs();
+
   const failedCalls = await calls();
   const now = Date.now();
   const later = vi.spyOn(Date, "now").mockReturnValue(now);
