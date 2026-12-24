@@ -1,7 +1,7 @@
 {
   "name": "subagent-platform",
   "displayName": "Subagent Platform for Claude Code",
-  "description": "Delegate tasks to Codex and Claude workers, inspect progress, and collect results.",
+  "description": "Delegate tasks to Codex, inspect progress, and collect results.",
   "author": {
     "name": "Shemar Lindie",
     "url": "https://github.com/shemarlindie"
