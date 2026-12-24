@@ -174,7 +174,7 @@ Settings are grouped by what they control:
 | Claude permission mode   | `providers.claude.permission_mode`   | `auto`                                |
 | Approval decision maker  | `approvals.decider`                  | `user`                                |
 
-See [Create and rename tasks](panel-guide.md#create-and-rename-tasks) for how
+See [Start from the Codex panel](panel-guide.md#start-from-the-codex-panel) for how
 the composer saves profile defaults.
 
 Agents use `get_settings` to discover fields and `update_settings` to change

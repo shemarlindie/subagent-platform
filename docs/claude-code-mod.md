@@ -3,7 +3,7 @@
 Claude Code runs the [Delegated Work pane](../src/hosts/claude-code/mod/)
 without React, a DOM or Node.js. The mod shares the
 [controller and feature logic](panel-architecture.md) with the React panel. See
-[pane controls and limits](host-capabilities.md#claude-code) and
+[how people use the pane](panel-guide.md) and
 [service connections](architecture.md#runtime-boundaries).
 
 ## Design for the pane
@@ -142,7 +142,7 @@ Conversation share Chat data. Use `local.reveal` to scroll a new action into
 view, and anchor history pages to item IDs. `canOpenTask` keeps automatic opens
 off a desk that waits for an answer. Conversation marks messages read only
 through the cursor it displayed, as
-[Claude Code](host-capabilities.md#claude-code) describes.
+[Read and unread tasks](panel-guide.md#read-and-unread-tasks) describes.
 
 Give long labels room to shrink and keep actions visible. Let controls wrap or
 stack with `Labeled` and `isRoomy()`. Use `isTerminal()` for differences in

@@ -1,18 +1,33 @@
 # Host capabilities
 
-Use this guide to integrate a host or check which host capabilities have been
-verified. Host support can differ from the behavior this repository implements.
-External references document the cited source or specification. They do not
-establish compatibility with every desktop release.
+Use this guide to change how the service works with Codex or Claude Code, or to
+check what has been verified in each app. For how people use the panel, see the
+[panel guide](panel-guide.md).
 
-- [Architecture](architecture.md) covers system responsibilities.
-- [Panel guide](panel-guide.md) covers panel behavior.
-- [MCP reference](mcp-reference.md) covers tool behavior and authority.
+## Project context and registration
 
-## Panel surfaces
+Model-supplied paths and conversation IDs never grant access. Claude Code
+supplies the [session project](#claude-code-session-project). Codex supplies a
+[directory hint](#directory-hint), which the service checks against approved
+projects.
 
-The Codex panel advertises `inline` and `fullscreen` display modes and prefers
-`inline`. Display modes are hints, and the host owns placement.
+The service resolves context in this order:
+
+- The conversation comes from an explicit argument, then the optional
+  [`openai/session`](https://developers.openai.com/plugins/reference), then the
+  Codex `threadId`.
+- An explicitly selected owned task supplies its own scope. Conflicting
+  repository, revision or conversation arguments cause an error.
+- `conversation_id: null` bypasses host correlation and means all chats.
+- Global launches ignore chat and directory context. Same-chat history can
+  supply defaults, and unrelated global history cannot.
+
+## Codex
+
+### Panel surfaces
+
+The panel advertises `inline` and `fullscreen` display modes and prefers
+`inline`. Codex decides the placement.
 
 | Entrypoint                          | Opens                                     |
 | ----------------------------------- | ----------------------------------------- |
@@ -20,87 +35,56 @@ The Codex panel advertises `inline` and `fullscreen` display modes and prefers
 | `app_open_subagent_platform_global` | The global panel. App-only.               |
 | `start_task`                        | The thread panel with the new task's Chat |
 
-### Sidebar icon
+The global entrypoint supplies the **Delegated Work** sidebar icon as
+[`brand-glyph-black.svg`](../assets/brand/brand-glyph-black.svg) and
+[`brand-glyph-white.svg`](../assets/brand/brand-glyph-white.svg). Keep them pure
+black and pure white, because Codex dims the icon. After changing one, rebuild,
+restart the service and reload the MCP connection.
 
-The global entrypoint supplies theme-specific assets for the **Delegated Work**
-sidebar icon:
+### Panel network access
 
-- Light theme: [`brand-glyph-black.svg`](../assets/brand/brand-glyph-black.svg).
-- Dark theme: [`brand-glyph-white.svg`](../assets/brand/brand-glyph-white.svg).
+Codex's sandbox CSP blocks the panel from connecting to the loopback service.
+The panel sends every read and write through the authenticated MCP Apps bridge
+and holds no bearer token. It pauses
+[long polling](architecture.md#context-and-result-delivery) when the host marks
+the document as hidden.
 
-Use pure black (`#000000`) and pure white (`#ffffff`) because Codex dims the
-sidebar icon. To change the icon, update the assets, rebuild, restart the
-service and reload the MCP connection.
+### Panel messages to the parent chat
 
-## Panel network access
+**Ask Codex** and **Send to Codex** in
+[pending worker updates](panel-guide.md#pending-worker-updates) use the portable
+`App.sendMessage` call, only when the user submits.
 
-Codex desktop's fixed sandbox CSP blocks direct connections from the embedded
-panel to the loopback service. The panel sends all reads and writes through the
-authenticated MCP Apps bridge and needs no browser bearer token. The panel
-pauses [long polling](architecture.md#context-and-result-delivery) when the host
-marks the document as hidden.
-
-Host support for long-lived MCP calls needs separate verification. See
-[Transport](panel-guide.md#transport) for refresh behavior.
-
-## Panel messages to the parent chat
-
-The panel sends nothing to the chat on its own. In a thread panel, **Ask Codex**
-and **Send to Codex** in
-[Pending worker updates](panel-guide.md#pending-worker-updates) use the portable
-`App.sendMessage` call. Codex sends the text at once, or queues it behind an
-active turn.
-
-### Observed and unverified behavior
-
-- Observed: during an active parent turn, Codex accepts the message into its
-  queue. After the turn ends, the first queued message arrives as an MCP App
-  message and starts the next parent turn. The API has no steer option.
+- Observed: during an active parent turn, Codex queues the message. After the
+  turn ends, the first queued message arrives as an MCP App message and starts
+  the next parent turn. The API has no steer option.
 - Untested: delivery to an already idle thread.
 - A queued result does not show that Codex received the message or began a new
   turn.
 
-## File downloads
+### File downloads
 
-Settings **Export file** and visual and image downloads use the portable
-`App.downloadFile` call when the host advertises `downloadFile`. The host
-decides where the file goes and whether to prompt. Without the capability,
-settings exports go to the home folder, as
-[Copy settings between computers](configuration.md#copy-settings-between-computers)
-describes, and other downloads show that the host can't save files.
+**Export file** and visual and image downloads use the portable
+`App.downloadFile` call when the host advertises `downloadFile`. Without it,
+settings exports go to the home folder, and other downloads show that the host
+can't save files.
 
-Observed in the Codex desktop app 26.1117: Codex advertises `downloadFile`, asks
-the user to confirm each download in its own dialog and saves to `~/Downloads`.
-A cancelled dialog returns an error, which the panel can't tell apart from a
-refusal.
+Observed in the Codex desktop app 26.1117: Codex asks the user to confirm each
+download and saves to `~/Downloads`. A cancelled dialog returns an error, which
+the panel can't tell apart from a refusal.
 
-## Opening files
+### Opening files
 
 When the host advertises `capabilities.experimental["openai/files"]`, the panel
-opens files in the host's viewer through `openai/files/open`:
+opens attachments, worker file links, Codex file citations, changed files and
+image visuals in the host's viewer through `openai/files/open`. Other hosts use
+the panel's preview for attachments, show file links as text and leave out
+**Open**.
 
-- attachment chips open their stored file
-- worker file links in Chat and Activity open the task workspace file
-- Codex file citations open their cited path, wherever it is
-- the Changes preview's **Open** action opens the changed file
-- an image visual's **Open** action opens its published file
+Verified in the Codex desktop app 26.1120 with PDFs, images and text. The thread
+panel gets `openai/files`, but the **Delegated Work** sidebar panel doesn't.
 
-Other hosts use the panel's preview for attachments, show file links as text and
-leave out **Open**.
-
-Verified in the Codex desktop app 26.1120 with PDFs, images and text. There the
-thread panel gets `openai/files`, but the **Delegated Work** sidebar panel
-doesn't.
-
-## Project context and registration
-
-Portable MCP Apps host context has presentation fields but no standard
-repository identity. See the
-[host-context reference](https://apps.extensions.modelcontextprotocol.io/api/interfaces/types.McpUiHostContext.html).
-Model-supplied paths and conversation IDs never grant access. Claude Code
-supplies the [session project](#claude-code-session-project) directly.
-
-### Codex directory hint
+### Directory hint
 
 The Codex [host adapter](architecture.md#host-adapters) advertises
 `capabilities.experimental["codex/sandbox-state-meta"]` and reads `sandboxCwd`
@@ -121,84 +105,40 @@ The adapter follows the public Codex source, last checked at `rust-v0.180.0`:
 - [PathUri](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/utils/path-uri/src/lib.rs)
   defines the file URI form.
 
-### Context precedence
+### Composer mentions
 
-- The conversation comes from an explicit argument, then the optional
-  [`openai/session`](https://developers.openai.com/plugins/reference), then the
-  Codex `threadId`.
-- An explicitly selected owned task supplies its own scope. Conflicting
-  repository, revision or conversation arguments cause an error.
-- `conversation_id: null` bypasses host correlation and means all chats.
-- Global launches ignore chat and directory context. Same-chat history can
-  supply defaults, and unrelated global history cannot.
-
-### Folder picker
-
-On Windows and macOS, **Browse** opens a folder picker on the service machine.
-You can also paste an absolute path, including a Windows drive or UNC path.
-
-## Composer mentions
-
-Composer mentions are temporarily disabled. The flow in Codex is unverified. To
-test, set `composerMentionsEnabled` to `true` in
+Composer mentions are turned off because the flow in Codex is unverified. To
+test them, set `composerMentionsEnabled` to `true` in
 `src/hosts/codex/service/mentions.ts`.
 
-## Plugin startup and hooks
+### Plugin startup
 
 `mcp.json` launches the packaged stdio proxy described in
-[Runtime boundaries](architecture.md#runtime-boundaries). The launcher's working
-directory belongs to the installed package, so it cannot identify the chat
-project. See [Build](development.md#build) for package contents.
-
-The package has no lifecycle hooks or native settings entrypoint. Edit settings
-in the panel. See
-[plugin packaging](https://developers.openai.com/plugins/build/plugins).
+[Runtime boundaries](architecture.md#runtime-boundaries). Its working directory
+belongs to the installed package, so it can't identify the chat project.
 
 ## Claude Code
 
-[Install the plugin](../README.md#claude-code) and ask Claude Code to delegate.
-Claude Code starts and steers tasks through the `subx` MCP server. The pane has
-no composer. Enter `/delegated-work` to open it or ask Claude to open a task
-with `open_panel`.
+The [mod](claude-code-mod.md) draws the pane and calls the service through the
+`subx` MCP server. The proxy starts with `CLAUDE_PROJECT_DIR` and
+`CLAUDE_CODE_SESSION_ID`. The mod sends the new session ID after `/clear` or
+`/resume`, even when the pane is closed. While the pane is closed and no tasks
+are running, work started elsewhere appears on the next refresh, such as when
+you reopen the pane. Claude workers disable the plugin to prevent recursive
+delegation.
 
-On Desktop, click a task preview above the composer or under a `start_task` call
-to open the task. **Mark as read** shows while the task is unread. The preview
-above the composer prioritizes its own pin, then tasks needing attention, active
-work and the latest unread result. Otherwise, **Delegated Work** opens the pane.
+| Surface            | `file:` links                              | Images                            |
+| ------------------ | ------------------------------------------ | --------------------------------- |
+| Desktop            | Plain text                                 | PNG and SVG                       |
+| Terminal           | **Open** links, if the terminal opens them | PNG in supported terminals        |
+| VS Code and mobile | Plain text                                 | SVG. PNGs show their description. |
 
-- **Needs you** lists permissions, questions, budget limits and folder trust.
-  Claude Code can also answer questions. Your answer or decision stays visible
-  until the next request or a change of task.
-- Opening **Conversation** at the newest message or scrolling there marks it
-  read. New replies stay unread until you scroll to them or choose **Mark read
-  through here**.
-- **Compact** runs after the current turn. The footer shows only Codex plan
-  usage because Claude Code shows its own plan.
-- The pane has no Undo. Restore archived tasks under **Manage** → **Archived
-  tasks** → **Unarchive**.
-- When a permission request is too large to display, use **Copy path** to open
-  the full request in an editor before you allow or deny it. The pane removes
-  its copy when the request clears, you switch tasks or you close the pane or
-  session. On startup, it removes request files older than a day.
-- If a question is too large to display, ask Claude Code to answer it. Use
-  **Stop** to end the turn.
-- The terminal keeps local **Open** links. Opening them depends on the terminal.
-  Desktop, VS Code and mobile receive plain text for `file:` links.
-- Desktop and supported terminals can display PNGs. VS Code and mobile show the
-  image description. The pane can display SVGs outside the terminal. HTML
-  visuals and other image types have no inline preview. Images the worker viewed
-  appear as file links. If an image exceeds the drawing limit, the pane shows a
-  message in its place.
+HTML visuals and other image types have no inline preview. Images the worker
+viewed appear as file links.
 
-In narrow terminals, Claude Code may delay opening the pane. Enter
-`/delegated-work` to open it yourself. If the pane can't connect after a
-mid-session install, reconnect `subx` in `/mcp` or restart Claude Code.
-
-The proxy starts with `CLAUDE_PROJECT_DIR` and `CLAUDE_CODE_SESSION_ID`. The mod
-sends the new session ID after `/clear` or `/resume`, even when the pane is
-closed. When the pane is closed and no tasks are running, work started elsewhere
-appears on the next refresh, such as when you reopen the pane. Claude workers
-disable the plugin to prevent recursive delegation.
+When a permission request is too large to draw, the pane writes it to a file for
+**Copy path**. It removes the file when the request clears, the task changes, or
+the pane or session closes, and removes any older than a day at startup.
 
 ### Claude Code session project
 
@@ -220,8 +160,7 @@ another project is approved.
 | Browser fixtures        | Rendering without paid workers                                |
 | Observation in Codex    | Sidebar startup                                               |
 
-None of these proves host placement, folder selection, mention selection and
-handoff, or background message delivery.
-[UI verification](ui-verification.md#measurement-and-checks-in-codex) lists the
-checks to run in Codex, and
-[What reloads when](development.md#what-reloads-when) covers applying changes.
+None of these proves host placement, folder selection, mention selection or
+background message delivery. Check those in
+[Codex](ui-verification.md#checks-in-codex) and
+[Claude Desktop](claude-code-mod.md#check-in-claude-desktop).

@@ -119,7 +119,7 @@ sessions are gone and the service continues their tasks in fresh sessions.
 ## Queue, scheduling, and task-control scenarios
 
 These scenarios exercise real task controls with the fake worker. See
-[Chat](panel-guide.md#chat-tab) for the queue and steering controls.
+[Steering, queues and budgets](panel-guide.md#steering-queues-and-budgets) for the queue and steering controls.
 
 | Check              | Procedure and expected result                                                                                                                                                              |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

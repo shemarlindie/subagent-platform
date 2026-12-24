@@ -125,8 +125,8 @@ that exists only in the chat, such as decisions or another task's result.
 - Attachments can total up to 50 MiB per message. Errors name the attachment and
   suggest `paths` or a line range.
 
-The panel also accepts [local files](panel-guide.md#chat-tab) with a user
-request or follow-up.
+The panel also accepts [local files](panel-guide.md#start-from-the-codex-panel)
+with a user request or follow-up.
 
 ### Waiting message limit
 
@@ -228,7 +228,7 @@ schema. App-only tools carry user authority:
 | `app_set_tasks_archived`, `app_preview_task_deletion`, `app_delete_tasks` | [Archive](panel-guide.md#archive-tasks) and deletion                  |
 | `app_set_task_read`, `app_mark_tasks_read`, `app_mark_task_unread_from`   | [Read state](panel-guide.md#read-and-unread-tasks)                    |
 | `app_set_task_speed`                                                      | A task's [speed](configuration.md#speed) from its next turn           |
-| `app_set_task_pins`                                                       | [Pinned tasks](panel-guide.md#pin-tasks)                              |
+| `app_set_task_pins`                                                       | [Manage tasks](panel-guide.md#manage-tasks)                              |
 | `app_mark_updates_seen`                                                   | Mark [pending updates](panel-guide.md#pending-worker-updates) as seen |
 | `app_steer_queued_message`                                                | Moving a queued message into the running turn                         |
 

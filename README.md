@@ -132,15 +132,14 @@ Uninstalling keeps your tasks, settings and worktrees. To remove them, see
 
 ## Documentation
 
-| Topic                                                | Guide                                                |
-| ---------------------------------------------------- | ---------------------------------------------------- |
-| Use the panel in Codex                               | [Panel guide](docs/panel-guide.md)                   |
-| Use the panel in Claude Code                         | [Claude Code](docs/host-capabilities.md#claude-code) |
-| Configure permissions, budgets and repository access | [Configuration](docs/configuration.md)               |
-| Continue, recover or back up tasks                   | [Task continuation](docs/task-continuation.md)       |
-| Set up or fix the Claude worker                      | [Claude Code CLI](docs/claude-cli.md)                |
-| Set up or fix the Codex worker                       | [Codex worker](docs/codex-cli.md)                    |
-| Diagnose errors, sign-in or performance              | [Logging and diagnostics](docs/logging.md)           |
+| Topic                                                | Guide                                          |
+| ---------------------------------------------------- | ---------------------------------------------- |
+| Follow, answer and review tasks                      | [Panel guide](docs/panel-guide.md)             |
+| Configure permissions, budgets and repository access | [Configuration](docs/configuration.md)         |
+| Continue, recover or back up tasks                   | [Task continuation](docs/task-continuation.md) |
+| Set up or fix the Claude worker                      | [Claude Code CLI](docs/claude-cli.md)          |
+| Set up or fix the Codex worker                       | [Codex worker](docs/codex-cli.md)              |
+| Diagnose errors, sign-in or performance              | [Logging and diagnostics](docs/logging.md)     |
 
 To work on the code, start with [Contributing](CONTRIBUTING.md) and
 [What to read](AGENTS.md#what-to-read).
