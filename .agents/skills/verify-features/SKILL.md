@@ -1,6 +1,6 @@
 ---
 name: verify-features
-description: Verify, QA or own a feature or user experience of the Delegated Work panel or the extension service end to end, using fixtures and the fake worker so no model calls run. Use for manual-testing passes, checking a change in the browser, or confirming a feature still works before a release.
+description: Verify, QA or own a feature or user experience of the Delegated Work panel or the service end to end, using fixtures and the fake worker so no model calls run. Use for manual-testing passes, checking a change in the browser, or confirming a feature still works before a release.
 ---
 
 # Verify features with fixtures
@@ -9,7 +9,7 @@ Use this skill to check a feature the way a user meets it, then decide what
 coverage it needs. Read [UI verification](../../../docs/ui-verification.md)
 and [Fixture provider scenarios](../../../docs/fixture-scenarios.md) first.
 
-Never start live Claude tasks. Live data is for read-only checks that fixtures
+Never start live tasks. Live data is for read-only checks that fixtures
 can't show, with **Launch: Global** and no task starts.
 
 ## 1. Pick the scope
@@ -22,8 +22,7 @@ behavior. Then find what already exists for the area:
 - Browser flows live in `tests/e2e/`, with specs named for their feature area.
   `npx playwright test --list` shows each flow's behavior. Check them by
   running the affected specs with `npm run build && npx playwright test <spec>`.
-- The [fixture catalogue](../../../docs/ui-verification.md#fixture-catalogue)
-  lists the dev host tasks that show prepared states.
+- `npm run panel:fixtures` lists the dev host tasks that show prepared states.
 - [Prompt markers](../../../docs/fixture-scenarios.md#prompt-markers) and the
   scenario tables after them show how to make the demo's fake worker produce
   each state.
@@ -128,7 +127,8 @@ When a gap needs new coverage:
 
 - Add a missing fixture as a scenario in `dev/panel/scenarios/`, registered
   in `fixtures.ts`, or as a marker in `dev/service/fixture-scenarios.ts`.
-  Then add it to the owning guide's catalogue.
+  Describe a new scenario in
+  `fixture-notes.ts` beside it, and a new marker in the fixture guide.
 
 ## 6. Clean up
 
@@ -138,10 +138,11 @@ Stop the servers you started and reset the host settings you changed, as the
 ## Live-only checks
 
 Fixtures can't show these. They need the
-[live Claude checks](../../../docs/worker-verification.md#live-claude-checks)
-or [checks in Codex](../../../docs/ui-verification.md#checks-in-codex):
+[live worker checks](../../../docs/worker-verification.md),
+[checks in Codex](../../../docs/ui-verification.md#checks-in-codex) or
+[checks in Claude Desktop](../../../docs/claude-code-mod.md#check-in-claude-desktop):
 
-- Native Claude permission and sandbox enforcement. The fixture simulates the
+- Native Claude and Codex permission and sandbox enforcement. The fixture simulates the
   decisions only.
 - Whether turning off **Use Claude Code settings** or **Use MCP servers**
   keeps user settings, hooks and outside MCP servers out of a session beyond
@@ -149,6 +150,7 @@ or [checks in Codex](../../../docs/ui-verification.md#checks-in-codex):
   fixture's sources only.
 - Custom instructions reaching Claude's system prompt and Claude following
   them. Tests check only the options the service passes.
+- Focus, scrolling, prompts and session changes in the Claude Code pane.
 - Codex placement, the iframe sandbox and CSP, switching between inline and
   expanded, and message delivery to the parent chat.
 - A Codex thread with no project or working directory.
