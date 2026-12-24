@@ -1,4 +1,8 @@
 import { within } from "../timeout.ts";
+import { serviceIdentity } from "./identity.ts";
+
+/** Names the Windows data directory of the apps a proxy in WSL relays for. */
+export const windowsDataHeader = "x-windows-data";
 
 /** Where the service listens and the token its API takes. */
 export type ServiceConnection = {
@@ -9,6 +13,8 @@ export type ServiceConnection = {
    * exits, when the caller should reconnect to start this version.
    */
   draining?: () => Promise<void>;
+  /** Resolves when the service stops, after which another can take its place. */
+  closed?: Promise<void>;
 };
 
 export type ServiceCall = {
@@ -26,12 +32,17 @@ export function postServiceApi(
   body: unknown,
   { timeout, headers }: ServiceCall,
 ) {
+  const { windowsData } = serviceIdentity();
+
   return fetch(`${origin}/api/${path}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
       "X-Subagent-Platform": "1",
+      ...(windowsData && {
+        [windowsDataHeader]: encodeURIComponent(windowsData),
+      }),
       ...headers,
     },
     body: JSON.stringify(body),
@@ -56,12 +67,12 @@ export function retryable(error: unknown, readOnly = false) {
 
 /**
  * Holds a stream open to the service while this process runs, so the
- * service knows a client remains. A dropped stream is never reopened here,
- * so an idle proxy can't restart a service that stopped. The next call's
- * reconnect opens a new one.
+ * service knows a client remains. Resolves when the stream ends. It is never
+ * reopened here, so an idle proxy can't restart a service that stopped. The
+ * next call's reconnect opens a new one.
  */
 export function holdPresence({ origin, token }: ServiceConnection) {
-  fetch(`${origin}/api/service/presence`, {
+  return fetch(`${origin}/api/service/presence`, {
     headers: { Authorization: `Bearer ${token}` },
     redirect: "error",
   })
@@ -87,14 +98,14 @@ export function serviceClient(
     if (current) return current;
     const attempt = (current = connect());
 
-    attempt.then(
-      ({ draining }) => {
-        if (draining) void replaceAfter(draining, attempt);
-      },
-      () => {
-        if (current === attempt) current = undefined;
-      },
-    );
+    const forget = () => {
+      if (current === attempt) current = undefined;
+    };
+
+    attempt.then(({ draining, closed }) => {
+      if (draining) void replaceAfter(draining, attempt);
+      void closed?.then(forget);
+    }, forget);
 
     return attempt;
   }

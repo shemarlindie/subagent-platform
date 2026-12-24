@@ -84,7 +84,9 @@ still run. The next stdio proxy to start compares itself with that service. It
 reads `version`, `apiVersion` and `launcher` from `/health` and `installRoot`
 from `service.json`. Versions compare by semver precedence, so a prerelease such
 as `0.2.0-beta.1` is older than `0.2.0`. `apiVersion` changes only when a
-release breaks the previous release's proxy, so most updates keep it.
+release breaks the previous release's proxy, so most updates keep it. In WSL,
+the proxy first refuses a service that
+[works for other apps](wsl.md#projects-and-limits).
 
 | Running service                                                         | The proxy                                                                       |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |

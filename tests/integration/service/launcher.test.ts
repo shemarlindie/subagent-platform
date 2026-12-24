@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
-import { access, chmod, readFile, writeFile } from "node:fs/promises";
+import { access, readFile, writeFile } from "node:fs/promises";
 import {
   createServer,
   type IncomingMessage,
@@ -24,6 +24,8 @@ import {
 import { serviceIdentity } from "../../../src/core/service/platform/service/identity.ts";
 import { connectService } from "../../../src/core/service/platform/service/launcher.ts";
 import { wslExecutableEnv } from "../../../src/core/service/platform/service/service-process.ts";
+import { windowsDataEnv } from "../../../src/core/service/platform/wsl/windows-folders.ts";
+import { writeExecutable } from "../../../src/providers/cli-test-harness.ts";
 import { serveTestServer, testDirectory } from "../../support/helpers.ts";
 import { freePort, stopService } from "../../support/service.ts";
 
@@ -200,16 +202,16 @@ async function fakeWsl(
   dir: string,
   command = 'shift 3; tee "$0.stdin" | env -i PATH="$PATH" HOME="$HOME" "$@"',
 ) {
-  const path = join(dir, "wsl.exe");
-
-  await writeFile(
-    path,
-    `#!/bin/sh\necho "$WSL_INTEROP $@" >> "$0.log"\n${command}\n`,
+  const path = await writeExecutable(
+    join(dir, "wsl.exe"),
+    `echo "$WSL_INTEROP $@" >> "$0.log"\n${command}`,
   );
 
-  await chmod(path, 0o755);
-
-  return { [wslExecutableEnv]: path, WSL_DISTRO_NAME: "Test" };
+  return {
+    [wslExecutableEnv]: path,
+    [windowsDataEnv]: dir,
+    WSL_DISTRO_NAME: "Test",
+  };
 }
 
 /** A data directory whose service.json describes a service at `origin`. */
@@ -266,21 +268,17 @@ test("launcher refuses an incompatible service it didn't start", async (t) => {
   await assert.rejects(access(join(dir, "service.log")));
 });
 
-test("launcher keeps using an older plugin service on the same API while it drains, and reports its exit", async (t) => {
-  let exit = () => {};
-
-  const { origin, drains } = await identified(
-    t,
-    { version: "0.0.1", apiVersion, launcher: "stdio", running: 1 },
-    (server) => {
-      exit = () => {
-        server.close();
-        server.closeAllConnections();
-      };
-    },
-  );
+test("launcher keeps using an older plugin service on the same API while it drains, and reports its replacement", async (t) => {
+  const { origin, drains } = await identified(t, {
+    version: "0.0.1",
+    apiVersion,
+    launcher: "stdio",
+    running: 1,
+  });
 
   const dir = await serviceData(t, origin, resolve("."));
+  const metadata = join(dir, "service.json");
+  await writeFile(metadata, JSON.stringify({ origin, pid: 1 }));
 
   const { draining, ...result } = await connect({
     SUBAGENT_PLATFORM_DATA: dir,
@@ -293,7 +291,10 @@ test("launcher keeps using an older plugin service on the same API while it drai
 
   assert.deepEqual(drains, ["Bearer handoff-token"]);
   assert.ok(draining);
-  exit();
+
+  // The replacement answers on the same port, so only its metadata tells.
+  await writeFile(metadata, JSON.stringify({ origin, pid: 2 }));
+
   await draining();
 });
 
@@ -386,13 +387,24 @@ test.for(process.platform === "win32" ? ["directly"] : ["directly", "in WSL"])(
     if (mode === "in WSL") {
       const commands = await readFile(join(dir, "wsl.exe.log"), "utf8");
 
-      assert.match(
-        commands,
-        /^\/run\/WSL\/1_interop -d Test --exec \S+ \S+start-service\.js$/m,
-      );
-
       // The environment stays off the command line, where other users can read it.
-      assert.equal(commands.includes(String(port)), false);
+      for (const command of commands.trimEnd().split("\n")) {
+        assert.equal(
+          command,
+          `/run/WSL/1_interop -d Test --exec ${process.execPath} ${resolve("dist/start-service.js")}`,
+        );
+      }
+
+      // A proxy of an earlier release can't use a service for Windows apps.
+      const refused = await fetch(`${result.origin}/api/tools/list_projects`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${result.token}`,
+          "X-Subagent-Platform": "1",
+        },
+      });
+
+      assert.equal(refused.status, 409);
 
       // Neither the starter nor the service depends on the proxy's session.
       const request = await readFile(join(dir, "wsl.exe.stdin"), "utf8");
@@ -419,14 +431,16 @@ test.skipIf(process.platform === "win32")(
 );
 
 test(
-  "launcher moves off a port another program holds and later launchers follow",
+  "launcher moves off a port another data directory's service holds and later launchers follow",
   { timeout: 30000 },
   async (t) => {
     const dir = await data(t);
     stopOnFinish(t, dir);
 
-    const unrelated = await fake(t, (_req, res) => {
-      res.end("<html>another app</html>");
+    // Nothing has created a token in this data directory yet.
+    const { origin: unrelated } = await identified(t, {
+      apiVersion,
+      launcher: "stdio",
     });
 
     await writeFile(
@@ -442,15 +456,30 @@ test(
   },
 );
 
-test("a new data directory gets its own service when another one holds the port", async (t) => {
-  const dir = await data(t);
-  stopOnFinish(t, dir);
+test("a service in WSL is refused by apps it doesn't run for", async (t) => {
+  const { origin, drains } = await identified(t, {
+    apiVersion,
+    launcher: "stdio",
+  });
 
-  const { origin } = await identified(t, { apiVersion, launcher: "stdio" });
-  await writeFile(join(dir, "service.json"), JSON.stringify({ origin }));
+  const dir = await serviceData(t, origin, resolve("."));
 
-  const own = await connect({ SUBAGENT_PLATFORM_DATA: dir });
-  assert.notEqual(own.origin, origin);
+  await assert.rejects(
+    connect({ SUBAGENT_PLATFORM_DATA: dir, [windowsDataEnv]: "/mnt/c/data" }),
+    /already running in this WSL distro for apps on Linux/,
+  );
+
+  await writeFile(
+    join(dir, "service.json"),
+    JSON.stringify({ origin, windowsData: "/mnt/c/data" }),
+  );
+
+  await assert.rejects(
+    connect({ SUBAGENT_PLATFORM_DATA: dir }),
+    /for apps on Windows that keep their data in \/mnt\/c\/data/,
+  );
+
+  assert.deepEqual(drains, []);
 });
 
 test("a chosen port another program holds fails with a clear message", async (t) => {

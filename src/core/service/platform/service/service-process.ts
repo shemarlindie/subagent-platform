@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { closeSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
@@ -21,6 +22,9 @@ export const wslExecutableEnv = "SUBAGENT_PLATFORM_WSL_EXE";
  * app behind it, and new ones hang after that.
  */
 const distroInterop = { WSL_INTEROP: "/run/WSL/1_interop" };
+
+/** Ends before the launcher stops waiting, so its error is reported. */
+const starterTimeout = 10_000;
 
 /** Spawns the packaged service detached, logging to its data directory. */
 export function spawnService({ data, env }: StartRequest) {
@@ -62,7 +66,10 @@ async function spawnInWslSession(wsl: string, { data, env }: StartRequest) {
       process.execPath,
       packagePath("dist/start-service.js"),
     ],
-    { stdio: "pipe", env: { ...process.env, ...distroInterop } },
+    {
+      env: { ...process.env, ...distroInterop },
+      timeout: starterTimeout,
+    },
   );
 
   // Other users can read a command line, so the environment goes over stdin.
@@ -73,20 +80,17 @@ async function spawnInWslSession(wsl: string, { data, env }: StartRequest) {
     JSON.stringify({ data, env: { ...env, ...distroInterop } }),
   );
 
-  const [output, errors, code] = await Promise.all([
+  const [output, errors, [code]] = await Promise.all([
     text(starter.stdout),
     text(starter.stderr),
-    new Promise<number | null>((resolve, reject) => {
-      starter.once("error", reject);
-      starter.once("exit", resolve);
-    }),
+    once(starter, "exit"),
   ]);
 
   const pid = Number(output);
 
-  if (code !== 0 || !Number.isInteger(pid) || pid <= 0) {
+  if (code !== 0 || !(pid > 0)) {
     throw new Error(
-      `WSL could not start the extension service (exit code ${code}): ${(errors || output).trim()}`,
+      `WSL could not start the extension service (${code === null ? "it timed out" : `exit code ${code}`}): ${(errors || output).trim()}`,
     );
   }
 
@@ -110,13 +114,7 @@ export function startService(
     return () => pid !== undefined && !isProcessRunning(pid);
   }
 
-  let exited = false;
+  const child = spawnService(request).on("error", onError);
 
-  spawnService(request)
-    .on("error", onError)
-    .on("exit", () => {
-      exited = true;
-    });
-
-  return () => exited;
+  return () => child.exitCode !== null || child.signalCode !== null;
 }

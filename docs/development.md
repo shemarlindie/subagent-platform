@@ -342,7 +342,9 @@ await page.request.post("http://127.0.0.1:17317/api/login", {
 To call a tool with agent authority, post its arguments with the token as a
 bearer credential and the `X-Subagent-Platform` header. Console sessions and
 `/api/user-tools/` calls carry
-[user authority](mcp-reference.md#app-and-user-authority).
+[user authority](mcp-reference.md#app-and-user-authority). A service that runs
+in [WSL2](wsl.md) for Windows apps also needs an `X-Windows-Data` header with
+the URL-encoded `windowsData` from its `service.json`.
 
 ```sh
 curl -s http://127.0.0.1:17317/api/tools/get_settings \

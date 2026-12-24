@@ -17,9 +17,13 @@ import { isProcessRunning } from "./process-info.ts";
 import { defaultPort } from "./runtime.ts";
 import { postServiceApi, type ServiceConnection } from "./service-client.ts";
 import { startService } from "./service-process.ts";
+import { adminTokenPath, storedToken } from "./token.ts";
 
 /** A service that is starting or stopping, which the launcher waits for. */
 class ServiceTransitionError extends Error {}
+
+/** The service runs in this WSL distro for other apps than this launcher's. */
+class OtherHostError extends Error {}
 
 /** How long to wait for a replaced service that can't serve this launcher to exit. */
 const replacementTimeout = 11 * 60 * 1000;
@@ -93,24 +97,30 @@ export async function connectService(): Promise<ServiceConnection> {
 
   let url = loopbackUrl(discoveredOrigin);
 
-  const token = () =>
-    setting("TOKEN") ?? readFileSync(join(data, "admin-token"), "utf8").trim();
-
   /** Something other than this data directory's service answers on the port. */
   const foreign = (cause?: unknown) =>
     new PortInUseError(Number(url.port || 80), { cause });
 
-  /**
-   * Whether a health response comes from this data directory's service. Without
-   * a token here, it can't, because a service creates one before it listens.
-   */
-  const isOwnService = (challenge: string, proof: unknown) => {
+  /** The metadata of the service at this origin, or undefined without any. */
+  const ownMetadata = () => {
     try {
-      return provesToken(token(), challenge, proof);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
-      throw error;
+      const metadata = readMetadata();
+
+      return new URL(metadata.origin).origin === url.origin
+        ? metadata
+        : undefined;
+    } catch {
+      return undefined;
     }
+  };
+
+  /** Throws when a service in WSL works for other apps. */
+  const refuseOtherHost = (windowsData?: string) => {
+    if (windowsData === serviceIdentity().windowsData) return;
+
+    throw new OtherHostError(
+      `The plugin is already running in this WSL distro for apps on ${windowsData ? `Windows that keep their data in ${windowsData}` : "Linux"}. Close Codex and Claude Code there, then try again.`,
+    );
   };
 
   const probe = async () => {
@@ -144,12 +154,18 @@ export async function connectService(): Promise<ServiceConnection> {
       throw foreign(error);
     });
 
-    if (
-      health?.service !== "subagent-platform" ||
-      !isOwnService(challenge, health.proof)
-    ) {
+    if (health?.service !== "subagent-platform") throw foreign();
+
+    // A service creates its token before it listens, so without one here this
+    // is another data directory's service.
+    const token = setting("TOKEN") ?? storedToken(adminTokenPath(data));
+
+    if (!token || !provesToken(token, challenge, health.proof)) {
       throw foreign();
     }
+
+    const metadata = ownMetadata();
+    refuseOtherHost(metadata?.windowsData);
 
     if (
       ["starting", "stopping"].includes(health.status) &&
@@ -164,8 +180,10 @@ export async function connectService(): Promise<ServiceConnection> {
       );
     }
 
+    const found = { origin, token };
+
     const auth = await postServiceApi(
-      { origin, token: token() },
+      found,
       "tools/list_projects",
       {},
       { timeout: 1000 },
@@ -177,35 +195,19 @@ export async function connectService(): Promise<ServiceConnection> {
       );
     }
 
-    return { origin, token: token(), health };
+    return { found, health, metadata };
   };
 
-  /** The running service as its health and, when it describes this origin, service.json report it. */
-  const running = (health: RunningService): RunningService => {
-    let root: string | undefined;
-
-    try {
-      const metadata = readMetadata();
-
-      if (new URL(metadata.origin).origin === url.origin) {
-        root = metadata.installRoot;
-      }
-    } catch {}
-
-    return {
-      version: health.version,
-      apiVersion: health.apiVersion,
-      // An explicit URL names a service to use, never one to replace.
-      launcher: explicit ? "foreground" : health.launcher,
-      installed: !root || existsSync(root),
-    };
-  };
-
-  const waitForExit = async () => {
+  /** Waits for the service with this process ID to leave the origin. */
+  const waitForExit = async (pid?: number) => {
     const { origin } = url;
     const deadline = Date.now() + replacementTimeout;
 
     while (Date.now() < deadline) {
+      // Another launcher's replacement can take the port between two checks.
+      const latest = ownMetadata()?.pid;
+      if (pid && latest && latest !== pid) return;
+
       try {
         await fetch(`${origin}/health`, {
           signal: AbortSignal.timeout(1000),
@@ -254,8 +256,19 @@ export async function connectService(): Promise<ServiceConnection> {
   let needsLaunch = false;
 
   try {
-    const { health, ...found } = await probe();
-    const decision = handoff(running(health), serviceIdentity(), found.origin);
+    const { found, health, metadata } = await probe();
+
+    const root = metadata?.installRoot;
+
+    const running: RunningService = {
+      version: health.version,
+      apiVersion: health.apiVersion,
+      // An explicit URL names a service to use, never one to replace.
+      launcher: explicit ? "foreground" : health.launcher,
+      installed: !root || existsSync(root),
+    };
+
+    const decision = handoff(running, serviceIdentity(), found.origin);
 
     if (decision.action === "refuse") throw new Error(decision.message);
 
@@ -277,10 +290,10 @@ export async function connectService(): Promise<ServiceConnection> {
 
     // An idle service closes its listener immediately after answering the drain.
     if (decision.forward && (await drain.json()).running > 0) {
-      return { ...found, draining: waitForExit };
+      return { ...found, draining: () => waitForExit(metadata?.pid) };
     }
 
-    await waitForExit();
+    await waitForExit(metadata?.pid);
     needsLaunch = true;
   } catch (error) {
     // Only a refused connection, or a port another program holds, authorizes
@@ -358,10 +371,9 @@ export async function connectService(): Promise<ServiceConnection> {
     }
 
     try {
-      const { health: _, ...connection } = await probe();
-
-      return connection;
+      return (await probe()).found;
     } catch (e) {
+      if (e instanceof OtherHostError) throw e;
       last = e;
 
       // Nothing listens and no service this launcher started is coming up:

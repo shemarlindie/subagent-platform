@@ -94,9 +94,8 @@ export async function runStdioProxy({
 }: StdioProxyOptions) {
   const service = serviceClient(async () => {
     const connection = await connect();
-    holdPresence(connection);
 
-    return connection;
+    return { ...connection, closed: holdPresence(connection) };
   });
 
   // Definitions supply schemas only; the proxy forwards calls to the service.
