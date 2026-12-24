@@ -22,7 +22,8 @@ export function ImageZoomControls({
         label="Zoom out"
         icon="minus"
         size={12}
-        aria-disabled={!smaller}
+        disabled={!smaller}
+        focusableWhenDisabled
         aria-keyshortcuts="-"
         onClick={() => smaller && onZoom(smaller)}
       />
@@ -31,7 +32,8 @@ export function ImageZoomControls({
         <Button
           variant="ghost"
           aria-label="Reset zoom"
-          aria-disabled={fits}
+          disabled={fits}
+          focusableWhenDisabled
           aria-keyshortcuts="0"
           onClick={() => onZoom(fit)}
         >
@@ -43,7 +45,8 @@ export function ImageZoomControls({
         label="Zoom in"
         icon="plus"
         size={12}
-        aria-disabled={!larger}
+        disabled={!larger}
+        focusableWhenDisabled
         aria-keyshortcuts="Plus"
         onClick={() => larger && onZoom(larger)}
       />

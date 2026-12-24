@@ -146,7 +146,8 @@ export function ImageGallery({
           label="Download"
           icon="download"
           size={12}
-          aria-disabled={!loaded}
+          disabled={!loaded}
+          focusableWhenDisabled
           onClick={() => void download()}
         />
         <Dialog.Close
