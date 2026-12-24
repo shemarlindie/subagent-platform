@@ -38,8 +38,7 @@ when known.
 
 `list_workers` caches model lists, including partial results and failures, for
 five minutes. Set `catalog` to `refresh` to retry now or `omit` for readiness
-only. Claude's catalog follows the project and its settings. Codex shares a
-catalog across projects that use the same Codex home and CLI.
+only. Each folder has its own list, which follows its settings.
 
 Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120

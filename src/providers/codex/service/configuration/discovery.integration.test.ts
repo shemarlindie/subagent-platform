@@ -34,7 +34,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
     PATH: [root, dirname(process.execPath)].join(delimiter),
     HOME: root,
     OPENAI_API_KEY: "fixture",
-    CODEX_HOME: "parent-home",
+    CODEX_HOME: join(root, "parent-home"),
   };
 
   const launch = launchSettings(codexAppServer, {
@@ -169,6 +169,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   expiry.mockReturnValue(time + 300_001);
   await expect(discovery.models()).rejects.toThrow(/connection/);
   await writeFile(mode, "ready");
+  expiry.mockReturnValue(time + 600_000);
   await expect(discovery.models()).rejects.toThrow(/connection/);
   expect(await modelCalls()).toBe(5);
   expect(await discovery.models(true)).toEqual(models);
@@ -189,6 +190,9 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
     ["default", "second", "high", undefined],
     ["first", "first", "high", ["fast"]],
   ]);
+
+  // Reading another folder keeps this one's list.
+  expect(await discovery.models()).toEqual(models);
 
   await writeFile(mode, "managed");
   const { readiness, policy } = await discovery.read({ refresh: true });
