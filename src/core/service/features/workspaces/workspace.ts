@@ -415,8 +415,13 @@ export class Workspaces {
       throw new Error("This task has no worktree to recreate.");
     }
 
-    // Forget a worktree whose directory was deleted without Git.
-    await git(t.repository, ["worktree", "prune"]);
+    // Forget this worktree if its folder was deleted without Git. Pruning would
+    // also forget worktrees that are only out of reach, such as those Git for
+    // Windows made when this runs in WSL.
+    await git(t.repository, ["worktree", "remove", t.workspace]).catch(
+      () => {},
+    );
+
     await mkdir(this.root, { recursive: true, mode: 0o700 });
 
     if (await this.branchExists(t)) {

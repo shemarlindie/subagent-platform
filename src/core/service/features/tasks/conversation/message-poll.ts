@@ -1,10 +1,12 @@
 import type { Event } from "../../../../shared/events/types.ts";
+import { toWindowsPath } from "../../../../shared/filesystem/wsl-paths.ts";
 import {
   conversation,
   MESSAGE_EVENTS,
 } from "../../../../shared/tasks/conversation/messages.ts";
 import { busyStatuses } from "../../../../shared/tasks/model.ts";
 import { planSummary } from "../../../../shared/tasks/plan.ts";
+import { wslPaths } from "../../../platform/wsl/windows-host.ts";
 import type { Visuals } from "../../visuals/visuals.ts";
 import type { Store } from "../storage/store.ts";
 import type { Drafts } from "./drafts.ts";
@@ -101,9 +103,11 @@ function readMessages(
     "agent.input_required",
   ]);
 
+  const wsl = wslPaths();
+
   // A read from the start includes the request, which has no event.
   const messages = conversation(task, events, (file) =>
-    visuals.path(id, file),
+    toWindowsPath(wsl, visuals.path(id, file)),
   ).filter((m) => m.event_id > after || (after === 0 && m.kind === "request"));
 
   return {

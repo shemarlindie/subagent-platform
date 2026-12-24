@@ -45,7 +45,8 @@ You need:
 - [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 0.172.0 or later, signed
   in
 
-[Windows support](docs/codex-cli.md#windows) is experimental.
+[Windows support](docs/codex-cli.md#windows) is experimental. You can also
+[run the service and workers in WSL2](docs/wsl.md).
 
 Install the plugin in either app, or both, then restart the app.
 
@@ -139,6 +140,7 @@ Uninstalling keeps your tasks, settings and worktrees. To remove them, see
 | Continue, recover or back up tasks                   | [Task continuation](docs/task-continuation.md) |
 | Set up or fix the Claude worker                      | [Claude worker](docs/claude-cli.md)            |
 | Set up or fix the Codex worker                       | [Codex worker](docs/codex-cli.md)              |
+| Run in WSL2 from Windows                             | [WSL2](docs/wsl.md)                            |
 | Diagnose errors, sign-in or performance              | [Logging and diagnostics](docs/logging.md)     |
 
 To work on the code, start with [Contributing](CONTRIBUTING.md) and

@@ -38,6 +38,7 @@ check it.
 - Codex worker readiness or CLI qualification: [Codex worker](docs/codex-cli.md)
   and
   [CLI qualification](docs/worker-verification.md#qualify-a-candidate-codex-cli).
+- Running in WSL2 from Windows: [WSL2](docs/wsl.md).
 - Settings, budgets or repository access: relevant
   [Configuration](docs/configuration.md) sections.
 - MCP tools, user authority or panel inputs:

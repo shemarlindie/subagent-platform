@@ -1,8 +1,7 @@
-import { lstat, readFile, realpath, stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { dirname, join, normalize, resolve } from "node:path";
 
-import { maxPathLength } from "../../../shared/filesystem/path-limit.ts";
-import { git } from "./git.ts";
+import { git, gitPointer } from "./git.ts";
 
 /** Only a missing path qualifies for cleanup. Permission and Git errors don't. */
 export async function missingCheckout(repository: string) {
@@ -51,14 +50,6 @@ export async function gitWorktrees(repository: string) {
 export async function worktreesChangedAt(main: string) {
   return (await stat(join(main, ".git", "worktrees")).catch(() => undefined))
     ?.mtimeMs;
-}
-
-/** Git stores one path per pointer. Ignore devices, symlinks and oversized files. */
-async function gitPointer(path: string) {
-  const file = await lstat(path);
-  if (!file.isFile() || file.size > 4 * maxPathLength) return;
-
-  return (await readFile(path, "utf8")).replace(/\r?\n$/, "");
 }
 
 /**

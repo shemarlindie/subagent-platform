@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, rename } from "node:fs/promises";
+import { copyFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -422,6 +422,26 @@ test.skipIf(process.getuid?.() === 0)(
     assert.equal(
       await autoRegisterChatProject(f.control, "alice", hostDirectory(folder)),
       undefined,
+    );
+  },
+);
+
+test.runIf(process.platform === "linux")(
+  "a session in a worktree made by Git for Windows names the cause",
+  async (t) => {
+    const f = await fixture(t);
+    const worktree = join(f.dir, "worktree");
+    const folder = join(worktree, "src");
+    await mkdir(folder, { recursive: true });
+
+    await writeFile(
+      join(worktree, ".git"),
+      "gitdir: C:/repo/.git/worktrees/worktree\n",
+    );
+
+    await assert.rejects(
+      currentChatProject(f.control, "alice", hostDirectory(folder)),
+      /Git for Windows created/,
     );
   },
 );

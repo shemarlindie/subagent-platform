@@ -1,7 +1,9 @@
 import { execFile } from "node:child_process";
-import { realpath } from "node:fs/promises";
+import { lstat, readFile, realpath } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
+import { maxPathLength } from "../../../shared/filesystem/path-limit.ts";
 import type { GitState } from "../../../shared/tasks/model.ts";
 
 const exec = promisify(execFile);
@@ -115,6 +117,32 @@ function probeError(error: unknown) {
     : error;
 }
 
+/** A linked worktree that Git for Windows made, opened from WSL. */
+export class WindowsWorktreeError extends Error {}
+
+/** Git stores one path per pointer. Ignore devices, symlinks and oversized files. */
+export async function gitPointer(path: string) {
+  const file = await lstat(path);
+  if (!file.isFile() || file.size > 4 * maxPathLength) return;
+
+  return (await readFile(path, "utf8")).replace(/\r?\n$/, "");
+}
+
+/** Whether the nearest `.git` is a file that points to a Windows drive. */
+async function inWindowsWorktree(cwd: string) {
+  for (let folder = cwd; ; folder = dirname(folder)) {
+    try {
+      const pointer = await gitPointer(join(folder, ".git"));
+
+      return /^gitdir: [a-z]:/i.test(pointer ?? "");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false;
+    }
+
+    if (dirname(folder) === folder) return false;
+  }
+}
+
 /**
  * The work tree containing `cwd`, or undefined only when Git reports that it
  * has none. Any other failure still throws, because a failed probe must never
@@ -127,6 +155,14 @@ export async function gitWorkTreeRoot(cwd: string) {
   } catch (error) {
     const stderr = String((error as { stderr?: unknown }).stderr);
     if (stderr.includes("not a git repository (or any")) return undefined;
+
+    if (process.platform === "linux" && (await inWindowsWorktree(cwd))) {
+      throw new WindowsWorktreeError(
+        `${cwd} is a worktree that Git for Windows created, so Git for Linux can't open it. Use the main checkout, or a clone inside Linux.`,
+        { cause: error },
+      );
+    }
+
     throw error;
   }
 }

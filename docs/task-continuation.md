@@ -31,8 +31,8 @@ continue. Messages the worker hadn't received are kept, and steers move to the
 front of the queue. A Codex turn that had already replied finishes instead.
 
 If the service loses contact with Codex mid-turn, it stops Codex and interrupts
-the turn. On Windows, a command that Claude Code started can keep running if the
-service exits unexpectedly.
+the turn. On Windows and in WSL, a command that Claude Code started can keep
+running if the service exits unexpectedly.
 
 If your tasks are missing, check that the service uses the same
 [data directory](configuration.md#environment-variables).

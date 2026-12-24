@@ -5,6 +5,7 @@ import { folderDecision } from "../../../../shared/projects/folder-trust.ts";
 import { budgetRaiseSchema } from "../../../../shared/tasks/model.ts";
 import { FolderTrustRequired } from "../../../features/providers/folder-trust.ts";
 import { aboutInfo, openDataDirectory } from "../../service/about.ts";
+import { activeRuntime } from "../../wsl/windows-host.ts";
 import { activityTools } from "./activity-tools.ts";
 import {
   sendMessage,
@@ -17,6 +18,7 @@ import { panelViewTools } from "./panel-view-tools.ts";
 import { pendingUpdateTools } from "./pending-update-tools.ts";
 import { projectTools } from "./project-tools.ts";
 import { queueTools } from "./queue-tools.ts";
+import { runtimeTools } from "./runtime-tools.ts";
 import { settingsTransferTools } from "./settings-transfer-tools.ts";
 import { taskLifecycleTools } from "./task-lifecycle-tools.ts";
 
@@ -64,6 +66,7 @@ export function userTools(
         return setup.wait(20_000);
       },
     }),
+    ...(activeRuntime() && runtimeTools),
     ...host.tools?.(context),
     ...projectTools(c, owner),
     app_start_task: tool({

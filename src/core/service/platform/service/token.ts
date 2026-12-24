@@ -12,7 +12,7 @@ const minimumTokenLength = 32;
 export const adminTokenPath = (data: string) => join(data, "admin-token");
 
 /** The stored token, or an empty string when the file is missing or blank. */
-function storedToken(path: string) {
+export function storedToken(path: string) {
   try {
     return readFileSync(path, "utf8").trim();
   } catch (error) {

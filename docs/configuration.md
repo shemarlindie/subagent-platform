@@ -7,6 +7,8 @@ Open **Manage → Settings** in the Claude Code pane or **Settings** in the Code
 panel header. Changes apply to new tasks. To raise a limit on an existing task,
 see [Budgets](#budgets).
 
+On Windows, **Runtime** chooses between Windows and a [WSL2 distro](wsl.md).
+
 ## Repository access
 
 **Claude Code** uses the Git checkout you opened, even from a subfolder, or the

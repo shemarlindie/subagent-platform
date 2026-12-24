@@ -7,6 +7,7 @@ import type { ProviderPolicy } from "../../../src/core/shared/providers/types.ts
 import { SendRejectedError } from "../../../src/core/shared/tasks/conversation/send-errors.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import { PANEL_THEMES, PANEL_WIDTHS } from "../presets.ts";
+import type { PreviewRuntime } from "../scenarios/about.ts";
 import { withLongList } from "../scenarios/long-list-scenarios.ts";
 import type { PreviewPlanUsageState } from "../scenarios/plan-usage.ts";
 import { previewTool, type PreviewOptions } from "../scenarios/tools.ts";
@@ -35,6 +36,8 @@ export type Settings = {
   /** Fixtures only; the live service asks the installed Claude Code. */
   claudeSandboxUnavailable: boolean;
   codexSandboxMissing: boolean;
+  /** Fixtures only; the live service reports your own computer. */
+  runsIn?: PreviewRuntime;
   /** Fixtures only, as JSON; the live service asks each provider. */
   managedPolicy: string;
   /** Fixtures only; the live service reads the account's plan usage. */
@@ -336,6 +339,7 @@ export function fixtureOptions(settings: Partial<Settings>) {
     claudeSignInEnding: settings.claudeSignInEnding,
     claudeSandboxUnavailable: settings.claudeSandboxUnavailable,
     codexSandboxMissing: settings.codexSandboxMissing,
+    runsIn: settings.runsIn,
     managedPolicy: settings.managedPolicy
       ? parseManagedPolicies(settings.managedPolicy)
       : undefined,

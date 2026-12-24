@@ -31,6 +31,7 @@ import {
   sectionsForm,
   type Values,
 } from "./settings-layout.ts";
+import { runtimeSections } from "./settings-runtime.tsx";
 import { SettingsSectionRows } from "./settings-section-rows.tsx";
 import {
   SettingsSections,
@@ -237,6 +238,7 @@ export function SettingsPage() {
   );
 
   sectionViews.push(
+    ...runtimeSections(search, settings, selectedSection),
     transferSection(search, {
       ready: !loading,
       edited: total > 0,

@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 
 import type { GitState } from "../../../shared/tasks/model.ts";
 import type { Control } from "../tasks/runtime/control.ts";
-import { gitState, gitWorkTreeRoot } from "../workspaces/git.ts";
+import {
+  gitState,
+  gitWorkTreeRoot,
+  WindowsWorktreeError,
+} from "../workspaces/git.ts";
 import { within } from "../workspaces/workspace.ts";
 import { assertPlainFolderAllowed } from "./projects.ts";
 
@@ -75,7 +79,10 @@ export async function hostProjectCandidate(
     if (!registered) await assertPlainFolderAllowed(actual);
 
     return { repository: registered ?? actual, git: "none" };
-  } catch {
+  } catch (error) {
+    // The generic advice to check the folder's access would mislead.
+    if (error instanceof WindowsWorktreeError) throw error;
+
     return undefined;
   }
 }

@@ -1,5 +1,6 @@
 import compareVersions from "semver/functions/compare.js";
 
+import { windowsDataEnv } from "../wsl/windows-folders.ts";
 import { installRoot, packageVersion } from "./runtime.ts";
 
 /**
@@ -24,6 +25,11 @@ export type ServiceIdentity = {
   apiVersion: number;
   launcher: ServiceLauncher;
   installRoot: string;
+  /**
+   * The native data directory of the Windows apps it serves from WSL. Paths and
+   * folder protections depend on it, so other apps can't share the service.
+   */
+  windowsData?: string;
 };
 
 export function serviceIdentity(env = process.env): ServiceIdentity {
@@ -32,11 +38,14 @@ export function serviceIdentity(env = process.env): ServiceIdentity {
     apiVersion: serviceApiVersion,
     launcher: env[launcherEnv] === "stdio" ? "stdio" : "foreground",
     installRoot,
+    windowsData: env[windowsDataEnv],
   };
 }
 
 /** What a launcher knows about a running service. Fields its /health omits stay unknown. */
-export type RunningService = Partial<Omit<ServiceIdentity, "installRoot">> & {
+export type RunningService = Partial<
+  Omit<ServiceIdentity, "installRoot" | "windowsData">
+> & {
   /** Whether the service's install root still exists, or isn't known. */
   installed: boolean;
 };

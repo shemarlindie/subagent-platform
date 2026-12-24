@@ -19,6 +19,7 @@ const ABOUT_ROW_KEYWORDS: Record<string, Record<string, string[]>> = {
     "MCP Apps SDK": ["version"],
   },
   "Service runtime": {
+    "Runs in": ["WSL", "Windows", "Linux", "distro"],
     "Node.js": ["version"],
     Platform: ["OS", "arch"],
     "Started by": ["launcher", "plugin", "process"],

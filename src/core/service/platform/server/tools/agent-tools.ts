@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { attachmentsSchema } from "../../../../shared/attachments/model.ts";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
+import { toWindowsPath } from "../../../../shared/filesystem/wsl-paths.ts";
 import type { FolderDecision } from "../../../../shared/projects/folder-trust.ts";
 import {
   conversation,
@@ -34,6 +35,7 @@ import {
   panelContextInput,
   resolvePanelContext,
 } from "../../panel/panel-context.ts";
+import { wslPaths } from "../../wsl/windows-host.ts";
 import {
   messageInput,
   queuedMessage,
@@ -308,10 +310,12 @@ export function agentTools(context: ToolContext) {
       run: (a) => {
         const task = c.store.get(a.task_id, owner);
 
+        const wsl = wslPaths();
+
         const message = conversation(
           task,
           c.store.conversationEvents(task.id, MESSAGE_EVENTS),
-          (file) => c.visuals.path(task.id, file),
+          (file) => toWindowsPath(wsl, c.visuals.path(task.id, file)),
         ).find((m) => m.id === a.message_id);
 
         if (!message) throw new Error("Message not found");

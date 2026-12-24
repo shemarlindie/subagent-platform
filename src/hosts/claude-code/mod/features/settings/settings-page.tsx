@@ -1,6 +1,10 @@
 import type { RenderChildren } from "claude-code";
 
 import {
+  RUNTIME_KEYWORDS,
+  RUNTIME_TITLE,
+} from "../../../../../panel/features/settings/runtime-choice.ts";
+import {
   NO_RESULTS_HINT,
   searchSummary,
   settingsSearch,
@@ -30,6 +34,7 @@ import { NavRow } from "../../ui/nav-row.tsx";
 import { Notice } from "../../ui/notice.tsx";
 import { view } from "../../ui/view.ts";
 import { About } from "./about.tsx";
+import { Runtime } from "./runtime.tsx";
 import {
   DISCARDING,
   settingsForm,
@@ -74,6 +79,7 @@ function firstFound(result: ReturnType<SettingsSearch["sectionResult"]>) {
 /** Every settings page, with how well it matches the search. */
 function settingsEntries(form: SettingsForm, search: SettingsSearch): Entry[] {
   const providers = aboutProviders(form.settings.section_input?.providers);
+  const { runtime } = form.settings;
 
   // A group, such as each provider's settings, shares one page.
   const pages = Map.groupBy(
@@ -124,6 +130,19 @@ function settingsEntries(form: SettingsForm, search: SettingsSearch): Entry[] {
         ),
       };
     }),
+    ...(runtime
+      ? [
+          {
+            id: "runtime",
+            title: RUNTIME_TITLE,
+            sections: [],
+            edits: 0,
+            matches: search.matches(RUNTIME_KEYWORDS) ? 1 : 0,
+            score: 3,
+            content: () => <Runtime active={runtime.distro} />,
+          },
+        ]
+      : []),
     {
       id: "transfer",
       title: TRANSFER_TITLE,

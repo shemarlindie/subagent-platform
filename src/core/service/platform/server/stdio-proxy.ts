@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
+import type { WslPaths } from "../../../shared/filesystem/wsl-paths.ts";
 import {
   unwrapToolReply,
   type ToolReply,
@@ -11,7 +12,12 @@ import { readHints, type HostAdapter } from "../host/host-adapter.ts";
 import { delegationPanel } from "../panel/panel.ts";
 import { connectService } from "../service/launcher.ts";
 import { packagePath, packageVersion } from "../service/runtime.ts";
-import { holdPresence, serviceClient } from "../service/service-client.ts";
+import {
+  holdPresence,
+  serviceClient,
+  type ServiceConnection,
+} from "../service/service-client.ts";
+import { linuxArguments, linuxDirectoryHint } from "../wsl/incoming-paths.ts";
 import { productGlyphIcons } from "./product-glyph.ts";
 import {
   definitions,
@@ -60,6 +66,10 @@ export interface StdioProxyOptions {
     server: McpServer,
     forwardTool: ForwardTool,
   ) => void | Promise<string[]>;
+  /** Set in a WSL distro, where the host still sends Windows paths. */
+  paths?: WslPaths;
+  /** Finds or starts the service. The default is this machine's own. */
+  connect?: () => Promise<ServiceConnection>;
 }
 
 /**
@@ -67,22 +77,42 @@ export interface StdioProxyOptions {
  * launches the shared service and forwards every tool call to its tool API,
  * with the hints the host attached.
  */
-export async function runStdioProxy({ host, name, extend }: StdioProxyOptions) {
+export async function runStdioProxy({
+  host,
+  name,
+  extend,
+  paths,
+  connect = connectService,
+}: StdioProxyOptions) {
   const service = serviceClient(async () => {
-    const connection = await connectService();
-    holdPresence(connection);
+    const connection = await connect();
 
-    return connection;
+    return { ...connection, closed: holdPresence(connection) };
   });
 
   // Definitions supply schemas only; the proxy forwards calls to the service.
   const tools = definitions({} as Control, "local", host);
 
-  const forwardTool: ForwardTool = async (tool, args, meta) => {
+  const hintsFor = (meta?: Record<string, unknown>) => {
+    const hints = readHints(host, meta);
+    if (!paths || !hints.directory) return hints;
+
+    return { ...hints, directory: linuxDirectoryHint(paths, hints.directory) };
+  };
+
+  const forwardTool: ForwardTool = async (tool, input, meta) => {
     const d = Object.hasOwn(tools, tool) ? tools[tool] : undefined;
 
     if (!d) {
       return { error: `Unknown tool: ${tool}` };
+    }
+
+    let args = input;
+
+    try {
+      if (paths) args = linuxArguments(paths, input);
+    } catch (error) {
+      return { error: (error as Error).message };
     }
 
     const started = Date.now();
@@ -94,7 +124,7 @@ export async function runStdioProxy({ host, name, extend }: StdioProxyOptions) {
       );
 
     try {
-      const hints = readHints(host, meta);
+      const hints = hintsFor(meta);
 
       const response = await service.post(
         `${d.userOnly ? "user-tools" : "tools"}/${tool}`,
@@ -180,7 +210,7 @@ export async function runStdioProxy({ host, name, extend }: StdioProxyOptions) {
       async (args, extra): Promise<CallToolResult> => {
         try {
           return await panel.open(
-            withConversation("panel", args, readHints(host, extra._meta)),
+            withConversation("panel", args, hintsFor(extra._meta)),
           );
         } catch (error) {
           return toolError(String(error));

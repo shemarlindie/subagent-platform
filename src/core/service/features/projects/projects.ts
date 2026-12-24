@@ -8,6 +8,7 @@ import { eq, inArray } from "drizzle-orm";
 import type { GitState } from "../../../shared/tasks/model.ts";
 import { type Database } from "../../platform/database/database.ts";
 import { dataDirectory } from "../../platform/service/environment.ts";
+import { windowsFolderProblem } from "../../platform/wsl/windows-folders.ts";
 import {
   linkedCheckout,
   listedWorktrees,
@@ -32,7 +33,13 @@ const realpathOrSame = (path: string) => realpath(path).catch(() => path);
 export async function assertPlainFolderAllowed(folder: string) {
   const home = await realpathOrSame(homedir());
 
-  if (dirname(folder) === folder || within(folder, home)) {
+  const windows = await windowsFolderProblem(folder);
+
+  if (
+    dirname(folder) === folder ||
+    within(folder, home) ||
+    windows === "too-broad"
+  ) {
     throw new Error(
       `${folder} is too broad to add. Choose a more specific folder.`,
     );
@@ -40,7 +47,7 @@ export async function assertPlainFolderAllowed(folder: string) {
 
   const data = await realpathOrSame(dataDirectory());
 
-  if (within(folder, data) || within(data, folder)) {
+  if (within(folder, data) || within(data, folder) || windows === "own-data") {
     throw new Error(
       `${folder} includes Subagent Platform's own data. Choose a different folder.`,
     );
