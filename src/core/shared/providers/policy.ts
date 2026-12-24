@@ -33,7 +33,7 @@ function entryAllows(entry: string, model: string, exact: boolean) {
 
 /**
  * Whether a typed model fits an allowlist. Claude Code lets an excluded model
- * run when a task names it, so the extension has to check. Its matching is
+ * run when a task names it, so the service has to check. Its matching is
  * simpler than the CLI's, so an older ID of an allowed family may be refused,
  * and an alias still works.
  */

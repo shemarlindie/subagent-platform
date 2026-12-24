@@ -58,7 +58,7 @@ export const fixtureNotes: Partial<Record<string, string>> = {
   "preview-uncertain-steer":
     "Send again and Don't resend, for a message Codex may have received",
   "preview-crashed-worktree":
-    "Codex crash with uncommitted edits: Retry turn, and warnings on removal and deletion",
+    "Claude crash with uncommitted edits: Retry turn, and warnings on removal and deletion",
   "preview-attachments":
     "Every attachment kind and viewer, a missing file, and a follow-up with its own attachments",
   "preview-edit-log":

@@ -6,12 +6,13 @@ delete your data.
 ## Continue a task
 
 Send a follow-up to a finished, failed or interrupted task. It resumes the
-worker's saved session with everything it knew.
+worker's saved session.
 
-If that session is missing or was created on another computer, the task starts a
-**New session** with the original request and as much recent conversation as
-fits. Any other error, such as a transcript that can't be read, fails the turn
-and keeps your message for another try.
+If that session is missing, or Claude's was created on another computer, the
+task starts a **New session** with the original request and as much recent
+conversation as fits. A command such as `/compact` needs the saved session, so
+it fails instead. Any other error, such as a transcript that can't be read,
+fails the turn and keeps your message for another try.
 
 A Codex worker's child agents can keep running after it replies. Their results
 don't wake it, so ask it to check on them.
@@ -21,9 +22,9 @@ original commit if the branch is gone.
 
 ## Reconnect after a restart
 
-Closing your app doesn't stop its tasks. The service exits about 15 seconds
-after your last app disconnects and its tasks finish. A task waiting for your
-answer keeps it running.
+Closing your app doesn't stop its tasks. The service the plugin started exits
+about 15 seconds after your last app disconnects and its tasks finish. A task
+waiting for your answer keeps it running.
 
 After a restart, tasks that were running show as interrupted. Send a message to
 continue. Messages the worker hadn't received are kept, and steers move to the
@@ -77,10 +78,11 @@ To follow new releases again, remove the marketplace and add it without a tag.
 2. Back up the whole data directory, `~/.local/share/subagent-platform` by
    default. Copying only the database can miss recent changes.
 3. Back up your Claude Code and Codex session files too, such as `~/.claude` and
-   `~/.codex`. Workers need them to resume.
+   `~/.codex`. Workers need them to resume, and Codex needs them restored to the
+   same `CODEX_HOME`.
 
-Restoring on another computer doesn't guarantee that sessions resume. To undo a
-database migration, see [Restore a backup](database.md#restore-a-backup).
+To undo a database migration, see
+[Restore a backup](database.md#restore-a-backup).
 
 ## Delete service data
 

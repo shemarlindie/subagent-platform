@@ -4,13 +4,14 @@ Use this guide to change worker defaults and permissions, choose which folders
 tasks can use, and configure the service.
 
 Open **Manage → Settings** in the Claude Code pane or **Settings** in the Codex
-panel header. Changes apply to new tasks. Existing tasks keep the settings they
-started with, except for [budgets](#budgets).
+panel header. Changes apply to new tasks. To raise a limit on an existing task,
+see [Budgets](#budgets).
 
 ## Repository access
 
-**Claude Code** uses the folder you opened. Starting a task approves it. To work
-in another repository, open Claude Code there.
+**Claude Code** uses the Git checkout you opened, even from a subfolder, or the
+folder itself without Git. Starting a task approves it. To work in another
+repository, open Claude Code there.
 
 **Codex** uses approved projects. Starting a task approves the chat's Git
 repository while **Automatically add chat projects** is on. To approve another
@@ -202,8 +203,8 @@ deny rules can decide a call before anyone is asked.
 These are under `providers.claude`. The parent agent can turn the sandbox on for
 one task. Only you can turn it off when the setting is on.
 
-- Sandboxed commands still ask for permission. To skip that, set
-  `sandbox.autoAllowBashIfSandboxed: true` in Claude Code.
+- Sandboxed commands follow Claude Code's permission rules. To let them run
+  without a prompt, set `sandbox.autoAllowBashIfSandboxed: true` in Claude Code.
 - To keep commands from connecting to task control sockets, turn on the sandbox,
   disallow unsandboxed commands and remove Unix socket grants from user and
   managed settings.

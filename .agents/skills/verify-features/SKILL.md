@@ -29,8 +29,8 @@ behavior. Then find what already exists for the area:
 
 These areas need setup the tables don't describe:
 
-- **Settings changes.** Prepared fixtures can't save, export or import
-  settings, so use the demo. To check custom instructions on a task, save
+- **Settings changes.** Prepared fixtures can't save or import settings, so
+  use the demo. To check custom instructions on a task, save
   them, start a task with that profile and open Details.
 - **New task toasts.** In the demo, open a task, then start another from a
   second console tab or with an agent `start_task` call.

@@ -1,7 +1,7 @@
 # Worker verification
 
 Use this guide when you change the minimum Claude Code or Codex version, update
-the Agent SDK, or need to check a worker against a live model. These checks make
+the Agent SDK, or need to check a worker against a live model. Live checks make
 model calls with your own sign-in, so `npm test` leaves them out.
 
 ## Qualifying Claude Code versions

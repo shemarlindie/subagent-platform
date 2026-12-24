@@ -41,7 +41,7 @@ export const claudeSettingsSchema = z
     user_mcp: settingSwitch(
       claudeOverrideDefaults.user_mcp,
       "Use MCP servers",
-      'Sessions may use MCP servers from your Claude Code configuration, such as project, user and plugin servers. This also requires "Use Claude Code settings". Off leaves only the extension\'s own server.',
+      'Sessions may use MCP servers from your Claude Code configuration, such as project, user and plugin servers. This also requires "Use Claude Code settings". Off leaves only Subagent Platform\'s own server.',
     ),
   })
   .prefault({});

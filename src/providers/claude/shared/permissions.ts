@@ -113,7 +113,7 @@ export const claudePolicySchema = z.object({
   subagents: z.boolean(),
   /** Load the user's, project's and local Claude Code settings. */
   claude_code_settings: z.boolean(),
-  /** Offer MCP servers from the user's Claude Code configuration alongside the extension's own. */
+  /** Offer MCP servers from the user's Claude Code configuration alongside Subagent Platform's own. */
   user_mcp: z.boolean(),
 });
 

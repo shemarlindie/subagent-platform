@@ -15,7 +15,7 @@ around the time of the failure.
 | The service didn't start              | `service.log`, for errors before structured logging starts. Then `service.starting` and `service.ready`.                                                   |
 | The service stopped                   | `service.stopping`, with the `signal` and the `active_tasks` it interrupted. `idle` means nothing was using it. `service.crashed` is in `service.log`.     |
 | A tool or panel request failed        | `tool.completed`. `rejected` means validation, access or policy refused it, and `failed` is unexpected. Match a response's `X-Request-Id` to `request_id`. |
-| A task failed                         | `task.execution_failed`, filtered by `task_id`.                                                                                                            |
+| A task failed                         | `task.execution_completed` for the status, and `task.execution_failed` for error details when there are any. Filter by `task_id`.                          |
 | Claude refused to start               | `provider.startup_refused`, with Claude Code's reason code.                                                                                                |
 | Codex or Claude Code lost the service | The app's MCP log, for `Proxy stopping:`, `Proxy transport error:` and `Proxy tool failed:`. Codex desktop keeps it in `~/.codex/logs_2.sqlite`.           |
 
@@ -74,16 +74,16 @@ never blocks a request, so records can be lost. `logging.dropped` counts them.
 
 Start with where the time went:
 
-| Question                         | Record                                                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------------ |
-| Was the worker slow?             | `provider.first_event` and `provider.first_text`, from session launch. `provider.result`.  |
-| Did the task wait to start?      | `queue_wait` in `timing.jsonl`. `capacity_ms` is the part spent with every slot in use.    |
-| Did it wait for an answer?       | `input_wait` in `timing.jsonl`, and `input_wait_ms` on `provider_run`.                     |
-| Which step of the turn was slow? | The other phases in `timing.jsonl`, below.                                                 |
-| Was the service overloaded?      | `service.resources`, sampled every 60 seconds: memory, CPU time and event loop delay.      |
-| Were database reads slow?        | `storage.read_summary`, with `slow_count` for reads over 50 ms. `storage.read` at `debug`. |
-| Is a turn storing too much?      | `task.event_storage`, for events and bytes written in one turn.                            |
-| Was the panel slow?              | `transport` and the panel load records in `timing.jsonl`.                                  |
+| Question                         | Record                                                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Was the worker slow?             | `provider_run` in `timing.jsonl`. Claude also logs `provider.first_event`, `provider.first_text` and `provider.result`. |
+| Did the task wait to start?      | `queue_wait` in `timing.jsonl`. `capacity_ms` is the part spent with every slot in use.                                 |
+| Did it wait for an answer?       | `input_wait` in `timing.jsonl`, and `input_wait_ms` on `provider_run`.                                                  |
+| Which step of the turn was slow? | The other phases in `timing.jsonl`, below.                                                                              |
+| Was the service overloaded?      | `service.resources`, sampled every 60 seconds: memory, CPU time and event loop delay.                                   |
+| Were database reads slow?        | `storage.read_summary`, with `slow_count` for reads over 50 ms. `storage.read` at `debug`.                              |
+| Is a turn storing too much?      | `task.event_storage`, for events and bytes written in one turn.                                                         |
+| Was the panel slow?              | `transport` and the panel load records in `timing.jsonl`.                                                               |
 
 ### Task phases
 

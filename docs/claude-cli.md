@@ -15,7 +15,7 @@ installs. After a fix, choose **Recheck version**.
 | Older than the supported range      | Update it with the step the message names.                                                                             |
 | Could not be run                    | Reinstall Claude Code, or point the override at a working copy.                                                        |
 | `SUBAGENT_PLATFORM_CLAUDE_PATH` ... | Set it to an absolute path that exists, or unset it.                                                                   |
-| Sign-in expired or about to         | Run `claude auth login`. The panel warns you 10 days ahead.                                                            |
+| Sign-in expired or expiring soon    | Run `claude auth login`. The panel warns you 10 days ahead.                                                            |
 | Claude Code refused to start        | Follow the message, which comes from Claude Code. [Managed policy](configuration.md#managed-policy) is a common cause. |
 
 ## Which `claude` runs

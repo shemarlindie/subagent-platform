@@ -1,7 +1,6 @@
 # Delegated Work panel
 
-Use the panel to follow tasks, answer workers and review their changes. It works
-differently in each app:
+Use the panel to follow tasks, answer workers and review their changes:
 
 | To                     | Claude Code                           | Codex desktop app                                                 |
 | ---------------------- | ------------------------------------- | ----------------------------------------------------------------- |
@@ -99,8 +98,9 @@ task's message box:
 | Cmd+Enter or Ctrl+Enter         | Queues the message for a later turn                            |
 | `/` at the start of the message | Lists the commands and skills the worker supports in this task |
 
-- A steer reaches the worker after its next tool call. **Interrupt and send
-  now** stops the turn and delivers it right away.
+- A steer reaches the worker after its next tool call. If the worker finishes
+  first, it goes to the front of the queue. **Interrupt and send now** stops the
+  turn and delivers it right away.
 - Messages wait in the queue while a worker waits for your answer. A task holds
   up to 10 waiting messages. You can edit, reorder or remove them.
 - Interrupting a task pauses its queue. Choose **Resume**, or send another
@@ -115,10 +115,10 @@ Chat before you resend.
 
 ### Pending worker updates
 
-The panel counts replies, failures and questions that the parent agent hasn't
-read yet. Select the count to review them, then choose **Send to Codex**, or
-**Review message** and **Send** in Claude Code. **Mark seen** clears the count
-without sending anything.
+In a chat, the panel counts replies, failures and questions that the parent
+agent hasn't read yet. Select the count to review them, then choose **Send to
+Codex**, or **Review message** and **Send** in Claude Code. **Mark seen** clears
+the count without sending anything.
 
 To bring one task into the chat, choose **Bring to Codex** or **Bring to Claude
 Code**. You can edit the message before it's sent.
@@ -191,8 +191,9 @@ stopped.
 
 ## Manage projects
 
-Claude Code uses the folder you opened, so there is nothing to manage. If you
-remove a task's project in Codex, the task offers **Add project** in both apps.
+Claude Code uses the [checkout you opened](configuration.md#repository-access),
+so there is nothing to manage. If you remove a task's project in Codex, the task
+offers **Add project** in both apps.
 
 In Codex, open **Manage projects…** from the project menu to add, rename or
 remove projects and to change whether Codex trusts a folder.

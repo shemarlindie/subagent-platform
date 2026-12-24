@@ -17,15 +17,14 @@ cp -n .env.example .env
 `npm run prepare` if you skipped install scripts or switched to a branch that
 uses a different version of the types.
 
-The npm commands below load `.env` when present, and shell variables take
-precedence. The example keeps data in `.subagent-platform/live`. See the
+`npm run dev`, `dev:ui`, `dev:reset`, `start` and `projects` load `.env` when
+present, and shell variables take precedence. The example keeps data in
+`.subagent-platform/live`. See the
 [configuration table](configuration.md#environment-variables) for every
 variable.
 
 If the plugin is installed too, give the checkout its own `PORT`, such as
-`17318`, in `.env` and in any MCP environment. Otherwise the plugin finds the
-checkout's service, and a plugin update can
-[replace it](task-continuation.md#updates-and-service-handoff).
+`17318`, in `.env` and in any MCP environment.
 
 ## Choosing a development tool
 
@@ -209,8 +208,9 @@ url = "http://127.0.0.1:17317/mcp"
 Authorization = "Bearer <admin-token>"
 ```
 
-Replace `<admin-token>` with the contents of `<data-directory>/admin-token`, and
-keep the file private. An HTTP client sends the token without checking that the
+Replace `<admin-token>` with `SUBAGENT_PLATFORM_TOKEN` if you set it, or the
+contents of `<data-directory>/admin-token`. Keep the file private. An HTTP
+client sends the token without checking that the
 [real service](configuration.md#admin-token) holds the port, so prefer stdio on
 a computer you share.
 
