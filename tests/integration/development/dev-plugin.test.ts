@@ -60,6 +60,7 @@ async function fixture(t: TestContext) {
   for (const file of [
     "scripts/assemble-release.mjs",
     ".agents/plugins/marketplace.json",
+    ".claude-plugin/marketplace.json",
     "README.md",
     "LICENSE",
   ]) {

@@ -77,9 +77,16 @@ If you use Subagent Extension for Codex, follow the
 
 ### Claude Code
 
-Use Claude Code 2.1.341+ with Node.js 24+ on its `PATH`. From a
-[local checkout](docs/development.md#install-a-local-build), run
-`npm run dev:plugin -- install --host claude-code` and restart Claude Code.
+Use Claude Code 2.1.341+ with Node.js 24+ on its `PATH`. Run these commands,
+then restart Claude Code.
+
+```sh
+claude plugin marketplace add shemarlindie/subagent-platform
+claude plugin install subagent-platform@shemarlindie
+```
+
+The marketplace offers this plugin starting with the first release after 0.16.0.
+Until then, install a [local build](docs/development.md#install-a-local-build).
 
 ## Start a task
 
@@ -108,14 +115,23 @@ own, unless you pinned a version below. To check now:
 codex plugin marketplace upgrade shemarlindie
 ```
 
+Claude Code updates the plugin when you run these commands and restart it. To
+update automatically, turn on auto-update for `shemarlindie` under
+**Marketplaces** in `/plugin`.
+
+```sh
+claude plugin marketplace update shemarlindie
+claude plugin update subagent-platform@shemarlindie
+```
+
 During [service handoff](docs/task-continuation.md#updates-and-service-handoff),
 running turns have up to 10 minutes to finish before interruption. Queued tasks
 carry over. Startup backs up the database before applying migrations. See
 [Restore a backup](docs/database.md#restore-a-backup).
 
-To pin a version, add the marketplace at its release tag. A tag never moves, so
-Codex keeps that version. Tags from before the rename list only Subagent
-Extension for Codex.
+To pin a version in Codex, add the marketplace at its release tag. A tag never
+moves, so Codex keeps that version. Tags from before the rename list only
+Subagent Extension for Codex.
 
 ```sh
 codex plugin marketplace remove shemarlindie
@@ -130,6 +146,13 @@ To follow new releases again, remove the marketplace and add it without a tag.
 ```sh
 codex plugin remove subagent-platform@shemarlindie
 codex plugin marketplace remove shemarlindie
+```
+
+For Claude Code:
+
+```sh
+claude plugin uninstall subagent-platform@shemarlindie
+claude plugin marketplace remove shemarlindie
 ```
 
 Tasks, settings and the worktrees the service creates are stored in its data

@@ -1,0 +1,6 @@
+{
+  "name": "shemarlindie",
+  "owner": { "name": "Shemar Lindie" },
+  "description": "Delegate to Codex and Claude workers without leaving Claude Code.",
+  "plugins": []
+}

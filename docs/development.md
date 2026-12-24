@@ -448,28 +448,29 @@ The package name, description and keywords come from
 manifest, `plugins/codex/plugin.json` or
 `plugins/claude-code/.claude-plugin/plugin.json`. The root `package.json`
 supplies the version and other metadata. Packages omit scripts, dependencies and
-the guides under `docs/`. The [release workflow](releasing.md) publishes only
-the Codex package.
+the guides under `docs/`. The [release workflow](releasing.md) publishes both
+packages.
 
 Adding the checkout itself (`codex plugin marketplace add ./`) adds `main`'s
 marketplace, which installs the version it lists from npm, so test local builds
-with `./release/codex`.
+with `./release/<host>`.
 
-The assembled marketplace takes its name and display name from `main`'s. The
-name `shemarlindie` is part of the plugin ID and its `PLUGIN_DATA` path, so it
-must not change.
+Each assembled marketplace takes its name and owner details from `main`'s
+marketplace for that host. The name `shemarlindie` is part of the plugin ID and
+its `PLUGIN_DATA` path, so it must not change.
 
-Two suites in `npm test` check the Codex package:
+Two suites in `npm test` check the packages:
 
 - `tests/integration/package/packed-artifact.test.ts` checks startup,
-  transports, CLI readiness and restarts from an extracted package outside the
-  checkout. It fails if the package's top-level file list changes.
-- `tests/integration/package/marketplace-install.test.ts` assembles a release
-  from `dist/`, packs it with npm and installs the extracted package with the
-  Codex CLI into a temporary `CODEX_HOME`. It needs the Codex CLI (`CODEX_BIN`
-  or `codex` on `PATH`) and skips without it.
+  transports, CLI readiness and restarts from an extracted Codex package outside
+  the checkout. It fails if the package's top-level file list changes.
+- `tests/integration/package/marketplace-install.test.ts` assembles each release
+  from `dist/`, packs it with npm and installs the extracted package with its
+  host's CLI into a temporary home. It finds the CLIs through `CODEX_BIN`,
+  `SUBAGENT_PLATFORM_CLAUDE_PATH` or `PATH`. A missing CLI skips its test, or
+  fails it when `CI` is set.
 
-To run the marketplace test alone after a build:
+To run the marketplace tests alone after a build:
 
 ```sh
 npx vitest run tests/integration/package/marketplace-install.test.ts

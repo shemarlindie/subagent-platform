@@ -176,7 +176,9 @@ const hosts = {
         run(claude, ["plugin", "marketplace", "add", release]);
         run(claude, ["plugin", "install", plugin]);
       },
-      uninstalled: "",
+      uninstalled: `To return to the published plugin:
+  claude plugin marketplace add shemarlindie/subagent-platform
+  claude plugin install ${plugin}`,
       installed:
         "Restart your Claude Code sessions, then enter /delegated-work.",
     };
@@ -197,7 +199,7 @@ target.uninstall();
 
 if (removing) {
   console.log(
-    `Uninstalled ${target.plugin}. Task data is kept.\n${target.uninstalled}`.trim(),
+    `Uninstalled ${target.plugin}. Task data is kept.\n${target.uninstalled}`,
   );
 } else {
   target.install();

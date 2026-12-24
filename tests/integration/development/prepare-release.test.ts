@@ -20,6 +20,7 @@ import { windowsCommand } from "../../support/windows-command.ts";
 const exec = promisify(execFile);
 const script = resolve("scripts/prepare-release.mjs");
 const marketplace = ".agents/plugins/marketplace.json";
+const claudeMarketplace = ".claude-plugin/marketplace.json";
 const plugin = "plugins/codex/plugin.json";
 
 /** A main checkout at 0.1.0 with a bare origin and a fake gh that records its arguments. */
@@ -46,6 +47,12 @@ async function fixture(t: TestContext) {
 
   await mkdir(join(checkout, ".agents/plugins"), { recursive: true });
   await mkdir(join(checkout, "plugins/codex"), { recursive: true });
+  await mkdir(join(checkout, ".claude-plugin"));
+
+  await mkdir(join(checkout, "plugins/claude-code/.claude-plugin"), {
+    recursive: true,
+  });
+
   await mkdir(bin);
 
   const files = {
@@ -63,14 +70,17 @@ async function fixture(t: TestContext) {
     },
     [plugin]: { name: "pkg", version: "0.1.0" },
     "plugins/codex/package.json": { name: "@pkg/codex-plugin" },
+    "plugins/claude-code/.claude-plugin/plugin.json": { name: "pkg" },
+    "plugins/claude-code/package.json": { name: "@pkg/claude-code-plugin" },
   };
 
   for (const [name, content] of Object.entries(files)) {
     await writeFile(join(checkout, name), JSON.stringify(content, null, 2));
   }
 
-  // The real marketplace, whose entries and formatting the script must keep.
+  // The real marketplaces, whose entries and formatting the script must keep.
   await copyFile(marketplace, join(checkout, marketplace));
+  await copyFile(claudeMarketplace, join(checkout, claudeMarketplace));
 
   await writeFile(
     join(checkout, "CHANGELOG.md"),
@@ -151,6 +161,7 @@ test("drafts the notes and opens a draft PR whose one commit sets every version"
   assert.equal(
     (await git("diff", "--name-only", "main", branch)).stdout,
     `.agents/plugins/marketplace.json
+.claude-plugin/marketplace.json
 CHANGELOG.md
 package-lock.json
 package.json
@@ -213,6 +224,16 @@ First.
       version: "0.2.0-beta.1",
     },
     category: "Coding",
+  });
+
+  assert.deepEqual(JSON.parse(await show(claudeMarketplace)).plugins[0], {
+    name: "pkg",
+    source: {
+      source: "npm",
+      package: "@pkg/claude-code-plugin",
+      version: "0.2.0-beta.1",
+    },
+    category: "development",
   });
 
   const gh = await readFile(ghArgs, "utf8");
@@ -286,10 +307,19 @@ test("picks the next version from the commits since the last release", async (t)
 
   assert.equal(await next("fix: a fix"), "chore/release-v2.0.1");
 
-  // A later release changes only the listed version.
+  // A later release changes only the listed versions.
   assert.equal(
-    (await git("diff", "--numstat", "main", "--", marketplace)).stdout,
-    `1\t1\t${marketplace}\n`,
+    (
+      await git(
+        "diff",
+        "--numstat",
+        "main",
+        "--",
+        marketplace,
+        claudeMarketplace,
+      )
+    ).stdout,
+    `1\t1\t${marketplace}\n1\t1\t${claudeMarketplace}\n`,
   );
 });
 

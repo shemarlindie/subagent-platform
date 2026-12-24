@@ -15,14 +15,13 @@ import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 /**
- * main's marketplace. Its name becomes the plugin ID's suffix
- * (subagent-platform@shemarlindie) and part of Codex's PLUGIN_DATA
- * path, so it must never change. The release reuses it, so an install from the
- * release keeps the same ID and data.
+ * main's marketplace for each kind of host. Their shared name becomes the
+ * plugin ID's suffix (subagent-platform@shemarlindie) and part of Codex's
+ * PLUGIN_DATA path, so it must never change. The release reuses them, so an
+ * install from the release keeps the same ID and data.
  */
-const marketplace = JSON.parse(
-  readFileSync(".agents/plugins/marketplace.json", "utf8"),
-);
+const codexMarketplace = ".agents/plugins/marketplace.json";
+const claudeMarketplace = ".claude-plugin/marketplace.json";
 
 const { values } = parseArgs({
   options: {
@@ -130,6 +129,8 @@ for (const host of hosts) {
 
   writeJson(join(out, "package.json"), slim);
 
+  const listing = forClaudeCode ? claudeMarketplace : codexMarketplace;
+  const marketplace = JSON.parse(readFileSync(listing, "utf8"));
   let plugin;
 
   if (forClaudeCode) {
@@ -143,19 +144,16 @@ for (const host of hosts) {
     plugin = pluginManifest.name;
     writeJson(join(out, ".claude-plugin/plugin.json"), pluginManifest);
 
-    writeJson(join(out, ".claude-plugin/marketplace.json"), {
-      name: marketplace.name,
-      owner: { name: marketplace.interface.displayName },
-      description: manifest.description,
+    writeJson(join(out, listing), {
+      ...marketplace,
       plugins: [{ name: plugin, source: "./", category: "development" }],
     });
   } else {
     // The plugin's own name is its ID in Codex, apart from the npm package name.
     plugin = JSON.parse(readFileSync(join(source, "plugin.json"), "utf8")).name;
 
-    writeJson(join(out, ".agents/plugins/marketplace.json"), {
-      name: marketplace.name,
-      interface: marketplace.interface,
+    writeJson(join(out, listing), {
+      ...marketplace,
       plugins: [
         {
           name: plugin,

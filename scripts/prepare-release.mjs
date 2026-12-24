@@ -209,19 +209,21 @@ function setVersion(path, current) {
   writeFileSync(path, text.replace(field(current), field(version)));
 }
 
-/** Lists the version in main's marketplace. Entries for other plugins stay as they are. */
-async function listPlugin() {
+/** Lists the version in one of main's marketplaces. Entries for other plugins stay as they are. */
+async function listPlugin({ marketplace, manifest, npmManifest, category }) {
   const listing = JSON.parse(readFileSync(marketplace, "utf8"));
+  const { name } = JSON.parse(readFileSync(manifest, "utf8"));
+  const npmPackage = JSON.parse(readFileSync(npmManifest, "utf8")).name;
 
   const entry = {
-    name: plugin.name,
-    source: { source: "npm", package: packageName, version },
-    category: "Coding",
+    name,
+    source: { source: "npm", package: npmPackage, version },
+    category,
   };
 
   listing.plugins = [
     entry,
-    ...listing.plugins.filter(({ name }) => name !== plugin.name),
+    ...listing.plugins.filter((other) => other.name !== name),
   ];
 
   await writeFormatted(marketplace, JSON.stringify(listing));
@@ -235,13 +237,24 @@ async function writeFormatted(path, text) {
   );
 }
 
-const marketplace = ".agents/plugins/marketplace.json";
 const pluginPath = "plugins/codex/plugin.json";
 const plugin = JSON.parse(readFileSync(pluginPath, "utf8"));
 
-const { name: packageName } = JSON.parse(
-  readFileSync("plugins/codex/package.json", "utf8"),
-);
+/** Each host's marketplace on main and the plugin it lists. */
+const listings = [
+  {
+    marketplace: ".agents/plugins/marketplace.json",
+    manifest: pluginPath,
+    npmManifest: "plugins/codex/package.json",
+    category: "Coding",
+  },
+  {
+    marketplace: ".claude-plugin/marketplace.json",
+    manifest: "plugins/claude-code/.claude-plugin/plugin.json",
+    npmManifest: "plugins/claude-code/package.json",
+    category: "development",
+  },
+];
 
 // Under npm, its own script runs through this Node, since Windows can't start
 // the npm.cmd shim without a shell. tests/support/npm.ts does the same.
@@ -253,7 +266,7 @@ const versioned = [
   "package.json",
   "package-lock.json",
   pluginPath,
-  marketplace,
+  ...listings.map(({ marketplace }) => marketplace),
 ];
 
 if (!written) writeFileSync("CHANGELOG.md", withDraft(changelog));
@@ -268,7 +281,7 @@ run(npm[0], [
 ]);
 
 setVersion(pluginPath, plugin.version);
-await listPlugin();
+for (const listing of listings) await listPlugin(listing);
 
 if (!requested) console.log(`The next version after ${since} is ${version}.`);
 

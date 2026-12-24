@@ -3,14 +3,17 @@
 Maintainers use this guide to publish versions and keep CI running.
 [Build](development.md#build) covers the release package, and
 [Install a local build](development.md#install-a-local-build) covers testing it
-in Codex.
+in either host.
 
 ## Release a version
 
-Users add `main`'s marketplace, `.agents/plugins/marketplace.json`, which
-installs the plugin from npm at the exact version it lists. Codex refreshes it
-on startup, so a version reaches users when `main` lists it. Each release has
-its own branch. Use the `release` skill to go through these steps with an agent.
+Users add `main`'s marketplace, which installs the plugin from npm at the exact
+version it lists. Codex reads `.agents/plugins/marketplace.json` and Claude Code
+reads `.claude-plugin/marketplace.json`. Both plugins release together at one
+version. Codex refreshes its marketplace on startup, and Claude Code when the
+user updates it, so a version reaches users once `main` lists it. Each release
+has its own branch. Use the `release` skill to go through these steps with an
+agent.
 
 1. On an up-to-date `main`, run `npm run release:prepare`. Pass a version to
    choose it yourself, which a prerelease needs:
@@ -29,7 +32,7 @@ its own branch. Use the `release` skill to go through these steps with an agent.
 last release: major for a breaking change, minor for a `feat` and patch
 otherwise. Before 1.0, a breaking change bumps the minor version. It sets the
 version in `package.json`, `package-lock.json`, `plugins/codex/plugin.json` and
-the plugin's marketplace entry, which it adds if it's missing. Unless
+the plugin's entry in both marketplaces, which it adds if it's missing. Unless
 `CHANGELOG.md` already has a `## <version>` section, it drafts one with Features
 and Fixes sections from the `feat` and `fix` commits, writing `None` in an empty
 section. Breaking commits of any type go in a Breaking changes section first,
@@ -48,14 +51,15 @@ its last version, so existing installs keep working. Releases leave that entry
 alone.
 
 The merge must follow the publish. If `main` lists an unpublished version,
-Codex's refresh fails and keeps the installed version, and it doesn't retry once
-the version is published, so users stay behind until `main`'s marketplace
-changes again. The workflow merges only after the publish and installs pass, and
-the **Listed version published** check guards against other merges. When a pull
-request adds a plugin or raises its listed version, the check fails until
-`v<version>` points at the pull request's head commit. When it lowers the
-version, as a rollback does, the tag only has to exist. The workflow re-runs the
-check before merging.
+updates fail in both hosts and keep the installed version. Codex doesn't retry
+once the version is published, so its users stay behind until `main`'s
+marketplace changes again. The workflow merges only after the publish and
+installs pass, and the **Listed version published** check guards against other
+merges. When a pull request adds a plugin or raises its listed version, the
+check fails until npm has the version and `v<version>` points at the pull
+request's head commit. When it lowers the version, as a rollback does, that
+version only has to be tagged and on npm. The workflow re-runs the check before
+merging.
 
 A version with a prerelease suffix, such as `1.2.0-beta.1`, makes a prerelease.
 It follows the same steps and publishes under the npm `next` tag. The workflow
@@ -64,18 +68,19 @@ marketplace at its tag, and a later release replaces its running service through
 [updates and service handoff](task-continuation.md#updates-and-service-handoff).
 
 To roll back, open a pull request that sets only the plugin's marketplace
-`version` to an earlier release. That version is already on npm, so it can merge
-at once.
+`version` to an earlier release, in one marketplace or both. That version is
+already on npm, so it can merge at once.
 
 The workflow stops before publishing when the branch has no open pull request
 into `main`, the pull request's head isn't the commit the run is for, the pull
 request conflicts with `main` or one of its required checks failed.
 
 If the workflow fails before its npm publish step, fix the problem on the branch
-and run it again. After that step, the version is spent, because npm versions
-can't be republished. If only the GitHub release and its tag are missing, create
-the release by hand on the branch's head, which also creates the tag. Otherwise,
-close the pull request without merging and release the next version.
+and run it again. Once either package is published, the version is spent,
+because npm versions can't be republished. If the rest of the publish job fails,
+re-run the failed jobs. The re-run skips a package this commit already published
+and continues. If it needs a new commit, close the pull request without merging
+and release the next version.
 
 If an install fails because npm returns 404 for the tarball, npm's CDN hasn't
 caught up yet. Wait a few minutes and re-run the failed jobs.
@@ -94,35 +99,49 @@ release a new version.
 
 The workflow (`.github/workflows/release.yml`):
 
-1. Runs the CI checks and installs the packed release with Codex. Checks the
-   release pull request and waits for its required checks. It fails if the
-   marketplace and `package.json` versions differ or the tag exists.
-2. Publishes `release/codex` to npm with provenance, under `next` for a
-   prerelease.
+1. Runs the CI checks and installs each packed release with its host. Checks the
+   release pull request and waits for its required checks. It fails if either
+   marketplace's version differs from `package.json` or the tag exists.
+2. Publishes `release/claude-code` and `release/codex` to npm with provenance,
+   under `next` for a prerelease.
 3. Tags the published commit, the branch's head, as `v<version>` and creates its
-   GitHub release with an attested zip, marked as a prerelease when the version
-   has a suffix.
-4. Installs `<owner>/<repo>@v<version>` with Codex on Linux, macOS and Windows,
-   2 minutes after npm lists the version, which gives npm's CDN time to serve
-   its tarball. The job waits up to 20 minutes for the listing.
+   GitHub release with an attested zip of each package, marked as a prerelease
+   when the version has a suffix.
+4. Installs `<owner>/<repo>@v<version>` with Codex and Claude Code on Linux,
+   macOS and Windows, 2 minutes after npm lists both packages, which gives npm's
+   CDN time to serve their tarballs. The job waits up to 20 minutes for each
+   listing.
 5. For a final release, re-runs the pull request's **Listed version published**
    check, marks the pull request ready, merges it with a merge commit, deletes
    the release branch and starts CI on `main`. GitHub doesn't start CI for
    merges made by the workflow.
 
-Pin the marketplace install checks in both CI and Release to the minimum
-supported worker CLI. See [Codex worker setup](codex-cli.md) and
+The Claude Code install needs no sign-in. Pin the Codex install checks in both
+CI and Release to the minimum supported worker CLI. See
+[Codex worker setup](codex-cli.md) and
 [qualifying a candidate CLI](codex-cli.md#qualify-a-candidate-cli).
 
 ## npm publishing
 
-The publish job uses npm trusted publishing, configured on npmjs.com for
-workflow `release.yml` with direct `npm publish` allowed. If a prerelease fails
-to set the `next` tag, also allow `npm dist-tag`. The job installs npm 11.21.0,
-because Node 24's bundled npm can't set dist-tags through OIDC. Trusted
-publishing can only be set up once a package exists, so a new package's first
-publish needs the `NPM_TOKEN` secret. It isn't configured now. Add it for that
-publish, then remove and revoke it.
+The publish job uses npm trusted publishing, configured on npmjs.com for each
+package with workflow `release.yml` and direct `npm publish` allowed. If a
+prerelease fails to set the `next` tag, also allow `npm dist-tag`. The job
+installs npm 11.21.0, because Node 24's bundled npm can't set dist-tags through
+OIDC. Trusted publishing can only be set up once a package exists, so a new
+package's first publish needs the `NPM_TOKEN` secret, which isn't configured
+now.
+
+`@subagent-platform/claude-code-plugin` isn't on npm yet. For its first release:
+
+1. On npmjs.com, create a short-lived granular access token that can publish new
+   packages in the `@subagent-platform` scope without a one-time password.
+2. Add it as the repository secret `NPM_TOKEN`.
+3. Run the release. Codex keeps using trusted publishing, because npm falls back
+   to the token only for a package without a trusted publisher. If the token
+   doesn't work, the job stops before publishing anything. Replace the token and
+   re-run the failed jobs.
+4. Set up trusted publishing for the new package, then delete the secret and
+   revoke the token.
 
 ## Repository settings
 

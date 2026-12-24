@@ -99,12 +99,13 @@ jobs:
         id: version
         run: |
           version=$(node -p "require('./package.json').version")
-          plugin=$(node -p "require('./plugins/codex/plugin.json').name")
-          listed=$(node -p "require('./.agents/plugins/marketplace.json').plugins.find((entry) => entry.name === '${plugin}')?.source.version")
-          if [ "$listed" != "$version" ]; then
-            echo "The marketplace lists ${plugin} ${listed}, but package.json is ${version}" >&2
-            exit 1
-          fi
+          for marketplace in .agents/plugins/marketplace.json .claude-plugin/marketplace.json; do
+            listed=$(node -p "require('./${marketplace}').plugins.find((entry) => entry.name === 'subagent-platform')?.source.version")
+            if [ "$listed" != "$version" ]; then
+              echo "${marketplace} lists ${listed}, but package.json is ${version}" >&2
+              exit 1
+            fi
+          done
           if git ls-remote --exit-code --tags origin "refs/tags/v${version}" >/dev/null; then
             echo "v${version} already exists; bump the version first" >&2
             exit 1
@@ -137,32 +138,46 @@ jobs:
 
       - run: npm run build
       - run: npm run release:assemble
-      - run: npm install --global @openai/codex@0.172.0
-      - name: Install the packed release with Codex
+      - run: npm install --global @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.357
+      - name: Install the packed release with each host
         run: npx vitest run tests/integration/package/marketplace-install.test.ts
 
       # Node 24's bundled npm is too old to set dist-tags through OIDC.
       - run: npm install --global npm@11.21.0
 
       # NPM_TOKEN is only for a new package's first publish, because npm trusted
-      # publishing (OIDC) can only be set up once the package exists.
+      # publishing (OIDC) can only be set up once the package exists. npm falls
+      # back to it when the package has no trusted publisher. Claude Code goes
+      # first, so a bad token stops the release before Codex's publish.
+      # A re-run skips a package this commit already published.
       - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           tag=()
           if [ "$PRERELEASE" = true ]; then tag=(--tag next); fi
-          npm publish ./release/codex --access public --provenance "${tag[@]}"
+          for host in claude-code codex; do
+            package=$(node -p "require('./release/${host}/package.json').name")
+            if [ "$(npm view "${package}@${VERSION}" gitHead)" = "$GITHUB_SHA" ]; then
+              echo "${package} ${VERSION} is already published from this commit"
+              continue
+            fi
+            npm publish "./release/${host}" --access public --provenance "${tag[@]}"
+          done
 
-      - name: Zip the release
+      - name: Zip each package
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: cd release/codex && zip -qr "../../subagent-platform-codex-plugin-${VERSION}.zip" .
+        run: |
+          for host in codex claude-code; do
+            (cd "release/${host}" && zip -qr "../../subagent-platform-${host}-plugin-${VERSION}.zip" .)
+          done
 
       - uses: actions/attest-build-provenance@v3
         with:
-          subject-path: subagent-platform-codex-plugin-${{ steps.version.outputs.version }}.zip
+          subject-path: subagent-platform-*-plugin-${{ steps.version.outputs.version }}.zip
 
       # Tags the published commit, which the Listed version published check
       # looks for.
@@ -172,7 +187,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
-          gh release create "v${VERSION}" "subagent-platform-codex-plugin-${VERSION}.zip" \
+          gh release create "v${VERSION}" subagent-platform-*-plugin-"${VERSION}.zip" \
             --target "$GITHUB_SHA" --title "v${VERSION}" --notes-file "$RUNNER_TEMP/notes.md" \
             --prerelease="${PRERELEASE}"
 
@@ -198,26 +213,28 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm install --global @openai/codex@0.172.0
+      - run: npm install --global @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.357
 
       # npm can take several minutes to process a publish before it lists the
       # version. The check reads only metadata, because requesting the tarball
       # early gets a 404 that npm's CDN caches.
       - name: Wait for npm to list the version
         run: |
-          package=$(node -p "require('./plugins/codex/package.json').name")
-          for attempt in {1..40}; do
-            npm view "${package}@${VERSION}" version && exit 0
-            sleep 30
+          for host in codex claude-code; do
+            package=$(node -p "require('./plugins/${host}/package.json').name")
+            for attempt in {1..40}; do
+              npm view "${package}@${VERSION}" version && continue 2
+              sleep 30
+            done
+            echo "npm didn't list ${package} ${VERSION} in time"
+            exit 1
           done
-          echo "npm didn't list ${VERSION} in time"
-          exit 1
 
       # The CDN can still 404 the tarball for a few minutes after that.
       - name: Wait for npm's CDN
         run: sleep 120
 
-      - name: Install the tag from GitHub with Codex
+      - name: Install the tag from GitHub with each host
         env:
           MARKETPLACE_SOURCE: ${{ github.repository }}@v${{ needs.publish.outputs.version }}
         run: npx vitest run tests/integration/package/marketplace-install.test.ts

@@ -9,6 +9,7 @@ import {
   readFile,
   realpath,
   rm,
+  writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -18,6 +19,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterAll, beforeAll, describe, test } from "vitest";
 
+import { locateClaudeCli } from "../../../src/providers/claude/service/configuration/executable.ts";
+import { testDirectory } from "../../support/helpers.ts";
 import { extractPackage } from "../../support/packed-package.ts";
 import {
   packagedService,
@@ -84,8 +87,11 @@ type McpServer = {
   };
 };
 
-// CI installs @openai/codex. Without it there is nothing to install with.
-describe.skipIf(!codex)("marketplace install with the Codex CLI", () => {
+// Without a host's CLI there is nothing to install with. CI installs both, so a
+// missing one fails there.
+const skipCodex = !codex && !process.env.CI;
+
+describe.skipIf(skipCodex)("marketplace install with the Codex CLI", () => {
   let root: string;
   let codexHome: string;
   let service: Service;
@@ -205,3 +211,78 @@ describe.skipIf(!codex)("marketplace install with the Codex CLI", () => {
     assert.equal(health.launcher, "stdio");
   });
 });
+
+const claude = await locateClaudeCli(process);
+const skipClaude = "problem" in claude && !process.env.CI;
+
+test.skipIf(skipClaude)(
+  "installs from the marketplace and connects subx in Claude Code",
+  async (t) => {
+    if ("problem" in claude) throw new Error(claude.message);
+    const root = await realpath(await testDirectory(t, "marketplace-"));
+    const configDir = join(root, "claude-home");
+    const service = await packagedService(join(root, "data"));
+    t.onTestFinished(() => stopService(service).catch(() => {}));
+
+    const runClaude = async (...args: string[]) => {
+      const { stdout } = await exec(claude.path, args, {
+        cwd: root,
+        env: serviceEnv(service, { CLAUDE_CONFIG_DIR: configDir }),
+      });
+
+      return stdout;
+    };
+
+    // Claude Code connects a plugin's servers only in a trusted folder.
+    await mkdir(configDir);
+
+    await writeFile(
+      join(configDir, ".claude.json"),
+      JSON.stringify({
+        projects: {
+          [root.replaceAll("\\", "/")]: { hasTrustDialogAccepted: true },
+        },
+      }),
+    );
+
+    if (!published) {
+      const { pkg } = await extractPackage(root, "claude-code");
+      await runClaude("plugin", "validate", "--strict", pkg);
+    }
+
+    await runClaude(
+      "plugin",
+      "marketplace",
+      "add",
+      published ?? join(root, "package"),
+    );
+
+    await runClaude("plugin", "install", "subagent-platform@shemarlindie");
+
+    const { version } = JSON.parse(await readFile("package.json", "utf8"));
+
+    const plugins: { id: string; version: string }[] = JSON.parse(
+      await runClaude("plugin", "list", "--json"),
+    );
+
+    const installed = plugins.find(
+      ({ id }) => id === "subagent-platform@shemarlindie",
+    );
+
+    assert.equal(installed?.version, version);
+
+    assert.match(
+      await runClaude("mcp", "list"),
+      /^plugin:subagent-platform:subx: .*Connected$/m,
+    );
+
+    // Connecting starts the shared service from the installed package.
+    const health = await (
+      await fetch(`${await serviceOrigin(service)}/health`)
+    ).json();
+
+    assert.equal(health.version, version);
+    assert.equal(health.launcher, "stdio");
+  },
+  120_000,
+);
