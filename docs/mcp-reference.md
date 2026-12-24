@@ -44,7 +44,7 @@ Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120
 characters. The service names worktree branches and folders from the title.
 
-Omit [`workspace_strategy`](task-continuation.md#start-a-task) to use the saved
+Omit [`workspace_strategy`](panel-guide.md#start-a-task) to use the saved
 default, initially `current_repo`. Follow-up turns keep the conversation scope
 and workspace.
 
@@ -228,7 +228,7 @@ schema. App-only tools carry user authority:
 | `app_set_tasks_archived`, `app_preview_task_deletion`, `app_delete_tasks` | [Archive](panel-guide.md#archive-tasks) and deletion                  |
 | `app_set_task_read`, `app_mark_tasks_read`, `app_mark_task_unread_from`   | [Read state](panel-guide.md#read-and-unread-tasks)                    |
 | `app_set_task_speed`                                                      | A task's [speed](configuration.md#speed) from its next turn           |
-| `app_set_task_pins`                                                       | [Manage tasks](panel-guide.md#manage-tasks)                              |
+| `app_set_task_pins`                                                       | [Manage tasks](panel-guide.md#manage-tasks)                           |
 | `app_mark_updates_seen`                                                   | Mark [pending updates](panel-guide.md#pending-worker-updates) as seen |
 | `app_steer_queued_message`                                                | Moving a queued message into the running turn                         |
 

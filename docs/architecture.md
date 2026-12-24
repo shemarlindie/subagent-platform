@@ -1,7 +1,7 @@
 # Architecture
 
 Use this guide to understand runtime ownership and code boundaries before
-changing the extension.
+changing the code.
 
 - [Local development](development.md) covers workflows and checks.
 - [Host capabilities](host-capabilities.md) covers host integration contracts
@@ -82,9 +82,6 @@ can't exceed the host's MCP startup timeout.
 - The proxy can choose a free port and discovers the service through
   `service.json`. See [Service address](configuration.md#service-address) for
   port selection and overrides.
-- After a plugin update, the proxy asks an older service it started to drain.
-  See
-  [Updates and service handoff](task-continuation.md#updates-and-service-handoff).
 
 The Claude Code pane calls `panel_call` on the plugin's stdio proxy. The proxy
 keeps the service token and verifies the mod's random session key on each call
@@ -97,6 +94,26 @@ tool from Claude.
 | Service                         | Scheduling, approval authority, workspace lifecycle, messages, durable state and results |
 | Claude and Codex providers      | Runtime configuration, event translation, session continuation, streaming and interrupts |
 | Claude Code or Codex app-server | Tool use and context                                                                     |
+
+### Service handoff
+
+When a proxy connects, it compares itself with the running service. It reads
+`version`, `apiVersion` and `launcher` from `/health` and `installRoot` from
+`service.json`. Versions compare by semver precedence. `apiVersion` changes only
+when a release breaks the previous release's proxy.
+
+| Running service                                                         | The proxy                                                                       |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Started another way (`npm run dev`, `npm start`, a supervisor)          | Uses it if `apiVersion` matches. Otherwise refuses. It never stops the service. |
+| Started by a proxy, newer                                               | Uses it if `apiVersion` matches. Otherwise asks you to update the plugin.       |
+| Started by a proxy, same version and `apiVersion`, installation present | Uses it.                                                                        |
+| Any other proxy-started service                                         | Asks it to drain, then starts the new version once it exits.                    |
+
+A draining service starts no new turns. The new proxy forwards calls to it only
+while it has running turns and speaks the same API. Otherwise, calls wait for
+the new service. See
+[Updates and service handoff](task-continuation.md#updates-and-service-handoff)
+for what users see.
 
 ## Code ownership
 
@@ -199,10 +216,10 @@ writes commit in one transaction, and notifications run after commit. See
 
 ## Workspace and permission boundaries
 
-[Workspace selection](task-continuation.md#start-a-task) determines whether the
-worker uses the approved folder or a separate checkout. For both strategies, the
-changes feature stores provider-reported edits as task and latest-turn diffs.
-See [Recorded changes](mcp-reference.md#recorded-changes).
+A task's workspace strategy decides whether the worker uses the approved folder
+or a separate checkout. Either way, the changes feature stores its edits as task
+and latest-turn diffs. See
+[Recorded changes](mcp-reference.md#recorded-changes).
 
 Approved projects are canonical roots, with explicit parent grants where
 configured. Task arguments never grant access. The server validates repositories
