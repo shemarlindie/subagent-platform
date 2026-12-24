@@ -77,10 +77,10 @@ request conflicts with `main` or one of its required checks failed.
 
 If the workflow fails before its npm publish step, fix the problem on the branch
 and run it again. Once either package is published, the version is spent,
-because npm versions can't be republished. If the rest of the publish job fails,
-re-run the failed jobs. The re-run skips a package this commit already published
-and continues. If it needs a new commit, close the pull request without merging
-and release the next version.
+because npm versions can't be republished. If the publish job fails before it
+creates the GitHub release, re-run the failed jobs. The re-run skips a package
+this commit already published and continues. If it needs a new commit, close the
+pull request without merging and release the next version.
 
 If an install fails because npm returns 404 for the tarball, npm's CDN hasn't
 caught up yet. Wait a few minutes and re-run the failed jobs.
@@ -136,10 +136,10 @@ now.
 1. On npmjs.com, create a short-lived granular access token that can publish new
    packages in the `@subagent-platform` scope without a one-time password.
 2. Add it as the repository secret `NPM_TOKEN`.
-3. Run the release. Codex keeps using trusted publishing, because npm falls back
-   to the token only for a package without a trusted publisher. If the token
-   doesn't work, the job stops before publishing anything. Replace the token and
-   re-run the failed jobs.
+3. Run the release. npm tries trusted publishing first for each package and
+   falls back to the token for the new one. If the token doesn't work, the job
+   stops before publishing anything. Replace the token and re-run the failed
+   jobs.
 4. Set up trusted publishing for the new package, then delete the secret and
    revoke the token.
 

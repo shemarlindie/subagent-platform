@@ -87,6 +87,56 @@ type McpServer = {
   };
 };
 
+/** The fields of a `claude plugin list --json` entry that this test reads. */
+type ClaudePlugin = {
+  id: string;
+  version: string;
+  installPath: string;
+  mcpServers: { subx: { command: string; args: string[] } };
+};
+
+/** Runs a host's server command against an isolated service and checks both versions. */
+async function checkServer(
+  service: Service,
+  version: string,
+  command: { command: string; args: string[]; cwd: string },
+  env: Record<string, string>,
+) {
+  const client = new Client({ name: "marketplace-test", version: "1" });
+
+  await client.connect(
+    new StdioClientTransport({
+      ...command,
+      env: serviceEnv(service, env),
+      stderr: "pipe",
+    }),
+  );
+
+  try {
+    assert.equal(client.getServerVersion()?.version, version);
+    const { tools } = await client.listTools();
+    assert.ok(tools.some((tool) => tool.name === "start_task"));
+
+    const result = await client.callTool({
+      name: "list_projects",
+      arguments: {},
+    });
+
+    assert.ok(!result.isError, JSON.stringify(result.content));
+  } finally {
+    await client.close();
+  }
+
+  const health = await (
+    await fetch(`${await serviceOrigin(service)}/health`)
+  ).json();
+
+  assert.equal(health.version, version);
+  // The plugin's proxy started this service, so a later plugin update can
+  // hand it over to the new version.
+  assert.equal(health.launcher, "stdio");
+}
+
 // Without a host's CLI there is nothing to install with. CI installs both, so a
 // missing one fails there.
 const skipCodex = !codex && !process.env.CI;
@@ -174,41 +224,8 @@ describe.skipIf(skipCodex)("marketplace install with the Codex CLI", () => {
     assert.equal(server.transport.env.PLUGIN_ROOT, installed);
 
     // Run the command Codex would, against an isolated data directory and port.
-    const client = new Client({ name: "marketplace-test", version: "1" });
-
-    await client.connect(
-      new StdioClientTransport({
-        command: server.transport.command,
-        args: server.transport.args,
-        cwd: server.transport.cwd,
-        env: serviceEnv(service, server.transport.env),
-        stderr: "pipe",
-      }),
-    );
-
-    try {
-      assert.equal(client.getServerVersion()?.version, version);
-      const { tools } = await client.listTools();
-      assert.ok(tools.some((tool) => tool.name === "start_task"));
-
-      const result = await client.callTool({
-        name: "list_projects",
-        arguments: {},
-      });
-
-      assert.ok(!result.isError, JSON.stringify(result.content));
-    } finally {
-      await client.close();
-    }
-
-    const health = await (
-      await fetch(`${await serviceOrigin(service)}/health`)
-    ).json();
-
-    assert.equal(health.version, version);
-    // The plugin's proxy started this service, so a later plugin update can
-    // hand it over to the new version.
-    assert.equal(health.launcher, "stdio");
+    const { command, args, cwd, env } = server.transport;
+    await checkServer(service, version, { command, args, cwd }, env);
   });
 });
 
@@ -261,7 +278,7 @@ test.skipIf(skipClaude)(
 
     const { version } = JSON.parse(await readFile("package.json", "utf8"));
 
-    const plugins: { id: string; version: string }[] = JSON.parse(
+    const plugins: ClaudePlugin[] = JSON.parse(
       await runClaude("plugin", "list", "--json"),
     );
 
@@ -269,20 +286,30 @@ test.skipIf(skipClaude)(
       ({ id }) => id === "subagent-platform@shemarlindie",
     );
 
-    assert.equal(installed?.version, version);
+    assert.ok(installed, JSON.stringify(plugins));
+    assert.equal(installed.version, version);
+
+    // Run the command Claude Code would, which expands the plugin's folder.
+    const { command, args } = installed.mcpServers.subx;
+    const { installPath } = installed;
+
+    await checkServer(
+      service,
+      version,
+      {
+        command,
+        args: args.map((arg) =>
+          arg.replace("${CLAUDE_PLUGIN_ROOT}", installPath),
+        ),
+        cwd: root,
+      },
+      { CLAUDE_PLUGIN_ROOT: installPath },
+    );
 
     assert.match(
       await runClaude("mcp", "list"),
       /^plugin:subagent-platform:subx: .*Connected$/m,
     );
-
-    // Connecting starts the shared service from the installed package.
-    const health = await (
-      await fetch(`${await serviceOrigin(service)}/health`)
-    ).json();
-
-    assert.equal(health.version, version);
-    assert.equal(health.launcher, "stdio");
   },
   120_000,
 );
