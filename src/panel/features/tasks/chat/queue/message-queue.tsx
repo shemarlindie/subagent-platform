@@ -9,6 +9,7 @@ import type { Task } from "../../../../app/state/types.ts";
 import { Button } from "../../../../shared/components/button/button.tsx";
 import { useAutoList } from "../../../../shared/components/motion/auto-list.ts";
 import { Presence } from "../../../../shared/components/motion/presence.tsx";
+import { projectRemoved } from "../../../projects/selectors.ts";
 import { QueueMessageText } from "./queue-message-text.tsx";
 import { QueuedMessageRow, type QueueAction } from "./queued-message-row.tsx";
 import { UncertainMessageRow } from "./uncertain-message-row.tsx";
@@ -56,6 +57,11 @@ export const MessageQueue = memo(function MessageQueue({
 }: MessageQueueProps) {
   const controller = useController();
   const busy = useSnapshot((state) => state.busy);
+
+  const removed = useSnapshot((state) =>
+    projectRemoved(state, findTask(state, taskId)),
+  );
+
   const [error, setError] = useState<string>();
   const [drag, setDrag] = useState<QueueDrag>();
   // Steers the worker already has lead the queue and stay there.
@@ -133,7 +139,7 @@ export const MessageQueue = memo(function MessageQueue({
           <Button
             variant="text"
             underline
-            disabled={busy}
+            disabled={busy || removed}
             onClick={() => controller.run(resume)}
           >
             Retry turn
@@ -178,7 +184,7 @@ export const MessageQueue = memo(function MessageQueue({
                   <Button
                     variant="text"
                     underline
-                    disabled={busy}
+                    disabled={busy || removed}
                     onClick={() => controller.run(resume)}
                   >
                     Resume

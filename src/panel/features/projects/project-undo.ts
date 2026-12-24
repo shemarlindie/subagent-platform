@@ -23,7 +23,7 @@ async function reload(context: ProjectUndoContext) {
 async function add(context: ProjectUndoContext, project: Project) {
   const { repository } = await context.tool<{ repository: string }>(
     "app_register_project",
-    { repository: project.repository },
+    { repository: project.repository, exact: true },
   );
 
   const name = projectName(project);

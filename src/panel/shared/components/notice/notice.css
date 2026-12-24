@@ -68,6 +68,13 @@
 .notice-message code {
   font-size: var(--font-text-xs-size);
 }
+.notice-meta code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.notice > .form-error {
+  margin: 0;
+}
 /* Short metadata shares the heading row. Long names wrap to their own line. */
 @container notice (width > 295px) {
   .notice-copy:has(> h3) {

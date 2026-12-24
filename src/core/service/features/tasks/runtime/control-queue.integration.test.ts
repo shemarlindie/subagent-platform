@@ -5,6 +5,7 @@ import { test, vi } from "vitest";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
 import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import { callTool } from "../../../platform/server/tools.ts";
+import { Projects } from "../../projects/projects.ts";
 import type { RunContext } from "../../providers/types.ts";
 import {
   eventData,
@@ -86,6 +87,42 @@ test("a queued message waits for its own turn, which follows at once", async () 
   assert.equal(idle.state, "started");
   await until(() => store.get(t.id, "alice").turn === 3);
 });
+
+test.each(["queue", "interrupt"] as const)(
+  "messages sent with %s wait when the project is removed during the turn",
+  async (delivery) => {
+    const { c, store, task: t, recorder, turns } = await startHeldTask();
+    c.projects = new Projects(store.database, c.workspaces);
+    await c.projects.register(t.repository);
+    c.projects.remove(t.repository);
+
+    const sent = await c.send("alice", t.id, "Then write the docs", "user", {
+      delivery,
+    });
+
+    assert.equal(sent.state, "queued");
+    turns.release();
+    await until(() => !!store.get(t.id, "alice").queue_paused);
+
+    const held = store.get(t.id, "alice");
+    assert.equal(held.turn, 1);
+
+    assert.equal(
+      held.status,
+      delivery === "queue" ? "completed" : "interrupted",
+    );
+
+    assert.deepEqual(
+      held.queue.map((m) => m.message),
+      ["Then write the docs"],
+    );
+
+    await c.projects.register(t.repository);
+    c.resumeQueue("alice", t.id);
+    await until(() => store.get(t.id, "alice").status === "completed");
+    assert.deepEqual(recorder.prompts.slice(1), ["Then write the docs"]);
+  },
+);
 
 test("a steer the turn ends without taking starts the next turn from the front of the queue", async () => {
   const { c, store, task: t, recorder, turns } = await startHeldTask("[late]");

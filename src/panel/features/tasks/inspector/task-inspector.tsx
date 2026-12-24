@@ -4,11 +4,11 @@ import { useSnapshot } from "../../../app/state/controller-context.tsx";
 import { selectedTask } from "../../../app/state/selectors.ts";
 import { Icon } from "../../../shared/components/icons/icons.tsx";
 import { LoadingSwap } from "../../../shared/components/loading-skeleton/loading-swap.tsx";
-import { Notice } from "../../../shared/components/notice/notice.tsx";
 import { NewTaskView } from "../../delegation/new-task/new-task-view.tsx";
-import { projectApproved } from "../../projects/selectors.ts";
+import { projectRemoved } from "../../projects/selectors.ts";
 import { ArchivedTaskNotice } from "../archive/archived-task-notice.tsx";
 import { EvidenceTabs } from "../evidence/evidence-tabs.tsx";
+import { RemovedProjectNotice } from "./removed-project-notice.tsx";
 import { TaskInspectorLoading } from "./task-inspector-loading.tsx";
 import { TaskHeaderSkeleton } from "./task-inspector-skeleton.tsx";
 import { TaskMenu } from "./task-menu.tsx";
@@ -17,20 +17,17 @@ import { useArrivalMotion } from "./use-arrival-motion.ts";
 import { useNewTaskMotion } from "./use-new-task-motion.ts";
 
 export function TaskInspector() {
-  const { selected, newTask, taskListLoading, task, projectRemoved } =
-    useSnapshot(["selected", "newTask", "taskListLoading"], (state) => {
+  const { selected, newTask, taskListLoading, task, removed } = useSnapshot(
+    ["selected", "newTask", "taskListLoading"],
+    (state) => {
       const task = selectedTask(state);
 
       return {
         task,
-        projectRemoved: Boolean(
-          task &&
-          state.projectsLoaded &&
-          !(state.chat?.task === task.id && state.chat.missing) &&
-          !projectApproved(state.projects, task.repository),
-        ),
+        removed: projectRemoved(state, task),
       };
-    });
+    },
+  );
 
   const { detailRef, headerRef, stacked } = useStackedLayout(task?.id);
 
@@ -85,11 +82,8 @@ export function TaskInspector() {
                     <TaskMenu task={task} />
                   </div>
                   <ArchivedTaskNotice task={task} />
-                  {projectRemoved && (
-                    <Notice
-                      tone="warning"
-                      message="Add this project again before starting another turn. You can still view its task history."
-                    />
+                  {removed && (
+                    <RemovedProjectNotice key={task.id} task={task} />
                   )}
                 </>
               ) : null}
