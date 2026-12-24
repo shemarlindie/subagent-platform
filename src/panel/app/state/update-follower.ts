@@ -237,9 +237,9 @@ export class UpdateFollower {
 
     this.revision = read.revision;
     if (read.previews) this.previews?.receive(read.previews);
-    if (this.context.hidden()) return changed;
-
+    // Actions on a preview need the recovered connection while the panel is hidden.
     this.context.status(CONNECTION.connected);
+    if (this.context.hidden()) return changed;
 
     // The view goes first, so a draft that cleared finds its stored message.
     if (changed || read.view || this.context.needsScope()) {
