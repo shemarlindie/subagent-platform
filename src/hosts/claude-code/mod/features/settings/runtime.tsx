@@ -1,7 +1,6 @@
 import type { RuntimeChoice } from "../../../../../core/shared/about/types.ts";
 import {
-  runtimeNote,
-  runtimeOptions,
+  runtimeField,
   WINDOWS,
 } from "../../../../../panel/features/settings/runtime-choice.ts";
 import { Choice } from "../../ui/choice.tsx";
@@ -24,10 +23,7 @@ export function Runtime({ active }: { active: string | null }) {
   return (
     <Box flexDirection="column" gap="xs">
       <Choice
-        label="Runs in"
-        help={runtimeNote(choice, active)}
-        value={(choice ? choice.distro : active) ?? WINDOWS}
-        options={runtimeOptions(choice, active)}
+        {...runtimeField(choice, active)}
         onSelect={(value) =>
           controller.run(async () => {
             local.set(

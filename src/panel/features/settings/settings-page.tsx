@@ -238,7 +238,7 @@ export function SettingsPage() {
   );
 
   sectionViews.push(
-    ...runtimeSections(search, settings, controller.transport.embedded),
+    ...runtimeSections(search, settings, selectedSection),
     transferSection(search, {
       ready: !loading,
       edited: total > 0,

@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, type ExecFileException } from "node:child_process";
 import { promisify } from "node:util";
 
 import { minimumNode } from "../service/runtime.ts";
@@ -22,7 +22,7 @@ export function setupProblem(distro: string, output: string) {
 
   // WSL1 reports an older kernel whose name capitalizes Microsoft.
   if (!found.get("kernel")?.includes("microsoft")) {
-    return `${distro} is not a WSL2 distro. Convert it with: wsl --set-version ${distro} 2`;
+    return `${distro} is not a WSL2 distro. Convert it with: wsl --set-version "${distro}" 2`;
   }
 
   if (!found.has("interop")) {
@@ -39,7 +39,10 @@ export function setupProblem(distro: string, output: string) {
     return `Node.js was not found in ${distro}. Install Node.js ${minimumNode} or later for Linux.`;
   }
 
-  if (Number(node.match(/^v(\d+)/)?.[1]) < minimumNode) {
+  const major = Number(node.match(/^v(\d+)/)?.[1]);
+
+  // An unreadable version is not a number, which no comparison accepts.
+  if (!(major >= minimumNode)) {
     return `${distro} has Node.js ${node}. Install Node.js ${minimumNode} or later for Linux.`;
   }
 
@@ -51,8 +54,8 @@ export function setupProblem(distro: string, output: string) {
 }
 
 /** Throws with the problem and its fix when the plugin can't run in the distro. */
-export async function requireDistroSetup(distro: string, entry: string) {
-  const { args, env } = setupCheckCommand(distro, entry);
+export async function requireDistroSetup(distro: string) {
+  const { args, env } = setupCheckCommand(distro);
   let output: string;
 
   try {
@@ -62,12 +65,7 @@ export async function requireDistroSetup(distro: string, entry: string) {
       windowsHide: true,
     }));
   } catch (error) {
-    const { killed, stdout, stderr, code } = error as {
-      killed?: boolean;
-      stdout?: string;
-      stderr?: string;
-      code?: string | number;
-    };
+    const { killed, stdout, stderr, code } = error as ExecFileException;
 
     const reason = killed
       ? `It did not answer within ${setupTimeout / 1000} s.`

@@ -467,36 +467,3 @@ test.runIf(process.platform === "win32").for([
     await assert.rejects(readFile(join(data, "service.log")));
   },
 );
-
-test.runIf(process.platform === "win32")(
-  "only the user's interface can choose where the plugin runs, from the listed distros",
-  async (t) => {
-    const data = await testDirectory(t, "stdio-proxy-runtime-");
-    const file = join(data, "runtime.json");
-    await writeFile(file, '{"distro":"subagent-platform-missing"}');
-    const codex = await proxy(t, { data }, {}, "dist/stdio.js");
-    const claude = await proxy(t, { data }, {}, "dist/claude-code-stdio.js");
-    const name = "app_set_runtime_choice";
-
-    const listed = (await codex.client.listTools()).tools.find(
-      (tool) => tool.name === name,
-    );
-
-    expect(listed?._meta?.ui).toMatchObject({ visibility: ["app"] });
-
-    expect(
-      (await claude.client.listTools()).tools.map((tool) => tool.name),
-    ).not.toContain(name);
-
-    const choose = (distro: string | null) =>
-      codex.client.callTool({ name, arguments: { distro } });
-
-    const refused = await choose("subagent-platform-other");
-    expect(refused.isError).toBe(true);
-    expect(await readFile(file, "utf8")).toContain("subagent-platform-missing");
-
-    // Switching back works even while the chosen distro can't start.
-    expect((await choose(null)).isError).toBe(false);
-    await assert.rejects(readFile(file));
-  },
-);

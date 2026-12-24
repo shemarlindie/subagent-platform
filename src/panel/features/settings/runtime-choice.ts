@@ -11,24 +11,27 @@ export const WINDOWS = "";
 export const runtimeLabel = (distro?: string | null) =>
   distro ? `${distro} (WSL2)` : "Windows";
 
-/** The places to choose from, which include the current one while they load. */
-export const runtimeOptions = (
+/**
+ * The control for where the plugin runs. It shows the current place until the
+ * choice loads, and its help says when a change needs a restart.
+ */
+export function runtimeField(
   choice: RuntimeChoice | undefined,
   active: string | null,
-) =>
-  [
-    WINDOWS,
-    ...new Set([
-      ...(choice?.distros ?? []),
-      ...[choice?.distro, active].filter((distro) => distro != null),
-    ]),
-  ].map((value) => ({ value, label: runtimeLabel(value) }));
+) {
+  const { distro, distros } = choice ?? { distro: active, distros: [] };
+  const value = distro ?? WINDOWS;
 
-/** What a choice means, or how a changed one takes effect. */
-export const runtimeNote = (
-  choice: RuntimeChoice | undefined,
-  active: string | null,
-) =>
-  choice && choice.distro !== active
-    ? `Restart Codex and Claude Code to switch to ${runtimeLabel(choice.distro)}.`
-    : "Windows and each distro keep their own tasks, settings and sign-ins.";
+  return {
+    label: "Runs in",
+    value,
+    options: [...new Set([WINDOWS, ...distros, value])].map((option) => ({
+      value: option,
+      label: runtimeLabel(option),
+    })),
+    help:
+      distro === active
+        ? "Windows and each distro keep their own tasks, settings and sign-ins."
+        : `Restart Codex and Claude Code to switch to ${runtimeLabel(distro)}.`,
+  };
+}

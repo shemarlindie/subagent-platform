@@ -8,11 +8,7 @@ import {
   type ToolReply,
 } from "../../../shared/panel/tool-reply.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
-import {
-  readHints,
-  type HostAdapter,
-  type HostHints,
-} from "../host/host-adapter.ts";
+import { readHints, type HostAdapter } from "../host/host-adapter.ts";
 import { delegationPanel } from "../panel/panel.ts";
 import { connectService } from "../service/launcher.ts";
 import { packagePath, packageVersion } from "../service/runtime.ts";
@@ -30,7 +26,6 @@ import {
   toolStructuredContent,
   withConversation,
 } from "./tools.ts";
-import type { AnyTool } from "./tools/definition.ts";
 
 /**
  * How long a proxied call may take: the folder picker waits for the user,
@@ -73,8 +68,6 @@ export interface StdioProxyOptions {
   ) => void | Promise<string[]>;
   /** Set in a WSL distro, where the host still sends Windows paths. */
   paths?: WslPaths;
-  /** Tools this proxy runs itself, without the service. */
-  ownTools?: Record<string, AnyTool>;
   /** Finds or starts the service. The default is this machine's own. */
   connect?: () => Promise<ServiceConnection>;
 }
@@ -89,7 +82,6 @@ export async function runStdioProxy({
   name,
   extend,
   paths,
-  ownTools = {},
   connect = connectService,
 }: StdioProxyOptions) {
   const service = serviceClient(async () => {
@@ -99,12 +91,9 @@ export async function runStdioProxy({
   });
 
   // Definitions supply schemas only; the proxy forwards calls to the service.
-  const tools = {
-    ...definitions({} as Control, "local", host),
-    ...ownTools,
-  };
+  const tools = definitions({} as Control, "local", host);
 
-  const hintsFor = (meta?: Record<string, unknown>): HostHints => {
+  const hintsFor = (meta?: Record<string, unknown>) => {
     const hints = readHints(host, meta);
     if (!paths || !hints.directory) return hints;
 
@@ -116,14 +105,6 @@ export async function runStdioProxy({
 
     if (!d) {
       return { error: `Unknown tool: ${tool}` };
-    }
-
-    if (Object.hasOwn(ownTools, tool)) {
-      try {
-        return { result: await d.run(d.schema.parse(input)) };
-      } catch (error) {
-        return { error: (error as Error).message };
-      }
     }
 
     let args = input;

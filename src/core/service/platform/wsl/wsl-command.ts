@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { win32 } from "node:path";
 
 import { dataDirectory } from "../service/environment.ts";
+import { packagePath } from "../service/runtime.ts";
 import { wslExecutableEnv } from "../service/service-process.ts";
 import { windowsDataEnv, windowsHomeEnv } from "./windows-folders.ts";
 
@@ -10,7 +11,7 @@ export const wslExecutable = win32.join(
   "System32\\wsl.exe",
 );
 
-/** The plugin's proxy entry, which WSL converts to its Linux path. */
+/** The packaged entry a command uses, which WSL converts to its Linux path. */
 const entryEnv = "SUBAGENT_PLATFORM_ENTRY";
 const checkEnv = "SUBAGENT_PLATFORM_SETUP_CHECK";
 
@@ -68,8 +69,12 @@ export const proxyCommand = (distro: string, entry: string) =>
   wslCommand(distro, entry, `node --enable-source-maps "$${entryEnv}"`);
 
 /** The `wsl.exe` call that checks the distro's setup. */
-export function setupCheckCommand(distro: string, entry: string) {
-  const { args, env } = wslCommand(distro, entry, `sh -c "$${checkEnv}"`);
+export function setupCheckCommand(distro: string) {
+  const { args, env } = wslCommand(
+    distro,
+    packagePath("dist/start-service.js"),
+    `sh -c "$${checkEnv}"`,
+  );
 
   return { args, env: { ...env, [checkEnv]: setupCheck } };
 }

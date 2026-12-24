@@ -3,9 +3,7 @@
 The plugin can run its service and workers in a WSL2 distro while Codex and
 Claude Code stay on Windows. By default, everything runs on Windows.
 
-## Set up the distro
-
-Inside the distro:
+## Set up inside the distro
 
 1. Install Node.js 24 or later and Git for Linux.
 2. Install the CLIs you want to use, then run `claude auth login` and
@@ -24,11 +22,12 @@ interop and drive mounting must stay on.
    first and explains anything missing.
 2. Restart Codex and Claude Code.
 
-Choose **Windows** in the same place to switch back. Windows and each distro
-keep their own tasks, settings, sign-ins and approved projects.
+Choose **Windows** in the same place to switch back, or before you switch to
+another distro. Windows and each distro keep their own tasks, settings, sign-ins
+and approved projects.
 
-If the distro stops working and you can't open Settings, delete `runtime.json`
-on Windows, then restart both apps.
+If the distro stops working and you can't open Settings, delete the
+`runtime.json` that the error names, then restart both apps. By default:
 
 ```powershell
 Remove-Item "$HOME\.local\share\subagent-platform\runtime.json"
@@ -40,5 +39,7 @@ Remove-Item "$HOME\.local\share\subagent-platform\runtime.json"
   Folders in another distro or on a network share don't work.
 - Worktrees made by Git for Windows don't open. Use the main checkout or a clone
   inside Linux. Running `git worktree prune` in Linux removes their records.
+- Codex and Claude Code installed inside the distro can't use the plugin while
+  the Windows apps use it there.
 - `wsl --shutdown` and `wsl --terminate` interrupt running tasks. Send a message
   to continue them.

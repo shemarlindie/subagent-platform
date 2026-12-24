@@ -8,7 +8,6 @@ import { packagePath } from "../service/runtime.ts";
 import { requireDistroSetup } from "./distro-setup.ts";
 import { withoutWindowsFolders } from "./drive-mounts.ts";
 import { readChosenDistro, runtimeChoicePath } from "./runtime-choice.ts";
-import { runtimeTools } from "./runtime-tools.ts";
 import { wslPaths } from "./windows-host.ts";
 import { proxyCommand, wslExecutable } from "./wsl-command.ts";
 
@@ -22,7 +21,6 @@ export async function runHostProxy(
   entry: "stdio.js" | "claude-code-stdio.js",
   host: Pick<StdioProxyOptions, "host" | "name" | "extend">,
 ) {
-  const entryPath = packagePath("dist", entry);
   const paths = wslPaths();
 
   if (paths) {
@@ -31,21 +29,16 @@ export async function runHostProxy(
       paths.drives,
     );
 
-    return runStdioProxy({
-      ...host,
-      paths,
-      ownTools: runtimeTools(entryPath),
-    });
+    return runStdioProxy({ ...host, paths });
   }
 
   if (process.platform !== "win32") return runStdioProxy(host);
 
-  const options = { ...host, ownTools: runtimeTools(entryPath) };
   let distro: string | undefined;
 
   try {
     distro = readChosenDistro();
-    if (distro) await requireDistroSetup(distro, entryPath);
+    if (distro) await requireDistroSetup(distro);
   } catch (error) {
     const unavailable = new Error(
       `${(error as Error).message} Restart the app to try again. To run on Windows instead, delete ${runtimeChoicePath()} and restart the app.`,
@@ -53,14 +46,14 @@ export async function runHostProxy(
     );
 
     return runStdioProxy({
-      ...options,
+      ...host,
       connect: () => Promise.reject(unavailable),
     });
   }
 
-  if (!distro) return runStdioProxy(options);
+  if (!distro) return runStdioProxy(host);
 
-  const { args, env } = proxyCommand(distro, entryPath);
+  const { args, env } = proxyCommand(distro, packagePath("dist", entry));
 
   // The distro's proxy reads and writes this process's own stdio, so it ends
   // when the host closes it.

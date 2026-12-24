@@ -7,8 +7,7 @@ import { errorMessage } from "../../shared/utils/error-message.ts";
 import {
   RUNTIME_KEYWORDS,
   RUNTIME_TITLE,
-  runtimeNote,
-  runtimeOptions,
+  runtimeField,
   WINDOWS,
 } from "./runtime-choice.ts";
 import { SettingsSearchHighlight } from "./search/settings-search-highlight.tsx";
@@ -18,14 +17,14 @@ import type { SettingsDocument } from "./types.ts";
 
 /**
  * Where the plugin runs, on a Windows PC. Its choice applies at once, apart
- * from Save. Only an embedded panel's host can change it.
+ * from Save.
  */
 export function runtimeSections(
   search: SettingsSearch,
   settings: SettingsDocument | undefined,
-  embedded: boolean,
+  selected: string | undefined,
 ): SettingsSectionView[] {
-  if (!settings?.runtime || !embedded) return [];
+  if (!settings?.runtime) return [];
   const found = search.matches(RUNTIME_KEYWORDS);
 
   return [
@@ -35,22 +34,51 @@ export function runtimeSections(
       hidden: !found,
       matches: found ? 1 : 0,
       score: 3,
-      content: <SettingsRuntime active={settings.runtime.distro} />,
+      content: (
+        <SettingsRuntime
+          active={settings.runtime.distro}
+          shown={selected === "runtime" || (search.active && found)}
+        />
+      ),
     },
   ];
 }
 
-function SettingsRuntime({ active }: { active: string | null }) {
+type SettingsRuntimeProps = {
+  active: string | null;
+  /** Listing the distros runs WSL, so it waits until the section shows. */
+  shown: boolean;
+};
+
+function SettingsRuntime({ active, shown }: SettingsRuntimeProps) {
   const controller = useController();
   const [choice, setChoice] = useState<RuntimeChoice>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
 
+  // A later read could undo a choice that is still being saved.
+  const unread = shown && !choice;
+
   useEffect(() => {
-    controller
-      .tool<RuntimeChoice>("app_get_runtime_choice")
-      .then(setChoice, (reason: unknown) => setError(errorMessage(reason)));
-  }, [controller]);
+    if (!unread) return;
+
+    let current = true;
+
+    controller.tool<RuntimeChoice>("app_get_runtime_choice").then(
+      (read) => {
+        if (!current) return;
+        setChoice(read);
+        setError(undefined);
+      },
+      (reason: unknown) => {
+        if (current) setError(errorMessage(reason));
+      },
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [controller, unread]);
 
   function choose(next: string) {
     setSaving(true);
@@ -64,22 +92,22 @@ function SettingsRuntime({ active }: { active: string | null }) {
       .finally(() => setSaving(false));
   }
 
+  const { help, ...field } = runtimeField(choice, active);
+
   return (
     <div className="setting-row">
       <div className="setting-text">
         <label htmlFor="settings-runtime" className="setting-label">
-          <SettingsSearchHighlight text="Runs in" />
+          <SettingsSearchHighlight text={field.label} />
         </label>
         <p id="settings-runtime-note" className="help">
-          {runtimeNote(choice, active)}
+          {help}
         </p>
       </div>
       <div className="setting-control">
         <SelectField
+          {...field}
           id="settings-runtime"
-          label="Runs in"
-          value={(choice ? choice.distro : active) ?? WINDOWS}
-          options={runtimeOptions(choice, active)}
           loading={saving}
           loadingLabel="Checking…"
           disabled={!choice}

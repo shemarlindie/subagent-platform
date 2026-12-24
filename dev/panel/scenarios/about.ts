@@ -37,18 +37,17 @@ const previewRuntimes = {
   },
 } satisfies Record<PreviewRuntime, Partial<AboutInfo["runtime"]>>;
 
-/** The proxy's own tools for choosing where the plugin runs. */
+/** What the tools for choosing where the plugin runs return. */
 export const previewRuntimeChoice = (
   runsIn: PreviewRuntime | undefined,
   chosen: unknown,
 ) => {
-  const distros = ["Ubuntu", "Debian"];
+  // From inside a distro, only that one is offered.
+  const distro = runsIn === "wsl" ? "Ubuntu" : null;
+  const distros = distro ? [distro] : ["Ubuntu", "Debian"];
 
   return {
-    app_get_runtime_choice: {
-      distro: runsIn === "wsl" ? "Ubuntu" : null,
-      distros,
-    },
+    app_get_runtime_choice: { distro, distros },
     app_set_runtime_choice: { distro: chosen, distros },
   };
 };
