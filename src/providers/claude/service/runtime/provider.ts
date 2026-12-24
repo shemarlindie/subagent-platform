@@ -30,6 +30,7 @@ import { claudeSettingsSchema } from "../../shared/settings.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 import { ClaudeCli, claudeCliSupport } from "../configuration/executable.ts";
 import type { SettingsReader } from "../configuration/session-settings.ts";
+import { ClaudeSignInEnd } from "../configuration/sign-in.ts";
 import { claudeTaskPolicy } from "../configuration/task-policy.ts";
 import { claudeUpgradeInfo } from "../configuration/upgrade.ts";
 import {
@@ -101,13 +102,12 @@ export class ClaudeAgentProvider implements Provider {
   private commandLists: ClaudeCommands;
   private sandbox: ClaudeSandboxCheck;
   readonly planUsage: ClaudePlanUsage;
-  /** When the claude.ai sign-in ends, as the latest result reported it. */
-  private credentialExpiresAt?: string;
 
   constructor(
     private launch: typeof query = query,
     private cli: Pick<ClaudeCli, "status" | "executable"> = new ClaudeCli(),
     private fullEvents = false,
+    private signInEnd = new ClaudeSignInEnd(),
   ) {
     this.discoveries = new ClaudeDiscoveries(launch, cli);
     this.commandLists = new ClaudeCommands(launch, cli);
@@ -141,19 +141,21 @@ export class ClaudeAgentProvider implements Provider {
     repository?: string,
   ): Promise<ProviderReadiness> {
     const status = await this.cli.status(options);
-    if (!status.ready) return status;
+    const { executable: path } = status.details;
+    if (!status.ready || !path) return status;
 
-    if (
+    const [signedOut, endsAt] = await Promise.all([
       repository &&
-      // The project's settings can hold the key.
-      (await (await this.discoveries.get(true, repository)).signedOut(options))
-    ) {
+        // The project's settings can hold the key.
+        (await this.discoveries.get(true, repository)).signedOut(options),
+      this.signInEnd.get(path, options),
+    ]);
+
+    if (signedOut) {
       return signedOutReadiness(status, claudeMetadata.signInCommand);
     }
 
-    return this.credentialExpiresAt
-      ? { ...status, credential_expires_at: this.credentialExpiresAt }
-      : status;
+    return endsAt ? { ...status, credential_expires_at: endsAt } : status;
   }
 
   async updateMetadata(refresh: boolean) {
@@ -454,13 +456,6 @@ export class ClaudeAgentProvider implements Provider {
           "startup_failure_reason" in m && m.startup_failure_reason
             ? m
             : undefined;
-
-        // Absent for an API key, so a switch from claude.ai clears it. Only a
-        // result the CLI numbered can report the sign-in, and a refusal ran no
-        // requests, so other results keep the known date.
-        if (m.result_index !== undefined && !refusal) {
-          this.credentialExpiresAt = m.credential_expires_at;
-        }
 
         logger.logEvent("info", "provider.result", {
           subtype: m.subtype,

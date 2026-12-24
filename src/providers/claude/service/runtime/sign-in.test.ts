@@ -4,6 +4,7 @@ import type { AccountInfo, query } from "@anthropic-ai/claude-agent-sdk";
 import { onTestFinished, test, vi } from "vitest";
 
 import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
+import { ClaudeSignInEnd } from "../configuration/sign-in.ts";
 import { ClaudeAgentProvider } from "./provider.ts";
 
 const signedOut: AccountInfo = {
@@ -12,7 +13,10 @@ const signedOut: AccountInfo = {
 };
 
 /** A provider whose sessions report `account()`, with their launch options. */
-function signIn(account: () => AccountInfo | Promise<AccountInfo>) {
+function signIn(
+  account: () => AccountInfo | Promise<AccountInfo>,
+  endsAt?: string,
+) {
   const launch = vi.fn(() => ({
     initializationResult: async () => ({
       account: await account(),
@@ -24,6 +28,8 @@ function signIn(account: () => AccountInfo | Promise<AccountInfo>) {
   const provider = new ClaudeAgentProvider(
     launch as unknown as typeof query,
     readyClaudeCli,
+    false,
+    new ClaudeSignInEnd(async () => endsAt),
   );
 
   return { provider, launch };
@@ -74,4 +80,11 @@ test("Claude stays ready when its sign-in can't be read", async () => {
   const { provider, launch } = signIn(() => signedOut);
   assert.equal((await provider.readiness()).ready, true);
   assert.equal(launch.mock.calls.length, 0);
+});
+
+test("readiness reports when the sign-in ends before any task runs", async () => {
+  const endsAt = "2026-11-25T12:00:00.000Z";
+  const { provider } = signIn(() => ({}), endsAt);
+
+  assert.equal((await provider.readiness()).credential_expires_at, endsAt);
 });
