@@ -149,9 +149,7 @@
   box-shadow: var(--shadow-sm), var(--shadow-hairline);
 }
 .view-option[data-disabled] {
-  opacity: 0.4;
   background: none;
-  cursor: default;
 }
 [role="tabpanel"]:focus-visible {
   outline: var(--focus-ring);
