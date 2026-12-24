@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { test, vi } from "vitest";
 
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { claudeTaskPolicy } from "../../../../../providers/claude/service/configuration/task-policy.ts";
 import { claudeMetadata } from "../../../../../providers/claude/shared/metadata.ts";
 import type {
@@ -76,9 +77,13 @@ test("discovery and effort validation use each owner's current settings", async 
 
   const { c, repo, store } = await setup(provider);
 
-  c.settings.update("alice", {
-    set: { providers: { claude: { claude_code_settings: false } } },
-  });
+  c.settings.update(
+    "alice",
+    {
+      set: { providers: { claude: { claude_code_settings: false } } },
+    },
+    testHost,
+  );
 
   const alice = (await c.availableWorkers("alice"))[0];
   const bob = (await c.availableWorkers("bob"))[0];
@@ -93,20 +98,24 @@ test("discovery and effort validation use each owner's current settings", async 
     reasoning_effort: "high",
   };
 
-  const task = await c.start("alice", request);
+  const task = await c.start("alice", request, testHost);
   await until(() => store.get(task.id, "alice").status === "completed");
 
   await assert.rejects(
-    c.start("bob", request),
+    c.start("bob", request, testHost),
     /does not support high reasoning/,
   );
 
-  c.settings.update("alice", {
-    set: { providers: { claude: { claude_code_settings: true } } },
-  });
+  c.settings.update(
+    "alice",
+    {
+      set: { providers: { claude: { claude_code_settings: true } } },
+    },
+    testHost,
+  );
 
   await assert.rejects(
-    c.start("alice", request),
+    c.start("alice", request, testHost),
     /does not support high reasoning/,
   );
 
@@ -141,11 +150,15 @@ test("discovery and start checks follow the task's project, and an unapproved fo
   assert.equal(folders.at(-1), undefined);
 
   await assert.rejects(
-    c.start("alice", {
-      ...input(repo),
-      model: "configured-model",
-      reasoning_effort: "high",
-    }),
+    c.start(
+      "alice",
+      {
+        ...input(repo),
+        model: "configured-model",
+        reasoning_effort: "high",
+      },
+      testHost,
+    ),
     /does not support high reasoning/,
   );
 
@@ -158,7 +171,7 @@ test("a removed project's folder isn't read for a task's commands or speeds", as
   provider.commands = read;
   provider.taskModels = read;
   const { c, repo, store } = await setup(provider);
-  const { id } = await c.start("alice", input(repo));
+  const { id } = await c.start("alice", input(repo), testHost);
   await until(() => store.get(id, "alice").status === "completed");
 
   c.projects = new Projects(store.database, c.workspaces);
@@ -197,7 +210,7 @@ test("an unready provider blocks task starts and model discovery but stays liste
   assert.equal(discoveries, 0);
 
   await assert.rejects(
-    c.start("alice", input(repo)),
+    c.start("alice", input(repo), testHost),
     /not found on the service/,
   );
 
@@ -241,7 +254,7 @@ test("known model effort metadata rejects invalid work before queueing while unk
   const { c, store, repo } = await setup(provider);
 
   await assert.rejects(
-    c.start("alice", { ...input(repo), reasoning_effort: "high" }),
+    c.start("alice", { ...input(repo), reasoning_effort: "high" }, testHost),
     /does not support high reasoning/,
   );
 
@@ -249,7 +262,11 @@ test("known model effort metadata rejects invalid work before queueing while unk
 
   for (const model of ["no-effort", "limited-effort"]) {
     await assert.rejects(
-      c.start("alice", { ...input(repo), model, reasoning_effort: "high" }),
+      c.start(
+        "alice",
+        { ...input(repo), model, reasoning_effort: "high" },
+        testHost,
+      ),
       /does not support high reasoning/,
     );
 
@@ -262,11 +279,15 @@ test("known model effort metadata rejects invalid work before queueing while unk
       { model: "custom-model", reasoning_effort: "high" },
       { model: "limited-effort", reasoning_effort: "low" },
     ].map(async ({ model, reasoning_effort }) => {
-      const task = await c.start("alice", {
-        ...input(repo),
-        model,
-        reasoning_effort,
-      });
+      const task = await c.start(
+        "alice",
+        {
+          ...input(repo),
+          model,
+          reasoning_effort,
+        },
+        testHost,
+      );
 
       await until(() => store.get(task.id, "alice").status === "completed");
       assert.equal(task.model, model);
@@ -277,11 +298,15 @@ test("known model effort metadata rejects invalid work before queueing while unk
     throw new Error("Discovery unavailable");
   };
 
-  const unavailable = await c.start("alice", {
-    ...input(repo),
-    model: "custom-model",
-    reasoning_effort: "high",
-  });
+  const unavailable = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      model: "custom-model",
+      reasoning_effort: "high",
+    },
+    testHost,
+  );
 
   await until(() => store.get(unavailable.id, "alice").status === "completed");
 });
@@ -297,20 +322,28 @@ test("Claude rejects unsupported direct and inherited effort before persisting o
 
   for (const reasoning_effort of ["none", "minimal"]) {
     await assert.rejects(
-      c.start("alice", {
-        ...input(repo),
-        provider: "claude",
-        reasoning_effort,
-      }),
+      c.start(
+        "alice",
+        {
+          ...input(repo),
+          provider: "claude",
+          reasoning_effort,
+        },
+        testHost,
+      ),
       /Claude reasoning/,
     );
 
-    c.settings.update("alice", {
-      set: { models: { providers: { claude: { reasoning_effort } } } },
-    });
+    c.settings.update(
+      "alice",
+      {
+        set: { models: { providers: { claude: { reasoning_effort } } } },
+      },
+      testHost,
+    );
 
     await assert.rejects(
-      c.start("alice", { ...input(repo), provider: "claude" }),
+      c.start("alice", { ...input(repo), provider: "claude" }, testHost),
       /Claude reasoning/,
     );
 
@@ -318,11 +351,15 @@ test("Claude rejects unsupported direct and inherited effort before persisting o
     assert.equal(run.mock.calls.length, 0);
   }
 
-  const task = await c.start("alice", {
-    ...input(repo),
-    provider: "claude",
-    reasoning_effort: "high",
-  });
+  const task = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      provider: "claude",
+      reasoning_effort: "high",
+    },
+    testHost,
+  );
 
   await until(() => store.get(task.id, "alice").status === "completed");
   assert.equal(task.reasoning_effort, "high");
@@ -333,10 +370,14 @@ test("task titles come from trimmed descriptions while workers receive full inst
   const provider = new PromptRecorder();
   const { c, store, repo } = await setup(provider);
 
-  const task = await c.start("alice", {
-    ...input(repo),
-    description: "  Full instructions\nwith detailed evidence.  ",
-  });
+  const task = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      description: "  Full instructions\nwith detailed evidence.  ",
+    },
+    testHost,
+  );
 
   await until(() => store.get(task.id, "alice").status === "completed");
   assert.equal(task.title, "Full instructions");
@@ -367,7 +408,10 @@ test("invalid descriptions cannot persist or execute a task", async () => {
   ];
 
   for (const invalid of cases) {
-    await assert.rejects(c.start("alice", { ...input(repo), ...invalid }));
+    await assert.rejects(
+      c.start("alice", { ...input(repo), ...invalid }, testHost),
+    );
+
     assert.equal(store.all().length, 0);
   }
 
@@ -378,26 +422,36 @@ test("task tools honor defaults and explicit overrides without changing existing
   const { c, repo } = await setup();
   const { callTool } = await import("../../../platform/server/tools.ts");
 
-  c.settings.update("alice", {
-    set: {
-      task: {
-        worker_profile: "reviewer",
-        budget: {
-          max_runtime_minutes: { enabled: true, amount: 9 },
-          max_cost_usd: { enabled: true, amount: 3 },
+  c.settings.update(
+    "alice",
+    {
+      set: {
+        task: {
+          worker_profile: "reviewer",
+          budget: {
+            max_runtime_minutes: { enabled: true, amount: 9 },
+            max_cost_usd: { enabled: true, amount: 3 },
+          },
+        },
+        profiles: {
+          reviewer: { instructions: "  Run the linter before replying.  " },
         },
       },
-      profiles: {
-        reviewer: { instructions: "  Run the linter before replying.  " },
-      },
     },
-  });
+    testHost,
+  );
 
-  const task: any = await callTool(c, "alice", "start_task", {
-    repository: repo,
-    description: "Test default merge",
-    budget: { max_cost_usd: 1 },
-  });
+  const task: any = await callTool(
+    c,
+    "alice",
+    "start_task",
+    {
+      repository: repo,
+      description: "Test default merge",
+      budget: { max_cost_usd: 1 },
+    },
+    testHost,
+  );
 
   assert.equal(task.provider, "fixture");
   assert.equal(task.worker_profile, "reviewer");
@@ -405,43 +459,61 @@ test("task tools honor defaults and explicit overrides without changing existing
   assert.equal(task.budget.max_cost_usd, 1);
   assert.equal(task.profile_instructions, "Run the linter before replying.");
 
-  c.settings.update("alice", {
-    set: {
-      task: {
-        worker_profile: "researcher",
-        budget: { max_runtime_minutes: { amount: 7 } },
+  c.settings.update(
+    "alice",
+    {
+      set: {
+        task: {
+          worker_profile: "researcher",
+          budget: { max_runtime_minutes: { amount: 7 } },
+        },
+        profiles: { reviewer: { instructions: "" } },
       },
-      profiles: { reviewer: { instructions: "" } },
     },
-  });
+    testHost,
+  );
 
   const saved = c.store.get(task.id, "alice");
   assert.equal(saved.worker_profile, "reviewer");
   assert.equal(saved.budget.max_runtime_minutes, 9);
   assert.equal(saved.profile_instructions, "Run the linter before replying.");
 
-  const other: any = await callTool(c, "bob", "start_task", {
-    repository: repo,
-    description: "Other owner defaults",
-  });
+  const other: any = await callTool(
+    c,
+    "bob",
+    "start_task",
+    {
+      repository: repo,
+      description: "Other owner defaults",
+    },
+    testHost,
+  );
 
   assert.equal(other.worker_profile, "implementer");
   assert.equal(other.profile_instructions, undefined);
   assert.equal(other.budget.max_runtime_minutes, null);
   assert.equal(other.budget.max_cost_usd, null);
 
-  const explicit = await c.start("alice", {
-    ...input(repo),
-    worker_profile: "implementer",
-  });
+  const explicit = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      worker_profile: "implementer",
+    },
+    testHost,
+  );
 
   assert.equal(explicit.worker_profile, "implementer");
-  assert.equal(c.settings.values("alice").task.worker_profile, "researcher");
+
+  assert.equal(
+    c.settings.values("alice", testHost).task.worker_profile,
+    "researcher",
+  );
 });
 
 test("ownership enforced across state, events and controls", async () => {
   const { c, store, repo } = await setup();
-  const t = await c.start("alice", input(repo, "[input]"));
+  const t = await c.start("alice", input(repo, "[input]"), testHost);
   await until(() => store.get(t.id, "alice").status === "waiting");
   assert.throws(() => store.get(t.id, "bob"));
   assert.throws(() => store.events(t.id, "bob"));
@@ -468,15 +540,19 @@ test("unsupported budgets and providers fail before task persistence, and an exp
       /does not support cost budgets/,
     ],
   ] as const) {
-    await assert.rejects(c.start("alice", args), error);
+    await assert.rejects(c.start("alice", args, testHost), error);
   }
 
   assert.equal(c.store.all().length, 0);
 
-  const task = await c.start("alice", {
-    ...input(repo),
-    budget: { max_cost_usd: null },
-  });
+  const task = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      budget: { max_cost_usd: null },
+    },
+    testHost,
+  );
 
   assert.equal(task.budget.max_cost_usd, null);
   await until(() => c.store.get(task.id, "alice").status === "completed");
@@ -493,7 +569,11 @@ test("a task whose first event can't be written is never created", async () => {
     "CREATE TRIGGER reject_queued BEFORE INSERT ON events WHEN NEW.type='task.queued' BEGIN SELECT RAISE(ABORT, 'event write failed'); END",
   );
 
-  await assert.rejects(c.start("local", input(repo)), /event write failed/);
+  await assert.rejects(
+    c.start("local", input(repo), testHost),
+    /event write failed/,
+  );
+
   assert.deepEqual(store.all(), []);
   assert.deepEqual(heard, []);
 });
@@ -505,7 +585,7 @@ test("a turn queued before its project is removed fails instead of running", asy
   c.projects = new Projects(store.database, c.workspaces);
   const { repository } = await c.projects.register(repo);
 
-  const queued = await c.start("owner", input(repo));
+  const queued = await c.start("owner", input(repo), testHost);
   await c.removeProject("owner", repository);
   c.concurrency = 1;
   void c.schedule();
@@ -554,13 +634,17 @@ async function underPolicy(
   return {
     ...context,
     start: (extra: object) =>
-      context.c.start("alice", {
-        ...input(context.repo),
-        provider: "claude",
-        // A write profile, so tasks start in the saved mode.
-        worker_profile: "implementer",
-        ...extra,
-      }),
+      context.c.start(
+        "alice",
+        {
+          ...input(context.repo),
+          provider: "claude",
+          // A write profile, so tasks start in the saved mode.
+          worker_profile: "implementer",
+          ...extra,
+        },
+        testHost,
+      ),
   };
 }
 
@@ -587,9 +671,13 @@ test("a mode or model a request names itself fails at start when policy rules it
 test("a saved mode that became blocked still starts, as Claude Code falls back itself", async () => {
   const { c, start } = await underPolicy(async () => managedPolicy);
 
-  c.settings.update("alice", {
-    set: { providers: { claude: { permission_mode: "bypassPermissions" } } },
-  });
+  c.settings.update(
+    "alice",
+    {
+      set: { providers: { claude: { permission_mode: "bypassPermissions" } } },
+    },
+    testHost,
+  );
 
   const task = await start({});
 
@@ -612,13 +700,17 @@ test("a saved effort the model can't run gives way, and one a request names fail
     ],
   );
 
-  c.settings.update("alice", {
-    set: {
-      models: {
-        providers: { claude: { model: "opus", reasoning_effort: "xhigh" } },
+  c.settings.update(
+    "alice",
+    {
+      set: {
+        models: {
+          providers: { claude: { model: "opus", reasoning_effort: "xhigh" } },
+        },
       },
     },
-  });
+    testHost,
+  );
 
   // With the saved model that gave way, then on the default itself.
   let task = await start({});
@@ -626,9 +718,13 @@ test("a saved effort the model can't run gives way, and one a request names fail
   assert.ok(!task.model);
   assert.ok(!task.reasoning_effort);
 
-  c.settings.update("alice", {
-    set: { models: { providers: { claude: { model: "" } } } },
-  });
+  c.settings.update(
+    "alice",
+    {
+      set: { models: { providers: { claude: { model: "" } } } },
+    },
+    testHost,
+  );
 
   task = await start({});
   assert.ok(!task.reasoning_effort);
@@ -655,27 +751,35 @@ test("saved Claude and profile choices override the managed runtime defaults", a
   let policy: ProviderPolicy = managedDefaults;
   const { c, start } = await underPolicy(async () => policy, models);
 
-  c.settings.update("alice", {
-    set: {
-      models: {
-        profiles: { implementer: { reasoning_effort: "high" } },
+  c.settings.update(
+    "alice",
+    {
+      set: {
+        models: {
+          profiles: { implementer: { reasoning_effort: "high" } },
+        },
       },
     },
-  });
+    testHost,
+  );
 
   // Model and reasoning apply separately.
   let task = await start({});
   assert.ok(!task.model);
   assert.equal(task.reasoning_effort, "high");
 
-  c.settings.update("alice", {
-    set: {
-      models: {
-        providers: { claude: { model: "opus" } },
-        profiles: { implementer: { reasoning_effort: "default" } },
+  c.settings.update(
+    "alice",
+    {
+      set: {
+        models: {
+          providers: { claude: { model: "opus" } },
+          profiles: { implementer: { reasoning_effort: "default" } },
+        },
       },
     },
-  });
+    testHost,
+  );
 
   policy = { ...managedDefaults, default_effort: "medium" };
   task = await start({});
@@ -723,9 +827,13 @@ test("a reasoning level a request names above the managed cap fails, and a saved
     /limits reasoning to Low/,
   );
 
-  c.settings.update("alice", {
-    set: { models: { providers: { claude: { reasoning_effort: "xhigh" } } } },
-  });
+  c.settings.update(
+    "alice",
+    {
+      set: { models: { providers: { claude: { reasoning_effort: "xhigh" } } } },
+    },
+    testHost,
+  );
 
   assert.equal((await start({})).reasoning_effort, "xhigh");
 });
@@ -743,19 +851,27 @@ test("a profile's bare model runs the task on the only provider that lists it in
 
   c.providers.set("fixture", new TestProvider());
 
-  c.settings.update("alice", {
-    set: {
-      task: { provider: "fixture" },
-      models: { profiles: { implementer: { model: "opus" } } },
+  c.settings.update(
+    "alice",
+    {
+      set: {
+        task: { provider: "fixture" },
+        models: { profiles: { implementer: { model: "opus" } } },
+      },
     },
-  });
+    testHost,
+  );
 
   const { provider: _, ...request } = input(repo);
 
-  const task = await c.start("alice", {
-    ...request,
-    worker_profile: "implementer",
-  });
+  const task = await c.start(
+    "alice",
+    {
+      ...request,
+      worker_profile: "implementer",
+    },
+    testHost,
+  );
 
   assert.equal(task.provider, "claude");
   assert.equal(task.model, "opus");

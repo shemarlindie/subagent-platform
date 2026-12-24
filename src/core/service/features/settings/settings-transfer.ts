@@ -47,7 +47,7 @@ const documentSchema = z.object({
 export function exportSettings(
   settings: Settings,
   owner: string,
-  host?: SettingsHost,
+  host: SettingsHost,
 ) {
   const document = {
     format: SETTINGS_FORMAT,
@@ -96,7 +96,7 @@ export function importSettings(
   settings: Settings,
   owner: string,
   input: unknown,
-  host?: SettingsHost,
+  host: SettingsHost,
 ) {
   const { document } = settingsTransferInputSchema.parse(input);
   const exported = parseDocument(document);
@@ -119,5 +119,5 @@ export function importSettings(
     throw new Error("No valid settings to import.");
   }
 
-  return { ...settings.update(owner, { set }, "user", host), ignored };
+  return { ...settings.update(owner, { set }, host), ignored };
 }

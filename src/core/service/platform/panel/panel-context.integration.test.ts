@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { test, type TestContext } from "vitest";
 
+import { testHost } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { startSchema, type Task } from "../../../shared/tasks/model.ts";
 import type { ReadCompletedPaging } from "../../../shared/tasks/read-completed-pages.ts";
@@ -21,7 +22,11 @@ import {
 
 /** The host hints a tool declares. The panel entrypoint always takes panel hints. */
 function hints(name: string) {
-  const tools: Record<string, AnyTool> = definitions({} as Control, "alice");
+  const tools: Record<string, AnyTool> = definitions(
+    {} as Control,
+    "alice",
+    testHost,
+  );
 
   return name === "open_subagent_platform"
     ? "panel"

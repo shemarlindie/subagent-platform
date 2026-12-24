@@ -64,7 +64,7 @@ export function userTools(
         return setup.wait(20_000);
       },
     }),
-    ...host?.tools?.(context),
+    ...host.tools?.(context),
     ...projectTools(c, owner),
     app_start_task: tool({
       ...tools.start_task,
@@ -117,7 +117,7 @@ export function userTools(
         return { budget: task.budget, status: task.status };
       },
     }),
-    ...panelViewTools(c, owner, host?.planUsageProvider),
+    ...panelViewTools(c, owner, host.planUsageProvider),
     ...queueTools(c, owner),
     app_submit_input: tool({
       ...tools.submit_input,
@@ -138,7 +138,7 @@ export function userTools(
       ...tools.update_settings,
       description:
         "User interface only: save delegation defaults, including native permission mode and approval decision maker.",
-      run: (a) => c.settings.update(owner, a, "user", host),
+      run: (a) => c.settings.update(owner, a, host),
     }),
     ...settingsTransferTools(context),
     ...activityTools(c, owner),

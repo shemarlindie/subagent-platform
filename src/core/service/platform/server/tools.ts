@@ -48,8 +48,8 @@ export function withConversation(
 export function definitions(
   c: Control,
   owner: string,
+  host: ToolContext["host"],
   authority: InputAuthority = "parent",
-  host?: ToolContext["host"],
 ): Record<string, AnyTool> {
   const context = { c, owner, authority, host };
   const agent = agentTools(context);
@@ -129,12 +129,12 @@ export async function callTool(
   owner: string,
   name: string,
   args: unknown,
+  host: ToolContext["host"],
   authority: InputAuthority = "parent",
   hostDirectory?: string,
-  host?: HostAdapter,
   userRoute = false,
 ) {
-  const tools = definitions(c, owner, authority, host);
+  const tools = definitions(c, owner, host, authority);
   const d = Object.hasOwn(tools, name) ? tools[name] : undefined;
 
   return observeTool(

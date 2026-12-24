@@ -5,6 +5,7 @@
  */
 import * as z from "zod";
 
+import { once } from "../once.ts";
 import { providerDefinitions } from "../providers/registry.ts";
 import { speedSchema } from "../providers/speed.ts";
 import {
@@ -140,13 +141,23 @@ const panelSchema = z
   .meta({ userOnly: true })
   .prefault({});
 
-const buildSchema = () =>
+// Schemas build on first use, after providers register their settings.
+
+/** Settings each host saves for itself, since they choose the worker. */
+const hostSettingsSchema = once(() =>
   z.strictObject({
-    // Defaults for `start_task`, under its field names.
     task: z.strictObject({
       // Has no static default: see `settingsDefaults`. Updates must name an
       // enabled provider, and reads replace one that's no longer enabled.
       provider: z.string().meta({ title: "Provider" }),
+    }),
+  }),
+);
+
+const sharedSettingsSchema = once(() =>
+  z.strictObject({
+    // Defaults for `start_task`, under its field names.
+    task: z.strictObject({
       worker_profile: z
         .enum(roles)
         .meta({ title: "Worker profile" })
@@ -247,10 +258,21 @@ const buildSchema = () =>
       .prefault({}),
     // How the panel looks. It reads these with every view.
     panel: panelSchema,
-  });
+  }),
+);
 
-let schema: ReturnType<typeof buildSchema> | undefined;
-export const settingsSchema = () => (schema ??= buildSchema());
+/** Every setting, as a host reads and changes them. */
+export const settingsSchema = once(() => {
+  const host = hostSettingsSchema().shape;
+  const shared = sharedSettingsSchema().shape;
+
+  return z.strictObject({
+    ...shared,
+    task: z.strictObject({ ...host.task.shape, ...shared.task.shape }),
+  });
+});
+
+export type SharedSettings = z.infer<ReturnType<typeof sharedSettingsSchema>>;
 export type SettingsValues = z.infer<ReturnType<typeof settingsSchema>>;
 
 /** The settings the panel applies to its own display. */
@@ -361,7 +383,4 @@ function deepPartial(schema: z.ZodType): z.ZodType {
   return Object.keys(meta).length ? partial.meta(meta) : partial;
 }
 
-let patch: z.ZodType | undefined;
-
-export const settingsPatchSchema = () =>
-  (patch ??= deepPartial(settingsSchema()));
+export const settingsPatchSchema = once(() => deepPartial(settingsSchema()));

@@ -6,12 +6,13 @@ import { join } from "node:path";
 
 import { test } from "vitest";
 
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { cleanLater, input, setup, until } from "./control-test-harness.ts";
 import { setTasksArchived } from "./task-archive.ts";
 
 test("archive cleanup removes a task's staged files and empty data folders, deleting it removes its folder, and the startup sweep removes folders of tasks that are gone", async () => {
   const { c, store, repo } = await setup();
-  const t = await c.start("alice", input(repo));
+  const t = await c.start("alice", input(repo), testHost);
   await until(() => store.get(t.id, "alice").status === "completed");
 
   // The turn made the staging folder. A published file keeps its folders.

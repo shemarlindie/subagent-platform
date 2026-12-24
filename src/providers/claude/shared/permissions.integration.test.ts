@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
+import { testHost } from "../../../../tests/support/helpers.ts";
 import {
   type RunContext,
   type TurnOutput,
@@ -36,11 +37,11 @@ test("settings default to Auto, expose only SDK permission modes, persist overri
   const settings = c.settings;
 
   assert.equal(
-    settings.values("alice").providers.claude?.permission_mode,
+    settings.values("alice", testHost).providers.claude?.permission_mode,
     "auto",
   );
 
-  const { schema, values } = settings.read("alice");
+  const { schema, values } = settings.read("alice", testHost);
 
   const property = (path: string) =>
     path
@@ -62,24 +63,31 @@ test("settings default to Auto, expose only SDK permission modes, persist overri
     assert.ok(property(path), `${path} needs a host schema property`);
   }
 
-  settings.update("alice", {
-    set: {
-      providers: { claude: { permission_mode: "dontAsk" } },
-      approvals: { decider: "parent_agent" },
+  settings.update(
+    "alice",
+    {
+      set: {
+        providers: { claude: { permission_mode: "dontAsk" } },
+        approvals: { decider: "parent_agent" },
+      },
     },
-  });
+    testHost,
+  );
 
   const reloaded = new Settings(store.database, () => ["claude"]);
 
   assert.equal(
-    reloaded.values("alice").providers.claude?.permission_mode,
+    reloaded.values("alice", testHost).providers.claude?.permission_mode,
     "dontAsk",
   );
 
-  assert.equal(reloaded.values("alice").approvals.decider, "parent_agent");
+  assert.equal(
+    reloaded.values("alice", testHost).approvals.decider,
+    "parent_agent",
+  );
 
   assert.equal(
-    reloaded.values("bob").providers.claude?.permission_mode,
+    reloaded.values("bob", testHost).providers.claude?.permission_mode,
     "auto",
   );
 });
@@ -87,13 +95,18 @@ test("settings default to Auto, expose only SDK permission modes, persist overri
 test("task-level inherit uses the saved mode", async () => {
   const { c, request } = await setupClaudePermissions();
 
-  c.settings.update("alice", {
-    set: { providers: { claude: { permission_mode: "acceptEdits" } } },
-  });
+  c.settings.update(
+    "alice",
+    {
+      set: { providers: { claude: { permission_mode: "acceptEdits" } } },
+    },
+    testHost,
+  );
 
   const task = await c.start(
     "alice",
     withClaudeOptions(request, { permission_mode: "inherit" }),
+    testHost,
     "user",
   );
 
@@ -108,6 +121,7 @@ test("parent cannot increase native permissions or grant itself decision authori
     c.start(
       "alice",
       withClaudeOptions(request, { permission_mode: "bypassPermissions" }),
+      testHost,
       "parent",
     ),
     /exceeds the user-approved native mode/,
@@ -117,19 +131,25 @@ test("parent cannot increase native permissions or grant itself decision authori
     c.start(
       "alice",
       withClaudeOptions(request, { approval_decider: "parent_agent" }),
+      testHost,
       "parent",
     ),
     /user authorization/,
   );
 
-  c.settings.update("alice", {
-    set: { providers: { claude: { permission_mode: "default" } } },
-  });
+  c.settings.update(
+    "alice",
+    {
+      set: { providers: { claude: { permission_mode: "default" } } },
+    },
+    testHost,
+  );
 
   await assert.rejects(
     c.start(
       "alice",
       withClaudeOptions(request, { permission_mode: "acceptEdits" }),
+      testHost,
       "parent",
     ),
     /exceeds the user-approved native mode/,
@@ -139,6 +159,7 @@ test("parent cannot increase native permissions or grant itself decision authori
     const task = await c.start(
       "alice",
       withClaudeOptions(request, { permission_mode }),
+      testHost,
       "parent",
     );
 
@@ -152,6 +173,7 @@ test("parent cannot increase native permissions or grant itself decision authori
       { ...request, worker_profile: "reviewer" },
       { permission_mode: "dontAsk" },
     ),
+    testHost,
     "parent",
   );
 
@@ -164,17 +186,22 @@ test("parent cannot increase native permissions or grant itself decision authori
         { ...request, worker_profile: "reviewer" },
         { permission_mode: "auto" },
       ),
+      testHost,
       "parent",
     ),
     /exceeds the user-approved native mode/,
   );
 
-  c.settings.update("alice", {
-    set: {
-      providers: { claude: { permission_mode: "bypassPermissions" } },
-      approvals: { decider: "parent_agent" },
+  c.settings.update(
+    "alice",
+    {
+      set: {
+        providers: { claude: { permission_mode: "bypassPermissions" } },
+        approvals: { decider: "parent_agent" },
+      },
     },
-  });
+    testHost,
+  );
 
   const approved = await c.start(
     "alice",
@@ -182,6 +209,7 @@ test("parent cannot increase native permissions or grant itself decision authori
       permission_mode: "auto",
       approval_decider: "parent_agent",
     }),
+    testHost,
     "parent",
   );
 
@@ -213,7 +241,7 @@ test("new Claude tasks require native permission and decision fields", async () 
     "deny",
   ]) {
     await assert.rejects(
-      c.start("alice", { ...request, approval_mode }),
+      c.start("alice", { ...request, approval_mode }, testHost),
       /Claude uses permission_mode and approval_decider/,
     );
   }
@@ -224,6 +252,7 @@ test("new Claude tasks require native permission and decision fields", async () 
       permission_mode: "dontAsk",
       approval_decider: "parent_agent",
     }),
+    testHost,
   );
 
   assert.equal(taskOptions(task).permission_mode, "dontAsk");
@@ -245,6 +274,7 @@ test("persisted Claude tasks retain native approval routing", async () => {
         permission_mode: "default",
         approval_decider: nativeDecider,
       }),
+      testHost,
     );
 
     await until(() => !!store.get(task.id, "alice").pending_input);
@@ -293,14 +323,18 @@ test("native unresolved approvals honor their decision setting independently of 
     new PromptProvider(),
   );
 
-  c.settings.update("alice", {
-    set: {
-      approvals: { execution_mode: "auto_approve", decider: "user" },
-      providers: { claude: { permission_mode: "default" } },
+  c.settings.update(
+    "alice",
+    {
+      set: {
+        approvals: { execution_mode: "auto_approve", decider: "user" },
+        providers: { claude: { permission_mode: "default" } },
+      },
     },
-  });
+    testHost,
+  );
 
-  const task = await c.start("alice", request);
+  const task = await c.start("alice", request, testHost);
   await until(() => !!store.get(task.id, "alice").pending_input);
   const pending = pendingInput(store, task.id);
   assert.equal(pending.tool, "Write");
@@ -322,11 +356,15 @@ test("native unresolved approvals honor their decision setting independently of 
   c.input("alice", task.id, pending.id, true, undefined, undefined, "user");
   await until(() => store.get(task.id, "alice").status === "completed");
 
-  c.settings.update("alice", {
-    set: { approvals: { decider: "parent_agent" } },
-  });
+  c.settings.update(
+    "alice",
+    {
+      set: { approvals: { decider: "parent_agent" } },
+    },
+    testHost,
+  );
 
-  const delegated = await c.start("alice", request, "parent");
+  const delegated = await c.start("alice", request, testHost, "parent");
   await until(() => !!store.get(delegated.id, "alice").pending_input);
   const delegatedPending = pendingInput(store, delegated.id);
 
@@ -348,18 +386,22 @@ test("native unresolved approvals honor their decision setting independently of 
 test("Claude tasks keep their session settings, and read-only profiles start in plan mode", async () => {
   const { c, store, request } = await setupClaudePermissions();
 
-  c.settings.update("alice", {
-    set: {
-      providers: {
-        claude: {
-          sandbox: true,
-          subagents: false,
-          claude_code_settings: false,
-          user_mcp: false,
+  c.settings.update(
+    "alice",
+    {
+      set: {
+        providers: {
+          claude: {
+            sandbox: true,
+            subagents: false,
+            claude_code_settings: false,
+            user_mcp: false,
+          },
         },
       },
     },
-  });
+    testHost,
+  );
 
   // Provider-owned resolved settings cannot be supplied by the caller.
   await assert.rejects(
@@ -368,12 +410,13 @@ test("Claude tasks keep their session settings, and read-only profiles start in 
       withClaudeOptions(request, {
         claude_policy: resolveClaudePolicy(claudeOverrideDefaults),
       }),
+      testHost,
       "parent",
     ),
     /Unrecognized key/,
   );
 
-  const write = await c.start("alice", request, "parent");
+  const write = await c.start("alice", request, testHost, "parent");
 
   assert.deepEqual(taskOptions(store.get(write.id, "alice")).claude_policy, {
     sandbox: true,
@@ -382,21 +425,33 @@ test("Claude tasks keep their session settings, and read-only profiles start in 
     user_mcp: false,
   });
 
-  const review = await c.start("alice", {
-    ...request,
-    worker_profile: "reviewer",
-  });
+  const review = await c.start(
+    "alice",
+    {
+      ...request,
+      worker_profile: "reviewer",
+    },
+    testHost,
+  );
 
   assert.equal(taskOptions(review).permission_mode, "plan");
 
   // A later settings change does not alter started tasks.
-  c.settings.update("alice", {
-    set: {
-      providers: {
-        claude: { sandbox: false, claude_code_settings: true, user_mcp: true },
+  c.settings.update(
+    "alice",
+    {
+      set: {
+        providers: {
+          claude: {
+            sandbox: false,
+            claude_code_settings: true,
+            user_mcp: true,
+          },
+        },
       },
     },
-  });
+    testHost,
+  );
 
   assert.deepEqual(taskOptions(store.get(write.id, "alice")).claude_policy, {
     sandbox: true,
@@ -405,7 +460,7 @@ test("Claude tasks keep their session settings, and read-only profiles start in 
     user_mcp: false,
   });
 
-  const bob = await c.start("bob", request);
+  const bob = await c.start("bob", request, testHost);
 
   assert.deepEqual(
     taskOptions(bob).claude_policy,
@@ -420,26 +475,44 @@ test("a task's sandbox option overrides the setting, and only the user can turn 
   const on = await c.start(
     "alice",
     withClaudeOptions(request, { sandbox: true }),
+    testHost,
     "parent",
   );
 
   assert.equal(sandbox(on), true);
-  assert.equal(sandbox(await c.start("alice", request, "parent")), false);
 
-  c.settings.update("alice", {
-    set: { providers: { claude: { sandbox: true } } },
-  });
+  assert.equal(
+    sandbox(await c.start("alice", request, testHost, "parent")),
+    false,
+  );
 
-  assert.equal(sandbox(await c.start("alice", request, "parent")), true);
+  c.settings.update(
+    "alice",
+    {
+      set: { providers: { claude: { sandbox: true } } },
+    },
+    testHost,
+  );
+
+  assert.equal(
+    sandbox(await c.start("alice", request, testHost, "parent")),
+    true,
+  );
 
   await assert.rejects(
-    c.start("alice", withClaudeOptions(request, { sandbox: false }), "parent"),
+    c.start(
+      "alice",
+      withClaudeOptions(request, { sandbox: false }),
+      testHost,
+      "parent",
+    ),
     /Only the user can turn off the sandbox/,
   );
 
   const off = await c.start(
     "alice",
     withClaudeOptions(request, { sandbox: false }),
+    testHost,
   );
 
   assert.equal(sandbox(off), false);

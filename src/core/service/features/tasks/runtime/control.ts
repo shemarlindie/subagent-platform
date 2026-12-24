@@ -275,7 +275,7 @@ export class Control {
 
     return Promise.all(
       [...this.providers.values()].map((provider) =>
-        workerStatus(provider, this.settings.values(owner), folder, catalog),
+        workerStatus(provider, this.settings.shared(owner), folder, catalog),
       ),
     );
   }

@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { test, vi } from "vitest";
 
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { ExecutionLost } from "../../providers/run-error.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { Store } from "../storage/store.ts";
@@ -55,10 +56,14 @@ test.each(["empty", "interrupt and send"])(
 
     const { c, repo, store, db } = await setup(worker);
 
-    const t = await c.start("alice", {
-      ...input(repo),
-      workspace_strategy: mode === "empty" ? "current_repo" : "worktree",
-    });
+    const t = await c.start(
+      "alice",
+      {
+        ...input(repo),
+        workspace_strategy: mode === "empty" ? "current_repo" : "worktree",
+      },
+      testHost,
+    );
 
     await started.promise;
 
@@ -120,7 +125,7 @@ test.each(["clean", "newly dirty"])(
   "crash removal confirms a %s worktree and retains its branch",
   async (kind) => {
     const { c, store, repo } = await setup();
-    const t = await c.start("alice", input(repo));
+    const t = await c.start("alice", input(repo), testHost);
     await until(() => store.get(t.id, "alice").status === "completed");
     const failed = store.get(t.id, "alice");
     assert.ok(failed.workspace);

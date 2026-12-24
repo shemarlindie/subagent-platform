@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { test, type TestContext } from "vitest";
 
 import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
+import { testHost } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import { Control } from "../tasks/runtime/control.ts";
@@ -24,7 +25,7 @@ async function fixture(t: TestContext) {
     control.settings.update(
       owner,
       { set: { projects: { auto_register_chat: value } } },
-      "user",
+      testHost,
     );
 
   return { dir, control, projects, repo, enable };
@@ -37,7 +38,7 @@ test("chat project registration is enabled by default and opt-out is owner scope
   const repository = await f.repo("project");
 
   assert.equal(
-    f.control.settings.values("alice").projects.auto_register_chat,
+    f.control.settings.values("alice", testHost).projects.auto_register_chat,
     true,
   );
 

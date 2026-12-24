@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { test } from "vitest";
 
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { ATTACHMENT_LIMITS } from "../../../../shared/attachments/model.ts";
 import { eventPayload } from "../../../../shared/events/payload.ts";
 import { chatItems } from "../../../../shared/tasks/conversation/chat.ts";
@@ -40,7 +41,7 @@ async function withWorker(
   const { c, store, repo } = harness;
 
   try {
-    const task = await c.start("alice", input(repo));
+    const task = await c.start("alice", input(repo), testHost);
     await until(() => !!context);
     assert.ok(context);
     const ctx = context;

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
+import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { RunError } from "../../providers/run-error.ts";
 import { type ProviderTaskPolicy } from "../../providers/task-policy.ts";
 import type { Provider } from "../../providers/types.ts";
@@ -17,9 +18,9 @@ test("scheduler enforces concurrency and independent branches run together", asy
   const { c, store, repo } = await setup(undefined, 2);
 
   const tasks = await Promise.all([
-    c.start("alice", input(repo, "[input]")),
-    c.start("alice", input(repo, "[input]")),
-    c.start("alice", input(repo, "[input]")),
+    c.start("alice", input(repo, "[input]"), testHost),
+    c.start("alice", input(repo, "[input]"), testHost),
+    c.start("alice", input(repo, "[input]"), testHost),
   ]);
 
   await until(
@@ -95,31 +96,43 @@ test("a new provider controls preparation and input policy without built-in iden
   const { c, store, repo } = await setup(provider);
 
   await assert.rejects(
-    c.start("alice", {
-      ...input(repo),
-      provider: provider.id,
-      model: "forbidden",
-    }),
+    c.start(
+      "alice",
+      {
+        ...input(repo),
+        provider: provider.id,
+        model: "forbidden",
+      },
+      testHost,
+    ),
     /Native model unavailable/,
   );
 
   await assert.rejects(
-    c.start("alice", {
-      ...input(repo),
-      provider: provider.id,
-      provider_options: {
-        [provider.id]: { execution_pool: "shared" },
+    c.start(
+      "alice",
+      {
+        ...input(repo),
+        provider: provider.id,
+        provider_options: {
+          [provider.id]: { execution_pool: "shared" },
+        },
       },
-    }),
+      testHost,
+    ),
     /must be isolated/,
   );
 
   await assert.rejects(
-    c.start("alice", {
-      ...input(repo),
-      provider: provider.id,
-      provider_options: { claude: { permission_mode: "plan" } },
-    }),
+    c.start(
+      "alice",
+      {
+        ...input(repo),
+        provider: provider.id,
+        provider_options: { claude: { permission_mode: "plan" } },
+      },
+      testHost,
+    ),
     /selected provider/,
   );
 
@@ -128,6 +141,7 @@ test("a new provider controls preparation and input policy without built-in iden
   const task = await c.start(
     "alice",
     { ...input(repo), provider: provider.id },
+    testHost,
     "parent",
   );
 
@@ -221,10 +235,14 @@ test("a new provider owns native session continuation after a restart", async ()
   const { c, store, repo } = await setup(provider);
   c.stopped = true;
 
-  const task = await c.start("alice", {
-    ...input(repo),
-    provider: provider.id,
-  });
+  const task = await c.start(
+    "alice",
+    {
+      ...input(repo),
+      provider: provider.id,
+    },
+    testHost,
+  );
 
   task.status = "running";
   task.turn = 1;

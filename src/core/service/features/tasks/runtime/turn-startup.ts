@@ -44,7 +44,7 @@ export async function startTurn(
     );
   }
 
-  const limited = await limitTurnModel(provider, t, c.settings.values(t.owner));
+  const limited = await limitTurnModel(provider, t, c.settings.shared(t.owner));
 
   if (limited) {
     c.store.event(t, "agent.limited", limited);
@@ -104,7 +104,7 @@ async function prepareWorkspace(c: Control, t: Task) {
   if (!t.workspace) {
     await c.workspaces.create(
       t,
-      c.settings.values(t.owner).task.worktree_branch_prefix,
+      c.settings.shared(t.owner).task.worktree_branch_prefix,
       (branch, path) => worktreeClaimed(c.store.database.orm, branch, path),
     );
 

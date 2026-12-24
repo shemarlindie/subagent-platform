@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { stageFileSchema } from "../../../../shared/attachments/model.ts";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
-import type { SettingsValues } from "../../../../shared/settings/settings-schema.ts";
+import type { SharedSettings } from "../../../../shared/settings/settings-schema.ts";
 import { MAX_UPDATE_WAIT_MS } from "../../../../shared/tasks/conversation/drafts.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import {
@@ -23,7 +23,7 @@ import { taskId, taskListInput, tool } from "./definition.ts";
  * A host that shows one account, or else a selected task's worker account. The
  * task list shows the first account with limits.
  */
-function planUsageFor(c: Control, settings: SettingsValues, selected?: string) {
+function planUsageFor(c: Control, settings: SharedSettings, selected?: string) {
   if (selected) return c.providers.get(selected)?.planUsage?.current(settings);
 
   let unavailable;
@@ -140,7 +140,7 @@ export function panelViewTools(
             ? chatTask
             : c.store.find(activity.task_id, owner));
 
-        const settings = c.settings.values(owner);
+        const settings = c.settings.shared(owner);
 
         // Hidden, it stays unread so views don't start reads.
         const planUsage =
@@ -276,7 +276,7 @@ export function panelViewTools(
         "User interface only: refreshes account usage at most once every 10 seconds. Refreshing stale or unavailable Codex quota during this interval waits for the next allowed read. The new value arrives with the next app_wait_for_updates view.",
       schema: z.strictObject({ provider: z.string().optional() }),
       run: async ({ provider }) => {
-        const settings = c.settings.values(owner);
+        const settings = c.settings.shared(owner);
 
         const workers = provider
           ? [c.providers.get(provider)]

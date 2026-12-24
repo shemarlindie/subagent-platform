@@ -22,7 +22,7 @@ import * as logger from "../../../../core/service/platform/logging/logger.ts";
 import { LruCache } from "../../../../core/service/platform/lru-cache.ts";
 import type { ProviderMetadata } from "../../../../core/shared/providers/metadata.ts";
 import { type ProviderReadiness } from "../../../../core/shared/providers/types.ts";
-import type { SettingsValues } from "../../../../core/shared/settings/settings-schema.ts";
+import type { SharedSettings } from "../../../../core/shared/settings/settings-schema.ts";
 import { slashCommand } from "../../../../core/shared/tasks/conversation/commands.ts";
 import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { claudeMetadata } from "../../shared/metadata.ts";
@@ -74,7 +74,7 @@ type CommandLifecycle = {
 /** How long an interrupt may take before the process is stopped instead. */
 const INTERRUPT_GRACE_MS = 10_000;
 
-const usesSettings = (settings?: SettingsValues) =>
+const usesSettings = (settings?: SharedSettings) =>
   claudeSettingsSchema.parse(settings?.providers.claude).claude_code_settings;
 
 export class ClaudeAgentProvider implements Provider {
@@ -175,7 +175,7 @@ export class ClaudeAgentProvider implements Provider {
   }
 
   async models(
-    settings?: SettingsValues,
+    settings?: SharedSettings,
     repository?: string,
     refresh = false,
   ) {
@@ -191,7 +191,7 @@ export class ClaudeAgentProvider implements Provider {
     return (await this.discovery(claude_code_settings, folder)).models();
   }
 
-  async policy(settings?: SettingsValues, repository?: string) {
+  async policy(settings?: SharedSettings, repository?: string) {
     return (await this.discovery(usesSettings(settings), repository)).policy();
   }
 

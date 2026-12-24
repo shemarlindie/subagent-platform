@@ -13,7 +13,7 @@ export const settingsFileOutputSchema = z.object({ path: z.string() });
 export async function saveSettingsFile(
   settings: Settings,
   owner: string,
-  host?: SettingsHost,
+  host: SettingsHost,
 ) {
   const { document } = exportSettings(settings, owner, host);
   const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, "-");

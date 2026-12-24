@@ -7,6 +7,7 @@ import { listSessions } from "@anthropic-ai/claude-agent-sdk";
 import { test, vi } from "vitest";
 
 import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
+import { testHost } from "../../../../../tests/support/helpers.ts";
 import {
   input,
   setup,
@@ -49,8 +50,8 @@ test("archiving tasks archives their Claude sessions, skipping missing and dupli
     (await listSessions()).find((s) => s.sessionId === found)?.archived;
 
   try {
-    const first = (await c.start("alice", input(repo))).id;
-    const last = (await c.start("alice", input(repo))).id;
+    const first = (await c.start("alice", input(repo), testHost)).id;
+    const last = (await c.start("alice", input(repo), testHost)).id;
     const ids = [first, last];
 
     await until(() =>
