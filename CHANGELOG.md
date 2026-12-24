@@ -3,6 +3,84 @@
 Each release's notes come from its section here. The release workflow fails
 without one. Write for users: what changed, and anything to do by hand.
 
+## 0.16.0
+
+### Breaking changes
+
+- Claude tasks now need Claude Code 2.1.352 or later, up from 2.1.324. Older
+  versions can't start tasks, and the panel shows how to update (#404).
+- The Claude setting **Load settings files** is now **Use Claude Code
+  settings**, and its key changes from `settings_files` to
+  `claude_code_settings`. Saved settings and existing tasks carry over. Imports
+  skip the old key, so if you turned the setting off and import an older export,
+  turn it off again (#409).
+
+### Task speed
+
+- Run tasks at a faster speed, such as Fast on Claude or Fast and Ultrafast on
+  Codex. Choose it in the model menu, change it for an existing task below the
+  composer, or ask for it in chat. Faster speeds cost more, and the panel shows
+  only those your model and account offer (#407).
+- Set a default speed for each provider in Settings. Until you do, new tasks
+  follow your own Codex or Claude Code settings, so a Fast setting there now
+  applies to tasks too. See
+  [Speed](https://github.com/shemarlindie/subagent-platform/blob/main/docs/configuration.md#speed)
+  (#403, #407).
+
+### Windows (experimental)
+
+- Run Claude and Codex workers on Windows, on x64 and ARM64. The service finds
+  WinGet and npm installs of both, and accepts drive and UNC project paths
+  (#390).
+- When Codex has no sandbox on your PC, a warning in Settings and the task forms
+  offers **Set up sandbox**, which runs Codex's own setup. See
+  [Windows](https://github.com/shemarlindie/subagent-platform/blob/main/docs/codex-cli.md#windows)
+  for what it changes and how to undo it (#390, #394).
+- Claude's **Bash sandbox** can't be turned on when Claude Code reports that it
+  isn't available (#390).
+- **Browse…** opens the folder picker in front of other windows (#401).
+
+### Codex workers
+
+- Tasks follow the features you turn on or off in your Codex settings, and
+  Codex's own defaults for the rest. A few stay off, such as goals and memories
+  (#403).
+- Tasks follow the `developer_instructions` in your Codex configuration (#400).
+- The Default entry in the model menu shows which model your settings or managed
+  policy choose (#407).
+
+### Claude workers
+
+- **Settings > About** offers upgrade commands for Claude Code installed with
+  apt, dnf or apk (#399).
+- More commands that can't run in a task, such as `/design`, now say why (#402).
+
+### Panel
+
+- Tasks that need attention show the pending question, permission request or
+  rate limit pause in the task list (#373).
+- Status dots are the same size throughout the panel, and icons have a
+  consistent stroke width (#366, #369).
+
+### Performance
+
+- Large attachments send faster (#383).
+
+### Fixes
+
+- The first tool call after an update no longer fails when the old service is
+  shutting down (#367).
+- On macOS, startup recognizes its own running service when apps and terminals
+  use different languages. This can take effect only after that service restarts
+  (#405).
+- Clicking **New task** while a task link is still loading no longer closes the
+  composer (#401).
+- Buttons keep keyboard focus while they work, including in dialogs, Settings
+  and Changes (#410, #411).
+- The Settings menu and provider sections stay in place while loading (#397).
+- Worker notices show commands and paths in monospace, and long paths wrap
+  (#374).
+
 ## 0.15.0
 
 ### Codex workers
