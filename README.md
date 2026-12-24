@@ -28,173 +28,122 @@ Claude runs through the
 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) and the
 Claude Code harness, and Codex runs through its local CLI.
 
-And yes, some of us still use Codex.
-
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/a6e2ad47-1b51-46f4-a5f7-8d3d1c01efc4">
   <img width="1440" alt="Codex delegates a task to Claude and follows it in the Delegated Work panel" src="https://github.com/user-attachments/assets/4b2f34ec-a922-4446-8c51-9bd5b90575ba">
 </picture>
 
-**Can I use my Claude Code subscription?** Yes, for individual use on your own
-computer. The worker uses your local Claude Code sign-in. If you set
-`ANTHROPIC_API_KEY`, Claude Code uses that key instead. See
-[Anthropic’s usage policy](https://code.claude.com/docs/en/legal-and-compliance#usage-policy).
-
-<!-- prettier-ignore -->
-> [!NOTE]
-> [Windows support](docs/codex-cli.md#windows) is experimental. Claude’s optional [Bash sandbox](docs/configuration.md#if-the-claude-bash-sandbox-cannot-start) may be unavailable there.
->
-> This is an early release. Expect rough edges, and settings or behavior may
-> change between versions. Please report problems in
-> [Issues](https://github.com/shemarlindie/subagent-platform/issues).
-
 ## Install
 
-To host the plugin, use the Codex desktop app with marketplace support or Codex
-CLI 0.172.0 or later. Install Git and Node.js 24 or later with npm. Node.js and
-npm must be on the `PATH` Codex starts with.
+You need:
 
-Set up the worker you want to use:
+- Git and Node.js 24 or later with npm
+- [Claude Code](https://code.claude.com/docs/en/setup) 2.1.352 or later, signed
+  in with your
+  [subscription](https://code.claude.com/docs/en/legal-and-compliance#usage-policy)
+  or an API key
+- [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 0.172.0 or later, signed
+  in
 
-- **Claude (default).** Install
-  [Claude Code](https://code.claude.com/docs/en/setup) 2.1.352 or later and run
-  `claude` to sign in.
-- **Codex.** Follow [Codex worker setup](docs/codex-cli.md).
+[Windows support](docs/codex-cli.md#windows) is experimental.
 
-In a Codex chat, ask _“Install the subagent-platform plugin from the marketplace
-at github.com/shemarlindie/subagent-platform.”_ Or run these commands in the
-CLI.
-
-```sh
-codex plugin marketplace add shemarlindie/subagent-platform
-codex plugin add subagent-platform@shemarlindie
-```
-
-In the desktop app, you can also install the plugin from **Plugins** after
-adding the marketplace.
-
-If you use Subagent Extension for Codex, follow the
-[migration guide](MIGRATING.md#switch-to-subagent-platform-for-codex) instead.
+Install the plugin in either app, or both, then restart the app.
 
 ### Claude Code
-
-Use Claude Code 2.1.341+ with Node.js 24+ on its `PATH`. Run these commands,
-then restart Claude Code.
 
 ```sh
 claude plugin marketplace add shemarlindie/subagent-platform
 claude plugin install subagent-platform@shemarlindie
 ```
 
+### Codex
+
+```sh
+codex plugin marketplace add shemarlindie/subagent-platform
+codex plugin add subagent-platform@shemarlindie
+```
+
+Moving from Subagent Extension for Codex? Follow the
+[migration guide](MIGRATING.md#switch-to-subagent-platform-for-codex) instead.
+
 ## Start a task
 
-In Claude Code, ask Claude to delegate to [Codex](docs/codex-cli.md), the
-default worker. Starting a task approves the
-[session project](docs/host-capabilities.md#claude-code-session-project). Enter
-`/delegated-work` to follow it.
+Ask in a chat:
 
-In Codex, starting a task from chat approves its Git repository by default.
+- **Claude Code:** _"Have Codex review my uncommitted changes."_
+- **Codex:** _"Ask Claude to find out why the login test is flaky."_
 
-1. **Ask Codex.** Describe the work in a chat, for example _"Have Claude review
-   my uncommitted changes."_ Codex starts the task and, when the host supports
-   it, opens Delegated Work on the task's Chat.
-2. **Open the chat's panel.** Ask Codex to open Delegated Work. The panel lists
-   the chat's tasks and offers **Allow tasks here** when the chat's folder isn't
-   approved yet.
-3. **Use the sidebar.** In the Codex desktop app, select **Delegated Work** in
-   the sidebar to see tasks from every chat. **New task** starts one there.
+By default, workers use your current checkout. To keep their edits separate, ask
+for a worktree.
+
+To open the Delegated Work panel:
+
+- **Claude Code:** Enter `/delegated-work`.
+- **Codex desktop app:** Ask Codex to open it, or select **Delegated Work** in
+  the sidebar.
 
 ## Update
 
-Codex checks the marketplace when it starts and installs new releases on its
-own, unless you pinned a version below. To check now:
-
-```sh
-codex plugin marketplace upgrade shemarlindie
-```
-
-In Claude Code, turn on auto-update for `shemarlindie` under **Marketplaces** in
-`/plugin`, or run these commands and restart it:
+**Claude Code:** Turn on auto-update for `shemarlindie` under **Marketplaces**
+in `/plugin`, or run these and restart:
 
 ```sh
 claude plugin marketplace update shemarlindie
 claude plugin update subagent-platform@shemarlindie
 ```
 
-During [service handoff](docs/task-continuation.md#updates-and-service-handoff),
-running turns have up to 10 minutes to finish before interruption. Queued tasks
-carry over. Startup backs up the database before applying migrations. See
-[Restore a backup](docs/database.md#restore-a-backup).
-
-To pin a version in Codex, add the marketplace at its release tag. A tag never
-moves, so Codex keeps that version. Tags from before the rename list only
-Subagent Extension for Codex.
+**Codex:** Updates install when Codex starts, unless you
+[pin a version](docs/task-continuation.md#pin-a-version-in-codex). To update
+now:
 
 ```sh
-codex plugin marketplace remove shemarlindie
-codex plugin marketplace add shemarlindie/subagent-platform@v<version>
-codex plugin add subagent-platform@shemarlindie
+codex plugin marketplace upgrade shemarlindie
 ```
-
-To follow new releases again, remove the marketplace and add it without a tag.
 
 ## Uninstall
 
-```sh
-codex plugin remove subagent-platform@shemarlindie
-codex plugin marketplace remove shemarlindie
-```
-
-For Claude Code:
+**Claude Code:**
 
 ```sh
 claude plugin uninstall subagent-platform@shemarlindie
 claude plugin marketplace remove shemarlindie
 ```
 
-Tasks, settings and the worktrees the service creates are stored in its data
-directory, `~/.local/share/subagent-platform`. For older installations, check
-[which directory the service uses](docs/configuration.md#legacy-names).
+**Codex:**
 
-A plugin service exits after its last client disconnects and its tasks finish.
-To stop it sooner, kill the process named in `service.pid` in the data
-directory, such as `kill "$(cat ~/.local/share/subagent-platform/service.pid)"`.
-This interrupts running turns.
+```sh
+codex plugin remove subagent-platform@shemarlindie
+codex plugin marketplace remove shemarlindie
+```
 
-If you delete the data directory, repositories still keep their task branches
-and worktree records. To clean up, run `git worktree prune` and delete the
-branches.
+Uninstalling keeps your tasks, settings and worktrees. To remove them, see
+[Delete service data](docs/task-continuation.md#delete-service-data).
 
 ## Troubleshooting
 
-| Symptom                                                        | Fix                                                                                                                                      |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `needs Node.js 24 or later` in Codex's MCP log                 | Install Node.js 24 or later and make it the first `node` on the `PATH` Codex starts with.                                                |
-| Tools report the service is unavailable                        | Read the [service logs](docs/logging.md#diagnose-a-problem), starting with `service.jsonl` and `service.log` in the data directory.      |
-| `A different extension service … is running`                   | Another service owns the data directory or port, for example a development checkout. Stop it, or give development its own data and port. |
-| `Port … is already in use`                                     | Choose a free port or remove the address override. See [Service address](docs/configuration.md#service-address).                         |
-| Worker tasks can't start                                       | Check the worker’s readiness in Settings → About. See [Claude Code CLI](docs/claude-cli.md) or [Codex worker](docs/codex-cli.md).        |
-| Panel shows **Updating…** or **Reconnecting…** after an update | See [Updates and service handoff](docs/task-continuation.md#updates-and-service-handoff).                                                |
+| Symptom                                                        | Fix                                                                                                                                                                 |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `needs Node.js 24 or later` in the MCP log                     | Make Node.js 24 or later the first `node` on the `PATH` your app starts with.                                                                                       |
+| Tools report the service is unavailable                        | Read the [service logs](docs/logging.md#diagnose-a-problem), starting with `service.jsonl` and `service.log` in `~/.local/share/subagent-platform`.                 |
+| `A different extension service … is running`                   | Stop the other service and try again.                                                                                                                               |
+| `Port … is already in use`                                     | Choose a free port or remove the address override. See [Service address](docs/configuration.md#service-address).                                                    |
+| Worker tasks can't start                                       | Check the worker’s readiness in Settings → About. See [Claude Code CLI](docs/claude-cli.md) or [Codex worker](docs/codex-cli.md).                                   |
+| Panel shows **Updating…** or **Reconnecting…** after an update | Running turns have up to 10 minutes to finish before they're interrupted. See [Updates and service handoff](docs/task-continuation.md#updates-and-service-handoff). |
 
 ## Documentation
 
-### Use and operate the extension
+| Topic                                                | Guide                                                |
+| ---------------------------------------------------- | ---------------------------------------------------- |
+| Use the panel in Codex                               | [Panel guide](docs/panel-guide.md)                   |
+| Use the panel in Claude Code                         | [Claude Code](docs/host-capabilities.md#claude-code) |
+| Configure permissions, budgets and repository access | [Configuration](docs/configuration.md)               |
+| Continue, recover or back up tasks                   | [Task continuation](docs/task-continuation.md)       |
+| Set up or fix the Claude worker                      | [Claude Code CLI](docs/claude-cli.md)                |
+| Set up or fix the Codex worker                       | [Codex worker](docs/codex-cli.md)                    |
+| Diagnose errors, sign-in or performance              | [Logging and diagnostics](docs/logging.md)           |
 
-| Task                                                   | Guide                                          |
-| ------------------------------------------------------ | ---------------------------------------------- |
-| Start, recover, back up or continue tasks              | [Task continuation](docs/task-continuation.md) |
-| Configure permissions, budgets and repository access   | [Configuration](docs/configuration.md)         |
-| Delegate and review work in Codex                      | [Panel guide](docs/panel-guide.md)             |
-| Diagnose service errors, authentication or performance | [Logging and diagnostics](docs/logging.md)     |
-| Set up the Codex worker                                | [Codex worker](docs/codex-cli.md)              |
-| Set up or troubleshoot Claude Code                     | [Claude Code CLI](docs/claude-cli.md)          |
-
-### Work on the codebase
-
-See [Contributing](CONTRIBUTING.md) to propose a change and
-[What to read](AGENTS.md#what-to-read) for the guide to each area. Maintainers
-can also use [Releasing and CI](docs/releasing.md) and
-[Showcase captures](docs/showcase.md).
+To work on the code, start with [Contributing](CONTRIBUTING.md) and
+[What to read](AGENTS.md#what-to-read).
 
 ## License
 

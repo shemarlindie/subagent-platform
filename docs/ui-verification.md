@@ -72,7 +72,7 @@ npm run panel:capture -- --surface claude-code worker --width 360 --theme dark
 npm run panel:capture -- --surface claude-code archived --width 760
 ```
 
-Install [Claude Code](../README.md#claude-code) on your `PATH` or set
+Install [Claude Code](../README.md#install) on your `PATH` or set
 `SUBAGENT_PLATFORM_CLAUDE_PATH` to its executable. For screenshots, install
 Chromium with `npx playwright install chromium`.
 

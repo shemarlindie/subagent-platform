@@ -52,10 +52,10 @@ When raising the minimum version, compare the tagged file with the
 [declarations Claude Code writes](https://code.claude.com/docs/en/plugins/mods/create#get-type-definitions-for-your-version)
 to `.claude-plugin/types/claude-code/index.d.ts` inside the fixture plugin
 (`.subagent-platform/dev-mod/`). Check any API differences that affect the pane.
-Update the tag and digest in `prepare-mod-types.mjs`, `engines` in
-`plugins/claude-code/.claude-plugin/plugin.json` and the minimum version in the
-[installation guide](../README.md#claude-code). Run `npm run prepare` and
-`npm run typecheck`.
+Update the tag and digest in `prepare-mod-types.mjs` and `engines` in
+`plugins/claude-code/.claude-plugin/plugin.json`. Update the
+[README](../README.md#install) only if the plugin now needs a newer version than
+it lists. Run `npm run prepare` and `npm run typecheck`.
 
 ## Module boundaries
 

@@ -104,6 +104,19 @@ new version, and the other proxies reconnect to it.
 Give development services their own `SUBAGENT_PLATFORM_DATA` and `PORT` so an
 installed plugin never finds them.
 
+### Pin a version in Codex
+
+Add the marketplace at a release tag, `v0.14.0` or later. This example pins
+`v0.16.0`.
+
+```sh
+codex plugin marketplace remove shemarlindie
+codex plugin marketplace add shemarlindie/subagent-platform@v0.16.0
+codex plugin add subagent-platform@shemarlindie
+```
+
+To follow new releases again, remove the marketplace and add it without a tag.
+
 ## Raise a task budget
 
 Runtime and cost limits accumulate across turns. While the task is idle, use the
@@ -133,6 +146,21 @@ another machine does not guarantee native session continuation.
 
 [Database](database.md) covers migrations and
 [restoring a pre-migration backup](database.md#restore-a-backup).
+
+### Delete service data
+
+Uninstalling a plugin keeps the data directory,
+`~/.local/share/subagent-platform` by default. It holds your tasks, settings and
+the worktrees the service creates. For older installations, check
+[which directory the service uses](configuration.md#legacy-names).
+
+1. Finish or stop all tasks, then save any changes you want to keep from task
+   worktrees.
+2. Uninstall the plugin wherever you installed it, close those apps and wait for
+   the service to exit.
+3. Delete the data directory.
+4. In each repository you used, run `git worktree prune` and delete the task
+   branches you no longer need.
 
 ## Troubleshooting
 
