@@ -61,13 +61,11 @@ export function TaskFolderTrustNotice({
   }, [visible]);
 
   function dismissNotice() {
-    if (busy) return;
     focusComposer(card.current);
     dismiss(taskId);
   }
 
   async function save() {
-    if (busy) return;
     setBusy(true);
     setReview(undefined);
 
@@ -101,10 +99,20 @@ export function TaskFolderTrustNotice({
       message={folderTrustHelp}
       actions={
         <>
-          <Button variant="text" aria-disabled={busy} onClick={dismissNotice}>
+          <Button
+            variant="text"
+            disabled={busy}
+            focusableWhenDisabled
+            onClick={dismissNotice}
+          >
             Dismiss
           </Button>
-          <Button aria-disabled={busy} onClick={() => void save()}>
+          <Button
+            disabled={busy}
+            focusableWhenDisabled
+            aria-busy={busy || undefined}
+            onClick={() => void save()}
+          >
             {busy ? "Saving…" : "Trust folder"}
           </Button>
         </>

@@ -31,8 +31,10 @@ export function ShowMoreRow({
     <Button
       variant="ghost"
       className="task-group-more"
-      aria-disabled={loading || undefined}
-      onClick={loading ? undefined : onShowMore}
+      disabled={loading}
+      focusableWhenDisabled
+      aria-busy={loading || undefined}
+      onClick={onShowMore}
     >
       {loading ? (
         <>

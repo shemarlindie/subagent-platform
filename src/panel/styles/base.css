@@ -23,7 +23,7 @@ button {
 button:hover {
   background: var(--hover);
 }
-button:disabled {
+button:is(:disabled, [data-disabled]) {
   opacity: 0.4;
   cursor: default;
 }
