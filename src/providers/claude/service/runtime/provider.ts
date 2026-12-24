@@ -10,6 +10,7 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 
+import { providerAbout } from "../../../../core/service/features/providers/about.ts";
 import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
 import { RunError } from "../../../../core/service/features/providers/run-error.ts";
 import {
@@ -27,10 +28,10 @@ import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { claudeMetadata } from "../../shared/metadata.ts";
 import { claudeSettingsSchema } from "../../shared/settings.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
-import { claudeAbout } from "../configuration/about.ts";
-import { ClaudeCli } from "../configuration/executable.ts";
+import { ClaudeCli, claudeCliSupport } from "../configuration/executable.ts";
 import type { SettingsReader } from "../configuration/session-settings.ts";
 import { claudeTaskPolicy } from "../configuration/task-policy.ts";
+import { claudeUpgradeInfo } from "../configuration/upgrade.ts";
 import {
   claudeMessageNormalizer,
   type ClaudeMeasurements,
@@ -117,7 +118,17 @@ export class ClaudeAgentProvider implements Provider {
     const readiness = await this.readiness({ refresh });
     if (refresh) await this.updateMetadata(true);
 
-    return claudeAbout(readiness, refresh);
+    return providerAbout(
+      {
+        id: this.id,
+        metadata: claudeMetadata,
+        recommended: claudeCliSupport.paired,
+        updateUrl: "https://code.claude.com/docs/en/setup#update-claude-code",
+        upgrade: claudeUpgradeInfo,
+      },
+      readiness,
+      refresh,
+    );
   }
 
   async readiness(options?: CheckOptions): Promise<ProviderReadiness> {

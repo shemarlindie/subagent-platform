@@ -35,9 +35,8 @@ type AboutRow = {
 type AboutSection = { title: string; rows: AboutRow[] };
 
 /** A provider's CLI version, status and location. */
-function providerSection(cli: ProviderAbout, distro?: string): AboutSection {
+function providerSection(cli: ProviderAbout): AboutSection {
   const { displayName, cliName, readiness, upgrade } = cli;
-  const { sign_in_command: signIn } = cli;
   const { version, minimum_version: minimum, executable } = readiness.details;
 
   return {
@@ -48,14 +47,6 @@ function providerSection(cli: ProviderAbout, distro?: string): AboutSection {
         label: "CLI status",
         value: readiness.ready ? "Ready" : "Needs attention",
       },
-      ...(signIn
-        ? [
-            {
-              label: "Sign-in",
-              value: `Signed out. Run ${signIn} in ${distro ?? "a terminal"}.`,
-            },
-          ]
-        : []),
       ...(minimum ? [{ label: "Minimum CLI version", value: minimum }] : []),
       ...(upgrade
         ? [{ label: "Installation", value: upgrade.installation }]
@@ -101,9 +92,7 @@ export function aboutSections(
           : []),
       ],
     },
-    ...Object.values(providers).map((cli) =>
-      providerSection(cli, runtime.wsl_distro),
-    ),
+    ...Object.values(providers).map(providerSection),
     {
       title: "SDKs",
       rows: build.sdks.map(({ name, version }) => ({

@@ -88,8 +88,6 @@ export const previewAbout = ({
       readiness: claudeUnavailable
         ? previewClaudeUnavailable
         : previewClaudeReadiness(claudeSignInEnding),
-      // A new distro starts signed out.
-      ...(runsIn === "wsl" && { sign_in_command: "claude auth login" }),
       updateUrl: "https://code.claude.com/docs/en/setup#update-claude-code",
       recommended: { version: "2.1.352", behind: claudeUnavailable },
       upgrade: {

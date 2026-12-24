@@ -52,6 +52,4 @@ export interface ProviderAbout {
   recommended?: { version: string; behind: boolean };
   upgrade?: ProviderUpgradeInfo;
   updateUrl?: string;
-  /** The command that signs in, when the CLI says no one is signed in. */
-  sign_in_command?: string;
 }
