@@ -2,11 +2,9 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-banner-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme-banner-light.svg">
-    <img src="docs/assets/readme-banner-fallback.svg" width="381" alt="Subagent Platform for Codex">
+    <img src="docs/assets/readme-banner-fallback.svg" width="381" alt="Subagent Platform for Codex and Claude Code">
   </picture>
 </p>
-
-<p align="center">Delegate to Claude without leaving Codex.</p>
 
 <p align="center">
   <a href="#install">Install</a> &ensp;·&ensp;
@@ -22,10 +20,13 @@
 
 > _Prompt: Chat, build something that lets Claude keep you in line._
 
-Delegate tasks to Claude from Codex through a local MCP service, then follow,
-steer and review them in the Delegated Work panel. Claude runs through the
+Let Claude and Codex work together. Ask either one to bring in the other, and
+they'll talk to each other while they work. You can follow along, step in and
+review the changes in the Delegated Work panel.
+
+Claude runs through the
 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) and the
-Claude Code harness. The Codex worker runs through the local Codex CLI.
+Claude Code harness, and Codex runs through its local CLI.
 
 And yes, some of us still use Codex.
 
