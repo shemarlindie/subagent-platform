@@ -33,6 +33,8 @@ export type Settings = {
   claudeUnavailable: boolean;
   /** Fixtures only; the live service reports the user's own sign-in. */
   claudeSignInEnding: boolean;
+  /** Fixtures only; signs both workers out. */
+  signedOut: boolean;
   /** Fixtures only; the live service asks the installed Claude Code. */
   claudeSandboxUnavailable: boolean;
   codexSandboxMissing: boolean;
@@ -337,6 +339,7 @@ export function fixtureOptions(settings: Partial<Settings>) {
     autoRegisterChatProject: settings.autoRegister,
     claudeUnavailable: settings.claudeUnavailable,
     claudeSignInEnding: settings.claudeSignInEnding,
+    signedOut: settings.signedOut,
     claudeSandboxUnavailable: settings.claudeSandboxUnavailable,
     codexSandboxMissing: settings.codexSandboxMissing,
     runsIn: settings.runsIn,

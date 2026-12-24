@@ -13,13 +13,13 @@ import {
 import { providerAbout } from "../../../../core/service/features/providers/about.ts";
 import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
 import { RunError } from "../../../../core/service/features/providers/run-error.ts";
+import { signedOutReadiness } from "../../../../core/service/features/providers/signed-out.ts";
 import {
   type Provider,
   type RunContext,
   type TurnOutput,
 } from "../../../../core/service/features/providers/types.ts";
 import * as logger from "../../../../core/service/platform/logging/logger.ts";
-import { LruCache } from "../../../../core/service/platform/lru-cache.ts";
 import type { ProviderMetadata } from "../../../../core/shared/providers/metadata.ts";
 import { type ProviderReadiness } from "../../../../core/shared/providers/types.ts";
 import type { SharedSettings } from "../../../../core/shared/settings/settings-schema.ts";
@@ -38,7 +38,7 @@ import {
 } from "../events/normalize.ts";
 import { ClaudeCommands } from "./command-discovery.ts";
 import { contextUsageRecorder } from "./context-usage.ts";
-import { ClaudeDiscovery } from "./discovery.ts";
+import { ClaudeDiscoveries } from "./discoveries.ts";
 import { recordEffectiveSettings } from "./effective-settings.ts";
 import { recordFastMode } from "./fast-mode-state.ts";
 import { ClaudePlanUsage } from "./plan-usage.ts";
@@ -97,7 +97,7 @@ export class ClaudeAgentProvider implements Provider {
     slash_commands: true,
   };
 
-  private discoveries = new LruCache<string, ClaudeDiscovery>(32);
+  private discoveries: ClaudeDiscoveries;
   private commandLists: ClaudeCommands;
   private sandbox: ClaudeSandboxCheck;
   readonly planUsage: ClaudePlanUsage;
@@ -109,6 +109,7 @@ export class ClaudeAgentProvider implements Provider {
     private cli: Pick<ClaudeCli, "status" | "executable"> = new ClaudeCli(),
     private fullEvents = false,
   ) {
+    this.discoveries = new ClaudeDiscoveries(launch, cli);
     this.commandLists = new ClaudeCommands(launch, cli);
     this.planUsage = new ClaudePlanUsage(launch, cli);
     this.sandbox = new ClaudeSandboxCheck(launch, cli);
@@ -131,8 +132,24 @@ export class ClaudeAgentProvider implements Provider {
     );
   }
 
-  async readiness(options?: CheckOptions): Promise<ProviderReadiness> {
+  /**
+   * Checks the CLI and, in a project, that it has a sign-in or key. Without a
+   * project it stays ready, as a project can supply the key.
+   */
+  async readiness(
+    options: CheckOptions = {},
+    repository?: string,
+  ): Promise<ProviderReadiness> {
     const status = await this.cli.status(options);
+    if (!status.ready) return status;
+
+    if (
+      repository &&
+      // The project's settings can hold the key.
+      (await (await this.discoveries.get(true, repository)).signedOut(options))
+    ) {
+      return signedOutReadiness(status, claudeMetadata.signInCommand);
+    }
 
     return this.credentialExpiresAt
       ? { ...status, credential_expires_at: this.credentialExpiresAt }
@@ -179,51 +196,26 @@ export class ClaudeAgentProvider implements Provider {
     repository?: string,
     refresh = false,
   ) {
-    return (await this.discovery(usesSettings(settings), repository)).models(
-      refresh,
-    );
+    return (
+      await this.discoveries.get(usesSettings(settings), repository)
+    ).models(refresh);
   }
 
   async taskModels(task: Task) {
     const { claude_code_settings } = readClaudeTaskOptions(task).claude_policy;
     const folder = taskFolder(task);
 
-    return (await this.discovery(claude_code_settings, folder)).models();
+    return (await this.discoveries.get(claude_code_settings, folder)).models();
   }
 
   async policy(settings?: SharedSettings, repository?: string) {
-    return (await this.discovery(usesSettings(settings), repository)).policy();
+    return (
+      await this.discoveries.get(usesSettings(settings), repository)
+    ).policy();
   }
 
   commands(task: Task) {
     return this.commandLists.list(task);
-  }
-
-  /**
-   * One discovery per project folder and configuration, as both change what a
-   * session loads.
-   */
-  private async discovery(useSettings: boolean, repository?: string) {
-    const status = await this.cli.status();
-    const { executable: path, version } = status.details;
-    if (!status.ready || !path) throw new Error(status.message);
-    const key = JSON.stringify([path, version, repository, useSettings]);
-
-    let discovery = this.discoveries.get(key);
-
-    if (!discovery) {
-      discovery = new ClaudeDiscovery(
-        this.launch,
-        path,
-        { claude_code_settings: useSettings },
-        undefined,
-        repository,
-      );
-
-      this.discoveries.set(key, discovery);
-    }
-
-    return discovery;
   }
 
   async run(c: RunContext, prompt: string): Promise<TurnOutput> {

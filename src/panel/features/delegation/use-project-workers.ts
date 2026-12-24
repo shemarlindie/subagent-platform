@@ -33,6 +33,8 @@ export function useProjectWorkers(
 
   return {
     workers: loaded ?? (repository ? NO_WORKERS : fallback),
+    /** Readiness in the folder, which can hold a worker's key. */
+    status: loaded ?? fallback,
     pending: !loaded,
   };
 }

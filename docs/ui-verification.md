@@ -15,9 +15,9 @@ the [design review](#design-review).
 3. Check the relevant scenarios at narrow and wide widths, and in both themes
    when layout or styling changes. Check keyboard navigation, focus, loading,
    error and empty states when the change involves them.
-4. Afterwards, use **Reset projects** and clear **Claude Code unavailable** and
-   **Claude sign-in ending** if you changed them. Stop the servers you started,
-   and leave others running.
+4. Afterwards, use **Reset projects** and clear **Claude Code unavailable**,
+   **Claude sign-in ending** and **Signed out** if you changed them. Stop the
+   servers you started, and leave others running.
 
 Fixtures make no model calls and send nothing to a real chat. Use live data only
 for behavior fixtures cannot show, with **Launch: Global** and without starting
@@ -47,11 +47,11 @@ npm run panel:capture -- --surface claude-code list \
   `--width 360`, `480` or `760`, or set `--size WIDTHxHEIGHT` in pixels. Use
   `--theme light` or `dark`.
 - `--host '{"planUsage":"limited"}'` sets fixture options. Both support
-  `claudeUnavailable`, `claudeSignInEnding`, `claudeSandboxUnavailable`,
-  `codexSandboxMissing`, `runsIn` (`windows` or `wsl`), `managedPolicy`,
-  `planUsage`, `successfulBudgetUpdates`, `slowAsyncReads`, `taskList`,
-  `addedProjects`, `removedProjects` and `projectNames`. See
-  [host controls](#scope-and-host-controls) for values.
+  `claudeUnavailable`, `claudeSignInEnding`, `signedOut`,
+  `claudeSandboxUnavailable`, `codexSandboxMissing`, `runsIn` (`windows` or
+  `wsl`), `managedPolicy`, `planUsage`, `successfulBudgetUpdates`,
+  `slowAsyncReads`, `taskList`, `addedProjects`, `removedProjects` and
+  `projectNames`. See [host controls](#scope-and-host-controls) for values.
 - Steps run in order. `--click`, `--hover` and `--wait` take a
   [Playwright selector](https://playwright.dev/docs/other-locators) that matches
   one element. Use `--wait-hidden` to wait until all matches disappear. `--type`

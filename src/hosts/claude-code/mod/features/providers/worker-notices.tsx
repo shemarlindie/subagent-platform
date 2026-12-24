@@ -86,12 +86,11 @@ function Unready({ worker }: { worker: Worker }) {
           disabled={state.busy || Boolean(state.dialog)}
           onPress={() => openSettingsPage("about")}
         />
-        {/* Each refresh reads unready workers again. */}
         <Action
           id={`worker-check-${provider}`}
           label="Check again"
           disabled={!state.connected}
-          onPress={() => controller.refresh()}
+          onPress={() => controller.run(() => controller.workerReads.recheck())}
         />
       </Actions>
     </Notice>

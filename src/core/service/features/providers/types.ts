@@ -194,7 +194,10 @@ export interface Provider {
   folderTrust?: ProviderFolderTrust;
   sandboxSetup?: ProviderSandboxSetup;
   taskPolicy: ProviderTaskPolicy;
-  /** Checks the local runtime the provider launches; auth and network failures surface later. */
+  /**
+   * Checks the local runtime the provider launches and that it has a sign-in.
+   * Rejected credentials and network failures surface later.
+   */
   readiness?(
     options?: CheckOptions,
     repository?: string,

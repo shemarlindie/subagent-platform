@@ -9,6 +9,7 @@ import { budgetRaiseSchema } from "../../../src/core/shared/tasks/model.ts";
 import * as taskList from "../../../src/core/shared/tasks/task-list.ts";
 import {
   catalogRead,
+  codexReadiness,
   previewAbout,
   previewCodexWorker,
   previewRuntimeChoice,
@@ -66,6 +67,8 @@ export type PreviewOptions = {
   claudeUnavailable?: boolean;
   /** Reports Claude's claude.ai sign-in ending within the warning period. */
   claudeSignInEnding?: boolean;
+  /** Reports no sign-in for Codex, and for Claude in a project. */
+  signedOut?: boolean;
   /** Reports that Claude can't sandbox Bash, with the sandbox required in settings. */
   claudeSandboxUnavailable?: boolean;
   /** Reports that Codex has no Windows sandbox set up. */
@@ -473,7 +476,7 @@ export function previewTool(
   const namedTask = tasks.find((task) => task.id === args.task_id);
 
   const fixtures: Record<string, unknown> = {
-    app_get_about: previewAbout(options),
+    app_get_about: previewAbout(options, args.repository),
     ...previewRuntimeChoice(options.runsIn, args.distro),
     app_check_plugin_installs: { duplicate: false },
     app_preview_task_deletion: previewTaskDeletion(tasks, args),
@@ -542,6 +545,7 @@ export function previewTool(
       previewClaudeWorker(options, args.repository),
       {
         ...previewCodexWorker,
+        readiness: codexReadiness(options.signedOut),
         metadata: previewSandboxMetadata(options),
         policy: options.managedPolicy?.codex,
       },

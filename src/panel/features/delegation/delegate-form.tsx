@@ -120,7 +120,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     advancedWorker,
   );
 
-  const { ready, info } = taskWorkerStatus(scope.workers, selectedWorker);
+  const { ready, info } = taskWorkerStatus(project.status, selectedWorker);
 
   const canSubmit =
     ready && !loading && !project.pending && Boolean(repository.trim());

@@ -140,7 +140,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
   const { statuses, errors } = newTask;
 
   const reads = Object.values(statuses);
-  const { ready, info } = taskWorkerStatus(scope.workers, worker);
+  const { ready, info } = taskWorkerStatus(project.status, worker);
   const readiness = info?.readiness;
 
   // The project's models decide whether the model's provider is enabled.
