@@ -18,9 +18,10 @@ export function DiffReadError({
       <p className="form-error" role="alert">
         {error}
       </p>
-      {/* Stays enabled so it keeps focus. A click while busy reads nothing new. */}
       <Button
         variant="text"
+        disabled={retrying}
+        focusableWhenDisabled
         aria-busy={retrying || undefined}
         onClick={onRetry}
       >

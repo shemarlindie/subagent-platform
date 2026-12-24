@@ -53,6 +53,7 @@ export function TaskDeletionDetails({
             size={14}
             className="toolbar-icon-button"
             disabled={checking || disabled}
+            focusableWhenDisabled
             onClick={reload}
           />
         </div>

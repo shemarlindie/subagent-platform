@@ -87,7 +87,11 @@ function ProjectForm({ dialog }: ProjectFormProps) {
             maxLength={maxPathLength}
             disabled={busy || browsing}
           />
-          <Button disabled={busy || browsing} onClick={() => void browse()}>
+          <Button
+            disabled={busy || browsing}
+            focusableWhenDisabled
+            onClick={() => void browse()}
+          >
             {browsing ? "Choosing…" : "Browse…"}
           </Button>
         </div>

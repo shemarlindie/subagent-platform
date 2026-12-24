@@ -140,9 +140,10 @@ test("zero runtime and cost budgets cannot launch a task", async (t) => {
 
   await waitFor(() =>
     assert.equal(
-      screen.getByRole<HTMLButtonElement>("button", { name: "Start task" })
-        .disabled,
-      false,
+      screen
+        .getByRole("button", { name: "Start task" })
+        .getAttribute("aria-disabled"),
+      "false",
     ),
   );
 

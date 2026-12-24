@@ -187,8 +187,8 @@ test("a collapsed file stays collapsed through loading, failure, recovery and a 
   assert.equal(
     view
       .getByRole("button", { name: "Refresh changes" })
-      .hasAttribute("disabled"),
-    true,
+      .getAttribute("aria-disabled"),
+    "true",
   );
 
   update({ ...loaded, error: "Git is temporarily unavailable" });
@@ -213,8 +213,8 @@ test("a collapsed file stays collapsed through loading, failure, recovery and a 
   assert.equal(
     view
       .getByRole("button", { name: "Refresh changes" })
-      .hasAttribute("disabled"),
-    false,
+      .getAttribute("aria-disabled"),
+    "false",
   );
 
   update({ ...loaded, data: { ...data } });

@@ -93,6 +93,7 @@ export function ChangesHeader({ task, changes }: ChangesHeaderProps) {
             className="toolbar-icon-button changes-refresh"
             aria-label="Refresh changes"
             disabled={loading}
+            focusableWhenDisabled
             onClick={() =>
               controller.run(() => controller.changes.loadChanges())
             }

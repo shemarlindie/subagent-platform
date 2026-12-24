@@ -280,9 +280,10 @@ test("More options preserves a pending composer draft and fills Advanced task de
   await pasteText(user, description, " and the Advanced edit");
 
   expect(
-    dialog.getByRole<HTMLButtonElement>("button", { name: "Start task" })
-      .disabled,
-  ).toBe(true);
+    dialog
+      .getByRole("button", { name: "Start task" })
+      .getAttribute("aria-disabled"),
+  ).toBe("true");
 
   await act(async () => {
     settings.resolve({
