@@ -754,7 +754,11 @@ test("an update wait returns the panel view as of its revision, except for draft
       settings: unknown;
       projects: unknown;
       list: { tasks: PanelTask[] };
-      chat?: { items: { id: string }[]; next_cursor: number };
+      chat?: {
+        items: { id: string }[];
+        next_cursor: number;
+        models?: unknown[];
+      };
       activity?: { events: { id: number; type: string }[] };
       pending?: unknown;
     };
@@ -780,6 +784,9 @@ test("an update wait returns the panel view as of its revision, except for draft
       activity: { task_id: t.id, after: 0 },
       pending: { conversation_id: "chat" },
     };
+
+    // Models that arrive after a view change the revision.
+    await c.taskModels.read(store.get(t.id, "alice"));
 
     // Without after, it returns at once.
     const first = await wait({
@@ -816,6 +823,7 @@ test("an update wait returns the panel view as of its revision, except for draft
     );
 
     assert.equal(view.chat?.next_cursor, view.activity?.events.at(-1)?.id);
+    assert.ok(view.chat?.models?.length);
 
     // A wait that runs out returns the view.
     const quiet = await wait({

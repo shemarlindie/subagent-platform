@@ -120,6 +120,7 @@ export const advancedDraft = (
 ) => ({
   description: values.description,
   model: values.model,
+  speed: values.speed,
   ...(values.repository ? { repository: values.repository } : {}),
   ...(values.profile ? { profile: values.profile } : {}),
   ...(values.reasoning_effort

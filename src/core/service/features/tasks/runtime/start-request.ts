@@ -13,6 +13,7 @@ import { validateBudgets } from "./budget.ts";
 import {
   checkStartPolicy,
   modelRejectingEffort,
+  speedRejection,
   type Requested,
 } from "./policy-check.ts";
 import { generateTaskTitle } from "./task-title.ts";
@@ -34,10 +35,10 @@ export async function resolveStart(
 ) {
   let models: Promise<ModelChoice[]> | undefined;
 
-  const catalog = () =>
-    (models ??=
-      provider.models?.(defaults, repository).catch(() => []) ??
-      Promise.resolve([]));
+  const readModels = () =>
+    (models ??= provider.models?.(defaults, repository) ?? Promise.resolve([]));
+
+  const catalog = () => readModels().catch(() => []);
 
   const {
     model,
@@ -73,6 +74,21 @@ export async function resolveStart(
 
   const effort = rejecting ? undefined : fitted;
 
+  // As with effort, a requested speed fails and a saved one is skipped. A
+  // requested one also fails when the models can't be read.
+  const { speed } = input;
+  const read = requested.speed ? readModels : catalog;
+  const speedReason = speed && (await speedRejection(read, model, speed));
+
+  if (speedReason) {
+    if (requested.speed) throw new Error(speedReason);
+
+    logEvent("info", "task.saved_speed_skipped", {
+      provider: provider.id,
+      reason: speedReason,
+    });
+  }
+
   // Policy may have replaced the saved effort, so check the one that runs.
   const options = provider.taskPolicy.prepareStart({
     input: { ...input, model, reasoning_effort: effort },
@@ -88,6 +104,7 @@ export async function resolveStart(
     ...input,
     model,
     reasoning_effort: effort,
+    speed: speedReason ? undefined : speed,
     ...options,
     title: generateTaskTitle(input.description),
     description: input.description.trim(),

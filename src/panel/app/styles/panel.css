@@ -481,7 +481,8 @@ pre {
 .task-fact-multiline {
   white-space: pre-wrap;
 }
-label {
+label,
+.label {
   display: block;
   font-size: 12px;
   margin: 12px 0 5px;

@@ -13,7 +13,6 @@ const NO_WORKERS: Worker[] = [];
 export function useProjectWorkers(
   repository: string | undefined,
   fallback: Worker[],
-  enabled = true,
 ) {
   const controller = useController();
 
@@ -25,11 +24,11 @@ export function useProjectWorkers(
   const { projects, workers } = useSnapshot(["projects", "workers"]);
 
   useEffect(() => {
-    if (enabled) void controller.projectWorkerReads.load(scope);
-  }, [controller, scope, enabled, projects, workers]);
+    void controller.projectWorkerReads.load(scope);
+  }, [controller, scope, projects, workers]);
 
   return {
-    workers: loaded ?? (enabled && repository ? NO_WORKERS : fallback),
-    pending: enabled && !loaded,
+    workers: loaded ?? (repository ? NO_WORKERS : fallback),
+    pending: !loaded,
   };
 }

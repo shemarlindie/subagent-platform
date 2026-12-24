@@ -4,7 +4,9 @@ import { join } from "node:path";
 
 import { expect, it, vi } from "vitest";
 
+import { Projects } from "../../../../core/service/features/projects/projects.ts";
 import { AppServerClient } from "../runtime/app-server-client.ts";
+import { CodexDiscovery } from "./discovery.ts";
 import { finished, setupCodex } from "./task-start-test-harness.ts";
 
 it("preserves the session and unsent input when a new worker opens another home", async () => {
@@ -184,4 +186,82 @@ it("uses the task's saved researcher instructions across resume", async () => {
   const turns = JSON.stringify(paramsFor("turn/start"));
   expect(turns).not.toContain(original);
   expect(turns).not.toContain(edited);
+});
+
+it("runs a task at the speed it asks for, then at the one picked for its next turn", async () => {
+  const { c, store, provider, input } = await setupCodex();
+  const requests = vi.spyOn(AppServerClient.prototype, "request");
+
+  const tiers = () =>
+    requests.mock.calls.flatMap(([method, params]) =>
+      ["thread/start", "thread/resume"].includes(method)
+        ? [params?.serviceTier]
+        : [],
+    );
+
+  await expect(c.start("alice", { ...input, speed: "warp" })).rejects.toThrow(
+    "Model first does not offer warp speed. It offers standard, fast, ultrafast.",
+  );
+
+  const { id } = await c.start("alice", {
+    ...input,
+    workspace_strategy: "worktree",
+    speed: "fast",
+  });
+
+  // The first turn has started, and Codex hasn't opened its thread.
+  await c.setSpeed("alice", id, "standard");
+
+  expect(await finished(store, id)).toMatchObject({
+    provider_options: { codex: { speed: { speed: "fast" } } },
+  });
+
+  await c.send("alice", id, "Continue", "user");
+
+  expect(await finished(store, id, 2)).toMatchObject({
+    provider_options: { codex: { speed: { speed: "standard" } } },
+  });
+
+  expect(tiers()).toEqual(["priority", "default"]);
+
+  // The task follows its worktree's settings, not its project's. The folder
+  // isn't trusted, so project settings are off until the user trusts it.
+  const { workspace } = store.get(id, "alice");
+
+  const models = vi
+    .spyOn(CodexDiscovery.prototype, "models")
+    .mockImplementation(async (_, folder, projectConfig) =>
+      folder === workspace && !projectConfig
+        ? [{ value: "first", displayName: "", description: "" }]
+        : [],
+    );
+
+  await expect(c.setSpeed("alice", id, "fast")).rejects.toThrow(
+    "Model first does not offer fast speed. It offers standard.",
+  );
+
+  c.projects = new Projects(store.database, c.workspaces);
+  await c.projects.register(input.repository);
+  assert.ok(provider.folderTrust);
+
+  vi.spyOn(provider.folderTrust, "trustTask").mockResolvedValue({
+    folder_trust: await provider.folderTrust.read(input.repository),
+  });
+
+  await c.trustTaskFolder("alice", id);
+  models.mockRejectedValue(new Error("Offline"));
+  await expect(c.setSpeed("alice", id, "fast")).rejects.toThrow("Offline");
+  // Codex may have listed the models before the user trusted the folder.
+  expect(models).toHaveBeenLastCalledWith(true, workspace, true);
+
+  await expect(c.start("alice", { ...input, speed: "fast" })).rejects.toThrow(
+    "Offline",
+  );
+
+  await c.setSpeed("alice", id, "standard");
+  models.mockRestore();
+
+  // Without a speed, a new thread follows the user's own Codex settings.
+  await finished(store, (await c.start("alice", input)).id);
+  expect(tiers().at(-1)).toBeUndefined();
 });

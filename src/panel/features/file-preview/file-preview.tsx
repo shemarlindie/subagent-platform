@@ -1,4 +1,3 @@
-import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import {
   useDeferredValue,
@@ -11,6 +10,7 @@ import {
 
 import { useController } from "../../app/state/controller-context.tsx";
 import { CopyButton } from "../../shared/components/copy-button/copy-button.tsx";
+import { SegmentedOption } from "../../shared/components/segmented-option.tsx";
 import { formatBytes } from "../../shared/utils/format.ts";
 import { scrollChildIntoView } from "../../shared/utils/scroll-into-view.ts";
 import { hasClipboardApi } from "../../shared/utils/write-clipboard.ts";
@@ -97,9 +97,9 @@ export function FilePreview({
         onValueChange={([next]) => next && setView(next)}
       >
         {views.map((option) => (
-          <Toggle key={option} value={option} className="view-option">
+          <SegmentedOption key={option} value={option}>
             {viewLabel(option)}
-          </Toggle>
+          </SegmentedOption>
         ))}
       </ToggleGroup>
     ) : null;

@@ -213,6 +213,13 @@ Pick a Codex model to run the task on Codex, even if Claude is your default.
   applies. To choose a provider for a custom model, enter a tag like
   `codex:my-model`.
 
+#### Choose a speed
+
+If a model offers faster [speeds](configuration.md#speed), pick one with the
+bolts in the model menu or **Advanced task**. To change it later, hover over the
+settings below the composer, or use **Speed** on the task's **Worker** page in
+Claude Code. Changes apply from the next turn.
+
 #### Task options
 
 **More options…** opens **Advanced task** with your message and selections,

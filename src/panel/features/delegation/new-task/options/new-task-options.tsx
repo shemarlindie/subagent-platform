@@ -11,6 +11,7 @@ import { useAutoList } from "../../../../shared/components/motion/auto-list.ts";
 import type { DelegateFormState } from "../../delegate-initial-values.ts";
 import type { DelegateValues } from "../../delegate-values.ts";
 import { workerFor, type TaskWorker } from "../../delegation.ts";
+import { useFormSpeed } from "../../use-form-speed.ts";
 import type { useProjectWorkers } from "../../use-project-workers.ts";
 import { useTaskPermission } from "../../use-task-permission.ts";
 import { profileValues } from "../new-task-values.ts";
@@ -46,7 +47,8 @@ export function NewTaskOptions({
 }: NewTaskOptionsProps) {
   const busy = useSnapshot((snapshot) => snapshot.busy);
 
-  const { control, getValues, setValue } = useFormContext<DelegateValues>();
+  const form = useFormContext<DelegateValues>();
+  const { control, getValues, setValue } = form;
 
   const values = useWatch({
     control,
@@ -96,6 +98,8 @@ export function NewTaskOptions({
     workerFor(defaultProvider, profile, project.workers),
     "",
   );
+
+  const speed = useFormSpeed(form, resolved, settingsLoading);
 
   const permission = useTaskPermission(
     worker,
@@ -157,6 +161,7 @@ export function NewTaskOptions({
               fallback.model && modelName(fallback.models, fallback.model)
             }
             footer={resolved.modelsFooter}
+            speed={speed}
             loading={settingsLoading}
             disabled={disabled}
           />
@@ -187,11 +192,14 @@ export function NewTaskOptions({
           .filter(Boolean)
           .join(" ")}
         expanded={expanded}
-        {...settingsSummary(resolved, project.workers, permission, [
-          model,
-          reasoning,
-          permission.value,
-        ])}
+        speed={speed.faster}
+        {...settingsSummary(
+          resolved,
+          project.workers,
+          permission,
+          [model, reasoning, permission.value],
+          speed.faster,
+        )}
         loading={settingsLoading}
         onToggle={() => setExpanded(!expanded)}
       />

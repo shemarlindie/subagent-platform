@@ -14,6 +14,7 @@ import { type ClaudePolicy } from "../../shared/permissions.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 import { claudeEnvironment } from "../configuration/execution-environment.ts";
 import { extensionPluginOff } from "../configuration/extension-plugin.ts";
+import { FAST_SPEED, savesFastMode } from "../configuration/fast-mode.ts";
 import {
   adminTokenRule,
   claudeAdminToken,
@@ -123,6 +124,9 @@ export async function claudeTurnOptions(
     settingsDelivery: "initialize",
     settings: {
       bashEditDiffEnabled: true,
+      fastMode: c.task.speed
+        ? c.task.speed === FAST_SPEED
+        : savesFastMode(saved),
       enabledPlugins: extensionPluginOff(saved),
       permissions: {
         allow: [...workerToolNames, ...folderRules(staging)],

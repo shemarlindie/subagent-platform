@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
+import { speedSchema } from "../../../../shared/providers/speed.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
 import { setTasksArchived } from "../../../features/tasks/runtime/task-archive.ts";
 import {
@@ -17,8 +18,8 @@ import {
 const taskIds = z.array(z.string()).min(1).max(1000);
 
 /**
- * App-only tools for how the user keeps tasks: titles, read state, archive,
- * pins, deletion and worktree cleanup.
+ * App-only tools for how the user keeps tasks: titles, speed, read state,
+ * archive, pins, deletion and worktree cleanup.
  */
 export function taskLifecycleTools(c: Control, owner: string) {
   return {
@@ -45,6 +46,12 @@ export function taskLifecycleTools(c: Control, owner: string) {
       description: "User interface only: change a task's display title.",
       schema: taskId.extend({ title: z.string().trim().min(1).max(200) }),
       run: (a) => c.rename(owner, a.task_id, a.title),
+    }),
+    app_set_task_speed: tool({
+      description:
+        "User interface only: set the speed a task uses from its next turn. standard, or one of its model's speeds.",
+      schema: taskId.extend({ speed: speedSchema }),
+      run: (a) => c.setSpeed(owner, a.task_id, a.speed),
     }),
     app_set_task_read: tool({
       description:

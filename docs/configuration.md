@@ -262,6 +262,19 @@ runs in the task's approved project folder, so that project's settings apply.
 Settings show what applies outside any project. Custom model IDs work when
 discovery is unavailable, but reasoning support may then be unknown.
 
+### Speed
+
+Some models offer speeds faster than Standard, such as Fast, which cost more. A
+task uses the first of these that applies:
+
+1. The task's own `speed`. An agent sets it only when you ask for one.
+2. The provider's default, `models.providers.<provider>.speed`.
+3. Your Codex or Claude Code settings. Claude tasks read `fastMode` only when
+   **Use Claude Code settings** is on.
+
+On a Claude subscription, Fast is hidden when Claude Code reports that usage
+credits are off.
+
 ## Custom instructions for worker profiles
 
 In **Settings > Worker profiles**, select a profile's name to edit its custom
@@ -302,8 +315,7 @@ that Auto mode could not check.
 ## Session restrictions
 
 Codex tasks start with the three `providers.codex` settings below. All default
-to on. Web search, a Fast service tier and other Codex features follow your
-Codex settings.
+to on. Web search and other Codex features follow your Codex settings.
 
 | Setting          | Effect                                                                |
 | ---------------- | --------------------------------------------------------------------- |

@@ -3,6 +3,7 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 
 import { providerMetadata } from "../../../../shared/providers/metadata.ts";
+import { slashCommand } from "../../../../shared/tasks/conversation/commands.ts";
 import { checkWaitingLimit } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import {
   busyStatuses,
@@ -13,7 +14,7 @@ import {
   type TaskMessage,
 } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
-import { logError } from "../../../platform/logging/logger.ts";
+import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
 import { Changes } from "../../changes/changes.ts";
@@ -48,6 +49,7 @@ import {
 } from "./budget.ts";
 import { observeExecution } from "./execution-logging.ts";
 import { executionOwner } from "./execution-owner.ts";
+import { speedRejection } from "./policy-check.ts";
 import { ProjectGuard } from "./project-guard.ts";
 import { QueueWaits } from "./queue-wait.ts";
 import {
@@ -80,6 +82,7 @@ import { decideDelivery, uncertainSteer } from "./steer-delivery.ts";
 import { TaskChanges } from "./task-changes.ts";
 import { DeletionSelection, type ProjectSelection } from "./task-deletion.ts";
 import { trustTaskFolder } from "./task-folder-trust.ts";
+import { TaskModels } from "./task-models.ts";
 import { startTask, type StartArguments } from "./task-start.ts";
 import { measureTaskWait, recordTaskTiming, sendRef } from "./timing.ts";
 import { runTaskTurn } from "./turn-execution.ts";
@@ -89,6 +92,7 @@ import {
   recordTurnFailure,
   rootReply,
 } from "./turn-outcome.ts";
+import { countTurn } from "./turn-startup.ts";
 import { worker, workerStatus, type CatalogRead } from "./worker-status.ts";
 
 export class Control {
@@ -133,6 +137,7 @@ export class Control {
   updateWaits = new UpdateWaits();
   /** The panel's activity pages, with each task's tally of older events. */
   activity: ActivityPages;
+  taskModels: TaskModels;
   projects?: Projects;
   attachments: Attachments;
   /** Each task's data folder, `<data>/tasks/<task id>`, which holds its attachments and visuals. */
@@ -174,6 +179,11 @@ export class Control {
     this.prompts = new SessionPrompts(store, this.attachments);
     this.drafts = new Drafts(store.bus);
     this.activity = new ActivityPages(store);
+
+    this.taskModels = new TaskModels(
+      (task) => this.approvedProvider(task),
+      (owner) => store.markChanged(owner),
+    );
 
     // Plan usage is the account's, so every owner's panel shows it.
     for (const provider of providers.values()) {
@@ -265,12 +275,7 @@ export class Control {
 
     return Promise.all(
       [...this.providers.values()].map((provider) =>
-        workerStatus(
-          provider,
-          this.settings.values(owner),
-          folder || undefined,
-          catalog,
-        ),
+        workerStatus(provider, this.settings.values(owner), folder, catalog),
       ),
     );
   }
@@ -303,7 +308,7 @@ export class Control {
         if (this.sessionArchiving.has(t.id)) continue;
 
         t.status = "starting";
-        t.turn++;
+        countTurn(t);
         delete t.run_started_at;
         this.store.save(t);
         this.activate(t);
@@ -408,6 +413,34 @@ export class Control {
 
     task.title = normalized;
     this.store.save(task);
+
+    return task;
+  }
+
+  /** Sets the speed of the task's next turn, if its models offer it. */
+  async setSpeed(owner: string, id: string, speed: string) {
+    const current = this.currentTask(owner, id);
+
+    const rejection = await speedRejection(
+      () => this.taskModels.read(current),
+      current.model,
+      speed,
+    );
+
+    if (rejection) throw new Error(rejection);
+
+    // The task can start a turn or be deleted during the read.
+    const task = this.currentTask(owner, id);
+
+    task.next_speed = speed;
+    this.store.save(task);
+
+    logEvent("info", "task.speed_changed", {
+      task_id: id,
+      provider: task.provider,
+      speed,
+      turn: task.turn + 1,
+    });
 
     return task;
   }
@@ -869,19 +902,27 @@ export class Control {
     return t;
   }
 
+  /** A task's provider, to read from the task's folder while its project is approved. */
+  private async approvedProvider(t: Task) {
+    await this.projects?.resolve(t.repository);
+
+    return this.providers.get(t.provider);
+  }
+
   /** The slash commands a task can run, for suggestions. */
-  commands(owner: string, id: string) {
+  async commands(owner: string, id: string) {
     const t = this.store.get(id, owner);
 
-    return taskCommands(this.providers.get(t.provider), t);
+    return taskCommands(await this.approvedProvider(t), t);
   }
 
   /**
    * Refuses a command the task's provider won't run in a task. It may wait for
    * command discovery, so callers read the task again afterwards.
    */
-  private checkCommand(t: Task, message: string) {
-    return checkCommand(this.providers.get(t.provider), t, message);
+  private async checkCommand(t: Task, message: string) {
+    if (!slashCommand(message)) return;
+    await checkCommand(await this.approvedProvider(t), t, message);
   }
 
   /** Moves a queued message to `index`, behind steers the worker already has. */

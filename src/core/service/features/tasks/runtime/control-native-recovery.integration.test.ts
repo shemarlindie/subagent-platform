@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { test, vi } from "vitest";
 
+import { reportedSpeed } from "../../../../shared/providers/speed.ts";
 import { callTool } from "../../../platform/server/tools.ts";
 import { RunError } from "../../providers/run-error.ts";
 import type { RunContext } from "../../providers/types.ts";
@@ -426,8 +427,12 @@ test("a published root retains its slot and hands off the queued message exactly
     ready.resolve();
     await followUp.promise;
     assert.equal(ctx.task.queue[0]?.message, "continue");
+    assert.equal(ctx.task.speed, undefined);
+    ctx.sessionOption("speed", { speed: "standard" });
     const next = execution.nextRoot();
     assert.ok(next);
+    assert.equal(ctx.task.speed, "fast");
+    assert.equal(reportedSpeed(ctx.task), undefined);
     assert.equal(ctx.task.turn, 2);
     assert.ok(next.submission.text.endsWith("continue"));
     execution.publishRoot({ reply: "second" }, Date.now());
@@ -446,6 +451,7 @@ test("a published root retains its slot and hands off the queued message exactly
   assert.deepEqual(reordered.pending_steers, []);
   assert.equal(message.state, "queued");
   assert.equal(store.get(other.id, "alice").status, "queued");
+  await c.setSpeed("alice", root.id, "fast");
   followUp.resolve();
   await until(() => store.get(other.id, "alice").status === "completed");
   assert.equal(run.mock.calls.length, 2);

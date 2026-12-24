@@ -1,10 +1,10 @@
-import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 
 import { useController } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
 import { CommandLine } from "../../shared/components/command-line/command-line.tsx";
 import { Icon } from "../../shared/components/icons/icons.tsx";
+import { SegmentedOption } from "../../shared/components/segmented-option.tsx";
 import { TooltipWrapper } from "../../shared/components/tooltip.tsx";
 import { Progress } from "../file-preview/progress.tsx";
 import type { Task } from "../tasks/types.ts";
@@ -52,13 +52,9 @@ export function ChangesHeader({ task, changes }: ChangesHeaderProps) {
             }
           >
             {SCOPES.map((scope) => (
-              <Toggle
-                key={scope.value}
-                value={scope.value}
-                className="view-option"
-              >
+              <SegmentedOption key={scope.value} value={scope.value}>
                 {scope.label}
-              </Toggle>
+              </SegmentedOption>
             ))}
           </ToggleGroup>
         )}

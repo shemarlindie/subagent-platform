@@ -27,6 +27,18 @@ export interface ModelChoice {
   supportedEffortLevels?: (typeof reasoningLevels)[number][];
   /** The reasoning this model runs by default, when the provider reports it. */
   resolvedEffort?: string;
+  /** Speeds faster than Standard that this account can use, slowest first. */
+  speeds?: SpeedChoice[];
+  /** The speed the provider's own settings choose. Absent for Standard. */
+  resolvedSpeed?: string;
+}
+
+/** A speed faster than Standard, in the provider's words. */
+export interface SpeedChoice {
+  id: string;
+  name: string;
+  /** What it gains and costs. */
+  description: string;
 }
 
 /** A slash command a task's session offers. */

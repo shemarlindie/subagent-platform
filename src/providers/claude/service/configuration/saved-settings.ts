@@ -9,11 +9,12 @@ import { logError } from "../../../../core/service/platform/logging/logger.ts";
 export async function savedSettings(
   useSettings: boolean,
   cwd: string,
+  resolve = resolveSettings,
 ): Promise<Settings> {
   if (!useSettings) return {};
 
   try {
-    const { effective } = await resolveSettings({
+    const { effective } = await resolve({
       cwd,
       settingSources: ["user", "project", "local"],
     });

@@ -4,6 +4,7 @@ import { optionsForProvider } from "../../../core/shared/providers/options.ts";
 import {
   contextUsageSchema,
   promptCacheSchema,
+  speedReportSchema,
 } from "../../../core/shared/providers/session-reports.ts";
 import {
   approvalDeciderSchema,
@@ -44,6 +45,7 @@ export const claudeTaskOptionsSchema = z.strictObject({
   permission_source: z.enum(["task", "profile", "setting"]),
   claude_policy: claudePolicySchema,
   effective: claudeEffectiveSettingsSchema.optional(),
+  speed: speedReportSchema.optional(),
   prompt_cache: promptCacheSchema.optional(),
   context_usage: contextUsageSchema.optional(),
 });

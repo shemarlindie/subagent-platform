@@ -6,12 +6,14 @@ import {
   ExecutionLost,
   RunError,
 } from "../../../../core/service/features/providers/run-error.ts";
+import { recordSpeed } from "../../../../core/service/features/providers/speed-report.ts";
 import { workerInstructions } from "../../../../core/service/features/providers/worker-instructions.ts";
 import { logEvent } from "../../../../core/service/platform/logging/logger.ts";
 import { optionsForProvider } from "../../../../core/shared/providers/options.ts";
 import { threadIdentity } from "../configuration/client-identity.ts";
 import { workspaceRoots } from "../configuration/managed-policy.ts";
 import { threadPolicy } from "../configuration/permissions.ts";
+import { tierSpeed } from "../configuration/speed.ts";
 import { codexReportingPrompt } from "../reporting/calls.ts";
 import {
   NativeRequestError,
@@ -34,6 +36,7 @@ const session = z.object({
   model: z.string(),
   modelProvider: z.literal("openai"),
   reasoningEffort: z.string().nullish(),
+  serviceTier: z.string().nullish(),
   activePermissionProfile: z.object({ id: z.string() }),
   approvalPolicy: z.unknown(),
   approvalsReviewer: z.string(),
@@ -162,6 +165,7 @@ export async function openThread(
         model,
         permissions,
         config: fresh.config,
+        serviceTier: fresh.serviceTier,
         modelProvider: "openai",
         approvalPolicy,
         approvalsReviewer,
@@ -258,8 +262,12 @@ export async function openThread(
   }
 
   const path = sessionPath(ctx, client, result.thread, threadId);
+
   // A loaded thread already has its verified policy in this execution.
-  if (fresh) recordPolicy(ctx, client.home, fresh, result);
+  if (fresh) {
+    recordPolicy(ctx, client.home, fresh, result);
+    recordSpeed(ctx, tierSpeed(result.serviceTier));
+  }
 
   // The session goes last, so a saved session always has the home that
   // verifies it. A new thread that fails before this is replaced next time.

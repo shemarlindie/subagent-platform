@@ -1,43 +1,32 @@
-import { Fragment, useMemo } from "react";
+import { Fragment } from "react";
 
+import { STANDARD_SPEED } from "../../../../../core/shared/providers/speed.ts";
 import { titleCase, withFinalPeriod } from "../../../../../core/shared/text.ts";
 import { useSnapshot } from "../../../../app/state/controller-context.tsx";
 import type { Task } from "../../../../app/state/types.ts";
 import { Icon } from "../../../../shared/components/icons/icons.tsx";
-import { TooltipWrapper } from "../../../../shared/components/tooltip.tsx";
-import { useProjectWorkers } from "../../../delegation/use-project-workers.ts";
+import { Presence } from "../../../../shared/components/motion/presence.tsx";
+import { SpeedMark } from "../../../speed/speed-mark.tsx";
+import { taskSpeed } from "../../../speed/task-speed.ts";
 import { taskWorkerIconName } from "../../list/worker-profile-icons.ts";
 import { ContextUsageMeter } from "./context-usage-meter.tsx";
 import { PromptCacheTimer } from "./prompt-cache-timer.tsx";
-import {
-  effectiveRunSettings,
-  latestSettingLimits,
-  runSettings,
-} from "./run-settings.ts";
+import { runSettings } from "./run-settings.ts";
+import { TaskSettingsPopover } from "./task-settings-popover.tsx";
 
 type TaskRunSettingsProps = { task: Task };
 
-/** Show the task settings beside the composer and explain overrides in the tooltip. */
+/** Show the task settings beside the composer and explain overrides in the popover. */
 export function TaskRunSettings({ task }: TaskRunSettingsProps) {
   const workers = useSnapshot((state) => state.workers);
 
-  const items = useSnapshot((state) =>
-    state.chat?.task === task.id ? state.chat.items : undefined,
-  );
-
-  const limits = useMemo(() => latestSettingLimits(items), [items]);
-  const effective = effectiveRunSettings(task);
-  const namedModel = effective.model ?? task.model;
-
-  // The chat needs a display name, shared across chats outside any project.
-  const catalog = useProjectWorkers(undefined, workers, !!namedModel);
-
-  const worker = catalog.workers.find(
-    (item) => item.provider === task.provider,
+  const chat = useSnapshot((state) =>
+    state.chat?.task === task.id ? state.chat : undefined,
   );
 
   const profile = titleCase(task.worker_profile);
-  const settings = runSettings(task, worker, effective, limits);
+  const settings = runSettings(task, workers, chat);
+  const speed = taskSpeed(task, chat);
 
   const rows = [{ name: "Worker profile", label: profile }, ...settings];
 
@@ -56,6 +45,7 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
     ...overrides.flatMap(({ name, label, reason }) =>
       reason ? [`${name}: ${label}`, reason] : [`${name}: ${label}`],
     ),
+    ...(speed.mark.id === STANDARD_SPEED ? [] : [`Speed: ${speed.status}`]),
   ]
     .map(withFinalPeriod)
     .join(" ");
@@ -64,37 +54,45 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
     <ul className="task-run-settings" aria-label="Task settings">
       <PromptCacheTimer task={task} />
       <ContextUsageMeter task={task} />
-      {/* One item, so the whole summary opens its tooltip. */}
-      <TooltipWrapper
-        label={description}
-        content={
-          <span className="run-setting-tooltip-rows task-run-tooltip">
-            {rows.map(({ name, label }) => (
-              <span key={name}>
-                <span>{name}</span>
-                <span>{label}</span>
-              </span>
-            ))}
-            {overrides.length > 0 && (
-              <span className="task-run-override-intro">{overrideIntro}</span>
-            )}
-            {overrides.map(({ name, label, reason }) => (
-              <Fragment key={name}>
-                <span>
+      <li className="task-run-summary-item">
+        <TaskSettingsPopover
+          task={task}
+          speed={speed}
+          label={description}
+          facts={
+            <span className="run-setting-tooltip-rows task-run-tooltip">
+              {rows.map(({ name, label }) => (
+                <span key={name}>
                   <span>{name}</span>
                   <span>{label}</span>
                 </span>
-                {reason && <small>{reason}</small>}
-              </Fragment>
-            ))}
-          </span>
-        }
-      >
-        <li className="task-run-summary run-setting-trigger" tabIndex={0}>
+              ))}
+              {overrides.length > 0 && (
+                <span className="task-run-override-intro">{overrideIntro}</span>
+              )}
+              {overrides.map(({ name, label, reason }) => (
+                <Fragment key={name}>
+                  <span>
+                    <span>{name}</span>
+                    <span>{label}</span>
+                  </span>
+                  {reason && <small>{reason}</small>}
+                </Fragment>
+              ))}
+            </span>
+          }
+        >
           <span className="task-run-profile">
             <Icon name={taskWorkerIconName(task.worker_profile)} size={10} />
             <span className="visually-hidden">{profile}</span>
           </span>
+          <Presence
+            show={speed.mark.id !== STANDARD_SPEED}
+            as="span"
+            variant="fold"
+          >
+            <SpeedMark speed={speed.mark} />
+          </Presence>
           {settings.map(({ name, label, compact }) => (
             <span
               key={name}
@@ -118,8 +116,8 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
               )}
             </span>
           ))}
-        </li>
-      </TooltipWrapper>
+        </TaskSettingsPopover>
+      </li>
     </ul>
   );
 }

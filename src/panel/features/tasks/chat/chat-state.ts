@@ -1,4 +1,5 @@
 import type { MessageAttachment } from "../../../../core/shared/attachments/model.ts";
+import type { ModelChoice } from "../../../../core/shared/providers/types.ts";
 import type { ChatWindow } from "../../../../core/shared/tasks/conversation/chat-window.ts";
 import type { ChatItem } from "../../../../core/shared/tasks/conversation/chat.ts";
 
@@ -6,6 +7,8 @@ import type { ChatItem } from "../../../../core/shared/tasks/conversation/chat.t
 export type ChatState = {
   task: string;
   missing?: true;
+  /** The models the task's next turn is offered, once the service has read them. */
+  models?: ModelChoice[];
   items: ChatItem[];
   /** The last event read; the next read asks only for what follows. */
   cursor: number;
@@ -22,26 +25,20 @@ export type ChatState = {
 };
 
 /** A view's Chat after a cursor. */
-export type ChatRead = ChatWindow & { next_cursor: number; missing?: true };
+export type ChatRead = ChatWindow & {
+  next_cursor: number;
+  missing?: true;
+  models?: ModelChoice[];
+};
 
 /**
- * Adds a read to the Chat already shown. An earlier page goes first and a
- * later page last. An item read again (a message the turn's reply took over,
- * or an outcome row given its error) replaces the earlier one where it is.
- * New items follow.
+ * Adds a read's items to those shown. An earlier page goes first and a later
+ * page last. An item read again (a message the turn's reply took over, or an
+ * outcome row given its error) replaces the earlier one where it is. New items
+ * follow.
  */
-export function mergeChat(
-  previous: ChatState | undefined,
-  task: string,
-  read: ChatRead,
-): ChatState {
-  const shown = previous?.task === task ? previous : undefined;
-
-  const items = [
-    ...(read.earlier ?? []),
-    ...(shown?.items ?? []),
-    ...(read.later ?? []),
-  ];
+function mergeItems(shown: ChatItem[], read: ChatRead) {
+  const items = [...(read.earlier ?? []), ...shown, ...(read.later ?? [])];
 
   for (const item of read.items) {
     const index = items.findIndex((existing) => existing.id === item.id);
@@ -49,15 +46,27 @@ export function mergeChat(
     else items.push(item);
   }
 
+  return items;
+}
+
+/** Adds a read to the Chat already shown. */
+export function mergeChat(
+  previous: ChatState | undefined,
+  task: string,
+  read: ChatRead,
+): ChatState {
+  const shown = previous?.task === task ? previous : undefined;
+
   // A view that asked before the request, or was overtaken, leaves it open.
   const loadingOlder = shown?.loadingOlder && read.older && !read.earlier;
   const loadingNewer = shown?.loadingNewer && read.newer && !read.later;
 
   return {
     task,
-    items,
+    items: mergeItems(shown?.items ?? [], read),
     cursor: read.next_cursor,
     ...(read.missing && { missing: true }),
+    models: read.models ?? shown?.models,
     ...(read.older && { older: true }),
     ...(loadingOlder && { loadingOlder: true }),
     ...(read.newer && { newer: true }),

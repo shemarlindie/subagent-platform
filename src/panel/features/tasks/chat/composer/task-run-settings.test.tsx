@@ -11,24 +11,20 @@ import { TaskRunSettings } from "./task-run-settings.tsx";
 function settingsOf(overrides: Partial<Task>, items: ChatItem[] = []) {
   onTestFinished(cleanup);
   const { controller } = setup();
+  const shown = { ...task("task-1"), ...overrides };
 
   vi.spyOn(controller, "getSnapshot").mockReturnValue({
     ...controller.getSnapshot(),
-    chat: { task: "task-1", cursor: 2, items },
-    projectWorkers: {
-      "": [
+    chat: {
+      task: "task-1",
+      cursor: 2,
+      items,
+      models: [
         {
-          provider: "claude",
-          profiles: [],
-          capabilities: {},
-          models: [
-            {
-              value: "opus",
-              resolvedModel: "claude-opus-5-5",
-              displayName: "Opus 5.5",
-              description: "",
-            },
-          ],
+          value: "opus",
+          resolvedModel: "claude-opus-5-5",
+          displayName: "Opus 5.5",
+          description: "",
         },
       ],
     },
@@ -36,14 +32,14 @@ function settingsOf(overrides: Partial<Task>, items: ChatItem[] = []) {
 
   const view = render(
     <ControllerContext.Provider value={controller}>
-      <TaskRunSettings task={{ ...task("task-1"), ...overrides }} />
+      <TaskRunSettings task={shown} />
     </ControllerContext.Provider>,
   );
 
   return {
     list: view.getByRole("list", { name: "Task settings" }),
-    // The summary item names what the task started with, and its tooltip shows it.
-    summary: view.getByRole("listitem", { name: /^Worker profile/ }),
+    // The summary button names what the task started with, and its popover shows it.
+    summary: view.getByRole("button", { name: /^Worker profile/ }),
   };
 }
 
@@ -75,7 +71,7 @@ test("each override uses the reason for its current setting and values", () => {
 
   const { summary } = settingsOf(
     {
-      model: "sonnet",
+      model: "claude-haiku-4-5-20251001",
       reasoning_effort: "xhigh",
       provider_options: {
         claude: { effective: { model: "claude-opus-5-5", effort: "high" } },
@@ -84,7 +80,11 @@ test("each override uses the reason for its current setting and values", () => {
     [
       {
         ...note,
-        limit: { setting: "model", requested: "sonnet", effective: "haiku" },
+        limit: {
+          setting: "model",
+          requested: "claude-haiku-4-5-20251001",
+          effective: "haiku",
+        },
         text: "Stale model reason.",
       },
       {
@@ -102,7 +102,7 @@ test("each override uses the reason for its current setting and values", () => {
   );
 
   expect(summary.getAttribute("aria-label")).toContain(
-    "The task couldn’t use these requested settings. Model: sonnet. Reasoning: Xhigh. Managed policy caps reasoning.",
+    "The task couldn’t use these requested settings. Model: Haiku 4.5. Reasoning: Xhigh. Managed policy caps reasoning.",
   );
 
   expect(summary.getAttribute("aria-label")).not.toContain(

@@ -2,8 +2,8 @@ import type { EventPayloadMap } from "../../../../../core/shared/events/event-co
 import { providerMetadata } from "../../../../../core/shared/providers/metadata.ts";
 import { optionsForProvider } from "../../../../../core/shared/providers/options.ts";
 import {
+  catalogEntry,
   flexibleModel,
-  modelName,
   resolvedModel,
 } from "../../../../../core/shared/providers/policy.ts";
 import type { ModelChoice } from "../../../../../core/shared/providers/types.ts";
@@ -17,6 +17,7 @@ import {
 } from "../../../delegation/permission-label.ts";
 import { compactReasoningLabel } from "../../../delegation/setting-labels.ts";
 import { requiredRolePermission } from "../../../delegation/task-permission.ts";
+import type { ChatState } from "../chat-state.ts";
 
 type RunSetting = {
   name: string;
@@ -29,7 +30,7 @@ type RunSetting = {
 type Limit = EventPayloadMap["agent.limited"];
 
 /** Keep the latest recorded explanation for each setting in this task's chat. */
-export function latestSettingLimits(items: ChatItem[] | undefined) {
+function latestSettingLimits(items: ChatItem[] | undefined) {
   const limits = new Map<string, Limit>();
 
   for (const item of items ?? []) {
@@ -54,7 +55,7 @@ function matchingReason(
 }
 
 /** Read session-reported values independently of the labels used in task details. */
-export function effectiveRunSettings(task: Task) {
+function effectiveRunSettings(task: Task) {
   const options = optionsForProvider(task.provider_options, task.provider);
   const model = settingAt(options.effective, "model");
   const effort = settingAt(options.effective, "effort");
@@ -66,22 +67,20 @@ export function effectiveRunSettings(task: Task) {
   };
 }
 
-/** Build the footer and tooltip from the same effective and requested values. */
+/** The task's model, reasoning and permissions, from its chat and what its session reports. */
 export function runSettings(
   task: Task,
-  worker: Worker | undefined,
-  effective: ReturnType<typeof effectiveRunSettings>,
-  limits: Map<string, Limit>,
+  workers: Worker[],
+  chat: ChatState | undefined,
 ): RunSetting[] {
+  const worker = workers.find(({ provider }) => provider === task.provider);
+  const effective = effectiveRunSettings(task);
+  const limits = latestSettingLimits(chat?.items);
+  const models = chat?.models ?? [];
   const reasoning = effective.effort ?? (task.reasoning_effort || "default");
 
   const settings: RunSetting[] = [
-    modelSetting(
-      task,
-      worker?.models ?? [],
-      effective.model,
-      limits.get("model"),
-    ),
+    modelSetting(task, models, effective.model, limits.get("model")),
     {
       name: "Reasoning",
       label:
@@ -107,6 +106,24 @@ export function runSettings(
   return settings;
 }
 
+/**
+ * A model's catalog name. Before the catalog arrives, or when it leaves the
+ * model out, a Claude or GPT ID gives the same name, such as Opus 5.5 for
+ * `claude-opus-5-5`. A custom ID stays as typed.
+ */
+function modelLabel(models: readonly ModelChoice[], id: string) {
+  const name = catalogEntry(models, id)?.displayName;
+  if (name) return name;
+  if (!/^((claude|gpt)-[a-z0-9.-]+|[a-z]+)$/.test(id)) return id;
+
+  return id
+    .replace(/^(claude|gpt)-|-\d{8}$/g, "")
+    .replace(/(\d)-(?=\d)/g, "$1.")
+    .split("-")
+    .map(titleCase)
+    .join(" ");
+}
+
 /** A policy fallback to Default can leave the original model only in the limit notice. */
 function modelSetting(
   task: Task,
@@ -115,7 +132,7 @@ function modelSetting(
   limit: Limit | undefined,
 ): RunSetting {
   const model = effective ?? task.model;
-  const label = model ? modelName(models, model) : "Default model";
+  const label = model ? modelLabel(models, model) : "Default model";
 
   const fallback =
     (!task.model || task.model === "default") && limit?.effective === "default";
@@ -131,7 +148,7 @@ function modelSetting(
     name: "Model",
     label,
     compact: label,
-    requested: changed ? modelName(models, requested) : undefined,
+    requested: changed ? modelLabel(models, requested) : undefined,
     reason: fallback
       ? limit.reason
       : matchingReason(limit, requested, model ?? ""),

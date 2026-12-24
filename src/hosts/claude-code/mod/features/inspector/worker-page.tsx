@@ -1,21 +1,20 @@
 import { promptCacheLeft } from "../../../../../core/shared/providers/prompt-cache.ts";
+import { STANDARD_SPEED } from "../../../../../core/shared/providers/speed.ts";
 import { slashCommand } from "../../../../../core/shared/tasks/conversation/commands.ts";
 import { formatCount } from "../../../../../core/shared/text.ts";
 import { providerName } from "../../../../../panel/features/providers/provider-name.ts";
+import { taskSpeed } from "../../../../../panel/features/speed/task-speed.ts";
 import { contextUsage } from "../../../../../panel/features/tasks/chat/composer/context-usage.ts";
 import {
   PROMPT_CACHE_HELP,
   promptCacheText,
 } from "../../../../../panel/features/tasks/chat/composer/prompt-cache-text.ts";
-import {
-  effectiveRunSettings,
-  latestSettingLimits,
-  runSettings,
-} from "../../../../../panel/features/tasks/chat/composer/run-settings.ts";
+import { runSettings } from "../../../../../panel/features/tasks/chat/composer/run-settings.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Page } from "../../layout/page.tsx";
 import { Action } from "../../ui/action.tsx";
 import { Card } from "../../ui/card.tsx";
+import { Choice } from "../../ui/choice.tsx";
 import { Box, Text } from "../../ui/elements.ts";
 import { Facts, type Fact } from "../../ui/facts.tsx";
 import { Failure, Help } from "../../ui/feedback.tsx";
@@ -27,32 +26,15 @@ import { taskHeading } from "./navigation.ts";
 
 const COMPACT = "/compact";
 
-/**
- * The task's model, reasoning and permissions, as the worker reports them.
- * Listed workers leave out their model catalogs, so a task that names a model
- * reads the catalog outside any project for its display name, as the Codex
- * panel's chat does.
- */
-function taskSettings(task: Task) {
-  const { controller, local, state } = view();
-  const effective = effectiveRunSettings(task);
+/** The task's chat, once it has loaded. */
+function taskChat({ id }: Task) {
+  const { chat } = view().state;
 
-  const limits = latestSettingLimits(
-    state.chat?.task === task.id ? state.chat.items : undefined,
-  );
-
-  if (effective.model ?? task.model) {
-    local.load(`worker-catalog:${state.workersLoaded}`, () =>
-      controller.projectWorkerReads.load(""),
-    );
-  }
-
-  const worker = (state.projectWorkers[""] ?? state.workers).find(
-    ({ provider }) => provider === task.provider,
-  );
-
-  return runSettings(task, worker, effective, limits);
+  return chat?.task === id ? chat : undefined;
 }
+
+const taskSettings = (task: Task) =>
+  runSettings(task, view().state.workers, taskChat(task));
 
 /** How full the context window is, as a whole percentage. */
 const contextPercent = (share: number) => `${Math.round(share * 100)}%`;
@@ -60,11 +42,13 @@ const contextPercent = (share: number) => `${Math.round(share * 100)}%`;
 /** The desk's one-line worker summary, such as "Codex · GPT-5.5 · 62% context". */
 export function workerSummary(task: Task) {
   const model = taskSettings(task).find(({ name }) => name === "Model");
+  const speed = taskSpeed(task, taskChat(task));
   const usage = contextUsage(task);
 
   return [
     providerName(task.provider, view().state.workers),
     model?.compact,
+    speed.mark.id !== STANDARD_SPEED && speed.status,
     usage && `${contextPercent(usage.share)} context`,
   ]
     .filter(Boolean)
@@ -101,6 +85,31 @@ function WorkerFacts({ task }: { task: Task }) {
   }
 
   return <Facts facts={facts} />;
+}
+
+/** Changes the task's speed, when its model offers more than Standard. */
+function SpeedChoice({ task }: { task: Task }) {
+  const { controller } = view();
+  const { id, status, next, choices } = taskSpeed(task, taskChat(task));
+  if (!choices.length) return null;
+
+  return (
+    <Choice
+      label="Speed"
+      value={id}
+      options={choices.map((choice) => ({
+        value: choice.id,
+        label: choice.name,
+        disabled: choice.disabled,
+      }))}
+      help={[next && `${status}.`, ...choices.map(({ hint }) => hint)]
+        .filter(Boolean)
+        .join(" ")}
+      onSelect={(picked) => {
+        controller.run(() => controller.taskActions.setSpeed(task, picked));
+      }}
+    />
+  );
 }
 
 /** Where the latest `/compact` stands, once Chat reaches the latest turn. */
@@ -199,6 +208,7 @@ export function WorkerPage({ task }: { task: Task }) {
   return (
     <Page title="Worker" {...taskHeading(task)}>
       <WorkerFacts task={task} />
+      <SpeedChoice task={task} />
       <ContextCard task={task} />
     </Page>
   );

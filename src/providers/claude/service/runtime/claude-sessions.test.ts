@@ -49,7 +49,7 @@ test("Claude model discovery coalesces requests, caches five minutes and submits
     options = args.options;
 
     return {
-      supportedModels: () => pending,
+      initializationResult: async () => ({ models: await pending }),
       getSettings: async () => ({ effective: {} }),
       close: () => {
         closes++;
@@ -67,7 +67,8 @@ test("Claude model discovery coalesces requests, caches five minutes and submits
   assert.equal(options.pathToClaudeCodeExecutable, fakeClaudePath);
   assert.deepEqual(options.tools, []);
   assert.deepEqual(options.settingSources, ["user", "project", "local"]);
-  assert.deepEqual(options.settings, { disableAllHooks: true });
+  // Claude Code names the models with fast mode only to sessions that ask.
+  assert.deepEqual(options.settings, { disableAllHooks: true, fastMode: true });
   assert.equal(options.persistSession, false);
   assert.equal(options.strictMcpConfig, true);
   // Discovery uses the same environment as tasks.
@@ -106,7 +107,7 @@ test("Claude model discovery reads in a project folder, caching each folder and 
     folders.push(args.options?.cwd);
 
     return {
-      supportedModels: async () => [],
+      initializationResult: async () => ({ models: [] }),
       getSettings: async () => ({ effective: {} }),
       close: () => {},
     } as unknown as Query;
@@ -211,12 +212,14 @@ test("failed Claude model discovery closes the query and retries after five minu
     const attempt = ++attempts;
 
     return {
-      supportedModels: async () => {
+      initializationResult: async () => {
         if (attempt === 1) throw new Error("SDK discovery failed");
 
-        return [
-          { value: "retried-model", displayName: "Retried", description: "" },
-        ];
+        return {
+          models: [
+            { value: "retried-model", displayName: "Retried", description: "" },
+          ],
+        };
       },
       close: () => {
         closes++;
@@ -260,7 +263,10 @@ test("Claude discovery keeps concurrent requests, results and failures separate 
       failures.push(reject);
     });
 
-    return { supportedModels: () => result, close() {} } as unknown as Query;
+    return {
+      initializationResult: async () => ({ models: await result }),
+      close() {},
+    } as unknown as Query;
   }, readyClaudeCli);
 
   const loaded = provider.models(defaults);

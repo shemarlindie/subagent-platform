@@ -4,6 +4,7 @@ import { stageFileSchema } from "../../../../shared/attachments/model.ts";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import type { SettingsValues } from "../../../../shared/settings/settings-schema.ts";
 import { MAX_UPDATE_WAIT_MS } from "../../../../shared/tasks/conversation/drafts.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
 import {
   READ_COMPLETED_PAGE_SIZE,
   readCompletedModes,
@@ -103,6 +104,20 @@ export function panelViewTools(
     pending: z.strictObject({ conversation_id: z.string().min(1) }).optional(),
   });
 
+  const readChat = (
+    task: Task,
+    args: z.output<typeof chat>,
+    missing: boolean,
+  ) => {
+    const models = c.taskModels.current(task);
+
+    return {
+      ...chatRead(c.store, c.attachments, task, args),
+      ...(missing && { missing: true }),
+      ...(models && { models }),
+    };
+  };
+
   /**
    * Read Git state and checkout availability first. Read the rest synchronously
    * so it matches the revision.
@@ -143,12 +158,7 @@ export function panelViewTools(
           projects: c.projects?.withKnownGit(known) ?? [],
           list: list.run(parts.list),
           ...(chat &&
-            chatTask && {
-              chat: {
-                ...chatRead(c.store, c.attachments, chatTask, chat),
-                ...(missing && { missing: true }),
-              },
-            }),
+            chatTask && { chat: readChat(chatTask, chat, !!missing) }),
           ...(activity &&
             activityTask && {
               activity: c.activity.page(activityTask, activity.after),

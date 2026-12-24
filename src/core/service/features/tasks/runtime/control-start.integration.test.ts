@@ -152,6 +152,26 @@ test("discovery and start checks follow the task's project, and an unapproved fo
   assert.equal(folders.at(-1), project);
 });
 
+test("a removed project's folder isn't read for a task's commands or speeds", async () => {
+  const provider: Provider = new TestProvider();
+  const read = vi.fn<() => Promise<[]>>(async () => []);
+  provider.commands = read;
+  provider.taskModels = read;
+  const { c, repo, store } = await setup(provider);
+  const { id } = await c.start("alice", input(repo));
+  await until(() => store.get(id, "alice").status === "completed");
+
+  c.projects = new Projects(store.database, c.workspaces);
+  const removed = /outside allowed roots/;
+
+  await assert.rejects(c.commands("alice", id), removed);
+  await assert.rejects(c.send("alice", id, "/review", "user"), removed);
+  await assert.rejects(c.setSpeed("alice", id, "fast"), removed);
+  assert.equal(read.mock.calls.length, 0);
+
+  await c.setSpeed("alice", id, "standard");
+});
+
 test("an unready provider blocks task starts and model discovery but stays listed", async () => {
   const provider: Provider = new TestProvider();
   let discoveries = 0;

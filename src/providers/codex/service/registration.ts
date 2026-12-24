@@ -7,6 +7,7 @@ import type { ProviderRegistration } from "../../../core/service/features/provid
 import { setting } from "../../../core/service/platform/service/environment.ts";
 import type { ProviderMetadata } from "../../../core/shared/providers/metadata.ts";
 import type { SettingsValues } from "../../../core/shared/settings/settings-schema.ts";
+import { taskFolder, type Task } from "../../../core/shared/tasks/model.ts";
 import { codexDefinition } from "../shared/definition.ts";
 import {
   codexSettings,
@@ -36,7 +37,7 @@ export const codexRegistration = {
       fullEvents: setting("FULL_EVENTS") === "1",
       sessionLaunch: () => discovery.localLaunch(),
       async settings(task, retryFailed) {
-        const cwd = task.workspace ?? task.repository;
+        const cwd = taskFolder(task);
         const { path, home } = await discovery.ready({ retryFailed }, cwd);
         const options = storedOptions.parse(task.provider_options?.codex);
 
@@ -96,6 +97,17 @@ export const codexRegistration = {
           repository,
           codexSettings.parse(settings?.providers.codex).project_config,
         ),
+      taskModels(task: Task) {
+        const options = storedOptions.parse(task.provider_options?.codex);
+        const turn = task.turn + 1;
+
+        return discovery.models(
+          // Trusting the folder changes what its settings offer.
+          options.project_trust_from_turn === turn,
+          taskFolder(task),
+          loadProjectSettings(options, turn),
+        );
+      },
       about: async (refresh: boolean) => {
         const { readiness } = await discovery.read({ refresh });
         if (refresh && readiness.ready) await worker.updateMetadata(true);
