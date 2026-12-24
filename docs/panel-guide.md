@@ -39,10 +39,6 @@ unchanged. A parent folder or main checkout can still grant
 [access](configuration.md#repository-access). Use **Review** to revoke approvals
 for missing folders in bulk.
 
-A running turn can finish after its project is removed, and its queued messages
-pause. To continue, choose **Add project** in the task, then **Resume** the
-queue or send a message.
-
 **Also remove extension task data** [deletes tasks](#handoff-and-deletion)
 across all chats for the reviewed folders, including tasks hidden by search.
 Confirm separately to discard uncommitted edits or delete provider sessions.
