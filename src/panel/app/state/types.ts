@@ -240,7 +240,7 @@ export type Snapshot = {
    */
   projectWorkers: Record<string, Worker[]>;
   /** Changes when a save can have changed a project's folder trust. */
-  folderTrustRevision: number;
+  folderTrustRevision?: string;
   /** Sandbox setups the user started here, by provider. */
   sandboxSetup: Record<string, SandboxSetupStatus>;
   projects: Project[];

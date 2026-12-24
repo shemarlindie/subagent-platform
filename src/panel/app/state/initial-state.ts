@@ -10,7 +10,6 @@ export function initialState(): Snapshot {
     tasks: [],
     workers: [],
     projectWorkers: {},
-    folderTrustRevision: 0,
     sandboxSetup: {},
     workersLoaded: false,
     projects: [],

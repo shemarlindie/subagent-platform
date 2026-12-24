@@ -138,8 +138,8 @@ export class Control {
   /** The panel's activity pages, with each task's tally of older events. */
   activity: ActivityPages;
   taskModels: TaskModels;
-  /** Counts attempts to save folder trust, which can change the models forms offer. */
-  folderTrustRevision = 0;
+  /** Changes with each attempt to save folder trust and each service start, so forms reread their models. */
+  folderTrustRevision = randomUUID();
   projects?: Projects;
   attachments: Attachments;
   /** Each task's data folder, `<data>/tasks/<task id>`, which holds its attachments and visuals. */
@@ -193,7 +193,7 @@ export class Control {
       provider.planUsage?.watch(() => store.sharedChanged());
 
       provider.folderTrust?.watch(() => {
-        this.folderTrustRevision++;
+        this.folderTrustRevision = randomUUID();
         this.taskModels.clear();
         store.sharedChanged();
       });
