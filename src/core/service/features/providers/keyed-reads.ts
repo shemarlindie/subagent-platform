@@ -27,4 +27,9 @@ export class KeyedReads<T> {
 
     return read.get(discover, { refresh });
   }
+
+  /** Reads every key anew, without reusing reads still in progress. */
+  clear() {
+    this.reads = new LruCache(MAX_KEYS);
+  }
 }

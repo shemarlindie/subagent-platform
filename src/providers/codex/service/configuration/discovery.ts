@@ -238,6 +238,9 @@ export class CodexDiscovery {
     );
   }
 
+  /** Lists every folder's models anew, as linked worktrees can inherit a folder's trust. */
+  readonly clearModels = () => this.catalogs.clear();
+
   readonly planUsage = new CodexPlanUsage(() =>
     this.withConfigClient(async (client) => {
       const { scope, type } = await this.readAccount(client);

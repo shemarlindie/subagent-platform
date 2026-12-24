@@ -36,6 +36,8 @@ export type PanelView = {
   /** The account's plan usage, once read, when plan limits apply. */
   plan_usage?: PlanUsage;
   projects: Project[];
+  /** Changes when a save can have changed a project's folder trust. */
+  folder_trust_revision?: string;
   list: TaskList;
   chat?: ChatRead;
   activity?: ActivityPage;
@@ -51,6 +53,7 @@ export function viewSettings(view: PanelView) {
     panelSettings: view.settings,
     autoRegisterChat: view.auto_register_chat,
     planUsage: view.plan_usage,
+    folderTrustRevision: view.folder_trust_revision,
   };
 }
 

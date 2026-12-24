@@ -32,6 +32,12 @@ export const codexRegistration = {
     const discovery = new CodexDiscovery(serviceFolder);
     const sandbox = new CodexSandboxCheck(serviceFolder, discovery);
 
+    const folderTrust = codexFolderTrust((read, cwd) =>
+      discovery.withConfigClient(read, cwd),
+    );
+
+    folderTrust.watch(discovery.clearModels);
+
     const provider = new CodexProvider({
       serviceFolder,
       fullEvents: setting("FULL_EVENTS") === "1",
@@ -79,9 +85,7 @@ export const codexRegistration = {
           await worker.updateMetadata(true);
         },
       ),
-      folderTrust: codexFolderTrust((read, cwd) =>
-        discovery.withConfigClient(read, cwd),
-      ),
+      folderTrust,
       planUsage: discovery.planUsage,
       readiness: async (options?: CheckOptions, repository?: string) =>
         (await discovery.read(options, repository)).readiness,
@@ -102,8 +106,7 @@ export const codexRegistration = {
         const turn = task.turn + 1;
 
         return discovery.models(
-          // Trusting the folder changes what its settings offer.
-          options.project_trust_from_turn === turn,
+          false,
           taskFolder(task),
           loadProjectSettings(options, turn),
         );

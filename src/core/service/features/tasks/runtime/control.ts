@@ -138,6 +138,8 @@ export class Control {
   /** The panel's activity pages, with each task's tally of older events. */
   activity: ActivityPages;
   taskModels: TaskModels;
+  /** Changes with each attempt to save folder trust and each service start, so forms reread their models. */
+  folderTrustRevision = randomUUID();
   projects?: Projects;
   attachments: Attachments;
   /** Each task's data folder, `<data>/tasks/<task id>`, which holds its attachments and visuals. */
@@ -185,9 +187,16 @@ export class Control {
       (owner) => store.markChanged(owner),
     );
 
-    // Plan usage is the account's, so every owner's panel shows it.
+    // Plan usage and folder trust are the account's, so every owner's panel
+    // follows them.
     for (const provider of providers.values()) {
       provider.planUsage?.watch(() => store.sharedChanged());
+
+      provider.folderTrust?.watch(() => {
+        this.folderTrustRevision = randomUUID();
+        this.taskModels.clear();
+        store.sharedChanged();
+      });
     }
   }
 
