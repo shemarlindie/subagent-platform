@@ -11,17 +11,20 @@ const MAX_KEYS = 32;
 export class KeyedReads<T> {
   private reads = new LruCache<string, CachedRead<T>>(MAX_KEYS);
 
-  constructor(private failureEvent?: string) {}
+  constructor(
+    private failureEvent?: string,
+    private failureTtl = 30_000,
+  ) {}
 
-  get(key: string, discover: () => Promise<T>) {
+  get(key: string, discover: () => Promise<T>, refresh = false) {
     let read = this.reads.get(key);
 
     if (!read) {
-      const { failureEvent } = this;
-      read = new CachedRead({ failureEvent, failureTtl: 30_000 });
+      const { failureEvent, failureTtl } = this;
+      read = new CachedRead({ failureEvent, failureTtl });
       this.reads.set(key, read);
     }
 
-    return read.get(discover);
+    return read.get(discover, { refresh });
   }
 }
