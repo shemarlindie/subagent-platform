@@ -264,15 +264,19 @@ test("Start waits for the project's workers, which say whether the model's provi
   await screen.findByRole("dialog");
   await enterTask(panel.user, "Wait for the project's workers");
 
-  const start = screen.getByRole<HTMLButtonElement>("button", {
+  const start = screen.getByRole("button", {
     name: "Start task",
   });
 
-  assert.equal(start.disabled, true);
+  assert.equal(start.getAttribute("aria-disabled"), "true");
 
   // Once they load, the blank model runs on the provider of the profile's.
   release();
-  await waitFor(() => assert.equal(start.disabled, false));
+
+  await waitFor(() =>
+    assert.equal(start.getAttribute("aria-disabled"), "false"),
+  );
+
   await panel.user.click(start);
   const { args } = await startedTask(panel.transport);
   assert.equal(args.provider, "fixture");

@@ -398,7 +398,7 @@ test("pending worker updates send only the checked ones and stay counted until C
   await user.click(uploadTask);
   await user.click(loaderTask);
   assert.equal(markSeen.hasAttribute("disabled"), true);
-  assert.equal(send.hasAttribute("disabled"), true);
+  assert.equal(send.getAttribute("aria-disabled"), "true");
 
   await user.click(uploadTask);
   await user.click(older);

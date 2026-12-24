@@ -16,8 +16,10 @@ import {
 async function waitForSettingsSaved() {
   await waitFor(() =>
     assert.equal(
-      screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled,
-      true,
+      screen
+        .getByRole("button", { name: "Save" })
+        .getAttribute("aria-disabled"),
+      "true",
     ),
   );
 }
@@ -115,8 +117,8 @@ test("settings reveals an invalid budget in another section and saves typed mode
   const savedAmount = (amount as HTMLInputElement).value;
 
   assert.equal(
-    screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled,
-    true,
+    screen.getByRole("button", { name: "Save" }).getAttribute("aria-disabled"),
+    "true",
   );
 
   assert.equal(

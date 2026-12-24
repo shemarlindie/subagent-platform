@@ -124,6 +124,7 @@ export const ModelFields = memo(function ModelFields({
               variant="text"
               underline
               disabled={retrying}
+              focusableWhenDisabled
               onClick={retry}
             >
               {retrying ? "Retrying…" : "Retry model list"}

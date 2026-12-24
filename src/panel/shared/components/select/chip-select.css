@@ -15,27 +15,14 @@
   line-height: 1;
   white-space: nowrap;
 }
-.chip-select:hover,
-.chip-select[data-popup-open] {
+/* `data-popup-open` would also match while the chip's tooltip shows. */
+.chip-select:hover:not([data-disabled]),
+.chip-select[aria-expanded="true"] {
   background: color-mix(in srgb, var(--tint) 11%, transparent);
   color: var(--text);
 }
-.chip-select:disabled {
+.chip-select[data-disabled] {
   opacity: 0.55;
-}
-/* A disabled button cannot receive focus. Its wrapper owns the tooltip. */
-.chip-tooltip-anchor {
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
-  border-radius: 999px;
-}
-.chip-tooltip-anchor:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
-}
-.chip-tooltip-anchor > :disabled {
-  pointer-events: none;
 }
 .chip-select-icon {
   flex: none;

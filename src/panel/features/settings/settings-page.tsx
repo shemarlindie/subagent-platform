@@ -316,6 +316,7 @@ export function SettingsPage() {
           form="settings-form"
           variant="primary"
           disabled={saveButtonDisabled}
+          focusableWhenDisabled
         >
           {saveButtonLabel}
         </Button>

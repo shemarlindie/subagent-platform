@@ -112,6 +112,7 @@ export const ProjectField = memo(function ProjectField({
         {onBrowse && (
           <Button
             disabled={browseDisabled}
+            focusableWhenDisabled
             onClick={onBrowse}
             title="Choose and add a repository on the service host"
           >
