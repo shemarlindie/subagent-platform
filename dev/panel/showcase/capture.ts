@@ -84,6 +84,7 @@ async function saveStills(target: Target) {
   await withDemo(target, MP4_SIZE, async (demo) => {
     const stage = new Stage(demo, name);
     await stage.prepare(target.theme);
+    await stage.open();
     await demo.play(stage);
     await stage.close();
   });
@@ -107,6 +108,7 @@ async function recordFrames(target: Target, size: Size, frames: string) {
       demo.page,
       frames,
       async () => {
+        await stage.open();
         await demo.play(stage);
         await stage.close();
       },

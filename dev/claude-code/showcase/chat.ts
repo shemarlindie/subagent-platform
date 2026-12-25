@@ -5,7 +5,7 @@ import type { Frame } from "@playwright/test";
 import { MCP_SERVER } from "../../../src/hosts/claude-code/mod/panel-call.ts";
 
 const LAYOUT = `<section class="chat epitaxy-root">
-  <div class="chat-items"></div>
+  <div class="chat-items showcase-thread"></div>
   <div class="chat-slot"></div>
   <div class="chat-composer">
     <div class="chat-input"></div>
@@ -23,9 +23,11 @@ export class Chat {
   constructor(private readonly view: Frame) {}
 
   async mount() {
-    await this.view.addStyleTag({
-      path: fileURLToPath(new URL("./chat.css", import.meta.url)),
-    });
+    for (const css of ["./chat.css", "../../panel/showcase/thread.css"]) {
+      await this.view.addStyleTag({
+        path: fileURLToPath(new URL(css, import.meta.url)),
+      });
+    }
 
     await this.view.evaluate((layout) => {
       const pane = document.querySelector("#pane");
@@ -57,8 +59,11 @@ export class Chat {
 
   working(on: boolean) {
     return this.view.evaluate((on) => {
-      document.querySelector(".chat-working")?.remove();
-      if (!on) return;
+      if (!on) {
+        document.querySelector(".chat-working")?.classList.add("leaving");
+
+        return;
+      }
 
       document
         .querySelector(".chat-items")

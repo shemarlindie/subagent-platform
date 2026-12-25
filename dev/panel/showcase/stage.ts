@@ -14,6 +14,8 @@ export type Demo = {
   /** How many captions it shows. The title bar's line fills over them. */
   captions: number;
   page: Page;
+  /** Has the app's background, which the demo fades out to. */
+  backdrop: Locator;
   play: (stage: Stage) => Promise<void>;
 };
 
@@ -60,26 +62,34 @@ function titleBar(app: Demo["app"]) {
 }
 
 const FADE_MS = 500;
-const OUTRO_MS = 4800;
+const OUTRO_MS = 3200;
 
-/** The product's animated glyph, started 2 s in so it blinks mid-outro. */
+/**
+ * The product's animated glyph, darker in light to match the name, and started
+ * 3 s in so it blinks mid-outro.
+ */
 const GLYPH = asset("../../../assets/brand/brand-glyph-animated.svg")
   .toString()
-  .replace("animation: blink 5s", "animation: blink 5s -2s");
+  .replace("#353535", "#262626")
+  .replace("animation: blink 5s", "animation: blink 5s -3s");
+
+const COVER = `<div id="showcase-cover" style="position: fixed; inset: 0;
+  z-index: 103; background: light-dark(#fff, #000)"></div>`;
 
 /** Covers the app, then shows the product's glyph over its name. */
 const OUTRO = `<style>
   #showcase-outro { position: fixed; inset: 0; z-index: 102; display: grid;
-    place-content: center; justify-items: center; gap: 20px; background: canvas;
-    color: light-dark(#353535, #f5f5f5); font: 500 20px/1 system-ui;
-    letter-spacing: 0.1em; animation: outro-in ${FADE_MS}ms ease both; }
+    place-content: center; justify-items: center; gap: 20px;
+    background: var(--showcase-backdrop); color: light-dark(#262626, #f5f5f5);
+    font: 500 20px/1 system-ui; letter-spacing: 0.1em;
+    animation: outro-in ${FADE_MS}ms ease both; }
   #showcase-outro > * {
     animation: outro-mark ${OUTRO_MS - FADE_MS}ms ${FADE_MS}ms ease both; }
   /* Drops the space after the last letter, which would push the name left. */
   #showcase-outro > span { margin-right: -0.1em; }
   @keyframes outro-in { from { opacity: 0; } }
   @keyframes outro-mark {
-    0%, 98%, 100% { opacity: 0; } 14%, 87% { opacity: 0.88; } }
+    0%, 98%, 100% { opacity: 0; } 18%, 84% { opacity: 0.88; } }
 </style>
 <div id="showcase-outro">
   <img width="100" alt="" src="${dataUrl("svg+xml", Buffer.from(GLYPH))}">
@@ -118,26 +128,33 @@ export class Stage {
     private readonly stills?: string,
   ) {}
 
-  /** Adds the title bar and pointer. Call it before recording starts. */
+  /** Adds the title bar, pointer and cover. Call it before recording starts. */
   async prepare(theme: string) {
     const width = this.demo.page.viewportSize()?.width ?? LAYOUT.width;
 
+    const backdrop = await this.demo.backdrop.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+
     await this.demo.page.evaluate(
-      ([bar, html, size, theme]) => {
-        document.documentElement.style.colorScheme = theme;
+      ([bar, html, size, theme, backdrop]) => {
+        const root = document.documentElement;
+        root.style.colorScheme = theme;
+        root.style.setProperty("--showcase-backdrop", backdrop);
         document.body.style.display = "flex";
         document.body.style.flexDirection = "column";
         document.body.insertAdjacentHTML("afterbegin", bar);
         document.body.insertAdjacentHTML("beforeend", html);
         const pointer = document.getElementById("showcase-pointer");
-        const zoom = document.documentElement.currentCSSZoom;
+        const zoom = root.currentCSSZoom;
         if (pointer) pointer.style.width = `${size / zoom}px`;
       },
       [
         titleBar(this.demo.app),
-        POINTER,
+        POINTER + COVER,
         (20 * width) / LAYOUT.width,
         theme,
+        backdrop,
       ] as const,
     );
   }
@@ -208,6 +225,22 @@ export class Stage {
     await this.hold(TRAVEL_MS + 150);
     await this.demo.page.mouse.move(x, y);
     await this.demo.page.mouse.click(x, y);
+  }
+
+  /** Fades the demo in. */
+  async open() {
+    await this.demo.page.evaluate((duration) => {
+      const cover = document.getElementById("showcase-cover");
+
+      cover
+        ?.animate(
+          { opacity: 0 },
+          { duration, easing: "ease", fill: "forwards" },
+        )
+        .addEventListener("finish", () => cover.remove());
+    }, FADE_MS);
+
+    await this.hold(FADE_MS);
   }
 
   /** Ends on the product's logo and name. */

@@ -33,6 +33,7 @@ export async function openCodexDemo(
     app: "Codex",
     captions: 7,
     page,
+    backdrop: page.locator(".codex-thread"),
     play: (stage) => play(page, stage),
   };
 }
@@ -110,7 +111,7 @@ async function play(page: Page, stage: Stage) {
   await stage.hold(600);
   await show({ items: 10 });
   await stage.hold(700);
-  await show({ items: 11, working: undefined });
+  await show({ items: 11, done: true });
   await stage.hold(2900);
   await stage.still("6-final");
 }

@@ -48,6 +48,7 @@ export async function withClaudeCodeDemo(
         app: "Claude Code",
         captions: 8,
         page,
+        backdrop: view.locator("body"),
         play: (stage) =>
           play(stage, chat, view, {
             conversation,

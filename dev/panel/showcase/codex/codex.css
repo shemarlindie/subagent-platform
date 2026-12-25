@@ -37,10 +37,7 @@
   --codex-code: rgba(0, 0, 0, 0.06);
 }
 .codex-scroll {
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  justify-content: flex-end;
   min-height: 0;
   overflow: hidden;
 }
@@ -50,10 +47,7 @@
   margin: 0 auto;
 }
 .codex-items {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 32px 0 20px;
+  padding: 16px 0 20px;
 }
 .codex-user {
   align-self: flex-end;
@@ -87,6 +81,14 @@
 }
 .codex-working {
   color: var(--codex-muted);
+}
+.codex-working > span {
+  animation: codex-status 320ms ease;
+}
+@keyframes codex-status {
+  from {
+    opacity: 0.4;
+  }
 }
 .codex-composer {
   margin-bottom: 24px;
@@ -154,10 +156,13 @@
   grid-template-rows: auto 0fr;
   transition: grid-template-rows 300ms ease;
 }
-.codex-embed.loaded {
+.codex-embed.inline {
   grid-template-rows: auto 1fr;
 }
-.codex-embed.loaded > .codex-row {
+.codex-embed > .codex-row {
+  transition: padding 300ms ease;
+}
+.codex-embed.inline > .codex-row {
   padding: 6px 0 4px 12px;
 }
 .codex-embed-chevron {

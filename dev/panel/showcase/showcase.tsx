@@ -14,6 +14,7 @@ export type Scene = {
   /** How many of the chat's items show. */
   items: number;
   working?: string;
+  done?: boolean;
   draft?: string;
   /** Codex opens the panel inline, then expands it into the side pane. */
   panel?: "loading" | "inline" | "side";
@@ -34,7 +35,7 @@ const theme: Theme =
 // The only export, so Fast Refresh can swap it in place. main.tsx mounts it.
 export function Showcase() {
   const [scene, setScene] = useState(opening);
-  const { items, working, draft, panel, moment } = scene;
+  const { items, working, done, draft, panel, moment } = scene;
   const [feed] = useState(() => new StoryFeed(opening.moment));
   const { now } = storyAt(moment);
 
@@ -46,18 +47,18 @@ export function Showcase() {
   }, []);
 
   useEffect(() => feed.set(moment), [feed, moment]);
-  const embedded = panel === "loading" || panel === "inline";
 
   return (
     <main className={`window${panel === "side" ? " split" : ""}`}>
       <CodexThread
         items={chat.slice(0, items)}
         working={working}
+        done={done}
         draft={draft}
         embed={
-          embedded
+          panel
             ? {
-                loaded: panel === "inline",
+                panel,
                 app: (
                   <StoryPanel
                     feed={feed}

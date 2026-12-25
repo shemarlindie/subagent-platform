@@ -37,22 +37,10 @@ body.split {
   margin: 0 auto;
 }
 .chat-items {
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  gap: 14px;
   min-height: 0;
   overflow: hidden;
   padding: 24px 0 22px;
-}
-.chat-items > * {
-  animation: chat-rise 260ms ease-out;
-}
-@keyframes chat-rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
 }
 .chat-user {
   align-self: flex-end;

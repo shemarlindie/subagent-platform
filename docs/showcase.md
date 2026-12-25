@@ -57,8 +57,9 @@ leave the files in that description.
 | The task and its text | `dev/claude-code/showcase/story.ts` | `dev/panel/showcase/story.ts` |
 | How the chat looks    | `dev/claude-code/showcase/chat.*`   | `dev/panel/showcase/codex/`   |
 
-`dev/panel/showcase/stage.ts` holds what both demos share: the title bar, the
-pointer, typing and the outro.
+Both demos share two files in `dev/panel/showcase/`. `stage.ts` holds the title
+bar, the pointer, typing, the opening fade and the outro. `thread.css` holds how
+chat messages arrive.
 
 Recordings enlarge the page with CSS `zoom`, so panel animations that measure
 elements must divide by `currentCSSZoom`, as `autoListEffects` does.
