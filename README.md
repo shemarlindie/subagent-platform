@@ -10,7 +10,7 @@
   <a href="#install">Install</a> &ensp;·&ensp;
   <a href="#start-a-task">Start a task</a> &ensp;·&ensp;
   <a href="#documentation">Documentation</a> &ensp;·&ensp;
-  Videos: <a href="https://github.com/user-attachments/assets/e132803e-ac93-4c83-84e1-1f7502d73ce0">Claude Code</a>, <a href="https://github.com/user-attachments/assets/a67d1ef6-e202-4fbe-b55c-4b9cdb61750a">Codex</a>
+  Videos: <a href="https://github.com/user-attachments/assets/ae3eb169-7a66-4bb9-a944-9d4891e20691">Claude Code</a>, <a href="https://github.com/user-attachments/assets/b2121ff8-1030-491b-afd4-0ab95b9a5ab4">Codex</a>
 </p>
 
 <p align="center">
@@ -32,8 +32,8 @@ Claude Code harness, and Codex runs through its local CLI.
 <summary><b>In Claude Code</b></summary>
 <br>
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/508a98b6-5362-4a5f-9036-92b6987f7920">
-  <img width="1440" alt="Claude hands a flaky test to Codex, answers its question and checks the fix, with the task open in the Delegated Work panel" src="https://github.com/user-attachments/assets/81674d05-f6f6-4a94-abc9-090d59443bd8">
+  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/b2ba176d-41a4-468c-9a42-f4aa1dd1f8b8">
+  <img width="1440" alt="Claude hands a flaky test to Codex, answers its question and checks the fix, with the task open in the Delegated Work panel" src="https://github.com/user-attachments/assets/141158b2-27b7-4532-8652-c54a1e0a7bf8">
 </picture>
 </details>
 
@@ -41,8 +41,8 @@ Claude Code harness, and Codex runs through its local CLI.
 <summary><b>In Codex</b></summary>
 <br>
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/5d3b8742-36f9-4567-bab9-15c01410978b">
-  <img width="1440" alt="Codex asks Claude for a review and one more check, then fixes what Claude finds, with the task open in the Delegated Work panel" src="https://github.com/user-attachments/assets/1e6be795-382b-43be-9404-6008a4eedf8e">
+  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/e8047aac-ebf9-4b8a-bc92-c8d40b4e8966">
+  <img width="1440" alt="Codex asks Claude for a review and one more check, then fixes what Claude finds, with the task open in the Delegated Work panel" src="https://github.com/user-attachments/assets/2d46bd07-3ff8-4787-a31f-f33742b36441">
 </picture>
 </details>
 
