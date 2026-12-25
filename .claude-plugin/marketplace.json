@@ -1,10 +1,14 @@
 {
   "name": "shemarlindie",
   "owner": { "name": "Shemar Lindie" },
-  "description": "Delegate to Codex without leaving Claude Code.",
+  "description": "Build with Claude and Codex together.",
   "plugins": [
     {
       "name": "subagent-platform",
+      "displayName": "Subagent Platform",
+      "description": "Build with Claude and Codex together.",
+      "author": { "name": "Shemar Lindie" },
+      "homepage": "https://github.com/shemarlindie/subagent-platform#readme",
       "source": {
         "source": "npm",
         "package": "@subagent-platform/claude-code-plugin",

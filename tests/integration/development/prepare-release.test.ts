@@ -38,7 +38,7 @@ const listed = (version: string) => {
 
   return [
     [entry("codex", "Coding"), other],
-    [entry("claude-code", "development")],
+    [{ ...entry("claude-code", "development"), description: "Kept" }],
   ];
 };
 
@@ -88,7 +88,10 @@ async function fixture(t: TestContext) {
     "plugins/claude-code/.claude-plugin/plugin.json": { name: "pkg" },
     "plugins/claude-code/package.json": { name: "@pkg/claude-code-plugin" },
     [marketplace]: { name: "market", plugins: [other] },
-    [claudeMarketplace]: { name: "market", plugins: [] },
+    [claudeMarketplace]: {
+      name: "market",
+      plugins: [{ name: "pkg", description: "Kept" }],
+    },
   };
 
   for (const [name, content] of Object.entries(files)) {

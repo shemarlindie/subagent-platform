@@ -107,6 +107,11 @@ export function About() {
 
   return (
     <Box flexDirection="column" gap="lg">
+      <Section title="Subagent Platform for Claude Code">
+        <Text dimColor size="footnote">
+          Build with Claude and Codex together.
+        </Text>
+      </Section>
       {sections.map(({ title, rows }) => (
         <Section title={title}>
           <Box flexDirection="column" gap="xs">

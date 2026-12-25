@@ -23,7 +23,7 @@ export const claudeCodeHost: HostAdapter = {
   sessionProject: true,
   capabilities: {},
   instructions: serverInstructions(
-    "Delegate work to Codex without leaving Claude Code.",
+    "Build with Claude and Codex together. Delegate work to Codex from Claude Code.",
     "Call open_panel when the user asks to see the Delegated Work panel or a task in it. They can also open it with /delegated-work.",
     "start_task uses the project Claude Code runs in and approves it. Omit repository unless the user names a folder inside it. Never guess a path.",
   ),

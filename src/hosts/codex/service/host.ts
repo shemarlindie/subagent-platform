@@ -28,7 +28,7 @@ export const codexHost: AppHostAdapter = {
   // Opts in to sandbox metadata, verified in the public rust-v0.180.0 source.
   capabilities: { experimental: { "codex/sandbox-state-meta": {} } },
   instructions: serverInstructions(
-    "Delegate work to Claude without leaving Codex.",
+    "Build with Claude and Codex together. Delegate work to Claude from Codex.",
     `Reopen its panel with ${panelTool}(task_id), never another start_task.`,
   ),
   hints(meta) {
