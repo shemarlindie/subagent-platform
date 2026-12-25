@@ -30,12 +30,6 @@ body.split {
   font-size: 14px;
   line-height: 1.55;
 }
-.chat-title {
-  padding: 14px 24px;
-  font-size: 13px;
-  font-weight: 500;
-  opacity: 0.75;
-}
 .chat-items,
 .chat-slot,
 .chat-composer {
@@ -49,7 +43,7 @@ body.split {
   gap: 14px;
   min-height: 0;
   overflow: hidden;
-  padding: 16px 0 22px;
+  padding: 24px 0 22px;
 }
 .chat-items > * {
   animation: chat-rise 260ms ease-out;
