@@ -1,5 +1,6 @@
 // The Claude Code demo's task: Codex fixes a flaky test, and Claude
 // answers its question.
+import type { ChangeCounts } from "../../../src/core/shared/changes/changes.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import { taskBase } from "../../panel/scenarios/scenario-context.ts";
 import { Timeline } from "../../panel/scenarios/timeline.ts";
@@ -81,6 +82,14 @@ const question: Pick<Task, "status" | "waiting_reason" | "pending_input"> = {
     },
   },
 };
+
+/** What Codex has changed at a moment, for the totals the pane shows. */
+export const storyChangeCounts = ({ step }: Moment): ChangeCounts => ({
+  scope: "task",
+  ...(step >= STEP.testing
+    ? { files: 2, additions: 6, deletions: 4 }
+    : { files: 0, additions: 0, deletions: 0 }),
+});
 
 /** The task, its events and any streaming reply at a moment. */
 export function storyAt({ step, streamed = 0 }: Moment) {
