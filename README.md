@@ -10,7 +10,7 @@
   <a href="#install">Install</a> &ensp;·&ensp;
   <a href="#start-a-task">Start a task</a> &ensp;·&ensp;
   <a href="#documentation">Documentation</a> &ensp;·&ensp;
-  <a href="https://github.com/user-attachments/assets/a9ea6600-e2ec-4c16-82d8-a0d5c7be26b9">Demo video</a>
+  Videos: <a href="https://github.com/user-attachments/assets/e132803e-ac93-4c83-84e1-1f7502d73ce0">Claude Code</a>, <a href="https://github.com/user-attachments/assets/a67d1ef6-e202-4fbe-b55c-4b9cdb61750a">Codex</a>
 </p>
 
 <p align="center">
@@ -28,10 +28,23 @@ Claude runs through the
 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) and the
 Claude Code harness, and Codex runs through its local CLI.
 
+<details open>
+<summary><b>In Claude Code</b></summary>
+<br>
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/a6e2ad47-1b51-46f4-a5f7-8d3d1c01efc4">
-  <img width="1440" alt="Codex delegates a task to Claude and follows it in the Delegated Work panel" src="https://github.com/user-attachments/assets/4b2f34ec-a922-4446-8c51-9bd5b90575ba">
+  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/508a98b6-5362-4a5f-9036-92b6987f7920">
+  <img width="1440" alt="Claude hands a flaky test to Codex, answers its question and checks the fix, with the task open in the Delegated Work panel" src="https://github.com/user-attachments/assets/81674d05-f6f6-4a94-abc9-090d59443bd8">
 </picture>
+</details>
+
+<details>
+<summary><b>In Codex</b></summary>
+<br>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/5d3b8742-36f9-4567-bab9-15c01410978b">
+  <img width="1440" alt="Codex asks Claude for a review and one more check, then fixes what Claude finds, with the task open in the Delegated Work panel" src="https://github.com/user-attachments/assets/1e6be795-382b-43be-9404-6008a4eedf8e">
+</picture>
+</details>
 
 ## Install
 
