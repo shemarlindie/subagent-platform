@@ -23,8 +23,6 @@ after `--`:
 - `--app claude-code` or `--app codex` records one app.
 - `--theme dark` or `--theme light` records one theme.
 - `--music <file>` adds a quiet track to the MP4s and fades it out at the end.
-- `--stills` saves a PNG of each main moment, and one of them all together. Use
-  it to check a change quickly.
 - `--out <dir>` writes to another folder.
 
 Both apps record together, in real time, and the full set takes about three
@@ -35,6 +33,22 @@ The GIF runs at 33⅓ fps because 50 fps makes it much larger. It has its own
 recording, since scaling the video down softens the text and grows the file.
 
 Keep each file under 10 MB, GitHub's attachment limit on free plans.
+
+## Preview a change
+
+Check a change with a preview before you record the full set:
+
+```sh
+npm run showcase:capture -- --preview
+```
+
+This writes a 1440 px, 60 fps `<app>-<theme>.preview.mp4` of each demo, beside
+the final files. It takes about a minute, or half that with one theme. Watch it
+for pacing and animations, such as whether each reply stays up long enough to
+read.
+
+To check layout or text, use `--stills`. It saves a PNG of each main moment and
+one of them all together.
 
 ## Update the README
 

@@ -1,6 +1,6 @@
-// Records the README demos as a GIF and an MP4 per app and theme, or saves
-// stills of their main moments:
-// npm run showcase:capture [-- --app codex --theme dark --music track.mp3 --stills]
+// Records the README demos as a GIF and an MP4 per app and theme, or checks a
+// change with a small MP4 or stills of the main moments:
+// npm run showcase:capture [-- --app codex --theme dark --music track.mp3 --preview --stills]
 import { execFile } from "node:child_process";
 import { mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
@@ -17,10 +17,12 @@ import { Stage, type Demo } from "./stage.ts";
 
 const APPS = ["claude-code", "codex"];
 const THEMES = ["dark", "light"];
-const GIF_SIZE = { width: 1440, height: 960 };
-const MP4_SIZE = { width: 3240, height: 2160 };
+const SMALL = { width: 1440, height: 960 };
+const LARGE = { width: 3240, height: 2160 };
 
 type Target = { app: string; theme: string };
+
+type Recording = { size: Size; file: string };
 
 const run = promisify(execFile);
 
@@ -30,6 +32,7 @@ const { values } = parseArgs({
     theme: { type: "string" },
     out: { type: "string", default: "showcase-captures" },
     music: { type: "string" },
+    preview: { type: "boolean", default: false },
     stills: { type: "boolean", default: false },
   },
 });
@@ -44,6 +47,14 @@ function chosen(name: "app" | "theme", all: string[]) {
 
   return [value];
 }
+
+/** What each recording saves, after the app and theme in its name. */
+const recordings: Recording[] = values.preview
+  ? [{ size: SMALL, file: "preview.mp4" }]
+  : [
+      { size: SMALL, file: "gif" },
+      { size: LARGE, file: "mp4" },
+    ];
 
 const apps = chosen("app", APPS);
 const themes = chosen("theme", THEMES);
@@ -80,7 +91,7 @@ async function saveStills(target: Target) {
   const name = outputName(target);
   await mkdir(name, { recursive: true });
 
-  await withDemo(target, MP4_SIZE, async (demo) => {
+  await withDemo(target, LARGE, async (demo) => {
     const stage = new Stage(demo, name);
     await stage.prepare(target.theme);
     await stage.play();
@@ -96,7 +107,11 @@ async function saveStills(target: Target) {
   console.log(`${name}.png`);
 }
 
-async function recordFrames(target: Target, size: Size, frames: string) {
+async function recordFrames(
+  target: Target,
+  { size }: Recording,
+  frames: string,
+) {
   await withDemo(target, size, async (demo) => {
     const stage = new Stage(demo);
     await stage.prepare(target.theme);
@@ -146,12 +161,16 @@ async function addMusic(video: string, music: string) {
   await rename(mixed, video);
 }
 
-async function encode(target: Target, size: Size, frames: string) {
-  const name = outputName(target);
-  if (size === GIF_SIZE) return encodeGif(frames, `${name}.gif`);
+async function encode(
+  target: Target,
+  { size, file }: Recording,
+  frames: string,
+) {
+  const path = `${outputName(target)}.${file}`;
+  if (file === "gif") return encodeGif(frames, path);
 
-  await encodePanelMp4(frames, `${name}.mp4`, { x: 0, y: 0, ...size });
-  if (values.music) await addMusic(`${name}.mp4`, values.music);
+  await encodePanelMp4(frames, path, { x: 0, y: 0, ...size });
+  if (values.music) await addMusic(path, values.music);
 }
 
 /** Runs `step` for each app, letting both clean up before a failure ends it. */
@@ -171,10 +190,10 @@ async function capture() {
     }
 
     // Both apps record together. Encoding waits, since it would cost frames.
-    for (const size of [GIF_SIZE, MP4_SIZE]) {
+    for (const recording of recordings) {
       await withTempDir("showcase-", async (dir) => {
         const each = (step: typeof recordFrames) =>
-          together((app) => step({ app, theme }, size, join(dir, app)));
+          together((app) => step({ app, theme }, recording, join(dir, app)));
 
         await each(recordFrames);
         await each(encode);
