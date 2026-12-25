@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { npmCommand } from "./npm.ts";
+import { npmCommand } from "../../scripts/npm-command.ts";
 
 const exec = promisify(execFile);
 

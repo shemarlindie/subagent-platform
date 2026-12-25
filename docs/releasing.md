@@ -28,15 +28,11 @@ steps with an agent.
 
 `release:prepare` picks the next version from the conventional commits since the
 last release: major for a breaking change, minor for a `feat` and patch
-otherwise. Before 1.0, a breaking change bumps the minor version. It updates the
-version files and both marketplaces, and drafts the notes unless `CHANGELOG.md`
-already has a `## <version>` section. After you confirm, it creates
-`chore/release-v<version>`, commits, pushes and opens a draft pull request. If
-you decline, it restores the version files and keeps your notes for the next
-run. It needs the `gh` CLI, signed in.
-
-When `main` already lists an unreleased version, as with the first release, run
-the **Release** workflow on `main`, with no branch or pull request.
+otherwise. Before 1.0, a breaking change bumps the minor version. It drafts the
+notes unless `CHANGELOG.md` already has a `## <version>` section. After you
+confirm, it creates `chore/release-v<version>`, updates the package version and
+both marketplaces, commits, pushes and opens a draft pull request. If you
+decline, it keeps your notes for the next run. It needs the `gh` CLI, signed in.
 
 `main` also lists `subagent-extension-for-codex`, the plugin's previous ID, at
 its last version, so existing installs keep working. Releases leave that entry
@@ -70,7 +66,9 @@ and run it again. Once either package is published, the version is spent,
 because npm versions can't be republished. If the publish job fails before it
 creates the GitHub release, re-run the failed jobs, which skip a package this
 commit already published. If the fix needs a new commit, close the pull request
-without merging and release the next version.
+without merging and release the next version. If the workflow never tagged the
+failed version, pass a higher one to `release:prepare` yourself, since it counts
+from the last tag.
 
 If an install fails because npm returns 404 for the tarball, npm's CDN hasn't
 caught up yet. Wait a few minutes and re-run the failed jobs.
@@ -89,23 +87,11 @@ release a new version.
 
 ### What the workflow does
 
-[`release.yml`](../.github/workflows/release.yml):
-
-1. Runs the CI checks and installs each packed release with its host. It stops
-   if the release pull request isn't open, conflicts with `main`, has moved on
-   or has a failed required check, if a marketplace's version differs from
-   `package.json`, or if the tag exists.
-2. Publishes `release/claude-code` and `release/codex` to npm with provenance,
-   under `next` for a prerelease.
-3. Tags the published commit, the branch's head, as `v<version>` and creates its
-   GitHub release with an attested zip of each package, marked as a prerelease
-   when the version has a suffix.
-4. Installs `<owner>/<repo>@v<version>` with Codex and Claude Code on Linux,
-   macOS and Windows, once npm serves both packages.
-5. For a final release, re-runs the pull request's **Listed version published**
-   check, marks the pull request ready, merges it with a merge commit, deletes
-   the release branch and starts CI on `main`. GitHub doesn't start CI for
-   merges made by the workflow.
+[`release.yml`](../.github/workflows/release.yml) runs the CI checks, publishes
+the Claude Code package and then the Codex one, tags the commit, creates the
+GitHub release and installs both plugins from the tag on each system. For a
+final release it then merges the pull request and starts CI on `main`, which
+GitHub doesn't do for merges a workflow makes.
 
 Pin the Codex install checks in both CI and Release to the minimum supported
 worker CLI. See [Codex worker setup](codex-cli.md) and

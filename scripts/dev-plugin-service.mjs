@@ -12,6 +12,7 @@ import {
   newChallenge,
   provesToken,
 } from "../src/core/service/platform/service/health-proof.ts";
+import { postServiceApi } from "../src/core/service/platform/service/service-client.ts";
 
 // Match the plugin's shell environment, ignoring the checkout's .env.
 const data = dataDirectory();
@@ -160,17 +161,12 @@ export async function offerDrain(question, requested) {
     let response;
 
     try {
-      response = await fetch(`${service.origin}/api/service/drain`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${service.token}`,
-          "Content-Type": "application/json",
-          "X-Subagent-Platform": "1",
-        },
-        body: "{}",
-        signal: AbortSignal.timeout(5000),
-        redirect: "error",
-      });
+      response = await postServiceApi(
+        service,
+        "service/drain",
+        {},
+        { timeout: 5000 },
+      );
     } catch {
       throw new Error(
         `Could not reach ${service.origin} to drain the service.`,

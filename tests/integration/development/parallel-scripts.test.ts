@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 
 import { test, type TestContext } from "vitest";
 
+import { npmCommand } from "../../../scripts/npm-command.ts";
 import { testDirectory } from "../../support/helpers.ts";
-import { npmCommand } from "../../support/npm.ts";
 
 const runner = fileURLToPath(
   new URL("../../../scripts/run-parallel.mjs", import.meta.url),

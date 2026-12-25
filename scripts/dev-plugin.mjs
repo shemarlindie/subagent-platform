@@ -1,7 +1,7 @@
 // Install/update this checkout's plugin in a host, or uninstall it:
 //   npm run dev:plugin -- install|update|uninstall [--host codex|claude-code] [--stop-service]
 import { spawnSync } from "node:child_process";
-import { readFileSync, renameSync } from "node:fs";
+import { renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -9,6 +9,8 @@ import { parseArgs } from "node:util";
 import { locateClaudeCli } from "../src/providers/claude/service/configuration/executable.ts";
 import { locateCodex } from "../src/providers/codex/service/configuration/executable.ts";
 import { offerDrain } from "./dev-plugin-service.mjs";
+import { hosts, pluginName, readJson } from "./host-plugins.mjs";
+import { npmCommand } from "./npm-command.ts";
 
 const usage =
   "Usage: npm run dev:plugin -- install|update|uninstall [--host codex|claude-code] [--stop-service]";
@@ -36,21 +38,16 @@ const {
 if (
   !["install", "update", "uninstall"].includes(operation) ||
   extra.length ||
-  !["codex", "claude-code"].includes(host)
+  !Object.hasOwn(hosts, host)
 ) {
   console.error(usage);
   process.exit(1);
 }
 
-const marketplace = JSON.parse(
-  readFileSync(".agents/plugins/marketplace.json", "utf8"),
-).name;
-
+const { name: marketplace } = readJson(hosts[host].marketplace);
+const name = pluginName(host);
+const plugin = `${name}@${marketplace}`;
 const release = resolve("release", host);
-
-// Under npm, its own script runs through this Node, as in prepare-release.mjs.
-const npmCli = process.env.npm_execpath;
-const npm = npmCli?.endsWith(".js") ? [process.execPath, npmCli] : ["npm"];
 
 function run(command, args) {
   const { status, error } = spawnSync(command, args, { stdio: "inherit" });
@@ -94,20 +91,17 @@ function requireUnlocked(folder) {
   }
 }
 
-/** Each host's CLI steps and messages. */
-const hosts = {
+/**
+ * Each host's CLI, how to remove the plugin and its marketplace, and the verb
+ * that installs a plugin.
+ */
+const clis = {
   async codex() {
-    const { name } = JSON.parse(
-      readFileSync("plugins/codex/plugin.json", "utf8"),
-    );
-
-    const plugin = `${name}@${marketplace}`;
-
-    const codex =
+    const cli =
       process.env.CODEX_BIN ||
       (await locateCodex(process.env, process.platform))?.path;
 
-    if (!codex) {
+    if (!cli) {
       throw new Error(
         "Codex was not found on PATH. Set CODEX_BIN to its executable.",
       );
@@ -123,89 +117,76 @@ const hosts = {
     );
 
     return {
-      plugin,
+      cli,
+      command: "codex",
+      add: "add",
       // Don't list first: Codex's list command fails when a local source is missing.
       uninstall() {
-        run(codex, ["plugin", "remove", plugin]);
+        run(cli, ["plugin", "remove", plugin]);
 
         // Codex can print warnings before the error, such as for a CODEX_HOME
         // under /tmp on Linux.
         remove(
-          codex,
+          cli,
           ["plugin", "marketplace", "remove", marketplace],
           (stderr) =>
             stderr.trim().split("\n").at(-1) ===
             `Error: marketplace \`${marketplace}\` is not configured or installed`,
         );
       },
-      install() {
-        run(codex, ["plugin", "marketplace", "add", release]);
-        run(codex, ["plugin", "add", plugin]);
-      },
-      uninstalled: `To return to the published plugin:
-  codex plugin marketplace add shemarlindie/subagent-platform
-  codex plugin add ${plugin}`,
       installed:
         "Reopen the panel and restart Codex for the new proxy and skills.",
     };
   },
   async "claude-code"() {
-    const { name } = JSON.parse(
-      readFileSync("plugins/claude-code/.claude-plugin/plugin.json", "utf8"),
-    );
-
-    const plugin = `${name}@${marketplace}`;
     const located = await locateClaudeCli(process);
     if ("problem" in located) throw new Error(located.message);
-    const claude = located.path;
+    const cli = located.path;
 
     return {
-      plugin,
+      cli,
+      command: "claude",
+      add: "install",
       uninstall() {
-        remove(claude, ["plugin", "uninstall", plugin], (stderr) =>
+        remove(cli, ["plugin", "uninstall", plugin], (stderr) =>
           stderr.includes(`Plugin "${plugin}" not found in installed plugins`),
         );
 
         remove(
-          claude,
+          cli,
           ["plugin", "marketplace", "remove", marketplace],
           (stderr) => stderr.includes(`Marketplace '${marketplace}' not found`),
         );
       },
-      install() {
-        run(claude, ["plugin", "marketplace", "add", release]);
-        run(claude, ["plugin", "install", plugin]);
-      },
-      uninstalled: `To return to the published plugin:
-  claude plugin marketplace add shemarlindie/subagent-platform
-  claude plugin install ${plugin}`,
       installed:
         "Restart your Claude Code sessions, then enter /delegated-work.",
     };
   },
 };
 
-const target = await hosts[host]();
+const { cli, command, add, uninstall, installed } = await clis[host]();
 const removing = operation === "uninstall";
 
 // Build before removing anything, so a failed build preserves the installation.
 if (!removing) {
-  run(npm[0], [...npm.slice(1), "run", "build"]);
+  run(...npmCommand(["run", "build"]));
   run(process.execPath, ["scripts/assemble-release.mjs", "--host", host]);
 }
 
 // Reset the source too, allowing a switch from the published marketplace.
-target.uninstall();
+uninstall();
 
 if (removing) {
-  console.log(
-    `Uninstalled ${target.plugin}. Task data is kept.\n${target.uninstalled}`,
-  );
+  console.log(`Uninstalled ${plugin}. Task data is kept.
+To return to the published plugin:
+  ${command} plugin marketplace add shemarlindie/subagent-platform
+  ${command} plugin ${add} ${plugin}`);
 } else {
-  target.install();
+  run(cli, ["plugin", "marketplace", "add", release]);
+  run(cli, ["plugin", add, plugin]);
 
-  console.log(`Installed ${target.plugin} from release/${host}.
-${target.installed}
+  console.log(`Installed ${plugin} from release/${host}.
+${installed}
 Same-version backend changes need the running service to stop first.`);
 }
 
@@ -218,7 +199,7 @@ if (
   ))
 ) {
   console.error(
-    `${target.plugin} is ${removing ? "uninstalled" : "installed"}, but the service wasn't drained.`,
+    `${plugin} is ${removing ? "uninstalled" : "installed"}, but the service wasn't drained.`,
   );
 
   process.exit(1);

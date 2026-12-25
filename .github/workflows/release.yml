@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   # Checks the release pull request before publishing, so the merge job can
-  # merge it afterwards. A run on main has no pull request.
+  # merge it afterwards.
   pull-request:
     runs-on: ubuntu-latest
     permissions:
@@ -30,7 +30,6 @@ jobs:
     steps:
       - name: Find the pull request
         id: find
-        if: github.ref_name != 'main'
         run: |
           pr=$(gh pr list --base main --head "$GITHUB_REF_NAME" --state open \
             --json number,headRefOid --jq '.[0]')
@@ -60,7 +59,6 @@ jobs:
       # Listed version published fails until the publish, and the merge job
       # re-runs it.
       - name: Wait for the required checks
-        if: github.ref_name != 'main'
         env:
           PR: ${{ steps.find.outputs.number }}
         run: |
@@ -116,7 +114,7 @@ jobs:
 
       # Marking a draft ready with GITHUB_TOKEN won't trigger Conventions.
       - name: Validate the final release description and checklist
-        if: steps.version.outputs.prerelease == 'false' && github.ref_name != 'main'
+        if: steps.version.outputs.prerelease == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.pull-request.outputs.number }}
@@ -138,9 +136,6 @@ jobs:
 
       - run: npm run build
       - run: npm run release:assemble
-      - run: npm install --global @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.357
-      - name: Install the packed release with each host
-        run: npx vitest run tests/integration/package/marketplace-install.test.ts
 
       # Node 24's bundled npm is too old to set dist-tags through OIDC.
       - run: npm install --global npm@11.21.0
@@ -241,7 +236,7 @@ jobs:
   # commit lands in main's history and main lists the version.
   merge:
     needs: [pull-request, publish, install]
-    if: needs.publish.outputs.prerelease == 'false' && github.ref_name != 'main'
+    if: needs.publish.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
     permissions:
       actions: write

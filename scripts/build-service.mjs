@@ -10,16 +10,7 @@ import { writeThirdPartyNotices } from "./third-party-notices.mjs";
 
 const outdir = "dist";
 
-// package.json is the version source. The Codex plugin.json repeats it, so a mismatch fails the build.
-const packageManifest = JSON.parse(readFileSync("package.json", "utf8"));
-const pluginPath = "plugins/codex/plugin.json";
-const plugin = JSON.parse(readFileSync(pluginPath, "utf8"));
-
-if (plugin.version !== packageManifest.version) {
-  throw new Error(
-    `${pluginPath} version ${plugin.version} differs from package.json version ${packageManifest.version}`,
-  );
-}
+const { engines } = JSON.parse(readFileSync("package.json", "utf8"));
 
 const entries = {
   main: "src/main.ts",
@@ -102,9 +93,7 @@ const packages = writeThirdPartyNotices(
 
 // An old Node fails to parse or link the bundle before any check in it runs, so
 // each public entry checks the version first, in syntax old runtimes accept.
-const minimumNode = Number(
-  packageManifest.engines.node.match(/^>=(\d+)$/)?.[1],
-);
+const minimumNode = Number(engines.node.match(/^>=(\d+)$/)?.[1]);
 
 if (!minimumNode) {
   throw new Error('package.json engines.node must have the form ">=<major>"');

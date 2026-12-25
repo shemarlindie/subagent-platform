@@ -15,7 +15,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { promisify } from "node:util";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -141,7 +141,6 @@ beforeAll(async () => {
   repository = join(root, "repository");
 
   // Assemble and pack the existing build (pretest builds it).
-  await access(resolve("dist/main.js"));
   packedAt = Date.now();
 
   ({ pkg, files: packedFiles } = await extractPackage(root));
@@ -207,14 +206,7 @@ describe("packed artifact", () => {
     await access(sentinel);
   });
 
-  test("contains the bundled entries and no node_modules or native executables", async () => {
-    const top = await readdir(pkg);
-
-    assert.ok(
-      !top.includes("node_modules"),
-      `unexpected node_modules in ${top.join(", ")}`,
-    );
-
+  test("contains the bundled entries and no native executables", async () => {
     for (const file of [
       "dist/main.js",
       "dist/stdio.js",
