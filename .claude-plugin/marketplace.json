@@ -6,7 +6,7 @@
     {
       "name": "subagent-platform",
       "displayName": "Subagent Platform",
-      "description": "Build with Claude and Codex together.",
+      "description": "Build with Claude and Codex together. Ask one to bring in the other, then follow along in chat or the Delegated Work panel.",
       "author": { "name": "Shemar Lindie" },
       "homepage": "https://github.com/shemarlindie/subagent-platform#readme",
       "source": {
