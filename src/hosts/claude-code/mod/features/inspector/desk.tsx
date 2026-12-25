@@ -1,7 +1,9 @@
+import { rowStatus } from "../../../../../core/shared/tasks/task-status.ts";
 import { projectScopeName } from "../../../../../panel/features/projects/selectors.ts";
 import { formatArchivedAt } from "../../../../../panel/features/tasks/archive/archived-at.ts";
 import { chatStatus } from "../../../../../panel/features/tasks/chat/chat-model.ts";
 import { FALLBACK_NOTICES } from "../../../../../panel/features/tasks/chat/notice-keys.ts";
+import { statusTone } from "../../../../../panel/features/tasks/list/task-status.ts";
 import { workspaceFallbackReason } from "../../../../../panel/features/tasks/task-workspace.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Frame } from "../../layout/frame.tsx";
@@ -124,6 +126,7 @@ export function Desk({ task }: { task: Task }) {
           <CurrentStep
             plan={plan}
             working={task.status === "running"}
+            waiting={statusTone(rowStatus(task).kind) === "attention"}
             status={chatStatus(task, state.events)}
           />
         )}
