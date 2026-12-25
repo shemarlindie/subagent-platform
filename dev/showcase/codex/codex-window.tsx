@@ -1,10 +1,10 @@
 // A Codex-like window with the real panel beside it, for the Codex demo.
 // demo.ts plays it through window.showScene. ?theme=light|dark picks the theme.
-import "./showcase.css";
+import "./codex-window.css";
 
 import { useEffect, useState } from "react";
 
-import { CodexThread } from "./codex/codex-thread.tsx";
+import { CodexThread } from "./codex-thread.tsx";
 import { StoryFeed } from "./story-feed.ts";
 import { StoryPanel, type Theme } from "./story-panel.tsx";
 import { chat, STEP, storyAt, type Moment } from "./story.ts";
@@ -33,7 +33,7 @@ const theme: Theme =
     : "dark";
 
 // The only export, so Fast Refresh can swap it in place. main.tsx mounts it.
-export function Showcase() {
+export function CodexWindow() {
   const [scene, setScene] = useState(opening);
   const { items, working, done, draft, panel, moment } = scene;
   const [feed] = useState(() => new StoryFeed(opening.moment));

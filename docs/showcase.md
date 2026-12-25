@@ -51,15 +51,17 @@ leave the files in that description.
 
 ## Change a demo
 
-| To change             | Claude Code                         | Codex                         |
-| --------------------- | ----------------------------------- | ----------------------------- |
-| Clicks and timing     | `dev/claude-code/showcase/demo.ts`  | `dev/panel/showcase/demo.ts`  |
-| The task and its text | `dev/claude-code/showcase/story.ts` | `dev/panel/showcase/story.ts` |
-| How the chat looks    | `dev/claude-code/showcase/chat.*`   | `dev/panel/showcase/codex/`   |
+Each demo has its own folder, `claude-code` or `codex`, in `dev/showcase/`:
 
-Both demos share two files in `dev/panel/showcase/`. `stage.ts` holds the title
-bar, the pointer, typing, the opening fade and the outro. `thread.css` holds how
-chat messages arrive.
+| To change             | File                                                          |
+| --------------------- | ------------------------------------------------------------- |
+| Clicks and timing     | `demo.ts`                                                     |
+| The task and its text | `story.ts`                                                    |
+| How the chat looks    | `chat.*` for Claude Code, `codex-*` and `codex.css` for Codex |
+
+`dev/showcase/` also holds what both share. `stage.ts` has the title bar, the
+pointer, typing, the opening fade and the outro. `thread.css` has how chat
+messages arrive.
 
 Recordings enlarge the page with CSS `zoom`, so panel animations that measure
 elements must divide by `currentCSSZoom`, as `autoListEffects` does.

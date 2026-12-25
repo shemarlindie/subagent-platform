@@ -1,10 +1,10 @@
 import "./codex.css";
 import "../thread.css";
 
-import type { CodexItem } from "../story.ts";
 import type { CodexEmbed } from "./codex-app-item.tsx";
 import { CodexComposer } from "./codex-composer.tsx";
 import { CodexThreadItem } from "./codex-thread-item.tsx";
+import type { CodexItem } from "./story.ts";
 
 type CodexThreadProps = {
   items: CodexItem[];

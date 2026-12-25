@@ -5,10 +5,10 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Page } from "@playwright/test";
 
-import { LAYOUT, type Demo, type Stage } from "../../panel/showcase/stage.ts";
-import { desktop, replayFrame } from "../capture/desktop.ts";
-import { drawing } from "../capture/drawing.ts";
-import { withSession } from "../capture/session.ts";
+import { desktop, replayFrame } from "../../claude-code/capture/desktop.ts";
+import { drawing } from "../../claude-code/capture/drawing.ts";
+import { withSession } from "../../claude-code/capture/session.ts";
+import { LAYOUT, type Demo, type Stage } from "../stage.ts";
 import { Chat } from "./chat.ts";
 import { STEP, STORY_REPOSITORY, storyTask, type Moment } from "./story.ts";
 

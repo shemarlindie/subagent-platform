@@ -68,7 +68,7 @@ const OUTRO_MS = 3200;
  * The product's animated glyph, darker in light to match the name, and started
  * 3 s in so it blinks mid-outro.
  */
-const GLYPH = asset("../../../assets/brand/brand-glyph-animated.svg")
+const GLYPH = asset("../../assets/brand/brand-glyph-animated.svg")
   .toString()
   .replace("#353535", "#262626")
   .replace("animation: blink 5s", "animation: blink 5s -3s");

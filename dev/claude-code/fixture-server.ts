@@ -43,7 +43,7 @@ import {
   storyEdited,
   storyTask,
   type Moment,
-} from "./showcase/story.ts";
+} from "../showcase/claude-code/story.ts";
 
 const {
   host = {},

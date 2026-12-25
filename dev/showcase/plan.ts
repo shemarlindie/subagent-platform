@@ -1,4 +1,4 @@
-import type { PlanStep } from "../../../src/core/shared/tasks/plan-contract.ts";
+import type { PlanStep } from "../../src/core/shared/tasks/plan-contract.ts";
 
 /** A worker's plan with the step at `current` under way and those before it done. */
 export const planAt = (steps: string[], current: number): PlanStep[] =>

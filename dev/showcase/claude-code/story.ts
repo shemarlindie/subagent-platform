@@ -5,7 +5,7 @@ import type { ChangeFixture } from "../../panel/scenarios/change-fixtures.ts";
 import type { PreviewData } from "../../panel/scenarios/live-preview.ts";
 import { taskBase } from "../../panel/scenarios/scenario-context.ts";
 import { Timeline } from "../../panel/scenarios/timeline.ts";
-import { planAt } from "../../panel/showcase/plan.ts";
+import { planAt } from "../plan.ts";
 
 /** Where the task is, and how much of its last reply has streamed, from 0 to 1. */
 export type Moment = { step: number; streamed?: number };

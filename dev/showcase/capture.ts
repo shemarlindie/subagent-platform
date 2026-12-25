@@ -6,12 +6,12 @@ import { mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs, promisify } from "node:util";
 
-import { withClaudeCodeDemo } from "../../claude-code/showcase/demo.ts";
-import { devServer, withBrowser } from "../capture/capture-browser.ts";
-import { withCleanup, withTempDir } from "../capture/capture-cleanup.ts";
-import { concatInput, encodePanelMp4 } from "../capture/panel-mp4.ts";
-import { capturePngFrames } from "../capture/screencast.ts";
-import { openCodexDemo } from "./demo.ts";
+import { devServer, withBrowser } from "../panel/capture/capture-browser.ts";
+import { withCleanup, withTempDir } from "../panel/capture/capture-cleanup.ts";
+import { concatInput, encodePanelMp4 } from "../panel/capture/panel-mp4.ts";
+import { capturePngFrames } from "../panel/capture/screencast.ts";
+import { withClaudeCodeDemo } from "./claude-code/demo.ts";
+import { openCodexDemo } from "./codex/demo.ts";
 import { Stage, type Demo } from "./stage.ts";
 
 const APPS = ["claude-code", "codex"];

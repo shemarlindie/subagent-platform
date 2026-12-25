@@ -14,7 +14,7 @@ import { promisify } from "node:util";
 
 import { locateClaudeCli } from "../../../src/providers/claude/service/configuration/executable.ts";
 import type { ProjectEdits } from "../../panel/host/host-helpers.ts";
-import type { Moment } from "../showcase/story.ts";
+import type { Moment } from "../../showcase/claude-code/story.ts";
 
 export type FixtureCall = {
   name: string;

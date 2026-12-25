@@ -4,8 +4,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Page } from "@playwright/test";
 
-import type { Scene, ShowcaseWindow } from "./showcase.tsx";
-import { LAYOUT, type Demo, type Stage } from "./stage.ts";
+import { LAYOUT, type Demo, type Stage } from "../stage.ts";
+import type { Scene, ShowcaseWindow } from "./codex-window.tsx";
 import { PROMPT, STEP } from "./story.ts";
 
 const STREAM_MS = 1200;

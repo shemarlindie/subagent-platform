@@ -4,9 +4,9 @@ import type {
 } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { useEffect, useRef, useState } from "react";
 
-import darkStyles from "../host/host-styles-dark.json";
-import lightStyles from "../host/host-styles-light.json";
-import { connectPanel } from "../host/panel-bridge.ts";
+import darkStyles from "../../panel/host/host-styles-dark.json";
+import lightStyles from "../../panel/host/host-styles-light.json";
+import { connectPanel } from "../../panel/host/panel-bridge.ts";
 import type { StoryFeed } from "./story-feed.ts";
 import { storyAt } from "./story.ts";
 

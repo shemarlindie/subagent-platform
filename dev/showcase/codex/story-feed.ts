@@ -4,8 +4,8 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import type { Draft } from "../../../src/core/shared/tasks/conversation/drafts.ts";
-import { fixtureCall } from "../host/host-helpers.ts";
-import type { PreviewData } from "../scenarios/live-preview.ts";
+import { fixtureCall } from "../../panel/host/host-helpers.ts";
+import type { PreviewData } from "../../panel/scenarios/live-preview.ts";
 import {
   STORY_REPOSITORY,
   STORY_THREAD,

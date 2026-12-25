@@ -2,9 +2,12 @@
 // more check.
 import type { Draft } from "../../../src/core/shared/tasks/conversation/drafts.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
-import { settingOptions, taskBase } from "../scenarios/scenario-context.ts";
-import { begin, Timeline } from "../scenarios/timeline.ts";
-import { planAt } from "./plan.ts";
+import {
+  settingOptions,
+  taskBase,
+} from "../../panel/scenarios/scenario-context.ts";
+import { begin, Timeline } from "../../panel/scenarios/timeline.ts";
+import { planAt } from "../plan.ts";
 
 export const STORY_THREAD = "showcase-thread";
 export const STORY_REPOSITORY = "/demo/acme-api";

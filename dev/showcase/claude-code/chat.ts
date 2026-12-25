@@ -23,7 +23,7 @@ export class Chat {
   constructor(private readonly view: Frame) {}
 
   async mount() {
-    for (const css of ["./chat.css", "../../panel/showcase/thread.css"]) {
+    for (const css of ["./chat.css", "../thread.css"]) {
       await this.view.addStyleTag({
         path: fileURLToPath(new URL(css, import.meta.url)),
       });
