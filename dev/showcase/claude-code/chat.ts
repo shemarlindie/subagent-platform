@@ -69,7 +69,7 @@ export class Chat {
         .querySelector(".chat-items")
         ?.insertAdjacentHTML(
           "beforeend",
-          '<div class="chat-working">Working…</div>',
+          '<div class="chat-working"><span class="chat-dots"><i></i><i></i><i></i></span>Working…</div>',
         );
     }, on);
   }

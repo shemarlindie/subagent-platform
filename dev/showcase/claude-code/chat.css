@@ -56,10 +56,70 @@ body.split {
   content: " ›";
 }
 .chat-working {
-  color: #d97757;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: color-mix(in srgb, currentColor 62%, transparent);
 }
-.chat-working::before {
-  content: "✻ ";
+/* Claude Code's working icon. Each dot crosses the center along its own line,
+   shrinking there, a sixth of a loop after the one before it. */
+.chat-dots {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.chat-dots i {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: #d97757;
+  animation:
+    dot-move 2s infinite,
+    dot-size 2s infinite;
+}
+.chat-dots i:nth-child(1) {
+  --x: -5.4px;
+  --y: 3.1px;
+}
+.chat-dots i:nth-child(2) {
+  --x: 5.4px;
+  --y: 3.1px;
+  animation-delay: -1.667s;
+}
+.chat-dots i:nth-child(3) {
+  --x: 0px;
+  --y: 6.25px;
+  animation-delay: -1.333s;
+}
+@keyframes dot-move {
+  0%,
+  100% {
+    translate: var(--x) var(--y);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 0.1);
+  }
+  24%,
+  74% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0, 0, 0.4, 0.9);
+  }
+  50% {
+    translate: calc(-1 * var(--x)) calc(-1 * var(--y));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 0.1);
+  }
+}
+@keyframes dot-size {
+  0%,
+  50%,
+  100% {
+    scale: 1;
+    animation-timing-function: cubic-bezier(0.6, 0.2, 0.8, 0.9);
+  }
+  24%,
+  74% {
+    scale: 0.14;
+    animation-timing-function: cubic-bezier(0.4, 1, 0.6, 1);
+  }
 }
 .chat-composer {
   margin-bottom: 18px;
