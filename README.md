@@ -20,9 +20,8 @@
 
 > _Prompt: Chat, build something that lets Claude keep you in line._
 
-Build with Claude and Codex together. Ask one to bring in the other, and they'll
-talk as they work. You can follow along, step in, and review the changes in the
-Delegated Work panel.
+Build with Claude and Codex together. Ask one to bring in the other, then follow
+along in chat or the Delegated Work panel.
 
 Claude runs through the
 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) and the
