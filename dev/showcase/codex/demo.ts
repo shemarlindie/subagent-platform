@@ -6,7 +6,7 @@ import { layoutZoom, type Demo, type Stage } from "../stage.ts";
 import type { Scene, ShowcaseWindow } from "./codex-window.tsx";
 import { PROMPT, STEP } from "./story.ts";
 
-const STREAM_MS = 1200;
+const STREAM_MS = 500;
 
 /** Opens the demo on a dev server page, ready to play. */
 export async function openCodexDemo(
@@ -26,13 +26,14 @@ export async function openCodexDemo(
 
   return {
     app: "Codex",
-    captions: 7,
+    captions: 8,
     page,
     backdrop: page.locator(".codex-thread"),
     play: (stage) => play(page, stage),
   };
 }
 
+const inlinePanel = (page: Page) => page.frameLocator(".codex-embed iframe");
 const sidePanel = (page: Page) => page.frameLocator(".side-pane iframe");
 
 async function play(page: Page, stage: Stage) {
@@ -41,12 +42,15 @@ async function play(page: Page, stage: Stage) {
       (window as ShowcaseWindow).showScene?.(scene);
     }, scene);
 
-  const reply = async (step: number) => {
+  /** Shows a reply, and the caption with it. */
+  const reply = async (step: number, caption: string) => {
     await stage.stream(STREAM_MS, (streamed) =>
       show({ moment: { step, streamed } }),
     );
 
+    await stage.caption(caption);
     await show({ moment: { step } });
+    await stage.hold(2900);
   };
 
   await stage.caption("Ask Codex to bring in Claude");
@@ -63,21 +67,26 @@ async function play(page: Page, stage: Stage) {
   await show({ items: 4 });
   await stage.hold(600);
   await show({ panel: "inline" });
-  await stage.hold(1500);
+  await stage.hold(1100);
   await stage.still("1-inline");
 
-  await show({ panel: "side" });
+  await stage.caption("Open the panel to follow along");
+
+  await stage.click(
+    inlinePanel(page).getByRole("button", { name: "Open panel" }),
+  );
+
+  await stage.rest();
+  await stage.hold(1000);
   await stage.caption("Claude works through its plan");
-  await stage.hold(1300);
+  await stage.hold(600);
   await stage.still("2-plan");
   await show({ moment: { step: STEP.checking } });
   await stage.hold(1000);
   await show({ moment: { step: STEP.testing } });
   await stage.hold(1100);
   await stage.still("3-testing");
-  await stage.caption("Claude replies with its review");
-  await reply(STEP.reviewed);
-  await stage.hold(1000);
+  await reply(STEP.reviewed, "Claude replies with its review");
   await stage.still("4-reviewed");
 
   await stage.caption("Codex asks for one more check");
@@ -92,13 +101,11 @@ async function play(page: Page, stage: Stage) {
     moment: { step: STEP.following },
   });
 
-  await stage.hold(1700);
+  await stage.hold(1500);
   await stage.still("5-following");
-  await stage.caption("Claude finds one more bug");
-  await reply(STEP.done);
-  await stage.hold(900);
+  await reply(STEP.done, "Claude finds the same bug elsewhere");
 
-  await stage.caption("Codex fixes the other bug");
+  await stage.caption("Codex fixes it too");
   await show({ items: 8, working: "Thinking" });
   await stage.hold(600);
   await show({ items: 9 });

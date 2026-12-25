@@ -84,7 +84,8 @@ async function play(
     move,
   }: { conversation: string; move: (moment: Moment) => void },
 ) {
-  const control = (key: string) => view.locator(`[data-press-key="${key}"]`);
+  /** Waits for the pane, which polls, to show a moment. */
+  const shown = (text: string) => view.getByText(text).waitFor();
 
   await stage.caption("Ask Claude to bring in Codex");
   await stage.hold(400);
@@ -105,19 +106,20 @@ async function play(
   await chat.add("tool", "Started a task with Codex");
   await chat.addTaskCard(storyTask.id, conversation);
   await chat.showPreview();
-  await stage.hold(1100);
+  await stage.hold(1700);
   await stage.still("1-delegate");
 
   await stage.caption("Open the task to follow along");
-  await stage.click(control("open-task").last());
+  await stage.click(view.locator('[data-press-key="open-task"]').last());
   await chat.openPane();
   await stage.rest();
   await stage.hold(1500);
   await stage.still("2-plan");
 
   move({ step: STEP.asking });
+  await shown("Input needed");
   await stage.caption("Codex asks which fix to make");
-  await stage.hold(2000);
+  await stage.hold(3000);
   await stage.still("3-question");
 
   await stage.caption("Claude answers the question");
@@ -127,45 +129,39 @@ async function play(
     "Codex is asking. I'll pick the token check, since that's the real bug.",
   );
 
-  await stage.hold(1500);
-  await chat.add("tool", "Answered Codex: Change the token check");
+  await stage.hold(600);
   move({ step: STEP.fixing });
-  await stage.hold(2000);
+  await shown("Parent agent answered");
+  await chat.add("tool", "Answered Codex: Change the token check");
+  await stage.hold(700);
   await stage.still("4-answered");
 
   await stage.caption("Codex works through its plan");
   await stage.hold(500);
-  await stage.click(control("plan"));
-  await stage.hold(1300);
-  await stage.still("5-fixing");
   move({ step: STEP.testing });
-  await stage.hold(1500);
-  await stage.still("6-testing");
-  await stage.click(control("page-back"));
-  await stage.caption("Codex replies with the fix");
+  await stage.hold(1900);
+  await stage.still("5-testing");
+  move({ step: STEP.replying });
+  await shown("Still working");
+  await stage.still("6-steps-done");
 
   await stage.stream(STREAM_MS, (streamed) =>
     move({ step: STEP.replying, streamed }),
   );
 
+  await stage.caption("Codex replies with the fix");
   move({ step: STEP.done });
-  await stage.hold(1000);
+  await stage.hold(2900);
   await chat.add("tool", "Read Codex's reply and changes");
   await stage.hold(500);
   await stage.still("7-replied");
 
-  await stage.caption("Claude checks the changes");
-  await stage.click(control("tab-changes"));
-  await stage.rest();
-  await stage.hold(900);
+  await stage.caption("Claude confirms the fix");
+  await stage.hold(500);
   await chat.working(false);
 
-  await chat.add(
-    "text",
-    "Codex fixed it. The token check read the real clock, so the test failed when a second ticked over. It now takes the time as an argument.",
-  );
+  await chat.add("text", "Codex fixed the token check, and all 48 tests pass.");
 
-  await chat.add("text", "The change is small, and all 48 tests pass.");
   await stage.hold(2900);
   await stage.still("8-final");
 }

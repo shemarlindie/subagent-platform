@@ -21,8 +21,7 @@ const ANSWER = "Change the token check";
 const startedAt = `${new Date().toISOString().slice(0, 10)}T09:00:00.000Z`;
 const RUNTIME_MS = 94_000;
 
-const reply =
-  "The login test now uses a fixed time and passed 200 runs.\n\nThe token check read the real clock, so the test failed whenever a second ticked over. It now takes the time as an argument.";
+const reply = "The login test now uses a fixed time and passed 200 runs.";
 
 const steps = ["Reproduce the failure", "Fix the token check", "Run the tests"];
 

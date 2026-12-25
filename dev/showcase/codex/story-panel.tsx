@@ -20,6 +20,8 @@ type StoryPanelProps = {
   theme: Theme;
   mode: PanelMode;
   now: number;
+  /** The user pressed the panel's expand button. */
+  onExpand?: () => void;
 };
 
 type ShowcaseWindow = Window & { setShowcaseNow?: (now: number) => void };
@@ -48,9 +50,11 @@ function hostContext(theme: Theme, mode: PanelMode) {
 
 /**
  * The real panel on the story, launched once per mount. Key it to relaunch,
- * since its feed, theme and mode are fixed at launch.
+ * since its feed, theme and mode are fixed at launch. Keep `onExpand` stable,
+ * as a new one reconnects the panel.
  */
-export function StoryPanel({ feed, theme, mode, now }: StoryPanelProps) {
+export function StoryPanel(props: StoryPanelProps) {
+  const { feed, theme, mode, now, onExpand } = props;
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number>();
 
@@ -66,10 +70,11 @@ export function StoryPanel({ feed, theme, mode, now }: StoryPanelProps) {
       callTool: (name, args) => feed.call(name, args),
       launch: async () => feed.launch(),
       onHeight: setHeight,
+      onDisplayMode: onExpand,
     });
 
     return () => void bridge.close();
-  }, [feed, theme, mode]);
+  }, [feed, theme, mode, onExpand]);
 
   // The panel's clock jumps to each new event, then runs on.
   useEffect(() => {

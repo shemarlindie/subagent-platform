@@ -19,7 +19,6 @@ export function CodexComposer({ working, draft }: CodexComposerProps) {
           Approve for me
         </span>
         <span className="codex-composer-spacer" />
-        {working && <span className="codex-spinner" aria-hidden="true" />}
         <span className="codex-composer-model">
           {MODEL} <span>{EFFORT}</span>
         </span>

@@ -2,7 +2,7 @@
 // demo.ts plays it through window.showScene. ?theme=light|dark picks the theme.
 import "./codex-window.css";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { Moment } from "../story.ts";
 import type { CodexEmbed } from "./codex-app-item.tsx";
@@ -17,7 +17,7 @@ export type Scene = {
   items: number;
   working?: string;
   draft?: string;
-  /** Codex opens the panel inline, then expands it into the side pane. */
+  /** The panel opens inline, then its button expands it into the side pane. */
   panel: CodexEmbed["panel"];
   moment: Moment;
 };
@@ -44,6 +44,11 @@ export function CodexWindow() {
   const [feed] = useState(() => new StoryFeed(opening.moment));
   const { now } = storyAt(moment);
 
+  const openSide = useCallback(
+    () => setScene((current) => ({ ...current, panel: "side" })),
+    [],
+  );
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
 
@@ -62,7 +67,15 @@ export function CodexWindow() {
         draft={draft}
         embed={{
           panel,
-          app: <StoryPanel feed={feed} theme={theme} mode="inline" now={now} />,
+          app: (
+            <StoryPanel
+              feed={feed}
+              theme={theme}
+              mode="inline"
+              now={now}
+              onExpand={openSide}
+            />
+          ),
         }}
       />
       {/* The panel loads behind its closed pane, so it opens ready. */}

@@ -67,11 +67,35 @@
 .codex-row-icon.mcp {
   color: var(--codex-mcp);
 }
-.codex-working {
-  color: var(--codex-muted);
-}
+/* A highlight sweeps across the status, as it does in Codex. It is a gap in a
+   shade over bright text, since moving a layer avoids repainting the text on
+   every frame. */
 .codex-working > span {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  color: var(--codex-text);
   animation: codex-status 320ms ease;
+}
+.codex-working > span::after {
+  --shade: color-mix(in srgb, var(--codex-bg) 44%, transparent);
+
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 300%;
+  background: linear-gradient(
+    90deg,
+    var(--shade) 35%,
+    transparent,
+    var(--shade) 65%
+  );
+  animation: codex-shimmer 2s linear infinite;
+}
+@keyframes codex-shimmer {
+  from {
+    transform: translateX(-66.67%);
+  }
 }
 @keyframes codex-status {
   from {
@@ -119,6 +143,7 @@
   border: 1.5px solid var(--codex-border);
   border-top-color: var(--codex-muted);
   border-radius: 50%;
+  animation: codex-spin 800ms linear infinite;
 }
 .codex-composer-send {
   position: relative;
@@ -164,9 +189,6 @@
   display: block;
   width: 100%;
   border: 0;
-}
-.codex-row .codex-spinner {
-  animation: codex-spin 800ms linear infinite;
 }
 @keyframes codex-spin {
   to {

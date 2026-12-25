@@ -40,7 +40,7 @@ export const chat: CodexItem[] = [
   { kind: "row", icon: "terminal", text: "Ran npm test" },
   {
     kind: "prose",
-    text: "Claude found the same bug in the refresh tokens, so I fixed that too. All 49 tests pass.",
+    text: "I fixed the refresh tokens too, and all 49 tests pass.",
   },
 ];
 
@@ -56,11 +56,10 @@ export const STEP = {
 
 const plan = ["Read the diff", "Check the token logic", "Check the test"];
 
-const review =
-  "The fix is right. `isExpired` no longer reads the clock itself, and the test passes a fixed time.";
+const review = "The fix is right, and the test now uses a fixed time.";
 
 const followUpReview =
-  "**Refresh tokens have the same bug.** `refresh.ts:31` still reads the clock, so its test could fail the same way.";
+  "**Refresh tokens have the same bug.** `refresh.ts:31` still reads the clock.";
 
 const storyTask: Task = {
   ...taskBase,
