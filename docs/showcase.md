@@ -36,19 +36,12 @@ Keep each file under 10 MB, GitHub's attachment limit on free plans.
 
 ## Preview a change
 
-Check a change with a preview before you record the full set:
-
 ```sh
 npm run showcase:capture -- --preview
 ```
 
-This writes a 1440 px, 60 fps `<app>-<theme>.preview.mp4` of each demo, beside
-the final files. It takes about a minute, or half that with one theme. Watch it
-for pacing and animations, such as whether each reply stays up long enough to
-read.
-
-To check layout or text, use `--stills`. It saves a PNG of each main moment and
-one of them all together.
+This saves a small `<app>-<theme>.preview.mp4` of each demo in about a minute.
+`--stills` saves images of the main moments instead.
 
 ## Update the README
 
