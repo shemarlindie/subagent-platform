@@ -672,3 +672,35 @@ test("a project's workers are read each time a form asks, and a failed read keep
     catalog: "refresh",
   });
 });
+
+test("workers are read for the panel's project, and a recheck shows a new sign-in", async () => {
+  const { controller, transport } = setup();
+  let ready = false;
+
+  transport.handler = (name, args) =>
+    name === "list_workers"
+      ? [
+          {
+            provider: "claude",
+            profiles: ["reviewer"],
+            capabilities: {},
+            readiness: { ready: ready || !args.repository, details: {} },
+          },
+        ]
+      : undefined;
+
+  await controller.start();
+
+  controller.applyScope(
+    { panel_scope: { conversation_id: null, repository: "/repo" } },
+    false,
+  );
+
+  await controller.refresh();
+  await flush();
+  assert.equal(controller.getSnapshot().workers[0]?.readiness?.ready, false);
+
+  ready = true;
+  await controller.workerReads.refresh(true);
+  assert.equal(controller.getSnapshot().workers[0]?.readiness?.ready, true);
+});

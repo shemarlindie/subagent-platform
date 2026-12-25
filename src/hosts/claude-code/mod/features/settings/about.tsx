@@ -15,17 +15,24 @@ import { Failure, Help, Loading } from "../../ui/feedback.tsx";
 import { Labeled } from "../../ui/labeled.tsx";
 import { Section } from "../../ui/section.tsx";
 import { view } from "../../ui/view.ts";
+import { readinessMessage } from "../providers/readiness-message.tsx";
 
 const ATTEMPT = "page:about-attempt";
 const INFO = "page:about-info";
 
 /** The service's details, kept while they are read again. */
 function aboutInfo() {
-  const { controller, local } = view();
+  const { controller, local, state } = view();
+  const { repository } = state;
   const attempt = local.get(ATTEMPT, 0);
 
-  const { value, error, loading } = local.load(`page:about:${attempt}`, () =>
-    controller.tool<AboutInfo>("app_get_about", { refresh: attempt > 0 }),
+  const { value, error, loading } = local.load(
+    `page:about:${repository ?? ""}:${attempt}`,
+    () =>
+      controller.tool<AboutInfo>("app_get_about", {
+        refresh: attempt > 0,
+        ...(repository && { repository }),
+      }),
   );
 
   if (value) local.hold(INFO, value);
@@ -63,7 +70,6 @@ function Cli({ version, cli, pending, error, onRecheck }: CliProps) {
       detail={[version, status].filter(Boolean).join(" · ")}
       content={() => (
         <Box flexDirection="column" gap="xs">
-          {readiness.message && <Text>{readiness.message}</Text>}
           {upgrade?.command && (
             <CommandLine label="Upgrade" command={upgrade.command} />
           )}
@@ -109,7 +115,7 @@ export function About() {
       {sections.map(({ title, rows }) => (
         <Section title={title}>
           <Box flexDirection="column" gap="xs">
-            {rows.map(({ label, value, cli, dataDirectory }) =>
+            {rows.map(({ label, value, cli, dataDirectory, problem }) =>
               cli ? (
                 <Cli
                   version={value}
@@ -121,6 +127,11 @@ export function About() {
               ) : (
                 <FactRow label={label}>
                   <Text size="footnote">{value}</Text>
+                  {problem && (
+                    <Text size="footnote" color="warning">
+                      {readinessMessage(problem)}
+                    </Text>
+                  )}
                   {dataDirectory && (
                     <Box paddingTop="xs">
                       <Action

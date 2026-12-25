@@ -1,7 +1,10 @@
 import { useContext, useEffect, useState } from "react";
 
 import type { AboutInfo } from "../../../core/shared/about/types.ts";
-import { useController } from "../../app/state/controller-context.tsx";
+import {
+  useController,
+  useSnapshot,
+} from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
 import { Icon } from "../../shared/components/icons/icons.tsx";
 import { LoadingSwap } from "../../shared/components/loading-skeleton/loading-swap.tsx";
@@ -39,6 +42,7 @@ export function aboutSection(
 /** Read only diagnostics, loaded only while the About section is visible. */
 function SettingsAbout({ providers }: { providers: string[] }) {
   const controller = useController();
+  const repository = useSnapshot((state) => state.repository);
   const [info, setInfo] = useState<AboutInfo>();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(true);
@@ -52,7 +56,10 @@ function SettingsAbout({ providers }: { providers: string[] }) {
     controller
       .tool<
         Omit<AboutInfo, "providers"> & Partial<Pick<AboutInfo, "providers">>
-      >("app_get_about", { refresh: attempt > 0 })
+      >("app_get_about", {
+        refresh: attempt > 0,
+        ...(repository && { repository }),
+      })
       .then(
         (result) => {
           if (current) {
@@ -71,7 +78,7 @@ function SettingsAbout({ providers }: { providers: string[] }) {
     return () => {
       current = false;
     };
-  }, [controller, attempt]);
+  }, [controller, attempt, repository]);
 
   function retry() {
     setError(undefined);

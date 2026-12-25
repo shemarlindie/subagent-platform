@@ -105,9 +105,6 @@ export function SettingsProviderVersion({
         className="settings-cli-upgrade-panel collapse-panel"
       >
         <div className="settings-claude-upgrade">
-          {readiness?.message && (
-            <p className="settings-about-readiness">{readiness.message}</p>
-          )}
           {upgrade && (
             <>
               {upgrade.command && (

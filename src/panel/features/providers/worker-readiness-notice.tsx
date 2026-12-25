@@ -1,6 +1,7 @@
 import { providerMetadata } from "../../../core/shared/providers/metadata.ts";
 import { useSnapshot } from "../../app/state/controller-context.tsx";
 import { Notice } from "../../shared/components/notice/notice.tsx";
+import { ReadinessMessage } from "./readiness-message.tsx";
 import { SignInExpiryNotice } from "./sign-in-expiry-notice.tsx";
 
 /**
@@ -29,15 +30,7 @@ export function WorkerReadinessNotice() {
                   can't start tasks
                 </>
               }
-              message={
-                worker.readiness.message_parts?.map((part, index) =>
-                  typeof part === "string" ? (
-                    part
-                  ) : (
-                    <code key={index}>{part.code}</code>
-                  ),
-                ) ?? worker.readiness.message
-              }
+              message={<ReadinessMessage readiness={worker.readiness} />}
             />
           ))}
         </div>

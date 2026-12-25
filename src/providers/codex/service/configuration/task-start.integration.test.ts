@@ -88,6 +88,9 @@ it("assigns a new worktree chat to the Desktop project rooted at its repository"
     projectId: "repository",
     cwd: await realpath(task.workspace),
   });
+
+  // Codex chooses the user's configured model provider.
+  expect(start?.[1]).not.toHaveProperty("modelProvider");
 });
 
 it("runs an explicit model after readiness expires during a catalog outage", async () => {

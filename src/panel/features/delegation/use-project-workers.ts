@@ -5,16 +5,18 @@ import {
   useSnapshot,
 } from "../../app/state/controller-context.tsx";
 import type { Worker } from "../../app/state/types.ts";
+import { useDocumentVisible } from "../../shared/utils/use-document-visible.ts";
 
 /** Stable, so a pending read doesn't render memoized fields again. */
 const NO_WORKERS: Worker[] = [];
 
+/** How soon a fix, such as signing in, shows in a form that needs one. */
+const UNREADY_REREAD_MS = 10_000;
+
 /** Model choices and policy for a form's approved folder or the global scope. */
-export function useProjectWorkers(
-  repository: string | undefined,
-  fallback: Worker[],
-) {
+export function useProjectWorkers(repository: string | undefined) {
   const controller = useController();
+  const visible = useDocumentVisible();
 
   // The empty scope is the catalog outside any project.
   const scope = repository ?? "";
@@ -31,8 +33,23 @@ export function useProjectWorkers(
     void controller.projectWorkerReads.load(scope);
   }, [controller, scope, projects, workers, folderTrustRevision]);
 
+  const unready = !!loaded?.some((worker) => worker.readiness?.ready === false);
+
+  useEffect(() => {
+    if (!unready || !visible) return;
+
+    const timer = setInterval(
+      () => void controller.projectWorkerReads.load(scope),
+      UNREADY_REREAD_MS,
+    );
+
+    return () => clearInterval(timer);
+  }, [controller, scope, unready, visible]);
+
   return {
-    workers: loaded ?? (repository ? NO_WORKERS : fallback),
+    workers: loaded ?? (repository ? NO_WORKERS : workers),
+    /** Readiness in the folder, which can hold a worker's key. */
+    status: loaded ?? workers,
     pending: !loaded,
   };
 }

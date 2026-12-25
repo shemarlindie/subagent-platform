@@ -5,8 +5,8 @@ import type {
 } from "../../../src/core/shared/providers/types.ts";
 import { roles } from "../../../src/core/shared/tasks/model.ts";
 import {
-  previewClaudeReadiness,
-  previewClaudeUnavailable,
+  previewClaudeWorker,
+  previewSignedOut,
 } from "./preview-claude-worker.ts";
 import type { PreviewOptions } from "./tools.ts";
 
@@ -52,14 +52,15 @@ export const previewRuntimeChoice = (
   };
 };
 
-export const previewAbout = ({
-  claudeUnavailable = false,
-  claudeSignInEnding,
-  runsIn,
-}: Pick<
-  PreviewOptions,
-  "claudeUnavailable" | "claudeSignInEnding" | "runsIn"
->): AboutInfo => ({
+export const codexReadiness = (signedOut?: boolean) =>
+  signedOut
+    ? previewSignedOut(previewCodexReadiness, "codex login")
+    : previewCodexReadiness;
+
+export const previewAbout = (
+  options: PreviewOptions,
+  repository: unknown,
+): AboutInfo => ({
   build: {
     version: "0.2.0",
     built_at: "2026-11-08T09:30:00.000Z",
@@ -78,17 +79,15 @@ export const previewAbout = ({
     arch: "arm64",
     launcher: "stdio",
     data_directory: "/Users/avery/.local/share/subagent-platform",
-    ...(runsIn && previewRuntimes[runsIn]),
+    ...(options.runsIn && previewRuntimes[options.runsIn]),
   },
   providers: {
     claude: {
       displayName: "Claude",
       cliName: "Claude Code",
-      readiness: claudeUnavailable
-        ? previewClaudeUnavailable
-        : previewClaudeReadiness(claudeSignInEnding),
+      readiness: previewClaudeWorker(options, repository).readiness,
       updateUrl: "https://code.claude.com/docs/en/setup#update-claude-code",
-      recommended: { version: "2.1.352", behind: claudeUnavailable },
+      recommended: { version: "2.1.352", behind: !!options.claudeUnavailable },
       upgrade: {
         installation: "Homebrew (stable)",
         command: "'/opt/homebrew/bin/brew' upgrade --cask claude-code",
@@ -98,7 +97,7 @@ export const previewAbout = ({
     codex: {
       displayName: "Codex",
       cliName: "Codex",
-      readiness: previewCodexReadiness,
+      readiness: codexReadiness(options.signedOut),
       updateUrl: "https://learn.chatgpt.com/docs/codex/cli",
       recommended: { version: "0.172.0", behind: false },
       upgrade: {

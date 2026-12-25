@@ -849,6 +849,12 @@ test("a profile's bare model runs the task on the only provider that lists it in
       ? [{ value: "opus", displayName: "Opus", description: "" }]
       : [];
 
+  // Signed in since the last check, which only a retry notices.
+  claude.readiness = async (options) => ({
+    ready: !!options?.retryFailed,
+    details: {},
+  });
+
   c.providers.set("fixture", new TestProvider());
 
   c.settings.update(

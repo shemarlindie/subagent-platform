@@ -4,14 +4,19 @@ import {
   query,
   resolveSettings,
   type Query,
+  type SDKControlInitializeResponse,
   type Settings,
 } from "@anthropic-ai/claude-agent-sdk";
 
-import { CachedRead } from "../../../../core/service/features/providers/cached-read.ts";
+import {
+  CachedRead,
+  type CheckOptions,
+} from "../../../../core/service/features/providers/cached-read.ts";
 import {
   logError,
   logEvent,
 } from "../../../../core/service/platform/logging/logger.ts";
+import { within } from "../../../../core/service/platform/timeout.ts";
 import type {
   ModelChoice,
   ProviderPolicy,
@@ -35,10 +40,16 @@ import {
   type SessionSettings,
   type SettingsReader,
 } from "../configuration/session-settings.ts";
+import { isSignedOut } from "../configuration/sign-in.ts";
 import { otherPolicyKeys, policyNotes } from "./policy-notes.ts";
 import { withReadSession } from "./session-reads.ts";
 
-type Discovered = { models: ModelChoice[]; policy?: ProviderPolicy };
+type Discovered = {
+  models: ModelChoice[];
+  policy?: ProviderPolicy;
+  /** Set only when the catalog was read. */
+  signedOut?: boolean;
+};
 
 const SETTINGS_REASON = "Not available with your Claude Code setup";
 
@@ -160,9 +171,9 @@ function withResolvedDefaults(
 /** The catalog, with the speeds this account can run each model at. */
 async function withSpeeds(
   session: Query,
+  initialized: SDKControlInitializeResponse,
   saved: () => Promise<Settings>,
 ): Promise<ModelChoice[]> {
-  const initialized = await session.initializationResult();
   const { models } = initialized;
 
   const fast =
@@ -310,6 +321,9 @@ async function readPolicy(
 export class ClaudeDiscovery {
   private catalog = new CachedRead<Discovered>({
     failureEvent: "provider.discovery_failed",
+    // Signing in elsewhere shows soon, and a start or recheck reads it at once.
+    ttl: ({ signedOut }) => (signedOut ? 30_000 : 5 * 60_000),
+    retryable: ({ signedOut }) => !!signedOut,
   });
 
   private settingsPolicy = new CachedRead<ProviderPolicy | undefined>({
@@ -330,6 +344,23 @@ export class ClaudeDiscovery {
   async models(refresh = false) {
     return (await this.catalog.get(() => this.discover(true), { refresh }))
       .models;
+  }
+
+  /**
+   * Whether Claude Code says this folder has no sign-in or key. False when it
+   * can't answer in time. Shares the models' session.
+   */
+  async signedOut(options?: CheckOptions) {
+    const read = this.catalog.get(() => this.discover(true), options);
+
+    try {
+      const message = "Claude Code didn't report its sign-in in time";
+
+      return !!(await within(read, message)).signedOut;
+    } catch {
+      // The read logs its own failure.
+      return false;
+    }
   }
 
   async policy() {
@@ -353,6 +384,7 @@ export class ClaudeDiscovery {
     const cwd = this.cwd ?? tmpdir();
 
     let models: ModelChoice[] | undefined;
+    let signedOut: boolean | undefined;
 
     return withReadSession<Discovered>(
       this.launch,
@@ -369,11 +401,16 @@ export class ClaudeDiscovery {
         }),
       },
       async (session) => {
-        models = includeModels
-          ? await withSpeeds(session, () =>
-              savedSettings(claude_code_settings, cwd, this.resolve),
-            )
-          : [];
+        if (includeModels) {
+          const initialized = await session.initializationResult();
+          signedOut = isSignedOut(initialized.account);
+
+          models = await withSpeeds(session, initialized, () =>
+            savedSettings(claude_code_settings, cwd, this.resolve),
+          );
+        } else {
+          models = [];
+        }
 
         const { settings, efforts, policy } = await readPolicy(
           session,
@@ -386,6 +423,7 @@ export class ClaudeDiscovery {
         return {
           models: withResolvedDefaults(models, settings, efforts),
           policy,
+          signedOut,
         };
       },
       (error) => {
@@ -393,7 +431,7 @@ export class ClaudeDiscovery {
         if (!models) throw error;
         logError("provider.policy_read_failed", error);
 
-        return { models: withResolvedDefaults(models, undefined) };
+        return { models: withResolvedDefaults(models, undefined), signedOut };
       },
     );
   }

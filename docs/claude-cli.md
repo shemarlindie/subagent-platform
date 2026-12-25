@@ -15,8 +15,16 @@ installs. After a fix, choose **Recheck version**.
 | Older than the supported range      | Update it with the step the message names.                                                                             |
 | Could not be run                    | Reinstall Claude Code, or point the override at a working copy.                                                        |
 | `SUBAGENT_PLATFORM_CLAUDE_PATH` ... | Set it to an absolute path that exists, or unset it.                                                                   |
-| Sign-in expired or expiring soon    | Run `claude auth login`. The panel warns you 10 days ahead.                                                            |
+| Signed out, expired or ending soon  | Run `claude auth login`. The panel warns you 10 days ahead.                                                            |
 | Claude Code refused to start        | Follow the message, which comes from Claude Code. [Managed policy](configuration.md#managed-policy) is a common cause. |
+
+## Sign-in
+
+In a project, a new task can't start when Claude Code reports no claude.ai
+sign-in, API key, token or cloud provider such as Bedrock. The project's own
+settings can supply any of these, so the panel doesn't report Claude as signed
+out until you choose a project. A revoked sign-in or a wrong key still fails
+when the task starts.
 
 ## Which `claude` runs
 

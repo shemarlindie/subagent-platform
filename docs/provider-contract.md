@@ -9,21 +9,34 @@ Export a browser-safe `ProviderDefinition` from the provider's `shared` folder.
 It supplies the ID, discovery metadata, settings and task facts. Native
 permission metadata names the read-only mode for reviewer and researcher tasks
 and the short labels that the panel displays. Set `requiredReadOnlyModeHelp`
-when those roles enforce the mode. A provider whose readiness reports
-`credential_expires_at` sets `signInCommand`, which the panel shows when the
-sign-in nears its end.
+when those roles enforce the mode. A provider that can report its sign-in sets
+`signInCommand`, the command that signs in again. See [Sign-in](#sign-in).
 
 Implement `Provider` in the provider's `service` folder. Its
 `ProviderRegistration.create(store, data)` constructs the worker at startup. A
-worker can expose `about(refresh)` to report its CLI readiness, recommended
-version and upgrade instructions under `providers.<id>` in About. Wire the
-definition and registration into the
+worker can expose `about(refresh, repository)` to report its CLI readiness,
+recommended version and upgrade instructions under `providers.<id>` in About.
+Wire the definition and registration into the
 [composition roots](architecture.md#import-rules).
 
 | Owner                | Responsibilities                                                                                                                                   |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Shared control plane | Scheduling, workspaces, recorded diffs, budget checks, task ownership, persistence, conversation messages, steers, drafts and input serialization. |
 | Provider             | Model discovery, native execution, session creation and deletion, and native permissions.                                                          |
+
+## Sign-in
+
+- Return `signedOutReadiness(installation, signInCommand)` only when the CLI
+  confirms it needs a sign-in and has none. When the answer is unclear, slow or
+  fails, stay ready and let the CLI decide. A Codex app server that can't answer
+  still blocks tasks, as it also runs them.
+- Read a signed-out result again when `retryFailed` or `refresh` is set, so a
+  new task or a recheck finds a new sign-in.
+- Set `credential_expires_at` when the CLI reports when the sign-in ends.
+
+Claude reads its account from the SDK session that lists models, and only in a
+project, which can supply its own key. `claude auth status` misses those keys,
+so it supplies only the end date.
 
 ## A turn
 
@@ -252,17 +265,17 @@ instructions again, as it does after a restart before `promptSent`.
 
 ## Provider lifecycle methods
 
-| Method                                 | Purpose                                                                                                                                         |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `capabilities`                         | Declares supported task features and limits. The control plane rejects unsupported budgets before execution.                                    |
-| `readiness()`                          | Optional. Checks the local runtime and can block new tasks while the worker stays visible. Authentication and network failures can still occur. |
-| `models(settings)`                     | Optional. Supplies model and effort suggestions using the requesting user's settings. Custom model IDs are still accepted.                      |
-| `policy(settings)`                     | Optional. Reports managed limits for new tasks. An absent policy means the limits are unknown. Checks continue as tasks run.                    |
-| `commands(task)`                       | Optional. Lists task commands for suggestions and send checks. Providers can cache the list.                                                    |
-| `deleteSession(task, expectedVersion)` | Optional. Removes the confirmed session resources. Rejects a changed version.                                                                   |
-| `sessionDeletionStatus(task)`          | Required for session deletion. Lists the verified resources and their version for confirmation.                                                 |
-| `setSessionArchived(task, archived)`   | Optional. Follows local archive and unarchive. The next turn waits for this hook. Failures are logged and preserve the local change.            |
-| `close()`                              | Optional. Releases provider resources during service shutdown.                                                                                  |
+| Method                                 | Purpose                                                                                                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `capabilities`                         | Declares supported task features and limits. The control plane rejects unsupported budgets before execution.                                                             |
+| `readiness()`                          | Optional. Checks the local runtime and [sign-in](#sign-in), and can block new tasks while the worker stays visible. Authentication and network failures can still occur. |
+| `models(settings)`                     | Optional. Supplies model and effort suggestions using the requesting user's settings. Custom model IDs are still accepted.                                               |
+| `policy(settings)`                     | Optional. Reports managed limits for new tasks. An absent policy means the limits are unknown. Checks continue as tasks run.                                             |
+| `commands(task)`                       | Optional. Lists task commands for suggestions and send checks. Providers can cache the list.                                                                             |
+| `deleteSession(task, expectedVersion)` | Optional. Removes the confirmed session resources. Rejects a changed version.                                                                                            |
+| `sessionDeletionStatus(task)`          | Required for session deletion. Lists the verified resources and their version for confirmation.                                                                          |
+| `setSessionArchived(task, archived)`   | Optional. Follows local archive and unarchive. The next turn waits for this hook. Failures are logged and preserve the local change.                                     |
+| `close()`                              | Optional. Releases provider resources during service shutdown.                                                                                                           |
 
 When the provider creates a native session, it calls
 `RunContext.session(id, stateRef)` so the service stores the session's identity,

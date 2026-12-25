@@ -127,7 +127,9 @@ lines.on("line", (line) => {
             };
 
       reply({
-        account: mode === "signed-out" ? null : account,
+        account:
+          mode === "signed-out" || mode === "custom provider" ? null : account,
+        requiresOpenaiAuth: mode !== "custom provider",
         userId: "fixture-user",
         // Workspaces with the same name differ only by ID.
         workspaceRouting: {

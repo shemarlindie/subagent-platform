@@ -58,8 +58,8 @@ export interface ProviderReadiness extends Partial<FormattedMessage> {
   /** Facts for diagnostics, such as the executable path and version. */
   details: Record<string, string>;
   /**
-   * When the provider's stored sign-in ends, as an ISO 8601 instant, from the
-   * latest run that reported it. Absent when unknown, such as for an API key.
+   * When the provider's stored sign-in ends, as an ISO 8601 instant. Absent
+   * when unknown, such as for an API key.
    */
   credential_expires_at?: string;
 }

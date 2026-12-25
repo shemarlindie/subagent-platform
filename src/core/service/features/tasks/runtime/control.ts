@@ -274,6 +274,13 @@ export class Control {
     return [...this.providers.values()].map(worker);
   }
 
+  /** The approved project folder a request names, if any. */
+  async projectFolder(repository?: string) {
+    return repository
+      ? projectRepository(this, repository).catch(() => undefined)
+      : undefined;
+  }
+
   /**
    * Workers as tasks in `repository` would find them. An unapproved or unknown
    * folder reads what applies outside any project, so nothing launches there.
@@ -283,9 +290,7 @@ export class Control {
     repository?: string,
     catalog?: CatalogRead,
   ) {
-    const folder =
-      repository &&
-      (await projectRepository(this, repository).catch(() => undefined));
+    const folder = await this.projectFolder(repository);
 
     return Promise.all(
       [...this.providers.values()].map((provider) =>

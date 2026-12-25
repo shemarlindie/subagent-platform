@@ -79,7 +79,7 @@ export function workerFor(
   };
 }
 
-/** Global readiness is independent of a project's model catalog and policy. */
+/** Whether the task's provider can start it, from the workers of its project. */
 export function taskWorkerStatus(
   workers: Worker[],
   { provider, profile }: TaskWorker,

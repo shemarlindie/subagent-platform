@@ -63,7 +63,11 @@ async function modelCatalogs(
 
   return Promise.all(
     [...c.providers.values()].map(async (provider) => {
-      const readiness = await provider.readiness?.(undefined, repository);
+      // A new sign-in must count before the model picks a provider.
+      const readiness = await provider.readiness?.(
+        { retryFailed: true },
+        repository,
+      );
 
       const models =
         readiness?.ready === false
