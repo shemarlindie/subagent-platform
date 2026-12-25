@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
-const tag = "v2.1.341";
-const sha256 = "kWuWFUxw4L3RZTlEOIqDRPw9kAg7bylZPiHUnzFac4E=";
+const tag = "v2.1.358";
+const sha256 = "nD6nbR5NlRgn8YVefiTjGZ/XWDwQTXtHggzSNovAFqg=";
 const url = `https://raw.githubusercontent.com/anthropics/claude-code/${tag}/mods/types/claude-code.d.ts`;
 const ATTEMPTS = 4;
 
