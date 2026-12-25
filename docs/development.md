@@ -304,25 +304,11 @@ The generator finds every `src/**/*-contract.ts`. JSDoc supplies rules that
 types can't express, such as `@strict` to reject extra properties, `@format url`
 and `@default`.
 
-To add a contract:
-
-1. Put exported types in a feature-owned file such as
-   `src/core/service/features/<feature>/message-contract.ts`:
-
-   ```ts
-   /** @strict */
-   export interface Message {
-     body: string;
-   }
-   ```
-
-2. Run `npm run schemas:generate`. This creates the adjacent
-   `message-contract.generated.ts`, which exports `messageSchema`.
-3. Call `messageSchema.parse(input)` at the boundary and use the source type
-   internally.
-4. Test accepted and rejected data beside the contract.
-
-Commit the source, generated file and tests together.
+To add a contract, export its types from a `<name>-contract.ts` file in the
+feature that owns it and run `npm run schemas:generate`. The generated file
+beside it names schemas after their types, such as `agentPlanPayloadSchema` for
+`AgentPlanPayload`. Parse input with it at the boundary, use the source type
+everywhere else, and commit both files together.
 
 A contract can import types only from other contracts. A type from anywhere else
 would generate a permissive `z.any()`, so the generator rejects it. Write those
@@ -350,15 +336,10 @@ change.
 To test a build, add `./release/<host>` as the marketplace. Adding the checkout
 itself installs the published version its marketplace lists.
 
-Two suites in `npm test` check the packages:
-
-- `packed-artifact.test.ts` runs an extracted Codex package outside the
-  checkout. It fails if the package's top-level file list changes.
-- `marketplace-install.test.ts` installs both packages with each app's CLI into
-  a temporary home. It uses `CODEX_BIN` and `SUBAGENT_PLATFORM_CLAUDE_PATH`, or
-  the CLIs on `PATH`. Outside CI, a missing CLI skips its test.
-
-To run one alone after a build:
+`marketplace-install.test.ts` installs both packages with each app's CLI into a
+temporary home. It uses `CODEX_BIN` and `SUBAGENT_PLATFORM_CLAUDE_PATH`, or the
+CLIs on `PATH`. Outside CI, a missing CLI skips its test. To run it alone after
+a build:
 
 ```sh
 npx vitest run tests/integration/package/marketplace-install.test.ts
@@ -564,6 +545,3 @@ setting up state.
 | Dev host live mode logs 401                   | Vite and the service use different data directories, so the token does not match       |
 | Codex shows different tasks than the dev host | Codex's `SUBAGENT_PLATFORM_DATA` differs from `.env`                                   |
 | Service exits on start                        | Another service owns the data directory, or the port is taken, for example by the demo |
-| Missing or stale generated schema             | Run `npm run schemas:generate`, then `npm run schemas:check`                           |
-| No schema contracts found under `src`         | Run the command from the project root, and check that source files use `*-contract.ts` |
-| Permissive validator rejected                 | Import the type from a discovered `*-contract.ts` file, or write the schema by hand    |

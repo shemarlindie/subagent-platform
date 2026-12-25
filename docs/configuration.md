@@ -24,13 +24,10 @@ Add a Git repository at its root. Its linked worktrees are approved with it. A
 repository nested inside an approved one needs its own approval before you can
 start a task there.
 
-Git affects what a task can do:
-
-| Folder               | Worktrees | Edits made by commands are recorded |
-| -------------------- | --------- | ----------------------------------- |
-| Git with a commit    | Yes       | Yes                                 |
-| Git without a commit | No        | Yes                                 |
-| No Git               | No        | No                                  |
+Worktrees need a Git repository with a commit. In other folders, a saved
+worktree default falls back to the project folder. Without Git, edits that
+commands make aren't recorded. See
+[Recording limits](mcp-reference.md#recording-limits).
 
 You can't approve these folders without Git: the filesystem root, your home
 folder or anything above it, or any folder that contains or sits inside the
@@ -298,9 +295,7 @@ the same values.
 | `PORT`                            | `17317`                                | Service listener port, on loopback by default.                                                                                            |
 | `SUBAGENT_PLATFORM_ORIGIN`        | `http://127.0.0.1:<PORT>`              | Standalone origin and CORS allowlist.                                                                                                     |
 
-The plugins and a checkout share the default data directory. They avoid the
-`PLUGIN_DATA` directory that Codex provides because Codex may delete it on
-uninstall.
+The plugins and a checkout share the default data directory.
 
 ### Service address
 
@@ -333,8 +328,8 @@ a computer you share.
 
 Subagent Extension for Codex used other names:
 
-- Rename variables that start with `SUBAGENT_EXTENSION_FOR_CODEX_` to
-  `SUBAGENT_PLATFORM_`. The service ignores the old ones.
+- The service ignores variables that start with `SUBAGENT_EXTENSION_FOR_CODEX_`.
+  [Rename them](../MIGRATING.md).
 - The service keeps using `~/.local/share/subagent-extension-for-codex` when
   `~/.local/share/subagent-platform` doesn't exist. Leave it where it is,
   because Git and the database store worktree paths.

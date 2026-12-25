@@ -29,19 +29,10 @@ behavior. Then find what already exists for the area:
 
 These areas need setup the tables don't describe:
 
-- **Settings changes.** Prepared fixtures can't save or import settings, so
-  use the demo. To check custom instructions on a task, save
-  them, start a task with that profile and open Details.
+- **Settings changes.** Prepared fixtures keep panel settings only until a
+  reload. Use the demo for worker settings, imports and saved changes.
 - **New task toasts.** In the demo, open a task, then start another from a
   second console tab or with an agent `start_task` call.
-- **User-only settings.** An agent `update_settings` call that sets
-  `approvals`, `projects`, `profiles` or `providers.<id>` must fail and name
-  the setting. `src/core/service/features/settings/settings.integration.test.ts`
-  covers this.
-- **[Port recovery](../../../docs/configuration.md#service-address).**
-  `tests/integration/service/launcher.test.ts` covers it. To check it by hand,
-  hold port 17317 with another program, then start the plugin's proxy without
-  an address override.
 
 ## 2. Choose the tool
 
@@ -90,9 +81,6 @@ shows how to sign in and call tools as an agent. Reuse `startTask`, `send` and
   names with changing text. The Changes tab reads "Changes 8", and a task
   row's name adds its profile and elapsed time, so match them with
   `/^Changes/` and `/^<title>/`.
-- Wait with `expect` from `@playwright/test`, such as
-  `await expect(locator).toBeVisible()`, which retries until the condition
-  holds. Fixed timeouts can report a state before it settles.
 - Check host calls, such as a sent message or an opened file, with the
   capture command's `--log` step.
 - Reload the page to confirm a change persisted. Wait for the mutation to
@@ -104,13 +92,7 @@ shows how to sign in and call tools as an agent. Reuse `startTask`, `send` and
 
 ## 4. Record results
 
-Report a checklist:
-
-```text
-| ID  | Behavior                                  | Result | Evidence                     |
-| CH1 | File tree opens a folded file's diff      | Pass   | verify-changes/ch1.png       |
-| CH2 | Tree rows truncate at 360px               | Fail   | Name overflows its row       |
-```
+Report each behavior's ID, result and evidence, such as a screenshot path.
 
 List what you couldn't check and why, including any
 [live-only checks](#live-only-checks) the feature touches.
@@ -129,11 +111,6 @@ When a gap needs new coverage:
   in `fixtures.ts`, or as a marker in `dev/service/fixture-scenarios.ts`.
   Describe a new scenario in
   `fixture-notes.ts` beside it, and a new marker in the fixture guide.
-
-## 6. Clean up
-
-Stop the servers you started and reset the host settings you changed, as the
-[workflow](../../../docs/ui-verification.md#workflow) describes.
 
 ## Live-only checks
 

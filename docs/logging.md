@@ -87,25 +87,9 @@ Start with where the time went:
 
 ### Task phases
 
-Each `task.timing` record in `timing.jsonl` has a `phase`, `duration_ms` and
-`outcome`, plus `task_id` and `turn` for work in a turn. The log level doesn't
-affect them.
-
-| Phase                   | Measures                                                       |
-| ----------------------- | -------------------------------------------------------------- |
-| `send_storage`          | Storing an accepted message                                    |
-| `repository_validation` | Checking that the repository is still approved                 |
-| `scheduler_scan`        | One scheduling pass over queued and waiting tasks              |
-| `queue_wait`            | Waiting to start, once the task is ready for its next turn     |
-| `workspace_preparation` | Creating or reusing the workspace, including Git worktree work |
-| `session_selection`     | Choosing to resume or start a session                          |
-| `prompt_assembly`       | Building the turn's prompt                                     |
-| `provider_run`          | The worker's run, through its reply or failure                 |
-| `input_wait`            | One permission or question request waiting for an answer       |
-| `interrupt_shutdown`    | Stopping a running turn                                        |
-| `transport`             | A panel message send or interrupt, measured by the panel       |
-| `archive_cleanup`       | Removing archived tasks' worktrees                             |
-
+Each `task.timing` record in `timing.jsonl` names its `phase`, whatever the log
+level. Most phases of a turn are in
+[`timing.ts`](../src/core/service/features/tasks/runtime/timing.ts), and
 [`panel-timing.ts`](../src/core/shared/tasks/panel-timing.ts) defines the
 panel's load phases and counts.
 
@@ -126,15 +110,10 @@ panel's load phases and counts.
 
 ## Add diagnostics
 
-Logging helpers live in `src/core/service/platform/logging`. Features choose
-their own event names and fields.
-
-| Helper                                | Use for                                                              |
-| ------------------------------------- | -------------------------------------------------------------------- |
-| `logEvent(level, event, fields)`      | Stable event names with curated scalar metadata.                     |
-| `logError(event, error, fields)`      | Failures.                                                            |
-| `withLogContext`                      | Bounded asynchronous correlation.                                    |
-| `measureTaskWait`, `recordTaskTiming` | Task timing, in `src/core/service/features/tasks/runtime/timing.ts`. |
+Use the helpers in [`logger.ts`](../src/core/service/platform/logging/logger.ts)
+and, for task timing,
+[`timing.ts`](../src/core/service/features/tasks/runtime/timing.ts). Features
+choose their own event names and fields.
 
 - Log lifecycle transitions and summaries that explain a failure or measure
   useful work. Don't log every streaming delta.

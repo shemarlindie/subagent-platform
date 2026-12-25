@@ -127,13 +127,9 @@ without `cost_budget` reports no cost, the turn records `null`.
 
 ## Recording file edits
 
-Report each successful text edit through `RunContext.fileChanged(edit)`. A
-`FileEdit` contains:
-
-- `path`, as the tool reported it.
-- `hunks`, a unified diff against the file just before that edit.
-- Optional `created` and `deleted` flags.
-- `source`, either `"tool"` or `"command"`.
+Report each successful text edit through `RunContext.fileChanged(edit)`, with a
+unified diff against the file just before that edit. See
+[`FileEdit`](../src/core/service/features/providers/types.ts).
 
 Call `editUnrecorded(path, source)` when you know the changed file but not its
 hunks. Pass `"tool"` for an edit tool so the incomplete diff keeps its source.
@@ -255,27 +251,23 @@ differences under `effective` and emits `agent.limited` for each new one. Codex
 stores the verified thread settings and emits any new permission reduction
 notice when a thread opens.
 
-`prompt_cache` holds what the cache timer shows, and `context_usage` what the
-context meter shows. Claude records them in `prompt-cache.ts` and
-`context-usage.ts` under `src/providers/claude/service/runtime/`.
-
 A provider calls `RunContext.promptSent` once the worker has the prompt, and
 `RunContext.promptHeld` if the turn ends before then. The next turn sends held
 instructions again, as it does after a restart before `promptSent`.
 
 ## Provider lifecycle methods
 
-| Method                                 | Purpose                                                                                                                                                                  |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `capabilities`                         | Declares supported task features and limits. The control plane rejects unsupported budgets before execution.                                                             |
-| `readiness()`                          | Optional. Checks the local runtime and [sign-in](#sign-in), and can block new tasks while the worker stays visible. Authentication and network failures can still occur. |
-| `models(settings)`                     | Optional. Supplies model and effort suggestions using the requesting user's settings. Custom model IDs are still accepted.                                               |
-| `policy(settings)`                     | Optional. Reports managed limits for new tasks. An absent policy means the limits are unknown. Checks continue as tasks run.                                             |
-| `commands(task)`                       | Optional. Lists task commands for suggestions and send checks. Providers can cache the list.                                                                             |
-| `deleteSession(task, expectedVersion)` | Optional. Removes the confirmed session resources. Rejects a changed version.                                                                                            |
-| `sessionDeletionStatus(task)`          | Required for session deletion. Lists the verified resources and their version for confirmation.                                                                          |
-| `setSessionArchived(task, archived)`   | Optional. Follows local archive and unarchive. The next turn waits for this hook. Failures are logged and preserve the local change.                                     |
-| `close()`                              | Optional. Releases provider resources during service shutdown.                                                                                                           |
+[`Provider`](../src/core/service/features/providers/types.ts) describes each
+method. Beyond their signatures:
+
+- Task control rejects budgets that `capabilities` doesn't support before the
+  task runs.
+- An absent `policy` means the limits are unknown.
+- `sessionDeletionStatus` is required for session deletion. It lists the
+  verified resources and their version, and `deleteSession` rejects a changed
+  version.
+- The next turn waits for `setSessionArchived`. A failure is logged and keeps
+  the local change.
 
 When the provider creates a native session, it calls
 `RunContext.session(id, stateRef)` so the service stores the session's identity,

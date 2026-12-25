@@ -125,7 +125,6 @@ the queue and steering controls.
 | Scheduler capacity | Start the demo with `SUBAGENT_PLATFORM_CONCURRENCY=1`, then start two tasks with `[fixture:wait ms=15000]`. The second remains queued until capacity opens.                                |
 | Queue and steer    | Send messages during a wait, with `[fixture:slow]` or `[fixture:late]`. Unconsumed steers precede queued messages.                                                                         |
 | Pause and resume   | Queue messages, then interrupt. A plain interrupt pauses the queue. **Interrupt and send now** starts the next turn. **Resume**, **Clear**, and a new idle-task message exercise recovery. |
-| Queue editing      | Queue several messages during a wait, then edit, drag or remove them. Once a message starts, the service must reject those actions.                                                        |
 | Pending input      | Use `[fixture:question]` or `[fixture:permission]`. A steer must reject while input is pending. After resolving it, submitting its old request ID must also reject.                        |
 
 ## Provider failure scenarios
@@ -138,7 +137,6 @@ the queue and steering controls.
 | Failure boundaries | Use `[fixture:fail stage=start]`, `before-input`, `after-input`, `after-tools` or `before-reply`. The selected boundary ends the turn as failed.                                                                              |
 | Runtime budget     | Set a `0.01` minute budget and `[fixture:wait ms=60000]`. The task fails with `Runtime limit reached.`                                                                                                                        |
 | Cost budget        | Set a small cost limit and `[fixture:cost usd=0.25]`, then continue. The service rejects continuation once stored cost reaches the limit. Use `error_max_budget_usd` as a completion subtype to preview the SDK-native error. |
-| Workspace setup    | A nonexistent worktree revision fails during workspace creation. A non-`HEAD` revision for `current_repo` rejects at submission.                                                                                              |
 | Session recovery   | Complete `[fixture:session state=invalid]`, then continue. The task starts a fresh session. Restarting the demo exercises process-local session loss.                                                                         |
 | Session deletion   | Set the deletion error variable, then delete a task and its provider session. Local task/worktree data remains on failure. Restart without the variable and retry.                                                            |
 | Shutdown           | Set the close error variable and stop gracefully. Shutdown reports the provider error.                                                                                                                                        |
@@ -148,18 +146,10 @@ the queue and steering controls.
 Use real tool calls to check the authority boundaries documented in
 [Configuration](configuration.md) and [MCP reference](mcp-reference.md):
 
-- Start in an unapproved repository, request an unsupported token budget, or
-  submit invalid task or provider options. The service must reject each request
-  before saving a task.
 - As the parent, request approval authority above the user's saved policy or try
   to answer a user-routed permission. Use the panel to resolve the permission.
 - Queue a user message, then try to remove it with the parent tool. Only the
   user-authorized tool can remove another sender's message.
-- Try lowering an existing budget, replacing an unlimited budget with a finite
-  limit, or raising a budget while the task runs.
-- Remove a worktree while busy, delete its branch while still attached, or
-  remove a project or task with surviving dependants. Each must be rejected
-  until you resolve the condition.
 - Complete `[fixture:change]` and remove the worktree without force. It must
   report uncommitted files and preserve them. Use force only to check explicit
   discard in the disposable demo repository.

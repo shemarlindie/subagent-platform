@@ -46,12 +46,10 @@ npm run panel:capture -- --surface claude-code list \
 - `--task <id>` opens Chat in Codex or the task desk in Claude Code. Choose
   `--width 360`, `480` or `760`, or set `--size WIDTHxHEIGHT` in pixels. Use
   `--theme light` or `dark`.
-- `--host '{"planUsage":"limited"}'` sets fixture options. Both support
-  `claudeUnavailable`, `claudeSignInEnding`, `signedOut`,
-  `claudeSandboxUnavailable`, `codexSandboxMissing`, `runsIn` (`windows` or
-  `wsl`), `managedPolicy`, `planUsage`, `successfulBudgetUpdates`,
-  `slowAsyncReads`, `taskList`, `addedProjects`, `removedProjects` and
-  `projectNames`. See [host controls](#scope-and-host-controls) for values.
+- `--host '{"planUsage":"limited"}'` sets
+  [host settings](#scope-and-host-controls), keyed as in `Settings` in
+  `dev/panel/host/host-helpers.ts`. Settings that hold JSON take it as a string:
+  `--host '{"managedPolicy":"{\"claude\":{\"prompts_denied\":true}}"}'`.
 - Steps run in order. `--click`, `--hover` and `--wait` take a
   [Playwright selector](https://playwright.dev/docs/other-locators) that matches
   one element. Use `--wait-hidden` to wait until all matches disappear. `--type`
@@ -109,12 +107,8 @@ imports and `renderer.ts` loads until captures pass.
 Captures run the mod in an isolated project where a local endpoint rejects model
 calls. Check native focus, scrolling and app shortcuts in the app itself.
 
-Omit `--task` to use a prepared scene. Choose `task` (default), `list`,
-`search`, `chat`, `changes`, `worker`, `finished`, `manage`, `archived` or
-`settings`. Use `task` for the question form, `chat` for Conversation and
-`finished` for a Codex task with the plan meter. Desk states have their own
-scenes: `running`, `permission` (with folder trust), `oversized`, `limit`,
-`answered` and `wrap-up`.
+Omit `--task` to use a prepared scene. `--help` lists them. The default, `task`,
+shows the question form.
 
 - `--tree` saves the CLI drawing as JSON without Chromium.
 - `--platform terminal` renders the task desk in xterm.js, for the `task` scene
@@ -146,13 +140,8 @@ npm run panel:capture -- "/?data=fixtures&display=fullscreen&dw_page=settings&dw
   --target 'role=region[name="Codex"]' --pad 12 --out codex.png
 ```
 
-- `--host '<json>'` sets other [host settings](#scope-and-host-controls), keyed
-  as in `Settings` in `dev/panel/host/host-helpers.ts`. Settings that hold JSON
-  take it as a string:
-  `--host '{"managedPolicy":"{\"claude\":{\"prompts_denied\":true}}"}'`.
-- The [shared steps](#drive-either-panel) run inside the iframe. For Claude
-  Code, increase `--size` if the target doesn't fit.
-- Console and page errors print as they happen.
+The [shared steps](#drive-either-panel) run inside the iframe. For Claude Code,
+increase `--size` if the target doesn't fit.
 
 ### Screenshot scripts
 
@@ -205,41 +194,10 @@ npm run panel:record -- '/?surface=claude-code&dw_task=preview-edit-log' \
   --click '[data-press-key="tab-changes"]' --wait 'text=added.txt' --dir tabs
 ```
 
-For custom captures, run a [script](#screenshot-scripts) that calls `record`.
-For example, record a streamed reply from the chat timeline:
-
-```ts
-import { withPanel } from "./dev/panel/capture/panel-video.ts";
-
-await withPanel(
-  "/?data=fixtures&display=fullscreen&dw_task=preview-live-conversation&dw_tab=chat",
-  async ({ panel, record }) => {
-    const reply = panel.locator("[data-streaming]");
-    await reply.waitFor({ timeout: 60_000 });
-
-    await record(
-      "video-captures/chat.mp4",
-      () => reply.waitFor({ state: "hidden", timeout: 60_000 }),
-      {
-        target: panel.locator(".chat-timeline"),
-        output: { width: 960, height: 960 },
-      },
-    );
-  },
-  { panelSize: { width: 640, height: 720 }, scale: 1.5 },
-);
-```
-
-- `withPanel` accepts `panelSize` and `viewport` in CSS pixels, plus `scale`
-  (default 2).
-- `record` defaults to the whole panel. A `target` is a locator resolved at the
-  start or a rectangle in `page.mouse` coordinates. An exact `output` uses even
-  dimensions and supports `contain` (default), `cover` or `stretch`. Resize the
-  browser between MP4 recordings.
-- For custom encoding, call `capturePngFrames(page, dir, actions)` from
-  `dev/panel/capture/screencast.ts`. Use a fresh directory and one capture per
-  Chromium instance. Feed its `frames.ffconcat` into FFmpeg with
-  `-safe 0 -f concat -i <dir>/frames.ffconcat`.
+For other captures, run a [script](#screenshot-scripts) that calls `record` with
+the actions to play. The options in
+[`panel-video.ts`](../dev/panel/capture/panel-video.ts) set its size, scale and
+crop. Resize the browser between recordings, never during one.
 
 ### Feature demos
 
@@ -285,67 +243,19 @@ from the 20-second mark. Review `comparison.mp4`. Each side polls and renders
 independently, so even identical builds can show different text for over a
 second.
 
-`withComparison` records one fixture scenario on several versions of the panel
-and joins them side by side into a video, stills or both. Each side shows a
-header with its label, an optional note, a shared caption and live readouts. For
-example, compare a variant of one file with the working tree:
-
-```ts
-import { withComparison } from "./dev/panel/capture/comparison.ts";
-
-await withComparison({
-  sides: [
-    {
-      label: "Before",
-      note: "Native smooth scroll",
-      color: "#b74331",
-      source: {
-        folder: "<scratch>/variants/before",
-        paths: ["src/panel/features/tasks/evidence/end-follower.ts"],
-      },
-    },
-    { label: "After", color: "#16825e" },
-  ],
-  path: "/?data=fixtures&display=fullscreen&dw_task=preview-live-fast-streaming&dw_tab=chat",
-  clock: { startMs: 2000 },
-  playMs: 7500,
-  out: "video-captures/chat-scroll",
-  caption: "Same reply · 1,500 characters per second",
-  scenario: async ({ panel, play }) => {
-    await panel.locator('[data-streaming="true"]').waitFor();
-    await play();
-  },
-});
-```
-
-A side's `source` sets the code it shows. Without one, it shows the working
-tree. Pick the one that isolates the change best, and say in the PR which you
+For other comparisons, run a [script](#screenshot-scripts) that calls
+`withComparison` from [`comparison.ts`](../dev/panel/capture/comparison.ts),
+which describes its options. It joins several versions of the panel side by
+side, each with a label and an optional caption. A side's `source` sets the code
+it shows, or the working tree without one. Say in the pull request which you
 used:
 
-| Source                                  | Shows                                                                    | Use for                                                                                             |
-| --------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `{ ref }`                               | A Git revision with the current fixtures                                 | Most changes, and every Claude Code comparison                                                      |
-| `{ ref, paths }` or `{ folder, paths }` | Today's Codex panel with those files swapped                             | A few files whose imports still match. It isn't a true old version, so don't present it as one.     |
-| `{ checkout }`                          | A whole tree, such as `git worktree add --detach <scratch>/before <ref>` | Changes to fixtures too. Link `node_modules` from this checkout and remove the worktree afterwards. |
-| `{ origin }`                            | Any running dev host                                                     | Anything else. Its fixtures keep their own clock, so the sides can drift apart.                     |
-
-For a style-only change, the scenario can append a style tag on one side before
-`play`.
-
-- `scenario` runs once per side. It waits for readiness, then calls `play` with
-  any actions to record, `still(name)` to save an image, or both. Every side
-  must do the same.
-- `clock` holds the live fixtures at `startMs` until `play`, then runs them at
-  `speed` (default 1) for `playMs` (default 0, for interactions only). Start
-  just before the event under test, and slow the clock to stretch streaming.
-  `animationSpeed` separately slows CSS animations and transitions, such as 0.25
-  to show a collapse at a quarter speed.
-- `readouts` show a live number or text under each side. Their functions run in
-  the page, so they can't use the script's variables.
-- `out` gets the video, stills and `report.json`, even when a run fails.
-
-The options in [`comparison.ts`](../dev/panel/capture/comparison.ts) describe
-the rest.
+| Source                                  | Use for                                                                                             |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `{ ref }`                               | Most changes, and every Claude Code comparison.                                                     |
+| `{ ref, paths }` or `{ folder, paths }` | A few swapped files whose imports still match. Don't present it as a true old version.              |
+| `{ checkout }`                          | Changes to fixtures too. Link `node_modules` from this checkout and remove the worktree afterwards. |
+| `{ origin }`                            | Any running dev host. Its fixtures keep their own clock, so the sides can drift apart.              |
 
 Record in your own worktree, since another session can switch a shared
 checkout's branch, and avoid other heavy CPU or GPU work while recording. Before
@@ -396,19 +306,16 @@ settings section.
   CLI session.
 
 Codex also accepts `data` (`fixtures` or `live`), `display` (`inline` or
-`fullscreen`) and the panel's other `dw_*` parameters. The following table
-includes Codex host capabilities.
+`fullscreen`) and the panel's other `dw_*` parameters.
 
-| Control                               | Use                                                                                                                                                                                                                                                                                 |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Launch**                            | **Thread** shows one conversation's tasks. **Global** shows every project and conversation. `dev-thread` has `/demo/project` and `/demo/website` tasks, `other-thread` owns two, and `projects-thread` fills `/demo/mobile` and `/demo/docs` to show long and short project groups. |
-| **Theme**, **Display**, **Width**     | A short 360px frame can scroll the whole inspector, so use a taller or wider frame to check the fixed-header layout.                                                                                                                                                                |
-| **Send messages**, **Update context** | Vary the host capabilities the panel sees.                                                                                                                                                                                                                                          |
-| **File downloads**                    | Off, **Export file** saves to the home folder of the computer running the service.                                                                                                                                                                                                  |
-| **Successful limit updates**          | Lets budget Apply, Continue prefill and the send-button tooltip succeed without a service.                                                                                                                                                                                          |
-| **Slow async reads**                  | Delays fixture content reads, including the initial task list, so you can inspect loading placeholders. Writes and live mode are unaffected.                                                                                                                                        |
-| **Inspector > Bridge log**            | Lists tool calls, message and context requests, file downloads and display-mode changes, including those made while the inspector was closed. `served` names the source that answered each call.                                                                                    |
-| **Inspector > Host settings**         | Holds the controls below.                                                                                                                                                                                                                                                           |
+| Control                           | Use                                                                                                                                                                                                                                                                                 |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Launch**                        | **Thread** shows one conversation's tasks. **Global** shows every project and conversation. `dev-thread` has `/demo/project` and `/demo/website` tasks, `other-thread` owns two, and `projects-thread` fills `/demo/mobile` and `/demo/docs` to show long and short project groups. |
+| **Theme**, **Display**, **Width** | A short 360px frame can scroll the whole inspector, so use a taller or wider frame to check the fixed-header layout.                                                                                                                                                                |
+| **File downloads**                | Off, **Export file** saves to the home folder of the computer running the service.                                                                                                                                                                                                  |
+| **Successful limit updates**      | Lets budget Apply, Continue prefill and the send-button tooltip succeed without a service.                                                                                                                                                                                          |
+| **Slow async reads**              | Delays fixture content reads, including the initial task list, so you can inspect loading placeholders. Writes and live mode are unaffected.                                                                                                                                        |
+| **Inspector > Bridge log**        | Lists tool calls, message and context requests, file downloads and display-mode changes, including those made while the inspector was closed. `served` names the source that answered each call.                                                                                    |
 
 In **Global** with **All**, search for `preview-mobile` to see linked, detached
 and missing checkouts. Add `parent=1` to try an unlisted path under `/projects`

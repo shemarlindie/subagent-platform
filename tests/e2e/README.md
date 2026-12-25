@@ -18,15 +18,6 @@ another's results.
 
 ## State setup
 
-- One flow covers login and explicit project registration in full. Other flows
-  log in and register through the public HTTP endpoints, sharing cookies with
-  their fresh browser context, then open the registered project through the
-  console URL. The registration flow checks project-picker selection.
-- Reloads establish persistence. Playwright routing drops responses, and closing
-  the service's open connections drops the event stream.
-- Most services run inside their Playwright worker process. The recovery flow
-  runs the development fixture service as a separate process, crashes it and
-  reopens the same data directory on the same port.
 - Suites configure the fixture worker with `test.use({ fixtureProvider })`, for
   example to fail provider session deletion.
 - Default browser fixtures skip incidental thinking and reply pacing. Explicit
@@ -50,10 +41,6 @@ focused suites apart from `npm test`, which runs other checks at the same time.
 
 ## Coverage limits
 
-- Focused component tests own large file previews, clipboard handoff and theme
-  presentation.
-- See `tests/integration/service/` for launcher behavior and
-  `tests/integration/package/` for package installs.
 - Browser flows run desktop Chromium only.
 - The fake worker establishes routing and persistence. It does not establish
   native Claude permissions, live Codex placement or host message delivery. Use

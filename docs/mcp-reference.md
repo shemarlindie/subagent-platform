@@ -10,25 +10,8 @@ current input schemas.
 
 ## Task tools
 
-To delegate a task:
-
-1. In Codex, get the `repository` path from `get_current_project` or
-   `list_projects`. Skip `missing` checkouts and follow `next_step` for
-   [approval](configuration.md#repository-access). In Claude Code, `start_task`
-   uses the [session project](host-capabilities.md#claude-code-session-project).
-2. Call `list_workers` with the repository when known. Check `readiness`, and
-   `policy` for [managed limits](configuration.md#managed-policy).
-3. Call `start_task` with the full request in `description`.
-4. Read replies with `list_messages`, which supports long polling. Read recorded
-   edits with `get_changes`. Use `list_tasks` for summaries and `get_task` for a
-   task's full state.
-5. Continue with `send_message`. Inspect pending input before answering it with
-   `submit_input` and its request ID. A supported command, such as `/compact`,
-   runs in its own turn.
-
-For linked worktrees, `project` identifies the main checkout, `inherited`
-indicates approval through it and `checkout_branch` names the current branch
-when known.
+The [server instructions](../src/core/service/platform/host/instructions.ts) and
+each tool's description explain how to delegate a task, follow it and answer it.
 
 `list_workers` caches model lists, including partial results and failures, for
 five minutes. Set `catalog` to `refresh` to retry now or `omit` for readiness
@@ -37,9 +20,6 @@ only. Each folder has its own list, which follows its settings.
 Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120
 characters. The service names worktree branches and folders from the title.
-
-Omit [`workspace_strategy`](panel-guide.md#start-a-task) to use the saved
-default, initially `current_repo`.
 
 Set per-task permissions under `provider_options.codex` or
 `provider_options.claude`. Claude also accepts `sandbox: true` to sandbox Bash
@@ -200,26 +180,9 @@ model. Authenticated raw service clients are trusted administrators.
 
 Model-visible tools may read settings and change ordinary defaults.
 `get_settings` marks user-only setting groups with `userOnly: true` in its
-schema. App-only tools carry user authority:
-
-| Tool                                                                      | User authority                                                        |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `app_start_task`                                                          | Task overrides and first-use folder trust                             |
-| `app_submit_input`                                                        | Answers to permissions routed to the user                             |
-| `app_update_settings`, `app_import_settings`                              | Sensitive settings                                                    |
-| `app_set_up_sandbox`                                                      | Setting up the provider's command sandbox on this PC                  |
-| `app_get_runtime_choice`, `app_set_runtime_choice`                        | Running on Windows or in [WSL2](wsl.md)                               |
-| `app_raise_budget`                                                        | Budget increases on existing tasks                                    |
-| `app_register_project`, `app_browse_project`                              | Direct registration and folder browsing                               |
-| `app_trust_task_folder`                                                   | Trust an undecided project for future turns of the selected task      |
-| `app_read_folder_trust`, `app_write_folder_trust`                         | Read and change native project trust                                  |
-| `app_rename_project`, `app_remove_project`, `app_remove_missing_projects` | [Project management](panel-guide.md#manage-projects)                  |
-| `app_set_tasks_archived`, `app_preview_task_deletion`, `app_delete_tasks` | [Archive](panel-guide.md#archive-tasks) and deletion                  |
-| `app_set_task_read`, `app_mark_tasks_read`, `app_mark_task_unread_from`   | [Read state](panel-guide.md#read-and-unread-tasks)                    |
-| `app_set_task_speed`                                                      | A task's [speed](configuration.md#speed) from its next turn           |
-| `app_set_task_pins`                                                       | [Manage tasks](panel-guide.md#manage-tasks)                           |
-| `app_mark_updates_seen`                                                   | Mark [pending updates](panel-guide.md#pending-worker-updates) as seen |
-| `app_steer_queued_message`                                                | Moving a queued message into the running turn                         |
+schema. Changing those, approving projects, raising budgets, trusting folders
+and deleting tasks need an app-only tool. See
+[the app-only tools](../src/core/service/platform/server/tools/user-tools.ts).
 
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
 `include` or `only`. Archived tasks carry `archived_at`.
@@ -232,9 +195,6 @@ request ID. User-routed permissions, human-only Codex commands and Claude calls
 that Auto mode could not check require the panel's **Approve** or **Deny**
 buttons. The parent can answer questions. The service checks ownership and the
 request ID for every answer.
-
-Each app-only tool's description in `src/core/service/platform/server/tools/`
-covers its inputs, paging and results.
 
 ### Settings transfer
 
@@ -251,14 +211,10 @@ the caller and returns the saved path. See
 
 ## Parent delegation protocol
 
-`src/core/service/platform/host/instructions.ts` defines the server
-instructions, and `src/core/shared/tasks/conversation/parent-protocol.ts`
-defines the parent protocol. Each rule appears once in what the model sees:
-
-| Source                        | Content                 | Delivered in                                 |
-| ----------------------------- | ----------------------- | -------------------------------------------- |
-| `serverInstructions`          | The delegation workflow | Server instructions for every MCP entrypoint |
-| `PARENT_SUPERVISION_PROTOCOL` | Polling and completion  | The `list_messages` description              |
+Server instructions give the delegation workflow, and the `list_messages`
+description carries the
+[supervision protocol](../src/core/shared/tasks/conversation/parent-protocol.ts)
+on polling and completion. Each rule appears once in what the model sees.
 
 Tool descriptions own each tool's contract, because hosts can drop server
 instructions. The delegation skill covers the judgment calls the tools leave to

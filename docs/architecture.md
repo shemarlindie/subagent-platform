@@ -97,18 +97,17 @@ tool from Claude.
 
 ### Service handoff
 
-When a proxy connects, it compares itself with the running service. It reads
-`version`, `apiVersion` and `launcher` from `/health` and `installRoot` from
-`service.json`. Versions compare by semver precedence. `apiVersion` changes only
-when a release breaks the previous release's proxy. In WSL, the proxy first
-refuses a service that [works for other apps](wsl.md#projects-and-limits).
+When a proxy connects, it compares its version and `apiVersion` with the running
+service's. `apiVersion` changes only when a release breaks the previous
+release's proxy.
 
-| Running service                                                         | The proxy                                                                       |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Started another way (`npm run dev`, `npm start`, a supervisor)          | Uses it if `apiVersion` matches. Otherwise refuses. It never stops the service. |
-| Started by a proxy, newer                                               | Uses it if `apiVersion` matches. Otherwise asks you to update the plugin.       |
-| Started by a proxy, same version and `apiVersion`, installation present | Uses it.                                                                        |
-| Any other proxy-started service                                         | Asks it to drain, then starts the new version once it exits.                    |
+- A proxy replaces only a service that a proxy started, and only one that is
+  older, has another `apiVersion` or has lost its installation. It asks that
+  service to drain, then starts its own version.
+- It never stops a service started another way, such as `npm run dev`, or one
+  chosen with [`SUBAGENT_PLATFORM_URL`](configuration.md#service-address).
+- It refuses a newer service with another `apiVersion`, and in WSL a service
+  that [works for other apps](wsl.md#projects-and-limits).
 
 A draining service starts no new turns. The new proxy forwards calls to it only
 while it has running turns and speaks the same API. Otherwise, calls wait for
@@ -186,12 +185,10 @@ Each [host adapter](../src/core/service/platform/host/host-adapter.ts) defines
 the host's default provider, MCP capabilities, instructions and request hints.
 Codex also supplies MCP App tools and resources.
 
-Each proxy sends its host in `X-Host` and its directory hint in
-`X-Host-Directory`. The first adapter, Codex, handles `/mcp` and requests
-without a host header. Directory and conversation hints establish context
-without granting access. The one exception is the Claude Code
-[session project](host-capabilities.md#claude-code-session-project), which a
-task start approves.
+Directory and conversation hints from a host establish context. A task start can
+approve the project the host reports, as
+[Repository access](configuration.md#repository-access) describes for each app.
+Paths a model supplies never grant access.
 
 ### Event payloads
 

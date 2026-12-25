@@ -53,8 +53,6 @@ A worker's plan shows while it works. When it finishes, its reply can end with a
 recap and a question. In Codex, buttons under the reply send your answer. In
 Claude Code, answer in chat.
 
-Child agents that a worker starts show under the task with their own messages.
-
 ### Read and unread tasks
 
 A task becomes read when you reach its latest message. A **New** divider marks
@@ -213,9 +211,8 @@ task.
 
 ## Get diagnostics
 
-**Settings → About** shows versions, paths and each worker's status. **Copy
-diagnostics** copies them for a bug report. After you update or fix a worker's
-CLI, choose **Recheck version**.
+**Settings → About** shows versions, paths and each worker's status, and copies
+them for a bug report.
 
 ## What Claude Code can show
 
