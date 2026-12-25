@@ -1,4 +1,7 @@
-import type { ChatItem } from "../../../../../core/shared/tasks/conversation/chat.ts";
+import type {
+  ChatAnswers,
+  ChatItem,
+} from "../../../../../core/shared/tasks/conversation/chat.ts";
 import { replyExcerpt } from "../../../../../core/shared/tasks/conversation/reply.ts";
 import { SKIPPED_ANSWER } from "../../../../../panel/features/tasks/controls/question-answers.ts";
 import {
@@ -22,20 +25,22 @@ function parentAnswer(
   items: ChatItem[],
 ): RequestResult | undefined {
   const sent = items.find(
-    (item) => item.kind === "answers" && item.request_id === id,
+    (item): item is ChatAnswers =>
+      item.kind === "answers" &&
+      item.request_id === id &&
+      item.from === "parent",
   );
 
-  if (sent?.kind !== "answers" || sent.from !== "parent") return undefined;
-
-  const answers = sent.answers.filter(({ answer }) => answer.trim());
-  const [first, ...more] = answers;
+  const answers = sent?.answers.filter(({ answer }) => answer.trim()) ?? [];
+  const [first] = answers;
   if (!first) return undefined;
   const answer = first.answer === SKIPPED_ANSWER ? "Skipped" : first.answer;
 
   return {
-    text: more.length
-      ? `Parent agent answered ${answers.length} questions`
-      : clip(`Parent agent answered: ${answer}`, 120),
+    text:
+      answers.length > 1
+        ? `Parent agent answered ${answers.length} questions`
+        : clip(`Parent agent answered: ${answer}`, 120),
     tone: "success",
   };
 }

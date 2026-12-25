@@ -1,11 +1,7 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { MouseEvent } from "react";
 
-import type {
-  ProviderAbout,
-  ProviderUpgradeInfo,
-} from "../../../core/shared/about/types.ts";
-import type { ProviderReadiness } from "../../../core/shared/providers/types.ts";
+import type { ProviderAbout } from "../../../core/shared/about/types.ts";
 import { useController } from "../../app/state/controller-context.tsx";
 import { Button, buttonClass } from "../../shared/components/button/button.tsx";
 import { CommandLine } from "../../shared/components/command-line/command-line.tsx";
@@ -14,12 +10,8 @@ import { LoadingSpinner } from "../../shared/components/loading-spinner/loading-
 import { TooltipWrapper } from "../../shared/components/tooltip.tsx";
 
 type SettingsProviderVersionProps = {
-  cliName: string;
-  updateUrl?: string;
   version: string;
-  readiness?: ProviderReadiness;
-  recommended?: ProviderAbout["recommended"];
-  upgrade?: ProviderUpgradeInfo;
+  cli: ProviderAbout;
   pending: boolean;
   error?: string;
   onRecheck: () => void;
@@ -28,7 +20,7 @@ type SettingsProviderVersionProps = {
 function upgradeTooltip(
   cliName: string,
   tooOld: boolean,
-  recommended: SettingsProviderVersionProps["recommended"],
+  recommended: ProviderAbout["recommended"],
   current: boolean,
 ) {
   if (tooOld) return `${cliName} is too old. Show upgrade instructions`;
@@ -49,21 +41,17 @@ function upgradeIcon(tooOld: boolean, current: boolean) {
 }
 
 export function SettingsProviderVersion({
-  cliName,
-  updateUrl,
   version,
-  readiness,
-  recommended,
-  upgrade,
+  cli: { cliName, updateUrl, readiness, recommended, upgrade },
   pending,
   error,
   onRecheck,
 }: SettingsProviderVersionProps) {
   const controller = useController();
-  const tooOld = readiness?.details.problem === "too_old";
+  const tooOld = readiness.details.problem === "too_old";
 
   const current = Boolean(
-    readiness?.ready && recommended && !recommended.behind,
+    readiness.ready && recommended && !recommended.behind,
   );
 
   function openInstructions(event: MouseEvent<HTMLAnchorElement>) {

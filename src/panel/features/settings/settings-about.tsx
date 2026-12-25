@@ -39,10 +39,24 @@ export function aboutSection(
   };
 }
 
-/** Read only diagnostics, loaded only while the About section is visible. */
+/** Starts over in each project, so one's sign-in status never shows for another. */
 function SettingsAbout({ providers }: { providers: string[] }) {
-  const controller = useController();
   const repository = useSnapshot((state) => state.repository);
+
+  return (
+    <ProjectAbout
+      key={repository}
+      repository={repository}
+      providers={providers}
+    />
+  );
+}
+
+type ProjectAboutProps = { repository?: string; providers: string[] };
+
+/** Read only diagnostics, loaded only while the About section is visible. */
+function ProjectAbout({ repository, providers }: ProjectAboutProps) {
+  const controller = useController();
   const [info, setInfo] = useState<AboutInfo>();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(true);

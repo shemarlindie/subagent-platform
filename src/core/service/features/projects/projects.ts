@@ -62,6 +62,16 @@ export function projectRepository(
   return projects ? projects.resolve(path) : workspaces.repository(path);
 }
 
+/** The approved project folder a request names, if any. Unapproved or unknown folders are undefined. */
+export async function approvedFolder(
+  context: Parameters<typeof projectRepository>[0],
+  path?: string,
+) {
+  return path
+    ? projectRepository(context, path).catch(() => undefined)
+    : undefined;
+}
+
 type CheckoutState = Awaited<ReturnType<typeof linkedCheckout>> & {
   git?: GitState;
   missing?: true;

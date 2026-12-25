@@ -20,10 +20,11 @@ import { readinessMessage } from "../providers/readiness-message.tsx";
 const ATTEMPT = "page:about-attempt";
 const INFO = "page:about-info";
 
-/** The service's details, kept while they are read again. */
+/** The service's details for the panel's project, kept while they are read again. */
 function aboutInfo() {
   const { controller, local, state } = view();
   const { repository } = state;
+  const shown = `${INFO}:${repository ?? ""}`;
   const attempt = local.get(ATTEMPT, 0);
 
   const { value, error, loading } = local.load(
@@ -35,10 +36,10 @@ function aboutInfo() {
       }),
   );
 
-  if (value) local.hold(INFO, value);
+  if (value) local.hold(shown, value);
 
   return {
-    info: local.get<AboutInfo>(INFO),
+    info: local.get<AboutInfo>(shown),
     error,
     loading,
     read: () => local.set(ATTEMPT, attempt + 1),
@@ -158,11 +159,7 @@ export function About() {
           label="Copy diagnostics"
           onPress={(surface) =>
             host.copy(
-              aboutDiagnostics(
-                "Subagent Platform for Claude Code",
-                info,
-                sections,
-              ),
+              aboutDiagnostics("Subagent Platform for Claude Code", sections),
               surface,
             )
           }

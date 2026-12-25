@@ -48,8 +48,6 @@ export function useProjectWorkers(repository: string | undefined) {
 
   return {
     workers: loaded ?? (repository ? NO_WORKERS : workers),
-    /** Readiness in the folder, which can hold a worker's key. */
-    status: loaded ?? workers,
     pending: !loaded,
   };
 }

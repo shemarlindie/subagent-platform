@@ -107,9 +107,6 @@ const fixtureProviderMetadata: ProviderMetadata = {
     "Fixture costs are deterministic and exist only to exercise budget presentation.",
   nativePermissions: {
     ...fixturePermissionModes,
-    formTitle: "Fixture permission mode",
-    formHelp:
-      "Controls synthetic fixture approval outcomes. No tools execute and no host isolation is applied.",
     help: "Select simulated permission behavior for fixture scenarios. This does not execute Claude or apply host security.",
     approvalDeciderHelp:
       "Choose who can answer simulated fixture permission requests.",

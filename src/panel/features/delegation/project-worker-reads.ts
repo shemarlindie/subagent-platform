@@ -5,6 +5,8 @@ interface ProjectWorkerReadsContext {
   snapshot(): Snapshot;
   patch(patch: Partial<Snapshot>): void;
   tool<T>(name: string, args?: Record<string, unknown>): Promise<T>;
+  /** Whether the global workers were read for this project. */
+  showsWorkersOf(repository: string): boolean;
 }
 
 /**
@@ -32,8 +34,9 @@ export class ProjectWorkerReads {
 
   /**
    * Reads a folder's workers, unless a current read is pending. A failed read
-   * keeps the folder's previous choices. On a first failure, ready global
-   * workers without choices offer a catalog retry.
+   * keeps the folder's previous choices. On a first failure, the global workers
+   * stand in and offer a catalog retry. Their readiness counts only when
+   * they were read for this folder, as it can differ elsewhere.
    */
   async load(repository: string, refresh = false) {
     const { pending, context } = this;
@@ -64,14 +67,13 @@ export class ProjectWorkerReads {
     const result =
       workers ??
       previous ??
-      now.workers.map((worker) =>
-        worker.readiness?.ready === false
-          ? worker
-          : {
-              ...worker,
-              model_discovery_error: "Could not load model choices.",
-            },
-      );
+      now.workers.map((worker) => ({
+        ...worker,
+        readiness: context.showsWorkersOf(repository)
+          ? worker.readiness
+          : undefined,
+        model_discovery_error: "Could not load model choices.",
+      }));
 
     context.patch({
       projectWorkers: {

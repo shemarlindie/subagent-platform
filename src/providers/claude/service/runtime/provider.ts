@@ -109,14 +109,18 @@ export class ClaudeAgentProvider implements Provider {
     private fullEvents = false,
     private signInEnd = cachedSignInEnd(),
   ) {
-    this.discoveries = new ClaudeDiscoveries(launch);
+    this.discoveries = new ClaudeDiscoveries(launch, cli);
     this.commandLists = new ClaudeCommands(launch, cli);
     this.planUsage = new ClaudePlanUsage(launch, cli);
     this.sandbox = new ClaudeSandboxCheck(launch, cli);
   }
 
-  async about(refresh: boolean, repository?: string) {
-    const readiness = await this.readiness({ refresh }, repository);
+  async about(
+    refresh: boolean,
+    repository?: string,
+    settings?: SharedSettings,
+  ) {
+    const readiness = await this.readiness({ refresh }, repository, settings);
     if (refresh) await this.updateMetadata(true);
 
     return providerAbout(
@@ -139,6 +143,7 @@ export class ClaudeAgentProvider implements Provider {
   async readiness(
     options: CheckOptions = {},
     repository?: string,
+    settings?: SharedSettings,
   ): Promise<ProviderReadiness> {
     const status = await this.cli.status(options);
     const { executable: path } = status.details;
@@ -146,7 +151,9 @@ export class ClaudeAgentProvider implements Provider {
 
     const [signedOut, endsAt] = await Promise.all([
       repository &&
-        this.discoveries.get(status, true, repository).signedOut(options),
+        this.discoveries
+          .get(usesSettings(settings), repository, status)
+          .then((discovery) => discovery.signedOut(options)),
       this.signInEnd(path, options),
     ]);
 
@@ -197,32 +204,26 @@ export class ClaudeAgentProvider implements Provider {
     repository?: string,
     refresh = false,
   ) {
-    return (await this.discovery(usesSettings(settings), repository)).models(
-      refresh,
-    );
+    return (
+      await this.discoveries.get(usesSettings(settings), repository)
+    ).models(refresh);
   }
 
   async taskModels(task: Task) {
     const { claude_code_settings } = readClaudeTaskOptions(task).claude_policy;
     const folder = taskFolder(task);
 
-    return (await this.discovery(claude_code_settings, folder)).models();
+    return (await this.discoveries.get(claude_code_settings, folder)).models();
   }
 
   async policy(settings?: SharedSettings, repository?: string) {
-    return (await this.discovery(usesSettings(settings), repository)).policy();
+    return (
+      await this.discoveries.get(usesSettings(settings), repository)
+    ).policy();
   }
 
   commands(task: Task) {
     return this.commandLists.list(task);
-  }
-
-  private async discovery(useSettings: boolean, repository?: string) {
-    return this.discoveries.get(
-      await this.cli.status(),
-      useSettings,
-      repository,
-    );
   }
 
   async run(c: RunContext, prompt: string): Promise<TurnOutput> {

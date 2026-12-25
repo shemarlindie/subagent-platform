@@ -52,23 +52,16 @@ export function permissionLabel(mode: ClaudePermissionMode | "inherit") {
   return permissionLabels[mode] ?? mode;
 }
 
-/** A mode's short name, as notes and warnings call it. */
-export const permissionModeName = (mode: string) =>
-  shortPermissionLabel(permissionLabel(mode as ClaudePermissionMode));
-
 /**
- * A permission mode's label shortened for a chip: "Plan — read only" reads
- * "Plan", and the default mode reads by what it does, "Ask for approval".
+ * A mode's short name, as chips, notes and warnings call it: "Plan — read only"
+ * reads "Plan", and the default mode reads by what it does, "Ask for approval".
  */
-function shortPermissionLabel(label: string) {
-  // Keeps the mode it names, as in "Saved default (Auto)".
-  if (label.startsWith("Use saved default")) {
-    return label.replace("Use saved default", "Saved default");
-  }
-
+export function permissionModeName(mode: string) {
+  if (mode === "inherit") return "Saved default";
+  const label = permissionLabel(mode as ClaudePermissionMode);
   const [name = label, detail] = label.split(" — ");
 
-  return name === "Default" && detail ? titleCase(detail) : name;
+  return mode === "default" && detail ? titleCase(detail) : name;
 }
 
 const permissionRank: Record<ClaudePermissionMode, number> = {

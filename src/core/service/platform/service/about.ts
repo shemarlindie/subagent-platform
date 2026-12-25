@@ -6,6 +6,7 @@ import type {
   ExtensionBuildInfo,
 } from "../../../shared/about/types.ts";
 import { toWindowsPath } from "../../../shared/filesystem/wsl-paths.ts";
+import { approvedFolder } from "../../features/projects/projects.ts";
 import type { Control } from "../../features/tasks/runtime/control.ts";
 import { windowsProgram, wslPaths } from "../wsl/windows-host.ts";
 import { collectBuildInfo } from "./build-info.ts";
@@ -21,20 +22,21 @@ const build =
     ? collectBuildInfo(installRoot)
     : __EXTENSION_BUILD_INFO__;
 
-/** Checks each provider as tasks in `repository` would find it, when given. */
+/** Checks each provider as the owner's tasks in `repository` would find it, when given. */
 export async function aboutInfo(
   c: Control,
+  owner: string,
   refresh = false,
   repository?: string,
 ): Promise<AboutInfo> {
-  const folder = await c.projectFolder(repository);
+  const folder = await approvedFolder(c, repository);
 
   const providers = await Promise.all(
     [...c.providers.values()].flatMap((provider) =>
       provider.about
         ? [
             provider
-              .about(refresh, folder)
+              .about(refresh, folder, c.settings.shared(owner))
               .then((info) => [provider.id, info] as const),
           ]
         : [],

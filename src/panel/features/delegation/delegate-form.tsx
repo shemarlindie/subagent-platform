@@ -36,8 +36,8 @@ import {
   advancedWorker,
   projectGit,
   taskProjects,
-  taskWorkerStatus,
   THREAD_TASK_NOTE,
+  workerReady,
 } from "./delegation.ts";
 import { ApprovalField } from "./fields/approval-field.tsx";
 import { BudgetFields } from "./fields/budget-fields.tsx";
@@ -117,10 +117,13 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     advancedWorker,
   );
 
-  const { ready, info } = taskWorkerStatus(project.status, selectedWorker);
+  const { info } = selectedWorker;
 
   const canSubmit =
-    ready && !loading && !project.pending && Boolean(repository.trim());
+    workerReady(selectedWorker) &&
+    !loading &&
+    !project.pending &&
+    Boolean(repository.trim());
 
   const [prompt, setPrompt] = useState<TrustPrompt>();
 

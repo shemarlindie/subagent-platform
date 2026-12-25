@@ -1,5 +1,4 @@
 import type { Snapshot, Worker } from "../../app/state/types.ts";
-import { sharedRequest } from "../../shared/utils/shared-request.ts";
 
 const WORKERS_FRESH_MS = 5 * 60_000;
 
@@ -10,16 +9,22 @@ interface WorkerReadsContext {
   tool<T>(name: string, args?: Record<string, unknown>): Promise<T>;
 }
 
+type Read = { repository?: string; loading: boolean; done?: Promise<void> };
+
 /**
- * Reads which workers can start tasks, for the panel's project when it has one,
- * as the project's settings can hold a worker's key.
+ * Keeps which workers can start tasks current, for the panel's project when it
+ * has one, as the project's settings can hold a worker's key.
  */
 export class WorkerReads {
-  private readAt = 0;
-  private repository?: string;
-  private share?: { repository?: string; read: () => Promise<Worker[]> };
+  private latest?: Read;
+  private shown?: { repository?: string; at: number };
 
   constructor(private context: WorkerReadsContext) {}
+
+  /** Whether the shown workers were read for this project. */
+  shows(repository: string) {
+    return this.shown?.repository === repository;
+  }
 
   /**
    * Whether to read again. Unready workers are checked on each refresh so a fix
@@ -29,56 +34,57 @@ export class WorkerReads {
     const { repository, workers } = this.context.snapshot();
 
     return (
-      !workers.length ||
-      repository !== this.repository ||
+      !this.shown ||
+      repository !== this.shown.repository ||
       workers.some((worker) => worker.readiness?.ready === false) ||
-      Date.now() - this.readAt >= WORKERS_FRESH_MS
+      Date.now() - this.shown.at >= WORKERS_FRESH_MS
     );
   }
 
-  /** Reads readiness without model catalogs. Concurrent callers share a read. */
-  async read() {
-    const { repository } = this.context.snapshot();
-
-    if (this.share?.repository !== repository || !this.share) {
-      this.share = {
-        repository,
-        read: sharedRequest(() => this.list("omit", repository)),
-      };
-    }
-
-    const workers = await this.share.read();
-
-    // Once the panel moves to another project, the next refresh reads again.
-    const moved = repository !== this.context.snapshot().repository;
-    this.readAt = moved ? 0 : Date.now();
-    this.repository = repository;
-
-    return workers;
-  }
-
   /**
-   * Reads and shows the workers, unless the panel moved to another project. A
-   * recheck, such as after signing in, makes the service check unready ones now.
+   * Shows the workers without model catalogs, sharing a read already under way.
+   * A recheck, such as after signing in, makes the service check unready ones
+   * now. Settles once the panel's current project is shown.
    */
-  async refresh(recheck = false) {
+  async refresh(recheck = false): Promise<void> {
     const { repository } = this.context.snapshot();
+    const { latest } = this;
 
-    const workers = recheck
-      ? await this.list("refresh", repository)
-      : await this.read();
-
-    const { context } = this;
-
-    if (!context.closed() && repository === context.snapshot().repository) {
-      context.patch({ workers, workersLoaded: true });
+    if (latest?.loading && latest.repository === repository && !recheck) {
+      return latest.done;
     }
+
+    const read: Read = { repository, loading: true };
+    this.latest = read;
+    read.done = this.load(read, recheck);
+
+    return read.done;
   }
 
-  private list(catalog: "omit" | "refresh", repository?: string) {
-    return this.context.tool<Worker[]>("list_workers", {
-      catalog,
-      ...(repository && { repository }),
-    });
+  private async load(read: Read, recheck: boolean): Promise<void> {
+    const { context } = this;
+    const { repository } = read;
+
+    const result = await context
+      .tool<Worker[]>("list_workers", {
+        catalog: recheck ? "refresh" : "omit",
+        ...(repository && { repository }),
+      })
+      .then(
+        (workers) => ({ workers }),
+        (error: unknown) => ({ error }),
+      );
+
+    read.loading = false;
+    if (context.closed()) return;
+
+    // A later read took over, or the panel moved to another project.
+    if (this.latest !== read) return this.latest?.done;
+    if (repository !== context.snapshot().repository) return this.refresh();
+
+    if ("error" in result) throw result.error;
+
+    this.shown = { repository, at: Date.now() };
+    context.patch({ workers: result.workers, workersLoaded: true });
   }
 }

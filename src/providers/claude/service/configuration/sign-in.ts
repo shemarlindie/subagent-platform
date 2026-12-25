@@ -57,14 +57,10 @@ async function readSignInEnd(executable: string) {
   }
 }
 
-/** Keeps the sign-in's end for five minutes. A start or recheck reads it again. */
+/** Keeps the sign-in's end for five minutes, or until About rechecks it. */
 export function cachedSignInEnd() {
   const cache = new CachedRead<string | undefined>({});
 
-  return (executable: string, { refresh, retryFailed }: CheckOptions) =>
-    cache.get(
-      () => readSignInEnd(executable),
-      { refresh: refresh || retryFailed },
-      [executable],
-    );
+  return (executable: string, options: CheckOptions) =>
+    cache.get(() => readSignInEnd(executable), options, [executable]);
 }

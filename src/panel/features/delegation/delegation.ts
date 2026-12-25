@@ -79,20 +79,9 @@ export function workerFor(
   };
 }
 
-/** Whether the task's provider can start it, from the workers of its project. */
-export function taskWorkerStatus(
-  workers: Worker[],
-  { provider, profile }: TaskWorker,
-) {
-  const info = workers.find((worker) => worker.provider === provider);
-
-  return {
-    info,
-    ready:
-      Boolean(info?.profiles.includes(profile)) &&
-      info?.readiness?.ready !== false,
-  };
-}
+/** Whether the task's provider offers its profile and can start it. */
+export const workerReady = ({ info, profile }: TaskWorker) =>
+  Boolean(info?.profiles.includes(profile)) && info?.readiness?.ready !== false;
 
 /** Every worker profile once, since a profile runs on any provider. */
 export const workerProfiles = (workers: Worker[]) => [

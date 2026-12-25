@@ -33,11 +33,7 @@ export function SettingsAboutContent({
   const sections = aboutSections(info, host);
 
   // Diagnostics always copy every row, whatever search shows.
-  const diagnostics = aboutDiagnostics(
-    "Subagent Platform for Codex",
-    info,
-    sections,
-  );
+  const diagnostics = aboutDiagnostics("Subagent Platform for Codex", sections);
 
   const visibleSections = sections
     .map(({ title, rows }) => ({
@@ -66,11 +62,7 @@ export function SettingsAboutContent({
                   <SettingsProviderVersion
                     key={label}
                     version={value}
-                    readiness={cli.readiness}
-                    cliName={cli.cliName}
-                    updateUrl={cli.updateUrl}
-                    recommended={cli.recommended}
-                    upgrade={cli.upgrade}
+                    cli={cli}
                     pending={pending}
                     error={error}
                     onRecheck={onRecheck}

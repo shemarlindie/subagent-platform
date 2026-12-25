@@ -42,7 +42,8 @@ export function userTools(
         refresh: z.boolean().default(false),
         repository: z.string().optional(),
       }),
-      run: ({ refresh, repository }) => aboutInfo(c, refresh, repository),
+      run: ({ refresh, repository }) =>
+        aboutInfo(c, owner, refresh, repository),
     }),
     app_open_data_directory: tool({
       description:

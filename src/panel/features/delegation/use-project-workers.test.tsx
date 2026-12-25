@@ -72,9 +72,9 @@ test("signing in unblocks an open form whose panel has no project", async () => 
   const { result } = renderWorkers(controller);
 
   await act(() => vi.advanceTimersByTimeAsync(0));
-  assert.equal(result.current.status[0]?.readiness?.ready, false);
+  assert.equal(result.current.workers[0]?.readiness?.ready, false);
 
   signedIn = true;
   await act(() => vi.advanceTimersByTimeAsync(10_000));
-  assert.equal(result.current.status[0]?.readiness?.ready, true);
+  assert.equal(result.current.workers[0]?.readiness?.ready, true);
 });

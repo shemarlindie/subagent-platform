@@ -23,10 +23,9 @@ export async function workerStatus(
   catalog: CatalogRead = "read",
 ): Promise<ReturnType<typeof worker> & WorkerStatus> {
   const readiness = await provider.readiness?.(
-    {
-      retryFailed: catalog === "refresh",
-    },
+    { retryFailed: catalog === "refresh" },
     repository,
+    settings,
   );
 
   const ready = readiness?.ready !== false;

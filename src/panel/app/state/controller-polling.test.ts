@@ -673,21 +673,25 @@ test("a project's workers are read each time a form asks, and a failed read keep
   });
 });
 
-test("workers are read for the panel's project, and a recheck shows a new sign-in", async () => {
+test("workers are read for the panel's project, and a recheck wins over an older read", async () => {
   const { controller, transport } = setup();
-  let ready = false;
+  const older = deferred<unknown>();
 
-  transport.handler = (name, args) =>
-    name === "list_workers"
-      ? [
-          {
-            provider: "claude",
-            profiles: ["reviewer"],
-            capabilities: {},
-            readiness: { ready: ready || !args.repository, details: {} },
-          },
-        ]
-      : undefined;
+  const workers = (ready: boolean) => [
+    {
+      provider: "claude",
+      profiles: ["reviewer"],
+      capabilities: {},
+      readiness: { ready, details: {} },
+    },
+  ];
+
+  transport.handler = (name, { repository, catalog }) => {
+    if (name !== "list_workers") return undefined;
+    if (repository !== "/repo") return workers(false);
+
+    return catalog === "refresh" ? workers(true) : older.promise;
+  };
 
   await controller.start();
 
@@ -696,11 +700,17 @@ test("workers are read for the panel's project, and a recheck shows a new sign-i
     false,
   );
 
-  await controller.refresh();
-  await flush();
-  assert.equal(controller.getSnapshot().workers[0]?.readiness?.ready, false);
-
-  ready = true;
+  const read = controller.workerReads.refresh();
   await controller.workerReads.refresh(true);
+  older.reject(new Error("Stale read failed"));
+  await read;
   assert.equal(controller.getSnapshot().workers[0]?.readiness?.ready, true);
+
+  // A form on the same project keeps that readiness when its own read fails.
+  await controller.projectWorkerReads.load("/repo");
+
+  assert.equal(
+    controller.getSnapshot().projectWorkers["/repo"]?.[0]?.readiness?.ready,
+    true,
+  );
 });

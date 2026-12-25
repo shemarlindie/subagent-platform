@@ -107,7 +107,17 @@ test("Claude model discovery reads in a project folder, caching each folder and 
     folders.push(args.options?.cwd);
 
     return {
-      initializationResult: async () => ({ models: [] }),
+      // Only the settings files hold a key.
+      initializationResult: async () => ({
+        models: [],
+        account: {
+          apiProvider: "firstParty",
+          tokenSource: "none",
+          ...(args.options?.settingSources?.length !== 0 && {
+            apiKeySource: "ANTHROPIC_API_KEY",
+          }),
+        },
+      }),
       getSettings: async () => ({ effective: {} }),
       close: () => {},
     } as unknown as Query;
@@ -124,6 +134,8 @@ test("Claude model discovery reads in a project folder, caching each folder and 
   await provider.models(settings, "/repo/a");
   await provider.policy(settings, "/repo/a");
   await provider.models(noFiles, "/repo/a");
+  assert.equal((await provider.readiness({}, "/repo/a", settings)).ready, true);
+  assert.equal((await provider.readiness({}, "/repo/a", noFiles)).ready, false);
   await provider.models(settings, "/repo/b");
   await provider.models(settings);
 

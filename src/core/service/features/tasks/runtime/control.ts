@@ -18,7 +18,7 @@ import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
 import { Changes } from "../../changes/changes.ts";
-import { projectRepository, type Projects } from "../../projects/projects.ts";
+import { approvedFolder, type Projects } from "../../projects/projects.ts";
 import { RunError } from "../../providers/run-error.ts";
 import { type Provider } from "../../providers/types.ts";
 import { Settings } from "../../settings/settings.ts";
@@ -274,13 +274,6 @@ export class Control {
     return [...this.providers.values()].map(worker);
   }
 
-  /** The approved project folder a request names, if any. */
-  async projectFolder(repository?: string) {
-    return repository
-      ? projectRepository(this, repository).catch(() => undefined)
-      : undefined;
-  }
-
   /**
    * Workers as tasks in `repository` would find them. An unapproved or unknown
    * folder reads what applies outside any project, so nothing launches there.
@@ -290,7 +283,7 @@ export class Control {
     repository?: string,
     catalog?: CatalogRead,
   ) {
-    const folder = await this.projectFolder(repository);
+    const folder = await approvedFolder(this, repository);
 
     return Promise.all(
       [...this.providers.values()].map((provider) =>

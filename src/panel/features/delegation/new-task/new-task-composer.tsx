@@ -28,7 +28,7 @@ import { FolderTrustDialog } from "../../projects/folder-trust-dialog.tsx";
 import { DELEGATE_FORM_FIELDS } from "../delegate-initial-values.ts";
 import { readFailure } from "../delegate-reads.ts";
 import type { DelegateValues } from "../delegate-values.ts";
-import { composerWorker, taskWorkerStatus } from "../delegation.ts";
+import { composerWorker, workerReady } from "../delegation.ts";
 import { SandboxWarning } from "../fields/sandbox-warning.tsx";
 import { WorkspaceNoteView } from "../fields/workspace-note-view.tsx";
 import { useAsyncDefaults, useTaskWorker } from "../use-async-defaults.ts";
@@ -140,12 +140,11 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
   const { statuses, errors } = newTask;
 
   const reads = Object.values(statuses);
-  const { ready, info } = taskWorkerStatus(project.status, worker);
-  const readiness = info?.readiness;
+  const readiness = worker.info?.readiness;
 
   // The project's models decide whether the model's provider is enabled.
   const canSubmit =
-    ready &&
+    workerReady(worker) &&
     reads.every((status) => status === "ready") &&
     !project.pending &&
     !busy &&

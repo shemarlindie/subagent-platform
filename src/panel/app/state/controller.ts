@@ -184,13 +184,16 @@ export class Controller {
 
   readonly workerReads = new WorkerReads(this.stateContext);
 
-  readonly projectWorkerReads = new ProjectWorkerReads(this.stateContext);
+  readonly projectWorkerReads = new ProjectWorkerReads({
+    ...this.stateContext,
+    showsWorkersOf: (repository) => this.workerReads.shows(repository),
+  });
 
   /** Shared reads for the new-task composer and Advanced task dialog. */
   private formContext = {
     ...this.stateContext,
     readProjects: () => this.readProjects(),
-    readWorkers: () => this.workerReads.read(),
+    refreshWorkers: () => this.workerReads.refresh(),
     refresh: () => this.run(() => this.refresh()),
   };
 

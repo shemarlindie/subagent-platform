@@ -190,7 +190,11 @@ export interface Provider {
   id: string;
   capabilities: Capabilities;
   metadata?: ProviderMetadata;
-  about?(refresh: boolean, repository?: string): Promise<ProviderAbout>;
+  about?(
+    refresh: boolean,
+    repository?: string,
+    settings?: SharedSettings,
+  ): Promise<ProviderAbout>;
   folderTrust?: ProviderFolderTrust;
   sandboxSetup?: ProviderSandboxSetup;
   taskPolicy: ProviderTaskPolicy;
@@ -201,6 +205,7 @@ export interface Provider {
   readiness?(
     options?: CheckOptions,
     repository?: string,
+    settings?: SharedSettings,
   ): Promise<ProviderReadiness>;
   /** Updates `metadata` with what a ready worker supports now. Reuses a recent check unless `refresh`. */
   updateMetadata?(refresh: boolean): Promise<void>;

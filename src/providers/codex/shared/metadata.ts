@@ -23,7 +23,6 @@ export const codexMetadata = {
       { value: "inherit", label: "Use saved default" },
       ...profileChoices,
     ],
-    formTitle: profile.label,
     help: permissionHelp,
     approvalDecider: true,
     approvalDeciderHelp: "Human-only requests always go to you.",

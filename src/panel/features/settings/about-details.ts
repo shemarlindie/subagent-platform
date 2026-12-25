@@ -37,7 +37,7 @@ type AboutRow = {
 
 type AboutSection = { title: string; rows: AboutRow[] };
 
-/** A provider's CLI version, status and location. */
+/** A provider's CLI version, status and location. Diagnostics copy why it needs attention. */
 function providerSection(cli: ProviderAbout): AboutSection {
   const { displayName, cliName, readiness, upgrade } = cli;
   const { version, minimum_version: minimum, executable } = readiness.details;
@@ -48,8 +48,13 @@ function providerSection(cli: ProviderAbout): AboutSection {
       { label: `${cliName} CLI`, value: version ?? "Unavailable", cli },
       {
         label: "CLI status",
-        value: readiness.ready ? "Ready" : "Needs attention",
-        problem: readiness.ready ? undefined : readiness,
+        ...(readiness.ready
+          ? { value: "Ready" }
+          : {
+              value: "Needs attention",
+              copy: `Needs attention. ${readiness.message}`,
+              problem: readiness,
+            }),
       },
       ...(minimum ? [{ label: "Minimum CLI version", value: minimum }] : []),
       ...(upgrade
@@ -132,22 +137,13 @@ export function aboutSections(
   ];
 }
 
-/** Every About row as text for bug reports, with each provider's readiness. */
-export function aboutDiagnostics(
-  pluginName: string,
-  { providers }: AboutInfo,
-  sections: AboutSection[],
-) {
+/** Every About row as text for bug reports. */
+export function aboutDiagnostics(pluginName: string, sections: AboutSection[]) {
   return [
     pluginName,
     ...sections.map(
       ({ title, rows }) =>
         `\n${title}\n${rows.map(({ label, value, copy }) => `${label}: ${copy ?? value}`).join("\n")}`,
-    ),
-    ...Object.values(providers).flatMap(({ displayName, readiness }) =>
-      readiness.message
-        ? [`\n${displayName} readiness: ${readiness.message}`]
-        : [],
     ),
   ].join("\n");
 }
