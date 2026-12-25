@@ -81,7 +81,9 @@ function Unready({ worker }: { worker: Worker }) {
           id={`worker-check-${provider}`}
           label="Check again"
           disabled={!state.connected}
-          onPress={() => controller.run(() => controller.workerReads.recheck())}
+          onPress={() =>
+            controller.run(() => controller.workerReads.refresh(true))
+          }
         />
       </Actions>
     </Notice>

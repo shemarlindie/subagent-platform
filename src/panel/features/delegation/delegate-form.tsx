@@ -102,10 +102,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     repository === scope.repository ||
     scope.projects.some((project) => project.repository === repository);
 
-  const project = useProjectWorkers(
-    listed ? repository : undefined,
-    scope.workers,
-  );
+  const project = useProjectWorkers(listed ? repository : undefined);
 
   const retryCatalog = useCallback(
     () => controller.projectWorkerReads.load(listed ? repository : "", true),

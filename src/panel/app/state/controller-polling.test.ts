@@ -673,7 +673,7 @@ test("a project's workers are read each time a form asks, and a failed read keep
   });
 });
 
-test("workers are read for the panel's project, and again while a form's folder has an unready one", async () => {
+test("workers are read for the panel's project, and a recheck shows a new sign-in", async () => {
   const { controller, transport } = setup();
   let ready = false;
 
@@ -689,16 +689,7 @@ test("workers are read for the panel's project, and again while a form's folder 
         ]
       : undefined;
 
-  const reads = () =>
-    transport.calls
-      .filter((call) => call.name === "list_workers")
-      .map((call) => call.args.repository);
-
   await controller.start();
-  await controller.projectWorkerReads.load("/repo");
-  await controller.refresh();
-  await flush();
-  assert.deepEqual(reads(), [undefined, "/repo", undefined]);
 
   controller.applyScope(
     { panel_scope: { conversation_id: null, repository: "/repo" } },
@@ -707,10 +698,9 @@ test("workers are read for the panel's project, and again while a form's folder 
 
   await controller.refresh();
   await flush();
-  assert.equal(reads().at(-1), "/repo");
   assert.equal(controller.getSnapshot().workers[0]?.readiness?.ready, false);
 
   ready = true;
-  await controller.workerReads.recheck();
+  await controller.workerReads.refresh(true);
   assert.equal(controller.getSnapshot().workers[0]?.readiness?.ready, true);
 });

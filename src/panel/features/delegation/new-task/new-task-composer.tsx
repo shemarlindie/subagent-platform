@@ -127,7 +127,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
   const checkout = choices.find((row) => row.repository === chosenRepository);
   const repository = checkout ? checkout.repository : "";
 
-  const project = useProjectWorkers(repository, scope.workers);
+  const project = useProjectWorkers(repository);
 
   const worker = useTaskWorker(
     form,

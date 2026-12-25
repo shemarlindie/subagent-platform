@@ -547,7 +547,9 @@ export function previewTool(
         ...previewCodexWorker,
         readiness: codexReadiness(options.signedOut),
         metadata: previewSandboxMetadata(options),
-        policy: options.managedPolicy?.codex,
+        ...(options.signedOut
+          ? { models: undefined }
+          : { policy: options.managedPolicy?.codex }),
       },
     ]),
     // Built with the service's own section builder, so the preview matches it.

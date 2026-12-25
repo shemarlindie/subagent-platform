@@ -22,18 +22,16 @@ export class WorkerReads {
   constructor(private context: WorkerReadsContext) {}
 
   /**
-   * Whether to read again. Unready workers, in the panel's project or a form's,
-   * are checked on each refresh so a fix appears promptly.
+   * Whether to read again. Unready workers are checked on each refresh so a fix
+   * appears promptly.
    */
   stale() {
-    const { repository, workers, projectWorkers } = this.context.snapshot();
+    const { repository, workers } = this.context.snapshot();
 
     return (
       !workers.length ||
       repository !== this.repository ||
-      [workers, ...Object.values(projectWorkers)]
-        .flat()
-        .some((worker) => worker.readiness?.ready === false) ||
+      workers.some((worker) => worker.readiness?.ready === false) ||
       Date.now() - this.readAt >= WORKERS_FRESH_MS
     );
   }
@@ -50,28 +48,31 @@ export class WorkerReads {
     }
 
     const workers = await this.share.read();
-    this.readAt = Date.now();
+
+    // Once the panel moves to another project, the next refresh reads again.
+    const moved = repository !== this.context.snapshot().repository;
+    this.readAt = moved ? 0 : Date.now();
     this.repository = repository;
 
     return workers;
   }
 
-  /** Reads and shows the workers, unless the panel moved to another project. */
-  async refresh(read = () => this.read()) {
+  /**
+   * Reads and shows the workers, unless the panel moved to another project. A
+   * recheck, such as after signing in, makes the service check unready ones now.
+   */
+  async refresh(recheck = false) {
     const { repository } = this.context.snapshot();
-    const workers = await read();
+
+    const workers = recheck
+      ? await this.list("refresh", repository)
+      : await this.read();
+
     const { context } = this;
 
     if (!context.closed() && repository === context.snapshot().repository) {
       context.patch({ workers, workersLoaded: true });
     }
-  }
-
-  /** Checks the workers again now, such as after signing in. */
-  recheck() {
-    const { repository } = this.context.snapshot();
-
-    return this.refresh(() => this.list("refresh", repository));
   }
 
   private list(catalog: "omit" | "refresh", repository?: string) {
