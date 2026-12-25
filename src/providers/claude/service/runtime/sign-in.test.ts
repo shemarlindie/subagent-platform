@@ -4,7 +4,6 @@ import type { AccountInfo, query } from "@anthropic-ai/claude-agent-sdk";
 import { onTestFinished, test, vi } from "vitest";
 
 import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
-import { ClaudeSignInEnd } from "../configuration/sign-in.ts";
 import { ClaudeAgentProvider } from "./provider.ts";
 
 const signedOut: AccountInfo = {
@@ -29,7 +28,7 @@ function signIn(
     launch as unknown as typeof query,
     readyClaudeCli,
     false,
-    new ClaudeSignInEnd(async () => endsAt),
+    async () => endsAt,
   );
 
   return { provider, launch };
@@ -80,16 +79,14 @@ test("Claude stays ready when its sign-in can't be read", async () => {
   const check = slow.provider.readiness({}, "/project");
   await vi.advanceTimersByTimeAsync(10_000);
   assert.equal((await check).ready, true);
-
-  // Without a project, whose settings can hold a key, nothing is checked.
-  const { provider, launch } = signIn(() => signedOut);
-  assert.equal((await provider.readiness()).ready, true);
-  assert.equal(launch.mock.calls.length, 0);
 });
 
-test("readiness reports when the sign-in ends before any task runs", async () => {
+test("without a project, Claude stays ready and reports when the sign-in ends", async () => {
   const endsAt = "2026-11-25T12:00:00.000Z";
-  const { provider } = signIn(() => ({}), endsAt);
+  const { provider, launch } = signIn(() => signedOut, endsAt);
+  const readiness = await provider.readiness();
 
-  assert.equal((await provider.readiness()).credential_expires_at, endsAt);
+  assert.equal(readiness.ready, true);
+  assert.equal(readiness.credential_expires_at, endsAt);
+  assert.equal(launch.mock.calls.length, 0);
 });

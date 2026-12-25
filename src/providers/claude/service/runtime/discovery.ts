@@ -51,9 +51,6 @@ type Discovered = {
   signedOut?: boolean;
 };
 
-/** Longest a readiness check waits. A start then goes ahead and Claude Code decides. */
-const SIGN_IN_WAIT_MS = 10_000;
-
 const SETTINGS_REASON = "Not available with your Claude Code setup";
 
 const runsAsRoot = () =>
@@ -359,7 +356,7 @@ export class ClaudeDiscovery {
     try {
       const message = "Claude Code didn't report its sign-in in time";
 
-      return !!(await within(read, message, SIGN_IN_WAIT_MS)).signedOut;
+      return !!(await within(read, message)).signedOut;
     } catch {
       // The read logs its own failure.
       return false;

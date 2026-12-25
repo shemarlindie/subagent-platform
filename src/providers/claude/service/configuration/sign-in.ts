@@ -58,16 +58,13 @@ async function readSignInEnd(executable: string) {
 }
 
 /** Keeps the sign-in's end for five minutes. A start or recheck reads it again. */
-export class ClaudeSignInEnd {
-  private cache = new CachedRead<string | undefined>({});
+export function cachedSignInEnd() {
+  const cache = new CachedRead<string | undefined>({});
 
-  constructor(private read = readSignInEnd) {}
-
-  get(executable: string, { refresh, retryFailed }: CheckOptions) {
-    return this.cache.get(
-      () => this.read(executable),
+  return (executable: string, { refresh, retryFailed }: CheckOptions) =>
+    cache.get(
+      () => readSignInEnd(executable),
       { refresh: refresh || retryFailed },
       [executable],
     );
-  }
 }

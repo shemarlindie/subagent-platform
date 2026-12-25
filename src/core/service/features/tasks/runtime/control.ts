@@ -274,10 +274,6 @@ export class Control {
     return [...this.providers.values()].map(worker);
   }
 
-  /**
-   * Workers as tasks in `repository` would find them. An unapproved or unknown
-   * folder reads what applies outside any project, so nothing launches there.
-   */
   /** The approved project folder a request names, if any. */
   async projectFolder(repository?: string) {
     return repository
@@ -285,6 +281,10 @@ export class Control {
       : undefined;
   }
 
+  /**
+   * Workers as tasks in `repository` would find them. An unapproved or unknown
+   * folder reads what applies outside any project, so nothing launches there.
+   */
   async availableWorkers(
     owner: string,
     repository?: string,

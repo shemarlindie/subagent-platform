@@ -26,22 +26,17 @@ Wire the definition and registration into the
 
 ## Sign-in
 
-`readiness()` reports a provider's sign-in when its CLI can tell:
-
 - Return `signedOutReadiness(installation, signInCommand)` only when the CLI
-  clearly says it has no sign-in and needs one. It blocks new tasks and names
-  the command to run, and the distro in WSL.
-- Stay ready when the check fails, times out or can't be read, and let the CLI
-  decide. Claude also stays ready without a project, since a project can supply
-  the key.
+  confirms it needs a sign-in and has none. When the answer is unclear, slow or
+  fails, stay ready and let the CLI decide. A Codex app server that can't answer
+  still blocks tasks, as it also runs them.
 - Read a signed-out result again when `retryFailed` or `refresh` is set, so a
   new task or a recheck finds a new sign-in.
-- Set `credential_expires_at` when the CLI reports when the sign-in ends. The
-  panel warns 10 days ahead.
+- Set `credential_expires_at` when the CLI reports when the sign-in ends.
 
-Claude reads its account from the SDK session that lists models. Don't use
-`claude auth status` for this, as it misses keys in a project's settings. It
-only supplies the end date.
+Claude reads its account from the SDK session that lists models, and only in a
+project, which can supply its own key. `claude auth status` misses those keys,
+so it supplies only the end date.
 
 ## A turn
 

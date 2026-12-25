@@ -30,7 +30,7 @@ import { claudeSettingsSchema } from "../../shared/settings.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 import { ClaudeCli, claudeCliSupport } from "../configuration/executable.ts";
 import type { SettingsReader } from "../configuration/session-settings.ts";
-import { ClaudeSignInEnd } from "../configuration/sign-in.ts";
+import { cachedSignInEnd } from "../configuration/sign-in.ts";
 import { claudeTaskPolicy } from "../configuration/task-policy.ts";
 import { claudeUpgradeInfo } from "../configuration/upgrade.ts";
 import {
@@ -107,9 +107,9 @@ export class ClaudeAgentProvider implements Provider {
     private launch: typeof query = query,
     private cli: Pick<ClaudeCli, "status" | "executable"> = new ClaudeCli(),
     private fullEvents = false,
-    private signInEnd = new ClaudeSignInEnd(),
+    private signInEnd = cachedSignInEnd(),
   ) {
-    this.discoveries = new ClaudeDiscoveries(launch, cli);
+    this.discoveries = new ClaudeDiscoveries(launch);
     this.commandLists = new ClaudeCommands(launch, cli);
     this.planUsage = new ClaudePlanUsage(launch, cli);
     this.sandbox = new ClaudeSandboxCheck(launch, cli);
@@ -146,9 +146,8 @@ export class ClaudeAgentProvider implements Provider {
 
     const [signedOut, endsAt] = await Promise.all([
       repository &&
-        // The project's settings can hold the key.
-        (await this.discoveries.get(true, repository)).signedOut(options),
-      this.signInEnd.get(path, options),
+        this.discoveries.get(status, true, repository).signedOut(options),
+      this.signInEnd(path, options),
     ]);
 
     if (signedOut) {
@@ -198,26 +197,32 @@ export class ClaudeAgentProvider implements Provider {
     repository?: string,
     refresh = false,
   ) {
-    return (
-      await this.discoveries.get(usesSettings(settings), repository)
-    ).models(refresh);
+    return (await this.discovery(usesSettings(settings), repository)).models(
+      refresh,
+    );
   }
 
   async taskModels(task: Task) {
     const { claude_code_settings } = readClaudeTaskOptions(task).claude_policy;
     const folder = taskFolder(task);
 
-    return (await this.discoveries.get(claude_code_settings, folder)).models();
+    return (await this.discovery(claude_code_settings, folder)).models();
   }
 
   async policy(settings?: SharedSettings, repository?: string) {
-    return (
-      await this.discoveries.get(usesSettings(settings), repository)
-    ).policy();
+    return (await this.discovery(usesSettings(settings), repository)).policy();
   }
 
   commands(task: Task) {
     return this.commandLists.list(task);
+  }
+
+  private async discovery(useSettings: boolean, repository?: string) {
+    return this.discoveries.get(
+      await this.cli.status(),
+      useSettings,
+      repository,
+    );
   }
 
   async run(c: RunContext, prompt: string): Promise<TurnOutput> {

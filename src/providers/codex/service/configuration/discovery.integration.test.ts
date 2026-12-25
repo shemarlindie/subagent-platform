@@ -95,20 +95,6 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   await writeFile(mode, "custom provider");
   expect((await discovery.read({ refresh: true })).readiness.ready).toBe(true);
 
-  for (const [value, message] of [
-    ["prerelease", "too old"],
-    ["unreadable", "Check codex --version"],
-    ["unsupported", "required app-server protocol"],
-    ["signed-out", "codex login"],
-    ["offline", "connection"],
-    ["timeout", "timed out"],
-  ] as const) {
-    await writeFile(mode, value);
-    const { readiness } = await discovery.read({ refresh: true });
-    expect(readiness.ready).toBe(false);
-    expect(readiness.message).toContain(message);
-  }
-
   // Windows keeps separate sign-ins, so the message names the distro.
   await writeFile(mode, "signed-out");
   vi.stubEnv("SUBAGENT_PLATFORM_WSL_EXE", "/mnt/c/Windows/System32/wsl.exe");
@@ -121,6 +107,19 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   });
 
   vi.unstubAllEnvs();
+
+  for (const [value, message] of [
+    ["prerelease", "too old"],
+    ["unreadable", "Check codex --version"],
+    ["unsupported", "required app-server protocol"],
+    ["offline", "connection"],
+    ["timeout", "timed out"],
+  ] as const) {
+    await writeFile(mode, value);
+    const { readiness } = await discovery.read({ refresh: true });
+    expect(readiness.ready).toBe(false);
+    expect(readiness.message).toContain(message);
+  }
 
   const failedCalls = await calls();
   const now = Date.now();
