@@ -2,5 +2,15 @@
   "name": "shemarlindie",
   "owner": { "name": "Shemar Lindie" },
   "description": "Delegate to Codex without leaving Claude Code.",
-  "plugins": []
+  "plugins": [
+    {
+      "name": "subagent-platform",
+      "source": {
+        "source": "npm",
+        "package": "@subagent-platform/claude-code-plugin",
+        "version": "0.17.0"
+      },
+      "category": "development"
+    }
+  ]
 }

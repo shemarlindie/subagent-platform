@@ -40,13 +40,14 @@ test("main's Claude Code marketplace installs the plugin from npm at an exact ve
   // Installs from either host share the marketplace name in their plugin ID.
   expect(listing.name).toBe(name);
 
-  for (const { name, source } of listing.plugins) {
-    expect(name).toBe("subagent-platform");
-
-    expect(source).toEqual({
-      source: "npm",
-      package: "@subagent-platform/claude-code-plugin",
-      version: exactVersion,
-    });
-  }
+  expect(listing.plugins).toEqual([
+    expect.objectContaining({
+      name: "subagent-platform",
+      source: {
+        source: "npm",
+        package: "@subagent-platform/claude-code-plugin",
+        version: exactVersion,
+      },
+    }),
+  ]);
 });
