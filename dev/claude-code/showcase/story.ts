@@ -23,7 +23,8 @@ export const STEP = {
 export const STORY_REPOSITORY = "/demo/acme-api";
 const ANSWER = "Change the token check";
 
-const startedAt = "2026-12-24T09:00:00.000Z";
+// The pane adds the date to times from any other day.
+const startedAt = `${new Date().toISOString().slice(0, 10)}T09:00:00.000Z`;
 const RUNTIME_MS = 94_000;
 
 const reply =

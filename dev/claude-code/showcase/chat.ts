@@ -7,8 +7,8 @@ import { MCP_SERVER } from "../../../src/hosts/claude-code/mod/panel-call.ts";
 const LAYOUT = `<section class="chat epitaxy-root">
   <div class="chat-title">Fix the flaky login test</div>
   <div class="chat-items"></div>
+  <div class="chat-slot"></div>
   <div class="chat-composer">
-    <div class="chat-slot"></div>
     <div class="chat-input"></div>
     <div class="chat-bar">
       <span>Auto</span><span class="muted">acme-api</span>

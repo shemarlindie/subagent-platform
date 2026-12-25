@@ -37,6 +37,7 @@ body.split {
   opacity: 0.75;
 }
 .chat-items,
+.chat-slot,
 .chat-composer {
   width: min(700px, calc(100% - 56px));
   margin: 0 auto;
@@ -87,6 +88,7 @@ body.split {
 }
 .chat-slot {
   position: relative;
+  margin-bottom: 8px;
 }
 .chat-input {
   min-height: 24px;

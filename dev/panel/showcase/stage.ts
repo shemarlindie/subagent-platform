@@ -70,17 +70,19 @@ const GLYPH = asset("../../../assets/brand/brand-glyph-animated.svg")
 /** Covers the app, then shows the product's glyph over its name. */
 const OUTRO = `<style>
   #showcase-outro { position: fixed; inset: 0; z-index: 102; display: grid;
-    place-content: center; justify-items: center; gap: 24px; background: canvas;
-    color: light-dark(#353535, #f5f5f5); font: 500 33px/1 system-ui;
-    letter-spacing: -0.02em; animation: outro-in ${FADE_MS}ms ease both; }
+    place-content: center; justify-items: center; gap: 20px; background: canvas;
+    color: light-dark(#353535, #f5f5f5); font: 500 20px/1 system-ui;
+    letter-spacing: 0.1em; animation: outro-in ${FADE_MS}ms ease both; }
   #showcase-outro > * {
     animation: outro-mark ${OUTRO_MS - FADE_MS}ms ${FADE_MS}ms ease both; }
+  /* Drops the space after the last letter, which would push the name left. */
+  #showcase-outro > span { margin-right: -0.1em; }
   @keyframes outro-in { from { opacity: 0; } }
   @keyframes outro-mark {
     0%, 98%, 100% { opacity: 0; } 14%, 87% { opacity: 0.88; } }
 </style>
 <div id="showcase-outro">
-  <img width="124" alt="" src="${dataUrl("svg+xml", Buffer.from(GLYPH))}">
+  <img width="100" alt="" src="${dataUrl("svg+xml", Buffer.from(GLYPH))}">
   <span>Subagent Platform</span></div>`;
 
 const POINTER = `<svg id="showcase-pointer" viewBox="0 0 20 20" aria-hidden="true"
