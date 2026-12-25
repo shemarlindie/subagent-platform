@@ -220,7 +220,7 @@ uses service HTTP endpoints and session authentication. Keep service bearer
 credentials out of URLs and model-visible output.
 
 The Claude Code mod stores its pane key in
-[session state (`$.state`)](https://github.com/anthropics/claude-code/blob/v2.1.341/mods/types/claude-code.d.ts#L4914-L4924),
+[session state (`$.state`)](https://github.com/anthropics/claude-code/blob/v2.1.358/mods/types/claude-code.d.ts#L4939-L4949),
 which other plugins in the same session can read.
 [Install only plugins you trust](https://code.claude.com/docs/en/plugins/security).
 
