@@ -5,8 +5,12 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Locator, Page } from "@playwright/test";
 
-/** The page's size in CSS pixels before a capture zooms it to its export size. */
-export const LAYOUT = { width: 1143, height: 762 };
+/** The width a demo is laid out at, in CSS pixels. */
+const LAYOUT_WIDTH = 1143;
+
+/** How much to enlarge a demo to fill its page. */
+export const layoutZoom = (page: Page) =>
+  (page.viewportSize()?.width ?? LAYOUT_WIDTH) / LAYOUT_WIDTH;
 
 /** A demo at its first frame, ready to play. */
 export type Demo = {
@@ -130,8 +134,6 @@ export class Stage {
 
   /** Adds the title bar, pointer and cover. Call it before recording starts. */
   async prepare(theme: string) {
-    const width = this.demo.page.viewportSize()?.width ?? LAYOUT.width;
-
     const backdrop = await this.demo.backdrop.evaluate(
       (element) => getComputedStyle(element).backgroundColor,
     );
@@ -152,11 +154,18 @@ export class Stage {
       [
         titleBar(this.demo.app),
         POINTER + COVER,
-        (20 * width) / LAYOUT.width,
+        20 * layoutZoom(this.demo.page),
         theme,
         backdrop,
       ] as const,
     );
+  }
+
+  /** Plays the demo between its opening fade and its outro. */
+  async play() {
+    await this.open();
+    await this.demo.play(this);
+    await this.close();
   }
 
   /** Says what is happening, in the title bar, and moves its line along. */
@@ -217,6 +226,14 @@ export class Stage {
     await show(text);
   }
 
+  /** Shows a reply growing as a worker writes it, from 0 to 1. */
+  async stream(ms: number, show: (streamed: number) => unknown) {
+    for (let part = 1; part < 20; part++) {
+      await show(part / 20);
+      await delay(ms / 20);
+    }
+  }
+
   /** Moves the pointer to a control and clicks it. */
   async click(target: Locator) {
     await target.waitFor();
@@ -228,7 +245,7 @@ export class Stage {
   }
 
   /** Fades the demo in. */
-  async open() {
+  private async open() {
     await this.demo.page.evaluate((duration) => {
       const cover = document.getElementById("showcase-cover");
 
@@ -244,7 +261,7 @@ export class Stage {
   }
 
   /** Ends on the product's logo and name. */
-  async close() {
+  private async close() {
     await this.demo.page.evaluate((html) => {
       document.body.insertAdjacentHTML("beforeend", html);
     }, OUTRO);

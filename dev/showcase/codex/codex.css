@@ -10,7 +10,6 @@
   --codex-bubble: rgb(37, 37, 37);
   --codex-composer: rgb(40, 40, 40);
   --codex-border: rgba(255, 255, 255, 0.08);
-  --codex-code: rgba(255, 255, 255, 0.08);
   --codex-mcp: rgb(232, 98, 72);
 
   display: flex;
@@ -34,7 +33,6 @@
   --codex-bubble: rgb(243, 243, 243);
   --codex-composer: rgb(255, 255, 255);
   --codex-border: rgba(0, 0, 0, 0.1);
-  --codex-code: rgba(0, 0, 0, 0.06);
 }
 .codex-scroll {
   flex: 1;
@@ -59,16 +57,6 @@
 }
 .codex-prose {
   margin: 0;
-}
-.codex-thread code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--codex-code);
-  font:
-    0.9em ui-monospace,
-    "SF Mono",
-    Menlo,
-    monospace;
 }
 .codex-row {
   display: flex;

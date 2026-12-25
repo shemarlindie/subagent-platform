@@ -6,7 +6,7 @@ import {
 import type { Draft } from "../../../src/core/shared/tasks/conversation/drafts.ts";
 import type { PanelView } from "../../../src/panel/app/state/panel-view.ts";
 
-type WaitRead = { revision: string; draft?: Draft | null };
+export type WaitRead = { revision: string; draft?: Draft | null };
 
 export type ViewParts = {
   list: Record<string, unknown>;
@@ -86,7 +86,7 @@ export async function composeHeldView(view: unknown, read: PartRead) {
  * Whether the wait should return without a view, as the service does when
  * only the target draft changed since `after`.
  */
-function draftOnly(args: Record<string, unknown>, read: WaitRead) {
+export function draftOnly(args: Record<string, unknown>, read: WaitRead) {
   const target = args.draft as
     { message_id?: string; after_length?: number } | undefined;
 

@@ -32,18 +32,13 @@ import {
   inspectToolArgs,
   inspectToolResult,
 } from "../panel/host/inspect-tool.ts";
-import { previewChanges } from "../panel/scenarios/change-fixtures.ts";
 import { previewTasks } from "../panel/scenarios/fixtures.ts";
 import { livePreview } from "../panel/scenarios/live-preview.ts";
 import { previewPlanUsage } from "../panel/scenarios/plan-usage.ts";
 import { PREVIEW_THREAD } from "../panel/scenarios/scenario-context.ts";
-import {
-  storyAt,
-  storyChanges,
-  storyEdited,
-  storyTask,
-  type Moment,
-} from "../showcase/claude-code/story.ts";
+import { seedStory } from "../showcase/claude-code/story-changes.ts";
+import { storyAt } from "../showcase/claude-code/story.ts";
+import type { Moment } from "../showcase/story.ts";
 
 const {
   host = {},
@@ -100,26 +95,12 @@ async function clockValue<T>() {
   return (await (await fetch(log)).json()) as T;
 }
 
-// The changes service reads the preview tasks.
-if (story) previewTasks.push(storyTask);
-let edited: boolean | undefined;
-
-/** The story's files change only once its worker has edited them. */
-function seedStoryChanges(moment: Moment) {
-  const next = storyEdited(moment);
-  if (next === edited) return;
-  edited = next;
-  previewChanges[storyTask.id] = () => storyChanges(next);
-  // The store reads each task's files once, so start another.
-  closeFixtureService();
-}
-
 async function result(name: string, args: Record<string, unknown>) {
   const action = deskAction(name, args);
   if (action) return action;
 
   if (FIXTURE_SERVICE_TOOLS.includes(name)) {
-    if (story) seedStoryChanges(await clockValue<Moment>());
+    if (story) seedStory(await clockValue<Moment>());
 
     return fixtureServiceTool(name, args);
   }

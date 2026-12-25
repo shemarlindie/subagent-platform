@@ -3,45 +3,32 @@
 // holds them, so a playing panel sees each change as it happens.
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
-import type { Draft } from "../../../src/core/shared/tasks/conversation/drafts.ts";
 import { fixtureCall } from "../../panel/host/host-helpers.ts";
-import type { PreviewData } from "../../panel/scenarios/live-preview.ts";
-import {
-  STORY_REPOSITORY,
-  STORY_THREAD,
-  storyAt,
-  type Moment,
-} from "./story.ts";
+import { draftOnly, type WaitRead } from "../../panel/scenarios/view-tools.ts";
+import { STORY_REPOSITORY, storyData, type Moment } from "../story.ts";
+import { STORY_THREAD, storyAt } from "./story.ts";
 
 type WaitArgs = {
   after?: string;
-  draft?: { message_id?: string; after_length?: number };
   wait_ms?: number;
   wait_id?: string;
   replaces?: string;
 };
-
-type WaitRead = { revision: string; draft?: Draft | null };
-
-function storyData(moment: Moment): PreviewData {
-  const { task, events, draft } = storyAt(moment);
-
-  return {
-    tasks: [task],
-    taskFor: (task) => task,
-    eventsFor: (id) => (id === task.id ? events : []),
-    draftFor: (id) => (id === task.id ? draft : undefined),
-    revision: `showcase:${moment.step}:${events.length}`,
-  };
-}
 
 function storyTool(
   moment: Moment,
   name: string,
   args: Record<string, unknown>,
 ): CallToolResult {
+  const { task, events, draft } = storyAt(moment);
+
   return fixtureCall(name, args, {
-    data: storyData(moment),
+    data: storyData(
+      task,
+      events,
+      draft,
+      `showcase:${moment.step}:${events.length}`,
+    ),
     addedProjects: [STORY_REPOSITORY],
   });
 }
@@ -54,15 +41,8 @@ function storyTool(
  */
 function answers(args: WaitArgs, read: WaitRead) {
   if (args.after === undefined || !args.wait_ms) return true;
-  if (read.revision !== args.after) return true;
-  const target = args.draft;
-  if (!target) return false;
-  if (!read.draft) return target.message_id !== undefined;
 
-  return (
-    read.draft.message_id !== target.message_id ||
-    read.draft.text.length > (target.after_length ?? 0)
-  );
+  return read.revision !== args.after || draftOnly(args, read);
 }
 
 /** The story as the panel sees it, at the moment the showcase last set. */

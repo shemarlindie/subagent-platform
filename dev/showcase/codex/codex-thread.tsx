@@ -14,8 +14,8 @@ type CodexThreadProps = {
   done?: boolean;
   /** What the user has typed in the composer. */
   draft?: string;
-  /** The app Codex is showing inline. */
-  embed?: CodexEmbed;
+  /** The app Codex opens. */
+  embed: CodexEmbed;
 };
 
 /** Codex's conversation column. */

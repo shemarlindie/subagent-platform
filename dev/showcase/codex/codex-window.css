@@ -16,9 +16,6 @@ body,
 :root[data-theme="light"] {
   color-scheme: light;
 }
-.showcase {
-  height: 100%;
-}
 .window {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 0;

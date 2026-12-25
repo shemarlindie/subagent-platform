@@ -1,10 +1,8 @@
 // The Codex demo. Codex asks Claude for a review, then for one more check, and
 // fixes what Claude finds.
-import { setTimeout as delay } from "node:timers/promises";
-
 import type { Page } from "@playwright/test";
 
-import { LAYOUT, type Demo, type Stage } from "../stage.ts";
+import { layoutZoom, type Demo, type Stage } from "../stage.ts";
 import type { Scene, ShowcaseWindow } from "./codex-window.tsx";
 import { PROMPT, STEP } from "./story.ts";
 
@@ -18,12 +16,9 @@ export async function openCodexDemo(
 ): Promise<Demo> {
   await page.goto(`${origin}/showcase.html?theme=${theme}`);
 
-  await page.evaluate(
-    (zoom) => {
-      document.documentElement.style.zoom = String(zoom);
-    },
-    (page.viewportSize()?.width ?? LAYOUT.width) / LAYOUT.width,
-  );
+  await page.evaluate((zoom) => {
+    document.documentElement.style.zoom = String(zoom);
+  }, layoutZoom(page));
 
   await sidePanel(page).getByText("Parent agent").first().waitFor({
     state: "attached",
@@ -47,10 +42,9 @@ async function play(page: Page, stage: Stage) {
     }, scene);
 
   const reply = async (step: number) => {
-    for (let streamed = 0.05; streamed < 1; streamed += 0.05) {
-      await show({ moment: { step, streamed } });
-      await delay(STREAM_MS / 20);
-    }
+    await stage.stream(STREAM_MS, (streamed) =>
+      show({ moment: { step, streamed } }),
+    );
 
     await show({ moment: { step } });
   };
@@ -66,7 +60,7 @@ async function play(page: Page, stage: Stage) {
   await show({ items: 3, working: "Waiting for Claude's review" });
   await stage.caption("Claude starts on the review");
   await stage.hold(500);
-  await show({ items: 4, panel: "loading" });
+  await show({ items: 4 });
   await stage.hold(600);
   await show({ panel: "inline" });
   await stage.hold(1500);
@@ -111,7 +105,7 @@ async function play(page: Page, stage: Stage) {
   await stage.hold(600);
   await show({ items: 10 });
   await stage.hold(700);
-  await show({ items: 11, done: true });
+  await show({ items: 11 });
   await stage.hold(2900);
   await stage.still("6-final");
 }

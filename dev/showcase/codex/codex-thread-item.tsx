@@ -1,29 +1,20 @@
 import { CodexAppItem, type CodexEmbed } from "./codex-app-item.tsx";
 import { CodexIcon } from "./codex-icon.tsx";
-import { CodexText } from "./codex-text.tsx";
 import type { CodexItem } from "./story.ts";
 
 type CodexThreadItemProps = {
   item: CodexItem;
-  /** Shown inline when the item is an app. */
-  embed?: CodexEmbed;
+  /** Shown when the item is an app. */
+  embed: CodexEmbed;
 };
 
 /** One message, activity row or app in Codex's thread. */
 export function CodexThreadItem({ item, embed }: CodexThreadItemProps) {
   switch (item.kind) {
     case "user":
-      return (
-        <div className="codex-user">
-          <CodexText text={item.text} />
-        </div>
-      );
+      return <div className="codex-user">{item.text}</div>;
     case "prose":
-      return (
-        <p className="codex-prose">
-          <CodexText text={item.text} />
-        </p>
-      );
+      return <p className="codex-prose">{item.text}</p>;
     case "row":
       return (
         <div className="codex-row">

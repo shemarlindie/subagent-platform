@@ -35,7 +35,10 @@ export function previewTaskModels(
   options: PreviewOptions,
   task: Task | undefined,
 ) {
-  if (task?.provider === "codex") return previewCodexWorker.models;
+  if (task?.provider === "codex") {
+    return options.signedOut ? [] : previewCodexWorker.models;
+  }
+
   const worker = previewClaudeWorker(options, task?.repository);
 
   return "models" in worker ? worker.models : [];

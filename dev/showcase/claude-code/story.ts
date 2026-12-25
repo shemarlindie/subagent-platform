@@ -1,14 +1,9 @@
 // The Claude Code demo's task: Codex fixes a flaky test, and Claude
 // answers its question.
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
-import type { ChangeFixture } from "../../panel/scenarios/change-fixtures.ts";
-import type { PreviewData } from "../../panel/scenarios/live-preview.ts";
 import { taskBase } from "../../panel/scenarios/scenario-context.ts";
 import { Timeline } from "../../panel/scenarios/timeline.ts";
-import { planAt } from "../plan.ts";
-
-/** Where the task is, and how much of its last reply has streamed, from 0 to 1. */
-export type Moment = { step: number; streamed?: number };
+import { planAt, STORY_REPOSITORY, storyData, type Moment } from "../story.ts";
 
 /** The task's steps, in order. */
 export const STEP = {
@@ -20,7 +15,6 @@ export const STEP = {
   done: 5,
 };
 
-export const STORY_REPOSITORY = "/demo/acme-api";
 const ANSWER = "Change the token check";
 
 // The pane adds the date to times from any other day.
@@ -90,7 +84,7 @@ const question: Pick<Task, "status" | "waiting_reason" | "pending_input"> = {
 };
 
 /** The task, its events and any streaming reply at a moment. */
-export function storyAt({ step, streamed = 0 }: Moment): PreviewData {
+export function storyAt({ step, streamed = 0 }: Moment) {
   const t = new Timeline(storyTask.id, startedAt, 1);
 
   const say = (text: string) =>
@@ -155,62 +149,5 @@ export function storyAt({ step, streamed = 0 }: Moment): PreviewData {
         }
       : undefined;
 
-  return {
-    tasks: [task],
-    taskFor: (task) => task,
-    eventsFor: (id) => (id === task.id ? t.events : []),
-    draftFor: (id) => (id === task.id ? draft : undefined),
-    revision: `showcase:${step}`,
-  };
+  return storyData(task, t.events, draft, `showcase:${step}`);
 }
-
-/** Whether Codex has edited its files yet. */
-export const storyEdited = ({ step }: Moment) => step >= STEP.testing;
-
-const lines = (...text: string[]) => `${text.join("\n")}\n`;
-
-const TOKEN = "src/auth/token.ts";
-const TEST = "tests/login.test.ts";
-
-export const storyChanges = (edited: boolean): ChangeFixture => ({
-  base: {
-    [TOKEN]: lines(
-      "export type Token = { sub: string; exp: number };",
-      "",
-      "export function isExpired(token: Token) {",
-      "  return token.exp <= Date.now() / 1000;",
-      "}",
-    ),
-    [TEST]: lines(
-      'import { isExpired } from "../src/auth/token";',
-      "",
-      'test("accepts a token until it expires", () => {',
-      '  const token = { sub: "ana", exp: Math.ceil(Date.now() / 1000) };',
-      "  expect(isExpired(token)).toBe(false);",
-      "});",
-    ),
-  },
-  turns: edited
-    ? [
-        {
-          [TOKEN]: lines(
-            "export type Token = { sub: string; exp: number };",
-            "",
-            "export function isExpired(token: Token, now = Date.now()) {",
-            "  return token.exp * 1000 <= now;",
-            "}",
-          ),
-          [TEST]: lines(
-            'import { isExpired } from "../src/auth/token";',
-            "",
-            'const NOW = Date.parse("2026-01-01T00:00:00Z");',
-            "",
-            'test("accepts a token until it expires", () => {',
-            '  const token = { sub: "ana", exp: NOW / 1000 + 1 };',
-            "  expect(isExpired(token, NOW)).toBe(false);",
-            "});",
-          ),
-        },
-      ]
-    : [],
-});

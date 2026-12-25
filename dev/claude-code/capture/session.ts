@@ -14,7 +14,6 @@ import { promisify } from "node:util";
 
 import { locateClaudeCli } from "../../../src/providers/claude/service/configuration/executable.ts";
 import type { ProjectEdits } from "../../panel/host/host-helpers.ts";
-import type { Moment } from "../../showcase/claude-code/story.ts";
 
 export type FixtureCall = {
   name: string;
@@ -81,7 +80,8 @@ export async function withSession<T>(
     story?: boolean;
   } = {},
   preview?: {
-    time?: () => { elapsed: number; epoch: number } | Moment;
+    /** Where the replay is: the live preview's clock, or a story's moment. */
+    time?: () => object;
     /** Ends the session early, as when a dev host tab closes. */
     closed?: Promise<void>;
     onCall: (call: FixtureCall) => void;

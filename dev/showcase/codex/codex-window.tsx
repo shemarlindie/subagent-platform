@@ -4,20 +4,21 @@ import "./codex-window.css";
 
 import { useEffect, useState } from "react";
 
+import type { Moment } from "../story.ts";
+import type { CodexEmbed } from "./codex-app-item.tsx";
 import { CodexThread } from "./codex-thread.tsx";
 import { StoryFeed } from "./story-feed.ts";
 import { StoryPanel, type Theme } from "./story-panel.tsx";
-import { chat, STEP, storyAt, type Moment } from "./story.ts";
+import { chat, STEP, storyAt } from "./story.ts";
 
 /** What the window shows at one time. */
 export type Scene = {
   /** How many of the chat's items show. */
   items: number;
   working?: string;
-  done?: boolean;
   draft?: string;
   /** Codex opens the panel inline, then expands it into the side pane. */
-  panel?: "loading" | "inline" | "side";
+  panel: CodexEmbed["panel"];
   moment: Moment;
 };
 
@@ -25,7 +26,11 @@ export type ShowcaseWindow = Window & {
   showScene?: (patch: Partial<Scene>) => void;
 };
 
-const opening: Scene = { items: 0, moment: { step: STEP.reading } };
+const opening: Scene = {
+  items: 0,
+  panel: "loading",
+  moment: { step: STEP.reading },
+};
 
 const theme: Theme =
   new URLSearchParams(location.search).get("theme") === "light"
@@ -35,7 +40,7 @@ const theme: Theme =
 // The only export, so Fast Refresh can swap it in place. main.tsx mounts it.
 export function CodexWindow() {
   const [scene, setScene] = useState(opening);
-  const { items, working, done, draft, panel, moment } = scene;
+  const { items, working, draft, panel, moment } = scene;
   const [feed] = useState(() => new StoryFeed(opening.moment));
   const { now } = storyAt(moment);
 
@@ -53,23 +58,12 @@ export function CodexWindow() {
       <CodexThread
         items={chat.slice(0, items)}
         working={working}
-        done={done}
+        done={items === chat.length}
         draft={draft}
-        embed={
-          panel
-            ? {
-                panel,
-                app: (
-                  <StoryPanel
-                    feed={feed}
-                    theme={theme}
-                    mode="inline"
-                    now={now}
-                  />
-                ),
-              }
-            : undefined
-        }
+        embed={{
+          panel,
+          app: <StoryPanel feed={feed} theme={theme} mode="inline" now={now} />,
+        }}
       />
       {/* The panel loads behind its closed pane, so it opens ready. */}
       <aside className="side-pane">

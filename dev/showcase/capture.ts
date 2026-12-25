@@ -8,6 +8,7 @@ import { parseArgs, promisify } from "node:util";
 
 import { devServer, withBrowser } from "../panel/capture/capture-browser.ts";
 import { withCleanup, withTempDir } from "../panel/capture/capture-cleanup.ts";
+import type { Size } from "../panel/capture/panel-layout.ts";
 import { concatInput, encodePanelMp4 } from "../panel/capture/panel-mp4.ts";
 import { capturePngFrames } from "../panel/capture/screencast.ts";
 import { withClaudeCodeDemo } from "./claude-code/demo.ts";
@@ -20,8 +21,6 @@ const GIF_SIZE = { width: 1440, height: 960 };
 const MP4_SIZE = { width: 3240, height: 2160 };
 
 type Target = { app: string; theme: string };
-
-type Size = { width: number; height: number };
 
 const run = promisify(execFile);
 
@@ -84,9 +83,7 @@ async function saveStills(target: Target) {
   await withDemo(target, MP4_SIZE, async (demo) => {
     const stage = new Stage(demo, name);
     await stage.prepare(target.theme);
-    await stage.open();
-    await demo.play(stage);
-    await stage.close();
+    await stage.play();
   });
 
   await run("ffmpeg", [
@@ -107,11 +104,7 @@ async function recordFrames(target: Target, size: Size, frames: string) {
     const check = await capturePngFrames(
       demo.page,
       frames,
-      async () => {
-        await stage.open();
-        await demo.play(stage);
-        await stage.close();
-      },
+      () => stage.play(),
       size,
     );
 

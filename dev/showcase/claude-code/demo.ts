@@ -1,16 +1,15 @@
-// The Claude Code demo. Claude gives Codex a task, answers its question
-// and checks the result. The pane and the preview above the
-// composer are the plugin's own, replayed from the story's task.
-import { setTimeout as delay } from "node:timers/promises";
-
+// The Claude Code demo. Claude gives Codex a task, answers its question and
+// checks the result. The pane and the preview above the composer are the
+// plugin's own, replayed from the story's task.
 import type { Page } from "@playwright/test";
 
 import { desktop, replayFrame } from "../../claude-code/capture/desktop.ts";
 import { drawing } from "../../claude-code/capture/drawing.ts";
 import { withSession } from "../../claude-code/capture/session.ts";
-import { LAYOUT, type Demo, type Stage } from "../stage.ts";
+import { layoutZoom, type Demo, type Stage } from "../stage.ts";
+import { STORY_REPOSITORY, type Moment } from "../story.ts";
 import { Chat } from "./chat.ts";
-import { STEP, STORY_REPOSITORY, storyTask, type Moment } from "./story.ts";
+import { STEP, storyTask } from "./story.ts";
 
 const PROMPT = "Have Codex fix the flaky login test, then check its work.";
 const STREAM_MS = 1400;
@@ -29,14 +28,12 @@ export async function withClaudeCodeDemo(
     theme,
     undefined,
     async (session) => {
-      const width = page.viewportSize()?.width ?? LAYOUT.width;
-
       await desktop(
         page,
         (size) => drawing(session, "desktop", size, [], () => {}, page),
         theme,
         true,
-        width / LAYOUT.width,
+        layoutZoom(page),
       );
 
       const view = replayFrame(page);
@@ -147,10 +144,9 @@ async function play(
   await stage.click(control("page-back"));
   await stage.caption("Codex replies with the fix");
 
-  for (let streamed = 0.05; streamed < 1; streamed += 0.05) {
-    move({ step: STEP.replying, streamed });
-    await delay(STREAM_MS / 20);
-  }
+  await stage.stream(STREAM_MS, (streamed) =>
+    move({ step: STEP.replying, streamed }),
+  );
 
   move({ step: STEP.done });
   await stage.hold(1000);

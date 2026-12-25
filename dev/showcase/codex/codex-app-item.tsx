@@ -8,15 +8,15 @@ export type CodexEmbed = {
   app: ReactNode;
 };
 
-type CodexAppItemProps = { name: string; embed?: CodexEmbed };
+type CodexAppItemProps = { name: string; embed: CodexEmbed };
 
 /**
  * An app Codex opened from a tool result. While opening, Codex shows it inline
  * in a card under its row. Expanded, only the row stays.
  */
 export function CodexAppItem({ name, embed }: CodexAppItemProps) {
-  const opening = embed?.panel === "loading";
-  const inline = embed?.panel === "inline";
+  const opening = embed.panel === "loading";
+  const inline = embed.panel === "inline";
 
   const row = (
     <div className="codex-row">
@@ -30,8 +30,6 @@ export function CodexAppItem({ name, embed }: CodexAppItemProps) {
       {inline && <CodexIcon name="chevron" className="codex-embed-chevron" />}
     </div>
   );
-
-  if (!embed) return row;
 
   // The app loads behind its row, so the card opens on a ready panel. It stays
   // mounted in the side pane, so the card can ease closed.

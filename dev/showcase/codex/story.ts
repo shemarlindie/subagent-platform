@@ -7,10 +7,9 @@ import {
   taskBase,
 } from "../../panel/scenarios/scenario-context.ts";
 import { begin, Timeline } from "../../panel/scenarios/timeline.ts";
-import { planAt } from "../plan.ts";
+import { planAt, STORY_REPOSITORY, type Moment } from "../story.ts";
 
 export const STORY_THREAD = "showcase-thread";
-export const STORY_REPOSITORY = "/demo/acme-api";
 const startedAt = "2026-12-24T09:00:00.000Z";
 
 type CodexRowIcon = "mcp" | "extension" | "edit" | "terminal";
@@ -44,9 +43,6 @@ export const chat: CodexItem[] = [
     text: "Claude found the same bug in the refresh tokens, so I fixed that too. All 49 tests pass.",
   },
 ];
-
-/** Where the task is, and how much of its reply has streamed, from 0 to 1. */
-export type Moment = { step: number; streamed?: number };
 
 /** The task's steps, in order. */
 export const STEP = {
