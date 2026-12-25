@@ -3,6 +3,53 @@
 Each release's notes come from its section here. The release workflow fails
 without one. Write for users: what changed, and anything to do by hand.
 
+## 0.17.0
+
+### Claude Code plugin
+
+- Use Subagent Platform in Claude Code. Claude can hand work to Codex, and you
+  can follow, steer and review it in the Delegated Work panel beside the chat.
+  To add it, follow
+  [Install](https://github.com/shemarlindie/subagent-platform/blob/main/README.md#install)
+  (#363, #415).
+- Previews above the composer and in the chat show what a task is doing. Click
+  one to open the task, or mark it as read from there (#414, #421).
+- Claude Code and Codex share your tasks and projects, and each app saves its
+  own default provider and profile models. Your current profile models carry
+  over to both (#418).
+
+### Windows (experimental)
+
+- Run the service and workers in a WSL2 distro while Codex and Claude Code stay
+  on Windows. Choose the distro in **Settings > Runtime > Runs in**, then
+  restart both apps. See
+  [WSL2](https://github.com/shemarlindie/subagent-platform/blob/main/docs/wsl.md)
+  for setup and limits (#395).
+
+### Sign-in
+
+- When Claude or Codex is signed out, the task form and **Settings > About** say
+  so and show the command that fixes it. Before, a Claude task started and then
+  failed (#415, #422).
+- Codex tasks can use a model provider that needs no OpenAI sign-in (#422).
+
+### Panel
+
+- A task whose project you removed now has an **Add project** button. Its
+  waiting messages stay queued until you add the project and resume (#419).
+
+### Performance
+
+- The New task form opens faster for Codex when you return to a recent project
+  (#416).
+
+### Fixes
+
+- Changing a project's Codex folder trust updates its models and speeds right
+  away. Before, it could take five minutes (#420).
+- Recreating a task's worktree no longer removes Git's records of other
+  worktrees it can't reach (#395).
+
 ## 0.16.0
 
 ### Breaking changes
