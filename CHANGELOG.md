@@ -3,6 +3,16 @@
 Each release's notes come from its section here. The release workflow fails
 without one. Write for users: what changed, and anything to do by hand.
 
+## 0.17.1
+
+### Plugin details
+
+- Both plugins have a new description in the plugin list, on npm, and in
+  **Settings > About** (#425, #426).
+- In Claude Code, `/plugin` now shows the plugin's display name, its author, and
+  a link to its homepage. **Settings > About** shows its name and description at
+  the top (#425).
+
 ## 0.17.0
 
 ### Claude Code plugin

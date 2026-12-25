@@ -12,7 +12,7 @@
       "source": {
         "source": "npm",
         "package": "@subagent-platform/claude-code-plugin",
-        "version": "0.17.0"
+        "version": "0.17.1"
       },
       "category": "development"
     }
