@@ -5,7 +5,6 @@ import type {
   NewTaskState,
   Project,
   Snapshot,
-  Worker,
 } from "../../app/state/types.ts";
 import { errorMessage } from "../../shared/utils/error-message.ts";
 
@@ -18,8 +17,8 @@ export interface DelegateReadResult {
 export interface DelegateReadContext {
   tool<T>(name: string): Promise<T>;
   readProjects(): Promise<Project[]>;
-  /** Reads workers and records when they were read. */
-  readWorkers(): Promise<Worker[]>;
+  /** Reads the workers into the snapshot. */
+  refreshWorkers(): Promise<void>;
 }
 
 type DelegateReadUpdate = (
@@ -70,13 +69,9 @@ export function startDelegateReads(
   }
 
   if (statuses.workers === "loading") {
-    void context.readWorkers().then(
-      (workers) =>
-        update("workers", "ready", {
-          snapshot: { workers, workersLoaded: true },
-        }),
-      failed("workers"),
-    );
+    void context
+      .refreshWorkers()
+      .then(() => update("workers", "ready"), failed("workers"));
   }
 }
 

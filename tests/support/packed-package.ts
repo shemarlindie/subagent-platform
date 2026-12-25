@@ -2,16 +2,19 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { npmCommand } from "./npm.ts";
+import { npmCommand } from "../../scripts/npm-command.ts";
 
 const exec = promisify(execFile);
 
-/** Packs the existing build as npm would publish it and extracts it under root. */
-export async function extractPackage(root: string) {
+/** Packs a host's plugin from the existing build as npm would publish it and extracts it under root. */
+export async function extractPackage(
+  root: string,
+  host: "codex" | "claude-code" = "codex",
+) {
   await exec(process.execPath, [
     "scripts/assemble-release.mjs",
     "--host",
-    "codex",
+    host,
     "--out",
     join(root, "release"),
   ]);
@@ -19,7 +22,7 @@ export async function extractPackage(root: string) {
   const { stdout } = await exec(
     ...npmCommand([
       "pack",
-      join(root, "release/codex"),
+      join(root, "release", host),
       "--json",
       "--pack-destination",
       root,

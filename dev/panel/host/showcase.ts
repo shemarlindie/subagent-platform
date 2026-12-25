@@ -1,3 +1,3 @@
-// Entry for showcase.html. The showcase lives in dev/panel/showcase, outside
+// Entry for showcase.html. The showcase lives in dev/showcase, outside
 // the Vite root, so the page loads it through this module.
-import "../showcase/main.tsx";
+import "../../showcase/codex/main.tsx";

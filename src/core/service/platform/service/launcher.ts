@@ -176,7 +176,7 @@ export async function connectService(): Promise<ServiceConnection> {
 
     if (!response.ok) {
       throw new Error(
-        `The extension service at ${origin} reported ${response.status}; inspect ${join(data, "service.log")}`,
+        `The Subagent Platform service at ${origin} reported ${response.status}; inspect ${join(data, "service.log")}`,
       );
     }
 
@@ -221,7 +221,7 @@ export async function connectService(): Promise<ServiceConnection> {
     }
 
     throw new Error(
-      `The previous extension service at ${origin} did not exit after finishing its turns. Inspect ${join(data, "service.log")}.`,
+      `The previous Subagent Platform service at ${origin} did not exit after finishing its turns. Inspect ${join(data, "service.log")}.`,
     );
   };
 
@@ -284,7 +284,7 @@ export async function connectService(): Promise<ServiceConnection> {
 
     if (!drain.ok) {
       throw new Error(
-        `The previous extension service at ${found.origin} refused to hand over (${drain.status}); stop it and try again.`,
+        `The previous Subagent Platform service at ${found.origin} refused to hand over (${drain.status}); stop it and try again.`,
       );
     }
 

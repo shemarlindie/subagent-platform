@@ -12,7 +12,7 @@ import {
 } from "../../../../shared/tasks/model.ts";
 import { scalarText } from "../../../../shared/text.ts";
 import { now } from "../../../../shared/time.ts";
-import { projectRepository } from "../../projects/projects.ts";
+import { approvedFolder } from "../../projects/projects.ts";
 import { FolderTrustRequired } from "../../providers/folder-trust.ts";
 import type { SettingsHost } from "../../settings/settings.ts";
 import { linkedCheckout } from "../../workspaces/checkout.ts";
@@ -56,14 +56,19 @@ async function modelCatalogs(
   if (!c.settings.needsCatalogs(owner, input, host)) return [];
   const settings = c.settings.shared(owner);
 
-  const repository = await projectRepository(
+  const repository = await approvedFolder(
     c,
     scalarText((input as { repository?: unknown }).repository),
-  ).catch(() => undefined);
+  );
 
   return Promise.all(
     [...c.providers.values()].map(async (provider) => {
-      const readiness = await provider.readiness?.(undefined, repository);
+      // A new sign-in must count before the model picks a provider.
+      const readiness = await provider.readiness?.(
+        { retryFailed: true },
+        repository,
+        settings,
+      );
 
       const models =
         readiness?.ready === false
@@ -103,6 +108,7 @@ export async function startTask(
   const readiness = await provider.readiness?.(
     { retryFailed: true },
     (await project.catch(() => undefined))?.repository,
+    c.settings.shared(owner),
   );
 
   if (readiness?.ready === false) throw new Error(readiness.message);

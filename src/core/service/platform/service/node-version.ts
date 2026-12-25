@@ -13,6 +13,6 @@ export function nodeVersionError(
 
   return (
     `subagent-platform needs Node.js ${minimum} or later, but ${executable} is Node.js ${version}.\n` +
-    `Install Node.js ${minimum} or later from https://nodejs.org and make sure it is first on the PATH Codex uses.`
+    `Install Node.js ${minimum} or later from https://nodejs.org and make sure it is first on the PATH your app starts with.`
   );
 }

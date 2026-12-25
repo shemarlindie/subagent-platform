@@ -90,7 +90,7 @@ async function spawnInWslSession(wsl: string, { data, env }: StartRequest) {
 
   if (code !== 0 || !(pid > 0)) {
     throw new Error(
-      `WSL could not start the extension service (${code === null ? "it timed out" : `exit code ${code}`}): ${(errors || output).trim()}`,
+      `WSL could not start the Subagent Platform service (${code === null ? "it timed out" : `exit code ${code}`}): ${(errors || output).trim()}`,
     );
   }
 

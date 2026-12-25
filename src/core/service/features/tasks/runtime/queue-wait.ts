@@ -1,6 +1,9 @@
 import { recordTaskTiming, type TimingOutcome } from "./timing.ts";
 
-/** What made the task ready for its next turn. */
+/**
+ * What made the task ready for its next turn. A `recovery` wait starts with
+ * the service.
+ */
 export type QueueCause =
   | "start"
   | "followup"
@@ -60,7 +63,8 @@ export class QueueWaits {
 
   /**
    * Records the wait: `success` when its turn starts and `aborted` when it
-   * was interrupted or deleted.
+   * was interrupted or deleted. `capacity_ms` is the part of the wait when
+   * every execution slot was in use.
    */
   ended(taskId: string, outcome: TimingOutcome, turn?: number) {
     const wait = this.waits.get(taskId);

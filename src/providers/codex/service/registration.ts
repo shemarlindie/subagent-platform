@@ -112,8 +112,7 @@ export const codexRegistration = {
         );
       },
       about: async (refresh: boolean) => {
-        const { readiness } = await discovery.read({ refresh });
-        if (refresh && readiness.ready) await worker.updateMetadata(true);
+        const readiness = await discovery.installation({ refresh });
 
         return providerAbout(
           {

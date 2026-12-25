@@ -38,17 +38,9 @@ one view read at a time and drops stale views. `TaskDetailLoader` merges Chat
 and Activity and reads turn history. `TaskSelection` tracks the current task and
 tab so outdated reads cannot replace a newer selection.
 
-- `controller.selection` selects tasks and tabs, and leaves the selection.
-- `controller.taskActions` runs task mutations.
-- `controller.newTasks` loads the new-task composer and Advanced task form.
-- `controller.projects` adds, renames, removes and picks projects.
-- `controller.changes` reads changes and removes worktrees, and
-  `controller.taskDetails` shows a turn's activity.
-- `controller.dialogs` keeps dialog drafts.
-- `controller.panelSettings` loads Settings and saves panel preferences.
-- `controller.submit` submits dialogs.
-- `controller.session` holds session memory.
-- `controller.undo` holds the undo history and the undo toast's notice.
+Actions are grouped by concern: `selection`, `taskActions`, `newTasks`,
+`projects`, `changes`, `taskDetails`, `dialogs`, `panelSettings`, `session` and
+`undo`. Dialogs submit through `controller.submit`.
 
 Render from the current snapshot. Read changing values with
 `controller.getSnapshot()` in action handlers. Keep scope checks in the
@@ -149,8 +141,7 @@ and tasks. Settings and task forms reload their data on restore or retry. See
 [mod storage](claude-code-mod.md#state-ownership-and-component-patterns) for
 what survives a restart.
 
-- Conversation IDs and authentication tokens are never saved as view state or
-  drafts.
+- Never save conversation IDs or authentication tokens as view state or drafts.
 - Closing or submitting a dialog removes its saved descriptor. Settings stays
   open after saving and updates its draft baseline.
 - Changing scope invalidates outstanding reads and closes stale dialogs. The

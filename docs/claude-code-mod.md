@@ -3,7 +3,7 @@
 Claude Code runs the [Delegated Work pane](../src/hosts/claude-code/mod/)
 without React, a DOM or Node.js. The mod shares the
 [controller and feature logic](panel-architecture.md) with the React panel. See
-[pane controls and limits](host-capabilities.md#claude-code) and
+[how people use the pane](panel-guide.md) and
 [service connections](architecture.md#runtime-boundaries).
 
 ## Design for the pane
@@ -61,8 +61,9 @@ When raising the minimum version, compare its tagged file with the
 [declarations Claude Code writes](https://code.claude.com/docs/en/plugins/mods/create#get-type-definitions-for-your-version)
 to `.claude-plugin/types/claude-code/index.d.ts` inside the fixture plugin
 (`.subagent-platform/dev-mod/`). Update `engines` in
-`plugins/claude-code/.claude-plugin/plugin.json` and the minimum version in the
-[installation guide](../README.md#claude-code).
+`plugins/claude-code/.claude-plugin/plugin.json`. Update the
+[README](../README.md#install) only if the plugin now needs a newer version than
+it lists.
 
 ## Module boundaries
 
@@ -149,7 +150,7 @@ Conversation share Chat data. Use `local.reveal` to scroll a new action into
 view, and anchor history pages to item IDs. `canOpenTask` keeps automatic opens
 off a desk that waits for an answer. Conversation marks messages read only
 through the cursor it displayed, as
-[Claude Code](host-capabilities.md#claude-code) describes.
+[Read and unread tasks](panel-guide.md#read-and-unread-tasks) describes.
 
 Give long labels room to shrink and keep actions visible. Let controls wrap or
 stack with `Labeled` and `isRoomy()`. Use `isTerminal()` for differences in
@@ -209,10 +210,9 @@ set `SUBAGENT_PLATFORM_CLAUDE_PATH` to its absolute path.
   [desktop replay](ui-verification.md#claude-code-pane-captures), run
   `npm run panel:capture -- --surface claude-code search`.
 
-Follow the [design review](ui-verification.md#design-review). For fields, type
-through a redraw and submit with Enter. For navigation, leave and return with a
-draft or a pending read. Check terminal controls and graphical rendering
-separately.
+For fields, type through a redraw and submit with Enter. For navigation, leave
+and return with a draft or a pending read. Check terminal controls and graphical
+rendering separately.
 
 ## Check in Claude Desktop
 

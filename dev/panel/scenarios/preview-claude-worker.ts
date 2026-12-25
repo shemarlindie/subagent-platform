@@ -14,9 +14,7 @@ const previewClaudeReady = {
 } satisfies ProviderReadiness;
 
 /** A ready CLI, whose claude.ai sign-in ends in six days when `signInEnding`. */
-export const previewClaudeReadiness = (
-  signInEnding?: boolean,
-): ProviderReadiness =>
+const previewClaudeReadiness = (signInEnding?: boolean): ProviderReadiness =>
   signInEnding
     ? {
         ...previewClaudeReady,
@@ -33,7 +31,7 @@ const upgradeAdvice =
   " is older than the supported 2.1.352+. Update it using its original installer (see https://code.claude.com/docs/en/setup), or set SUBAGENT_PLATFORM_CLAUDE_PATH to a supported copy.";
 
 /** A located CLI that is older than the supported range. */
-export const previewClaudeUnavailable = {
+const previewClaudeUnavailable = {
   ready: false,
   message: versionPrefix + oldExecutable + upgradeAdvice,
   message_parts: [versionPrefix, { code: oldExecutable }, upgradeAdvice],
@@ -45,20 +43,38 @@ export const previewClaudeUnavailable = {
   },
 } satisfies ProviderReadiness;
 
+/** A CLI without a sign-in, as the service reports it. */
+export const previewSignedOut = (
+  ready: ProviderReadiness,
+  command: string,
+): ProviderReadiness => ({
+  ready: false,
+  details: { ...ready.details, problem: "signed_out" },
+  message: `Run ${command}, then recheck.`,
+  message_parts: ["Run ", { code: command }, ", then recheck."],
+});
+
+function unready(options: PreviewOptions, repository: unknown) {
+  if (options.claudeUnavailable) return { readiness: previewClaudeUnavailable };
+
+  // Without a project the service can't tell, as a project can supply a key.
+  return options.signedOut && repository
+    ? { readiness: previewSignedOut(previewClaudeReady, "claude auth login") }
+    : undefined;
+}
+
 /** The Claude worker the host options describe. */
 export const previewClaudeWorker = (
   options: PreviewOptions,
-  repository: unknown,
+  repository?: unknown,
 ) => ({
   provider: "claude",
   profiles: [...roles],
   // The service skips model discovery while the CLI isn't ready.
-  ...(options.claudeUnavailable
-    ? { readiness: previewClaudeUnavailable }
-    : {
-        ...previewCatalog(options.managedPolicy?.claude, repository),
-        readiness: previewClaudeReadiness(options.claudeSignInEnding),
-      }),
+  ...(unready(options, repository) ?? {
+    ...previewCatalog(options.managedPolicy?.claude, repository),
+    readiness: previewClaudeReadiness(options.claudeSignInEnding),
+  }),
   ...(options.claudeSandboxUnavailable && {
     metadata: claudeMetadataWithoutSandbox,
   }),

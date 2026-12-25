@@ -46,7 +46,7 @@ const uncheckedPresentation: InputPresentation = {
   approveLabel: "Approve this request once",
 };
 
-/** Which Claude Code settings a session loads, and whether their MCP servers join the extension's. */
+/** Which Claude Code settings a session loads, and whether their MCP servers join ours. */
 function settingsOptions(policy: ClaudePolicy) {
   return {
     settingSources: policy.claude_code_settings

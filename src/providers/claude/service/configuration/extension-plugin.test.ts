@@ -8,7 +8,7 @@ import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { extensionPluginOff } from "./extension-plugin.ts";
 import { savedSettings } from "./saved-settings.ts";
 
-test("the extension's plugin is off for every marketplace the settings enable it from", async (t) => {
+test("our own plugin is off for every marketplace the settings enable it from", async (t) => {
   const root = await testDirectory(t, "extension-plugin-");
   const config = join(root, "config");
   const workspace = join(root, "workspace");

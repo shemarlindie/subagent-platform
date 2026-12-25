@@ -417,10 +417,10 @@
       "files": [
         "src/panel/**/*.{ts,tsx}",
         "dev/panel/host/**/*.{ts,tsx}",
-        "dev/panel/showcase/**/*.{ts,tsx}"
+        "dev/showcase/codex/**/*.{ts,tsx}"
       ],
-      // Node scripts beside the showcase they capture.
-      "excludeFiles": ["dev/panel/showcase/capture.ts"],
+      // Runs in Node and drives the page.
+      "excludeFiles": ["dev/showcase/codex/demo.ts"],
       "env": {
         "browser": true
       },
@@ -437,7 +437,10 @@
       // condition, as in `cond ? () => { … } : undefined`. A destructured
       // useSnapshot selection lets no-unused-vars flag fields the component
       // stopped reading.
-      "files": ["src/panel/**/*.{ts,tsx}", "dev/panel/**/*.{ts,tsx}"],
+      "files": [
+        "src/panel/**/*.{ts,tsx}",
+        "dev/{panel,showcase}/**/*.{ts,tsx}"
+      ],
       "rules": {
         "eslint-js/no-restricted-syntax": [
           "error",

@@ -3,18 +3,14 @@
 Use this guide when you implement or change a provider. It defines what a
 provider owns and how it behaves across a task's lifecycle.
 
-- [Configuration](configuration.md) covers user-facing permissions and session
-  restrictions.
-- [Claude execution verification](claude-verification.md) covers live execution
-  checks.
+See [Worker verification](worker-verification.md) for live execution checks.
 
 Export a browser-safe `ProviderDefinition` from the provider's `shared` folder.
 It supplies the ID, discovery metadata, settings and task facts. Native
 permission metadata names the read-only mode for reviewer and researcher tasks
 and the short labels that the panel displays. Set `requiredReadOnlyModeHelp`
-when those roles enforce the mode. A provider whose readiness reports
-`credential_expires_at` sets `signInCommand`, which the panel shows when the
-sign-in nears its end.
+when those roles enforce the mode. A provider that can report its sign-in sets
+`signInCommand`, the command that signs in again. See [Sign-in](#sign-in).
 
 Implement `Provider` in the provider's `service` folder. Its
 `ProviderRegistration.create(store, data)` constructs the worker at startup. A
@@ -27,6 +23,20 @@ definition and registration into the
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Shared control plane | Scheduling, workspaces, recorded diffs, budget checks, task ownership, persistence, conversation messages, steers, drafts and input serialization. |
 | Provider             | Model discovery, native execution, session creation and deletion, and native permissions.                                                          |
+
+## Sign-in
+
+- Return `signedOutReadiness(installation, signInCommand)` only when the CLI
+  confirms it needs a sign-in and has none. When the answer is unclear, slow or
+  fails, stay ready and let the CLI decide. A Codex app server that can't answer
+  still blocks tasks, as it also runs them.
+- Read a signed-out result again when `retryFailed` or `refresh` is set, so a
+  new task or a recheck finds a new sign-in.
+- Set `credential_expires_at` when the CLI reports when the sign-in ends.
+
+Claude reads its account from the SDK session that lists models, and only in a
+project, which can supply its own key. `claude auth status` misses those keys,
+so it supplies only the end date.
 
 ## A turn
 
@@ -56,10 +66,8 @@ queue. Claude uses native streaming input and cancels untaken messages at turn
 end, so the CLI cannot run them as an extra turn. An interrupt ends the current
 turn and keeps the session where possible.
 
-A worker must exit with the service. Claude's CLI and Codex's app server are
-child processes that exit when it does, though on Windows Claude's CLI can leave
-its running command behind. On restart, task control ends the turns that were
-running.
+A worker must exit with the service. On restart, task control ends the turns
+that were running.
 
 A provider with `retainsExecution` gets `RunContext.execution` on every turn,
 which records its prompt and steer submissions. Its rules:
@@ -97,12 +105,10 @@ A provider passes the worker's wrap-up with `RunContext.wrappedUp`. Task control
 checks off the plan and adds the latest wrap-up to the turn's `agent.reply` as
 `wrap_up`. A steer taken after it drops it.
 
-Claude workers get `update_plan`, `wrap_up`, `show_visual` and `visual_guide`
-from the in-process `subx` MCP server. Their calls need no approval and show no
-tool rows. Subagents can't call them. `visual_guide` returns style rules for
-visuals, plus a section for each kind the worker names. A `SessionStart` hook
-gives an open plan back to the worker after a compaction. Claude Code's
-`Artifact` tool is blocked, since it publishes to the signed-in claude.ai
+Claude workers get these reporting tools from the in-process `subx` MCP server.
+Their calls need no approval and show no tool rows, and subagents can't call
+them. A `SessionStart` hook gives an open plan back after a compaction. Claude
+Code's `Artifact` tool is blocked, since it publishes to the signed-in claude.ai
 account outside the task.
 
 Codex identifies completed items by thread, turn and item ID. Child activity
@@ -121,13 +127,9 @@ without `cost_budget` reports no cost, the turn records `null`.
 
 ## Recording file edits
 
-Report each successful text edit through `RunContext.fileChanged(edit)`. A
-`FileEdit` contains:
-
-- `path`, as the tool reported it.
-- `hunks`, a unified diff against the file just before that edit.
-- Optional `created` and `deleted` flags.
-- `source`, either `"tool"` or `"command"`.
+Report each successful text edit through `RunContext.fileChanged(edit)`, with a
+unified diff against the file just before that edit. See
+[`FileEdit`](../src/core/service/features/providers/types.ts).
 
 Call `editUnrecorded(path, source)` when you know the changed file but not its
 hunks. Pass `"tool"` for an edit tool so the incomplete diff keeps its source.
@@ -139,12 +141,8 @@ through their parent directory. It drops paths outside the task workspace or
 inside `.git`, and composes each edit into the durable task and latest-turn
 diffs immediately.
 
-- Turn start clears only the latest-turn rows.
-- Steers the CLI runs as extra turns stay attributed to the current service
-  turn.
-- Failed and interrupted turns keep their edits.
-- Late child edits update the task diff. They also update the latest-turn diff
-  if no newer turn has started.
+Turn start clears only the latest-turn rows. Late child edits update the task
+diff, and the latest-turn diff if no newer turn has started.
 
 The changes feature owns composition and persistence. A contradictory or missing
 edit marks that file incomplete and clears its hunks, and later edits cannot
@@ -154,9 +152,8 @@ reads and recording limits.
 ### Claude edit recording
 
 Claude records edits in a `PostToolUse` hook beside its permission hook,
-including subagent calls. The hook maps `tool_response` through the pure
-`claudeFileEdits` function. Main-worker stream results support fixture replay,
-but subagent stream results lack the data recording needs. Recording errors are
+including subagent calls, and maps `tool_response` through `claudeFileEdits`.
+Subagent stream results lack the data recording needs. Recording errors are
 logged and never block or deny a tool.
 
 The mapper handles each response this way:
@@ -209,10 +206,6 @@ provider rejects it with `start_rejected`, the service records
 
 ## Presentation and settings
 
-Worker discovery exposes serializable `Provider.metadata` for delegation forms,
-including native permission controls, effort choices and budget help. Providers
-also define their settings schemas and sections.
-
 The approval decision maker is shared by every provider. A provider whose native
 checks leave permission requests open sets `nativePermissions.approvalDecider`,
 and its task policy defaults the task's decider to the `approvals.decider`
@@ -231,21 +224,12 @@ incomplete event data for inspection. See
 [Architecture](architecture.md#code-ownership) for the shared event validation
 boundary.
 
-Claude omits original responses by default. Enable
-[full-event recording](configuration.md#environment-variables) to retain them
-for diagnostics and fixture recording. In that mode, every event derived from
-one received response carries the same unique `response_ref`, and only the first
-also carries the response as `raw_response`. The store keeps that original
-outside the event data and drops `raw_response` from any event without a
-`response_ref`.
-
-Claude events also omit file contents by default. Read, Write, Edit and
-NotebookEdit calls keep their paths and options in `tool.started.input`, without
-`content`, `old_string`, `new_string` or `new_source`. A successful result's
-`tool.completed.content` reads "File content isn't stored." and a failed result
-keeps its error text. Approval prompts and the Changes tab read their own
-copies, so they keep full file contents. Full-event recording keeps file
-contents in the events.
+Claude leaves original responses and file contents out of events by default.
+Tool inputs keep paths and options, and a successful file read or edit shows
+"File content isn't stored."
+[Full events](configuration.md#environment-variables) keep both. Every event
+derived from one response then carries the same `response_ref`, and only the
+first carries it as `raw_response`.
 
 ## Stored provider state
 
@@ -255,8 +239,7 @@ Store and validate provider-specific options under
 Claude tasks store their native permission mode, permission source, approval
 decision maker and resolved session restrictions under
 `provider_options.claude`. The shared `approval_mode` serves providers with
-whole-execution approval. Changing the execution approval default does not
-change Claude's native defaults.
+whole-execution approval.
 
 A session can run with less than a task asked for, such as when managed policy
 rules out its mode. Requested values stay as they were.
@@ -268,27 +251,23 @@ differences under `effective` and emits `agent.limited` for each new one. Codex
 stores the verified thread settings and emits any new permission reduction
 notice when a thread opens.
 
-`prompt_cache` holds what the cache timer shows, and `context_usage` what the
-context meter shows. Claude records them in `prompt-cache.ts` and
-`context-usage.ts` under `src/providers/claude/service/runtime/`.
-
 A provider calls `RunContext.promptSent` once the worker has the prompt, and
 `RunContext.promptHeld` if the turn ends before then. The next turn sends held
 instructions again, as it does after a restart before `promptSent`.
 
 ## Provider lifecycle methods
 
-| Method                                 | Purpose                                                                                                                                         |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `capabilities`                         | Declares supported task features and limits. The control plane rejects unsupported budgets before execution.                                    |
-| `readiness()`                          | Optional. Checks the local runtime and can block new tasks while the worker stays visible. Authentication and network failures can still occur. |
-| `models(settings)`                     | Optional. Supplies model and effort suggestions using the requesting user's settings. Custom model IDs are still accepted.                      |
-| `policy(settings)`                     | Optional. Reports managed limits for new tasks. An absent policy means the limits are unknown. Checks continue as tasks run.                    |
-| `commands(task)`                       | Optional. Lists task commands for suggestions and send checks. Providers can cache the list.                                                    |
-| `deleteSession(task, expectedVersion)` | Optional. Removes the confirmed session resources. Rejects a changed version.                                                                   |
-| `sessionDeletionStatus(task)`          | Required for session deletion. Lists the verified resources and their version for confirmation.                                                 |
-| `setSessionArchived(task, archived)`   | Optional. Follows local archive and unarchive. The next turn waits for this hook. Failures are logged and preserve the local change.            |
-| `close()`                              | Optional. Releases provider resources during service shutdown.                                                                                  |
+[`Provider`](../src/core/service/features/providers/types.ts) describes each
+method. Beyond their signatures:
+
+- Task control rejects budgets that `capabilities` doesn't support before the
+  task runs.
+- An absent `policy` means the limits are unknown.
+- `sessionDeletionStatus` is required for session deletion. It lists the
+  verified resources and their version, and `deleteSession` rejects a changed
+  version.
+- The next turn waits for `setSessionArchived`. A failure is logged and keeps
+  the local change.
 
 When the provider creates a native session, it calls
 `RunContext.session(id, stateRef)` so the service stores the session's identity,

@@ -9,6 +9,7 @@ import { budgetRaiseSchema } from "../../../src/core/shared/tasks/model.ts";
 import * as taskList from "../../../src/core/shared/tasks/task-list.ts";
 import {
   catalogRead,
+  codexReadiness,
   previewAbout,
   previewCodexWorker,
   previewRuntimeChoice,
@@ -66,6 +67,8 @@ export type PreviewOptions = {
   claudeUnavailable?: boolean;
   /** Reports Claude's claude.ai sign-in ending within the warning period. */
   claudeSignInEnding?: boolean;
+  /** Reports no sign-in for Codex, and for Claude in a project. */
+  signedOut?: boolean;
   /** Reports that Claude can't sandbox Bash, with the sandbox required in settings. */
   claudeSandboxUnavailable?: boolean;
   /** Reports that Codex has no Windows sandbox set up. */
@@ -542,8 +545,11 @@ export function previewTool(
       previewClaudeWorker(options, args.repository),
       {
         ...previewCodexWorker,
+        readiness: codexReadiness(options.signedOut),
         metadata: previewSandboxMetadata(options),
-        policy: options.managedPolicy?.codex,
+        ...(options.signedOut
+          ? { models: undefined }
+          : { policy: options.managedPolicy?.codex }),
       },
     ]),
     // Built with the service's own section builder, so the preview matches it.

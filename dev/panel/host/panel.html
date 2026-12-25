@@ -5,17 +5,15 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Delegated Work</title>
     <script>
-      // ?now=<ms> freezes the clock before the panel loads, so the showcase's
-      // elapsed times read the same in every capture. With &tick the clock
-      // runs on from there, and setShowcaseNow(ms) moves it.
+      // ?now=<ms> sets the clock before the panel loads, so the showcase's
+      // elapsed times read the same in every capture. setShowcaseNow(ms)
+      // moves it.
       (() => {
-        const params = new URLSearchParams(location.search);
-        let base = Number(params.get("now"));
+        let base = Number(new URLSearchParams(location.search).get("now"));
         if (!base) return;
-        const tick = params.has("tick");
         const RealDate = Date;
         let setAt = RealDate.now();
-        const current = () => (tick ? base + RealDate.now() - setAt : base);
+        const current = () => base + RealDate.now() - setAt;
 
         window.Date = class extends RealDate {
           constructor(...args) {

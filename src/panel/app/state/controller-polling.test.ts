@@ -4,12 +4,14 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import { panelSettingsDefaults } from "../../../core/shared/settings/settings-schema.ts";
 import {
+  claudeWorker,
   deferred,
   flush,
   setup,
   task,
   type FakeTransport,
 } from "./controller-test-harness.ts";
+import type { Controller } from "./controller.ts";
 import type { Task } from "./types.ts";
 
 /** Fake all timers or just timeouts when the clock should keep running. */
@@ -430,18 +432,7 @@ test("background refresh checks readiness without catalogs and reuses ready work
   let ready = false;
 
   transport.handler = (name) =>
-    name === "list_workers"
-      ? [
-          {
-            provider: "claude",
-            profiles: ["reviewer"],
-            capabilities: {},
-            readiness: ready
-              ? { ready: true, details: {} }
-              : { ready: false, message: "Claude Code not found", details: {} },
-          },
-        ]
-      : undefined;
+    name === "list_workers" ? [claudeWorker(ready)] : undefined;
 
   const workerReads = () =>
     transport.calls.filter((call) => call.name === "list_workers").length;
@@ -546,6 +537,14 @@ test("a held wait's view older than the one applied is ignored", async () => {
   );
 });
 
+const projectReads = (transport: FakeTransport) =>
+  transport.calls.filter(
+    (call) => call.name === "list_workers" && call.args.repository,
+  ).length;
+
+const projectReady = (controller: Controller) =>
+  controller.getSnapshot().projectWorkers["/repo"]?.[0]?.readiness?.ready;
+
 test("a pending project read is shared, dropped once the global workers change, and kept until replaced", async () => {
   const { controller, transport } = setup();
 
@@ -556,27 +555,13 @@ test("a pending project read is shared, dropped once the global workers change, 
     if (name !== "list_workers") return undefined;
     if (args.repository && !ready) return projectRead.promise;
 
-    return [
-      {
-        provider: "claude",
-        profiles: [],
-        capabilities: {},
-        readiness: ready
-          ? { ready: true, details: {} }
-          : { ready: false, message: "Claude Code not found", details: {} },
-      },
-    ];
+    return [claudeWorker(ready)];
   };
-
-  const projectReads = () =>
-    transport.calls.filter(
-      (call) => call.name === "list_workers" && call.args.repository,
-    ).length;
 
   await controller.start();
   void controller.projectWorkerReads.load("/repo");
   void controller.projectWorkerReads.load("/repo");
-  assert.equal(projectReads(), 1);
+  assert.equal(projectReads(transport), 1);
 
   // Claude becoming ready drops the pending read, which arrives stale.
   ready = true;
@@ -587,69 +572,49 @@ test("a pending project read is shared, dropped once the global workers change, 
 
   void controller.projectWorkerReads.load("/repo");
   await flush();
-  assert.equal(projectReads(), 2);
+  assert.equal(projectReads(transport), 2);
 
-  const shownReady = () =>
-    controller.getSnapshot().projectWorkers["/repo"]?.[0]?.readiness?.ready;
-
-  assert.equal(shownReady(), true);
+  assert.equal(projectReady(controller), true);
 
   // Forms keep the folder's workers until the reread a change calls for lands.
   transport.projects = [{ repository: "/repo", kind: "repository" }];
   await controller.refresh();
   await flush();
   assert.equal(controller.getSnapshot().projects.length, 1);
-  assert.equal(shownReady(), true);
+  assert.equal(projectReady(controller), true);
 });
 
 test("a project's workers are read each time a form asks, and a failed read keeps what it showed", async () => {
   const { controller, transport } = setup();
 
-  const worker = (ready: boolean) => ({
-    provider: "claude",
-    profiles: [],
-    capabilities: {},
-    readiness: ready
-      ? { ready: true, details: {} }
-      : { ready: false, message: "Claude Code not found", details: {} },
-  });
-
   const answers: (() => unknown)[] = [
-    () => [worker(false)],
+    () => [claudeWorker(false)],
     () => Promise.reject(new Error("Service restarting")),
   ];
 
   transport.handler = (name, args) => {
     if (name !== "list_workers") return undefined;
 
-    return args.repository ? answers.shift()?.() : [worker(true)];
+    return args.repository ? answers.shift()?.() : [claudeWorker(true)];
   };
-
-  const projectReads = () =>
-    transport.calls.filter(
-      (call) => call.name === "list_workers" && call.args.repository,
-    ).length;
-
-  const shownReady = () =>
-    controller.getSnapshot().projectWorkers["/repo"]?.[0]?.readiness?.ready;
 
   await controller.start();
   await controller.projectWorkerReads.load("/repo");
-  assert.equal(shownReady(), false);
+  assert.equal(projectReady(controller), false);
 
   await controller.projectWorkerReads.load("/repo");
-  assert.equal(projectReads(), 2);
-  assert.equal(shownReady(), false);
+  assert.equal(projectReads(transport), 2);
+  assert.equal(projectReady(controller), false);
 
   // Refreshes leave project reads to the forms.
   await controller.refresh();
   await flush();
-  assert.equal(projectReads(), 2);
+  assert.equal(projectReads(transport), 2);
 
   // A failed first read has no scoped choices to keep, so the form offers retry.
   answers.push(
     () => Promise.reject(new Error("Disconnected")),
-    () => [worker(true)],
+    () => [claudeWorker(true)],
   );
 
   await controller.projectWorkerReads.load("/fresh");
@@ -671,4 +636,37 @@ test("a project's workers are read each time a form asks, and a failed read keep
     repository: "/fresh",
     catalog: "refresh",
   });
+});
+
+test("workers are read for the panel's project, and a recheck wins over an older read", async () => {
+  const { controller, transport } = setup();
+  const older = deferred<unknown>();
+
+  transport.handler = (name, { repository, catalog }) => {
+    if (name !== "list_workers") return undefined;
+    if (repository !== "/repo") return [claudeWorker(false)];
+
+    return catalog === "refresh" ? [claudeWorker(true)] : older.promise;
+  };
+
+  await controller.start();
+
+  controller.applyScope(
+    { panel_scope: { conversation_id: null, repository: "/repo" } },
+    false,
+  );
+
+  // A sign-out outside this project says nothing about it.
+  assert.equal(controller.getSnapshot().workers[0]?.readiness, undefined);
+
+  const read = controller.workerReads.refresh();
+  await controller.workerReads.refresh(true);
+  older.reject(new Error("Stale read failed"));
+  await read;
+  assert.equal(controller.getSnapshot().workers[0]?.readiness?.ready, true);
+
+  // A form on the same project keeps that readiness when its own read fails.
+  await controller.projectWorkerReads.load("/repo");
+
+  assert.equal(projectReady(controller), true);
 });

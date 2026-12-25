@@ -36,17 +36,21 @@ import { previewTasks } from "../panel/scenarios/fixtures.ts";
 import { livePreview } from "../panel/scenarios/live-preview.ts";
 import { previewPlanUsage } from "../panel/scenarios/plan-usage.ts";
 import { PREVIEW_THREAD } from "../panel/scenarios/scenario-context.ts";
+import { storyAt, storyChangeCounts } from "../showcase/claude-code/story.ts";
+import type { Moment } from "../showcase/story.ts";
 
 const {
   host = {},
   task,
   log,
   clock,
+  story,
 } = JSON.parse(process.env.MOD_CAPTURE ?? "{}") as {
   host?: Partial<Settings>;
   task?: string;
   log?: string;
   clock?: boolean;
+  story?: boolean;
 };
 
 const options = fixtureOptions({ successfulBudgetUpdates: true, ...host });
@@ -60,6 +64,8 @@ let opening = true;
 
 /** Fixture waits return at once, so they pause to keep the panel from spinning. */
 const WAIT_PAUSE_MS = 400;
+/** Short enough for a recorded reply to stream smoothly. */
+const STORY_PAUSE_MS = 60;
 
 /**
  * The desk's own actions. An answer leaves the request listed, as the service
@@ -81,16 +87,30 @@ function deskAction(name: string, args: Record<string, unknown>) {
   };
 }
 
+/** Where the replay is, from the process that runs it. */
+async function clockValue<T>() {
+  if (!log) throw new Error("The replay has no clock");
+
+  return (await (await fetch(log)).json()) as T;
+}
+
+/** The fixture service's answer, with the demo's own change totals. */
+async function serviceTool(name: string, args: Record<string, unknown>) {
+  return story && name === "app_get_change_counts"
+    ? storyChangeCounts(await clockValue<Moment>())
+    : fixtureServiceTool(name, args);
+}
+
 async function result(name: string, args: Record<string, unknown>) {
   const action = deskAction(name, args);
   if (action) return action;
 
-  if (FIXTURE_SERVICE_TOOLS.includes(name)) {
-    return fixtureServiceTool(name, args);
-  }
+  if (FIXTURE_SERVICE_TOOLS.includes(name)) return serviceTool(name, args);
 
   if (name === "app_wait_for_updates") {
-    await new Promise((resolve) => setTimeout(resolve, WAIT_PAUSE_MS));
+    await new Promise((resolve) =>
+      setTimeout(resolve, story ? STORY_PAUSE_MS : WAIT_PAUSE_MS),
+    );
   }
 
   // Only the launch request selects a task. Later scope changes belong to the pane.
@@ -108,13 +128,13 @@ async function result(name: string, args: Record<string, unknown>) {
 
   let data;
 
-  if (clock && log) {
-    const response = await fetch(log);
-
-    const { elapsed, epoch } = (await response.json()) as {
+  if (story) {
+    data = storyAt(await clockValue<Moment>());
+  } else if (clock) {
+    const { elapsed, epoch } = await clockValue<{
       elapsed: number;
       epoch: number;
-    };
+    }>();
 
     data = { ...livePreview(elapsed, epoch), tasks: previewTasks };
   }

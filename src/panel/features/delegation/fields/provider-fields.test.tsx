@@ -187,7 +187,7 @@ test("an unfamiliar worker supplies its native permissions and budget presentati
   );
 });
 
-test("Use extension setting names the mode a read-only profile runs", (t) => {
+test("Use saved default names the mode a read-only profile runs", (t) => {
   t.onTestFinished(cleanup);
 
   function Form() {
@@ -206,10 +206,7 @@ test("Use extension setting names the mode a read-only profile runs", (t) => {
 
   const view = render(<Form />);
 
-  assert.match(
-    view.container.textContent ?? "",
-    /Use extension setting \(Plan\)/,
-  );
+  assert.match(view.container.textContent ?? "", /Use saved default \(Plan\)/);
 });
 
 test("workers without native mode selection do not offer approval delegation", (t) => {

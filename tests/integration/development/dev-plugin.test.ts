@@ -20,30 +20,10 @@ import {
   challengeHeader,
   healthProof,
 } from "../../../src/core/service/platform/service/health-proof.ts";
-import { locateClaudeCli } from "../../../src/providers/claude/service/configuration/executable.ts";
-import { locateCodex } from "../../../src/providers/codex/service/configuration/executable.ts";
 import { serveTestServer, testDirectory } from "../../support/helpers.ts";
+import { claudeCli, codexCli } from "../../support/host-clis.ts";
 
 const exec = promisify(execFile);
-
-const codex =
-  process.env.CODEX_BIN ||
-  (await locateCodex(process.env, process.platform))?.path;
-
-const located = await locateClaudeCli(process);
-
-const claudeOverride =
-  process.env.SUBAGENT_PLATFORM_CLAUDE_PATH ||
-  ("problem" in located && process.platform === "win32"
-    ? join(
-        process.cwd(),
-        "node_modules",
-        `@anthropic-ai/claude-agent-sdk-win32-${process.arch}`,
-        "claude.exe",
-      )
-    : undefined);
-
-const claude = claudeOverride ?? ("path" in located ? located.path : undefined);
 
 // Exercise the real packaging and CLI with a tiny build and isolated state.
 async function fixture(t: TestContext) {
@@ -59,7 +39,9 @@ async function fixture(t: TestContext) {
 
   for (const file of [
     "scripts/assemble-release.mjs",
+    "scripts/host-plugins.mjs",
     ".agents/plugins/marketplace.json",
+    ".claude-plugin/marketplace.json",
     "README.md",
     "LICENSE",
   ]) {
@@ -104,7 +86,7 @@ for (const file of ["main.js", "start-service.js", "stdio.js", "claude-code-stdi
     ),
     CODEX_HOME: codexHome,
     CLAUDE_CONFIG_DIR: claudeConfig,
-    SUBAGENT_PLATFORM_CLAUDE_PATH: claudeOverride,
+    SUBAGENT_PLATFORM_CLAUDE_PATH: process.env.SUBAGENT_PLATFORM_CLAUDE_PATH,
     SUBAGENT_PLATFORM_DATA: data,
   };
 
@@ -124,8 +106,8 @@ for (const file of ["main.js", "start-service.js", "stdio.js", "claude-code-stdi
           env: { ...env, ...extra },
         },
       ),
-    codex: (...args: string[]) => exec(codex ?? "codex", args, { env }),
-    claude: (...args: string[]) => exec(claude ?? "claude", args, { env }),
+    codex: (...args: string[]) => exec(codexCli.path, args, { env }),
+    claude: (...args: string[]) => exec(claudeCli.path, args, { env }),
     installed: () =>
       readdir(
         join(codexHome, "plugins/cache/shemarlindie", name, version, "dist"),
@@ -133,7 +115,7 @@ for (const file of ["main.js", "start-service.js", "stdio.js", "claude-code-stdi
   };
 }
 
-describe.skipIf(!codex)("dev plugin script", () => {
+describe.skipIf(codexCli.skip)("dev plugin script", () => {
   test("updates a same-version build and uninstalls repeatedly", async (t) => {
     const { run, installed, codex } = await fixture(t);
     await run("install", { BUILD_ID: "old" });
@@ -215,7 +197,7 @@ describe.skipIf(!codex)("dev plugin script", () => {
   });
 });
 
-test.skipIf(!claude)(
+test.skipIf(claudeCli.skip)(
   "Claude Code updates a same-version build and uninstalls repeatedly",
   async (t) => {
     const { run, claude } = await fixture(t);

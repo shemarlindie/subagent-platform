@@ -1,23 +1,21 @@
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { execFile } from "node:child_process";
 import {
-  access,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   realpath,
-  rm,
+  writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { afterAll, beforeAll, describe, test } from "vitest";
+import { test, type TestContext } from "vitest";
 
+import { testDirectory } from "../../support/helpers.ts";
+import { claudeCli, codexCli } from "../../support/host-clis.ts";
 import { extractPackage } from "../../support/packed-package.ts";
 import {
   packagedService,
@@ -30,48 +28,12 @@ import {
 const exec = promisify(execFile);
 
 /**
- * The Codex CLI to install with, as a command and leading arguments:
- * CODEX_BIN, or codex on PATH. On Windows, npm's codex shims need a shell,
- * so this Node runs the npm package's script beside them.
- */
-function findCodex(): [string, string[]] | undefined {
-  if (process.env.CODEX_BIN) return [process.env.CODEX_BIN, []];
-
-  if (process.platform !== "win32") {
-    try {
-      return [execFileSync("which", ["codex"]).toString().trim(), []];
-    } catch {
-      return undefined;
-    }
-  }
-
-  try {
-    const [first = ""] = execFileSync("where", ["codex"])
-      .toString()
-      .split(/\r?\n/);
-
-    const shim = first.trim();
-
-    if (/\.exe$/i.test(shim)) return [shim, []];
-
-    const script = join(
-      dirname(shim),
-      "node_modules/@openai/codex/bin/codex.js",
-    );
-
-    return existsSync(script) ? [process.execPath, [script]] : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-const codex = findCodex();
-
-/**
  * A published marketplace to install in place of the packed release, such as
  * owner/repo@v1.2.3. The release workflow sets it after publishing.
  */
 const published = process.env.MARKETPLACE_SOURCE;
+
+const id = "subagent-platform@shemarlindie";
 
 /** The fields of a `codex mcp list --json` entry that this test reads. */
 type McpServer = {
@@ -84,124 +46,168 @@ type McpServer = {
   };
 };
 
-// CI installs @openai/codex. Without it there is nothing to install with.
-describe.skipIf(!codex)("marketplace install with the Codex CLI", () => {
-  let root: string;
-  let codexHome: string;
-  let service: Service;
+/** The fields of a `claude plugin list --json` entry that this test reads. */
+type ClaudePlugin = {
+  id: string;
+  version: string;
+  installPath: string;
+  mcpServers: { subx: { command: string; args: string[] } };
+};
 
-  const runCodex = (...args: string[]) => {
-    assert.ok(codex);
-    const [command, leading] = codex;
+/** Runs a host's server command against an isolated service and checks both versions. */
+async function checkServer(
+  service: Service,
+  version: string,
+  command: { command: string; args: string[]; cwd: string },
+  env: Record<string, string>,
+) {
+  const client = new Client({ name: "marketplace-test", version: "1" });
 
-    return exec(command, [...leading, ...args], {
-      env: { ...process.env, CODEX_HOME: codexHome },
-      maxBuffer: 16 * 1024 * 1024,
+  await client.connect(
+    new StdioClientTransport({
+      ...command,
+      env: serviceEnv(service, env),
+      stderr: "pipe",
+    }),
+  );
+
+  try {
+    assert.equal(client.getServerVersion()?.version, version);
+    const { tools } = await client.listTools();
+    assert.ok(tools.some((tool) => tool.name === "start_task"));
+
+    const result = await client.callTool({
+      name: "list_projects",
+      arguments: {},
     });
-  };
 
-  beforeAll(async () => {
-    root = await realpath(await mkdtemp(join(tmpdir(), "marketplace-")));
-    codexHome = join(root, "codex-home");
-    await mkdir(codexHome);
-    service = await packagedService(join(root, "data"));
+    assert.ok(!result.isError, JSON.stringify(result.content));
+  } finally {
+    await client.close();
+  }
 
-    // Codex fetches a published marketplace, so there is nothing to pack.
-    if (published) return;
+  const health = await (
+    await fetch(`${await serviceOrigin(service)}/health`)
+  ).json();
 
-    // Assemble from the existing build (pretest builds it).
-    await access(resolve("dist/stdio.js"));
+  assert.equal(health.version, version);
+  // The plugin's proxy started this service, so a later plugin update can
+  // hand it over to the new version.
+  assert.equal(health.launcher, "stdio");
+}
 
-    await extractPackage(root);
-  }, 120_000);
+/** An isolated home and service, with the marketplace to install from. */
+async function setup(t: TestContext, host: "codex" | "claude-code") {
+  const root = await realpath(await testDirectory(t, "marketplace-"));
+  const home = join(root, "home");
+  await mkdir(home);
 
-  afterAll(async () => {
-    await stopService(service).catch(() => {});
+  const service = await packagedService(join(root, "data"));
+  t.onTestFinished(() => stopService(service).catch(() => {}));
 
-    // Windows can release SQLite and directory handles just after process exit.
-    await rm(root, {
-      recursive: true,
-      force: true,
-      maxRetries: 10,
-      retryDelay: 100,
-    });
-  });
+  const source = published ?? (await extractPackage(root, host)).pkg;
+  const { version } = JSON.parse(await readFile("package.json", "utf8"));
 
-  test("installs from the marketplace and serves over Codex's MCP command", async () => {
-    await runCodex(
-      "plugin",
-      "marketplace",
-      "add",
-      published ?? join(root, "package"),
-    );
+  return { root, home, service, source, version: version as string };
+}
 
-    await runCodex("plugin", "add", "subagent-platform@shemarlindie");
+test.skipIf(codexCli.skip)(
+  "installs from the marketplace and serves over Codex's MCP command",
+  async (t) => {
+    const { home, service, source, version } = await setup(t, "codex");
 
-    const { version } = JSON.parse(await readFile("package.json", "utf8"));
+    const run = (...args: string[]) =>
+      exec(codexCli.path, args, {
+        env: { ...process.env, CODEX_HOME: home },
+        maxBuffer: 16 * 1024 * 1024,
+      });
+
+    await run("plugin", "marketplace", "add", source);
+    await run("plugin", "add", id);
 
     // Codex's own cache layout: plugins/cache/<marketplace>/<plugin>/<version>.
-    const plugin = join(
-      codexHome,
-      "plugins/cache/shemarlindie/subagent-platform",
-    );
+    const plugin = join(home, "plugins/cache/shemarlindie/subagent-platform");
 
     // A published source must be the checkout's version, which the checks below expect.
-    const versions = await readdir(plugin);
-
-    assert.deepEqual(
-      versions,
-      [version],
-      `Codex installed ${versions.join(", ")}, but the checkout is ${version}`,
-    );
-
-    const installed = join(plugin, version);
-
-    await access(join(installed, "dist/stdio.js"));
+    assert.deepEqual(await readdir(plugin), [version]);
 
     const servers: McpServer[] = JSON.parse(
-      (await runCodex("mcp", "list", "--json")).stdout,
+      (await run("mcp", "list", "--json")).stdout,
     );
 
     const server = servers.find((entry) => entry.name === "subx");
 
     assert.ok(server, JSON.stringify(servers));
-    assert.equal(server.transport.env.PLUGIN_ROOT, installed);
+    assert.equal(server.transport.env.PLUGIN_ROOT, join(plugin, version));
 
-    // Run the command Codex would, against an isolated data directory and port.
-    const client = new Client({ name: "marketplace-test", version: "1" });
+    // Run the command Codex would.
+    const { command, args, cwd, env } = server.transport;
+    await checkServer(service, version, { command, args, cwd }, env);
+  },
+  120_000,
+);
 
-    await client.connect(
-      new StdioClientTransport({
-        command: server.transport.command,
-        args: server.transport.args,
-        cwd: server.transport.cwd,
-        env: serviceEnv(service, server.transport.env),
-        stderr: "pipe",
+test.skipIf(claudeCli.skip)(
+  "installs from the marketplace and connects subx in Claude Code",
+  async (t) => {
+    const { root, home, service, source, version } = await setup(
+      t,
+      "claude-code",
+    );
+
+    const run = async (...args: string[]) => {
+      const { stdout } = await exec(claudeCli.path, args, {
+        cwd: root,
+        env: serviceEnv(service, { CLAUDE_CONFIG_DIR: home }),
+      });
+
+      return stdout;
+    };
+
+    // Claude Code connects a plugin's servers only in a trusted folder.
+    await writeFile(
+      join(home, ".claude.json"),
+      JSON.stringify({
+        projects: {
+          [root.replaceAll("\\", "/")]: { hasTrustDialogAccepted: true },
+        },
       }),
     );
 
-    try {
-      assert.equal(client.getServerVersion()?.version, version);
-      const { tools } = await client.listTools();
-      assert.ok(tools.some((tool) => tool.name === "start_task"));
+    if (!published) await run("plugin", "validate", "--strict", source);
+    await run("plugin", "marketplace", "add", source);
+    await run("plugin", "install", id);
 
-      const result = await client.callTool({
-        name: "list_projects",
-        arguments: {},
-      });
+    const plugins: ClaudePlugin[] = JSON.parse(
+      await run("plugin", "list", "--json"),
+    );
 
-      assert.ok(!result.isError, JSON.stringify(result.content));
-    } finally {
-      await client.close();
-    }
+    const installed = plugins.find((plugin) => plugin.id === id);
 
-    const health = await (
-      await fetch(`${await serviceOrigin(service)}/health`)
-    ).json();
+    assert.ok(installed, JSON.stringify(plugins));
+    assert.equal(installed.version, version);
 
-    assert.equal(health.version, version);
-    // The plugin's proxy started this service, so a later plugin update can
-    // hand it over to the new version.
-    assert.equal(health.launcher, "stdio");
-  });
-});
+    // Run the command Claude Code would, which expands the plugin's folder.
+    const { command, args } = installed.mcpServers.subx;
+    const { installPath } = installed;
+
+    await checkServer(
+      service,
+      version,
+      {
+        command,
+        args: args.map((arg) =>
+          arg.replace("${CLAUDE_PLUGIN_ROOT}", installPath),
+        ),
+        cwd: root,
+      },
+      { CLAUDE_PLUGIN_ROOT: installPath },
+    );
+
+    assert.match(
+      await run("mcp", "list"),
+      /^plugin:subagent-platform:subx: .*Connected$/m,
+    );
+  },
+  120_000,
+);

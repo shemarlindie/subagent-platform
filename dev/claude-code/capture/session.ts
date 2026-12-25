@@ -73,10 +73,17 @@ export async function withSession<T>(
   theme: string,
   bundle: string | undefined,
   capture: (session: Session) => Promise<T>,
-  fixtures: { host?: Record<string, unknown>; task?: string } = {},
+  fixtures: {
+    host?: Record<string, unknown>;
+    task?: string;
+    /** Serves the showcase's story, at the moment `preview.time` returns. */
+    story?: boolean;
+  } = {},
   preview?: {
-    time?: () => { elapsed: number; epoch: number };
-    closed: Promise<void>;
+    /** Where the replay is: the live preview's clock, or a story's moment. */
+    time?: () => object;
+    /** Ends the session early, as when a dev host tab closes. */
+    closed?: Promise<void>;
     onCall: (call: FixtureCall) => void;
   },
 ) {
@@ -186,7 +193,7 @@ export async function withSession<T>(
     });
 
     // The tab can close while the CLI is still starting.
-    const result = await (preview
+    const result = await (preview?.closed
       ? Promise.race([running, preview.closed])
       : running);
 

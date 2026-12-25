@@ -11,7 +11,7 @@ import { newTaskSessionId } from "../../features/delegation/new-task/new-task-va
 import { ProjectWorkerReads } from "../../features/delegation/project-worker-reads.ts";
 import { ProjectActions } from "../../features/projects/project-actions.ts";
 import { SandboxSetupActions } from "../../features/providers/sandbox-setup-actions.ts";
-import { workersStale } from "../../features/providers/worker-freshness.ts";
+import { WorkerReads } from "../../features/providers/worker-reads.ts";
 import { PanelSettingsActions } from "../../features/settings/panel-settings-actions.ts";
 import { DraftFollower } from "../../features/tasks/chat/drafts/draft-follower.ts";
 import {
@@ -80,7 +80,6 @@ import type {
   TaskList,
   Transport,
   UiStatePersistence,
-  Worker,
 } from "./types.ts";
 import { UndoHistory } from "./undo-history.ts";
 import { UpdateFollower, type PreviewFeed } from "./update-follower.ts";
@@ -179,28 +178,22 @@ export class Controller {
   readonly dialogs: DialogDrafts;
   private viewStateReady = false;
   private timer?: ReturnType<typeof setTimeout>;
-  /** When workers were last read, so a CLI that breaks mid-session still shows. */
-  private workersReadAt = 0;
   private readProjects = sharedRequest(() =>
     this.tool<Project[]>("list_projects"),
   );
 
-  private readWorkers = sharedRequest(() =>
-    this.tool<Worker[]>("list_workers", { catalog: "omit" }),
-  );
+  readonly workerReads = new WorkerReads(this.stateContext);
 
-  readonly projectWorkerReads = new ProjectWorkerReads(this.stateContext);
+  readonly projectWorkerReads = new ProjectWorkerReads({
+    ...this.stateContext,
+    showsWorkersOf: (repository) => this.workerReads.shows(repository),
+  });
 
   /** Shared reads for the new-task composer and Advanced task dialog. */
   private formContext = {
     ...this.stateContext,
     readProjects: () => this.readProjects(),
-    readWorkers: async () => {
-      const workers = await this.readWorkers();
-      this.workersReadAt = Date.now();
-
-      return workers;
-    },
+    refreshWorkers: () => this.workerReads.refresh(),
     refresh: () => this.run(() => this.refresh()),
   };
 
@@ -638,8 +631,9 @@ export class Controller {
 
     this.restoreProject(view.projects);
     const version = this.state.scopeVersion;
-    const stale = workersStale(this.state.workers, this.workersReadAt);
-    if (stale) this.run(() => this.refreshWorkers(version));
+
+    // Without holding up the task list.
+    if (this.workerReads.stale()) this.run(() => this.workerReads.refresh());
     if (version !== request.scope) return "again";
 
     // A list read that lacks a newer selection, or holds other pages than the
@@ -730,16 +724,6 @@ export class Controller {
         revision: "HEAD",
       });
     }
-  }
-
-  /**
-   * Reads worker readiness without holding up the task list.
-   */
-  private async refreshWorkers(version: number) {
-    const workers = await this.readWorkers();
-    if (this.stale(version)) return;
-    this.workersReadAt = Date.now();
-    this.patch({ workers, workersLoaded: true });
   }
 
   /** Publishes a task list with the user's selection intent and restored view. */
@@ -873,6 +857,9 @@ export class Controller {
 
     this.patch({
       ...patch,
+      ...("repository" in patch &&
+        patch.repository !== this.state.repository &&
+        this.workerReads.reset()),
       scopeVersion,
       tasks: [],
       ...this.readCompletedPaging.reset(),

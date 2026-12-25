@@ -5,6 +5,7 @@ import type {
 import {
   aboutDiagnostics,
   aboutSections,
+  readAbout,
 } from "../../../../../panel/features/settings/about-details.ts";
 import { Action } from "../../ui/action.tsx";
 import { CommandLine } from "../../ui/command-line.tsx";
@@ -15,6 +16,7 @@ import { Failure, Help, Loading } from "../../ui/feedback.tsx";
 import { Labeled } from "../../ui/labeled.tsx";
 import { Section } from "../../ui/section.tsx";
 import { view } from "../../ui/view.ts";
+import { readinessMessage } from "../providers/readiness-message.tsx";
 
 const ATTEMPT = "page:about-attempt";
 const INFO = "page:about-info";
@@ -25,7 +27,7 @@ function aboutInfo() {
   const attempt = local.get(ATTEMPT, 0);
 
   const { value, error, loading } = local.load(`page:about:${attempt}`, () =>
-    controller.tool<AboutInfo>("app_get_about", { refresh: attempt > 0 }),
+    readAbout(controller, attempt > 0),
   );
 
   if (value) local.hold(INFO, value);
@@ -63,7 +65,6 @@ function Cli({ version, cli, pending, error, onRecheck }: CliProps) {
       detail={[version, status].filter(Boolean).join(" · ")}
       content={() => (
         <Box flexDirection="column" gap="xs">
-          {readiness.message && <Text>{readiness.message}</Text>}
           {upgrade?.command && (
             <CommandLine label="Upgrade" command={upgrade.command} />
           )}
@@ -102,14 +103,14 @@ export function About() {
     );
   }
 
-  const sections = aboutSections(info, state.host);
+  const sections = aboutSections(info, state.workers, state.host);
 
   return (
     <Box flexDirection="column" gap="lg">
       {sections.map(({ title, rows }) => (
         <Section title={title}>
           <Box flexDirection="column" gap="xs">
-            {rows.map(({ label, value, cli, dataDirectory }) =>
+            {rows.map(({ label, value, cli, dataDirectory, problem }) =>
               cli ? (
                 <Cli
                   version={value}
@@ -121,6 +122,11 @@ export function About() {
               ) : (
                 <FactRow label={label}>
                   <Text size="footnote">{value}</Text>
+                  {problem && (
+                    <Text size="footnote" color="warning">
+                      {readinessMessage(problem)}
+                    </Text>
+                  )}
                   {dataDirectory && (
                     <Box paddingTop="xs">
                       <Action
@@ -147,11 +153,7 @@ export function About() {
           label="Copy diagnostics"
           onPress={(surface) =>
             host.copy(
-              aboutDiagnostics(
-                "Subagent Platform for Claude Code",
-                info,
-                sections,
-              ),
+              aboutDiagnostics("Subagent Platform for Claude Code", sections),
               surface,
             )
           }

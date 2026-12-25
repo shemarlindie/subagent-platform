@@ -43,8 +43,8 @@ jobs:
         if: matrix.os == 'windows-11-arm'
         run: node -e "require('node:assert/strict').equal(process.arch, 'arm64')"
       - run: npm ci
-      # Exercise marketplace installation with the minimum Codex worker CLI, and
-      # packaged Claude model discovery.
+      # Exercise marketplace installation with both hosts, using the minimum Codex
+      # worker CLI, and packaged Claude model discovery.
       - if: matrix.suite != 'browser'
         run: npm install --global @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.357
       # Source checks give the same result on every OS, so only Ubuntu runs
@@ -96,11 +96,11 @@ jobs:
           path: test-results/claude-code/search-*/*.json
           if-no-files-found: ignore
 
-  # A pull request that adds a plugin to the marketplace or changes a listed
-  # version may merge only once that version is published. A release must be
-  # published from its head commit, which the Release workflow tags v<version>.
-  # A rollback lists an earlier version, whose tag only has to exist. The
-  # Release workflow re-runs this check after publishing.
+  # A pull request that adds a plugin to either marketplace or changes a listed
+  # version may merge only once npm has that version. A release must be published
+  # from its head commit, which the Release workflow tags v<version>. A rollback
+  # can list any earlier version of the package. The Release workflow re-runs
+  # this check after publishing.
   listed-version:
     name: Listed version published
     if: github.event_name == 'pull_request'
@@ -113,28 +113,33 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          # Prints each plugin's name and listed version.
+          # Prints each listed package and version. Older commits lack the Claude
+          # Code marketplace.
           listed() {
-            git show "$1:.agents/plugins/marketplace.json" |
-              node -p "JSON.parse(require('fs').readFileSync(0)).plugins.map(({ name, source }) => name + ' ' + source.version).join('\n')"
+            for marketplace in .agents/plugins/marketplace.json .claude-plugin/marketplace.json; do
+              git cat-file -e "$1:$marketplace" 2>/dev/null || continue
+              git show "$1:$marketplace" |
+                node -e "JSON.parse(require('fs').readFileSync(0)).plugins.forEach(({ source }) => console.log(source.package, source.version))"
+            done
           }
           git fetch -q --depth=1 origin "$BASE"
           before=$(listed "$BASE")
           after=$(listed "$HEAD")
-          while read -r name version; do
-            base=$(awk -v name="$name" '$1 == name { print $2 }' <<<"$before")
+          while read -r package version; do
+            base=$(awk -v package="$package" '$1 == package { print $2 }' <<<"$before")
             if [ "$version" = "$base" ]; then
-              echo "This pull request doesn't change the listed version of ${name}"
+              echo "This pull request doesn't change the listed version of ${package}"
               continue
             fi
-            if ! git fetch -q --depth=1 origin "refs/tags/v${version}:refs/tags/v${version}"; then
-              echo "v${version} isn't published yet" >&2
+            if ! npm view "${package}@${version}" version >/dev/null; then
+              echo "${package} ${version} isn't published yet" >&2
               exit 1
             fi
+            git fetch -q --depth=1 origin "refs/tags/v${version}:refs/tags/v${version}"
             newest=$(printf '%s\n' "$base" "$version" | sort -V | tail -n 1)
             if [ "$newest" = "$version" ] && [ "$(git rev-parse "v${version}^{commit}")" != "$HEAD" ]; then
               echo "v${version} isn't published from this commit. Run the Release workflow on this branch." >&2
               exit 1
             fi
-            echo "v${version} of ${name} is published"
+            echo "${package} ${version} is published"
           done <<<"$after"

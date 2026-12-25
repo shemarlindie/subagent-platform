@@ -10,12 +10,7 @@ import {
   isGitRoot,
   registeredFolder,
 } from "./host-project.ts";
-import { projectRepository } from "./projects.ts";
-
-/** Resolve an existing approval, including an approved parent or main checkout. */
-function approvedRepository(c: Control, root: string) {
-  return projectRepository(c, root).catch(() => undefined);
-}
+import { approvedFolder } from "./projects.ts";
 
 /** The panel and get_current_project use the same read-only approval check. */
 export async function resolveHostProject(
@@ -28,7 +23,7 @@ export async function resolveHostProject(
   if (!candidate) return undefined;
 
   return {
-    repository: await approvedRepository(c, candidate.repository),
+    repository: await approvedFolder(c, candidate.repository),
     candidate: {
       ...candidate,
       auto_register:
@@ -74,7 +69,7 @@ export async function autoRegisterChatProject(
     }
 
     // Keep existing grants as they are instead of adding a redundant narrower row.
-    if (!(await approvedRepository(c, root))) await c.projects.register(root);
+    if (!(await approvedFolder(c, root))) await c.projects.register(root);
 
     return root;
   } catch {
@@ -128,7 +123,7 @@ async function sessionTarget(c: Control, root: string, repository: string) {
   // A worktree inside the session root inherits approval when the root is added.
   if (
     folder === root &&
-    ((await approvedRepository(c, checkout)) ||
+    ((await approvedFolder(c, checkout)) ||
       (await worktreeMain(checkout, [root]).catch(() => undefined)))
   ) {
     return checkout;
@@ -159,7 +154,7 @@ export async function sessionProject(
     );
   }
 
-  if (c.projects && !(await approvedRepository(c, root))) {
+  if (c.projects && !(await approvedFolder(c, root))) {
     await c.projects.register(root);
   }
 

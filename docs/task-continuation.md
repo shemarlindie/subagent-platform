@@ -1,151 +1,104 @@
 # Task continuation and service state
 
-Use this guide to choose a workspace, continue a task, and keep service state
-across restarts, updates and backups.
-
-- [Configuration](configuration.md) covers environment variables, task defaults,
-  repository approvals and permissions.
-- The [panel guide](panel-guide.md) covers task controls.
-
-## Start a task
-
-1. Choose an [approved folder](configuration.md#repository-access) or add one
-   through **Manage projects… → Add project**.
-2. Choose a workspace:
-   - `current_repo`, the initial default, uses the approved folder, including
-     staged, unstaged and untracked files. It accepts only revision `HEAD`.
-   - `worktree` creates a separate checkout on a task branch from a committed
-     revision, `HEAD` by default. It needs a Git repository with a commit.
-     Merging its changes is up to you.
-3. Select the worker profile and limits, then submit the task.
+Use this guide to continue or recover a task, update the plugin, and back up or
+delete your data.
 
 ## Continue a task
 
-Send a message in Chat, or call `send_message` from the parent agent, to start
-another turn on a completed, failed or interrupted task. A running turn also
-accepts queued messages and steers.
+Send a follow-up to a finished, failed or interrupted task. It resumes the
+worker's saved session.
 
-A follow-up resumes the saved session on its original host. Chat shows **New
-session** if there is no saved session, the session belongs to another host, or
-the worker confirms its session is missing. The new prompt includes the original
-request and as much recent conversation as fits. Commands that need the saved
-session fail instead. Other errors, such as an unreadable Claude transcript,
-fail the turn and keep the session and message for a retry.
+If that session is missing, or Claude's was created on another computer, the
+task starts a **New session** with the original request and as much recent
+conversation as fits. A command such as `/compact` needs the saved session, so
+it fails instead. Any other error, such as a transcript that can't be read,
+fails the turn and keeps your message for another try.
 
-A Codex parent can reply while its children keep working. You can send a
-follow-up or stop the task. A follow-up sent while the task's server is shutting
-down runs after the next server starts.
+A Codex worker's child agents can keep running after it replies. Their results
+don't wake it, so ask it to check on them.
 
-A child’s reply does not wake the parent. If child agents were enabled when the
-parent was created, you can ask it to use `subx_child_result` to list its
-children or read a finished child’s exact answer, even after a restart.
-
-An isolated worktree removed with **Remove worktree** or by archive cleanup is
-recreated on the next turn from the task's branch, or from its base commit if
-the branch was deleted too.
+A worktree that was removed is created again from its branch, or from the
+original commit if the branch is gone.
 
 ## Reconnect after a restart
 
-Start the service with the same `SUBAGENT_PLATFORM_DATA` value, then check the
-task list. The data directory holds the database, worktrees and admin token.
+Closing your app doesn't stop its tasks. The service the plugin started exits
+about 15 seconds after your last app disconnects and its tasks finish. A task
+waiting for your answer keeps it running.
 
-Disconnecting a client leaves its tasks running. A service the plugin started
-exits about 15 seconds after its last client disconnects and its tasks finish. A
-task waiting for input counts as unfinished. Services started another way run
-until you stop them.
+After a restart, tasks that were running show as interrupted. Send a message to
+continue. Messages the worker hadn't received are kept, and steers move to the
+front of the queue. A Codex turn that had already replied finishes instead.
 
-A clean shutdown interrupts active turns. After an unexpected restart, turns
-show as interrupted. A message the worker hadn't received yet goes with the next
-turn. Unused steers move to the front of the queue. Resume the queue or send a
-message to continue.
+If the service loses contact with Codex mid-turn, it stops Codex and interrupts
+the turn. On Windows and in WSL, a command that Claude Code started can keep
+running if the service exits unexpectedly.
 
-Claude and Codex exit with the service. On Windows and in WSL, a command that
-Claude Code started can keep running if the service exits unexpectedly. A Codex
-turn whose reply was already published completes after the restart. When the
-service loses contact with a running Codex turn, it stops Codex and interrupts
-the turn. If Codex never received the prompt, choose **Retry turn** to send it.
+If your tasks are missing, check that the service uses the same
+[data directory](configuration.md#environment-variables).
 
 ### Resolve uncertain messages and Codex crashes
 
-If Chat says Codex may already have received a message, choose **Send again** to
-submit a fresh copy or **Don’t resend** to skip it. Later messages wait for your
-choice.
+These controls are in the Codex panel, for tasks that Codex works on:
 
-If Codex exits on its own or doesn't stop cleanly, a command may still be
-running. The task fails with that warning and the queue stays paused. Choose
-**Retry turn** to continue. Archiving the task keeps its worktree. When **Remove
-worktree** is available, it keeps the branch. Discarding edits requires a second
-confirmation.
+- **Codex may already have received a message:** choose **Send again** or
+  **Don’t resend**. Later messages wait for your choice.
+- **Codex exited or didn't stop cleanly:** a command it started may still be
+  running. Check for one, then choose **Retry turn**. Until then, the queue
+  stays paused, and archiving the task keeps its worktree.
 
 ## Updates and service handoff
 
-A plugin update installs the new version while the old version's service may
-still run. The next stdio proxy to start compares itself with that service. It
-reads `version`, `apiVersion` and `launcher` from `/health` and `installRoot`
-from `service.json`. Versions compare by semver precedence, so a prerelease such
-as `0.2.0-beta.1` is older than `0.2.0`. `apiVersion` changes only when a
-release breaks the previous release's proxy, so most updates keep it. In WSL,
-the proxy first refuses a service that
-[works for other apps](wsl.md#projects-and-limits).
+After a plugin update, the new version asks the old service to finish. Running
+turns get up to 10 minutes before they're interrupted, and queued tasks start on
+the new version. The panel shows **Updating…** meanwhile.
 
-| Running service                                                         | The proxy                                                                       |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Started another way (`npm run dev`, `npm start`, a supervisor)          | Uses it if `apiVersion` matches. Otherwise refuses. It never stops the service. |
-| Started by a proxy, newer                                               | Uses it if `apiVersion` matches. Otherwise asks you to update the plugin.       |
-| Started by a proxy, same version and `apiVersion`, installation present | Uses it.                                                                        |
-| Any other proxy-started service                                         | Asks it to drain, then starts the new version once it exits.                    |
+The plugin never stops a service you started yourself, such as with
+`npm run dev`. Give a development service its own `SUBAGENT_PLATFORM_DATA` and
+`PORT` so the plugin doesn't find it. See
+[Service handoff](architecture.md#service-handoff) for how versions are
+compared.
 
-A draining service starts no new turns. It lets running turns finish for up to
-10 minutes, then interrupts the rest as a restart does. Queued tasks stay
-queued, and the new service starts them. Meanwhile the panel header shows
-**Updating…**. The new proxy forwards calls to the old service only while it has
-running turns and speaks the same API. Otherwise, calls wait for the new
-service. Once the old service exits, the proxy that asked it to drain starts the
-new version, and the other proxies reconnect to it.
+### Pin a version in Codex
 
-Give development services their own `SUBAGENT_PLATFORM_DATA` and `PORT` so an
-installed plugin never finds them.
+Add the marketplace at a release tag, `v0.14.0` or later. This example pins
+`v0.16.0`.
 
-## Raise a task budget
+```sh
+codex plugin marketplace remove shemarlindie
+codex plugin marketplace add shemarlindie/subagent-platform@v0.16.0
+codex plugin add subagent-platform@shemarlindie
+```
 
-Runtime and cost limits accumulate across turns. While the task is idle, use the
-budget controls in Chat to raise a limit without sending a message. A
-`send_message` call can also carry a `budget` update.
-
-- Each limit can only increase. `null` removes it, and an unlimited limit cannot
-  become finite.
-- Budget updates affect that task only. Settings changes apply to new tasks.
-- Runtime includes time spent waiting for input. A higher limit takes effect
-  when the next turn starts. Until then, Codex and its remaining child work keep
-  the current deadline. The service can enforce it only while connected to the
-  worker. Raise or remove an exhausted limit before resuming the queue.
-- Cost is checked at response boundaries, so the response that crosses a limit
-  can exceed it. Usage from interrupted turns may be missing.
+To follow new releases again, remove the marketplace and add it without a tag.
 
 ## Preserve service state
 
-1. Stop the service gracefully.
-2. Back up the full data directory, including the SQLite files and worktrees.
+Windows and each WSL2 distro keep separate data and worker sessions, so back up
+each one you use.
 
-Copying only a live SQLite database can miss its write-ahead log. Backing up the
-data directory alone may miss native transcripts. Keep the original worker's
-session data on the machine that owns the worktrees. For Codex, keep the same
-resolved [Codex home](configuration.md#session-restrictions). A backup on
-another machine does not guarantee native session continuation.
+1. Close your apps and wait for the service to exit.
+2. Back up the whole data directory, `~/.local/share/subagent-platform` by
+   default. Copying only the database can miss recent changes.
+3. Back up your Claude Code and Codex session files too, such as `~/.claude` and
+   `~/.codex`. Workers need them to resume, and Codex needs them restored to the
+   same `CODEX_HOME`.
 
-[Database](database.md) covers migrations and
-[restoring a pre-migration backup](database.md#restore-a-backup).
+To undo a database migration, see
+[Restore a backup](database.md#restore-a-backup).
 
-## Troubleshooting
+## Delete service data
 
-For port conflicts and worker startup failures, see
-[Installation troubleshooting](../README.md#troubleshooting).
+Uninstalling a plugin keeps the data directory,
+`~/.local/share/subagent-platform` by default. It holds your tasks, settings and
+the worktrees the service creates. For older installations, check
+[which directory the service uses](configuration.md#legacy-names).
 
-- If the proxy can't authenticate, check the
-  [admin token](configuration.md#admin-token) and data directory on both sides.
-- If a turn starts a new session, check the
-  [original host and session data](#continue-a-task).
-- If startup rejects the database, check the
-  [migration history](database.md#migration-application).
-
-[Host capabilities](host-capabilities.md) covers host integration limits.
+1. Finish or stop all tasks, then save any changes you want to keep from task
+   worktrees.
+2. Uninstall the plugin wherever you installed it, close those apps and wait for
+   the service to exit.
+3. Delete the data directory. Windows and each WSL2 distro have their own.
+4. In each repository you used, run `git worktree prune`, then delete the task
+   branches you no longer need. In WSL2, skip pruning if the repository has
+   [worktrees made by Git for Windows](wsl.md#projects-and-limits).

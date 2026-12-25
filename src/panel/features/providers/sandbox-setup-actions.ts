@@ -1,6 +1,6 @@
 import type { SandboxSetup } from "../../../core/shared/providers/sandbox-setup-contract.ts";
 import type { SandboxSetupStatus } from "../../../core/shared/providers/types.ts";
-import type { Snapshot, Worker } from "../../app/state/types.ts";
+import type { Snapshot } from "../../app/state/types.ts";
 import { reloadSettings } from "../settings/panel-settings-actions.ts";
 
 interface SandboxSetupContext {
@@ -8,7 +8,7 @@ interface SandboxSetupContext {
   closed(): boolean;
   patch(patch: Partial<Snapshot>): void;
   tool<T>(name: string, args?: Record<string, unknown>): Promise<T>;
-  readWorkers(): Promise<Worker[]>;
+  refreshWorkers(): Promise<void>;
 }
 
 /** The setup buttons to show, which add the other options after a failure. */
@@ -44,12 +44,7 @@ export class SandboxSetupActions {
         status = await this.request({ provider });
       }
 
-      await Promise.all([
-        context
-          .readWorkers()
-          .then((workers) => context.patch({ workers, workersLoaded: true })),
-        reloadSettings(context),
-      ]);
+      await Promise.all([context.refreshWorkers(), reloadSettings(context)]);
     } finally {
       this.show(provider, { ...status, running: false });
     }

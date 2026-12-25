@@ -194,10 +194,14 @@ export interface Provider {
   folderTrust?: ProviderFolderTrust;
   sandboxSetup?: ProviderSandboxSetup;
   taskPolicy: ProviderTaskPolicy;
-  /** Checks the local runtime the provider launches; auth and network failures surface later. */
+  /**
+   * Checks the local runtime the provider launches and that it has a sign-in.
+   * Rejected credentials and network failures surface later.
+   */
   readiness?(
     options?: CheckOptions,
     repository?: string,
+    settings?: SharedSettings,
   ): Promise<ProviderReadiness>;
   /** Updates `metadata` with what a ready worker supports now. Reuses a recent check unless `refresh`. */
   updateMetadata?(refresh: boolean): Promise<void>;

@@ -86,26 +86,18 @@ committed migration.
   start with a fresh data directory.
 - The package ships `migrations/`, so source checkouts and installed packages
   use the same files.
-- Before the service or the projects CLI opens a database that already has
-  migrations and has more pending, `backUpBeforeMigrating` in
-  `src/core/service/platform/database/backup.ts` copies it with SQLite's backup
-  API to `<data>/backups/service-<last-applied-migration>-<timestamp>.sqlite`.
-  It keeps the newest three. Plugin updates arrive automatically, so these
-  backups are the way back from a bad migration.
-- Once the service is ready, `maintainBackups` compresses each backup with zstd
-  to `.sqlite.zst` in the background, about seven times smaller. A backup that
-  the projects CLI made, or that a stop interrupted, compresses at the next
-  service start. It also removes `.partial` files a crash left behind, once no
-  write has touched them for an hour.
+- Before applying migrations to an existing database, the service copies it to
+  `<data>/backups/service-<last-applied-migration>-<timestamp>.sqlite` and keeps
+  the newest three. It compresses them to `.sqlite.zst` once it's ready. Plugin
+  updates arrive automatically, so these backups are the way back from a bad
+  migration.
 
 ## Free space
 
 The service opens the database with `auto_vacuum=INCREMENTAL` and runs
 `PRAGMA incremental_vacuum` after deleting a task, so deleted history returns
-its space to the file system. A database created in another mode is converted on
-the service's first open with one `VACUUM`, logged as `database.vacuum_started`
-and `database.vacuum_completed`. That open takes longer on a large database. The
-projects CLI never converts it.
+its space to the file system. The first open of a database created in another
+mode runs one `VACUUM`, which can take a while on a large one.
 
 ## Restore a backup
 
@@ -120,8 +112,8 @@ projects CLI never converts it.
    ```
 
 4. Run the version that matches the backup. A newer build migrates it again, and
-   an older build refuses a database with migrations it lacks. To pin a plugin
-   version, reinstall it from that release's tag (`@vX.Y.Z`).
+   an older build refuses a database with migrations it lacks. In Codex, you can
+   [pin a version](task-continuation.md#pin-a-version-in-codex).
 
 Backups hold only the database. Task attachment and visual files stay in
 `<data>/tasks/<task id>`, so a restored database still finds them, except for

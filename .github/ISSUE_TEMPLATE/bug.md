@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Something in the extension doesn't work as described
+about: Something in the plugin doesn't work as described
 labels: bug
 ---
 
@@ -12,7 +12,7 @@ labels: bug
 
 <!--
 In Delegated Work, open Settings > About and choose Copy diagnostics. If the
-panel doesn't open, list your extension, Codex or Claude Code, Node.js and
+panel doesn't open, list your plugin, Codex or Claude Code, Node.js and
 operating system versions instead.
 Remove anything private first.
 -->

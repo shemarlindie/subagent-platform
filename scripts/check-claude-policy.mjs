@@ -120,7 +120,7 @@ if (!open) {
 
 if (failures.length) {
   console.error(
-    `\nManaged policy behavior changed. Sandboxed tasks may refuse to start, and the panel's locks may be wrong. See docs/claude-verification.md.`,
+    `\nManaged policy behavior changed. Sandboxed tasks may refuse to start, and the panel's locks may be wrong. See docs/worker-verification.md.`,
   );
 
   process.exit(1);

@@ -65,7 +65,7 @@ export function reportingTools(c: RunContext) {
         '- First call: items with the whole plan in order, the step you\'re starting in_progress and the rest pending. If you must look around first, make "Look at how X works" step one and send a refined list once you know.',
         "- Next step: advance: true with the call that starts it. wrap_up checks off the rest.",
         "- Out of order: done with the 1-based numbers of finished steps and start with the number of the step you're on, in one call, never several advances in a row.",
-        "- Plan changed, including right after a message from the user or Codex: items again with the whole new list, so the panel never shows an abandoned plan.",
+        "- Plan changed, including right after a message from the user or the parent agent: items again with the whole new list, so the panel never shows an abandoned plan.",
         "Keep exactly one step in progress while you work, and none once all are done.",
       ].join("\n"),
       {
@@ -99,7 +99,7 @@ export function reportingTools(c: RunContext) {
     ),
     report(
       "show_visual",
-      `Show a visual in the user's panel, such as a chart, diagram, mockup, small interactive page or image. Before your first visual, call visual_guide with the kinds you're drawing, and again for a new kind. Write the visual as one self-contained HTML, SVG, PNG or JPEG file of at most ${ATTACHMENT_LIMITS.messageBytes / 1024 / 1024} MB in ${c.visuals.staging}, which you can write in every permission mode, including plan mode, then pass its path. The panel shows a copy, so a later edit to the file changes nothing until you show it again. HTML and SVG render in a sandboxed frame without network access, so only inline scripts, inline styles and data URL images work. A link the user clicks shows below the visual, for them to open in their browser. Use the CSS variables ${visualTokens.join(", ")} and --series-1 to --series-${VISUAL_SERIES_COUNT} so it matches the panel's light and dark themes. Give an SVG visual a width and height in pixels equal to its viewBox, at most 720 wide, so its text draws at the size you set. It shrinks to fit a narrow panel. Wrap an HTML visual in one element with a max-width at its ideal width. Use it whenever a visual would show something better than text. To fix or update a visual you showed, pass its number in replaces.`,
+      `Show a visual in the user's panel, such as a chart, diagram, mockup, small interactive page or image. Before your first visual, call visual_guide with the kinds you're drawing, and again for a new kind. Write the visual as one self-contained HTML, SVG, PNG or JPEG file of at most ${ATTACHMENT_LIMITS.messageBytes / 1024 / 1024} MB in ${c.visuals.staging}, which you can write in every permission mode, including plan mode, then pass its path. The panel shows a copy, so a later edit to the file changes nothing until you show it again. The Codex panel renders HTML and SVG in a sandboxed frame without network access, so only inline scripts, inline styles and data URL images work, and a link the user clicks shows below the visual, for them to open in their browser. Claude Code previews PNG and, outside a terminal, SVG. Other formats have no preview there. Use the CSS variables ${visualTokens.join(", ")} and --series-1 to --series-${VISUAL_SERIES_COUNT} so it matches the panel's light and dark themes. Give an SVG visual a width and height in pixels equal to its viewBox, at most 720 wide, so its text draws at the size you set. It shrinks to fit a narrow panel. Wrap an HTML visual in one element with a max-width at its ideal width. Use it whenever a visual would show something better than text. To fix or update a visual you showed, pass its number in replaces.`,
       {
         title: z.string(),
         path: z
@@ -139,10 +139,10 @@ export function reportingTools(c: RunContext) {
     report(
       "wrap_up",
       [
-        "Fill the box the user's panel shows under your final reply: a recap of where things stand and, when the next move is the user's call, one question with buttons that answer it.",
-        "Call it once the turn's work is done, in every turn where you kept a plan, changed files, ran commands or did multi-step work. Skip it for short answers and pure conversation. It checks off your plan, so no closing update_plan is needed. A message from the user or Codex after it means the work goes on, so call it again once that's done.",
+        "Fill the box the user's panel shows under your final reply: a recap of where things stand and, when the next move is the user's call, one question with suggested answers.",
+        "Call it once the turn's work is done, in every turn where you kept a plan, changed files, ran commands or did multi-step work. Skip it for short answers and pure conversation. It checks off your plan, so no closing update_plan is needed. A message from the user or the parent agent after it means the work goes on, so call it again once that's done.",
         "Then write your final reply, the full answer. The recap never replaces it, and a reply written before the call is lost.",
-        "When the work leaves a real next step, make it the ask, with a button to do it. Finish unfinished or unverified parts of this task now or name them in the recap, never offer them as a follow-up. Don't repeat an offer the user passed over unless what it acts on changed.",
+        "When the work leaves a real next step, make it the ask and suggest an answer. Finish unfinished or unverified parts of this task now or name them in the recap, never offer them as a follow-up. Don't repeat an offer the user passed over unless what it acts on changed.",
       ].join("\n"),
       {
         recap: z
@@ -153,7 +153,7 @@ export function reportingTools(c: RunContext) {
         ask: z
           .string()
           .describe(
-            `Only when the next move is the user's call, such as a choice or a go-ahead: that one decision in at most ${MAX_ASK} characters, with no reason, recommendation or list of the options. Codex reads every reply and the user sees the panel, so either may answer it.`,
+            `Only when the next move is the user's call, such as a choice or a go-ahead: that one decision in at most ${MAX_ASK} characters, with no reason, recommendation or list of the options. The parent agent reads every reply and the user sees the panel, so either may answer it.`,
           )
           .optional(),
         actions: z
@@ -162,7 +162,7 @@ export function reportingTools(c: RunContext) {
               label: z
                 .string()
                 .describe(
-                  `A reply button of at most ${MAX_ACTION_LABEL} characters: an answer back to you that the user or Codex could send, such as "Yes, fix it". A click sends it as the user's answer.`,
+                  `A suggested answer of at most ${MAX_ACTION_LABEL} characters that the user or the parent agent could send back, such as "Yes, fix it". The Codex panel shows it as a button.`,
                 ),
             }),
           )

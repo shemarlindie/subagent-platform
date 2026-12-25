@@ -18,7 +18,7 @@ import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
 import { Changes } from "../../changes/changes.ts";
-import { projectRepository, type Projects } from "../../projects/projects.ts";
+import { approvedFolder, type Projects } from "../../projects/projects.ts";
 import { RunError } from "../../providers/run-error.ts";
 import { type Provider } from "../../providers/types.ts";
 import { Settings } from "../../settings/settings.ts";
@@ -283,9 +283,7 @@ export class Control {
     repository?: string,
     catalog?: CatalogRead,
   ) {
-    const folder =
-      repository &&
-      (await projectRepository(this, repository).catch(() => undefined));
+    const folder = await approvedFolder(this, repository);
 
     return Promise.all(
       [...this.providers.values()].map((provider) =>

@@ -91,11 +91,27 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
 
   expect(await calls()).not.toContain("account/read");
 
+  // A model provider with its own credentials needs no OpenAI account.
+  await writeFile(mode, "custom provider");
+  expect((await discovery.read({ refresh: true })).readiness.ready).toBe(true);
+
+  // Windows keeps separate sign-ins, so the message names the distro.
+  await writeFile(mode, "signed-out");
+  vi.stubEnv("SUBAGENT_PLATFORM_WSL_EXE", "/mnt/c/Windows/System32/wsl.exe");
+  vi.stubEnv("WSL_DISTRO_NAME", "Ubuntu");
+
+  expect((await discovery.read({ refresh: true })).readiness).toMatchObject({
+    ready: false,
+    message: "Run codex login in Ubuntu, then recheck.",
+    details: { problem: "signed_out", version: "0.172.0" },
+  });
+
+  vi.unstubAllEnvs();
+
   for (const [value, message] of [
     ["prerelease", "too old"],
     ["unreadable", "Check codex --version"],
     ["unsupported", "required app-server protocol"],
-    ["signed-out", "codex login"],
     ["offline", "connection"],
     ["timeout", "timed out"],
   ] as const) {

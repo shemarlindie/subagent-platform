@@ -74,7 +74,7 @@ export const codexHost: AppHostAdapter = {
       app_check_plugin_installs: tool({
         readOnly: true,
         description:
-          "User interface only: check whether Codex has the extension installed under both its previous and renamed plugin IDs.",
+          "User interface only: check whether Codex has the plugin installed under both its previous and renamed plugin IDs.",
         schema: z.strictObject({}),
         run: () => checkPluginInstalls(),
       }),

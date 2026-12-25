@@ -20,10 +20,9 @@ export const codexMetadata = {
     requiredReadOnlyModeHelp: readOnlyHelp,
     approvalDeciderOption: "approval_decider",
     options: [
-      { value: "inherit", label: "Use extension setting" },
+      { value: "inherit", label: "Use saved default" },
       ...profileChoices,
     ],
-    formTitle: profile.label,
     help: permissionHelp,
     approvalDecider: true,
     approvalDeciderHelp: "Human-only requests always go to you.",

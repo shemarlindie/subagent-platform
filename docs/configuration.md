@@ -1,240 +1,128 @@
 # Configuration and permissions
 
-Use this guide to configure the service, approve repositories, set task defaults
-and control what each worker can do.
+Use this guide to change worker defaults and permissions, choose which folders
+tasks can use, and configure the service.
 
-- Environment variables control startup and storage.
-- Per-user settings supply defaults for new tasks. Task arguments can override
-  ordinary defaults.
-- Raising permissions or relaxing session restrictions requires user authority.
+Open **Manage → Settings** in the Claude Code pane or **Settings** in the Codex
+panel header. Changes apply to new tasks. To raise a limit on an existing task,
+see [Budgets](#budgets).
 
-[Local development](development.md#connect-codex-from-a-checkout) covers
-connecting a checkout, and [Task continuation](task-continuation.md) covers
-continuing tasks and preserving state.
-
-## Environment variables
-
-See [Setup](development.md#setup) for the checkout commands that load `.env`.
-The packaged stdio launcher uses its MCP environment. To share one service, give
-every client the same absolute data directory.
-
-| Variable                          | Default                                | Meaning                                                                                                                                   |
-| --------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `SUBAGENT_PLATFORM_DATA`          | `~/.local/share/subagent-platform`     | Database, approved roots, worktrees, logs, service lease and token. A relative path resolves from the command's working directory.        |
-| `SUBAGENT_PLATFORM_ALLOWED_ROOTS` | `[]`                                   | JSON array of parent directories to approve at startup. See [Repository access](#repository-access) for revoking them.                    |
-| `SUBAGENT_PLATFORM_URL`           | Discovered service or port 17317       | Plain loopback HTTP origin for the stdio proxy, without `/mcp`. An explicit URL requires a running service.                               |
-| `SUBAGENT_PLATFORM_CONCURRENCY`   | `3`                                    | Maximum active tasks, 1 to 20.                                                                                                            |
-| `SUBAGENT_PLATFORM_TOKEN`         | Generated locally                      | Admin token override, at least 32 characters.                                                                                             |
-| `SUBAGENT_PLATFORM_LOG_LEVEL`     | `info`                                 | Minimum service log level: `debug`, `info`, `warn` or `error`. Invalid values prevent startup. See [Logging and diagnostics](logging.md). |
-| `SUBAGENT_PLATFORM_CLAUDE_PATH`   | First `claude` on the service's `PATH` | Absolute path to the Claude Code executable. See [Claude Code CLI](claude-cli.md#which-claude-runs).                                      |
-| `SUBAGENT_PLATFORM_FULL_EVENTS`   | Unset                                  | Set to `1` when starting the service to retain original responses for diagnostics and fixture recording.                                  |
-| `SUBAGENT_PLATFORM_IDLE_GRACE_MS` | `15000`                                | For tests. Milliseconds a plugin service waits unused before it exits.                                                                    |
-| `PORT`                            | `17317`                                | Service listener port, on loopback by default.                                                                                            |
-| `SUBAGENT_PLATFORM_ORIGIN`        | `http://127.0.0.1:<PORT>`              | Standalone origin and CORS allowlist.                                                                                                     |
-
-The installed plugin uses the same default data directory as every other way of
-running the service. It avoids the `PLUGIN_DATA` directory Codex gives plugins
-because Codex may delete that directory on uninstall, along with task history
-and worktree records.
-
-### Legacy names
-
-Subagent Extension for Codex used the `SUBAGENT_EXTENSION_FOR_CODEX_` prefix and
-the `~/.local/share/subagent-extension-for-codex` data directory.
-
-- The service ignores variables with the old prefix. Rename each one to the
-  `SUBAGENT_PLATFORM_` name in the table.
-- When `~/.local/share/subagent-platform` doesn't exist and the old directory
-  does, the service keeps using the old directory. Nothing moves, because Git
-  and the database store worktree paths.
-
-### Service address
-
-The plugin uses port 17317 by default. If another program holds it and no
-service owns the data directory, the proxy chooses a free port. The service
-saves its address as `origin` in `<data-directory>/service.json`, where clients
-can find it.
-
-Setting `PORT`, `SUBAGENT_PLATFORM_ORIGIN` or `SUBAGENT_PLATFORM_URL` fixes the
-address and disables port recovery. If it is taken, choose a free port or remove
-the override.
-
-## Admin token
-
-Protect the admin token even on loopback. Anyone with it can start workers that
-edit files and run commands.
-
-The stdio proxy and direct HTTP clients send the token with tool calls. The
-standalone console exchanges it at sign-in for a session cookie valid for up to
-one hour. Restarting the service ends those sessions.
-
-Without `SUBAGENT_PLATFORM_TOKEN`, the service creates
-`<data-directory>/admin-token` when needed and keeps it across restarts. An
-environment override replaces the file's token without writing to the file. Give
-clients the same override. Only the service account can read the generated
-token.
-
-The service also keeps its data directory private to its account. On Windows
-this applies only to a new NTFS directory, so restrict an existing one yourself.
-
-- The stdio proxy reads the token and adds it to forwarded requests. When it
-  connects, it sends `/health` a random challenge, and the service answers with
-  an HMAC of it keyed by the token. The proxy sends the token only after
-  checking that answer, so another process holding the port can't collect it.
-- The panel dev host adds the token server-side through the Vite proxy without
-  that check. Don't run it on a computer shared with other users.
-
-Do not paste the token into a chat or commit it. Treat any authenticated raw
-service client as a trusted administrator.
+On Windows, **Runtime** chooses between Windows and a [WSL2 distro](wsl.md).
 
 ## Repository access
 
-Linked worktrees inherit the main checkout's approval after Git verifies the
-link each turn. Isolated task worktrees don't inherit approval.
+**Claude Code** uses the Git checkout you opened, even from a subfolder, or the
+folder itself without Git. Starting a task approves it. To work in another
+repository, open Claude Code there.
 
-Approve a folder through global **Manage projects… → Add project**, **Browse…**
-in Advanced task, **Allow tasks here** in a chat, or the local CLI:
+**Codex** uses approved projects. Starting a task approves the chat's Git
+repository while **Automatically add chat projects** is on. To approve another
+folder, or one without Git, use **Allow tasks here** in a chat or **Manage
+projects… → Add project**.
+
+Add a Git repository at its root. Its linked worktrees are approved with it. A
+repository nested inside an approved one needs its own approval before you can
+start a task there.
+
+Worktrees need a Git repository with a commit. In other folders, a saved
+worktree default falls back to the project folder. Without Git, edits that
+commands make aren't recorded. See
+[Recording limits](mcp-reference.md#recording-limits).
+
+You can't approve these folders without Git: the filesystem root, your home
+folder or anything above it, or any folder that contains or sits inside the
+service's data directory. With the sandbox on, run `git init` yourself because
+workers can't create `.git`.
+
+On macOS, privacy controls can block the service from `~/Documents`, `~/Desktop`
+and `~/Downloads`. The error says where to allow access. If it persists, move
+the project elsewhere. Access in those folders hasn't been verified.
+
+From a checkout, you can also manage approvals in a terminal. `approve-parent`
+approves every Git root under a folder:
 
 ```sh
 node dist/projects-cli.js register /absolute/path/to/folder
+node dist/projects-cli.js approve-parent /absolute/path/to/projects
 node dist/projects-cli.js list
 ```
 
-The service reads a project's Git state from its folder, so `git init` or a
-first commit takes effect without adding it again:
+To revoke a folder set through `SUBAGENT_PLATFORM_ALLOWED_ROOTS`, remove it from
+both the variable and [Manage projects](panel-guide.md#manage-projects).
 
-| `git`        | Meaning                   | Worktrees | Bash edits recorded |
-| ------------ | ------------------------- | --------- | ------------------- |
-| `ready`      | Git root with a commit    | Yes       | Yes                 |
-| `no_commits` | Git root without a commit | No        | Yes                 |
-| `none`       | Not inside a work tree    | No        | No                  |
+## Worker permissions
 
-Add Git repositories at their root. Without Git, only the exact folder you
-approve can run tasks. You can't approve the following as plain folders:
+| Choice           | Codex worker                                                                                         | Claude worker                                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Ask for approval | **Ask for approval** (`ask`) allows workspace edits and asks for additional access.                  | `default` asks before edits and other actions that need permission.                                              |
+| Automatic review | **Approve for me** (`auto`) allows workspace edits. Codex reviews eligible requests for more access. | `auto` lets Claude Code's classifier decide.                                                                     |
+| Limit edits      | **Read only** (`read-only`)                                                                          | `plan` allows inspection and asks before edits.                                                                  |
+| Skip prompts     | **Full access** (`full-access`)                                                                      | `bypassPermissions` skips ordinary permission checks. [Session restrictions](#session-restrictions) still apply. |
+| Other modes      |                                                                                                      | `acceptEdits` approves file edits. `dontAsk` denies anything that would prompt, and can block questions.         |
 
-- The filesystem root, your home directory or its ancestors
-- The data directory or any folder inside or containing it
+Codex starts at `ask` and Claude at `auto`. The **reviewer** and **researcher**
+profiles use **Read only** in Codex and **Plan** in Claude. To change one task,
+use `provider_options.codex.permission_profile` or
+`provider_options.claude.permission_mode`.
 
-With the sandbox on, run `git init` yourself because workers can't create
-`.git`.
+**Approval decision maker** chooses who answers permission requests, you or the
+parent agent. An agent can choose itself only when you allow it here. Some
+requests always need you: Codex commands that require a human, and Claude calls
+that Auto mode couldn't check.
 
-Tasks can access nested repositories. To start a task in one, approve it
-separately or approve a parent folder.
+A worktree keeps edits apart but doesn't limit what commands can reach. With
+default settings, a Claude task that can write has your full Claude Code
+capabilities. The Bash sandbox covers commands only. The model and its harness
+run outside it.
 
-macOS privacy controls can block the service from `~/Documents`, `~/Desktop` and
-`~/Downloads`. A folder the service can't read isn't added, and a task in one
-stops before Claude runs. The error says where to allow access. Granting it may
-not be enough, because access in these locations hasn't been verified. Keep
-projects elsewhere if the error persists.
+## Budgets
 
-To approve all Git roots under a parent folder without listing each in project
-menus:
+Runtime limits work for both workers. Cost limits work only for Claude tasks,
+because Codex doesn't report costs. Both are off at first. Turning a limit off
+keeps its amount. While a saved cost limit is on, an agent has to set
+`max_cost_usd` to `null` to start a Codex task.
 
-```sh
-node dist/projects-cli.js approve-parent /absolute/path/to/projects
-```
+Limits add up across a task's turns. When a task reaches one, raise or remove it
+in the task, or have the parent agent send `budget` with `send_message`.
 
-To revoke a parent approval set through `SUBAGENT_PLATFORM_ALLOWED_ROOTS`,
-remove it from both the variable and
-[Manage projects](panel-guide.md#manage-projects).
+- You can only raise or remove a task's limit. A removed limit can't come back.
+- Runtime includes time spent waiting for your input. A new limit applies from
+  the next turn.
+- Cost is checked after each response, so the last response can go over. Usage
+  from interrupted turns may be missing.
 
-**Automatically add chat projects** (`projects.auto_register_chat`, default
-`true`) approves the chat's Git root when you start a task there, if the
-[host supplies the folder](host-capabilities.md#project-context-and-registration).
-Explicit paths and `host_directory` hints can't grant access. For a folder
-without Git, choose **Allow tasks here**. Claude Code tasks always use the
-[session project](host-capabilities.md#claude-code-session-project), whatever
-this setting says.
+## Models and task defaults
 
-## Task defaults
+| Setting                | Path                          | Initial value                         |
+| ---------------------- | ----------------------------- | ------------------------------------- |
+| Provider               | `task.provider`               | Claude in Codex, Codex in Claude Code |
+| Worker profile         | `task.worker_profile`         | `implementer`                         |
+| Workspace strategy     | `task.workspace_strategy`     | `current_repo`                        |
+| Worktree branch prefix | `task.worktree_branch_prefix` | `agent/`                              |
 
-Open **Settings** in the panel header. Values persist per user and apply to new
-tasks. Existing tasks keep their resolved settings.
+Each app saves its own default provider and profile models. If you turn off the
+default provider, new tasks use the first one that's on.
 
-Settings are grouped by what they control:
-
-| Group            | Contents                                                                                   | Who can change it |
-| ---------------- | ------------------------------------------------------------------------------------------ | ----------------- |
-| `task`           | Defaults for `start_task`, under its field names, plus `worktree_branch_prefix`            | Agents and you    |
-| `models`         | Model and reasoning defaults for each provider and each worker profile                     | Agents and you    |
-| `profiles`       | Custom instructions for each worker profile                                                | You only          |
-| `approvals`      | The approval decision maker for every provider, and the execution approval mode            | You only          |
-| `projects`       | `auto_register_chat`                                                                       | You only          |
-| `providers.<id>` | Settings native to one provider, such as Claude's permission mode and session restrictions | You only          |
-
-| Setting                  | Path                                 | Initial value                         |
-| ------------------------ | ------------------------------------ | ------------------------------------- |
-| Provider                 | `task.provider`                      | Claude in Codex, Codex in Claude Code |
-| Worker profile           | `task.worker_profile`                | `implementer`                         |
-| Workspace strategy       | `task.workspace_strategy`            | `current_repo`                        |
-| Worktree branch prefix   | `task.worktree_branch_prefix`        | `agent/`                              |
-| Runtime limit            | `task.budget.max_runtime_minutes`    | Off, 20 minutes                       |
-| Cost limit               | `task.budget.max_cost_usd`           | Off, 5 USD                            |
-| Codex permission profile | `providers.codex.permission_profile` | `ask`                                 |
-| Claude permission mode   | `providers.claude.permission_mode`   | `auto`                                |
-| Approval decision maker  | `approvals.decider`                  | `user`                                |
-
-See [Create and rename tasks](panel-guide.md#create-and-rename-tasks) for how
-the composer saves profile defaults.
-
-Agents use `get_settings` to discover fields and `update_settings` to change
-`task` and `models` defaults. An update is a nested partial of the values:
-groups merge and values replace. The other groups are marked `userOnly` in the
-schema and need the app-only `app_update_settings` tool, which the panel's
-Settings uses. See
-[App and user authority](mcp-reference.md#app-and-user-authority).
-
-Each budget limit has `enabled` and `amount`, so turning a limit off keeps its
-amount. Editing the amount leaves the limit off until you turn it on. New tasks
-get the amount as their limit when it's on, and no limit when it's off. See
-[Raise a task budget](task-continuation.md#raise-a-task-budget) for existing
-tasks.
-
-If you disable the selected provider, new tasks use the first enabled provider.
-
-### Copy settings between computers
-
-Open **Settings** and choose **Import and export**.
-
-An export includes the default provider and worker profile models of the app you
-export from. If you use both Codex and Claude Code, export and import in each.
-Approve projects separately on each computer.
-
-If your host can't download files, **Export file** saves to the home folder of
-the computer running the service.
-
-To import a saved file, open it and paste its JSON into **Paste copied
-settings**.
-
-**Import settings** replaces matching defaults with valid values from the
-export. It can also change permissions and other user-only settings. Import
-skips unknown settings, invalid values and an unavailable default provider, then
-lists what it skipped. Update the receiving extension before importing settings
-from a newer format. See [Settings transfer](mcp-reference.md#settings-transfer)
-for supported formats.
-
-## Model and reasoning defaults
+Agents can read settings with `get_settings` and change `task` and `models`
+defaults with `update_settings`. Only you can change permissions, approvals,
+projects, custom instructions and provider settings.
 
 ### Provider selection
 
-Use the first applicable provider:
+A task uses the first provider that one of these names:
 
-1. The task's explicit `provider`.
-2. The provider identified by the task's model.
-3. The enabled provider identified by the profile's model, if the task leaves
-   its model blank.
-4. The configured default provider.
+1. The task's `provider`.
+2. The task's model.
+3. The profile's model, if its provider is on and the task has no model.
+4. The default provider.
 
-Tag a model to name its provider, as in `codex:gpt-5.5`. An untagged ID
-identifies a provider only if exactly one catalog lists it. Untagged `default`
-names none.
-
-The service rejects a task model whose tag conflicts with `provider`. It ignores
-a saved profile model that belongs to a different provider.
+Write `codex:gpt-5.5` to name a model's provider. Without the tag, a model names
+a provider only when exactly one catalog lists it. A tag that conflicts with
+`provider` is an error.
 
 ### Model and reasoning inheritance
 
-Resolve each value separately, in this order:
+Model and reasoning resolve separately, in this order:
 
 | Scope    | Model                               | Reasoning                                      |
 | -------- | ----------------------------------- | ---------------------------------------------- |
@@ -242,21 +130,12 @@ Resolve each value separately, in this order:
 | Profile  | `models.profiles.<profile>.model`   | `models.profiles.<profile>.reasoning_effort`   |
 | Provider | `models.providers.<provider>.model` | `models.providers.<provider>.reasoning_effort` |
 
-A blank model or `default` reasoning inherits from the next scope. If no scope
-sets a value, the provider's runtime default applies. Imports skip removed
-global defaults and report them.
+A blank model or `default` reasoning inherits from the next row, and then from
+the worker's own default. If a saved reasoning level isn't supported by the
+model, the task uses the default. An explicit one is an error.
 
-A profile's reasoning level applies across providers. When the service knows the
-model can't use a level, it rejects an explicit request before queuing. If that
-level came from settings, the service uses the runtime default. When support is
-unknown, the provider can reject the level at runtime.
-
-Claude model suggestions come from the installed CLI. Discovery submits no user
-turn and turns off tools, settings-file hooks and external MCP servers. It uses
-the same environment as tasks and follows your settings-file choice. Discovery
-runs in the task's approved project folder, so that project's settings apply.
-Settings show what applies outside any project. Custom model IDs work when
-discovery is unavailable, but reasoning support may then be unknown.
+Claude models come from the installed CLI and the project's settings. You can
+enter an ID that isn't listed, though its reasoning support may be unknown.
 
 ### Speed
 
@@ -271,47 +150,18 @@ task uses the first of these that applies:
 On a Claude subscription, Fast is hidden when Claude Code reports that usage
 credits are off.
 
-## Custom instructions for worker profiles
+### Custom instructions
 
-In **Settings > Worker profiles**, select a profile's name to edit its custom
-instructions, saved at `profiles.<profile>.instructions`. Each holds up to 4,000
-characters.
-
-Task Details shows the instructions saved at creation. Claude and Codex receive
-them after the extension's rules on every turn. Later edits apply only to new
-tasks. Custom instructions cannot expand permissions or sandbox access.
-
-## Worker permissions
-
-| Choice           | Codex permission profile                                                                                                 | Claude permission mode                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| Ask for approval | **Ask for approval** (`ask`) allows workspace edits. The selected decision maker reviews requests for additional access. | `default` asks before edits and other actions that need permission.                                                  |
-| Automatic review | **Approve for me** (`auto`) allows workspace edits. Codex automatically reviews eligible requests for additional access. | `auto` lets Claude Code's classifier decide.                                                                         |
-| Limit edits      | **Read only** (`read-only`)                                                                                              | `plan` allows inspection and asks before edits.                                                                      |
-| Skip prompts     | **Full access** (`full-access`)                                                                                          | `bypassPermissions` skips ordinary permission checks. Session restrictions still apply.                              |
-| Other modes      |                                                                                                                          | `acceptEdits` approves file edits automatically. `dontAsk` denies actions that would prompt and can block questions. |
-
-Read-only profiles use **Read only** in Codex and default to **Plan** in Claude.
-Writable profiles use the provider’s saved permissions unless you choose a
-different setting for the task.
-
-To set permissions for a single task, use
-`provider_options.codex.permission_profile` or
-`provider_options.claude.permission_mode`. Omit the option or use `inherit` to
-keep the profile’s default. See [Codex policy](#codex-policy) for managed
-restrictions.
-
-**Approval decision maker** selects who answers requests the provider sends to
-the extension. You answer in the panel. A parent agent answers with
-`submit_input`. Both providers accept `approval_decider` under their task
-options. An agent can select `parent_agent` only if `approvals.decider` allows
-it. Only you can approve Codex commands that require a human, and Claude calls
-that Auto mode could not check.
+Under **Settings → Worker profiles**, add up to 4,000 characters of instructions
+to a profile. Workers receive them on every turn. They can't expand permissions
+or sandbox access.
 
 ## Session restrictions
 
-Codex tasks start with the three `providers.codex` settings below. All default
-to on. Web search and other Codex features follow your Codex settings.
+### Codex session restrictions
+
+These `providers.codex` settings are on by default. Everything else follows your
+Codex settings.
 
 | Setting          | Effect                                                                |
 | ---------------- | --------------------------------------------------------------------- |
@@ -319,89 +169,49 @@ to on. Web search and other Codex features follow your Codex settings.
 | `integrations`   | Loads user skills, MCP servers, apps, plugins and trusted hooks.      |
 | `subagents`      | Allows child agents to run with the task’s workspace and permissions. |
 
-With **Load project settings** on, both task forms ask whether to trust an
-undecided folder, even under an approved parent. Tasks skip project settings and
-skills in untrusted folders. Agent-started tasks also skip them in undecided
-folders, including in new worktrees.
+Codex skips a project's settings and skills until you trust the folder. The task
+asks when you haven't decided, and **Trust folder** applies from the next turn.
+To change your answer, use **Manage projects…** in the Codex panel.
 
-For an undecided, individually registered folder, choose **Trust folder** in
-Chat to load project settings from the next turn. If child agents are still
-running, that turn waits for them to finish so Codex can reload its settings.
-**Dismiss** hides the notice for that task. Change saved choices in
-[Manage projects](panel-guide.md#manage-projects).
-
-Codex inherits the service environment except for `PORT`, extension-private
-variables and `CODEX_INTERNAL_ORIGINATOR_OVERRIDE`. Commands follow your
-`shell_environment_policy`. If you set `CODEX_HOME`, use an absolute path to
-share one home across tasks, Settings and plan usage.
-
-Codex managed policy can override the task’s **Allow subagents** setting.
-
-Codex workers can view image attachments and workspace images when the image
-viewer is enabled, and generate images when image generation is enabled.
-
-Every permission profile can also write the task's
-[visual staging folder](mcp-reference.md#worker-visuals) and the system temp
-folder. **Read only** gets this through Codex's workspace profile, so Codex
-labels it workspace-write, but it still can't write the project folder or
-repository. If managed policy blocks the workspace profile, **Read only** can't
-show visuals.
-
-Workers exclude the Delegated Work control plugin, its named server and desktop
-turn notifications. Codex goals, memories, app suggestions, and desktop browser
-and computer-use tools are off in tasks. Workers decline MCP sign-in challenges
-and forms that request additional information.
-
-Delegated tasks can appear in the Codex app's list. Codex has no setting to hide
-them.
+- Codex goals, memories, app suggestions, and desktop browser and computer-use
+  tools are off in tasks. Workers decline MCP sign-in requests.
+- Codex inherits the service's environment, and commands follow your
+  `shell_environment_policy`. If you set `CODEX_HOME`, use an absolute path so
+  tasks, Settings and plan usage share one home.
+- Every permission profile can write the system temp folder and the task's
+  [visual staging folder](mcp-reference.md#worker-visuals). Codex therefore
+  labels **Read only** as workspace-write, though it still can't write the
+  project. If managed policy blocks the workspace profile, **Read only** can't
+  show visuals.
+- Tasks can appear in the Codex app's own list. Codex has no setting to hide
+  them.
 
 ### Claude session restrictions
 
-By default, delegated sessions load your user, project and local Claude Code
-settings. These include `CLAUDE.md`, rules, skills, hooks, permission allow and
-deny rules, MCP servers, connectors, sandbox settings and environment settings.
-A native allow or deny rule may decide a call before the extension sees it.
+Claude tasks load your user, project and local Claude Code settings, including
+`CLAUDE.md`, skills, hooks, permission rules and MCP servers. Your allow and
+deny rules can decide a call before anyone is asked.
 
-Claude receives the service's environment variables, except `PORT`,
-`SUBAGENT_PLATFORM_*`, the [old prefix](#legacy-names) and `OPENAI_*`.
-`CLAUDE_CODE_ENTRYPOINT` is always `subagent-platform`, so transcripts and
-requests name the extension as the client.
+| Setting                | Default | Effect                                                                                                       |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| `sandbox`              | `false` | `true` requires Claude Code’s Bash sandbox. Otherwise your Claude Code settings and managed policy decide.   |
+| `subagents`            | `true`  | `false` blocks child agents.                                                                                 |
+| `claude_code_settings` | `true`  | `false` loads none of your user, project or local settings, or the MCP servers, hooks and rules they define. |
+| `user_mcp`             | `true`  | `false` ignores MCP servers from your Claude Code configuration, including `.mcp.json` and plugins.          |
 
-These user-only settings under `providers.claude` apply to delegated sessions.
-Each task keeps the values it started with.
+These are under `providers.claude`. The parent agent can turn the sandbox on for
+one task. Only you can turn it off when the setting is on.
 
-| Setting                | Default | Choices                                                                                                                                                             |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sandbox`              | `false` | `true` requires Claude Code’s Bash sandbox. Otherwise Claude Code settings and managed policy apply.                                                                |
-| `subagents`            | `true`  | `false` blocks the Agent tool and its legacy Task name.                                                                                                             |
-| `claude_code_settings` | `true`  | `false` loads no user, project or local settings, so their instructions, skills, hooks, permission rules, sandbox settings and MCP servers don't apply.             |
-| `user_mcp`             | `true`  | `false` ignores MCP servers from your Claude Code configuration, including `.mcp.json`, user-scope and plugin servers. `claude_code_settings: false` does the same. |
-
-The parent agent can turn on the Claude sandbox for one task. Only you can turn
-it off when the setting is on. See [Task tools](mcp-reference.md#task-tools).
-
-By default, sandboxed Bash follows Claude Code's regular permission checks.
-Commands that require confirmation reach the task's approver. Setting
-`sandbox.autoAllowBashIfSandboxed: true` in Claude Code can allow sandboxed
-commands without a prompt.
-
-To keep Claude commands from connecting to task control sockets, enable Bash
-sandboxing, disallow unsandboxed commands and remove Unix socket grants from
-user and managed settings.
-
-Claude's file tools have read-only access to
-[task attachments](mcp-reference.md#attachments) without approval. The sandbox
-also blocks commands from changing attachments. Scripts running outside the
-sandbox can still change them. The same protections keep published
-[visuals](mcp-reference.md#worker-visuals) fixed, and file tools can write the
-visual staging folder without approval in every mode, including plan mode.
-
-Worktrees separate checkouts but do not restrict commands. With default
-settings, a task with a write profile has your full Claude Code capabilities.
-The model and API harness run outside the Bash sandbox, and containment of the
-whole harness is unverified. The service is meant for local, single-user use and
-listens on loopback by default. For trusted LAN development, see
-[Access from your local network](development.md#access-from-your-local-network).
+- Sandboxed commands follow Claude Code's permission rules. To let them run
+  without a prompt, set `sandbox.autoAllowBashIfSandboxed: true` in Claude Code.
+- To keep commands from connecting to task control sockets, turn on the sandbox,
+  disallow unsandboxed commands and remove Unix socket grants from user and
+  managed settings.
+- Claude receives the service's environment except `PORT`, `OPENAI_*` and
+  `SUBAGENT_PLATFORM_*`. `CLAUDE_CODE_ENTRYPOINT` is always `subagent-platform`.
+- [Attachments](mcp-reference.md#attachments) and published
+  [visuals](mcp-reference.md#worker-visuals) are read-only to Claude's file
+  tools and to sandboxed commands. Unsandboxed scripts can still change them.
 
 ### If the Claude Bash sandbox cannot start
 
@@ -419,25 +229,20 @@ every program on the computer.
 
 ## Managed policy
 
-Each provider's Settings section shows the defaults and restrictions it reports
-under **Managed policy**, which is hidden when the provider reports none. If
-policy blocks a saved permission profile or mode, its settings row explains
-whether tasks fail or use a fallback.
+**Managed policy** in each worker's Settings section shows what your
+organization restricts.
 
 ### Codex policy
 
-An explicit request for a blocked permission profile fails when the service
-knows the restriction. A saved **Ask for approval** or **Approve for me** choice
-can fall back to **Read only** if policy permits reads but blocks workspace
-writes. Check Chat or Activity for the reason and Details for the profile the
-turn used.
+Asking for a blocked permission profile fails. A saved **Ask for approval** or
+**Approve for me** can fall back to **Read only** when policy allows reads but
+blocks workspace writes. The task says so when that happens.
 
 ### Claude policy
 
-Claude Code enforces managed settings from the admin console, device management
-or a `managed-settings.json` file, even when `claude_code_settings` is off. The
-panel shows the settings an idle Claude session reports and caches them for five
-minutes. An API key on a custom `ANTHROPIC_BASE_URL` receives no console policy.
+Claude Code enforces managed settings even when `claude_code_settings` is off.
+An API key on a custom `ANTHROPIC_BASE_URL` receives no policy from the admin
+console.
 
 | Policy                                                                                                                     | New tasks                                                                    | Panel                                                                                                                      |
 | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -450,13 +255,81 @@ minutes. An API key on a custom `ANTHROPIC_BASE_URL` receives no console policy.
 | `permissions.denyInsteadOfPrompting`                                                                                       | Claude denies calls that need approval and cannot ask questions.             | The approval decision maker shows a warning.                                                                               |
 | Hooks, permission rules, file access, sandbox, MCP servers, `claudeMd`, `alwaysThinkingEnabled: false` and `fallbackModel` | Claude Code enforces these settings.                                         | **Managed policy** summarizes restrictions without exposing rules or instructions. **Also set** lists other relevant keys. |
 
-A blocked choice applies again if the policy lifts.
+Policy is checked before every turn, so a running task can fall back to the
+default model with a note. A mode that looks allowed can also fall back, and the
+conversation then says so. If an older ID of an allowed model is refused, use
+its alias.
 
-The model is checked before every turn, because policy can change while a task
-runs. A model it now excludes gives way to Default, with a note.
+## Copy settings between computers
 
-Limits:
+Under **Settings → Import and export**, export a file or copy the JSON, then
+paste it into **Paste copied settings** on the other computer. If your app can't
+download files, the export goes to your home folder on the computer running the
+service.
 
-- A mode that reads as allowed may still fall back, and Chat then says so.
-- The extension's model matching is simpler than Claude Code's, so it can refuse
-  an older ID of an allowed family. An alias still works.
+An export covers the app you made it in, so export and import in each. It can
+change permissions. Import lists anything it skipped, such as unknown settings.
+Approve projects separately on each computer.
+
+If the export came from a newer version, update the plugin first. See
+[Settings transfer](mcp-reference.md#settings-transfer) for supported formats.
+
+## Environment variables
+
+These configure the service. The plugin reads them from its MCP environment, or
+from the distro's login shell in [WSL2](wsl.md).
+[A checkout](development.md#setup) can load them from `.env`. Give every client
+the same values.
+
+| Variable                          | Default                                | Meaning                                                                                                                                   |
+| --------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `SUBAGENT_PLATFORM_DATA`          | `~/.local/share/subagent-platform`     | Database, approved roots, worktrees, logs, service lease and token. A relative path resolves from the command's working directory.        |
+| `SUBAGENT_PLATFORM_ALLOWED_ROOTS` | `[]`                                   | JSON array of parent directories to approve at startup. See [Repository access](#repository-access) for revoking them.                    |
+| `SUBAGENT_PLATFORM_URL`           | Discovered service or port 17317       | Plain loopback HTTP origin for the stdio proxy, without `/mcp`. An explicit URL requires a running service.                               |
+| `SUBAGENT_PLATFORM_CONCURRENCY`   | `3`                                    | Maximum active tasks, 1 to 20.                                                                                                            |
+| `SUBAGENT_PLATFORM_TOKEN`         | Generated locally                      | Admin token override, at least 32 characters.                                                                                             |
+| `SUBAGENT_PLATFORM_LOG_LEVEL`     | `info`                                 | Minimum service log level: `debug`, `info`, `warn` or `error`. Invalid values prevent startup. See [Logging and diagnostics](logging.md). |
+| `SUBAGENT_PLATFORM_CLAUDE_PATH`   | First `claude` on the service's `PATH` | Absolute path to the Claude Code executable. See [Claude Code CLI](claude-cli.md#which-claude-runs).                                      |
+| `SUBAGENT_PLATFORM_FULL_EVENTS`   | Unset                                  | Set to `1` to keep the workers' original responses and file contents, for diagnostics and fixture recording.                              |
+| `SUBAGENT_PLATFORM_IDLE_GRACE_MS` | `15000`                                | For tests. Milliseconds a plugin service waits unused before it exits.                                                                    |
+| `PORT`                            | `17317`                                | Service listener port, on loopback by default.                                                                                            |
+| `SUBAGENT_PLATFORM_ORIGIN`        | `http://127.0.0.1:<PORT>`              | Standalone origin and CORS allowlist.                                                                                                     |
+
+The plugins and a checkout share the default data directory.
+
+### Service address
+
+The plugin uses port 17317. If another program holds it, the plugin chooses a
+free port and saves the address as `origin` in `<data-directory>/service.json`.
+
+Setting `PORT`, `SUBAGENT_PLATFORM_ORIGIN` or `SUBAGENT_PLATFORM_URL` fixes the
+address and turns that off. If the address is taken, choose a free port or
+remove the override.
+
+### Admin token
+
+Anyone with the admin token can start workers that edit files and run commands.
+Don't paste it into a chat or commit it, and treat any client that has it as a
+trusted administrator.
+
+The service creates `<data-directory>/admin-token` and keeps it across restarts.
+`SUBAGENT_PLATFORM_TOKEN` replaces it, and clients then need the same value. The
+standalone console exchanges the token for a session cookie that lasts up to an
+hour or until the service restarts.
+
+Only your account can read the token and data directory. On Windows, that covers
+only a new NTFS directory, so restrict an existing one yourself.
+
+The plugin checks that it reached the real service before it sends the token.
+The [panel dev host](development.md#panel-dev-host) doesn't, so don't run it on
+a computer you share.
+
+### Legacy names
+
+Subagent Extension for Codex used other names:
+
+- The service ignores variables that start with `SUBAGENT_EXTENSION_FOR_CODEX_`.
+  [Rename them](../MIGRATING.md).
+- The service keeps using `~/.local/share/subagent-extension-for-codex` when
+  `~/.local/share/subagent-platform` doesn't exist. Leave it where it is,
+  because Git and the database store worktree paths.

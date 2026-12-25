@@ -36,8 +36,8 @@ import {
   advancedWorker,
   projectGit,
   taskProjects,
-  taskWorkerStatus,
   THREAD_TASK_NOTE,
+  workerReady,
 } from "./delegation.ts";
 import { ApprovalField } from "./fields/approval-field.tsx";
 import { BudgetFields } from "./fields/budget-fields.tsx";
@@ -102,10 +102,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     repository === scope.repository ||
     scope.projects.some((project) => project.repository === repository);
 
-  const project = useProjectWorkers(
-    listed ? repository : undefined,
-    scope.workers,
-  );
+  const project = useProjectWorkers(listed ? repository : undefined);
 
   const retryCatalog = useCallback(
     () => controller.projectWorkerReads.load(listed ? repository : "", true),
@@ -120,10 +117,13 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     advancedWorker,
   );
 
-  const { ready, info } = taskWorkerStatus(scope.workers, selectedWorker);
+  const { info } = selectedWorker;
 
   const canSubmit =
-    ready && !loading && !project.pending && Boolean(repository.trim());
+    workerReady(selectedWorker) &&
+    !loading &&
+    !project.pending &&
+    Boolean(repository.trim());
 
   const [prompt, setPrompt] = useState<TrustPrompt>();
 

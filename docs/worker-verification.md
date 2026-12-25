@@ -1,15 +1,13 @@
-# Claude execution verification
+# Worker verification
 
-Use this guide to check compatibility after a Claude Code CLI or Agent SDK
-update, and to verify native execution against a live model. For ordinary local
-checks, see [Checks](development.md#checks). For executable selection and
-readiness, see [Claude Code CLI](claude-cli.md).
+Use this guide when you change the minimum Claude Code or Codex version, update
+the Agent SDK, or need to check a worker against a live model. Live checks make
+model calls with your own sign-in, so `npm test` leaves them out.
 
 ## Qualifying Claude Code versions
 
-Run these checks when changing the
-[minimum CLI](claude-cli.md#supported-versions) or the Agent SDK. Update
-`claudeCliSupport` in
+Run these checks when changing the [minimum CLI](claude-cli.md) or the Agent
+SDK. Update `claudeCliSupport` in
 `src/providers/claude/service/configuration/executable.ts`. A test checks the
 recorded SDK version against the installed package.
 
@@ -46,12 +44,8 @@ the job. Check the current stable and latest releases with
 
 ## Live Claude checks
 
-These checks make authenticated model calls with your Claude Code credentials,
-so the ordinary test suite excludes them. Run `npm run build` first. The script
-runs service source through `tsx`, and the `mcp` scenario also reads
-`dist/stdio.js` and `dist/app.html`. Each run opts in explicitly and runs one
-scenario. They enable full-event recording so original responses are available
-for inspection and fixture recording:
+Run `npm run build` first. Each run covers one scenario in a temporary project
+with a small cost limit, and records full events:
 
 ```sh
 SUBAGENT_PLATFORM_LIVE_VERIFY=1 npx tsx scripts/verify-live-claude.mjs <scenario>
@@ -76,8 +70,6 @@ In PowerShell, set `$env:SUBAGENT_PLATFORM_LIVE_VERIFY = "1"` and run
 `npx tsx scripts/verify-live-claude.mjs read`. Where Claude Code can't sandbox
 Bash, `folders` and `token` skip their sandbox checks.
 
-Each scenario uses a temporary fixture and a small native cost limit.
-
 Tasks run on `claude-haiku-5-5` at `medium` effort to keep costs low. The full
 ID matters because Claude Code runs Sonnet for the `haiku` alias in plan mode,
 where read-only profiles start. Set `SUBAGENT_PLATFORM_LIVE_MODEL` to a model ID
@@ -90,38 +82,118 @@ SUBAGENT_PLATFORM_LIVE_VERIFY=1 SUBAGENT_PLATFORM_LIVE_MODEL=sonnet \
 ```
 
 Run `parity` and `isolated` together before releasing settings-loading or MCP
-policy changes. The `isolated` scenario uses two tasks, each with a $0.25 cost
-limit. It checks native startup tools, servers and skill visibility, plus the
-fixture's hook and server startup markers.
+policy changes.
 
 ### Edit recording
 
-The `edits` scenario runs file edits through Claude and checks the recorded rows
-through `get_changes`. It covers Write, Edit, NotebookEdit, a 3 MB file, files
-created and deleted by commands, binary-file warnings, subagent hooks and
-turn-end shutdown.
+Run the `edits` scenario whenever you qualify a CLI or SDK version. It checks
+Write, Edit, NotebookEdit, large files, command edits, subagent edits and turn
+end through `get_changes`, in `default`, `auto` and `bypassPermissions` modes.
+Its four tasks have cost limits of $1.50, $0.25, $0.25 and $0.50.
 
-- `git restore git-only.txt` checks the skipped-diff warning. See
-  [Recording limits](mcp-reference.md#recording-limits) for other Git commands.
-- The main task runs in `default` mode. Two more tasks check Bash recording in
-  `auto` and `bypassPermissions` modes, and a fourth checks that a background
-  subagent stops at turn end. Their cost limits are $1.50, $0.25, $0.25 and
-  $0.50.
-- The script saves raw hook responses to `edit-hooks.json` in its temporary
-  evidence directory, even when an assertion fails. Review and sanitize them
-  before committing them as fixtures.
-
-Run this scenario whenever you qualify a CLI or SDK version. The local mapper
-fixtures hold captured CLI 2.1.300 responses for the main worker, subagents and
-skipped diffs, plus synthetic cases. The captured large-file case replaces its 3
-MB original content with a size marker and keeps its hunks.
+The script saves raw hook responses to `edit-hooks.json` in its temporary
+evidence directory, even when it fails. Review and sanitize them before you
+commit them as fixtures.
 
 Some cases have no live coverage:
 
 - The service always sets the Bash edit diff flag and closes each query at turn
-  end, so the scenario never runs Bash without the flag or leaves a query open
-  after a result.
-- Claude Code 2.1.300 does not emit staged results, so only synthetic mapping
+  end, so the scenario never runs without either.
+- Claude Code 2.1.300 doesn't emit staged results, so only synthetic mapping
   tests cover them.
-- The scenario checks the optional `gitDiff` status only when the CLI includes
-  it. A run that omits it does not verify that field.
+- A run whose CLI omits the optional `gitDiff` status doesn't verify that field.
+
+## Qualify a candidate Codex CLI
+
+From the checkout, build the plugin and put the candidate CLI's directory first
+on `PATH`. Use an absolute path outside the checkout.
+
+```sh
+npm run build
+PATH="/absolute/path/to/candidate/bin:$PATH" SUBAGENT_PLATFORM_LIVE_VERIFY=1 \
+  node scripts/verify-live-codex.mjs
+```
+
+In PowerShell, put the candidate first on `$env:Path` and set
+`$env:SUBAGENT_PLATFORM_LIVE_VERIFY = "1"`.
+
+The runner extracts the package and makes model calls in disposable projects
+using the candidate CLI and its signed-in Codex home. It disables project
+settings and integrations. This check does not cover those settings or desktop
+history.
+
+Check the printed CLI path. Results name the build, CLI, model and outcome.
+Append scenario names to run a subset. Windows and Linux run `reads` by default.
+You can also select it on macOS. Windows also runs the
+[sandbox and service loss checks](#check-the-windows-sandbox-and-service-loss).
+
+- `command` checks token usage, compaction, archive, restore and deletion in a
+  Git checkout.
+- `folder` runs a task in a non-Git folder.
+- `children` keeps a worktree while a child finishes after its parent, resumes
+  the parent after server retirement, retrieves the child's answer and releases
+  the worktree.
+- `crash` stops a task's app-server during a command and checks that removing
+  the dirty worktree requires confirmation.
+- `reads` checks that a researcher can read a fresh worktree file and an
+  attachment on a follow-up turn.
+
+The runner deletes its sessions, even after a failure, and prints the IDs of any
+it can't. Stopping it early can leave files under `sessions` or
+`archived_sessions` in the Codex home.
+
+Read the [release notes](https://github.com/openai/codex/releases) for every
+version since the qualified one, and handle changes that affect tasks.
+
+When a newer candidate passes, set `qualified` in
+`src/providers/codex/service/configuration/executable.ts` to its version.
+
+### Check the Windows sandbox and service loss
+
+These scenarios run on x64 and ARM64. Their projects and blocked folders are
+temporary folders in your home folder, because sandboxes can write to Temp.
+
+Codex's sandbox can't start commands in an SSH session. Over SSH, sign in on the
+PC with the same account, then run the checks in its desktop session:
+
+```powershell
+$env:SUBAGENT_PLATFORM_LIVE_VERIFY = "1"
+powershell -ExecutionPolicy Bypass -File scripts/live-windows-over-ssh.ps1 "node scripts/verify-live-codex.mjs"
+```
+
+| Scenario    | Checks                                                                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `sandbox`   | **Ask for approval** writes in the project, **Read only** reads it, and neither writes outside. Nothing is approved.                 |
+| `interrupt` | Interrupting a turn stops its sandboxed command and that command's background process.                                               |
+| `service`   | Killing the isolated service does the same and stops Codex's server. A new service then continues the same session.                  |
+| `approved`  | Killing the service stops a command approved to run outside the sandbox. The result reports what happened to its background process. |
+
+`exit_ms` lists how long each process took to stop, or `null` if it kept
+running.
+
+Claude has the same `interrupt` and `service` checks in its
+[live scenarios](#live-claude-checks).
+
+### Check Linux managed policy
+
+When qualifying a new minimum CLI version, run `npm run check:codex-policy` from
+the checkout with the image cached in the active Docker context. The CLI reads a
+local policy fixture while signed out and offline. It checks the reported
+sandbox mode, approval reviewer and guardian setting, and that the service
+parser preserves them. It does not check whether that policy is enforced in a
+signed-in task.
+
+The binary version and image tag must both match the configured worker minimum.
+Update both when raising the minimum. Place the static Linux binary for the
+Docker host's architecture in an empty directory as `codex`. Add this
+`Dockerfile` and build from that directory.
+
+```dockerfile
+FROM scratch
+COPY --chmod=0555 codex /bin/codex
+WORKDIR /etc/codex
+```
+
+```sh
+docker buildx build --load --network=none -t codex-policy-probe:0.172.0 .
+```

@@ -388,7 +388,7 @@ test("the inherited permission names its saved mode and keeps its worker in the 
 
   await user.click(
     await view.findByRole("option", {
-      name: "Use extension setting (Accept edits)",
+      name: "Use saved default (Accept edits)",
     }),
   );
 
@@ -403,11 +403,11 @@ test("the inherited permission names its saved mode and keeps its worker in the 
   await user.click(view.getByRole("button", { name: "Hide profile settings" }));
 
   assert.ok(
-    view.getByRole("button", { name: /· Extension setting \(Accept edits\)$/ }),
+    view.getByRole("button", { name: /· Saved default \(Accept edits\)$/ }),
   );
 });
 
-test("Use extension setting names the fallback for a saved mode policy blocks", () => {
+test("Use saved default names the fallback for a saved mode policy blocks", () => {
   const { view } = setup(
     ready,
     {
@@ -435,7 +435,7 @@ test("Use extension setting names the fallback for a saved mode policy blocks", 
 
   assert.ok(
     view.getByRole("button", {
-      name: /· Extension setting \(Ask for approval\)$/,
+      name: /· Saved default \(Ask for approval\)$/,
     }),
   );
 });

@@ -3,13 +3,12 @@ import { execFile } from "node:child_process";
 import {
   appendFile,
   chmod,
-  copyFile,
   mkdir,
   readFile,
   realpath,
   writeFile,
 } from "node:fs/promises";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { test, type TestContext } from "vitest";
@@ -20,7 +19,28 @@ import { windowsCommand } from "../../support/windows-command.ts";
 const exec = promisify(execFile);
 const script = resolve("scripts/prepare-release.mjs");
 const marketplace = ".agents/plugins/marketplace.json";
-const plugin = "plugins/codex/plugin.json";
+const claudeMarketplace = ".claude-plugin/marketplace.json";
+
+/** Another plugin's entry, which releases must leave alone. */
+const other = {
+  name: "other",
+  source: { source: "npm", package: "other", version: "0.0.1" },
+  category: "Coding",
+};
+
+/** What the marketplaces must list once a version is prepared. */
+const listed = (version: string) => {
+  const entry = (host: string, category: string) => ({
+    name: "pkg",
+    source: { source: "npm", package: `@pkg/${host}-plugin`, version },
+    category,
+  });
+
+  return [
+    [entry("codex", "Coding"), other],
+    [entry("claude-code", "development")],
+  ];
+};
 
 /**
  * A main checkout at 0.1.0 with a bare origin. Its fake gh records its arguments
@@ -48,8 +68,6 @@ async function fixture(t: TestContext) {
   const git = (...args: string[]) =>
     exec("git", ["-C", checkout, ...args], { env });
 
-  await mkdir(join(checkout, ".agents/plugins"), { recursive: true });
-  await mkdir(join(checkout, "plugins/codex"), { recursive: true });
   await mkdir(bin);
 
   const files = {
@@ -65,16 +83,19 @@ async function fixture(t: TestContext) {
       requires: true,
       packages: { "": { name: "pkg", version: "0.1.0" } },
     },
-    [plugin]: { name: "pkg", version: "0.1.0" },
+    "plugins/codex/plugin.json": { name: "pkg" },
     "plugins/codex/package.json": { name: "@pkg/codex-plugin" },
+    "plugins/claude-code/.claude-plugin/plugin.json": { name: "pkg" },
+    "plugins/claude-code/package.json": { name: "@pkg/claude-code-plugin" },
+    [marketplace]: { name: "market", plugins: [other] },
+    [claudeMarketplace]: { name: "market", plugins: [] },
   };
 
   for (const [name, content] of Object.entries(files)) {
-    await writeFile(join(checkout, name), JSON.stringify(content, null, 2));
+    const path = join(checkout, name);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, JSON.stringify(content, null, 2));
   }
-
-  // The real marketplace, whose entries and formatting the script must keep.
-  await copyFile(marketplace, join(checkout, marketplace));
 
   await writeFile(
     join(checkout, "CHANGELOG.md"),
@@ -111,6 +132,15 @@ async function fixture(t: TestContext) {
     env,
     git,
     ghArgs,
+    /** What both marketplaces list at a revision. */
+    listings: (revision: string) =>
+      Promise.all(
+        [marketplace, claudeMarketplace].map(
+          async (path) =>
+            JSON.parse((await git("show", `${revision}:${path}`)).stdout)
+              .plugins,
+        ),
+      ),
     notes: (text: string) => appendFile(join(checkout, "CHANGELOG.md"), text),
     /** Runs the script, answering its confirmation before it commits. */
     prepare: (arg?: string, answer = "y\n") => {
@@ -127,7 +157,7 @@ async function fixture(t: TestContext) {
 }
 
 test("drafts the notes and opens a draft PR whose one commit sets every version", async (t) => {
-  const { git, ghArgs, prepare } = await fixture(t);
+  const { git, ghArgs, listings, prepare } = await fixture(t);
 
   for (const message of [
     "feat(panel): add a setting",
@@ -156,10 +186,10 @@ test("drafts the notes and opens a draft PR whose one commit sets every version"
   assert.equal(
     (await git("diff", "--name-only", "main", branch)).stdout,
     `.agents/plugins/marketplace.json
+.claude-plugin/marketplace.json
 CHANGELOG.md
 package-lock.json
 package.json
-plugins/codex/plugin.json
 `,
   );
 
@@ -197,28 +227,12 @@ First.
 `,
   );
 
-  for (const path of ["package.json", plugin]) {
-    assert.equal(JSON.parse(await show(path)).version, "0.2.0-beta.1");
-  }
+  assert.equal(JSON.parse(await show("package.json")).version, "0.2.0-beta.1");
 
   const lock = JSON.parse(await show("package-lock.json"));
   assert.equal(lock.packages[""].version, "0.2.0-beta.1");
 
-  // The first release adds the plugin and leaves every other line alone.
-  assert.match(
-    (await git("diff", "--numstat", "main", branch, "--", marketplace)).stdout,
-    /^\d+\t0\t/,
-  );
-
-  assert.deepEqual(JSON.parse(await show(marketplace)).plugins[0], {
-    name: "pkg",
-    source: {
-      source: "npm",
-      package: "@pkg/codex-plugin",
-      version: "0.2.0-beta.1",
-    },
-    category: "Coding",
-  });
+  assert.deepEqual(await listings(branch), listed("0.2.0-beta.1"));
 
   const gh = await readFile(ghArgs, "utf8");
 
@@ -243,7 +257,7 @@ First.
 });
 
 test("picks the next version from the commits since the last release", async (t) => {
-  const { git, prepare } = await fixture(t);
+  const { git, listings, prepare } = await fixture(t);
 
   /** Adds commits on main and prepares, returning the release branch. */
   const next = async (...messages: string[]) => {
@@ -291,11 +305,8 @@ test("picks the next version from the commits since the last release", async (t)
 
   assert.equal(await next("fix: a fix"), "chore/release-v2.0.1");
 
-  // A later release changes only the listed version.
-  assert.equal(
-    (await git("diff", "--numstat", "main", "--", marketplace)).stdout,
-    `1\t1\t${marketplace}\n`,
-  );
+  // A later release replaces the plugin's entries.
+  assert.deepEqual(await listings("HEAD"), listed("2.0.1"));
 });
 
 test("releases the next version after a published one's pull request is closed", async (t) => {
@@ -342,7 +353,6 @@ test("changes nothing when it refuses and keeps only the notes when declined", a
       (error: { stderr: string }) => error.stderr,
     );
 
-  // Declining restores the version files and keeps the drafted notes.
   assert.match(await refusal(), /Cancelled/);
 
   assert.equal(

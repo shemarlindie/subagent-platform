@@ -1,6 +1,6 @@
 import { CodexIcon } from "./codex-icon.tsx";
 
-const MODEL = "GPT-6.1 Sol";
+const MODEL = "GPT-6.3 Astra";
 const EFFORT = "Medium";
 
 type CodexComposerProps = { working: boolean; draft?: string };
@@ -19,7 +19,6 @@ export function CodexComposer({ working, draft }: CodexComposerProps) {
           Approve for me
         </span>
         <span className="codex-composer-spacer" />
-        {working && <span className="codex-spinner" aria-hidden="true" />}
         <span className="codex-composer-model">
           {MODEL} <span>{EFFORT}</span>
         </span>

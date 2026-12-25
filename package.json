@@ -46,7 +46,7 @@
     "report:renders": "vitest run --config vitest.render-report.config.ts",
     "schemas:check": "node scripts/generate-schemas.mjs --check",
     "schemas:generate": "node scripts/generate-schemas.mjs",
-    "showcase:capture": "tsx dev/panel/showcase/capture.ts",
+    "showcase:capture": "tsx dev/showcase/capture.ts",
     "start": "node --enable-source-maps --env-file-if-exists=.env dist/main.js",
     "pretest": "npm run schemas:check",
     "test": "node scripts/run-parallel.mjs check:source test:suites",

@@ -6,7 +6,7 @@ import type { SettingsSearch } from "./search/settings-search.ts";
  * stable metadata, so displayed values such as version numbers never match.
  */
 const ABOUT_ROW_KEYWORDS: Record<string, Record<string, string[]>> = {
-  Extension: {
+  Plugin: {
     Version: ["release"],
     "Built at": ["build", "date"],
     Installation: ["local", "checkout", "packaged", "GitHub", "npm"],

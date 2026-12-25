@@ -86,6 +86,7 @@ export type ChatMessage = {
 /** Answers to the worker's questions, from whoever answered them. */
 export type ChatAnswers = ChatEvent & {
   kind: "answers";
+  request_id: string;
   from: Sender;
   /** Each question with its answer, in question order. */
   answers: { question: string; answer: string }[];
@@ -243,6 +244,7 @@ function marker(
     return {
       kind: "answers",
       ...fields,
+      request_id: view.data.request_id,
       from: view.data.authority,
       answers: Object.entries(view.data.answers).map(([question, answer]) => ({
         question,

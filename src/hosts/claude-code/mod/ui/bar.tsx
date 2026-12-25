@@ -1,5 +1,6 @@
 import { Svg } from "./elements.ts";
 import { motion } from "./motion.ts";
+import { STATUS_COLORS } from "./status-colors.ts";
 
 /** The surface gives a drawing only its text color, so tones fade that. */
 const faded = (percent: number) =>
@@ -12,9 +13,14 @@ const faded = (percent: number) =>
 const ACCENT =
   "oklch(from currentColor calc(0.468 + 0.259 * round(l, 1)) calc(0.15 - 0.028 * round(l, 1)) calc(257.5 - 6 * round(l, 1)))";
 
+/** An unfinished step's color, fainter than a finished one's. */
+const unfinished = (color: string) =>
+  `color-mix(in srgb, ${color} 45%, transparent)`;
+
 const TONES = {
   done: ACCENT,
-  current: `color-mix(in srgb, ${ACCENT} 45%, transparent)`,
+  current: unfinished(ACCENT),
+  waiting: unfinished(STATUS_COLORS.warning),
   later: faded(14),
   warning: "#c98500",
 };

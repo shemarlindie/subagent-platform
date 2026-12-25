@@ -26,15 +26,12 @@ export const claudeMetadata = {
       setting: "providers.claude.sandbox",
       help: "Runs this task's Bash commands in Claude Code's sandbox. Starts from your setting.",
     },
-    formTitle: "Claude permission mode",
-    formHelp:
-      'Claude Code\'s permission mode. "Use extension setting" uses your saved default.',
     options: (["inherit", ...claudePermissionModes] as const).map((value) => ({
       value,
       label: permissionLabel(value),
       shortLabel: permissionModeName(value),
     })),
-    help: 'Claude Code\'s permission mode. "Use extension setting" uses your saved default.',
+    help: 'Claude Code\'s permission mode. "Use saved default" follows the worker profile and your settings.',
     approvalDecider: true,
     approvalDeciderHelp:
       "Who answers permission requests that Claude Code doesn't decide itself.",

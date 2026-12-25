@@ -13,13 +13,13 @@ import {
 import { providerAbout } from "../../../../core/service/features/providers/about.ts";
 import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
 import { RunError } from "../../../../core/service/features/providers/run-error.ts";
+import { signedOutReadiness } from "../../../../core/service/features/providers/signed-out.ts";
 import {
   type Provider,
   type RunContext,
   type TurnOutput,
 } from "../../../../core/service/features/providers/types.ts";
 import * as logger from "../../../../core/service/platform/logging/logger.ts";
-import { LruCache } from "../../../../core/service/platform/lru-cache.ts";
 import type { ProviderMetadata } from "../../../../core/shared/providers/metadata.ts";
 import { type ProviderReadiness } from "../../../../core/shared/providers/types.ts";
 import type { SharedSettings } from "../../../../core/shared/settings/settings-schema.ts";
@@ -30,6 +30,7 @@ import { claudeSettingsSchema } from "../../shared/settings.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 import { ClaudeCli, claudeCliSupport } from "../configuration/executable.ts";
 import type { SettingsReader } from "../configuration/session-settings.ts";
+import { cachedSignInEnd } from "../configuration/sign-in.ts";
 import { claudeTaskPolicy } from "../configuration/task-policy.ts";
 import { claudeUpgradeInfo } from "../configuration/upgrade.ts";
 import {
@@ -38,7 +39,7 @@ import {
 } from "../events/normalize.ts";
 import { ClaudeCommands } from "./command-discovery.ts";
 import { contextUsageRecorder } from "./context-usage.ts";
-import { ClaudeDiscovery } from "./discovery.ts";
+import { ClaudeDiscoveries } from "./discoveries.ts";
 import { recordEffectiveSettings } from "./effective-settings.ts";
 import { recordFastMode } from "./fast-mode-state.ts";
 import { ClaudePlanUsage } from "./plan-usage.ts";
@@ -97,18 +98,18 @@ export class ClaudeAgentProvider implements Provider {
     slash_commands: true,
   };
 
-  private discoveries = new LruCache<string, ClaudeDiscovery>(32);
+  private discoveries: ClaudeDiscoveries;
   private commandLists: ClaudeCommands;
   private sandbox: ClaudeSandboxCheck;
   readonly planUsage: ClaudePlanUsage;
-  /** When the claude.ai sign-in ends, as the latest result reported it. */
-  private credentialExpiresAt?: string;
 
   constructor(
     private launch: typeof query = query,
     private cli: Pick<ClaudeCli, "status" | "executable"> = new ClaudeCli(),
     private fullEvents = false,
+    private signInEnd = cachedSignInEnd(),
   ) {
+    this.discoveries = new ClaudeDiscoveries(launch, cli);
     this.commandLists = new ClaudeCommands(launch, cli);
     this.planUsage = new ClaudePlanUsage(launch, cli);
     this.sandbox = new ClaudeSandboxCheck(launch, cli);
@@ -116,7 +117,6 @@ export class ClaudeAgentProvider implements Provider {
 
   async about(refresh: boolean) {
     const readiness = await this.readiness({ refresh });
-    if (refresh) await this.updateMetadata(true);
 
     return providerAbout(
       {
@@ -131,12 +131,32 @@ export class ClaudeAgentProvider implements Provider {
     );
   }
 
-  async readiness(options?: CheckOptions): Promise<ProviderReadiness> {
+  /**
+   * Checks the CLI and, in a project, that it has a sign-in or key. Without a
+   * project it stays ready, as a project can supply the key.
+   */
+  async readiness(
+    options: CheckOptions = {},
+    repository?: string,
+    settings?: SharedSettings,
+  ): Promise<ProviderReadiness> {
     const status = await this.cli.status(options);
+    const { executable: path } = status.details;
+    if (!status.ready || !path) return status;
 
-    return this.credentialExpiresAt
-      ? { ...status, credential_expires_at: this.credentialExpiresAt }
-      : status;
+    const [signedOut, endsAt] = await Promise.all([
+      repository &&
+        this.discoveries
+          .get(usesSettings(settings), repository, status)
+          .then((discovery) => discovery.signedOut(options)),
+      this.signInEnd(path, options),
+    ]);
+
+    if (signedOut) {
+      return signedOutReadiness(status, claudeMetadata.signInCommand);
+    }
+
+    return endsAt ? { ...status, credential_expires_at: endsAt } : status;
   }
 
   async updateMetadata(refresh: boolean) {
@@ -179,51 +199,30 @@ export class ClaudeAgentProvider implements Provider {
     repository?: string,
     refresh = false,
   ) {
-    return (await this.discovery(usesSettings(settings), repository)).models(
-      refresh,
+    const discovery = await this.discoveries.get(
+      usesSettings(settings),
+      repository,
     );
+
+    // In a project, the sign-in check before this already read them again.
+    return discovery.models(refresh && !repository);
   }
 
   async taskModels(task: Task) {
     const { claude_code_settings } = readClaudeTaskOptions(task).claude_policy;
     const folder = taskFolder(task);
 
-    return (await this.discovery(claude_code_settings, folder)).models();
+    return (await this.discoveries.get(claude_code_settings, folder)).models();
   }
 
   async policy(settings?: SharedSettings, repository?: string) {
-    return (await this.discovery(usesSettings(settings), repository)).policy();
+    return (
+      await this.discoveries.get(usesSettings(settings), repository)
+    ).policy();
   }
 
   commands(task: Task) {
     return this.commandLists.list(task);
-  }
-
-  /**
-   * One discovery per project folder and configuration, as both change what a
-   * session loads.
-   */
-  private async discovery(useSettings: boolean, repository?: string) {
-    const status = await this.cli.status();
-    const { executable: path, version } = status.details;
-    if (!status.ready || !path) throw new Error(status.message);
-    const key = JSON.stringify([path, version, repository, useSettings]);
-
-    let discovery = this.discoveries.get(key);
-
-    if (!discovery) {
-      discovery = new ClaudeDiscovery(
-        this.launch,
-        path,
-        { claude_code_settings: useSettings },
-        undefined,
-        repository,
-      );
-
-      this.discoveries.set(key, discovery);
-    }
-
-    return discovery;
   }
 
   async run(c: RunContext, prompt: string): Promise<TurnOutput> {
@@ -462,13 +461,6 @@ export class ClaudeAgentProvider implements Provider {
           "startup_failure_reason" in m && m.startup_failure_reason
             ? m
             : undefined;
-
-        // Absent for an API key, so a switch from claude.ai clears it. Only a
-        // result the CLI numbered can report the sign-in, and a refusal ran no
-        // requests, so other results keep the known date.
-        if (m.result_index !== undefined && !refusal) {
-          this.credentialExpiresAt = m.credential_expires_at;
-        }
 
         logger.logEvent("info", "provider.result", {
           subtype: m.subtype,

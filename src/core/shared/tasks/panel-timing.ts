@@ -30,6 +30,16 @@ export const PANEL_TIMING_MAX_DURATION_MS = 1_000_000_000_000;
 const workCount = z.number().int().nonnegative().max(PANEL_TIMING_MAX_COUNT);
 const elapsed = z.number().nonnegative().max(PANEL_TIMING_MAX_DURATION_MS);
 
+/**
+ * Panel load work added up per operation and phase:
+ *
+ * - `fetch`: the tool call, including service time and decoding. Views from
+ *   held update waits leave it out, since the hold dominates it.
+ * - `deliver`: a view's trip from the end of its service build to the panel.
+ * - `decode`: validating Activity events.
+ * - `merge`: accepting a view or turn Activity into panel state.
+ * - `group`: grouping and sorting Activity rows.
+ */
 const panelLoadTimingRecordSchema = z.strictObject({
   operation: z.enum(["view", "task_list", "activity_latest", "activity_turn"]),
   phase: z.enum(["fetch", "deliver", "decode", "merge", "group"]),
@@ -38,9 +48,10 @@ const panelLoadTimingRecordSchema = z.strictObject({
   max_ms: elapsed,
   rows: workCount,
   groups: workCount,
+  /** Results dropped because the selection or scope changed, or a newer one won. */
   stale_count: workCount,
   error_count: workCount,
-  /** Panels loaded before this field existed leave it out. */
+  /** The total view size. Panels loaded before this field existed leave it out. */
   json_bytes: workCount.optional(),
 });
 

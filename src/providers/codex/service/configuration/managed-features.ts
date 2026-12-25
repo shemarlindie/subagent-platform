@@ -192,7 +192,7 @@ export function featureNotes(
     notes.push({
       label: "Worker availability",
       detail:
-        "The extension couldn't check these managed features against the worker.",
+        "Subagent Platform couldn't check these managed features against the worker.",
     });
 
     return notes;

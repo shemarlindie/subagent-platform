@@ -9,6 +9,8 @@ import { createInterface } from "node:readline/promises";
 
 import { format, resolveConfig } from "prettier";
 
+import { hosts, pluginName, readJson } from "./host-plugins.mjs";
+import { npmCommand } from "./npm-command.ts";
 import { fillPullRequestTemplate } from "./pull-request.mjs";
 
 const run = (command, args) =>
@@ -38,7 +40,7 @@ const changed = execFileSync("git", ["status", "--porcelain"], {
   .filter(Boolean)
   .map((line) => line.slice(3));
 
-const manifest = JSON.parse(readFileSync("package.json", "utf8"));
+const manifest = readJson("package.json");
 
 // The last release is the newest final tag. Prerelease tags don't count, since
 // their pull requests close without merging. main must contain the tag, or list
@@ -213,31 +215,21 @@ if (changed.join() !== (written ? "CHANGELOG.md" : "")) {
   );
 }
 
-/** Replaces a JSON file's one version value in place, keeping its formatting. */
-function setVersion(path, current) {
-  const text = readFileSync(path, "utf8");
-  const field = (value) => `"version": "${value}"`;
+/** Lists the version in a host's marketplace on main. Entries for other plugins stay as they are. */
+async function listPlugin(host) {
+  const { marketplace, category } = hosts[host];
+  const listing = readJson(marketplace);
+  const name = pluginName(host);
 
-  if (text.split(field(current)).length !== 2) {
-    fail(`${path} must hold version ${current} exactly once`);
-  }
-
-  writeFileSync(path, text.replace(field(current), field(version)));
-}
-
-/** Lists the version in main's marketplace. Entries for other plugins stay as they are. */
-async function listPlugin() {
-  const listing = JSON.parse(readFileSync(marketplace, "utf8"));
-
-  const entry = {
-    name: plugin.name,
-    source: { source: "npm", package: packageName, version },
-    category: "Coding",
+  const source = {
+    source: "npm",
+    package: readJson(`plugins/${host}/package.json`).name,
+    version,
   };
 
   listing.plugins = [
-    entry,
-    ...listing.plugins.filter(({ name }) => name !== plugin.name),
+    { name, source, category },
+    ...listing.plugins.filter((other) => other.name !== name),
   ];
 
   await writeFormatted(marketplace, JSON.stringify(listing));
@@ -251,41 +243,7 @@ async function writeFormatted(path, text) {
   );
 }
 
-const marketplace = ".agents/plugins/marketplace.json";
-const pluginPath = "plugins/codex/plugin.json";
-const plugin = JSON.parse(readFileSync(pluginPath, "utf8"));
-
-const { name: packageName } = JSON.parse(
-  readFileSync("plugins/codex/package.json", "utf8"),
-);
-
-// Under npm, its own script runs through this Node, since Windows can't start
-// the npm.cmd shim without a shell. tests/support/npm.ts does the same.
-const npmCli = process.env.npm_execpath;
-const npm = npmCli?.endsWith(".js") ? [process.execPath, npmCli] : ["npm"];
-const branch = `chore/release-v${version}`;
-
-const versioned = [
-  "package.json",
-  "package-lock.json",
-  pluginPath,
-  marketplace,
-];
-
 if (!written) writeFileSync("CHANGELOG.md", withDraft(changelog));
-
-// Updates package.json and package-lock.json.
-run(npm[0], [
-  ...npm.slice(1),
-  "version",
-  version,
-  "--no-git-tag-version",
-  "--ignore-scripts",
-]);
-
-setVersion(pluginPath, plugin.version);
-await listPlugin();
-
 if (!requested) console.log(`The next version after ${latest} is ${version}.`);
 
 if (!yes) {
@@ -297,17 +255,14 @@ if (!yes) {
   // Ctrl+C rejects the question, which counts as declining.
   const answer = await prompt
     .question(
-      `Set the version to ${version}${written ? "" : " and drafted the notes in CHANGELOG.md"}. Edit the notes now if needed.\n` +
-        "Commit, push and open the release pull request? [y/N] ",
+      `${written ? "" : "Drafted the notes in CHANGELOG.md. "}Edit the notes now if needed.\n` +
+        `Set the version to ${version}, commit, push and open the release pull request? [y/N] `,
     )
     .catch(() => "");
 
   prompt.close();
 
-  // Keeps CHANGELOG.md, so edited notes survive for the next run.
   if (!/^y(es)?$/i.test(answer.trim())) {
-    run("git", ["checkout", "--", ...versioned]);
-
     fail(
       written
         ? "Cancelled"
@@ -316,10 +271,16 @@ if (!yes) {
   }
 }
 
+const branch = `chore/release-v${version}`;
+run("git", ["switch", "--quiet", "--create", branch]);
+
 // Formats the notes after any hand edits.
 await writeFormatted("CHANGELOG.md", readFileSync("CHANGELOG.md", "utf8"));
 
-run("git", ["switch", "--quiet", "--create", branch]);
+// Updates package.json and package-lock.json.
+const [npm, npmArgs] = npmCommand(["version", version]);
+run(npm, [...npmArgs, "--no-git-tag-version", "--ignore-scripts"]);
+for (const host of Object.keys(hosts)) await listPlugin(host);
 
 run("git", [
   "commit",
@@ -328,7 +289,9 @@ run("git", [
   `chore(release): v${version}`,
   "--",
   "CHANGELOG.md",
-  ...versioned,
+  "package.json",
+  "package-lock.json",
+  ...Object.values(hosts).map(({ marketplace }) => marketplace),
 ]);
 
 run("git", ["push", "--quiet", "--set-upstream", "origin", branch]);

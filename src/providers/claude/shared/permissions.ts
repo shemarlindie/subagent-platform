@@ -36,7 +36,7 @@ export const claudeOverrideDefaults: ClaudePolicy = {
 const permissionLabels: Partial<
   Record<ClaudePermissionMode | "inherit", string>
 > = {
-  inherit: "Use extension setting",
+  inherit: "Use saved default",
   default: "Default — ask for approval",
   acceptEdits: "Accept edits",
   plan: "Plan — read only",
@@ -52,23 +52,16 @@ export function permissionLabel(mode: ClaudePermissionMode | "inherit") {
   return permissionLabels[mode] ?? mode;
 }
 
-/** A mode's short name, as notes and warnings call it. */
-export const permissionModeName = (mode: string) =>
-  shortPermissionLabel(permissionLabel(mode as ClaudePermissionMode));
-
 /**
- * A permission mode's label shortened for a chip: "Plan — read only" reads
- * "Plan", and the default mode reads by what it does, "Ask for approval".
+ * A mode's short name, as chips, notes and warnings call it: "Plan — read only"
+ * reads "Plan", and the default mode reads by what it does, "Ask for approval".
  */
-function shortPermissionLabel(label: string) {
-  // Keeps the mode it names, as in "Extension setting (Auto)".
-  if (label.startsWith("Use extension setting")) {
-    return label.replace("Use extension setting", "Extension setting");
-  }
-
+export function permissionModeName(mode: string) {
+  if (mode === "inherit") return "Saved default";
+  const label = permissionLabel(mode as ClaudePermissionMode);
   const [name = label, detail] = label.split(" — ");
 
-  return name === "Default" && detail ? titleCase(detail) : name;
+  return mode === "default" && detail ? titleCase(detail) : name;
 }
 
 const permissionRank: Record<ClaudePermissionMode, number> = {
@@ -113,7 +106,7 @@ export const claudePolicySchema = z.object({
   subagents: z.boolean(),
   /** Load the user's, project's and local Claude Code settings. */
   claude_code_settings: z.boolean(),
-  /** Offer MCP servers from the user's Claude Code configuration alongside the extension's own. */
+  /** Offer MCP servers from the user's Claude Code configuration alongside Subagent Platform's own. */
   user_mcp: z.boolean(),
 });
 

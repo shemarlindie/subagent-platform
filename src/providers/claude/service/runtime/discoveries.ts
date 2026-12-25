@@ -1,0 +1,47 @@
+import type { query } from "@anthropic-ai/claude-agent-sdk";
+
+import { LruCache } from "../../../../core/service/platform/lru-cache.ts";
+import type { ProviderReadiness } from "../../../../core/shared/providers/types.ts";
+import type { ClaudeCli } from "../configuration/executable.ts";
+import { ClaudeDiscovery } from "./discovery.ts";
+
+/**
+ * One discovery per project folder and configuration, as both change what a
+ * session loads.
+ */
+export class ClaudeDiscoveries {
+  private discoveries = new LruCache<string, ClaudeDiscovery>(32);
+
+  constructor(
+    private launch: typeof query,
+    private cli: Pick<ClaudeCli, "status">,
+  ) {}
+
+  /** Throws the installation's message when Claude Code can't run. */
+  async get(
+    useSettings: boolean,
+    repository?: string,
+    checked?: ProviderReadiness,
+  ) {
+    const status = checked ?? (await this.cli.status());
+    const { executable: path, version } = status.details;
+    if (!status.ready || !path) throw new Error(status.message);
+    const key = JSON.stringify([path, version, repository, useSettings]);
+
+    let discovery = this.discoveries.get(key);
+
+    if (!discovery) {
+      discovery = new ClaudeDiscovery(
+        this.launch,
+        path,
+        { claude_code_settings: useSettings },
+        undefined,
+        repository,
+      );
+
+      this.discoveries.set(key, discovery);
+    }
+
+    return discovery;
+  }
+}

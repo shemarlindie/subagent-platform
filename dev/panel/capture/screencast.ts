@@ -9,6 +9,17 @@ import { checkCaptureFrames, describeFrameCheck } from "./frame-check.ts";
 
 type CapturedFrame = { file: string; time: number };
 
+// While one small area animates, Chromium's screencast skips about 250 ms of
+// frames when a different area starts changing. Two corner pixels that change
+// invisibly make every frame cover the whole page, so it never switches areas.
+const STEADY_FRAMES = `
+  html::before, html::after { content: ""; position: fixed; z-index: 2147483647;
+    width: 1px; height: 1px; background: #888; pointer-events: none;
+    animation: steady-frames 100ms linear infinite alternate; }
+  html::before { left: 0; top: 0; }
+  html::after { right: 0; bottom: 0; }
+  @keyframes steady-frames { from { opacity: 0.004; } to { opacity: 0.012; } }`;
+
 function frameTimeline(frames: CapturedFrame[], end: number) {
   const last = frames.at(-1);
   if (!last) throw new Error("Cannot write a timeline without captured frames");
@@ -38,6 +49,8 @@ export async function capturePngFrames(
   size?: { width: number; height: number },
 ) {
   await mkdir(dir, { recursive: true });
+
+  await page.addStyleTag({ content: STEADY_FRAMES });
 
   const frames: CapturedFrame[] = [];
   let end = 0;

@@ -195,7 +195,7 @@ export function ProjectRemovalForm({
               </ul>
             ))}
           <DeletionOption
-            label="Also remove extension task data"
+            label="Also remove task data"
             help={
               selection.missing
                 ? "Includes task history across all chats. Worktrees and branches stay. This can't be undone."

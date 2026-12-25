@@ -2,27 +2,11 @@
 // Run after `npm run build`:
 //   node scripts/assemble-release.mjs [--host codex] [--out release]
 // Writes <out>/<host> for every folder in plugins/, or only for --host.
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-/**
- * main's marketplace. Its name becomes the plugin ID's suffix
- * (subagent-platform@shemarlindie) and part of Codex's PLUGIN_DATA
- * path, so it must never change. The release reuses it, so an install from the
- * release keeps the same ID and data.
- */
-const marketplace = JSON.parse(
-  readFileSync(".agents/plugins/marketplace.json", "utf8"),
-);
+import { hosts, readJson } from "./host-plugins.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -68,29 +52,20 @@ const copy = {
   filter: (path) => !junk.test(basename(path)),
 };
 
-const allHosts = readdirSync("plugins", { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name);
-
 // Checked before anything is deleted, since <out>/<host> is removed first.
-if (values.host !== undefined && !allHosts.includes(values.host)) {
+if (values.host !== undefined && !Object.hasOwn(hosts, values.host)) {
   throw new Error(
-    `Unknown host "${values.host}". Expected one of: ${allHosts.join(", ")}`,
+    `Unknown host "${values.host}". Expected one of: ${Object.keys(hosts).join(", ")}`,
   );
 }
 
-const hosts = values.host === undefined ? allHosts : [values.host];
-
 // The root package.json is the version source and holds the shared metadata.
-const rootManifest = JSON.parse(readFileSync("package.json", "utf8"));
+const rootManifest = readJson("package.json");
 
-for (const host of hosts) {
+for (const host of values.host ? [values.host] : Object.keys(hosts)) {
+  const { manifest: pluginManifest, category, ...plugin } = hosts[host];
   const source = join("plugins", host);
   const out = resolve(values.out, host);
-  const claudeManifest = join(source, ".claude-plugin/plugin.json");
-  const forClaudeCode = existsSync(claudeManifest);
-
-  const exclude = forClaudeCode ? /^stdio\./ : /^(mod|claude-code-stdio)\./;
 
   rmSync(out, { recursive: true, force: true });
   cpSync(source, out, copy);
@@ -98,13 +73,14 @@ for (const host of hosts) {
   for (const path of shared) {
     cpSync(path, join(out, path), {
       ...copy,
-      filter: (file) => copy.filter(file) && !exclude.test(basename(file)),
+      filter: (file) =>
+        copy.filter(file) && !plugin.excludes.test(basename(file)),
     });
   }
 
   // The plugin folder's package.json names and describes the package.
-  const { name, description, keywords } = JSON.parse(
-    readFileSync(join(source, "package.json"), "utf8"),
+  const { name, description, keywords } = readJson(
+    join(source, "package.json"),
   );
 
   const manifest = { ...rootManifest, name, description, keywords };
@@ -131,43 +107,23 @@ for (const host of hosts) {
 
   writeJson(join(out, "package.json"), slim);
 
-  let plugin;
+  // The plugin takes its version from the root manifest too.
+  const versioned = {
+    ...readJson(join(source, pluginManifest)),
+    version: manifest.version,
+  };
 
-  if (forClaudeCode) {
-    // A Claude Code plugin takes its version from the root manifest, and its
-    // marketplace lists the package root as the plugin.
-    const pluginManifest = {
-      ...JSON.parse(readFileSync(claudeManifest, "utf8")),
-      version: manifest.version,
-    };
+  writeJson(join(out, pluginManifest), versioned);
 
-    plugin = pluginManifest.name;
-    writeJson(join(out, ".claude-plugin/plugin.json"), pluginManifest);
+  // Reusing main's marketplace keeps the plugin's ID and data.
+  const marketplace = {
+    ...readJson(plugin.marketplace),
+    plugins: [{ name: versioned.name, source: plugin.localSource, category }],
+  };
 
-    writeJson(join(out, ".claude-plugin/marketplace.json"), {
-      name: marketplace.name,
-      owner: { name: marketplace.interface.displayName },
-      description: manifest.description,
-      plugins: [{ name: plugin, source: "./", category: "development" }],
-    });
-  } else {
-    // The plugin's own name is its ID in Codex, apart from the npm package name.
-    plugin = JSON.parse(readFileSync(join(source, "plugin.json"), "utf8")).name;
-
-    writeJson(join(out, ".agents/plugins/marketplace.json"), {
-      name: marketplace.name,
-      interface: marketplace.interface,
-      plugins: [
-        {
-          name: plugin,
-          source: { source: "local", path: "./" },
-          category: "Coding",
-        },
-      ],
-    });
-  }
+  writeJson(join(out, plugin.marketplace), marketplace);
 
   console.log(
-    `Release ${manifest.version} in ${out}; install as ${plugin}@${marketplace.name}`,
+    `Release ${manifest.version} in ${out}; install as ${versioned.name}@${marketplace.name}`,
   );
 }

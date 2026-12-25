@@ -74,7 +74,7 @@ function parseDocument(text: string) {
   }
 
   if (parsed.data.format > SETTINGS_FORMAT) {
-    throw new Error("Update the extension to import these settings.");
+    throw new Error("Update the plugin to import these settings.");
   }
 
   // Format 1 used flat keys from before the settings were grouped.

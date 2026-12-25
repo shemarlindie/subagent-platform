@@ -79,20 +79,9 @@ export function workerFor(
   };
 }
 
-/** Global readiness is independent of a project's model catalog and policy. */
-export function taskWorkerStatus(
-  workers: Worker[],
-  { provider, profile }: TaskWorker,
-) {
-  const info = workers.find((worker) => worker.provider === provider);
-
-  return {
-    info,
-    ready:
-      Boolean(info?.profiles.includes(profile)) &&
-      info?.readiness?.ready !== false,
-  };
-}
+/** Whether the task's provider offers its profile and can start it. */
+export const workerReady = ({ info, profile }: TaskWorker) =>
+  Boolean(info?.profiles.includes(profile)) && info?.readiness?.ready !== false;
 
 /** Every worker profile once, since a profile runs on any provider. */
 export const workerProfiles = (workers: Worker[]) => [

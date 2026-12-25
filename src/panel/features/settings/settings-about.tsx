@@ -6,6 +6,7 @@ import { Button } from "../../shared/components/button/button.tsx";
 import { Icon } from "../../shared/components/icons/icons.tsx";
 import { LoadingSwap } from "../../shared/components/loading-skeleton/loading-swap.tsx";
 import { errorMessage } from "../../shared/utils/error-message.ts";
+import { readAbout } from "./about-details.ts";
 import { SettingsSearchContext } from "./search/settings-search-context.ts";
 import type { settingsSearch } from "./search/settings-search.ts";
 import { SettingsAboutContent } from "./settings-about-content.tsx";
@@ -48,25 +49,20 @@ function SettingsAbout({ providers }: { providers: string[] }) {
   useEffect(() => {
     let current = true;
 
-    // A previous release's service has no providers, only Claude fields.
-    controller
-      .tool<
-        Omit<AboutInfo, "providers"> & Partial<Pick<AboutInfo, "providers">>
-      >("app_get_about", { refresh: attempt > 0 })
-      .then(
-        (result) => {
-          if (current) {
-            setInfo({ ...result, providers: result.providers ?? {} });
-            setPending(false);
-          }
-        },
-        (reason: unknown) => {
-          if (current) {
-            setError(errorMessage(reason));
-            setPending(false);
-          }
-        },
-      );
+    readAbout(controller, attempt > 0).then(
+      (result) => {
+        if (current) {
+          setInfo(result);
+          setPending(false);
+        }
+      },
+      (reason: unknown) => {
+        if (current) {
+          setError(errorMessage(reason));
+          setPending(false);
+        }
+      },
+    );
 
     return () => {
       current = false;

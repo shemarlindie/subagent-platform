@@ -19,10 +19,8 @@ first, then existing matches that touch edits. An asterisk marks the edited
 side. Editing a fragment can change its jscpd fingerprint. A third copy can make
 an older pair appear new, so check both locations.
 
-Audit findings are candidates for review. Confirm that removing code simplifies
-the implementation without weakening a useful contract. For example, an ignored
-return value can still be meaningful when a wrapper forwards a result or an
-operation reports whether state changed.
+Findings are candidates for review. Confirm that removing code simplifies the
+implementation without weakening a useful contract.
 
 The scan compares TS with TSX, skips static imports and generated files, and
 scans `tests/`, colocated tests and test harnesses separately. Markdown is

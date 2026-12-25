@@ -95,6 +95,7 @@ const defaults: Settings = {
   autoRegister: true,
   claudeUnavailable: false,
   claudeSignInEnding: false,
+  signedOut: false,
   claudeSandboxUnavailable: false,
   codexSandboxMissing: false,
   runsIn: undefined,
@@ -315,6 +316,7 @@ export function Host() {
     autoRegister,
     claudeUnavailable,
     claudeSignInEnding,
+    signedOut,
     claudeSandboxUnavailable,
     codexSandboxMissing,
     managedPolicy,
@@ -340,6 +342,7 @@ export function Host() {
     autoRegister,
     claudeUnavailable,
     claudeSignInEnding,
+    signedOut,
     claudeSandboxUnavailable,
     codexSandboxMissing,
     managedPolicy,
@@ -694,6 +697,14 @@ export function Host() {
                 onChange={(checked) => update({ claudeSignInEnding: checked })}
               >
                 Claude sign-in ending
+              </FixtureCheck>
+              <FixtureCheck
+                checked={signedOut}
+                live={source === "live"}
+                liveTitle="The live service checks your own sign-ins."
+                onChange={(checked) => update({ signedOut: checked })}
+              >
+                Signed out
               </FixtureCheck>
               <FixtureCheck
                 checked={claudeSandboxUnavailable}

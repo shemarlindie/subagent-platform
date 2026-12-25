@@ -114,7 +114,7 @@ test("rename a project and remove its approval while retaining task history and 
     .toBeLessThanOrEqual(1);
 
   const removeData = confirmation.getByRole("switch", {
-    name: "Also remove extension task data",
+    name: "Also remove task data",
   });
 
   await removeData.check();
@@ -255,7 +255,7 @@ test("remove project task data, worktrees and agent sessions while preserving ch
   });
 
   await confirmation
-    .getByRole("switch", { name: "Also remove extension task data" })
+    .getByRole("switch", { name: "Also remove task data" })
     .check();
 
   const details = confirmation.getByRole("region", {

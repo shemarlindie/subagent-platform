@@ -1,7 +1,7 @@
 # Architecture
 
 Use this guide to understand runtime ownership and code boundaries before
-changing the extension.
+changing the code.
 
 - [Local development](development.md) covers workflows and checks.
 - [Host capabilities](host-capabilities.md) covers host integration contracts
@@ -82,9 +82,6 @@ can't exceed the host's MCP startup timeout.
 - The proxy can choose a free port and discovers the service through
   `service.json`. See [Service address](configuration.md#service-address) for
   port selection and overrides.
-- After a plugin update, the proxy asks an older service it started to drain.
-  See
-  [Updates and service handoff](task-continuation.md#updates-and-service-handoff).
 
 The Claude Code pane calls `panel_call` on the plugin's stdio proxy. The proxy
 keeps the service token and verifies the mod's random session key on each call
@@ -97,6 +94,26 @@ tool from Claude.
 | Service                         | Scheduling, approval authority, workspace lifecycle, messages, durable state and results |
 | Claude and Codex providers      | Runtime configuration, event translation, session continuation, streaming and interrupts |
 | Claude Code or Codex app-server | Tool use and context                                                                     |
+
+### Service handoff
+
+When a proxy connects, it compares its version and `apiVersion` with the running
+service's. `apiVersion` changes only when a release breaks the previous
+release's proxy.
+
+- A proxy replaces only a service that a proxy started, and only one that is
+  older, has another `apiVersion` or has lost its installation. It asks that
+  service to drain, then starts its own version.
+- It never stops a service started another way, such as `npm run dev`, or one
+  chosen with [`SUBAGENT_PLATFORM_URL`](configuration.md#service-address).
+- It refuses a newer service with another `apiVersion`, and in WSL a service
+  that [works for other apps](wsl.md#projects-and-limits).
+
+A draining service starts no new turns. The new proxy forwards calls to it only
+while it has running turns and speaks the same API. Otherwise, calls wait for
+the new service. See
+[Updates and service handoff](task-continuation.md#updates-and-service-handoff)
+for what users see.
 
 ## Code ownership
 
@@ -168,12 +185,10 @@ Each [host adapter](../src/core/service/platform/host/host-adapter.ts) defines
 the host's default provider, MCP capabilities, instructions and request hints.
 Codex also supplies MCP App tools and resources.
 
-Each proxy sends its host in `X-Host` and its directory hint in
-`X-Host-Directory`. The first adapter, Codex, handles `/mcp` and requests
-without a host header. Directory and conversation hints establish context
-without granting access. The one exception is the Claude Code
-[session project](host-capabilities.md#claude-code-session-project), which a
-task start approves.
+Directory and conversation hints from a host establish context. A task start can
+approve the project the host reports, as
+[Repository access](configuration.md#repository-access) describes for each app.
+Paths a model supplies never grant access.
 
 ### Event payloads
 
@@ -200,10 +215,10 @@ writes commit in one transaction, and notifications run after commit. See
 
 ## Workspace and permission boundaries
 
-[Workspace selection](task-continuation.md#start-a-task) determines whether the
-worker uses the approved folder or a separate checkout. For both strategies, the
-changes feature stores provider-reported edits as task and latest-turn diffs.
-See [Recorded changes](mcp-reference.md#recorded-changes).
+A task's workspace strategy decides whether the worker uses the approved folder
+or a separate checkout. Either way, the changes feature stores its edits as task
+and latest-turn diffs. See
+[Recorded changes](mcp-reference.md#recorded-changes).
 
 Approved projects are canonical roots, with explicit parent grants where
 configured. Task arguments never grant access. The server validates repositories

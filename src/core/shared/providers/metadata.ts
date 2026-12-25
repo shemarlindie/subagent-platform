@@ -36,8 +36,6 @@ export interface ProviderMetadata {
     /** Ways the user can fix the warning. Each later one is offered after a failure. */
     sandboxSetup?: SandboxSetupOption[];
     options: { value: string; label: string; shortLabel?: string }[];
-    formTitle?: string;
-    formHelp?: string;
     help: string;
     approvalDecider: boolean;
     approvalDeciderHelp?: string;

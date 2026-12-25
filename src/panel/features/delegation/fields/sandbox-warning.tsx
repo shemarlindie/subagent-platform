@@ -8,7 +8,7 @@ import { sandboxWarning } from "../task-permission.ts";
 interface SandboxWarningProps {
   control: Control<DelegateValues>;
   worker: TaskWorker;
-  /** Saved settings, which name the mode "Use extension setting" runs. */
+  /** Saved settings, which name the mode "Use saved default" runs. */
   defaults?: unknown;
 }
 

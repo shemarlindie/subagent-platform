@@ -10,7 +10,6 @@
   --codex-bubble: rgb(37, 37, 37);
   --codex-composer: rgb(40, 40, 40);
   --codex-border: rgba(255, 255, 255, 0.08);
-  --codex-code: rgba(255, 255, 255, 0.08);
   --codex-mcp: rgb(232, 98, 72);
 
   display: flex;
@@ -34,13 +33,9 @@
   --codex-bubble: rgb(243, 243, 243);
   --codex-composer: rgb(255, 255, 255);
   --codex-border: rgba(0, 0, 0, 0.1);
-  --codex-code: rgba(0, 0, 0, 0.06);
 }
 .codex-scroll {
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  justify-content: flex-end;
   min-height: 0;
   overflow: hidden;
 }
@@ -50,10 +45,7 @@
   margin: 0 auto;
 }
 .codex-items {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 32px 0 20px;
+  padding: 16px 0 20px;
 }
 .codex-user {
   align-self: flex-end;
@@ -66,16 +58,6 @@
 .codex-prose {
   margin: 0;
 }
-.codex-thread code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--codex-code);
-  font:
-    0.9em ui-monospace,
-    "SF Mono",
-    Menlo,
-    monospace;
-}
 .codex-row {
   display: flex;
   align-items: center;
@@ -85,12 +67,40 @@
 .codex-row-icon.mcp {
   color: var(--codex-mcp);
 }
-.codex-list {
-  margin: -6px 0 0;
-  padding-left: 22px;
+/* A highlight sweeps across the status, as it does in Codex. It is a gap in a
+   shade over bright text, since moving a layer avoids repainting the text on
+   every frame. */
+.codex-working > span {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  color: var(--codex-text);
+  animation: codex-status 320ms ease;
 }
-.codex-working {
-  color: var(--codex-muted);
+.codex-working > span::after {
+  --shade: color-mix(in srgb, var(--codex-bg) 44%, transparent);
+
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 300%;
+  background: linear-gradient(
+    90deg,
+    var(--shade) 35%,
+    transparent,
+    var(--shade) 65%
+  );
+  animation: codex-shimmer 2s linear infinite;
+}
+@keyframes codex-shimmer {
+  from {
+    transform: translateX(-66.67%);
+  }
+}
+@keyframes codex-status {
+  from {
+    opacity: 0.4;
+  }
 }
 .codex-composer {
   margin-bottom: 24px;
@@ -133,6 +143,7 @@
   border: 1.5px solid var(--codex-border);
   border-top-color: var(--codex-muted);
   border-radius: 50%;
+  animation: codex-spin 800ms linear infinite;
 }
 .codex-composer-send {
   position: relative;
@@ -158,10 +169,13 @@
   grid-template-rows: auto 0fr;
   transition: grid-template-rows 300ms ease;
 }
-.codex-embed.loaded {
+.codex-embed.inline {
   grid-template-rows: auto 1fr;
 }
-.codex-embed.loaded > .codex-row {
+.codex-embed > .codex-row {
+  transition: padding 300ms ease;
+}
+.codex-embed.inline > .codex-row {
   padding: 6px 0 4px 12px;
 }
 .codex-embed-chevron {
@@ -175,9 +189,6 @@
   display: block;
   width: 100%;
   border: 0;
-}
-.codex-row .codex-spinner {
-  animation: codex-spin 800ms linear infinite;
 }
 @keyframes codex-spin {
   to {

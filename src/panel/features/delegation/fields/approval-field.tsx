@@ -13,7 +13,7 @@ import { SandboxWarning } from "./sandbox-warning.tsx";
 interface ApprovalFieldProps {
   form: UseFormReturn<DelegateValues>;
   worker: TaskWorker;
-  /** Saved settings, which name the mode "Use extension setting" runs. */
+  /** Saved settings, which name the mode "Use saved default" runs. */
   defaults?: unknown;
   disabled?: boolean;
   loading?: boolean;

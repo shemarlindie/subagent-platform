@@ -911,11 +911,15 @@ test("registration rejects folders that are too broad or hold service data", asy
   await assert.rejects(f.projects.register(home), /too broad/);
   await assert.rejects(f.projects.register(f.dir), /too broad/);
   await assert.rejects(f.projects.register("/"), /too broad/);
-  await assert.rejects(f.projects.register(data), /extension's own data/);
+
+  await assert.rejects(
+    f.projects.register(data),
+    /Subagent Platform's own data/,
+  );
 
   await assert.rejects(
     f.projects.register(join(data, "inner")),
-    /extension's own data/,
+    /Subagent Platform's own data/,
   );
 
   await f.projects.register(join(home, "projects"));
@@ -924,7 +928,11 @@ test("registration rejects folders that are too broad or hold service data", asy
   const dotted = join(f.dir, "dotted");
   await mkdir(join(dotted, "..data"), { recursive: true });
   vi.stubEnv("SUBAGENT_PLATFORM_DATA", join(dotted, "..data"));
-  await assert.rejects(f.projects.register(dotted), /extension's own data/);
+
+  await assert.rejects(
+    f.projects.register(dotted),
+    /Subagent Platform's own data/,
+  );
 });
 
 test.skipIf(process.getuid?.() === 0)(

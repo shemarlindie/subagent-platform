@@ -1,6 +1,6 @@
 {
   "name": "@subagent-platform/claude-code-plugin",
-  "description": "Delegate to Codex and Claude workers without leaving Claude Code.",
+  "description": "Delegate to Codex without leaving Claude Code.",
   "keywords": [
     "claude-code",
     "claude-code-plugin",

@@ -54,32 +54,30 @@ export const PlanSteps = ({ steps, working = false }: PlanStepsProps) => (
 
 const openPlan = () => showPage("plan");
 
-const TONES: Record<PlanStep["status"], BarPart["tone"]> = {
-  completed: "done",
-  in_progress: "current",
-  pending: "later",
-};
-
 /** Thinner segments than this stop reading as steps, so the bar fills instead. */
 const MAX_SEGMENTS = 12;
 
+type PartStyle = Omit<BarPart, "size">;
+
 /** One part per step, or a filling bar for a long plan. */
-function stepParts(steps: PlanStep[], working: boolean): BarPart[] {
+function stepParts(steps: PlanStep[], current: PartStyle): BarPart[] {
+  const styles: Record<PlanStep["status"], PartStyle> = {
+    completed: { tone: "done" },
+    in_progress: current,
+    pending: { tone: "later" },
+  };
+
   if (steps.length <= MAX_SEGMENTS) {
-    return steps.map(({ status }) => ({
-      size: 1,
-      tone: TONES[status],
-      pulse: working && status === "in_progress",
-    }));
+    return steps.map(({ status }) => ({ size: 1, ...styles[status] }));
   }
 
   const count = (status: PlanStep["status"]) =>
     steps.filter((step) => step.status === status).length;
 
   return [
-    { size: count("completed"), tone: "done" },
-    { size: count("in_progress"), tone: "current", pulse: working },
-    { size: count("pending"), tone: "later" },
+    { size: count("completed"), ...styles.completed },
+    { size: count("in_progress"), ...styles.in_progress },
+    { size: count("pending"), ...styles.pending },
   ];
 }
 
@@ -104,12 +102,15 @@ type CurrentStepProps = {
   plan: TaskPlan;
   /** The worker is running, so the current step pulses. */
   working: boolean;
+  /** The task needs attention, so the current step holds still in yellow. */
+  waiting: boolean;
   /** What the worker is doing now, shown once every step is done. */
   status?: WorkerStatus;
 };
 
 /** Where the plan stands, with a row that opens the full plan. */
-export function CurrentStep({ plan, working, status }: CurrentStepProps) {
+export function CurrentStep(props: CurrentStepProps) {
+  const { plan, working, waiting, status } = props;
   const { steps, stale } = plan;
   const { done, total } = planProgress(steps);
   const current = stale ? undefined : currentPlanStep(steps);
@@ -140,7 +141,12 @@ export function CurrentStep({ plan, working, status }: CurrentStepProps) {
       label={label}
       detail={`${count} of ${total}`}
       alt={alt}
-      parts={stepParts(steps, working && !stale)}
+      parts={stepParts(
+        steps,
+        waiting && !stale
+          ? { tone: "waiting" }
+          : { tone: "current", pulse: working && !stale },
+      )}
       gaps={total <= MAX_SEGMENTS}
       onPress={openPlan}
     >

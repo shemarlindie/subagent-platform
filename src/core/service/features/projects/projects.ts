@@ -49,7 +49,7 @@ export async function assertPlainFolderAllowed(folder: string) {
 
   if (within(folder, data) || within(data, folder) || windows === "own-data") {
     throw new Error(
-      `${folder} includes this extension's own data. Choose a different folder.`,
+      `${folder} includes Subagent Platform's own data. Choose a different folder.`,
     );
   }
 }
@@ -60,6 +60,16 @@ export function projectRepository(
   path: string,
 ) {
   return projects ? projects.resolve(path) : workspaces.repository(path);
+}
+
+/** The approved project folder a request names, if any. Unapproved or unknown folders are undefined. */
+export async function approvedFolder(
+  context: Parameters<typeof projectRepository>[0],
+  path?: string,
+) {
+  return path
+    ? projectRepository(context, path).catch(() => undefined)
+    : undefined;
 }
 
 type CheckoutState = Awaited<ReturnType<typeof linkedCheckout>> & {

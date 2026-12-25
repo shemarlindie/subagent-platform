@@ -112,7 +112,7 @@ export async function deniedFileAccess(
   }
 
   if (await overlapsWindowsData(target)) {
-    return "The extension's data on Windows is off limits";
+    return "Subagent Platform's data on Windows is off limits";
   }
 
   if (writes && within(readOnly.attachments, target)) {

@@ -7,7 +7,7 @@ import { useSnapshot } from "./state/controller-context.tsx";
 const UPDATING = "Updating…";
 
 const UPDATING_NOTE =
-  "A new version of the extension is installed. It takes over once running turns finish, and starts new turns after that.";
+  "A new version of the plugin is installed. It takes over once running turns finish, and starts new turns after that.";
 
 /**
  * The header's service status: connection problems, or an update waiting for

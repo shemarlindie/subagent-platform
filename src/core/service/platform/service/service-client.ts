@@ -125,10 +125,10 @@ export function serviceClient(
       await draining();
       if (current === attempt) current = undefined;
       const { origin } = await connection();
-      console.error(`Replaced the extension service at ${origin}`);
+      console.error(`Replaced the Subagent Platform service at ${origin}`);
     } catch (error) {
       console.error(
-        `Could not start the extension service after the handoff: ${String(error)}`,
+        `Could not start the Subagent Platform service after the handoff: ${String(error)}`,
       );
     }
   }
@@ -144,7 +144,7 @@ export function serviceClient(
 
     const service = await within(
       attempt,
-      `The extension service did not start within ${connectTimeout / 1000} s`,
+      `The Subagent Platform service did not start within ${connectTimeout / 1000} s`,
       connectTimeout,
     );
 
