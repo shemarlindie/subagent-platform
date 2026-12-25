@@ -84,7 +84,7 @@ function SettingsAbout({ providers }: { providers: string[] }) {
           </span>
           <div>
             <h3>Subagent Platform for Codex</h3>
-            <p className="muted">Delegate to Claude without leaving Codex.</p>
+            <p className="muted">Build with Claude and Codex together.</p>
           </div>
         </div>
       )}

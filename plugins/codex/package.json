@@ -1,6 +1,6 @@
 {
   "name": "@subagent-platform/codex-plugin",
-  "description": "Delegate to Claude without leaving Codex.",
+  "description": "Build with Claude and Codex together.",
   "keywords": [
     "codex",
     "codex-cli",

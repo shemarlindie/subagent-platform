@@ -215,7 +215,10 @@ if (changed.join() !== (written ? "CHANGELOG.md" : "")) {
   );
 }
 
-/** Lists the version in a host's marketplace on main. Entries for other plugins stay as they are. */
+/**
+ * Lists the version in a host's marketplace on main. The entry keeps its other
+ * fields, such as its description, and other plugins' entries stay as they are.
+ */
 async function listPlugin(host) {
   const { marketplace, category } = hosts[host];
   const listing = readJson(marketplace);
@@ -227,8 +230,10 @@ async function listPlugin(host) {
     version,
   };
 
+  const current = listing.plugins.find((plugin) => plugin.name === name);
+
   listing.plugins = [
-    { name, source, category },
+    { ...current, name, source, category },
     ...listing.plugins.filter((other) => other.name !== name),
   ];
 
