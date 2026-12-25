@@ -103,25 +103,30 @@ test("Claude model discovery coalesces requests, caches five minutes and submits
 test("Claude model discovery reads in a project folder, caching each folder and settings-file choice", async () => {
   const folders: (string | undefined)[] = [];
 
-  const provider = new ClaudeAgentProvider((args) => {
-    folders.push(args.options?.cwd);
+  const provider = new ClaudeAgentProvider(
+    (args) => {
+      folders.push(args.options?.cwd);
 
-    return {
-      // Only the settings files hold a key.
-      initializationResult: async () => ({
-        models: [],
-        account: {
-          apiProvider: "firstParty",
-          tokenSource: "none",
-          ...(args.options?.settingSources?.length !== 0 && {
-            apiKeySource: "ANTHROPIC_API_KEY",
-          }),
-        },
-      }),
-      getSettings: async () => ({ effective: {} }),
-      close: () => {},
-    } as unknown as Query;
-  }, readyClaudeCli);
+      return {
+        // Only the settings files hold a key.
+        initializationResult: async () => ({
+          models: [],
+          account: {
+            apiProvider: "firstParty",
+            tokenSource: "none",
+            ...(args.options?.settingSources?.length !== 0 && {
+              apiKeySource: "ANTHROPIC_API_KEY",
+            }),
+          },
+        }),
+        getSettings: async () => ({ effective: {} }),
+        close: () => {},
+      } as unknown as Query;
+    },
+    readyClaudeCli,
+    false,
+    async () => undefined,
+  );
 
   const settings = settingsDefaults("claude");
 
