@@ -476,7 +476,7 @@ export function previewTool(
   const namedTask = tasks.find((task) => task.id === args.task_id);
 
   const fixtures: Record<string, unknown> = {
-    app_get_about: previewAbout(options, args.repository),
+    app_get_about: previewAbout(options),
     ...previewRuntimeChoice(options.runsIn, args.distro),
     app_check_plugin_installs: { duplicate: false },
     app_preview_task_deletion: previewTaskDeletion(tasks, args),

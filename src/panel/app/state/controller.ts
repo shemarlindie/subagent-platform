@@ -857,6 +857,9 @@ export class Controller {
 
     this.patch({
       ...patch,
+      ...("repository" in patch &&
+        patch.repository !== this.state.repository &&
+        this.workerReads.reset()),
       scopeVersion,
       tasks: [],
       ...this.readCompletedPaging.reset(),

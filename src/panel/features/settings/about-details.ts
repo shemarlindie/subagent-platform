@@ -3,10 +3,12 @@ import type {
   ProviderAbout,
 } from "../../../core/shared/about/types.ts";
 import type { ProviderReadiness } from "../../../core/shared/providers/types.ts";
+import type { Controller } from "../../app/state/controller.ts";
 import {
   formatUserDateTime,
   type UserDateTimePreferences,
 } from "../../shared/utils/user-date-time.ts";
+import type { Worker } from "../providers/types.ts";
 import { runtimeLabel } from "./runtime-choice.ts";
 
 function workingTree(dirty?: boolean) {
@@ -37,9 +39,14 @@ type AboutRow = {
 
 type AboutSection = { title: string; rows: AboutRow[] };
 
-/** A provider's CLI version, status and location. Diagnostics copy why it needs attention. */
-function providerSection(cli: ProviderAbout): AboutSection {
+/**
+ * A provider's CLI version, status and location. A working CLI has its worker's
+ * status, which counts sign-ins in the panel's project. Diagnostics copy why it
+ * needs attention.
+ */
+function providerSection(cli: ProviderAbout, worker?: Worker): AboutSection {
   const { displayName, cliName, readiness, upgrade } = cli;
+  const status = (readiness.ready && worker?.readiness) || readiness;
   const { version, minimum_version: minimum, executable } = readiness.details;
 
   return {
@@ -48,12 +55,12 @@ function providerSection(cli: ProviderAbout): AboutSection {
       { label: `${cliName} CLI`, value: version ?? "Unavailable", cli },
       {
         label: "CLI status",
-        ...(readiness.ready
+        ...(status.ready
           ? { value: "Ready" }
           : {
               value: "Needs attention",
-              copy: `Needs attention. ${readiness.message}`,
-              problem: readiness,
+              copy: `Needs attention. ${status.message}`,
+              problem: status,
             }),
       },
       ...(minimum ? [{ label: "Minimum CLI version", value: minimum }] : []),
@@ -65,9 +72,23 @@ function providerSection(cli: ProviderAbout): AboutSection {
   };
 }
 
+/** Reads what About shows. A recheck also checks the project's workers again. */
+export async function readAbout(controller: Controller, recheck: boolean) {
+  const [info] = await Promise.all([
+    // A previous release's service has no providers, only Claude fields.
+    controller.tool<
+      Omit<AboutInfo, "providers"> & Partial<Pick<AboutInfo, "providers">>
+    >("app_get_about", { refresh: recheck }),
+    recheck && controller.workerReads.refresh(true),
+  ]);
+
+  return { ...info, providers: info.providers ?? {} };
+}
+
 /** What About lists, by group. */
 export function aboutSections(
   { build, runtime, installation, providers }: AboutInfo,
+  workers: Worker[],
   preferences?: UserDateTimePreferences,
 ): AboutSection[] {
   const checkout = installation === "checkout";
@@ -101,7 +122,12 @@ export function aboutSections(
           : []),
       ],
     },
-    ...Object.values(providers).map(providerSection),
+    ...Object.entries(providers).map(([id, cli]) =>
+      providerSection(
+        cli,
+        workers.find(({ provider }) => provider === id),
+      ),
+    ),
     {
       title: "SDKs",
       rows: build.sdks.map(({ name, version }) => ({

@@ -190,11 +190,7 @@ export interface Provider {
   id: string;
   capabilities: Capabilities;
   metadata?: ProviderMetadata;
-  about?(
-    refresh: boolean,
-    repository?: string,
-    settings?: SharedSettings,
-  ): Promise<ProviderAbout>;
+  about?(refresh: boolean): Promise<ProviderAbout>;
   folderTrust?: ProviderFolderTrust;
   sandboxSetup?: ProviderSandboxSetup;
   taskPolicy: ProviderTaskPolicy;

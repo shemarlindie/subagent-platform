@@ -14,9 +14,9 @@ when those roles enforce the mode. A provider that can report its sign-in sets
 
 Implement `Provider` in the provider's `service` folder. Its
 `ProviderRegistration.create(store, data)` constructs the worker at startup. A
-worker can expose `about(refresh, repository)` to report its CLI readiness,
-recommended version and upgrade instructions under `providers.<id>` in About.
-Wire the definition and registration into the
+worker can expose `about(refresh)` to report its CLI readiness, recommended
+version and upgrade instructions under `providers.<id>` in About. Wire the
+definition and registration into the
 [composition roots](architecture.md#import-rules).
 
 | Owner                | Responsibilities                                                                                                                                   |

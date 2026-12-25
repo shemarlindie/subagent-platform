@@ -53,9 +53,9 @@ test("a signed-out Claude can't start tasks in a project until a start or rechec
   await provider.models(undefined, "/project");
   assert.equal(launch.mock.calls.length, 2);
 
-  // About's recheck reads a cached sign-in again.
+  // A recheck reads a cached sign-in again.
   account = signedOut;
-  const { readiness: recheck } = await provider.about(true, "/project");
+  const recheck = await provider.readiness({ refresh: true }, "/project");
   assert.equal(recheck.ready, false);
 });
 

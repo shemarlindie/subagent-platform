@@ -111,9 +111,8 @@ export const codexRegistration = {
           loadProjectSettings(options, turn),
         );
       },
-      about: async (refresh: boolean, repository?: string) => {
-        const { readiness } = await discovery.read({ refresh }, repository);
-        if (refresh && readiness.ready) await worker.updateMetadata(true);
+      about: async (refresh: boolean) => {
+        const readiness = await discovery.installation({ refresh });
 
         return providerAbout(
           {

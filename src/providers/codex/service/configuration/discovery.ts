@@ -100,7 +100,7 @@ export class CodexDiscovery {
   }
 
   /** A missing or incompatible installation has no quota to display. */
-  private async installation(options: CheckOptions) {
+  async installation(options: CheckOptions) {
     const request = ++this.accountRequest;
     const status = await this.cli.status(options);
 

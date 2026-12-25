@@ -38,12 +38,8 @@ export function userTools(
       readOnly: true,
       description:
         "User interface only: plugin build, SDK versions and local runtime diagnostics.",
-      schema: z.strictObject({
-        refresh: z.boolean().default(false),
-        repository: z.string().optional(),
-      }),
-      run: ({ refresh, repository }) =>
-        aboutInfo(c, owner, refresh, repository),
+      schema: z.strictObject({ refresh: z.boolean().default(false) }),
+      run: ({ refresh }) => aboutInfo(c, refresh),
     }),
     app_open_data_directory: tool({
       description:

@@ -17,13 +17,31 @@ type Read = { repository?: string; loading: boolean; done?: Promise<void> };
  */
 export class WorkerReads {
   private latest?: Read;
-  private shown?: { repository?: string; at: number };
+  private readAt?: number;
 
   constructor(private context: WorkerReadsContext) {}
 
   /** Whether the shown workers were read for this project. */
   shows(repository: string) {
-    return this.shown?.repository === repository;
+    return !!this.readAt && this.context.snapshot().repository === repository;
+  }
+
+  /**
+   * Starts over for a new project. What kept a worker from starting tasks, such
+   * as a sign-out, can differ there.
+   */
+  reset() {
+    this.readAt = undefined;
+
+    return {
+      workers: this.context
+        .snapshot()
+        .workers.map((worker) =>
+          worker.readiness?.ready === false
+            ? { ...worker, readiness: undefined }
+            : worker,
+        ),
+    };
   }
 
   /**
@@ -31,13 +49,12 @@ export class WorkerReads {
    * appears promptly.
    */
   stale() {
-    const { repository, workers } = this.context.snapshot();
+    const { workers } = this.context.snapshot();
 
     return (
-      !this.shown ||
-      repository !== this.shown.repository ||
+      !this.readAt ||
       workers.some((worker) => worker.readiness?.ready === false) ||
-      Date.now() - this.shown.at >= WORKERS_FRESH_MS
+      Date.now() - this.readAt >= WORKERS_FRESH_MS
     );
   }
 
@@ -84,7 +101,19 @@ export class WorkerReads {
 
     if ("error" in result) throw result.error;
 
-    this.shown = { repository, at: Date.now() };
-    context.patch({ workers: result.workers, workersLoaded: true });
+    this.readAt = Date.now();
+
+    context.patch({
+      // A recheck also returns the project's catalogs, which forms read themselves.
+      workers: result.workers.map(
+        ({
+          models: _models,
+          policy: _policy,
+          model_discovery_error: _error,
+          ...worker
+        }) => worker,
+      ),
+      workersLoaded: true,
+    });
   }
 }

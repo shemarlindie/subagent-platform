@@ -1,14 +1,12 @@
 import { useContext, useEffect, useState } from "react";
 
 import type { AboutInfo } from "../../../core/shared/about/types.ts";
-import {
-  useController,
-  useSnapshot,
-} from "../../app/state/controller-context.tsx";
+import { useController } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
 import { Icon } from "../../shared/components/icons/icons.tsx";
 import { LoadingSwap } from "../../shared/components/loading-skeleton/loading-swap.tsx";
 import { errorMessage } from "../../shared/utils/error-message.ts";
+import { readAbout } from "./about-details.ts";
 import { SettingsSearchContext } from "./search/settings-search-context.ts";
 import type { settingsSearch } from "./search/settings-search.ts";
 import { SettingsAboutContent } from "./settings-about-content.tsx";
@@ -39,23 +37,8 @@ export function aboutSection(
   };
 }
 
-/** Starts over in each project, so one's sign-in status never shows for another. */
-function SettingsAbout({ providers }: { providers: string[] }) {
-  const repository = useSnapshot((state) => state.repository);
-
-  return (
-    <ProjectAbout
-      key={repository}
-      repository={repository}
-      providers={providers}
-    />
-  );
-}
-
-type ProjectAboutProps = { repository?: string; providers: string[] };
-
 /** Read only diagnostics, loaded only while the About section is visible. */
-function ProjectAbout({ repository, providers }: ProjectAboutProps) {
+function SettingsAbout({ providers }: { providers: string[] }) {
   const controller = useController();
   const [info, setInfo] = useState<AboutInfo>();
   const [error, setError] = useState<string>();
@@ -66,33 +49,25 @@ function ProjectAbout({ repository, providers }: ProjectAboutProps) {
   useEffect(() => {
     let current = true;
 
-    // A previous release's service has no providers, only Claude fields.
-    controller
-      .tool<
-        Omit<AboutInfo, "providers"> & Partial<Pick<AboutInfo, "providers">>
-      >("app_get_about", {
-        refresh: attempt > 0,
-        ...(repository && { repository }),
-      })
-      .then(
-        (result) => {
-          if (current) {
-            setInfo({ ...result, providers: result.providers ?? {} });
-            setPending(false);
-          }
-        },
-        (reason: unknown) => {
-          if (current) {
-            setError(errorMessage(reason));
-            setPending(false);
-          }
-        },
-      );
+    readAbout(controller, attempt > 0).then(
+      (result) => {
+        if (current) {
+          setInfo(result);
+          setPending(false);
+        }
+      },
+      (reason: unknown) => {
+        if (current) {
+          setError(errorMessage(reason));
+          setPending(false);
+        }
+      },
+    );
 
     return () => {
       current = false;
     };
-  }, [controller, attempt, repository]);
+  }, [controller, attempt]);
 
   function retry() {
     setError(undefined);

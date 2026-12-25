@@ -28,6 +28,20 @@ export const flush = async () => {
   for (let i = 0; i < 30; i++) await Promise.resolve();
 };
 
+/** Claude as list_workers returns it. */
+export const claudeWorker = (ready: boolean) => ({
+  provider: "claude",
+  profiles: ["reviewer"],
+  capabilities: {},
+  readiness: ready
+    ? { ready, details: {} }
+    : {
+        ready,
+        message: "Claude is signed out",
+        details: { problem: "signed_out" },
+      },
+});
+
 const initialDefaults = settingsDefaults("claude");
 
 export const defaults: Defaults = {

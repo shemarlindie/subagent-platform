@@ -28,9 +28,9 @@ export function SettingsAboutContent({
   error,
   onRecheck,
 }: SettingsAboutContentProps) {
-  const host = useSnapshot((state) => state.host);
+  const { host, workers } = useSnapshot(["host", "workers"]);
   const search = useContext(SettingsSearchContext);
-  const sections = aboutSections(info, host);
+  const sections = aboutSections(info, workers, host);
 
   // Diagnostics always copy every row, whatever search shows.
   const diagnostics = aboutDiagnostics("Subagent Platform for Codex", sections);

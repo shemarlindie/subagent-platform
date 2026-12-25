@@ -115,13 +115,8 @@ export class ClaudeAgentProvider implements Provider {
     this.sandbox = new ClaudeSandboxCheck(launch, cli);
   }
 
-  async about(
-    refresh: boolean,
-    repository?: string,
-    settings?: SharedSettings,
-  ) {
-    const readiness = await this.readiness({ refresh }, repository, settings);
-    if (refresh) await this.updateMetadata(true);
+  async about(refresh: boolean) {
+    const readiness = await this.readiness({ refresh });
 
     return providerAbout(
       {
@@ -204,9 +199,13 @@ export class ClaudeAgentProvider implements Provider {
     repository?: string,
     refresh = false,
   ) {
-    return (
-      await this.discoveries.get(usesSettings(settings), repository)
-    ).models(refresh);
+    const discovery = await this.discoveries.get(
+      usesSettings(settings),
+      repository,
+    );
+
+    // In a project, the sign-in check before this already read them again.
+    return discovery.models(refresh && !repository);
   }
 
   async taskModels(task: Task) {

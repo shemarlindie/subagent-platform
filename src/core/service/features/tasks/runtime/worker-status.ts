@@ -22,14 +22,15 @@ export async function workerStatus(
   repository?: string,
   catalog: CatalogRead = "read",
 ): Promise<ReturnType<typeof worker> & WorkerStatus> {
+  const refresh = catalog === "refresh";
+
   const readiness = await provider.readiness?.(
-    { retryFailed: catalog === "refresh" },
+    { refresh },
     repository,
     settings,
   );
 
   const ready = readiness?.ready !== false;
-  const refresh = catalog === "refresh";
   const metadata = ready ? provider.updateMetadata?.(refresh) : undefined;
 
   // Built after the update, which can replace the provider metadata.

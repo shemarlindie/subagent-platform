@@ -6,19 +6,13 @@ import { onTestFinished, test, vi } from "vitest";
 
 import { ControllerContext } from "../../app/state/controller-context.tsx";
 import {
+  claudeWorker,
   deferred,
   flush,
   setup,
 } from "../../app/state/controller-test-harness.ts";
 import type { Controller } from "../../app/state/controller.ts";
 import { useProjectWorkers } from "./use-project-workers.ts";
-
-const worker = (ready: boolean) => ({
-  provider: "claude",
-  profiles: [],
-  capabilities: {},
-  readiness: { ready, details: {} },
-});
 
 const renderWorkers = (controller: Controller) =>
   renderHook(() => useProjectWorkers("/repo"), {
@@ -39,7 +33,7 @@ test("global workers arriving during a folder's first read ask again", async () 
     if (name !== "list_workers") return undefined;
     if (args.repository && !ready) return firstRead.promise;
 
-    return [worker(ready)];
+    return [claudeWorker(ready)];
   };
 
   await controller.start();
@@ -62,7 +56,7 @@ test("signing in unblocks an open form whose panel has no project", async () => 
 
   transport.handler = (name, args) =>
     name === "list_workers"
-      ? [worker(signedIn || !args.repository)]
+      ? [claudeWorker(signedIn || !args.repository)]
       : undefined;
 
   await controller.start();

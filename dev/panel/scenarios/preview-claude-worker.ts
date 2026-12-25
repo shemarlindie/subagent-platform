@@ -66,7 +66,7 @@ function unready(options: PreviewOptions, repository: unknown) {
 /** The Claude worker the host options describe. */
 export const previewClaudeWorker = (
   options: PreviewOptions,
-  repository: unknown,
+  repository?: unknown,
 ) => ({
   provider: "claude",
   profiles: [...roles],

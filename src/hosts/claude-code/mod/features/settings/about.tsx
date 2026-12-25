@@ -5,6 +5,7 @@ import type {
 import {
   aboutDiagnostics,
   aboutSections,
+  readAbout,
 } from "../../../../../panel/features/settings/about-details.ts";
 import { Action } from "../../ui/action.tsx";
 import { CommandLine } from "../../ui/command-line.tsx";
@@ -20,26 +21,19 @@ import { readinessMessage } from "../providers/readiness-message.tsx";
 const ATTEMPT = "page:about-attempt";
 const INFO = "page:about-info";
 
-/** The service's details for the panel's project, kept while they are read again. */
+/** The service's details, kept while they are read again. */
 function aboutInfo() {
-  const { controller, local, state } = view();
-  const { repository } = state;
-  const shown = `${INFO}:${repository ?? ""}`;
+  const { controller, local } = view();
   const attempt = local.get(ATTEMPT, 0);
 
-  const { value, error, loading } = local.load(
-    `page:about:${repository ?? ""}:${attempt}`,
-    () =>
-      controller.tool<AboutInfo>("app_get_about", {
-        refresh: attempt > 0,
-        ...(repository && { repository }),
-      }),
+  const { value, error, loading } = local.load(`page:about:${attempt}`, () =>
+    readAbout(controller, attempt > 0),
   );
 
-  if (value) local.hold(shown, value);
+  if (value) local.hold(INFO, value);
 
   return {
-    info: local.get<AboutInfo>(shown),
+    info: local.get<AboutInfo>(INFO),
     error,
     loading,
     read: () => local.set(ATTEMPT, attempt + 1),
@@ -109,7 +103,7 @@ export function About() {
     );
   }
 
-  const sections = aboutSections(info, state.host);
+  const sections = aboutSections(info, state.workers, state.host);
 
   return (
     <Box flexDirection="column" gap="lg">

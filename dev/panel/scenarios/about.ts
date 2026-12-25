@@ -57,10 +57,7 @@ export const codexReadiness = (signedOut?: boolean) =>
     ? previewSignedOut(previewCodexReadiness, "codex login")
     : previewCodexReadiness;
 
-export const previewAbout = (
-  options: PreviewOptions,
-  repository: unknown,
-): AboutInfo => ({
+export const previewAbout = (options: PreviewOptions): AboutInfo => ({
   build: {
     version: "0.2.0",
     built_at: "2026-11-08T09:30:00.000Z",
@@ -85,7 +82,7 @@ export const previewAbout = (
     claude: {
       displayName: "Claude",
       cliName: "Claude Code",
-      readiness: previewClaudeWorker(options, repository).readiness,
+      readiness: previewClaudeWorker(options).readiness,
       updateUrl: "https://code.claude.com/docs/en/setup#update-claude-code",
       recommended: { version: "2.1.352", behind: !!options.claudeUnavailable },
       upgrade: {
@@ -97,7 +94,7 @@ export const previewAbout = (
     codex: {
       displayName: "Codex",
       cliName: "Codex",
-      readiness: codexReadiness(options.signedOut),
+      readiness: previewCodexReadiness,
       updateUrl: "https://learn.chatgpt.com/docs/codex/cli",
       recommended: { version: "0.172.0", behind: false },
       upgrade: {
