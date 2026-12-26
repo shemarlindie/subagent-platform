@@ -26,6 +26,8 @@ export type ProjectInspection = Omit<ProjectScope, "identity" | "opening"> & {
 /** Read only safe configuration here. Discovery and credential checks come after review. */
 export interface ProviderProjectSettings {
   local?: true;
+  /** A permitted model read can run outside the checkout without changing its result. */
+  independentModels?(settings: SharedSettings): boolean;
   installation?(refresh: boolean): Promise<ProviderReadiness>;
   inspect(context: ProjectContext): Promise<ProjectInspection>;
   apply(task: Task, scope: ProjectScope): void;

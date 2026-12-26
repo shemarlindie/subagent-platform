@@ -124,9 +124,11 @@ A task uses the first provider that one of these names:
 4. The default provider.
 
 Write `codex:gpt-5.5` to name a model's provider. An untagged model in a task or
-profile needs a unique match in the cached catalogs from outside the project. If
-there is no match or several workers offer it, name the provider. A tag that
-conflicts with `provider` is an error.
+profile needs a unique match in the cached catalogs from outside the project.
+Workers can reuse a model list across projects when their project settings are
+off and the worker home is independent of the checkout. If there is no match or
+several workers offer it, name the provider. A tag that conflicts with
+`provider` is an error.
 
 ### Model and reasoning inheritance
 

@@ -83,6 +83,7 @@ export class ClaudeAgentProvider implements Provider {
   id = "claude";
   taskPolicy = claudeTaskPolicy;
   projectSettings = {
+    independentModels: (settings: SharedSettings) => !usesSettings(settings),
     ...claudeProjectSettings(() => {
       this.discoveries = new ClaudeDiscoveries(this.launch, this.cli);
       this.commandLists = new ClaudeCommands(this.launch, this.cli);

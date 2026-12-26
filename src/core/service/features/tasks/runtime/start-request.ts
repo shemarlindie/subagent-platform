@@ -53,6 +53,7 @@ export async function resolveStart(
   provider: Provider,
   task: Task,
   defaults: SharedSettings,
+  check: () => void,
 ) {
   const requested = task.pending_start;
   if (!requested) return;
@@ -70,11 +71,16 @@ export async function resolveStart(
     defaults,
   );
 
+  check();
   if (readiness?.ready === false) throw new Error(readiness.message);
   let models: Promise<ModelChoice[]> | undefined;
 
-  const readModels = () =>
-    (models ??= provider.models?.(defaults, repository) ?? Promise.resolve([]));
+  const readModels = () => {
+    check();
+
+    return (models ??=
+      provider.models?.(defaults, repository) ?? Promise.resolve([]));
+  };
 
   const catalog = () => readModels().catch(() => []);
 

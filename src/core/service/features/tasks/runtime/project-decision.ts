@@ -231,7 +231,14 @@ export async function prepareStart(
     : undefined;
 
   const prepared = { ...t };
-  const limited = await resolveStart(provider, prepared, effective ?? defaults);
+
+  const limited = await resolveStart(
+    provider,
+    prepared,
+    effective ?? defaults,
+    check,
+  );
+
   check();
 
   if (inspection) {

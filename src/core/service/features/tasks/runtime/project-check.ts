@@ -116,7 +116,7 @@ export async function canReadProject(
 
   const { state } = await inspect(c, provider, owner, repository);
 
-  return state.settings && !state.review;
+  return !state.review;
 }
 
 function sourceChanged(

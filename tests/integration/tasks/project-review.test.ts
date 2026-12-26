@@ -380,6 +380,76 @@ test("changing access or settings invalidates an outstanding answer before any d
   expect(approvals()).toEqual([]);
 });
 
+test("a settings-free catalog resolves a bare model without consulting an unapproved checkout", async () => {
+  const { c, worker, request, start, readiness } = await projectReview();
+
+  const models = vi.fn(async () => [
+    { value: "opus", displayName: "Opus", description: "" },
+  ]);
+
+  worker.models = models;
+  worker.projectSettings.independentModels = () => true;
+
+  const bare = () => start({ provider: undefined, model: "opus" });
+  await c.availableWorkers("alice", request.repository);
+  await expect(bare()).rejects.toThrow("Name the worker provider");
+  expect(readiness).not.toHaveBeenCalled();
+
+  c.settings.update(
+    "alice",
+    { set: { providers: { claude: { claude_code_settings: false } } } },
+    testHost,
+  );
+
+  await c.availableWorkers("alice", request.repository);
+  expect(models).toHaveBeenCalledWith(expect.anything(), undefined, false);
+  await c.availableWorkers("alice");
+  expect((await bare()).provider).toBe("claude");
+});
+
+test("revoking settings during sign-in stops further discovery and hides stale results", async () => {
+  const {
+    c,
+    request,
+    worker,
+    readiness,
+    approvals,
+    ui,
+    start,
+    group,
+    answer,
+    get,
+  } = await projectReview();
+
+  const policy = vi.fn(async () => undefined);
+  worker.policy = policy;
+  const models = vi.spyOn(worker, "models");
+
+  const revoke = async () => {
+    await ui("app_update_project_approval", {
+      ...approvals()[0],
+      servers: null,
+    });
+
+    return { ready: true, details: {} };
+  };
+
+  const t = await start({ model: "opus" });
+  readiness.mockImplementationOnce(revoke);
+  await answer(group());
+  expect(get(t.id)).toMatchObject({ turn: 0, status: "waiting" });
+  expect(policy).not.toHaveBeenCalled();
+
+  await answer(group());
+  await answer(group());
+  await until(() => get(t.id).status === "completed");
+  models.mockClear();
+  readiness.mockImplementationOnce(revoke);
+  const [status] = await c.availableWorkers("alice", request.repository);
+  expect(models).not.toHaveBeenCalled();
+  expect(status?.models).toBeUndefined();
+});
+
 test("withdrawing server access clears the old session and cancelling a later turn discards its input", async () => {
   const { c, start, answer, group, get, approvals, worker } =
     await projectReview();

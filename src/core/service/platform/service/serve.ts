@@ -141,8 +141,8 @@ export async function serve({
     concurrency,
   );
 
-  c.projects = new Projects(store.database, c.workspaces, () =>
-    c.projectSettingsChanged(),
+  c.projects = new Projects(store.database, c.workspaces, (accessChanged) =>
+    accessChanged ? c.projectSettingsChanged() : c.store.sharedChanged(),
   );
 
   for (const root of JSON.parse(setting("ALLOWED_ROOTS") ?? "[]")) {

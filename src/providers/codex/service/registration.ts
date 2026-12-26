@@ -97,6 +97,9 @@ export const codexRegistration = {
       folderTrust,
       projectSettings: {
         inspect: folderTrust.inspect,
+        independentModels: (settings) =>
+          !discovery.relativeHome &&
+          !codexSettings.parse(settings.providers.codex).project_config,
         installation: (refresh) => discovery.installation({ refresh }),
         discovery(defaults, scope) {
           const codex = {

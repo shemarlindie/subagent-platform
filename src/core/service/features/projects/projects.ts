@@ -120,7 +120,7 @@ export class Projects {
   constructor(
     private database: Database,
     private workspaces: Workspaces,
-    private onChange: () => void = () => {},
+    private onChange: (accessChanged: boolean) => void = () => {},
   ) {
     this.approvals = new ProjectApprovals(database);
     this.refresh();
@@ -196,7 +196,7 @@ export class Projects {
 
     this.gitStates.delete(actual);
     this.refresh();
-    if (changed) this.onChange();
+    if (changed) this.onChange(true);
 
     return { repository: actual, kind };
   }
@@ -369,7 +369,7 @@ export class Projects {
 
     this.gitStates.clear();
     this.refresh();
-    if (removed.length) this.onChange();
+    if (removed.length) this.onChange(true);
 
     return { removed };
   }
@@ -388,7 +388,7 @@ export class Projects {
       .run();
 
     if (!result.changes) throw new Error("Project is no longer registered");
-    this.onChange();
+    this.onChange(false);
 
     return { repository, name: trimmed };
   }
@@ -424,7 +424,7 @@ export class Projects {
     });
 
     this.refresh();
-    this.onChange();
+    this.onChange(true);
 
     return { repository };
   }

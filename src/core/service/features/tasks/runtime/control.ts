@@ -18,7 +18,7 @@ import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
 import { Changes } from "../../changes/changes.ts";
-import { approvedFolder, type Projects } from "../../projects/projects.ts";
+import type { Projects } from "../../projects/projects.ts";
 import { RunError } from "../../providers/run-error.ts";
 import { type Provider } from "../../providers/types.ts";
 import { Settings } from "../../settings/settings.ts";
@@ -98,9 +98,9 @@ import {
 } from "./turn-outcome.ts";
 import { countTurn } from "./turn-startup.ts";
 import {
+  readWorkers,
   worker,
   WorkerCatalogs,
-  workerStatus,
   type CatalogRead,
 } from "./worker-status.ts";
 
@@ -310,42 +310,7 @@ export class Control {
     repository?: string,
     catalog?: CatalogRead,
   ) {
-    const folder = await approvedFolder(this, repository);
-
-    const settings = this.settings.shared(owner);
-
-    const workers = await Promise.all(
-      [...this.providers.values()].map(async (provider) => {
-        const gate = provider.projectSettings;
-
-        if (
-          gate &&
-          !(await canReadProject(this, provider, owner, folder).catch(
-            () => false,
-          ))
-        ) {
-          const installation = await gate.installation?.(catalog === "refresh");
-
-          const models =
-            catalog !== "omit" &&
-            this.catalogs
-              .get(owner)
-              .find((item) => item.provider === provider.id)?.models;
-
-          return {
-            ...worker(provider),
-            ...(installation && { readiness: installation }),
-            ...(models && { models }),
-          };
-        }
-
-        return workerStatus(provider, settings, folder, catalog);
-      }),
-    );
-
-    if (!folder && catalog !== "omit") this.catalogs.save(owner, workers);
-
-    return workers;
+    return readWorkers(this, owner, repository, catalog);
   }
 
   async start(...request: StartArguments) {
