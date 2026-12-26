@@ -361,6 +361,17 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       ["current-thread"],
     );
 
+    // A different approved launch target cannot hide the conversation's tasks.
+    const anotherTarget = await client.callTool({
+      name: "open_subagent_platform",
+      arguments: { conversation_id: "conversation-c", repository: dir },
+    });
+
+    assert.deepEqual(opened(anotherTarget), {
+      tasks: ["other-project"],
+      counted: 0,
+    });
+
     assert.equal(scopedOpen._meta?.conversation_id, "conversation-a");
     assert.equal(open._meta?.bootstrap, undefined);
     assert.equal(open._meta?.origin, undefined);

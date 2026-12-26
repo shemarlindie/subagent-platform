@@ -68,12 +68,6 @@ export async function resolvePanelContext(
       ? null
       : (args.conversation_id ?? target?.conversation_id ?? null);
 
-  const latest = conversationId
-    ? c.store.latestInConversation(owner, conversationId)
-    : undefined;
-
-  const source = target ?? latest;
-
   const hint =
     args.repository === undefined && args.task_id === undefined
       ? await resolveHostProject(c, owner, args.host_directory, session).catch(
@@ -84,6 +78,12 @@ export async function resolvePanelContext(
           },
         )
       : undefined;
+
+  const source =
+    target ??
+    (conversationId && !args.repository && !hint?.repository
+      ? c.store.chatDefault(owner, conversationId, !session)
+      : undefined);
 
   const requested = args.repository ?? source?.repository;
   let repository = hint?.repository;
@@ -167,7 +167,11 @@ export function panelTaskList(
     mode === "page" ? paging : undefined,
   );
 
-  return { tasks: panelTasks(c, owner, { ids }), ...counts };
+  // Included IDs can bypass archive and paging filters, never the chat.
+  return {
+    tasks: panelTasks(c, owner, { ids, conversation: filters.conversation }),
+    ...counts,
+  };
 }
 
 /**

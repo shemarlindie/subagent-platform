@@ -263,14 +263,25 @@ export class Store {
     );
   }
 
-  /** An owner's newest task in a conversation. */
-  latestInConversation(owner: string, conversation: string): Task | undefined {
-    return readTasks(
-      this.orm,
-      taskFilters(owner, { conversation }),
-      newest,
-      1,
-    )[0];
+  /** An owner's newest task, optionally limited to active history with a single checkout. */
+  chatDefault(owner: string, conversation: string, singleCheckout: boolean) {
+    const scope = taskFilters(owner, {
+      conversation,
+      archived: singleCheckout ? "exclude" : "include",
+    });
+
+    if (singleCheckout) {
+      const checkouts = this.orm
+        .selectDistinct({ repository: tasks.repository })
+        .from(tasks)
+        .where(scope)
+        .limit(2)
+        .all();
+
+      if (checkouts.length !== 1) return undefined;
+    }
+
+    return readTasks(this.orm, scope, newest, 1)[0];
   }
 
   /** Every owner's tasks with one of `statuses`, oldest first. */

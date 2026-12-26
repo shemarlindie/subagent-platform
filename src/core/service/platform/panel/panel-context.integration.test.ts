@@ -86,7 +86,7 @@ async function fixture(t: TestContext) {
   return { dir, c, projects, repo, seed };
 }
 
-test("panel defaults use only the latest owned task in the same conversation", async (t) => {
+test("chat defaults use the latest owned task only for a single checkout", async (t) => {
   const f = await fixture(t);
 
   const a = await f.repo("a");
@@ -124,6 +124,28 @@ test("panel defaults use only the latest owned task in the same conversation", a
         revision: "feature",
       },
     },
+  );
+
+  const fromHost = await resolvePanelContext(f.c, "alice", {
+    conversation_id: "chat-a",
+    host_directory: pathToFileURL(a).href,
+  });
+
+  assert.deepEqual(fromHost.panel_scope, {
+    conversation_id: "chat-a",
+    repository: a,
+    revision: "HEAD",
+  });
+
+  f.seed("linked", join(f.dir, "linked"), {
+    conversation_id: "chat-a",
+    project: a,
+  });
+
+  assert.deepEqual(
+    (await resolvePanelContext(f.c, "alice", { conversation_id: "chat-a" }))
+      .panel_scope,
+    { conversation_id: "chat-a" },
   );
 
   for (const args of [
@@ -164,6 +186,43 @@ test("panel defaults use only the latest owned task in the same conversation", a
       },
     },
   );
+});
+
+test("a chat list keeps linked and omitted projects and rejects included tasks from another chat or owner", async (t) => {
+  const f = await fixture(t);
+  const a = await f.repo("a");
+  const b = await f.repo("b");
+  f.seed("active", a, { conversation_id: "chat-a" });
+  f.seed("other-chat", a, { conversation_id: "chat-b" });
+  f.seed("other-owner", a, { owner: "bob", conversation_id: "chat-a" });
+  const linked = join(f.dir, "linked");
+  f.seed("linked", linked, { conversation_id: "chat-a", project: b });
+
+  const c = await f.repo("c");
+
+  f.seed("done", c, {
+    conversation_id: "chat-a",
+    status: "completed",
+    created_at: "2025-12-01",
+  });
+
+  const filters = {
+    conversation: "chat-a",
+    include: ["other-chat", "other-owner"],
+  };
+
+  for (const mode of ["none", "page", "all"] as const) {
+    const list = panelTaskList(f.c, "alice", filters, mode, {
+      search: "absent",
+    });
+
+    assert.deepEqual(
+      list.tasks.map((task) => task.id),
+      ["linked", "active", ...(mode === "all" ? ["done"] : [])],
+    );
+
+    if (mode !== "all") assert.deepEqual(list.read_completed, { [c]: 1 });
+  }
 });
 
 test("an unavailable history default does not prevent choosing a different project", async (t) => {

@@ -430,7 +430,15 @@ export function Host() {
       } else if (served === "fixture service") {
         result = await fixtureServiceCall(name, args);
       } else {
-        result = fixtureCall(name, args, {
+        // A task link resolves its chat folder on a later context read.
+        const input =
+          name === "get_panel_context" &&
+          args.conversation_id !== null &&
+          !args.task_id
+            ? { ...fixtureLaunchArgs(current), ...args }
+            : args;
+
+        result = fixtureCall(name, input, {
           parentApproval,
           ...fixtureOptions(current),
           ...projectEdits.current,

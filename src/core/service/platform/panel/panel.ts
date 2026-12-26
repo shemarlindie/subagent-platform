@@ -69,9 +69,11 @@ export function delegationPanel(
           ...(initialTasks
             ? initialTasks({
                 conversation: resolved.panel_scope.conversation_id ?? undefined,
-                project:
-                  resolved.panel_scope.project ??
-                  resolved.panel_scope.repository,
+                // A chat's checkout prefills New task. Its list spans the chat.
+                project: resolved.panel_scope.conversation_id
+                  ? undefined
+                  : (resolved.panel_scope.project ??
+                    resolved.panel_scope.repository),
                 archived: "exclude",
                 include: selected ? [selected] : [],
               })
