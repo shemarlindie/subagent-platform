@@ -1,25 +1,23 @@
-import {
-  MISSING_CHECKOUTS,
-  projectKey,
-} from "../../../core/shared/projects/project-key.ts";
+import { projectKey } from "../../../core/shared/projects/project-key.ts";
 import { rowStatus } from "../../../core/shared/tasks/task-status.ts";
 import type { Project, Snapshot, Task } from "../../app/state/types.ts";
 import { projectScopeName } from "./selectors.ts";
 
 /** Every unarchived group in the chat, including projects with only unloaded history. */
-function chatProjectKeys(
+export function chatProjectGroups(
   tasks: Task[],
   readCompleted?: Snapshot["readCompleted"],
 ) {
-  const keys = new Set<string>();
+  const groups = Map.groupBy(
+    tasks.filter((task) => !task.archived_at),
+    projectKey,
+  );
 
-  for (const task of tasks) {
-    if (!task.archived_at) keys.add(projectKey(task));
+  for (const key of Object.keys(readCompleted ?? {})) {
+    if (!groups.has(key)) groups.set(key, []);
   }
 
-  for (const key of Object.keys(readCompleted ?? {})) keys.add(key);
-
-  return keys;
+  return groups;
 }
 
 /** A single chat group needs no separate heading, even when it differs from the host folder. */
@@ -27,9 +25,9 @@ export function singleChatProject(
   state: Pick<Snapshot, "tasks" | "chatProject" | "readCompleted">,
 ) {
   if (state.chatProject !== null) return undefined;
-  const keys = chatProjectKeys(state.tasks, state.readCompleted);
+  const groups = chatProjectGroups(state.tasks, state.readCompleted);
 
-  return keys.size === 1 ? keys.values().next().value : undefined;
+  return groups.size === 1 ? groups.keys().next().value : undefined;
 }
 
 /** Drop a filter when its group disappears or the picker becomes a plain label. */
@@ -39,9 +37,9 @@ export function reconcileChatProject(
   counts: Snapshot["readCompleted"],
 ) {
   if (!current) return current;
-  const keys = chatProjectKeys(tasks, counts);
+  const groups = chatProjectGroups(tasks, counts);
 
-  return keys.size > 1 && keys.has(current) ? current : null;
+  return groups.size > 1 && groups.has(current) ? current : null;
 }
 
 /** Keep the filter when a task link, arrival or undo is already in view. */
@@ -61,50 +59,30 @@ export function projectTasks(tasks: Task[], project: Snapshot["chatProject"]) {
   return project ? tasks.filter((task) => projectKey(task) === project) : tasks;
 }
 
-/** Identify requests before search, paging and status filters hide their rows. */
-export function chatProjectOptions(
+/** The first request and total outside the chosen project, before list filters. */
+export function hiddenProjectRequests(
   tasks: Task[],
-  counts: Snapshot["readCompleted"],
   projects: Project[],
   filter: Snapshot["chatProject"],
 ) {
-  const keys = chatProjectKeys(tasks, counts);
-  if (keys.size < 2) return { single: keys.values().next().value };
+  if (!filter) return;
 
-  const waiting = tasks.filter(
-    (task) => !task.archived_at && rowStatus(task).kind === "input",
+  const hidden = tasks.filter(
+    (task) =>
+      !task.archived_at &&
+      projectKey(task) !== filter &&
+      rowStatus(task).kind === "input",
   );
 
-  const needsInput = new Set(waiting.map(projectKey));
-
-  const options = [
-    { value: "", label: "All projects in this chat" },
-    ...Array.from(keys, (value) => ({
-      value,
-      label: projectScopeName(value, projects),
-      description: [
-        needsInput.has(value) && "Needs input",
-        value !== MISSING_CHECKOUTS && value,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    })),
-  ];
-
-  if (!filter) return { options };
-  const hidden = waiting.filter((task) => projectKey(task) !== filter);
   const [first] = hidden;
-  if (!first) return { options };
+  if (!first) return;
   const name = projectScopeName(projectKey(first), projects);
   const otherProjects = new Set(hidden.map(projectKey)).size;
 
   return {
-    options,
-    hidden: {
-      id: first.id,
-      count: hidden.length,
-      label: requestLabel(hidden.length, otherProjects, name),
-    },
+    id: first.id,
+    count: hidden.length,
+    label: requestLabel(hidden.length, otherProjects, name),
   };
 }
 

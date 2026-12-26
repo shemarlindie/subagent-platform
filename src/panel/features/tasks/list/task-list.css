@@ -515,6 +515,14 @@
 .group-signal {
   display: flex;
 }
+/* Keep 3:1 contrast on highlighted options, even as the working dot dims. */
+.select-item-label .group-signal {
+  background: color-mix(in srgb, var(--text) 42%, transparent);
+  border-radius: 50%;
+}
+.select-item-label .task-dot[data-tone="attention"] {
+  background: color-mix(in srgb, var(--status-input) 40%, var(--warn));
+}
 @media (hover: hover) {
   /* The toggle's content runs under the menu to the menu's right edge (the
      inset less the toggle's 1px border). */

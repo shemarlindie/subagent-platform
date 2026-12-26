@@ -41,6 +41,7 @@ test("chat projects follow the list across refreshes and reveal requests outside
     ...task("request"),
     conversation_id: "chat",
     status: "waiting",
+    unread: true,
     pending_input: {
       id: "request",
       kind: "permission",
@@ -61,7 +62,7 @@ test("chat projects follow the list across refreshes and reveal requests outside
   await act(() => controller.refresh());
   await user.click(screen.getByRole("combobox", picker));
   assert.equal((await screen.findAllByRole("option")).length, 3);
-  screen.getByRole("option", { name: /Needs input.*\/repo\/a/ });
+  screen.getByRole("option", { name: /unread and needing input.*\/repo\/a/ });
 
   await user.click(screen.getByRole("option", { name: /\/repo\/b$/ }));
 

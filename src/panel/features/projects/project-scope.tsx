@@ -1,3 +1,4 @@
+import { MISSING_CHECKOUTS } from "../../../core/shared/projects/project-key.ts";
 import { canNavigate } from "../../app/navigation/pages.ts";
 import {
   useController,
@@ -6,8 +7,9 @@ import {
 import { Button } from "../../shared/components/button/button.tsx";
 import { LookupField } from "../../shared/components/select/lookup-field.tsx";
 import { TooltipWrapper } from "../../shared/components/tooltip.tsx";
+import { GroupSignals } from "../tasks/list/group-signals.tsx";
 import { TaskStatusIcon } from "../tasks/list/task-status-icon.tsx";
-import { chatProjectOptions } from "./chat-projects.ts";
+import { chatProjectGroups, hiddenProjectRequests } from "./chat-projects.ts";
 import {
   projectChoices,
   projectOptions,
@@ -41,11 +43,10 @@ export function ProjectScope() {
     }),
   );
 
-  const chat =
-    tasks && chatProjectOptions(tasks, counts, projects, chatProject);
+  const groups = tasks && chatProjectGroups(tasks, counts);
 
-  if (chat && !chat.options) {
-    const key = chat.single ?? project ?? repository;
+  if (groups && groups.size < 2) {
+    const key = groups.keys().next().value ?? project ?? repository;
 
     return (
       <strong className="text-ellipsis" title={key}>
@@ -54,7 +55,19 @@ export function ProjectScope() {
     );
   }
 
-  const hidden = chat?.hidden;
+  const hidden = tasks && hiddenProjectRequests(tasks, projects, chatProject);
+
+  const options = groups
+    ? [
+        { value: "", label: "All projects in this chat" },
+        ...Array.from(groups, ([value, rows]) => ({
+          value,
+          label: projectScopeName(value, projects),
+          description: value === MISSING_CHECKOUTS ? undefined : value,
+          labelSuffix: <GroupSignals tasks={rows} tooltips />,
+        })),
+      ]
+    : projectOptions(projectChoices({ projects, project, repository }));
 
   function openRequest(id: string) {
     controller.setSearch("");
@@ -69,12 +82,9 @@ export function ProjectScope() {
         label="Project scope"
         itemsLabel="projects"
         appearance="inline"
-        value={chat ? (chatProject ?? "") : (project ?? repository ?? "")}
+        value={groups ? (chatProject ?? "") : (project ?? repository ?? "")}
         disabled={disabled}
-        options={
-          chat?.options ??
-          projectOptions(projectChoices({ projects, project, repository }))
-        }
+        options={options}
         onValueChange={(key) =>
           controller.run(() => controller.showProject(key))
         }
