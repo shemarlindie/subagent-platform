@@ -66,7 +66,7 @@ export function TaskFolderTrustNotice({
       if (result.error) {
         setReview(result);
       } else {
-        await controller.refresh();
+        await controller.refresh().catch(controller.report);
       }
     } catch (failure) {
       setReview({ error: errorMessage(failure) });
