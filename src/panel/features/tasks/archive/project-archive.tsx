@@ -52,7 +52,7 @@ export function ProjectArchive({
   useEffect(() => {
     let current = true;
 
-    readArchivedTasks(controller, repository).then(
+    readArchivedTasks(controller, { repository }).then(
       (archived) => {
         if (!current) return;
         setTasks(archived);

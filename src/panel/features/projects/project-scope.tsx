@@ -9,7 +9,11 @@ import { LookupField } from "../../shared/components/select/lookup-field.tsx";
 import { TooltipWrapper } from "../../shared/components/tooltip.tsx";
 import { GroupSignals } from "../tasks/list/group-signals.tsx";
 import { TaskStatusIcon } from "../tasks/list/task-status-icon.tsx";
-import { chatProjectGroups, hiddenProjectRequests } from "./chat-projects.ts";
+import {
+  chatProjectGroups,
+  hiddenProjectRequests,
+  openProjectRequest,
+} from "./chat-projects.ts";
 import {
   projectChoices,
   projectOptions,
@@ -43,12 +47,7 @@ export function ProjectScope() {
     }),
   );
 
-  const groups = tasks && chatProjectGroups(tasks, counts);
-
-  // Keep the selected option while its last task is being archived.
-  if (groups && chatProject && !groups.has(chatProject)) {
-    groups.set(chatProject, []);
-  }
+  const groups = tasks && chatProjectGroups(tasks, counts, chatProject);
 
   if (groups && !chatProject && groups.size < 2) {
     const key = groups.keys().next().value ?? project ?? repository;
@@ -73,12 +72,6 @@ export function ProjectScope() {
         })),
       ]
     : projectOptions(projectChoices({ projects, project, repository }));
-
-  function openRequest(id: string) {
-    controller.setSearch("");
-    controller.setFilter("attention");
-    controller.run(() => controller.selection.select(id, "chat"));
-  }
 
   return (
     <div className="project-scope">
@@ -108,7 +101,9 @@ export function ProjectScope() {
             variant="ghost"
             className="project-input"
             disabled={disabled}
-            onClick={() => openRequest(hidden.id)}
+            onClick={() =>
+              controller.run(() => openProjectRequest(controller, hidden.id))
+            }
           >
             <TaskStatusIcon tone="attention" />
             {hidden.count}

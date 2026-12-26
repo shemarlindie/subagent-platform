@@ -1,6 +1,6 @@
 import { matchesSearch } from "../../../../../core/shared/tasks/task-list.ts";
-import type { TaskList } from "../../../../../panel/app/state/types.ts";
 import { formatArchivedAt } from "../../../../../panel/features/tasks/archive/archived-at.ts";
+import { readArchivedTasks } from "../../../../../panel/features/tasks/archive/project-archive.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Page } from "../../layout/page.tsx";
 import { Action, IconAction } from "../../ui/action.tsx";
@@ -17,23 +17,6 @@ const QUERY = `${STATE}query`;
 const SEARCHING = `${STATE}searching`;
 const SHOWN = `${STATE}shown`;
 const PAGE_SIZE = 20;
-
-/** The list scope's archived tasks, newest archive first. */
-async function readArchived() {
-  const { controller } = view();
-  const { conversation, project, repository } = controller.getSnapshot();
-
-  const { tasks } = await controller.tool<TaskList>("app_list_tasks", {
-    conversation_id: conversation ?? null,
-    ...(repository ? { project: project ?? repository } : {}),
-    archived: "only",
-    read_completed: "all",
-  });
-
-  return tasks.sort((a, b) =>
-    (b.archived_at ?? "").localeCompare(a.archived_at ?? ""),
-  );
-}
 
 /** One archived task: when it was archived, with Unarchive. */
 function ArchivedRow({ task, reload }: { task: Task; reload: () => void }) {
@@ -71,9 +54,13 @@ function ArchivedRow({ task, reload }: { task: Task; reload: () => void }) {
 
 /** The archived tasks in the list's scope, which the user can restore. */
 export function ArchivedPage() {
-  const { local, state } = view();
-  const key = `${STATE}read:${state.scopeVersion}`;
-  const read = local.load(key, readArchived);
+  const { controller, local, state } = view();
+  const key = `${STATE}read:${state.scopeVersion}:${state.chatProject ?? ""}`;
+
+  const read = local.load(key, () =>
+    readArchivedTasks(controller, { list: state }),
+  );
+
   const all = read.value ?? [];
   const query = local.get(QUERY, "");
   const searching = local.get(SEARCHING, false);

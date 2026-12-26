@@ -2,6 +2,66 @@ import { expect, test } from "claude-code/testing";
 
 import { openPane } from "./fixture.ts";
 
+test("the project filter groups worktrees and reveals input from another project", async ($, on) => {
+  const { press, waitFor, ui, otherTasks } = await openPane($, on);
+  await press("task-back");
+  await waitFor("task-audit");
+  expect(await ui.find({ key: "Project" })).toBeUndefined();
+
+  const project = "/demo/project/client";
+
+  otherTasks.push(
+    { id: "client", repository: project },
+    { id: "linked", repository: "/demo/worktree", project },
+  );
+
+  await waitFor("Project");
+  await ui.select({ key: "Project", value: project });
+  await waitFor("task-linked");
+  expect(await ui.find({ key: "task-audit" })).toBeUndefined();
+  expect(await ui.find({ key: "task-client" })).toBeDefined();
+
+  otherTasks.push({
+    id: "waiting",
+    status: "waiting",
+    pending_input: {
+      id: "release",
+      kind: "permission",
+      tool: "Edit",
+      input: {},
+    },
+  });
+
+  await waitFor("hidden-project-input");
+  expect(await ui.find({ key: "task-waiting" })).toBeUndefined();
+  await press("hidden-project-input");
+  await waitFor("permission:release-allow");
+});
+
+test("only Allow tasks approves the displayed project", async ($, on) => {
+  const { press, waitFor, ui, approvals } = await openPane($, on);
+  const repository = "/demo/other project";
+
+  const request = (review_project: string) =>
+    $.tool.call({ tool: "mcp__subagent-platform__open_panel", review_project });
+
+  await waitFor("conversation");
+  await request("/demo/hidden\nfolder");
+  expect(await ui.find({ key: "approve-project" })).toBeUndefined();
+  await request(repository);
+  await press("cancel-project");
+  await waitFor("conversation");
+  expect(approvals).toEqual([]);
+  await request(repository);
+  await waitFor("approve-project");
+  await request("/demo/replacement");
+  expect(await ui.find({ type: "Text", text: repository })).toBeDefined();
+  expect((await request(repository)).result).toContain("Opened");
+  await press("approve-project");
+  await waitFor("conversation");
+  expect(approvals).toEqual([{ repository, exact: true }]);
+});
+
 test("Conversation holds its place and reads replies only at the live end", async ($, on) => {
   const { press, waitFor, scrollUp, reply, reads, ui } = await openPane($, on);
   await press("conversation");

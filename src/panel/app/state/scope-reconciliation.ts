@@ -10,10 +10,7 @@ export const dialogStale = (state: Pick<Snapshot, "dialog" | "scopeVersion">) =>
   state.dialog?.scope !== state.scopeVersion;
 
 /** Validates host scope fields and supplies the panel's default revision. */
-export function parsePanelScope(
-  scope: PanelData["panel_scope"],
-  sessionProject = false,
-) {
+export function parsePanelScope(scope: PanelData["panel_scope"]) {
   if (
     !scope ||
     !(
@@ -28,7 +25,7 @@ export function parsePanelScope(
 
   return {
     conversation: scope.conversation_id ?? undefined,
-    chatProject: scope.conversation_id && !sessionProject ? null : undefined,
+    chatProject: scope.conversation_id ? null : undefined,
     repository: scope.repository,
     project:
       scope.repository && typeof scope.project === "string"

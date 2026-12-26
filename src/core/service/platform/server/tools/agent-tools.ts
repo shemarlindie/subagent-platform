@@ -53,7 +53,7 @@ const startInput = (session?: true) =>
         ? startSchema.shape.repository
             .optional()
             .describe(
-              "Absolute folder in the session project or a linked worktree. Subfolders select their containing project or checkout. Omit to use the session project.",
+              "Omit to use and approve the session project. Pass an absolute path for a subfolder, a linked worktree or another approved project root. A path never grants access.",
             )
         : startSchema.shape.repository,
       conversation_id: startSchema.shape.conversation_id.nullable(),
@@ -133,7 +133,7 @@ export function agentTools(context: ToolContext) {
       readOnly: true,
       conversation: "panel",
       description:
-        "Resolve panel defaults for repository, revision and conversation from explicit arguments, host_directory or this conversation's history. task_id selects an owned task. null conversation_id means all conversations. Never registers a project or starts work. For a returned panel_project_candidate, ask the user to use Allow tasks here in the panel.",
+        "Resolve panel defaults for repository, revision and conversation from explicit arguments, host_directory or this conversation's history. task_id selects an owned task. null conversation_id means all conversations. Never registers a project or starts work. For approval guidance, use get_current_project.",
       schema: panelContextInput,
       run: (a) => resolvePanelContext(c, owner, a, host.sessionProject),
     }),

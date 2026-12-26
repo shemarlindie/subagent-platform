@@ -8,8 +8,9 @@ its contract. This skill covers the judgment calls they leave to you.
 
 ## Choose the repository
 
-In Claude Code, starting a task approves the session project. Omit
-`repository` unless the user names a folder in that project or a linked worktree.
+In Claude Code, omit `repository` only for the session project. If `start_task`
+returns `review_project`, pass it to `open_panel`. Retry the same destination
+only after the user approves it and asks you to retry.
 
 In Codex, use `get_current_project` or `list_projects` to find the repository.
 If host metadata is missing, use the absolute path from the task context.

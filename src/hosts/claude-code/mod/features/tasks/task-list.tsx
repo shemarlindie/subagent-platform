@@ -46,8 +46,7 @@ export function taskListRows() {
   const { local, state } = view();
   if (state.taskListLoading) return undefined;
   const list = visibleTaskList(state);
-  const { filter, pinned, unpinned } = list;
-  const scope = state.project ?? state.repository;
+  const { filter, pinned, unpinned, project: scope } = list;
 
   // Until a search is read, its count still covers tasks it doesn't match.
   const countsUnloaded =
@@ -104,7 +103,14 @@ export function taskListRows() {
   );
 
   const key = "task-list:page";
-  const scopeKey = JSON.stringify([state.scopeVersion, state.search, filter]);
+
+  const scopeKey = JSON.stringify([
+    state.scopeVersion,
+    state.chatProject,
+    state.search,
+    filter,
+  ]);
+
   const saved = local.get<{ scopeKey: string; page: number }>(key);
 
   const page = Math.max(
@@ -282,7 +288,7 @@ export function TaskList({ rows }: TaskListProps) {
   if (!rows) return <Loading label="Loading tasks…" />;
 
   // Outside a conversation, the project menu stays to reach other projects.
-  if (!filterCounts(state).all) {
+  if (!state.chatProject && !filterCounts(state).all) {
     return state.conversation ? (
       <NoTasks />
     ) : (

@@ -12,9 +12,15 @@ import {
 import { within } from "../workspaces/workspace.ts";
 import { assertPlainFolderAllowed } from "./projects.ts";
 
-/** Only Git roots are added automatically, since a chat's folder may be one-off. */
-export const isGitRoot = (candidate: { git?: GitState }) =>
+type HostProject = { repository: string; git?: GitState };
+
+/** Codex can automatically add a chat's Git root even before the first commit. */
+export const isGitRoot = (candidate: HostProject) =>
   candidate.git === "ready" || candidate.git === "no_commits";
+
+/** A plain parent grants access only to Git repositories inside it. */
+export const isPlainParent = (c: Control, { repository, git }: HostProject) =>
+  git === "none" && c.projects?.registeredKind(repository) === "parent";
 
 /** A failed probe of a folder macOS or file permissions may be hiding. */
 const permissionDenied = (error: unknown) =>
@@ -44,7 +50,7 @@ export async function hostProjectCandidate(
   c: Control,
   directory?: string,
   session = false,
-): Promise<{ repository: string; git?: GitState } | undefined> {
+): Promise<HostProject | undefined> {
   if (!directory) return undefined;
 
   try {

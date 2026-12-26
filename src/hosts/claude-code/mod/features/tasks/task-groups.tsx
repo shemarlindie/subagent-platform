@@ -32,8 +32,8 @@ const COLLAPSED_PROJECTS_KEY = "dw_collapsed_projects";
 
 /**
  * Each project's tasks for the all-projects list. When several share it, a
- * long group stops early and View all opens its project. Missing checkouts has
- * no project to open, so it lists every task.
+ * long group stops early and View all opens its project. A chat can also
+ * filter by projects that no longer have a registration.
  */
 export function projectGroups(groups: ProjectTasks[], countsUnloaded: boolean) {
   const { state, storage } = view();
@@ -42,7 +42,10 @@ export function projectGroups(groups: ProjectTasks[], countsUnloaded: boolean) {
 
   return groups.map(({ project, tasks }) => {
     const target = choices.get(project);
-    const capped = target && !state.search && groups.length > 1;
+
+    const capped =
+      (state.conversation || target) && !state.search && groups.length > 1;
+
     const unloaded = countsUnloaded ? unloadedTasks(state, project) : 0;
     const open = overrides.has(project) === (project === MISSING_CHECKOUTS);
 
@@ -52,12 +55,11 @@ export function projectGroups(groups: ProjectTasks[], countsUnloaded: boolean) {
 
     const rows = capped
       ? { tasks: shown, viewAll: hidden.length + unloaded > 0 }
-      : { tasks: shown, unloaded, note: project === MISSING_CHECKOUTS };
+      : { tasks: shown, unloaded };
 
     return {
       project,
       name: projectGroupName(project, target),
-      target,
       tasks,
       hidden,
       total: tasks.length + unloaded,
@@ -66,6 +68,7 @@ export function projectGroups(groups: ProjectTasks[], countsUnloaded: boolean) {
       block: {
         heading: "group",
         lines: taskLines,
+        note: open && project === MISSING_CHECKOUTS,
         ...(open ? rows : { tasks: [] }),
       } satisfies ListBlock,
     };
@@ -174,13 +177,13 @@ export function GroupHeader({ group }: { group: ProjectGroup }) {
 }
 
 /** Opens a project whose group holds more tasks than it shows. */
-export const ViewAll = ({ project, target, hidden, total }: ProjectGroup) => (
+export const ViewAll = ({ project, hidden, total }: ProjectGroup) => (
   <Box columnGap="sm" alignItems="center" paddingY="xs">
     <Action
       id={`all-${project}`}
       label={`View all ${total}`}
       quiet
-      onPress={() => openProject(target)}
+      onPress={() => openProject(project)}
     />
     <GroupSignals tasks={hidden} />
   </Box>

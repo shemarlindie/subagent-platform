@@ -1,6 +1,6 @@
+import { singleChatProject } from "../../../../panel/features/projects/chat-projects.ts";
 import { projectScopeName } from "../../../../panel/features/projects/selectors.ts";
 import { filterCounts } from "../../../../panel/features/tasks/list/selectors.ts";
-import { scopeSubtitle } from "../features/tasks/list-controls.tsx";
 import { openListPage } from "../features/tasks/list-view.ts";
 import { PendingUpdatesButton } from "../features/tasks/pending-updates-button.tsx";
 import { Heading } from "../layout/page.tsx";
@@ -10,11 +10,14 @@ import { view } from "../ui/view.ts";
 
 /** What the list covers, or the service's status when it needs attention. */
 function statusText() {
-  const { conversation, updating } = view().state;
+  const { state } = view();
+  if (state.updating) return "Updates once running turns finish";
+  if (!state.conversation) return "All conversations";
+  const only = singleChatProject(state);
 
-  if (updating) return "Updates once running turns finish";
-
-  return conversation ? scopeSubtitle() : "All conversations";
+  return only
+    ? `${projectScopeName(only, state.projects)} · This conversation`
+    : "This conversation";
 }
 
 /**

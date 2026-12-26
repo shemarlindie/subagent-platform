@@ -7,6 +7,10 @@ import { selectedTask } from "../../../../panel/app/state/selectors.ts";
 import type { Snapshot } from "../../../../panel/app/state/types.ts";
 import { hostUiState } from "../../../../panel/app/view-state.ts";
 import { canOpenTask, taskPage } from "../features/inspector/navigation.ts";
+import {
+  closeProjectReview,
+  projectReview,
+} from "../features/projects/project-review.ts";
 import { refreshOnReset } from "../features/providers/plan-resets.ts";
 import { editingList } from "../features/tasks/list-view.ts";
 import type { Host } from "./host.ts";
@@ -69,7 +73,6 @@ export async function createPanel(host: Host): Promise<Panel> {
     transport,
     {
       undo: false,
-      sessionProject: true,
       hidden: () => !transport.visible,
       // The pane shows the task list or a task, never both.
       wide: () => false,
@@ -209,10 +212,13 @@ export async function createPanel(host: Host): Promise<Panel> {
     requestFile,
     storage,
 
-    showSession: (id) =>
+    showSession(id) {
+      closeProjectReview(local);
+
       controller.run(() =>
         transport.showContext(id ? { conversation_id: id } : undefined),
-      ),
+      );
+    },
     async showTask(id, confirmed) {
       const before = controller.getSnapshot();
 
@@ -235,6 +241,7 @@ export async function createPanel(host: Host): Promise<Panel> {
 
       if (
         id === before.selected &&
+        !projectReview(local) &&
         !before.browsing &&
         !before.dialog &&
         before.page === "tasks"

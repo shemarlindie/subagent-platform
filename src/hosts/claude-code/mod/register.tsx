@@ -8,6 +8,7 @@ import {
   ComposerPreview,
   HistoryCard,
 } from "./features/previews/task-preview.tsx";
+import { requestProjectReview } from "./features/projects/project-review.ts";
 import {
   callPanelTool,
   MCP_SERVER,
@@ -159,10 +160,13 @@ export function register(on: On) {
       name: "open_panel",
       title: PANE_TITLE,
       description:
-        "Open the Delegated Work panel beside this chat. Pass task_id to show an existing task. Task tools work without the panel.",
+        "Open Delegated Work beside this chat. Pass task_id to show a task, or review_project from a blocked start_task to request user approval. Opening the panel never approves a project.",
       inputSchema: {
         type: "object",
-        properties: { task_id: { type: "string" } },
+        properties: {
+          task_id: { type: "string" },
+          review_project: { type: "string" },
+        },
       },
     });
 
@@ -401,8 +405,17 @@ export function register(on: On) {
   on(
     "tool.call",
     { tool: "mcp__subagent-platform__open_panel" },
-    async ($, { task_id }) => {
+    async ($, { task_id, review_project }) => {
       const active = await ensurePanel(engineHost($));
+
+      if (review_project !== undefined) {
+        if (task_id !== undefined) {
+          return { deny: "Pass review_project or task_id, not both." };
+        }
+
+        return requestProjectReview(active, review_project);
+      }
+
       // The user may be typing, so the pane doesn't take the keyboard.
       const opened = active.host.openPane({ focus: false });
 

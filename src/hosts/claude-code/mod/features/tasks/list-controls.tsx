@@ -1,4 +1,9 @@
-import type { Project } from "../../../../../panel/app/state/types.ts";
+import { MISSING_CHECKOUTS } from "../../../../../core/shared/projects/project-key.ts";
+import {
+  chatProjectGroups,
+  hiddenProjectRequests,
+  openProjectRequest,
+} from "../../../../../panel/features/projects/chat-projects.ts";
 import {
   projectChoices,
   projectOptions,
@@ -10,24 +15,27 @@ import {
   FILTER_LABELS,
   filterCounts,
   FILTERS,
+  listProject,
   showFilter,
 } from "../../../../../panel/features/tasks/list/selectors.ts";
 import type {
   Filter,
   Task,
 } from "../../../../../panel/features/tasks/types.ts";
-import { Action } from "../../ui/action.tsx";
-import { Box, Select } from "../../ui/elements.ts";
+import { Action, actionPress } from "../../ui/action.tsx";
+import { Dot } from "../../ui/dot.tsx";
+import { Box, Button, Select, Text } from "../../ui/elements.ts";
+import { Tooltip } from "../../ui/tooltip.tsx";
 import { view } from "../../ui/view.ts";
 
 /** What the list covers, such as "web-app · This conversation". */
 export function scopeSubtitle() {
-  const { conversation, project, repository, projects } = view().state;
-  const key = project ?? repository;
+  const { state } = view();
+  const key = listProject(state);
 
   return [
-    key && projectScopeName(key, projects),
-    conversation ? "This conversation" : "All conversations",
+    key && projectScopeName(key, state.projects),
+    state.conversation ? "This conversation" : "All conversations",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -91,27 +99,92 @@ function keepListOpen() {
 }
 
 /** Lists one project's tasks, or every project's. */
-export const openProject = (target?: Project) =>
-  keepListOpen().changeProject(target?.repository, target?.project);
+export const openProject = (key: string) => keepListOpen().showProject(key);
 
 /** Lists every conversation's tasks. */
 export const openAllConversations = () => keepListOpen().allChats();
 
-/** Chooses one project or all, outside a conversation. */
+/** Chat choices come from task history, global choices from approved projects. */
 export function ProjectSelect() {
   const { controller, state } = view();
   if (!state.projectsLoaded) return null;
-  const choices = projectChoices(state);
+  const { chatProject, tasks, projects, readCompleted } = state;
+
+  const groups =
+    chatProject === undefined
+      ? undefined
+      : chatProjectGroups(tasks, readCompleted, chatProject);
+
+  if (groups && groups.size < 2) return null;
+
+  const options = groups
+    ? ["", ...groups.keys()].map((value) => ({
+        value,
+        label: projectScopeName(value, projects),
+      }))
+    : projectOptions(projectChoices(state));
+
+  // Claude's picker shows only the label. Use paths when project names collide.
+  const byName = Map.groupBy(options, (option) => option.label);
+
+  for (const option of options) {
+    if (!option.value || option.value === MISSING_CHECKOUTS) continue;
+    if (byName.get(option.label)?.length === 1) continue;
+    option.label = option.value;
+  }
 
   return (
     <Select
       key="Project"
-      value={state.project ?? state.repository ?? ""}
-      options={projectOptions(choices)}
-      onSelect={(value) =>
-        controller.run(() => openProject(choices.get(value)))
-      }
+      value={listProject(state) ?? ""}
+      options={options}
+      onSelect={(value) => controller.run(() => openProject(value))}
     />
+  );
+}
+
+/** A request outside the selected project must remain reachable. */
+function HiddenProjectInput() {
+  const { state, controller } = view();
+
+  const hidden = hiddenProjectRequests(
+    state.tasks,
+    state.projects,
+    state.chatProject,
+  );
+
+  if (!hidden) return null;
+  const disabled = !state.connected || state.busy;
+
+  return (
+    <Box flexGrow={1} justifyContent="flex-end">
+      <Tooltip
+        id="hidden-project-input"
+        text="Open the next task that needs input"
+      >
+        <Button
+          key="hidden-project-input"
+          plain
+          label={hidden.label}
+          onPress={actionPress(
+            () => openProjectRequest(controller, hidden.id),
+            disabled,
+          )}
+        >
+          <Box
+            alignItems="center"
+            columnGap={0.5}
+            paddingX="sm"
+            minHeight={1.4}
+          >
+            <Dot tone="attention" />
+            <Text tabular dimColor={disabled}>
+              {hidden.count}
+            </Text>
+          </Box>
+        </Button>
+      </Tooltip>
+    </Box>
   );
 }
 
@@ -142,7 +215,7 @@ type ListControlsProps = {
 
 /** Search adds a conversation picker to the task list's filters. */
 export function ListControls({ rows, search }: ListControlsProps) {
-  const { controller, state } = view();
+  const { controller } = view();
 
   const unread =
     rows?.filter === "unread" && rows.tasks.some((task) => task.unread);
@@ -150,7 +223,7 @@ export function ListControls({ rows, search }: ListControlsProps) {
   return (
     <Box gap="xs" alignItems="center" flexWrap="wrap">
       {search && <ConversationSelect />}
-      {!state.conversation && <ProjectSelect />}
+      <ProjectSelect />
       <FilterSelect />
       {unread && (
         <Box flexGrow={1} justifyContent="flex-end">
@@ -164,6 +237,7 @@ export function ListControls({ rows, search }: ListControlsProps) {
           />
         </Box>
       )}
+      <HiddenProjectInput />
     </Box>
   );
 }

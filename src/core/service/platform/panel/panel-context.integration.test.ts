@@ -140,6 +140,13 @@ test("chat defaults use the latest owned task only for a single eligible checkou
     host_directory: pathToFileURL(a).href,
   };
 
+  // Later work in a different checkout must not replace the session's revision.
+  f.seed("linked", b, {
+    conversation_id: "chat-a",
+    project: a,
+    created_at: "2026-01-05",
+  });
+
   for (const session of [false, true]) {
     const context = await resolvePanelContext(f.c, "alice", hint, session);
 
@@ -150,10 +157,17 @@ test("chat defaults use the latest owned task only for a single eligible checkou
     });
   }
 
-  f.seed("linked", b, {
-    conversation_id: "chat-a",
-    project: a,
-  });
+  const source = await f.repo("source", false);
+
+  const fresh = await resolvePanelContext(
+    f.c,
+    "alice",
+    { ...hint, host_directory: pathToFileURL(source).href },
+    true,
+  );
+
+  assert.deepEqual(fresh.panel_scope, { conversation_id: "chat-a" });
+  assert.equal(fresh.panel_project_candidate?.repository, source);
 
   assert.deepEqual(
     (await resolvePanelContext(f.c, "alice", { conversation_id: "chat-a" }))

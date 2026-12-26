@@ -4,13 +4,22 @@ import { isAbsolute } from "node:path";
 import type { Control } from "../tasks/runtime/control.ts";
 import { listedWorktrees, worktreeMain } from "../workspaces/checkout.ts";
 import { gitRepositoryRoot, gitWorkTreeRoot } from "../workspaces/git.ts";
-import { within } from "../workspaces/workspace.ts";
+import {
+  accessibleRealpath,
+  ProjectTargetError,
+  within,
+} from "../workspaces/workspace.ts";
 import {
   hostProjectCandidate,
   isGitRoot,
+  isPlainParent,
   registeredFolder,
 } from "./host-project.ts";
-import { approvedFolder } from "./projects.ts";
+import {
+  approvedFolder,
+  parentApprovalConflict,
+  projectRepository,
+} from "./projects.ts";
 
 /** The panel and get_current_project use the same read-only approval check. */
 export async function resolveHostProject(
@@ -22,20 +31,19 @@ export async function resolveHostProject(
   const candidate = await hostProjectCandidate(c, directory, session);
   if (!candidate) return undefined;
 
+  const auto = session
+    ? !isPlainParent(c, candidate)
+    : isGitRoot(candidate) &&
+      !!c.projects &&
+      c.settings.shared(owner).projects.auto_register_chat;
+
   return {
     repository: await approvedFolder(c, candidate.repository),
-    candidate: {
-      ...candidate,
-      auto_register:
-        session ||
-        (isGitRoot(candidate) &&
-          !!c.projects &&
-          c.settings.shared(owner).projects.auto_register_chat),
-    },
+    candidate: { ...candidate, auto_register: auto },
   };
 }
 
-export class ChatSubfolderError extends Error {
+class ChatSubfolderError extends ProjectTargetError {
   override name = "ChatSubfolderError";
 }
 
@@ -102,43 +110,93 @@ async function sessionFolder(root: string, actual: string) {
   return undefined;
 }
 
-/** Resolve a folder to its checkout or plain project without granting a new root. */
-async function sessionTarget(c: Control, root: string, repository: string) {
-  if (!isAbsolute(repository)) return undefined;
-  const actual = await realpath(repository).catch(() => undefined);
-  if (!actual || actual === root) return actual;
+/** Give Claude the resolved path to show without granting access or changing targets. */
+function needsApproval(repository: string) {
+  const request = JSON.stringify({ review_project: repository });
 
-  const folder = await sessionFolder(root, actual);
-  if (!folder) return undefined;
+  return new ProjectTargetError(
+    `Check the project root. To request approval, call open_panel with ${request}. Wait for the user to approve and ask you to retry. Keep the same destination.`,
+  );
+}
+
+/** Resolve a subfolder of the session checkout or one of its verified worktrees. */
+async function sessionTarget(
+  c: Control,
+  root: string,
+  folder: string,
+  actual: string,
+) {
+  if (actual === root) return root;
 
   const checkout = await gitWorkTreeRoot(actual);
 
   if (!checkout) {
-    if (folder !== root) return undefined;
+    if (folder !== root) {
+      throw new Error(`Cannot verify the worktree at ${folder}.`);
+    }
+
     // A separately approved plain subproject keeps its own scope.
     const registered = registeredFolder(c, actual);
 
     return registered && within(root, registered) ? registered : root;
   }
 
-  if (!within(folder, checkout)) return undefined;
+  if (!within(folder, checkout)) {
+    throw new ChatSubfolderError(`Use the checkout root ${checkout}.`);
+  }
+
   if (checkout === folder) return checkout;
+
+  if (folder !== root) {
+    throw new ProjectTargetError(
+      `Open a session in the nested repository ${checkout} to start a task there.`,
+    );
+  }
 
   // A worktree inside the session root inherits approval when the root is added.
   if (
-    folder === root &&
-    ((await approvedFolder(c, checkout)) ||
-      (await worktreeMain(checkout, [root]).catch(() => undefined)))
+    (await approvedFolder(c, checkout)) ||
+    (await worktreeMain(checkout, [root]).catch(() => undefined))
   ) {
     return checkout;
   }
 
-  throw new Error(
-    `Open a session in the nested repository ${checkout} to start a task there.`,
-  );
+  throw needsApproval(checkout);
 }
 
-/** Approve only the host's session project, after checking the requested target. */
+/** A wrong checkout path or failed Git probe cannot be fixed by approving it again. */
+async function otherProject(c: Control, actual: string) {
+  try {
+    return await projectRepository(c, actual);
+  } catch (error) {
+    // Only probe Git inside a saved project or parent.
+    const roots = c.projects
+      ?.list()
+      .filter((row) => within(row.repository, actual));
+
+    if (!roots?.length) throw needsApproval(actual);
+    const exact = roots.find((row) => row.repository === actual);
+    if (exact?.kind === "repository") throw error;
+
+    const checkout = await gitWorkTreeRoot(actual);
+
+    if (checkout && checkout !== actual) {
+      throw new ChatSubfolderError(`Use the checkout root ${checkout}.`, {
+        cause: error,
+      });
+    }
+
+    if (checkout && roots.some((row) => row.kind === "parent")) throw error;
+
+    if (exact) {
+      throw new ProjectTargetError(parentApprovalConflict, { cause: error });
+    }
+
+    throw needsApproval(actual);
+  }
+}
+
+/** Starting elsewhere needs an existing grant and must not approve the session folder. */
 export async function sessionProject(
   c: Control,
   directory?: string,
@@ -149,17 +207,27 @@ export async function sessionProject(
 
   const root = candidate.repository;
 
-  const target =
-    repository === undefined ? root : await sessionTarget(c, root, repository);
+  if (repository !== undefined && !isAbsolute(repository)) {
+    throw new ProjectTargetError("Use an absolute repository path");
+  }
 
-  if (!target) {
-    throw new Error(
-      `Tasks from this session can only use its project, ${root}, or its linked worktrees.`,
-    );
+  const actual =
+    repository === undefined ? root : await accessibleRealpath(repository);
+
+  const folder = await sessionFolder(root, actual);
+
+  if (!folder) return otherProject(c, actual);
+
+  const target = await sessionTarget(c, root, folder, actual);
+
+  if (isPlainParent(c, candidate)) {
+    if (target === root) throw new ProjectTargetError(parentApprovalConflict);
+
+    return target;
   }
 
   if (c.projects && !(await approvedFolder(c, root))) {
-    await c.projects.register(root);
+    await c.projects.register(root, "repository", true);
   }
 
   return target;
@@ -167,7 +235,11 @@ export async function sessionProject(
 
 /** What an unapproved project needs before a task can use it. */
 function approvalStep(session: boolean, auto: boolean) {
-  if (session) return "Starting a task from this session approves it.";
+  if (session) {
+    return auto
+      ? "Omit repository to start a task here and approve this project."
+      : parentApprovalConflict;
+  }
 
   return auto
     ? "Starting a task for this repository from this chat adds it automatically. Otherwise ask the user to use Allow tasks here in the panel."
@@ -176,7 +248,7 @@ function approvalStep(session: boolean, auto: boolean) {
 
 /**
  * Read-only: report the thread's project and whether it is already approved.
- * `session` marks a host whose task starts approve the session's folder.
+ * `session` marks a host whose local starts approve the session's folder.
  */
 export async function currentChatProject(
   c: Control,

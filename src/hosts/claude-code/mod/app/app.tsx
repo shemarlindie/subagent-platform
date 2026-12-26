@@ -1,6 +1,8 @@
 import { isSettingsPageDialog } from "../../../../panel/app/navigation/pages.ts";
 import { selectedTask } from "../../../../panel/app/state/selectors.ts";
 import { TaskPage } from "../features/inspector/task-page.tsx";
+import { ProjectApproval } from "../features/projects/project-approval.tsx";
+import { projectReview } from "../features/projects/project-review.ts";
 import {
   PlanMeter,
   PlanUsagePage,
@@ -53,7 +55,10 @@ function TaskListPage() {
 
 /** The pane: the page the panel's state asks for. A dialog takes its page's place. */
 export function App() {
-  const { state } = view();
+  const { state, local } = view();
+  const review = projectReview(local);
+  if (review) return <ProjectApproval review={review} />;
+
   const { dialog, page } = state;
   const task = selectedTask(state);
 

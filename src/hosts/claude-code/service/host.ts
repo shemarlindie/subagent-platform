@@ -25,7 +25,7 @@ export const claudeCodeHost: HostAdapter = {
   instructions: serverInstructions(
     "Build with Claude and Codex together. Delegate work to Codex from Claude Code.",
     "Call open_panel when the user asks to see the Delegated Work panel or a task in it. They can also open it with /delegated-work.",
-    "start_task uses the project Claude Code runs in and approves it. Omit repository unless the user names a folder inside it. Never guess a path.",
+    "Omit repository to start in the session project and approve it. For another project, use list_projects or the user's explicit absolute path. Never guess or substitute the session project.",
   ),
   hints(meta) {
     const directory = process.env.CLAUDE_PROJECT_DIR;

@@ -143,15 +143,16 @@ the pane or session closes, and removes any older than a day at startup.
 
 ### Claude Code session project
 
-Claude Code sets `CLAUDE_PROJECT_DIR` to the session folder. `start_task`
-approves its Git root, or the folder itself without Git, and uses it when you
-omit `repository`. An approved parent never replaces a plain session folder.
+Claude Code supplies the session folder in `CLAUDE_PROJECT_DIR`. `start_task`
+requires a usable session folder even when `repository` names
+[another approved project](configuration.md#repository-access). Starting there
+leaves the session project's approval unchanged.
 
-You can target a subfolder or linked worktree. Subfolders resolve to their
-checkout or the nearest approved folder within the session project. For an
-unapproved nested repository, open a session there. The pane has no project
-management. If the session folder is unavailable, task starts fail even when
-another project is approved.
+Within the session project, subfolders resolve to their Git checkout or the
+nearest approved folder. An approved ancestor never replaces a plain session
+folder. If a linked worktree of the session project sits outside the session
+root, its nested repositories need their own sessions. For another project's
+linked worktree, pass its checkout root.
 
 ## Verification boundary
 

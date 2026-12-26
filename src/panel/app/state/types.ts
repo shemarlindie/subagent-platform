@@ -284,7 +284,7 @@ export type Snapshot = {
   /** Set while the inspector shows the new-task composer instead of a task. */
   newTask?: NewTaskState;
   conversation?: string;
-  /** In a Codex chat, null shows all groups and a project key filters the list. Other views leave this unset. */
+  /** In a chat, null shows all groups and a project key filters the list. Global views leave this unset. */
   chatProject?: string | null;
   repository?: string;
   /** Main checkout when the scoped repository is a linked checkout. */
