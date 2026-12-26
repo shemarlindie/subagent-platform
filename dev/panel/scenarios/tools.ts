@@ -1,5 +1,6 @@
 import "../../../src/providers/register.ts";
 
+import { openingListProject } from "../../../src/core/shared/panel/panel-contract.ts";
 import type { ProviderPolicy } from "../../../src/core/shared/providers/types.ts";
 import {
   windowActivity,
@@ -140,7 +141,7 @@ function directoryPath(directory: unknown) {
 
 /**
  * Mirrors resolvePanelContext in src/core/service/platform/panel/panel-context.ts: an explicit or
- * host-directory project wins, then the thread's latest task. Fixtures cannot
+ * host-directory project wins, then a sole eligible checkout in the chat. Fixtures cannot
  * run git, so an unregistered directory is offered as the candidate as is.
  */
 function panelContext(args: Record<string, unknown>, options: PreviewOptions) {
@@ -169,10 +170,20 @@ function panelContext(args: Record<string, unknown>, options: PreviewOptions) {
         target?.conversation_id ??
         null);
 
+  const history =
+    conversation && !target && !args.repository && !host
+      ? tasks.filter(
+          (task) =>
+            listed(task, { conversation_id: conversation }) &&
+            !missingTaskFolder(task) &&
+            projects.some((row) => row.repository === task.repository),
+        )
+      : [];
+
   const source =
     target ??
-    (conversation
-      ? newestFirst(tasks).find((task) => task.conversation_id === conversation)
+    (new Set(history.map((task) => task.repository)).size === 1
+      ? newestFirst(history)[0]
       : undefined);
 
   const repository =
@@ -219,6 +230,8 @@ function panelContext(args: Record<string, unknown>, options: PreviewOptions) {
 /** Mirrors delegationPanel's open: the context plus the tasks in scope, with their read state. */
 function openPanel(args: Record<string, unknown>, options: PreviewOptions) {
   const context = panelContext(args, options);
+  const project = openingListProject(context.panel_scope);
+  const include = [context.panel_selection?.task_id];
 
   return {
     conversation_id: context.panel_scope.conversation_id,
@@ -229,16 +242,15 @@ function openPanel(args: Record<string, unknown>, options: PreviewOptions) {
             .filter((task) =>
               listed(task, {
                 conversation_id: context.panel_scope.conversation_id,
-                project:
-                  context.panel_scope.project ?? context.panel_scope.repository,
-                include: [context.panel_selection?.task_id],
+                project,
+                include,
               }),
             )
             .map((task) => ({
               ...task,
               ...taskList.readFields(previewReadState(task.id)),
             })),
-          { include: [context.panel_selection?.task_id] },
+          { include },
         )
       : {}),
   };

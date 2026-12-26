@@ -1,3 +1,4 @@
+import { acceptsHostDirectory } from "../../../shared/panel/panel-contract.ts";
 import type { InputAuthority, Task } from "../../../shared/tasks/model.ts";
 import { privateTaskFields } from "../../../shared/tasks/task-list.ts";
 import type { Control } from "../../features/tasks/runtime/control.ts";
@@ -18,12 +19,12 @@ export function withConversation(
   args: Record<string, unknown>,
   host: HostHints = {},
 ) {
+  const session = host.conversation;
+
   if (
     hints === "panel" &&
-    args.conversation_id !== null &&
-    args.task_id === undefined &&
-    args.host_directory === undefined &&
-    host.directory !== undefined
+    host.directory !== undefined &&
+    acceptsHostDirectory(args, session)
   ) {
     args = { ...args, host_directory: host.directory };
   }
@@ -36,8 +37,6 @@ export function withConversation(
   ) {
     return args;
   }
-
-  const session = host.conversation;
 
   return session?.trim() && session.length <= 256
     ? { ...args, conversation_id: session }

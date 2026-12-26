@@ -1,4 +1,4 @@
-import { showsReadCompleted } from "./selectors.ts";
+import { scopedProject, showsReadCompleted } from "./selectors.ts";
 import type { ReadCompletedPages, Snapshot, Task, TaskList } from "./types.ts";
 
 /**
@@ -7,12 +7,13 @@ import type { ReadCompletedPages, Snapshot, Task, TaskList } from "./types.ts";
  * All and search, it pages read completed tasks.
  */
 export function taskListArgs(state: Snapshot, restored?: string) {
+  const project = scopedProject(state);
   const include = new Set([state.selected, restored]);
   const { search, through, loading } = state.readCompletedPages;
 
   return {
     conversation_id: state.conversation ?? null,
-    ...(state.repository ? { project: state.project ?? state.repository } : {}),
+    ...(project ? { project } : {}),
     include: [...include].filter(Boolean),
     ...(showsReadCompleted(state)
       ? {

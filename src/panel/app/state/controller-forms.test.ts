@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
+import { taskProjects } from "../../features/delegation/delegation.ts";
 import {
   defaults,
   deferred,
@@ -185,7 +186,7 @@ test("automatic global history does not prefill delegation, while an intentional
   );
 });
 
-test("New task offers the chat project only when auto-add is on and adds it before starting", async () => {
+test("an unapproved chat folder requires a choice and becomes the default when added", async () => {
   for (const auto of [false, true]) {
     const { controller, transport } = setup();
 
@@ -207,7 +208,13 @@ test("New task offers the chat project only when auto-add is on and adds it befo
     assert.equal(dialog?.kind, "delegate");
 
     if (dialog?.kind === "delegate") {
-      assert.equal(dialog.repository, auto ? "/repo/chat" : "/repo/a");
+      assert.equal(dialog.repository, undefined);
+
+      assert.equal(
+        taskProjects(controller.getSnapshot()).find((row) => row.pending)
+          ?.repository,
+        auto ? "/repo/chat" : undefined,
+      );
     }
 
     // A registered project never triggers registration.
@@ -239,10 +246,9 @@ test("New task offers the chat project only when auto-add is on and adds it befo
       auto ? [{ repository: "/repo/chat" }] : [],
     );
 
-    assert.equal(
-      controller.getSnapshot().projectCandidate,
-      auto ? undefined : "/repo/chat",
-    );
+    const state = controller.getSnapshot();
+    assert.equal(state.projectCandidate, auto ? undefined : "/repo/chat");
+    assert.equal(state.repository, auto ? "/repo/chat" : undefined);
   }
 });
 

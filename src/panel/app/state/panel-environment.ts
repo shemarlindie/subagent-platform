@@ -2,6 +2,8 @@
 export type PanelEnvironment = {
   /** Hosts without history still serialize edits. */
   undo?: boolean;
+  /** The Claude Code pane follows the session's project. */
+  sessionProject?: boolean;
   hidden(): boolean;
   wide(): boolean;
   /** Calls `listener` when the panel is shown or hidden; returns an unsubscribe. */

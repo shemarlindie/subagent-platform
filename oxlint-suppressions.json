@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "src/core/service/platform/panel/panel-context.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/core/service/platform/service/launcher.ts": {
     "complexity": {
       "count": 1
