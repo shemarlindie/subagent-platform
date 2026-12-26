@@ -4,11 +4,11 @@ import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { folderDecision } from "../../../../shared/projects/folder-trust.ts";
 import { approvalChange } from "../../../../shared/projects/project-approval.ts";
 import { browseProject } from "../../../features/projects/project-picker.ts";
-import type { Control } from "../../../features/tasks/runtime/control.ts";
 import {
   changeProjectApproval,
   projectApprovals,
-} from "../../../features/tasks/runtime/project-decision.ts";
+} from "../../../features/tasks/runtime/approval-settings.ts";
+import type { Control } from "../../../features/tasks/runtime/control.ts";
 import {
   deletionConfirmation,
   missingRepositories,

@@ -1,9 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import type {
-  ApprovalChange,
-  ApprovalView,
-} from "../../../../shared/projects/project-approval.ts";
 import {
   projectWait,
   type ProjectReview,
@@ -12,10 +8,12 @@ import {
 import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Provider } from "../../providers/types.ts";
 import type { Control } from "./control.ts";
-import { inspectProject, inspectTask, sourceChanged } from "./project-check.ts";
+import {
+  inspectTask,
+  sourceChanged,
+  type TaskInspection,
+} from "./project-check.ts";
 import { clearSession } from "./turn-startup.ts";
-
-type Inspection = Awaited<ReturnType<typeof inspectTask>>;
 
 /** The previous turn remains intact while the next one waits outside the runnable queue. */
 export function holdProject(task: Task, review: ProjectReview) {
@@ -75,7 +73,7 @@ export function checkAnswer(
   }
 }
 
-function matches(task: Task, inspection: Inspection) {
+function matches(task: Task, inspection: TaskInspection) {
   const shown = task.project_review;
   const actual = inspection.review;
 
@@ -115,7 +113,7 @@ export async function decideProject(
   );
 
   const [first] = inspected;
-  if (!first) throw new Error("Choose a request to review.");
+  if (!first?.entry.review) throw new Error("Choose a request to review.");
 
   const check = () => {
     checkCurrent();
@@ -127,7 +125,7 @@ export async function decideProject(
   if (answer.action === "allow" || answer.action === "trust") {
     const { entry, task } = first;
     await saveDecision(c, provider, entry, task.project, answer, check);
-    if (entry.review) c.reviews.approvalSaved(task.owner, entry.review);
+    c.reviews.approvalSaved(task.owner, first.entry.review);
 
     return true;
   }
@@ -144,7 +142,7 @@ export async function decideProject(
 async function saveDecision(
   c: Control,
   provider: Provider,
-  { key, scope, trustVersion }: Inspection,
+  { key, scope, trustVersion }: TaskInspection,
   project: Task["project"],
   answer: ReviewAnswer,
   check: () => void,
@@ -172,27 +170,25 @@ async function saveDecision(
     return;
   }
 
-  if (answer.action === "trust") {
-    const trust = provider.folderTrust;
+  const trust = provider.folderTrust;
 
-    if (
-      !trust ||
-      !scope.home ||
-      trustVersion === undefined ||
-      scope.trust !== null
-    ) {
-      throw new Error("Check the folder's current trust before continuing.");
-    }
+  if (
+    !trust ||
+    !scope.home ||
+    trustVersion === undefined ||
+    scope.trust !== null
+  ) {
+    throw new Error("Check the folder's current trust before continuing.");
+  }
 
-    const result = await trust.write(
-      { repository: key.repository, choice: "trusted", version: trustVersion },
-      check,
-      scope.home,
-    );
+  const result = await trust.write(
+    { repository: key.repository, choice: "trusted", version: trustVersion },
+    check,
+    scope.home,
+  );
 
-    if (result.error || result.folder_trust.effective !== "trusted") {
-      throw new Error(result.error ?? "Codex could not verify folder trust.");
-    }
+  if (result.error || result.folder_trust.effective !== "trusted") {
+    throw new Error(result.error ?? "Codex could not verify folder trust.");
   }
 }
 
@@ -201,7 +197,7 @@ export function applyScope(
   c: Control,
   provider: Provider,
   t: Task,
-  scope: Inspection["scope"],
+  scope: TaskInspection["scope"],
 ) {
   const previous = t.project_scope;
 
@@ -222,79 +218,4 @@ export function applyScope(
 
   t.project_scope = scope;
   provider.projectSettings?.apply(t, scope);
-}
-
-/** Read provider switches with the saved choices, including changes from another panel. */
-export async function projectApprovals(c: Control, owner: string) {
-  const approvals = c.projects?.approvals.list(owner) ?? [];
-  const settings = c.settings.shared(owner).providers;
-
-  return Promise.all(
-    approvals.map(async (approval): Promise<ApprovalView> => {
-      const { provider, repository } = approval;
-      const gate = c.providers.get(provider)?.projectSettings;
-      if (!gate?.local) return { ...approval, paused: "settings" };
-
-      const state = await gate.inspect({
-        repository,
-        approval,
-        settings: settings[provider],
-      });
-
-      if (state.settings_off) return { ...approval, paused: "settings" };
-
-      return state.offer_servers
-        ? approval
-        : { ...approval, paused: "servers" };
-    }),
-  );
-}
-
-/** Change one already approved checkout. Revocation also works when its path is unavailable. */
-export async function changeProjectApproval(
-  c: Control,
-  owner: string,
-  change: ApprovalChange,
-) {
-  const { provider, repository, version, servers } = change;
-  const key = { owner, provider, repository };
-  const approvals = c.projects?.approvals;
-  if (!approvals) throw new Error("Local approval is unavailable.");
-
-  if (servers === null) {
-    approvals.change(key, version, null);
-  } else {
-    const worker = c.providers.get(provider);
-
-    if (!worker?.projectSettings?.local) {
-      throw new Error("This worker does not use local project approvals.");
-    }
-
-    const current = await inspectProject(c, worker, owner, repository);
-
-    if (!current.state.offer_servers) {
-      throw new Error(
-        "Enable project settings and MCP servers before changing this choice.",
-      );
-    }
-
-    c.store.transaction(() => {
-      current.check();
-      approvals.change(key, version, servers);
-    });
-  }
-
-  c.projectSettingsChanged();
-
-  const active = servers
-    ? []
-    : [...c.active.values()].flatMap(({ task }) =>
-        task.owner === owner &&
-        task.provider === provider &&
-        task.repository === repository
-          ? [{ task_id: task.id, title: task.title, turn: task.turn }]
-          : [],
-      );
-
-  return { active };
 }

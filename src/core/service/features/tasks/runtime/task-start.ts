@@ -18,7 +18,7 @@ import { linkedCheckout } from "../../workspaces/checkout.ts";
 import type { Control } from "./control.ts";
 import { logStartLimited } from "./execution-logging.ts";
 import { isChoice } from "./policy-check.ts";
-import { inspectTask } from "./project-check.ts";
+import { inspectTask, type TaskInspection } from "./project-check.ts";
 import {
   applyScope,
   checkAnswer,
@@ -113,7 +113,7 @@ export async function prepareStart(
   saved: boolean,
 ) {
   const gate = provider.projectSettings;
-  let inspection: Awaited<ReturnType<typeof inspectTask>> | undefined;
+  let inspection: TaskInspection | undefined;
 
   try {
     inspection = gate ? await inspectTask(c, provider, t) : undefined;

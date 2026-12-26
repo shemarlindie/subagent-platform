@@ -188,6 +188,8 @@ function reviewKind(
   return undefined;
 }
 
+export type TaskInspection = Awaited<ReturnType<typeof inspectTask>>;
+
 /** Recompute the decision at each boundary. An opening is valid only on its own task. */
 export async function inspectTask(c: Control, provider: Provider, task: Task) {
   const { owner, repository } = task;

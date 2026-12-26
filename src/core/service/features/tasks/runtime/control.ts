@@ -148,7 +148,7 @@ export class Control {
   activity: ActivityPages;
   taskModels: TaskModels;
   readonly catalogs = new WorkerCatalogs();
-  /** Changes with each attempt to save folder trust and each service start, so forms reread their models. */
+  /** Invalidates panel reads when trust or worker settings change and after a service restart. */
   folderTrustRevision = randomUUID();
   projects?: Projects;
   attachments: Attachments;
@@ -468,16 +468,17 @@ export class Control {
     return this.projects?.covers(t.repository, t.project) ?? true;
   }
 
-  /** Holds execution controls while asynchronous deletion removes task resources. */
-  private stoppableTask(owner: string, id: string) {
+  /** Read the owned task, including edits held by an active turn. */
+  private currentTask(owner: string, id: string) {
     const task = this.store.get(id, owner);
     if (this.deleting.has(id)) throw new Error("Task is being deleted");
 
-    return task;
+    return this.active.get(id)?.task ?? task;
   }
 
-  private mutableTask(owner: string, id: string) {
-    const task = this.stoppableTask(owner, id);
+  /** Project review blocks execution controls. Users can still manage the task. */
+  private executionTask(owner: string, id: string) {
+    const task = this.currentTask(owner, id);
 
     if (task.project_review) {
       throw new Error(
@@ -509,7 +510,7 @@ export class Control {
 
   /** Sets the speed of the task's next turn, if its models offer it. */
   async setSpeed(owner: string, id: string, speed: string) {
-    const current = this.currentTask(owner, id);
+    const current = this.executionTask(owner, id);
 
     const rejection = await speedRejection(
       () => this.taskModels.read(current),
@@ -520,7 +521,7 @@ export class Control {
     if (rejection) throw new Error(rejection);
 
     // The task can start a turn or be deleted during the read.
-    const task = this.currentTask(owner, id);
+    const task = this.executionTask(owner, id);
 
     task.next_speed = speed;
     this.store.save(task);
@@ -537,7 +538,7 @@ export class Control {
 
   /** Worktree actions wait until the task isn't running or about to. */
   idleWorktreeTask(owner: string, id: string) {
-    const t = this.mutableTask(owner, id);
+    const t = this.executionTask(owner, id);
 
     if (this.busy(t)) {
       throw new Error(
@@ -726,7 +727,7 @@ export class Control {
    * with them instead.
    */
   async interrupt(owner: string, id: string, sendPending = false) {
-    return this.interruptTask(this.mutableTask(owner, id), sendPending);
+    return this.interruptTask(this.executionTask(owner, id), sendPending);
   }
 
   /** Interrupts a task the caller has already read and checked. */
@@ -777,7 +778,7 @@ export class Control {
 
   /** Applies a budget increase to an idle task without starting a turn. */
   applyBudget(owner: string, id: string, raise: BudgetRaise) {
-    const task = this.mutableTask(owner, id);
+    const task = this.executionTask(owner, id);
 
     if (this.busy(task)) {
       throw new Error("A task's budget can only be changed while it is idle.");
@@ -814,7 +815,7 @@ export class Control {
     const m: TaskMessage = { id: `msg_${randomUUID()}`, message, from };
 
     const send = async (record: RecordSend) => {
-      const t = this.mutableTask(owner, id);
+      const t = this.executionTask(owner, id);
       const inputs = options.attachments ?? [];
       refuseAttachedCommand(this.runsCommands(t), message, inputs.length);
 
@@ -838,8 +839,8 @@ export class Control {
     options: SendOptions,
     record: RecordSend,
   ): Promise<SentMessage> {
-    await this.checkCommand(this.mutableTask(owner, id), m.message);
-    let t = this.currentTask(owner, id);
+    await this.checkCommand(this.executionTask(owner, id), m.message);
+    let t = this.executionTask(owner, id);
 
     const heldQueue = (task: Task) =>
       uncertainSteer(task) ||
@@ -863,7 +864,7 @@ export class Control {
       review = await reviewFollowUp(this, t);
 
       // The task can disappear or start a turn during project validation.
-      t = this.currentTask(owner, id);
+      t = this.executionTask(owner, id);
 
       if (t.turn !== priorTurn || !canFollowUp(t)) {
         return this.sendOnce(owner, id, m, save, options, record);
@@ -977,16 +978,9 @@ export class Control {
     return sent;
   }
 
-  /** The owned task, including the copy held by an active turn. */
-  private currentTask(owner: string, id: string) {
-    const stored = this.mutableTask(owner, id);
-
-    return this.active.get(id)?.task ?? stored;
-  }
-
   /** Sends a queued message into the busy task without changing its identity. */
   steerQueued(owner: string, id: string, messageId: string) {
-    const t = this.currentTask(owner, id);
+    const t = this.executionTask(owner, id);
     const a = this.active.get(id);
 
     if (a?.abort.signal.aborted) throw new Error("Task was interrupted.");
@@ -1009,8 +1003,8 @@ export class Control {
     messageId: string,
     message: string,
   ) {
-    await this.checkCommand(this.currentTask(owner, id), message);
-    const t = this.currentTask(owner, id);
+    await this.checkCommand(this.executionTask(owner, id), message);
+    const t = this.executionTask(owner, id);
 
     const attached = this.attachments.list(t.id, messageId).length;
     refuseAttachedCommand(this.runsCommands(t), message, attached);
@@ -1050,7 +1044,7 @@ export class Control {
 
   /** Moves a queued message to `index`, behind steers the worker already has. */
   moveQueued(owner: string, id: string, messageId: string, index: number) {
-    const t = this.currentTask(owner, id);
+    const t = this.executionTask(owner, id);
     moveQueuedMessage(this.store, t, messageId, index);
 
     return t;
@@ -1068,7 +1062,7 @@ export class Control {
     messages?: string | readonly string[],
     by?: Sender,
   ) {
-    const t = this.currentTask(owner, id);
+    const t = this.executionTask(owner, id);
     clearQueuedMessages(this.store, t, messages, by);
 
     return t;
@@ -1081,15 +1075,7 @@ export class Control {
    * once every task has settled.
    */
   async stopTasks(owner: string, ids: string[]) {
-    await this.stopEach(
-      ids,
-      (id) => {
-        const task = this.stoppableTask(owner, id);
-
-        return this.active.get(id)?.task ?? task;
-      },
-      true,
-    );
+    await this.stopEach(ids, (id) => this.currentTask(owner, id), true);
   }
 
   private async stopEach(
@@ -1126,7 +1112,7 @@ export class Control {
    * busy keeps them paused, and an archived task returns to the lists.
    */
   restoreQueued(owner: string, id: string, placements: QueuePlacement[]) {
-    const t = this.currentTask(owner, id);
+    const t = this.executionTask(owner, id);
 
     restoreQueuedMessages(this.store, t, placements, this.busy(t), () =>
       this.archive.unarchive(t),
@@ -1146,7 +1132,7 @@ export class Control {
       throw new Error("Only the user can resolve uncertain delivery.");
     }
 
-    const t = this.currentTask(owner, id);
+    const t = this.executionTask(owner, id);
 
     if (this.store.messages.decided(t.id, messageId)) return t;
 
@@ -1162,7 +1148,7 @@ export class Control {
   }
 
   resumeQueue(owner: string, id: string) {
-    const t = this.currentTask(owner, id);
+    const t = this.executionTask(owner, id);
 
     if (uncertainSteer(t)) {
       throw new Error("Resolve the earlier message first.");
@@ -1213,7 +1199,7 @@ export class Control {
     message?: string,
     authority: InputAuthority = "user",
   ) {
-    const t = this.mutableTask(owner, id);
+    const t = this.executionTask(owner, id);
 
     if (t.pending_input?.id !== requestId) {
       throw new Error("Input request is stale");

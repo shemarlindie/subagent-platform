@@ -229,7 +229,8 @@ export class ProjectReviews {
 
     const live = () => {
       guard();
-      current();
+      // A user can rename this task while the provider checks sign-in.
+      task.title = current().title;
     };
 
     try {

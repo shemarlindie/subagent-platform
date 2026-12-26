@@ -11,17 +11,23 @@ import {
   PromptRecorder,
   until,
 } from "../../../src/core/service/features/tasks/runtime/control-test-harness.ts";
-import { changeProjectApproval } from "../../../src/core/service/features/tasks/runtime/project-decision.ts";
 import { callTool } from "../../../src/core/service/platform/server/tools.ts";
 import {
   projectReview as reviewSchema,
   type ReviewGroup,
 } from "../../../src/core/shared/projects/project-review.ts";
+import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { setupClaudePermissions } from "../../../src/providers/claude/service/configuration/permissions-test-harness.ts";
 import { claudeProjectSettings } from "../../../src/providers/claude/service/configuration/project-settings.ts";
 import { testHost } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
+
+function waitingRequest(task: Task) {
+  assert.ok(task.project_review);
+
+  return { task_id: task.id, request_id: task.project_review.id };
+}
 
 /** Real local settings decisions and user routes with a worker that only records prompts. */
 async function projectReview() {
@@ -41,6 +47,12 @@ async function projectReview() {
 
   const ui = (name: string, args: unknown) =>
     callTool(c, "alice", name, args, testHost, "user");
+
+  const updateApproval = (servers: boolean | null, saved = approvals()[0]) => {
+    assert.ok(saved);
+
+    return ui("app_update_project_approval", { ...saved, servers });
+  };
 
   const start = (fields = {}) =>
     c.start("alice", { ...request, ...fields }, testHost, "parent");
@@ -69,6 +81,7 @@ async function projectReview() {
     readiness,
     projects,
     approvals,
+    updateApproval,
     ui,
     start,
     get,
@@ -108,6 +121,69 @@ test("a Claude session keeps the requested alias through project review", async 
   expect(readiness).not.toHaveBeenCalled();
 });
 
+test("a project wait uses no worker and declining the first start prevents reuse", async () => {
+  const { c, store, start, get, readiness, approvals, ui } =
+    await projectReview();
+
+  const task = await start();
+  const request = waitingRequest(task);
+  const { task_id } = request;
+
+  expect(task.project_review).toMatchObject({
+    kind: "allow",
+    offer_servers: true,
+  });
+
+  expect(c.idle()).toBe(true);
+  expect(store.events(task_id, "alice")).toEqual([]);
+
+  expect(
+    await callTool(
+      c,
+      "alice",
+      "list_messages",
+      { task_id, wait_seconds: 1 },
+      testHost,
+    ),
+  ).toMatchObject({
+    status: "waiting",
+    turn: 0,
+    running: false,
+    waiting_reason: "Waiting for project approval",
+  });
+
+  expect(await c.taskModels.read(task)).toEqual([]);
+  expect(await c.commands("alice", task_id)).toEqual([]);
+
+  await expect(
+    ui("app_submit_input", { ...request, approved: true }),
+  ).rejects.toThrow(/Waiting/);
+
+  await expect(c.send("alice", task_id, "go", "parent")).rejects.toThrow(
+    /Waiting/,
+  );
+
+  const cancel = () =>
+    ui("app_answer_project_review", { action: "cancel", requests: [request] });
+
+  await cancel();
+  await expect(cancel()).rejects.toThrow(/changed/);
+
+  expect(get(task_id)).toMatchObject({
+    turn: 0,
+    runtime_ms: 0,
+    status: "interrupted",
+    project_cancelled: true,
+  });
+
+  await expect(c.send("alice", task_id, "again", "parent")).rejects.toThrow(
+    /cancelled/,
+  );
+
+  expect(readiness).not.toHaveBeenCalled();
+  expect(approvals()).toEqual([]);
+});
+
 test("only the user's exact group can start, even with two clients and a later request", async () => {
   const {
     c,
@@ -132,7 +208,7 @@ test("only the user's exact group can start, even with two clients and a later r
     description: "Check errors",
   });
 
-  const d = await start({ conversation_id: "here", repository: other });
+  const different = await start({ conversation_id: "here", repository: other });
 
   const group = c.reviews
     .list("alice", "here")
@@ -143,36 +219,6 @@ test("only the user's exact group can start, even with two clients and a later r
   expect(group.tasks.map((t) => t.task_id).sort()).toEqual([a.id, b.id].sort());
   expect(c.reviews.list("alice", "another")[0]?.tasks).toHaveLength(1);
   expect(c.reviews.list("bob")).toEqual([]);
-  expect(c.idle()).toBe(true);
-
-  expect(a).toMatchObject({
-    status: "waiting",
-    turn: 0,
-    runtime_ms: 0,
-    project_review: { kind: "allow", offer_servers: true },
-  });
-
-  expect(a.workspace).toBeUndefined();
-  expect(store.withStatus(["queued"])).toEqual([]);
-  expect(store.events(a.id, "alice")).toEqual([]);
-
-  expect(
-    await callTool(
-      c,
-      "alice",
-      "list_messages",
-      { task_id: a.id, wait_seconds: 1 },
-      testHost,
-    ),
-  ).toMatchObject({
-    status: "waiting",
-    turn: 0,
-    running: false,
-    waiting_reason: "Waiting for project approval",
-  });
-
-  expect(await c.taskModels.read(a)).toEqual([]);
-  expect(await c.commands("alice", a.id)).toEqual([]);
 
   const requests = group.tasks.map(({ task_id, request_id }) => ({
     task_id,
@@ -190,10 +236,6 @@ test("only the user's exact group can start, even with two clients and a later r
     callTool(c, "bob", tool, args, testHost, "user"),
   ).rejects.toThrow();
 
-  await expect(
-    ui("app_submit_input", { ...requests[0], approved: true }),
-  ).rejects.toThrow();
-
   await expect(ui(tool, { requests, action: "allow" })).rejects.toThrow();
 
   await expect(
@@ -203,22 +245,27 @@ test("only the user's exact group can start, even with two clients and a later r
   await expect(
     ui(tool, {
       ...args,
-      requests: [
-        ...requests,
-        { task_id: d.id, request_id: d.project_review?.id },
-      ],
+      requests: [...requests, waitingRequest(different)],
     }),
   ).rejects.toThrow();
 
-  await expect(c.send("alice", a.id, "go", "parent")).rejects.toThrow(
-    /Waiting/,
-  );
-
   expect(readiness).not.toHaveBeenCalled();
-  const two = await Promise.allSettled([ui(tool, args), answer(group)]);
+
+  readiness.mockImplementationOnce(async () => {
+    await ui("app_rename_task", {
+      task_id: a.id,
+      title: "Renamed during sign-in",
+    });
+
+    return { ready: true, details: {} };
+  });
+
+  const two = await Promise.allSettled([ui(tool, args), ui(tool, args)]);
   expect(two.map((x) => x.status).sort()).toEqual(["fulfilled", "rejected"]);
   await until(() => [a, b].every((t) => get(t.id).status === "completed"));
   expect(readiness).toHaveBeenCalledTimes(2);
+  expect(get(different.id).status).toBe("waiting");
+  expect(get(a.id).title).toBe("Renamed during sign-in");
 
   for (const t of [a, b]) {
     expect(eventData(store, t.id, "task.queued")).toHaveLength(1);
@@ -234,40 +281,11 @@ test("only the user's exact group can start, even with two clients and a later r
   expect(get(later.id)).toMatchObject({ status: "waiting", turn: 0 });
 
   await expect(
-    ui(tool, {
-      ...args,
-      requests: [
-        {
-          task_id: later.id,
-          request_id: later.project_review?.id,
-        },
-      ],
-    }),
+    ui(tool, { ...args, requests: [waitingRequest(later)] }),
   ).rejects.toThrow(/changed/);
 
   await answer(refreshed);
   await until(() => get(later.id).status === "completed");
-
-  const cancel = {
-    action: "cancel",
-    requests: [{ task_id: d.id, request_id: d.project_review?.id }],
-  };
-
-  await ui(tool, cancel);
-  await expect(ui(tool, cancel)).rejects.toThrow();
-
-  expect(get(d.id)).toMatchObject({
-    turn: 0,
-    runtime_ms: 0,
-    status: "interrupted",
-    project_cancelled: true,
-  });
-
-  await expect(c.send("alice", d.id, "again", "parent")).rejects.toThrow(
-    /cancelled/,
-  );
-
-  expect(approvals()).toHaveLength(1);
 });
 
 test("a manual confirmation expires and cannot change the draft or create a task on cancel", async () => {
@@ -430,8 +448,7 @@ test("revoking settings during sign-in stops further discovery and hides stale r
     request,
     worker,
     readiness,
-    approvals,
-    ui,
+    updateApproval,
     start,
     group,
     answer,
@@ -443,10 +460,7 @@ test("revoking settings during sign-in stops further discovery and hides stale r
   const models = vi.spyOn(worker, "models");
 
   const revoke = async () => {
-    await ui("app_update_project_approval", {
-      ...approvals()[0],
-      servers: null,
-    });
+    await updateApproval(null);
 
     return { ready: true, details: {} };
   };
@@ -499,7 +513,7 @@ test("slow checkouts share capacity and interrupt releases a place for another s
 });
 
 test("a scope change before the first session keeps the original request", async () => {
-  const { c, worker, request, start, group, answer, approvals, get } =
+  const { c, worker, request, start, group, answer, updateApproval, get } =
     await projectReview();
 
   vi.spyOn(worker, "run").mockRejectedValueOnce(
@@ -510,17 +524,25 @@ test("a scope change before the first session keeps the original request", async
   await answer(group());
   await until(() => get(id).status === "failed");
   expect(get(id).session_id).toBeUndefined();
-  const [saved] = approvals();
-  assert.ok(saved);
-  await changeProjectApproval(c, "alice", { ...saved, servers: false });
+  await updateApproval(false);
   await c.send("alice", id, "Retry", "user");
   await until(() => get(id).status === "completed");
   expect(worker.prompts[0]).toContain(request.description);
 });
 
 test("granting servers keeps the session and recovery after withdrawal replays only later turns", async () => {
-  const { c, worker, start, group, answer, approvals, get, store, request } =
-    await projectReview();
+  const {
+    c,
+    worker,
+    start,
+    group,
+    answer,
+    approvals,
+    updateApproval,
+    get,
+    store,
+    request,
+  } = await projectReview();
 
   const { id } = await start();
   await answer(group(), false);
@@ -532,24 +554,15 @@ test("granting servers keeps the session and recovery after withdrawal replays o
     await until(() => get(id).turn > turn && get(id).status === "completed");
   };
 
-  const servers = (enabled: boolean) => {
-    const [saved] = approvals();
-    assert.ok(saved);
-
-    return changeProjectApproval(c, "alice", { ...saved, servers: enabled });
-  };
-
   const [old] = approvals();
   assert.ok(old);
-  await servers(true);
+  await updateApproval(true);
 
-  await expect(
-    changeProjectApproval(c, "alice", { ...old, servers: null }),
-  ).rejects.toThrow(/changed/);
+  await expect(updateApproval(null, old)).rejects.toThrow(/changed/);
 
   await send("Use the new servers");
   expect(eventData(store, id, "task.session_started")).toEqual([]);
-  await servers(false);
+  await updateApproval(false);
   await send("Use local files");
 
   expect(get(id).project_scope).toMatchObject({
@@ -575,16 +588,14 @@ test("granting servers keeps the session and recovery after withdrawal replays o
 });
 
 test("cancelling a follow-up after revocation discards its input and preserves the previous turn", async () => {
-  const { c, start, answer, group, get, approvals, worker } =
+  const { c, start, answer, group, get, approvals, updateApproval, worker } =
     await projectReview();
 
   const { id } = await start();
   await answer(group());
   await until(() => get(id).status === "completed");
-  const [saved] = approvals();
-  assert.ok(saved);
   const previous = get(id).session_id;
-  await changeProjectApproval(c, "alice", { ...saved, servers: null });
+  await updateApproval(null);
   await c.send("alice", id, "Never send this", "user");
   await until(() => get(id).status === "waiting");
   expect(get(id)).toMatchObject({ turn: 1, session_id: previous });
