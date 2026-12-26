@@ -296,12 +296,13 @@ the same values.
 | `SUBAGENT_PLATFORM_ORIGIN`        | `http://127.0.0.1:<PORT>`              | Standalone origin and CORS allowlist.                                                                                                     |
 
 The plugins and a checkout share the default data directory. Of the settings
-above, Codex forwards only `SUBAGENT_PLATFORM_DATA` to the plugin. To override
-the default, set it in `$CODEX_HOME/.env` (normally `~/.codex/.env`) and restart
-Codex. Keep secrets out of that file because Codex workers can read it. If you
-used Subagent Extension for Codex, follow the [migration guide](../MIGRATING.md)
-to keep using your old directory and remove old variables from workers'
-environments.
+above, Codex forwards only `SUBAGENT_PLATFORM_DATA` to the plugin. To change the
+directory, set it in `$CODEX_HOME/.env` (normally `~/.codex/.env`) with the path
+in single quotes and restart Codex. Keep secrets out of that file because Codex
+workers can read it.
+
+To keep using the old Codex plugin's data directory, see the
+[migration guide](../MIGRATING.md).
 
 ### Service address
 
