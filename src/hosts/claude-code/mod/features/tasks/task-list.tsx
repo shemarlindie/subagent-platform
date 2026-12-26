@@ -118,7 +118,7 @@ export function taskListRows() {
   const empty =
     !unpinned.length &&
     !pinned.some((task) => matchesFilter(task, filter)) &&
-    !blocks.some((block) => block.unloaded);
+    !blocks.some((block) => block.group || block.unloaded);
 
   return {
     filter,

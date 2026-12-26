@@ -41,7 +41,9 @@ const inScope = (
 
 /** Mirrors `app_list_tasks`' archive and include filters on top of the scope. */
 export const listed = (task: Task, args: Record<string, unknown>) =>
-  (Array.isArray(args.include) && args.include.includes(task.id)) ||
+  (Array.isArray(args.include) &&
+    args.include.includes(task.id) &&
+    inScope(task, { conversation_id: args.conversation_id })) ||
   (inScope(task, args) &&
     (args.archived === "include" ||
       (args.archived === "only") === Boolean(previewArchivedAt(task.id))));

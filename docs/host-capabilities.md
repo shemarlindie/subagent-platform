@@ -19,8 +19,7 @@ The service resolves context in this order:
 - An explicitly selected owned task supplies its own scope. Conflicting
   repository, revision or conversation arguments cause an error.
 - `conversation_id: null` bypasses host correlation and means all chats.
-- Global launches ignore chat and directory context. Same-chat history can
-  supply defaults, and unrelated global history cannot.
+- Global launches ignore chat and directory context.
 
 ## Codex
 
@@ -29,11 +28,11 @@ The service resolves context in this order:
 The panel advertises `inline` and `fullscreen` display modes and prefers
 `inline`. Codex decides the placement.
 
-| Entrypoint                          | Opens                                     |
-| ----------------------------------- | ----------------------------------------- |
-| `open_subagent_platform`            | The thread panel                          |
-| `app_open_subagent_platform_global` | The global panel. App-only.               |
-| `start_task`                        | The thread panel with the new task's Chat |
+| Entrypoint                          | Result                                                         |
+| ----------------------------------- | -------------------------------------------------------------- |
+| `open_subagent_platform`            | Opens the thread panel.                                        |
+| `app_open_subagent_platform_global` | Opens the global panel. App only.                              |
+| `start_task`                        | Opens the new task's Chat or refreshes an open panel in place. |
 
 The global entrypoint supplies the **Delegated Work** sidebar icon as
 [`brand-glyph-black.svg`](../assets/brand/brand-glyph-black.svg) and
@@ -90,10 +89,12 @@ The Codex [host adapter](architecture.md#host-adapters) advertises
 `capabilities.experimental["codex/sandbox-state-meta"]` and reads `sandboxCwd`
 as the directory hint. The service treats it as a local `file:` URI and resolves
 its canonical Git root. Without one, it uses the nearest registered folder, then
-the directory itself. It checks the result against approved projects. An
-unsupported, malformed, unavailable or unapproved hint falls back to explicit
-project selection or same-chat task history. The adapter reads directory context
-only and inherits no host permission profile.
+the directory itself. The adapter inherits no host permission profile.
+
+**New task** defaults to the chat's approved folder unless the caller passes
+`repository`. Without either, the panel checks the chat's unarchived tasks. It
+selects the only approved checkout or shows **Choose project** if there are
+several.
 
 The adapter follows the public Codex source, last checked at `rust-v0.180.0`:
 

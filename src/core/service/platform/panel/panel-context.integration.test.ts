@@ -86,7 +86,7 @@ async function fixture(t: TestContext) {
   return { dir, c, projects, repo, seed };
 }
 
-test("panel defaults use only the latest owned task in the same conversation", async (t) => {
+test("chat defaults use the latest owned task only for a single eligible checkout", async (t) => {
   const f = await fixture(t);
 
   const a = await f.repo("a");
@@ -115,6 +115,15 @@ test("panel defaults use only the latest owned task in the same conversation", a
     created_at: "2026-01-04",
   });
 
+  f.seed("deleted", join(f.dir, "deleted"), {
+    conversation_id: "chat-a",
+    project: a,
+  });
+
+  f.seed("unapproved", await f.repo("unapproved", false), {
+    conversation_id: "chat-a",
+  });
+
   assert.deepEqual(
     await resolvePanelContext(f.c, "alice", { conversation_id: "chat-a" }),
     {
@@ -124,6 +133,32 @@ test("panel defaults use only the latest owned task in the same conversation", a
         revision: "feature",
       },
     },
+  );
+
+  const hint = {
+    conversation_id: "chat-a",
+    host_directory: pathToFileURL(a).href,
+  };
+
+  for (const session of [false, true]) {
+    const context = await resolvePanelContext(f.c, "alice", hint, session);
+
+    assert.deepEqual(context.panel_scope, {
+      conversation_id: "chat-a",
+      repository: a,
+      revision: session ? "feature" : "HEAD",
+    });
+  }
+
+  f.seed("linked", b, {
+    conversation_id: "chat-a",
+    project: a,
+  });
+
+  assert.deepEqual(
+    (await resolvePanelContext(f.c, "alice", { conversation_id: "chat-a" }))
+      .panel_scope,
+    { conversation_id: "chat-a" },
   );
 
   for (const args of [
@@ -164,6 +199,43 @@ test("panel defaults use only the latest owned task in the same conversation", a
       },
     },
   );
+});
+
+test("a chat list keeps linked and omitted projects and rejects included tasks from another chat or owner", async (t) => {
+  const f = await fixture(t);
+  const a = join(f.dir, "a");
+  const b = join(f.dir, "b");
+  f.seed("active", a, { conversation_id: "chat-a" });
+  f.seed("other-chat", a, { conversation_id: "chat-b" });
+  f.seed("other-owner", a, { owner: "bob", conversation_id: "chat-a" });
+  const linked = join(f.dir, "linked");
+  f.seed("linked", linked, { conversation_id: "chat-a", project: b });
+
+  const c = join(f.dir, "c");
+
+  f.seed("done", c, {
+    conversation_id: "chat-a",
+    status: "completed",
+    created_at: "2025-12-01",
+  });
+
+  const filters = {
+    conversation: "chat-a",
+    include: ["other-chat", "other-owner"],
+  };
+
+  for (const mode of ["none", "page", "all"] as const) {
+    const list = panelTaskList(f.c, "alice", filters, mode, {
+      search: "absent",
+    });
+
+    assert.deepEqual(
+      list.tasks.map((task) => task.id),
+      ["linked", "active", ...(mode === "all" ? ["done"] : [])],
+    );
+
+    if (mode !== "all") assert.deepEqual(list.read_completed, { [c]: 1 });
+  }
 });
 
 test("an unavailable history default does not prevent choosing a different project", async (t) => {
@@ -408,11 +480,22 @@ test("host correlation honors explicit values and isolates supported tools", () 
   );
 
   for (const name of ["open_subagent_platform", "get_panel_context"]) {
-    assert.deepEqual(
-      withConversation(hints(name), { conversation_id: null }, host),
-      {
-        conversation_id: null,
-      },
+    for (const conversation_id of [null, "another-chat"]) {
+      assert.deepEqual(
+        withConversation(hints(name), { conversation_id }, host),
+        {
+          conversation_id,
+        },
+      );
+    }
+
+    assert.equal(
+      withConversation(
+        hints(name),
+        { conversation_id: host.conversation },
+        host,
+      ).host_directory,
+      host.directory,
     );
 
     assert.equal(

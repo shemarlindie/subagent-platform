@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { expect, test } from "vitest";
 
 import { deferred, flush, setup, task } from "./controller-test-harness.ts";
+import { visibleTasks } from "./selectors.ts";
 import type { Task, TaskList } from "./types.ts";
 
-test("panel bootstrap explicitly requests global scope; host scope skips bootstrap and filters results", async () => {
+test("panel bootstrap explicitly requests global scope; host scope lists the whole chat without bootstrap", async () => {
   for (const explicit of [false, true]) {
     const { controller, transport } = setup();
 
@@ -47,7 +48,6 @@ test("panel bootstrap explicitly requests global scope; host scope skips bootstr
       explicit
         ? {
             conversation_id: "chat-a",
-            project: "/repo/a",
             include: [],
             read_completed: "none",
           }
@@ -60,7 +60,7 @@ test("panel bootstrap explicitly requests global scope; host scope skips bootstr
 
     assert.deepEqual(
       controller.getSnapshot().tasks.map((item) => item.id),
-      explicit ? ["a"] : ["a", "b", "c"],
+      explicit ? ["a", "c"] : ["a", "b", "c"],
     );
   }
 });
@@ -83,24 +83,19 @@ test("a host scope supersedes a pending initial conversation", async () => {
 test("a project switch rejects an old list response and refreshes the current scope", async () => {
   const { controller, transport } = setup();
   await controller.start();
-  const gate = deferred<{ tasks: Task[] }>();
-
-  transport.handler = (name, args) => {
-    if (name === "app_list_tasks" && args.project === "/repo/b") {
-      return { tasks: [task("new", "/repo/b")] };
-    }
-
-    if (name === "app_list_tasks") return gate.promise;
-
-    return undefined;
-  };
-
+  const gate = transport.holdNext<TaskList>("app_list_tasks");
   const oldRefresh = controller.refresh();
-  await flush();
+  await gate.started;
+  transport.tasks = [task("new", "/repo/b")];
   await controller.changeProject("/repo/b");
   gate.resolve({ tasks: [task("stale")] });
   await oldRefresh;
-  await flush();
+
+  const reads = transport.calls.filter(
+    (call) => call.name === "app_list_tasks",
+  );
+
+  assert.equal(reads.at(-1)?.args.project, "/repo/b");
 
   assert.deepEqual(
     controller.getSnapshot().tasks.map((item) => item.id),
@@ -162,28 +157,18 @@ test("All chats preserves repository and discards a delayed conversation respons
 
   controller.setFilter("attention");
   controller.setSearch("old search");
-  const gate = deferred<{ tasks: Task[] }>();
-
-  transport.handler = (name, args) => {
-    if (name === "app_list_tasks" && args.conversation_id === "chat-a") {
-      return gate.promise;
-    }
-
-    if (name === "app_list_tasks") {
-      return {
-        tasks: [task("a", "/repo/a", "chat-a"), task("b", "/repo/a", "chat-b")],
-      };
-    }
-
-    return undefined;
-  };
-
+  const gate = transport.holdNext<TaskList>("app_list_tasks");
   const oldRefresh = controller.refresh();
-  await flush();
+  await gate.started;
+
+  transport.tasks = [
+    task("a", "/repo/a", "chat-a"),
+    task("b", "/repo/a", "chat-b"),
+  ];
+
   await controller.allChats();
   gate.resolve({ tasks: [task("stale", "/repo/a", "chat-a")] });
   await oldRefresh;
-  await flush();
   const state = controller.getSnapshot();
   assert.equal(state.conversation, undefined);
   assert.equal(state.repository, "/repo/a");
@@ -386,3 +371,136 @@ test.each([
     });
   },
 );
+
+test("a chat project filter survives a stale read and a background start, then a task link reveals its task", async () => {
+  const { controller, transport } = setup(true);
+  const a = task("a", "/a", "chat");
+  const b = { ...task("b", "/linked", "chat"), project: "/b" };
+  const c = task("c", "/c", "chat");
+  transport.tasks = [a, b];
+
+  transport.initialConversation = async () => "chat";
+
+  transport.context = {
+    panel_scope: {
+      conversation_id: "chat",
+      repository: "/a",
+      revision: "topic",
+    },
+  };
+
+  await controller.start();
+  const old = transport.holdNext<TaskList>("app_list_tasks");
+  const read = controller.refresh();
+  await old.started;
+  await controller.showProject("/b");
+
+  const open = {
+    panel_scope: { conversation_id: "chat", repository: "/c" },
+    panel_selection: { task_id: "c", tab: "chat" },
+  };
+
+  transport.tasks = [c, a, b];
+  transport.events.scope({ ...open, result: c, tasks: [c] });
+  // The stale list contains the new selection but would remove the picker.
+  old.resolve({ tasks: [b] });
+  await read;
+  const state = controller.getSnapshot();
+  expect(state).toMatchObject({ chatProject: "/b", selected: "b" });
+  assert.deepEqual(visibleTasks(state), [b]);
+  assert.ok(state.tasks.some((item) => item.id === "c"));
+
+  // A start with its own conversation cannot take over the open chat.
+  const other = task("other", "/c", "another");
+
+  controller.applyScope(
+    {
+      panel_scope: { conversation_id: "another", repository: "/c" },
+      panel_selection: { task_id: other.id },
+      result: other,
+      tasks: [other],
+    },
+    false,
+  );
+
+  assert.equal(controller.getSnapshot().conversation, "chat");
+
+  controller.applyScope({ ...open, tasks: transport.tasks }, false);
+
+  expect(controller.getSnapshot()).toMatchObject({
+    selected: "c",
+    chatProject: null,
+    repository: "/a",
+    revision: "topic",
+  });
+
+  await controller.showProject("/b");
+  transport.tasks = [a, c];
+  await controller.refresh();
+  assert.equal(controller.getSnapshot().chatProject, null);
+});
+
+test("a task link changes chats without carrying a folder or worker state across", async () => {
+  const { controller, transport } = setup();
+
+  controller.applyScope(
+    {
+      panel_scope: { conversation_id: "previous" },
+      panel_project_candidate: { repository: "/previous", auto_register: true },
+    },
+    false,
+  );
+
+  transport.tasks = [task("b", "/b", "chat"), task("a", "/a", "chat")];
+
+  const context =
+    transport.holdNext<typeof transport.context>("get_panel_context");
+
+  controller.applyScope(
+    {
+      panel_scope: {
+        conversation_id: "chat",
+        repository: "/b",
+        revision: "topic",
+      },
+      panel_selection: { task_id: "b" },
+      tasks: transport.tasks,
+    },
+    false,
+  );
+
+  const starting = controller.start();
+  await context.started;
+  // The project group's menu can filter the opening list before the folder resolves.
+  await controller.showProject("/b");
+
+  assert.equal(controller.getSnapshot().projectCandidate, undefined);
+  // Advanced can finish a worker read before the chat folder is known.
+  controller.newTasks.openDelegate();
+  await flush();
+
+  context.resolve({
+    panel_scope: { conversation_id: "chat", repository: "/a" },
+  });
+
+  await starting;
+
+  assert.deepEqual(
+    transport.calls
+      .filter((call) => call.name === "list_workers")
+      .map((call) => call.args.repository),
+    [undefined, "/a"],
+  );
+
+  expect(controller.getSnapshot()).toMatchObject({
+    selected: "b",
+    repository: "/a",
+    revision: "HEAD",
+    chatProject: "/b",
+  });
+
+  assert.deepEqual(
+    transport.calls.find((call) => call.name === "get_panel_context")?.args,
+    { conversation_id: "chat" },
+  );
+});

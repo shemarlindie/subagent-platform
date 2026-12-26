@@ -3,7 +3,6 @@ import { useRef } from "react";
 
 import { NewTaskButton } from "../features/delegation/new-task/new-task-button.tsx";
 import { ProjectScope } from "../features/projects/project-scope.tsx";
-import { projectScopeName } from "../features/projects/selectors.ts";
 import { PlanUsageMeter } from "../features/providers/plan-usage-meter.tsx";
 import { PendingUpdatesIndicator } from "../features/tasks/pending-updates/pending-updates-indicator.tsx";
 import { Button, buttonClass } from "../shared/components/button/button.tsx";
@@ -24,28 +23,16 @@ type HeaderProps = {
 export function Header({ taskRail }: HeaderProps) {
   const controller = useController();
 
-  const {
-    connected,
-    busy,
-    conversation,
-    projects,
-    project,
-    repository,
-    projectCandidate,
-    scopeKnown,
-  } = useSnapshot([
-    "connected",
-    "busy",
-    "conversation",
-    "projects",
-    "project",
-    "repository",
-    "projectCandidate",
-    "scopeKnown",
-  ]);
+  const { connected, busy, conversation, projectCandidate, scopeKnown } =
+    useSnapshot([
+      "connected",
+      "busy",
+      "conversation",
+      "projectCandidate",
+      "scopeKnown",
+    ]);
 
   const blocked = !connected || busy;
-  // Thread mode scopes the panel to the conversation and its project.
   const threadMode = !!conversation;
 
   const newTaskFocus = useRef(false);
@@ -70,19 +57,15 @@ export function Header({ taskRail }: HeaderProps) {
       <TaskListToggle rail={taskRail} />
       {/* The host tab or rail already shows the logo, and in a thread its title names the panel. */}
       <div className="brand">
-        {threadMode ? (
-          <strong className="text-ellipsis" title={repository}>
-            {projectScopeName(project ?? repository, projects)}
-          </strong>
-        ) : (
+        {!threadMode && (
           <>
             <span>Delegated Work</span>
             <span className="muted" aria-hidden="true">
               ·
             </span>
-            <ProjectScope />
           </>
         )}
+        <ProjectScope />
       </div>
       <div className="toolbar">
         <HeaderStatus />

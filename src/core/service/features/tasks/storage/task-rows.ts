@@ -45,7 +45,7 @@ export interface TaskFilters {
   archiveRoot?: string | null;
   /** Leaves archived tasks out, lists them too or lists only them. Omitted includes them. */
   archived?: (typeof archivedFilters)[number];
-  /** Tasks to return whatever the other filters say. */
+  /** Additional tasks within the same owner and conversation. */
   include?: readonly string[];
   /** Only these tasks. */
   ids?: readonly string[];
@@ -134,9 +134,6 @@ function archiveRoot(path: string | null) {
 /** The condition for an owner's tasks that match `filters`. */
 export function taskFilters(owner: string, filters: TaskFilters) {
   const matching = and(
-    filters.conversation === undefined
-      ? undefined
-      : eq(tasks.conversation_id, filters.conversation),
     filters.repository === undefined
       ? undefined
       : eq(tasks.repository, filters.repository),
@@ -151,6 +148,9 @@ export function taskFilters(owner: string, filters: TaskFilters) {
 
   return and(
     eq(tasks.owner, owner),
+    filters.conversation === undefined
+      ? undefined
+      : eq(tasks.conversation_id, filters.conversation),
     matching && filters.include?.length
       ? or(inArray(tasks.id, filters.include), matching)
       : matching,

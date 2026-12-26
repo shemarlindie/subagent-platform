@@ -263,14 +263,28 @@ export class Store {
     );
   }
 
-  /** An owner's newest task in a conversation. */
-  latestInConversation(owner: string, conversation: string): Task | undefined {
-    return readTasks(
-      this.orm,
-      taskFilters(owner, { conversation }),
-      newest,
-      1,
-    )[0];
+  /** Distinct checkout paths to check for a chat default, without loading task history. */
+  chatCheckouts(owner: string, conversation: string) {
+    return this.orm
+      .selectDistinct({ repository: tasks.repository })
+      .from(tasks)
+      .where(taskFilters(owner, { conversation, archived: "exclude" }))
+      .all();
+  }
+
+  /** The latest task in a session, or the latest unarchived task in a chat checkout. */
+  latestInConversation(
+    owner: string,
+    conversation: string,
+    repository?: string,
+  ): Task | undefined {
+    const scope = taskFilters(owner, {
+      conversation,
+      repository,
+      archived: repository ? "exclude" : "include",
+    });
+
+    return readTasks(this.orm, scope, newest, 1)[0];
   }
 
   /** Every owner's tasks with one of `statuses`, oldest first. */
