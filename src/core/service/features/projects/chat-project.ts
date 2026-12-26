@@ -97,6 +97,15 @@ async function sessionFolder(root: string, actual: string) {
   return undefined;
 }
 
+/** Give Claude the resolved path to show without granting access or changing targets. */
+function needsApproval(repository: string) {
+  const request = JSON.stringify({ review_project: repository });
+
+  return new Error(
+    `Check the project root. To request approval, call open_panel with ${request}. Wait for the user to approve and ask you to retry. Keep the same destination.`,
+  );
+}
+
 /** Resolve a subfolder of the session checkout or one of its verified worktrees. */
 async function sessionTarget(
   c: Control,
@@ -125,18 +134,21 @@ async function sessionTarget(
 
   if (checkout === folder) return checkout;
 
+  if (folder !== root) {
+    throw new Error(
+      `Open a session in the nested repository ${checkout} to start a task there.`,
+    );
+  }
+
   // A worktree inside the session root inherits approval when the root is added.
   if (
-    folder === root &&
-    ((await approvedFolder(c, checkout)) ||
-      (await worktreeMain(checkout, [root]).catch(() => undefined)))
+    (await approvedFolder(c, checkout)) ||
+    (await worktreeMain(checkout, [root]).catch(() => undefined))
   ) {
     return checkout;
   }
 
-  throw new Error(
-    `Open a session in the nested repository ${checkout} to start a task there.`,
-  );
+  throw needsApproval(checkout);
 }
 
 /** Starting elsewhere needs an existing grant and must not approve the session folder. */
@@ -161,10 +173,9 @@ export async function sessionProject(
 
   if (!folder) {
     const approved = await approvedFolder(c, actual);
-    if (approved) return approved;
-    throw new Error(
-      `Cannot start a task in ${actual}. Check the project root and ask the user to approve it in Subagent Platform before retrying. Do not switch folders.`,
-    );
+    if (!approved) throw needsApproval(actual);
+
+    return approved;
   }
 
   const target = await sessionTarget(c, root, folder, actual);

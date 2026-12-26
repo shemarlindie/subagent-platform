@@ -28,7 +28,7 @@ export function RemovedProjectCard({ task }: RemovedProjectCardProps) {
 
   const add = async () => {
     try {
-      await controller.projects.addAgain(task.repository);
+      await controller.projects.approveExact(task.repository);
       local.set(key, undefined);
     } catch (failure) {
       local.set(key, errorMessage(failure));

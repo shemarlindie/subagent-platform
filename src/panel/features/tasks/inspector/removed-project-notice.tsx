@@ -36,7 +36,7 @@ export function RemovedProjectNotice({ task }: RemovedProjectNoticeProps) {
     setError(undefined);
 
     try {
-      await controller.projects.addAgain(task.repository);
+      await controller.projects.approveExact(task.repository);
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {

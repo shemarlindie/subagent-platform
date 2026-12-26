@@ -149,8 +149,9 @@ and approves that project. An approved parent never replaces a plain session
 folder.
 
 You can target a subfolder or linked worktree. Subfolders resolve to their
-checkout or the nearest approved folder within the session project. For an
-unapproved nested repository, open a session there.
+checkout or the nearest approved folder within the session project. A nested
+repository needs separate approval. If it's inside a linked worktree outside the
+session root, open a session in the nested repository.
 
 An explicit project outside that scope needs an existing
 [project approval](configuration.md#repository-access). Starting there leaves

@@ -209,10 +209,13 @@ export async function createPanel(host: Host): Promise<Panel> {
     requestFile,
     storage,
 
-    showSession: (id) =>
+    showSession(id) {
+      local.clear("project-review");
+
       controller.run(() =>
         transport.showContext(id ? { conversation_id: id } : undefined),
-      ),
+      );
+    },
     async showTask(id, confirmed) {
       const before = controller.getSnapshot();
 
@@ -235,6 +238,7 @@ export async function createPanel(host: Host): Promise<Panel> {
 
       if (
         id === before.selected &&
+        !local.get("project-review") &&
         !before.browsing &&
         !before.dialog &&
         before.page === "tasks"

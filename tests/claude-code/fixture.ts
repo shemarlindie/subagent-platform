@@ -43,6 +43,7 @@ export async function openPane($: Engine, on: On) {
   on("tool.register", () => ({ value: { tool: "open_panel" } }));
   on("ui.open", () => ({ value: { isPlaced: true } }));
   on("ui.log", () => ({ value: undefined }));
+  on("ui.toast", () => ({ value: undefined }));
   on("ui.scroll", () => ({}));
 
   const messages: ChatMessage[] = [];
@@ -120,6 +121,8 @@ export async function openPane($: Engine, on: On) {
     };
   }
 
+  const approvals: Record<string, unknown>[] = [];
+
   async function respond(name: string, args: Record<string, unknown>) {
     switch (name) {
       case "get_panel_context":
@@ -128,6 +131,10 @@ export async function openPane($: Engine, on: On) {
         return [];
       case "app_wait_for_updates":
         return update(args as Update);
+      case "app_register_project":
+        approvals.push(args);
+
+        return { repository: args.repository, kind: "repository" };
       case "app_set_task_read":
         if (args.task_id !== task.id || args.read !== true) {
           throw Error("Expected to mark the open task read");
@@ -223,5 +230,5 @@ export async function openPane($: Engine, on: On) {
     });
   }
 
-  return { ui, press, waitFor, reply, reads, scrollUp, removal };
+  return { ui, press, waitFor, reply, reads, scrollUp, removal, approvals };
 }

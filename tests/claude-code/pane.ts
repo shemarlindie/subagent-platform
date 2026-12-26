@@ -2,6 +2,29 @@ import { expect, test } from "claude-code/testing";
 
 import { openPane } from "./fixture.ts";
 
+test("only Allow tasks approves the displayed project", async ($, on) => {
+  const { press, waitFor, ui, approvals } = await openPane($, on);
+  const repository = "/demo/other project";
+
+  const request = (review_project: string) =>
+    $.tool.call({ tool: "mcp__subagent-platform__open_panel", review_project });
+
+  await waitFor("conversation");
+  await request("/demo/hidden\nfolder");
+  expect(await ui.find({ key: "approve-project" })).toBeUndefined();
+  await request(repository);
+  await press("cancel-project");
+  await waitFor("conversation");
+  expect(approvals).toEqual([]);
+  await request(repository);
+  await waitFor("approve-project");
+  await request("/demo/replacement");
+  expect(await ui.find({ type: "Text", text: repository })).toBeDefined();
+  await press("approve-project");
+  await waitFor("conversation");
+  expect(approvals).toEqual([{ repository, exact: true }]);
+});
+
 test("Conversation holds its place and reads replies only at the live end", async ($, on) => {
   const { press, waitFor, scrollUp, reply, reads, ui } = await openPane($, on);
   await press("conversation");

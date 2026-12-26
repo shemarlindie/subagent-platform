@@ -322,7 +322,7 @@ test("Claude Code tasks use the session's project without an approval step", asy
 
   const refused = await start(project, { repository: other });
   assert.equal(refused.status, 400);
-  assert.ok((await refused.json()).error.includes(other));
+  assert.ok((await refused.json()).error.includes(JSON.stringify(other)));
   assert.ok(!registered(f).includes(other));
 });
 
@@ -355,7 +355,12 @@ test("Claude Code checks the requested project on every start without registerin
 
   const blocked = await start(target);
   assert.equal(blocked.status, 400);
-  assert.ok((await blocked.json()).error.includes(target));
+
+  assert.ok(
+    (await blocked.json()).error.includes(
+      JSON.stringify({ review_project: target }),
+    ),
+  );
 
   const approval = await f.post(
     "/api/user-tools/app_register_project",
@@ -435,7 +440,11 @@ testDirectoryLinks(
     await linkDirectory(destination, outside);
     const escaped = await start(outside);
     assert.equal(escaped.status, 400);
-    assert.ok((await escaped.json()).error.includes(destination));
+
+    assert.ok(
+      (await escaped.json()).error.includes(JSON.stringify(destination)),
+    );
+
     assert.equal((await start(parent, join(f.dir, "gone"))).status, 400);
 
     for (const target of [undefined, notes]) {
@@ -451,9 +460,9 @@ testDirectoryLinks(
     assert.equal(refused.status, 400);
 
     const { error } = await refused.json();
-    assert.match(error, /Open a session in the nested repository/);
+    assert.match(error, /open_panel/);
     assert.doesNotMatch(error, /console/i);
-    assert.ok(error.includes(code));
+    assert.ok(error.includes(JSON.stringify(code)));
 
     await f.projects.register(code);
     assert.equal((await start(code)).status, 200);

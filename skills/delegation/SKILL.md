@@ -10,7 +10,9 @@ its contract. This skill covers the judgment calls they leave to you.
 
 In Claude Code, omit `repository` to use and approve the session project. For a
 different project, use its path from `list_projects` or the absolute path the
-user supplied. If a start is blocked, keep the requested destination.
+user supplied. If the start asks for approval, call `open_panel` with the
+returned `review_project`. Wait for the user to approve and ask you to retry.
+Keep the requested destination.
 
 In Codex, use `get_current_project` or `list_projects` to find the repository.
 If host metadata is missing, use the absolute path from the task context.

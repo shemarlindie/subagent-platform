@@ -314,11 +314,8 @@ export class ProjectActions {
     await this.registerAndList(repository);
   }
 
-  /**
-   * Approves an open task's removed project again, keeping the current view.
-   * Fails if the task's path now leads to another folder.
-   */
-  async addAgain(repository: string) {
+  /** Approve only the displayed path, keeping the current view and task defaults. */
+  async approveExact(repository: string) {
     this.context.invalidateListReads();
 
     try {

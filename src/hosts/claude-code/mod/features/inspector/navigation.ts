@@ -30,7 +30,13 @@ export function canOpenTask(state: Snapshot, local: LocalState) {
     taskPage(state, local) === "desk" &&
     Boolean(selectedTask(state)?.pending_input);
 
-  return !state.busy && !state.dialog && state.page === "tasks" && !deciding;
+  return (
+    !state.busy &&
+    !state.dialog &&
+    !local.get("project-review") &&
+    state.page === "tasks" &&
+    !deciding
+  );
 }
 
 export function showPage(page: Destination) {
