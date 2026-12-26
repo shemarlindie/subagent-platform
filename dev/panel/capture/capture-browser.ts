@@ -1,8 +1,10 @@
 import { resolve } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
-import { chromium, type Browser } from "@playwright/test";
+import { chromium, type Browser, type Page } from "@playwright/test";
 import { createServer, type PluginOption } from "vite";
 
+import { redactText } from "../../../src/core/service/platform/logging/redaction.ts";
 import {
   DEV_HOST,
   DEV_HOST_CHECKOUT_HEADER,
@@ -11,6 +13,50 @@ import {
 import { withCleanup } from "./capture-cleanup.ts";
 
 export type CaptureServer = { origin: string; close?: () => Promise<void> };
+
+export type CaptureSide = { label: string; errors: string[] };
+
+/** Keep React's warning arguments and component names on later lines. */
+export function watchConsoleErrors(
+  page: Page,
+  report: (message: string) => void,
+) {
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      report(redactText(stripVTControlCharacters(message.text())));
+    }
+  });
+}
+
+/** Keep the first nonempty line without the browser stack or bearer credentials. */
+export function browserErrorMessage(message: string) {
+  const text = stripVTControlCharacters(message).trimStart();
+  const [line = ""] = text.split(/[\r\n]/, 1);
+
+  return redactText(line.trimEnd()).slice(0, 300) || "No error message";
+}
+
+/** Log each message once per side, even if a later failure prevents a report. */
+export function watchPageErrors(page: Page, { label, errors }: CaptureSide) {
+  page.on("pageerror", (error) => {
+    const message = browserErrorMessage(error.message);
+    if (errors.includes(message)) return;
+
+    errors.push(message);
+    console.error(`Page error (${label}): ${message}`);
+  });
+}
+
+/** Fail after saving the captures so both revisions can be inspected. */
+export function checkPageErrors(sides: CaptureSide[]) {
+  const failures = sides
+    .filter((side) => side.errors.length)
+    .map((side) => side.label);
+
+  if (failures.length) {
+    throw new Error("Uncaught page error in " + failures.join(", "));
+  }
+}
 
 /**
  * Reuses this checkout's dev host, or starts one on a free port. Extra
@@ -43,7 +89,8 @@ export async function devServer(
     configFile: resolve(root, "vite.config.ts"),
     // Vite resolves the config's relative root against the working directory.
     root: resolve(root, "dev/panel/host"),
-    server: { port: 0 },
+    // Playwright reports page errors. Vite would print another copy with the raw stack.
+    server: { port: 0, forwardConsole: false },
     plugins,
   });
 

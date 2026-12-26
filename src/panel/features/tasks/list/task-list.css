@@ -146,24 +146,20 @@
 .task-list-loading-swap {
   align-content: start;
 }
-.task-list-skeleton {
+/* Grid keeps adjacent row margins separate, as in the loaded list. */
+.task-list-skeleton,
+.task-list-skeleton .task-group {
   display: grid;
   align-content: start;
-}
-.task-list-skeleton-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-  min-height: 28px;
-  padding: 4px 8px;
-  margin: 1px 0;
-  border: 1px solid transparent;
-  border-radius: 6px;
 }
 .task-list-skeleton-project {
   width: 76px;
   height: 7px;
+  margin-inline-start: 7px;
+}
+.task-list-skeleton-detail {
+  width: 46%;
+  height: 8px;
 }
 .task-list-skeleton-title {
   height: 10px;
@@ -177,14 +173,12 @@
 .task-list-skeleton-title-short {
   width: 54%;
 }
-.task-list-skeleton-profile {
+.task-list-skeleton .row-worker-icon {
   flex: none;
-  width: 10px;
-  height: 10px;
   border-radius: 50%;
 }
 /* Centre the dot under Archive. */
-.task-list-skeleton-row,
+.task-list-skeleton .row,
 .task-row-container > .row {
   padding-inline-end: 10px;
 }
@@ -299,8 +293,7 @@
 }
 /* Appearance settings can hide worker icons. The emptied slot takes no space
    or gap, and screen readers still hear the worker. */
-#task-list[data-row-icons="hidden"]
-  :is(.row-worker-icon, .task-list-skeleton-profile) {
+#task-list[data-row-icons="hidden"] .row-worker-icon {
   display: none;
 }
 #task-list[data-row-icons="hidden"] .row-worker {

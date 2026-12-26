@@ -3,7 +3,11 @@ import { writeFile } from "node:fs/promises";
 
 import type { Page } from "@playwright/test";
 
-import { withBrowser } from "../../panel/capture/capture-browser.ts";
+import {
+  watchPageErrors,
+  withBrowser,
+  type CaptureSide,
+} from "../../panel/capture/capture-browser.ts";
 import {
   captureRun,
   type CaptureRequest,
@@ -153,7 +157,7 @@ export async function captureClaudeCode(
     renderer: undefined as Awaited<ReturnType<typeof desktop>> | undefined,
   };
 
-  async function capture(file?: string, root?: string) {
+  async function capture(side: CaptureSide, file?: string, root?: string) {
     report.version ||= execFileSync(cli, ["--version"], {
       encoding: "utf8",
     }).trim();
@@ -200,7 +204,13 @@ export async function captureClaudeCode(
 
           if (!page) throw new Error("Missing capture page");
 
-          const result = await desktop(page, draw, theme, steps.length > 0);
+          const result = await desktop(
+            page,
+            draw,
+            theme,
+            steps.length > 0,
+            side.errors,
+          );
 
           const previous = report.renderer?.grid;
 
@@ -238,6 +248,7 @@ export async function captureClaudeCode(
           reducedMotion: "reduce",
         });
 
+        watchPageErrors(page, side);
         page.setDefaultTimeout(8000);
         await run(page);
       },

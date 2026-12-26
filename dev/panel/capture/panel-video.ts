@@ -11,7 +11,14 @@ import {
   rectangleBounds,
   watchBounds,
 } from "./capture-bounds.ts";
-import { devServer, withBrowser } from "./capture-browser.ts";
+import {
+  checkPageErrors,
+  devServer,
+  watchConsoleErrors,
+  watchPageErrors,
+  withBrowser,
+  type CaptureSide,
+} from "./capture-browser.ts";
 import { withCleanup, withTempDir } from "./capture-cleanup.ts";
 import {
   applyPanelLayout,
@@ -210,10 +217,17 @@ export async function withPanel(
   {
     host,
     root,
+    side,
     ...setup
-  }: PanelSetup & { host?: Record<string, unknown>; root?: string } = {},
+  }: PanelSetup & {
+    host?: Record<string, unknown>;
+    root?: string;
+    /** Collect errors for a comparison that checks both sides together. */
+    side?: CaptureSide;
+  } = {},
 ) {
   const layout = panelLayout(setup);
+  const capture = side ?? { label: "panel", errors: [] };
   const server = await devServer("/", [], root);
 
   await withBrowser(server, async (browser) => {
@@ -232,15 +246,11 @@ export async function withPanel(
       },
     });
 
-    page.on("console", (message) => {
-      if (message.type() === "error") {
-        console.error(`Console error: ${message.text()}`);
-      }
-    });
-
-    page.on("pageerror", (error) =>
-      console.error(`Page error: ${error.message}`),
+    watchConsoleErrors(page, (message) =>
+      console.error(`Console error: ${message}`),
     );
+
+    watchPageErrors(page, capture);
 
     // Track fixture reads for screenshots and server shutdown.
     const reads = new Set<Promise<unknown>>();
@@ -320,4 +330,6 @@ export async function withPanel(
       () => Promise.allSettled(reads),
     );
   });
+
+  if (!side) checkPageErrors([capture]);
 }

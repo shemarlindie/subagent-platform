@@ -1,19 +1,32 @@
-/* Compact pill selects that sit beside an input, such as composer options. */
-.chip-select {
+/* Compact controls for options beside an input. */
+.option-chip {
   display: inline-flex;
-  gap: 5px;
   align-items: center;
   min-width: 0;
   max-width: 100%;
   height: 26px;
-  padding: 0 7px 0 9px;
   font-size: 12px;
   line-height: 1;
   color: var(--muted);
-  white-space: nowrap;
-  background: var(--hover);
   border-color: transparent;
   border-radius: 999px;
+}
+.chip-caret {
+  display: inline-flex;
+  flex: none;
+  opacity: 0.75;
+}
+.option-chip:is(:disabled, [data-disabled]) .chip-caret {
+  opacity: 0.7;
+}
+.chip-caret .loading-spinner {
+  width: 10px;
+  height: 10px;
+}
+.chip-select {
+  gap: 5px;
+  padding: 0 7px 0 9px;
+  background: var(--hover);
 }
 /* `data-popup-open` would also match while the chip's tooltip shows. */
 .chip-select:hover:not([data-disabled]),
@@ -27,21 +40,6 @@
 .chip-select-icon {
   flex: none;
 }
-.chip-select-value {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.chip-select-caret {
-  display: inline-flex;
-  flex: none;
-  opacity: 0.7;
-}
 .chip-select[data-icon-only] {
   padding-inline: 7px;
-}
-.chip-select-caret .loading-spinner {
-  width: 10px;
-  height: 10px;
 }

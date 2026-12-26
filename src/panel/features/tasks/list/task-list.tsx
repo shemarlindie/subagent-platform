@@ -435,7 +435,12 @@ export function TaskList() {
           <LoadingSwap
             className="task-list-loading-swap"
             loading={taskListLoading}
-            skeleton={<TaskListSkeleton />}
+            skeleton={
+              <TaskListSkeleton
+                grouped={!list.repository}
+                filter={list.filter}
+              />
+            }
           >
             {taskListLoading ? null : (
               <>

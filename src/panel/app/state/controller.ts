@@ -170,7 +170,8 @@ export class Controller {
   readonly selection: TaskSelection;
   private disposed = false;
   private started = false;
-  private projectGeneration = 0;
+  private listGeneration = 0;
+  private invalidateListReads = () => ++this.listGeneration;
   private arrivals = new TaskArrivals();
   private restoredView?: PersistedViewState;
   private persistedDialogs: PersistedDialogs;
@@ -223,7 +224,7 @@ export class Controller {
     ...this.stateContext,
     run: (action) => this.run(action),
     report: (error) => this.report(error),
-    projectWrite: () => ++this.projectGeneration,
+    projectWrite: this.invalidateListReads,
     clearProjectScope: () => this.clearProjectScope(),
     closeDialog: () => this.closeDialog(),
     submit: (operation) => this.submit(operation),
@@ -235,6 +236,7 @@ export class Controller {
   readonly taskActions = new TaskActions({
     timing: this.timing,
     ...this.stateContext,
+    invalidateListReads: this.invalidateListReads,
     open: (dialog) => this.open(dialog),
     report: (error) => this.report(error),
     forgetQuestion: (requestId) => this.session.remove("question", requestId),
@@ -561,7 +563,7 @@ export class Controller {
       args: viewArgs(this.state, this.restoredView?.selected),
       draftRead: this.draftFollower.reading(),
       scope: this.state.scopeVersion,
-      projects: this.projectGeneration,
+      list: this.listGeneration,
       selection: this.selection.generation,
       tab: this.selection.tabIntent,
     };
@@ -611,7 +613,7 @@ export class Controller {
    * selected task's details. A list that no longer fits drops the view.
    */
   private async applyView({ view, request }: ViewRead): Promise<ApplyResult> {
-    if (this.staleListRead(request.scope, request.projects)) return "dropped";
+    if (this.staleListRead(request)) return "dropped";
 
     this.patch(viewSettings(view));
 
@@ -642,9 +644,7 @@ export class Controller {
       lacksNewSelection(request.args.list, view.list, this.state.selected) ||
       otherPages(request.args.list, this.state.readCompletedPages);
 
-    if (this.staleListRead(version, request.projects, outdated)) {
-      return "dropped";
-    }
+    if (outdated || this.staleListRead(request)) return "dropped";
 
     const tasks = tasksInScope(view.list.tasks, this.state);
 
@@ -677,11 +677,9 @@ export class Controller {
     return "done";
   }
 
-  /** Project writes, and a newer selection a read lacks, make list reads stale. */
-  private staleListRead(scope: number, generation: number, lacking = false) {
-    return (
-      this.stale(scope) || generation !== this.projectGeneration || lacking
-    );
+  /** Project and pin writes can invalidate a list the service already read. */
+  private staleListRead(request: ViewRequest) {
+    return this.stale(request.scope) || request.list !== this.listGeneration;
   }
 
   /** Reconciles removed approvals before reading tasks in the resulting scope. */
@@ -775,7 +773,7 @@ export class Controller {
 
     this.patch({
       taskArrival: taskArrival?.id === selected ? undefined : taskArrival,
-      tasks: this.taskActions.unread.settle(tasks),
+      tasks: this.taskActions.settle(tasks),
       ...this.readCompletedPaging.accept(intent.args.list, list),
       draft: this.draftFollower.retainListed(
         tasks.find((task) => task.id === selected),
@@ -913,7 +911,7 @@ export class Controller {
     }
 
     this.applyProjectCandidate(data.panel_project_candidate);
-    this.applyOpeningTasks(data, scope);
+    this.applyOpeningTasks(data);
 
     this.contextRead("ready");
     if (refresh) this.revisions.due();
@@ -922,10 +920,7 @@ export class Controller {
   }
 
   /** Opening data can show tasks before refresh while respecting a restored view. */
-  private applyOpeningTasks(
-    data: PanelData,
-    scope: Pick<Snapshot, "conversation" | "repository" | "project">,
-  ) {
+  private applyOpeningTasks(data: PanelData) {
     const restored = this.restoredView;
     const restoredTaskView = restored?.selected || restored?.browsing;
 
@@ -935,12 +930,12 @@ export class Controller {
         : undefined;
 
     if (Array.isArray(data.tasks)) {
-      const tasks = tasksInScope(data.tasks, scope);
+      const tasks = tasksInScope(data.tasks, this.state);
 
       // Opening data carries the full list, so select now as the refresh would
       // rather than showing the empty inspector until that read returns.
       this.patch({
-        tasks: this.taskActions.unread.settle(tasks),
+        tasks: this.taskActions.settle(tasks),
         readCompleted: unloadedCounts(data.read_completed),
         taskListLoading: false,
         ...(hostTaskId ? {} : this.selection.fallback(tasks)),

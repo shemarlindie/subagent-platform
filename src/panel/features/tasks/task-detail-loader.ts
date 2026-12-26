@@ -82,8 +82,12 @@ export class TaskDetailLoader {
    * stale and the selected task's details are still to read.
    */
   merge(
-    { args, selection, draftRead }: ViewRequest,
-    { chat, activity }: PanelView,
+    {
+      args,
+      selection,
+      draftRead,
+    }: Pick<ViewRequest, "args" | "selection" | "draftRead">,
+    { chat, activity }: Pick<PanelView, "chat" | "activity">,
   ) {
     const current = this.context.snapshot();
     const id = current.selected;

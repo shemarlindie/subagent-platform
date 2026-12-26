@@ -129,6 +129,22 @@ export class FakeTransport implements Transport {
     return this.updateReads.filter((args) => args.wait_ms);
   }
 
+  /** Signals when the next call starts and lets the test supply its result. */
+  holdNext<T>(tool: string) {
+    const started = deferred<void>();
+    const { promise, resolve, reject } = deferred<T>();
+
+    this.handler = (name) => {
+      if (name !== tool) return undefined;
+      this.handler = undefined;
+      started.resolve();
+
+      return promise;
+    };
+
+    return { started: started.promise, resolve, reject };
+  }
+
   async connect(events: TransportEvents) {
     this.events = events;
     await this.connectGate;

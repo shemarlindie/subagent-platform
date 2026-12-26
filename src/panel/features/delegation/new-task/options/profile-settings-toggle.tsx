@@ -1,6 +1,5 @@
 import type { SpeedChoice } from "../../../../../core/shared/providers/types.ts";
-import { Chevron } from "../../../../shared/components/chevron.tsx";
-import { LoadingSpinner } from "../../../../shared/components/loading-spinner/loading-spinner.tsx";
+import { ChipCaret } from "../../../../shared/components/select/chip-caret.tsx";
 import { SpeedMark } from "../../../speed/speed-mark.tsx";
 
 type ProfileSettingsToggleProps = {
@@ -33,7 +32,7 @@ export function ProfileSettingsToggle({
   return (
     <button
       type="button"
-      className="profile-settings-toggle"
+      className="option-chip profile-settings-toggle"
       aria-expanded={expanded}
       aria-controls={expanded ? controls : undefined}
       aria-label={expanded ? "Hide profile settings" : `Edit ${description}`}
@@ -43,13 +42,11 @@ export function ProfileSettingsToggle({
     >
       {!expanded && speed && <SpeedMark speed={speed} />}
       {!expanded && (
-        <span className="profile-settings-summary">
+        <span className="text-ellipsis">
           {loading ? "Loading settings" : summary}
         </span>
       )}
-      <span className="profile-settings-caret" aria-hidden="true">
-        {loading ? <LoadingSpinner /> : <Chevron size={10} />}
-      </span>
+      <ChipCaret loading={loading} />
     </button>
   );
 }

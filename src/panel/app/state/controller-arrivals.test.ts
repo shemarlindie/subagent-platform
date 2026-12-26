@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import { deferred, flush, setup, task } from "./controller-test-harness.ts";
+import type { TaskList } from "./types.ts";
 
 async function startWithExistingTask() {
   const panel = setup(true);
@@ -167,13 +168,9 @@ test("a delayed arrival preserves a selection made after its read started", asyn
   const { controller, transport } = setup(true);
   transport.tasks = [task("old"), task("other")];
   await controller.start();
-  const pending = deferred<{ tasks: ReturnType<typeof task>[] }>();
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" ? pending.promise : undefined;
-
+  const pending = transport.holdNext<TaskList>("app_list_tasks");
   const refresh = controller.refresh();
-  await flush();
+  await pending.started;
   await controller.selection.select("other");
   transport.tasks = [task("new"), task("old"), task("other")];
   pending.resolve({ tasks: transport.tasks });
@@ -181,7 +178,6 @@ test("a delayed arrival preserves a selection made after its read started", asyn
   expect(controller.getSnapshot().selected).toBe("other");
   expect(controller.getSnapshot().taskArrival).toBeUndefined();
 
-  transport.handler = undefined;
   await controller.refresh();
   expect(controller.getSnapshot().taskArrival).toBeUndefined();
 });
