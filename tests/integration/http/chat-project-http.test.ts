@@ -93,7 +93,7 @@ async function expectReview(start: Promise<Response>, repository: string) {
   assert.ok(error.includes(args), error);
 }
 
-test("read-only tools and other destinations never register the chat root", async (t) => {
+test("Codex directs both callers to approve only the requested project", async (t) => {
   const f = await fixture(t);
   const repository = await f.repo("trusted");
   const headers = { ...f.bearer, ...hostHeader(repository) };
@@ -108,20 +108,59 @@ test("read-only tools and other destinations never register the chat root", asyn
 
   assert.deepEqual(registered(f), []);
 
-  const other = await f.repo("other");
-  const nested = await f.repo("trusted/nested");
+  async function blockedStart(target: string) {
+    const body = startTask(target);
+    const parent = await f.post("/api/tools/start_task", body, headers);
+    const panel = await f.post("/api/user-tools/app_start_task", body, headers);
 
-  for (const target of [other, nested]) {
-    const refused = await f.post(
-      "/api/tools/start_task",
-      startTask(target),
-      headers,
-    );
-
-    assert.equal(refused.status, 400);
-    assert.match((await refused.json()).error, /outside allowed roots/);
+    assert.equal(parent.status, 400);
+    assert.equal(panel.status, 400);
+    const { error } = await parent.json();
+    assert.equal((await panel.json()).error, error);
+    assert.ok(error.includes(target));
     assert.deepEqual(registered(f), []);
+    assert.equal(f.c.store.all().length, 0);
+
+    if (target === repository) {
+      assert.match(error, /Allow tasks here/);
+    } else {
+      assert.match(error, /sidebar.*Manage projects… → Add project/);
+      assert.doesNotMatch(error, /Allow tasks here/);
+    }
   }
+
+  const other = await f.repo("other");
+  await blockedStart(other);
+  await blockedStart(await f.repo("trusted/nested"));
+
+  await f.setAuto(false);
+  const current = await f.post("/api/tools/get_current_project", {}, headers);
+  assert.match((await current.json()).result.next_step, /Allow tasks here/);
+  await blockedStart(repository);
+  await blockedStart(other);
+
+  const src = join(repository, "src");
+  await mkdir(src);
+  const wrong = await f.post("/api/tools/start_task", startTask(src), headers);
+  assert.equal(wrong.status, 400);
+
+  assert.equal(
+    (await wrong.json()).error,
+    `Use the repository root ${repository}`,
+  );
+
+  await f.post(
+    "/api/user-tools/app_register_project",
+    { repository: other },
+    f.cookie,
+  );
+
+  await expectTarget(
+    f.post("/api/tools/start_task", startTask(other), headers),
+    other,
+  );
+
+  assert.deepEqual(registered(f), [other]);
 });
 
 test("Codex rejects a subfolder target before approving the discovered root", async (t) => {
@@ -191,14 +230,6 @@ test("HTTP auto-registration rejects model opt-out, body and cookie spoofing, an
   await f.post("/api/tools/start_task", startTask(repository), {
     ...f.bearer,
     "X-Host-Directory": "%E0%A4%A",
-  });
-
-  assert.deepEqual(registered(f), []);
-  await f.setAuto(false);
-
-  await f.post("/api/tools/start_task", startTask(repository), {
-    ...f.bearer,
-    ...hostHeader(repository),
   });
 
   assert.deepEqual(registered(f), []);

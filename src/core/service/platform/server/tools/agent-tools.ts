@@ -18,6 +18,7 @@ import {
 import { replyFrom, taskSummary } from "../../../../shared/tasks/task-list.ts";
 import {
   autoRegisterChatProject,
+  chatApprovalMessage,
   currentChatProject,
   sessionProject,
 } from "../../../features/projects/chat-project.ts";
@@ -31,6 +32,7 @@ import {
   pollMessages,
 } from "../../../features/tasks/conversation/message-poll.ts";
 import type { SendOptions } from "../../../features/tasks/runtime/send-requests.ts";
+import { RepositoryNotApproved } from "../../../features/workspaces/workspace.ts";
 import {
   panelContextInput,
   resolvePanelContext,
@@ -89,18 +91,37 @@ export async function startTaskFromTool(
     await autoRegisterChatProject(c, owner, directory, repository);
   }
 
-  // Null opts out of host correlation. Stored tasks use an optional string.
-  return c.start(
-    owner,
-    {
-      ...input,
-      repository,
-      conversation_id: input.conversation_id ?? undefined,
-    },
-    host,
-    authority,
-    trust,
-  );
+  try {
+    // Null opts out of host correlation. Stored tasks use an optional string.
+    return await c.start(
+      owner,
+      {
+        ...input,
+        repository,
+        conversation_id: input.conversation_id ?? undefined,
+      },
+      host,
+      authority,
+      trust,
+    );
+  } catch (error) {
+    if (
+      host.sessionProject ||
+      !c.projects ||
+      !(error instanceof RepositoryNotApproved)
+    ) {
+      throw error;
+    }
+
+    throw new RepositoryNotApproved(
+      error.repository,
+      await chatApprovalMessage(
+        c,
+        input.conversation_id === null ? undefined : directory,
+        error.repository,
+      ),
+    );
+  }
 }
 
 /** Both send tools report the same receipt. Each passes its authenticated sender. */

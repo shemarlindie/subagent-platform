@@ -20,6 +20,7 @@ import { gitState, gitWorkTreeRoot } from "../workspaces/git.ts";
 import {
   accessibleRealpath,
   ProjectTargetError,
+  RepositoryNotApproved,
   within,
   type Workspaces,
 } from "../workspaces/workspace.ts";
@@ -45,7 +46,7 @@ export async function assertPlainFolderAllowed(folder: string) {
     within(folder, home) ||
     windows === "too-broad"
   ) {
-    throw new Error(
+    throw new ProjectTargetError(
       `${folder} is too broad to add. Choose a more specific folder.`,
     );
   }
@@ -53,7 +54,7 @@ export async function assertPlainFolderAllowed(folder: string) {
   const data = await realpathOrSame(dataDirectory());
 
   if (within(folder, data) || within(data, folder) || windows === "own-data") {
-    throw new Error(
+    throw new ProjectTargetError(
       `${folder} includes Subagent Platform's own data. Choose a different folder.`,
     );
   }
@@ -433,7 +434,8 @@ export class Projects {
     const approved = this.covers(actual, inheritedFrom);
 
     if (!approved) {
-      throw new Error(
+      throw new RepositoryNotApproved(
+        actual,
         "Repository outside allowed roots (register this repository or approve its parent)",
       );
     }

@@ -1,5 +1,5 @@
-import { realpath } from "node:fs/promises";
-import { isAbsolute } from "node:path";
+import { lstat, realpath } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 
 import type { Control } from "../tasks/runtime/control.ts";
 import { listedWorktrees, worktreeMain } from "../workspaces/checkout.ts";
@@ -17,6 +17,7 @@ import {
 } from "./host-project.ts";
 import {
   approvedFolder,
+  assertPlainFolderAllowed,
   parentApprovalConflict,
   projectRepository,
 } from "./projects.ts";
@@ -87,6 +88,42 @@ export async function autoRegisterChatProject(
     // Task creation still checks access if registration fails.
     await c.projects.register(root).catch(() => undefined);
   }
+}
+
+/**
+ * Check for a checkout marker without launching Git in an unapproved folder.
+ * This hint never selects a root. Registration still checks with Git.
+ */
+async function checkApprovalTarget(repository: string) {
+  for (let folder = repository; ; folder = dirname(folder)) {
+    const marker = await lstat(join(folder, ".git")).catch(() => undefined);
+
+    if (marker?.isFile() || marker?.isDirectory() || marker?.isSymbolicLink()) {
+      if (folder === repository) return;
+      throw new ChatSubfolderError(`Use the repository root ${folder}`);
+    }
+
+    if (folder === dirname(folder)) break;
+  }
+
+  await assertPlainFolderAllowed(repository);
+}
+
+/** Only the matching chat can offer its local approval action. */
+export async function chatApprovalMessage(
+  c: Control,
+  directory: string | undefined,
+  repository: string,
+) {
+  await checkApprovalTarget(repository);
+  const chat = await hostProjectCandidate(c, directory).catch(() => undefined);
+
+  const action =
+    chat?.repository === repository
+      ? "In this chat's Delegated Work panel, choose Allow tasks here (+)."
+      : "Open Delegated Work in the sidebar, then choose Manage projects… → Add project from the project menu.";
+
+  return `Subagent Platform needs approval for ${repository}. ${action}`;
 }
 
 const missingSessionProject =

@@ -50,6 +50,18 @@ export class ProjectTargetError extends Error {
   override name = "ProjectTargetError";
 }
 
+/** The access check found no grant for this canonical destination. */
+export class RepositoryNotApproved extends ProjectTargetError {
+  override name = "RepositoryNotApproved";
+
+  constructor(
+    readonly repository: string,
+    message = "Repository outside allowed roots",
+  ) {
+    super(message);
+  }
+}
+
 /**
  * A folder's real path, once the service can read it. macOS privacy controls
  * and file permissions both surface here, so the user learns what to change.
@@ -163,7 +175,7 @@ export class Workspaces {
       const linked = main ? await listedWorktrees(main).catch(() => []) : [];
 
       if (!linked.some((entry) => entry.path === actual)) {
-        throw new Error("Repository outside allowed roots");
+        throw new RepositoryNotApproved(actual);
       }
 
       inheritedFrom = main;
