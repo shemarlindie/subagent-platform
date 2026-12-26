@@ -53,9 +53,11 @@ export async function accessibleRealpath(path: string) {
   try {
     const actual = await realpath(path);
 
-    if ((await stat(actual)).isDirectory()) {
-      await (await opendir(actual)).close();
+    if (!(await stat(actual)).isDirectory()) {
+      throw new Error("Project root must be a directory");
     }
+
+    await (await opendir(actual)).close();
 
     return actual;
   } catch (error) {

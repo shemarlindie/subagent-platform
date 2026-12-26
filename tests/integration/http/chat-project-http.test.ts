@@ -46,34 +46,70 @@ async function fixture(t: TestContext) {
   );
 
   const base = await serveWithControl(t, c, app);
-  const { bearer, post, cookie } = await loginSession(base, token);
+  const session = await loginSession(base, token);
 
   const setAuto = async (value: boolean) =>
     assert.equal(
       (
-        await post(
+        await session.post(
           "/api/user-tools/app_update_settings",
           { set: { projects: { auto_register_chat: value } } },
-          cookie,
+          session.cookie,
         )
       ).status,
       200,
     );
 
-  return { c, dir, projects, base, bearer, post, cookie, repo, setAuto };
+  const claude = (directory?: string) => ({
+    ...session.bearer,
+    "X-Host": "claude-code",
+    ...(directory && hostHeader(directory)),
+  });
+
+  const start = (directory: string | undefined, repository?: string) =>
+    session.post(
+      "/api/tools/start_task",
+      {
+        ...startTask(repository),
+        provider: "fixture",
+        workspace_strategy: "current_repo",
+      },
+      claude(directory),
+    );
+
+  return { c, dir, projects, base, ...session, repo, setAuto, claude, start };
 }
 
 const hostHeader = (repository: string) => ({
   "X-Host-Directory": encodeURIComponent(pathToFileURL(repository).href),
 });
 
-const startTask = (repository: string) => ({
+const startTask = (repository?: string) => ({
   description: "Review the current project",
   repository,
 });
 
 const registered = (f: { projects: Projects }) =>
   f.projects.list().map((p) => p.repository);
+
+async function expectTarget(start: Promise<Response>, repository: string) {
+  const response = await start;
+  const { result, error } = await response.json();
+  assert.equal(response.status, 200, error);
+  assert.equal(result.repository, repository);
+
+  return result;
+}
+
+async function expectReview(start: Promise<Response>, repository: string) {
+  const response = await start;
+  assert.equal(response.status, 400);
+  const { error } = await response.json();
+  const args = JSON.stringify({ review_project: repository });
+  assert.match(error, /open_panel/);
+  assert.doesNotMatch(error, /console/i);
+  assert.ok(error.includes(args), error);
+}
 
 test("HTTP auto-registration happens only on task start for the trusted thread root", async (t) => {
   const f = await fixture(t);
@@ -264,33 +300,10 @@ test("Claude Code tasks use the session's project without an approval step", asy
   await mkdir(plain);
   const other = await f.repo("other-project");
 
-  const start = (directory: string, body: Record<string, unknown> = {}) =>
-    f.post(
-      "/api/tools/start_task",
-      {
-        description: "Review the current project",
-        provider: "fixture",
-        ...body,
-      },
-      { ...f.bearer, ...hostHeader(directory), "X-Host": "claude-code" },
-    );
-
-  // Whatever the auto-registration setting, the session's folder is the project.
   await f.setAuto(false);
-
-  for (const [directory, expected] of [
-    [subfolder, project],
-    [plain, plain],
-  ] as const) {
-    const response = await start(directory);
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).result.repository, expected);
-  }
-
-  const explicit = await start(project, { repository: subfolder });
-  assert.equal(explicit.status, 200);
-  assert.equal((await explicit.json()).result.repository, project);
-
+  await expectTarget(f.start(subfolder), project);
+  await expectTarget(f.start(plain), plain);
+  await expectTarget(f.start(project, subfolder), project);
   assert.deepEqual(registered(f).sort(), [plain, project].sort());
 
   const linked = join(f.dir, "linked");
@@ -306,23 +319,17 @@ test("Claude Code tasks use the session's project without an approval step", asy
   ]);
 
   await mkdir(join(linked, "src"));
-  const linkedStart = await start(project, { repository: join(linked, "src") });
-  assert.equal(linkedStart.status, 200);
-  assert.equal((await linkedStart.json()).result.repository, linked);
-
-  const inherited = await start(other, { repository: linked });
-  assert.equal((await inherited.json()).result.repository, linked);
+  await expectTarget(f.start(project, join(linked, "src")), linked);
+  await expectTarget(f.start(other, linked), linked);
 
   const nested = await f.repo("linked/nested");
   await f.projects.register(nested);
-  const outside = await start(project, { repository: nested });
+  const outside = await f.start(project, nested);
   assert.equal(outside.status, 400);
 
   assert.ok((await outside.json()).error.includes(nested));
 
-  const refused = await start(project, { repository: other });
-  assert.equal(refused.status, 400);
-  assert.ok((await refused.json()).error.includes(JSON.stringify(other)));
+  await expectReview(f.start(project, other), other);
   assert.ok(!registered(f).includes(other));
 });
 
@@ -335,55 +342,42 @@ test("Claude Code checks the requested project on every start without registerin
   const inherited = await f.repo("projects/client");
   await f.projects.register(parent, "parent");
 
-  const headers = {
-    ...f.bearer,
-    ...hostHeader(source),
-    "X-Host": "claude-code",
-  };
+  const headers = f.claude(source);
 
-  const start = (repository: string, pane = false) =>
+  const startFromPane = () =>
     f.post(
-      pane ? "/api/user-tools/app_start_task" : "/api/tools/start_task",
+      "/api/user-tools/app_start_task",
       {
-        ...startTask(repository),
+        ...startTask(target),
         provider: "fixture",
         conversation_id: "session",
-        workspace_strategy: pane ? "worktree" : "current_repo",
+        workspace_strategy: "worktree",
       },
       headers,
     );
 
-  const blocked = await start(target);
-  assert.equal(blocked.status, 400);
+  const approve = (repository: string) =>
+    f.post(
+      "/api/user-tools/app_register_project",
+      { repository, exact: true },
+      headers,
+    );
 
-  assert.ok(
-    (await blocked.json()).error.includes(
-      JSON.stringify({ review_project: target }),
-    ),
-  );
-
-  const approval = await f.post(
-    "/api/user-tools/app_register_project",
-    { repository: target, exact: true },
-    headers,
-  );
-
-  assert.equal(approval.status, 200);
-  const pane = await start(target, true);
-  assert.equal(pane.status, 200);
-  const task = (await pane.json()).result;
-  assert.equal(task.repository, target);
+  await expectReview(f.start(source, target), target);
+  assert.equal((await approve(target)).status, 200);
+  const task = await expectTarget(startFromPane(), target);
   assert.equal(task.workspace_strategy, "worktree");
   assert.equal(task.conversation_id, "session");
 
-  const sibling = await start(inherited);
-  assert.equal(sibling.status, 200);
-  assert.equal((await sibling.json()).result.repository, inherited);
+  // A stale review must not replace the grant that covers the child.
+  assert.equal((await approve(parent)).status, 400);
+  await expectTarget(f.start(parent, inherited), inherited);
+  await expectTarget(f.start(source, inherited), inherited);
 
   for (const root of [target, inherited]) {
     const child = join(root, "src");
     await mkdir(child);
-    const response = await start(child);
+    const response = await f.start(source, child);
     assert.equal(response.status, 400);
 
     assert.equal(
@@ -393,8 +387,8 @@ test("Claude Code checks the requested project on every start without registerin
   }
 
   f.projects.remove(target);
-  assert.equal((await start(target, true)).status, 400);
-  assert.equal((await start(target)).status, 400);
+  assert.equal((await startFromPane()).status, 400);
+  assert.equal((await f.start(source, target)).status, 400);
   assert.deepEqual(registered(f), [parent]);
 });
 
@@ -408,11 +402,7 @@ testDirectoryLinks(
     await mkdir(notes, { recursive: true });
     await f.projects.register(parent);
 
-    const headers = {
-      ...f.bearer,
-      "X-Host": "claude-code",
-      ...hostHeader(child),
-    };
+    const headers = f.claude(child);
 
     const current = await f.post("/api/tools/get_current_project", {}, headers);
     assert.equal((await current.json()).result.repository, child);
@@ -430,20 +420,10 @@ testDirectoryLinks(
 
     assert.deepEqual(registered(f), [parent]);
 
-    const start = (repository?: string, directory = child) =>
-      f.post(
-        "/api/tools/start_task",
-        { description: "Review the reports", provider: "fixture", repository },
-        { ...headers, ...hostHeader(directory) },
-      );
-
-    assert.equal((await start(parent)).status, 200);
+    await expectTarget(f.start(child, parent), parent);
     assert.deepEqual(registered(f), [parent]);
 
-    const missing = await f.post("/api/tools/start_task", startTask(parent), {
-      ...f.bearer,
-      "X-Host": "claude-code",
-    });
+    const missing = await f.start(undefined, parent);
 
     assert.equal(missing.status, 400);
     assert.match((await missing.json()).error, /session's folder/);
@@ -451,39 +431,23 @@ testDirectoryLinks(
     const outside = join(child, "outside");
     const destination = await f.repo("unapproved");
     await linkDirectory(destination, outside);
-    const escaped = await start(outside);
-    assert.equal(escaped.status, 400);
+    await expectReview(f.start(child, outside), destination);
 
-    assert.ok(
-      (await escaped.json()).error.includes(JSON.stringify(destination)),
-    );
+    assert.equal((await f.start(join(f.dir, "gone"), parent)).status, 400);
 
-    assert.equal((await start(parent, join(f.dir, "gone"))).status, 400);
-
-    for (const target of [undefined, notes]) {
-      const response = await start(target);
-      assert.equal(response.status, 200);
-      assert.equal((await response.json()).result.repository, child);
-    }
-
+    await expectTarget(f.start(child), child);
+    await expectTarget(f.start(child, notes), child);
     assert.deepEqual(registered(f), [parent, child]);
 
     const code = await f.repo("reports/client/code");
-    const refused = await start(code);
-    assert.equal(refused.status, 400);
-
-    const { error } = await refused.json();
-    assert.match(error, /open_panel/);
-    assert.doesNotMatch(error, /console/i);
-    assert.ok(error.includes(JSON.stringify(code)));
+    await expectReview(f.start(child, code), code);
 
     await f.projects.register(code);
-    assert.equal((await start(code)).status, 200);
+    await expectTarget(f.start(child, code), code);
 
     await f.projects.register(notes);
     const draft = join(notes, "draft");
     await mkdir(draft);
-    const nested = await start(draft);
-    assert.equal((await nested.json()).result.repository, notes);
+    await expectTarget(f.start(child, draft), notes);
   },
 );

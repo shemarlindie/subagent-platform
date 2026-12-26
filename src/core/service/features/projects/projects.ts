@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute } from "node:path";
 
@@ -25,6 +25,10 @@ import {
 import { projectRoots } from "./schema.ts";
 
 const realpathOrSame = (path: string) => realpath(path).catch(() => path);
+
+/** Registering a parent as one project would revoke access to its children. */
+export const parentApprovalConflict =
+  "This folder is approved as a parent. Choose a Git repository inside it.";
 
 /**
  * Rejects folders that would expose the admin token or a user's whole account.
@@ -133,7 +137,7 @@ export class Projects {
     return roots;
   }
 
-  /** `exact` keeps a path that became a link from approving its target. */
+  /** An exact approval must not follow a changed link or replace a parent grant. */
   async register(
     path: string,
     kind: "repository" | "parent" = "repository",
@@ -151,10 +155,6 @@ export class Projects {
       );
     }
 
-    if (!(await stat(actual)).isDirectory()) {
-      throw new Error("Project root must be a directory");
-    }
-
     if (kind === "repository") {
       const root = await gitWorkTreeRoot(actual);
 
@@ -167,11 +167,17 @@ export class Projects {
       }
     }
 
-    this.database.orm
+    const result = this.database.orm
       .insert(projectRoots)
       .values({ path: actual, kind })
-      .onConflictDoUpdate({ target: projectRoots.path, set: { kind } })
+      .onConflictDoUpdate({
+        target: projectRoots.path,
+        set: { kind },
+        setWhere: exact ? eq(projectRoots.kind, kind) : undefined,
+      })
       .run();
+
+    if (!result.changes) throw new Error(parentApprovalConflict);
 
     this.gitStates.delete(actual);
     this.refresh();
@@ -398,14 +404,14 @@ export class Projects {
     return { repository };
   }
 
+  /** Only the grant at this path, excluding inherited access. */
+  registeredKind(repository: string) {
+    return this.refresh().find((row) => row.path === repository)?.kind;
+  }
+
   /** Folder trust requires an individual registration at the canonical path. */
   assertRegisteredRepository(path: string, canonical = path) {
-    if (
-      path !== canonical ||
-      !this.refresh().some(
-        (row) => row.path === path && row.kind === "repository",
-      )
-    ) {
+    if (path !== canonical || this.registeredKind(path) !== "repository") {
       throw new Error(
         "Choose an individually registered project in Manage projects.",
       );

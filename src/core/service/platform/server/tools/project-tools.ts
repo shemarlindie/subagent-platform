@@ -96,7 +96,9 @@ export function projectTools(c: Control, owner: string) {
         exact: z
           .boolean()
           .optional()
-          .describe("Refuse a path that leads to another folder."),
+          .describe(
+            "Reject a redirected path or a conflicting parent approval.",
+          ),
       }),
       run: async (a) => {
         if (!c.projects) {

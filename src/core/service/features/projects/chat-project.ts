@@ -7,9 +7,14 @@ import { accessibleRealpath, within } from "../workspaces/workspace.ts";
 import {
   hostProjectCandidate,
   isGitRoot,
+  isPlainParent,
   registeredFolder,
 } from "./host-project.ts";
-import { approvedFolder, projectRepository } from "./projects.ts";
+import {
+  approvedFolder,
+  parentApprovalConflict,
+  projectRepository,
+} from "./projects.ts";
 
 /** The panel and get_current_project use the same read-only approval check. */
 export async function resolveHostProject(
@@ -21,16 +26,15 @@ export async function resolveHostProject(
   const candidate = await hostProjectCandidate(c, directory, session);
   if (!candidate) return undefined;
 
+  const auto = session
+    ? !isPlainParent(c, candidate)
+    : isGitRoot(candidate) &&
+      !!c.projects &&
+      c.settings.shared(owner).projects.auto_register_chat;
+
   return {
     repository: await approvedFolder(c, candidate.repository),
-    candidate: {
-      ...candidate,
-      auto_register:
-        session ||
-        (isGitRoot(candidate) &&
-          !!c.projects &&
-          c.settings.shared(owner).projects.auto_register_chat),
-    },
+    candidate: { ...candidate, auto_register: auto },
   };
 }
 
@@ -156,22 +160,23 @@ async function otherProject(c: Control, actual: string) {
   try {
     return await projectRepository(c, actual);
   } catch (error) {
-    const registered = registeredFolder(c, actual);
-    if (registered === actual) throw error;
+    // Only probe Git inside a saved project or parent.
+    const roots = c.projects
+      ?.list()
+      .filter((row) => within(row.repository, actual));
 
-    // Only look for a containing checkout under a saved project or parent.
-    const covered = c.projects?.covers(actual);
+    if (!roots?.length) throw needsApproval(actual);
+    const exact = roots.find((row) => row.repository === actual);
+    if (exact?.kind === "repository") throw error;
 
-    if (registered || covered) {
-      const checkout = await gitWorkTreeRoot(actual);
+    const checkout = await gitWorkTreeRoot(actual);
 
-      if (checkout && checkout !== actual) {
-        throw new Error(`Use the checkout root ${checkout}.`, { cause: error });
-      }
-
-      if (checkout && covered) throw error;
+    if (checkout && checkout !== actual) {
+      throw new Error(`Use the checkout root ${checkout}.`, { cause: error });
     }
 
+    if (checkout && roots.some((row) => row.kind === "parent")) throw error;
+    if (exact) throw new Error(parentApprovalConflict, { cause: error });
     throw needsApproval(actual);
   }
 }
@@ -200,8 +205,14 @@ export async function sessionProject(
 
   const target = await sessionTarget(c, root, folder, actual);
 
+  if (isPlainParent(c, candidate)) {
+    if (target === root) throw new Error(parentApprovalConflict);
+
+    return target;
+  }
+
   if (c.projects && !(await approvedFolder(c, root))) {
-    await c.projects.register(root);
+    await c.projects.register(root, "repository", true);
   }
 
   return target;
@@ -210,7 +221,9 @@ export async function sessionProject(
 /** What an unapproved project needs before a task can use it. */
 function approvalStep(session: boolean, auto: boolean) {
   if (session) {
-    return "Omit repository to start a task here and approve this project.";
+    return auto
+      ? "Omit repository to start a task here and approve this project."
+      : parentApprovalConflict;
   }
 
   return auto
