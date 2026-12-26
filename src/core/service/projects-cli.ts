@@ -1,4 +1,4 @@
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 
 import { Projects } from "./features/projects/projects.ts";
 import { Store } from "./features/tasks/storage/store.ts";
@@ -6,7 +6,7 @@ import { Workspaces } from "./features/workspaces/workspace.ts";
 import { backUpBeforeMigrating } from "./platform/database/backup.ts";
 import { dataDirectory } from "./platform/service/environment.ts";
 import { ensureDataDirectory } from "./platform/service/private-storage.ts";
-import { databasePath } from "./platform/service/runtime.ts";
+import { databasePath, worktreeRoot } from "./platform/service/runtime.ts";
 
 const data = dataDirectory();
 ensureDataDirectory(data);
@@ -16,7 +16,7 @@ const store = new Store(databasePath(data));
 try {
   const projects = new Projects(
     store.database,
-    new Workspaces(join(data, "worktrees"), []),
+    new Workspaces(worktreeRoot(data), []),
   );
 
   const [command, path] = process.argv.slice(2);

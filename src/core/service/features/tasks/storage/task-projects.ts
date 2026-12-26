@@ -1,9 +1,24 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { sep } from "node:path";
+
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 import type { Projects } from "../../projects/projects.ts";
 import { linkedCheckout, missingCheckout } from "../../workspaces/checkout.ts";
-import { tasks } from "./schema.ts";
+import { tasks, taskWorkspaces } from "./schema.ts";
 import type { Store } from "./store.ts";
+
+/** Older services recorded the configured data path even when it was a symlink. */
+export function resolveTaskWorktrees(store: Store, from: string, root: string) {
+  if (from === root) return;
+
+  const prefix = from + sep;
+
+  store.database.orm.run(sql`
+    update ${taskWorkspaces}
+    set path = ${root + sep} || substr(path, length(${prefix}) + 1)
+    where strategy = 'worktree' and instr(path, ${prefix}) = 1
+  `);
+}
 
 /**
  * Older rows have no project. Probe each surviving approved checkout once.

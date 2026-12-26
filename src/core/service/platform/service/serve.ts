@@ -1,4 +1,4 @@
-import { chmodSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { Projects } from "../../features/projects/projects.ts";
@@ -9,7 +9,10 @@ import {
   flushTimingLog,
 } from "../../features/tasks/runtime/timing.ts";
 import { Store } from "../../features/tasks/storage/store.ts";
-import { fillTaskProjects } from "../../features/tasks/storage/task-projects.ts";
+import {
+  fillTaskProjects,
+  resolveTaskWorktrees,
+} from "../../features/tasks/storage/task-projects.ts";
 import { Workspaces } from "../../features/workspaces/workspace.ts";
 import { backUpBeforeMigrating, maintainBackups } from "../database/backup.ts";
 import { useIncrementalVacuum } from "../database/database.ts";
@@ -26,7 +29,12 @@ import { networkOrigins } from "./network.ts";
 import { PortInUseError } from "./port.ts";
 import { ensureDataDirectory } from "./private-storage.ts";
 import { inspectProcessIdentity } from "./process-info.ts";
-import { databasePath, defaultPort, packagePath } from "./runtime.ts";
+import {
+  databasePath,
+  defaultPort,
+  packagePath,
+  worktreeRoot,
+} from "./runtime.ts";
 import { adminToken } from "./token.ts";
 
 export type ServeOptions = {
@@ -136,7 +144,7 @@ export async function serve({
 
   const c = new Control(
     store,
-    new Workspaces(join(realpathSync(data), "worktrees"), []),
+    new Workspaces(worktreeRoot(data), []),
     providers,
     concurrency,
   );
@@ -182,6 +190,7 @@ export async function serve({
 
   try {
     const recoveryStarted = performance.now();
+    resolveTaskWorktrees(store, join(data, "worktrees"), c.workspaces.root);
     await fillTaskProjects(store, c.projects);
     await c.recover();
 
