@@ -11,7 +11,7 @@ export interface ProviderFolderTrust {
     decision: FolderDecision,
     check: () => void,
     expectedHome?: string,
-  ): Promise<TrustPrompt>;
+  ): Promise<TrustPrompt & { home: string }>;
   /** Notifies after each attempt to save trust, as a failed one can still apply. */
   watch(listener: () => void): void;
 }

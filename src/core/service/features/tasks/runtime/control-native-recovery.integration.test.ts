@@ -544,79 +544,92 @@ test.each([2, null])(
   },
 );
 
-test.each(["the budget is spent", "project settings change"])(
-  "a retained handoff leaves the message queued after %s",
-  async (reason) => {
-    const started = Promise.withResolvers<RunContext>();
-    const finish = Promise.withResolvers<void>();
-    let settings = true;
+test.each([
+  "the budget is spent",
+  "project settings change",
+  "inspection fails",
+])("a retained handoff leaves the message queued after %s", async (reason) => {
+  const started = Promise.withResolvers<RunContext>();
+  const finish = Promise.withResolvers<void>();
+  let settings = true;
 
-    const worker = Object.assign(new TestProvider(), {
-      retainsExecution: true as const,
-      projectSettings: {
-        async inspect({ repository }) {
-          return { source: repository, settings, servers: false };
-        },
-        apply() {},
-        clear() {},
-      } satisfies ProviderProjectSettings,
-    });
+  const worker = Object.assign(new TestProvider(), {
+    retainsExecution: true as const,
+    projectSettings: {
+      async inspect({ repository }) {
+        return { source: repository, settings, servers: false };
+      },
+      apply() {},
+      clear() {},
+    } satisfies ProviderProjectSettings,
+  });
 
-    worker.run = async (ctx) => {
-      ctx.execution?.publishRoot({ reply: "first" }, Date.now());
-      started.resolve(ctx);
-      await finish.promise;
+  worker.run = async (ctx) => {
+    ctx.execution?.publishRoot({ reply: "first" }, Date.now());
+    started.resolve(ctx);
+    await finish.promise;
 
-      return { reply: "done" };
-    };
+    return { reply: "done" };
+  };
 
-    const { c, repo, store } = await setup(worker);
+  const { c, repo, store } = await setup(worker);
 
-    try {
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 
-      const task = await c.start(
-        "alice",
-        {
-          ...input(repo),
-          budget: { max_runtime_minutes: 1 },
-        },
-        testHost,
+    const task = await c.start(
+      "alice",
+      {
+        ...input(repo),
+        budget: { max_runtime_minutes: 1 },
+      },
+      testHost,
+    );
+
+    const ctx = await started.promise;
+    await c.send("alice", task.id, "continue", "user");
+    assert.ok(ctx.execution);
+
+    if (reason === "the budget is spent") {
+      // The deadline passes before its timer runs.
+      vi.setSystemTime(Date.now() + 61_000);
+
+      await assert.rejects(
+        ctx.execution.nextRoot(),
+        (error) =>
+          error instanceof RunError &&
+          error.code === "runtime_budget_exhausted",
       );
-
-      const ctx = await started.promise;
-      await c.send("alice", task.id, "continue", "user");
-      assert.ok(ctx.execution);
-
-      if (reason === "the budget is spent") {
-        // The deadline passes before its timer runs.
-        vi.setSystemTime(Date.now() + 61_000);
-
-        await assert.rejects(
-          ctx.execution.nextRoot(),
-          (error) =>
-            error instanceof RunError &&
-            error.code === "runtime_budget_exhausted",
-        );
-      } else {
+    } else {
+      if (reason === "project settings change") {
         settings = false;
-        assert.equal(await ctx.execution.nextRoot(), undefined);
+      } else {
+        vi.spyOn(worker.projectSettings, "inspect").mockRejectedValueOnce(
+          new Error("Worker unavailable"),
+        );
       }
 
-      const saved = store.get(task.id, "alice");
-      assert.equal(saved.turn, 1);
-
-      assert.deepEqual(
-        saved.queue.map((m) => m.message),
-        ["continue"],
-      );
-    } finally {
-      vi.useRealTimers();
-      finish.resolve();
-      await c.close();
+      assert.equal(await ctx.execution.nextRoot(), undefined);
     }
-  },
-);
+
+    const saved = store.get(task.id, "alice");
+    assert.equal(saved.turn, 1);
+
+    assert.deepEqual(
+      saved.queue.map((m) => m.message),
+      ["continue"],
+    );
+
+    if (reason === "inspection fails") {
+      vi.setSystemTime(Date.now() + 5000);
+      assert.ok(await ctx.execution.nextRoot());
+    }
+  } finally {
+    vi.useRealTimers();
+    finish.resolve();
+    await c.close();
+  }
+});
 
 test.each(["running", "published", "published past its budget"])(
   "a restart ends a %s turn at once",

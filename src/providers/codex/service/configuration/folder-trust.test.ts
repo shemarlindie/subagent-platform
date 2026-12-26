@@ -24,7 +24,11 @@ function layers(version: string, choice?: string) {
 
 it("reads back the current state after a conflict, write failure or unexpected effective choice", async () => {
   const request = vi.fn<() => Promise<unknown>>();
-  const trust = codexFolderTrust((operation) => operation({ request }));
+
+  const trust = codexFolderTrust((operation) =>
+    operation({ request, home: "/fixture/home" }),
+  );
+
   request.mockResolvedValueOnce(layers("2", "untrusted"));
 
   expect(await trust.write(decision, check)).toMatchObject({
@@ -88,7 +92,10 @@ it("uses native project layer status without taking a trust entry from project f
       ],
     });
 
-  const trust = codexFolderTrust((operation) => operation({ request }));
+  const trust = codexFolderTrust((operation) =>
+    operation({ request, home: "/fixture/home" }),
+  );
+
   expect((await trust.read(repository)).effective).toBe("untrusted");
   expect((await trust.read(repository)).effective).toBeNull();
   expect((await trust.read(repository)).effective).toBe("trusted");

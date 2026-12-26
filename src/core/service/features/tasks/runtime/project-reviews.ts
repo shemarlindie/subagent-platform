@@ -43,7 +43,10 @@ export class ProjectReviews {
   }
 
   /** An approval from another request changes the prompt, never the list of starts released. */
-  approvalSaved(owner: string, saved: ProjectReview) {
+  approvalSaved(
+    owner: string,
+    saved: Pick<ProjectReview, "kind" | "provider" | "repository" | "home">,
+  ) {
     this.c.store.transaction(() => {
       for (const task of this.c.store.withStatus(["waiting"])) {
         const review = task.project_review;

@@ -874,6 +874,9 @@ test("bare models use only a unique cached catalog outside the project", async (
   await c.availableWorkers("alice", repo);
   await assert.rejects(start("opus"), /Name the worker provider/);
   await c.availableWorkers("alice");
+  // A failed refresh keeps the last valid catalog until it expires.
+  vi.spyOn(claude, "models").mockRejectedValueOnce(new Error("Offline"));
+  await c.availableWorkers("alice");
   check.mockClear();
   const task = await start();
   assert.equal(task.provider, "claude");

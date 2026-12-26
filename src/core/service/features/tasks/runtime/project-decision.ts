@@ -252,8 +252,8 @@ export async function prepareStart(
     }
 
     if (
-      fingerprint(current.scope, current.plan) !==
-      fingerprint(inspection.scope, inspection.plan)
+      current.plan?.workspace !== inspection.plan?.workspace ||
+      fingerprint(current.scope) !== fingerprint(inspection.scope)
     ) {
       throw new Error(
         "The settings source or revision changed during startup. Retry this request.",

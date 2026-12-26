@@ -191,6 +191,8 @@ export async function inspectTask(c: Context, provider: Provider, task: Task) {
   const changedSource = sourceChanged(previous, state, identity);
 
   const protections = !!exception || changedSource;
+  // Only a checkout risk binds a decision to one commit.
+  const revision = filter || protections ? commit : undefined;
   const kind = state.review ?? (filter || protections ? "worktree" : undefined);
 
   const group = fingerprint(
@@ -200,7 +202,7 @@ export async function inspectTask(c: Context, provider: Provider, task: Task) {
     policy,
     approval?.version,
     state,
-    commit,
+    revision,
     driver,
     protections,
     kind === "worktree" ? task.id : undefined,
@@ -250,7 +252,7 @@ export async function inspectTask(c: Context, provider: Provider, task: Task) {
         home,
         trust,
         workspace,
-        revision: commit,
+        revision,
         settings_off: state.settings_off,
         integrations: state.integrations,
         offer_servers: kind === "allow" && state.offer_servers,

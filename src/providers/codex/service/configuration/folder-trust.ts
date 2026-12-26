@@ -32,8 +32,7 @@ const response = z.object({
   ),
 });
 
-type Client = Pick<AppServerClient, "request"> &
-  Partial<Pick<AppServerClient, "home">>;
+type Client = Pick<AppServerClient, "request" | "home">;
 
 async function configuration(client: Client, repository: string) {
   const { layers } = response.parse(
@@ -102,11 +101,9 @@ const startupActions = z.object({
 
 /** A command can operate on the checkout even when its own path looks unrelated. */
 async function personalStartup(
-  home: string | undefined,
+  home: string,
   { layers }: Awaited<ReturnType<typeof configuration>>,
 ) {
-  if (!home) return true;
-
   for (const layer of layers) {
     if (layer.disabledReason || layer.name.type === "project") continue;
     const { mcp_servers, plugins, hooks } = startupActions.parse(layer.config);
@@ -240,7 +237,7 @@ async function write(
     }
   }
 
-  return { folder_trust: state, error };
+  return { folder_trust: state, error, home: client.home };
 }
 
 type WithClient = <T>(

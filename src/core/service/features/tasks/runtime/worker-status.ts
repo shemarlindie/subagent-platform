@@ -165,7 +165,7 @@ export async function readWorkers(
         independent,
       });
 
-      if (independent && catalog !== "omit" && current()) {
+      if (independent && status.models && current()) {
         c.catalogs.save(owner, status);
       }
 

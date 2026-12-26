@@ -2,7 +2,7 @@ import type { Provider, RunContext } from "../../providers/types.ts";
 import type { ActiveTurn } from "./active-turn.ts";
 import { runtimeDeadline } from "./budget.ts";
 import type { Control } from "./control.ts";
-import { verifyLaunch } from "./project-launch.ts";
+import { launchMatches } from "./project-launch.ts";
 import {
   deliverNext,
   finishSteers,
@@ -21,6 +21,7 @@ export function retainedRoots(
   const { store, changes, prompts } = control;
   const { task } = active;
   let needsNewServer = false;
+  let retryAfter = 0;
   const queued = () => (task.queue_paused ? undefined : task.queue[0]);
 
   return {
@@ -54,16 +55,19 @@ export function retainedRoots(
       });
     },
     async nextRoot() {
-      if (needsNewServer || !queued()) return;
+      if (needsNewServer || !queued() || Date.now() < retryAfter) return;
 
       try {
-        await verifyLaunch(control, task, provider);
+        needsNewServer = !(await launchMatches(control, task, provider));
       } catch {
-        // The scheduler will recheck the queued message after this server retires.
-        needsNewServer = true;
+        // Avoid starting an inspection on every poll while the worker is unavailable.
+        retryAfter = Date.now() + 2000;
 
         return;
       }
+
+      // The scheduler rechecks the queued message after this server retires.
+      if (needsNewServer) return;
 
       // A message can be reordered or cancelled during the check.
       const next = queued();

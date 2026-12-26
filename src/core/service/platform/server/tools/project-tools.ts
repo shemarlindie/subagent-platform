@@ -138,7 +138,18 @@ export function projectTools(c: Control, owner: string) {
           decision.repository,
         );
 
-        return trust.write(decision, check);
+        const { home, ...result } = await trust.write(decision, check);
+
+        if (!result.error && result.folder_trust.effective === "trusted") {
+          c.reviews.approvalSaved(owner, {
+            kind: "trust",
+            provider,
+            repository: result.folder_trust.repository,
+            home,
+          });
+        }
+
+        return result;
       },
     }),
     app_register_project: tool({

@@ -95,16 +95,21 @@ export async function checkQueuedProject(
   }
 }
 
-/** Catch changes during policy discovery or session validation before the provider receives input. */
-export async function verifyLaunch(c: Control, t: Task, provider: Provider) {
-  if (!provider.projectSettings) return;
+/** A different scope needs a fresh start. A failed inspection can be retried. */
+export async function launchMatches(c: Control, t: Task, provider: Provider) {
+  if (!provider.projectSettings) return true;
   const { review, scope, plan } = await inspectTask(c, provider, t);
 
-  if (
-    review ||
-    plan?.commit ||
-    fingerprint(scope) !== fingerprint(t.project_scope)
-  ) {
+  return (
+    !review &&
+    !plan?.commit &&
+    fingerprint(scope) === fingerprint(t.project_scope)
+  );
+}
+
+/** Catch changes during policy discovery or session validation before the provider receives input. */
+export async function verifyLaunch(c: Control, t: Task, provider: Provider) {
+  if (!(await launchMatches(c, t, provider))) {
     throw new Error(
       "Project settings changed before launch. Retry to check the current settings.",
     );
