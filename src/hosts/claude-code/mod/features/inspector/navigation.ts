@@ -3,6 +3,7 @@ import type { Snapshot } from "../../../../../panel/app/state/types.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import type { LocalState } from "../../runtime/local-state.ts";
 import { view } from "../../ui/view.ts";
+import { projectReview } from "../projects/project-review.ts";
 
 type DeskPage =
   "desk" | "conversation" | "plan" | "actions" | "worker" | "usage";
@@ -33,7 +34,7 @@ export function canOpenTask(state: Snapshot, local: LocalState) {
   return (
     !state.busy &&
     !state.dialog &&
-    !local.get("project-review") &&
+    !projectReview(local) &&
     state.page === "tasks" &&
     !deciding
   );

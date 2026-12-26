@@ -1,10 +1,8 @@
 import { isSettingsPageDialog } from "../../../../panel/app/navigation/pages.ts";
 import { selectedTask } from "../../../../panel/app/state/selectors.ts";
 import { TaskPage } from "../features/inspector/task-page.tsx";
-import {
-  ProjectApproval,
-  projectReview,
-} from "../features/projects/project-approval.tsx";
+import { ProjectApproval } from "../features/projects/project-approval.tsx";
+import { projectReview } from "../features/projects/project-review.ts";
 import {
   PlanMeter,
   PlanUsagePage,

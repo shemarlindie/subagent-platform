@@ -8,7 +8,7 @@ import {
   ComposerPreview,
   HistoryCard,
 } from "./features/previews/task-preview.tsx";
-import { requestProjectReview } from "./features/projects/project-approval.tsx";
+import { requestProjectReview } from "./features/projects/project-review.ts";
 import {
   callPanelTool,
   MCP_SERVER,

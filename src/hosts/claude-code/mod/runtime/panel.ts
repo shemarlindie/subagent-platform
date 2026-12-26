@@ -7,6 +7,10 @@ import { selectedTask } from "../../../../panel/app/state/selectors.ts";
 import type { Snapshot } from "../../../../panel/app/state/types.ts";
 import { hostUiState } from "../../../../panel/app/view-state.ts";
 import { canOpenTask, taskPage } from "../features/inspector/navigation.ts";
+import {
+  closeProjectReview,
+  projectReview,
+} from "../features/projects/project-review.ts";
 import { refreshOnReset } from "../features/providers/plan-resets.ts";
 import { editingList } from "../features/tasks/list-view.ts";
 import type { Host } from "./host.ts";
@@ -209,7 +213,7 @@ export async function createPanel(host: Host): Promise<Panel> {
     storage,
 
     showSession(id) {
-      local.clear("project-review");
+      closeProjectReview(local);
 
       controller.run(() =>
         transport.showContext(id ? { conversation_id: id } : undefined),
@@ -237,7 +241,7 @@ export async function createPanel(host: Host): Promise<Panel> {
 
       if (
         id === before.selected &&
-        !local.get("project-review") &&
+        !projectReview(local) &&
         !before.browsing &&
         !before.dialog &&
         before.page === "tasks"
