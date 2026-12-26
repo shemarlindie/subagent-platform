@@ -9,7 +9,7 @@ import {
   isGitRoot,
   registeredFolder,
 } from "./host-project.ts";
-import { approvedFolder } from "./projects.ts";
+import { approvedFolder, projectRepository } from "./projects.ts";
 
 /** The panel and get_current_project use the same read-only approval check. */
 export async function resolveHostProject(
@@ -151,6 +151,31 @@ async function sessionTarget(
   throw needsApproval(checkout);
 }
 
+/** A wrong checkout path or failed Git probe cannot be fixed by approving it again. */
+async function otherProject(c: Control, actual: string) {
+  try {
+    return await projectRepository(c, actual);
+  } catch (error) {
+    const registered = registeredFolder(c, actual);
+    if (registered === actual) throw error;
+
+    // Only look for a containing checkout under a saved project or parent.
+    const covered = c.projects?.covers(actual);
+
+    if (registered || covered) {
+      const checkout = await gitWorkTreeRoot(actual);
+
+      if (checkout && checkout !== actual) {
+        throw new Error(`Use the checkout root ${checkout}.`, { cause: error });
+      }
+
+      if (checkout && covered) throw error;
+    }
+
+    throw needsApproval(actual);
+  }
+}
+
 /** Starting elsewhere needs an existing grant and must not approve the session folder. */
 export async function sessionProject(
   c: Control,
@@ -171,12 +196,7 @@ export async function sessionProject(
 
   const folder = await sessionFolder(root, actual);
 
-  if (!folder) {
-    const approved = await approvedFolder(c, actual);
-    if (!approved) throw needsApproval(actual);
-
-    return approved;
-  }
+  if (!folder) return otherProject(c, actual);
 
   const target = await sessionTarget(c, root, folder, actual);
 

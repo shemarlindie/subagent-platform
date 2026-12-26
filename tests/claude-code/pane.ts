@@ -53,6 +53,7 @@ test("only Allow tasks approves the displayed project", async ($, on) => {
   await waitFor("approve-project");
   await request("/demo/replacement");
   expect(await ui.find({ type: "Text", text: repository })).toBeDefined();
+  expect((await request(repository)).result).toContain("Opened");
   await press("approve-project");
   await waitFor("conversation");
   expect(approvals).toEqual([{ repository, exact: true }]);

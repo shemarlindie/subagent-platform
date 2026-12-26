@@ -413,14 +413,7 @@ export function register(on: On) {
           return { deny: "Pass review_project or task_id, not both." };
         }
 
-        const deny = requestProjectReview(active.local, review_project);
-        if (deny) return { deny };
-        const message = await active.host.openPane({ focus: false });
-
-        return {
-          result:
-            message + " Wait for the user to approve and ask you to retry.",
-        };
+        return requestProjectReview(active, review_project);
       }
 
       // The user may be typing, so the pane doesn't take the keyboard.

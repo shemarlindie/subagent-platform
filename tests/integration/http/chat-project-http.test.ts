@@ -379,6 +379,19 @@ test("Claude Code checks the requested project on every start without registerin
   const sibling = await start(inherited);
   assert.equal(sibling.status, 200);
   assert.equal((await sibling.json()).result.repository, inherited);
+
+  for (const root of [target, inherited]) {
+    const child = join(root, "src");
+    await mkdir(child);
+    const response = await start(child);
+    assert.equal(response.status, 400);
+
+    assert.equal(
+      (await response.json()).error,
+      `Use the checkout root ${root}.`,
+    );
+  }
+
   f.projects.remove(target);
   assert.equal((await start(target, true)).status, 400);
   assert.equal((await start(target)).status, 400);
