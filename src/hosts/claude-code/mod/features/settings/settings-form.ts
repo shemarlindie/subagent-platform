@@ -16,10 +16,7 @@ import {
 import type { Panel } from "../../runtime/panel.ts";
 import { view } from "../../ui/view.ts";
 
-/**
- * Claude Code tasks always use the session's project, which starting a task
- * approves, so the pane leaves out the chat project approval setting.
- */
+/** Automatic chat project registration is a Codex setting. */
 function paneSections(sections: SettingSection[]) {
   return sections.map((section) =>
     section.id === "approvals"

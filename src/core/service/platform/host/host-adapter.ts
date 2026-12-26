@@ -50,7 +50,7 @@ export interface HostAdapter {
   planUsageProvider?: string;
   /**
    * The directory hint is the folder the session runs in, set by the host.
-   * Starting a task approves it as the project and uses it by default.
+   * Local starts approve it. Starts elsewhere require an existing grant.
    */
   sessionProject?: true;
   /** MCP server capabilities beyond tools. */

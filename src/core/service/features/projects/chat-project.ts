@@ -1,10 +1,9 @@
-import { realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 
 import type { Control } from "../tasks/runtime/control.ts";
 import { listedWorktrees, worktreeMain } from "../workspaces/checkout.ts";
 import { gitRepositoryRoot, gitWorkTreeRoot } from "../workspaces/git.ts";
-import { within } from "../workspaces/workspace.ts";
+import { accessibleRealpath, within } from "../workspaces/workspace.ts";
 import {
   hostProjectCandidate,
   isGitRoot,
@@ -98,26 +97,32 @@ async function sessionFolder(root: string, actual: string) {
   return undefined;
 }
 
-/** Resolve a folder to its checkout or plain project without granting a new root. */
-async function sessionTarget(c: Control, root: string, repository: string) {
-  if (!isAbsolute(repository)) return undefined;
-  const actual = await realpath(repository).catch(() => undefined);
-  if (!actual || actual === root) return actual;
-
-  const folder = await sessionFolder(root, actual);
-  if (!folder) return undefined;
+/** Resolve a subfolder of the session checkout or one of its verified worktrees. */
+async function sessionTarget(
+  c: Control,
+  root: string,
+  folder: string,
+  actual: string,
+) {
+  if (actual === root) return root;
 
   const checkout = await gitWorkTreeRoot(actual);
 
   if (!checkout) {
-    if (folder !== root) return undefined;
+    if (folder !== root) {
+      throw new Error(`Cannot verify the worktree at ${folder}.`);
+    }
+
     // A separately approved plain subproject keeps its own scope.
     const registered = registeredFolder(c, actual);
 
     return registered && within(root, registered) ? registered : root;
   }
 
-  if (!within(folder, checkout)) return undefined;
+  if (!within(folder, checkout)) {
+    throw new Error(`Use the checkout root ${checkout}.`);
+  }
+
   if (checkout === folder) return checkout;
 
   // A worktree inside the session root inherits approval when the root is added.
@@ -134,7 +139,7 @@ async function sessionTarget(c: Control, root: string, repository: string) {
   );
 }
 
-/** Approve only the host's session project, after checking the requested target. */
+/** Starting elsewhere needs an existing grant and must not approve the session folder. */
 export async function sessionProject(
   c: Control,
   directory?: string,
@@ -145,14 +150,24 @@ export async function sessionProject(
 
   const root = candidate.repository;
 
-  const target =
-    repository === undefined ? root : await sessionTarget(c, root, repository);
+  if (repository !== undefined && !isAbsolute(repository)) {
+    throw new Error("Use an absolute repository path");
+  }
 
-  if (!target) {
+  const actual =
+    repository === undefined ? root : await accessibleRealpath(repository);
+
+  const folder = await sessionFolder(root, actual);
+
+  if (!folder) {
+    const approved = await approvedFolder(c, actual);
+    if (approved) return approved;
     throw new Error(
-      `Tasks from this session can only use its project, ${root}, or its linked worktrees.`,
+      `Cannot start a task in ${actual}. Check the project root and ask the user to approve it in Subagent Platform before retrying. Do not switch folders.`,
     );
   }
+
+  const target = await sessionTarget(c, root, folder, actual);
 
   if (c.projects && !(await approvedFolder(c, root))) {
     await c.projects.register(root);
@@ -163,7 +178,9 @@ export async function sessionProject(
 
 /** What an unapproved project needs before a task can use it. */
 function approvalStep(session: boolean, auto: boolean) {
-  if (session) return "Starting a task from this session approves it.";
+  if (session) {
+    return "Omit repository to start a task here and approve this project.";
+  }
 
   return auto
     ? "Starting a task for this repository from this chat adds it automatically. Otherwise ask the user to use Allow tasks here in the panel."
@@ -172,7 +189,7 @@ function approvalStep(session: boolean, auto: boolean) {
 
 /**
  * Read-only: report the thread's project and whether it is already approved.
- * `session` marks a host whose task starts approve the session's folder.
+ * `session` marks a host whose local starts approve the session's folder.
  */
 export async function currentChatProject(
   c: Control,

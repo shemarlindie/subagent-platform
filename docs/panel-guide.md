@@ -194,9 +194,9 @@ stopped.
 
 ## Manage projects
 
-Claude Code uses the [checkout you opened](configuration.md#repository-access),
-so there is nothing to manage. If you remove a task's project in Codex, the task
-offers **Add project** in both apps.
+You can [delegate across projects](configuration.md#repository-access) in either
+app. If you remove a task's project in Codex, the task offers **Add project** in
+both apps.
 
 To manage projects or change folder trust in Codex, open **Delegated Work** in
 the sidebar and choose **Manage projects…** from the project menu.

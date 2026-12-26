@@ -53,7 +53,7 @@ const startInput = (session?: true) =>
         ? startSchema.shape.repository
             .optional()
             .describe(
-              "Absolute folder in the session project or a linked worktree. Subfolders select their containing project or checkout. Omit to use the session project.",
+              "Omit to use and approve the session project. Pass an absolute path for a subfolder, a linked worktree or another approved project root. A path never grants access.",
             )
         : startSchema.shape.repository,
       conversation_id: startSchema.shape.conversation_id.nullable(),

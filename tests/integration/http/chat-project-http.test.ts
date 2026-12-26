@@ -310,6 +310,9 @@ test("Claude Code tasks use the session's project without an approval step", asy
   assert.equal(linkedStart.status, 200);
   assert.equal((await linkedStart.json()).result.repository, linked);
 
+  const inherited = await start(other, { repository: linked });
+  assert.equal((await inherited.json()).result.repository, linked);
+
   const nested = await f.repo("linked/nested");
   await f.projects.register(nested);
   const outside = await start(project, { repository: nested });
@@ -319,12 +322,66 @@ test("Claude Code tasks use the session's project without an approval step", asy
 
   const refused = await start(project, { repository: other });
   assert.equal(refused.status, 400);
-  assert.match((await refused.json()).error, /can only use its project/);
+  assert.ok((await refused.json()).error.includes(other));
   assert.ok(!registered(f).includes(other));
 });
 
+test("Claude Code checks the requested project on every start without registering the source", async (t) => {
+  const f = await fixture(t);
+  const source = await f.repo("source");
+  const target = join(f.dir, "other project");
+  await copyCommittedRepository(target);
+  const parent = join(f.dir, "projects");
+  const inherited = await f.repo("projects/client");
+  await f.projects.register(parent, "parent");
+
+  const headers = {
+    ...f.bearer,
+    ...hostHeader(source),
+    "X-Host": "claude-code",
+  };
+
+  const start = (repository: string, pane = false) =>
+    f.post(
+      pane ? "/api/user-tools/app_start_task" : "/api/tools/start_task",
+      {
+        ...startTask(repository),
+        provider: "fixture",
+        conversation_id: "session",
+        workspace_strategy: pane ? "worktree" : "current_repo",
+      },
+      headers,
+    );
+
+  const blocked = await start(target);
+  assert.equal(blocked.status, 400);
+  assert.ok((await blocked.json()).error.includes(target));
+
+  const approval = await f.post(
+    "/api/user-tools/app_register_project",
+    { repository: target, exact: true },
+    headers,
+  );
+
+  assert.equal(approval.status, 200);
+  const pane = await start(target, true);
+  assert.equal(pane.status, 200);
+  const task = (await pane.json()).result;
+  assert.equal(task.repository, target);
+  assert.equal(task.workspace_strategy, "worktree");
+  assert.equal(task.conversation_id, "session");
+
+  const sibling = await start(inherited);
+  assert.equal(sibling.status, 200);
+  assert.equal((await sibling.json()).result.repository, inherited);
+  f.projects.remove(target);
+  assert.equal((await start(target, true)).status, 400);
+  assert.equal((await start(target)).status, 400);
+  assert.deepEqual(registered(f), [parent]);
+});
+
 testDirectoryLinks(
-  "a plain Claude Code session stays inside its own folder even with other approvals",
+  "a plain Claude Code session keeps its own default when another project is approved",
   async (linkDirectory, t) => {
     const f = await fixture(t);
     const parent = join(f.dir, "reports");
@@ -362,16 +419,8 @@ testDirectoryLinks(
         { ...headers, ...hostHeader(directory) },
       );
 
-    assert.equal((await start(parent)).status, 400);
-
-    const pane = await f.post(
-      "/api/user-tools/app_start_task",
-      startTask(parent),
-      headers,
-    );
-
-    assert.equal(pane.status, 400);
-    assert.match((await pane.json()).error, /can only use its project/);
+    assert.equal((await start(parent)).status, 200);
+    assert.deepEqual(registered(f), [parent]);
 
     const missing = await f.post("/api/tools/start_task", startTask(parent), {
       ...f.bearer,
@@ -382,8 +431,11 @@ testDirectoryLinks(
     assert.match((await missing.json()).error, /session's folder/);
 
     const outside = join(child, "outside");
-    await linkDirectory(parent, outside);
-    assert.equal((await start(outside)).status, 400);
+    const destination = await f.repo("unapproved");
+    await linkDirectory(destination, outside);
+    const escaped = await start(outside);
+    assert.equal(escaped.status, 400);
+    assert.ok((await escaped.json()).error.includes(destination));
     assert.equal((await start(parent, join(f.dir, "gone"))).status, 400);
 
     for (const target of [undefined, notes]) {
