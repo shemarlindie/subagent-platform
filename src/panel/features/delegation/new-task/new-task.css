@@ -98,10 +98,8 @@
 .profile-settings-toggle {
   gap: 4px;
   padding: 0 7px;
-  background: transparent;
 }
 .profile-settings-toggle:hover:not(:disabled) {
-  background: var(--hover);
   color: var(--text);
 }
 /* The button's gap already spaces it. */
