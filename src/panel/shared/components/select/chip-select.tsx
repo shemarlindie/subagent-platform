@@ -3,10 +3,9 @@ import { Combobox } from "@base-ui/react/combobox";
 import { Select } from "@base-ui/react/select";
 import { useRef, type ReactNode } from "react";
 
-import { Chevron } from "../chevron.tsx";
 import { Icon, type IconName } from "../icons/icons.tsx";
-import { LoadingSpinner } from "../loading-spinner/loading-spinner.tsx";
 import { TooltipWrapper } from "../tooltip.tsx";
+import { ChipCaret } from "./chip-caret.tsx";
 import { LookupField } from "./lookup-field.tsx";
 import {
   SELECT_ACTION_VALUE,
@@ -157,7 +156,7 @@ function ChipSelectTrigger({
     >
       <Trigger
         id={id}
-        className="chip-select"
+        className="option-chip chip-select"
         // Select takes a disabled trigger out of the tab order, so put it back.
         render={<Button focusableWhenDisabled tabIndex={0} />}
         aria-busy={loading || undefined}
@@ -196,12 +195,8 @@ function ChipSelectValue({
   return (
     <>
       {icon && <Icon name={icon} size={10} className="chip-select-icon" />}
-      {!iconOnly && <span className="chip-select-value">{text}</span>}
-      {(!iconOnly || loading) && (
-        <span className="chip-select-caret" aria-hidden="true">
-          {loading ? <LoadingSpinner /> : <Chevron size={10} />}
-        </span>
-      )}
+      {!iconOnly && <span className="text-ellipsis">{text}</span>}
+      {(!iconOnly || loading) && <ChipCaret loading={loading} />}
     </>
   );
 }
