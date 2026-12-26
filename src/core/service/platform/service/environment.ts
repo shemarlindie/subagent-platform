@@ -11,8 +11,6 @@ export const windowsPowerShell = win32.join(
 );
 
 const prefix = "SUBAGENT_PLATFORM_";
-/** Releases before the rename used this prefix. Only worker filtering reads it. */
-const legacyPrefix = "SUBAGENT_EXTENSION_FOR_CODEX_";
 
 /** Settings documented for users. */
 type Setting =
@@ -41,14 +39,9 @@ export function clearSetting(name: Setting) {
 export const variableKey = (name: string, platform = process.platform) =>
   platform === "win32" ? name.toUpperCase() : name;
 
-/**
- * Whether a variable belongs to the service. A leftover variable with the
- * legacy prefix can still hold a secret, such as the admin token.
- */
+/** Whether a variable belongs to the service. */
 export function isServiceVariable(name: string, platform = process.platform) {
-  const key = variableKey(name, platform);
-
-  return key.startsWith(prefix) || key.startsWith(legacyPrefix);
+  return variableKey(name, platform).startsWith(prefix);
 }
 
 /** Pass host variables to workers without exposing service settings or its listener port. */
