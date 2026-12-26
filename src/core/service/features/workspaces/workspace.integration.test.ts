@@ -108,7 +108,6 @@ test("inspecting creation and restoration pins the revision without running a Gi
 
   const original = await inspect();
   assert.ok(original?.commit);
-  assert.equal(original.filter, undefined);
 
   await git(repository, [
     "config",
@@ -118,6 +117,8 @@ test("inspecting creation and restoration pins the revision without running a Gi
 
   const reviewed = await inspect();
   assert.ok(reviewed?.filter);
+  // Git can already have checkout filters installed for this user.
+  assert.notEqual(reviewed.filter, original.filter);
 
   await assert.rejects(
     workspaces.materialize(candidate, original),
