@@ -19,6 +19,7 @@ import {
 import { gitState, gitWorkTreeRoot } from "../workspaces/git.ts";
 import {
   accessibleRealpath,
+  ProjectTargetError,
   within,
   type Workspaces,
 } from "../workspaces/workspace.ts";
@@ -177,7 +178,7 @@ export class Projects {
       })
       .run();
 
-    if (!result.changes) throw new Error(parentApprovalConflict);
+    if (!result.changes) throw new ProjectTargetError(parentApprovalConflict);
 
     this.gitStates.delete(actual);
     this.refresh();

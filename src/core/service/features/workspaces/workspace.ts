@@ -45,6 +45,11 @@ export function untrustedNetworkPath(path: string, trusted: string[]) {
   );
 }
 
+/** A task destination the caller must change or get approved. */
+export class ProjectTargetError extends Error {
+  override name = "ProjectTargetError";
+}
+
 /**
  * A folder's real path, once the service can read it. macOS privacy controls
  * and file permissions both surface here, so the user learns what to change.
@@ -54,7 +59,7 @@ export async function accessibleRealpath(path: string) {
     const actual = await realpath(path);
 
     if (!(await stat(actual)).isDirectory()) {
-      throw new Error("Project root must be a directory");
+      throw new ProjectTargetError("Project root must be a directory");
     }
 
     await (await opendir(actual)).close();

@@ -4,7 +4,11 @@ import { isAbsolute } from "node:path";
 import type { Control } from "../tasks/runtime/control.ts";
 import { listedWorktrees, worktreeMain } from "../workspaces/checkout.ts";
 import { gitRepositoryRoot, gitWorkTreeRoot } from "../workspaces/git.ts";
-import { accessibleRealpath, within } from "../workspaces/workspace.ts";
+import {
+  accessibleRealpath,
+  ProjectTargetError,
+  within,
+} from "../workspaces/workspace.ts";
 import {
   hostProjectCandidate,
   isGitRoot,
@@ -39,7 +43,7 @@ export async function resolveHostProject(
   };
 }
 
-export class ChatSubfolderError extends Error {
+class ChatSubfolderError extends ProjectTargetError {
   override name = "ChatSubfolderError";
 }
 
@@ -110,7 +114,7 @@ async function sessionFolder(root: string, actual: string) {
 function needsApproval(repository: string) {
   const request = JSON.stringify({ review_project: repository });
 
-  return new Error(
+  return new ProjectTargetError(
     `Check the project root. To request approval, call open_panel with ${request}. Wait for the user to approve and ask you to retry. Keep the same destination.`,
   );
 }
@@ -138,13 +142,13 @@ async function sessionTarget(
   }
 
   if (!within(folder, checkout)) {
-    throw new Error(`Use the checkout root ${checkout}.`);
+    throw new ChatSubfolderError(`Use the checkout root ${checkout}.`);
   }
 
   if (checkout === folder) return checkout;
 
   if (folder !== root) {
-    throw new Error(
+    throw new ProjectTargetError(
       `Open a session in the nested repository ${checkout} to start a task there.`,
     );
   }
@@ -177,11 +181,17 @@ async function otherProject(c: Control, actual: string) {
     const checkout = await gitWorkTreeRoot(actual);
 
     if (checkout && checkout !== actual) {
-      throw new Error(`Use the checkout root ${checkout}.`, { cause: error });
+      throw new ChatSubfolderError(`Use the checkout root ${checkout}.`, {
+        cause: error,
+      });
     }
 
     if (checkout && roots.some((row) => row.kind === "parent")) throw error;
-    if (exact) throw new Error(parentApprovalConflict, { cause: error });
+
+    if (exact) {
+      throw new ProjectTargetError(parentApprovalConflict, { cause: error });
+    }
+
     throw needsApproval(actual);
   }
 }
@@ -198,7 +208,7 @@ export async function sessionProject(
   const root = candidate.repository;
 
   if (repository !== undefined && !isAbsolute(repository)) {
-    throw new Error("Use an absolute repository path");
+    throw new ProjectTargetError("Use an absolute repository path");
   }
 
   const actual =
@@ -211,7 +221,7 @@ export async function sessionProject(
   const target = await sessionTarget(c, root, folder, actual);
 
   if (isPlainParent(c, candidate)) {
-    if (target === root) throw new Error(parentApprovalConflict);
+    if (target === root) throw new ProjectTargetError(parentApprovalConflict);
 
     return target;
   }
