@@ -167,7 +167,6 @@ export class NewTaskLoader {
 
         const target = delegationTarget(
           settled,
-          settled.projects,
           this.context.explicitSelection(),
         );
 

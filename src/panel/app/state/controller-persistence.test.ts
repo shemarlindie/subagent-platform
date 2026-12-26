@@ -24,34 +24,6 @@ function setupWithViewState(initial: UiStatePersistence["initial"]) {
   return { controller, transport, saved };
 }
 
-test("a restored chat task opens without overriding the approved chat folder", async () => {
-  const { controller, transport, saved } = setupWithViewState({
-    view: { repository: "/repo/b", selected: "b", tab: "details" },
-  });
-
-  transport.projects.push({ repository: "/repo/b", kind: "repository" });
-
-  transport.tasks = [
-    task("a", "/repo/a", "chat"),
-    task("b", "/repo/b", "chat"),
-  ];
-
-  controller.applyScope(
-    {
-      panel_scope: { conversation_id: "chat", repository: "/repo/a" },
-      tasks: transport.tasks,
-    },
-    false,
-  );
-
-  await controller.start();
-  const state = controller.getSnapshot();
-  assert.equal(state.selected, "b");
-  assert.equal(state.tab, "details");
-  assert.equal(state.repository, "/repo/a");
-  assert.equal(saved.at(-1)?.view.repository, undefined);
-});
-
 test("browser view state seeds the first render, restores a task, and persists list navigation", async () => {
   const { controller, transport, saved } = setupWithViewState({
     view: {

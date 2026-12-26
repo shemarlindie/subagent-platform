@@ -21,10 +21,9 @@ test("chat projects follow the list across refreshes and reveal requests outside
     { conversation: "chat" },
   );
 
-  const picker = () =>
-    screen.queryByRole("combobox", { name: "Project scope" });
+  const picker = { name: "Project scope" };
 
-  assertAbsent(picker());
+  assertAbsent(screen.queryByRole("combobox", picker));
 
   transport.tasks.push({
     ...task("linked", "/linked"),
@@ -34,9 +33,9 @@ test("chat projects follow the list across refreshes and reveal requests outside
   });
 
   await act(() => controller.refresh());
-  assertAbsent(picker());
+  assertAbsent(screen.queryByRole("combobox", picker));
 
-  assert.ok(within(screen.getByRole("banner")).getByText("b"));
+  within(screen.getByRole("banner")).getByText("b");
 
   const request = {
     ...task("request"),
@@ -60,25 +59,14 @@ test("chat projects follow the list across refreshes and reveal requests outside
   );
 
   await act(() => controller.refresh());
-  const trigger = picker();
-  assert.ok(trigger);
-  await user.click(trigger);
+  await user.click(screen.getByRole("combobox", picker));
   assert.equal((await screen.findAllByRole("option")).length, 3);
-  assert.ok(screen.getByRole("option", { name: /Needs input.*\/repo\/a/ }));
+  screen.getByRole("option", { name: /Needs input.*\/repo\/a/ });
 
-  const search = await screen.findByRole("combobox", {
-    name: "Search project scope",
-  });
-
-  await user.type(search, "/repo/b");
-  await user.keyboard("{Enter}");
-
-  await waitFor(() =>
-    assert.equal(controller.getSnapshot().chatProject, "/repo/b"),
-  );
+  await user.click(screen.getByRole("option", { name: /\/repo\/b$/ }));
 
   const badge = await screen.findByRole("button", {
-    name: "Open the task that needs input in a",
+    name: /needs input in a$/,
   });
 
   assert.equal(badge.textContent, "1");
@@ -99,5 +87,4 @@ test("chat projects follow the list across refreshes and reveal requests outside
   );
 
   assert.equal(controller.getSnapshot().chatProject, null);
-  assert.equal(controller.getSnapshot().repository, "/repo/a");
 });

@@ -15,7 +15,7 @@ import type {
   Task,
 } from "../../../app/state/types.ts";
 import { singleChatProject } from "../../projects/chat-projects.ts";
-import { scopedProject, type ProjectScope } from "../../projects/selectors.ts";
+import { scopedProject } from "../../projects/selectors.ts";
 import { isPinned, pinnedTasks } from "../pins/pin-order.ts";
 import { statusTone } from "./task-status.ts";
 
@@ -109,14 +109,12 @@ export const matchesFilter = (task: Task, filter: Filter) =>
   filter === "all" ||
   (filter === "unread" ? Boolean(task.unread) : statusFilter(task) === filter);
 
-const listProject = (state: ProjectScope) =>
+const listProject = (state: TaskListState) =>
   state.chatProject ?? scopedProject(state);
 
 // Tasks in the chosen project and search, before the status filter applies.
 // Archived tasks are left out. The Projects page lists them.
-export function scopedTasks(
-  state: ProjectScope & Pick<TaskListState, "tasks" | "search">,
-) {
+export function scopedTasks(state: TaskListState) {
   const project = listProject(state);
 
   return state.tasks.filter(
@@ -159,7 +157,7 @@ export function visibleTaskList(state: TaskListState) {
   );
 
   const project = listProject(state) ?? singleChatProject(state);
-  const groups = project ? [] : tasksByProject(unpinned);
+  const groups = project ? [] : tasksByProject(unpinned, state, filter);
 
   const tasks = [
     ...pinned,
@@ -176,8 +174,24 @@ export const visibleTasks = (state: TaskListState) =>
 export type ProjectTasks = { project: string; tasks: Task[] };
 
 /** Keep groups in first-task order, with unresolved history last. */
-function tasksByProject(tasks: Task[]): ProjectTasks[] {
+function tasksByProject(
+  tasks: Task[],
+  state: TaskListState,
+  filter: Filter,
+): ProjectTasks[] {
   const groups = Map.groupBy(tasks, projectKey);
+
+  // Archiving a whole page can leave only older rows behind its cursor.
+  if (
+    listsReadCompleted(filter) &&
+    state.readCompleted &&
+    state.readCompletedPages.search === state.search
+  ) {
+    for (const key of Object.keys(state.readCompleted)) {
+      if (!groups.has(key) && unloadedTasks(state, key)) groups.set(key, []);
+    }
+  }
+
   const missing = groups.get(MISSING_CHECKOUTS);
 
   if (missing) {
@@ -236,14 +250,7 @@ export const listsReadCompleted = (filter: Filter) =>
  * current search, it counts them all.
  */
 export function unloadedTasks(
-  state: ProjectScope &
-    Pick<
-      TaskListState,
-      | "readCompleted"
-      | "readCompletedMatching"
-      | "readCompletedPages"
-      | "search"
-    >,
+  state: TaskListState,
   project = listProject(state),
 ) {
   const counts =

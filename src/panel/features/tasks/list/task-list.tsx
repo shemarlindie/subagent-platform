@@ -105,10 +105,9 @@ export function TaskList() {
 
   // Clearing a search leaves the previous rows on screen until the first page
   // arrives. "Show more" needs that page's cursor to advance.
-  const pageLoading = (key: string) =>
+  const pageLoading = (key: string, left: number) =>
     list.readCompletedPages.loading === key ||
-    (unloaded > 0 &&
-      unloadedTasks(list, key) > 0 &&
+    (left > 0 &&
       (list.readCompletedPages.search !== list.search ||
         !list.readCompletedPages.through?.[key]));
 
@@ -278,12 +277,6 @@ export function TaskList() {
       );
     }
 
-    const empty = (
-      <p className="help empty-state">{emptyListText(list.search, filter)}</p>
-    );
-
-    if (!tasks.length) return empty;
-
     const renderRow = (task: Task, project?: string, reorder?: RowReorder) => (
       <TaskRow
         key={task.id}
@@ -314,10 +307,14 @@ export function TaskList() {
 
     const rest = () => {
       // The message would be wrong while a pinned task matches the filter.
-      if (!unpinned.length) {
-        return pinned.some((task) => matchesFilter(task, filter))
-          ? null
-          : empty;
+      if (!unpinned.length && !unloaded) {
+        if (pinned.some((task) => matchesFilter(task, filter))) return null;
+
+        return (
+          <p className="help empty-state">
+            {emptyListText(list.search, filter)}
+          </p>
+        );
       }
 
       if (project) {
@@ -328,7 +325,7 @@ export function TaskList() {
               <div className="task-group-footer">
                 <ShowMoreRow
                   unloaded={unloaded}
-                  loading={pageLoading(project)}
+                  loading={pageLoading(project, unloaded)}
                   onShowMore={() =>
                     controller.readCompletedPaging.showMore(project)
                   }
@@ -339,11 +336,15 @@ export function TaskList() {
         );
       }
 
-      // Across projects, each project's tasks sit under their own header.
+      // Until a search settles, the previous counts may belong to other groups.
+      if (!groups.length) return <TaskListSkeleton />;
+
       return (
         <ProjectGroups
           model={projectGroups}
-          choices={choices}
+          canShowOnly={(key) =>
+            list.chatProject !== undefined || choices.has(key)
+          }
           projectName={projectName}
           pageLoading={pageLoading}
           renderRows={renderTasks}

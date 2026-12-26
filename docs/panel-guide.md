@@ -173,15 +173,11 @@ that includes its child sessions and generated images. Review the list before
 you confirm. If something can't be deleted, the dialog says what's left and lets
 you try again.
 
-### Switch projects in a Codex chat
-
-When a chat has tasks in several projects, choose **All projects in this chat**
-in the header to search for a project. Linked worktrees appear under their main
-project. Filtering the list leaves your **New task** checkout and draft alone. A
-yellow dot and count beside the project name open a task that needs input in
-another project.
-
 ### Work with several tasks in Codex
+
+Filtering a chat by project keeps your **New task** checkout and draft. Select
+the count beside the yellow dot to open a task that needs input in another
+project.
 
 Command-click or Ctrl-click a row to start a selection, and Shift-click to
 extend it. Right-click the list to archive, pin or mark the selected tasks.

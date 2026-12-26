@@ -1,6 +1,8 @@
 import { projectKey } from "../../../core/shared/projects/project-key.ts";
-import { projectApproved } from "../../features/projects/selectors.ts";
-import { scopedProject } from "./selectors.ts";
+import {
+  projectApproved,
+  scopedProject,
+} from "../../features/projects/selectors.ts";
 import type { PanelData, Project, Snapshot, Task } from "./types.ts";
 
 /** Whether the open dialog belongs to an earlier panel scope, so its form can't submit. */

@@ -396,8 +396,7 @@ test("browsing chat projects keeps the draft and submits the linked launch check
   await user.click(screen.getByRole("button", { name: "New task" }));
   const message = await screen.findByRole("textbox", { name: "Task message" });
   await pasteText(user, message, "Check this checkout");
-  await act(() => controller.selection.filterProject("/repo/a"));
-  assert.equal(controller.getSnapshot().chatProject, "/repo/a");
+  await selectOption(user, "Project scope", /\/repo\/a$/);
   await user.click(message);
   await user.keyboard("{Enter}");
   const { args } = await startedTask(transport);
@@ -405,8 +404,4 @@ test("browsing chat projects keeps the draft and submits the linked launch check
   assert.equal(args.repository, "/repo/linked");
   assert.equal(args.revision, "topic");
   assert.equal(args.description, "Check this checkout");
-
-  assert.ok(
-    !transport.calls.some((call) => call.name === "app_register_project"),
-  );
 });

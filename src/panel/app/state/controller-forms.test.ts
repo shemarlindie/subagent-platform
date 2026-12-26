@@ -186,7 +186,7 @@ test("automatic global history does not prefill delegation, while an intentional
   );
 });
 
-test("an auto-add candidate requires a choice and registers only on start", async () => {
+test("an unapproved chat folder requires a choice and becomes the default when added", async () => {
   for (const auto of [false, true]) {
     const { controller, transport } = setup();
 
@@ -208,13 +208,12 @@ test("an auto-add candidate requires a choice and registers only on start", asyn
     assert.equal(dialog?.kind, "delegate");
 
     if (dialog?.kind === "delegate") {
-      assert.equal(dialog.repository, auto ? undefined : "/repo/a");
+      assert.equal(dialog.repository, undefined);
 
       assert.equal(
-        taskProjects(controller.getSnapshot()).some(
-          (row) => row.repository === "/repo/chat" && row.pending,
-        ),
-        auto,
+        taskProjects(controller.getSnapshot()).find((row) => row.pending)
+          ?.repository,
+        auto ? "/repo/chat" : undefined,
       );
     }
 
@@ -247,10 +246,9 @@ test("an auto-add candidate requires a choice and registers only on start", asyn
       auto ? [{ repository: "/repo/chat" }] : [],
     );
 
-    assert.equal(
-      controller.getSnapshot().projectCandidate,
-      auto ? undefined : "/repo/chat",
-    );
+    const state = controller.getSnapshot();
+    assert.equal(state.projectCandidate, auto ? undefined : "/repo/chat");
+    assert.equal(state.repository, auto ? "/repo/chat" : undefined);
   }
 });
 

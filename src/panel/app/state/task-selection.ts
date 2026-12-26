@@ -1,7 +1,4 @@
-import {
-  projectTasks,
-  revealProject,
-} from "../../features/projects/chat-projects.ts";
+import { revealProject } from "../../features/projects/chat-projects.ts";
 import { defaultSelection, selectionPatch } from "./selection.ts";
 import type { SessionStateStore } from "./session/session-state.ts";
 import type { PersistedViewState, Snapshot, Tab, Task } from "./types.ts";
@@ -75,43 +72,6 @@ export class TaskSelection {
 
     await this.context.refresh();
     await this.context.share();
-  }
-
-  /** Change the visible project without moving the composer or changing its scope. */
-  async filterProject(chatProject: string | null) {
-    const state = this.state();
-
-    if (
-      state.busy ||
-      state.chatProject === undefined ||
-      chatProject === state.chatProject
-    ) {
-      return;
-    }
-
-    const tasks = projectTasks(state.tasks, chatProject);
-
-    const keep =
-      state.selected && tasks.some((task) => task.id === state.selected);
-
-    if (!keep && !state.newTask) {
-      this.reset(true);
-      const selected = this.defaultSelection(tasks);
-
-      this.context.patch({
-        ...selectionPatch(
-          selected,
-          selected ? this.tabOf(selected) : undefined,
-        ),
-        browsing: state.browsing,
-        previousTask: undefined,
-        chatProject,
-      });
-    } else {
-      this.context.patch({ chatProject });
-    }
-
-    await this.context.refresh();
   }
 
   /** Selects a task from the current list or a start result, restoring its last tab by default. */
@@ -199,9 +159,7 @@ export class TaskSelection {
 
     if (selected && !tasks.some((task) => task.id === selected)) {
       selected = undefined;
-      this.reconcileShare = true;
-      this.explicitSelection = false;
-      this.selectionGeneration++;
+      this.reset(true);
 
       this.context.patch({
         events: [],
@@ -240,24 +198,19 @@ export class TaskSelection {
     return { selected, tab };
   }
 
-  /** Keeps a selection the list still contains; otherwise falls back to the default task. */
+  /** Keep the current task on open or filter change if it is still in the list. */
   fallback(tasks: Task[]): Partial<Snapshot> {
-    const current = this.state().selected;
+    const { selected: current, browsing } = this.state();
     if (current && tasks.some((task) => task.id === current)) return {};
-
-    if (current) {
-      this.reconcileShare = true;
-      this.explicitSelection = false;
-      this.selectionGeneration++;
-    }
 
     const selected = this.defaultSelection(tasks);
     if (!current && !selected) return {};
+    if (current) this.reset(true);
 
     return {
-      selected,
-      ...(selected ? { tab: this.tabOf(selected) } : {}),
-      loadingTaskHistory: selected,
+      ...selectionPatch(selected, selected ? this.tabOf(selected) : undefined),
+      browsing,
+      previousTask: undefined,
     };
   }
 

@@ -62,7 +62,7 @@ import {
   tasksInScope,
 } from "./scope-reconciliation.ts";
 import { selectionPatch } from "./selection.ts";
-import { availableFilter, findTask } from "./selectors.ts";
+import { availableFilter, findTask, projectChoices } from "./selectors.ts";
 import { SessionStateStore } from "./session/session-state.ts";
 import { TaskArrivals, taskArrivalTarget } from "./task-arrivals.ts";
 import { lacksNewSelection, otherPages } from "./task-list-read.ts";
@@ -604,7 +604,7 @@ export class Controller {
         scopeKnown: true,
       });
 
-      this.contextRead("ready");
+      this.newTasks.contextRead("ready");
     } else if (!this.applyScope(context, false)) {
       throw new Error("The service returned no panel scope.");
     }
@@ -620,7 +620,7 @@ export class Controller {
         error: "",
       });
     } else if (outcome !== "stale") {
-      this.contextRead("error", outcome.error);
+      this.newTasks.contextRead("error", outcome.error);
 
       if (!this.transportStatus) {
         this.patch({ connection: CONNECTION.reconnecting });
@@ -933,25 +933,23 @@ export class Controller {
     if (!scope) return false;
 
     const launch = panelLaunch(this.state, scope, data);
-    if (launch?.scope) this.invalidateScope(launch.scope);
 
     if (launch) {
-      if (launch.useTarget) {
-        this.patch(projectCandidate(data.panel_project_candidate));
-      }
+      if (launch.scope) this.invalidateScope(launch.scope);
 
-      this.patch(
-        openingTasks(
+      this.patch({
+        ...launch.candidate,
+        ...openingTasks(
           this.state,
           data,
           this.restoredView,
           this.selection,
           this.taskActions.unread,
         ),
-      );
+      });
 
       this.readCompletedPaging.search();
-      if (this.state.scopeKnown) this.contextRead("ready");
+      if (this.state.scopeKnown) this.newTasks.contextRead("ready");
     }
 
     if (refresh) this.revisions.due();
@@ -982,9 +980,22 @@ export class Controller {
     });
   }
 
-  /** Records the panel context read for the forms waiting on it. */
-  private contextRead(status: "ready" | "error", error?: unknown) {
-    this.newTasks.contextRead(status, error);
+  /** Both project menus filter the list in a chat and switch the whole scope elsewhere. */
+  async showProject(key: string) {
+    const state = this.state;
+
+    if (state.chatProject === undefined) {
+      const target = projectChoices(state).get(key);
+      if (key && !target) return;
+
+      return this.changeProject(target?.repository, target?.project);
+    }
+
+    const chatProject = key || null;
+    if (state.busy || state.chatProject === chatProject) return;
+    const tasks = projectTasks(state.tasks, chatProject);
+    this.patch({ chatProject, ...this.selection.fallback(tasks) });
+    await this.refresh();
   }
 
   async changeProject(
@@ -1004,8 +1015,7 @@ export class Controller {
     this.invalidateScope({
       conversation: undefined,
       chatProject: undefined,
-      projectCandidate: undefined,
-      projectCandidateAuto: false,
+      ...projectCandidate(undefined),
       filter: null,
       search: "",
     });

@@ -69,16 +69,13 @@ export function chatProjectOptions(
   filter: Snapshot["chatProject"],
 ) {
   const keys = chatProjectKeys(tasks, counts);
+  if (keys.size < 2) return { single: keys.values().next().value };
 
   const waiting = tasks.filter(
     (task) => !task.archived_at && rowStatus(task).kind === "input",
   );
 
   const needsInput = new Set(waiting.map(projectKey));
-
-  const hidden = filter
-    ? waiting.filter((task) => projectKey(task) !== filter)
-    : [];
 
   const options = [
     { value: "", label: "All projects in this chat" },
@@ -94,5 +91,28 @@ export function chatProjectOptions(
     })),
   ];
 
-  return { options, hidden };
+  if (!filter) return { options };
+  const hidden = waiting.filter((task) => projectKey(task) !== filter);
+  const [first] = hidden;
+  if (!first) return { options };
+  const name = projectScopeName(projectKey(first), projects);
+  const otherProjects = new Set(hidden.map(projectKey)).size;
+
+  return {
+    options,
+    hidden: {
+      id: first.id,
+      count: hidden.length,
+      label: requestLabel(hidden.length, otherProjects, name),
+    },
+  };
+}
+
+/** Name the first destination and explain what the badge counts. */
+function requestLabel(count: number, projects: number, name: string) {
+  if (count === 1) return `Open the task that needs input in ${name}`;
+
+  return projects === 1
+    ? `${count} tasks need input in ${name}. Open the first.`
+    : `${count} tasks need input across ${projects} other projects. Open the first in ${name}.`;
 }

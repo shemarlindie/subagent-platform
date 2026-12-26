@@ -89,7 +89,7 @@ export function newTaskInitialValues(
   state: DelegateFormState,
   projects: ReturnType<typeof newTaskProjects>,
 ): DelegateValues {
-  const repository = state.repository ?? soleCheckout(projects);
+  const repository = state.repository ?? soleCheckout(state, projects);
 
   const values = delegateInitialValues({
     dialog: {

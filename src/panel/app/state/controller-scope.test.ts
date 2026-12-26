@@ -402,17 +402,15 @@ test("a chat project filter survives a stale read and a background start, then a
   const c = task("c", "/c", "chat");
   transport.tasks = [a, b];
 
-  controller.applyScope(
-    {
-      panel_scope: {
-        conversation_id: "chat",
-        repository: "/a",
-        revision: "topic",
-      },
-      tasks: transport.tasks,
+  transport.initialConversation = async () => "chat";
+
+  transport.context = {
+    panel_scope: {
+      conversation_id: "chat",
+      repository: "/a",
+      revision: "topic",
     },
-    false,
-  );
+  };
 
   await controller.start();
   const old = deferred<{ tasks: Task[] }>();
@@ -422,7 +420,7 @@ test("a chat project filter survives a stale read and a background start, then a
 
   const read = controller.refresh();
   await flush();
-  await controller.selection.filterProject("/b");
+  await controller.showProject("/b");
 
   const open = {
     panel_scope: { conversation_id: "chat", repository: "/c" },
@@ -432,17 +430,12 @@ test("a chat project filter survives a stale read and a background start, then a
   transport.tasks = [c, a, b];
   transport.events.scope({ ...open, result: c, tasks: [c] });
   transport.handler = undefined;
-  old.resolve({ tasks: [a] });
+  // The stale list contains the new selection but would remove the picker.
+  old.resolve({ tasks: [b] });
   await read;
   const state = controller.getSnapshot();
-  assert.equal(state.chatProject, "/b");
-  assert.equal(state.selected, "b");
-
-  assert.deepEqual(
-    visibleTasks(state).map((item) => item.id),
-    ["b"],
-  );
-
+  expect(state).toMatchObject({ chatProject: "/b", selected: "b" });
+  assert.deepEqual(visibleTasks(state), [b]);
   assert.ok(state.tasks.some((item) => item.id === "c"));
 
   // A start with its own conversation cannot take over the open chat.
@@ -451,6 +444,7 @@ test("a chat project filter survives a stale read and a background start, then a
   controller.applyScope(
     {
       panel_scope: { conversation_id: "another", repository: "/c" },
+      panel_selection: { task_id: other.id },
       result: other,
       tasks: [other],
     },
@@ -468,14 +462,23 @@ test("a chat project filter survives a stale read and a background start, then a
     revision: "topic",
   });
 
-  await controller.selection.filterProject("/b");
+  await controller.showProject("/b");
   transport.tasks = [a, c];
   await controller.refresh();
   assert.equal(controller.getSnapshot().chatProject, null);
 });
 
-test("a task link opens its checkout but resolves the next task's target from the chat", async () => {
+test("a task link changes chats without carrying a folder or worker state across", async () => {
   const { controller, transport } = setup();
+
+  controller.applyScope(
+    {
+      panel_scope: { conversation_id: "previous" },
+      panel_project_candidate: { repository: "/previous", auto_register: true },
+    },
+    false,
+  );
+
   transport.tasks = [task("b", "/b", "chat"), task("a", "/a", "chat")];
 
   const context = deferred<typeof transport.context>();
@@ -499,6 +502,7 @@ test("a task link opens its checkout but resolves the next task's target from th
   const starting = controller.start();
   await flush();
 
+  assert.equal(controller.getSnapshot().projectCandidate, undefined);
   // Advanced can finish a worker read before the chat folder is known.
   controller.newTasks.openDelegate();
   await flush();

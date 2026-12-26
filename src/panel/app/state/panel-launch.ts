@@ -14,39 +14,44 @@ type Scope = NonNullable<ReturnType<typeof parsePanelScope>>;
 
 /** A start updates an open chat through its next view. Only an explicit open navigates. */
 export function panelLaunch(state: Snapshot, scope: Scope, data: PanelData) {
-  const { conversation, repository, project, revision } = scope;
-
-  const sameChat =
-    scope.chatProject !== undefined && conversation === state.conversation;
-
-  const useTarget = scope.chatProject === undefined || !data.panel_selection;
   if (state.chatProject !== undefined && data.result !== undefined) return;
-  if (sameChat && !useTarget) return { useTarget };
 
-  const changed =
-    !state.scopeKnown ||
-    conversation !== state.conversation ||
-    repository !== state.repository ||
-    project !== state.project ||
-    revision !== state.revision;
+  const { conversation, repository, project, revision } = scope;
+  const chat = scope.chatProject !== undefined;
+  const sameChat = chat && conversation === state.conversation;
+  const taskLink = chat && !!data.panel_selection;
+
+  // A link selects a task. Only a new chat needs to resolve its folder.
+  if (taskLink && sameChat) return {};
+
+  const candidate = projectCandidate(
+    taskLink ? undefined : data.panel_project_candidate,
+  );
+
+  if (
+    state.scopeKnown &&
+    conversation === state.conversation &&
+    repository === state.repository &&
+    project === state.project &&
+    revision === state.revision
+  ) {
+    return { candidate };
+  }
 
   return {
-    useTarget,
-    scope: changed
-      ? {
-          ...scope,
-          ...(conversation && PAGES[state.page].globalOnly
-            ? { page: DEFAULT_PAGE }
-            : {}),
-          ...(sameChat && { chatProject: state.chatProject }),
-          ...(!useTarget && {
-            repository: undefined,
-            project: undefined,
-            revision: "HEAD",
-          }),
-          scopeKnown: useTarget,
-        }
-      : undefined,
+    scope: {
+      ...scope,
+      ...candidate,
+      ...(conversation &&
+        PAGES[state.page].globalOnly && { page: DEFAULT_PAGE }),
+      ...(sameChat && { chatProject: state.chatProject }),
+      ...(taskLink && {
+        repository: undefined,
+        project: undefined,
+        revision: "HEAD",
+      }),
+      scopeKnown: !taskLink,
+    },
   };
 }
 
@@ -72,44 +77,39 @@ export function openingTasks(
   selection: TaskSelection,
   unread: UnreadActions,
 ): Partial<Snapshot> {
-  const hostTaskId =
-    typeof data.panel_selection?.task_id === "string" &&
-    !restored?.selected &&
-    !restored?.browsing
-      ? data.panel_selection.task_id
-      : undefined;
+  const tasks = Array.isArray(data.tasks)
+    ? unread.settle(tasksInScope(data.tasks, state))
+    : undefined;
 
-  const patch: Partial<Snapshot> = {};
-  let chatProject = state.chatProject;
+  const readCompleted = unloadedCounts(data.read_completed);
+  const list = tasks ? { tasks, readCompleted, taskListLoading: false } : {};
 
-  if (Array.isArray(data.tasks)) {
-    const tasks = tasksInScope(data.tasks, state);
-    patch.tasks = unread.settle(tasks);
-    patch.readCompleted = unloadedCounts(data.read_completed);
-    patch.taskListLoading = false;
-    chatProject = reconcileChatProject(chatProject, tasks, patch.readCompleted);
+  const chatProject = tasks
+    ? reconcileChatProject(state.chatProject, tasks, readCompleted)
+    : state.chatProject;
 
-    if (!hostTaskId && !restored?.selected) {
-      Object.assign(
-        patch,
-        selection.fallback(projectTasks(tasks, chatProject)),
-      );
-    }
-  }
+  const link =
+    restored?.selected || restored?.browsing ? undefined : data.panel_selection;
 
-  if (hostTaskId) {
+  if (typeof link?.task_id === "string") {
     return {
-      ...patch,
+      ...list,
       chatProject: revealProject(
         chatProject,
-        patch.tasks ?? state.tasks,
-        hostTaskId,
+        tasks ?? state.tasks,
+        link.task_id,
       ),
-      ...selection.chooseFromHost(hostTaskId, data.panel_selection?.tab),
+      ...selection.chooseFromHost(link.task_id, link.tab),
       filter: restored?.filter ?? (chatProject === undefined ? null : "all"),
       search: restored?.search ?? "",
     };
   }
 
-  return { ...patch, chatProject };
+  return {
+    ...list,
+    chatProject,
+    ...(tasks &&
+      !restored?.selected &&
+      selection.fallback(projectTasks(tasks, chatProject))),
+  };
 }

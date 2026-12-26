@@ -2,11 +2,7 @@ import {
   useController,
   useSnapshot,
 } from "../../../app/state/controller-context.tsx";
-import {
-  scopedProject,
-  statusFilter,
-  totalUnloaded,
-} from "../../../app/state/selectors.ts";
+import { statusFilter, totalUnloaded } from "../../../app/state/selectors.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { Button } from "../../../shared/components/button/button.tsx";
 import { Icon } from "../../../shared/components/icons/icons.tsx";
@@ -30,9 +26,9 @@ function previewSummary(
   selected: string | undefined,
   unloaded: number,
 ) {
-  const attention = tasks.filter((task) => statusFilter(task) === "attention");
-
-  const working = tasks.filter((task) => statusFilter(task) === "active");
+  const byStatus = Map.groupBy(tasks, statusFilter);
+  const attention = byStatus.get("attention") ?? [];
+  const working = byStatus.get("active") ?? [];
 
   const unread = tasks.filter((task) => task.unread).length;
 
@@ -92,13 +88,14 @@ export function InlinePreview() {
 
   // Summarize the whole scope, independent of the expanded view's list filters.
   const key =
-    scopedProject({ project, repository, chatProject }) ??
-    singleChatProject({ tasks, chatProject, readCompleted });
+    chatProject === undefined || !tasks.some((task) => !task.archived_at)
+      ? (project ?? repository)
+      : singleChatProject({ tasks, chatProject, readCompleted });
 
   const { task, counts } = previewSummary(
     tasks,
     selected,
-    chatProject === undefined ? 0 : totalUnloaded(readCompleted),
+    totalUnloaded(readCompleted),
   );
 
   const checkout = task && checkoutLabel(task);

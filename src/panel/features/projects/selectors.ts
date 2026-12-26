@@ -7,13 +7,13 @@ import { powershellQuote, shellQuote } from "../../../core/shared/text.ts";
 import type { Snapshot, Task } from "../../app/state/types.ts";
 import type { Project } from "./types.ts";
 
-export type ProjectScope = Pick<
+type ProjectScopeState = Pick<
   Snapshot,
   "chatProject" | "project" | "repository"
 >;
 
 /** Global project views and session panes limit both list reads and the composer. */
-export const scopedProject = (state: ProjectScope) =>
+export const scopedProject = (state: ProjectScopeState) =>
   state.chatProject === undefined
     ? (state.project ?? state.repository)
     : undefined;

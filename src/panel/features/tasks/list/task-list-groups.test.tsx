@@ -99,7 +99,7 @@ test("a collapsed header flags hidden tasks waiting for a rate limit", async () 
   within(header).getByText(", including waiting for a rate limit and working");
 });
 
-test("long groups show 25 more rows per Show more, load a page when loaded rows run short, and Show less folds them again", async () => {
+test("project groups page in steps of 25, collapse and keep older tasks reachable after archiving", async () => {
   const { rows, view, controller, group, update } = setup({
     tasks: [
       ...Array.from({ length: 40 }, (_, index) =>
@@ -148,6 +148,14 @@ test("long groups show 25 more rows per Show more, load a page when loaded rows 
   await press(/^Show 25 more · 65 left/);
   assert.equal(rows("a").length, 30);
   assert.equal(showMore.mock.calls.length, 1);
+
+  // Archiving all loaded rows leaves a cursor and older tasks to reach.
+  update({ tasks: [named("b0", "/repo/b")] });
+  within(group("a")).getByRole("button", { name: "Show 25 more · 30 left" });
+  update({ chatProject: "/repo/a", conversation: "chat" });
+  showMore.mockClear();
+  await press(/^Show 25 more/);
+  assert.deepEqual(showMore.mock.calls, [["/repo/a"]]);
 });
 
 test("long groups show every row while searching or when one project is listed", () => {
