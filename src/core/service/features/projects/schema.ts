@@ -18,6 +18,7 @@ export const projectApprovals = sqliteTable(
     owner: text().notNull(),
     provider: text().notNull(),
     repository: text().notNull(),
+    id: text().notNull(),
     identity: text().notNull(),
     main: text(),
     servers: integer({ mode: "boolean" }).notNull(),

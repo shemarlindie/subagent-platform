@@ -137,6 +137,13 @@ function failureNote(
   };
 }
 
+const sessionNotes = {
+  no_session: "New session: the task had none to continue",
+  session_unavailable: "New session: the earlier one couldn't continue",
+  project_settings:
+    "New session. The worker can’t reuse earlier messages under the current project settings.",
+};
+
 function marker(
   e: Event,
 ): Exclude<ChatItem, ChatMessage | TurnOutcome | ChatChild> | undefined {
@@ -170,12 +177,7 @@ function marker(
   if (view.kind !== "known") return undefined;
 
   if (view.type === "task.session_started") {
-    return note(
-      "session",
-      view.data.reason === "no_session"
-        ? "New session: the task had none to continue"
-        : "New session: the earlier one couldn't continue",
-    );
+    return note("session", sessionNotes[view.data.reason]);
   }
 
   if (view.type === "task.worktree_recreated") {

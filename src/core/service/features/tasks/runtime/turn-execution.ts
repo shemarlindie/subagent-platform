@@ -30,6 +30,8 @@ export async function runTaskTurn(
 
   await verifyLaunch(c, t, provider);
   signal.throwIfAborted();
+  // The first launch verified the selected alias. Follow-ups use the canonical checkout.
+  delete t.checkout_alias;
   a.prompted = true;
 
   const ctx = runContext(c, a, provider);

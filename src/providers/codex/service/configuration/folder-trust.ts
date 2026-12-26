@@ -181,7 +181,7 @@ async function inspect(
   return {
     source,
     home: client.home,
-    version: trust.version,
+    trustVersion: trust.version,
     trust: effective,
     settings: enabled && effective === "trusted",
     settings_off: !enabled,

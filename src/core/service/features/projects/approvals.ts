@@ -19,7 +19,7 @@ function match({ owner, provider, repository }: Key) {
 
 /** A path alone can start naming a different checkout between review and launch. */
 export function checkoutIdentity(repository: string) {
-  if (realpathSync(repository) !== repository) {
+  if (realpathSync.native(repository) !== repository) {
     throw new Error("The checkout path changed. Review the project again.");
   }
 
@@ -68,7 +68,14 @@ export class ProjectApprovals {
   ) {
     const result = this.database.orm
       .insert(projectApprovals)
-      .values({ ...key, identity, main, servers, version: randomUUID() })
+      .values({
+        ...key,
+        id: randomUUID(),
+        identity,
+        main,
+        servers,
+        version: randomUUID(),
+      })
       .onConflictDoNothing()
       .run();
 

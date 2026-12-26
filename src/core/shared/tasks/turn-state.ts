@@ -37,8 +37,8 @@ export const turnStateSchema = z.object({
   checkout_alias: z
     .strictObject({ path: z.string(), target: z.string() })
     .optional(),
-  /** Never replay a transcript from a broader settings scope. */
-  clean_session: z.literal(true).optional(),
+  /** The earliest turn whose context may be replayed after a project access change. */
+  replay_from_turn: z.number().int().positive().optional(),
   project_cancelled: z.literal(true).optional(),
   /** Limits raised after this turn stopped at a budget. */
   budget_raised_for_turn: z

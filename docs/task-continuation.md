@@ -8,14 +8,16 @@ delete your data.
 Send a follow-up to a finished, failed or interrupted task. It resumes the
 worker's saved session. If the settings source or access changed, the worker may
 need [another review](panel-guide.md#review-a-checkout) or a fresh session. When
-earlier context exceeds the new permissions, only unsent messages go to the
-fresh session.
+the worker loses access or an older task has no record of its settings source,
+the fresh session receives only unsent messages. Include any context it needs in
+your follow-up.
 
-If that session is missing, or Claude's was created on another computer, the
-task starts a **New session** with the original request and as much recent
-conversation as fits. A command such as `/compact` needs the saved session, so
-it fails instead. Any other error, such as a transcript that can't be read,
-fails the turn and keeps your message for another try.
+If a session is missing, or Claude's was created on another computer, the task
+starts a **New session** with the original request and as much recent
+conversation as fits. After an access reset, it restores only the conversation
+since that reset. A command such as `/compact` needs the saved session, so it
+fails instead. Any other error, such as a transcript that can't be read, fails
+the turn and keeps your message for another try.
 
 A Codex worker's child agents can keep running after it replies. Their results
 don't wake it, so ask it to check on them.

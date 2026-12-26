@@ -6,9 +6,25 @@ import { expect, it, vi } from "vitest";
 
 import { testHost } from "../../../../../tests/support/helpers.ts";
 import { until } from "../../../../../tests/support/until.ts";
+import type { Control } from "../../../../core/service/features/tasks/runtime/control.ts";
 import { AppServerClient } from "../runtime/app-server-client.ts";
 import { CodexDiscovery } from "./discovery.ts";
 import { finished, setupCodex } from "./task-start-test-harness.ts";
+
+function answer(
+  c: Control,
+  id: string,
+  action: "trust" | "restricted" | "retry",
+) {
+  const review = c.store.get(id, "alice").project_review;
+  assert.ok(review);
+  expect(review.kind).toBe(action);
+
+  return c.reviews.answer("alice", {
+    action,
+    requests: [{ task_id: id, request_id: review.id }],
+  });
+}
 
 it("preserves the session and unsent input when a new worker opens another home", async () => {
   const { c, store, provider, input, dir } = await setupCodex();
@@ -46,20 +62,10 @@ it("preserves the session and unsent input when a new worker opens another home"
 
   vi.stubEnv("CODEX_HOME", undefined);
 
-  const answer = (action: "trust" | "retry") => {
-    const review = store.get(first.id, "alice").project_review;
-    assert.ok(review);
-
-    return c.reviews.answer("alice", {
-      action,
-      requests: [{ task_id: first.id, request_id: review.id }],
-    });
-  };
-
   // An answer for the other home cannot write here.
-  await answer("trust");
+  await answer(c, first.id, "trust");
   expect(store.get(first.id, "alice").project_review?.kind).toBe("retry");
-  await answer("retry");
+  await answer(c, first.id, "retry");
   const resumed = await finished(store, first.id, 2);
 
   expect(resumed).toMatchObject({
@@ -69,6 +75,33 @@ it("preserves the session and unsent input when a new worker opens another home"
 
   const turn = requests.mock.calls.find(([method]) => method === "turn/start");
   expect(JSON.stringify(turn)).toContain("Resume this review");
+});
+
+it("keeps a restricted opening through unrelated config writes and a sign-in retry", async () => {
+  const { c, store, provider, input, dir } = await setupCodex();
+  await writeFile(join(dir, ".codex", "fixture-trust"), "untrusted");
+  const gate = provider.projectSettings;
+  assert.ok(gate);
+  const inspect = gate.inspect;
+  let version = 0;
+
+  vi.spyOn(gate, "inspect").mockImplementation(async (context) => ({
+    ...(await inspect(context)),
+    trustVersion: String(++version),
+  }));
+
+  const { id } = await c.start("alice", input, testHost);
+
+  vi.spyOn(provider, "readiness").mockResolvedValueOnce({
+    ready: false,
+    details: {},
+    message: "Sign in again",
+  });
+
+  await answer(c, id, "restricted");
+  expect(store.get(id, "alice").project_review?.error).toBe("Sign in again");
+  await answer(c, id, "retry");
+  expect((await finished(store, id)).status).toBe("completed");
 });
 
 it("assigns a new worktree chat to the Desktop project rooted at its repository", async () => {

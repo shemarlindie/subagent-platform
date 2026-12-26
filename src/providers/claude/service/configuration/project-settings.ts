@@ -119,7 +119,6 @@ export function claudeProjectSettings(
         source: repository,
         settings,
         servers: settings && user_mcp && approval.servers,
-        version: approval?.version,
         settings_off: !enabled,
         offer_servers: enabled && user_mcp,
         review: enabled && !approval ? "allow" : undefined,

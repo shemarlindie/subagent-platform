@@ -10,10 +10,9 @@ export const projectScope = z.strictObject({
   trust: z.enum(["trusted", "untrusted"]).nullable().optional(),
   identity: z.string(),
   checkout: z.string().optional(),
-  commit: z.string().optional(),
   opening: z.string().optional(),
   exception: z.string().optional(),
-  version: z.string().optional(),
+  approval_id: z.string().optional(),
 });
 
 export type ProjectScope = z.infer<typeof projectScope>;
@@ -22,7 +21,14 @@ export type ProjectScope = z.infer<typeof projectScope>;
 export const projectReview = z.strictObject({
   id: z.string(),
   group: z.string(),
-  kind: z.enum(["allow", "trust", "restricted", "worktree", "retry"]),
+  kind: z.enum([
+    "allow",
+    "trust",
+    "restricted",
+    "worktree",
+    "continue",
+    "retry",
+  ]),
   provider: z.string(),
   repository: z.string(),
   source: z.string(),
@@ -49,6 +55,7 @@ const reviewAnswer = z.strictObject({
     "trust",
     "restricted",
     "worktree",
+    "continue",
     "retry",
     "cancel",
   ]),

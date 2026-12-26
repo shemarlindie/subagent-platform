@@ -78,7 +78,7 @@ export async function checkQueuedProject(
       return;
     }
 
-    applyScope(provider, task, result.scope);
+    applyScope(c, provider, task, result.scope);
 
     return task;
   } catch (error) {

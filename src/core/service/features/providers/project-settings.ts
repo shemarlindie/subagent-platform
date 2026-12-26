@@ -16,8 +16,13 @@ export interface ProjectContext {
   commit?: string;
 }
 
-export type ProjectInspection = Omit<ProjectScope, "identity" | "opening"> & {
+export type ProjectInspection = Omit<
+  ProjectScope,
+  "identity" | "opening" | "approval_id"
+> & {
   review?: Extract<ProjectReview["kind"], "allow" | "trust" | "restricted">;
+  /** A compare-and-set token for a native trust write. Other folders can change it. */
+  trustVersion?: string;
   integrations?: boolean;
   settings_off?: boolean;
   offer_servers?: boolean;

@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+
 import {
   groupReviews,
   type GroupAnswer,
+  type ProjectReview,
 } from "../../../../shared/projects/project-review.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
@@ -37,6 +40,38 @@ export class ProjectReviews {
             (!conversation || t.conversation_id === conversation),
         ),
     );
+  }
+
+  /** An approval from another request changes the prompt, never the list of starts released. */
+  approvalSaved(owner: string, saved: ProjectReview) {
+    this.c.store.transaction(() => {
+      for (const task of this.c.store.withStatus(["waiting"])) {
+        const review = task.project_review;
+
+        if (
+          !review ||
+          task.owner !== owner ||
+          review.provider !== saved.provider ||
+          review.repository !== saved.repository ||
+          review.home !== saved.home ||
+          review.kind !== saved.kind ||
+          this.answering.has(task.id)
+        ) {
+          continue;
+        }
+
+        task.project_review = {
+          ...review,
+          kind: "continue",
+          id: randomUUID(),
+          group: "saved:" + review.group,
+          saved: true,
+          offer_servers: false,
+        };
+
+        this.c.store.save(task);
+      }
+    });
   }
 
   /** Stop the reviewed start, keeping earlier turns and their session intact. */
@@ -200,6 +235,12 @@ export class ProjectReviews {
             if (result) c.startQueued(t);
           } catch (error) {
             const { first: waiting } = this.load(owner, [request]);
+
+            // A failed sign-in does not undo this task's restricted or worktree opening.
+            if (!waiting.turn && t.project_scope?.opening) {
+              waiting.project_scope = t.project_scope;
+            }
+
             holdProject(waiting, retryReview(waiting, error, saved));
             c.store.save(waiting);
             tasks[index] = waiting;

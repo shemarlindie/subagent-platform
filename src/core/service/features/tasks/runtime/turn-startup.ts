@@ -182,7 +182,9 @@ async function beginTurn(
 
   c.store.transaction(() => {
     if (newSession && t.turn > 1) {
-      c.store.event(t, "task.session_started", { reason: newSession });
+      c.store.event(t, "task.session_started", {
+        reason: t.replay_from_turn === t.turn ? "project_settings" : newSession,
+      });
     }
 
     c.store.save(t);

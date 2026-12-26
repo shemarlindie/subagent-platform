@@ -20,6 +20,7 @@ const choices = {
   trust: "Trust folder and start",
   restricted: "Open restricted",
   worktree: "Continue",
+  continue: "Continue",
   retry: "Retry",
 };
 
@@ -35,6 +36,8 @@ function heading(review: ProjectReview) {
         : "This folder is marked untrusted";
     case "worktree":
       return "Review this checkout";
+    case "continue":
+      return "Project settings approved in another request";
     case "retry":
       return review.saved ? "Approval saved. Startup paused" : "Startup paused";
   }
@@ -44,6 +47,12 @@ function heading(review: ProjectReview) {
 export function startReview(review: ProjectReview) {
   const { kind, integrations, settings_off, filter, protections } = review;
   const details: string[] = [];
+
+  if (kind === "continue") {
+    details.push(
+      "Continue to recheck settings and start the listed work. Project settings can run code at startup.",
+    );
+  }
 
   if (kind === "allow") {
     details.push(

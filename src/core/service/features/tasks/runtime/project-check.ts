@@ -42,7 +42,7 @@ async function inspect(
   const alias = task?.checkout_alias;
 
   const checkPath = () => {
-    if (alias && realpathSync(alias.path) !== alias.target) {
+    if (alias && realpathSync.native(alias.path) !== alias.target) {
       throw new Error(
         "The selected folder points to a different checkout. Restore it or start a new task.",
       );
@@ -81,7 +81,7 @@ async function inspect(
     }
   };
 
-  const state = await gate.inspect({
+  const { trustVersion, ...state } = await gate.inspect({
     repository,
     settings,
     approval,
@@ -92,7 +92,17 @@ async function inspect(
   check();
   const grant = "grant" in access ? access.grant : undefined;
 
-  return { state, identity, key, policy, grant, check, plan };
+  return {
+    state,
+    identity,
+    key,
+    policy,
+    grant,
+    check,
+    plan,
+    trustVersion,
+    approval,
+  };
 }
 
 /** Background reads cannot acquire approval or acknowledge a restricted opening. */
@@ -159,25 +169,26 @@ function needsReview(
 export async function inspectTask(c: Context, provider: Provider, task: Task) {
   const { owner, repository } = task;
 
-  const { state, identity, key, policy, grant, check, plan } = await inspect(
-    c,
-    provider,
-    owner,
-    repository,
-    task,
-  );
+  const {
+    state,
+    identity,
+    key,
+    policy,
+    grant,
+    check,
+    plan,
+    trustVersion,
+    approval,
+  } = await inspect(c, provider, owner, repository, task);
 
   const { workspace, commit, filter: driver } = plan ?? {};
 
-  const { source, home, trust, settings, servers, skills, exception, version } =
-    state;
+  const { source, home, trust, settings, servers, skills, exception } = state;
 
   const filter = !!driver && !settings;
   const previous = task.project_scope;
 
-  const changedSource =
-    sourceChanged(previous, state, identity) ||
-    !!(commit && previous?.commit && commit !== previous.commit);
+  const changedSource = sourceChanged(previous, state, identity);
 
   const protections = !!exception || changedSource;
   const kind = state.review ?? (filter || protections ? "worktree" : undefined);
@@ -187,6 +198,7 @@ export async function inspectTask(c: Context, provider: Provider, task: Task) {
     identity,
     grant,
     policy,
+    approval?.version,
     state,
     commit,
     driver,
@@ -196,8 +208,8 @@ export async function inspectTask(c: Context, provider: Provider, task: Task) {
 
   const scope: ProjectScope = {
     identity,
-    commit: commit ?? previous?.commit,
-    checkout: filter ? fingerprint(commit, driver) : undefined,
+    checkout:
+      commit && (filter || exception) ? fingerprint(commit, driver) : undefined,
     source,
     settings,
     servers,
@@ -205,11 +217,9 @@ export async function inspectTask(c: Context, provider: Provider, task: Task) {
     home,
     trust,
     exception,
-    version,
+    approval_id: approval?.id,
   };
 
-  // A native configuration version is needed for writes. Unrelated edits in the same home
-  // need not interrupt a previously reviewed restricted session.
   const opening = fingerprint(
     task.id,
     key,
@@ -249,7 +259,7 @@ export async function inspectTask(c: Context, provider: Provider, task: Task) {
       }
     : undefined;
 
-  return { key, scope, plan, check, review, opening };
+  return { key, scope, plan, check, review, opening, trustVersion };
 }
 
 /** Change one already approved checkout. Revocation also works when its path is unavailable. */

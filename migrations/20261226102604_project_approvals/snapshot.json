@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "7061ca22-043d-489c-8412-839ea8d9f174",
+  "id": "b54661c8-49f0-4129-9bb9-47797630c3af",
   "prevIds": [
     "8dd8cd3e-a6a1-4547-849c-234a58cc97e5"
   ],
@@ -351,6 +351,16 @@
     {
       "table": "project_approvals",
       "name": "repository",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "project_approvals",
+      "name": "id",
       "type": "text",
       "notNull": true,
       "autoincrement": false,

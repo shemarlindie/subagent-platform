@@ -28,7 +28,7 @@ interface TaskQueueChangedPayload {
 }
 
 interface TaskSessionStartedPayload {
-  reason: "no_session" | "session_unavailable";
+  reason: "no_session" | "session_unavailable" | "project_settings";
 }
 
 interface TaskWorktreeRecreatedPayload {

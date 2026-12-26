@@ -76,7 +76,7 @@ function matches(task: Task, inspection: Inspection) {
   const shown = task.project_review;
   const actual = inspection.review;
   if (!shown) return false;
-  if (shown.kind === "retry") return true;
+  if (shown.kind === "retry" || shown.kind === "continue") return true;
 
   return (
     actual &&
@@ -121,6 +121,7 @@ export async function decideProject(
 
   if (answer.action === "allow" || answer.action === "trust") {
     await saveDecision(c, provider, first, tasks[0]?.project, answer, check);
+    if (first.review) c.reviews.approvalSaved(first.key.owner, first.review);
 
     return true;
   }
@@ -130,7 +131,7 @@ export async function decideProject(
       const entry = inspected[index];
 
       if (entry) {
-        applyScope(provider, t, { ...entry.scope, opening: entry.opening });
+        applyScope(c, provider, t, { ...entry.scope, opening: entry.opening });
       }
     }
   }
@@ -141,7 +142,7 @@ export async function decideProject(
 async function saveDecision(
   c: Control,
   provider: Provider,
-  { key, scope }: Inspection,
+  { key, scope, trustVersion }: Inspection,
   project: Task["project"],
   answer: ReviewAnswer,
   check: () => void,
@@ -175,14 +176,14 @@ async function saveDecision(
     if (
       !trust ||
       !scope.home ||
-      scope.version === undefined ||
+      trustVersion === undefined ||
       scope.trust !== null
     ) {
       throw new Error("Check the folder's current trust before continuing.");
     }
 
     const result = await trust.write(
-      { repository: key.repository, choice: "trusted", version: scope.version },
+      { repository: key.repository, choice: "trusted", version: trustVersion },
       check,
       scope.home,
     );
@@ -263,7 +264,7 @@ export async function prepareStart(
   }
 
   Object.assign(t, prepared);
-  if (inspection) applyScope(provider, t, inspection.scope);
+  if (inspection) applyScope(c, provider, t, inspection.scope);
   delete t.pending_start;
   delete t.project_review;
   delete t.waiting_reason;
@@ -274,6 +275,7 @@ export async function prepareStart(
 
 /** Resuming an older session must not restore settings or server context the user withdrew. */
 export function applyScope(
+  c: Control,
   provider: Provider,
   t: Task,
   scope: Inspection["scope"],
@@ -286,12 +288,12 @@ export function applyScope(
       previous.identity !== scope.identity ||
       previous.source !== scope.source ||
       previous.home !== scope.home ||
-      previous.settings !== scope.settings ||
+      (previous.settings && !scope.settings) ||
       (previous.servers && !scope.servers) ||
       (previous.skills && !scope.skills) ||
-      (provider.projectSettings?.local && previous.version !== scope.version))
+      (previous.settings && previous.approval_id !== scope.approval_id))
   ) {
-    t.clean_session = true;
+    c.prompts.limitHistory(t);
     clearSession(t);
     delete t.session_owner;
     delete t.plan;

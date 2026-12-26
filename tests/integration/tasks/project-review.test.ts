@@ -27,7 +27,10 @@ async function projectReview() {
   });
 
   const readiness = vi.spyOn(worker, "readiness");
+  const { validateSession } = worker.taskPolicy;
   const { c, store, request } = await setupClaudePermissions(worker);
+  // The fixture owns its sessions in memory. Claude's validator expects a transcript on disk.
+  worker.taskPolicy = { ...worker.taskPolicy, validateSession };
   const projects = new Projects(store.database, c.workspaces);
   c.projects = projects;
   await projects.register(request.repository);
@@ -222,7 +225,25 @@ test("only the user's exact group can start, even with two clients and a later r
     expect.objectContaining({ repository: request.repository, servers: true }),
   ]);
 
-  expect(get(later.id).status).toBe("waiting");
+  const [refreshed] = c.reviews.list("alice", "another");
+  assert.ok(refreshed);
+  expect(refreshed.kind).toBe("continue");
+  expect(get(later.id)).toMatchObject({ status: "waiting", turn: 0 });
+
+  await expect(
+    ui(tool, {
+      ...args,
+      requests: [
+        {
+          task_id: later.id,
+          request_id: later.project_review?.id,
+        },
+      ],
+    }),
+  ).rejects.toThrow(/changed/);
+
+  await answer(refreshed);
+  await until(() => get(later.id).status === "completed");
 
   const cancel = {
     action: "cancel",
@@ -448,6 +469,68 @@ test("revoking settings during sign-in stops further discovery and hides stale r
   const [status] = await c.availableWorkers("alice", request.repository);
   expect(models).not.toHaveBeenCalled();
   expect(status?.models).toBeUndefined();
+});
+
+test("a scope change before the first session keeps the original request", async () => {
+  const { c, worker, request, start, group, answer, approvals, get } =
+    await projectReview();
+
+  vi.spyOn(worker, "run").mockRejectedValueOnce(
+    new Error("Worker unavailable"),
+  );
+
+  const { id } = await start();
+  await answer(group());
+  await until(() => get(id).status === "failed");
+  expect(get(id).session_id).toBeUndefined();
+  const [saved] = approvals();
+  assert.ok(saved);
+  await changeProjectApproval(c, "alice", { ...saved, servers: false });
+  await c.send("alice", id, "Retry", "user");
+  await until(() => get(id).status === "completed");
+  expect(worker.prompts[0]).toContain(request.description);
+});
+
+test("granting servers keeps the session and recovery after withdrawal replays only later turns", async () => {
+  const { c, worker, start, group, answer, approvals, get, store, request } =
+    await projectReview();
+
+  const { id } = await start();
+  await answer(group(), false);
+  await until(() => get(id).status === "completed");
+
+  const send = async (text: string) => {
+    const turn = get(id).turn;
+    await c.send("alice", id, text, "user");
+    await until(() => get(id).turn > turn && get(id).status === "completed");
+  };
+
+  const servers = (enabled: boolean) => {
+    const [saved] = approvals();
+    assert.ok(saved);
+
+    return changeProjectApproval(c, "alice", { ...saved, servers: enabled });
+  };
+
+  await servers(true);
+  await send("Use the new servers");
+  expect(eventData(store, id, "task.session_started")).toEqual([]);
+  await servers(false);
+  await send("Use local files");
+
+  expect(eventData(store, id, "task.session_started")).toEqual([
+    { reason: "project_settings" },
+  ]);
+
+  const task = get(id);
+  delete task.session_id;
+  store.save(task);
+  await send("Keep going");
+  const recovered = worker.prompts.at(-1);
+  expect(recovered).toContain("Use local files");
+  expect(recovered).toContain("Keep going");
+  expect(recovered).not.toContain("Use the new servers");
+  expect(recovered).not.toContain(request.description);
 });
 
 test("withdrawing server access clears the old session and cancelling a later turn discards its input", async () => {
