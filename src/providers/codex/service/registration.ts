@@ -10,11 +10,7 @@ import type { ProviderMetadata } from "../../../core/shared/providers/metadata.t
 import type { SharedSettings } from "../../../core/shared/settings/settings-schema.ts";
 import { taskFolder, type Task } from "../../../core/shared/tasks/model.ts";
 import { codexDefinition } from "../shared/definition.ts";
-import {
-  codexSettings,
-  loadProjectSettings,
-  storedOptions,
-} from "../shared/settings.ts";
+import { codexSettings, storedOptions } from "../shared/settings.ts";
 import { CodexDiscovery } from "./configuration/discovery.ts";
 import { qualified } from "./configuration/executable.ts";
 import {
@@ -58,7 +54,7 @@ export const codexRegistration = {
 
         const launch = launchSettings(path, process.env, options.integrations);
 
-        const projectConfig = loadProjectSettings(options, task.turn);
+        const projectConfig = options.project_config;
         launch.args.push(...projectTrust(task.repository, cwd, projectConfig));
 
         const model =
@@ -132,12 +128,11 @@ export const codexRegistration = {
         ),
       taskModels(task: Task) {
         const options = storedOptions.parse(task.provider_options?.codex);
-        const turn = task.turn + 1;
 
         return discovery.models(
           false,
           taskFolder(task),
-          loadProjectSettings(options, turn),
+          options.project_config,
         );
       },
       about: async (refresh: boolean) => {

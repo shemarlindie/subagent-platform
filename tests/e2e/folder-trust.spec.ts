@@ -7,17 +7,14 @@ import {
 } from "../../src/providers/codex/service/configuration/folder-trust.ts";
 import { codexTaskPolicy } from "../../src/providers/codex/service/configuration/task-policy.ts";
 import { codexDefinition } from "../../src/providers/codex/shared/definition.ts";
-import {
-  loadProjectSettings,
-  storedOptions,
-} from "../../src/providers/codex/shared/settings.ts";
+import { storedOptions } from "../../src/providers/codex/shared/settings.ts";
 import {
   openAdvancedTask,
   openManageProjects,
   send,
   startTask,
 } from "./console-actions.ts";
-import { expect, test } from "./fixtures.ts";
+import { consoleTools, expect, test } from "./fixtures.ts";
 import { startConsoleService } from "./server.ts";
 
 test.use({
@@ -90,16 +87,9 @@ test.use({
         apply: applyCodexScope,
         clear() {},
       },
-      async run({ task, input, signal }) {
-        if (task.turn === 2) {
-          await input("Read", {}, signal, {
-            description: "Hold this turn while the user changes folder trust.",
-            approveLabel: "Finish this turn",
-          });
-        }
-
+      async run({ task }) {
         const options = storedOptions.parse(task.provider_options?.codex);
-        const enabled = loadProjectSettings(options, task.turn);
+        const enabled = options.project_config;
 
         return {
           reply: `Turn ${task.turn}: settings ${enabled ? "on" : "off"}.`,
@@ -118,8 +108,8 @@ test.use({
 for (const advanced of [false, true]) {
   test(`the ${advanced ? "advanced form" : "composer"} keeps its draft on trust dismissal and starts with the chosen trust`, async ({
     consolePage: page,
-    repository,
     consoleService,
+    repository,
   }) => {
     const message = "Check project settings";
 
@@ -164,23 +154,14 @@ for (const advanced of [false, true]) {
       // Wait for the form to read the old version before a second user changes it.
       await expect(prompt).toContainText(repository);
 
-      const concurrent = await page.request.post(
-        "/api/tools/app_write_folder_trust",
-        {
-          data: {
-            provider: "codex",
-            repository,
-            version: "0",
-            choice: "untrusted",
-          },
-          headers: {
-            Origin: consoleService.origin,
-            "X-Subagent-Platform": "1",
-          },
-        },
-      );
+      const call = consoleTools(page, consoleService.origin);
 
-      await expect(concurrent).toBeOK();
+      await call("app_write_folder_trust", {
+        provider: "codex",
+        repository,
+        version: "0",
+        choice: "untrusted",
+      });
 
       await prompt
         .getByRole("button", { name: "Trust folder and start" })
@@ -241,27 +222,21 @@ for (const advanced of [false, true]) {
   });
 }
 
-test("delegated starts wait across reloads and release only the listed tasks", async ({
+test("delegated starts stay grouped across reloads and release together", async ({
   consolePage: page,
   consoleService,
   repository,
 }) => {
+  const call = consoleTools(page, consoleService.origin);
+
   const start = async (description: string) => {
-    const response = await page.request.post("/api/tools/start_task", {
-      data: {
-        repository,
-        description,
-        provider: "codex",
-        workspace_strategy: "current_repo",
-      },
-      headers: {
-        Origin: consoleService.origin,
-        "X-Subagent-Platform": "1",
-      },
+    const result = await call("start_task", {
+      repository,
+      description,
+      provider: "codex",
+      workspace_strategy: "current_repo",
     });
 
-    await expect(response).toBeOK();
-    const { result } = await response.json();
     expect(result).toMatchObject({ turn: 0, status: "waiting" });
 
     return result.id as string;
@@ -305,10 +280,7 @@ test("delegated starts wait across reloads and release only the listed tasks", a
   await expect(needs).toHaveCount(0);
   await open(second);
   await expect(history).toContainText("Turn 1: settings on.");
-  await send(page, "Hold this turn");
-  const finish = page.getByRole("button", { name: "Finish this turn" });
-  await expect(finish).toBeVisible();
-  await finish.click();
+  await send(page, "Continue in the approved folder");
   await expect(history).toContainText("Turn 2: settings on.");
 });
 

@@ -3,7 +3,6 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 import { ExecutionLost } from "../../../../core/service/features/providers/run-error.ts";
-import { optionsForProvider } from "../../../../core/shared/providers/options.ts";
 import { baseline } from "../reporting/usage.ts";
 import type { AppServerClient } from "./app-server-client.ts";
 import { listEntries } from "./list-entries.ts";
@@ -80,15 +79,7 @@ export async function awaitRetirement(
 
     ctx.signal.throwIfAborted();
 
-    // Folder trust changes the server's launch arguments. Leave the next turn
-    // queued for a fresh server while this one finishes its children.
-    const { project_trust_from_turn: trustFrom } = optionsForProvider(
-      ctx.task.provider_options,
-      "codex",
-    );
-
-    const next =
-      trustFrom !== ctx.task.turn + 1 && (await execution.nextRoot());
+    const next = await execution.nextRoot();
 
     if (next) {
       const following: ExecutionState = {
