@@ -1,9 +1,9 @@
 import type { PinResult, TaskPin } from "../../../../core/shared/tasks/pins.ts";
 import type { Task } from "../../../app/state/types.ts";
-import { quote } from "../../../app/state/undo-history.ts";
 import {
   currentTasks,
   settleTaskBatches,
+  taskBatchSummary,
   taskBatchWarning,
   TaskChangeError,
   type TaskBatchContext,
@@ -17,13 +17,6 @@ type PinOutcome = PinResult & { failure?: TaskBatchFailure };
 type PinPlan = { tasks: Task[]; redo: TaskPin[]; undo: TaskPin[] };
 
 const EMPTY: PinOutcome = { task_ids: [], skipped: [] };
-
-/** Names the changed tasks for the undo history. */
-function pinLabel(verb: string, tasks: Task[]) {
-  const title = tasks.length === 1 && tasks[0]?.title;
-
-  return `${verb} ${title ? quote(title) : `${tasks.length} tasks`}`;
-}
 
 /** Shows pin changes immediately and records the order to restore on undo. */
 export class PinActions {
@@ -102,10 +95,11 @@ export class PinActions {
         const tasks = planned.tasks.filter((task) => changed.has(task.id));
         const undo = planned.undo.filter((pin) => changed.has(pin.task_id));
         const redo = planned.redo.filter((pin) => changed.has(pin.task_id));
+        const { target, items } = taskBatchSummary(tasks);
 
         return {
-          label: pinLabel(verb, tasks),
-          items: tasks.length > 1 ? tasks.map((task) => task.title) : undefined,
+          label: `${verb} ${target}`,
+          items,
           toast,
           undo: () => this.replay(undo),
           redo: () => this.replay(redo),

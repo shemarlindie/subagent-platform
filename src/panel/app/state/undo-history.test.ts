@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 
 import { expect, test, vi } from "vitest";
 
-import { ArchiveActions } from "../../features/tasks/archive/archive-actions.ts";
-import { task } from "./controller-test-harness.ts";
+import { setup as setupController, task } from "./controller-test-harness.ts";
 import { initialState } from "./initial-state.ts";
 import type { Snapshot } from "./types.ts";
 import { taskView, UndoHistory, type UndoEntry } from "./undo-history.ts";
@@ -301,37 +300,27 @@ test("a local change made while an undo waits cancels the undo and stays undoabl
 });
 
 test("a partial archive redo keeps its successful changes undoable", async () => {
-  const { history, state, show } = setup();
+  const { controller, transport } = setupController();
+  const { undo: history, getSnapshot: state } = controller;
 
-  const tasks = ["a", "b"].map((id) => ({
+  transport.tasks = ["a", "b"].map((id) => ({
     ...task(id),
     status: "completed" as const,
   }));
 
-  show({ tasks });
+  await controller.start();
+  vi.spyOn(controller, "refresh").mockResolvedValue();
 
-  const tool = vi.fn(
-    async (_name: string, args: Record<string, unknown>) =>
-      ({ task_ids: args.task_ids, skipped: [] }) as never,
-  );
+  const tool = vi
+    .spyOn(controller, "tool")
+    .mockImplementation(async (_name, args) => ({
+      task_ids: args?.task_ids,
+      skipped: [],
+    }));
 
-  const actions = new ArchiveActions({
-    snapshot: state,
-    patch: show,
-    closed: () => false,
-    tool,
-    invalidateListReads: vi.fn(),
-    refresh: vi.fn(async () => {}),
-    report: vi.fn(),
-    open: () => {},
-    leaveSelection: () => {},
-    select: async () => {},
-    undo: history,
-  });
-
-  await actions.setArchived(tasks, true);
+  await controller.taskActions.archive.archive(transport.tasks);
   await history.undo();
-  tool.mockResolvedValueOnce({ task_ids: ["a"], skipped: ["b"] } as never);
+  tool.mockResolvedValueOnce({ task_ids: ["a"], skipped: ["b"] });
   await history.redo();
 
   expect(state().undoNotice).toMatchObject({

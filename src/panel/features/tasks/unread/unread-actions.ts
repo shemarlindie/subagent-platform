@@ -7,11 +7,13 @@ import {
   currentTasks,
   refreshTasks,
   settleTaskBatches,
+  taskBatchSummary,
   taskBatchWarning,
   TaskChangeError,
   type TaskBatchContext,
   type TaskBatchFailure,
 } from "../controls/task-batches.ts";
+import { findTask } from "../list/selectors.ts";
 
 /** What marking a task read needs, which a compact preview also has. */
 type ReadTarget = Pick<Task, "id" | "title" | "read_through"> & {
@@ -49,13 +51,6 @@ function withFields(task: Task, fields: ReadFields): Task {
   const { unread: _unread, read_through: _through, ...rest } = task;
 
   return { ...rest, ...fields };
-}
-
-function readLabel(tasks: ReadTarget[], read: boolean) {
-  const title = tasks.length === 1 && tasks[0]?.title;
-  const target = title ? quote(title) : `${tasks.length} tasks`;
-
-  return `Marked ${target} ${read ? "read" : "unread"}`;
 }
 
 /** Limits concurrent requests for read actions the service takes one task at a time. */
@@ -205,15 +200,13 @@ export class UnreadActions {
     return this.remember(task, { read: true, through }, "read");
   }
 
-  /** Marks a task unread without moving its read point. */
+  /** Undo clears just the manual flag by reading through zero. */
   markUnread(task: Task) {
-    // Undo clears only the manual flag, leaving the cursor where it is.
     return this.remember(task, { read: false }, "unread", 0);
   }
 
-  /** Marks a task unread from event `from` on. */
+  /** Undo stops at the cursor the reader saw, even if they leave Chat. */
   markUnreadFrom(task: Task, from: number) {
-    // The reader can leave Chat or receive more replies before Undo.
     const { chat } = this.context.snapshot();
     const through = chat?.task === task.id ? chat.cursor : undefined;
 
@@ -225,12 +218,10 @@ export class UnreadActions {
     );
   }
 
-  /** Marks an unread task read, and any other task unread. */
   toggle(task: Task) {
     return task.unread ? this.markRead(task) : this.markUnread(task);
   }
 
-  /** Marks everything so far in these tasks read. */
   async markAllRead(tasks: Task[]) {
     const { failure } = await this.setMany(tasks, true);
     if (failure) throw new TaskChangeError(failure);
@@ -252,11 +243,7 @@ export class UnreadActions {
 
     return this.context.undo.change(
       () => {
-        const current =
-          this.context.snapshot().tasks.find((row) => row.id === task.id) ??
-          task;
-
-        before = readTarget(current);
+        before = readTarget(findTask(this.context.snapshot(), task.id) ?? task);
 
         return run(mark);
       },
@@ -278,9 +265,9 @@ export class UnreadActions {
     const mark: Mark = read ? "all" : { read: false };
 
     const replay = async (action: Mark) => {
-      const { changed: tasks, failure } = await this.apply(reversible, action);
-      if (failure && !tasks.length) throw failure.error;
-      changed(tasks);
+      const { changed, failure } = await this.apply(reversible, action);
+      if (failure && !changed.length) throw failure.error;
+      describe(changed);
 
       return failure ? { warning: taskBatchWarning(0, failure) } : undefined;
     };
@@ -292,12 +279,13 @@ export class UnreadActions {
       redo: () => replay(mark),
     };
 
-    const changed = (tasks: ReadTarget[]) => {
+    const describe = (tasks: ReadTarget[]) => {
       reversible = tasks;
-      entry.label = readLabel(tasks, read);
+      const { target, items } = taskBatchSummary(tasks);
+      entry.label = `Marked ${target} ${read ? "read" : "unread"}`;
+      entry.items = items;
 
-      entry.items =
-        tasks.length > 1 ? tasks.map((task) => task.title) : undefined;
+      return entry;
     };
 
     return this.context.undo.change(
@@ -308,12 +296,7 @@ export class UnreadActions {
 
         return changing.length ? this.apply(changing, mark) : { changed: [] };
       },
-      (outcome) => {
-        if (!outcome.changed.length) return undefined;
-        changed(outcome.changed);
-
-        return entry;
-      },
+      ({ changed }) => (changed.length ? describe(changed) : undefined),
     );
   }
 

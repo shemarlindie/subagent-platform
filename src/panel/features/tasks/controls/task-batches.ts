@@ -1,5 +1,5 @@
 import type { Snapshot, Task } from "../../../app/state/types.ts";
-import type { UndoRecorder } from "../../../app/state/undo-history.ts";
+import { quote, type UndoRecorder } from "../../../app/state/undo-history.ts";
 import { chunks } from "../../../shared/utils/chunks.ts";
 import { errorMessage } from "../../../shared/utils/error-message.ts";
 
@@ -34,6 +34,16 @@ export function currentTasks(targets: Task[], listed: Task[]) {
   const current = new Map(listed.map((task) => [task.id, task]));
 
   return targets.map((task) => current.get(task.id) ?? task);
+}
+
+/** Undo names a single task or shows the count with a list of titles. */
+export function taskBatchSummary(tasks: Pick<Task, "title">[]) {
+  const title = tasks.length === 1 && tasks[0]?.title;
+
+  return {
+    target: title ? quote(title) : `${tasks.length} tasks`,
+    items: tasks.length > 1 ? tasks.map((task) => task.title) : undefined,
+  };
 }
 
 /** A failed follow-up read must not turn a saved change into a failed Undo step. */

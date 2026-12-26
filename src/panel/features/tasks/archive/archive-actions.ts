@@ -4,12 +4,13 @@ import {
 } from "../../../../core/shared/tasks/archive.ts";
 import { tasksInScope } from "../../../app/state/scope-reconciliation.ts";
 import type { OpenDialogRequest, Task } from "../../../app/state/types.ts";
-import { quote, type UndoEntry } from "../../../app/state/undo-history.ts";
+import type { UndoEntry } from "../../../app/state/undo-history.ts";
 import { boundedRequest } from "../controls/bounded-request.ts";
 import {
   currentTasks,
   refreshTasks,
   settleTaskBatches,
+  taskBatchSummary,
   taskBatchWarning,
   TaskChangeError,
   type TaskBatchContext,
@@ -60,7 +61,6 @@ export class ArchiveActions {
     return change.at ? listed : this.relist(listed, change.rows);
   }
 
-  /** A pending restore can precede the first list that includes the task. */
   private relist(tasks: Task[], rows: Map<string, Task>) {
     const listed = new Set(tasks.map((task) => task.id));
 
@@ -171,14 +171,9 @@ export class ArchiveActions {
     };
 
     const describe = () => {
-      const verb = archived ? "Archived" : "Unarchived";
-      const title = reversible.length === 1 && reversible[0]?.title;
-      entry.label = `${verb} ${title ? quote(title) : `${reversible.length} tasks`}`;
-
-      entry.items =
-        reversible.length > 1
-          ? reversible.map((task) => task.title)
-          : undefined;
+      const { target, items } = taskBatchSummary(reversible);
+      entry.label = `${archived ? "Archived" : "Unarchived"} ${target}`;
+      entry.items = items;
 
       return entry;
     };
@@ -197,7 +192,6 @@ export class ArchiveActions {
     );
   }
 
-  /** Unarchives an archived task, and archives any other. */
   toggle(task: Task) {
     return task.archived_at
       ? this.setArchived([task], false)
