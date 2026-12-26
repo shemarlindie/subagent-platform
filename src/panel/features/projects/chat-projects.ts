@@ -33,13 +33,23 @@ export function singleChatProject(
 /** Drop a filter when its group disappears or the picker becomes a plain label. */
 export function reconcileChatProject(
   current: Snapshot["chatProject"],
+  listed: Task[],
   tasks: Task[],
   counts: Snapshot["readCompleted"],
 ) {
   if (!current) return current;
-  const groups = chatProjectGroups(tasks, counts);
 
-  return groups.size > 1 && groups.has(current) ? current : null;
+  const available = (rows: Task[]) => {
+    const groups = chatProjectGroups(rows, counts);
+
+    return groups.size > 1 && groups.has(current);
+  };
+
+  // Archive can hide a project's last row before the save. Undo can
+  // restore that row before the service lists it again.
+  return available(tasks) || (listed !== tasks && available(listed))
+    ? current
+    : null;
 }
 
 /** Keep the filter when a task link, arrival or undo is already in view. */

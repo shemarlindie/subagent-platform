@@ -6,7 +6,7 @@ import type { ArchiveResult } from "../../../../core/shared/tasks/archive.ts";
 import { task as taskFixture } from "../../../app/state/controller-test-harness.ts";
 import type { Snapshot, Task } from "../../../app/state/types.ts";
 import { undoRecorder } from "../../../app/state/undo-test-harness.ts";
-import { ArchiveActions } from "./archive-actions.ts";
+import { ArchiveActions, type ArchiveContext } from "./archive-actions.ts";
 
 const task = ({ id, ...patch }: Partial<Task> & { id: string }): Task => ({
   ...taskFixture(id),
@@ -29,11 +29,15 @@ function setup(
     // What the list shows while the service answers.
     shown.push(archived());
 
-    return answer() as Promise<never>;
+    return answer();
   });
 
   const leaveSelection = vi.fn(() => {
-    snapshot = { ...snapshot, selected: undefined };
+    snapshot = {
+      ...snapshot,
+      previousTask: snapshot.selected,
+      selected: undefined,
+    };
   });
 
   const select = vi.fn(async (id: string) => {
@@ -48,7 +52,10 @@ function setup(
     patch: (patch) => {
       snapshot = { ...snapshot, ...patch };
     },
-    tool,
+    tool: tool as ArchiveContext["tool"],
+    invalidateListReads: vi.fn(),
+    refresh: vi.fn(async () => {}),
+    report: vi.fn(),
     open: () => {},
     leaveSelection,
     select,
@@ -71,27 +78,36 @@ function setup(
   };
 }
 
-test("archiving shows at once, sends only tasks that can change and keeps what the service skipped listed", async () => {
+test("archive hides eligible tasks immediately and keeps only confirmed changes for Undo and Redo", async () => {
   const tasks = [
-    task({ id: "a" }),
+    task({ id: "a", title: "Done" }),
     task({ id: "b" }),
     task({ id: "busy", status: "running" }),
     task({ id: "old", archived_at: "then" }),
   ];
 
-  const { actions, tool, archived, shown } = setup(tasks, () =>
+  const { actions, tool, archived, shown, entries } = setup(tasks, () =>
     Promise.resolve({ task_ids: ["a"], skipped: ["b"] }),
   );
 
   const result = await actions.setArchived(tasks, true);
 
-  assert.deepEqual(tool.mock.calls, [
-    ["app_set_tasks_archived", { task_ids: ["a", "b"], archived: true }],
-  ]);
-
   assert.deepEqual(shown, [["a", "b", "old"]]);
   assert.deepEqual(archived(), ["a", "old"]);
   assert.deepEqual(result, { task_ids: ["a"], skipped: ["b"] });
+
+  const [entry] = entries;
+  assert.ok(entry);
+  assert.equal(entry.label, "Archived “Done”");
+  tool.mockResolvedValue({ task_ids: ["a"], skipped: [] });
+  await entry.undo();
+  await entry.redo();
+
+  assert.deepEqual(tool.mock.calls, [
+    ["app_set_tasks_archived", { task_ids: ["a", "b"], archived: true }],
+    ["app_set_tasks_archived", { task_ids: ["a"], archived: false }],
+    ["app_set_tasks_archived", { task_ids: ["a"], archived: true }],
+  ]);
 });
 
 test("a failed archive restores the list and rethrows", async () => {
@@ -120,38 +136,13 @@ test("archiving the open task closes it once the service archives it, while othe
   await actions.setArchived([other], true);
   result = { task_ids: ["old"], skipped: [] };
   await actions.toggle(old);
-  result = { task_ids: ["other"], skipped: ["open"] };
+  result = { task_ids: [], skipped: ["open"] };
   await actions.setArchived([open, other], true);
   assert.equal(leaveSelection.mock.calls.length, 0);
 
   result = { task_ids: ["open"], skipped: [] };
   await actions.toggle(open);
   assert.equal(leaveSelection.mock.calls.length, 1);
-});
-
-test("undo and redo change only the tasks the service archived", async () => {
-  const done = task({ id: "done", title: "Done" });
-  const skipped = task({ id: "skipped" });
-
-  const { actions, tool, entries } = setup([done, skipped], () =>
-    Promise.resolve({ task_ids: ["done"], skipped: ["skipped"] }),
-  );
-
-  await actions.setArchived([done, skipped], true);
-  const [entry] = entries;
-  assert.ok(entry);
-  assert.equal(entry.label, "Archived “Done”");
-  tool.mockResolvedValue({ task_ids: ["done"], skipped: [] } as never);
-  await entry.undo();
-  await entry.redo();
-
-  assert.deepEqual(
-    tool.mock.calls.slice(1).map(([, args]) => args),
-    [
-      { task_ids: ["done"], archived: false },
-      { task_ids: ["done"], archived: true },
-    ],
-  );
 });
 
 test("undo lists an archived task again after a refresh dropped it, and reopens it", async () => {
@@ -166,7 +157,6 @@ test("undo lists an archived task again after a refresh dropped it, and reopens 
   );
 
   await actions.toggle(open);
-  // The list leaves archived tasks out.
   list([newer, older]);
   const [entry] = entries;
   assert.ok(entry);
@@ -198,7 +188,7 @@ test("archiving more than a request can hold preserves the successful batch when
     Promise.reject(error),
   );
 
-  tool.mockResolvedValueOnce({ task_ids: ids, skipped: [] } as never);
+  tool.mockResolvedValueOnce({ task_ids: ids, skipped: [] });
 
   assert.deepEqual(await actions.setArchived(tasks, true), {
     task_ids: ids,
@@ -209,7 +199,7 @@ test("archiving more than a request can hold preserves the successful batch when
   assert.deepEqual(archived(), ids);
   const [entry] = entries;
   assert.ok(entry);
-  tool.mockResolvedValueOnce({ task_ids: ids, skipped: [] } as never);
+  tool.mockResolvedValueOnce({ task_ids: ids, skipped: [] });
   await entry.undo();
   assert.deepEqual(archived(), []);
 

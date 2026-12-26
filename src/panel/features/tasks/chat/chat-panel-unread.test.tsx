@@ -135,10 +135,6 @@ test("marking the open task read removes its New divider", async () => {
 
   view.getByRole("separator", { name: "New messages" });
 
-  (controller as unknown as { patch(patch: object): void }).patch({
-    selected: task.id,
-  });
-
   await act(() => controller.taskActions.unread.markRead(task));
   expect(view.queryByRole("separator", { name: "New messages" })).toBeNull();
 

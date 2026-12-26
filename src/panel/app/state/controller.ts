@@ -23,6 +23,7 @@ import {
   type HandoffTarget,
 } from "../../features/tasks/controls/handoff-message.ts";
 import { TaskActions } from "../../features/tasks/controls/task-actions.ts";
+import { TaskChangeError } from "../../features/tasks/controls/task-batches.ts";
 import { TimingReporter } from "../../features/tasks/controls/timing-reporter.ts";
 import { PendingUpdateTracker } from "../../features/tasks/pending-updates/pending-update-tracker.ts";
 import { TaskDetailLoader } from "../../features/tasks/task-detail-loader.ts";
@@ -383,13 +384,13 @@ export class Controller {
     this.persistedDialogs.restore(this.state.tasks, this.state.scopeVersion);
   }
 
-  report = (error: unknown) => {
-    if (!this.disposed) this.patch({ error: errorMessage(error) });
-  };
+  report = (error: unknown) =>
+    error instanceof TaskChangeError
+      ? this.reportActionFailure(error.message)
+      : this.patch({ error: errorMessage(error) });
 
-  reportActionFailure = (message: string) => {
-    if (!this.disposed) this.patch({ actionFailure: message });
-  };
+  reportActionFailure = (actionFailure: string) =>
+    this.patch({ actionFailure });
 
   dismissActionFailure = () => this.patch({ actionFailure: undefined });
 
@@ -757,7 +758,7 @@ export class Controller {
 
   /** Publishes a task list with the user's selection intent and restored view. */
   private acceptTaskList(
-    tasks: Task[],
+    listed: Task[],
     list: TaskList,
     intent: Pick<ViewRequest, "args" | "tab" | "selection" | "draftRead">,
   ) {
@@ -768,12 +769,14 @@ export class Controller {
       taskDialog &&
       taskDialog.scope === this.state.scopeVersion &&
       "task" in taskDialog &&
-      !tasks.some((task) => task.id === taskDialog.task.id)
+      !listed.some((task) => task.id === taskDialog.task.id)
     ) {
       this.invalidateScope({}, true);
 
       return false;
     }
+
+    const tasks = this.taskActions.settle(listed);
 
     const taskArrival = this.arrivals.update(tasks, this.state, {
       browsing: this.state.browsing || Boolean(this.restoredView),
@@ -786,6 +789,7 @@ export class Controller {
 
     const chatProject = reconcileChatProject(
       this.state.chatProject,
+      listed,
       tasks,
       paging.readCompleted,
     );
@@ -812,7 +816,7 @@ export class Controller {
 
     this.patch({
       taskArrival: taskArrival?.id === selected ? undefined : taskArrival,
-      tasks: this.taskActions.settle(tasks),
+      tasks,
       ...paging,
       chatProject,
       draft: this.draftFollower.retainListed(

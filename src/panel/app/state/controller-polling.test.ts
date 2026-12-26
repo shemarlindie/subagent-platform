@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { panelSettingsDefaults } from "../../../core/shared/settings/settings-schema.ts";
+import type { ArchiveResult } from "../../../core/shared/tasks/archive.ts";
+import type { ReadState } from "../../../core/shared/tasks/conversation/unread.ts";
 import type { PinResult } from "../../../core/shared/tasks/pins.ts";
 import {
   claudeWorker,
@@ -278,30 +280,6 @@ test("a successful queued refresh clears the earlier read's failure", async (t) 
   );
 });
 
-test("a successful refresh leaves action failures visible", async (t) => {
-  const wait = deferred<unknown>();
-
-  t.onTestFinished(() => {
-    wait.resolve({ tasks: [] });
-  });
-
-  const { controller, transport } = setup();
-
-  await controller.start();
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" ? wait.promise : undefined;
-
-  const refreshing = controller.refresh();
-  await flush();
-  controller.reportActionFailure("Archive unavailable.");
-  wait.resolve({ tasks: [task("a")] });
-  await refreshing;
-
-  expect(controller.getSnapshot().tasks.map((task) => task.id)).toEqual(["a"]);
-  expect(controller.getSnapshot().actionFailure).toBe("Archive unavailable.");
-});
-
 test("the fallback refresh skips hidden panels and waits for a pending refresh", async () => {
   const { controller, transport, environment } = setupPolling("timeouts");
   transport.streamUpdates();
@@ -517,6 +495,123 @@ test("a refresh leaves the connection status the transport reports", async () =>
   assert.equal(controller.getSnapshot().connection, "Connected");
 });
 
+/** Start a refresh now and deliver its captured rows after the write settles. */
+async function holdList(controller: Controller, transport: FakeTransport) {
+  const tasks = transport.tasks;
+  const list = transport.holdNext<TaskList>("app_list_tasks");
+  const refresh = controller.refresh();
+  await list.started;
+
+  return () => {
+    list.resolve({ tasks });
+
+    return refresh;
+  };
+}
+
+/** Every change visible to subscribers, including a reversal within a refresh. */
+function transitions(controller: Controller, read: (tasks: Task[]) => boolean) {
+  const current = () => read(controller.getSnapshot().tasks);
+  const values = [current()];
+
+  controller.subscribe(() => {
+    const next = current();
+    if (values.at(-1) !== next) values.push(next);
+  });
+
+  return values;
+}
+
+async function setupChatArchive() {
+  const { controller, transport } = setup();
+  const done = { ...task("done", "/a", "chat"), status: "completed" as const };
+  const other = task("other", "/b", "chat");
+  transport.context = { panel_scope: { conversation_id: "chat" } };
+  transport.tasks = [done, other];
+  await controller.start();
+  await controller.showProject("/a");
+
+  return { controller, transport, done, other };
+}
+
+test("a refused archive keeps the project filter and error through refreshes", async () => {
+  const { controller, transport, done, other } = await setupChatArchive();
+  const write = transport.holdNext<ArchiveResult>("app_set_tasks_archived");
+  controller.run(() => controller.taskActions.archive.archive([done]));
+  await write.started;
+  await controller.refresh();
+  const pending = controller.getSnapshot();
+  write.reject(new Error("Archive unavailable."));
+  await flush();
+  await controller.refresh();
+
+  const state = controller.getSnapshot();
+  expect(pending.chatProject).toBe("/a");
+  expect(state.tasks).toEqual([done, other]);
+  expect(state.chatProject).toBe("/a");
+  expect(state.actionFailure).toBe("Archive unavailable.");
+});
+
+test("archive and Undo change visibility once each and respect a project switch during Undo", async () => {
+  const { controller, transport, done, other } = await setupChatArchive();
+
+  const visible = transitions(controller, (tasks) =>
+    tasks.some((row) => row.id === done.id && !row.archived_at),
+  );
+
+  for (const archive of [true, false]) {
+    const write = transport.holdNext<ArchiveResult>("app_set_tasks_archived");
+
+    const change = archive
+      ? controller.taskActions.archive.archive([done])
+      : controller.undo.undo();
+
+    await write.started;
+    expect(visible.at(-1)).toBe(!archive);
+    if (archive) await controller.refresh();
+    else await controller.showProject("/b");
+
+    const deliver = await holdList(controller, transport);
+    transport.tasks = archive ? [other] : [done, other];
+    write.resolve({ task_ids: [done.id], skipped: [] });
+    await change;
+    await deliver();
+  }
+
+  expect(visible).toEqual([true, false, true]);
+
+  expect(controller.getSnapshot()).toMatchObject({
+    chatProject: "/b",
+    selected: undefined,
+  });
+});
+
+test("manual unread stays visible as the worker advances and a pre-save list arrives late", async () => {
+  const { controller, transport } = setup();
+  const running = task("running");
+  transport.tasks = [running];
+  await controller.start();
+  const unread = transitions(controller, (tasks) => Boolean(tasks[0]?.unread));
+  const write = transport.holdNext<ReadState>("app_set_task_read");
+  const change = controller.taskActions.unread.markUnread(running);
+  await write.started;
+  expect(unread.at(-1)).toBe(true);
+
+  const updated = { ...running, turn: 2 };
+  transport.tasks = [updated];
+  await controller.refresh();
+  expect(controller.getSnapshot().tasks[0]?.turn).toBe(2);
+
+  const deliver = await holdList(controller, transport);
+  transport.tasks = [{ ...updated, unread: true, read_through: 7 }];
+  write.resolve({ unread: true, through: 7 });
+  await change;
+  await deliver();
+
+  expect(controller.getSnapshot().tasks[0]?.read_through).toBe(7);
+  expect(unread).toEqual([false, true]);
+});
+
 test("a held wait's view older than the one applied is ignored", async () => {
   const { controller, transport } = setup();
   transport.tasks = [task("current")];
@@ -676,15 +771,11 @@ test("a refresh cannot reverse an unpin while the worker keeps updating", async 
   await controller.refresh();
   expect(current()?.turn).toBe(2);
 
-  // Another view read the old pins but arrives after the write succeeds.
-  const list = transport.holdNext<TaskList>("app_list_tasks");
-  const refresh = controller.refresh();
-  await list.started;
+  const deliver = await holdList(controller, transport);
   write.resolve({ task_ids: [running.id], skipped: [] });
   await change;
   transport.tasks = [{ ...running, turn: 3 }];
-  list.resolve({ tasks: [updated] });
-  await refresh;
+  await deliver();
   expect(current()?.turn).toBe(3);
   expect(repinned).not.toHaveBeenCalled();
 });

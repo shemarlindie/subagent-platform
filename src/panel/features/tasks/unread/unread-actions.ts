@@ -1,43 +1,64 @@
 import type { ReadState } from "../../../../core/shared/tasks/conversation/unread.ts";
-import type { NewMark, Task } from "../../../app/state/types.ts";
+import { readFields } from "../../../../core/shared/tasks/task-list.ts";
+import type { NewMark, Snapshot, Task } from "../../../app/state/types.ts";
 import { quote, type UndoEntry } from "../../../app/state/undo-history.ts";
 import { chunks } from "../../../shared/utils/chunks.ts";
 import {
+  currentTasks,
+  refreshTasks,
   settleTaskBatches,
+  taskBatchSummary,
   taskBatchWarning,
+  TaskChangeError,
   type TaskBatchContext,
   type TaskBatchFailure,
 } from "../controls/task-batches.ts";
-
-/** A task's read fields as the list shows them; empty once it's read. */
-type ReadFields = Pick<Task, "unread" | "read_through">;
+import { findTask } from "../list/selectors.ts";
 
 /** What marking a task read needs, which a compact preview also has. */
 type ReadTarget = Pick<Task, "id" | "title" | "read_through"> & {
   unread?: boolean;
 };
 
-const fieldsFrom = (state: ReadState): ReadFields =>
-  state.unread ? { unread: true, read_through: state.through } : {};
+type ReadFields = Pick<Task, "unread" | "read_through">;
+
+type PendingRead = { shown: ReadFields; previous: ReadFields };
+
+type ReadOutcome = { changed: ReadTarget[]; failure?: TaskBatchFailure };
+
+type SingleMark =
+  { read: true; through?: number } | { read: false; from?: number };
+
+type Mark = SingleMark | "restore" | "all";
 
 const fieldsOf = (task: ReadTarget): ReadFields =>
   task.unread ? { unread: true, read_through: task.read_through } : {};
 
-type ReadOutcome = { changed: Task[]; failure?: TaskBatchFailure };
+function readTarget(task: ReadTarget): ReadTarget {
+  return { id: task.id, title: task.title, ...fieldsOf(task) };
+}
 
-function readLabel(tasks: Task[], read: boolean) {
-  const title = tasks.length === 1 && tasks[0]?.title;
-  const target = title ? quote(title) : `${tasks.length} tasks`;
+function requested(task: ReadTarget, mark: Mark): ReadFields {
+  if (mark === "restore") return fieldsOf(task);
+  if (mark === "all" || mark.read) return {};
 
-  return `Marked ${target} ${read ? "read" : "unread"}`;
+  return mark.from === undefined
+    ? { unread: true }
+    : { unread: true, read_through: mark.from - 1 };
+}
+
+function withFields(task: Task, fields: ReadFields): Task {
+  const { unread: _unread, read_through: _through, ...rest } = task;
+
+  return { ...rest, ...fields };
 }
 
 /** Limits concurrent requests for read actions the service takes one task at a time. */
 async function changeReadState(
-  tasks: Task[],
-  apply: (task: Task) => Promise<void>,
+  tasks: ReadTarget[],
+  apply: (task: ReadTarget) => Promise<void>,
 ): Promise<ReadOutcome> {
-  const changed: Task[] = [];
+  const changed: ReadTarget[] = [];
   let failure: TaskBatchFailure | undefined;
 
   for (const batch of chunks(tasks, 16)) {
@@ -58,64 +79,71 @@ async function changeReadState(
   return { changed, failure };
 }
 
-/**
- * Records what the user has read of their tasks. Reading a task's Chat to
- * its end marks it read; the user can also mark tasks read or unread. These run
- * beside other actions without making the panel busy, and the next refresh
- * corrects anything a failure leaves behind. The user's own changes can be
- * undone, which puts back each task's read point and "New" divider. Reading
- * a Chat to its end is never recorded.
- */
+/** Tracks reading in Chat and records only deliberate changes in the undo history. */
 export class UnreadActions {
-  /**
-   * A task the user marked unread while it was open. Reading it doesn't mark
-   * it read again until they scroll its Chat to or from the end, or open another
-   * task.
-   */
+  /** The open task marked unread, until the user scrolls to or from the end or leaves. */
   private held?: string;
   /** The open task while its Chat is on screen at the latest message. */
   private watched?: string;
   /** The Chat cursor each task was last read through, so repeated renders send it once. */
   private sent = new Map<string, number>();
-  /**
-   * The service's read point for a watched task that `settle` shows as read,
-   * until Chat reads past it and `readThrough` records that.
-   */
+  /** Cursors still being saved, including earlier reads superseded on screen. */
+  private automatic = new Map<string, Set<Promise<ReadState>>>();
+  /** The service's read point for a watched task shown as read until Chat catches up. */
   private settled = new Map<string, number>();
+  private pending = new Map<string, PendingRead>();
 
   constructor(private context: TaskBatchContext) {}
 
-  /**
-   * Records the user reading a task's Chat through event `through`, its
-   * cursor. A failure stays quiet: reading happens in the background, and
-   * the next render after a refresh tries again.
-   */
+  /** Records a displayed Chat cursor. A failure can retry on the next render. */
   async readThrough(task: Task, through: number) {
-    const settled = this.settled.get(task.id);
+    const { id } = task;
+    const settled = this.settled.get(id);
 
     if (
-      !(task.unread || (settled !== undefined && settled < through)) ||
-      this.held === task.id ||
-      this.sent.get(task.id) === through ||
+      !(task.unread || (settled !== undefined && settled <= through)) ||
+      this.held === id ||
+      this.pending.has(id) ||
+      this.sent.get(id) === through ||
       this.context.closed()
     ) {
       return;
     }
 
-    this.sent.set(task.id, through);
-    this.settled.delete(task.id);
+    this.sent.set(id, through);
+    this.settled.delete(id);
+
+    const reads = this.automatic.get(id) ?? new Set<Promise<ReadState>>();
+
+    const call = this.context.tool<ReadState>("app_set_task_read", {
+      task_id: id,
+      read: true,
+      through,
+    });
+
+    reads.add(call);
+    this.automatic.set(id, reads);
 
     try {
-      const result = await this.context.tool<ReadState>("app_set_task_read", {
-        task_id: task.id,
-        read: true,
-        through,
-      });
+      const result = await call;
+      if (this.sent.get(id) !== through || this.context.closed()) return;
 
-      this.show(new Map([[task.id, fieldsFrom(result)]]));
+      this.context.patch({
+        tasks: this.context
+          .snapshot()
+          .tasks.map((row) =>
+            row.id === id
+              ? this.keepWatchedRead(withFields(row, readFields(result)))
+              : row,
+          ),
+      });
     } catch {
-      this.sent.delete(task.id);
-      if (settled !== undefined) this.settled.set(task.id, settled);
+      if (this.sent.get(id) !== through) return;
+      this.sent.delete(id);
+      if (settled !== undefined) this.settled.set(id, settled);
+    } finally {
+      reads.delete(call);
+      if (!reads.size) this.automatic.delete(id);
     }
   }
 
@@ -124,26 +152,38 @@ export class UnreadActions {
     this.watched = taskId;
   }
 
-  /**
-   * Keeps the watched task read in a task-list fetch, so new messages don't
-   * flash it unread before Chat reads them and `readThrough` records them.
-   */
+  /** Pending choices take priority over the rule keeping a watched Chat read. */
   settle(tasks: Task[]): Task[] {
-    const id = this.watched;
-    const task = id && tasks.find((item) => item.id === id && item.unread);
-    if (!task || this.held === id) return tasks;
+    if (!this.pending.size && (!this.watched || this.held === this.watched)) {
+      return tasks;
+    }
 
-    this.settled.set(id, task.read_through ?? 0);
-
-    return tasks.map((item) => {
-      if (item !== task) return item;
-      const { unread: _unread, read_through: _through, ...rest } = item;
-
-      return rest;
-    });
+    return tasks.map(
+      (task) => this.project(task) ?? this.keepWatchedRead(task),
+    );
   }
 
-  /** Whether the user marked this open task unread, so reading it keeps it unread. */
+  /** A newer reply may already be waiting when a read returns. */
+  private keepWatchedRead(task: Task) {
+    if (this.watched !== task.id || this.held === task.id || !task.unread) {
+      return task;
+    }
+
+    this.settled.set(task.id, task.read_through ?? 0);
+
+    return withFields(task, {});
+  }
+
+  /** Only accepted lists can replace the read fields we roll back to. */
+  private project(task: Task) {
+    const change = this.pending.get(task.id);
+    if (!change) return;
+    change.previous = fieldsOf(task);
+
+    return withFields(task, change.shown);
+  }
+
+  /** Whether reading the open task should leave a manual unread mark alone. */
   holds(taskId: string) {
     return this.held === taskId;
   }
@@ -151,120 +191,69 @@ export class UnreadActions {
   /** Ends a hold once the user moves through the held task's Chat or opens another task. */
   release(taskId: string) {
     if (this.held === taskId) this.held = undefined;
+    // A new visit may need to clear a mark set elsewhere at the same cursor.
+    if (!this.automatic.has(taskId)) this.sent.delete(taskId);
   }
 
   /** Marks a task read, clearing the open task's "New" divider. */
   markRead(task: ReadTarget, through?: number) {
-    return this.remember(task, () => this.read(task, through), {
-      label: `Marked ${quote(task.title)} read`,
-      redo: () => this.read(task, through),
-    });
+    return this.remember(task, { read: true, through }, "read");
   }
 
-  private async read(task: ReadTarget, through?: number) {
-    this.release(task.id);
-    const previous = this.clearDivider([task.id]);
-
-    try {
-      await this.mark(task, true, through);
-    } catch (error) {
-      this.moveDivider(previous);
-      throw error;
-    }
-  }
-
-  /** Marks a task unread; while it stays open and unscrolled, reading it doesn't mark it read again. */
+  /** Undo clears just the manual flag by reading through zero. */
   markUnread(task: Task) {
+    return this.remember(task, { read: false }, "unread", 0);
+  }
+
+  /** Undo stops at the cursor the reader saw, even if they leave Chat. */
+  markUnreadFrom(task: Task, from: number) {
+    const { chat } = this.context.snapshot();
+    const through = chat?.task === task.id ? chat.cursor : undefined;
+
     return this.remember(
       task,
-      () => this.unread(task),
-      {
-        label: `Marked ${quote(task.title)} unread`,
-        redo: () => this.unread(task),
-      },
-      (before) =>
-        before.unread ? this.restore(task, before) : this.clearUnreadMark(task),
+      { read: false, from },
+      "unread from a reply",
+      through,
     );
   }
 
-  private async unread(task: Task) {
-    if (task.id === this.context.snapshot().selected) this.held = task.id;
-
-    try {
-      await this.mark(task, false);
-    } catch (error) {
-      this.release(task.id);
-      throw error;
-    }
-  }
-
-  /** Clears the manual unread flag without advancing the stored cursor. */
-  private async clearUnreadMark(task: Task) {
-    await this.mark(task, true, 0);
-    this.release(task.id);
-  }
-
-  /**
-   * Marks a task unread from event `from` on, so that message and the ones
-   * after it are new. Like `markUnread`, an open task stays unread while the user reads it.
-   */
-  markUnreadFrom(task: Task, from: number) {
-    return this.remember(task, () => this.unreadFrom(task, from), {
-      label: `Marked ${quote(task.title)} unread from a reply`,
-      redo: () => this.unreadFrom(task, from),
-    });
-  }
-
-  private async unreadFrom(
-    task: ReadTarget,
-    from: number,
-    restore?: ReadFields,
-  ) {
-    const { selected, newMark: previous } = this.context.snapshot();
-    const open = task.id === selected;
-    const showDivider = open || !restore;
-    const previousHold = this.held;
-
-    if (open) this.held = task.id;
-    if (showDivider) this.markDivider(task.id, from - 1);
-
-    const optimistic = this.context.snapshot().newMark;
-
-    try {
-      const state = await this.record(
-        task,
-        restore ?? { unread: true },
-        "app_mark_task_unread_from",
-        { task_id: task.id, event_id: from },
-      );
-
-      // Undo also restores a manual unread flag on a task without unseen replies.
-      if (restore && state && !state.unread) await this.mark(task, false);
-    } catch (error) {
-      const current = this.context.snapshot();
-
-      if (
-        showDivider &&
-        current.selected === selected &&
-        current.newMark === optimistic
-      ) {
-        if (this.held === task.id) this.held = previousHold;
-        this.moveDivider(previous);
-      }
-
-      throw error;
-    }
-  }
-
-  /** Marks an unread task read, and any other task unread. */
   toggle(task: Task) {
     return task.unread ? this.markRead(task) : this.markUnread(task);
   }
 
-  /** Marks everything so far in these tasks read. */
   async markAllRead(tasks: Task[]) {
     const { failure } = await this.setMany(tasks, true);
-    if (failure) throw failure.error;
+    if (failure) throw new TaskChangeError(failure);
+  }
+
+  /** Changes one task and remembers its read point when the change starts. */
+  private remember(
+    task: ReadTarget,
+    mark: SingleMark,
+    label: string,
+    undoThrough?: number,
+  ) {
+    let before: ReadTarget;
+
+    const run = async (action: Mark) => {
+      const { failure } = await this.apply([before], action);
+      if (failure) throw new TaskChangeError(failure);
+    };
+
+    return this.context.undo.change(
+      () => {
+        before = readTarget(findTask(this.context.snapshot(), task.id) ?? task);
+
+        return run(mark);
+      },
+      () => ({
+        label: `Marked ${quote(before.title)} ${label}`,
+        undo: () =>
+          run(before.unread ? "restore" : { read: true, through: undoThrough }),
+        redo: () => run(mark),
+      }),
+    );
   }
 
   /** Changes the eligible tasks' read state as one undo step. */
@@ -272,23 +261,13 @@ export class UnreadActions {
     const eligible = (task: Task) => Boolean(task.unread) === read;
     if (!tasks.some(eligible) || this.context.closed()) return { changed: [] };
 
-    const apply = (tasks: Task[]) =>
-      read
-        ? this.allRead(tasks)
-        : changeReadState(tasks, (task) => this.unread(task));
+    let reversible: ReadTarget[] = [];
+    const mark: Mark = read ? "all" : { read: false };
 
-    /** The tasks the last step changed, which the next one reverses. */
-    let reversible: Task[] = [];
-
-    const restore = (tasks: Task[]) =>
-      changeReadState(tasks, (task) =>
-        read ? this.restore(task, fieldsOf(task)) : this.clearUnreadMark(task),
-      );
-
-    const replay = async (step: (tasks: Task[]) => Promise<ReadOutcome>) => {
-      const { changed: tasks, failure } = await step(reversible);
-      if (failure && !tasks.length) throw failure.error;
-      changed(tasks);
+    const replay = async (action: Mark) => {
+      const { changed, failure } = await this.apply(reversible, action);
+      if (failure && !changed.length) throw failure.error;
+      describe(changed);
 
       return failure ? { warning: taskBatchWarning(0, failure) } : undefined;
     };
@@ -296,45 +275,130 @@ export class UnreadActions {
     const entry: UndoEntry = {
       label: "",
       toast: true,
-      undo: () => replay(restore),
-      redo: () => replay(apply),
+      undo: () => replay(read ? "restore" : { read: true, through: 0 }),
+      redo: () => replay(mark),
     };
 
-    const changed = (tasks: Task[]) => {
+    const describe = (tasks: ReadTarget[]) => {
       reversible = tasks;
+      const { target, items } = taskBatchSummary(tasks);
+      entry.label = `Marked ${target} ${read ? "read" : "unread"}`;
+      entry.items = items;
 
-      Object.assign(entry, {
-        label: readLabel(tasks, read),
-        items: tasks.length > 1 ? tasks.map((task) => task.title) : undefined,
-      });
+      return entry;
     };
 
     return this.context.undo.change(
       async () => {
-        const changing = tasks.map(this.current).filter(eligible);
+        const changing = currentTasks(tasks, this.context.snapshot().tasks)
+          .filter(eligible)
+          .map(readTarget);
 
-        return changing.length ? apply(changing) : { changed: [] };
+        return changing.length ? this.apply(changing, mark) : { changed: [] };
       },
-      (outcome) => {
-        if (!outcome.changed.length) return undefined;
-        changed(outcome.changed);
-
-        return entry;
-      },
+      ({ changed }) => (changed.length ? describe(changed) : undefined),
     );
   }
 
-  private async allRead(unread: Task[]): Promise<ReadOutcome> {
-    const ids = unread.map((task) => task.id);
-    const held = this.held;
-    const stateBefore = this.context.snapshot();
-    const before = new Map(stateBefore.tasks.map((task) => [task.id, task]));
-    const previous = this.clearDivider(ids);
-    const cleared = this.context.snapshot().newMark;
-    this.show(new Map(ids.map((id) => [id, {}])));
+  /** Cover the entire action, including batches that haven't started yet. */
+  private async apply(tasks: ReadTarget[], mark: Mark): Promise<ReadOutcome> {
+    if (this.context.closed()) return { changed: [] };
 
-    const { changed, failed, failure } = await settleTaskBatches(
-      unread,
+    const before = this.context.snapshot();
+    const held = this.held;
+
+    for (const task of tasks) {
+      this.sent.delete(task.id);
+      this.settled.delete(task.id);
+
+      this.pending.set(task.id, {
+        previous: fieldsOf(task),
+        shown: requested(task, mark),
+      });
+    }
+
+    const divider = this.show(before, mark);
+
+    const outcome =
+      mark === "all"
+        ? await this.allRead(tasks)
+        : await changeReadState(tasks, async (task) => {
+            const result = await this.write(task, mark);
+            const change = this.pending.get(task.id);
+            if (change) change.shown = readFields(result);
+          });
+
+    this.context.invalidateListReads();
+    const state = this.context.snapshot();
+    const { selected } = before;
+    const saved = new Set(outcome.changed.map((task) => task.id));
+
+    const rollback =
+      selected && this.pending.has(selected) && !saved.has(selected);
+
+    if (selected && this.held === selected && this.pending.has(selected)) {
+      if (rollback) {
+        this.held = held;
+      } else if (mark === "all" || (mark !== "restore" && mark.read)) {
+        this.release(selected);
+      }
+    }
+
+    const restoreDivider =
+      rollback &&
+      before.scopeVersion === state.scopeVersion &&
+      selected === state.selected &&
+      state.newMark === divider;
+
+    this.context.patch({
+      tasks: state.tasks.map((task) => {
+        const change = this.pending.get(task.id);
+
+        if (!change) return task;
+        const fields = saved.has(task.id) ? change.shown : change.previous;
+
+        return this.keepWatchedRead(withFields(task, fields));
+      }),
+      newMark: restoreDivider ? before.newMark : state.newMark,
+    });
+
+    this.pending.clear();
+    refreshTasks(this.context);
+
+    return outcome;
+  }
+
+  /** Move the open Chat's divider with its read point. A manual flag leaves it alone. */
+  private show(before: Snapshot, mark: Mark): NewMark | undefined {
+    const { selected } = before;
+    const open = selected ? this.pending.get(selected) : undefined;
+    if (open?.shown.unread) this.held = selected;
+
+    const move =
+      mark === "restore" ||
+      mark === "all" ||
+      (mark.read ? mark.through !== 0 : mark.from !== undefined);
+
+    const newMark =
+      selected && open && move
+        ? {
+            task: selected,
+            through: open.shown.read_through,
+            revision: (before.newMark?.revision ?? 0) + 1,
+          }
+        : before.newMark;
+
+    this.context.patch({
+      tasks: before.tasks.map((task) => this.project(task) ?? task),
+      newMark,
+    });
+
+    return newMark;
+  }
+
+  private async allRead(tasks: ReadTarget[]): Promise<ReadOutcome> {
+    const { changed, failure } = await settleTaskBatches(
+      tasks,
       async (batch) => {
         await this.context.tool("app_mark_tasks_read", {
           task_ids: batch.map((task) => task.id),
@@ -344,166 +408,40 @@ export class UnreadActions {
       },
     );
 
-    const state = this.context.snapshot();
-
-    if (
-      stateBefore.scopeVersion === state.scopeVersion &&
-      stateBefore.selected === state.selected &&
-      state.newMark === cleared
-    ) {
-      if (failed.some((task) => task.id === state.selected)) {
-        this.moveDivider(previous);
-      } else if (held && held === state.selected && ids.includes(held)) {
-        this.release(held);
-      }
-    }
-
-    if (failure) {
-      this.show(
-        new Map(
-          failed.map((task) => [
-            task.id,
-            fieldsOf(before.get(task.id) ?? task),
-          ]),
-        ),
-      );
-    }
-
     return { changed: changed.flat(), failure };
   }
 
-  /**
-   * Changes one task and remembers it. Undo puts back the read state the task
-   * had when the change ran, by default.
-   */
-  private remember(
-    task: ReadTarget,
-    start: () => Promise<void>,
-    steps: Pick<UndoEntry, "label" | "redo">,
-    undo = (before: ReadFields) => this.restore(task, before),
-  ) {
-    let before: ReadFields = {};
+  private async write(task: ReadTarget, mark: Exclude<Mark, "all">) {
+    const task_id = task.id;
 
-    return this.context.undo.change(
-      () => {
-        before = fieldsOf(this.current(task));
-
-        return start();
-      },
-      () => ({ ...steps, undo: () => undo(before) }),
-    );
-  }
-
-  /** The task as the list shows it now, which may be newer than `task`. */
-  private current = <T extends ReadTarget>(task: T) =>
-    this.context.snapshot().tasks.find((item) => item.id === task.id) ?? task;
-
-  /**
-   * Puts back a task's read fields: unread from just after its read point, or
-   * read. An open task gets its "New" divider back and stays unread while
-   * the user reads it, as after marking it unread.
-   */
-  private restore(task: ReadTarget, fields: ReadFields) {
-    return fields.unread
-      ? this.unreadFrom(task, (fields.read_through ?? 0) + 1, fields)
-      : this.read(task);
-  }
-
-  private mark(task: ReadTarget, read: boolean, through?: number) {
-    return this.record(
-      task,
-      read ? {} : { unread: true },
-      "app_set_task_read",
-      { task_id: task.id, read, ...(through === undefined ? {} : { through }) },
-    );
-  }
-
-  /**
-   * Shows the change at once, then what the service recorded. Until it
-   * answers, a task marked unread has no marker, so it opens without a
-   * "New" divider; the service's answer adds the marker.
-   */
-  private async record(
-    task: ReadTarget,
-    shown: ReadFields,
-    name: string,
-    args: Record<string, unknown>,
-  ) {
-    if (this.context.closed()) return;
-    this.sent.delete(task.id);
-    this.settled.delete(task.id);
-
-    const current = this.context
-      .snapshot()
-      .tasks.find((item) => item.id === task.id);
-
-    this.show(new Map([[task.id, shown]]));
-
-    try {
-      const result = await this.context.tool<ReadState>(name, args);
-
-      this.show(new Map([[task.id, fieldsFrom(result)]]));
-
-      return result;
-    } catch (error) {
-      this.show(new Map([[task.id, fieldsOf(current ?? task)]]));
-      throw error;
-    }
-  }
-
-  /**
-   * Moves Chat's "New" divider in a task to just after event `through`, or
-   * removes it without `through`, returning the mark this replaces.
-   */
-  private markDivider(task: string, through?: number) {
-    const previous = this.context.snapshot().newMark;
-
-    this.moveDivider({
-      task,
-      through,
-      revision: (previous?.revision ?? 0) + 1,
-    });
-
-    return previous;
-  }
-
-  /**
-   * Removes the open task's "New" divider when it is one of these tasks,
-   * returning the mark this replaces. Only the open task's Chat shows a
-   * divider; any other opens with its own.
-   */
-  private clearDivider(ids: string[]) {
-    const { selected, newMark } = this.context.snapshot();
-
-    return selected && ids.includes(selected)
-      ? this.markDivider(selected)
-      : newMark;
-  }
-
-  /** Moves Chat's "New" divider, or clears it with undefined. */
-  private moveDivider(mark: NewMark | undefined) {
-    if (this.context.closed() || this.context.snapshot().newMark === mark) {
-      return;
+    if (mark !== "restore" && mark.read) {
+      return this.context.tool<ReadState>("app_set_task_read", {
+        task_id,
+        read: true,
+        ...(mark.through === undefined ? {} : { through: mark.through }),
+      });
     }
 
-    this.context.patch({ newMark: mark });
-  }
+    // Even an automatic read superseded on screen can still advance the service cursor.
+    const reads = this.automatic.get(task_id);
+    if (reads) await Promise.allSettled(reads);
 
-  /** Replaces the listed tasks' read fields. */
-  private show(fields: Map<string, ReadFields>) {
-    if (this.context.closed()) return;
-    const { tasks } = this.context.snapshot();
+    const event_id =
+      mark === "restore" ? (task.read_through ?? 0) + 1 : mark.from;
 
-    if (!tasks.some((task) => fields.has(task.id))) return;
+    if (event_id !== undefined) {
+      const state = await this.context.tool<ReadState>(
+        "app_mark_task_unread_from",
+        { task_id, event_id },
+      );
 
-    this.context.patch({
-      tasks: tasks.map((task) => {
-        const next = fields.get(task.id);
-        if (!next) return task;
-        const { unread: _unread, read_through: _through, ...rest } = task;
+      if (mark !== "restore" || state.unread) return state;
+      // Undo also restores a manual flag when no replies follow the read point.
+    }
 
-        return { ...rest, ...next };
-      }),
+    return this.context.tool<ReadState>("app_set_task_read", {
+      task_id,
+      read: false,
     });
   }
 }

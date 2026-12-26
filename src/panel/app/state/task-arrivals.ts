@@ -38,8 +38,8 @@ export class TaskArrivals {
     const seen =
       this.listed?.scope === state.scopeVersion ? this.listed : undefined;
 
-    // The list always has the newest task, so the older ones that Done and
-    // All load, or that are unarchived, never count as arrivals.
+    // Paging can add older tasks. A local restore can also put a newer task
+    // into the panel before the service lists it.
     const arrived =
       seen &&
       tasks.find(
@@ -47,7 +47,8 @@ export class TaskArrivals {
           !seen.ids.has(task.id) &&
           task.id !== state.selected &&
           !task.archived_at &&
-          task.created_at >= seen.newest,
+          task.created_at >= seen.newest &&
+          !state.tasks.some((listed) => listed.id === task.id),
       );
 
     const ids = seen?.ids ?? new Set<string>();

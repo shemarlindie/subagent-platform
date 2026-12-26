@@ -45,7 +45,12 @@ export function ProjectScope() {
 
   const groups = tasks && chatProjectGroups(tasks, counts);
 
-  if (groups && groups.size < 2) {
+  // Keep the selected option while its last task is being archived.
+  if (groups && chatProject && !groups.has(chatProject)) {
+    groups.set(chatProject, []);
+  }
+
+  if (groups && !chatProject && groups.size < 2) {
     const key = groups.keys().next().value ?? project ?? repository;
 
     return (

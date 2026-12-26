@@ -3,6 +3,7 @@ import { pendingWork } from "../../../../core/shared/tasks/pending-work.ts";
 import type { Controller } from "../../../app/state/controller.ts";
 import type { ArchiveDialog, Task } from "../../../app/state/types.ts";
 import { quote } from "../../../app/state/undo-history.ts";
+import { currentTasks } from "../controls/task-batches.ts";
 
 export const archiveTitle = ({ tasks }: ArchiveDialog) =>
   tasks.length === 1
@@ -15,9 +16,7 @@ export function archiveReview(
   dialog: ArchiveDialog,
   listed: Task[],
 ) {
-  const tasks = dialog.tasks.map(
-    (task) => listed.find((t) => t.id === task.id) ?? task,
-  );
+  const tasks = currentTasks(dialog.tasks, listed);
 
   const single = tasks.length === 1 ? tasks[0] : undefined;
 

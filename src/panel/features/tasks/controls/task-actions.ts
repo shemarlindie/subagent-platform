@@ -23,7 +23,7 @@ import {
   type ArchiveContext,
 } from "../archive/archive-actions.ts";
 import { findTask } from "../list/selectors.ts";
-import { PinActions, type PinContext } from "../pins/pin-actions.ts";
+import { PinActions } from "../pins/pin-actions.ts";
 import { UnreadActions } from "../unread/unread-actions.ts";
 import { boundedRequest } from "./bounded-request.ts";
 import {
@@ -34,10 +34,8 @@ import {
 } from "./queue-edits.ts";
 import type { TimingReporter } from "./timing-reporter.ts";
 
-interface TaskActionContext extends ArchiveContext, PinContext {
+interface TaskActionContext extends ArchiveContext {
   timing: Pick<TimingReporter, "record">;
-  refresh(): Promise<void>;
-  report(error: unknown): void;
   /** Drops the remembered draft of an answered question. */
   forgetQuestion(requestId: string): void;
 }
@@ -92,7 +90,7 @@ export class TaskActions {
   settle(tasks: Task[]) {
     this.queueHistory.settle();
 
-    return this.unread.settle(this.pins.settle(tasks));
+    return this.unread.settle(this.pins.settle(this.archive.settle(tasks)));
   }
 
   /** Answers a worker's pending question from the task inspector. */

@@ -8,7 +8,7 @@ import { DEFAULT_PAGE, PAGES } from "../navigation/pages.ts";
 import { tasksInScope, type parsePanelScope } from "./scope-reconciliation.ts";
 import { unloadedCounts } from "./task-list-read.ts";
 import type { TaskSelection } from "./task-selection.ts";
-import type { PanelData, PersistedViewState, Snapshot } from "./types.ts";
+import type { PanelData, PersistedViewState, Snapshot, Task } from "./types.ts";
 
 type Scope = NonNullable<ReturnType<typeof parsePanelScope>>;
 
@@ -77,16 +77,23 @@ export function openingTasks(
   selection: TaskSelection,
   taskActions: TaskActions,
 ): Partial<Snapshot> {
-  const tasks = Array.isArray(data.tasks)
-    ? taskActions.settle(tasksInScope(data.tasks, state))
-    : undefined;
-
   const readCompleted = unloadedCounts(data.read_completed);
-  const list = tasks ? { tasks, readCompleted, taskListLoading: false } : {};
+  let { chatProject } = state;
+  let tasks: Task[] | undefined;
 
-  const chatProject = tasks
-    ? reconcileChatProject(state.chatProject, tasks, readCompleted)
-    : state.chatProject;
+  if (Array.isArray(data.tasks)) {
+    const listed = tasksInScope(data.tasks, state);
+    tasks = taskActions.settle(listed);
+
+    chatProject = reconcileChatProject(
+      chatProject,
+      listed,
+      tasks,
+      readCompleted,
+    );
+  }
+
+  const list = tasks ? { tasks, readCompleted, taskListLoading: false } : {};
 
   const link =
     restored?.selected || restored?.browsing ? undefined : data.panel_selection;

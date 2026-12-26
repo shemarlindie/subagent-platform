@@ -44,6 +44,7 @@ function setup(
   const { controller } = setupController();
   const tool = vi.spyOn(controller, "tool").mockResolvedValue({});
   vi.spyOn(controller, "refresh").mockResolvedValue();
+  void controller.selection.select(task.id);
 
   // The open task is listed, as the inspector opens it from the task list.
   const snapshot = {

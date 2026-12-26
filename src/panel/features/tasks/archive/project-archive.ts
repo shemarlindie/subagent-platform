@@ -3,6 +3,7 @@ import { archivable } from "../../../../core/shared/tasks/archive.ts";
 import type { Controller } from "../../../app/state/controller.ts";
 import { projectTaskArgs } from "../../../app/state/task-list-read.ts";
 import type { Snapshot, Task, TaskList } from "../../../app/state/types.ts";
+import { TaskChangeError } from "../controls/task-batches.ts";
 
 /** A saved project's archive, or history outside the saved projects. */
 export async function readArchivedTasks(
@@ -56,7 +57,7 @@ export function projectArchive(
       pick(inProject(candidates)),
     );
 
-    if (failure) throw failure.error;
+    if (failure) throw new TaskChangeError(failure);
   };
 
   return [
