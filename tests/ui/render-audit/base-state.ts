@@ -236,7 +236,7 @@ function serveActions(transport: FakeTransport) {
         return { queue: moved };
       });
 
-      return {};
+      return transport.tasks.find((task) => task.id === args.task_id);
     },
     app_remove_queued_message: (args) => {
       edit(args.task_id, ({ queue }) => ({

@@ -535,6 +535,71 @@ test("a held wait's view older than the one applied is ignored", async () => {
   );
 });
 
+test("a late list cannot undo a confirmed queued message or change the next Undo", async () => {
+  const { controller, transport } = setup();
+  transport.streamUpdates();
+
+  const message = {
+    id: "m",
+    message: "Original",
+    from: "user",
+    delivery: "queue",
+  } as const;
+
+  const original = { ...task("a"), queue: [message] };
+  transport.tasks = [original];
+  await controller.start();
+
+  const current = () => controller.getSnapshot().tasks[0]?.queue[0]?.message;
+  const values = [current()];
+
+  controller.subscribe(() => {
+    if (current() !== values.at(-1)) values.push(current());
+  });
+
+  const list = transport.holdNext<TaskList>("app_list_tasks");
+  const refresh = controller.refresh();
+  await list.started;
+  const tool = "app_edit_queued_message";
+
+  transport.handler = (name, args) => {
+    if (name !== tool) return;
+
+    const value = String(args.message);
+
+    const saved = { ...original, queue: [{ ...message, message: value }] };
+
+    transport.tasks = [saved];
+
+    return saved;
+  };
+
+  const save = (value: string) =>
+    controller.taskActions.editQueued(original, message.id, value);
+
+  await save("First");
+  await save("Second");
+  const confirmed = current();
+  list.resolve({ tasks: [original] });
+  await refresh;
+
+  expect(confirmed).toBe("Second");
+  expect(values).toEqual(["Original", "First", "Second"]);
+  await controller.undo.undo(2);
+  await controller.undo.redo(2);
+
+  const edits = ["First", "Second", "First", "Original", "First", "Second"];
+  const writes = transport.calls.filter(({ name }) => name === tool);
+
+  expect(writes.map(({ args }) => args)).toEqual(
+    edits.map((text) => ({
+      task_id: original.id,
+      message_id: message.id,
+      message: text,
+    })),
+  );
+});
+
 async function holdPinChange(target: Task, pin: boolean) {
   const { controller, transport } = setup();
   transport.tasks = [target];

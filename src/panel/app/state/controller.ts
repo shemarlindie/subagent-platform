@@ -540,7 +540,7 @@ export class Controller {
 
   reconnect = () => this.updates.restart();
 
-  /** Reads and applies the panel's view at once. */
+  /** Reads and applies a view. During a load, queues one rerun and returns without waiting for it. */
   refresh = () => this.views.load();
 
   /**
@@ -677,7 +677,7 @@ export class Controller {
     return "done";
   }
 
-  /** Project and pin writes can invalidate a list the service already read. */
+  /** A write can invalidate the whole view, including its settings. */
   private staleListRead(request: ViewRequest) {
     return this.stale(request.scope) || request.list !== this.listGeneration;
   }
