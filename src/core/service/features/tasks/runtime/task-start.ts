@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
 import type { FolderDecision } from "../../../../shared/projects/folder-trust.ts";
-import type { ModelCatalog } from "../../../../shared/providers/model-provider.ts";
 import { assertSelectedProviderOptions } from "../../../../shared/providers/options.ts";
 import { REQUEST_ID } from "../../../../shared/tasks/conversation/messages.ts";
 import {
@@ -10,9 +9,7 @@ import {
   type Start,
   type Task,
 } from "../../../../shared/tasks/model.ts";
-import { scalarText } from "../../../../shared/text.ts";
 import { now } from "../../../../shared/time.ts";
-import { approvedFolder } from "../../projects/projects.ts";
 import { FolderTrustRequired } from "../../providers/folder-trust.ts";
 import type { SettingsHost } from "../../settings/settings.ts";
 import { linkedCheckout } from "../../workspaces/checkout.ts";
@@ -26,6 +23,7 @@ type StartContext = Pick<
   Control,
   | "store"
   | "settings"
+  | "catalogs"
   | "providers"
   | "projects"
   | "workspaces"
@@ -42,47 +40,6 @@ export type StartArguments = [
 ];
 
 /**
- * The ready providers' models for the request's project, read only when the
- * request or its profile names a bare model ID whose provider they tell. A
- * folder that can't be resolved reads outside any project, and the start
- * reports its error later.
- */
-async function modelCatalogs(
-  c: StartContext,
-  owner: string,
-  input: unknown,
-  host: SettingsHost,
-): Promise<ModelCatalog[]> {
-  if (!c.settings.needsCatalogs(owner, input, host)) return [];
-  const settings = c.settings.shared(owner);
-
-  const repository = await approvedFolder(
-    c,
-    scalarText((input as { repository?: unknown }).repository),
-  );
-
-  return Promise.all(
-    [...c.providers.values()].map(async (provider) => {
-      // A new sign-in must count before the model picks a provider.
-      const readiness = await provider.readiness?.(
-        { retryFailed: true },
-        repository,
-        settings,
-      );
-
-      const models =
-        readiness?.ready === false
-          ? undefined
-          : await provider
-              .models?.(settings, repository)
-              .catch(() => undefined);
-
-      return { provider: provider.id, models };
-    }),
-  );
-}
-
-/**
  * Saves a queued task for a start request, with its attachments. The guard
  * keeps a project removal that overlaps the start from missing the task.
  */
@@ -91,8 +48,14 @@ export async function startTask(
   guard: ProjectGuard,
   ...[owner, input, host, authority = "user", interaction]: StartArguments
 ) {
-  const catalogs = await modelCatalogs(c, owner, input, host);
   const asked = input as Partial<Record<keyof Start, unknown>>;
+
+  const access = await (c.projects ?? c.workspaces).access(
+    startSchema.shape.repository.parse(asked.repository),
+  );
+
+  const { repository } = access;
+  const catalogs = c.catalogs.get(owner);
 
   const parsed = startSchema.parse(
     c.settings.taskInput(owner, input, host, catalogs),
@@ -102,18 +65,13 @@ export async function startTask(
   const provider = c.providers.get(parsed.provider);
   if (!provider) throw new Error("Provider is not enabled");
 
-  const project = (c.projects ?? c.workspaces).access(parsed.repository);
-
-  // Readiness can use an approved project's environment. A missing CLI can still be diagnosed without one.
   const readiness = await provider.readiness?.(
     { retryFailed: true },
-    (await project.catch(() => undefined))?.repository,
+    repository,
     c.settings.shared(owner),
   );
 
   if (readiness?.ready === false) throw new Error(readiness.message);
-  const access = await project;
-  const { repository } = access;
 
   const {
     req: { attachments, ...req },

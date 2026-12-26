@@ -93,7 +93,12 @@ import {
   rootReply,
 } from "./turn-outcome.ts";
 import { countTurn } from "./turn-startup.ts";
-import { worker, workerStatus, type CatalogRead } from "./worker-status.ts";
+import {
+  worker,
+  WorkerCatalogs,
+  workerStatus,
+  type CatalogRead,
+} from "./worker-status.ts";
 
 export class Control {
   changes: Changes;
@@ -138,6 +143,7 @@ export class Control {
   /** The panel's activity pages, with each task's tally of older events. */
   activity: ActivityPages;
   taskModels: TaskModels;
+  readonly catalogs = new WorkerCatalogs();
   /** Changes with each attempt to save folder trust and each service start, so forms reread their models. */
   folderTrustRevision = randomUUID();
   projects?: Projects;
@@ -285,11 +291,17 @@ export class Control {
   ) {
     const folder = await approvedFolder(this, repository);
 
-    return Promise.all(
+    const settings = this.settings.shared(owner);
+
+    const workers = await Promise.all(
       [...this.providers.values()].map((provider) =>
-        workerStatus(provider, this.settings.shared(owner), folder, catalog),
+        workerStatus(provider, settings, folder, catalog),
       ),
     );
+
+    if (!folder && catalog !== "omit") this.catalogs.save(owner, workers);
+
+    return workers;
   }
 
   async start(...request: StartArguments) {

@@ -1,7 +1,32 @@
+import type { ModelCatalog } from "../../../../shared/providers/model-provider.ts";
 import type { WorkerStatus } from "../../../../shared/providers/types.ts";
 import type { SharedSettings } from "../../../../shared/settings/settings-schema.ts";
 import { roles } from "../../../../shared/tasks/model.ts";
+import { LruCache } from "../../../platform/lru-cache.ts";
 import type { Provider } from "../../providers/types.ts";
+
+/** Only catalogs read outside a project can identify a worker before startup. */
+export class WorkerCatalogs {
+  private known = new LruCache<
+    string,
+    { expires: number; catalogs: ModelCatalog[] }
+  >(32);
+
+  save(owner: string, workers: ModelCatalog[]) {
+    const catalogs = workers.map(({ provider, models }) => ({
+      provider,
+      models,
+    }));
+
+    this.known.set(owner, { catalogs, expires: Date.now() + 5 * 60_000 });
+  }
+
+  get(owner: string) {
+    const entry = this.known.get(owner);
+
+    return entry && Date.now() < entry.expires ? entry.catalogs : [];
+  }
+}
 
 export type CatalogRead = "read" | "omit" | "refresh";
 
