@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import {
   watchPageErrors,
   withBrowser,
+  type CaptureSide,
 } from "../../panel/capture/capture-browser.ts";
 import {
   captureRun,
@@ -156,7 +157,7 @@ export async function captureClaudeCode(
     renderer: undefined as Awaited<ReturnType<typeof desktop>> | undefined,
   };
 
-  async function capture(pageErrors: string[], file?: string, root?: string) {
+  async function capture(side: CaptureSide, file?: string, root?: string) {
     report.version ||= execFileSync(cli, ["--version"], {
       encoding: "utf8",
     }).trim();
@@ -167,8 +168,6 @@ export async function captureClaudeCode(
         root ? baseBundle(root) : bundle,
         async (session) => {
           if (tty && page && file) {
-            watchPageErrors(page, pageErrors);
-
             return writeFile(file, await terminal(page, session, size, theme));
           }
 
@@ -210,8 +209,7 @@ export async function captureClaudeCode(
             draw,
             theme,
             steps.length > 0,
-            undefined,
-            pageErrors,
+            side.errors,
           );
 
           const previous = report.renderer?.grid;
@@ -250,6 +248,7 @@ export async function captureClaudeCode(
           reducedMotion: "reduce",
         });
 
+        watchPageErrors(page, side);
         page.setDefaultTimeout(8000);
         await run(page);
       },

@@ -14,28 +14,35 @@ import { withCleanup } from "./capture-cleanup.ts";
 
 export type CaptureServer = { origin: string; close?: () => Promise<void> };
 
-/** Keep short diagnostics through browser shutdown, including errors during cleanup. */
-export function watchPageErrors(page: Page, errors: string[]) {
+export type CaptureSide = { label: string; errors: string[] };
+
+/** Keep the first nonempty line without the browser stack or bearer credentials. */
+export function browserErrorMessage(message: string) {
+  const text = stripVTControlCharacters(message).trimStart();
+  const [line = ""] = text.split(/[\r\n]/, 1);
+
+  return redactText(line.trimEnd()).slice(0, 300) || "No error message";
+}
+
+/** Log each message once per side, even if a later failure prevents a report. */
+export function watchPageErrors(page: Page, { label, errors }: CaptureSide) {
   page.on("pageerror", (error) => {
-    const [line = ""] = stripVTControlCharacters(error.message).split(
-      /[\r\n]/,
-      1,
-    );
+    const message = browserErrorMessage(error.message);
+    if (errors.includes(message)) return;
 
-    const message = redactText(line.trim()).slice(0, 300) || "No error message";
-
-    if (!errors.includes(message)) errors.push(message);
+    errors.push(message);
+    console.error(`Page error (${label}): ${message}`);
   });
 }
 
 /** Fail after saving the captures so both revisions can be inspected. */
-export function checkPageErrors(sides: { label: string; errors: string[] }[]) {
+export function checkPageErrors(sides: CaptureSide[]) {
   const failures = sides
     .filter((side) => side.errors.length)
-    .map(({ label, errors }) => `${label}: ${errors[0]}`);
+    .map((side) => side.label);
 
   if (failures.length) {
-    throw new Error("Uncaught page error\n" + failures.join("\n"));
+    throw new Error("Uncaught page error in " + failures.join(", "));
   }
 }
 

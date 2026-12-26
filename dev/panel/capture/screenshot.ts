@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { CLAUDE_CODE } from "../presets.ts";
+import type { CaptureSide } from "./capture-browser.ts";
 import {
   captureRun,
   captureSurface,
@@ -83,7 +84,7 @@ export async function captureHost(
 
   const path = url.pathname + url.search;
 
-  async function capture(pageErrors: string[], file?: string, root?: string) {
+  async function capture(side: CaptureSide, file?: string, root?: string) {
     if (root) await preparePanelHost(root);
 
     await withPanel(
@@ -96,7 +97,7 @@ export async function captureHost(
           file,
           !!root,
         ),
-      { host, root, panelSize, pageErrors },
+      { host, root, panelSize, side },
     );
   }
 

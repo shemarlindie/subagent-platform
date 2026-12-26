@@ -3,7 +3,11 @@ import { join } from "node:path";
 import type { parseArgs } from "node:util";
 
 import { CLAUDE_CODE, PANEL_THEMES, PANEL_WIDTHS } from "../presets.ts";
-import { checkPageErrors, withBrowser } from "./capture-browser.ts";
+import {
+  checkPageErrors,
+  withBrowser,
+  type CaptureSide,
+} from "./capture-browser.ts";
 import { compare } from "./compare.ts";
 import {
   checkoutState,
@@ -92,14 +96,10 @@ async function compareFiles(
 /** Compare the final view using one fixture setup and this checkout's dependencies. */
 export async function captureRun(
   { scene, options, report }: Run,
-  capture: (
-    pageErrors: string[],
-    file?: string,
-    root?: string,
-  ) => Promise<void>,
+  capture: (side: CaptureSide, file?: string, root?: string) => Promise<void>,
 ) {
-  const working = { label: "working tree", errors: [] as string[] };
-  const revision = { label: "base revision", errors: [] as string[] };
+  const working: CaptureSide = { label: "working tree", errors: [] };
+  const revision: CaptureSide = { label: "base revision", errors: [] };
   const sides = [working, revision];
 
   if (
@@ -107,7 +107,7 @@ export async function captureRun(
     !options.dir &&
     (options.out || options.aria || options.inspect || options.log)
   ) {
-    await capture(working.errors);
+    await capture(working);
 
     return checkPageErrors(sides);
   }
@@ -124,14 +124,12 @@ export async function captureRun(
   let stage = working.label;
 
   try {
-    await capture(working.errors, after);
+    await capture(working, after);
 
     if (base) {
       stage = revision.label;
 
-      await withRevision(base, (root) =>
-        capture(revision.errors, before, root),
-      );
+      await withRevision(base, (root) => capture(revision, before, root));
     }
 
     // A page error doesn't interrupt the other capture. Name the first affected side.

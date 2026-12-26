@@ -6,7 +6,13 @@ import { mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs, promisify } from "node:util";
 
-import { devServer, withBrowser } from "../panel/capture/capture-browser.ts";
+import {
+  checkPageErrors,
+  devServer,
+  watchPageErrors,
+  withBrowser,
+  type CaptureSide,
+} from "../panel/capture/capture-browser.ts";
 import { withCleanup, withTempDir } from "../panel/capture/capture-cleanup.ts";
 import type { Size } from "../panel/capture/panel-layout.ts";
 import { concatInput, encodePanelMp4 } from "../panel/capture/panel-mp4.ts";
@@ -72,19 +78,24 @@ async function withDemo(
   size: Size,
   record: (demo: Demo) => Promise<void>,
 ) {
+  const side: CaptureSide = { label: `${app} ${theme}`, errors: [] };
+
   // Each demo gets a browser, since a browser traces one recording at a time.
   await withBrowser(undefined, async (browser) => {
     // Chromium's screencast uses CSS pixels, whatever the device scale, so the
     // page opens at the export size and the demo zooms its layout to fit.
     const page = await browser.newPage({ viewport: size });
+    watchPageErrors(page, side);
     page.setDefaultTimeout(10_000);
 
     if (server && app === "codex") {
       await record(await openCodexDemo(page, server.origin, theme));
     } else {
-      await withClaudeCodeDemo(page, theme, record);
+      await withClaudeCodeDemo(page, theme, side.errors, record);
     }
   });
+
+  checkPageErrors([side]);
 }
 
 async function saveStills(target: Target) {

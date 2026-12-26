@@ -1,6 +1,6 @@
 import type { Frame, Page } from "@playwright/test";
 
-import { watchPageErrors } from "../../panel/capture/capture-browser.ts";
+import { browserErrorMessage } from "../../panel/capture/capture-browser.ts";
 import type { Size } from "../../panel/capture/panel-layout.ts";
 import { screenshotPanel } from "../../panel/capture/panel-screenshot.ts";
 import { waitForPanelAnimations } from "../../panel/capture/panel-video.ts";
@@ -33,8 +33,8 @@ export async function desktop(
   draw: (size: Size) => Promise<object>,
   theme: string,
   interactive: boolean,
+  errors: readonly string[],
   zoom?: number,
-  errors: string[] = [],
 ) {
   const assets = await renderer();
 
@@ -59,31 +59,34 @@ export async function desktop(
   await page.emulateMedia({ colorScheme: theme === "dark" ? "dark" : "light" });
   await page.addInitScript((theme) => Object.assign(window, { theme }), theme);
 
-  watchPageErrors(page, errors);
-
   // The app logs errors it catches while rendering Markdown and code.
   const logged: string[] = [];
   consoleErrors.set(page, logged);
 
   page.on("console", (message) => {
-    if (message.type() === "error") logged.push(message.text());
+    if (message.type() === "error") {
+      logged.push(browserErrorMessage(message.text()));
+    }
   });
 
   await page.goto(origin + (zoom ? ZOOMED_PATH : ""));
 
-  if (errors.length) {
-    throw new Error("Claude Desktop replay failed: " + errors.join(", "));
-  }
-
   const view = replayFrame(page);
-  await view.evaluate("window.measured");
-  const grid = await view.evaluate<Size>("window.viewport");
+
+  // A renderer error can also reject the measurement with the raw page message.
+  const grid = errors.length
+    ? undefined
+    : await view.evaluate<Size | undefined>(
+        "window.measured.then(() => window.viewport, () => undefined)",
+      );
+
+  if (!grid) throw new Error("Claude Desktop replay failed to load.");
+
   const frame = await draw(grid);
 
   await paint(view, frame, interactive);
 
   await view.evaluate(() => document.fonts.ready);
-  if (errors.length) throw new Error(errors.join(", "));
 
   return { asset: assets.asset, grid };
 }
@@ -193,7 +196,10 @@ export function desktopDriver(page: Page, log: FixtureCall[]): Driver {
     waitForAnimations: async () => {
       await waitForPanelAnimations(page.locator("[data-plugin-drawn]"), 1000);
       const error = await page.evaluate("window.captureError");
-      if (typeof error === "string") throw new Error(error);
+
+      if (typeof error === "string") {
+        throw new Error(browserErrorMessage(error));
+      }
     },
     screenshot: async (out, options) => {
       await leavesDrawn(page);

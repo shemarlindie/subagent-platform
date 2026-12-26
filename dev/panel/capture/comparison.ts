@@ -13,6 +13,7 @@ import {
   watchPageErrors,
   withBrowser,
   type CaptureServer,
+  type CaptureSide,
 } from "./capture-browser.ts";
 import { withTempDir } from "./capture-cleanup.ts";
 import { composeComparison, type Recorded } from "./comparison-compose.ts";
@@ -94,13 +95,11 @@ type ComparisonOptions = {
   scenario: (session: ComparisonSession) => Promise<unknown>;
 };
 
-type SideReport = {
-  label: string;
+type SideReport = CaptureSide & {
   source?: ComparisonSource & { commit?: string; dirty?: boolean };
   frames?: string;
   stills: string[];
   samples?: Sample[];
-  errors: string[];
   result?: unknown;
 };
 
@@ -152,7 +151,7 @@ async function recordSide(
         );
 
   const session = async (page: Page) => {
-    watchPageErrors(page, report.errors);
+    watchPageErrors(page, report);
     const panel = page.frameLocator(".frame iframe");
     await page.goto(`${server.origin}${options.path}`);
     await waitForPanel(page, panel);

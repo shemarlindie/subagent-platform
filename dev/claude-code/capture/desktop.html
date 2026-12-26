@@ -37,7 +37,8 @@
           ),
         );
       window.addEventListener("error", failed);
-      measured.promise.then(() => window.removeEventListener("error", failed));
+      const stopWatching = () => window.removeEventListener("error", failed);
+      measured.promise.then(stopWatching, stopWatching);
       let live = false;
       window.paint = (tree, interactive) => {
         drawing.resolve(tree);

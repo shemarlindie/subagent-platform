@@ -18,6 +18,7 @@ const STREAM_MS = 1400;
 export async function withClaudeCodeDemo(
   page: Page,
   theme: string,
+  errors: readonly string[],
   record: (demo: Demo) => Promise<void>,
 ) {
   let moment: Moment = { step: STEP.reproducing };
@@ -33,6 +34,7 @@ export async function withClaudeCodeDemo(
         (size) => drawing(session, "desktop", size, [], () => {}, page),
         theme,
         true,
+        errors,
         layoutZoom(page),
       );
 
