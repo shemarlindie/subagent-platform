@@ -87,9 +87,9 @@ test("task-start registration requires the task to target the thread root", asyn
   const repository = await f.repo("project");
   const other = await f.repo("other");
 
-  await mkdir(join(repository, "src"));
+  const nested = await f.repo("project/nested");
 
-  for (const target of [other, "relative/project"]) {
+  for (const target of [other, nested, "relative/project"]) {
     assert.equal(
       await autoRegisterChatProject(
         f.control,
@@ -108,7 +108,7 @@ test("task-start registration requires the task to target the thread root", asyn
       f.control,
       "alice",
       hostDirectory(repository),
-      join(repository, "src"),
+      repository,
     ),
     repository,
   );
@@ -148,6 +148,7 @@ testDirectoryLinks(
         f.control,
         "alice",
         hostDirectory(join(alias, "src")),
+        alias,
       ),
       repository,
     );

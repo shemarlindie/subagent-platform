@@ -97,13 +97,45 @@ test("HTTP auto-registration happens only on task start for the trusted thread r
   await f.post("/api/tools/start_task", startTask(other), header);
   assert.deepEqual(registered(f), []);
 
-  // Registration precedes task validation, so it holds even if the start fails.
+  // A valid root can register even if later task validation fails.
   await f.post(
     "/api/tools/start_task",
     startTask(join(repository, ".")),
     header,
   );
 
+  assert.deepEqual(registered(f), [repository]);
+});
+
+test("Codex discovers a checkout from a subfolder but only registers the root on start", async (t) => {
+  const f = await fixture(t);
+  const repository = await f.repo("project");
+  const src = join(repository, "src");
+  await mkdir(src);
+
+  const headers = { ...f.bearer, ...hostHeader(src) };
+
+  const start = (target: string) =>
+    f.post(
+      "/api/tools/start_task",
+      { ...startTask(target), provider: "fixture" },
+      headers,
+    );
+
+  const current = await f.post("/api/tools/get_current_project", {}, headers);
+  const { result } = await current.json();
+  assert.equal(result.repository, repository);
+  assert.deepEqual(registered(f), []);
+
+  const refused = await start(src);
+  assert.equal(refused.status, 400);
+  assert.deepEqual(registered(f), []);
+  assert.equal(f.c.store.all().length, 0);
+  assert.ok((await refused.json()).error.endsWith(repository));
+
+  const retry = await start(result.repository);
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).result.repository, repository);
   assert.deepEqual(registered(f), [repository]);
 });
 

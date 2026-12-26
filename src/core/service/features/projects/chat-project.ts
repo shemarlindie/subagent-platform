@@ -35,14 +35,24 @@ export async function resolveHostProject(
   };
 }
 
+/** Only an exact checkout match can register the chat project. */
+async function targetsChatRoot(root: string, repository: string) {
+  if (!isAbsolute(repository)) return false;
+  const actual = await realpath(repository).catch(() => undefined);
+  if (actual === root) return true;
+
+  // A nested checkout or linked worktree gets its own access check.
+  if (actual && within(root, actual)) {
+    const checkout = await gitRepositoryRoot(actual).catch(() => undefined);
+    if (checkout === root) throw new Error(`Use repository root: ${root}`);
+  }
+
+  return false;
+}
+
 /**
- * Register the thread's Git root when a task is started from that thread.
- * A folder without Git stays the user's choice.
- * `directory` is the host's hint from transport metadata. Model tool arguments
- * cannot supply it.
- * `repository` is the task target: an explicit target must be inside the thread
- * root, while an omitted one may use it as the task default.
- * Best-effort: a failure here never blocks the task itself.
+ * The host directory can be a subfolder. An explicit task target must name
+ * the checkout itself. Registration failures leave normal access checks in charge.
  */
 export async function autoRegisterChatProject(
   c: Control,
@@ -50,24 +60,23 @@ export async function autoRegisterChatProject(
   directory?: string,
   repository?: string,
 ) {
+  if (!c.projects || !c.settings.shared(owner).projects.auto_register_chat) {
+    return undefined;
+  }
+
+  const candidate = await hostProjectCandidate(c, directory).catch(
+    () => undefined,
+  );
+
+  if (!candidate || !isGitRoot(candidate)) return undefined;
+
+  const root = candidate.repository;
+
+  if (repository !== undefined && !(await targetsChatRoot(root, repository))) {
+    return undefined;
+  }
+
   try {
-    if (!c.projects || !c.settings.shared(owner).projects.auto_register_chat) {
-      return undefined;
-    }
-
-    const candidate = await hostProjectCandidate(c, directory);
-
-    if (!candidate || !isGitRoot(candidate)) return undefined;
-    const root = candidate.repository;
-
-    if (
-      repository !== undefined &&
-      (!isAbsolute(repository) ||
-        (await gitRepositoryRoot(repository)) !== root)
-    ) {
-      return undefined;
-    }
-
     // Keep existing grants as they are instead of adding a redundant narrower row.
     if (!(await approvedFolder(c, root))) await c.projects.register(root);
 
