@@ -21,6 +21,7 @@ import {
   ArchiveActions,
   type ArchiveContext,
 } from "../archive/archive-actions.ts";
+import { findTask } from "../list/selectors.ts";
 import { PinActions, type PinContext } from "../pins/pin-actions.ts";
 import { UnreadActions } from "../unread/unread-actions.ts";
 import { boundedRequest } from "./bounded-request.ts";
@@ -328,45 +329,47 @@ export class TaskActions {
 
   /** Renames a task, throwing when the service refuses. */
   async rename(task: Task, title: string) {
-    let previous = task.title;
-
     const rename = async (to: string) => {
-      await this.context.tool("app_rename_task", {
-        task_id: task.id,
-        title: to,
-      });
+      const saved = await this.context.tool<Pick<Task, "title">>(
+        "app_rename_task",
+        { task_id: task.id, title: to },
+      );
 
-      await this.context.refresh();
+      this.confirm(task.id, (current) => ({ ...current, title: saved.title }));
+      void this.refresh();
+
+      return saved.title;
     };
 
     await this.context.undo.change(
-      () => {
-        // An earlier rename may have finished while this one waited.
-        previous = this.latest(task).title;
+      async () => {
+        const previous =
+          findTask(this.context.snapshot(), task.id)?.title ?? task.title;
 
-        return rename(title);
+        return { previous, saved: await rename(title) };
       },
-      () =>
-        previous === title
+      ({ previous, saved }) =>
+        previous === saved
           ? undefined
           : {
-              // Naming both titles identifies the task wherever the user is.
-              label: `Renamed ${quote(previous)} to ${quote(title)}`,
-              undo: () => rename(previous),
-              redo: () => rename(title),
+              // Both titles identify the change even outside the task.
+              label: `Renamed ${quote(previous)} to ${quote(saved)}`,
+              undo: async () => {
+                await rename(previous);
+              },
+              redo: async () => {
+                await rename(saved);
+              },
             },
     );
   }
 
-  /** Sets the speed of a task's next turn, throwing when the service refuses. */
+  /** Sets the next turn's speed, throwing when the service refuses. */
   async setSpeed(task: Task, speed: string) {
     await this.context.tool("app_set_task_speed", { task_id: task.id, speed });
-    await this.context.refresh();
-  }
-
-  /** The task as last loaded, which a change that waited reads as it starts. */
-  private latest(task: Task) {
-    return this.context.snapshot().tasks.find((t) => t.id === task.id) ?? task;
+    // The next turn may already have consumed the override.
+    this.context.invalidateListReads();
+    void this.refresh();
   }
 
   /** Applies only the confirmed fields to the row still in scope. */

@@ -535,69 +535,117 @@ test("a held wait's view older than the one applied is ignored", async () => {
   );
 });
 
-test("a late list cannot undo a confirmed queued message or change the next Undo", async () => {
+test.for(["title", "queued message"])(
+  "a late list cannot undo a confirmed %s or change the next Undo",
+  async (field) => {
+    const { controller, transport } = setup();
+    transport.streamUpdates();
+
+    const message = {
+      id: "m",
+      message: "Original",
+      from: "user",
+      delivery: "queue",
+    } as const;
+
+    const original = { ...task("a"), title: "Original", queue: [message] };
+    transport.tasks = [original];
+    await controller.start();
+
+    const rename = field === "title";
+
+    const current = () => {
+      const [row] = controller.getSnapshot().tasks;
+
+      return rename ? row?.title : row?.queue[0]?.message;
+    };
+
+    const values = [current()];
+
+    controller.subscribe(() => {
+      if (current() !== values.at(-1)) values.push(current());
+    });
+
+    const list = transport.holdNext<TaskList>("app_list_tasks");
+    const refresh = controller.refresh();
+    await list.started;
+    const tool = rename ? "app_rename_task" : "app_edit_queued_message";
+
+    transport.handler = (name, args) => {
+      if (name !== tool) return;
+
+      const value = String(rename ? args.title : args.message);
+
+      const saved = rename
+        ? { ...original, title: value }
+        : { ...original, queue: [{ ...message, message: value }] };
+
+      transport.tasks = [saved];
+
+      return saved;
+    };
+
+    const save = (value: string) =>
+      rename
+        ? controller.taskActions.rename(original, value)
+        : controller.taskActions.editQueued(original, message.id, value);
+
+    await save("First");
+    await save("Second");
+    const confirmed = current();
+    list.resolve({ tasks: [original] });
+    await refresh;
+
+    expect(confirmed).toBe("Second");
+    expect(values).toEqual(["Original", "First", "Second"]);
+    await controller.undo.undo(2);
+    await controller.undo.redo(2);
+
+    const edits = ["First", "Second", "First", "Original", "First", "Second"];
+    const writes = transport.calls.filter(({ name }) => name === tool);
+
+    expect(writes.map(({ args }) => args)).toEqual(
+      edits.map((text) =>
+        rename
+          ? { task_id: original.id, title: text }
+          : { task_id: original.id, message_id: message.id, message: text },
+      ),
+    );
+  },
+);
+
+test("a failed refresh reports the read error and leaves a saved rename reversible", async () => {
   const { controller, transport } = setup();
   transport.streamUpdates();
-
-  const message = {
-    id: "m",
-    message: "Original",
-    from: "user",
-    delivery: "queue",
-  } as const;
-
-  const original = { ...task("a"), queue: [message] };
+  const original = task("a");
   transport.tasks = [original];
   await controller.start();
-
-  const current = () => controller.getSnapshot().tasks[0]?.queue[0]?.message;
-  const values = [current()];
-
-  controller.subscribe(() => {
-    if (current() !== values.at(-1)) values.push(current());
-  });
-
+  const saving = transport.holdNext<Task>("app_rename_task");
+  const rename = controller.taskActions.rename(original, "Saved");
+  await saving.started;
   const list = transport.holdNext<TaskList>("app_list_tasks");
-  const refresh = controller.refresh();
+  saving.resolve({ ...original, title: "Saved" });
   await list.started;
-  const tool = "app_edit_queued_message";
+  list.reject(new Error("List unavailable"));
+  await rename;
+  await flush();
 
-  transport.handler = (name, args) => {
-    if (name !== tool) return;
+  expect(controller.getSnapshot().error).toBe("List unavailable");
+  expect(controller.getSnapshot().tasks[0]?.title).toBe("Saved");
 
-    const value = String(args.message);
+  transport.handler = (name) =>
+    name === "app_rename_task" ? original : undefined;
 
-    const saved = { ...original, queue: [{ ...message, message: value }] };
+  await controller.undo.undo();
 
-    transport.tasks = [saved];
-
-    return saved;
-  };
-
-  const save = (value: string) =>
-    controller.taskActions.editQueued(original, message.id, value);
-
-  await save("First");
-  await save("Second");
-  const confirmed = current();
-  list.resolve({ tasks: [original] });
-  await refresh;
-
-  expect(confirmed).toBe("Second");
-  expect(values).toEqual(["Original", "First", "Second"]);
-  await controller.undo.undo(2);
-  await controller.undo.redo(2);
-
-  const edits = ["First", "Second", "First", "Original", "First", "Second"];
-  const writes = transport.calls.filter(({ name }) => name === tool);
-
-  expect(writes.map(({ args }) => args)).toEqual(
-    edits.map((text) => ({
-      task_id: original.id,
-      message_id: message.id,
-      message: text,
-    })),
+  const writes = transport.calls.filter(
+    ({ name }) => name === "app_rename_task",
   );
+
+  expect(writes.map(({ args }) => args.title)).toEqual([
+    "Saved",
+    original.title,
+  ]);
 });
 
 async function holdPinChange(target: Task, pin: boolean) {
