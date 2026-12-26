@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { realpath, writeFile } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { expect, test, type TestContext } from "vitest";
 
 import { FixtureProvider } from "../../../dev/service/fixture-provider.ts";
@@ -18,13 +16,11 @@ import {
 import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
 import { Store } from "../../../src/core/service/features/tasks/storage/store.ts";
 import { Workspaces } from "../../../src/core/service/features/workspaces/workspace.ts";
-import { application } from "../../../src/core/service/platform/server/app.ts";
-import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { testDirectory, testHost } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 import { until } from "../../support/until.ts";
-import { loginSession, serveWithControl } from "./http-test-harness.ts";
+import { serveSession } from "./http-test-harness.ts";
 
 class PermissionProvider extends FixtureProvider {
   override async run(ctx: RunContext): Promise<TurnOutput> {
@@ -36,14 +32,9 @@ class PermissionProvider extends FixtureProvider {
   }
 }
 
-const token = "test-token";
-
 async function setup(t: TestContext) {
   const dir = await realpath(await testDirectory(t, "approval-http-"));
   await copyCommittedRepository(dir);
-
-  const html = join(dir, "app.html");
-  await writeFile(html, "<!doctype html><title>Approval test</title>");
 
   const c = new Control(
     new Store(join(dir, "db.sqlite")),
@@ -51,16 +42,7 @@ async function setup(t: TestContext) {
     new Map([["fixture", new PermissionProvider()]]),
   );
 
-  const app = application(
-    c,
-    new Auth(token),
-    [codexHost],
-    "http://127.0.0.1:17317",
-    html,
-  );
-
-  const base = await serveWithControl(t, c, app);
-  const { post, cookie } = await loginSession(base, token);
+  const session = await serveSession(t, c, dir, [codexHost]);
 
   const start = {
     provider: "fixture",
@@ -80,7 +62,7 @@ async function setup(t: TestContext) {
     };
   };
 
-  return { c, base, post, cookie, start, pending };
+  return { c, ...session, start, pending };
 }
 
 test("console cookie can configure modes and approve while generic bearer API cannot", async (t) => {
@@ -204,15 +186,8 @@ test("authenticated admin user-tools route supports user settings, starts, and d
 });
 
 test("MCP advertises app-only aliases and lets the parent agent answer delegated approvals", async (t) => {
-  const { c, base, post, cookie, start, pending } = await setup(t);
-  const client = new Client({ name: "approval-test", version: "1.0.0" });
-  t.onTestFinished(() => client.close());
-
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(base + "/mcp"), {
-      requestInit: { headers: { Authorization: `Bearer ${token}` } },
-    }),
-  );
+  const { c, connect, post, cookie, start, pending } = await setup(t);
+  const client = await connect();
 
   const { tools } = await client.listTools();
 
@@ -285,20 +260,13 @@ test("MCP advertises app-only aliases and lets the parent agent answer delegated
 });
 
 test("HTTP and MCP mark only send failures confirmed before acceptance", async (t) => {
-  const { c, base, post, start, pending } = await setup(t);
-  const client = new Client({ name: "send-rejection-test", version: "1.0.0" });
-  t.onTestFinished(() => client.close());
+  const { c, connect, post, start, pending } = await setup(t);
+  const client = await connect();
   const interrupt = c.interrupt;
 
   t.onTestFinished(() => {
     c.interrupt = interrupt;
   });
-
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(base + "/mcp"), {
-      requestInit: { headers: { Authorization: `Bearer ${token}` } },
-    }),
-  );
 
   const started = await post("/api/tools/start_task", start);
   const id = (await started.json()).result.id as string;

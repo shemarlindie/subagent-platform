@@ -1,33 +1,24 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { test, type TestContext } from "vitest";
 
 import { fixtureProvider } from "../../../dev/service/fixture-provider-test-helpers.ts";
 import { projectFixture } from "../../../src/core/service/features/projects/projects-test-harness.ts";
 import type { Projects } from "../../../src/core/service/features/projects/projects.ts";
 import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
-import { application } from "../../../src/core/service/platform/server/app.ts";
-import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { testHost } from "../../support/helpers.ts";
 import { testDirectoryLinks } from "../../support/links.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
-import { loginSession, serveWithControl } from "./http-test-harness.ts";
-
-const token = "project-test-token";
+import { serveSession } from "./http-test-harness.ts";
 
 async function fixture(t: TestContext) {
   const { dir, store, workspaces, projects, repo } = await projectFixture(t);
-
-  const html = join(dir, "app.html");
-  await writeFile(html, "<!doctype html><title>Project registration</title>");
 
   const c = new Control(
     store,
@@ -37,16 +28,7 @@ async function fixture(t: TestContext) {
 
   c.projects = projects;
 
-  const app = application(
-    c,
-    new Auth(token),
-    [codexHost, claudeCodeHost],
-    "http://127.0.0.1:17317",
-    html,
-  );
-
-  const base = await serveWithControl(t, c, app);
-  const session = await loginSession(base, token);
+  const session = await serveSession(t, c, dir, [codexHost, claudeCodeHost]);
 
   const setAuto = async (value: boolean) =>
     assert.equal(
@@ -77,7 +59,7 @@ async function fixture(t: TestContext) {
       claude(directory),
     );
 
-  return { c, dir, projects, base, ...session, repo, setAuto, claude, start };
+  return { c, dir, projects, ...session, repo, setAuto, claude, start };
 }
 
 const hostHeader = (repository: string) => ({
@@ -192,14 +174,7 @@ test("HTTP auto-registration rejects model opt-out, body and cookie spoofing, an
 test("MCP get_current_project reports the thread root without registering it", async (t) => {
   const f = await fixture(t);
   const repository = await f.repo("mcp-project");
-  const client = new Client({ name: "chat-project-test", version: "1.0.0" });
-  t.onTestFinished(() => client.close());
-
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(f.base + "/mcp"), {
-      requestInit: { headers: { Authorization: `Bearer ${token}` } },
-    }),
-  );
+  const client = await f.connect();
 
   const missing = await client.callTool({
     name: "get_current_project",
@@ -241,16 +216,7 @@ test("MCP get_current_project reports the thread root without registering it", a
 test("HTTP exposes project registration only to the panel", async (t) => {
   const f = await fixture(t);
   const repository = await f.repo("panel-project");
-  const client = new Client({ name: "panel-project-test", version: "1.0.0" });
-  t.onTestFinished(() => client.close());
-
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(f.base + "/mcp"), {
-      requestInit: {
-        headers: { Authorization: `Bearer ${token}` },
-      },
-    }),
-  );
+  const client = await f.connect();
 
   const { tools } = await client.listTools();
 
@@ -399,7 +365,8 @@ testDirectoryLinks(
     const parent = join(f.dir, "reports");
     const child = join(parent, "client");
     const notes = join(child, "notes");
-    await mkdir(notes, { recursive: true });
+    const draft = join(notes, "draft");
+    await mkdir(draft, { recursive: true });
     await f.projects.register(parent);
 
     const headers = f.claude(child);
@@ -436,18 +403,16 @@ testDirectoryLinks(
     assert.equal((await f.start(join(f.dir, "gone"), parent)).status, 400);
 
     await expectTarget(f.start(child), child);
-    await expectTarget(f.start(child, notes), child);
+    await expectTarget(f.start(child, draft), child);
     assert.deepEqual(registered(f), [parent, child]);
+
+    await f.projects.register(notes);
+    await expectTarget(f.start(child, draft), notes);
 
     const code = await f.repo("reports/client/code");
     await expectReview(f.start(child, code), code);
 
     await f.projects.register(code);
     await expectTarget(f.start(child, code), code);
-
-    await f.projects.register(notes);
-    const draft = join(notes, "draft");
-    await mkdir(draft);
-    await expectTarget(f.start(child, draft), notes);
   },
 );

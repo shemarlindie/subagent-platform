@@ -13,6 +13,7 @@ import { fixtureProvider } from "../../../dev/service/fixture-provider-test-help
 import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
 import { Store } from "../../../src/core/service/features/tasks/storage/store.ts";
 import { Workspaces } from "../../../src/core/service/features/workspaces/workspace.ts";
+import type { HostAdapters } from "../../../src/core/service/platform/host/host-adapter.ts";
 import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { startSchema } from "../../../src/core/shared/tasks/model.ts";
@@ -50,17 +51,6 @@ export async function listenOnLoopback(
   return base;
 }
 
-/** Close the server before its Control, even when setup fails during login. */
-export async function serveWithControl(
-  t: TestContext,
-  control: Control,
-  app: ReturnType<typeof application>,
-) {
-  t.onTestFinished(() => control.close());
-
-  return listenOnLoopback(t, app);
-}
-
 /** POST JSON with the fixture's headers unless the caller supplies its own. */
 export function jsonPost(base: string, defaults: Record<string, string> = {}) {
   return (path: string, body: unknown, headers = defaults) =>
@@ -79,8 +69,42 @@ export function sessionCookie(login: Response) {
   return cookie;
 }
 
-/** Post as the bearer by default or pass the cookie headers for a console request. */
-export async function loginSession(base: string, token: string) {
+async function connectMcp(t: TestContext, base: string, token: string) {
+  const client = new Client({ name: "test", version: "1.0.0" });
+  t.onTestFinished(() => client.close());
+
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(base + "/mcp"), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }),
+  );
+
+  return client;
+}
+
+/** Serve a test control with bearer access, a console cookie and MCP on demand. */
+export async function serveSession(
+  t: TestContext,
+  control: Control,
+  dir: string,
+  hosts: HostAdapters,
+) {
+  t.onTestFinished(() => control.close());
+
+  const token = "test-token";
+  const html = join(dir, "app.html");
+  await writeFile(html, "<!doctype html><title>Test</title>");
+
+  const app = application(
+    control,
+    new Auth(token),
+    hosts,
+    "http://127.0.0.1:17317",
+    html,
+  );
+
+  const base = await listenOnLoopback(t, app);
+
   const bearer = {
     Authorization: `Bearer ${token}`,
     "X-Subagent-Platform": "1",
@@ -90,7 +114,7 @@ export async function loginSession(base: string, token: string) {
   const login = await post("/api/login", { token });
   const cookie = { Cookie: sessionCookie(login), "X-Subagent-Platform": "1" };
 
-  return { bearer, post, cookie };
+  return { bearer, post, cookie, connect: () => connectMcp(t, base, token) };
 }
 
 /** The JSON body of an MCP response, sent as plain JSON or as one SSE event. */
@@ -186,15 +210,7 @@ export async function httpFixture(t: TestContext) {
 
   const post = jsonPost(base);
 
-  const client = new Client({ name: "test", version: "1.0.0" });
-  t.onTestFinished(() => client.close());
-
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(base + "/mcp"), {
-      requestInit: { headers: { Authorization: "Bearer private-token" } },
-    }),
-  );
-
+  const client = await connectMcp(t, base, auth.token);
   const tools = await client.listTools();
 
   const opener = tools.tools.find((t) => t.name === "open_subagent_platform");
