@@ -51,8 +51,9 @@ message takes up to 20 files totaling 50 MiB.
 A task's dot is yellow when it needs input or waits for a rate limit, gray when
 queued, pulsing gray while working and the accent color when unread.
 
-When the project filter in Codex hides tasks that need your input, select the
-number beside the filter to open the first one.
+In a chat with tasks in several projects, use the project filter to focus on
+one. Linked worktrees appear with their main project. If another project needs
+your input, select the count beside the filters to open the first request.
 
 A worker's plan shows while it works. When it finishes, its reply can end with a
 recap and a question. In Codex, buttons under the reply send your answer. In

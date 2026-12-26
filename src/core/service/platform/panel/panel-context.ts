@@ -78,7 +78,7 @@ async function openTask(c: Control, task: Task, args: PanelContextInput) {
   return taskPanelContext(task, args.conversation_id);
 }
 
-/** Session panes keep their last revision. A Codex chat needs an unambiguous checkout. */
+/** Claude keeps its session checkout. Only Codex can infer a checkout from chat history. */
 async function checkoutDefault(
   c: Control,
   owner: string,
@@ -90,30 +90,23 @@ async function checkoutDefault(
     return { repository: preferred };
   }
 
-  if (session) {
-    const latest = c.store.latestInConversation(owner, conversation);
+  let checkout = preferred;
 
-    const repository =
-      preferred ?? (await approvedFolder(c, latest?.repository));
-
-    return {
-      repository,
-      revision:
-        latest?.repository === repository ? latest?.revision : undefined,
-    };
+  if (!session) {
+    for (const { repository } of c.store.chatCheckouts(owner, conversation)) {
+      if ((await approvedFolder(c, repository)) !== repository) continue;
+      if (checkout) return undefined;
+      checkout = repository;
+    }
   }
 
-  let only: string | undefined;
+  if (!checkout) return undefined;
 
-  for (const { repository } of c.store.chatCheckouts(owner, conversation)) {
-    if ((await approvedFolder(c, repository)) !== repository) continue;
-    if (only) return undefined;
-    only = repository;
-  }
-
-  return only
-    ? c.store.latestInConversation(owner, conversation, only)
-    : undefined;
+  return {
+    repository: checkout,
+    revision: c.store.latestInConversation(owner, conversation, checkout)
+      ?.revision,
+  };
 }
 
 /** Correlation and defaults only. Registry and task ownership remain authoritative. */

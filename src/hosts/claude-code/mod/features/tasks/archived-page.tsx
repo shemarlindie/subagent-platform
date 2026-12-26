@@ -1,6 +1,7 @@
 import { matchesSearch } from "../../../../../core/shared/tasks/task-list.ts";
 import type { TaskList } from "../../../../../panel/app/state/types.ts";
 import { formatArchivedAt } from "../../../../../panel/features/tasks/archive/archived-at.ts";
+import { listProject } from "../../../../../panel/features/tasks/list/selectors.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Page } from "../../layout/page.tsx";
 import { Action, IconAction } from "../../ui/action.tsx";
@@ -20,12 +21,12 @@ const PAGE_SIZE = 20;
 
 /** The list scope's archived tasks, newest archive first. */
 async function readArchived() {
-  const { controller } = view();
-  const { conversation, project, repository } = controller.getSnapshot();
+  const { controller, state } = view();
+  const project = listProject(state);
 
   const { tasks } = await controller.tool<TaskList>("app_list_tasks", {
-    conversation_id: conversation ?? null,
-    ...(repository ? { project: project ?? repository } : {}),
+    conversation_id: state.conversation ?? null,
+    ...(project && { project }),
     archived: "only",
     read_completed: "all",
   });
@@ -72,7 +73,7 @@ function ArchivedRow({ task, reload }: { task: Task; reload: () => void }) {
 /** The archived tasks in the list's scope, which the user can restore. */
 export function ArchivedPage() {
   const { local, state } = view();
-  const key = `${STATE}read:${state.scopeVersion}`;
+  const key = `${STATE}read:${state.scopeVersion}:${state.chatProject ?? ""}`;
   const read = local.load(key, readArchived);
   const all = read.value ?? [];
   const query = local.get(QUERY, "");

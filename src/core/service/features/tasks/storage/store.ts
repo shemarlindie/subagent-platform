@@ -272,16 +272,16 @@ export class Store {
       .all();
   }
 
-  /** The latest task in a session, or the latest unarchived task in a chat checkout. */
+  /** The latest unarchived task in this chat and checkout. */
   latestInConversation(
     owner: string,
     conversation: string,
-    repository?: string,
+    repository: string,
   ): Task | undefined {
     const scope = taskFilters(owner, {
       conversation,
       repository,
-      archived: repository ? "exclude" : "include",
+      archived: "exclude",
     });
 
     return readTasks(this.orm, scope, newest, 1)[0];

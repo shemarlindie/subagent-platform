@@ -938,10 +938,7 @@ export class Controller {
   applyScope(data?: PanelData, refresh = true) {
     if (!data) return false;
 
-    const scope = parsePanelScope(
-      data.panel_scope,
-      this.environment.sessionProject,
-    );
+    const scope = parsePanelScope(data.panel_scope);
 
     if (!scope) return false;
 

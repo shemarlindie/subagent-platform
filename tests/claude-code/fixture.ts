@@ -17,6 +17,7 @@ const task = {
   worker_profile: "reviewer",
   conversation_id: thread,
   status: "completed",
+  turn: 1,
   created_at: timestamp,
   queue: [],
   pending_steers: [],
@@ -48,6 +49,7 @@ export async function openPane($: Engine, on: On) {
 
   const messages: ChatMessage[] = [];
   const reads: number[] = [];
+  const otherTasks: Record<string, unknown>[] = [];
 
   function reply(text: string) {
     const event_id = messages.length + 1;
@@ -76,7 +78,13 @@ export async function openPane($: Engine, on: On) {
   async function update(args: Update) {
     if (args.wait_ms) await clock.sleep(100);
     const through = reads.at(-1) ?? 0;
-    const chat = args.view.chat;
+    const { chat, list } = args.view;
+
+    if (list.conversation_id !== thread || list.project !== undefined) {
+      throw Error(
+        "Expected the whole conversation, independent of the project filter",
+      );
+    }
 
     const audit = {
       ...task,
@@ -85,12 +93,14 @@ export async function openPane($: Engine, on: On) {
     };
 
     return {
-      revision: "fixture:" + messages.length,
+      revision: `fixture:${messages.length}:${otherTasks.length}`,
       view: {
         settings: {},
         projects: [],
         pending: { tasks: [] },
-        list: { tasks: [audit] },
+        list: {
+          tasks: [audit, ...otherTasks.map((row) => ({ ...task, ...row }))],
+        },
         ...(chat && {
           chat: {
             items: messages.slice(chat.after),
@@ -126,7 +136,7 @@ export async function openPane($: Engine, on: On) {
   async function respond(name: string, args: Record<string, unknown>) {
     switch (name) {
       case "get_panel_context":
-        return { panel_scope: { conversation_id: thread } };
+        return { panel_scope: { conversation_id: thread, repository } };
       case "list_workers":
         return [];
       case "app_wait_for_updates":
@@ -230,5 +240,15 @@ export async function openPane($: Engine, on: On) {
     });
   }
 
-  return { ui, press, waitFor, reply, reads, scrollUp, removal, approvals };
+  return {
+    ui,
+    press,
+    waitFor,
+    reply,
+    reads,
+    scrollUp,
+    removal,
+    approvals,
+    otherTasks,
+  };
 }

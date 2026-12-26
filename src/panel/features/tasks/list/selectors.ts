@@ -109,7 +109,8 @@ export const matchesFilter = (task: Task, filter: Filter) =>
   filter === "all" ||
   (filter === "unread" ? Boolean(task.unread) : statusFilter(task) === filter);
 
-const listProject = (state: TaskListState) =>
+/** The explicit list filter, independent of a chat's launch checkout. */
+export const listProject = (state: TaskListState) =>
   state.chatProject ?? scopedProject(state);
 
 // Tasks in the chosen project and search, before the status filter applies.

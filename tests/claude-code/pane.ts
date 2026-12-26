@@ -2,6 +2,39 @@ import { expect, test } from "claude-code/testing";
 
 import { openPane } from "./fixture.ts";
 
+test("the project filter groups worktrees and reveals input from another project", async ($, on) => {
+  const { press, waitFor, ui, otherTasks } = await openPane($, on);
+  await press("task-back");
+  await waitFor("task-audit");
+  expect(await ui.find({ key: "Project" })).toBeUndefined();
+
+  const project = "/demo/project/client";
+
+  otherTasks.push(
+    { id: "client", repository: project },
+    { id: "linked", repository: "/demo/worktree", project },
+  );
+
+  await waitFor("Project");
+  await ui.select({ key: "Project", value: project });
+  await waitFor("task-linked");
+  expect(await ui.find({ key: "task-audit" })).toBeUndefined();
+  expect(await ui.find({ key: "task-client" })).toBeDefined();
+
+  otherTasks.push({
+    id: "waiting",
+    title: "Check release",
+    status: "running",
+    live_activity: { text: "Needs input" },
+  });
+
+  await waitFor("hidden-project-input");
+  expect(await ui.find({ key: "task-waiting" })).toBeUndefined();
+  await press("hidden-project-input");
+  await waitFor("conversation");
+  expect(await ui.find({ type: "Text", text: "Check release" })).toBeDefined();
+});
+
 test("only Allow tasks approves the displayed project", async ($, on) => {
   const { press, waitFor, ui, approvals } = await openPane($, on);
   const repository = "/demo/other project";

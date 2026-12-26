@@ -1,4 +1,8 @@
-import type { Project } from "../../../../../panel/app/state/types.ts";
+import {
+  chatProjectGroups,
+  hiddenProjectRequests,
+  openProjectRequest,
+} from "../../../../../panel/features/projects/chat-projects.ts";
 import {
   projectChoices,
   projectOptions,
@@ -10,24 +14,26 @@ import {
   FILTER_LABELS,
   filterCounts,
   FILTERS,
+  listProject,
   showFilter,
 } from "../../../../../panel/features/tasks/list/selectors.ts";
 import type {
   Filter,
   Task,
 } from "../../../../../panel/features/tasks/types.ts";
-import { Action } from "../../ui/action.tsx";
+import { Action, IconAction } from "../../ui/action.tsx";
 import { Box, Select } from "../../ui/elements.ts";
+import { Tooltip } from "../../ui/tooltip.tsx";
 import { view } from "../../ui/view.ts";
 
 /** What the list covers, such as "web-app · This conversation". */
 export function scopeSubtitle() {
-  const { conversation, project, repository, projects } = view().state;
-  const key = project ?? repository;
+  const { state } = view();
+  const key = listProject(state);
 
   return [
-    key && projectScopeName(key, projects),
-    conversation ? "This conversation" : "All conversations",
+    key && projectScopeName(key, state.projects),
+    state.conversation ? "This conversation" : "All conversations",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -91,27 +97,73 @@ function keepListOpen() {
 }
 
 /** Lists one project's tasks, or every project's. */
-export const openProject = (target?: Project) =>
-  keepListOpen().changeProject(target?.repository, target?.project);
+export const openProject = (key: string) => keepListOpen().showProject(key);
 
 /** Lists every conversation's tasks. */
 export const openAllConversations = () => keepListOpen().allChats();
 
-/** Chooses one project or all, outside a conversation. */
+/** Chat choices come from task history, global choices from approved projects. */
 export function ProjectSelect() {
   const { controller, state } = view();
   if (!state.projectsLoaded) return null;
-  const choices = projectChoices(state);
+  const { chatProject, tasks, projects, readCompleted } = state;
+
+  const groups =
+    chatProject === undefined
+      ? undefined
+      : chatProjectGroups(tasks, readCompleted, chatProject);
+
+  if (groups && groups.size < 2) return null;
+
+  const options = groups
+    ? [
+        { value: "", label: "All projects" },
+        ...Array.from(groups.keys(), (value) => ({
+          value,
+          label: projectScopeName(value, projects),
+        })),
+      ]
+    : projectOptions(projectChoices(state));
 
   return (
     <Select
       key="Project"
-      value={state.project ?? state.repository ?? ""}
-      options={projectOptions(choices)}
-      onSelect={(value) =>
-        controller.run(() => openProject(choices.get(value)))
-      }
+      value={listProject(state) ?? ""}
+      options={options}
+      onSelect={(value) => controller.run(() => openProject(value))}
     />
+  );
+}
+
+/** A request outside the selected project must remain reachable. */
+function HiddenProjectInput() {
+  const { state, controller } = view();
+
+  const hidden = hiddenProjectRequests(
+    state.tasks,
+    state.projects,
+    state.chatProject,
+  );
+
+  if (!hidden) return null;
+
+  return (
+    <Box flexGrow={1} justifyContent="flex-end">
+      <Tooltip
+        id="hidden-project-input"
+        text="Open a request from another project"
+      >
+        <IconAction
+          id="hidden-project-input"
+          icon="alert"
+          warning
+          text={String(hidden.count)}
+          label={hidden.label}
+          disabled={!state.connected || state.busy}
+          onPress={() => openProjectRequest(controller, hidden.id)}
+        />
+      </Tooltip>
+    </Box>
   );
 }
 
@@ -142,7 +194,7 @@ type ListControlsProps = {
 
 /** Search adds a conversation picker to the task list's filters. */
 export function ListControls({ rows, search }: ListControlsProps) {
-  const { controller, state } = view();
+  const { controller } = view();
 
   const unread =
     rows?.filter === "unread" && rows.tasks.some((task) => task.unread);
@@ -150,7 +202,7 @@ export function ListControls({ rows, search }: ListControlsProps) {
   return (
     <Box gap="xs" alignItems="center" flexWrap="wrap">
       {search && <ConversationSelect />}
-      {!state.conversation && <ProjectSelect />}
+      <ProjectSelect />
       <FilterSelect />
       {unread && (
         <Box flexGrow={1} justifyContent="flex-end">
@@ -164,6 +216,7 @@ export function ListControls({ rows, search }: ListControlsProps) {
           />
         </Box>
       )}
+      <HiddenProjectInput />
     </Box>
   );
 }

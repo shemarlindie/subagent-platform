@@ -12,7 +12,7 @@ type ProjectScopeState = Pick<
   "chatProject" | "project" | "repository"
 >;
 
-/** Global project views and session panes limit both list reads and the composer. */
+/** Only a global project view limits task reads to one project. */
 export const scopedProject = (state: ProjectScopeState) =>
   state.chatProject === undefined
     ? (state.project ?? state.repository)

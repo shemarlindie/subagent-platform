@@ -1,5 +1,6 @@
 import { projectKey } from "../../../core/shared/projects/project-key.ts";
 import { rowStatus } from "../../../core/shared/tasks/task-status.ts";
+import type { Controller } from "../../app/state/controller.ts";
 import type { Project, Snapshot, Task } from "../../app/state/types.ts";
 import { projectScopeName } from "./selectors.ts";
 
@@ -7,6 +8,7 @@ import { projectScopeName } from "./selectors.ts";
 export function chatProjectGroups(
   tasks: Task[],
   readCompleted?: Snapshot["readCompleted"],
+  selected?: Snapshot["chatProject"],
 ) {
   const groups = Map.groupBy(
     tasks.filter((task) => !task.archived_at),
@@ -16,6 +18,9 @@ export function chatProjectGroups(
   for (const key of Object.keys(readCompleted ?? {})) {
     if (!groups.has(key)) groups.set(key, []);
   }
+
+  // Keep the picker's selected option while its last task is being archived.
+  if (selected && !groups.has(selected)) groups.set(selected, []);
 
   return groups;
 }
@@ -94,6 +99,13 @@ export function hiddenProjectRequests(
     count: hidden.length,
     label: requestLabel(hidden.length, otherProjects, name),
   };
+}
+
+/** Reveal a request outside the chat's project filter, even during a search. */
+export function openProjectRequest(controller: Controller, id: string) {
+  controller.setSearch("");
+  controller.setFilter("attention");
+  controller.run(() => controller.selection.select(id, "chat"));
 }
 
 /** Name the first destination and explain what the badge counts. */

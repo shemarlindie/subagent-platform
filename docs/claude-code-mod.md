@@ -250,7 +250,8 @@ initialize the session. Select `/desk-check` from Commands. Look for
 **desk-check**, **Plan: split billing** and a line with `preview-plan`, a
 process ID and `true` in `$root/fixture.log`. Stop if they disagree. Use only
 sample files and drafts. Prompt actions use the real host. Do not send a live
-prompt.
+prompt or use **Add folder** with a test command. With a folder attached,
+Desktop can send even a local slash command to the model.
 
 Archive the test chat. From the disposable project, remove its local entries.
 
