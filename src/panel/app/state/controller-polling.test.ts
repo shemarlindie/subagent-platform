@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { panelSettingsDefaults } from "../../../core/shared/settings/settings-schema.ts";
+import type { PinResult } from "../../../core/shared/tasks/pins.ts";
 import {
   claudeWorker,
   deferred,
@@ -12,7 +13,7 @@ import {
   type FakeTransport,
 } from "./controller-test-harness.ts";
 import type { Controller } from "./controller.ts";
-import type { Task } from "./types.ts";
+import type { Task, TaskList } from "./types.ts";
 
 /** Fake all timers or just timeouts when the clock should keep running. */
 function setupPolling(timers: "timeouts" | "all") {
@@ -312,13 +313,10 @@ test("the fallback refresh skips hidden panels and waits for a pending refresh",
   await flush();
   assert.equal(transport.updateReads.length, initial);
   environment.setHidden(false);
-  const gate = deferred<{ tasks: Task[] }>();
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" ? gate.promise : undefined;
+  const gate = transport.holdNext<TaskList>("app_list_tasks");
 
   vi.advanceTimersByTime(30000);
-  await flush();
+  await gate.started;
   const pending = transport.updateReads.length;
   assert.equal(pending, initial + 1);
   vi.advanceTimersByTime(60000);
@@ -537,19 +535,14 @@ test("a held wait's view older than the one applied is ignored", async () => {
   );
 });
 
-/** Starts a pin change and holds the service response across list refreshes. */
 async function holdPinChange(target: Task, pin: boolean) {
   const { controller, transport } = setup();
   transport.tasks = [target];
   await controller.start();
 
-  const write = deferred<unknown>();
-
-  transport.handler = (name) =>
-    name === "app_set_task_pins" ? write.promise : undefined;
-
+  const write = transport.holdNext<PinResult>("app_set_task_pins");
   const change = controller.taskActions.pins.setPinned([target], pin);
-  await flush();
+  await write.started;
 
   return { controller, transport, write, change };
 }
@@ -571,24 +564,19 @@ test("a refresh cannot reverse an unpin while the worker keeps updating", async 
     if (current()?.pin_position !== undefined) repinned();
   });
 
-  // A worker update arrives before the service has saved the unpin.
-  transport.tasks = [{ ...pinned, turn: 2 }];
+  const updated = { ...pinned, turn: 2 };
+  transport.tasks = [updated];
   await controller.refresh();
   expect(current()?.turn).toBe(2);
 
   // Another view read the old pins but arrives after the write succeeds.
-  const list = deferred<unknown>();
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" ? list.promise : undefined;
-
+  const list = transport.holdNext<TaskList>("app_list_tasks");
   const refresh = controller.refresh();
-  await flush();
+  await list.started;
   write.resolve({ task_ids: [running.id], skipped: [] });
   await change;
-  transport.handler = undefined;
   transport.tasks = [{ ...running, turn: 3 }];
-  list.resolve({ tasks: [{ ...pinned, turn: 2 }] });
+  list.resolve({ tasks: [updated] });
   await refresh;
   expect(current()?.turn).toBe(3);
   expect(repinned).not.toHaveBeenCalled();
