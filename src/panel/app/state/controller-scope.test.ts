@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { expect, test } from "vitest";
 
 import { deferred, flush, setup, task } from "./controller-test-harness.ts";
-import type { Task } from "./types.ts";
+import type { Task, TaskList } from "./types.ts";
 
 test("panel bootstrap explicitly requests global scope; host scope skips bootstrap and filters results", async () => {
   for (const explicit of [false, true]) {
@@ -261,10 +261,7 @@ test("malformed scope data is rejected and the task list waits for a valid scope
 test("opening data selects the default task before the task-list read returns", async () => {
   const { controller, transport } = setup(true);
 
-  const listRead = deferred<{ tasks: Task[] }>();
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" ? listRead.promise : undefined;
+  const listRead = transport.holdNext<TaskList>("app_list_tasks");
 
   const done: Task = {
     ...task("done", "/repo/a", "chat"),
@@ -278,7 +275,7 @@ test("opening data selects the default task before the task-list read returns", 
 
   transport.tasks = [done, waiting];
   void controller.start();
-  await flush();
+  await listRead.started;
 
   transport.events.scope({
     panel_scope: { conversation_id: "chat" },
@@ -351,16 +348,11 @@ test("a list read that began before a selection can't drop it", async () => {
   transport.tasks = [task("listed")];
   await controller.start();
 
-  const gate = deferred<{ tasks: Task[] }>();
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" ? gate.promise : undefined;
-
+  const gate = transport.holdNext<TaskList>("app_list_tasks");
   const refresh = controller.refresh();
-  await flush();
+  await gate.started;
   // Undo reopens a task the read in flight still lacks.
   await controller.selection.select("reopened");
-  transport.handler = undefined;
   transport.tasks = [task("reopened"), task("listed")];
   gate.resolve({ tasks: [task("listed")] });
   await refresh;

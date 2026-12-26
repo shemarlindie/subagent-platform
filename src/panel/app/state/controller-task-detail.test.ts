@@ -493,15 +493,12 @@ test("earlier Chat loads with the next view, and a view asked for before it load
     },
     selection: controller.selection.generation,
     draftRead: 0,
-    scope: 0,
-    projects: 0,
-    tab: 0,
   };
 
-  const view = {
+  const view: Pick<PanelView, "chat" | "activity"> = {
     chat: { items: [], next_cursor: 2, older: true },
     activity: { events: [] },
-  } as unknown as PanelView;
+  };
 
   assert.equal(controller.taskDetails.merge(stale, view), false);
   assert.equal(controller.getSnapshot().chat, chat);
