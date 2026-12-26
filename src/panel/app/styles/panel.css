@@ -193,7 +193,7 @@ header .toolbar {
   padding: 8px 10px;
   text-align: center;
 }
-/* A task row: worker icon, title and at most one status dot on one line. */
+/* Task rows and their placeholders share a title line and optional details. */
 .row {
   display: flex;
   align-items: center;
@@ -201,7 +201,7 @@ header .toolbar {
   width: 100%;
   min-height: 28px;
   text-align: left;
-  border-color: transparent;
+  border: 1px solid transparent;
   padding: 4px 8px;
   margin: 1px 0;
 }
