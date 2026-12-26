@@ -1,7 +1,7 @@
 .progress-ring {
   flex: none;
   fill: none;
-  stroke: currentColor;
+  stroke: currentcolor;
   stroke-width: 2;
   transform: rotate(-90deg);
 }

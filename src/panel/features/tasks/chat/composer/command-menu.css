@@ -4,10 +4,10 @@
 /* One line, or two with an argument hint, truncating what doesn't fit. */
 .command-menu-text {
   display: grid;
-  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
-  align-items: baseline;
-  gap: 2px 8px;
   flex: 1;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 2px 8px;
+  align-items: baseline;
   min-width: 0;
   white-space: nowrap;
 }
@@ -17,8 +17,8 @@
 }
 .command-menu-args,
 .command-menu-description {
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
 }
 .command-menu-args {
   font-family: var(--font-mono);
@@ -28,9 +28,9 @@
 }
 .command-field {
   position: relative;
+  display: flex;
   flex: 1;
   align-self: center;
-  display: flex;
   min-width: 0;
 }
 /* Keeps the caret and selection above the highlight. */
@@ -47,17 +47,17 @@
 .command-highlight {
   position: absolute;
   inset: 0;
-  overflow: hidden;
   padding: 3px 0;
-  white-space: pre-wrap;
+  overflow: hidden;
   overflow-wrap: break-word;
+  white-space: pre-wrap;
   pointer-events: none;
 }
 .command-highlight-name {
   color: var(--accent);
 }
 .command-highlight-hint {
-  color: var(--muted);
   font-family: var(--font-mono);
   font-size: 11px;
+  color: var(--muted);
 }

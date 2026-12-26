@@ -1,36 +1,36 @@
 /* The Unread pill's count takes the accent while any task is unread. */
 .filter-count[data-unread] {
-  background: var(--accent);
   color: var(--bg);
+  background: var(--accent);
 }
 /* A dot on the return-to-latest button: what's below hasn't been read. */
 .scroll-latest-unread {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
   position: absolute;
   top: 1px;
   right: 1px;
-  border: 1.5px solid var(--bg);
   box-sizing: content-box;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border: 1.5px solid var(--bg);
+  border-radius: 50%;
 }
 /* Where an unread task's new messages start: a rule labelled "New" at its right. */
 .new-messages-divider {
   box-sizing: border-box;
-  /* It moves when a task is marked unread, so it never holds the reading position. */
-  overflow-anchor: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
   /* Chat opens with the divider at its top edge; keep the label off the tabs. */
   padding-top: 8px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  /* It moves when a task is marked unread, so it never holds the reading position. */
+  overflow-anchor: none;
   font-size: 11px;
   font-weight: 600;
   color: var(--accent);
 }
 .new-messages-divider::before {
-  content: "";
   flex: 1;
+  content: "";
   border-top: 1px solid var(--accent);
 }

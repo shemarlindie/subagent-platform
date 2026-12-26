@@ -7,8 +7,8 @@
 }
 
 .task-deletion-targets {
-  margin: 8px 0 0;
   padding: 0;
+  margin: 8px 0 0;
   list-style: none;
 }
 
@@ -23,8 +23,8 @@
 .task-deletion-heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 4px 12px;
+  align-items: center;
 }
 .task-deletion-heading > button {
   margin-left: auto;
@@ -51,23 +51,23 @@
 
 .task-deletion-counts,
 .task-deletion-retained {
-  margin: 4px 0 0;
   padding: 0;
+  margin: 4px 0 0;
   list-style: none;
 }
 
 .task-deletion-counts {
   display: flex;
-  align-items: baseline;
   flex-wrap: wrap;
   gap: 4px 12px;
+  align-items: baseline;
 }
 
 .task-deletion-retained > li:has(.task-deletion-path) {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
   column-gap: 4px;
+  align-items: baseline;
 }
 
 .task-deletion-retained .task-deletion-path {
@@ -76,13 +76,13 @@
 
 .task-deletion-trigger {
   display: flex;
-  align-items: baseline;
   gap: 8px;
+  align-items: baseline;
   width: 100%;
   padding: 4px 0;
-  border: 0;
-  background: transparent;
   text-align: left;
+  background: transparent;
+  border: 0;
 }
 
 .task-deletion-label {
@@ -113,8 +113,8 @@
 }
 
 .task-deletion-label code {
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
 }
 
 :is(.task-deletion-details, .removal-review) code {
@@ -142,8 +142,8 @@
 
 .task-deletion-path {
   display: flex;
-  align-items: baseline;
   gap: 4px;
+  align-items: baseline;
 }
 
 .task-deletion-path code {
@@ -172,24 +172,24 @@
 .text-button.removal-review-trigger {
   min-height: 24px;
   color: var(--accent);
-  text-underline-offset: 3px;
   white-space: nowrap;
+  text-underline-offset: 3px;
 }
 .dialog:has(.removal-review) {
   padding: 0;
 }
 .removal-review {
   display: flex;
-  flex-direction: column;
-  padding: var(--dialog-pad);
   flex: 1;
+  flex-direction: column;
   min-height: 0;
+  padding: var(--dialog-pad);
   overflow-wrap: anywhere;
 }
 .removal-review .dialog-heading {
-  padding-inline: calc(var(--dialog-pad) - 10px);
-  align-items: center;
   gap: 6px;
+  align-items: center;
+  padding-inline: calc(var(--dialog-pad) - 10px);
   margin-bottom: 10px;
 }
 .removal-review .dialog-close {
@@ -204,17 +204,17 @@
 }
 .review-count {
   display: flex;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
   min-height: 36px;
-  color: var(--muted);
   font-size: var(--font-text-xs-size);
+  color: var(--muted);
 }
 .review-count button {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
   color: var(--text);
 }
 .review-count svg,
@@ -245,10 +245,10 @@
 }
 .removal-review .review-location {
   display: flex;
-  align-items: center;
   gap: 5px;
-  color: var(--muted);
+  align-items: center;
   font-size: var(--font-text-xs-size);
+  color: var(--muted);
 }
 .review-location svg {
   flex: none;

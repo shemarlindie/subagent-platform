@@ -18,8 +18,8 @@
   grid-column: 1 / -1;
 }
 .permission-row > .sandbox-toggle {
-  grid-column: 2;
   grid-row: 2;
+  grid-column: 2;
   align-self: center;
 }
 
@@ -35,7 +35,7 @@
 .task-model-fields > .help {
   grid-column: 1 / -1;
 }
-@media (min-width: 641px) {
+@media (width >= 641px) {
   .task-model-fields > .help {
     grid-row: 2;
   }
@@ -44,7 +44,7 @@
 .task-model-fields:has(> .task-speed-field) {
   grid-template-columns: 1fr 1fr auto;
 }
-@media (max-width: 640px) {
+@media (width <= 640px) {
   .task-model-fields:has(> .task-speed-field) {
     grid-template-columns: 1fr auto;
   }
@@ -60,8 +60,8 @@
 }
 
 .task-budget-fields {
-  margin: 12px 0;
   padding: 4px 10px;
+  margin: 12px 0;
   border: 1px solid var(--line);
   border-radius: 6px;
 }
@@ -79,8 +79,8 @@
 /* The description's attach action, then its files. */
 .description-files {
   display: flex;
-  align-items: flex-start;
   gap: 10px;
+  align-items: flex-start;
   margin-block-start: 6px;
 }
 .description-files .draft-attachments {

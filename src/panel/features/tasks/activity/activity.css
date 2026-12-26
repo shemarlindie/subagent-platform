@@ -8,9 +8,9 @@
   min-width: 0;
 }
 .activity-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
   line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .activity-body p {
   margin: 8px 0;
@@ -23,9 +23,9 @@
   margin-top: 10px;
 }
 .activity-body summary {
-  cursor: pointer;
-  color: var(--muted);
   font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
 }
 .activity-image {
   max-width: 100%;
@@ -38,11 +38,11 @@
 .activity-viewport {
   min-height: 190px;
   max-height: min(65dvh, 640px);
+  padding: 0 8px 4px 2px;
   overflow-y: auto;
   overflow-anchor: none;
-  overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: 0 8px 4px 2px;
+  overscroll-behavior: contain;
 }
 .activity-viewport:focus-visible {
   outline: var(--focus-ring);
@@ -51,8 +51,8 @@
 .activity-skeleton-viewport {
   /* The first status row adds 7px above its heading. */
   padding-top: 6px;
-  scrollbar-width: none;
   overscroll-behavior: contain;
+  scrollbar-width: none;
 }
 .activity-skeleton-viewport::-webkit-scrollbar {
   display: none;
@@ -119,8 +119,8 @@
   width: 64%;
 }
 .activity-empty {
-  margin: 0;
   padding: 12px 2px;
+  margin: 0;
 }
 .activity-scroll-latest {
   position: absolute;
@@ -134,20 +134,20 @@
   --dot-color: var(--muted);
   --timeline-marker-y: 14px;
   position: relative;
+  padding-left: var(--timeline-gutter);
   /* Room for the marker to overhang the rail. */
   margin-left: 4px;
-  padding-left: var(--timeline-gutter);
 }
 .timeline-item::before {
-  content: "";
-  /* Centre the rail on the marker at any zoom. */
-  translate: -50%;
   position: absolute;
-  left: 0;
   top: 0;
   bottom: 0;
+  left: 0;
   width: 1px;
+  content: "";
   background: var(--line);
+  /* Centre the rail on the marker at any zoom. */
+  translate: -50%;
 }
 /* Failed stretches stay solid between errors and fade only at other statuses. */
 .timeline-item[data-status="failed"]::before {
@@ -191,9 +191,9 @@
   padding-top: var(--timeline-fade);
 }
 .timeline[data-trimmed] .timeline-item[data-first]::before {
-  display: block;
   top: calc(-1 * var(--timeline-fade));
   bottom: 0;
+  display: block;
   height: auto;
   background: linear-gradient(transparent, var(--line));
 }
@@ -224,8 +224,8 @@
   box-shadow: none;
 }
 .timeline-child-marker svg {
-  background: var(--bg);
   outline: 3px solid var(--bg);
+  background: var(--bg);
 }
 .timeline-dot:is([data-status="running"], [data-status="completed"]) {
   --dot-color: var(--success);
@@ -259,13 +259,13 @@
   background: var(--muted);
 }
 .activity-group[data-child-work] .timeline-dot::before {
-  content: "";
   position: absolute;
-  box-sizing: border-box;
-  left: calc(2px - var(--child-indent));
   bottom: 2px;
+  left: calc(2px - var(--child-indent));
+  box-sizing: border-box;
   width: calc(var(--child-indent) - 2px);
   height: 6px;
+  content: "";
   border-bottom: 1px solid var(--line);
   border-left: 1px solid var(--line);
   border-bottom-left-radius: 4px;
@@ -276,11 +276,11 @@
   color: var(--muted);
 }
 .activity-group-heading {
-  min-height: 28px;
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   min-width: 0;
+  min-height: 28px;
   font-size: 12px;
 }
 .activity-group-heading strong {
@@ -288,23 +288,23 @@
 }
 .activity-group-heading time {
   margin-left: auto;
-  white-space: nowrap;
   font-size: 10px;
+  white-space: nowrap;
   transition:
     opacity var(--motion-base) var(--ease-out),
     visibility var(--motion-base) var(--ease-out);
 }
 /* The open debug view shows the full date; hiding keeps the toggle in place. */
 .activity-group[data-debug-open] .activity-group-heading time {
-  opacity: 0;
   visibility: hidden;
+  opacity: 0;
 }
 .activity-group-stats,
 .activity-group-secondary {
   margin: 5px 0 0;
-  color: var(--muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 .activity-body .activity-group-secondary {
   margin: 5px 0 0;
@@ -315,8 +315,8 @@
 }
 .activity-attachments-toggle {
   display: inline-flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
 }
 .activity-attachments-toggle .chevron {
   transition: transform var(--motion-base) var(--ease-out);
@@ -328,8 +328,8 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 0;
   padding: 6px 0 0;
+  margin: 0;
   list-style: none;
 }
 /* The icon keeps its own column, so wrapped details line up under the title. */
@@ -345,8 +345,8 @@
 .activity-attachment-details {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
   gap: 2px 8px;
+  align-items: baseline;
   min-width: 0;
 }
 /* A title reads as the row's subject, above the text button's muted color. */
@@ -360,9 +360,9 @@
 .activity-attachment-origin,
 .activity-attachment-summary {
   min-width: 0;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
 }
 .activity-attachment-summary {
   flex-basis: 100%;
@@ -380,10 +380,10 @@
 }
 .activity-group-summary {
   margin: 5px 0 0;
-  color: var(--muted);
-  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--muted);
   white-space: nowrap;
 }
 /* A cut-off summary takes focus to show its tooltip. */
@@ -404,8 +404,8 @@
 /* The debug caption shares its line with the expanded date, at the right edge. */
 .activity-debug-head {
   display: flex;
-  align-items: baseline;
   gap: 8px;
+  align-items: baseline;
   min-width: 0;
 }
 .activity-debug-head time {
@@ -418,8 +418,8 @@
 }
 /* Message headers share the timeline rule with tools; only the content sits in a card. */
 :is(.activity-message, .activity-stream) > .activity-body {
-  margin-top: 8px;
   padding: 2px 14px;
+  margin-top: 8px;
   background: var(--surface);
   border-radius: 10px;
 }
@@ -450,17 +450,17 @@
   --group-pad: 7px;
 }
 .activity-code {
-  margin: 8px 0;
-  padding: 10px 12px;
   max-height: 360px;
+  padding: 10px 12px;
+  margin: 8px 0;
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--code-bg);
-  white-space: pre;
   font:
     12px/1.5 ui-monospace,
     monospace;
+  white-space: pre;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
 .activity-status {
   color: var(--muted);
@@ -468,24 +468,24 @@
 
 .activity-event .activity-group-summary,
 .activity-error .activity-group-summary {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
   color: inherit;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 /* Debug controls stay secondary while remaining discoverable and keyboard accessible. */
 .activity-group-heading .activity-debug-toggle,
 .activity-debug-collapse {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  flex: none;
   padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
   color: var(--muted);
   cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
 }
 .activity-group-heading .activity-debug-toggle {
   width: 28px;
@@ -495,13 +495,13 @@
 .activity-debug-toggle:hover,
 .activity-debug-toggle:focus-visible,
 .activity-debug-toggle[aria-expanded="true"] {
-  opacity: 1;
   background: var(--surface);
+  opacity: 1;
 }
 /* The panel animates its height; the body inside carries the frame. */
 .activity-debug-body {
-  margin-top: 10px;
   padding: 8px 12px;
+  margin-top: 10px;
   border: 1px solid var(--line);
   border-radius: 6px;
 }
@@ -520,9 +520,9 @@
  */
 .activity-debug-collapse {
   align-self: flex-start;
-  margin: -2.5px -5px -5px 0;
   width: 22px;
   height: 22px;
+  margin: -2.5px -5px -5px 0;
 }
 .activity-debug-collapse svg {
   transform: rotate(180deg);
@@ -541,25 +541,25 @@
 .activity-turn-banner {
   display: flex;
   flex-wrap: wrap;
+  gap: 4px 12px;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 12px;
+  padding: 8px var(--tab-strip-pad);
   /* The tab panel pads by --detail-pad; step out to the tab bar's edges. */
   margin-inline: calc(var(--tab-strip-inset) - var(--detail-pad));
-  padding: 8px var(--tab-strip-pad);
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
   font-size: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-bottom: 1px solid var(--line);
 }
 .activity-turn-banner-label {
   display: inline-flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   color: var(--muted);
 }
 .activity-turn-banner-label strong {
-  color: var(--text);
   font-weight: 600;
+  color: var(--text);
 }
 .activity-turn-banner-icon {
   flex: none;
@@ -576,6 +576,6 @@
 /* A response summary wraps itself and may hold blocks wider than a line. */
 .activity-group .activity-group-summary.activity-markdown {
   overflow: visible;
-  white-space: normal;
   color: inherit;
+  white-space: normal;
 }

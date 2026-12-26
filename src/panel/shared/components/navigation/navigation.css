@@ -27,22 +27,22 @@
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 12px;
-  margin-bottom: 18px;
-  /* Account for the caret inset while keeping actions on the content edge. */
-  padding: 9px 18px 9px 6px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--line);
+  align-items: center;
   width: 100%;
   max-width: 916px;
+  /* Account for the caret inset while keeping actions on the content edge. */
+  padding: 9px 18px 9px 6px;
   margin-inline: auto;
+  margin-bottom: 18px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
 }
 .page-frame-title {
   display: flex;
   flex: 1;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   min-width: 0;
 }
 .page-frame-title h1 {
@@ -54,7 +54,7 @@
   outline: none;
 }
 .page-frame-content {
-  padding-inline: 18px;
   max-width: 916px;
+  padding-inline: 18px;
   margin-inline: auto;
 }

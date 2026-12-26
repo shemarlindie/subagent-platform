@@ -14,8 +14,8 @@
   grid-template-columns: minmax(128px, max-content) minmax(0, 1fr);
 }
 .task-details .facts time {
-  color: inherit;
   font-size: inherit;
+  color: inherit;
 }
 .task-details .meta {
   gap: 8px;
@@ -69,9 +69,9 @@
 }
 .task-details-skeleton-description {
   display: grid;
-  justify-items: start;
-  align-content: center;
   gap: 5px;
+  align-content: center;
+  justify-items: start;
   width: 100%;
   max-width: 480px;
 }
@@ -103,8 +103,8 @@
 }
 .task-details-changes-skeleton {
   display: inline-flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   min-height: 1lh;
 }
 .task-details-changes-value-swap {
@@ -126,8 +126,8 @@
 }
 .estimated-cost-label {
   display: inline-flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
 }
 .estimated-cost-info {
   display: inline-flex;
@@ -136,10 +136,10 @@
   margin: 0;
 }
 .task-description:not([data-open]) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
   /* The preview runs paragraphs together. Opening restores line breaks. */
   white-space: normal;
-  display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
 }

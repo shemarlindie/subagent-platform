@@ -1,20 +1,20 @@
 .switch {
-  flex: none;
   display: inline-flex;
+  flex: none;
   width: 30px;
   height: 18px;
   padding: 2px;
-  border-radius: 999px;
-  background: var(--line);
   cursor: pointer;
+  background: var(--line);
+  border-radius: 999px;
   transition: background-color var(--motion-fast) ease;
 }
 .switch[data-checked] {
   background: var(--accent);
 }
 .switch[data-disabled]:not(.form-switch-loading) {
-  opacity: 0.5;
   cursor: default;
+  opacity: 0.5;
 }
 .switch:focus-visible {
   outline: var(--focus-ring);
@@ -23,8 +23,8 @@
 .switch-thumb {
   width: 14px;
   height: 14px;
-  border-radius: 50%;
   background: var(--bg);
+  border-radius: 50%;
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .switch-thumb[data-checked] {
@@ -39,8 +39,8 @@
 }
 .form-switch-spinner {
   position: absolute;
-  z-index: 1;
   inset: 0;
+  z-index: 1;
   display: grid;
   place-items: center;
   color: var(--accent);
@@ -48,8 +48,8 @@
 
 .form-switch-label {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   margin: 0;
   cursor: pointer;
 }

@@ -2,8 +2,8 @@
 header .pending-updates-button {
   display: inline-flex;
   flex: none;
-  align-items: center;
   gap: 5px;
+  align-items: center;
   height: 24px;
   padding: 0 8px;
   font-size: 12px;
@@ -12,15 +12,15 @@ header .pending-updates-button {
 }
 /* A worker waits on Codex's answer. */
 header .pending-updates-button[data-waiting] {
-  border-color: var(--color-border-warning);
-  background: var(--color-background-warning);
   color: var(--color-text-warning);
+  background: var(--color-background-warning);
+  border-color: var(--color-border-warning);
 }
 .pending-update-tasks,
 .pending-updates {
-  list-style: none;
   padding: 0;
   margin: 0;
+  list-style: none;
 }
 .pending-update-tasks > li + li {
   border-top: 1px solid var(--line);
@@ -28,8 +28,8 @@ header .pending-updates-button[data-waiting] {
 .pending-update-task,
 .pending-update {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   min-width: 0;
   margin: 0;
   cursor: pointer;
@@ -70,9 +70,9 @@ header .pending-updates-button[data-waiting] {
 .pending-update-count,
 .pending-update time {
   flex: none;
-  color: var(--muted);
   font-size: 12px;
   font-weight: normal;
+  color: var(--muted);
 }
 .pending-update-count {
   display: inline-flex;
@@ -84,25 +84,25 @@ header .pending-updates-button[data-waiting] {
 .pending-update-tag {
   flex: none;
   padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--tint) 8%, transparent);
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--tint) 8%, transparent);
+  border-radius: 4px;
 }
 .pending-update-tag[data-kind="request"] {
-  background: var(--color-background-warning);
   color: var(--color-text-warning);
+  background: var(--color-background-warning);
 }
 .pending-update-tag:is([data-kind="failed"], [data-kind="budget"]) {
-  background: var(--color-background-danger);
   color: var(--color-text-danger);
+  background: var(--color-background-danger);
 }
 /* Close sits apart from the two actions on the updates. */
 .pending-updates-form #dismiss {
   margin-right: auto;
 }
 /* The snippet gets its own line, so the timestamp doesn't squeeze it. */
-@media (max-width: 480px) {
+@media (width <= 480px) {
   .pending-update {
     flex-wrap: wrap;
     row-gap: 2px;

@@ -4,34 +4,33 @@
 /* Narrow panels scroll the filters sideways, clipped at the panel edge like the tabs. */
 .filters {
   position: relative;
-  margin: 10px 0;
   display: flex;
   gap: 6px;
   /* Side padding is the resting inset; themes bleed the strip to the panel edge with a matching negative margin. */
   padding: 2px 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  margin: 10px 0;
+  overflow: auto hidden;
   scrollbar-width: none;
 }
 .filters::-webkit-scrollbar {
   display: none;
 }
 .filters button {
-  flex: 0 0 auto;
   display: inline-flex;
+  flex: 0 0 auto;
+  gap: 5px;
   align-items: center;
   justify-content: center;
-  gap: 5px;
   padding: 4px 10px;
-  color: var(--muted);
   font-size: 11px;
-  border-radius: 999px;
+  color: var(--muted);
   white-space: nowrap;
+  border-radius: 999px;
 }
 .filters button:hover,
 .filters button[aria-checked="true"] {
-  background: var(--hover);
   color: var(--text);
+  background: var(--hover);
 }
 .filters button[aria-checked="true"] {
   border-color: color-mix(in srgb, var(--text) 40%, var(--line));
@@ -43,18 +42,18 @@
 .filter-count {
   min-width: 16px;
   padding: 0 4px;
-  border-radius: 8px;
   font-size: 10px;
+  font-variant-numeric: tabular-nums;
   line-height: 15px;
   text-align: center;
-  font-variant-numeric: tabular-nums;
-  background: color-mix(in srgb, currentColor 14%, transparent);
+  background: color-mix(in srgb, currentcolor 14%, transparent);
+  border-radius: 8px;
 }
 /* A lighter shade of the yellow dot on rows that need attention, so dark text
    reads on it. */
 .filter-count[data-alert] {
-  background: var(--status-input-fill);
   color: var(--on-status-input);
+  background: var(--status-input-fill);
 }
 .filter-count:has(.filter-count-skeleton) {
   display: inline-grid;

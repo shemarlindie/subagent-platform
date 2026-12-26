@@ -4,14 +4,14 @@
   display: block;
   min-width: 22px;
   height: 6px;
+  background: color-mix(in srgb, currentcolor 25%, transparent);
   border-radius: 3px;
-  background: color-mix(in srgb, currentColor 25%, transparent);
 }
 .progress-bar-fill {
   display: block;
   height: 100%;
+  background: currentcolor;
   border-radius: inherit;
-  background: currentColor;
 }
 /* A thin tick that stands past the bar's edges in the text color. A ring in
    the surface color keeps it visible over the fill; set --progress-bar-surface
@@ -22,7 +22,7 @@
   bottom: -2px;
   width: 1.5px;
   margin-left: -0.75px;
-  border-radius: 1px;
   background: var(--text);
+  border-radius: 1px;
   box-shadow: 0 0 0 1px var(--progress-bar-surface, var(--bg));
 }

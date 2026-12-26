@@ -5,10 +5,10 @@
 body {
   min-width: 320px;
   min-height: 100vh;
-  margin: 0;
   padding: 24px;
-  background: var(--bg);
+  margin: 0;
   color: var(--text);
+  background: var(--bg);
 }
 
 .demo-shell {
@@ -18,19 +18,19 @@ body {
 
 .demo-header {
   display: flex;
+  gap: 16px;
   align-items: end;
   justify-content: space-between;
-  gap: 16px;
   margin-bottom: 16px;
 }
 
 .demo-eyebrow {
   margin: 0 0 4px;
-  color: var(--muted);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  color: var(--muted);
   text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .demo-header h1 {
@@ -41,9 +41,9 @@ body {
 .demo-intro {
   max-width: 620px;
   margin: 6px 0 0;
-  color: var(--muted);
   font-size: 13px;
   line-height: 1.45;
+  color: var(--muted);
 }
 
 .demo-grid {
@@ -55,22 +55,22 @@ body {
 .demo-card {
   min-width: 0;
   padding: 14px;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 9px;
-  background: var(--surface);
 }
 
 .demo-card-heading {
   display: flex;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
 }
 
 .demo-card-copy {
   display: grid;
-  min-width: 0;
   gap: 3px;
+  min-width: 0;
 }
 
 .demo-card h2 {
@@ -79,8 +79,8 @@ body {
 }
 
 .demo-mode-tag {
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
 }
 
 .demo-preview-button {
@@ -93,9 +93,9 @@ body {
 .demo-description {
   min-height: 34px;
   margin: 4px 0 12px;
-  color: var(--muted);
   font-size: 12px;
   line-height: 1.4;
+  color: var(--muted);
 }
 
 .demo-field-example label {
@@ -110,11 +110,11 @@ body {
   align-items: center;
   width: min(100%, 150px);
   min-height: 34px;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--bg);
-  color: var(--muted);
-  font-size: 13px;
 }
 
 .demo-input span {
@@ -125,11 +125,11 @@ body {
   width: 100%;
   min-width: 0;
   padding: 6px 7px 6px 3px;
-  border: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
   outline: 0;
   background: transparent;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
+  border: 0;
 }
 
 .demo-input.is-invalid {
@@ -138,9 +138,9 @@ body {
 
 .demo-error {
   margin: 8px 0 0;
-  color: var(--danger);
   font-size: 12px;
   line-height: 1.35;
+  color: var(--danger);
 }
 
 .demo-collapse-panel {
@@ -160,14 +160,14 @@ body {
   transition-duration: var(--motion-base), var(--motion-fast);
 }
 
-@media (max-width: 560px) {
+@media (width <= 560px) {
   body {
     padding: 16px;
   }
 
   .demo-header {
-    align-items: stretch;
     flex-direction: column;
+    align-items: stretch;
   }
 
   .demo-description {

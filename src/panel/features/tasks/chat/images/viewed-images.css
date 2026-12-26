@@ -1,15 +1,15 @@
 .viewed-images-trigger {
   display: flex;
-  align-items: center;
   gap: 7px;
+  align-items: center;
   padding: 2px 4px;
   margin-inline-start: -4px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted);
   font: inherit;
   font-size: 12px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
 }
 .viewed-images-trigger:hover {
   color: var(--text);
@@ -23,8 +23,8 @@
 }
 /* The guide runs down from the center of the row's icon. */
 .viewed-images-list {
-  margin-inline-start: 6px;
   padding: 6px 0 2px 14px;
+  margin-inline-start: 6px;
   border-inline-start: 1px solid var(--line);
 }
 /* Closes in the same frame as the next row opens, so Chat doesn't move up and
@@ -40,8 +40,7 @@
 .viewed-images-thumbnails {
   display: flex;
   gap: 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: auto hidden;
   scrollbar-width: none;
 }
 /* Turns the list fade sideways. */
@@ -57,21 +56,21 @@
   animation-timeline: scroll(self inline);
 }
 .viewed-image {
+  box-sizing: border-box;
   display: grid;
   flex: none;
   place-items: center;
-  box-sizing: border-box;
   min-width: 32px;
   max-width: 100%;
   height: 80px;
   padding: 0;
   overflow: hidden;
+  color: var(--muted);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--muted);
-  interpolate-size: allow-keywords;
   transition: width var(--motion-base) var(--ease-out);
+  interpolate-size: allow-keywords;
 }
 .viewed-image[data-arriving] {
   animation: viewed-image-arrive var(--motion-base) var(--ease-out);
@@ -91,10 +90,10 @@
   width: 160px;
 }
 .viewed-image-error {
-  display: grid;
-  justify-items: center;
-  gap: 3px;
   box-sizing: border-box;
+  display: grid;
+  gap: 3px;
+  justify-items: center;
   width: 100%;
   padding-inline: 8px;
   font-size: 11px;
@@ -125,8 +124,8 @@
   z-index: 11;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 12px;
+  align-items: center;
   padding: 12px;
   outline: none;
   transition: opacity var(--motion-base) var(--ease-out);
@@ -137,15 +136,15 @@
 }
 /* A set width keeps the controls in place as names change. */
 .image-gallery-bar {
+  box-sizing: border-box;
   display: flex;
   flex: none;
-  align-items: center;
   gap: 8px;
-  box-sizing: border-box;
+  align-items: center;
   width: min(100%, 460px);
   padding: 4px 4px 4px 14px;
-  border-radius: var(--border-radius-lg);
   background: var(--dialog-bg);
+  border-radius: var(--border-radius-lg);
   box-shadow: var(--raised-shadow);
 }
 .image-gallery-name {
@@ -163,9 +162,9 @@
 .image-gallery-zoom-level {
   display: grid;
   width: 40px;
-  color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 .image-gallery-zoom-level > * {
   grid-area: 1 / 1;
@@ -184,27 +183,27 @@
   color: transparent;
 }
 .image-gallery-note {
-  margin: 0;
   padding: 6px 12px;
-  border-radius: var(--radius);
+  margin: 0;
   background: var(--dialog-bg);
+  border-radius: var(--radius);
 }
 .image-unavailable {
+  box-sizing: border-box;
   display: grid;
   gap: 8px;
-  box-sizing: border-box;
   max-width: min(100%, 460px);
   padding: 14px;
-  border-radius: var(--border-radius-lg);
   background: var(--dialog-bg);
+  border-radius: var(--border-radius-lg);
 }
 .image-unavailable > p {
   margin: 0;
   font-weight: 500;
 }
 .image-unavailable > code {
-  color: var(--muted);
   font-size: 12px;
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 .image-unavailable-actions {
@@ -216,9 +215,9 @@
   flex: 1;
   align-self: stretch;
   min-height: 0;
+  container-type: size scroll-state;
   overflow: auto;
   scrollbar-width: none;
-  container-type: size scroll-state;
 }
 /* Auto margins center the content and keep all of a zoomed image in reach. */
 .image-gallery-stage > * {
@@ -242,14 +241,14 @@
 .image-gallery-stage > .loading-spinner {
   width: 24px;
   height: 24px;
-  border-width: 2.5px;
   color: #fff;
+  border-width: 2.5px;
   animation:
     loading-spinner-spin 700ms linear infinite,
     motion-fade var(--motion-fast) var(--ease-out) 200ms backwards;
 }
 /* The name takes a line of its own where the controls need the width. */
-@media (max-width: 480px) {
+@media (width <= 480px) {
   .image-gallery-bar {
     flex-wrap: wrap;
     justify-content: center;

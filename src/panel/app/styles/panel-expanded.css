@@ -11,8 +11,8 @@ body[data-expanded-panel="true"] #root {
 }
 body[data-expanded-panel="true"] .shell {
   flex: 1;
-  min-height: 0;
   grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
 }
 body[data-expanded-panel="true"] .detail {
   min-height: 0;
@@ -38,16 +38,16 @@ body[data-expanded-panel="true"] .task-header {
 }
 body[data-expanded-panel="true"] .task-header h1:not(.task-title) {
   display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
   margin: 6px 0;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
 }
 body[data-expanded-panel="true"] .evidence {
-  flex: 1;
-  min-height: 0;
   display: flex;
+  flex: 1;
   flex-direction: column;
+  min-height: 0;
 }
 body[data-expanded-panel="true"] .evidence .tabs {
   flex: none;
@@ -56,17 +56,17 @@ body[data-expanded-panel="true"] .evidence .tabs {
 body[data-expanded-panel="true"] .evidence > [role="tabpanel"]:not([hidden]) {
   flex: 1;
   min-height: 0;
+  padding: var(--tab-panel-top-pad) var(--detail-pad) 18px;
+  margin: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  margin: 0;
-  padding: var(--tab-panel-top-pad) var(--detail-pad) 18px;
 }
 body[data-expanded-panel="true"] .evidence > .activity-panel:not([hidden]) {
   display: flex;
   flex-direction: column;
-  overflow: visible;
-  margin: 0;
   padding: 0;
+  margin: 0;
+  overflow: visible;
 }
 body[data-expanded-panel="true"] .activity-panel .activity-timeline,
 body[data-expanded-panel="true"] .activity-panel .activity-content {
@@ -94,8 +94,8 @@ body[data-expanded-panel="true"]
 body[data-expanded-panel="true"] .activity-panel .activity-viewport {
   flex: 1;
   max-height: none;
-  margin: 0;
   padding: var(--activity-top-pad) var(--detail-pad) 18px;
+  margin: 0;
 }
 /* The activity panel has no inline padding here, so the banner insets itself. */
 body[data-expanded-panel="true"] .activity-panel .activity-turn-banner {
@@ -104,7 +104,7 @@ body[data-expanded-panel="true"] .activity-panel .activity-turn-banner {
 body[data-expanded-panel="true"] .activity-panel .activity-scroll-latest {
   right: calc(var(--detail-pad) - 4px);
 }
-@media (max-width: 640px) {
+@media (width <= 640px) {
   body[data-expanded-panel="true"] .detail.has-task {
     --detail-pad: 18px;
   }
@@ -121,21 +121,21 @@ body[data-expanded-panel="true"]
   .detail[data-stacked]
   .evidence
   > [role="tabpanel"]:not([hidden]) {
-  overflow: visible;
-  margin: 0;
   padding: var(--tab-panel-top-pad) var(--detail-pad) 0;
+  margin: 0;
+  overflow: visible;
 }
 body[data-expanded-panel="true"] .detail[data-stacked] .activity-viewport {
-  overflow: visible;
-  margin: 0;
   padding: 0 var(--detail-pad);
+  margin: 0;
+  overflow: visible;
 }
 body[data-expanded-panel="true"]
   .detail[data-stacked]
   .evidence
   > .activity-panel:not([hidden]) {
-  padding-top: var(--activity-top-pad);
   padding-inline: 0;
+  padding-top: var(--activity-top-pad);
 }
 /* The banner stays flush under the tabs; the panel's top gap moves below it. */
 body[data-expanded-panel="true"] .detail[data-stacked] .activity-turn-banner {

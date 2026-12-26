@@ -1,20 +1,20 @@
 .chat-child-start {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: baseline;
   gap: 10px;
+  align-items: baseline;
   padding: 3px 14px;
-  color: var(--muted);
   font-size: 12px;
   line-height: 18px;
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 .chat-child-start > svg {
   align-self: center;
 }
 .chat-child-start strong {
-  color: var(--text);
   font-weight: 600;
+  color: var(--text);
 }
 .chat-child-start time {
   font-variant-numeric: tabular-nums;
@@ -46,13 +46,13 @@
 .chat-child-latest,
 .chat-child-label,
 .chat-child-empty {
-  color: var(--muted);
   font-size: 12px;
+  color: var(--muted);
 }
 .chat-child-history,
 .chat-child-empty {
-  margin: 0;
   padding: 0 14px 12px;
+  margin: 0;
 }
 .chat-child-history {
   list-style: none;
@@ -68,16 +68,16 @@
   padding-block-start: 0;
 }
 .chat-child-command {
-  white-space: pre-wrap;
   font-family: var(--font-mono);
   font-size: 12px;
+  white-space: pre-wrap;
 }
 
 .child-roster,
 .child-history-scroll {
+  max-height: 40vh;
   overflow-y: auto;
   overscroll-behavior: contain;
-  max-height: 40vh;
 }
 .child-roster {
   padding: 0 8px 12px;
@@ -93,11 +93,11 @@
   width: 100%;
   min-height: 29px;
   padding: 0 6px;
-  color: inherit;
   font: inherit;
+  color: inherit;
+  background: transparent;
   border: 0;
   border-radius: 4px;
-  background: transparent;
 }
 .child-roster-trigger .chat-child-name {
   font-weight: 400;
@@ -123,9 +123,9 @@
   margin-inline: var(--detail-pad, 24px);
 }
 .chat-progress-cards :is(.plan-card, .chat-child) {
-  min-height: 0;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 .chat-progress-cards
   :is(.plan-card, .chat-child):has(> [aria-expanded="false"]) {
@@ -135,9 +135,9 @@
   flex-shrink: 0;
 }
 .chat-progress-cards :is(.plan-card, .chat-child) > .collapse-panel {
-  min-height: 0;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 .chat-progress-cards:has(.chat-agent-slot > .chat-child)
   :is(.child-roster, .child-history-scroll, .plan-card-steps) {

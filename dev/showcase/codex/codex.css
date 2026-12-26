@@ -16,14 +16,14 @@
   flex-direction: column;
   min-width: 0;
   height: 100%;
-  background: var(--codex-bg);
-  color: var(--codex-text);
   font:
     14px/1.65 -apple-system,
     BlinkMacSystemFont,
     "SF Pro Text",
     system-ui,
     sans-serif;
+  color: var(--codex-text);
+  background: var(--codex-bg);
 }
 :root[data-theme="light"] .codex-thread {
   --codex-bg: rgb(255, 255, 255);
@@ -50,18 +50,18 @@
 .codex-user {
   align-self: flex-end;
   max-width: 78%;
-  margin: 8px 0;
   padding: 10px 16px;
-  border-radius: 18px;
+  margin: 8px 0;
   background: var(--codex-bubble);
+  border-radius: 18px;
 }
 .codex-prose {
   margin: 0;
 }
 .codex-row {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   color: var(--codex-muted);
 }
 .codex-row-icon.mcp {
@@ -79,11 +79,11 @@
 }
 .codex-working > span::after {
   --shade: color-mix(in srgb, var(--codex-bg) 44%, transparent);
-
-  content: "";
   position: absolute;
   inset: 0 auto 0 0;
   width: 300%;
+
+  content: "";
   background: linear-gradient(
     90deg,
     var(--shade) 35%,
@@ -103,11 +103,11 @@
   }
 }
 .codex-composer {
-  margin-bottom: 24px;
   padding: 14px 16px 12px;
+  margin-bottom: 24px;
+  background: var(--codex-composer);
   border: 1px solid var(--codex-border);
   border-radius: 24px;
-  background: var(--codex-composer);
 }
 .codex-composer-input {
   margin-bottom: 18px;
@@ -118,15 +118,15 @@
 }
 .codex-composer-bar {
   display: flex;
-  align-items: center;
   gap: 14px;
-  color: var(--codex-muted);
+  align-items: center;
   font-size: 13px;
+  color: var(--codex-muted);
 }
 .codex-composer-approve {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
 }
 .codex-composer-spacer {
   flex: 1;
@@ -149,18 +149,18 @@
   position: relative;
   display: grid;
   place-items: center;
-  color: var(--codex-bg);
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  color: var(--codex-bg);
   background: var(--codex-text);
+  border-radius: 50%;
 }
 .codex-composer-send.stop::after {
   position: absolute;
   inset: 9px;
-  border-radius: 2px;
-  background: var(--codex-bg);
   content: "";
+  background: var(--codex-bg);
+  border-radius: 2px;
 }
 /* Codex's inline app card: the app's row as a header, then the app at the
    thread's width. The app stays collapsed until it has loaded. */

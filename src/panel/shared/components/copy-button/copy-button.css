@@ -1,7 +1,7 @@
 .file-action {
   display: inline-flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
   padding: 4px 10px;
   font-size: 12px;
 }

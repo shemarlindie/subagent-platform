@@ -177,13 +177,13 @@
   *,
   *::before,
   *::after {
-    /* Any longer paints an entrance animation's hidden first frame. */
-    animation-duration: 0s !important;
-    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
     /* Any longer turns every style change into a one-frame transition, which
        leaves layout changes a frame behind. */
     transition-duration: 0s !important;
-    scroll-behavior: auto !important;
+    /* Any longer paints an entrance animation's hidden first frame. */
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
   }
   /* Separate, so browsers without the pseudo-element keep the rule above. */
   ::details-content {

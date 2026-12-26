@@ -1,6 +1,6 @@
 .pending-work {
-  margin: 12px 0;
   padding: 0;
+  margin: 12px 0;
   list-style: none;
 }
 
@@ -13,8 +13,8 @@
 }
 
 .pending-work-details {
-  margin: 2px 0 0;
   padding: 0;
-  list-style: none;
+  margin: 2px 0 0;
   color: var(--muted);
+  list-style: none;
 }

@@ -5,8 +5,8 @@
 }
 .attachment-row-items {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
   min-width: 0;
 }
 .attachment-row[data-expanded] .attachment-row-items {
@@ -17,21 +17,21 @@
   justify-content: flex-end;
 }
 .attachment-chip {
-  flex: none;
   display: inline-flex;
-  align-items: center;
+  flex: none;
   gap: 5px;
-  max-width: 100%;
+  align-items: center;
   min-width: 0;
+  max-width: 100%;
   height: 24px;
   padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--text);
   font-size: 12px;
+  color: var(--text);
   white-space: nowrap;
   cursor: pointer;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
 .attachment-chip:hover {
   background: var(--hover);
@@ -48,8 +48,8 @@
 }
 .attachment-chip-size {
   flex: none;
-  color: var(--muted);
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 .attachment-added {
   color: var(--success);
@@ -61,12 +61,12 @@
   flex: none;
   height: 24px;
   padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--accent);
   font-size: 12px;
+  color: var(--accent);
   white-space: nowrap;
   cursor: pointer;
+  background: none;
+  border: 0;
 }
 .attachment-row-toggle:hover {
   text-decoration: underline;
@@ -76,10 +76,10 @@
   position: absolute;
   top: 0;
   left: 0;
+  visibility: hidden;
   width: 0;
   height: 0;
   overflow: hidden;
-  visibility: hidden;
   pointer-events: none;
 }
 .attachment-row-measure > div {
@@ -101,8 +101,8 @@
 /* A parent-sent attachment's summary and origin, above its file viewer. */
 .attachment-header {
   display: flex;
-  align-items: flex-start;
   gap: 8px;
+  align-items: flex-start;
   margin-block-end: 10px;
 }
 .attachment-header > svg {
@@ -116,9 +116,9 @@
 }
 .attachment-origin {
   margin-block-start: 2px;
-  color: var(--muted);
   font-family: var(--font-mono);
   font-size: 12px;
+  color: var(--muted);
 }
 
 /*
@@ -133,16 +133,16 @@
 }
 /* A composer box or form field shows where dragged files will land. */
 :is(.chat-composer-box, textarea)[data-dropping] {
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg));
   border-color: var(--accent);
   border-style: dashed;
-  background: color-mix(in srgb, var(--accent) 6%, var(--bg));
 }
 /* A form's attach action, sized to line up with the chips beside it. */
 .attach-files-text {
   display: inline-flex;
   flex: none;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   height: 24px;
   font-size: 12px;
 }
@@ -157,16 +157,16 @@
 .draft-file-open {
   display: inline-flex;
   flex: 0 1 auto;
-  align-items: center;
   gap: 5px;
+  align-items: center;
   min-width: 0;
   height: 100%;
   padding: 0 2px;
-  border: 0;
-  background: transparent;
-  color: inherit;
   font: inherit;
+  color: inherit;
   cursor: pointer;
+  background: transparent;
+  border: 0;
 }
 .draft-file-open:hover {
   background: transparent;
@@ -181,9 +181,9 @@
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 4px;
   overflow: hidden;
   color: var(--muted);
+  border-radius: 4px;
 }
 .draft-file-lead[data-image] {
   background: var(--hover);
@@ -204,32 +204,32 @@
   place-items: center;
   width: 18px;
   height: 18px;
-  margin-inline: 1px 2px;
   padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
+  margin-inline: 1px 2px;
   color: var(--muted);
   cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
 }
 .draft-file-remove:hover:not(:disabled) {
-  background: var(--hover);
   color: var(--text);
+  background: var(--hover);
 }
 /* An image chip's tooltip shows the image larger. */
 .draft-file-preview {
   display: block;
   max-width: 200px;
   max-height: 160px;
-  border-radius: 4px;
   object-fit: contain;
+  border-radius: 4px;
 }
 .draft-file-errors {
-  margin: 0;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
   gap: 2px 8px;
+  align-items: baseline;
+  margin: 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .draft-file-chip,

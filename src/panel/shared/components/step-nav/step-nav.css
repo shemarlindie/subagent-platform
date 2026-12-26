@@ -1,8 +1,8 @@
 .step-nav {
   display: flex;
   flex: none;
-  align-items: center;
   gap: 2px;
+  align-items: center;
   font-size: 12px;
 }
 .step-nav .step-nav-step {
@@ -18,9 +18,9 @@
 .step-nav-position {
   padding-inline-start: 8px;
   margin-right: 2px;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 /* The current position keeps the width of the total while stepping. */
 .step-nav-position > span {

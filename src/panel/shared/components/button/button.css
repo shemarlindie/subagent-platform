@@ -13,17 +13,17 @@ textarea {
 
 .toolbar-icon-button {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  flex: none;
   width: 32px;
   height: 32px;
   padding: 5px;
 }
 button.danger-button {
   color: var(--color-text-danger);
-  border-color: var(--color-border-danger);
   background: var(--color-background-danger);
+  border-color: var(--color-border-danger);
 }
 .danger-button:not(:disabled):hover {
   opacity: 0.85;
@@ -31,16 +31,16 @@ button.danger-button {
 /* Text buttons (variant "text"); the global button:hover fill is overridden on purpose. */
 .text-button {
   padding: 0;
+  font-size: inherit;
+  color: var(--muted);
+  cursor: pointer;
+  background: transparent;
   border: 0;
   border-radius: 4px;
-  background: transparent;
-  color: var(--muted);
-  font-size: inherit;
-  cursor: pointer;
 }
 .text-button:hover {
-  background: transparent;
   color: var(--text);
+  background: transparent;
 }
 .text-button:focus-visible {
   outline: var(--focus-ring);

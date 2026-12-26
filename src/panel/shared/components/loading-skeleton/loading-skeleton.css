@@ -12,8 +12,8 @@
 }
 .skeleton-text-frame-measure {
   visibility: hidden;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .skeleton-text-frame-content {
   align-self: center;
@@ -38,12 +38,12 @@
   transition: none;
 }
 .loading-swap[data-skeleton-visible="false"] > .loading-swap-skeleton {
-  opacity: 0;
   pointer-events: none;
+  opacity: 0;
 }
 .loading-swap[data-loading="false"] > .loading-swap-skeleton {
-  opacity: 0;
   pointer-events: none;
+  opacity: 0;
 }
 .loading-swap[data-loading="false"] > .loading-swap-skeleton .skeleton-shape {
   animation-play-state: paused;
@@ -63,7 +63,6 @@
 .skeleton-shape {
   display: block;
   min-width: 0;
-  border-radius: 4px;
   background-color: color-mix(in srgb, var(--line) 42%, var(--surface));
   background-image: linear-gradient(
     100deg,
@@ -75,6 +74,7 @@
   );
   background-repeat: no-repeat;
   background-size: 220% 100%;
+  border-radius: 4px;
   animation: skeleton-shimmer 1.25s linear infinite;
 }
 .skeleton-shape[data-skeleton-visible="false"] {

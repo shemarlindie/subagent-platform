@@ -1,5 +1,5 @@
 /* Narrow panels (640px and under): single-column list/detail, folded header actions. */
-@media (max-width: 640px) {
+@media (width <= 640px) {
   .shell {
     /* The library owns desktop flex sizing; narrow panels use one column. */
     display: grid !important;

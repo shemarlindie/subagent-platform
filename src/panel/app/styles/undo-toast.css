@@ -20,15 +20,15 @@
 /* Long summaries wrap to two lines. A failure's reason shows in full. */
 .undo-toast:not([data-failed]) .undo-text {
   display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 .undo-items {
-  margin: 2px 0 0;
   padding: 0;
-  color: var(--muted);
+  margin: 2px 0 0;
   line-height: 1.4;
+  color: var(--muted);
 }
 /* Each item takes one line, and its tooltip holds the full text. */
 .undo-items li {
@@ -37,8 +37,8 @@
   list-style: none;
 }
 .undo-items li::before {
-  content: "•" / "";
   flex: none;
+  content: "•" / "";
 }
 .undo-items .undo-rest::before {
   visibility: hidden;

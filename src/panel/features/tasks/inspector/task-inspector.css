@@ -4,8 +4,8 @@
 /* Keep the title on the content edge. */
 .task-topline {
   display: flex;
-  align-items: flex-start;
   gap: 10px;
+  align-items: flex-start;
   /* The 14px icon is centered in a 32px button: allow 9px beyond the content edge. */
   padding-inline: var(--detail-pad) calc(var(--detail-pad) - 9px);
 }
@@ -21,9 +21,9 @@
 }
 .task-inspector-skeleton-menu {
   flex: none;
-  margin-inline-start: auto;
   width: 32px;
   height: 32px;
+  margin-inline-start: auto;
   border-radius: 6px;
 }
 .task-inspector-skeleton-title {
@@ -48,8 +48,8 @@
   place-items: center;
   color: var(--muted);
   pointer-events: none;
-  animation: motion-fade var(--motion-loading-crossfade) var(--ease-out);
   transition: opacity var(--motion-loading-crossfade) var(--ease-out);
+  animation: motion-fade var(--motion-loading-crossfade) var(--ease-out);
 }
 .task-inspector-loading[data-leaving] {
   opacity: 0;

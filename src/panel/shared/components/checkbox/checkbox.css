@@ -1,25 +1,25 @@
 .checkbox {
-  flex: none;
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 16px;
   height: 16px;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--text) 35%, var(--line));
-  border-radius: 4px;
-  background: var(--bg);
   color: var(--bg);
   cursor: pointer;
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--text) 35%, var(--line));
+  border-radius: 4px;
 }
 .checkbox[data-checked],
 .checkbox[data-indeterminate] {
-  border-color: var(--accent);
   background: var(--accent);
+  border-color: var(--accent);
 }
 .checkbox[data-disabled] {
-  opacity: 0.5;
   cursor: default;
+  opacity: 0.5;
 }
 .checkbox:focus-visible {
   outline: var(--focus-ring);

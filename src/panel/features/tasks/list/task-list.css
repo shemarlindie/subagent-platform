@@ -3,9 +3,9 @@
 }
 .preview-heading {
   display: flex;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
 }
 /* The expand button overhangs the heading, so the scope sits under the title. */
 .preview-heading .toolbar-icon-button {
@@ -19,32 +19,32 @@
   overflow-wrap: anywhere;
 }
 .preview-task {
-  border-top: 1px solid var(--line);
-  margin-top: 10px;
   padding-top: 4px;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
 }
 .preview-task-open {
   /* The inset fill reaches past the text, which stays aligned with the counts. */
   display: block;
   width: calc(100% + 16px);
-  border: 1px solid transparent;
-  margin: 4px -8px 0;
   padding: 4px 8px;
+  margin: 4px -8px 0;
   text-align: left;
+  border: 1px solid transparent;
 }
 .preview-task-title {
-  margin-bottom: 2px;
   display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  margin-bottom: 2px;
   overflow: hidden;
+  -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
 }
 .preview-task small {
-  min-height: 1lh;
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
+  min-height: 1lh;
 }
 .inline-preview > .notice {
   margin-top: 8px;
@@ -58,8 +58,8 @@
 .preview-counts-skeleton {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   min-height: 1lh;
   margin: 6px 0;
 }
@@ -91,25 +91,25 @@
   width: 3px;
   height: 3px;
   margin-inline: 2px;
-  border-radius: 50%;
   background: var(--muted);
+  border-radius: 50%;
   opacity: 0.6;
 }
 
 .list-label {
   display: flex;
-  justify-content: space-between;
   gap: 8px;
+  justify-content: space-between;
   min-width: 0;
   padding: 9px 16px 9px 17px;
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
 }
 /* The count follows the scope, like a project header's count. */
 .list-scope {
   display: inline-flex;
-  align-items: baseline;
   gap: 4px;
+  align-items: baseline;
   min-width: 0;
 }
 .list-count {
@@ -118,8 +118,8 @@
 }
 .list-count::before,
 .task-group-count::before {
-  content: "·" / "";
   margin-inline-end: 4px;
+  content: "·" / "";
 }
 /* Align the line boxes so the skeleton can't shift the text baseline. */
 .list-count .loading-swap-inline {
@@ -128,8 +128,8 @@
 .list-actions {
   display: inline-flex;
   flex: none;
-  align-items: baseline;
   gap: 8px;
+  align-items: baseline;
   white-space: nowrap;
 }
 
@@ -137,8 +137,8 @@
   display: inline-block;
   width: 18px;
   height: 8px;
-  border-radius: 999px;
   vertical-align: middle;
+  border-radius: 999px;
 }
 .task-list-count-skeleton-filtered {
   width: 42px;
@@ -152,12 +152,12 @@
 }
 .task-list-skeleton-row {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   min-width: 0;
   min-height: 28px;
-  margin: 1px 0;
   padding: 4px 8px;
+  margin: 1px 0;
   border: 1px solid transparent;
   border-radius: 6px;
 }
@@ -179,9 +179,9 @@
 }
 .task-list-skeleton-profile {
   flex: none;
-  border-radius: 50%;
   width: 10px;
   height: 10px;
+  border-radius: 50%;
 }
 /* Centre the dot under Archive. */
 .task-list-skeleton-row,
@@ -207,9 +207,9 @@
    and under a sticky group header. */
 .row-actions {
   position: relative;
-  place-self: center end;
   display: flex;
   gap: 2px;
+  place-self: center end;
   margin-inline-end: 3px;
   pointer-events: none;
 }
@@ -220,8 +220,8 @@
   height: 24px;
   padding: 0;
   color: var(--muted);
-  opacity: 0;
   pointer-events: none;
+  opacity: 0;
   transition: opacity var(--motion-base) var(--ease-out);
 }
 /* Pointing at an action keeps its row's hover fill. A selected row keeps its
@@ -230,8 +230,8 @@
   background: var(--hover);
 }
 .task-row-container:has(:focus-visible) .row-action {
-  opacity: 1;
   pointer-events: auto;
+  opacity: 1;
 }
 .task-row-container:has(:focus-visible) :is(.row-signal, .row-plan) {
   opacity: 0;
@@ -242,8 +242,8 @@
 }
 @media (hover: hover) {
   .task-row-container:hover .row-action {
-    opacity: 1;
     pointer-events: auto;
+    opacity: 1;
   }
   .task-row-container:hover :is(.row-signal, .row-plan) {
     opacity: 0;
@@ -257,8 +257,8 @@
   place-self: center start;
   margin-inline-start: -9px;
   color: var(--muted);
-  opacity: 0;
   pointer-events: none;
+  opacity: 0;
   transition: opacity var(--motion-base) var(--ease-out);
 }
 .task-row-container:is(:hover, :has(:focus-visible)) .row-grip {
@@ -269,12 +269,12 @@
 }
 /* A straight line in the gap between rows shows where a dragged row lands. */
 .task-row-container[data-drop]::after {
-  content: "";
-  grid-area: 1 / 1;
   z-index: 1;
+  grid-area: 1 / 1;
   height: 2px;
-  background: var(--accent);
   pointer-events: none;
+  content: "";
+  background: var(--accent);
 }
 .task-row-container[data-drop="before"]::after {
   align-self: start;
@@ -287,9 +287,9 @@
 /* The title comes first in the DOM, so screen readers hear it before the
    worker icon. */
 .row-worker {
-  order: -1;
   display: flex;
   flex: none;
+  order: -1;
   color: var(--muted);
 }
 .row-worker-icon {
@@ -358,13 +358,13 @@
 .row-attention,
 .row-project {
   flex-basis: 100%;
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
 }
 .row-project {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
   min-width: 0;
 }
 /* Keep the full hit area above the second line and centre the icons
@@ -382,20 +382,20 @@
   max-width: 40%;
 }
 .row-checkout {
-  color: var(--muted);
-  font-size: 11px;
   min-width: 0;
   padding: 0 5px;
-  border-radius: 5px;
+  font-size: 11px;
+  color: var(--muted);
   background: var(--hover);
+  border-radius: 5px;
 }
 /* Plan progress already occupies Pin's space. */
 .row-plan {
   flex: none;
   min-width: 18px;
-  color: var(--muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
   letter-spacing: 0.08em;
   transition: opacity var(--motion-base) var(--ease-out);
 }
@@ -408,7 +408,7 @@
   display: flex;
   flex: none;
   width: 8px;
-  margin-inline-start: var(--row-pin-space, 0px);
+  margin-inline-start: var(--row-pin-space, 0);
   transition: opacity var(--motion-base) var(--ease-out);
 }
 /* Project groups in the all-projects list. Muted bold headers sit back from
@@ -427,18 +427,18 @@
   align-items: center;
   height: var(--task-group-header-height);
   padding: 2px 3px 2px 2px;
-  background: var(--sidebar-bg);
   font-size: 11px;
   line-height: 13px;
+  background: var(--sidebar-bg);
 }
 .task-group-note {
   margin: 0 8px 2px;
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
 }
 .task-group-heading {
-  grid-area: 1 / 1;
   display: flex;
+  grid-area: 1 / 1;
   min-width: 0;
   height: 100%;
   margin: 0;
@@ -449,22 +449,22 @@
 .task-group-toggle {
   display: flex;
   flex: 1;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   min-width: 0;
   height: 100%;
   padding: 0 6px;
   padding-inline-end: calc(24px + var(--task-group-menu-inset) + 6px);
-  color: var(--muted);
   font-weight: 600;
+  color: var(--muted);
   text-align: start;
 }
 .task-group-count {
   flex: none;
   margin-inline-end: auto;
-  color: var(--muted);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
   transition: opacity var(--motion-base) var(--ease-out);
 }
 /* An open group's rows show what it holds, so its count shows only when
@@ -485,18 +485,18 @@
 .task-group-more,
 .task-group-less {
   display: flex;
-  align-items: center;
   gap: 5px;
+  align-items: center;
   height: calc(var(--task-group-header-height) - 4px);
   padding: 0 6px;
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
   text-align: start;
 }
 /* In a short row, the label ends in an ellipsis. */
 .task-group-more {
-  gap: 8px;
   flex: 1;
+  gap: 8px;
   min-width: 0;
 }
 .task-group-less {
@@ -513,9 +513,9 @@
 .task-group-signals {
   display: flex;
   flex: none;
+  gap: 8px;
   align-items: center;
   justify-content: center;
-  gap: 8px;
   transition: opacity var(--motion-base) var(--ease-out);
 }
 /* Keep the tooltip trigger the size of its dot. */
@@ -551,15 +551,15 @@
 .task-group-menu {
   position: relative;
   z-index: 1;
-  grid-area: 1 / 1;
-  justify-self: end;
   display: inline-flex;
+  grid-area: 1 / 1;
   align-items: center;
   justify-content: center;
+  justify-self: end;
   width: 24px;
   height: 24px;
-  margin-inline-end: var(--task-group-menu-inset);
   padding: 0;
+  margin-inline-end: var(--task-group-menu-inset);
   color: var(--muted);
   opacity: 0;
   transition: opacity var(--motion-base) var(--ease-out);
@@ -592,15 +592,15 @@
 /* The Pinned header matches a project header, without a toggle or menu. */
 .task-pinned-heading {
   display: flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   padding: 0 7px;
-  color: var(--muted);
   font-weight: 600;
+  color: var(--muted);
 }
 .task-pinned:not(:last-child) {
-  margin-bottom: 8px;
   padding-bottom: 8px;
+  margin-bottom: 8px;
 }
 
 .row[aria-pressed="true"] {

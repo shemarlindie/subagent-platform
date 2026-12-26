@@ -4,8 +4,8 @@
 }
 body {
   margin: 0;
-  background: var(--bg);
   color: var(--text);
+  background: var(--bg);
 }
 button,
 input,
@@ -14,23 +14,23 @@ textarea {
   color: inherit;
 }
 button {
+  padding: 6px 10px;
   cursor: pointer;
+  background: transparent;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: transparent;
-  padding: 6px 10px;
 }
 button:hover {
   background: var(--hover);
 }
 button:is(:disabled, [data-disabled]) {
-  opacity: 0.4;
   cursor: default;
+  opacity: 0.4;
 }
 /* A control whose action is still running, such as opening a file. */
 :is(a, button)[aria-busy="true"]:not(:disabled) {
-  opacity: 0.6;
   cursor: progress;
+  opacity: 0.6;
 }
 button.primary {
   color: var(--bg);

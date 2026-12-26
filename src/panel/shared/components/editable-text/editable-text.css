@@ -5,10 +5,10 @@
 .editable-text-measure {
   position: absolute;
   visibility: hidden;
-  pointer-events: none;
   width: 100%;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  pointer-events: none;
 }
 .editable-text-measure::before {
   content: attr(data-value);
@@ -31,12 +31,12 @@
   inset: 0;
   width: 100%;
   padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: transparent;
   border: 0;
   border-radius: 5px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
 }
 .editable-text-trigger:hover {
   background: transparent;
@@ -53,19 +53,19 @@
 }
 .editable-text-editor :is(input, textarea) {
   flex: 1;
+  width: 100%;
   min-width: 0;
   min-height: 0;
-  width: 100%;
   padding: 2px 0;
+  overflow: hidden;
+  font: inherit;
+  letter-spacing: inherit;
+  overflow-wrap: anywhere;
+  resize: none;
+  background: transparent;
   border: 0;
   border-radius: 5px;
   box-shadow: none;
-  background: transparent;
-  font: inherit;
-  letter-spacing: inherit;
-  resize: none;
-  overflow: hidden;
-  overflow-wrap: anywhere;
 }
 .editable-text-editor input {
   height: calc(1lh + 4px);

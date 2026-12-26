@@ -1,12 +1,12 @@
 .json-tree {
+  max-height: 360px;
+  padding: 12px 12px 12px 4px;
+  margin: 8px 0;
+  overflow: auto;
   font: 11px/1.6 var(--font-mono);
   overflow-wrap: anywhere;
   background: var(--surface);
   border-radius: 6px;
-  padding: 12px 12px 12px 4px;
-  max-height: 360px;
-  overflow: auto;
-  margin: 8px 0;
 }
 .json-line {
   /* Leaves room for the toggle, so leaves align with their branch's key. */
@@ -21,19 +21,19 @@
 }
 .json-toggle {
   position: absolute;
-  left: 0;
   top: 2px;
+  left: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 14px;
   height: 14px;
   padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: none;
   color: color-mix(in srgb, var(--muted) 80%, transparent);
   cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 3px;
 }
 .json-toggle:hover {
   color: var(--text);
@@ -54,6 +54,6 @@
 }
 .json-summary {
   margin: 0 4px;
-  color: var(--muted);
   font-style: italic;
+  color: var(--muted);
 }
