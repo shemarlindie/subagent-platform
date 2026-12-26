@@ -64,7 +64,26 @@ header .brand > span {
 }
 .project-scope {
   display: flex;
+  align-items: center;
   min-width: 0;
+}
+.project-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 24px;
+  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.project-input:is(:hover, :focus-visible) {
+  color: var(--text);
 }
 .worker-readiness {
   display: grid;

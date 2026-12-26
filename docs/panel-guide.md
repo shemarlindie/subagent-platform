@@ -173,6 +173,14 @@ that includes its child sessions and generated images. Review the list before
 you confirm. If something can't be deleted, the dialog says what's left and lets
 you try again.
 
+### Switch projects in a Codex chat
+
+When a chat has tasks in several projects, choose **All projects in this chat**
+in the header to search for a project. Linked worktrees appear under their main
+project. Filtering the list leaves your **New task** checkout and draft alone. A
+yellow dot and count beside the project name open a task that needs input in
+another project.
+
 ### Work with several tasks in Codex
 
 Command-click or Ctrl-click a row to start a selection, and Shift-click to
@@ -193,8 +201,9 @@ Claude Code uses the [checkout you opened](configuration.md#repository-access),
 so there is nothing to manage. If you remove a task's project in Codex, the task
 offers **Add project** in both apps.
 
-In Codex, open **Manage projects…** from the project menu to add, rename or
-remove projects and to change whether Codex trusts a folder.
+In Codex, open **Delegated Work** from the sidebar and choose **Manage
+projects…** from the project menu to add, rename or remove projects and to
+change whether Codex trusts a folder.
 
 Removing a project revokes its approval. An approved parent folder or main
 checkout can still give access. **Also remove task data** deletes its tasks in

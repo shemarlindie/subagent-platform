@@ -19,8 +19,11 @@ The service resolves context in this order:
 - An explicitly selected owned task supplies its own scope. Conflicting
   repository, revision or conversation arguments cause an error.
 - `conversation_id: null` bypasses host correlation and means all chats.
-- Global launches ignore chat and directory context. Same-chat history can
-  supply defaults, and unrelated global history cannot.
+- Global launches ignore chat and directory context. The Codex chat list
+  includes every project in that chat. New task prefers an explicit launch
+  target, then an approved chat folder. History can supply a default when the
+  chat's unarchived tasks share one checkout. Opening a task selects it without
+  making its checkout the default.
 
 ## Codex
 
@@ -29,11 +32,11 @@ The service resolves context in this order:
 The panel advertises `inline` and `fullscreen` display modes and prefers
 `inline`. Codex decides the placement.
 
-| Entrypoint                          | Opens                                     |
-| ----------------------------------- | ----------------------------------------- |
-| `open_subagent_platform`            | The thread panel                          |
-| `app_open_subagent_platform_global` | The global panel. App-only.               |
-| `start_task`                        | The thread panel with the new task's Chat |
+| Entrypoint                          | Opens                                                                           |
+| ----------------------------------- | ------------------------------------------------------------------------------- |
+| `open_subagent_platform`            | The thread panel                                                                |
+| `app_open_subagent_platform_global` | The global panel. App-only.                                                     |
+| `start_task`                        | The new task's Chat on first open. An open chat keeps its filter and selection. |
 
 The global entrypoint supplies the **Delegated Work** sidebar icon as
 [`brand-glyph-black.svg`](../assets/brand/brand-glyph-black.svg) and

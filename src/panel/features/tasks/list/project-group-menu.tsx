@@ -1,6 +1,9 @@
 import { Menu } from "@base-ui/react/menu";
 
-import { useController } from "../../../app/state/controller-context.tsx";
+import {
+  useController,
+  useSnapshot,
+} from "../../../app/state/controller-context.tsx";
 import type { Project } from "../../../app/state/types.ts";
 import { buttonClass } from "../../../shared/components/button/button.tsx";
 import { Icon } from "../../../shared/components/icons/icons.tsx";
@@ -20,6 +23,7 @@ export function ProjectGroupMenu({
   target,
 }: ProjectGroupMenuProps) {
   const controller = useController();
+  const inChat = useSnapshot((state) => state.chatProject !== undefined);
 
   return (
     <Menu.Root>
@@ -32,19 +36,24 @@ export function ProjectGroupMenu({
         <Icon name="more-horizontal" size={12} />
       </Menu.Trigger>
       <MenuPopup sideOffset={2}>
-        {target && (
+        {(inChat || target) && (
           <Menu.Item
             data-action="show-project"
             onClick={() =>
               controller.run(() =>
-                controller.changeProject(target.repository, target.project),
+                inChat
+                  ? controller.selection.filterProject(project)
+                  : controller.changeProject(
+                      target?.repository,
+                      target?.project,
+                    ),
               )
             }
           >
             Show only this project
           </Menu.Item>
         )}
-        {target && <Menu.Separator />}
+        {(inChat || target) && <Menu.Separator />}
         <ProjectArchiveItems project={project} />
       </MenuPopup>
     </Menu.Root>
