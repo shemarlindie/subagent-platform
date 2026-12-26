@@ -1,4 +1,4 @@
-import type { ChangeEvent, CSSProperties, KeyboardEvent } from "react";
+import type { ChangeEvent, KeyboardEvent } from "react";
 import type { UseFormRegister, UseFormSetValue } from "react-hook-form";
 
 import type {
@@ -6,14 +6,9 @@ import type {
   Question,
 } from "../../../app/state/types.ts";
 
-// Cards further back than this stay hidden so the stack reads as a stack, not a pile.
-export const MAX_PEEK = 2;
-
 interface QuestionCardProps {
   question: Question;
   index: number;
-  position: "behind" | "active" | "ahead";
-  depth: number;
   register: UseFormRegister<Answers>;
   setValue: UseFormSetValue<Answers>;
   custom: string;
@@ -22,22 +17,9 @@ interface QuestionCardProps {
   onUnskip: () => void;
 }
 
-/** Where a card sits relative to the one in front. */
-export function cardPosition(
-  index: number,
-  active: number,
-): QuestionCardProps["position"] {
-  if (index < active) return "behind";
-  if (index > active) return "ahead";
-
-  return "active";
-}
-
 export function QuestionCard({
   question,
   index,
-  position,
-  depth,
   register,
   setValue,
   custom,
@@ -48,7 +30,6 @@ export function QuestionCard({
   const id = `question-${index}`;
   const options = question.options ?? [];
   const multiple = Boolean(question.multiSelect);
-  const active = position === "active";
   const presetField = register(`answers.${index}`);
   const customField = register(`custom.${index}`);
 
@@ -85,21 +66,16 @@ export function QuestionCard({
   return (
     <div
       className="question-card"
-      data-position={position}
-      data-hidden={depth > MAX_PEEK || undefined}
       data-skipped={skipped || undefined}
-      style={{ "--depth": Math.min(depth, MAX_PEEK) } as CSSProperties}
       role="group"
       aria-labelledby={`${id}-text`}
-      aria-hidden={!active || undefined}
-      inert={!active}
     >
-      <div className="question-heading">
-        <p id={`${id}-text`} className="question-text">
+      <div className="stack-heading">
+        <p id={`${id}-text`} className="stack-title">
           {question.question}
         </p>
         {options.length > 0 && (
-          <span className="question-hint">
+          <span className="stack-hint">
             {multiple ? "Choose any" : "Choose one"}
           </span>
         )}

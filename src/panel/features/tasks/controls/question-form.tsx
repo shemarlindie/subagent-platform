@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import {
@@ -13,10 +13,11 @@ import type {
   Task,
 } from "../../../app/state/types.ts";
 import { Button } from "../../../shared/components/button/button.tsx";
+import { CardStack } from "../../../shared/components/card-stack/card-stack.tsx";
 import { Icon } from "../../../shared/components/icons/icons.tsx";
 import { Presence } from "../../../shared/components/motion/presence.tsx";
 import { emptyAnswers, questionAnswers } from "./question-answers.ts";
-import { cardPosition, MAX_PEEK, QuestionCard } from "./question-card.tsx";
+import { QuestionCard } from "./question-card.tsx";
 
 function submitLabel(busy: boolean, sending: boolean) {
   if (busy) return "Sending…";
@@ -96,7 +97,7 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
     } else if (target === "card") {
       form.current
         ?.querySelector<HTMLElement>(
-          ".question-card[data-position=active] :is(input, textarea)",
+          ".stack-card[data-position=active] :is(input, textarea)",
         )
         ?.focus();
     }
@@ -186,52 +187,36 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
       className="question-form"
       onSubmit={controller.handle(handleSubmit(respond))}
     >
-      {stacked && (
-        <div className="question-progress">
-          <span className="question-count" aria-live="polite">
-            Question {active + 1} of {questions.length}
-          </span>
-          <div className="question-steps">
-            {questions.map((question, index) => (
-              <button
-                key={index}
-                type="button"
-                className="question-step"
-                aria-current={index === active ? "step" : undefined}
-                data-answered={
-                  (Boolean(answers[index]) && !skipped.has(index)) || undefined
-                }
-                data-skipped={skipped.has(index) || undefined}
-                title={skipped.has(index) ? "Skipped" : undefined}
-                onClick={() => show(index)}
-              >
-                {skipped.has(index) ? (
-                  <Icon name="minus" size={8} />
-                ) : (
-                  answers[index] && <Icon name="check" size={8} />
-                )}
-                {question.header || `Question ${index + 1}`}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      <div
-        className="question-deck"
-        style={
-          {
-            // Fixed for the whole deck, so the last cards do not shrink it.
-            "--peek": Math.min(questions.length - 1, MAX_PEEK),
-          } as CSSProperties
-        }
+      <CardStack
+        label="Question"
+        active={active}
+        steps={questions.map((question, index) => (
+          <button
+            key={index}
+            type="button"
+            className="card-step"
+            aria-current={index === active ? "step" : undefined}
+            data-answered={
+              (Boolean(answers[index]) && !skipped.has(index)) || undefined
+            }
+            data-skipped={skipped.has(index) || undefined}
+            title={skipped.has(index) ? "Skipped" : undefined}
+            onClick={() => show(index)}
+          >
+            {skipped.has(index) ? (
+              <Icon name="minus" size={8} />
+            ) : (
+              answers[index] && <Icon name="check" size={8} />
+            )}
+            {question.header || `Question ${index + 1}`}
+          </button>
+        ))}
       >
         {questions.map((question, index) => (
           <QuestionCard
             key={index}
             question={question}
             index={index}
-            position={cardPosition(index, active)}
-            depth={Math.abs(index - active)}
             register={register}
             setValue={setValue}
             custom={customs[index] ?? ""}
@@ -240,7 +225,7 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
             onUnskip={() => unskip(index)}
           />
         ))}
-      </div>
+      </CardStack>
       {/* One action row for the front card, below the cards. */}
       <div className="question-actions">
         {skipped.has(active) && (

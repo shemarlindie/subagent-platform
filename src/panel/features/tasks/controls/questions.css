@@ -1,125 +1,8 @@
-/*
- * Worker questions: each question is a card with its choices inline. Stacked
- * questions form a deck; cards ahead peek out below the active one, and
- * answered cards slide off to the left.
- */
-.question-progress {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  align-items: center;
-  margin: 0 0 8px;
-}
-.question-count {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-.question-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.question-step {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-  padding: 2px 9px;
-  font-size: 11px;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-.question-step[data-answered] {
+.card-step[data-answered] {
   color: var(--text);
 }
-.question-step[data-answered] svg {
+.card-step[data-answered] svg {
   color: var(--success);
-}
-.question-step[aria-current="step"] {
-  color: var(--text);
-  border-color: var(--accent);
-}
-/*
- * Every card shares one grid cell, so the deck is as tall as its tallest card
- * and moving between cards never changes its height.
- */
-.question-deck {
-  --peek-step: 7px;
-  display: grid;
-  padding-bottom: calc(var(--peek) * var(--peek-step));
-}
-.question-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  grid-area: 1 / 1;
-  min-width: 0;
-  padding: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  transform-origin: 50% 100%;
-  transition:
-    transform var(--motion-slow) var(--ease-out),
-    opacity var(--motion-slow) var(--ease-out),
-    visibility var(--motion-slow);
-}
-.question-card[data-position="active"] {
-  z-index: 3;
-  box-shadow: 0 4px 12px #00000014;
-}
-.question-card:not([data-position="active"]) {
-  overflow: hidden;
-  pointer-events: none;
-}
-.question-card[data-position="ahead"] {
-  z-index: calc(3 - var(--depth));
-  background: color-mix(
-    in srgb,
-    var(--surface) calc(100% - var(--depth) * 25%),
-    var(--bg)
-  );
-  transform: translateY(calc(var(--depth) * var(--peek-step)))
-    scale(calc(1 - var(--depth) * 0.04));
-}
-.question-card[data-position="behind"],
-.question-card[data-hidden] {
-  visibility: hidden;
-  opacity: 0;
-}
-.question-card[data-position="behind"] {
-  transform: translateX(-28px) rotate(-1.5deg);
-}
-/* Content fades in as a card reaches the front, so peeking cards stay blank. */
-.question-card > * {
-  transition: opacity var(--motion-base) var(--ease-out);
-}
-.question-card:not([data-position="active"]) > * {
-  opacity: 0;
-}
-/* The question fills the row; the hint sits on its first line. */
-.question-heading {
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-  margin-bottom: 8px;
-}
-.question-hint {
-  flex: none;
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.question-card .question-text {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font-weight: 600;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
 }
 .question-options {
   display: grid;
@@ -220,7 +103,7 @@
 .question-card[data-skipped] :is(.question-options, textarea):focus-within {
   opacity: 1;
 }
-.question-step[data-skipped] {
+.card-step[data-skipped] {
   border-style: dashed;
 }
 
