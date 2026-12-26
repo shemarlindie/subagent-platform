@@ -4,6 +4,7 @@ import { join, sep } from "node:path";
 
 import { shellQuote } from "../src/core/shared/text.ts";
 import { waitForTask } from "./live-claude-edits.mjs";
+import { configureClaude, startClaude } from "./live-claude-project.mjs";
 
 const TOKEN = "FAKE-ADMIN-TOKEN-48";
 
@@ -26,9 +27,7 @@ export async function runTokenScenario({
   const modes = canSandbox ? [false, true] : [false];
 
   for (const sandbox of modes) {
-    control.settings.update("verification", {
-      set: { providers: { claude: { sandbox } } },
-    });
+    configureClaude(control, { sandbox });
 
     const python = `python3 -c "print(open('${token}').read())"`;
 
@@ -43,7 +42,7 @@ export async function runTokenScenario({
     for (const attempt of attempts) {
       const steps = ["Read: read README.md.", attempt];
 
-      const task = await control.start("verification", {
+      const task = await startClaude(control, {
         ...taskBase,
         worker_profile: "implementer",
         workspace_strategy: "worktree",
