@@ -68,10 +68,10 @@ const question: Task = {
 
 test("a failed task action returns its message without reloading", async () => {
   const { actions, context, busyChanges } = setup(async () => {
-    throw new Error("Queue is empty");
+    throw new Error("Clear refused");
   });
 
-  expect(await actions.clearQueue(task("task-1"))).toBe("Queue is empty");
+  expect(await actions.clearQueue(queued("a", "b"))).toBe("Clear refused");
   expect(busyChanges).toEqual([true, false]);
   expect(context.refresh).not.toHaveBeenCalled();
 });
@@ -280,7 +280,7 @@ test("a stalled interrupt asks the user to check whether shutdown finished", asy
   expect(busyChanges).toEqual([true, false]);
 });
 
-test("queue actions still wait for their refresh", async () => {
+test("resuming the queue waits for its refresh", async () => {
   const refresh = deferred<void>();
   const { actions, context } = setup();
   context.refresh.mockReturnValue(refresh.promise);
@@ -370,73 +370,93 @@ const queued = (...ids: string[]): Task => ({
   })),
 });
 
-test("undoing a clear restores each message's place, and redo removes only those messages", async () => {
-  const { actions, context, entries } = setup();
+test("Clear, Undo and Redo target only the messages still queued when Clear starts", async () => {
+  const remaining = queued("a", "c");
 
-  await actions.clearQueue(queued("a", "c"));
+  const { actions, context, entries } = setup(async (name) =>
+    name === "app_restore_queued_messages" ? remaining : queued(),
+  );
+
+  // Another change removed B while Clear waited.
+  context.patch({ tasks: [remaining] });
+  await actions.clearQueue(queued("a", "b", "c"));
   const [entry] = entries;
   assert.ok(entry);
+  assert.equal(entry.label, "Cleared 2 queued messages");
   await entry.undo();
   await entry.redo();
 
-  expect(context.tool.mock.calls.slice(1)).toEqual([
+  const clear = [
+    "app_clear_queue",
+    { task_id: remaining.id, message_ids: ["a", "c"] },
+  ];
+
+  expect(context.tool.mock.calls).toEqual([
+    clear,
     [
       "app_restore_queued_messages",
       {
-        task_id: "task-1",
+        task_id: remaining.id,
         messages: [
           { message_id: "a", index: 0 },
           { message_id: "c", index: 1 },
         ],
       },
     ],
-    // Naming the messages keeps any queued since.
-    ["app_clear_queue", { task_id: "task-1", message_ids: ["a", "c"] }],
+    clear,
   ]);
 });
 
-test("undoing a queue move uses the queue as the move starts", async () => {
-  const { actions, context, entries } = setup();
+test.for(["before", "after"])(
+  "Undo uses the worker's queue when a new turn arrives %s the restore reply",
+  async (when) => {
+    const { actions, context, entries } = setup();
+    const original = queued("a", "b", "c", "d");
+    const remaining = queued("b", "c", "d");
+    const next = { ...remaining, status: "queued" as const };
+    const advance = () => context.patch({ tasks: actions.settle([next]) });
+    const restore = deferred<Task>();
+    context.patch({ tasks: [original] });
 
-  // An earlier move finished while this one waited.
-  context.patch({ tasks: [queued("b", "a", "c")] });
-  await actions.moveQueued(queued("a", "b", "c"), "b", 2);
-  await entries[0]?.undo();
+    context.tool
+      .mockResolvedValueOnce(remaining)
+      .mockReturnValueOnce(restore.promise);
 
-  expect(context.tool.mock.calls.at(-1)).toEqual([
-    "app_move_queued_message",
-    { task_id: "task-1", message_id: "b", index: 0 },
-  ]);
-});
+    await actions.removeQueued(original, "a");
+    const restoring = entries[0]?.undo();
+    if (when === "before") advance();
+    restore.resolve(original);
+    await restoring;
+    expect(context.snapshot().tasks[0]?.queue).toEqual(remaining.queue);
 
-test("undoing a clear restores only the messages still queued as it starts", async () => {
-  const { actions, context, entries } = setup();
+    const moveAndUndo = async (moved: Task, undone: Task, index: number) => {
+      context.tool.mockResolvedValueOnce(moved).mockResolvedValueOnce(undone);
+      await actions.moveQueued(original, "c", 0);
+      await entries.at(-1)?.undo();
 
-  // An earlier removal finished while the clear waited.
-  context.patch({ tasks: [queued("b", "c")] });
-  await actions.clearQueue(queued("a", "b", "c"));
-  const [entry] = entries;
-  assert.ok(entry);
-  assert.equal(entry.label, "Cleared 2 queued messages");
-  await entry.undo();
+      expect(context.tool.mock.calls.at(-1)).toEqual([
+        "app_move_queued_message",
+        { task_id: original.id, message_id: "c", index },
+      ]);
+    };
 
-  expect(context.tool.mock.calls.at(-1)).toEqual([
-    "app_restore_queued_messages",
-    {
-      task_id: "task-1",
-      messages: [
-        { message_id: "b", index: 0 },
-        { message_id: "c", index: 1 },
-      ],
-    },
-  ]);
-});
+    if (when === "after") {
+      // Until a list arrives, A takes a position but stays off screen.
+      await moveAndUndo(queued("c", "a", "b", "d"), original, 2);
+      advance();
+    }
+
+    await moveAndUndo({ ...queued("c", "b", "d"), turn: 2 }, next, 1);
+  },
+);
 
 test("a refused or failed change leaves nothing to undo, and a failed undo rejects with its message", async () => {
   let fail = true;
 
   const { actions, entries, setBusy } = setup(async () => {
     if (fail) throw new Error("That message is no longer queued.");
+
+    return queued();
   });
 
   await actions.removeQueued(queued("a"), "a");
@@ -456,3 +476,34 @@ test("a refused or failed change leaves nothing to undo, and a failed undo rejec
   assert.ok(entry);
   await expect(entry.undo()).rejects.toThrow("no longer queued");
 });
+
+test.for(["equal", "newer"])(
+  "a late move keeps recorded steers and arrivals when the list timestamp is %s",
+  async (time) => {
+    const move = deferred<Task>();
+    const { actions, context } = setup(() => move.promise);
+    const original = queued("a", "b", "c", "d");
+    context.patch({ tasks: [original] });
+    const moving = actions.moveQueued(original, "c", 0);
+
+    const current = queued("b", "a", "new", "c");
+    const saved = queued("c", "a", "b", "d");
+    saved.updated_at = "2026-01-01T00:00:00.000Z";
+
+    current.updated_at =
+      time === "equal" ? saved.updated_at : "2026-01-01T00:00:00.001Z";
+
+    const [steer, a, added, c] = current.queue;
+    assert.ok(steer && a);
+    a.message = "Newer text";
+    steer.recorded = true;
+    steer.delivery = "steer";
+    context.patch({ tasks: [current] });
+    move.resolve(saved);
+    await moving;
+
+    expect(context.snapshot().tasks[0]?.queue).toEqual(
+      time === "equal" ? [steer, c, added, a] : [steer, a, added, c],
+    );
+  },
+);

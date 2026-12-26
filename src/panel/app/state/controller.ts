@@ -714,7 +714,7 @@ export class Controller {
     return "done";
   }
 
-  /** A write or project filter change can invalidate the whole view, including settings. */
+  /** Project filters and writes can invalidate the whole view without changing scope. */
   private staleListRead(request: ViewRequest) {
     return this.stale(request.scope) || request.list !== this.listGeneration;
   }

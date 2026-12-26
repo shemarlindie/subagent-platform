@@ -23,7 +23,10 @@ const task: Task = {
 function setup() {
   const { controller } = setupController();
 
-  const tool = vi.spyOn(controller, "tool").mockResolvedValue({});
+  const tool = vi
+    .spyOn(controller, "tool")
+    .mockResolvedValue({ ...task, title: "Retry title" });
+
   const refresh = vi.spyOn(controller, "refresh").mockResolvedValue();
 
   const view = render(
