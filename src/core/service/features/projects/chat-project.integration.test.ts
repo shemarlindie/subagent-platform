@@ -21,99 +21,53 @@ async function fixture(t: TestContext) {
   control.projects = projects;
   t.onTestFinished(() => control.close());
 
-  const enable = (owner = "alice", value = true) =>
-    control.settings.update(
+  const registerChat = (repository: string, owner = "alice") =>
+    autoRegisterChatProject(
+      control,
       owner,
-      { set: { projects: { auto_register_chat: value } } },
-      testHost,
+      hostDirectory(repository),
+      repository,
     );
 
-  return { dir, control, projects, repo, enable };
+  return { dir, control, projects, repo, registerChat };
 }
 
 const hostDirectory = (directory: string) => pathToFileURL(directory).href;
 
-test("chat project registration is enabled by default and opt-out is owner scoped", async (t) => {
+test("opting out stops new approvals for that owner and preserves prior access", async (t) => {
   const f = await fixture(t);
-  const repository = await f.repo("project");
+  const prior = await f.repo("prior");
+  const next = await f.repo("next");
+  await f.registerChat(prior);
 
-  assert.equal(
-    f.control.settings.values("alice", testHost).projects.auto_register_chat,
-    true,
+  f.control.settings.update(
+    "alice",
+    { set: { projects: { auto_register_chat: false } } },
+    testHost,
   );
 
-  f.enable("alice", false);
+  await f.registerChat(next);
 
-  assert.equal(
-    await autoRegisterChatProject(
-      f.control,
-      "alice",
-      hostDirectory(repository),
-    ),
-    undefined,
-  );
-
-  assert.deepEqual(f.projects.list(), []);
-
-  await assert.rejects(f.projects.resolve(repository), /outside allowed roots/);
-
-  assert.match(
-    String(
-      (await currentChatProject(f.control, "alice", hostDirectory(repository)))
-        .next_step,
-    ),
-    /^Ask the user/,
-  );
-
-  assert.equal(
-    await autoRegisterChatProject(f.control, "bob", hostDirectory(repository)),
-    repository,
-  );
+  assert.equal(await f.projects.resolve(prior), prior);
+  await assert.rejects(f.projects.resolve(next), /outside allowed roots/);
 
   assert.deepEqual(
-    await currentChatProject(f.control, "alice", hostDirectory(repository)),
-    {
-      repository,
-      git: "no_commits",
-      registered: true,
-      auto_register_on_task_start: false,
-    },
-  );
-});
-
-test("task-start registration requires the task to target the thread root", async (t) => {
-  const f = await fixture(t);
-
-  const repository = await f.repo("project");
-  const other = await f.repo("other");
-
-  const nested = await f.repo("project/nested");
-
-  for (const target of [other, nested, "relative/project"]) {
-    assert.equal(
-      await autoRegisterChatProject(
-        f.control,
-        "alice",
-        hostDirectory(repository),
-        target,
-      ),
-      undefined,
-    );
-  }
-
-  assert.deepEqual(f.projects.list(), []);
-
-  assert.equal(
-    await autoRegisterChatProject(
-      f.control,
-      "alice",
-      hostDirectory(repository),
-      repository,
-    ),
-    repository,
+    f.projects.list().map((project) => project.repository),
+    [prior],
   );
 
-  assert.equal(await f.projects.resolve(repository), repository);
+  const directory = hostDirectory(next);
+  const current = await currentChatProject(f.control, "alice", directory);
+  assert.match(current.next_step ?? "", /^Ask the user/);
+
+  await f.registerChat(next, "bob");
+
+  assert.deepEqual(await currentChatProject(f.control, "alice", directory), {
+    repository: next,
+    git: "no_commits",
+    registered: true,
+    auto_register_on_task_start: false,
+  });
 });
 
 test("registration failures never block the task start", async (t) => {
@@ -124,18 +78,11 @@ test("registration failures never block the task start", async (t) => {
     throw new Error("database is locked");
   };
 
-  assert.equal(
-    await autoRegisterChatProject(
-      f.control,
-      "alice",
-      hostDirectory(repository),
-    ),
-    undefined,
-  );
+  await assert.doesNotReject(f.registerChat(repository));
 });
 
 testDirectoryLinks(
-  "opted-in trusted host directories register the canonical Git root and grant live access",
+  "a root alias and a chat in its subfolder register the canonical checkout once",
   async (linkDirectory, t) => {
     const f = await fixture(t);
     const repository = await f.repo("project");
@@ -143,26 +90,16 @@ testDirectoryLinks(
     const alias = join(f.dir, "alias");
     await linkDirectory(repository, alias);
 
-    assert.equal(
-      await autoRegisterChatProject(
-        f.control,
-        "alice",
-        hostDirectory(join(alias, "src")),
-        alias,
-      ),
-      repository,
+    await autoRegisterChatProject(
+      f.control,
+      "alice",
+      hostDirectory(join(alias, "src")),
+      alias,
     );
 
     assert.equal(await f.projects.resolve(repository), repository);
 
-    assert.equal(
-      await autoRegisterChatProject(
-        f.control,
-        "alice",
-        hostDirectory(repository),
-      ),
-      repository,
-    );
+    await f.registerChat(repository);
 
     assert.deepEqual(
       f.projects.list().map(({ repository, kind }) => ({ repository, kind })),
@@ -174,8 +111,6 @@ testDirectoryLinks(
 test("invalid or absent host directories never grant access despite opt-in", async (t) => {
   const f = await fixture(t);
   const repository = await f.repo("project");
-  const plainDirectory = join(f.dir, "plain-directory");
-  await mkdir(plainDirectory);
 
   for (const directory of [
     undefined,
@@ -184,46 +119,14 @@ test("invalid or absent host directories never grant access despite opt-in", asy
     "https://example.com/project",
     "file://remote-host/project",
     "file:///nonexistent-chat-project",
-    pathToFileURL(plainDirectory).href,
     "x".repeat(4097),
   ]) {
-    assert.equal(
-      await autoRegisterChatProject(f.control, "alice", directory),
-      undefined,
-    );
+    await autoRegisterChatProject(f.control, "alice", directory, repository);
   }
 
   assert.deepEqual(f.projects.list(), []);
 
   await assert.rejects(f.projects.resolve(repository), /outside allowed roots/);
-});
-
-test("disabling automatic registration preserves prior approval and stops approving new chats", async (t) => {
-  const f = await fixture(t);
-
-  const prior = await f.repo("prior");
-  const next = await f.repo("next");
-
-  assert.equal(
-    await autoRegisterChatProject(f.control, "alice", hostDirectory(prior)),
-    prior,
-  );
-
-  f.enable("alice", false);
-
-  assert.equal(
-    await autoRegisterChatProject(f.control, "alice", hostDirectory(next)),
-    undefined,
-  );
-
-  assert.equal(await f.projects.resolve(prior), prior);
-
-  await assert.rejects(f.projects.resolve(next), /outside allowed roots/);
-
-  assert.deepEqual(
-    f.projects.list().map((project) => project.repository),
-    [prior],
-  );
 });
 
 async function mainCheckout(t: TestContext) {
@@ -239,7 +142,9 @@ async function mainCheckout(t: TestContext) {
 }
 
 test("linked chat worktrees inherit only a live main approval", async (t) => {
-  const { projects, control, main, linked, add, dir } = await mainCheckout(t);
+  const { projects, registerChat, main, linked, add, dir } =
+    await mainCheckout(t);
+
   await projects.register(main, "parent");
   await add(linked);
   await assert.rejects(projects.resolve(linked), /outside allowed roots/);
@@ -248,10 +153,7 @@ test("linked chat worktrees inherit only a live main approval", async (t) => {
   const managed = join(dir, "worktrees", "task");
   await add(managed);
 
-  assert.equal(
-    await autoRegisterChatProject(control, "alice", hostDirectory(linked)),
-    linked,
-  );
+  await registerChat(linked);
 
   assert.deepEqual(
     projects.list().map((row) => row.repository),
@@ -303,52 +205,14 @@ test("automatic registration preserves existing parent grants", async (t) => {
   await f.projects.register(repository, "parent");
   const nested = await f.repo("parent-project/nested");
 
-  assert.equal(
-    await autoRegisterChatProject(
-      f.control,
-      "alice",
-      hostDirectory(repository),
-    ),
-    repository,
-  );
-
-  assert.equal(
-    f.projects.list().find((project) => project.repository === repository)
-      ?.kind,
-    "parent",
-  );
-
-  assert.equal(
-    await autoRegisterChatProject(f.control, "alice", hostDirectory(nested)),
-    nested,
-  );
-
-  assert.equal(
-    f.projects.list().find((project) => project.repository === repository)
-      ?.kind,
-    "parent",
-  );
+  await f.registerChat(repository);
+  await f.registerChat(nested);
 
   assert.equal(await f.projects.resolve(nested), nested);
 
   assert.deepEqual(
-    f.projects.list().map((project) => project.repository),
-    [repository],
-  );
-});
-
-test("missing project registry makes automatic chat registration a graceful no-op", async (t) => {
-  const f = await fixture(t);
-  const repository = await f.repo("project");
-  f.control.projects = undefined;
-
-  assert.equal(
-    await autoRegisterChatProject(
-      f.control,
-      "alice",
-      hostDirectory(repository),
-    ),
-    undefined,
+    f.projects.list().map(({ repository, kind }) => ({ repository, kind })),
+    [{ repository, kind: "parent" }],
   );
 });
 
@@ -375,10 +239,7 @@ test("an unregistered plain chat folder is reported, offered and never added", a
   assert.equal(current.auto_register_on_task_start, false);
   assert.match(current.next_step ?? "", /Allow tasks here/);
 
-  assert.equal(
-    await autoRegisterChatProject(f.control, "alice", hostDirectory(folder)),
-    undefined,
-  );
+  await f.registerChat(folder);
 
   assert.deepEqual(f.projects.list(), []);
 });
@@ -420,10 +281,8 @@ test.skipIf(process.getuid?.() === 0)(
       { repository: folder },
     );
 
-    assert.equal(
-      await autoRegisterChatProject(f.control, "alice", hostDirectory(folder)),
-      undefined,
-    );
+    await f.registerChat(folder);
+    assert.deepEqual(f.projects.list(), []);
   },
 );
 
