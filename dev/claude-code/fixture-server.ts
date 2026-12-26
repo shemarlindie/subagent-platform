@@ -60,32 +60,19 @@ let edits: ProjectEdits = {
   removedProjects: host.removedProjects,
   projectNames: host.projectNames,
 };
+
+// A task can launch a different fixture chat. Keep later reads and previews in it.
+const thread =
+  host.threadId ??
+  previewTasks.find((row) => row.id === task)?.conversation_id ??
+  PREVIEW_THREAD;
+
 let opening = true;
 
 /** Fixture waits return at once, so they pause to keep the panel from spinning. */
 const WAIT_PAUSE_MS = 400;
 /** Short enough for a recorded reply to stream smoothly. */
 const STORY_PAUSE_MS = 60;
-
-/**
- * The desk's own actions. An answer leaves the request listed, as the service
- * does until the worker takes it, so the desk confirms it.
- */
-function deskAction(name: string, args: Record<string, unknown>) {
-  if (name === "app_submit_input") return {};
-  if (name !== "app_trust_task_folder") return;
-  const task = previewTasks.find(({ id }) => id === args.task_id);
-  if (!task?.folder_trust_pending) throw new Error("No folder to trust");
-  delete task.folder_trust_pending;
-
-  return {
-    folder_trust: {
-      repository: task.repository,
-      effective: "trusted",
-      version: "fixture",
-    },
-  };
-}
 
 /** Where the replay is, from the process that runs it. */
 async function clockValue<T>() {
@@ -102,8 +89,7 @@ async function serviceTool(name: string, args: Record<string, unknown>) {
 }
 
 async function result(name: string, args: Record<string, unknown>) {
-  const action = deskAction(name, args);
-  if (action) return action;
+  if (name === "app_submit_input") return {};
 
   if (FIXTURE_SERVICE_TOOLS.includes(name)) return serviceTool(name, args);
 
@@ -120,7 +106,7 @@ async function result(name: string, args: Record<string, unknown>) {
     } else if (opening && host.launch === "global") {
       args = { conversation_id: null };
     } else {
-      args = { ...args, conversation_id: host.threadId ?? PREVIEW_THREAD };
+      args = { ...args, conversation_id: thread };
     }
 
     opening = false;
@@ -154,7 +140,7 @@ async function result(name: string, args: Record<string, unknown>) {
   const list = fixtureResult(
     "app_list_tasks",
     {
-      conversation_id: host.threadId ?? PREVIEW_THREAD,
+      conversation_id: thread,
       read_completed: "all",
     },
     fixtures,

@@ -4,6 +4,10 @@ import { TaskPage } from "../features/inspector/task-page.tsx";
 import { ProjectApproval } from "../features/projects/project-approval.tsx";
 import { projectReview } from "../features/projects/project-review.ts";
 import {
+  ReviewLink,
+  ReviewsPage,
+} from "../features/projects/start-review-card.tsx";
+import {
   PlanMeter,
   PlanUsagePage,
 } from "../features/providers/plan-usage-meter.tsx";
@@ -28,6 +32,7 @@ import { Header } from "./header.tsx";
 function TaskListPage() {
   const { page } = listView();
 
+  if (page === "reviews") return <ReviewsPage />;
   if (page === "search") return <SearchPage />;
   if (page === "manage") return <ManagePage />;
   if (page === "archived") return <ArchivedPage />;
@@ -46,6 +51,7 @@ function TaskListPage() {
       }
     >
       <Box flexDirection="column" gap="sm">
+        <ReviewLink />
         <WorkerNotices />
         <TaskList rows={rows} />
       </Box>

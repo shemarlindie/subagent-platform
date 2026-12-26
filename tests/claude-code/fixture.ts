@@ -1,6 +1,7 @@
 import type { On } from "claude-code";
 import { mock, type Engine } from "claude-code/testing";
 
+import type { ReviewGroup } from "../../src/core/shared/projects/project-review.ts";
 import type { ChatMessage } from "../../src/core/shared/tasks/conversation/chat.ts";
 import type { TaskDeletionPreview } from "../../src/core/shared/tasks/deletion-contract.ts";
 import type { PanelTask } from "../../src/core/shared/tasks/task-list.ts";
@@ -50,6 +51,8 @@ export async function openPane($: Engine, on: On) {
 
   const messages: ChatMessage[] = [];
   const reads: number[] = [];
+  const reviews: ReviewGroup[] = [];
+  const answers: Record<string, unknown>[] = [];
   const otherTasks: Partial<PanelTask>[] = [];
 
   function reply(text: string) {
@@ -94,10 +97,11 @@ export async function openPane($: Engine, on: On) {
     };
 
     return {
-      revision: `fixture:${messages.length}:${otherTasks.length}`,
+      revision: `fixture:${messages.length}:${otherTasks.length}:${reviews.length}`,
       view: {
         settings: {},
         projects: [],
+        project_reviews: reviews,
         pending: { tasks: [] },
         list: {
           tasks: [audit, ...otherTasks.map((row) => ({ ...task, ...row }))],
@@ -142,6 +146,10 @@ export async function openPane($: Engine, on: On) {
         return [];
       case "app_wait_for_updates":
         return update(args as Update);
+      case "app_answer_project_review":
+        answers.push(args);
+
+        return { tasks: [] };
       case "app_register_project":
         approvals.push(args);
 
@@ -251,5 +259,7 @@ export async function openPane($: Engine, on: On) {
     removal,
     approvals,
     otherTasks,
+    reviews,
+    answers,
   };
 }

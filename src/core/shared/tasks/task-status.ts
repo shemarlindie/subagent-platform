@@ -1,10 +1,11 @@
+import { projectWait } from "../projects/project-review.ts";
 import type { PanelTask } from "./task-list.ts";
 import { blockedOnUser } from "./wrap-up.ts";
 
 /** Status inputs shared by full task rows and compact conversation previews. */
 export type TaskStatusFields = Pick<
   PanelTask,
-  "status" | "turn" | "live_activity"
+  "status" | "turn" | "live_activity" | "project_review" | "project_cancelled"
 > & {
   error?: string | null;
   error_code?: string | null;
@@ -27,6 +28,9 @@ const LIMIT_LABELS: Partial<Record<string, string>> = {
 };
 
 export const statusLabel = (task: TaskStatusFields) => {
+  if (task.project_review) return projectWait;
+  if (task.project_cancelled) return "Start cancelled";
+
   if (task.pending_input || blockedOnUser(task, task.reply)) {
     return "Needs input";
   }
@@ -50,7 +54,14 @@ function rowKind(
   task: TaskStatusFields,
   activity: TaskStatusFields["live_activity"],
 ): RowKind {
-  if (task.pending_input || blockedOnUser(task, task.reply)) return "input";
+  if (
+    task.project_review ||
+    task.pending_input ||
+    blockedOnUser(task, task.reply)
+  ) {
+    return "input";
+  }
+
   if (activity?.state === "failed") return "failed";
   if (activity?.text.startsWith("Needs input")) return "input";
   if (activity?.text === "Waiting for rate limit reset") return "paused";

@@ -14,7 +14,12 @@ export function captureScenes(global: boolean) {
     ],
     // Desk states, each on its own fixture task (sceneTask).
     running: [{ wait: "plan", absent: "Loading messages…" }],
-    permission: [{ wait: "trust-folder", absent: "Loading messages…" }],
+    permission: [
+      {
+        wait: "permission:preview-command-permission-request-allow",
+        absent: "Loading messages…",
+      },
+    ],
     oversized: [{ wait: "copy-path" }],
     limit: [{ wait: "budget:preview-budget:cost-apply" }],
     answered: [
@@ -64,7 +69,7 @@ const SCENE_TASKS: Record<string, string> = {
   chat: "preview-plan",
   worker: "preview-plan",
   running: "preview-plan",
-  permission: "preview-folder-trust",
+  permission: "preview-command-permission",
   oversized: "preview-oversized-permission",
   limit: "preview-budget",
   answered: "preview-input",

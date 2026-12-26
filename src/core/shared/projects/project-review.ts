@@ -85,3 +85,31 @@ export interface ReviewGroup extends ProjectReview {
     workspace?: string;
   }[];
 }
+
+/** Group the already scoped list of waits for display without widening an answer. */
+export function groupReviews(
+  tasks: Iterable<{
+    id: string;
+    title: string;
+    project_review?: ProjectReview;
+  }>,
+) {
+  const groups = new Map<string, ReviewGroup>();
+
+  for (const task of tasks) {
+    const review = task.project_review;
+    if (!review) continue;
+    const group = groups.get(review.group) ?? { ...review, tasks: [] };
+
+    group.tasks.push({
+      task_id: task.id,
+      request_id: review.id,
+      title: task.title,
+      workspace: review.workspace,
+    });
+
+    groups.set(review.group, group);
+  }
+
+  return [...groups.values()];
+}

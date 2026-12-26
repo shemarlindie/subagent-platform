@@ -17,7 +17,10 @@ import {
 } from "../shared/settings.ts";
 import { CodexDiscovery } from "./configuration/discovery.ts";
 import { qualified } from "./configuration/executable.ts";
-import { codexFolderTrust } from "./configuration/folder-trust.ts";
+import {
+  applyCodexScope,
+  codexFolderTrust,
+} from "./configuration/folder-trust.ts";
 import { launchSettings } from "./configuration/launch-settings.ts";
 import { projectTrust } from "./configuration/project-trust.ts";
 import { CodexSandboxCheck } from "./configuration/sandbox-check.ts";
@@ -103,17 +106,7 @@ export const codexRegistration = {
 
           return { ...defaults, providers: { ...defaults.providers, codex } };
         },
-        apply(task, scope) {
-          const options = storedOptions.parse(task.provider_options?.codex);
-          options.project_config = scope.settings;
-
-          options.restricted_skills =
-            !scope.settings && scope.skills ? true : undefined;
-
-          options.integrations = scope.servers;
-          delete options.project_trust_from_turn;
-          task.provider_options = { codex: options };
-        },
+        apply: applyCodexScope,
         clear() {
           discovery.clearModels();
           provider.clearCommands();

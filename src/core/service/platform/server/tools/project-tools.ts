@@ -2,13 +2,17 @@ import { z } from "zod";
 
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { folderDecision } from "../../../../shared/projects/folder-trust.ts";
-import { approvalChange } from "../../../../shared/projects/project-approval.ts";
+import {
+  approvalChange,
+  type ApprovalView,
+} from "../../../../shared/projects/project-approval.ts";
 import { browseProject } from "../../../features/projects/project-picker.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
 import { changeProjectApproval } from "../../../features/tasks/runtime/project-check.ts";
 import {
   deletionConfirmation,
   missingRepositories,
+  taskId,
   tool,
 } from "./definition.ts";
 
@@ -35,6 +39,32 @@ function projectManager(c: Control) {
   return c.projects;
 }
 
+/** Read provider switches with the saved choices, including changes from another panel. */
+async function projectApprovals(c: Control, owner: string) {
+  const approvals = projectManager(c).approvals.list(owner);
+  const settings = c.settings.shared(owner).providers;
+
+  return Promise.all(
+    approvals.map(async (approval): Promise<ApprovalView> => {
+      const { provider, repository } = approval;
+      const gate = c.providers.get(provider)?.projectSettings;
+      if (!gate?.local) return { ...approval, paused: "settings" };
+
+      const state = await gate.inspect({
+        repository,
+        approval,
+        settings: settings[provider],
+      });
+
+      if (state.settings_off) return { ...approval, paused: "settings" };
+
+      return state.offer_servers
+        ? approval
+        : { ...approval, paused: "servers" };
+    }),
+  );
+}
+
 /** Resolve a registered project and provide a registration recheck for writes. */
 async function trustTarget(c: Control, provider: string, path: string) {
   const projects = projectManager(c);
@@ -55,13 +85,29 @@ export function projectTools(c: Control, owner: string) {
         "User interface only. List this owner's saved worker settings approvals.",
       readOnly: true,
       schema: z.strictObject({}),
-      run: () => projectManager(c).approvals.list(owner),
+      run: () => projectApprovals(c, owner),
     }),
     app_update_project_approval: tool({
       description:
         "User interface only. Save the server choice for one approved checkout or revoke its project settings.",
       schema: approvalChange,
       run: (change) => changeProjectApproval(c, owner, change),
+    }),
+    app_stop_project_turn: tool({
+      description:
+        "User interface only. Stop a turn that was running when project access changed.",
+      schema: taskId.extend({ turn: z.number().int().positive() }),
+      run: async ({ task_id, turn }) => {
+        const task = c.active.get(task_id)?.task;
+
+        if (task?.owner !== owner || task.turn !== turn) {
+          return { stopped: false };
+        }
+
+        await c.interrupt(owner, task_id);
+
+        return { stopped: true };
+      },
     }),
     app_read_folder_trust: tool({
       description:

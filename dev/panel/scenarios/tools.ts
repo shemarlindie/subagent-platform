@@ -368,6 +368,7 @@ export function previewTool(
       args,
       previewTool(name, wait, options) as { revision: string },
       (part, partArgs) => previewViewPart(part, partArgs, options),
+      tasksOf(options),
       previewPlanUsage(options.planUsage, selected?.provider),
       options.autoRegisterChatProject,
     );

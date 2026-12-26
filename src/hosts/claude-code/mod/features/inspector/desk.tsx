@@ -2,9 +2,12 @@ import { rowStatus } from "../../../../../core/shared/tasks/task-status.ts";
 import { projectScopeName } from "../../../../../panel/features/projects/selectors.ts";
 import { formatArchivedAt } from "../../../../../panel/features/tasks/archive/archived-at.ts";
 import { chatStatus } from "../../../../../panel/features/tasks/chat/chat-model.ts";
-import { FALLBACK_NOTICES } from "../../../../../panel/features/tasks/chat/notice-keys.ts";
 import { statusTone } from "../../../../../panel/features/tasks/list/task-status.ts";
-import { workspaceFallbackReason } from "../../../../../panel/features/tasks/task-workspace.ts";
+import {
+  dismissedFallbacks,
+  dismissFallback,
+  workspaceFallbackReason,
+} from "../../../../../panel/features/tasks/task-workspace.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Frame } from "../../layout/frame.tsx";
 import { Heading } from "../../layout/page.tsx";
@@ -15,7 +18,6 @@ import { NavRow } from "../../ui/nav-row.tsx";
 import { Notice } from "../../ui/notice.tsx";
 import { view } from "../../ui/view.ts";
 import { ChangeSummary } from "../changes/file-list.tsx";
-import { dismissNotice, noticeDismissed } from "../chat/dismissed-notices.ts";
 import { LatestUpdate } from "../chat/latest-update.tsx";
 import { CurrentStep } from "../chat/plan.tsx";
 import { Stop } from "../chat/stop.tsx";
@@ -86,7 +88,8 @@ function Destinations({ task }: { task: Task }) {
 /** Says why a task that asked for a worktree edits its project directly. */
 function WorkspaceNotice({ task }: { task: Task }) {
   const reason = workspaceFallbackReason(task);
-  if (!reason || noticeDismissed(FALLBACK_NOTICES, task.id)) return null;
+  const { storage, host } = view();
+  if (!reason || dismissedFallbacks(storage).has(task.id)) return null;
 
   return (
     <Notice
@@ -94,7 +97,10 @@ function WorkspaceNotice({ task }: { task: Task }) {
       message={reason}
       dismiss={{
         id: "workspace-dismiss",
-        onPress: () => dismissNotice(FALLBACK_NOTICES, task.id),
+        onPress: () => {
+          dismissFallback(task.id, dismissedFallbacks(storage), storage);
+          host.redraw();
+        },
       }}
     />
   );

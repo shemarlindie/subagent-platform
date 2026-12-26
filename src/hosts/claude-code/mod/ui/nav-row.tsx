@@ -1,12 +1,11 @@
 import type { RenderChildren } from "claude-code";
 
-import type { PressProps } from "./action.tsx";
 import { Box, Text } from "./elements.ts";
 import { Icon, type IconName } from "./icon.tsx";
 import { PageChevron } from "./page-chevron.tsx";
-import { RowButton } from "./row-button.tsx";
+import { RowButton, type RowButtonProps } from "./row-button.tsx";
 
-type NavRowProps = PressProps & {
+type NavRowProps = Omit<RowButtonProps, "children"> & {
   icon?: IconName;
   subtitle?: string;
   /** A string draws dim. Other content draws as given. */

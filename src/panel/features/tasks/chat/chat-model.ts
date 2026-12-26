@@ -63,7 +63,7 @@ export function groupImages(items: TimelineItem[]) {
 export type ComposerMode = "idle" | "busy" | "input";
 
 export function composerMode(task: Task): ComposerMode {
-  if (task.pending_input) return "input";
+  if (task.pending_input || task.project_review) return "input";
 
   return busyStatuses.includes(task.status) ? "busy" : "idle";
 }

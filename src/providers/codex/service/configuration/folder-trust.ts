@@ -13,7 +13,7 @@ import type {
   FolderDecision,
   FolderTrust,
 } from "../../../../core/shared/projects/folder-trust.ts";
-import { codexSettings } from "../../shared/settings.ts";
+import { codexSettings, storedOptions } from "../../shared/settings.ts";
 import type { AppServerClient } from "../runtime/app-server-client.ts";
 import {
   configLayer,
@@ -247,6 +247,22 @@ type WithClient = <T>(
   operation: (client: Client) => Promise<T>,
   cwd: string,
 ) => Promise<T>;
+
+/** Freeze the reviewed sources and skill availability into the selected worker's turn. */
+export const applyCodexScope: ProviderProjectSettings["apply"] = (
+  task,
+  scope,
+) => {
+  const options = storedOptions.parse(task.provider_options?.codex);
+  options.project_config = scope.settings;
+
+  options.restricted_skills =
+    !scope.settings && scope.skills ? true : undefined;
+
+  options.integrations = scope.servers;
+  delete options.project_trust_from_turn;
+  task.provider_options = { codex: options };
+};
 
 export function codexFolderTrust(
   connect: WithClient,

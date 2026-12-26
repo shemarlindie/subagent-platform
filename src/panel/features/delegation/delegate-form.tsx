@@ -7,10 +7,6 @@ import {
 } from "react";
 import { useWatch } from "react-hook-form";
 
-import type {
-  FolderDecision,
-  TrustPrompt,
-} from "../../../core/shared/projects/folder-trust.ts";
 import { readOnlyRole } from "../../../core/shared/tasks/model.ts";
 import {
   useController,
@@ -22,7 +18,6 @@ import { Presence } from "../../shared/components/motion/presence.tsx";
 import { defineDialog } from "../../shared/dialogs/dialog-definition.ts";
 import { FormFooter } from "../../shared/forms/form-footer.tsx";
 import { usePersistedDialogForm } from "../../shared/forms/use-persisted-dialog-form.ts";
-import { FolderTrustDialog } from "../projects/folder-trust-dialog.tsx";
 import { runsInPlace } from "../projects/selectors.ts";
 import {
   DELEGATE_FORM_FIELDS,
@@ -49,6 +44,8 @@ import { RevisionField } from "./fields/revision-field.tsx";
 import { WorkspaceField } from "./fields/workspace-field.tsx";
 import { WorkspaceNoteView } from "./fields/workspace-note-view.tsx";
 import { newTaskSessionId } from "./new-task/new-task-values.ts";
+import { StartReviewDialog } from "./start-review-dialog.tsx";
+import type { StartDecision, StartPrompt } from "./start-task.ts";
 import { useAsyncDefaults, useTaskWorker } from "./use-async-defaults.ts";
 import { useProjectWorkers } from "./use-project-workers.ts";
 import { workspaceNote } from "./workspace-note.ts";
@@ -125,10 +122,10 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     !project.pending &&
     Boolean(repository.trim());
 
-  const [prompt, setPrompt] = useState<TrustPrompt>();
+  const [prompt, setPrompt] = useState<StartPrompt>();
 
   const submit = (
-    decision?: FolderDecision,
+    decision?: StartDecision,
     event?: SubmitEvent<HTMLFormElement>,
   ) =>
     form.handleSubmit(async (values) => {
@@ -141,7 +138,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
           project.workers,
         );
 
-        if ("folder_trust" in result) {
+        if ("review" in result) {
           setPrompt(result);
 
           return false;
@@ -331,7 +328,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
         workersReady={statuses.workers === "ready"}
         settingsLoading={statuses.settings === "loading"}
       />
-      <FolderTrustDialog
+      <StartReviewDialog
         prompt={prompt}
         busy={busy}
         onChoose={(choice) => void submit(choice)}

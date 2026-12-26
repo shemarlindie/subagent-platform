@@ -1,6 +1,6 @@
-import type {
-  GroupAnswer,
-  ReviewGroup,
+import {
+  groupReviews,
+  type GroupAnswer,
 } from "../../../../shared/projects/project-review.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
@@ -28,32 +28,15 @@ export class ProjectReviews {
   ) {}
 
   list(owner: string, conversation?: string | null) {
-    const groups = new Map<string, ReviewGroup>();
-
-    for (const t of this.c.store.withStatus(["waiting"])) {
-      const review = t.project_review;
-
-      if (
-        !review ||
-        t.owner !== owner ||
-        (conversation && t.conversation_id !== conversation)
-      ) {
-        continue;
-      }
-
-      const group = groups.get(review.group) ?? { ...review, tasks: [] };
-
-      group.tasks.push({
-        task_id: t.id,
-        request_id: review.id,
-        title: t.title,
-        workspace: review.workspace,
-      });
-
-      groups.set(review.group, group);
-    }
-
-    return [...groups.values()];
+    return groupReviews(
+      this.c.store
+        .withStatus(["waiting"])
+        .filter(
+          (t) =>
+            t.owner === owner &&
+            (!conversation || t.conversation_id === conversation),
+        ),
+    );
   }
 
   /** Stop the reviewed start, keeping earlier turns and their session intact. */

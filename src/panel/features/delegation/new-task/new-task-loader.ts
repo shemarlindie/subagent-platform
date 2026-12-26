@@ -1,7 +1,7 @@
 import type {
-  FolderDecision,
-  TrustPrompt,
-} from "../../../../core/shared/projects/folder-trust.ts";
+  ManualAnswer,
+  ProjectReview,
+} from "../../../../core/shared/projects/project-review.ts";
 import { settingAt } from "../../../../core/shared/settings/setting-path.ts";
 import { withSetting } from "../../../../core/shared/settings/settings-schema.ts";
 import { titleCase } from "../../../../core/shared/text.ts";
@@ -33,7 +33,11 @@ import {
 } from "../delegate-reads.ts";
 import type { DelegateValues } from "../delegate-values.ts";
 import { delegationTarget, projectGit } from "../delegation.ts";
-import { startTaskArguments } from "../start-task.ts";
+import {
+  startTaskArguments,
+  type StartDecision,
+  type StartPrompt,
+} from "../start-task.ts";
 import { newTaskSessionId } from "./new-task-values.ts";
 
 interface NewTaskLoaderContext extends DelegateReadContext {
@@ -216,9 +220,16 @@ export class NewTaskLoader {
     values: DelegateValues,
     provider: string,
     form: "newTask" | "delegate",
-    decision?: FolderDecision,
+    decision?: StartDecision,
     workers?: Worker[],
   ) {
+    if (decision) {
+      return this.sendStart(decision.request, {
+        request_id: decision.review.id,
+        ...decision.answer,
+      });
+    }
+
     const state = this.context.snapshot();
 
     const choices =
@@ -238,32 +249,52 @@ export class NewTaskLoader {
         choices,
         state.conversation,
         projectGit(state, values.repository),
-        decision,
       ),
       ...uploadArguments(files),
     };
 
     await this.context.addChatProjectForTask(values.repository);
 
-    return this.context.tool<Task | TrustPrompt>("start_task", request);
+    return this.sendStart(request);
+  }
+
+  private async sendStart(
+    request: Record<string, unknown>,
+    project_answer?: ManualAnswer,
+  ): Promise<Task | StartPrompt> {
+    const result = await this.context.tool<
+      Task | { project_review: ProjectReview }
+    >("start_task", project_answer ? { ...request, project_answer } : request);
+
+    if ("id" in result) return result;
+
+    return { review: result.project_review, request };
+  }
+
+  /** Cancel only this review. Its form and staged files remain editable. */
+  cancelReview({ request, review }: StartPrompt) {
+    return this.context.tool("start_task", {
+      ...request,
+      project_answer: { request_id: review.id, action: "cancel" },
+    });
   }
 
   /**
-   * Start on the provider chosen by the composer, or return its trust prompt or error.
+   * Start on the provider chosen by the composer, or return its review or error.
    */
   async start(
     values: DelegateValues,
     provider: string,
     composerHeight?: number,
-    decision?: FolderDecision,
-  ): Promise<string | TrustPrompt | undefined> {
+    decision?: StartDecision,
+  ): Promise<string | StartPrompt | undefined> {
     const state = this.context.snapshot();
     const newTask = state.newTask;
 
     if (!newTask || state.busy || this.context.closed()) return undefined;
 
     this.context.patch({ busy: true });
-    let task: Task | TrustPrompt;
+    let task: Task | StartPrompt;
 
     try {
       task = await this.requestTask(values, provider, "newTask", decision);
@@ -280,7 +311,7 @@ export class NewTaskLoader {
       return "The project or conversation changed while the task was starting. Check the original scope before retrying.";
     }
 
-    if ("folder_trust" in task) return task;
+    if ("review" in task) return task;
 
     // Chat's composer eases down from this box's height and takes over focus.
     await this.context.created(task, {

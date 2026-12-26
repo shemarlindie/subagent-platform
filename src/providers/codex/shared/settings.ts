@@ -56,7 +56,7 @@ export const codexSettings = z
     integrations: settingSwitch(
       true,
       "Use integrations",
-      "Load your Codex skills, MCP servers, apps, plugins and trusted hooks.",
+      "Load your Codex skills, MCP servers, apps, plugins and trusted hooks. Turning this off can disable protective hooks.",
     ),
     subagents: settingSwitch(
       true,

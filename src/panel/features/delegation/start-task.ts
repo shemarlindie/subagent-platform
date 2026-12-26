@@ -1,4 +1,7 @@
-import type { FolderDecision } from "../../../core/shared/projects/folder-trust.ts";
+import type {
+  ProjectReview,
+  ReviewAnswer,
+} from "../../../core/shared/projects/project-review.ts";
 import { splitModel } from "../../../core/shared/providers/model-provider.ts";
 import type { GitState } from "../../../core/shared/tasks/model.ts";
 import type { Worker } from "../../app/state/types.ts";
@@ -6,6 +9,16 @@ import { runsInPlace } from "../projects/selectors.ts";
 import type { DelegateValues } from "./delegate-values.ts";
 import { workerFor } from "./delegation.ts";
 import { taskPermission } from "./task-permission.ts";
+
+/** Retain the submitted arguments while the user reviews, even across catalog refreshes. */
+export interface StartPrompt {
+  request: Record<string, unknown>;
+  review: ProjectReview;
+}
+
+export interface StartDecision extends StartPrompt {
+  answer: ReviewAnswer;
+}
 
 /**
  * The `start_task` arguments for a new task's form values and the
@@ -18,7 +31,6 @@ export function startTaskArguments(
   workers: Worker[],
   conversation: string | undefined,
   git?: GitState,
-  decision?: FolderDecision,
 ) {
   const strategy = runsInPlace(git)
     ? "current_repo"
@@ -43,7 +55,6 @@ export function startTaskArguments(
     ...(nativeOptions
       ? { provider_options: { [provider]: nativeOptions } }
       : {}),
-    ...(provider === "codex" && { folder_trust: decision ?? true }),
     repository: values.repository,
     description: values.description,
     provider,

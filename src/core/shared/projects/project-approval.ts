@@ -8,6 +8,17 @@ export interface ProjectApproval {
   version: string;
 }
 
+/** The saved switch stays visible when the provider pauses it. */
+export interface ApprovalView extends ProjectApproval {
+  paused?: "settings" | "servers";
+}
+
+export interface ApprovalTurn {
+  task_id: string;
+  title: string;
+  turn: number;
+}
+
 export const approvalChange = z.strictObject({
   provider: z.string().min(1),
   repository: z.string().min(1),

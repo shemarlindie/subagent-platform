@@ -1,4 +1,5 @@
 import type { WslPaths } from "../../../core/shared/filesystem/wsl-paths.ts";
+import type { ReviewGroup } from "../../../core/shared/projects/project-review.ts";
 import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
 import type { PanelSettings } from "../../../core/shared/settings/settings-schema.ts";
 import type { ActivityPage } from "../../../core/shared/tasks/activity/activity-tail.ts";
@@ -39,6 +40,7 @@ export type PanelView = {
   projects: Project[];
   /** Changes when a save can have changed a project's folder trust. */
   folder_trust_revision?: string;
+  project_reviews?: ReviewGroup[];
   list: TaskList;
   chat?: ChatRead;
   activity?: ActivityPage;

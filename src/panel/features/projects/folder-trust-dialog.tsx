@@ -1,49 +1,87 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   folderTrustHelp,
   type FolderDecision,
+  type FolderTrust,
   type TrustPrompt,
 } from "../../../core/shared/projects/folder-trust.ts";
+import { useController } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
+import { errorMessage } from "../../shared/utils/error-message.ts";
 import { FolderTrustStatus } from "./folder-trust-status.tsx";
 
 interface FolderTrustDialogProps {
-  /** Present in Manage projects while the folder is being read. Task starts supply a prompt. */
-  repository?: string;
-  prompt?: Partial<TrustPrompt>;
-  busy: boolean;
-  onChoose: (decision: FolderDecision) => void;
-  onCancel: () => void;
-  onRetry?: () => void;
+  repository: string;
+  onClose: () => void;
   restoreFocus: () => HTMLElement | null;
 }
 
+/** Manage the same registered folder from Details or Manage projects. */
 export function FolderTrustDialog({
   repository,
-  prompt,
-  busy,
-  onChoose,
-  onCancel,
-  onRetry,
+  onClose,
   restoreFocus,
 }: FolderTrustDialogProps) {
+  const controller = useController();
   const cancel = useRef<HTMLButtonElement>(null);
+  const [prompt, setPrompt] = useState<Partial<TrustPrompt>>();
+  const [busy, setBusy] = useState(false);
+  const [attempt, retry] = useState(0);
+
+  useEffect(() => {
+    let current = true;
+
+    controller
+      .tool<FolderTrust>("app_read_folder_trust", {
+        provider: "codex",
+        repository,
+      })
+      .then(
+        (result) => {
+          if (current) setPrompt({ folder_trust: result });
+        },
+        (failure) => {
+          if (current) setPrompt({ error: errorMessage(failure) });
+        },
+      );
+
+    return () => {
+      current = false;
+    };
+  }, [controller, repository, attempt]);
 
   const state = prompt?.folder_trust;
   const error = prompt?.error;
-  const starting = repository === undefined;
-  const path = repository ?? state?.repository;
-  if (!path) return null;
 
-  const labels = {
-    trusted: starting ? "Trust folder and start" : "Trust folder",
-    untrusted: starting ? "Keep untrusted and start" : "Mark untrusted",
-  };
+  function read() {
+    setPrompt(undefined);
+    retry(attempt + 1);
+  }
+
+  async function save(choice: FolderDecision["choice"]) {
+    if (!state) return;
+    setBusy(true);
+    setPrompt({ folder_trust: state });
+
+    try {
+      const result = await controller.tool<TrustPrompt>(
+        "app_write_folder_trust",
+        { provider: "codex", repository, choice, version: state.version },
+      );
+
+      if (result.error) setPrompt(result);
+      else onClose();
+    } catch (failure) {
+      setPrompt({ error: errorMessage(failure) });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function openChanged(open: boolean) {
-    if (!open && !busy) onCancel();
+    if (!open && !busy) onClose();
   }
 
   return (
@@ -56,11 +94,9 @@ export function FolderTrustDialog({
           initialFocus={cancel}
           finalFocus={restoreFocus}
         >
-          <Dialog.Title>
-            {starting ? "Trust this folder in Codex?" : "Codex folder trust"}
-          </Dialog.Title>
-          <code className="managed-project-path">{path}</code>
-          {state && (!starting || error) && <FolderTrustStatus state={state} />}
+          <Dialog.Title>Codex folder trust</Dialog.Title>
+          <code className="managed-project-path">{repository}</code>
+          {state && <FolderTrustStatus state={state} />}
           <Dialog.Description>{folderTrustHelp}</Dialog.Description>
           {error && (
             <p role="alert" className="form-error">
@@ -75,23 +111,17 @@ export function FolderTrustDialog({
                   key={choice}
                   variant={choice === "trusted" ? "primary" : "default"}
                   disabled={busy}
-                  onClick={() =>
-                    onChoose({
-                      repository: state.repository,
-                      version: state.version,
-                      choice,
-                    })
-                  }
+                  onClick={() => void save(choice)}
                 >
-                  {labels[choice]}
+                  {choice === "trusted" ? "Trust folder" : "Mark untrusted"}
                 </Button>
               ))}
             {!state && error && (
-              <Button disabled={busy} onClick={onRetry}>
+              <Button disabled={busy} onClick={read}>
                 Retry
               </Button>
             )}
-            <Button ref={cancel} disabled={busy} onClick={onCancel}>
+            <Button ref={cancel} disabled={busy} onClick={onClose}>
               Cancel
             </Button>
           </div>
