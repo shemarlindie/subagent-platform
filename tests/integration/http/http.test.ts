@@ -36,6 +36,7 @@ import {
 } from "./http-test-harness.ts";
 
 describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", () => {
+  const resourceUri = "ui://subagent-platform/app-v13";
   let fixture: Awaited<ReturnType<typeof httpFixture>>;
 
   beforeEach(async (t) => {
@@ -98,10 +99,28 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     );
   });
 
-  test("MCP tools and UI resource metadata", async () => {
-    const { client, tools, opener, readUi, base, post } = fixture;
-    const ui = await readUi();
+  async function checkPanelResources(client: Client) {
+    const { resources } = await client.listResources();
 
+    assert.ok(
+      resources.some(
+        (resource) =>
+          resource.name === "Delegated Work" && resource.uri === resourceUri,
+      ),
+    );
+
+    const providerUri = "subagent-platform://providers/claude";
+
+    assert.equal(
+      resources.some((resource) => resource.uri === providerUri),
+      false,
+    );
+
+    await assert.rejects(client.readResource({ uri: providerUri }));
+  }
+
+  test("MCP tools and UI resource metadata", async () => {
+    const { client, tools, opener, base, post } = fixture;
     assert.equal(client.getServerVersion()?.name, "subx");
 
     assert.equal(client.getInstructions(), codexHost.instructions);
@@ -118,8 +137,6 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       client.getServerCapabilities()?.experimental?.["openai/settings"],
       undefined,
     );
-
-    assert.ok(tools.tools.some((t) => t.name === "start_task"));
 
     assert.ok(
       tools.tools
@@ -156,8 +173,6 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       /Tool app_search_mentions not found/,
     );
 
-    assert.ok(tools.tools.some((t) => t.name === "open_subagent_platform"));
-
     const workers = await client.callTool({
       name: "list_workers",
       arguments: {},
@@ -184,47 +199,23 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       );
     }
 
-    assert.equal(
-      (opener._meta as any).ui.resourceUri,
-      "ui://subagent-platform/app-v13",
-    );
-
-    const resources = await client.listResources();
-
-    assert.ok(
-      resources.resources.some(
-        (resource) =>
-          resource.name === "Delegated Work" &&
-          resource.uri === "ui://subagent-platform/app-v13",
-      ),
-    );
-
-    assert.equal(
-      resources.resources.some(
-        (resource) => resource.uri === "subagent-platform://providers/claude",
-      ),
-      false,
-    );
-
-    await assert.rejects(
-      client.readResource({
-        uri: "subagent-platform://providers/claude",
-      }),
-    );
+    await checkPanelResources(client);
+    assert.deepEqual(opener._meta?.ui, { resourceUri });
 
     assert.deepEqual(opener._meta?.["openai/ui"], {
       entrypoints: [{ type: "thread" }],
     });
 
+    const ui = await client.readResource({ uri: resourceUri });
     const [uiContent] = ui.contents;
 
     assert.ok(uiContent);
 
-    assert.equal(uiContent.uri, "ui://subagent-platform/app-v13");
+    assert.equal(uiContent.uri, resourceUri);
     assert.equal(uiContent.mimeType, "text/html;profile=mcp-app");
     assert.ok("text" in uiContent);
 
-    assert.deepEqual((uiContent as any)._meta["openai/ui"], {
+    assert.deepEqual(uiContent._meta?.["openai/ui"], {
       availableDisplayModes: ["inline", "fullscreen"],
       preferredDisplayMode: "inline",
     });
@@ -233,7 +224,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     assert.ok(starter);
 
     assert.deepEqual(starter._meta?.ui, {
-      resourceUri: uiContent.uri,
+      resourceUri,
       visibility: ["model", "app"],
     });
 
@@ -260,20 +251,18 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     assert.equal(standaloneHtml.split("__API_ORIGIN__").length - 1, 1);
     assert.equal(uiContent.text.split("__API_ORIGIN__").length - 1, 2);
 
-    assert.deepEqual((uiContent as any)._meta.ui.csp, {
-      connectDomains: [],
-      resourceDomains: [],
+    assert.deepEqual(uiContent._meta?.ui, {
+      csp: { connectDomains: [], resourceDomains: [] },
     });
 
-    assert.deepEqual((uiContent as any)._meta["openai/widgetCSP"], {
+    assert.deepEqual(uiContent._meta?.["openai/widgetCSP"], {
       connect_domains: [],
       resource_domains: [],
     });
 
     assert.deepEqual(
-      (tools.tools.find((t) => t.name === "list_tasks")?._meta as any)?.ui
-        .visibility,
-      ["model", "app"],
+      tools.tools.find((t) => t.name === "list_tasks")?._meta?.ui,
+      { visibility: ["model", "app"] },
     );
   });
 
@@ -307,7 +296,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     assert.deepEqual(opened(open), { tasks: ["unscoped"], counted: 3 });
 
     assert.deepEqual(globalOpener._meta?.ui, {
-      resourceUri: (opener._meta as any).ui.resourceUri,
+      resourceUri,
       visibility: ["app"],
     });
 
@@ -503,8 +492,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
   test("stdio preserves HTTP metadata, scope and task creation behavior", async () => {
     const {
       tools,
-      opener,
-      readUi,
+      client,
       globalOpener,
       ambientMeta,
       checkSelectedTaskContext,
@@ -512,7 +500,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       dir,
     } = fixture;
 
-    const ui = await readUi();
+    const ui = await client.readResource({ uri: resourceUri });
 
     const stdio = new Client({ name: "stdio-test", version: "1.0.0" });
 
@@ -626,22 +614,8 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
       assert.equal(proxyMentionResults.isError, true);
 
-      assert.equal(
-        (await stdio.listResources()).resources.some(
-          (resource) => resource.uri === "subagent-platform://providers/claude",
-        ),
-        false,
-      );
-
-      await assert.rejects(
-        stdio.readResource({
-          uri: "subagent-platform://providers/claude",
-        }),
-      );
-
-      const proxyUi = await stdio.readResource({
-        uri: (opener._meta as any).ui.resourceUri,
-      });
+      await checkPanelResources(stdio);
+      const proxyUi = await stdio.readResource({ uri: resourceUri });
 
       assert.deepEqual(proxyUi.contents, ui.contents);
 
