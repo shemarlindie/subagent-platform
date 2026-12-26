@@ -123,8 +123,7 @@ export class Control {
   private sendRequests: SendRequests;
   /** Observes queue waits for the timing log. */
   private queueWaits = new QueueWaits();
-  scheduling = false;
-  private scheduleAgain = false;
+  private preparing = new Set<string>();
   stopped = false;
   /** Whether a newer service is taking over once running turns end. */
   draining = false;
@@ -267,7 +266,7 @@ export class Control {
       );
     }
 
-    void this.schedule();
+    this.schedule();
 
     // Cleanup that fell due while the service was stopped runs now.
     this.cleanArchives();
@@ -291,7 +290,7 @@ export class Control {
    */
   idle() {
     return (
-      !this.scheduling &&
+      !this.preparing.size &&
       !this.active.size &&
       !this.store.withStatus(busyStatuses).some((t) => !t.project_review)
     );
@@ -323,24 +322,12 @@ export class Control {
 
   startQueued(t: Task) {
     this.queueWaits.queued(t.id, "start");
-    void this.schedule();
+    this.schedule();
   }
 
-  async schedule() {
+  schedule() {
     if (this.stopped) return;
 
-    if (this.scheduling) {
-      this.scheduleAgain = true;
-
-      return;
-    }
-
-    this.scheduling = true;
-
-    return this.scanQueue();
-  }
-
-  private async scanQueue() {
     const scanStarted = performance.now();
     let taskCount = 0;
     let scannedCount = 0;
@@ -349,53 +336,23 @@ export class Control {
       const tasks = this.store.withStatus(["queued"]);
       taskCount = tasks.length;
 
-      for (const { id, owner } of tasks) {
+      for (const task of tasks) {
         scannedCount++;
-        if (this.active.size >= this.concurrency) break;
+        if (this.active.size + this.preparing.size >= this.concurrency) break;
 
-        // Checking an earlier task can yield to a cancellation or message.
-        let t = this.store.find(id, owner);
-        if (t?.status !== "queued") continue;
+        const { id } = task;
+        if (this.deleting.has(id) || this.worktreeChanges.has(id)) continue;
+        if (this.sessionArchiving.has(id) || this.preparing.has(id)) continue;
 
-        if (this.deleting.has(t.id) || this.worktreeChanges.has(t.id)) continue;
-        if (this.sessionArchiving.has(t.id)) continue;
-
-        const provider = this.providers.get(t.provider);
+        const provider = this.providers.get(task.provider);
 
         if (provider?.projectSettings) {
-          const checked = await this.worktreeChanges.track(
-            t.id,
-            checkQueuedProject(this, provider, t),
-          );
-
-          if (this.stopped) break;
-
-          if (!checked) {
-            this.queueWaits.ended(t.id, "aborted");
-            continue;
-          }
-
-          if (this.deleting.has(t.id) || this.sessionArchiving.has(t.id)) {
-            continue;
-          }
-
-          t = checked;
+          void this.prepareQueued(task, provider);
+        } else {
+          this.activate(task);
         }
-
-        t.status = "starting";
-        countTurn(t);
-        delete t.run_started_at;
-        this.store.save(t);
-        this.activate(t);
       }
     } finally {
-      this.scheduling = false;
-
-      if (this.scheduleAgain) {
-        this.scheduleAgain = false;
-        queueMicrotask(() => void this.schedule());
-      }
-
       recordTaskTiming({
         phase: "scheduler_scan",
         duration_ms: performance.now() - scanStarted,
@@ -405,9 +362,39 @@ export class Control {
     }
   }
 
-  private activate(t: Task) {
+  /** A slow Git checkout must leave the other places in the queue available. */
+  private async prepareQueued(task: Task, provider: Provider) {
+    const { id } = task;
+    this.preparing.add(id);
+
+    const ready = await this.worktreeChanges.track(
+      id,
+      checkQueuedProject(this, provider, task, () => this.preparing.has(id)),
+    );
+
+    const pending = this.preparing.delete(id);
+    if (this.stopped) return;
+
+    if (
+      pending &&
+      ready &&
+      !this.deleting.has(id) &&
+      !this.sessionArchiving.has(id)
+    ) {
+      this.activate(ready.task, ready.check);
+    } else {
+      if (pending && !ready) this.queueWaits.ended(id, "aborted");
+      this.schedule();
+    }
+  }
+
+  private activate(t: Task, checkProject?: () => void) {
+    t.status = "starting";
+    countTurn(t);
+    delete t.run_started_at;
+    this.store.save(t);
     const completion = Promise.withResolvers<void>();
-    const active = new ActiveTurn(t, this, completion.promise);
+    const active = new ActiveTurn(t, this, completion.promise, checkProject);
 
     this.active.set(t.id, active);
     this.queueWaits.ended(t.id, "success", t.turn);
@@ -461,7 +448,7 @@ export class Control {
         finishStorage(outcome, t.turn);
         this.active.delete(t.id);
         this.queueWaits.capacity(this.active.size >= this.concurrency);
-        if (!this.stopped) queueMicrotask(() => void this.schedule());
+        if (!this.stopped) queueMicrotask(() => this.schedule());
       }
     }
   }
@@ -721,7 +708,7 @@ export class Control {
     } finally {
       for (const id of ids) this.deleting.delete(id);
       for (const path of repositories) this.projectGuard.endRemoval(path);
-      void this.schedule();
+      this.schedule();
     }
   }
 
@@ -769,8 +756,9 @@ export class Control {
       this.store.event(t, "task.interrupted");
     });
 
+    this.preparing.delete(id);
     this.queueWaits.ended(id, "aborted");
-    void this.schedule();
+    this.schedule();
 
     return t;
   }
@@ -971,7 +959,7 @@ export class Control {
 
     if (!review) {
       this.queueWaits.queued(t.id, "followup");
-      void this.schedule();
+      this.schedule();
     }
 
     return sent;
@@ -1045,8 +1033,10 @@ export class Control {
    * Refuses a command the task's provider won't run in a task. It may wait for
    * command discovery, so callers read the task again afterwards.
    */
-  private async checkCommand(t: Task, message: string) {
+  private async checkCommand(task: Task, message: string) {
     if (!slashCommand(message)) return;
+    // A discovery check can apply a new scope. Keep the active turn's options intact.
+    const t = { ...task };
     const provider = await this.approvedProvider(t);
 
     if (!provider) {
@@ -1194,7 +1184,7 @@ export class Control {
     if (advanceQueue(this.store, t, this.busy(t))) {
       this.store.database.afterCommit(() => {
         this.queueWaits.queued(t.id, "resume");
-        void this.schedule();
+        this.schedule();
       });
     }
   }

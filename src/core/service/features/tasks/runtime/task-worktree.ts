@@ -16,7 +16,7 @@ async function changeWorktree<T>(
   try {
     return await c.worktreeChanges.track(id, change(t));
   } finally {
-    void c.schedule();
+    c.schedule();
   }
 }
 

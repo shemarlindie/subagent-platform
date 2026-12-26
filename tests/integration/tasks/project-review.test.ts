@@ -471,6 +471,37 @@ test("revoking settings during sign-in stops further discovery and hides stale r
   expect(status?.models).toBeUndefined();
 });
 
+test("slow checkouts share capacity and interrupt releases a place for another start", async () => {
+  const { c, start, group, answer, get } = await projectReview();
+  c.concurrency = 2;
+  const release = Promise.withResolvers<void>();
+  const materialize = c.workspaces.materialize.bind(c.workspaces);
+
+  const pending = vi
+    .spyOn(c.workspaces, "materialize")
+    .mockImplementation(async (...args) => {
+      if (args[0].workspace_strategy === "worktree") await release.promise;
+      await materialize(...args);
+    });
+
+  try {
+    const first = await start({ workspace_strategy: "worktree" });
+    await answer(group());
+    const second = await start({ workspace_strategy: "worktree" });
+    await until(() => pending.mock.calls.length === 2);
+    const third = await start();
+    expect(get(third.id).status).toBe("queued");
+    await c.interrupt("alice", first.id);
+    await until(() => get(third.id).status === "completed");
+    expect(get(second.id).turn).toBe(0);
+    release.resolve();
+    await until(() => get(second.id).status === "completed");
+    expect(get(first.id)).toMatchObject({ turn: 0, status: "interrupted" });
+  } finally {
+    release.resolve();
+  }
+});
+
 test("a scope change before the first session keeps the original request", async () => {
   const { c, worker, request, start, group, answer, approvals, get } =
     await projectReview();

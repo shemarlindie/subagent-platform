@@ -17,7 +17,7 @@ export async function runTaskTurn(
 ) {
   const t = a.task;
   const signal = a.abort.signal;
-  const newSession = await startTurn(c, t, provider, begin, signal);
+  const newSession = await startTurn(c, a, provider, begin);
   a.armDeadline(runtimeDeadline(t, begin));
 
   const { text: prompt, command } = await turnPrompt(

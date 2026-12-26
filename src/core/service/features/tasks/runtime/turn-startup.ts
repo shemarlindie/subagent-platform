@@ -5,6 +5,7 @@ import { RunError } from "../../providers/run-error.ts";
 import type { Provider } from "../../providers/types.ts";
 import { gitState } from "../../workspaces/git.ts";
 import { worktreeClaimed } from "../storage/task-rows.ts";
+import type { ActiveTurn } from "./active-turn.ts";
 import type { Control } from "./control.ts";
 import { logStartLimited } from "./execution-logging.ts";
 import { limitTurnModel } from "./policy-check.ts";
@@ -27,11 +28,12 @@ export function countTurn(t: Task) {
  */
 export async function startTurn(
   c: Control,
-  t: Task,
+  active: ActiveTurn,
   provider: Provider,
   begin: number,
-  signal: AbortSignal,
 ) {
+  const { task: t, checkProject } = active;
+  const { signal } = active.abort;
   const timing = { task_id: t.id, turn: t.turn };
   const { projects } = c;
 
@@ -50,7 +52,16 @@ export async function startTurn(
     t.project_scope &&
     provider.projectSettings?.discovery?.(defaults, t.project_scope);
 
-  const limited = await limitTurnModel(provider, t, discovery ?? defaults);
+  checkProject?.();
+
+  const limited = await limitTurnModel(
+    provider,
+    t,
+    discovery ?? defaults,
+    checkProject,
+  );
+
+  checkProject?.();
 
   if (limited) {
     c.store.event(t, "agent.limited", limited);

@@ -58,9 +58,10 @@ export interface RunContext {
     /** Publish the successful root once while descendants retain this execution. */
     publishRoot(output: TurnOutput, completedAt: number): void;
     /** Starts a turn for the next queued message and returns it with its submission ID. */
-    nextRoot():
+    nextRoot(): Promise<
       | { submissionId: string; submission: { text: string; command?: string } }
-      | undefined;
+      | undefined
+    >;
     terminal(completedAt: number | undefined): void;
   };
   /** Records a tool edit durably in the task and latest turn. */

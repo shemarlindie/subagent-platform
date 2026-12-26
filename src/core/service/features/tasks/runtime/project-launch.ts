@@ -37,11 +37,13 @@ export async function checkQueuedProject(
   c: Control,
   provider: Provider,
   queued: Task,
+  pending: () => boolean,
 ) {
   const live = () => {
+    if (c.stopped || !pending()) return;
     const task = c.store.find(queued.id, queued.owner);
 
-    return task?.status === "queued" && task.turn === queued.turn && !c.stopped
+    return task?.status === "queued" && task.turn === queued.turn
       ? task
       : undefined;
   };
@@ -80,7 +82,7 @@ export async function checkQueuedProject(
 
     applyScope(c, provider, task, result.scope);
 
-    return task;
+    return { task, check: result.check };
   } catch (error) {
     const task = live();
 

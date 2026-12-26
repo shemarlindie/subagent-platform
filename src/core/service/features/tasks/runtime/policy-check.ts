@@ -167,6 +167,7 @@ export async function limitTurnModel(
   provider: Provider,
   t: Task,
   defaults: SharedSettings,
+  checkProject?: () => void,
 ) {
   if (!t.model || !provider.policy) return undefined;
 
@@ -177,6 +178,8 @@ export async function limitTurnModel(
     .catch(() => undefined);
 
   if (!policy?.available_models) return undefined;
+
+  checkProject?.();
 
   const models =
     (await provider.models?.(defaults, repository).catch(() => [])) ?? [];

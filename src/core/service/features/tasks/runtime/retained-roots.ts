@@ -2,6 +2,7 @@ import type { Provider, RunContext } from "../../providers/types.ts";
 import type { ActiveTurn } from "./active-turn.ts";
 import { runtimeDeadline } from "./budget.ts";
 import type { Control } from "./control.ts";
+import { verifyLaunch } from "./project-launch.ts";
 import {
   deliverNext,
   finishSteers,
@@ -13,15 +14,14 @@ import { countTurn } from "./turn-startup.ts";
 
 /** Finishes and starts root turns on an execution that still owns descendants. */
 export function retainedRoots(
-  control: Pick<
-    Control,
-    "store" | "changes" | "stopped" | "drafts" | "prompts" | "approved"
-  >,
+  control: Control,
   provider: Provider,
   active: ActiveTurn,
 ): Pick<NonNullable<RunContext["execution"]>, "publishRoot" | "nextRoot"> {
   const { store, changes, prompts } = control;
   const { task } = active;
+  let needsNewServer = false;
+  const queued = () => (task.queue_paused ? undefined : task.queue[0]);
 
   return {
     publishRoot(output, completedAt) {
@@ -53,15 +53,24 @@ export function retainedRoots(
         store.save(task);
       });
     },
-    nextRoot() {
-      const next = task.queue[0];
+    async nextRoot() {
+      if (needsNewServer || !queued()) return;
+
+      try {
+        await verifyLaunch(control, task, provider);
+      } catch {
+        // The scheduler will recheck the queued message after this server retires.
+        needsNewServer = true;
+
+        return;
+      }
+
+      // A message can be reordered or cancelled during the check.
+      const next = queued();
 
       if (
-        // A new root needs a fresh check of the worker’s settings and checkout.
-        provider.projectSettings ||
         !task.root_finished_at ||
         control.stopped ||
-        task.queue_paused ||
         !next ||
         !control.approved(task) ||
         active.abort.signal.aborted

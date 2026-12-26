@@ -87,7 +87,8 @@ export async function awaitRetirement(
       "codex",
     );
 
-    const next = trustFrom !== ctx.task.turn + 1 && execution.nextRoot();
+    const next =
+      trustFrom !== ctx.task.turn + 1 && (await execution.nextRoot());
 
     if (next) {
       const following: ExecutionState = {

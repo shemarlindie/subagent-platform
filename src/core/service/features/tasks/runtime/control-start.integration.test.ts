@@ -588,7 +588,7 @@ test("a turn queued before its project is removed fails instead of running", asy
   const queued = await c.start("owner", input(repo), testHost);
   await c.removeProject("owner", repository);
   c.concurrency = 1;
-  void c.schedule();
+  c.schedule();
 
   await until(() => store.get(queued.id, "owner").status === "failed");
 
