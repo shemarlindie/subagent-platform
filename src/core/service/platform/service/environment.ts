@@ -1,6 +1,5 @@
 // Development scripts load this module in plain Node, so it imports only Node
 // built-ins.
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, win32 } from "node:path";
 
@@ -11,8 +10,6 @@ export const windowsPowerShell = win32.join(
 );
 
 const prefix = "SUBAGENT_PLATFORM_";
-/** Releases before the rename used this prefix. Only worker filtering reads it. */
-const legacyPrefix = "SUBAGENT_EXTENSION_FOR_CODEX_";
 
 /** Settings documented for users. */
 type Setting =
@@ -41,14 +38,9 @@ export function clearSetting(name: Setting) {
 export const variableKey = (name: string, platform = process.platform) =>
   platform === "win32" ? name.toUpperCase() : name;
 
-/**
- * Whether a variable belongs to the service. A leftover variable with the
- * legacy prefix can still hold a secret, such as the admin token.
- */
+/** Whether a variable belongs to the service. */
 export function isServiceVariable(name: string, platform = process.platform) {
-  const key = variableKey(name, platform);
-
-  return key.startsWith(prefix) || key.startsWith(legacyPrefix);
+  return variableKey(name, platform).startsWith(prefix);
 }
 
 /** Pass host variables to workers without exposing service settings or its listener port. */
@@ -66,25 +58,11 @@ export function workerEnvironment(
   );
 }
 
-let defaultDirectory: string | undefined;
-
+/** Resolve the configured path relative to the caller's working directory. */
 export function dataDirectory(env: NodeJS.ProcessEnv = process.env) {
   const configured = setting("DATA", env);
-  if (configured) return resolve(configured);
 
-  // Chosen once per process, so a directory created later can't move the
-  // token protection and folder guard away from the state already in use.
-  defaultDirectory ??= chooseDefaultDirectory();
-
-  return defaultDirectory;
-}
-
-function chooseDefaultDirectory() {
-  const shared = join(homedir(), ".local", "share");
-  const current = join(shared, "subagent-platform");
-  const legacy = join(shared, "subagent-extension-for-codex");
-
-  // Git and the database store worktree paths, so an install that has only the
-  // legacy directory keeps it.
-  return !existsSync(current) && existsSync(legacy) ? legacy : current;
+  return configured
+    ? resolve(configured)
+    : join(homedir(), ".local", "share", "subagent-platform");
 }

@@ -201,9 +201,6 @@ export async function httpFixture(t: TestContext) {
 
   assert.ok(opener);
 
-  const readUi = () =>
-    client.readResource({ uri: (opener._meta as any).ui.resourceUri });
-
   const globalOpener = tools.tools.find(
     (tool) => tool.name === "app_open_subagent_platform_global",
   );
@@ -304,7 +301,6 @@ export async function httpFixture(t: TestContext) {
     client,
     tools,
     opener,
-    readUi,
     globalOpener,
     ambientMeta,
     checkSelectedTaskContext,

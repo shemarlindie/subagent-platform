@@ -91,8 +91,9 @@ To undo a database migration, see
 
 Uninstalling a plugin keeps the data directory,
 `~/.local/share/subagent-platform` by default. It holds your tasks, settings and
-the worktrees the service creates. For older installations, check
-[which directory the service uses](configuration.md#legacy-names).
+the worktrees the service creates. Check
+[`SUBAGENT_PLATFORM_DATA`](configuration.md#environment-variables) for an
+override before deleting anything.
 
 1. Finish or stop all tasks, then save any changes you want to keep from task
    worktrees.

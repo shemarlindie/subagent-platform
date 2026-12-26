@@ -27,8 +27,7 @@ Remove anything private first.
 
 <!--
 The last lines of service.log in ~/.local/share/subagent-platform, or in
-~/.local/share/subagent-extension-for-codex if you used Subagent Extension for
-Codex.
+the folder you set with SUBAGENT_PLATFORM_DATA.
 Remove anything private first. Never include the admin-token file or its contents.
 -->
 

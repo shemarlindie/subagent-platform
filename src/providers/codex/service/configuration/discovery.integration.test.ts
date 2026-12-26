@@ -41,7 +41,6 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
     ...env,
     PORT: "1",
     SUBAGENT_PLATFORM_TOKEN: "private",
-    SUBAGENT_EXTENSION_FOR_CODEX_DATA: "private",
   });
 
   expect(launch.env).toEqual(env);
