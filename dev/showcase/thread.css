@@ -24,9 +24,9 @@
     margin-block: calc(-1 * var(--thread-gap)) 0;
     padding-block: 0;
     overflow: clip;
+    opacity: 0;
   }
   /* Waits for most of the space, so the text doesn't look cut off. */
-  0%,
   35% {
     opacity: 0;
   }

@@ -308,7 +308,7 @@ button {
   margin: 6px 0 0;
   font-size: 11px;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 .host-settings {
   display: grid;

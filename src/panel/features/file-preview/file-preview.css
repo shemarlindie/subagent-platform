@@ -584,6 +584,7 @@
     .hljs-number,
     .hljs-literal,
     .hljs-variable,
+    /* stylelint-disable-next-line selector-class-pattern -- highlight.js supplies this class. */
     .hljs-built_in,
     .hljs-symbol
   ) {

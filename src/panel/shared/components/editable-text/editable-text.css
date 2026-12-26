@@ -48,6 +48,7 @@
   border-radius: 5px;
 }
 .editable-text[data-editing] .editable-text-editor {
+  box-shadow: 0 0 0 1px var(--line);
   transition: height var(--motion-base) var(--ease-out);
 }
 .editable-text-editor :is(input, textarea) {
@@ -65,9 +66,6 @@
   resize: none;
   overflow: hidden;
   overflow-wrap: anywhere;
-}
-.editable-text[data-editing] .editable-text-editor {
-  box-shadow: 0 0 0 1px var(--line);
 }
 .editable-text-editor input {
   height: calc(1lh + 4px);
