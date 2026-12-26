@@ -55,7 +55,7 @@ export function projectGroups(groups: ProjectTasks[], countsUnloaded: boolean) {
 
     const rows = capped
       ? { tasks: shown, viewAll: hidden.length + unloaded > 0 }
-      : { tasks: shown, unloaded, note: project === MISSING_CHECKOUTS };
+      : { tasks: shown, unloaded };
 
     return {
       project,
@@ -68,6 +68,7 @@ export function projectGroups(groups: ProjectTasks[], countsUnloaded: boolean) {
       block: {
         heading: "group",
         lines: taskLines,
+        note: open && project === MISSING_CHECKOUTS,
         ...(open ? rows : { tasks: [] }),
       } satisfies ListBlock,
     };

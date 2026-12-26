@@ -1,3 +1,4 @@
+import { MISSING_CHECKOUTS } from "../../../../../core/shared/projects/project-key.ts";
 import {
   chatProjectGroups,
   hiddenProjectRequests,
@@ -124,6 +125,19 @@ export function ProjectSelect() {
         })),
       ]
     : projectOptions(projectChoices(state));
+
+  // Claude's picker shows only the label. Use paths when project names collide.
+  const byName = Map.groupBy(options, (option) => option.label);
+
+  for (const sameName of byName.values()) {
+    if (sameName.length < 2) continue;
+
+    for (const option of sameName) {
+      if (option.value && option.value !== MISSING_CHECKOUTS) {
+        option.label = option.value;
+      }
+    }
+  }
 
   return (
     <Select
