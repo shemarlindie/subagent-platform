@@ -23,16 +23,19 @@ test("the project filter groups worktrees and reveals input from another project
 
   otherTasks.push({
     id: "waiting",
-    title: "Check release",
-    status: "running",
-    live_activity: { text: "Needs input" },
+    status: "waiting",
+    pending_input: {
+      id: "release",
+      kind: "permission",
+      tool: "Edit",
+      input: {},
+    },
   });
 
   await waitFor("hidden-project-input");
   expect(await ui.find({ key: "task-waiting" })).toBeUndefined();
   await press("hidden-project-input");
-  await waitFor("conversation");
-  expect(await ui.find({ type: "Text", text: "Check release" })).toBeDefined();
+  await waitFor("permission:release-allow");
 });
 
 test("only Allow tasks approves the displayed project", async ($, on) => {

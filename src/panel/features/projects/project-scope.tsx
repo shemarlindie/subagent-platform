@@ -101,7 +101,9 @@ export function ProjectScope() {
             variant="ghost"
             className="project-input"
             disabled={disabled}
-            onClick={() => openProjectRequest(controller, hidden.id)}
+            onClick={() =>
+              controller.run(() => openProjectRequest(controller, hidden.id))
+            }
           >
             <TaskStatusIcon tone="attention" />
             {hidden.count}

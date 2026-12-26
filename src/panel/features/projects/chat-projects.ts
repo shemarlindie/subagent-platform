@@ -101,11 +101,12 @@ export function hiddenProjectRequests(
   };
 }
 
-/** Reveal a request outside the chat's project filter, even during a search. */
+/** Reveal a task that needs input outside the current project or search. */
 export function openProjectRequest(controller: Controller, id: string) {
   controller.setSearch("");
   controller.setFilter("attention");
-  controller.run(() => controller.selection.select(id, "chat"));
+
+  return controller.selection.select(id, "chat");
 }
 
 /** Name the first destination and explain what the badge counts. */

@@ -22,8 +22,9 @@ import type {
   Filter,
   Task,
 } from "../../../../../panel/features/tasks/types.ts";
-import { Action, IconAction } from "../../ui/action.tsx";
-import { Box, Select } from "../../ui/elements.ts";
+import { Action, actionPress } from "../../ui/action.tsx";
+import { Dot } from "../../ui/dot.tsx";
+import { Box, Button, Select, Text } from "../../ui/elements.ts";
 import { Tooltip } from "../../ui/tooltip.tsx";
 import { view } from "../../ui/view.ts";
 
@@ -117,26 +118,19 @@ export function ProjectSelect() {
   if (groups && groups.size < 2) return null;
 
   const options = groups
-    ? [
-        { value: "", label: "All projects" },
-        ...Array.from(groups.keys(), (value) => ({
-          value,
-          label: projectScopeName(value, projects),
-        })),
-      ]
+    ? ["", ...groups.keys()].map((value) => ({
+        value,
+        label: projectScopeName(value, projects),
+      }))
     : projectOptions(projectChoices(state));
 
   // Claude's picker shows only the label. Use paths when project names collide.
   const byName = Map.groupBy(options, (option) => option.label);
 
-  for (const sameName of byName.values()) {
-    if (sameName.length < 2) continue;
-
-    for (const option of sameName) {
-      if (option.value && option.value !== MISSING_CHECKOUTS) {
-        option.label = option.value;
-      }
-    }
+  for (const option of options) {
+    if (!option.value || option.value === MISSING_CHECKOUTS) continue;
+    if (byName.get(option.label)?.length === 1) continue;
+    option.label = option.value;
   }
 
   return (
@@ -160,22 +154,35 @@ function HiddenProjectInput() {
   );
 
   if (!hidden) return null;
+  const disabled = !state.connected || state.busy;
 
   return (
     <Box flexGrow={1} justifyContent="flex-end">
       <Tooltip
         id="hidden-project-input"
-        text="Open a request from another project"
+        text="Open the next task that needs input"
       >
-        <IconAction
-          id="hidden-project-input"
-          icon="alert"
-          warning
-          text={String(hidden.count)}
+        <Button
+          key="hidden-project-input"
+          plain
           label={hidden.label}
-          disabled={!state.connected || state.busy}
-          onPress={() => openProjectRequest(controller, hidden.id)}
-        />
+          onPress={actionPress(
+            () => openProjectRequest(controller, hidden.id),
+            disabled,
+          )}
+        >
+          <Box
+            alignItems="center"
+            columnGap={0.5}
+            paddingX="sm"
+            minHeight={1.4}
+          >
+            <Dot tone="attention" />
+            <Text tabular dimColor={disabled}>
+              {hidden.count}
+            </Text>
+          </Box>
+        </Button>
       </Tooltip>
     </Box>
   );

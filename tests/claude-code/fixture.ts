@@ -3,6 +3,7 @@ import { mock, type Engine } from "claude-code/testing";
 
 import type { ChatMessage } from "../../src/core/shared/tasks/conversation/chat.ts";
 import type { TaskDeletionPreview } from "../../src/core/shared/tasks/deletion-contract.ts";
+import type { PanelTask } from "../../src/core/shared/tasks/task-list.ts";
 import type { ViewRequest } from "../../src/panel/app/state/panel-view.ts";
 
 const repository = "/demo/project";
@@ -49,7 +50,7 @@ export async function openPane($: Engine, on: On) {
 
   const messages: ChatMessage[] = [];
   const reads: number[] = [];
-  const otherTasks: Record<string, unknown>[] = [];
+  const otherTasks: Partial<PanelTask>[] = [];
 
   function reply(text: string) {
     const event_id = messages.length + 1;
