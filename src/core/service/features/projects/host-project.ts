@@ -12,7 +12,7 @@ import {
 import { within } from "../workspaces/workspace.ts";
 import { assertPlainFolderAllowed } from "./projects.ts";
 
-type HostProject = { repository: string; git?: GitState };
+export type HostProject = { repository: string; git?: GitState };
 
 /** Codex can automatically add a chat's Git root even before the first commit. */
 export const isGitRoot = (candidate: HostProject) =>

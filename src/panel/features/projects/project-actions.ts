@@ -1,3 +1,4 @@
+import { reviewableProject } from "../../../core/shared/projects/project-access.ts";
 import { selectedTask } from "../../app/state/selectors.ts";
 import type { Project, Snapshot, Task } from "../../app/state/types.ts";
 import type { UndoRecorder } from "../../app/state/undo-history.ts";
@@ -5,6 +6,7 @@ import { errorMessage } from "../../shared/utils/error-message.ts";
 import { renamedProject, withoutProject } from "./project-list.ts";
 import { mutateProject, type ProjectRemoval } from "./project-mutation.ts";
 import { projectUndoSteps } from "./project-undo.ts";
+import type { ProjectAccessState } from "./types.ts";
 
 interface ProjectActionContext {
   snapshot(): Snapshot;
@@ -312,6 +314,65 @@ export class ProjectActions {
     }
 
     await this.registerAndList(repository);
+  }
+
+  /** A second launch cannot replace the folder waiting for the user's decision. */
+  requestAccess(repository: unknown, source: ProjectAccessState["source"]) {
+    if (
+      this.closed() ||
+      this.state().projectAccess ||
+      !reviewableProject(repository)
+    ) {
+      return false;
+    }
+
+    this.patch({ projectAccess: { repository, source } });
+
+    return true;
+  }
+
+  /**
+   * Save the project list and drop replayed requests for approved folders.
+   * A rejected start can be newer than the list, so its review stays open.
+   */
+  listReceived(projects: Project[]) {
+    const { projectAccess } = this.state();
+
+    const approved =
+      projectAccess?.source === "launch" &&
+      // A parent grant alone doesn't cover a plain folder inside it.
+      projects.some((row) => row.repository === projectAccess.repository);
+
+    this.patch({
+      projects,
+      projectsLoaded: true,
+      ...(approved && { projectAccess: undefined }),
+    });
+  }
+
+  dismissAccess(review: ProjectAccessState) {
+    if (this.state().projectAccess === review) {
+      this.patch({ projectAccess: undefined });
+    }
+  }
+
+  /** A late response belongs only to the request the user approved. */
+  async approveAccess(review: ProjectAccessState) {
+    if (this.state().projectAccess !== review || review.saving) return;
+
+    const saving = { ...review, saving: true, error: undefined };
+    this.patch({ projectAccess: saving });
+
+    try {
+      await this.approveExact(review.repository);
+      this.dismissAccess(saving);
+    } catch (error) {
+      if (this.state().projectAccess === saving) {
+        this.patch({
+          projectAccess: { ...review, error: errorMessage(error) },
+        });
+      }
+    }
   }
 
   /** Approve only the displayed path, keeping the current view and task defaults. */

@@ -13,7 +13,6 @@ const rejectionMessages = new Set([
   "Unknown user tool",
   "User tools require a user interface",
   "Task not found",
-  "Repository outside allowed roots (register this repository or approve its parent)",
   "Task belongs to a different conversation",
   "Task belongs to a different repository",
   WORKTREE_NEEDS_GIT,
@@ -59,7 +58,10 @@ export async function observeTool<T>(
           ...fields,
           outcome: "rejected",
           error_type: error instanceof Error ? error.name : "NonError",
-          error_category: errorCategory(error),
+          error_category:
+            error instanceof ProjectTargetError
+              ? "project"
+              : errorCategory(error),
         });
       } else {
         logError("tool.completed", error, fields);

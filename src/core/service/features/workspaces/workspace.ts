@@ -4,13 +4,7 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { type Task } from "../../../shared/tasks/model.ts";
 import { logEvent } from "../../platform/logging/logger.ts";
 import { listedWorktrees, worktreeMain } from "./checkout.ts";
-import {
-  git,
-  gitRepositoryRoot,
-  gitState,
-  gitWorkTreeRoot,
-  WORKTREE_NEEDS_GIT,
-} from "./git.ts";
+import { git, gitState, gitWorkTreeRoot, WORKTREE_NEEDS_GIT } from "./git.ts";
 import { branchTip, workspaceDeletion } from "./workspace-deletion.ts";
 import { worktreeChanges } from "./worktree-changes.ts";
 
@@ -48,6 +42,18 @@ export function untrustedNetworkPath(path: string, trusted: string[]) {
 /** A task destination the caller must change or get approved. */
 export class ProjectTargetError extends Error {
   override name = "ProjectTargetError";
+}
+
+/** The access check found no grant for this canonical destination. */
+export class RepositoryNotApproved extends ProjectTargetError {
+  override name = "RepositoryNotApproved";
+
+  constructor(
+    readonly repository: string,
+    message = "Repository outside allowed roots",
+  ) {
+    super(message);
+  }
 }
 
 /**
@@ -163,18 +169,23 @@ export class Workspaces {
       const linked = main ? await listedWorktrees(main).catch(() => []) : [];
 
       if (!linked.some((entry) => entry.path === actual)) {
-        throw new Error("Repository outside allowed roots");
+        throw new RepositoryNotApproved(actual);
       }
 
       inheritedFrom = main;
     }
 
     // Only an exact approved root may run without Git.
-    const root = registered
-      ? ((await gitWorkTreeRoot(actual)) ?? actual)
-      : await gitRepositoryRoot(actual);
+    const root = await gitWorkTreeRoot(actual);
 
-    if (root !== actual) throw new Error("Use repository root");
+    if (!root && !registered) {
+      throw new RepositoryNotApproved(
+        actual,
+        "A parent approval only covers Git repositories.",
+      );
+    }
+
+    if (root && root !== actual) throw new Error("Use repository root");
 
     return { repository: actual, inheritedFrom };
   }

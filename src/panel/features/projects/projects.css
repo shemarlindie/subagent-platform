@@ -276,13 +276,18 @@
   overflow-wrap: anywhere;
 }
 
+.project-access-overlay,
 .folder-trust-overlay {
   z-index: 12;
 }
+.project-access.dialog,
 #folder-trust-dialog.dialog {
   z-index: 13;
   width: min(420px, calc(100vw - 32px));
   overflow-wrap: anywhere;
+}
+.project-access-path {
+  white-space: pre-wrap;
 }
 .folder-trust-actions {
   display: grid;

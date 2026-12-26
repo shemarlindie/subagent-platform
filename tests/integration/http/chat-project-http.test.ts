@@ -10,6 +10,7 @@ import { fixtureProvider } from "../../../dev/service/fixture-provider-test-help
 import { projectFixture } from "../../../src/core/service/features/projects/projects-test-harness.ts";
 import type { Projects } from "../../../src/core/service/features/projects/projects.ts";
 import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
+import type { PanelOutput } from "../../../src/core/shared/panel/panel-contract.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { testHost } from "../../support/helpers.ts";
@@ -93,7 +94,7 @@ async function expectReview(start: Promise<Response>, repository: string) {
   assert.ok(error.includes(args), error);
 }
 
-test("read-only tools and other destinations never register the chat root", async (t) => {
+test("Codex directs both callers to approve only the requested project", async (t) => {
   const f = await fixture(t);
   const repository = await f.repo("trusted");
   const headers = { ...f.bearer, ...hostHeader(repository) };
@@ -108,20 +109,74 @@ test("read-only tools and other destinations never register the chat root", asyn
 
   assert.deepEqual(registered(f), []);
 
-  const other = await f.repo("other");
-  const nested = await f.repo("trusted/nested");
+  async function blockedStart(target: string) {
+    const body = startTask(target);
+    const parent = await f.post("/api/tools/start_task", body, headers);
+    const panel = await f.post("/api/user-tools/app_start_task", body, headers);
 
-  for (const target of [other, nested]) {
-    const refused = await f.post(
-      "/api/tools/start_task",
-      startTask(target),
-      headers,
-    );
+    assert.equal(parent.status, 400);
+    const { error } = await parent.json();
+    assert.match(error, /open_subagent_platform/);
+    assert.ok(error.includes(JSON.stringify({ review_project: target })));
+    assert.equal(panel.status, 200);
+    const { result } = await panel.json();
+    assert.equal(result.review_project, target);
+    assert.ok(result.message.includes(target));
+    assert.ok(error.includes(result.message));
 
-    assert.equal(refused.status, 400);
-    assert.match((await refused.json()).error, /outside allowed roots/);
+    if (target === repository) {
+      assert.match(result.message, /Allow tasks here/);
+    } else {
+      assert.match(result.message, /sidebar.*Manage projects… → Add project/);
+      assert.doesNotMatch(result.message, /Allow tasks here/);
+    }
+
     assert.deepEqual(registered(f), []);
+    assert.equal(f.c.store.all().length, 0);
   }
+
+  const other = await f.repo("other");
+  await blockedStart(other);
+  await blockedStart(await f.repo("trusted/nested"));
+
+  await f.setAuto(false);
+  await blockedStart(repository);
+  await blockedStart(other);
+
+  const approval = { repository: other, exact: true };
+  await f.post("/api/user-tools/app_register_project", approval, f.cookie);
+
+  await expectTarget(
+    f.post("/api/tools/start_task", startTask(other), headers),
+    other,
+  );
+
+  assert.deepEqual(registered(f), [other]);
+});
+
+test("a parent grant leaves a plain folder inside it available for separate approval", async (t) => {
+  const f = await fixture(t);
+  const notes = join(f.dir, "notes");
+  await mkdir(notes);
+  await f.projects.register(f.dir, "parent");
+
+  const headers = { ...f.bearer, ...hostHeader(f.dir) };
+  const current = await f.post("/api/tools/get_current_project", {}, headers);
+  const { result } = await current.json();
+  assert.match(result.next_step, /Choose a Git repository inside it/);
+
+  const start = (path: string) =>
+    f.post("/api/tools/start_task", startTask(path), headers);
+
+  const parent = await start(f.dir);
+  assert.equal(parent.status, 400);
+  assert.equal((await parent.json()).error, result.next_step);
+
+  const child = await start(notes);
+  assert.equal(child.status, 400);
+  const request = JSON.stringify({ review_project: notes });
+  assert.ok((await child.json()).error.includes(request));
+  assert.deepEqual(registered(f), [f.dir]);
 });
 
 test("Codex rejects a subfolder target before approving the discovered root", async (t) => {
@@ -136,25 +191,24 @@ test("Codex rejects a subfolder target before approving the discovered root", as
   assert.equal(result.repository, repository);
   assert.deepEqual(registered(f), []);
 
-  const refused = await f.post(
-    "/api/tools/start_task",
-    startTask(src),
-    headers,
-  );
+  const start = (path: string) =>
+    f.post("/api/tools/start_task", startTask(path), headers);
 
-  assert.equal(refused.status, 400);
-  assert.deepEqual(registered(f), []);
-  assert.equal(f.c.store.all().length, 0);
-  assert.ok((await refused.json()).error.endsWith(repository));
+  for (const auto of [false, true]) {
+    await f.setAuto(auto);
+    const refused = await start(src);
+    assert.equal(refused.status, 400);
 
-  const retry = await f.post(
-    "/api/tools/start_task",
-    startTask(result.repository),
-    headers,
-  );
+    assert.equal(
+      (await refused.json()).error,
+      `Use the repository root ${repository}`,
+    );
 
-  assert.equal(retry.status, 200);
-  assert.equal((await retry.json()).result.repository, repository);
+    assert.deepEqual(registered(f), []);
+    assert.equal(f.c.store.all().length, 0);
+  }
+
+  await expectTarget(start(result.repository), repository);
   assert.deepEqual(registered(f), [repository]);
 });
 
@@ -194,17 +248,9 @@ test("HTTP auto-registration rejects model opt-out, body and cookie spoofing, an
   });
 
   assert.deepEqual(registered(f), []);
-  await f.setAuto(false);
-
-  await f.post("/api/tools/start_task", startTask(repository), {
-    ...f.bearer,
-    ...hostHeader(repository),
-  });
-
-  assert.deepEqual(registered(f), []);
 });
 
-test("MCP get_current_project reports the thread root without registering it", async (t) => {
+test("MCP keeps the thread root separate from a project approval request", async (t) => {
   const f = await fixture(t);
   const repository = await f.repo("mcp-project");
   const client = await f.connect();
@@ -237,11 +283,34 @@ test("MCP get_current_project reports the thread root without registering it", a
   assert.equal(current.auto_register_on_task_start, true);
   assert.match(String(current.next_step), /Allow tasks here/);
 
-  await client.callTool({
-    name: "open_subagent_platform",
-    arguments: {},
+  const other = await f.repo("another");
+
+  const denied = await client.callTool({
+    name: "app_start_task",
+    arguments: startTask(other),
     _meta,
   });
+
+  assert.partialDeepStrictEqual(denied.structuredContent, {
+    result: { review_project: other },
+  });
+
+  const open = (args: Record<string, unknown>) =>
+    client.callTool({ name: "open_subagent_platform", arguments: args, _meta });
+
+  const review = await open({ review_project: other });
+  const launch = review.structuredContent as PanelOutput;
+  assert.equal(launch.review_project, other);
+  assert.equal(launch.panel_project_candidate?.repository, repository);
+  assert.equal(launch.panel_scope.repository, undefined);
+
+  for (const args of [
+    { review_project: "relative" },
+    { review_project: "/misleading\npath" },
+    { review_project: other, task_id: "x" },
+  ]) {
+    assert.equal((await open(args)).isError, true);
+  }
 
   assert.deepEqual(registered(f), []);
 });

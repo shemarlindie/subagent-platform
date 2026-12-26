@@ -26,6 +26,16 @@ test("removing the panel's project resets its repository", () => {
     "repository",
   );
 
+  const pending = state({
+    repository: gone.repository,
+    projectAccess: { repository: "/worktrees/linked", source: "start" },
+  });
+
+  assert.equal(
+    projectRemovalReset(pending, [kept], [gone], undefined),
+    undefined,
+  );
+
   // A chat scope keeps its repository; the chat chooses it.
   assert.equal(
     projectRemovalReset(

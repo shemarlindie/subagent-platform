@@ -14,3 +14,10 @@ export type Project = {
   /** The chat's unregistered project, added when a task starts with it. */
   pending?: boolean;
 };
+
+export interface ProjectAccessState {
+  repository: string;
+  source: "launch" | "start";
+  saving?: boolean;
+  error?: string;
+}

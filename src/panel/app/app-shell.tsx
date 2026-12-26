@@ -1,6 +1,8 @@
 import { useEffect, useInsertionEffect } from "react";
 
 import { LoginForm } from "../features/auth/login-form.tsx";
+import { ProjectAccess } from "../features/projects/project-access.tsx";
+import { visibleProjectAccess } from "../features/projects/selectors.ts";
 import { InlinePreview } from "../features/tasks/list/inline-preview.tsx";
 import { useUnreadTitle } from "../features/tasks/unread/use-unread-title.ts";
 import { ActionFailureBanner } from "../shared/components/action-failure/action-failure-banner.tsx";
@@ -42,14 +44,11 @@ export function AppShell() {
   const controller = useController();
   const { embedded } = controller.transport;
 
-  const { selected, browsing, newTask, host, error, dialog } = useSnapshot([
-    "selected",
-    "browsing",
-    "newTask",
-    "host",
-    "error",
-    "dialog",
-  ]);
+  const { selected, browsing, newTask, host, error, dialog, review } =
+    useSnapshot(
+      ["selected", "browsing", "newTask", "host", "error", "dialog"],
+      visibleProjectAccess,
+    );
 
   const compact = isCompact({ host }, embedded);
   // The open dialog shows action failures in its place.
@@ -67,7 +66,7 @@ export function AppShell() {
   return (
     <>
       {compact ? (
-        <InlinePreview />
+        !review && <InlinePreview />
       ) : (
         <>
           <Presence show={Boolean(error)}>
@@ -91,6 +90,7 @@ export function AppShell() {
         </>
       )}
       <DialogHost suspended={compact} />
+      {review && <ProjectAccess review={review} inline={compact} />}
     </>
   );
 }
