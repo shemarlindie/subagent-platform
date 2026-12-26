@@ -1,6 +1,9 @@
 import type { Frame, Page } from "@playwright/test";
 
-import { browserErrorMessage } from "../../panel/capture/capture-browser.ts";
+import {
+  browserErrorMessage,
+  watchConsoleErrors,
+} from "../../panel/capture/capture-browser.ts";
 import type { Size } from "../../panel/capture/panel-layout.ts";
 import { screenshotPanel } from "../../panel/capture/panel-screenshot.ts";
 import { waitForPanelAnimations } from "../../panel/capture/panel-video.ts";
@@ -63,11 +66,7 @@ export async function desktop(
   const logged: string[] = [];
   consoleErrors.set(page, logged);
 
-  page.on("console", (message) => {
-    if (message.type() === "error") {
-      logged.push(browserErrorMessage(message.text()));
-    }
-  });
+  watchConsoleErrors(page, (message) => logged.push(message));
 
   await page.goto(origin + (zoom ? ZOOMED_PATH : ""));
 
@@ -80,7 +79,11 @@ export async function desktop(
         "window.measured.then(() => window.viewport, () => undefined)",
       );
 
-  if (!grid) throw new Error("Claude Desktop replay failed to load.");
+  if (!grid) {
+    throw new Error(
+      "Claude Desktop replay failed to load. Inspect the CLI drawing with `npm run panel:capture -- --surface claude-code --tree`.",
+    );
+  }
 
   const frame = await draw(grid);
 

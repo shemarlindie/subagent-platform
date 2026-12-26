@@ -12,9 +12,9 @@ import {
   watchBounds,
 } from "./capture-bounds.ts";
 import {
-  browserErrorMessage,
   checkPageErrors,
   devServer,
+  watchConsoleErrors,
   watchPageErrors,
   withBrowser,
   type CaptureSide,
@@ -246,11 +246,9 @@ export async function withPanel(
       },
     });
 
-    page.on("console", (message) => {
-      if (message.type() === "error") {
-        console.error(`Console error: ${browserErrorMessage(message.text())}`);
-      }
-    });
+    watchConsoleErrors(page, (message) =>
+      console.error(`Console error: ${message}`),
+    );
 
     watchPageErrors(page, capture);
 

@@ -32,9 +32,7 @@
       // A missing export or context stops the renderer before it can measure.
       const failed = (event) =>
         measured.reject(
-          new Error(
-            `Claude Desktop renderer failed to load. ${event.message} Use --tree to inspect the CLI drawing.`,
-          ),
+          new Error(`Claude Desktop renderer failed to load. ${event.message}`),
         );
       window.addEventListener("error", failed);
       const stopWatching = () => window.removeEventListener("error", failed);

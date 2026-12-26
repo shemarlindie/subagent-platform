@@ -16,6 +16,18 @@ export type CaptureServer = { origin: string; close?: () => Promise<void> };
 
 export type CaptureSide = { label: string; errors: string[] };
 
+/** Keep React's warning arguments and component names on later lines. */
+export function watchConsoleErrors(
+  page: Page,
+  report: (message: string) => void,
+) {
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      report(redactText(stripVTControlCharacters(message.text())));
+    }
+  });
+}
+
 /** Keep the first nonempty line without the browser stack or bearer credentials. */
 export function browserErrorMessage(message: string) {
   const text = stripVTControlCharacters(message).trimStart();
