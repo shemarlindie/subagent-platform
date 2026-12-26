@@ -5,12 +5,8 @@ import { FILTER_LABELS, groupSignals } from "./selectors.ts";
 import { TaskStatusIcon } from "./task-status-icon.tsx";
 
 type GroupSignalsProps = {
-  /** The tasks a collapsed group or "Show more" hides. */
   tasks: Task[];
-  /**
-   * Names each dot's filter on hover. A collapsed header's dots hide on hover,
-   * where the project menu takes their place, so only "Show more" names them.
-   */
+  /** Collapsed headers replace the dots with a menu on hover. */
   tooltips?: boolean;
 };
 
@@ -47,10 +43,8 @@ function Signal({ show, label, tooltip, tone }: SignalProps) {
 }
 
 /**
- * Flags hidden tasks that have something unread, need attention or are
- * working, in the filters' order. Each dot folds in and out, so its neighbours
- * slide over. Screen readers hear one phrase in place of the dots, such as
- * ", including unread and working".
+ * Dots follow the filter order and fold in and out as tasks change.
+ * Screen readers hear one phrase, such as ", including unread and working".
  */
 export function GroupSignals({ tasks, tooltips }: GroupSignalsProps) {
   const { attention, working, unread } = groupSignals(tasks);
@@ -73,7 +67,11 @@ export function GroupSignals({ tasks, tooltips }: GroupSignalsProps) {
       <Signal
         show={Boolean(attention)}
         tone="attention"
-        label={FILTER_LABELS.attention}
+        label={
+          attention === "paused"
+            ? "Waiting for rate limit reset"
+            : "Needs input"
+        }
         tooltip={tooltips}
       />
       <Signal

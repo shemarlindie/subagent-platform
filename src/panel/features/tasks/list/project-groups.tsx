@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { MISSING_CHECKOUTS } from "../../../../core/shared/projects/project-key.ts";
 import { READ_COMPLETED_PAGE_SIZE } from "../../../../core/shared/tasks/read-completed-pages.ts";
-import type { Project, Task } from "../../../app/state/types.ts";
+import type { Task } from "../../../app/state/types.ts";
 import { useCollapsedProjects } from "./collapsed-projects.ts";
 import { ProjectGroupMenu } from "./project-group-menu.tsx";
 import { GROUP_ROW_LIMIT, groupRows, type ProjectTasks } from "./selectors.ts";
@@ -97,19 +97,19 @@ export function useProjectGroups(
 
 type ProjectGroupsProps = {
   model: ReturnType<typeof useProjectGroups>;
-  choices: Map<string, Project>;
+  canShowOnly: (project: string) => boolean;
   projectName: (project: string) => string;
-  /** The project whose next page of read completed tasks is loading. */
-  loading?: string;
+  /** Whether the project's first or next page of completed work is loading. */
+  pageLoading: (project: string, unloaded: number) => boolean;
   renderRows: (tasks: Task[]) => ReactNode;
 };
 
 /** The all-projects task list accordion. */
 export function ProjectGroups({
   model,
-  choices,
+  canShowOnly,
   projectName,
-  loading,
+  pageLoading,
   renderRows,
 }: ProjectGroupsProps) {
   return (
@@ -125,13 +125,13 @@ export function ProjectGroups({
           key={group.project}
           {...group}
           name={projectName(group.project)}
-          loading={loading === group.project}
+          loading={pageLoading(group.project, group.unloaded)}
           onShowMore={showMore}
           onShowLess={showLess}
           actions={
             group.project !== MISSING_CHECKOUTS && (
               <ProjectGroupMenu
-                target={choices.get(group.project)}
+                canShowOnly={canShowOnly(group.project)}
                 project={group.project}
                 name={projectName(group.project)}
               />

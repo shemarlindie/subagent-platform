@@ -670,6 +670,7 @@ test("a refresh cannot reverse an unpin while the worker keeps updating", async 
     if (current()?.pin_position !== undefined) repinned();
   });
 
+  controller.applyScope({ ...transport.context, tasks: [pinned] }, false);
   const updated = { ...pinned, turn: 2 };
   transport.tasks = [updated];
   await controller.refresh();

@@ -16,6 +16,7 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import { acceptsHostDirectory } from "../../../src/core/shared/panel/panel-contract.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import type { UiStatePersistence } from "../../../src/panel/app/state/types.ts";
 import { browserUiState } from "../../../src/panel/app/view-state.ts";
@@ -430,7 +431,13 @@ export function Host() {
       } else if (served === "fixture service") {
         result = await fixtureServiceCall(name, args);
       } else {
-        result = fixtureCall(name, args, {
+        const input =
+          name === "get_panel_context" &&
+          acceptsHostDirectory(args, current.threadId)
+            ? { ...fixtureLaunchArgs(current), ...args }
+            : args;
+
+        result = fixtureCall(name, input, {
           parentApproval,
           ...fixtureOptions(current),
           ...projectEdits.current,

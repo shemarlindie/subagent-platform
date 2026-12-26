@@ -25,6 +25,7 @@ function setup(overrides: Partial<Snapshot> = {}) {
     connection: "Connected",
     repository: "/repo",
     projects: [{ repository: "/repo", name: "My project", kind: "repository" }],
+    chatProject: overrides.conversation ? null : undefined,
     ...overrides,
   };
 

@@ -186,7 +186,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     assert.equal(
       (opener._meta as any).ui.resourceUri,
-      "ui://subagent-platform/app-v11",
+      "ui://subagent-platform/app-v12",
     );
 
     const resources = await client.listResources();
@@ -195,7 +195,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       resources.resources.some(
         (resource) =>
           resource.name === "Delegated Work" &&
-          resource.uri === "ui://subagent-platform/app-v11",
+          resource.uri === "ui://subagent-platform/app-v12",
       ),
     );
 
@@ -220,7 +220,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     assert.ok(uiContent);
 
-    assert.equal(uiContent.uri, "ui://subagent-platform/app-v11");
+    assert.equal(uiContent.uri, "ui://subagent-platform/app-v12");
     assert.equal(uiContent.mimeType, "text/html;profile=mcp-app");
     assert.ok("text" in uiContent);
 
@@ -345,23 +345,24 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     await checkSelectedTaskContext(client);
 
+    // The launch target and the chat's work can be in different projects.
     const scopedOpen = await client.callTool({
       name: "open_subagent_platform",
-      arguments: { conversation_id: "conversation-a" },
+      arguments: { conversation_id: "conversation-c", repository: dir },
     });
 
     assert.deepEqual(panel(scopedOpen).panel_scope, {
-      conversation_id: "conversation-a",
+      conversation_id: "conversation-c",
       repository: dir,
       revision: "HEAD",
     });
 
-    assert.deepEqual(
-      (panel(scopedOpen).tasks as { id: string }[]).map((task) => task.id),
-      ["current-thread"],
-    );
+    assert.deepEqual(opened(scopedOpen), {
+      tasks: ["other-project"],
+      counted: 0,
+    });
 
-    assert.equal(scopedOpen._meta?.conversation_id, "conversation-a");
+    assert.equal(scopedOpen._meta?.conversation_id, "conversation-c");
     assert.equal(open._meta?.bootstrap, undefined);
     assert.equal(open._meta?.origin, undefined);
 
@@ -375,6 +376,11 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       conversation_id: "conversation-a",
       repository: dir,
       revision: "HEAD",
+    });
+
+    assert.deepEqual(opened(nativeOpen), {
+      tasks: ["current-thread"],
+      counted: 0,
     });
 
     const nativeTasks = await client.callTool({

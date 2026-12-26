@@ -8,6 +8,7 @@ import {
 import { useSnapshot } from "../../../../app/state/controller-context.tsx";
 import type { NewTaskState, Project } from "../../../../app/state/types.ts";
 import { useAutoList } from "../../../../shared/components/motion/auto-list.ts";
+import { scopedProject } from "../../../projects/selectors.ts";
 import type { DelegateFormState } from "../../delegate-initial-values.ts";
 import type { DelegateValues } from "../../delegate-values.ts";
 import { workerFor, type TaskWorker } from "../../delegation.ts";
@@ -46,6 +47,7 @@ export function NewTaskOptions({
   worker,
 }: NewTaskOptionsProps) {
   const busy = useSnapshot((snapshot) => snapshot.busy);
+  const scoped = Boolean(scopedProject(state));
 
   const form = useFormContext<DelegateValues>();
   const { control, getValues, setValue } = form;
@@ -132,13 +134,13 @@ export function NewTaskOptions({
       role="group"
       aria-label="Task options"
     >
-      {(!state.repository ||
+      {(!scoped ||
         state.project ||
         choices.length > 1 ||
         repository !== state.repository) && (
         <ProjectChip
           projects={choices}
-          scoped={!!state.repository}
+          scoped={scoped}
           added={newTask.addedProject}
           loading={
             statuses.projects === "loading" || statuses.context === "loading"

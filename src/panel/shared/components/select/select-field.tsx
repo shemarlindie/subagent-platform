@@ -9,6 +9,8 @@ import { SelectTrigger } from "./select-trigger.tsx";
 export type SelectOption = {
   value: string;
   label: string;
+  /** Inline content after the label, shown only in the menu. */
+  labelSuffix?: ReactNode;
   /** Custom selected value when the menu label needs different formatting. */
   valueContent?: ReactNode;
   /** Secondary text shown under the label in the menu. */

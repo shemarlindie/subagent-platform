@@ -24,24 +24,25 @@ export const PROJECT_TARGET_FIELDS = [
   "projectCandidateGit",
 ] as const;
 
-export type ProjectTargetState = Pick<
+type ProjectTargetState = Pick<
   Snapshot,
-  (typeof PROJECT_TARGET_FIELDS)[number]
+  (typeof PROJECT_TARGET_FIELDS)[number] | "repository" | "chatProject"
 >;
 
 /** Registered projects plus the chat's project when starting a task may add it. */
-export function taskProjects(
-  state: ProjectTargetState,
-  projects = state.projects,
-) {
+export function taskProjects(state: ProjectTargetState) {
+  let { projects } = state;
+
   // Preserve the memoized project field's options when nothing is missing.
   if (projects.some((row) => row.missing)) {
     projects = projects.filter((row) => !row.missing);
   }
 
-  const candidate = state.projectCandidateAuto
-    ? state.projectCandidate
-    : undefined;
+  // A revoked launch target must not become an automatic registration again.
+  const candidate =
+    state.projectCandidateAuto && state.projectCandidate !== state.repository
+      ? state.projectCandidate
+      : undefined;
 
   return candidate &&
     !projects.some((project) => project.repository === candidate)
@@ -132,34 +133,43 @@ export const composerWorker = (
   workers: Worker[],
 ) => taskWorker(defaults, workers, { profile, profileModel: model });
 
+/** A single listed checkout is a default only when there is no competing target. */
+export function soleCheckout(state: ProjectTargetState, choices: Project[]) {
+  const [only, another] = choices;
+  if (!only || another || only.pending) return;
+
+  // An unavailable chat folder needs a choice. Parent grants can cover unlisted checkouts.
+  if (
+    state.chatProject !== undefined &&
+    (state.repository ||
+      state.projectCandidate ||
+      state.projects.some((row) => row.kind === "parent"))
+  ) {
+    return;
+  }
+
+  return only.repository;
+}
+
 /** Resolve defaults without treating an automatically highlighted task as project intent. */
-export function delegationTarget(
-  state: Snapshot,
-  projects: Project[],
-  explicitSelection: boolean,
-) {
-  projects = taskProjects(state, projects);
+export function delegationTarget(state: Snapshot, explicitSelection: boolean) {
+  const projects = taskProjects(state);
+
+  const { repository, revision, chatProject } = state;
+
+  if (repository && projectApproved(projects, repository)) {
+    return { repository, revision };
+  }
+
+  if (explicitSelection && chatProject === undefined) {
+    const task = selectedTask(state);
+
+    if (task && projectApproved(projects, task.repository)) {
+      return { repository: task.repository, revision: task.revision };
+    }
+  }
+
   const choices = projects.filter((project) => project.kind === "repository");
-  const task = explicitSelection ? selectedTask(state) : undefined;
 
-  const taskRepository =
-    task && projectApproved(projects, task.repository)
-      ? task.repository
-      : undefined;
-
-  const scopedRepository =
-    state.repository && projectApproved(projects, state.repository)
-      ? state.repository
-      : undefined;
-
-  const taskRevision = taskRepository ? (task?.revision ?? "HEAD") : "HEAD";
-
-  return {
-    repository:
-      scopedRepository ??
-      taskRepository ??
-      choices.find((project) => project.pending)?.repository ??
-      (choices.length === 1 ? choices[0]?.repository : undefined),
-    revision: scopedRepository ? state.revision : taskRevision,
-  };
+  return { repository: soleCheckout(state, choices), revision: "HEAD" };
 }

@@ -97,9 +97,27 @@ export function TaskList() {
     (state) => ({ composing: Boolean(state.newTask) }),
   );
 
-  const { filter, tasks, pinned, unpinned, groups } = visibleTaskList(list);
+  const { project, filter, tasks, pinned, unpinned, groups } =
+    visibleTaskList(list);
+
+  const skeleton = (
+    <TaskListSkeleton
+      grouped={!project}
+      filter={taskListLoading ? list.filter : filter}
+    />
+  );
+
   // The count includes read completed tasks the list hasn't loaded.
   const unloaded = listsReadCompleted(filter) ? unloadedTasks(list) : 0;
+
+  // Clearing a search leaves the previous rows on screen until the first page
+  // arrives. "Show more" needs that page's cursor to advance.
+  const pageLoading = (key: string, left: number) =>
+    list.readCompletedPages.loading === key ||
+    (left > 0 &&
+      (list.readCompletedPages.search !== list.search ||
+        !list.readCompletedPages.through?.[key]));
+
   const count = tasks.length + unloaded;
   const unsearched = { ...list, search: "" };
   const total = scopedTasks(unsearched).length + unloadedTasks(unsearched);
@@ -125,7 +143,7 @@ export function TaskList() {
 
   const shown = [
     ...pinned,
-    ...(list.repository
+    ...(project
       ? unpinned
       : projectGroups.groups.flatMap((group) =>
           group.open ? group.shown : [],
@@ -133,7 +151,7 @@ export function TaskList() {
   ];
 
   const selection = useTaskSelection(
-    JSON.stringify([scopeVersion, list.search, list.filter]),
+    JSON.stringify([scopeVersion, project, list.search, list.filter]),
     tasks,
     shown,
   );
@@ -266,12 +284,6 @@ export function TaskList() {
       );
     }
 
-    const empty = (
-      <p className="help empty-state">{emptyListText(list.search, filter)}</p>
-    );
-
-    if (!tasks.length) return empty;
-
     const renderRow = (task: Task, project?: string, reorder?: RowReorder) => (
       <TaskRow
         key={task.id}
@@ -302,13 +314,15 @@ export function TaskList() {
 
     const rest = () => {
       // The message would be wrong while a pinned task matches the filter.
-      if (!unpinned.length) {
-        return pinned.some((task) => matchesFilter(task, filter))
-          ? null
-          : empty;
-      }
+      if (!unpinned.length && !unloaded) {
+        if (pinned.some((task) => matchesFilter(task, filter))) return null;
 
-      const project = list.project ?? list.repository;
+        return (
+          <p className="help empty-state">
+            {emptyListText(list.search, filter)}
+          </p>
+        );
+      }
 
       if (project) {
         return (
@@ -318,7 +332,7 @@ export function TaskList() {
               <div className="task-group-footer">
                 <ShowMoreRow
                   unloaded={unloaded}
-                  loading={list.readCompletedPages.loading === project}
+                  loading={pageLoading(project, unloaded)}
                   onShowMore={() =>
                     controller.readCompletedPaging.showMore(project)
                   }
@@ -329,13 +343,17 @@ export function TaskList() {
         );
       }
 
-      // Across projects, each project's tasks sit under their own header.
+      // Until a search settles, the previous counts may belong to other groups.
+      if (!groups.length) return skeleton;
+
       return (
         <ProjectGroups
           model={projectGroups}
-          choices={choices}
+          canShowOnly={(key) =>
+            list.chatProject !== undefined || choices.has(key)
+          }
           projectName={projectName}
-          loading={list.readCompletedPages.loading}
+          pageLoading={pageLoading}
           renderRows={renderTasks}
         />
       );
@@ -346,7 +364,7 @@ export function TaskList() {
         {pinned.length > 0 && (
           <PinnedGroup
             tasks={pinned}
-            projectName={list.repository ? undefined : projectName}
+            projectName={project ? undefined : projectName}
             reorderable={!selecting}
             renderRow={renderRow}
           />
@@ -435,12 +453,7 @@ export function TaskList() {
           <LoadingSwap
             className="task-list-loading-swap"
             loading={taskListLoading}
-            skeleton={
-              <TaskListSkeleton
-                grouped={!list.repository}
-                filter={list.filter}
-              />
-            }
+            skeleton={skeleton}
           >
             {taskListLoading ? null : (
               <>
