@@ -1,5 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import type { Control } from "../tasks/runtime/control.ts";
 import { listedWorktrees, worktreeMain } from "../workspaces/checkout.ts";
@@ -203,7 +204,7 @@ export async function sessionProject(
   repository?: string,
 ) {
   const candidate = await hostProjectCandidate(c, directory, true);
-  if (!candidate) throw new Error(missingSessionProject);
+  if (!candidate || !directory) throw new Error(missingSessionProject);
 
   const root = candidate.repository;
 
@@ -211,26 +212,35 @@ export async function sessionProject(
     throw new ProjectTargetError("Use an absolute repository path");
   }
 
-  const actual =
-    repository === undefined ? root : await accessibleRealpath(repository);
+  const path = repository ?? fileURLToPath(directory);
+  const actual = await accessibleRealpath(path);
+  const alias = path !== actual ? { path, target: actual } : undefined;
+
+  // The task uses the resolved checkout, but a redirected path invalidates a pending answer.
+  if (repository === undefined && !within(root, actual)) {
+    throw new ProjectTargetError(missingSessionProject);
+  }
 
   const folder = await sessionFolder(root, actual);
 
-  if (!folder) return otherProject(c, actual);
+  if (!folder) return { repository: await otherProject(c, actual), alias };
 
-  const target = await sessionTarget(c, root, folder, actual);
+  const target =
+    repository === undefined
+      ? root
+      : await sessionTarget(c, root, folder, actual);
 
   if (isPlainParent(c, candidate)) {
     if (target === root) throw new ProjectTargetError(parentApprovalConflict);
 
-    return target;
+    return { repository: target, alias };
   }
 
   if (c.projects && !(await approvedFolder(c, root))) {
     await c.projects.register(root, "repository", true);
   }
 
-  return target;
+  return { repository: target, alias };
 }
 
 /** What an unapproved project needs before a task can use it. */

@@ -31,8 +31,11 @@ export const turnStateSchema = z.object({
       speed: z.boolean(),
       options: providerOptionsSchema.optional(),
       approval_mode: approvalModeSchema.optional(),
-      alias: z.string().optional(),
     })
+    .optional(),
+  /** The original path may resolve to a subfolder of the selected checkout. */
+  checkout_alias: z
+    .strictObject({ path: z.string(), target: z.string() })
     .optional(),
   /** Never replay a transcript from a broader settings scope. */
   clean_session: z.literal(true).optional(),

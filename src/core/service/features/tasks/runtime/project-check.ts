@@ -39,10 +39,10 @@ async function inspect(
   }
 
   const identity = checkoutIdentity(repository);
-  const alias = task?.pending_start?.alias ?? task?.project_scope?.alias;
+  const alias = task?.checkout_alias;
 
   const checkPath = () => {
-    if (alias && realpathSync(alias) !== repository) {
+    if (alias && realpathSync(alias.path) !== alias.target) {
       throw new Error(
         "The selected folder points to a different checkout. Restore it or start a new task.",
       );
@@ -92,7 +92,7 @@ async function inspect(
   check();
   const grant = "grant" in access ? access.grant : undefined;
 
-  return { state, identity, key, policy, grant, check, plan, alias };
+  return { state, identity, key, policy, grant, check, plan };
 }
 
 /** Background reads cannot acquire approval or acknowledge a restricted opening. */
@@ -159,8 +159,13 @@ function needsReview(
 export async function inspectTask(c: Context, provider: Provider, task: Task) {
   const { owner, repository } = task;
 
-  const { state, identity, key, policy, grant, check, plan, alias } =
-    await inspect(c, provider, owner, repository, task);
+  const { state, identity, key, policy, grant, check, plan } = await inspect(
+    c,
+    provider,
+    owner,
+    repository,
+    task,
+  );
 
   const { workspace, commit, filter: driver } = plan ?? {};
 
@@ -191,7 +196,6 @@ export async function inspectTask(c: Context, provider: Provider, task: Task) {
 
   const scope: ProjectScope = {
     identity,
-    alias,
     commit: commit ?? previous?.commit,
     checkout: filter ? fingerprint(commit, driver) : undefined,
     source,

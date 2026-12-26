@@ -9,7 +9,6 @@ export const projectScope = z.strictObject({
   home: z.string().optional(),
   trust: z.enum(["trusted", "untrusted"]).nullable().optional(),
   identity: z.string(),
-  alias: z.string().optional(),
   checkout: z.string().optional(),
   commit: z.string().optional(),
   opening: z.string().optional(),

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { symlink, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { expect, test, vi } from "vitest";
 
@@ -12,6 +14,7 @@ import {
 import { changeProjectApproval } from "../../../src/core/service/features/tasks/runtime/project-check.ts";
 import { callTool } from "../../../src/core/service/platform/server/tools.ts";
 import type { ReviewGroup } from "../../../src/core/shared/projects/project-review.ts";
+import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { setupClaudePermissions } from "../../../src/providers/claude/service/configuration/permissions-test-harness.ts";
 import { claudeProjectSettings } from "../../../src/providers/claude/service/configuration/project-settings.ts";
 import { testHost } from "../../support/helpers.ts";
@@ -67,6 +70,37 @@ async function projectReview() {
     answer,
   };
 }
+
+test("a Claude session keeps the requested alias through project review", async () => {
+  const { c, projects, request, group, answer, approvals, readiness } =
+    await projectReview();
+
+  const other = join(request.repository, "..", "other");
+  const path = join(request.repository, "..", "alias");
+  await copyCommittedRepository(other);
+  await projects.register(other);
+  await symlink(other, path, "junction");
+
+  await callTool(
+    c,
+    "alice",
+    "start_task",
+    { ...request, repository: path, conversation_id: "here" },
+    claudeCodeHost,
+    "parent",
+    pathToFileURL(request.repository).href,
+  );
+
+  const shown = group();
+  expect(shown.repository).toBe(other);
+  await unlink(path);
+  await symlink(request.repository, path, "junction");
+  await answer(shown);
+
+  expect(group().kind).toBe("retry");
+  expect(approvals()).toEqual([]);
+  expect(readiness).not.toHaveBeenCalled();
+});
 
 test("only the user's exact group can start, even with two clients and a later request", async () => {
   const {

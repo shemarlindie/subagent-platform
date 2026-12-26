@@ -32,7 +32,10 @@ export type StartArguments = [
   input: unknown,
   host: SettingsHost,
   authority?: InputAuthority,
-  interaction?: true | ManualAnswer,
+  options?: {
+    interaction?: true | ManualAnswer;
+    alias?: Task["checkout_alias"];
+  },
 ];
 
 /** Pin the worker, profile and requested model before any fresh provider read. */
@@ -43,6 +46,7 @@ async function requestedTask(
   host: SettingsHost,
   authority: InputAuthority,
   repository: string,
+  alias: Task["checkout_alias"],
 ) {
   const asked = input as Partial<Start>;
 
@@ -79,8 +83,12 @@ async function requestedTask(
       model: !!asked.model,
       effort: isChoice(asked.reasoning_effort),
       speed: isChoice(asked.speed),
-      ...(parsed.repository !== repository && { alias: parsed.repository }),
     },
+    checkout_alias:
+      alias ??
+      (parsed.repository !== repository
+        ? { path: parsed.repository, target: repository }
+        : undefined),
     pending_steers: [],
     queue: [],
     created_at: now(),
@@ -118,7 +126,13 @@ async function prepare(
 export async function startTask(
   c: Control,
   guard: ProjectGuard,
-  ...[owner, input, host, authority = "user", interaction]: StartArguments
+  ...[
+    owner,
+    input,
+    host,
+    authority = "user",
+    { interaction, alias } = {},
+  ]: StartArguments
 ) {
   const asked = input as Partial<Record<keyof Start, unknown>>;
 
@@ -136,7 +150,7 @@ export async function startTask(
 
   const task: Task = answer
     ? c.manualStarts.take(owner, answer.request_id, host.id, input)
-    : await requestedTask(c, owner, input, host, authority, repository);
+    : await requestedTask(c, owner, input, host, authority, repository, alias);
 
   if (task.repository !== repository) {
     throw new Error("The checkout changed. Review the draft again.");

@@ -81,12 +81,12 @@ export async function startTaskFromTool(
   input: StartInput,
   interaction?: true | ManualAnswer,
 ) {
-  let { repository } = input;
+  const session = host.sessionProject
+    ? await sessionProject(c, directory, input.repository)
+    : undefined;
 
-  if (host.sessionProject) {
-    repository = await sessionProject(c, directory, repository);
-  } else {
-    await autoRegisterChatProject(c, owner, directory, repository);
+  if (!session) {
+    await autoRegisterChatProject(c, owner, directory, input.repository);
   }
 
   // Null opts out of host correlation. Stored tasks use an optional string.
@@ -94,12 +94,12 @@ export async function startTaskFromTool(
     owner,
     {
       ...input,
-      repository,
+      repository: session?.repository ?? input.repository,
       conversation_id: input.conversation_id ?? undefined,
     },
     host,
     authority,
-    interaction,
+    { interaction, alias: session?.alias },
   );
 }
 
