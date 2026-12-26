@@ -78,6 +78,10 @@
   background: #0008;
 }
 .dialog {
+  /* The sticky heading and footer bleed by the same amount. */
+  --dialog-pad: 24px;
+  /* A dialog floats, so its sticky parts and fields fill with the dialog color. */
+  --bg: var(--dialog-bg);
   position: fixed;
   top: 50%;
   left: 50%;
@@ -92,10 +96,6 @@
   border-radius: 12px;
   box-shadow: var(--raised-shadow);
   transform: translate(-50%, -50%);
-  /* The sticky heading and footer bleed by the same amount. */
-  --dialog-pad: 24px;
-  /* A dialog floats, so its sticky parts and fields fill with the dialog color. */
-  --bg: var(--dialog-bg);
 }
 .dialog h2 {
   margin-top: 0;
