@@ -2,17 +2,14 @@ import type { PinResult, TaskPin } from "../../../../core/shared/tasks/pins.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { quote } from "../../../app/state/undo-history.ts";
 import {
+  currentTasks,
   settleTaskBatches,
   taskBatchWarning,
+  TaskChangeError,
   type TaskBatchContext,
   type TaskBatchFailure,
 } from "../controls/task-batches.ts";
 import { pinOrder, restorePins, withPinChanges } from "./pin-order.ts";
-
-export interface PinContext extends TaskBatchContext {
-  /** A view requested before the write settled can still carry the old order. */
-  invalidateListReads(): void;
-}
 
 type PinOutcome = PinResult & { failure?: TaskBatchFailure };
 
@@ -33,7 +30,7 @@ export class PinActions {
   // UndoHistory runs one change at a time, including undo and redo.
   private pending?: { pins: TaskPin[]; order: string[] };
 
-  constructor(private context: PinContext) {}
+  constructor(private context: TaskBatchContext) {}
 
   /** Applies the pending pin change to a fresh list and keeps its original order for rollback. */
   settle(tasks: Task[]) {
@@ -49,10 +46,9 @@ export class PinActions {
     return this.change(pin ? "Pinned" : "Unpinned", !pin, (listed) => {
       const order = pinOrder(listed);
 
-      // Earlier changes may have changed these tasks while this one waited.
-      const changing = tasks
-        .map((task) => listed.find((t) => t.id === task.id) ?? task)
-        .filter((task) => order.includes(task.id) !== pin);
+      const changing = currentTasks(tasks, listed).filter(
+        (task) => order.includes(task.id) !== pin,
+      );
 
       const ids = changing.map((task) => task.id);
       const unpin = ids.map((task_id) => ({ task_id, pinned: false }));
@@ -154,7 +150,7 @@ export class PinActions {
       this.context.patch({ tasks: withPinChanges(tasks, order, applied) });
     }
 
-    if (failure && !changed.length) throw failure.error;
+    if (failure && !changed.length) throw new TaskChangeError(failure);
 
     return {
       task_ids,

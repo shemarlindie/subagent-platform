@@ -12,6 +12,7 @@ import { LoadingSpinner } from "../../../shared/components/loading-spinner/loadi
 import { Presence } from "../../../shared/components/motion/presence.tsx";
 import { BackButton } from "../../../shared/components/navigation/back-button.tsx";
 import { PageFrame } from "../../../shared/components/navigation/page-frame.tsx";
+import { TaskChangeError } from "../controls/task-batches.ts";
 import { ArchiveDeleteConfirm } from "./archive-delete-confirm.tsx";
 import { ArchivedTaskRow } from "./archived-task-row.tsx";
 import { readArchivedTasks } from "./project-archive.ts";
@@ -45,19 +46,33 @@ export function ProjectArchive({
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
+  const [revision, setRevision] = useState(0);
 
-  const load = useCallback(async () => {
-    const archived = await readArchivedTasks(controller, repository);
-    setTasks(archived);
+  // Undo may refresh the archive before the read after Unarchive finishes.
+  useEffect(() => {
+    let current = true;
 
-    setChecked(
-      (ids) =>
-        new Set(archived.filter((task) => ids.has(task.id)).map((t) => t.id)),
+    readArchivedTasks(controller, repository).then(
+      (archived) => {
+        if (!current) return;
+        setTasks(archived);
+
+        setChecked(
+          (ids) =>
+            new Set(
+              archived.filter((task) => ids.has(task.id)).map((t) => t.id),
+            ),
+        );
+      },
+      (error: unknown) => {
+        if (current) controller.report(error);
+      },
     );
-  }, [controller, repository]);
 
-  // Undo can change the archive from outside this page, so it reads again.
-  useEffect(() => controller.run(load), [controller, load, undoRevision]);
+    return () => {
+      current = false;
+    };
+  }, [controller, repository, revision, undoRevision]);
 
   const listed = tasks ?? [];
 
@@ -77,7 +92,7 @@ export function ProjectArchive({
         await action();
       } finally {
         setPending(false);
-        controller.run(load);
+        setRevision((value) => value + 1);
       }
     });
 
@@ -88,7 +103,7 @@ export function ProjectArchive({
         false,
       );
 
-      if (failure) throw failure.error;
+      if (failure) throw new TaskChangeError(failure);
     });
 
   const remove = (deleteReviewed: () => Promise<void>) =>

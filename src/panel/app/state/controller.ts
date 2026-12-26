@@ -19,6 +19,7 @@ import {
   type HandoffTarget,
 } from "../../features/tasks/controls/handoff-message.ts";
 import { TaskActions } from "../../features/tasks/controls/task-actions.ts";
+import { TaskChangeError } from "../../features/tasks/controls/task-batches.ts";
 import { TimingReporter } from "../../features/tasks/controls/timing-reporter.ts";
 import { PendingUpdateTracker } from "../../features/tasks/pending-updates/pending-update-tracker.ts";
 import { TaskDetailLoader } from "../../features/tasks/task-detail-loader.ts";
@@ -375,7 +376,11 @@ export class Controller {
   }
 
   report = (error: unknown) => {
-    if (!this.disposed) this.patch({ error: errorMessage(error) });
+    if (error instanceof TaskChangeError) {
+      this.reportActionFailure(error.message);
+    } else {
+      this.patch({ error: errorMessage(error) });
+    }
   };
 
   reportActionFailure = (message: string) => {
@@ -540,7 +545,7 @@ export class Controller {
 
   reconnect = () => this.updates.restart();
 
-  /** Reads and applies the panel's view at once. */
+  /** Requests a view. During a load, queues one rerun and returns without waiting for it. */
   refresh = () => this.views.load();
 
   /**
@@ -677,7 +682,7 @@ export class Controller {
     return "done";
   }
 
-  /** Project and pin writes can invalidate a list the service already read. */
+  /** A write can invalidate a view the service already read. */
   private staleListRead(request: ViewRequest) {
     return this.stale(request.scope) || request.list !== this.listGeneration;
   }
@@ -726,7 +731,7 @@ export class Controller {
 
   /** Publishes a task list with the user's selection intent and restored view. */
   private acceptTaskList(
-    tasks: Task[],
+    listed: Task[],
     list: TaskList,
     intent: Pick<ViewRequest, "args" | "tab" | "selection" | "draftRead">,
   ) {
@@ -737,12 +742,14 @@ export class Controller {
       taskDialog &&
       taskDialog.scope === this.state.scopeVersion &&
       "task" in taskDialog &&
-      !tasks.some((task) => task.id === taskDialog.task.id)
+      !listed.some((task) => task.id === taskDialog.task.id)
     ) {
       this.invalidateScope({}, true);
 
       return false;
     }
+
+    const tasks = this.taskActions.settle(listed);
 
     const taskArrival = this.arrivals.update(tasks, this.state, {
       browsing: this.state.browsing || Boolean(this.restoredView),
@@ -773,7 +780,7 @@ export class Controller {
 
     this.patch({
       taskArrival: taskArrival?.id === selected ? undefined : taskArrival,
-      tasks: this.taskActions.settle(tasks),
+      tasks,
       ...this.readCompletedPaging.accept(intent.args.list, list),
       draft: this.draftFollower.retainListed(
         tasks.find((task) => task.id === selected),
@@ -930,12 +937,14 @@ export class Controller {
         : undefined;
 
     if (Array.isArray(data.tasks)) {
-      const tasks = tasksInScope(data.tasks, this.state);
+      const tasks = this.taskActions.settle(
+        tasksInScope(data.tasks, this.state),
+      );
 
       // Opening data carries the full list, so select now as the refresh would
       // rather than showing the empty inspector until that read returns.
       this.patch({
-        tasks: this.taskActions.settle(tasks),
+        tasks,
         readCompleted: unloadedCounts(data.read_completed),
         taskListLoading: false,
         ...(hostTaskId ? {} : this.selection.fallback(tasks)),

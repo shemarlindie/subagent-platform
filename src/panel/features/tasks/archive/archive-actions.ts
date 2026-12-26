@@ -5,11 +5,13 @@ import {
 import { tasksInScope } from "../../../app/state/scope-reconciliation.ts";
 import type { OpenDialogRequest, Task } from "../../../app/state/types.ts";
 import { quote, type UndoEntry } from "../../../app/state/undo-history.ts";
-import { errorMessage } from "../../../shared/utils/error-message.ts";
 import { boundedRequest } from "../controls/bounded-request.ts";
 import {
+  currentTasks,
+  refreshTasks,
   settleTaskBatches,
   taskBatchWarning,
+  TaskChangeError,
   type TaskBatchContext,
   type TaskBatchFailure,
 } from "../controls/task-batches.ts";
@@ -28,31 +30,51 @@ type ArchiveOutcome = ArchiveResult & { failure?: TaskBatchFailure };
 const EMPTY: ArchiveOutcome = { task_ids: [], skipped: [] };
 
 const STILL_STOPPING =
-  "The tasks are still stopping. They're archived once they stop.";
+  "Could not confirm whether the tasks stopped and were archived. Check their status before trying again.";
 
-/** The changed tasks' titles, in the order the service listed them. */
-const titles = (tasks: Task[], ids: string[]) =>
-  ids.map((id) => tasks.find((t) => t.id === id)?.title ?? id);
+function withArchiveTime(task: Task, at?: string): Task {
+  if (at === task.archived_at) return task;
+  const { archived_at: _archived, ...rest } = task;
 
-/** Names the archived tasks for the undo toast. */
-function archiveLabel(tasks: Task[], ids: string[], archived: boolean) {
-  const verb = archived ? "Archived" : "Unarchived";
-  const title = ids.length === 1 && tasks.find((t) => t.id === ids[0])?.title;
-
-  if (title) return `${verb} ${quote(title)}`;
-
-  return `${verb} ${ids.length} tasks`;
+  return at ? { ...rest, archived_at: at } : rest;
 }
 
-/**
- * Archives and unarchives tasks. Archived tasks leave the task list for their
- * project's archive on the Projects page, and archiving the open task closes it.
- * Like read state, these show at once without making the panel busy, and the
- * next refresh corrects anything a failure leaves behind. Undo reverses what
- * the service changed, and reopens a task that archiving closed.
- */
+/** Archives tasks and remembers only confirmed changes for Undo and Redo. */
 export class ArchiveActions {
+  private pending?: { at?: string; rows: Map<string, Task> };
+
   constructor(private context: ArchiveContext) {}
+
+  /** Keeps the latest service rows for rollback and for restoring a task the list omits. */
+  settle(tasks: Task[]) {
+    const change = this.pending;
+    if (!change) return tasks;
+
+    const listed = tasks.map((task) => {
+      if (!change.rows.has(task.id)) return task;
+      change.rows.set(task.id, task);
+
+      return withArchiveTime(task, change.at);
+    });
+
+    return change.at ? listed : this.relist(listed, change.rows);
+  }
+
+  /** A pending restore can precede the first list that includes the task. */
+  private relist(tasks: Task[], rows: Map<string, Task>) {
+    const listed = new Set(tasks.map((task) => task.id));
+
+    const missing = tasksInScope(
+      [...rows.values()].filter((task) => !listed.has(task.id)),
+      this.context.snapshot(),
+    );
+
+    if (!missing.length) return tasks;
+
+    return [...tasks, ...missing.map((task) => withArchiveTime(task))].sort(
+      (a, b) => b.created_at.localeCompare(a.created_at),
+    );
+  }
 
   /**
    * Archives tasks the user picked. When any has pending work, it asks first
@@ -84,42 +106,59 @@ export class ArchiveActions {
 
     if (!tasks.some(eligible) || this.context.closed()) return EMPTY;
 
-    /** The tasks as they were when the change ran. */
-    let changing: Task[] = [];
-    /** The open task archiving closes, which undo reopens. */
-    let closed = "";
-    /** The tasks the last step changed, which the next one reverses. */
-    let reversible: string[] = [];
+    let reversible: Task[] = [];
+    let closed: string | undefined;
+
+    const change = async (archive: boolean, stop = false) => {
+      const before = this.context.snapshot();
+      const { result, confirmed } = await this.apply(reversible, archive, stop);
+      reversible = confirmed;
+      if (this.context.closed()) return result;
+
+      const state = this.context.snapshot();
+      const sameScope = before.scopeVersion === state.scopeVersion;
+      const includes = (id: string) => result.task_ids.includes(id);
+
+      if (archive) {
+        const open = before.selected;
+        closed = undefined;
+
+        if (open && includes(open) && sameScope && state.selected === open) {
+          if (!state.browsing) closed = open;
+          this.context.leaveSelection();
+        }
+      } else if (
+        closed &&
+        includes(closed) &&
+        sameScope &&
+        !state.selected &&
+        !state.newTask &&
+        state.previousTask === closed &&
+        state.tasks.some((task) => task.id === closed)
+      ) {
+        // Selecting requests the restored task even when outside the loaded page.
+        void this.context
+          .select(closed)
+          .catch((error) => this.context.report(error));
+
+        return result;
+      }
+
+      // A successful stop already refreshes when its dialog closes.
+      if (!stop || result.failure) refreshTasks(this.context);
+
+      return result;
+    };
 
     const replay = async (archive: boolean) => {
-      if (!archive) this.relist(changing, reversible);
-
-      const result = await this.apply(reversible, archive);
+      const result = await change(archive);
       const warning = taskBatchWarning(result.skipped.length, result.failure);
 
       if (!result.task_ids.length) {
         throw new Error(warning || "No tasks could be changed.");
       }
 
-      changed(result.task_ids);
-
-      const reopen =
-        !archive &&
-        reversible.includes(closed) &&
-        tasksInScope(
-          changing.filter((task) => task.id === closed),
-          this.context.snapshot(),
-        ).length > 0;
-
-      if (reopen) {
-        try {
-          await this.context.select(closed);
-        } catch (error) {
-          return {
-            warning: [warning, errorMessage(error)].filter(Boolean).join(" "),
-          };
-        }
-      }
+      describe();
 
       return warning ? { warning } : undefined;
     };
@@ -131,39 +170,30 @@ export class ArchiveActions {
       redo: () => replay(archived),
     };
 
-    const changed = (ids: string[]) => {
-      reversible = ids;
+    const describe = () => {
+      const verb = archived ? "Archived" : "Unarchived";
+      const title = reversible.length === 1 && reversible[0]?.title;
+      entry.label = `${verb} ${title ? quote(title) : `${reversible.length} tasks`}`;
 
-      Object.assign(entry, {
-        label: archiveLabel(changing, ids, archived),
-        items: ids.length > 1 ? titles(changing, ids) : undefined,
-      });
+      entry.items =
+        reversible.length > 1
+          ? reversible.map((task) => task.title)
+          : undefined;
+
+      return entry;
     };
 
     return this.context.undo.change(
       async () => {
-        const state = this.context.snapshot();
+        if (this.context.closed()) return EMPTY;
 
-        // Earlier changes may have changed these tasks while this one waited.
-        changing = tasks
-          .map((task) => state.tasks.find((t) => t.id === task.id) ?? task)
-          .filter(eligible);
+        reversible = currentTasks(tasks, this.context.snapshot().tasks).filter(
+          eligible,
+        );
 
-        if (!changing.length) return EMPTY;
-        const ids = changing.map((task) => task.id);
-
-        if (archived && state.selected && ids.includes(state.selected)) {
-          closed = state.selected;
-        }
-
-        return this.apply(ids, archived, changing, stop);
+        return reversible.length ? change(archived, stop) : EMPTY;
       },
-      (result) => {
-        if (!result.task_ids.length) return undefined;
-        changed(result.task_ids);
-
-        return entry;
-      },
+      (result) => (result.task_ids.length ? describe() : undefined),
     );
   }
 
@@ -174,101 +204,61 @@ export class ArchiveActions {
       : this.archive([task]);
   }
 
-  /**
-   * Shows the tasks changed at once, then what the service changed. `shown`
-   * holds the tasks as they were, defaulting to those the list has. Stopping
-   * can take a while, so the panel stops waiting for it after a bound.
-   */
-  private async apply(
-    ids: string[],
-    archived: boolean,
-    shown = this.context.snapshot().tasks.filter((t) => ids.includes(t.id)),
-    stop = false,
-  ) {
+  /** Keep the whole action pending until every batch has answered or timed out. */
+  private async apply(tasks: Task[], archived: boolean, stop: boolean) {
     const at = archived ? new Date().toISOString() : undefined;
-    const { selected } = this.context.snapshot();
-    const open = archived && selected && ids.includes(selected) ? selected : "";
+    const rows = new Map(tasks.map((task) => [task.id, task]));
+    this.pending = { at, rows };
+    this.context.patch({ tasks: this.settle(this.context.snapshot().tasks) });
 
-    this.show(new Map(ids.map((id) => [id, at])));
+    const { changed, failure } = await settleTaskBatches(
+      [...rows.keys()],
+      (batch) => {
+        const call = () =>
+          this.context.tool<ArchiveResult>("app_set_tasks_archived", {
+            task_ids: batch,
+            archived,
+            ...(stop ? { stop } : {}),
+          });
 
-    const { changed, failure } = await settleTaskBatches(ids, (batch) => {
-      const call = () =>
-        this.context.tool<ArchiveResult>("app_set_tasks_archived", {
-          task_ids: batch,
-          archived,
-          ...(stop ? { stop } : {}),
+        if (!stop) return call();
+
+        return boundedRequest(call, STILL_STOPPING, (_, result) => {
+          if (result.ui_timed_out && result.outcome === "success") {
+            refreshTasks(this.context);
+          }
         });
+      },
+    );
 
-      return stop ? boundedRequest(call, STILL_STOPPING, () => {}) : call();
-    });
-
+    this.pending = undefined;
+    this.context.invalidateListReads();
     const task_ids = changed.flatMap((result) => result.task_ids);
     const skipped = changed.flatMap((result) => result.skipped);
     const applied = new Set(task_ids);
 
-    this.show(
-      new Map([
-        ...shown
-          .filter((task) => !applied.has(task.id))
-          .map((task) => [task.id, task.archived_at] as const),
-        ...task_ids.map((id) => [id, at] as const),
-      ]),
-    );
+    if (skipped.length || failure) {
+      this.context.patch({
+        tasks: this.context.snapshot().tasks.map((task) => {
+          const previous = rows.get(task.id);
 
-    // Closes the open task only once the service archives it, and only if
-    // the user hasn't opened another meanwhile.
-    if (
-      applied.has(open) &&
-      !this.context.closed() &&
-      this.context.snapshot().selected === open
-    ) {
-      this.context.leaveSelection();
+          return previous && !applied.has(task.id)
+            ? withArchiveTime(task, previous.archived_at)
+            : task;
+        }),
+      });
     }
 
-    if (failure && !changed.length) throw failure.error;
+    if (failure && !changed.length) {
+      refreshTasks(this.context);
+      throw new TaskChangeError(failure);
+    }
 
-    return { task_ids, skipped, ...(failure ? { failure } : {}) };
-  }
-
-  /**
-   * Lists archived tasks again, still archived, once a refresh has dropped
-   * them, so unarchiving shows them at once.
-   */
-  private relist(tasks: Task[], ids: string[]) {
-    if (this.context.closed()) return;
-    const state = this.context.snapshot();
-
-    const dropped = tasksInScope(tasks, state).filter(
-      (task) =>
-        ids.includes(task.id) && !state.tasks.some((t) => t.id === task.id),
-    );
-
-    if (!dropped.length) return;
-    const at = new Date().toISOString();
-
-    this.context.patch({
-      tasks: [
-        ...state.tasks,
-        ...dropped.map((task) => ({ ...task, archived_at: at })),
-      ].sort((a, b) => b.created_at.localeCompare(a.created_at)),
-    });
-  }
-
-  /** Replaces the listed tasks' archive times; undefined unarchives. */
-  private show(times: Map<string, string | undefined>) {
-    if (this.context.closed()) return;
-    const { tasks } = this.context.snapshot();
-
-    if (!tasks.some((task) => times.has(task.id))) return;
-
-    this.context.patch({
-      tasks: tasks.map((task) => {
-        if (!times.has(task.id)) return task;
-        const { archived_at: _archived, ...rest } = task;
-        const at = times.get(task.id);
-
-        return at ? { ...rest, archived_at: at } : rest;
-      }),
-    });
+    return {
+      result: { task_ids, skipped, ...(failure ? { failure } : {}) },
+      confirmed: [...rows.values()]
+        .filter((task) => applied.has(task.id))
+        .map((task) => withArchiveTime(task, at)),
+    };
   }
 }

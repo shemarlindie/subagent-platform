@@ -33,7 +33,11 @@ function setup(
   });
 
   const leaveSelection = vi.fn(() => {
-    snapshot = { ...snapshot, selected: undefined };
+    snapshot = {
+      ...snapshot,
+      previousTask: snapshot.selected,
+      selected: undefined,
+    };
   });
 
   const select = vi.fn(async (id: string) => {
@@ -49,6 +53,9 @@ function setup(
       snapshot = { ...snapshot, ...patch };
     },
     tool,
+    invalidateListReads: vi.fn(),
+    refresh: vi.fn(async () => {}),
+    report: vi.fn(),
     open: () => {},
     leaveSelection,
     select,
@@ -120,7 +127,7 @@ test("archiving the open task closes it once the service archives it, while othe
   await actions.setArchived([other], true);
   result = { task_ids: ["old"], skipped: [] };
   await actions.toggle(old);
-  result = { task_ids: ["other"], skipped: ["open"] };
+  result = { task_ids: [], skipped: ["open"] };
   await actions.setArchived([open, other], true);
   assert.equal(leaveSelection.mock.calls.length, 0);
 

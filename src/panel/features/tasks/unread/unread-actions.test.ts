@@ -30,6 +30,9 @@ function setup(tasks: Task[], selected?: string) {
       snapshot = { ...snapshot, ...patch };
     },
     tool,
+    invalidateListReads: vi.fn(),
+    refresh: vi.fn(async () => {}),
+    report: vi.fn(),
     undo: recorder,
   });
 
