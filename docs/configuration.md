@@ -295,9 +295,12 @@ the same values.
 | `PORT`                            | `17317`                                | Service listener port, on loopback by default.                                                                                            |
 | `SUBAGENT_PLATFORM_ORIGIN`        | `http://127.0.0.1:<PORT>`              | Standalone origin and CORS allowlist.                                                                                                     |
 
-The plugins and a checkout share the default data directory. If you used
-Subagent Extension for Codex, follow the [migration guide](../MIGRATING.md) to
-keep using your old directory and remove old variables from workers'
+The plugins and a checkout share the default data directory. Of the settings
+above, Codex forwards only `SUBAGENT_PLATFORM_DATA` to the plugin. To override
+the default, set it in `$CODEX_HOME/.env` (normally `~/.codex/.env`) and restart
+Codex. Keep secrets out of that file because Codex workers can read it. If you
+used Subagent Extension for Codex, follow the [migration guide](../MIGRATING.md)
+to keep using your old directory and remove old variables from workers'
 environments.
 
 ### Service address

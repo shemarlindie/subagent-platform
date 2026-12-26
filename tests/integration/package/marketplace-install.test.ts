@@ -42,6 +42,7 @@ type McpServer = {
     command: string;
     args: string[];
     env: Record<string, string>;
+    env_vars: string[];
     cwd: string;
   };
 };
@@ -139,6 +140,7 @@ test.skipIf(codexCli.skip)(
 
     assert.ok(server, JSON.stringify(servers));
     assert.equal(server.transport.env.PLUGIN_ROOT, join(plugin, version));
+    assert.ok(server.transport.env_vars.includes("SUBAGENT_PLATFORM_DATA"));
 
     // Run the command Codex would.
     const { command, args, cwd, env } = server.transport;

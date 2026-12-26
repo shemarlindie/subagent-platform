@@ -1,0 +1,9 @@
+{
+  "name": "subagent-platform",
+  "mcpServers": {
+    "subx": {
+      "command": "node",
+      "env_vars": ["SUBAGENT_PLATFORM_DATA"]
+    }
+  }
+}
