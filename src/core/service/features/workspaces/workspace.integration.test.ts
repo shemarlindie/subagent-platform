@@ -6,6 +6,7 @@ import { test } from "vitest";
 
 import { task } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import { git } from "./git.ts";
 import { Workspaces } from "./workspace.ts";
 
@@ -83,20 +84,11 @@ test("inspecting creation and restoration pins the revision without running a Gi
   const dir = await realpath(await testDirectory(t, "worktree-review-"));
   const repository = join(dir, "repo");
   const marker = join(dir, "marker");
-  await git(dir, ["init", "-q", repository]);
-  await writeFile(join(repository, ".gitattributes"), "one filter=log\n");
-  await writeFile(join(repository, "one"), "1");
-  await git(repository, ["add", "-A"]);
 
-  await git(repository, [
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.com",
-    "commit",
-    "-qm",
-    "one",
-  ]);
+  await copyCommittedRepository(repository, {
+    ".gitattributes": "one filter=log\n",
+    one: "1",
+  });
 
   const workspaces = new Workspaces(join(dir, "trees"), [repository]);
   const candidate = task("task_1234567890");

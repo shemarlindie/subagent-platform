@@ -138,10 +138,7 @@ export class FileWriter extends TestProvider {
   }
 }
 
-/** Whether a worktree task's branch still exists. */
-export async function branchExists(t: Task) {
-  return (
-    !!t.branch &&
-    !!(await branchTip(t.repository, t.branch).catch(() => undefined))
-  );
+export async function assertBranchExists({ repository, branch }: Task) {
+  assert.ok(branch);
+  assert.ok(await branchTip(repository, branch));
 }

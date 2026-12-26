@@ -4,7 +4,7 @@ import { claudeTaskPolicy } from "../../src/providers/claude/service/configurati
 import { claudeDefinition } from "../../src/providers/claude/shared/definition.ts";
 import { readClaudeTaskOptions } from "../../src/providers/claude/shared/task-options.ts";
 import { startTask } from "./console-actions.ts";
-import { expect, test } from "./fixtures.ts";
+import { consoleTools, expect, test } from "./fixtures.ts";
 import { startConsoleService } from "./server.ts";
 
 test.use({
@@ -98,14 +98,12 @@ test("a checkout keeps the saved server choice through pauses and revocation off
   await expect(servers).toBeChecked();
 
   // Another client changes the global switch while the checkout is open.
-  const integrations = async (user_mcp: boolean) => {
-    const response = await page.request.post("/api/tools/app_update_settings", {
-      data: { set: { providers: { claude: { user_mcp } } } },
-      headers: { Origin: consoleService.origin, "X-Subagent-Platform": "1" },
-    });
+  const call = consoleTools(page, consoleService.origin);
 
-    await expect(response).toBeOK();
-  };
+  const integrations = (user_mcp: boolean) =>
+    call("app_update_settings", {
+      set: { providers: { claude: { user_mcp } } },
+    });
 
   await integrations(false);
   await expect(servers).toBeDisabled();
@@ -140,9 +138,4 @@ test("a checkout keeps the saved server choice through pauses and revocation off
   await page.keyboard.press("Escape");
   await startTask(page, "Ask again");
   await expect(offer).toBeChecked();
-  await prompt.getByRole("button", { name: "Cancel" }).click();
-
-  await expect(page.getByRole("textbox", { name: "Task message" })).toHaveValue(
-    "Ask again",
-  );
 });

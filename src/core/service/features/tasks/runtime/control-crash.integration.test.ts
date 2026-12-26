@@ -10,7 +10,7 @@ import { ExecutionLost } from "../../providers/run-error.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { Store } from "../storage/store.ts";
 import {
-  branchExists,
+  assertBranchExists,
   cleanLater,
   eventData,
   input,
@@ -206,7 +206,7 @@ test.each(["clean", "newly dirty"])(
     );
 
     assert.equal(result.status, "removed");
-    assert.ok(await branchExists(failed));
+    await assertBranchExists(failed);
     assert.equal(store.get(t.id, "alice").queue_paused, true);
   },
 );

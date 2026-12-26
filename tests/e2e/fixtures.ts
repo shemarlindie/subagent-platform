@@ -45,6 +45,22 @@ export async function createRepository(repository: string) {
   ]);
 }
 
+/** Call the console's project and task tools with the browser's login. */
+export function consoleTools(page: Page, origin: string) {
+  const headers = { Origin: origin, "X-Subagent-Platform": "1" };
+
+  return async (tool: string, data: Record<string, unknown>) => {
+    const response = await page.request.post("/api/tools/" + tool, {
+      headers,
+      data,
+    });
+
+    await expect(response).toBeOK();
+
+    return (await response.json()).result;
+  };
+}
+
 /** An attribute the element must have. */
 export async function requiredAttribute(locator: Locator, name: string) {
   const value = await locator.getAttribute(name);
