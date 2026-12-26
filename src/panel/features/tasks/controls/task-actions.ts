@@ -2,6 +2,7 @@ import { SendRejectedError } from "../../../../core/shared/tasks/conversation/se
 import type {
   BudgetRaise,
   Delivery,
+  TaskView,
 } from "../../../../core/shared/tasks/model.ts";
 import {
   isTimedPanelOperation,
@@ -54,7 +55,6 @@ const UNCONFIRMED_SEND =
   "Delivery could not be confirmed. Your draft is kept. Retry the same message to safely check or complete delivery.";
 
 type RunOptions<T> = {
-  /** Applies a successful write before releasing the busy state. */
   confirmed?: (result: T) => void;
   /** Resolve once the tool answers, refreshing in the background. */
   background?: boolean;
@@ -330,12 +330,12 @@ export class TaskActions {
   /** Renames a task, throwing when the service refuses. */
   async rename(task: Task, title: string) {
     const rename = async (to: string) => {
-      const saved = await this.context.tool<Pick<Task, "title">>(
-        "app_rename_task",
-        { task_id: task.id, title: to },
-      );
+      const saved = await this.context.tool<TaskView>("app_rename_task", {
+        task_id: task.id,
+        title: to,
+      });
 
-      this.confirm(task.id, (current) => ({ ...current, title: saved.title }));
+      this.confirm(saved, (current) => ({ ...current, title: saved.title }));
       void this.refresh();
 
       return saved.title;
@@ -352,7 +352,6 @@ export class TaskActions {
         previous === saved
           ? undefined
           : {
-              // Both titles identify the change even outside the task.
               label: `Renamed ${quote(previous)} to ${quote(saved)}`,
               undo: async () => {
                 await rename(previous);
@@ -372,13 +371,17 @@ export class TaskActions {
     void this.refresh();
   }
 
-  /** Applies only the confirmed fields to the row still in scope. */
-  private confirm(id: string, update: (current: Task) => Task) {
+  /** A newer row already includes the write. Timestamps can tie, so merge only confirmed fields. */
+  private confirm(saved: TaskView, update: (current: Task) => Task) {
     this.context.invalidateListReads();
     const { tasks } = this.context.snapshot();
 
     this.context.patch({
-      tasks: tasks.map((row) => (row.id === id ? update(row) : row)),
+      tasks: tasks.map((row) =>
+        row.id !== saved.id || row.updated_at > saved.updated_at
+          ? row
+          : update(row),
+      ),
     });
   }
 
@@ -435,13 +438,16 @@ export class TaskActions {
     id: string,
     name: string,
     args: Record<string, unknown>,
-    update?: (current: Task, saved: Pick<Task, "queue">) => Task,
+    update?: (current: Task, saved: Task["queue"]) => Task,
   ) {
-    const confirmed = (saved: Pick<Task, "queue">) => {
-      this.queueHistory.confirm(id, saved.queue, !update);
-      if (update) this.confirm(id, (current) => update(current, saved));
-      else this.context.invalidateListReads();
-    };
+    const before = findTask(this.context.snapshot(), id);
+
+    const confirmed = (saved: TaskView) =>
+      this.confirm(saved, (current) => {
+        this.queueHistory.confirm(before, current, saved);
+
+        return update ? update(current, saved.queue) : current;
+      });
 
     return this.run(
       name,

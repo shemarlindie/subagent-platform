@@ -620,32 +620,25 @@ test("a failed refresh reports the read error and leaves a saved rename reversib
   const original = task("a");
   transport.tasks = [original];
   await controller.start();
-  const saving = transport.holdNext<Task>("app_rename_task");
-  const rename = controller.taskActions.rename(original, "Saved");
-  await saving.started;
-  const list = transport.holdNext<TaskList>("app_list_tasks");
-  saving.resolve({ ...original, title: "Saved" });
-  await list.started;
-  list.reject(new Error("List unavailable"));
-  await rename;
-  await flush();
+  const titles: unknown[] = [];
 
+  transport.handler = (name, args) => {
+    if (name === "app_list_tasks" && titles.length === 1) {
+      throw new Error("List unavailable");
+    }
+
+    if (name !== "app_rename_task") return;
+    titles.push(args.title);
+
+    return { ...original, title: args.title };
+  };
+
+  await controller.taskActions.rename(original, "Saved");
+  await flush();
   expect(controller.getSnapshot().error).toBe("List unavailable");
   expect(controller.getSnapshot().tasks[0]?.title).toBe("Saved");
-
-  transport.handler = (name) =>
-    name === "app_rename_task" ? original : undefined;
-
   await controller.undo.undo();
-
-  const writes = transport.calls.filter(
-    ({ name }) => name === "app_rename_task",
-  );
-
-  expect(writes.map(({ args }) => args.title)).toEqual([
-    "Saved",
-    original.title,
-  ]);
+  expect(titles).toEqual(["Saved", original.title]);
 });
 
 async function holdPinChange(target: Task, pin: boolean) {

@@ -280,7 +280,7 @@ test("a stalled interrupt asks the user to check whether shutdown finished", asy
   expect(busyChanges).toEqual([true, false]);
 });
 
-test("queue actions still wait for their refresh", async () => {
+test("resuming the queue waits for its refresh", async () => {
   const refresh = deferred<void>();
   const { actions, context } = setup();
   context.refresh.mockReturnValue(refresh.promise);
@@ -407,49 +407,48 @@ test("Clear, Undo and Redo target only the messages still queued when Clear star
   ]);
 });
 
-test("undoing a queue move uses the queue as the move starts", async () => {
-  const { actions, context, entries } = setup();
+test.for(["before", "after"])(
+  "Undo uses the worker's queue when a new turn arrives %s the restore reply",
+  async (when) => {
+    const { actions, context, entries } = setup();
+    const original = queued("a", "b", "c", "d");
+    const remaining = queued("b", "c", "d");
+    const next = { ...remaining, status: "queued" as const };
+    const advance = () => context.patch({ tasks: actions.settle([next]) });
+    const restore = deferred<Task>();
+    context.patch({ tasks: [original] });
 
-  context.tool
-    .mockResolvedValueOnce(queued("a", "c", "b"))
-    .mockResolvedValueOnce(queued("b", "a", "c"));
+    context.tool
+      .mockResolvedValueOnce(remaining)
+      .mockReturnValueOnce(restore.promise);
 
-  // An earlier move finished while this one waited.
-  context.patch({ tasks: [queued("b", "a", "c")] });
-  await actions.moveQueued(queued("a", "b", "c"), "b", 2);
-  await entries[0]?.undo();
+    await actions.removeQueued(original, "a");
+    const restoring = entries[0]?.undo();
+    if (when === "before") advance();
+    restore.resolve(original);
+    await restoring;
+    expect(context.snapshot().tasks[0]?.queue).toEqual(remaining.queue);
 
-  expect(context.tool.mock.calls.at(-1)).toEqual([
-    "app_move_queued_message",
-    { task_id: "task-1", message_id: "b", index: 0 },
-  ]);
-});
+    const moveAndUndo = async (moved: Task, undone: Task, index: number) => {
+      context.tool.mockResolvedValueOnce(moved).mockResolvedValueOnce(undone);
+      await actions.moveQueued(original, "c", 0);
+      await entries.at(-1)?.undo();
 
-test("Undo uses restored positions until a fresh list shows what the worker took", async () => {
-  const { actions, context, entries } = setup();
-  const original = queued("a", "b", "c", "d");
-  const remaining = queued("b", "c", "d");
-  context.patch({ tasks: [original] });
-  context.tool.mockResolvedValueOnce(remaining).mockResolvedValueOnce(original);
+      expect(context.tool.mock.calls.at(-1)).toEqual([
+        "app_move_queued_message",
+        { task_id: original.id, message_id: "c", index },
+      ]);
+    };
 
-  await actions.removeQueued(original, "a");
-  await entries[0]?.undo();
-  expect(context.snapshot().tasks[0]?.queue).toEqual(remaining.queue);
+    if (when === "after") {
+      // Until a list arrives, A takes a position but stays off screen.
+      await moveAndUndo(queued("c", "a", "b", "d"), original, 2);
+      advance();
+    }
 
-  const moveAndUndo = async (moved: Task, undone: Task) => {
-    context.tool.mockResolvedValueOnce(moved).mockResolvedValueOnce(undone);
-    await actions.moveQueued(remaining, "c", 0);
-    await entries.at(-1)?.undo();
-
-    return context.tool.mock.calls.at(-1)?.[1].index;
-  };
-
-  expect(await moveAndUndo(queued("c", "a", "b", "d"), original)).toBe(2);
-
-  // The next list confirms the worker has taken A.
-  context.patch({ tasks: actions.settle([remaining]) });
-  expect(await moveAndUndo(queued("c", "b", "d"), remaining)).toBe(1);
-});
+    await moveAndUndo({ ...queued("c", "b", "d"), turn: 2 }, next, 1);
+  },
+);
 
 test("a refused or failed change leaves nothing to undo, and a failed undo rejects with its message", async () => {
   let fail = true;
@@ -478,22 +477,33 @@ test("a refused or failed change leaves nothing to undo, and a failed undo rejec
   await expect(entry.undo()).rejects.toThrow("no longer queued");
 });
 
-test("a late move keeps recorded steers first and only reorders messages still queued", async () => {
-  const move = deferred<Task>();
-  const { actions, context } = setup(() => move.promise);
-  const original = queued("a", "b", "c", "d");
-  context.patch({ tasks: [original] });
-  const moving = actions.moveQueued(original, "c", 0);
+test.for(["equal", "newer"])(
+  "a late move keeps recorded steers and arrivals when the list timestamp is %s",
+  async (time) => {
+    const move = deferred<Task>();
+    const { actions, context } = setup(() => move.promise);
+    const original = queued("a", "b", "c", "d");
+    context.patch({ tasks: [original] });
+    const moving = actions.moveQueued(original, "c", 0);
 
-  const current = queued("b", "a", "new", "c");
-  const [steer, a, added, c] = current.queue;
-  assert.ok(steer && a);
-  a.message = "Newer text";
-  steer.recorded = true;
-  steer.delivery = "steer";
-  context.patch({ tasks: [current] });
-  move.resolve(queued("c", "a", "b", "d"));
-  await moving;
+    const current = queued("b", "a", "new", "c");
+    const saved = queued("c", "a", "b", "d");
+    saved.updated_at = "2026-01-01T00:00:00.000Z";
 
-  expect(context.snapshot().tasks[0]?.queue).toEqual([steer, c, added, a]);
-});
+    current.updated_at =
+      time === "equal" ? saved.updated_at : "2026-01-01T00:00:00.001Z";
+
+    const [steer, a, added, c] = current.queue;
+    assert.ok(steer && a);
+    a.message = "Newer text";
+    steer.recorded = true;
+    steer.delivery = "steer";
+    context.patch({ tasks: [current] });
+    move.resolve(saved);
+    await moving;
+
+    expect(context.snapshot().tasks[0]?.queue).toEqual(
+      time === "equal" ? [steer, c, added, a] : [steer, a, added, c],
+    );
+  },
+);
