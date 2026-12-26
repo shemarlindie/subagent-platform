@@ -148,6 +148,10 @@ export class CodexProvider implements Provider {
     );
   }
 
+  clearCommands() {
+    this.commandReads.clear();
+  }
+
   async commands(task: Task) {
     // Slash commands always start a new turn.
     task = { ...task, turn: task.turn + 1 };
@@ -157,9 +161,8 @@ export class CodexProvider implements Provider {
       .settings(task, false)
       .catch(commandReadFailed);
 
-    const { project_config, integrations } = storedOptions.parse(
-      task.provider_options?.codex,
-    );
+    const { project_config, integrations, restricted_skills } =
+      storedOptions.parse(task.provider_options?.codex);
 
     const discover = () =>
       withTaskServer(cwd, settings, async (client) => {
@@ -174,6 +177,7 @@ export class CodexProvider implements Provider {
       settings.executable,
       settings.discoveryHome,
       project_config,
+      restricted_skills,
       integrations,
     ]);
 

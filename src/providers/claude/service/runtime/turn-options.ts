@@ -92,7 +92,8 @@ export async function claudeTurnOptions(
 
   const { workspace } = c.task;
   if (!workspace) throw new Error("The task has no workspace.");
-  const saved = await savedSettings(policy.claude_code_settings, workspace);
+  const source = c.task.repository;
+  const saved = await savedSettings(policy.claude_code_settings, source);
   const adminToken = await claudeAdminToken();
   const windowsToken = windowsAdminToken();
   const attachments = c.attachments;
@@ -101,6 +102,8 @@ export async function claudeTurnOptions(
   return {
     pathToClaudeCodeExecutable: executable,
     cwd: workspace,
+    ...(policy.claude_code_settings &&
+      source !== workspace && { projectConfigRoot: source }),
     // Default is what Claude Code runs without a model, which may be set by managed policy.
     ...(c.task.model && c.task.model !== "default"
       ? { model: c.task.model }

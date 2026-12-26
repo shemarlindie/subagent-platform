@@ -36,3 +36,20 @@ test("views get a task's last-read models, and each turn's read is announced onl
   await models.read({ ...worktree, workspace_removed: true });
   expect(load).toHaveBeenCalledTimes(5);
 });
+
+test("a late model response cannot repopulate a cleared project", async () => {
+  const pending = Promise.withResolvers<ModelChoice[]>();
+  const changed = vi.fn();
+
+  const models = new TaskModels(
+    async () => ({ taskModels: () => pending.promise }) as unknown as Provider,
+    changed,
+  );
+
+  const task = { id: "one", turn: 1 } as Task;
+  const read = models.read(task);
+  models.clear();
+  pending.resolve([{ value: "old", description: "", displayName: "Old" }]);
+  expect(await read).toEqual([]);
+  expect(changed).not.toHaveBeenCalled();
+});

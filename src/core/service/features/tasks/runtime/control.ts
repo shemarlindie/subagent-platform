@@ -50,6 +50,7 @@ import {
 import { observeExecution } from "./execution-logging.ts";
 import { executionOwner } from "./execution-owner.ts";
 import { speedRejection } from "./policy-check.ts";
+import { canReadProject } from "./project-check.ts";
 import { ProjectGuard } from "./project-guard.ts";
 import { QueueWaits } from "./queue-wait.ts";
 import {
@@ -171,7 +172,10 @@ export class Control {
       store.database,
       () => [...providers.keys()],
       (id) => providerMetadata(id, providers.get(id)?.metadata),
-      (owner) => store.markChanged(owner),
+      (owner, providersChanged) => {
+        if (providersChanged) this.projectSettingsChanged();
+        store.markChanged(owner);
+      },
     );
 
     this.taskData = new TaskFolders(join(this.data, "tasks"));
@@ -198,12 +202,21 @@ export class Control {
     for (const provider of providers.values()) {
       provider.planUsage?.watch(() => store.sharedChanged());
 
-      provider.folderTrust?.watch(() => {
-        this.folderTrustRevision = randomUUID();
-        this.taskModels.clear();
-        store.sharedChanged();
-      });
+      provider.folderTrust?.watch(() => this.projectSettingsChanged());
     }
+  }
+
+  /** Do not publish an old model or command list after a settings or trust change. */
+  projectSettingsChanged() {
+    this.folderTrustRevision = randomUUID();
+    this.taskModels.clear();
+    this.catalogs.clear();
+
+    for (const provider of this.providers.values()) {
+      provider.projectSettings?.clear();
+    }
+
+    this.store.sharedChanged();
   }
 
   async recover() {
@@ -281,8 +294,8 @@ export class Control {
   }
 
   /**
-   * Workers as tasks in `repository` would find them. An unapproved or unknown
-   * folder reads what applies outside any project, so nothing launches there.
+   * Before approval only report static capabilities, the installed version and
+   * any known project-independent models. Even a personal helper can run code.
    */
   async availableWorkers(
     owner: string,
@@ -294,9 +307,32 @@ export class Control {
     const settings = this.settings.shared(owner);
 
     const workers = await Promise.all(
-      [...this.providers.values()].map((provider) =>
-        workerStatus(provider, settings, folder, catalog),
-      ),
+      [...this.providers.values()].map(async (provider) => {
+        const gate = provider.projectSettings;
+
+        if (
+          gate &&
+          !(await canReadProject(this, provider, owner, folder).catch(
+            () => false,
+          ))
+        ) {
+          const installation = await gate.installation?.(catalog === "refresh");
+
+          const models =
+            catalog !== "omit" &&
+            this.catalogs
+              .get(owner)
+              .find((item) => item.provider === provider.id)?.models;
+
+          return {
+            ...worker(provider),
+            ...(installation && { readiness: installation }),
+            ...(models && { models }),
+          };
+        }
+
+        return workerStatus(provider, settings, folder, catalog);
+      }),
     );
 
     if (!folder && catalog !== "omit") this.catalogs.save(owner, workers);
@@ -943,14 +979,22 @@ export class Control {
   private async approvedProvider(t: Task) {
     await this.projects?.resolve(t.repository);
 
-    return this.providers.get(t.provider);
+    const provider = this.providers.get(t.provider);
+
+    return provider &&
+      (await canReadProject(this, provider, t.owner, t.repository, t))
+      ? provider
+      : undefined;
   }
 
   /** The slash commands a task can run, for suggestions. */
   async commands(owner: string, id: string) {
     const t = this.store.get(id, owner);
 
-    return taskCommands(await this.approvedProvider(t), t);
+    const revision = this.folderTrustRevision;
+    const list = await taskCommands(await this.approvedProvider(t), t);
+
+    return revision === this.folderTrustRevision ? list : [];
   }
 
   /**
@@ -959,7 +1003,13 @@ export class Control {
    */
   private async checkCommand(t: Task, message: string) {
     if (!slashCommand(message)) return;
-    await checkCommand(await this.approvedProvider(t), t, message);
+    const provider = await this.approvedProvider(t);
+
+    if (!provider) {
+      throw new Error("Review the project before sending a command.");
+    }
+
+    await checkCommand(provider, t, message);
   }
 
   /** Moves a queued message to `index`, behind steers the worker already has. */

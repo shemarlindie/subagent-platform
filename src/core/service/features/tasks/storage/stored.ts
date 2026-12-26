@@ -5,6 +5,10 @@ import { z } from "zod";
 import { decodedEvent } from "../../../../shared/events/decode.ts";
 import type { EventEnvelope } from "../../../../shared/events/event-contract.ts";
 import {
+  projectReview,
+  projectScope,
+} from "../../../../shared/projects/project-review.ts";
+import {
   approvalDeciderSchema,
   approvalModeSchema,
   providerOptionsSchema,
@@ -51,6 +55,8 @@ const storedTaskSchema = z.looseObject({
   worker_profile: z.enum(roles),
   repository: z.string(),
   project: z.string().nullable().optional(),
+  project_review: projectReview.optional(),
+  project_scope: projectScope.optional(),
   checkout_branch: z.string().optional(),
   revision: z.string(),
   workspace_strategy: z.enum(["worktree", "current_repo"]),

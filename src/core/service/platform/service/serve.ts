@@ -142,7 +142,7 @@ export async function serve({
   );
 
   c.projects = new Projects(store.database, c.workspaces, () =>
-    store.sharedChanged(),
+    c.projectSettingsChanged(),
   );
 
   for (const root of JSON.parse(setting("ALLOWED_ROOTS") ?? "[]")) {

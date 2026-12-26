@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 
 import { task } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { codexFolderTrust } from "./folder-trust.ts";
+import { readWorkspaceSkills } from "./workspace-skills.ts";
 
 const repository = "/fixture/repository";
 const decision = { repository, choice: "trusted", version: "1" } as const;
@@ -170,4 +171,89 @@ it("keeps an explicit decision and requires the task worktree to share the proje
   expect(() => trust.trustedOptions(t, { project_config: false })).toThrow(
     "Load project settings is off",
   );
+});
+
+it("offers restricted opening on refusal and for personal startup risk with settings off", async () => {
+  const home = "/fixture/home";
+  const request = vi.fn().mockResolvedValue(layers("1", "untrusted"));
+  const trust = codexFolderTrust((read) => read({ request, home }));
+
+  const inspect = (settings: unknown) =>
+    trust.inspect({ repository, settings });
+
+  expect(await inspect({ integrations: false })).toMatchObject({
+    review: "restricted",
+    home,
+    settings: false,
+    skills: true,
+  });
+
+  expect(await inspect({ project_config: false })).toMatchObject({
+    review: undefined,
+    settings: false,
+    skills: false,
+  });
+
+  const config = { mcp_servers: { personal: { command: "node" } } };
+
+  request.mockResolvedValue({
+    layers: [{ name: { type: "user" }, version: "2", config }],
+  });
+
+  expect((await inspect({ project_config: false })).review).toBe("restricted");
+
+  expect(
+    (await inspect({ project_config: false, integrations: false })).review,
+  ).toBeUndefined();
+
+  expect((await inspect({})).review).toBe("trust");
+
+  expect(request.mock.calls.every(([method]) => method === "config/read")).toBe(
+    true,
+  );
+});
+
+it("restricted repository skills honor native exclusions and the settings switch", async () => {
+  const t = { ...task(), repository, provider: "codex" };
+
+  const skills = ["available", "disabled", "excluded"].map((name) => ({
+    name,
+    path: name,
+    description: name,
+    enabled: name !== "disabled",
+    scope: "repo",
+  }));
+
+  const request = vi.fn(async (method: string) =>
+    method === "config/read"
+      ? {
+          config: {
+            skills: { config: [{ path: "excluded", enabled: false }] },
+          },
+          layers: [],
+        }
+      : { data: [{ cwd: repository, skills }] },
+  );
+
+  const read = (restricted_skills?: true) =>
+    readWorkspaceSkills(
+      { request },
+      {
+        ...t,
+        provider_options: {
+          codex: {
+            approval_decider: "user",
+            project_config: false,
+            restricted_skills,
+          },
+        },
+      },
+    );
+
+  const restricted = await read(true);
+  expect(restricted.available).toEqual([skills[0]]);
+  expect(restricted.overrides).toEqual([{ path: "excluded", enabled: false }]);
+  const off = await read();
+  expect(off.available).toEqual([]);
+  expect(off.overrides).toContainEqual({ path: "available", enabled: false });
 });

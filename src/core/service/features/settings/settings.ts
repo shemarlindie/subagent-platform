@@ -111,7 +111,7 @@ export class Settings {
       provider: string,
     ) => ProviderMetadata | undefined = providerMetadata,
     /** Tells the owner's panels to read their view again. */
-    private changed: (owner: string) => void = () => {},
+    private changed: (owner: string, providers: boolean) => void = () => {},
   ) {
     // Settings cover providers with presentation metadata. A service without
     // any still needs a valid provider default; tasks can still choose other
@@ -357,7 +357,7 @@ export class Settings {
       .onConflictDoUpdate({ target: userSettings.owner, set: { body } })
       .run();
 
-    this.changed(owner);
+    this.changed(owner, !!set.providers);
 
     return {
       values: this.shown(this.inHost(saved, host)),

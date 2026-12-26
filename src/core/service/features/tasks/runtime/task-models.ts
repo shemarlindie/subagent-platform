@@ -21,12 +21,22 @@ export class TaskModels {
 
   /** Reads a task's models, at most every five minutes until its turn, folder or trust changes. */
   async read(task: Task) {
+    if (task.project_review) return [];
     const { id, turn, folder_trust_pending } = task;
+    const last = this.last;
 
     const models = await this.reads.get(
-      JSON.stringify([id, turn, taskFolder(task), folder_trust_pending]),
+      JSON.stringify([
+        id,
+        turn,
+        taskFolder(task),
+        folder_trust_pending,
+        task.project_scope,
+      ]),
       async () => (await (await this.provider(task))?.taskModels?.(task)) ?? [],
     );
+
+    if (last !== this.last) return [];
 
     if (!isDeepStrictEqual(models, this.last.get(id) ?? [])) {
       this.last.set(id, models);
@@ -39,10 +49,12 @@ export class TaskModels {
   /** Rereads each task's models when next asked. */
   clear() {
     this.reads.clear();
+    this.last = new LruCache(32);
   }
 
   /** The last models read, without waiting. `changed` follows if they differ now. */
   current(task: Task) {
+    if (task.project_review) return undefined;
     void this.read(task).catch(() => undefined);
 
     return this.last.get(task.id);

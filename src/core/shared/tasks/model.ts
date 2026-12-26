@@ -1,6 +1,10 @@
 import * as z from "zod";
 
 import { panelAttachmentsSchema } from "../attachments/model.ts";
+import type {
+  ProjectReview,
+  ProjectScope,
+} from "../projects/project-review.ts";
 import { splitModel } from "../providers/model-provider.ts";
 import { speedSchema } from "../providers/speed.ts";
 import type { TaskPlan } from "./plan.ts";
@@ -225,6 +229,8 @@ export interface Task extends Omit<Start, "attachments">, TurnState {
   created_by: Sender;
   status: Status;
   waiting_reason?: string;
+  project_review?: ProjectReview;
+  project_scope?: ProjectScope;
   created_at: string;
   updated_at: string;
   started_at?: string;

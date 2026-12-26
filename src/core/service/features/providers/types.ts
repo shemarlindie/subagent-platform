@@ -28,6 +28,7 @@ import type { PlanStep } from "../../../shared/tasks/plan-contract.ts";
 import type { WrapUp } from "../../../shared/tasks/wrap-up-contract.ts";
 import type { CheckOptions } from "./cached-read.ts";
 import type { ProviderFolderTrust } from "./folder-trust.ts";
+import type { ProviderProjectSettings } from "./project-settings.ts";
 import type { ProviderTaskPolicy } from "./task-policy.ts";
 
 /** A message sent into a running turn. */
@@ -192,6 +193,7 @@ export interface Provider {
   metadata?: ProviderMetadata;
   about?(refresh: boolean): Promise<ProviderAbout>;
   folderTrust?: ProviderFolderTrust;
+  projectSettings?: ProviderProjectSettings;
   sandboxSetup?: ProviderSandboxSetup;
   taskPolicy: ProviderTaskPolicy;
   /**

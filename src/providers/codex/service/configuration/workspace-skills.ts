@@ -31,7 +31,10 @@ const catalogue = z.object({
 });
 
 /** Resolve skills and thread overrides from the same workspace and native configuration. */
-export async function readWorkspaceSkills(client: AppServerClient, task: Task) {
+export async function readWorkspaceSkills(
+  client: Pick<AppServerClient, "request">,
+  task: Task,
+) {
   const cwd = taskFolder(task);
   const options = storedOptions.parse(task.provider_options?.codex);
 
@@ -55,8 +58,9 @@ export async function readWorkspaceSkills(client: AppServerClient, task: Task) {
   }
 
   const project =
-    loadProject &&
-    (await trustedSkillProject(cwd, projectLayers, config.projects));
+    options.restricted_skills ||
+    (loadProject &&
+      (await trustedSkillProject(cwd, projectLayers, config.projects)));
 
   const overrides = [...(config.skills?.config ?? [])];
   const available: WorkspaceSkill[] = [];

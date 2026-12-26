@@ -220,7 +220,7 @@ export function agentTools(context: ToolContext) {
     list_workers: tool({
       readOnly: true,
       description:
-        "List installed providers with their profiles, capabilities, readiness, models and any managed policy limits. Pass the task's repository when known, so its project settings apply. An unapproved folder reads what applies outside any project. When readiness.ready is false, report readiness.message to the user instead of retrying. An explicitly requested blocked choice fails. A blocked saved permission can have a fallback. The worker enforces policy when it runs.",
+        "List installed providers, profiles and capabilities. Pass the task's repository for project models, sign-in and managed limits. Before approval only installation details and cached models are available. When readiness.ready is false, report readiness.message to the user instead of retrying. An explicitly requested blocked choice fails. A blocked saved permission can have a fallback. The worker enforces policy when it runs.",
       schema: z.strictObject({
         repository: z.string().optional(),
         catalog: z

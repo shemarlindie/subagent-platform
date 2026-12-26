@@ -2,8 +2,10 @@ import { z } from "zod";
 
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { folderDecision } from "../../../../shared/projects/folder-trust.ts";
+import { approvalChange } from "../../../../shared/projects/project-approval.ts";
 import { browseProject } from "../../../features/projects/project-picker.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
+import { changeProjectApproval } from "../../../features/tasks/runtime/project-check.ts";
 import {
   deletionConfirmation,
   missingRepositories,
@@ -48,6 +50,19 @@ async function trustTarget(c: Control, provider: string, path: string) {
 /** App-only tools for the user's registered projects. */
 export function projectTools(c: Control, owner: string) {
   return {
+    app_list_project_approvals: tool({
+      description:
+        "User interface only. List this owner's saved worker settings approvals.",
+      readOnly: true,
+      schema: z.strictObject({}),
+      run: () => projectManager(c).approvals.list(owner),
+    }),
+    app_update_project_approval: tool({
+      description:
+        "User interface only. Save the server choice for one approved checkout or revoke its project settings.",
+      schema: approvalChange,
+      run: (change) => changeProjectApproval(c, owner, change),
+    }),
     app_read_folder_trust: tool({
       description:
         "User interface only: read the registered project's native folder trust.",

@@ -13,6 +13,11 @@ import {
 } from "./git.ts";
 import { branchTip, workspaceDeletion } from "./workspace-deletion.ts";
 import { worktreeChanges } from "./worktree-changes.ts";
+import {
+  filterVersion,
+  inspectExisting,
+  type WorktreePlan,
+} from "./worktree-plan.ts";
 
 const exists = (path: string) =>
   access(path).then(
@@ -180,11 +185,11 @@ export class Workspaces {
   }
 
   /**
-   * Creates the task's workspace. A worktree's folder and branch take a name
+   * Plans the task's workspace. A worktree's folder and branch take a name
    * from the title and part of the task ID, or the whole ID when that name
    * is taken in Git, on disk or by another task (`claimed`).
    */
-  async create(
+  private async planCreation(
     t: Task,
     branchPrefix: string,
     claimed: (branch: string, workspace: string) => boolean,
@@ -207,12 +212,8 @@ export class Workspaces {
           ).trim()
         : undefined;
 
-    if (baseCommit) t.base_commit = baseCommit;
-
     if (t.workspace_strategy === "current_repo") {
-      t.workspace = t.repository;
-
-      return;
+      return { workspace: t.repository, commit: baseCommit };
     }
 
     if (!baseCommit) throw new Error(WORKTREE_NEEDS_GIT);
@@ -244,8 +245,63 @@ export class Workspaces {
       })
     ).trim();
 
+    return { workspace: join(this.root, name), commit: baseCommit, branch };
+  }
+
+  /** Verify links or pin the commit and any executable Git configuration before checkout. */
+  async inspectWorktree(
+    t: Task,
+    prefix: string,
+    claimed: (branch: string, workspace: string) => boolean,
+  ): Promise<WorktreePlan | undefined> {
+    if (t.workspace_strategy !== "worktree") return;
+    const { repository, workspace, branch } = t;
+
+    if (!workspace) {
+      const plan = await this.planCreation(t, prefix, claimed);
+      if (!plan.branch) throw new Error(WORKTREE_NEEDS_GIT);
+
+      return {
+        ...plan,
+        branch: plan.branch,
+        filter: await filterVersion(repository),
+      };
+    }
+
+    if (!branch || !within(this.root, workspace) || workspace === this.root) {
+      throw new Error("The managed worktree path could not be verified.");
+    }
+
+    return inspectExisting(repository, workspace, branch, t.base_commit);
+  }
+
+  /** Materialize only the commit that passed the task's last review. */
+  async create(
+    t: Task,
+    branchPrefix: string,
+    claimed: (branch: string, workspace: string) => boolean,
+    reviewed?: WorktreePlan,
+  ) {
+    const {
+      commit: baseCommit,
+      workspace,
+      branch,
+    } = reviewed ?? (await this.planCreation(t, branchPrefix, claimed));
+
+    if (baseCommit) t.base_commit = baseCommit;
+
+    if (!branch) {
+      t.workspace = workspace;
+
+      return;
+    }
+
+    if (!baseCommit) throw new Error(WORKTREE_NEEDS_GIT);
     await mkdir(this.root, { recursive: true, mode: 0o700 });
-    const workspace = join(this.root, name);
+
+    if (reviewed && (await filterVersion(t.repository)) !== reviewed.filter) {
+      throw new Error("Git filters changed. Check the worktree again.");
+    }
 
     await git(t.repository, [
       "worktree",
@@ -417,7 +473,10 @@ export class Workspaces {
    * when the branch was deleted too, as that branch again from the task's
    * base commit. Returns which it came from.
    */
-  async recreateWorktree(t: Task): Promise<"branch" | "base"> {
+  async recreateWorktree(
+    t: Task,
+    reviewed?: WorktreePlan,
+  ): Promise<"branch" | "base"> {
     if (t.workspace_strategy !== "worktree" || !t.workspace || !t.branch) {
       throw new Error("This task has no worktree to recreate.");
     }
@@ -431,7 +490,19 @@ export class Workspaces {
 
     await mkdir(this.root, { recursive: true, mode: 0o700 });
 
-    if (await this.branchExists(t)) {
+    const tip = await branchTip(t.repository, t.branch);
+
+    if (
+      reviewed &&
+      ((tip ?? t.base_commit) !== reviewed.commit ||
+        (await filterVersion(t.repository)) !== reviewed.filter)
+    ) {
+      throw new Error(
+        "The worktree revision or Git filters changed. Review it again.",
+      );
+    }
+
+    if (tip) {
       await git(t.repository, ["worktree", "add", t.workspace, t.branch]);
 
       return "branch";
@@ -451,13 +522,5 @@ export class Workspaces {
     ]);
 
     return "base";
-  }
-
-  /** Whether a worktree task's branch still exists. */
-  async branchExists(t: Task) {
-    return (
-      !!t.branch &&
-      !!(await branchTip(t.repository, t.branch).catch(() => undefined))
-    );
   }
 }

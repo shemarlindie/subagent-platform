@@ -1,6 +1,13 @@
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
+
 import { z } from "zod";
 
 import type { ProviderFolderTrust } from "../../../../core/service/features/providers/folder-trust.ts";
+import type {
+  ProjectInspection,
+  ProviderProjectSettings,
+} from "../../../../core/service/features/providers/project-settings.ts";
 import { logEvent } from "../../../../core/service/platform/logging/logger.ts";
 import type {
   FolderDecision,
@@ -9,7 +16,12 @@ import type {
 } from "../../../../core/shared/projects/folder-trust.ts";
 import { codexSettings, storedOptions } from "../../shared/settings.ts";
 import type { AppServerClient } from "../runtime/app-server-client.ts";
-import { configLayer, integrationConfig } from "./integrations.ts";
+import {
+  configLayer,
+  integrationConfig,
+  isParentPlugin,
+  parentServers,
+} from "./integrations.ts";
 import { folderDecisionSource } from "./project-trust.ts";
 
 const response = z.object({
@@ -21,9 +33,10 @@ const response = z.object({
   ),
 });
 
-type Client = Pick<AppServerClient, "request">;
+type Client = Pick<AppServerClient, "request"> &
+  Partial<Pick<AppServerClient, "home">>;
 
-async function read(client: Client, repository: string): Promise<FolderTrust> {
+async function configuration(client: Client, repository: string) {
   const { layers } = response.parse(
     await client.request("config/read", {
       cwd: repository,
@@ -58,14 +71,125 @@ async function read(client: Client, repository: string): Promise<FolderTrust> {
     projectLayers.every((layer) => !layer.disabledReason);
 
   let effective = decision?.choice ?? null;
-  if (enabled) effective = "trusted";
+  if (enabled && effective !== "untrusted") effective = "trusted";
   else if (projectLayers.length && decision) effective = "untrusted";
 
-  return {
+  const trust: FolderTrust = {
     repository,
     effective,
     source: decision?.source,
     version: user.version,
+  };
+
+  return { trust, layers, projects };
+}
+
+async function read(client: Client, repository: string) {
+  return (await configuration(client, repository)).trust;
+}
+
+const startupActions = z.object({
+  hooks: z.unknown().optional(),
+  plugins: z
+    .record(z.string(), z.object({ enabled: z.boolean().nullish() }))
+    .nullish(),
+  mcp_servers: z
+    .record(
+      z.string(),
+      z.object({ enabled: z.boolean().nullish(), url: z.string().nullish() }),
+    )
+    .nullish(),
+});
+
+/** A command can operate on the checkout even when its own path looks unrelated. */
+async function personalStartup(
+  home: string | undefined,
+  { layers }: Awaited<ReturnType<typeof configuration>>,
+) {
+  if (!home) return true;
+
+  for (const layer of layers) {
+    if (layer.disabledReason || layer.name.type === "project") continue;
+    const { mcp_servers, plugins, hooks } = startupActions.parse(layer.config);
+    if (hooks) return true;
+
+    for (const [id, value] of Object.entries(plugins ?? {})) {
+      if (!isParentPlugin(id) && value.enabled !== false) return true;
+    }
+
+    for (const [name, value] of Object.entries(mcp_servers ?? {})) {
+      if (
+        !parentServers.includes(name) &&
+        value.enabled !== false &&
+        !value.url
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return stat(join(home, "hooks.json")).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => error.code !== "ENOENT",
+  );
+}
+
+async function inspect(
+  client: Client,
+  {
+    repository,
+    settings,
+    workspace,
+    commit,
+  }: Parameters<ProviderProjectSettings["inspect"]>[0],
+): Promise<ProjectInspection> {
+  const { project_config: enabled, integrations } =
+    codexSettings.parse(settings);
+
+  const config = await configuration(client, repository);
+  const { trust } = config;
+  let source = trust.source ?? repository;
+  let effective = trust.effective;
+
+  if (workspace && effective !== "untrusted") {
+    // Before creation Git has no link to inspect. An exact override can already refuse it.
+    const actual = commit
+      ? config.projects[workspace]?.trust_level
+      : (await read(client, workspace)).effective;
+
+    if (
+      actual === "untrusted" ||
+      (!commit && actual !== "trusted" && effective === "trusted")
+    ) {
+      effective = "untrusted";
+      source = workspace;
+    }
+  }
+
+  const startup =
+    integrations &&
+    effective !== "trusted" &&
+    (await personalStartup(client.home, config));
+
+  let review: ProjectInspection["review"];
+
+  if (enabled && effective === null) {
+    review = "trust";
+  } else if ((enabled && effective === "untrusted") || startup) {
+    review = "restricted";
+  }
+
+  return {
+    source,
+    home: client.home,
+    version: trust.version,
+    trust: effective,
+    settings: enabled && effective === "trusted",
+    settings_off: !enabled,
+    servers: integrations,
+    integrations,
+    skills: enabled,
+    review,
   };
 }
 
@@ -137,7 +261,9 @@ type WithClient = <T>(
   cwd: string,
 ) => Promise<T>;
 
-export function codexFolderTrust(connect: WithClient): ProviderFolderTrust {
+export function codexFolderTrust(
+  connect: WithClient,
+): ProviderFolderTrust & Pick<ProviderProjectSettings, "inspect"> {
   const listeners = new Set<() => void>();
 
   async function save(
@@ -175,6 +301,13 @@ export function codexFolderTrust(connect: WithClient): ProviderFolderTrust {
   }
 
   return {
+    inspect: (context) =>
+      connect(
+        (client) => inspect(client, context),
+        context.workspace && !context.commit
+          ? context.workspace
+          : context.repository,
+      ),
     read: (repository) =>
       connect((client) => read(client, repository), repository),
     write: save,

@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { providerAbout } from "../../../core/service/features/providers/about.ts";
 import type { CheckOptions } from "../../../core/service/features/providers/cached-read.ts";
+import type { ProviderProjectSettings } from "../../../core/service/features/providers/project-settings.ts";
 import type { ProviderRegistration } from "../../../core/service/features/providers/registration.ts";
 import { setting } from "../../../core/service/platform/service/environment.ts";
 import type { ProviderMetadata } from "../../../core/shared/providers/metadata.ts";
@@ -45,6 +46,11 @@ export const codexRegistration = {
       async settings(task, retryFailed) {
         const cwd = taskFolder(task);
         const { path, home } = await discovery.ready({ retryFailed }, cwd);
+
+        if (task.project_scope?.home && task.project_scope.home !== home) {
+          throw new Error("The Codex home changed. Review the project again.");
+        }
+
         const options = storedOptions.parse(task.provider_options?.codex);
 
         const launch = launchSettings(path, process.env, options.integrations);
@@ -86,6 +92,25 @@ export const codexRegistration = {
         },
       ),
       folderTrust,
+      projectSettings: {
+        inspect: folderTrust.inspect,
+        installation: (refresh) => discovery.installation({ refresh }),
+        apply(task, scope) {
+          const options = storedOptions.parse(task.provider_options?.codex);
+          options.project_config = scope.settings;
+
+          options.restricted_skills =
+            !scope.settings && scope.skills ? true : undefined;
+
+          options.integrations = scope.servers;
+          delete options.project_trust_from_turn;
+          task.provider_options = { codex: options };
+        },
+        clear() {
+          discovery.clearModels();
+          provider.clearCommands();
+        },
+      } satisfies ProviderProjectSettings,
       planUsage: discovery.planUsage,
       readiness: async (options?: CheckOptions, repository?: string) =>
         (await discovery.read(options, repository)).readiness,

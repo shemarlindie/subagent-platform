@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -23,6 +24,7 @@ import {
   within,
   type Workspaces,
 } from "../workspaces/workspace.ts";
+import { ProjectApprovals } from "./approvals.ts";
 import { projectRoots } from "./schema.ts";
 
 const realpathOrSame = (path: string) => realpath(path).catch(() => path);
@@ -103,6 +105,7 @@ const GIT_STATE_REUSE_MS = 10_000;
 
 /** Saved approvals and the Git checkouts they cover. Task arguments never grant access. */
 export class Projects {
+  readonly approvals: ProjectApprovals;
   private gitStates = new Map<
     string,
     {
@@ -119,6 +122,7 @@ export class Projects {
     private workspaces: Workspaces,
     private onChange: () => void = () => {},
   ) {
+    this.approvals = new ProjectApprovals(database);
     this.refresh();
   }
 
@@ -168,21 +172,31 @@ export class Projects {
       }
     }
 
-    const result = this.database.orm
-      .insert(projectRoots)
-      .values({ path: actual, kind })
-      .onConflictDoUpdate({
-        target: projectRoots.path,
-        set: { kind },
-        setWhere: exact ? eq(projectRoots.kind, kind) : undefined,
-      })
-      .run();
+    const changed = this.database.transaction(() => {
+      const previous = this.registeredKind(actual);
+      if (previous === kind) return false;
+      const revision = randomUUID();
 
-    if (!result.changes) throw new ProjectTargetError(parentApprovalConflict);
+      const result = this.database.orm
+        .insert(projectRoots)
+        .values({ path: actual, kind, revision })
+        .onConflictDoUpdate({
+          target: projectRoots.path,
+          set: { kind, revision },
+          setWhere: exact ? eq(projectRoots.kind, kind) : undefined,
+        })
+        .run();
+
+      if (!result.changes) throw new ProjectTargetError(parentApprovalConflict);
+
+      if (previous) this.pruneApprovals();
+
+      return true;
+    });
 
     this.gitStates.delete(actual);
     this.refresh();
-    this.onChange();
+    if (changed) this.onChange();
 
     return { repository: actual, kind };
   }
@@ -346,6 +360,8 @@ export class Projects {
           .delete(projectRoots)
           .where(inArray(projectRoots.path, keys))
           .run();
+
+        this.pruneApprovals();
       }
 
       return keys;
@@ -393,11 +409,19 @@ export class Projects {
         .where(eq(projectRoots.path, path))
         .run().changes;
 
-    if (!deleted(repository) && !exact) {
-      try {
-        deleted(realpathSync(repository));
-      } catch {}
-    }
+    this.database.transaction(() => {
+      if (!deleted(repository) && !exact) {
+        let path;
+
+        try {
+          path = realpathSync(repository);
+        } catch {}
+
+        if (path) deleted(path);
+      }
+
+      this.pruneApprovals();
+    });
 
     this.refresh();
     this.onChange();
@@ -419,9 +443,22 @@ export class Projects {
     }
   }
 
+  private pruneApprovals() {
+    const roots = this.refresh();
+    this.approvals.prune((path, main) => !!this.grant(path, main, roots));
+  }
+
   /** Whether saved approvals cover a checkout, directly or through its main checkout. */
   covers(repository: string, main?: string | null) {
-    return this.refresh().some((root) =>
+    return !!this.grant(repository, main);
+  }
+
+  private grant(
+    repository: string,
+    main?: string | null,
+    roots = this.refresh(),
+  ) {
+    return roots.find((root) =>
       root.kind === "repository"
         ? root.path === repository || root.path === main
         : within(root.path, repository),
@@ -430,13 +467,15 @@ export class Projects {
 
   /** Read saved approvals again inside the write transaction to catch revocation. */
   private assertApproved(actual: string, inheritedFrom?: string) {
-    const approved = this.covers(actual, inheritedFrom);
+    const approved = this.grant(actual, inheritedFrom);
 
     if (!approved) {
       throw new Error(
         "Repository outside allowed roots (register this repository or approve its parent)",
       );
     }
+
+    return approved.revision ?? approved.path;
   }
 
   async resolve(path: string) {
@@ -451,9 +490,14 @@ export class Projects {
     const { repository, inheritedFrom } = await this.workspaces.access(path);
 
     if (inheritedFrom) await assertPlainFolderAllowed(repository);
-    const check = () => this.assertApproved(repository, inheritedFrom);
-    check();
+    const grant = this.assertApproved(repository, inheritedFrom);
 
-    return { repository, inheritedFrom, check };
+    const check = () => {
+      if (this.assertApproved(repository, inheritedFrom) !== grant) {
+        throw new Error("Project access changed. Review this checkout again.");
+      }
+    };
+
+    return { repository, inheritedFrom, grant, check };
   }
 }

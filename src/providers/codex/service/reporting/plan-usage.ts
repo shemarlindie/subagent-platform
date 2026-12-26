@@ -88,6 +88,7 @@ export class CodexPlanUsage implements PlanUsageReader {
   }
 
   current() {
+    if (!this.scope) return this.value;
     const interval = this.needsRetry() ? 30_000 : 5 * 60_000;
     if (Date.now() - this.started >= interval) void this.refreshNow();
 
@@ -95,6 +96,7 @@ export class CodexPlanUsage implements PlanUsageReader {
   }
 
   refreshNow() {
+    if (!this.scope) return Promise.resolve();
     if (this.pending) return this.pending;
     const wait = this.started + 10_000 - Date.now();
     if (wait > 0 && !this.needsRetry()) return Promise.resolve();

@@ -1,0 +1,32 @@
+import type { ProjectApproval } from "../../../shared/projects/project-approval.ts";
+import type {
+  ProjectReview,
+  ProjectScope,
+} from "../../../shared/projects/project-review.ts";
+import type { ProviderReadiness } from "../../../shared/providers/types.ts";
+import type { Task } from "../../../shared/tasks/model.ts";
+
+export interface ProjectContext {
+  repository: string;
+  settings: unknown;
+  approval?: ProjectApproval;
+  /** A managed worktree. A commit means Git has yet to materialize it. */
+  workspace?: string;
+  commit?: string;
+}
+
+export type ProjectInspection = Omit<ProjectScope, "identity" | "opening"> & {
+  review?: Extract<ProjectReview["kind"], "allow" | "trust" | "restricted">;
+  integrations?: boolean;
+  settings_off?: boolean;
+  offer_servers?: boolean;
+};
+
+/** Read only safe configuration here. Discovery and credential checks come after review. */
+export interface ProviderProjectSettings {
+  local?: true;
+  installation?(refresh: boolean): Promise<ProviderReadiness>;
+  inspect(context: ProjectContext): Promise<ProjectInspection>;
+  apply(task: Task, scope: ProjectScope): void;
+  clear(): void;
+}

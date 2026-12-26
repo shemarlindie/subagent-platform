@@ -11,7 +11,9 @@ import {
   type FixtureProviderOptions,
 } from "../../../../../../dev/service/fixture-provider.ts";
 import { copyCommittedRepository } from "../../../../../../tests/support/repository-test-harness.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Provider, RunContext } from "../../providers/types.ts";
+import { branchTip } from "../../workspaces/workspace-deletion.ts";
 import { Workspaces } from "../../workspaces/workspace.ts";
 import { Store } from "../storage/store.ts";
 import {
@@ -132,4 +134,12 @@ export class FileWriter extends TestProvider {
 
     return super.run(c, p);
   }
+}
+
+/** Whether a worktree task's branch still exists. */
+export async function branchExists(t: Task) {
+  return (
+    !!t.branch &&
+    !!(await branchTip(t.repository, t.branch).catch(() => undefined))
+  );
 }

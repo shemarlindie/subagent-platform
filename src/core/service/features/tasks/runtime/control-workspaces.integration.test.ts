@@ -12,6 +12,7 @@ import {
   cleanArchivedTasks,
 } from "./archive-cleanup.ts";
 import {
+  branchExists,
   cleanLater,
   input,
   pause,
@@ -798,7 +799,7 @@ test("deleting a task keeps a worktree outside the managed folder and its branch
     await c.delete("alice", task.id, false, preview.confirmation);
     assert.throws(() => store.get(task.id, "alice"), /not found/);
     assert.equal(existsSync(outside), true);
-    assert.equal(await c.workspaces.branchExists(moved), true);
+    assert.equal(await branchExists(moved), true);
   } finally {
     await c.close();
   }
@@ -838,7 +839,7 @@ test("changed worktree targets refuse reviewed deletion and keep repurposed chec
     );
 
     assert.equal(existsSync(workspace), true);
-    assert.equal(await c.workspaces.branchExists(stopped), true);
+    assert.equal(await branchExists(stopped), true);
 
     execFileSync("git", ["-C", workspace, "checkout", "-qb", "user-work"]);
 
@@ -849,7 +850,7 @@ test("changed worktree targets refuse reviewed deletion and keep repurposed chec
 
     const kept = store.get(stopped.id, "alice").workspace;
     assert.ok(kept && existsSync(kept));
-    assert.equal(await c.workspaces.branchExists(stopped), true);
+    assert.equal(await branchExists(stopped), true);
 
     assert.equal(
       execFileSync("git", ["-C", workspace, "branch", "--show-current"])
@@ -879,7 +880,7 @@ test("changed worktree targets refuse reviewed deletion and keep repurposed chec
       );
 
       assert.equal(existsSync(workspace), false);
-      assert.equal(await c.workspaces.branchExists(stopped), true);
+      assert.equal(await branchExists(stopped), true);
     } finally {
       inspection.mockRestore();
     }

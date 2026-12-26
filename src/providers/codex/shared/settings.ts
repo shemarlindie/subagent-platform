@@ -51,7 +51,7 @@ export const codexSettings = z
     project_config: settingSwitch(
       true,
       "Load project settings",
-      "Load configuration and skills from trusted projects.",
+      "Load trusted configuration and available repository skills. Restricted opening keeps skills. Turning this off disables both.",
     ),
     integrations: settingSwitch(
       true,
@@ -72,6 +72,7 @@ export const startOptions = z.strictObject({
 });
 
 export const storedOptions = codexSettings.unwrap().extend({
+  restricted_skills: z.literal(true).optional(),
   project_trust_from_turn: z.number().int().positive().optional(),
   context_usage: contextUsageSchema.optional(),
   token_usage: sessionTokens.optional(),

@@ -21,6 +21,10 @@ export class WorkerCatalogs {
     this.known.set(owner, { catalogs, expires: Date.now() + 5 * 60_000 });
   }
 
+  clear() {
+    this.known = new LruCache(32);
+  }
+
   get(owner: string) {
     const entry = this.known.get(owner);
 

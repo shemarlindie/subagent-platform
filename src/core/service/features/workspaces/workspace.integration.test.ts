@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { access, chmod, writeFile } from "node:fs/promises";
+import { access, chmod, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test } from "vitest";
 
+import { task } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { git } from "./git.ts";
+import { Workspaces } from "./workspace.ts";
 
 // Larger than a pipe buffer, so the write is still pending when Git exits.
 const input = "x".repeat(8 * 1024 * 1024);
@@ -75,4 +77,63 @@ test("git runs no hook or fsmonitor from repository config", async (t) => {
   await git(repo, ["worktree", "add", "-q", join(dir, "worktree")]);
 
   await assert.rejects(access(marker));
+});
+
+test("inspecting creation and restoration pins the revision without running a Git filter", async (t) => {
+  const dir = await realpath(await testDirectory(t, "worktree-review-"));
+  const repository = join(dir, "repo");
+  const marker = join(dir, "marker");
+  await git(dir, ["init", "-q", repository]);
+  await writeFile(join(repository, ".gitattributes"), "one filter=log\n");
+  await writeFile(join(repository, "one"), "1");
+  await git(repository, ["add", "-A"]);
+
+  await git(repository, [
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "-qm",
+    "one",
+  ]);
+
+  const workspaces = new Workspaces(join(dir, "trees"), [repository]);
+  const candidate = task("task_1234567890");
+  candidate.repository = repository;
+  candidate.workspace_strategy = "worktree";
+
+  const inspect = () =>
+    workspaces.inspectWorktree(candidate, "test/", () => false);
+
+  const original = await inspect();
+  assert.ok(original?.commit);
+  assert.equal(original.filter, undefined);
+
+  await git(repository, [
+    "config",
+    "filter.log.smudge",
+    `echo ran >> "${marker.replaceAll("\\", "/")}" && cat`,
+  ]);
+
+  const reviewed = await inspect();
+  assert.ok(reviewed?.filter);
+
+  await assert.rejects(
+    workspaces.create(candidate, "test/", () => false, original),
+    /filters changed/,
+  );
+
+  await assert.rejects(access(marker));
+  await workspaces.create(candidate, "test/", () => false, reviewed);
+  const first = await readFile(marker, "utf8");
+  assert.match(first, /ran/);
+  assert.equal((await inspect())?.commit, undefined);
+  await git(repository, ["worktree", "remove", reviewed.workspace]);
+  const restore = await inspect();
+  assert.equal(restore?.commit, reviewed.commit);
+  assert.equal(restore?.filter, reviewed.filter);
+  assert.equal(await readFile(marker, "utf8"), first);
+  await workspaces.recreateWorktree(candidate, restore);
+  assert.equal(await readFile(marker, "utf8"), first + first);
 });
