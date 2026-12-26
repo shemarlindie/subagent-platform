@@ -1,8 +1,8 @@
 /* Panel layout: header, project controls, task list, inspector, forms and the narrow-width base. */
 header {
   display: flex;
-  align-items: center;
   gap: 10px;
+  align-items: center;
   padding: 8px 15px;
   border-bottom: 1px solid var(--line);
 }
@@ -26,8 +26,8 @@ small {
 /* Shown in the toolbar only while the connection is down. */
 header .connection {
   align-self: center;
-  color: var(--warn);
   font-size: 11px;
+  color: var(--warn);
   white-space: nowrap;
 }
 header .connection-icon {
@@ -41,11 +41,11 @@ header .connection-icon:hover {
 }
 header .service-updating {
   display: inline-flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   padding: 4px;
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
   white-space: nowrap;
 }
 /* Lines the icon up with the header's padding and pulls the title closer. */
@@ -53,10 +53,10 @@ header .task-rail-toggle {
   margin: 0 -4px 0 -9px;
 }
 header .brand {
-  flex: 1;
   display: flex;
-  align-items: center;
+  flex: 1;
   gap: 8px;
+  align-items: center;
   min-width: 0;
 }
 header .brand > span {
@@ -106,28 +106,28 @@ header .toolbar {
   z-index: 2;
   flex: none;
   width: 4px;
-  cursor: col-resize;
   touch-action: none;
+  cursor: col-resize;
 }
 .task-list-resizer::after {
-  content: "";
   position: absolute;
   inset: 0;
-  border-right: 1px solid var(--color-background-secondary);
+  content: "";
   background: var(--sidebar-bg);
+  border-right: 1px solid var(--color-background-secondary);
   transition: background-color 100ms ease-out;
 }
 .task-list-resizer-grip {
   position: absolute;
-  z-index: 4;
   top: 50%;
   left: 0;
+  z-index: 4;
   width: 100%;
   height: 24px;
-  transform: translateY(-50%);
   color: var(--muted);
-  fill: currentColor;
   pointer-events: none;
+  fill: currentcolor;
+  transform: translateY(-50%);
   transition: color 100ms ease-out;
 }
 .task-list-resizer:hover .task-list-resizer-grip,
@@ -159,32 +159,31 @@ header .toolbar {
   transition: flex-grow var(--motion-base) var(--ease-out);
 }
 .task-layout-panel {
-  height: 100%;
   min-width: 0;
+  height: 100%;
   min-height: 0;
 }
 .task-layout-panel > aside,
 .task-layout-panel > .detail {
-  height: 100%;
   min-width: 0;
+  height: 100%;
   min-height: 0;
 }
 #task-rail {
   display: flex;
   flex-direction: column;
-  background: var(--sidebar-bg);
   /* No side padding: children inset themselves so #task-list's scrollbar can reach the edge. */
   padding: 12px 0 0;
+  background: var(--sidebar-bg);
 }
 #task-list {
   flex: 1;
-  min-height: 0;
   min-width: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  min-height: 0;
   padding: 0 var(--task-list-scrollbar-gutter) 4px 8px;
-  scrollbar-width: none;
+  overflow: hidden auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
 }
 #task-list::-webkit-scrollbar {
   display: none;
@@ -196,14 +195,14 @@ header .toolbar {
 /* Task rows and their placeholders share a title line and optional details. */
 .row {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   width: 100%;
   min-height: 28px;
-  text-align: left;
-  border: 1px solid transparent;
   padding: 4px 8px;
   margin: 1px 0;
+  text-align: left;
+  border: 1px solid transparent;
 }
 @media (pointer: coarse) {
   .row {
@@ -234,26 +233,26 @@ header .toolbar {
   right: 0;
   width: 3px;
   min-height: 24px;
-  border: 0;
-  border-radius: 3px;
   padding: 0;
-  background: var(--muted);
-  opacity: 0;
+  pointer-events: none;
   touch-action: none;
   cursor: grab;
-  pointer-events: none;
+  background: var(--muted);
+  border: 0;
+  border-radius: 3px;
+  opacity: 0;
   transition: opacity var(--motion-fast) var(--ease-out);
 }
 #task-list[data-scrollbar-active]
   + .task-list-scrollbar
   .task-list-scrollbar-thumb,
 .task-list-scrollbar-thumb:focus-visible {
-  opacity: 0.7;
   pointer-events: auto;
+  opacity: 0.7;
 }
 .task-list-scrollbar-thumb:active {
-  opacity: 1;
   cursor: grabbing;
+  opacity: 1;
 }
 .task-list-scrollbar-thumb:focus-visible {
   outline: var(--focus-ring);
@@ -273,12 +272,12 @@ header .toolbar {
 @property --row-title-fade {
   syntax: "<length>";
   inherits: true;
-  initial-value: 0px;
+  initial-value: 0;
 }
 @property --row-title-fade-start {
   syntax: "<length>";
   inherits: false;
-  initial-value: 0px;
+  initial-value: 0;
 }
 @property --row-title-fade-end {
   syntax: "<length>";
@@ -296,8 +295,8 @@ header .toolbar {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
   font-weight: 300;
+  white-space: nowrap;
   mask-image: linear-gradient(
     to right,
     transparent,
@@ -306,14 +305,14 @@ header .toolbar {
     transparent
   );
   animation: row-title-fade linear both;
-  animation-timeline: scroll(self inline);
   /* Overflow drives this, not time. Reduced motion's 0s duration would keep
      the fade after the title fits again. */
   animation-duration: auto !important;
+  animation-timeline: scroll(self inline);
 }
 .detail {
-  padding: 8px 24px 22px;
   min-width: 0;
+  padding: 8px 24px 22px;
 }
 .detail.has-task {
   --detail-pad: 24px;
@@ -329,8 +328,8 @@ header .toolbar {
   --tab-strip-pad: 12px;
 }
 .evidence > .tabs {
-  margin-top: 20px;
   margin-inline: var(--tab-strip-inset);
+  margin-top: 20px;
 }
 .evidence > [role="tabpanel"] {
   padding-inline: var(--detail-pad);
@@ -340,31 +339,31 @@ header .toolbar {
   place-items: center;
 }
 h1 {
-  font-size: 20px;
-  line-height: 1.4;
-  font-weight: 550;
-  letter-spacing: -0.4px;
   margin: 10px 0 12px;
+  font-size: 20px;
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: -0.4px;
   overflow-wrap: anywhere;
 }
 .task-header .task-title {
-  font-size: 16px;
   margin-top: 0;
+  font-size: 16px;
 }
 h2 {
+  margin: 0 0 10px;
   font-size: 15px;
   font-weight: 600;
-  margin: 0 0 10px;
 }
 h3 {
-  font-size: 12px;
   margin: 18px 0 6px;
+  font-size: 12px;
   font-weight: 600;
 }
 .meta {
   display: flex;
-  gap: 16px;
   flex-wrap: wrap;
+  gap: 16px;
   font-size: 11px;
   color: var(--muted);
 }
@@ -377,9 +376,9 @@ h3 {
   position: absolute;
   top: -5px;
   left: 100%;
-  margin-left: 2px;
   display: inline-grid;
   place-items: center;
+  margin-left: 2px;
   pointer-events: none;
 }
 /* A full circle for one digit; wider counts stretch into a pill. */
@@ -388,12 +387,12 @@ h3 {
   min-width: 14px;
   height: 14px;
   padding: 0 4px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--tint) 10%, transparent);
   font-size: 10px;
+  font-variant-numeric: tabular-nums;
   line-height: 14px;
   text-align: center;
-  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--tint) 10%, transparent);
+  border-radius: 999px;
 }
 [role="tabpanel"] {
   /* Content can offset by this, such as a header sticking above the padding. */
@@ -425,10 +424,10 @@ h3 {
   padding-top: var(--activity-top-pad);
 }
 .empty {
-  padding: 60px 12px;
-  text-align: center;
   max-width: 380px;
+  padding: 60px 12px;
   margin: auto;
+  text-align: center;
 }
 .empty-icon {
   color: var(--muted);
@@ -446,28 +445,28 @@ time {
   color: var(--muted);
 }
 pre {
+  max-height: 320px;
+  padding: 12px;
+  margin: 8px 0;
+  overflow: auto;
   font:
     11px/1.6 ui-monospace,
     SFMono-Regular,
     Menlo,
     monospace;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
   background: var(--code-bg);
   border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 12px;
-  max-height: 320px;
-  overflow: auto;
-  margin: 8px 0;
 }
 .facts {
   display: grid;
   /* Labels keep to one line; the value column takes the remaining room. */
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px 16px;
-  font-size: 11px;
   margin-top: 10px;
+  font-size: 11px;
   overflow-wrap: anywhere;
 }
 .facts dt {
@@ -484,20 +483,20 @@ pre {
 label,
 .label {
   display: block;
-  font-size: 12px;
   margin: 12px 0 5px;
+  font-size: 12px;
 }
 input,
 textarea {
   width: 100%;
+  padding: 8px;
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--bg);
-  padding: 8px;
 }
 textarea {
-  resize: vertical;
   min-height: 95px;
+  resize: vertical;
 }
 .two {
   display: grid;
@@ -506,19 +505,19 @@ textarea {
 }
 footer {
   display: flex;
-  justify-content: flex-end;
   gap: 8px;
+  justify-content: flex-end;
   margin-top: 20px;
 }
 .form-error {
-  color: var(--warn);
   margin-top: 10px;
   font-size: 12px;
+  color: var(--warn);
 }
 .help {
+  margin: 6px 0;
   font-size: 11px;
   color: var(--muted);
-  margin: 6px 0;
 }
 .help.warn {
   color: var(--warn);

@@ -6,14 +6,14 @@
 .question-progress {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 6px 10px;
+  align-items: center;
   margin: 0 0 8px;
 }
 .question-count {
   font-size: 12px;
-  color: var(--muted);
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 .question-steps {
   display: flex;
@@ -22,14 +22,14 @@
 }
 .question-step {
   display: inline-flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   padding: 2px 9px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
   font-size: 11px;
   color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
 }
 .question-step[data-answered] {
   color: var(--text);
@@ -38,8 +38,8 @@
   color: var(--success);
 }
 .question-step[aria-current="step"] {
-  border-color: var(--accent);
   color: var(--text);
+  border-color: var(--accent);
 }
 /*
  * Every card shares one grid cell, so the deck is as tall as its tallest card
@@ -51,15 +51,15 @@
   padding-bottom: calc(var(--peek) * var(--peek-step));
 }
 .question-card {
-  grid-area: 1 / 1;
   position: relative;
   display: flex;
   flex-direction: column;
+  grid-area: 1 / 1;
   min-width: 0;
   padding: 12px;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--surface);
   transform-origin: 50% 100%;
   transition:
     transform var(--motion-slow) var(--ease-out),
@@ -86,8 +86,8 @@
 }
 .question-card[data-position="behind"],
 .question-card[data-hidden] {
-  opacity: 0;
   visibility: hidden;
+  opacity: 0;
 }
 .question-card[data-position="behind"] {
   transform: translateX(-28px) rotate(-1.5deg);
@@ -102,16 +102,16 @@
 /* The question fills the row; the hint sits on its first line. */
 .question-heading {
   display: flex;
-  align-items: baseline;
   gap: 12px;
+  align-items: baseline;
   margin-bottom: 8px;
 }
 .question-hint {
   flex: none;
   margin-left: auto;
   font-size: 11px;
-  white-space: nowrap;
   color: var(--muted);
+  white-space: nowrap;
 }
 .question-card .question-text {
   flex: 1;
@@ -127,15 +127,15 @@
 }
 .question-form .question-option {
   display: flex;
-  align-items: center;
   gap: 10px;
-  margin: 0;
+  align-items: center;
   padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  margin: 0;
   font-size: inherit;
   color: inherit;
   cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   transition:
     background-color var(--motion-fast) ease,
     border-color var(--motion-fast) ease;
@@ -145,8 +145,8 @@
 }
 .question-option:has(input:checked),
 .question-other[data-filled] {
-  border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: var(--accent);
 }
 .question-option:has(input:focus-visible) {
   outline: var(--focus-ring);
@@ -154,15 +154,15 @@
 .question-option input:is([type="radio"], [type="checkbox"]) {
   flex: none;
   width: auto;
-  margin: 0;
   padding: 0;
+  margin: 0;
   accent-color: var(--accent);
 }
 .question-option-text {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
   gap: 2px 8px;
+  align-items: baseline;
   min-width: 0;
 }
 .question-option-text > * {
@@ -181,9 +181,9 @@
   cursor: text;
 }
 .question-other input {
-  border: 0;
-  background: transparent;
   padding: 7px 10px;
+  background: transparent;
+  border: 0;
 }
 /* The option row carries the focus ring for its input. */
 .question-option input:focus-visible {
@@ -195,8 +195,8 @@
 /* The front card's actions: skip on the left, navigation and sending on the right. */
 .question-actions {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   margin-top: 8px;
 }
 .question-actions > :is([role="status"], .text-button) {

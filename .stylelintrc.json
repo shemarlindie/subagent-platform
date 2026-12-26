@@ -1,0 +1,18 @@
+{
+  "extends": ["stylelint-config-standard", "stylelint-config-recess-order"],
+  "reportDescriptionlessDisables": true,
+  "reportNeedlessDisables": true,
+  "rules": {
+    "alpha-value-notation": null,
+    "at-rule-empty-line-before": null,
+    "color-function-alias-notation": null,
+    "color-function-notation": "legacy",
+    "comment-empty-line-before": null,
+    "custom-property-empty-line-before": null,
+    "declaration-empty-line-before": null,
+    "import-notation": "string",
+    "no-descending-specificity": null,
+    "rule-empty-line-before": null,
+    "selector-not-notation": null
+  }
+}

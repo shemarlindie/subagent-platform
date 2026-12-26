@@ -7,8 +7,8 @@
 }
 .plan-card-current {
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Collapsed, the label is the current step. Expanded, it is the plan's title. */
 .plan-card-label {
@@ -23,11 +23,11 @@
 }
 .plan-card-count {
   display: flex;
-  align-items: center;
   gap: var(--chat-status-chevron-gap);
-  color: var(--muted);
+  align-items: center;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 .plan-card-steps,
 .plan-history-steps {
@@ -42,8 +42,8 @@
   display: flex;
   flex-direction: column;
   gap: 9px;
-  margin: 0;
   padding: 0;
+  margin: 0;
   list-style: none;
 }
 .plan-step {

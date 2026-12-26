@@ -49,10 +49,10 @@
 .changes-toolbar {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content auto;
   grid-template-areas: "summary review refresh";
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) max-content auto;
   gap: 8px;
+  align-items: center;
   min-height: 32px;
 }
 .changes-toolbar[data-has-scope="true"] {
@@ -67,10 +67,10 @@
   grid-area: refresh;
 }
 .changes-preview-all {
-  grid-area: review;
   display: inline-flex;
-  align-items: center;
+  grid-area: review;
   gap: 4px;
+  align-items: center;
   justify-self: end;
   min-width: 96px;
   padding: 4px 8px;
@@ -78,34 +78,34 @@
   white-space: nowrap;
 }
 .changes-summary-row {
-  grid-area: summary;
   display: flex;
-  align-items: center;
+  grid-area: summary;
   gap: 8px;
+  align-items: center;
   min-width: 0;
   min-height: 18px;
 }
 .changes-summary {
   flex: 1;
-  color: var(--muted);
-  font-size: 11px;
   font-family: var(--font-mono);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 .changes-viewed {
   flex: none;
-  color: var(--muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 .changes-status {
   flex: none;
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
 }
 .changes-content {
-  min-height: 210px;
   min-width: 0;
+  min-height: 210px;
 }
 /* Keep the first-read viewport steady as file placeholders become empty copy. */
 .changes-content[data-preserve-empty-height="true"] {
@@ -121,8 +121,8 @@
   flex: none;
   width: 8px;
   height: 8px;
-  transform: rotate(45deg);
   border-radius: 2px;
+  transform: rotate(45deg);
 }
 .changes-skeleton-path {
   flex: 0 1 auto;
@@ -148,8 +148,8 @@
 .changes-skeleton-actions {
   display: inline-flex;
   flex: none;
-  align-items: center;
   gap: 6px;
+  align-items: center;
 }
 .changes-skeleton-stat {
   width: 17px;
@@ -218,17 +218,17 @@ body[data-expanded-panel="true"]
 .worktree-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 8px;
+  align-items: center;
 }
 .task-details .worktree-actions {
   margin-top: 12px;
 }
 .worktree-files {
   max-height: 12rem;
-  overflow: auto;
-  margin: 0 0 12px;
   padding-left: 1.2em;
+  margin: 0 0 12px;
+  overflow: auto;
   font-size: 12px;
 }
 
@@ -242,9 +242,9 @@ body[data-expanded-panel="true"]
   padding: 0;
 }
 .viewed-box {
+  box-sizing: border-box;
   display: inline-grid;
   place-items: center;
-  box-sizing: border-box;
   width: 14px;
   height: 14px;
   border: 1.5px solid color-mix(in srgb, var(--muted) 70%, transparent);
@@ -264,9 +264,9 @@ body[data-expanded-panel="true"]
     scale 0.12s;
 }
 .viewed-toggle[aria-checked="true"] .viewed-box {
-  border-color: var(--accent);
-  background: var(--accent);
   color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .viewed-toggle[aria-checked="true"] .viewed-box svg {
   opacity: 1;
@@ -289,23 +289,23 @@ body[data-expanded-panel="true"]
  * two rows.
  */
 .changed-file-preview {
-  container-type: inline-size;
   flex: none;
+  container-type: inline-size;
 }
 .changed-file-preview .file-preview-toolbar {
   display: grid;
-  /* The views keep their width, and the actions take what is left. */
-  grid-template-columns: auto auto minmax(0, 1fr);
   grid-template-areas:
     "badge meta meta"
     "views views actions";
+  /* The views keep their width, and the actions take what is left. */
+  grid-template-columns: auto auto minmax(0, 1fr);
 }
 .changed-file-preview .file-preview-toolbar > .file-badge {
   grid-area: badge;
 }
 .changed-file-preview .file-preview-toolbar > .file-meta {
-  grid-area: meta;
   flex-wrap: nowrap;
+  grid-area: meta;
   /* Room for the heading's controls, which overlay this row. */
   margin-inline-end: calc(
     var(--heading-actions-width, 0px) + 52px - var(--dialog-pad)
@@ -324,9 +324,9 @@ body[data-expanded-panel="true"]
 }
 .changed-file-preview .file-preview-toolbar > .toolbar-actions {
   grid-area: actions;
+  align-items: center;
   /* Fills its column, so long labels can shrink before they overflow. */
   justify-content: flex-end;
-  align-items: center;
   min-width: 0;
 }
 .changed-file-preview[data-initial-loading] {
@@ -373,16 +373,16 @@ body[data-expanded-panel="true"]
 }
 .changed-file-navigator-trigger {
   display: inline-flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   height: 36px;
-  margin-left: 4px;
   padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--raised-bg);
-  box-shadow: var(--raised-shadow);
+  margin-left: 4px;
   font-size: 12px;
   pointer-events: auto;
+  background: var(--raised-bg);
+  border-radius: 8px;
+  box-shadow: var(--raised-shadow);
 }
 .changed-file-navigator-trigger[aria-expanded="false"] .chevron {
   transform: rotate(180deg);
@@ -398,23 +398,23 @@ body[data-expanded-panel="true"]
   max-width: 100%;
   max-height: min(360px, var(--available-height));
   padding: 6px;
-  border-radius: 8px;
-  background: var(--raised-bg);
   color: var(--text);
+  background: var(--raised-bg);
+  border-radius: 8px;
   box-shadow: var(--raised-shadow);
 }
 .changed-file-navigator-heading {
   display: flex;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
   padding: 0 6px 4px;
 }
 .changed-file-navigator-title {
   margin: 0;
-  color: var(--muted);
   font-size: 12px;
   font-weight: var(--font-weight-medium);
+  color: var(--muted);
 }
 .changed-file-navigator-close {
   color: var(--muted);
@@ -432,18 +432,18 @@ body[data-expanded-panel="true"]
 }
 .changed-file-tree button {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
   width: 100%;
   min-width: 0;
   padding: 5px 6px;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: inherit;
   font: inherit;
+  color: inherit;
   text-align: left;
   cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 4px;
 }
 .changed-file-tree button:hover {
   background: var(--hover);
@@ -456,8 +456,8 @@ body[data-expanded-panel="true"]
   transform: rotate(-90deg);
 }
 .changed-file-tree-items {
-  margin: 0;
   padding: 0;
+  margin: 0;
   list-style: none;
 }
 .changed-file-tree .changed-file-tree-directory {
@@ -504,8 +504,8 @@ body[data-expanded-panel="true"]
 .changed-file-diff-error {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 8px;
+  align-items: center;
 }
 .changed-file-diff-error .form-error {
   margin: 0;

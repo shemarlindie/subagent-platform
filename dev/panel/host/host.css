@@ -1,6 +1,6 @@
 :root {
   --bg: #f4f4f5;
-  --surface: #ffffff;
+  --surface: #fff;
   --text: #18181b;
   --muted: #696972;
   --border: #d4d4d8;
@@ -19,26 +19,26 @@
 }
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
   font:
     13px/1.4 system-ui,
     sans-serif;
+  color: var(--text);
+  background: var(--bg);
 }
 .host {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
   grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 320px;
   height: 100vh;
   height: 100dvh;
   min-height: 0;
 }
 .toolbar {
-  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  grid-column: 1 / -1;
   gap: 8px 14px;
+  align-items: end;
   padding: 10px 16px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
@@ -46,24 +46,24 @@ body {
 .toolbar label {
   display: grid;
   gap: 2px;
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
 }
 .toolbar select.thread {
   max-width: 260px;
 }
 .toolbar label.check {
   display: flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   margin-bottom: 2px;
   font-size: 13px;
   color: var(--text);
   white-space: nowrap;
 }
 .toolbar select {
-  appearance: none;
   padding-right: 24px;
+  appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m3 2.5 3 3 3-3' fill='none' stroke='%2371717a' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 6px center;
@@ -76,12 +76,12 @@ select,
 input,
 textarea,
 button {
+  padding: 3px 6px;
   font: inherit;
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 3px 6px;
 }
 button {
   cursor: pointer;
@@ -91,21 +91,21 @@ button {
 }
 .more summary {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
+  padding: 4px 0;
   cursor: pointer;
   list-style: none;
-  padding: 4px 0;
 }
 .more summary::-webkit-details-marker {
   display: none;
 }
 .more summary::before {
-  content: "";
   flex: none;
   width: 6px;
   height: 6px;
-  border: solid currentColor;
+  content: "";
+  border: solid currentcolor;
   border-width: 0 1.25px 1.25px 0;
   transform: rotate(-45deg);
   transition: transform 120ms ease;
@@ -122,8 +122,8 @@ button {
   margin-top: 8px;
 }
 .more[open] {
-  flex-basis: 100%;
   display: grid;
+  flex-basis: 100%;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 8px 14px;
 }
@@ -133,30 +133,30 @@ button {
 .added-projects {
   display: grid;
   gap: 4px;
-  justify-items: start;
   align-content: start;
+  justify-items: start;
   margin-top: 8px;
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
 }
 .added-projects ul {
-  margin: 0;
   padding-left: 16px;
-  color: var(--text);
+  margin: 0;
   font-size: 12px;
+  color: var(--text);
 }
 .more textarea {
   font-family: ui-monospace, monospace;
   font-size: 12px;
 }
 .stage {
-  overflow: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
   min-width: 0;
   min-height: 0;
   padding: 24px 16px;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
+  overflow: auto;
 }
 .preview-status {
   position: absolute;
@@ -164,8 +164,8 @@ button {
   display: grid;
   place-content: center;
   padding: 24px;
-  background: var(--surface);
   overflow-wrap: anywhere;
+  background: var(--surface);
 }
 .frame:has(.preview-stale) {
   display: flex;
@@ -181,12 +181,12 @@ button {
   /* The preset measures the pane inside the frame border. */
   width: calc(var(--frame-width) + 2px);
   min-width: 0;
-  min-height: 0;
   max-width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  min-height: 0;
   overflow: hidden;
   background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
 }
 .host.inspector-closed {
   grid-template-columns: minmax(0, 1fr);
@@ -209,27 +209,27 @@ button {
 }
 .toolbar .inspector-toggle {
   display: inline-flex;
-  align-items: center;
   gap: 5px;
+  align-items: center;
   white-space: nowrap;
 }
 .toolbar .inspector-toggle[aria-expanded="true"] {
-  border-color: var(--text);
-  background: var(--text);
   color: var(--bg);
+  background: var(--text);
+  border-color: var(--text);
 }
 .inspector {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-left: 1px solid var(--border);
   background: var(--surface);
+  border-left: 1px solid var(--border);
 }
 .inspector-header {
   display: flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   padding: 6px 8px 0;
   border-bottom: 1px solid var(--border);
 }
@@ -242,17 +242,17 @@ button {
   flex: 1;
   min-width: 0;
   padding: 6px 4px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
 }
 .inspector-tab[aria-selected="true"] {
-  border-bottom-color: var(--text);
   color: var(--text);
+  border-bottom-color: var(--text);
 }
 .inspector-close {
   display: inline-flex;
@@ -262,8 +262,8 @@ button {
   width: 28px;
   height: 28px;
   padding: 5px;
-  border: 0;
   background: transparent;
+  border: 0;
 }
 .inspector-panel {
   display: flex;
@@ -286,20 +286,20 @@ button {
 .log-entries {
   flex: 1;
   min-height: 0;
-  list-style: none;
-  margin: 0;
   padding: 0;
+  margin: 0;
   overflow: auto;
+  list-style: none;
 }
 .log-entries li {
-  border-bottom: 1px solid var(--border);
   padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
 }
 .log-entries summary {
-  cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
 }
 .log-entries time {
   color: var(--muted);
@@ -307,14 +307,14 @@ button {
 .log-entries pre {
   margin: 6px 0 0;
   font-size: 11px;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
-  word-break: break-word;
 }
 .host-settings {
   display: grid;
   flex: 1;
-  align-content: start;
   gap: 12px;
+  align-content: start;
   min-height: 0;
   padding: 12px;
   overflow: auto;
@@ -322,8 +322,8 @@ button {
 .host-settings label {
   display: grid;
   gap: 4px;
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
 }
 .host-settings input:not([type="checkbox"]),
 .host-settings textarea {
@@ -332,10 +332,10 @@ button {
 }
 .host-settings label.settings-check {
   display: flex;
-  align-items: center;
   gap: 8px;
-  color: var(--text);
+  align-items: center;
   font-size: 12px;
+  color: var(--text);
 }
 .host-settings label.settings-check input {
   flex: none;
@@ -355,18 +355,18 @@ button {
   display: grid;
   flex: 1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: start;
   gap: 2px 8px;
+  align-content: start;
   min-height: 0;
-  list-style: none;
-  margin: 0;
   padding: 8px;
+  margin: 0;
   overflow: auto;
+  list-style: none;
 }
 .icon-catalog-item {
   display: flex;
-  align-items: center;
   gap: 7px;
+  align-items: center;
   min-width: 0;
   padding: 6px 4px;
   border-bottom: 1px solid var(--border);
@@ -376,19 +376,19 @@ button {
 }
 .icon-catalog-item code {
   min-width: 0;
-  overflow-wrap: anywhere;
   font-size: 10px;
+  overflow-wrap: anywhere;
 }
-@media (max-width: 900px) {
+@media (width <= 900px) {
   .host {
-    grid-template-columns: 1fr;
     grid-template-rows: auto minmax(0, 1fr) 200px;
+    grid-template-columns: 1fr;
   }
   .host.inspector-closed {
     grid-template-rows: auto minmax(0, 1fr);
   }
   .inspector {
-    border-left: 0;
     border-top: 1px solid var(--border);
+    border-left: 0;
   }
 }

@@ -3,9 +3,9 @@
   --settings-tabs-top: calc(
     var(--settings-search-top) + var(--settings-search-height, 36px) + 16px
   );
-  scroll-padding-block-start: var(--settings-heading-height, 54px);
   display: flex;
   flex-direction: column;
+  scroll-padding-block-start: var(--settings-heading-height, 54px);
 }
 /* The search toolbar owns the gap so it pins without first scrolling. */
 .settings-page .page-frame-heading {
@@ -22,20 +22,20 @@
   width: 100%;
 }
 .settings-form {
-  container-type: inline-size;
-  width: 100%;
-  flex: none;
   display: flex;
+  flex: none;
   flex-direction: column;
+  width: 100%;
+  container-type: inline-size;
 }
 .settings-form-body {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-  flex: none;
   display: flex;
+  flex: none;
   flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
 }
 .settings-transfer {
   display: flex;
@@ -49,8 +49,8 @@
 .settings-transfer-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 12px;
+  align-items: center;
   overflow-wrap: anywhere;
 }
 .settings-transfer-field {
@@ -64,8 +64,8 @@
 .settings-section-tabs {
   display: grid;
   grid-template-columns: minmax(190px, 220px) minmax(0, 1fr);
-  align-items: start;
   gap: 24px;
+  align-items: start;
   min-width: 0;
 }
 .settings-section-tabs-list {
@@ -76,20 +76,20 @@
 }
 /* The shared tabs rule rounds only top corners; vertical items round all four. */
 .settings-section-tabs-list .settings-section-tab {
+  gap: 8px;
+  justify-content: space-between;
   width: 100%;
   min-width: 0;
-  justify-content: space-between;
-  gap: 8px;
-  border-radius: 6px;
   padding: 9px 10px;
-  text-align: start;
   font-size: 12px;
+  text-align: start;
+  border-radius: 6px;
 }
 /* A group's name heads its sections, which indent beneath it. */
 .settings-section-group {
   padding: 9px 10px 3px;
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
 }
 .settings-section-tabs-list .settings-section-tab-grouped {
   padding-left: 22px;
@@ -99,16 +99,16 @@
 }
 .settings-section-tab-badge {
   flex: none;
-  border-radius: 999px;
   padding: 2px 6px;
-  background: color-mix(in srgb, var(--tint) 10%, transparent);
-  color: var(--muted);
   font-size: 10px;
   line-height: 1.2;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--tint) 10%, transparent);
+  border-radius: 999px;
 }
 .settings-section-tab-panel {
-  grid-column: 2;
   grid-row: 1;
+  grid-column: 2;
   min-width: 0;
   padding-top: 0;
 }
@@ -133,19 +133,19 @@
   --section-tab-edge-pad: 18px;
 }
 .settings-section-tabs-list[data-orientation="horizontal"] {
-  background: var(--bg);
   width: calc(100% + var(--section-tab-edge-pad) + var(--section-tab-edge-pad));
-  margin-inline: calc(0px - var(--section-tab-edge-pad));
   padding-inline: var(--section-tab-edge-pad);
+  margin-inline: calc(0px - var(--section-tab-edge-pad));
+  background: var(--bg);
 }
 .settings-section-tabs-list[data-orientation="horizontal"]::-webkit-scrollbar {
   display: none;
 }
 .settings-section-tabs[data-orientation="horizontal"] .settings-section-tab {
-  width: auto;
   flex: none;
-  border-radius: 6px 6px 0 0;
+  width: auto;
   padding: 9px 12px;
+  border-radius: 6px 6px 0 0;
 }
 .settings-section-tabs[data-orientation="horizontal"]
   .settings-section-tab-label {
@@ -153,16 +153,16 @@
 }
 .settings-section-tabs[data-orientation="horizontal"]
   .settings-section-tab-panel {
-  grid-column: 1;
   grid-row: 2;
+  grid-column: 1;
 }
 .settings-sections-layer {
   min-width: 0;
 }
 .settings-loading-error {
   display: grid;
-  justify-items: start;
   gap: 12px;
+  justify-items: start;
 }
 .settings-loading-skeleton {
   display: block;
@@ -173,11 +173,11 @@
   color: var(--accent);
 }
 .settings-loading-input:disabled {
-  border-color: var(--line);
-  background: var(--hover);
   color: var(--muted);
-  opacity: 0.65;
   cursor: wait;
+  background: var(--hover);
+  border-color: var(--line);
+  opacity: 0.65;
 }
 .settings-policy-group {
   margin-block-start: 20px;
@@ -221,10 +221,10 @@
   height: calc(100dvh - 40px);
 }
 .handoff-form {
-  flex: 1 0 auto;
-  min-height: 0;
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
+  min-height: 0;
 }
 .handoff-form textarea {
   flex: 1 1 auto;
@@ -246,8 +246,7 @@
 }
 .setting-row-inline {
   grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 12px;
-  row-gap: 0;
+  gap: 0 12px;
 }
 /* Dividers only separate side-by-side rows; stacked rows rely on spacing. */
 @container (min-width: 480px) {
@@ -271,24 +270,24 @@
 .setting-switch-heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
   gap: 0 8px;
+  align-items: baseline;
 }
 .setting-secondary-label {
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
 }
 .setting-profile-label {
   display: inline-flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
 }
 .setting-error {
   /* Use the row's available width, keeping the message under the controls. */
   grid-column: 1 / -1;
   min-width: 0;
-  margin: 0;
   padding-top: 6px;
+  margin: 0;
   text-align: right;
 }
 .setting-text .help {
@@ -296,8 +295,8 @@
 }
 .setting-control {
   display: flex;
-  align-items: center;
   gap: 10px;
+  align-items: center;
   min-width: 0;
 }
 .setting-control > :not(.switch) {
@@ -306,8 +305,8 @@
 }
 .setting-amount {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
   font-size: 11px;
   color: var(--muted);
 }
@@ -335,8 +334,8 @@ input[type="number"]::-webkit-inner-spin-button {
 .model-table {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
-  align-items: center;
   gap: 6px 8px;
+  align-items: center;
   padding: 8px 0 12px;
 }
 .model-table-head,
@@ -360,8 +359,8 @@ input[type="number"]::-webkit-inner-spin-button {
 .profile-instructions-trigger {
   justify-self: stretch;
   min-height: 32px;
-  margin-inline-start: -8px;
   padding: 4px 8px;
+  margin-inline-start: -8px;
   font-size: 12px;
   text-align: left;
 }
@@ -416,8 +415,8 @@ input[type="number"]::-webkit-inner-spin-button {
 
 .project-selection {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
 }
 .project-selection-control {
   flex: 1;
@@ -439,15 +438,15 @@ input[type="number"]::-webkit-inner-spin-button {
   background: var(--bg);
 }
 /* Horizontal tabs pin under the search, so the gap must hide content there. */
-@media (max-width: 640px) {
+@media (width <= 640px) {
   .page-frame.settings-page {
     --settings-tabs-top: calc(
       var(--settings-search-top) + var(--settings-search-height, 36px) + 8px
     );
   }
   .settings-search-toolbar {
-    margin-bottom: 0;
     padding-bottom: 8px;
+    margin-bottom: 0;
   }
 }
 .settings-search-row {
@@ -474,23 +473,23 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 .settings-search-summary {
   margin-bottom: 16px;
-  color: var(--muted);
   font-size: 12px;
+  color: var(--muted);
 }
 .settings-search-summary p {
   margin: 0 0 6px;
 }
 .settings-search-note {
-  overflow-wrap: anywhere;
   grid-column: 1 / -1;
   margin: 0 0 8px;
-  color: var(--muted);
   font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .settings-search-highlight {
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
   color: inherit;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-radius: 2px;
 }
 
 .settings-page .settings-search-toolbar {

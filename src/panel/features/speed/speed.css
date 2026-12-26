@@ -2,11 +2,11 @@
 .speed-row {
   display: flex;
   flex: none;
-  align-items: center;
   gap: 7px;
-  border-top: 1px solid var(--line);
+  align-items: center;
   padding: 4px 4px 4px 10px;
   font-size: 12px;
+  border-top: 1px solid var(--line);
 }
 .speed-row-title {
   color: var(--muted);
@@ -33,9 +33,9 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  margin-block: -2px;
   /* Padding, since Presence folds it with the bolt. */
   padding-inline-end: 4px;
+  margin-block: -2px;
   vertical-align: -0.1em;
   color: var(--text);
 }

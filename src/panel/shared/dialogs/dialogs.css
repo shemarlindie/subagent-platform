@@ -4,10 +4,10 @@
   position: sticky;
   bottom: var(--bleed);
   z-index: 1;
-  margin: 16px var(--bleed) var(--bleed);
   padding: 12px var(--dialog-pad) var(--dialog-pad);
-  border-top: 1px solid var(--line);
+  margin: 16px var(--bleed) var(--bleed);
   background: var(--bg);
+  border-top: 1px solid var(--line);
 }
 .dialog-heading {
   --bleed: calc(-1 * var(--dialog-pad));
@@ -15,10 +15,10 @@
   top: var(--bleed);
   z-index: 1;
   display: flex;
-  align-items: flex-start;
   gap: 12px;
-  margin: var(--bleed) var(--bleed) 0;
+  align-items: flex-start;
   padding: var(--dialog-pad) 44px 4px var(--dialog-pad);
+  margin: var(--bleed) var(--bleed) 0;
   background: var(--bg);
 }
 
@@ -46,9 +46,9 @@
 /* The option to also delete the agent task: its label and help beside a switch. */
 .delete-option {
   display: flex;
+  gap: 16px;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
   margin: 12px 0;
 }
 .delete-option-text {

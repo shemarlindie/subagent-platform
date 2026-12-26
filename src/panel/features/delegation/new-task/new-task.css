@@ -18,19 +18,19 @@
   min-height: 0;
 }
 .new-task-empty {
-  flex: 1;
   display: grid;
+  flex: 1;
+  gap: 10px;
   place-content: center;
   justify-items: center;
-  gap: 10px;
-  color: var(--muted);
   font-size: 12px;
+  color: var(--muted);
   text-align: center;
 }
 .new-task-glyph {
   width: 52px;
   height: 52px;
-  background: currentColor;
+  background: currentcolor;
   mask: var(--new-task-glyph) center / contain no-repeat;
 }
 .new-task-empty p {
@@ -38,9 +38,9 @@
   margin: 0;
 }
 .new-task-empty .new-task-prompt {
-  color: var(--text);
   font-size: 15px;
   font-weight: 550;
+  color: var(--text);
 }
 .new-task-composer[aria-busy] {
   opacity: 0.7;
@@ -51,8 +51,8 @@
 }
 .new-task-composer .draft-attachments {
   position: absolute;
-  bottom: calc(100% + 6px);
   inset-inline: 0;
+  bottom: calc(100% + 6px);
 }
 /* Takes the width of Chat's hide-composer caret. */
 .chat-composer-gutter {
@@ -62,8 +62,8 @@
 /* The message gets a little more room, with the option chips beneath it. */
 .new-task-box {
   flex-direction: column;
-  align-items: stretch;
   gap: 6px;
+  align-items: stretch;
 }
 .new-task-box textarea {
   flex: none;
@@ -73,9 +73,9 @@
 .new-task-box-footer {
   display: flex;
   flex-wrap: wrap;
+  gap: 6px 8px;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 8px;
 }
 .new-task-options {
   display: flex;
@@ -129,14 +129,14 @@
 .new-task-error {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
   gap: 8px;
+  align-items: baseline;
 }
 /* A chip still waiting for a choice, such as the project, invites one. */
 .new-task-options .chip-select[data-placeholder]:not([aria-busy]) {
-  border: 1px dashed var(--accent);
-  background: transparent;
   color: var(--accent);
+  background: transparent;
+  border: 1px dashed var(--accent);
 }
 
 /* The task list's draft placeholder. */
@@ -160,9 +160,9 @@
   display: inline-flex;
   align-items: center;
   padding: 0 7px;
+  border-inline-start-color: color-mix(in srgb, var(--bg) 35%, var(--text));
   border-start-start-radius: 0;
   border-end-start-radius: 0;
-  border-inline-start-color: color-mix(in srgb, var(--bg) 35%, var(--text));
 }
 .new-task-menu-item {
   justify-content: flex-start;

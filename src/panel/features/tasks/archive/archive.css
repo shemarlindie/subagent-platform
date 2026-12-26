@@ -9,9 +9,9 @@
 .project-archive-toolbar {
   display: flex;
   flex-wrap: wrap;
+  gap: 8px 16px;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
 }
@@ -21,9 +21,9 @@
   gap: 8px;
 }
 .archived-tasks {
-  list-style: none;
   padding: 0;
   margin: 0;
+  list-style: none;
 }
 .archived-task {
   border-bottom: 1px solid var(--line);
@@ -31,8 +31,8 @@
 .project-archive-select,
 .archived-task-label {
   display: flex;
-  align-items: center;
   gap: 10px;
+  align-items: center;
   min-width: 0;
   cursor: pointer;
 }
@@ -45,19 +45,19 @@
 }
 .archived-task-checkout {
   display: grid;
-  grid-auto-flow: column;
   grid-auto-columns: minmax(0, max-content);
+  grid-auto-flow: column;
+  gap: 8px;
   align-items: center;
   justify-content: start;
-  gap: 8px;
   min-width: 0;
-  white-space: nowrap;
   margin-block: 2px;
+  white-space: nowrap;
 }
 .archived-task-checkout code {
   min-width: 0;
-  color: var(--muted);
   font: 11px/1.5 var(--font-mono);
+  color: var(--muted);
 }
 .archived-task-title {
   overflow: hidden;
@@ -65,24 +65,24 @@
   white-space: nowrap;
 }
 .archived-task-meta {
-  color: var(--muted);
   font-size: 12px;
+  color: var(--muted);
 }
 .archive-delete-confirm {
   padding: 12px;
+  background: var(--color-background-danger);
   border: 1px solid var(--color-border-danger);
   border-radius: var(--radius);
-  background: var(--color-background-danger);
 }
 .archive-delete-confirm > .form-note {
   margin: 0;
 }
 .archive-delete-actions {
   display: flex;
-  justify-content: flex-end;
-  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
 }
 .project-archive .archive-delete {
   color: var(--color-text-danger);

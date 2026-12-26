@@ -5,11 +5,11 @@
   min-width: 0;
   max-width: 100%;
   height: 26px;
-  border-color: transparent;
-  border-radius: 999px;
-  color: var(--muted);
   font-size: 12px;
   line-height: 1;
+  color: var(--muted);
+  border-color: transparent;
+  border-radius: 999px;
 }
 .chip-caret {
   display: inline-flex;
@@ -31,8 +31,8 @@
 /* `data-popup-open` would also match while the chip's tooltip shows. */
 .chip-select:hover:not([data-disabled]),
 .chip-select[aria-expanded="true"] {
-  background: color-mix(in srgb, var(--tint) 11%, transparent);
   color: var(--text);
+  background: color-mix(in srgb, var(--tint) 11%, transparent);
 }
 .chip-select[data-disabled] {
   opacity: 0.55;

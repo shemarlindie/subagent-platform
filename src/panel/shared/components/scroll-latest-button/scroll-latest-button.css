@@ -5,12 +5,12 @@
   width: 40px;
   height: 40px;
   padding: 0;
+  color: var(--text);
+  cursor: pointer;
+  background: var(--raised-bg);
   border: 0;
   border-radius: 50%;
-  background: var(--raised-bg);
-  color: var(--text);
   box-shadow: var(--raised-shadow);
-  cursor: pointer;
 }
 .scroll-latest-button[data-direction="up"] > svg {
   transform: rotate(180deg);

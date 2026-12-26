@@ -7,43 +7,43 @@
   min-width: 0;
 }
 .settings-about-error {
-  align-items: start;
   gap: 8px;
+  align-items: start;
 }
 .settings-about-product {
   display: flex;
-  align-items: center;
   gap: 14px;
+  align-items: center;
 }
 .settings-about-mark {
   display: grid;
-  place-items: center;
   flex: none;
+  place-items: center;
   width: 52px;
   height: 52px;
+  background: var(--sidebar-bg);
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--sidebar-bg);
 }
 .settings-about h3,
 .settings-about p {
   margin: 0;
 }
 .settings-about-product h3 {
-  font-size: 15px;
   margin-bottom: 4px;
+  font-size: 15px;
 }
 .settings-about-group h3 {
-  font-size: 12px;
-  color: var(--muted);
-  font-weight: 500;
   margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
 }
 .settings-about dl {
   margin: 0;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  overflow: hidden;
 }
 .settings-about dl > div {
   display: grid;
@@ -75,17 +75,17 @@
 }
 .settings-about .settings-about-readiness {
   margin-top: 4px;
-  color: var(--color-text-warning);
   font-family: var(--font-sans);
+  color: var(--color-text-warning);
 }
 .settings-about-readiness code {
   font-family: var(--font-mono);
 }
 .settings-about-diagnostics {
   display: flex;
-  align-items: start;
   flex-direction: column;
   gap: 8px;
+  align-items: start;
 }
 .settings-about-diagnostics p {
   font-size: 12px;
@@ -93,8 +93,8 @@
 .settings-claude-upgrade {
   display: flex;
   flex-direction: column;
-  align-items: start;
   gap: 8px;
+  align-items: start;
   font-size: 12px;
 }
 .settings-about-action-row {
@@ -102,14 +102,14 @@
 }
 .settings-about-action-value {
   display: flex;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
 }
 .settings-about-action-button {
   display: grid;
-  place-items: center;
   flex: none;
+  place-items: center;
   width: 24px;
   height: 24px;
   padding: 3px;
@@ -128,8 +128,8 @@
   width: 100%;
 }
 .settings-claude-upgrade .command {
-  white-space: normal;
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 .settings-claude-upgrade a {
   color: var(--accent);

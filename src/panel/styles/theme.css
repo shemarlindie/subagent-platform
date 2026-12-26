@@ -5,6 +5,7 @@
  * the host or the system sets data-theme="dark". Captures: dev/panel/host/host-styles-*.json.
  */
 :root {
+  font: var(--font-text-sm-size) / 1.5 var(--font-sans);
   color-scheme: light;
 
   --color-background-primary: rgb(255, 255, 255);
@@ -55,7 +56,7 @@
 
   --font-sans: -apple-system, "system-ui", "Segoe UI", sans-serif;
   --font-mono:
-    ui-monospace, SFMono-Regular, "SF Mono", menlo, consolas, "Liberation Mono",
+    ui-monospace, sfmono-regular, "SF Mono", menlo, consolas, "Liberation Mono",
     monospace;
   --font-weight-normal: 430;
   --font-weight-medium: 500;
@@ -141,7 +142,6 @@
   --dialog-bg: var(--raised-bg);
   /* Tight and darker than the tooltip, so its edge stays crisp. */
   --tooltip-shadow: 0 1px 4px #0004;
-  font: var(--font-text-sm-size) / 1.5 var(--font-sans);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -235,6 +235,6 @@
 }
 
 ::selection {
-  background-color: color-mix(in srgb, var(--accent) 24%, transparent);
   color: inherit;
+  background-color: color-mix(in srgb, var(--accent) 24%, transparent);
 }

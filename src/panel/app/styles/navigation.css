@@ -1,8 +1,8 @@
 /* Retained pages preserve reading positions while another page is active. */
 .app-page-slot {
   display: flex;
-  flex-direction: column;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
 }
 .app-page-slot[hidden] {
@@ -18,7 +18,7 @@
 
 .page-outlet {
   display: flex;
-  flex-direction: column;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
 }
