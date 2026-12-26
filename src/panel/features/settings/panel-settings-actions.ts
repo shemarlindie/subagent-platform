@@ -6,18 +6,28 @@ import type {
 } from "../../app/state/types.ts";
 import { errorMessage } from "../../shared/utils/error-message.ts";
 
-interface PanelSettingsActionsContext {
+interface SettingsContext {
   snapshot(): Snapshot;
   closed(): boolean;
   patch(patch: Partial<Snapshot>): void;
   tool<T>(name: string, args?: Record<string, unknown>): Promise<T>;
 }
 
+interface PanelSettingsActionsContext extends SettingsContext {
+  invalidateViews(): void;
+  refresh(): void;
+}
+
+type PendingSetting = {
+  confirmed: boolean;
+  last: Promise<void>;
+};
+
 /**
  * Rereads an open Settings page's warnings. The page keeps the values it opened
  * with, so a setting changed elsewhere doesn't look like the user's edit.
  */
-export async function reloadSettings(context: PanelSettingsActionsContext) {
+export async function reloadSettings(context: SettingsContext) {
   const { dialog } = context.snapshot();
   if (dialog?.kind !== "settings" || !dialog.settings) return;
   const settings = await context.tool<SettingsDocument>("get_settings");
@@ -31,6 +41,8 @@ export async function reloadSettings(context: PanelSettingsActionsContext) {
 /** Loads the Settings page and saves panel controls changed outside it. */
 export class PanelSettingsActions {
   private request = 0;
+  private readonly pending = new Map<keyof PanelSettings, PendingSetting>();
+
   constructor(private context: PanelSettingsActionsContext) {}
 
   /** Read the settings for this opening. A close or retry retires the previous read. */
@@ -79,33 +91,69 @@ export class PanelSettingsActions {
     }
   }
 
-  /** Shows the value at once, then saves it on the service. */
-  async set<K extends keyof PanelSettings>(key: K, value: PanelSettings[K]) {
-    const previous = this.context.snapshot().panelSettings[key];
+  /** Keeps pending choices visible and remembers the service values for rollback. */
+  settle(settings: PanelSettings) {
+    if (!this.pending.size) return settings;
+    const shown = { ...settings };
+    const { panelSettings } = this.context.snapshot();
 
-    const show = (next: PanelSettings[K]) =>
-      this.context.patch({
-        panelSettings: {
-          ...this.context.snapshot().panelSettings,
-          [key]: next,
-        },
-      });
-
-    show(value);
-
-    try {
-      await this.context.tool("update_settings", {
-        set: { panel: { [key]: value } },
-      });
-    } catch (error) {
-      if (this.context.closed()) return;
-
-      // Restore the saved value unless a later change replaced it.
-      if (this.context.snapshot().panelSettings[key] === value) show(previous);
-
-      this.context.patch({
-        actionFailure: `The setting could not be saved: ${errorMessage(error)}`,
-      });
+    for (const [key, change] of this.pending) {
+      change.confirmed = settings[key];
+      shown[key] = panelSettings[key];
     }
+
+    return shown;
+  }
+
+  /** Shows each choice immediately and saves changes to the same key in order. */
+  set(key: keyof PanelSettings, value: boolean) {
+    const { context } = this;
+
+    const change = this.pending.get(key) ?? {
+      confirmed: context.snapshot().panelSettings[key],
+      last: Promise.resolve(),
+    };
+
+    const save = change.last.then(async () => {
+      if (context.closed()) return;
+      let failure: string | undefined;
+
+      try {
+        const { values } = await context.tool<Pick<SettingsDocument, "values">>(
+          "update_settings",
+          { set: { panel: { [key]: value } } },
+        );
+
+        change.confirmed = values.panel[key];
+      } catch (error) {
+        failure = `The setting could not be saved: ${errorMessage(error)}`;
+      }
+
+      if (context.closed()) return;
+      // A view requested before this save settled can still carry the old value.
+      context.invalidateViews();
+      if (change.last !== save) return;
+
+      this.pending.delete(key);
+      this.show(key, change.confirmed, failure);
+      if (failure) context.refresh();
+    });
+
+    change.last = save;
+    this.pending.set(key, change);
+    this.show(key, value);
+
+    return save;
+  }
+
+  private show(
+    key: keyof PanelSettings,
+    value: boolean,
+    actionFailure?: string,
+  ) {
+    this.context.patch({
+      panelSettings: { ...this.context.snapshot().panelSettings, [key]: value },
+      ...(actionFailure && { actionFailure }),
+    });
   }
 }

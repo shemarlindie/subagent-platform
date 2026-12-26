@@ -118,7 +118,6 @@ export class Controller {
   };
 
   readonly timing: TimingReporter = new TimingReporter(this.stateContext);
-  readonly panelSettings = new PanelSettingsActions(this.stateContext);
 
   private draftFollower = new DraftFollower({
     ...this.stateContext,
@@ -171,7 +170,7 @@ export class Controller {
   private disposed = false;
   private started = false;
   private listGeneration = 0;
-  private invalidateListReads = () => ++this.listGeneration;
+  private invalidateViews = () => ++this.listGeneration;
   private arrivals = new TaskArrivals();
   private restoredView?: PersistedViewState;
   private persistedDialogs: PersistedDialogs;
@@ -182,6 +181,12 @@ export class Controller {
   private readProjects = sharedRequest(() =>
     this.tool<Project[]>("list_projects"),
   );
+
+  readonly panelSettings = new PanelSettingsActions({
+    ...this.stateContext,
+    invalidateViews: this.invalidateViews,
+    refresh: () => this.revisions.due(),
+  });
 
   readonly workerReads = new WorkerReads(this.stateContext);
 
@@ -224,7 +229,7 @@ export class Controller {
     ...this.stateContext,
     run: (action) => this.run(action),
     report: (error) => this.report(error),
-    projectWrite: this.invalidateListReads,
+    projectWrite: this.invalidateViews,
     clearProjectScope: () => this.clearProjectScope(),
     closeDialog: () => this.closeDialog(),
     submit: (operation) => this.submit(operation),
@@ -236,7 +241,7 @@ export class Controller {
   readonly taskActions = new TaskActions({
     timing: this.timing,
     ...this.stateContext,
-    invalidateListReads: this.invalidateListReads,
+    invalidateListReads: this.invalidateViews,
     open: (dialog) => this.open(dialog),
     report: (error) => this.report(error),
     forgetQuestion: (requestId) => this.session.remove("question", requestId),
@@ -540,7 +545,7 @@ export class Controller {
 
   reconnect = () => this.updates.restart();
 
-  /** Reads and applies the panel's view at once. */
+  /** Reads and applies a view. During a load, queues one rerun and returns without waiting for it. */
   refresh = () => this.views.load();
 
   /**
@@ -615,7 +620,9 @@ export class Controller {
   private async applyView({ view, request }: ViewRead): Promise<ApplyResult> {
     if (this.staleListRead(request)) return "dropped";
 
-    this.patch(viewSettings(view));
+    const patch = viewSettings(view);
+    patch.panelSettings = this.panelSettings.settle(patch.panelSettings);
+    this.patch(patch);
 
     const removedProjects = this.reconcileProjects(view.projects);
 
@@ -677,7 +684,7 @@ export class Controller {
     return "done";
   }
 
-  /** Project and pin writes can invalidate a list the service already read. */
+  /** A write can invalidate the whole view, including its settings. */
   private staleListRead(request: ViewRequest) {
     return this.stale(request.scope) || request.list !== this.listGeneration;
   }
