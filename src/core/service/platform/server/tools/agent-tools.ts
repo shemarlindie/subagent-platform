@@ -244,7 +244,7 @@ export function agentTools(context: ToolContext) {
       run: (a) => c.interrupt(owner, a.task_id, a.send_pending),
     }),
     send_message: tool({
-      description: `Send the worker a message. An idle task starts its next turn unless a retry, uncertain delivery or exhausted runtime budget holds its queue. Resolve the hold in the panel or raise the exhausted budget. New turns resume the session or start one with the conversation and recreate a removed worktree. While a turn runs, delivery decides how the message arrives. A task holds at most ${WAITING_MESSAGE_LIMIT} waiting messages, queued or pending steers, so further steers and queued messages fail until one is taken or removed. Returns message_id and state: started, pending_steer or queued. Read replies with list_messages.`,
+      description: `Send the worker a message. An idle task starts its next turn unless project review, a retry, uncertain delivery or an exhausted runtime budget holds it. Resolve the hold in the panel or raise the exhausted budget. New turns can recreate a removed worktree. If access changes, the worker may need a fresh session without prior context. While a turn runs, delivery decides how the message arrives. A task holds at most ${WAITING_MESSAGE_LIMIT} waiting messages, queued or pending steers, so further steers and queued messages fail until one is taken or removed. Returns message_id and state: started, pending_steer or queued. Read replies with list_messages.`,
       schema: messageInput,
       run: (a) => sendMessage(context, authority, a),
     }),

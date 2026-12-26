@@ -22,8 +22,9 @@ installs. After a fix, choose **Recheck version**.
 
 In a project, a new task can't start when Claude Code reports no claude.ai
 sign-in, API key, token or cloud provider such as Bedrock. The project's own
-settings can supply any of these, so the panel doesn't report Claude as signed
-out until you choose a project. A revoked sign-in or a wrong key still fails
+settings can supply credentials. The worker checks them after
+[project approval](configuration.md#claude-session-restrictions). If startup
+pauses for sign-in, sign in and choose **Retry**. A wrong key can still fail
 when the task starts.
 
 ## Which `claude` runs

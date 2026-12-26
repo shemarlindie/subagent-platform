@@ -6,7 +6,10 @@ delete your data.
 ## Continue a task
 
 Send a follow-up to a finished, failed or interrupted task. It resumes the
-worker's saved session.
+worker's saved session. If the settings source or access changed, the worker may
+need [another review](panel-guide.md#review-a-checkout) or a fresh session. When
+earlier context exceeds the new permissions, only unsent messages go to the
+fresh session.
 
 If that session is missing, or Claude's was created on another computer, the
 task starts a **New session** with the original request and as much recent
@@ -24,7 +27,8 @@ original commit if the branch is gone.
 
 Closing your app doesn't stop its tasks. The service the plugin started exits
 about 15 seconds after your last app disconnects and its tasks finish. A task
-waiting for your answer keeps it running.
+waiting for tool approval keeps it running. Project reviews survive a service
+restart and use no worker slot or task runtime while waiting.
 
 After a restart, tasks that were running show as interrupted. Send a message to
 continue. Messages the worker hadn't received are kept, and steers move to the
