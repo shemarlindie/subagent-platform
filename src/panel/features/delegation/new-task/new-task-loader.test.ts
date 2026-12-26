@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { test, vi } from "vitest";
 
+import { ProjectReviewError } from "../../../../core/shared/projects/project-review.ts";
 import {
   deferred,
   flush,
@@ -64,6 +65,60 @@ test("a failed start keeps the composer and its draft and returns the error", as
   assert.equal(
     controller.session.get("newTask", newTaskSessionId()).draft.description,
     values.description,
+  );
+});
+
+test("refresh after losing approval preserves Advanced and the requested folder", async () => {
+  const { controller, transport } = await started();
+  controller.newTasks.openDelegate(values.repository);
+  await flush();
+  const draft = controller.getSnapshot().dialog;
+  assert.equal(draft?.kind, "delegate");
+
+  transport.projects = [];
+
+  transport.handler = (name) => {
+    if (name === "start_task") {
+      throw new ProjectReviewError(values.repository, "Needs approval");
+    }
+  };
+
+  assert.equal(
+    await controller.newTasks.requestTask(values, "claude", "delegate"),
+    false,
+  );
+
+  await controller.refresh();
+  assert.equal(controller.getSnapshot().dialog, draft);
+
+  const review = controller.getSnapshot().projectReview;
+  assert.equal(review?.repository, values.repository);
+
+  const panel_scope = { conversation_id: null };
+  controller.applyScope({ panel_scope, review_project: "/another" }, false);
+
+  assert.equal(controller.getSnapshot().projectReview, review);
+  controller.projects.dismissReview();
+  assert.equal(controller.getSnapshot().projectReview, undefined);
+});
+
+test("replaying an approval request skips a project that has since been approved", async () => {
+  const { controller, transport } = setup();
+
+  transport.context = {
+    panel_scope: { conversation_id: null },
+    review_project: values.repository,
+  };
+
+  await controller.start();
+  assert.equal(controller.getSnapshot().projectReview, undefined);
+  transport.projects = [{ repository: "/repo", kind: "parent" }];
+  controller.applyScope(transport.context, false);
+  await controller.refresh();
+
+  assert.equal(
+    controller.getSnapshot().projectReview?.repository,
+    values.repository,
   );
 });
 

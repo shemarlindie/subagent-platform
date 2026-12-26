@@ -3,7 +3,6 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import express from "express";
 
 import type { DraftUpdate } from "../../../shared/tasks/conversation/drafts.ts";
-import { SendRejectedError } from "../../../shared/tasks/conversation/send-errors.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import {
   boundedDirectory,
@@ -22,7 +21,7 @@ import { windowsDataHeader } from "../service/service-client.ts";
 import { Auth } from "./auth.ts";
 import { mcp } from "./mcp.ts";
 import { authRejectionLogger, requestLogging } from "./request-logging.ts";
-import { callTool } from "./tools.ts";
+import { callTool, toolFailure } from "./tools.ts";
 
 /** The host directory a stdio proxy forwards. Malformed values are ignored. */
 function hostDirectory(headers: express.Request["headers"]) {
@@ -338,10 +337,7 @@ export function application(
 
       res.json({ result });
     } catch (e) {
-      res.status(400).json({
-        error: e instanceof Error ? e.message : String(e),
-        ...(e instanceof SendRejectedError ? { send_rejected: true } : {}),
-      });
+      res.status(400).json(toolFailure(e));
     }
   });
 

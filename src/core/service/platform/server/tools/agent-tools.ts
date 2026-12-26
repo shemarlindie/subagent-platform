@@ -18,7 +18,7 @@ import {
 import { replyFrom, taskSummary } from "../../../../shared/tasks/task-list.ts";
 import {
   autoRegisterChatProject,
-  chatApprovalMessage,
+  chatApprovalError,
   currentChatProject,
   sessionProject,
 } from "../../../features/projects/chat-project.ts";
@@ -113,13 +113,11 @@ export async function startTaskFromTool(
       throw error;
     }
 
-    throw new RepositoryNotApproved(
+    throw await chatApprovalError(
+      c,
+      input.conversation_id === null ? undefined : directory,
       error.repository,
-      await chatApprovalMessage(
-        c,
-        input.conversation_id === null ? undefined : directory,
-        error.repository,
-      ),
+      authority === "parent",
     );
   }
 }

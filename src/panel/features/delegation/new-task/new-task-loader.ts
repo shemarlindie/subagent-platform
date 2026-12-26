@@ -2,6 +2,7 @@ import type {
   FolderDecision,
   TrustPrompt,
 } from "../../../../core/shared/projects/folder-trust.ts";
+import { ProjectReviewError } from "../../../../core/shared/projects/project-review.ts";
 import { settingAt } from "../../../../core/shared/settings/setting-path.ts";
 import { withSetting } from "../../../../core/shared/settings/settings-schema.ts";
 import { titleCase } from "../../../../core/shared/text.ts";
@@ -43,6 +44,7 @@ interface NewTaskLoaderContext extends DelegateReadContext {
   closed(): boolean;
   patch(patch: Partial<Snapshot>): void;
   tool<T>(name: string, args?: Record<string, unknown>): Promise<T>;
+  reviewProject(repository: string): boolean;
   addChatProjectForTask(repository: string): Promise<void>;
   /** A form's attached files, once each has loaded. */
   loadedFiles(form: "newTask" | "delegate", id: string): Promise<LoadedFile[]>;
@@ -245,7 +247,21 @@ export class NewTaskLoader {
 
     await this.context.addChatProjectForTask(values.repository);
 
-    return this.context.tool<Task | TrustPrompt>("start_task", request);
+    try {
+      return await this.context.tool<Task | TrustPrompt>("start_task", request);
+    } catch (error) {
+      const current = this.context.snapshot();
+
+      if (
+        !(error instanceof ProjectReviewError) ||
+        current.scopeVersion !== state.scopeVersion ||
+        !this.context.reviewProject(error.repository)
+      ) {
+        throw error;
+      }
+
+      return false as const;
+    }
   }
 
   /**
@@ -263,7 +279,7 @@ export class NewTaskLoader {
     if (!newTask || state.busy || this.context.closed()) return undefined;
 
     this.context.patch({ busy: true });
-    let task: Task | TrustPrompt;
+    let task: Task | TrustPrompt | false;
 
     try {
       task = await this.requestTask(values, provider, "newTask", decision);
@@ -280,6 +296,7 @@ export class NewTaskLoader {
       return "The project or conversation changed while the task was starting. Check the original scope before retrying.";
     }
 
+    if (!task) return undefined;
     if ("folder_trust" in task) return task;
 
     // Chat's composer eases down from this box's height and takes over focus.

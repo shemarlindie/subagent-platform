@@ -24,6 +24,14 @@ export function panelLaunch(state: Snapshot, scope: Scope, data: PanelData) {
   // A link selects a task. Only a new chat needs to resolve its folder.
   if (taskLink && sameChat) return {};
 
+  if (
+    data.review_project &&
+    state.scopeKnown &&
+    conversation === state.conversation
+  ) {
+    return {};
+  }
+
   const candidate = projectCandidate(
     taskLink ? undefined : data.panel_project_candidate,
   );

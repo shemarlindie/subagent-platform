@@ -1,16 +1,11 @@
 import { access, mkdir, opendir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 
+import { ProjectTargetError } from "../../../shared/projects/project-review.ts";
 import { type Task } from "../../../shared/tasks/model.ts";
 import { logEvent } from "../../platform/logging/logger.ts";
 import { listedWorktrees, worktreeMain } from "./checkout.ts";
-import {
-  git,
-  gitRepositoryRoot,
-  gitState,
-  gitWorkTreeRoot,
-  WORKTREE_NEEDS_GIT,
-} from "./git.ts";
+import { git, gitState, gitWorkTreeRoot, WORKTREE_NEEDS_GIT } from "./git.ts";
 import { branchTip, workspaceDeletion } from "./workspace-deletion.ts";
 import { worktreeChanges } from "./worktree-changes.ts";
 
@@ -43,11 +38,6 @@ export function untrustedNetworkPath(path: string, trusted: string[]) {
     /^\\\\(?![?.]\\[a-z]:)/i.test(target) &&
     !trusted.some((folder) => within(withoutUncPrefix(folder), target))
   );
-}
-
-/** A task destination the caller must change or get approved. */
-export class ProjectTargetError extends Error {
-  override name = "ProjectTargetError";
 }
 
 /** The access check found no grant for this canonical destination. */
@@ -182,11 +172,16 @@ export class Workspaces {
     }
 
     // Only an exact approved root may run without Git.
-    const root = registered
-      ? ((await gitWorkTreeRoot(actual)) ?? actual)
-      : await gitRepositoryRoot(actual);
+    const root = await gitWorkTreeRoot(actual);
 
-    if (root !== actual) throw new Error("Use repository root");
+    if (!root && !registered) {
+      throw new RepositoryNotApproved(
+        actual,
+        "A parent approval only covers Git repositories.",
+      );
+    }
+
+    if (root && root !== actual) throw new Error("Use repository root");
 
     return { repository: actual, inheritedFrom };
   }

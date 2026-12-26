@@ -18,9 +18,11 @@ choose **Allow tasks**, then ask Claude to retry. Claude's **Add folder** and
 workspace trust don't grant Subagent Platform access.
 
 **Codex** uses approved projects. Starting a task approves the chat's Git
-repository while **Automatically add chat projects** is on. To approve another
-folder, or one without Git, use **Allow tasks here** in a chat or **Manage
-projects… → Add project**.
+repository while **Automatically add chat projects** is on. If a task needs
+approval, check the folder in **Delegated Work**, choose **Allow tasks here**
+for the chat folder or **Add project** for another folder, then retry the task.
+You can also add a folder from **Manage projects… → Add project** in the sidebar
+panel.
 
 Add a Git repository at its root. Its linked worktrees are approved with it. A
 repository nested inside an approved one needs its own approval before you can

@@ -16,9 +16,11 @@ In Codex, use `get_current_project` or `list_projects` to find the repository.
 If host metadata is missing, use the absolute path from the task context.
 Ask if the project is unclear. Never guess or reuse a global last project.
 
-If Codex needs project approval outside a task start, direct the user to
-**Add project** or **Browse** in the panel, or to the local projects CLI.
-Then reread the project list and use its canonical path.
+If Codex gets a `review_project` request, pass it to
+`open_subagent_platform`. Request one folder at a time. Wait for the user to
+approve and ask you to retry the same destination. If the panel cannot open,
+give the manual directions from the tool and reread the project list after
+approval.
 
 Delegate against the actual repository. Never substitute pasted excerpts.
 

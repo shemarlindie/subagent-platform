@@ -10,6 +10,7 @@ import { fixtureProvider } from "../../../dev/service/fixture-provider-test-help
 import { projectFixture } from "../../../src/core/service/features/projects/projects-test-harness.ts";
 import type { Projects } from "../../../src/core/service/features/projects/projects.ts";
 import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
+import type { PanelOutput } from "../../../src/core/shared/panel/panel-contract.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { testHost } from "../../support/helpers.ts";
@@ -115,9 +116,22 @@ test("Codex directs both callers to approve only the requested project", async (
 
     assert.equal(parent.status, 400);
     assert.equal(panel.status, 400);
-    const { error } = await parent.json();
-    assert.equal((await panel.json()).error, error);
+    const { error, review_project } = await panel.json();
+    const agent = await parent.json();
+    assert.equal(review_project, target);
+    assert.equal(agent.review_project, target);
+
+    assert.ok(
+      agent.error.includes(
+        "open_subagent_platform with " +
+          JSON.stringify({ review_project: target }),
+      ),
+    );
+
     assert.ok(error.includes(target));
+
+    assert.ok(agent.error.endsWith(error));
+
     assert.deepEqual(registered(f), []);
     assert.equal(f.c.store.all().length, 0);
 
@@ -161,6 +175,29 @@ test("Codex directs both callers to approve only the requested project", async (
   );
 
   assert.deepEqual(registered(f), [other]);
+});
+
+test("a parent grant leaves a plain folder inside it available for separate approval", async (t) => {
+  const f = await fixture(t);
+  const notes = join(f.dir, "notes");
+  await mkdir(notes);
+  await f.projects.register(f.dir, "parent");
+
+  const start = (repository: string) =>
+    f.post("/api/tools/start_task", startTask(repository), f.bearer);
+
+  const parent = await start(f.dir);
+  assert.equal(parent.status, 400);
+
+  assert.match(
+    (await parent.json()).error,
+    /Choose a Git repository inside it/,
+  );
+
+  const child = await start(notes);
+  assert.equal(child.status, 400);
+  assert.equal((await child.json()).review_project, notes);
+  assert.deepEqual(registered(f), [f.dir]);
 });
 
 test("Codex rejects a subfolder target before approving the discovered root", async (t) => {
@@ -268,11 +305,41 @@ test("MCP get_current_project reports the thread root without registering it", a
   assert.equal(current.auto_register_on_task_start, true);
   assert.match(String(current.next_step), /Allow tasks here/);
 
-  await client.callTool({
-    name: "open_subagent_platform",
-    arguments: {},
+  const other = await f.repo("another");
+
+  const denied = await client.callTool({
+    name: "app_start_task",
+    arguments: startTask(other),
     _meta,
   });
+
+  assert.equal(denied.isError, true);
+  assert.equal(denied._meta?.review_project, other);
+
+  const review = await client.callTool({
+    name: "open_subagent_platform",
+    arguments: { review_project: other },
+    _meta,
+  });
+
+  const launch = review.structuredContent as PanelOutput;
+  assert.equal(launch.review_project, other);
+  assert.equal(launch.panel_project_candidate?.repository, repository);
+  assert.equal(launch.panel_scope.repository, undefined);
+
+  for (const args of [
+    { review_project: "relative" },
+    { review_project: "/misleading\npath" },
+    { review_project: other, task_id: "x" },
+  ]) {
+    const invalid = await client.callTool({
+      name: "open_subagent_platform",
+      arguments: args,
+      _meta,
+    });
+
+    assert.equal(invalid.isError, true);
+  }
 
   assert.deepEqual(registered(f), []);
 });

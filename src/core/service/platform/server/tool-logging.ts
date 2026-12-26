@@ -1,7 +1,7 @@
 import { AttachmentError } from "../../../shared/attachments/attachment-error.ts";
+import { ProjectTargetError } from "../../../shared/projects/project-review.ts";
 import { SendRejectedError } from "../../../shared/tasks/conversation/send-errors.ts";
 import { WORKTREE_NEEDS_GIT } from "../../features/workspaces/git.ts";
-import { ProjectTargetError } from "../../features/workspaces/workspace.ts";
 import {
   errorCategory,
   PolicyRejectedError,

@@ -44,6 +44,8 @@ export type PanelData = {
     project?: unknown;
     revision?: string;
   };
+  /** A display-only approval request, independent of the chat and task defaults. */
+  review_project?: string;
   panel_project_candidate?: {
     repository: string;
     git?: GitState;
@@ -320,6 +322,7 @@ export type Snapshot = {
   /** A user action failure that stays visible until dismissed. */
   actionFailure?: string;
   loginRequired: boolean;
+  projectReview?: { repository: string; source: "launch" | "start" };
   dialog?: DialogState;
   formError: string;
   scopeVersion: number;

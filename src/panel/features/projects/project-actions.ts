@@ -1,3 +1,4 @@
+import { reviewableProject } from "../../../core/shared/projects/project-review.ts";
 import { selectedTask } from "../../app/state/selectors.ts";
 import type { Project, Snapshot, Task } from "../../app/state/types.ts";
 import type { UndoRecorder } from "../../app/state/undo-history.ts";
@@ -312,6 +313,41 @@ export class ProjectActions {
     }
 
     await this.registerAndList(repository);
+  }
+
+  /** A second launch cannot replace the folder waiting for the user's decision. */
+  review(repository: unknown, source: "launch" | "start") {
+    if (
+      this.closed() ||
+      this.state().projectReview ||
+      !reviewableProject(repository)
+    ) {
+      return false;
+    }
+
+    this.patch({ projectReview: { repository, source } });
+
+    return true;
+  }
+
+  /** A host may replay an old launch when the panel reloads. A rejected start takes precedence over a stale list. */
+  listReceived(projects: Project[]) {
+    const { projectReview } = this.state();
+
+    const approved =
+      projectReview?.source === "launch" &&
+      // A parent grant alone doesn't cover a plain folder inside it.
+      projects.some((row) => row.repository === projectReview.repository);
+
+    this.patch({
+      projects,
+      projectsLoaded: true,
+      ...(approved && { projectReview: undefined }),
+    });
+  }
+
+  dismissReview() {
+    this.patch({ projectReview: undefined });
   }
 
   /** Approve only the displayed path, keeping the current view and task defaults. */
