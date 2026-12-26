@@ -1,5 +1,6 @@
 import type { Frame, Page } from "@playwright/test";
 
+import { watchPageErrors } from "../../panel/capture/capture-browser.ts";
 import type { Size } from "../../panel/capture/panel-layout.ts";
 import { screenshotPanel } from "../../panel/capture/panel-screenshot.ts";
 import { waitForPanelAnimations } from "../../panel/capture/panel-video.ts";
@@ -33,6 +34,7 @@ export async function desktop(
   theme: string,
   interactive: boolean,
   zoom?: number,
+  errors: string[] = [],
 ) {
   const assets = await renderer();
 
@@ -57,8 +59,7 @@ export async function desktop(
   await page.emulateMedia({ colorScheme: theme === "dark" ? "dark" : "light" });
   await page.addInitScript((theme) => Object.assign(window, { theme }), theme);
 
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  watchPageErrors(page, errors);
 
   // The app logs errors it catches while rendering Markdown and code.
   const logged: string[] = [];

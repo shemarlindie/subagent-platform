@@ -8,7 +8,9 @@ import type { FrameLocator, Page } from "@playwright/test";
 import { baseBundle } from "../../claude-code/capture/session.ts";
 import { CLAUDE_CODE } from "../presets.ts";
 import {
+  checkPageErrors,
   devServer,
+  watchPageErrors,
   withBrowser,
   type CaptureServer,
 } from "./capture-browser.ts";
@@ -35,7 +37,11 @@ import {
 } from "./comparison-sources.ts";
 import type { Size } from "./panel-layout.ts";
 import { validateOutputCanvas } from "./panel-mp4.ts";
-import { playActions, waitForPanel } from "./panel-video.ts";
+import {
+  playActions,
+  waitForPanel,
+  waitForPanelAnimations,
+} from "./panel-video.ts";
 import { capturePngFrames } from "./screencast.ts";
 
 type ComparisonSide = {
@@ -146,7 +152,7 @@ async function recordSide(
         );
 
   const session = async (page: Page) => {
-    page.on("pageerror", (error) => report.errors.push(error.message));
+    watchPageErrors(page, report.errors);
     const panel = page.frameLocator(".frame iframe");
     await page.goto(`${server.origin}${options.path}`);
     await waitForPanel(page, panel);
@@ -202,18 +208,7 @@ async function recordSide(
         throw new Error(`${side.label} took ${name} twice`);
       }
 
-      // Lets transitions settle, such as a tab indicator sliding into place.
-      await panel.locator("body").evaluate(() =>
-        Promise.allSettled(
-          document
-            .getAnimations()
-            .filter(
-              (animation) =>
-                animation.effect?.getComputedTiming().endTime !== Infinity,
-            )
-            .map((animation) => animation.finished),
-        ),
-      );
+      await waitForPanelAnimations(panel.locator("body"));
 
       await page.screenshot({ path: join(dir, `${name}.png`) });
       report.stills.push(name);
@@ -347,6 +342,7 @@ export async function withComparison(options: ComparisonOptions) {
       }
 
       await composeComparison(recorded, size.width, out);
+      checkPageErrors(report.sides);
     });
   } catch (error) {
     report.error = error instanceof Error ? error.message : String(error);

@@ -1,8 +1,10 @@
 import { resolve } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
-import { chromium, type Browser } from "@playwright/test";
+import { chromium, type Browser, type Page } from "@playwright/test";
 import { createServer, type PluginOption } from "vite";
 
+import { redactText } from "../../../src/core/service/platform/logging/redaction.ts";
 import {
   DEV_HOST,
   DEV_HOST_CHECKOUT_HEADER,
@@ -11,6 +13,31 @@ import {
 import { withCleanup } from "./capture-cleanup.ts";
 
 export type CaptureServer = { origin: string; close?: () => Promise<void> };
+
+/** Keep short diagnostics through browser shutdown, including errors during cleanup. */
+export function watchPageErrors(page: Page, errors: string[]) {
+  page.on("pageerror", (error) => {
+    const [line = ""] = stripVTControlCharacters(error.message).split(
+      /[\r\n]/,
+      1,
+    );
+
+    const message = redactText(line.trim()).slice(0, 300) || "No error message";
+
+    if (!errors.includes(message)) errors.push(message);
+  });
+}
+
+/** Fail after saving the captures so both revisions can be inspected. */
+export function checkPageErrors(sides: { label: string; errors: string[] }[]) {
+  const failures = sides
+    .filter((side) => side.errors.length)
+    .map(({ label, errors }) => `${label}: ${errors[0]}`);
+
+  if (failures.length) {
+    throw new Error("Uncaught page error\n" + failures.join("\n"));
+  }
+}
 
 /**
  * Reuses this checkout's dev host, or starts one on a free port. Extra
@@ -43,7 +70,8 @@ export async function devServer(
     configFile: resolve(root, "vite.config.ts"),
     // Vite resolves the config's relative root against the working directory.
     root: resolve(root, "dev/panel/host"),
-    server: { port: 0 },
+    // Playwright reports page errors. Vite would print another copy with the raw stack.
+    server: { port: 0, forwardConsole: false },
     plugins,
   });
 
