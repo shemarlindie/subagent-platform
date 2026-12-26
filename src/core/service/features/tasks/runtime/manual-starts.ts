@@ -11,8 +11,6 @@ export class ManualStarts {
   >(64);
 
   ask(task: Task, input: unknown, host: string, review: ProjectReview): never {
-    task.project_review = review;
-
     this.pending.set(review.id, {
       task,
       draft: fingerprint(host, input),
@@ -24,7 +22,7 @@ export class ManualStarts {
 
   cancel(owner: string, id: string) {
     const entry = this.pending.get(id);
-    if (entry?.task.owner === owner) entry.expires = 0;
+    if (entry?.task.owner === owner) this.pending.delete(id);
   }
 
   take(owner: string, id: string, host: string, input: unknown) {
@@ -41,7 +39,7 @@ export class ManualStarts {
       );
     }
 
-    entry.expires = 0;
+    this.pending.delete(id);
 
     return entry.task;
   }

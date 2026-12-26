@@ -250,8 +250,6 @@ export interface Task extends Omit<Start, "attachments">, TurnState {
   /** The task worktree branch. */
   branch?: string;
 
-  /** A headless start found no native trust decision for this folder. */
-  folder_trust_pending?: true;
   session_id?: string;
   session_owner?: string;
   session_state_ref?: string;

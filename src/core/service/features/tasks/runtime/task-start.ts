@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 import type { EventPayloadMap } from "../../../../shared/events/event-contract.ts";
 import type { ManualAnswer } from "../../../../shared/projects/project-review.ts";
@@ -17,15 +18,20 @@ import { linkedCheckout } from "../../workspaces/checkout.ts";
 import type { Control } from "./control.ts";
 import { logStartLimited } from "./execution-logging.ts";
 import { isChoice } from "./policy-check.ts";
+import { inspectTask } from "./project-check.ts";
 import {
+  applyScope,
   checkAnswer,
   decideProject,
   holdProject,
-  prepareStart,
   retryReview,
 } from "./project-decision.ts";
 import type { ProjectGuard } from "./project-guard.ts";
-import { prepareRequest, resolveProjectWorkspace } from "./start-request.ts";
+import {
+  prepareRequest,
+  resolveProjectWorkspace,
+  resolveStart,
+} from "./start-request.ts";
 
 export type StartArguments = [
   owner: string,
@@ -96,6 +102,85 @@ async function requestedTask(
     turn: 0,
     runtime_ms: 0,
   } satisfies Task;
+}
+
+/** Recheck after discovery before committing any resolved options to the task. */
+export async function prepareStart(
+  c: Control,
+  provider: Provider,
+  t: Task,
+  checkCurrent: () => void,
+  saved: boolean,
+) {
+  const gate = provider.projectSettings;
+  let inspection: Awaited<ReturnType<typeof inspectTask>> | undefined;
+
+  try {
+    inspection = gate ? await inspectTask(c, provider, t) : undefined;
+  } catch (error) {
+    holdProject(t, retryReview(t, error, saved));
+
+    return;
+  }
+
+  if (inspection?.review) {
+    holdProject(t, { ...inspection.review, saved });
+
+    return;
+  }
+
+  const check = () => {
+    checkCurrent();
+    inspection?.check();
+  };
+
+  check();
+  const defaults = c.settings.shared(t.owner);
+
+  const effective = inspection
+    ? gate?.discovery?.(defaults, inspection.scope)
+    : undefined;
+
+  const resolved = await resolveStart(
+    provider,
+    t,
+    effective ?? defaults,
+    check,
+  );
+
+  if (resolved && inspection) {
+    check();
+    const current = await inspectTask(c, provider, t);
+
+    if (current.review) {
+      holdProject(t, { ...current.review, saved });
+
+      return;
+    }
+
+    if (
+      current.plan?.workspace !== inspection.plan?.workspace ||
+      !isDeepStrictEqual(current.scope, inspection.scope)
+    ) {
+      throw new Error(
+        "The settings source or revision changed during startup. Retry this request.",
+      );
+    }
+
+    inspection = current;
+  }
+
+  if (resolved) {
+    Object.assign(t, resolved.options);
+    delete t.pending_start;
+  }
+
+  if (inspection) applyScope(c, provider, t, inspection.scope);
+  delete t.project_review;
+  delete t.waiting_reason;
+  t.status = "queued";
+
+  return { limited: resolved?.limited, check };
 }
 
 async function prepare(
@@ -178,8 +263,7 @@ export async function startTask(
       );
 
       c.store.transaction(() => {
-        check();
-        result?.check();
+        (result?.check ?? check)();
         c.store.save(task);
         c.attachments.save(task.id, snapshots);
         if (result) recordQueued(c, task, result.limited);

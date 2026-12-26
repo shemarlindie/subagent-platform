@@ -156,6 +156,7 @@ export function taskSummary(
 
 /** Internal queue, recovery and deletion state omitted from every public task. */
 export const privateTaskFields = {
+  checkout_alias: undefined,
   pending_start: undefined,
   replay_from_turn: undefined,
   root_finished_at: undefined,

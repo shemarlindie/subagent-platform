@@ -3,23 +3,22 @@ import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Provider } from "../../providers/types.ts";
 
 /** The slash commands a task can run, for suggestions. */
-export async function taskCommands(provider: Provider | undefined, t: Task) {
-  const commands = (await provider?.commands?.(t)) ?? [];
+export async function taskCommands(provider: Provider, t: Task) {
+  const commands = (await provider.commands?.(t)) ?? [];
 
   return commands.filter(
-    ({ name, builtin }) =>
-      !provider?.taskPolicy.commandRefusal?.(name, builtin),
+    ({ name, builtin }) => !provider.taskPolicy.commandRefusal?.(name, builtin),
   );
 }
 
 /** Refuses a message whose command the task's provider won't run in a task. */
 export async function checkCommand(
-  provider: Provider | undefined,
+  provider: Provider,
   t: Task,
   message: string,
 ) {
   const name = slashCommand(message);
-  if (!name || !provider?.taskPolicy.commandRefusal) return;
+  if (!name || !provider.taskPolicy.commandRefusal) return;
 
   // A supported built-in runs without the list. Any other name could be an
   // alias of a refused command.

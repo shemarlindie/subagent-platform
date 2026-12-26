@@ -11,9 +11,12 @@ import {
   PromptRecorder,
   until,
 } from "../../../src/core/service/features/tasks/runtime/control-test-harness.ts";
-import { changeProjectApproval } from "../../../src/core/service/features/tasks/runtime/project-check.ts";
+import { changeProjectApproval } from "../../../src/core/service/features/tasks/runtime/project-decision.ts";
 import { callTool } from "../../../src/core/service/platform/server/tools.ts";
-import type { ReviewGroup } from "../../../src/core/shared/projects/project-review.ts";
+import {
+  projectReview as reviewSchema,
+  type ReviewGroup,
+} from "../../../src/core/shared/projects/project-review.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { setupClaudePermissions } from "../../../src/providers/claude/service/configuration/permissions-test-harness.ts";
 import { claudeProjectSettings } from "../../../src/providers/claude/service/configuration/project-settings.ts";
@@ -131,9 +134,9 @@ test("only the user's exact group can start, even with two clients and a later r
 
   const d = await start({ conversation_id: "here", repository: other });
 
-  const [group] = c.reviews
+  const group = c.reviews
     .list("alice", "here")
-    .filter((g) => g.repository === a.repository);
+    .find((g) => g.repository === a.repository);
 
   assert.ok(group);
   const later = await start({ conversation_id: "another" });
@@ -278,15 +281,9 @@ test("a manual confirmation expires and cannot change the draft or create a task
       result && typeof result === "object" && "project_review" in result,
     );
 
-    const { project_review } = result;
+    const { id } = reviewSchema.parse(result.project_review);
 
-    assert.ok(
-      project_review &&
-        typeof project_review === "object" &&
-        "id" in project_review,
-    );
-
-    return { request_id: project_review.id, action: "allow", servers: false };
+    return { request_id: id, action: "allow", servers: false };
   };
 
   const submit = (project_answer: unknown, fields = {}) =>
@@ -304,8 +301,7 @@ test("a manual confirmation expires and cannot change the draft or create a task
 
   await expect(submit(first)).rejects.toThrow(/expired/);
   const expired = await ask();
-  const time = Date.now();
-  const clock = vi.spyOn(Date, "now").mockReturnValue(time + 16 * 60_000);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 16 * 60_000);
   await expect(submit(expired)).rejects.toThrow(/expired/);
   clock.mockRestore();
   expect(readiness).not.toHaveBeenCalled();
@@ -543,11 +539,25 @@ test("granting servers keeps the session and recovery after withdrawal replays o
     return changeProjectApproval(c, "alice", { ...saved, servers: enabled });
   };
 
+  const [old] = approvals();
+  assert.ok(old);
   await servers(true);
+
+  await expect(
+    changeProjectApproval(c, "alice", { ...old, servers: null }),
+  ).rejects.toThrow(/changed/);
+
   await send("Use the new servers");
   expect(eventData(store, id, "task.session_started")).toEqual([]);
   await servers(false);
   await send("Use local files");
+
+  expect(get(id).project_scope).toMatchObject({
+    settings: true,
+    servers: false,
+  });
+
+  expect(worker.prompts.at(-1)).toBe("Use local files");
 
   expect(eventData(store, id, "task.session_started")).toEqual([
     { reason: "project_settings" },
@@ -564,7 +574,7 @@ test("granting servers keeps the session and recovery after withdrawal replays o
   expect(recovered).not.toContain(request.description);
 });
 
-test("withdrawing server access clears the old session and cancelling a later turn discards its input", async () => {
+test("cancelling a follow-up after revocation discards its input and preserves the previous turn", async () => {
   const { c, start, answer, group, get, approvals, worker } =
     await projectReview();
 
@@ -573,28 +583,11 @@ test("withdrawing server access clears the old session and cancelling a later tu
   await until(() => get(id).status === "completed");
   const [saved] = approvals();
   assert.ok(saved);
-  await changeProjectApproval(c, "alice", { ...saved, servers: false });
-
-  await expect(
-    changeProjectApproval(c, "alice", { ...saved, servers: null }),
-  ).rejects.toThrow(/changed/);
-
-  await c.send("alice", id, "Only this instruction", "user");
-  await until(() => get(id).status === "completed" && get(id).turn === 2);
-
-  expect(get(id).project_scope).toMatchObject({
-    settings: true,
-    servers: false,
-  });
-
-  expect(worker.prompts[1]).toBe("Only this instruction");
   const previous = get(id).session_id;
-  const [current] = approvals();
-  assert.ok(current);
-  await changeProjectApproval(c, "alice", { ...current, servers: null });
+  await changeProjectApproval(c, "alice", { ...saved, servers: null });
   await c.send("alice", id, "Never send this", "user");
   await until(() => get(id).status === "waiting");
-  expect(get(id)).toMatchObject({ turn: 2, session_id: previous });
+  expect(get(id)).toMatchObject({ turn: 1, session_id: previous });
 
   await c.reviews.answer("alice", {
     requests: group().tasks,
@@ -606,5 +599,5 @@ test("withdrawing server access clears the old session and cancelling a later tu
   await until(() => get(id).status === "waiting");
   await answer(group());
   await until(() => get(id).status === "completed");
-  expect(worker.prompts[2]).toBe("New instruction");
+  expect(worker.prompts[1]).toBe("New instruction");
 });

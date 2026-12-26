@@ -1,8 +1,10 @@
+import { isDeepStrictEqual } from "node:util";
+
 import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Provider } from "../../providers/types.ts";
 import type { WorkspacePlan } from "../../workspaces/worktree-plan.ts";
 import type { Control } from "./control.ts";
-import { fingerprint, inspectTask } from "./project-check.ts";
+import { inspectTask } from "./project-check.ts";
 import { applyScope, holdProject, retryReview } from "./project-decision.ts";
 
 /** Save Git's result even when an interrupt arrived while checkout ran. */
@@ -100,11 +102,7 @@ export async function launchMatches(c: Control, t: Task, provider: Provider) {
   if (!provider.projectSettings) return true;
   const { review, scope, plan } = await inspectTask(c, provider, t);
 
-  return (
-    !review &&
-    !plan?.commit &&
-    fingerprint(scope) === fingerprint(t.project_scope)
-  );
+  return !review && !plan?.commit && isDeepStrictEqual(scope, t.project_scope);
 }
 
 /** Catch changes during policy discovery or session validation before the provider receives input. */

@@ -51,7 +51,7 @@ import { observeExecution } from "./execution-logging.ts";
 import { executionOwner } from "./execution-owner.ts";
 import { ManualStarts } from "./manual-starts.ts";
 import { speedRejection } from "./policy-check.ts";
-import { canReadProject } from "./project-check.ts";
+import { approvedTask } from "./project-check.ts";
 import { holdProject, reviewFollowUp } from "./project-decision.ts";
 import { ProjectGuard } from "./project-guard.ts";
 import { checkQueuedProject } from "./project-launch.ts";
@@ -198,7 +198,11 @@ export class Control {
     this.activity = new ActivityPages(store);
 
     this.taskModels = new TaskModels(
-      (task) => this.approvedProvider(task),
+      async (task) => {
+        const read = await approvedTask(this, task);
+
+        return (await read?.provider.taskModels?.(read.task)) ?? [];
+      },
       (owner) => store.markChanged(owner),
     );
 
@@ -284,10 +288,7 @@ export class Control {
     });
   }
 
-  /**
-   * Whether no task is running, starting, queued or waiting, so stopping
-   * interrupts nothing.
-   */
+  /** Stored project reviews can wait across restarts without a running worker. */
   idle() {
     return (
       !this.preparing.size &&
@@ -468,9 +469,15 @@ export class Control {
   }
 
   /** Holds execution controls while asynchronous deletion removes task resources. */
-  private mutableTask(owner: string, id: string) {
+  private stoppableTask(owner: string, id: string) {
     const task = this.store.get(id, owner);
     if (this.deleting.has(id)) throw new Error("Task is being deleted");
+
+    return task;
+  }
+
+  private mutableTask(owner: string, id: string) {
+    const task = this.stoppableTask(owner, id);
 
     if (task.project_review) {
       throw new Error(
@@ -724,7 +731,12 @@ export class Control {
 
   /** Interrupts a task the caller has already read and checked. */
   private async interruptTask(t: Task, sendPending = false) {
-    if (t.project_review) return this.reviews.cancel(t);
+    if (t.project_review) {
+      await this.reviews.cancel([t]);
+
+      return t;
+    }
+
     const { id, owner } = t;
     const a = this.active.get(id);
 
@@ -1007,24 +1019,14 @@ export class Control {
     return t;
   }
 
-  /** A task's provider, to read from the task's folder while its project is approved. */
-  private async approvedProvider(t: Task) {
-    await this.projects?.resolve(t.repository);
-
-    const provider = this.providers.get(t.provider);
-
-    return provider &&
-      (await canReadProject(this, provider, t.owner, t.repository, t))
-      ? provider
-      : undefined;
-  }
-
   /** The slash commands a task can run, for suggestions. */
   async commands(owner: string, id: string) {
     const t = this.store.get(id, owner);
 
     const revision = this.folderTrustRevision;
-    const list = await taskCommands(await this.approvedProvider(t), t);
+    const read = await approvedTask(this, t);
+    if (!read) return [];
+    const list = await taskCommands(read.provider, read.task);
 
     return revision === this.folderTrustRevision ? list : [];
   }
@@ -1035,15 +1037,15 @@ export class Control {
    */
   private async checkCommand(task: Task, message: string) {
     if (!slashCommand(message)) return;
-    // A discovery check can apply a new scope. Keep the active turn's options intact.
-    const t = { ...task };
-    const provider = await this.approvedProvider(t);
+    const read = await approvedTask(this, task);
 
-    if (!provider) {
-      throw new Error("Review the project before sending a command.");
+    if (!read) {
+      throw new Error(
+        "Send a regular message first to check project settings, then try the command again.",
+      );
     }
 
-    await checkCommand(provider, t, message);
+    await checkCommand(read.provider, read.task, message);
   }
 
   /** Moves a queued message to `index`, behind steers the worker already has. */
@@ -1081,10 +1083,11 @@ export class Control {
   async stopTasks(owner: string, ids: string[]) {
     await this.stopEach(
       ids,
-      (id) =>
-        this.active.get(id)?.task.owner === owner
-          ? this.currentTask(owner, id)
-          : this.store.get(id, owner),
+      (id) => {
+        const task = this.stoppableTask(owner, id);
+
+        return this.active.get(id)?.task ?? task;
+      },
       true,
     );
   }
@@ -1096,7 +1099,8 @@ export class Control {
   ) {
     const stops = await Promise.allSettled(
       ids.map(async (id) => {
-        if (this.busy(task(id))) await this.interruptTask(task(id));
+        const current = task(id);
+        if (this.busy(current)) await this.interruptTask(current);
         if (!discardQueue) return;
 
         // Stopping moves steers the turn hadn't taken to the queue.

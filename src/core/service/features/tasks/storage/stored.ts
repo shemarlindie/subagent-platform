@@ -129,7 +129,6 @@ const fieldColumns = {
   session_state_ref: taskSessions.state_ref,
   session_cost_usd: taskSessions.cost_usd,
   session_deletion_version: taskSessions.deletion_version,
-  folder_trust_pending: taskSessions.folder_trust_pending,
 } satisfies { [K in keyof Task]?: Column };
 
 /**
@@ -235,7 +234,6 @@ export const encodeSession = (t: Task) =>
     state_ref: t.session_state_ref ?? null,
     cost_usd: t.session_cost_usd ?? null,
     deletion_version: t.session_deletion_version ?? null,
-    folder_trust_pending: t.folder_trust_pending === true,
   }) satisfies Omit<typeof taskSessions.$inferInsert, "task_key">;
 
 const fields = Object.keys(fieldColumns) as (keyof typeof fieldColumns)[];

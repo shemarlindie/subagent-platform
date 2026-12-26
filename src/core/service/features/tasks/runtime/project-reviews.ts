@@ -7,16 +7,18 @@ import {
 } from "../../../../shared/projects/project-review.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
+import type { Provider } from "../../providers/types.ts";
 import type { Control } from "./control.ts";
 import {
   checkAnswer,
   decideProject,
   holdProject,
-  prepareStart,
   retryReview,
 } from "./project-decision.ts";
 import type { ProjectGuard } from "./project-guard.ts";
-import { recordQueued } from "./task-start.ts";
+import { prepareStart, recordQueued } from "./task-start.ts";
+
+type PendingReview = { task: Task; current: () => Task };
 
 const stale =
   "The project review changed or was already answered. Reload the current requests.";
@@ -101,16 +103,25 @@ export class ProjectReviews {
     this.c.store.event(task, "task.interrupted");
   }
 
-  async cancel(task: Task) {
-    if (this.answering.has(task.id)) throw new Error(stale);
-    this.c.store.transaction(() => this.interrupt(task));
-    if (!task.turn) await this.c.taskData.discard(task.id);
+  async cancel(tasks: Task[]) {
+    this.c.store.transaction(() => {
+      for (const task of tasks) {
+        if (this.answering.has(task.id)) throw new Error(stale);
+        this.interrupt(task);
+      }
+    });
 
-    return task;
+    await Promise.all(
+      tasks.filter((t) => !t.turn).map((t) => this.c.taskData.discard(t.id)),
+    );
   }
 
-  private load(owner: string, requests: GroupAnswer["requests"]) {
-    const tasks = requests.map(({ task_id, request_id }) => {
+  /** Recheck the original request even after preparing the task changes its review. */
+  private pending(
+    owner: string,
+    { task_id, request_id }: GroupAnswer["requests"][number],
+  ): PendingReview {
+    const current = () => {
       const task = this.c.store.get(task_id, owner);
 
       if (task.status !== "waiting" || task.project_review?.id !== request_id) {
@@ -118,8 +129,24 @@ export class ProjectReviews {
       }
 
       return task;
-    });
+    };
 
+    return { task: current(), current };
+  }
+
+  async answer(owner: string, answer: GroupAnswer) {
+    const { requests } = answer;
+    const ids = new Set(requests.map((r) => r.task_id));
+
+    if (
+      ids.size !== requests.length ||
+      requests.some((r) => this.answering.has(r.task_id))
+    ) {
+      throw new Error(stale);
+    }
+
+    const pending = requests.map((request) => this.pending(owner, request));
+    const tasks = pending.map(({ task }) => task);
     const [first] = tasks;
 
     if (
@@ -134,58 +161,14 @@ export class ProjectReviews {
       throw new Error(stale);
     }
 
-    return { tasks, first };
-  }
-
-  async answer(owner: string, answer: GroupAnswer) {
-    const { requests } = answer;
-    const ids = new Set(requests.map((r) => r.task_id));
-
-    if (
-      ids.size !== requests.length ||
-      requests.some((r) => this.answering.has(r.task_id))
-    ) {
-      throw new Error(stale);
-    }
-
-    const { tasks, first } = this.load(owner, requests);
-
     checkAnswer(first.project_review, answer);
-    for (const id of ids) this.answering.add(id);
 
-    try {
-      if (answer.action === "cancel") {
-        this.c.store.transaction(() => {
-          for (const task of tasks) this.interrupt(task);
-        });
+    if (answer.action === "cancel") {
+      await this.cancel(tasks);
 
-        await Promise.all(
-          tasks
-            .filter((t) => !t.turn)
-            .map((t) => this.c.taskData.discard(t.id)),
-        );
-      } else {
-        await this.release(owner, first, tasks, answer);
-      }
-
-      return {
-        tasks: tasks.map((t) => ({
-          task_id: t.id,
-          status: t.status,
-          project_review: t.project_review,
-        })),
-      };
-    } finally {
-      for (const id of ids) this.answering.delete(id);
+      return {};
     }
-  }
 
-  private async release(
-    owner: string,
-    first: Task,
-    tasks: Task[],
-    answer: GroupAnswer,
-  ) {
     const { c } = this;
     const provider = c.providers.get(first.provider);
 
@@ -193,8 +176,8 @@ export class ProjectReviews {
       throw new Error("Project settings are unavailable for this worker.");
     }
 
-    const current = () => this.load(owner, answer.requests);
     let saved = !!first.project_review?.saved;
+    for (const id of ids) this.answering.add(id);
 
     try {
       const access = await (c.projects ?? c.workspaces).access(
@@ -210,56 +193,65 @@ export class ProjectReviews {
       await this.guard.start(access, async (guard) => {
         const check = () => {
           guard();
-          current();
+          for (const request of pending) request.current();
         };
 
         saved =
           (await decideProject(c, provider, tasks, answer, check)) || saved;
 
-        for (const [index, t] of tasks.entries()) {
-          const request = answer.requests[index];
-          if (!request) throw new Error(stale);
-
-          const live = () => {
-            guard();
-            this.load(owner, [request]);
-          };
-
-          try {
-            const result = await prepareStart(c, provider, t, live, saved);
-
-            c.store.transaction(() => {
-              live();
-              result?.check();
-              c.store.save(t);
-              if (result) recordQueued(c, t, result.limited);
-            });
-
-            if (result) c.startQueued(t);
-          } catch (error) {
-            const { first: waiting } = this.load(owner, [request]);
-
-            // A failed sign-in does not undo this task's restricted or worktree opening.
-            if (!waiting.turn && t.project_scope?.opening) {
-              waiting.project_scope = t.project_scope;
-            }
-
-            holdProject(waiting, retryReview(waiting, error, saved));
-            c.store.save(waiting);
-            tasks[index] = waiting;
-          }
+        for (const request of pending) {
+          await this.release(request, provider, guard, saved);
         }
       });
     } catch (error) {
       c.store.transaction(() => {
-        const waiting = current().tasks;
-
-        for (const [index, task] of waiting.entries()) {
+        for (const request of pending) {
+          const task = request.current();
           holdProject(task, retryReview(task, error, saved));
           c.store.save(task);
-          tasks[index] = task;
         }
       });
+    } finally {
+      for (const id of ids) this.answering.delete(id);
+    }
+
+    return {};
+  }
+
+  /** Once the group decision is saved, each start can succeed or fail independently. */
+  private async release(
+    { task, current }: PendingReview,
+    provider: Provider,
+    guard: () => void,
+    saved: boolean,
+  ) {
+    const { c } = this;
+
+    const live = () => {
+      guard();
+      current();
+    };
+
+    try {
+      const result = await prepareStart(c, provider, task, live, saved);
+
+      c.store.transaction(() => {
+        (result?.check ?? live)();
+        c.store.save(task);
+        if (result) recordQueued(c, task, result.limited);
+      });
+
+      if (result) c.startQueued(task);
+    } catch (error) {
+      const waiting = current();
+
+      // A failed sign-in does not undo this task's restricted or worktree opening.
+      if (!waiting.turn && task.project_scope?.opening) {
+        waiting.project_scope = task.project_scope;
+      }
+
+      holdProject(waiting, retryReview(waiting, error, saved));
+      c.store.save(waiting);
     }
   }
 }

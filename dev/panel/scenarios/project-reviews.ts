@@ -134,7 +134,7 @@ export function previewReview(name: string, args: Record<string, unknown>) {
       }
     }
 
-    return { tasks: requests };
+    return {};
   }
 
   if (name === "app_list_project_approvals") return structuredClone(approvals);

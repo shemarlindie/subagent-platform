@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
 
+import type {
+  ApprovalChange,
+  ApprovalView,
+} from "../../../../shared/projects/project-approval.ts";
 import {
   projectWait,
   type ProjectReview,
@@ -8,8 +12,7 @@ import {
 import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Provider } from "../../providers/types.ts";
 import type { Control } from "./control.ts";
-import { fingerprint, inspectTask } from "./project-check.ts";
-import { resolveStart } from "./start-request.ts";
+import { inspectProject, inspectTask, sourceChanged } from "./project-check.ts";
 import { clearSession } from "./turn-startup.ts";
 
 type Inspection = Awaited<ReturnType<typeof inspectTask>>;
@@ -38,14 +41,14 @@ export function retryReview(
   reason: unknown,
   saved = false,
 ): ProjectReview {
-  const { owner, provider, repository, workspace } = task;
+  const { provider, repository, workspace } = task;
 
   const error =
     reason instanceof Error ? reason.message : "Check this project and retry.";
 
   return {
     id: randomUUID(),
-    group: fingerprint(owner, provider, repository, task.id),
+    group: task.id,
     kind: "retry",
     provider,
     repository,
@@ -75,10 +78,9 @@ export function checkAnswer(
 function matches(task: Task, inspection: Inspection) {
   const shown = task.project_review;
   const actual = inspection.review;
-  if (!shown) return false;
-  if (shown.kind === "retry" || shown.kind === "continue") return true;
 
   return (
+    shown &&
     actual &&
     actual.group === shown.group &&
     actual.kind === shown.kind &&
@@ -95,8 +97,21 @@ export async function decideProject(
   answer: ReviewAnswer,
   checkCurrent: () => void,
 ) {
+  // These answers ask to recheck the start without changing any settings.
+  if (answer.action === "retry" || answer.action === "continue") return false;
+
   const inspected = await Promise.all(
-    tasks.map((t) => inspectTask(c, provider, t)),
+    tasks.map(async (task) => {
+      const entry = await inspectTask(c, provider, task);
+
+      if (!matches(task, entry)) {
+        throw new Error(
+          "Project settings changed. Check the current choices and retry.",
+        );
+      }
+
+      return { task, entry };
+    }),
   );
 
   const [first] = inspected;
@@ -104,35 +119,22 @@ export async function decideProject(
 
   const check = () => {
     checkCurrent();
-    for (const entry of inspected) entry.check();
+    for (const { entry } of inspected) entry.check();
   };
 
   check();
 
-  for (const [index, entry] of inspected.entries()) {
-    const t = tasks[index];
-
-    if (!t || !matches(t, entry)) {
-      throw new Error(
-        "Project settings changed. Check the current choices and retry.",
-      );
-    }
-  }
-
   if (answer.action === "allow" || answer.action === "trust") {
-    await saveDecision(c, provider, first, tasks[0]?.project, answer, check);
-    if (first.review) c.reviews.approvalSaved(first.key.owner, first.review);
+    const { entry, task } = first;
+    await saveDecision(c, provider, entry, task.project, answer, check);
+    if (entry.review) c.reviews.approvalSaved(task.owner, entry.review);
 
     return true;
   }
 
   if (answer.action === "restricted" || answer.action === "worktree") {
-    for (const [index, t] of tasks.entries()) {
-      const entry = inspected[index];
-
-      if (entry) {
-        applyScope(c, provider, t, { ...entry.scope, opening: entry.opening });
-      }
+    for (const { task, entry } of inspected) {
+      applyScope(c, provider, task, entry.scope);
     }
   }
 
@@ -194,85 +196,6 @@ async function saveDecision(
   }
 }
 
-/** A later stage can fail even after the user decision was safely persisted. */
-export async function prepareStart(
-  c: Control,
-  provider: Provider,
-  t: Task,
-  checkCurrent: () => void,
-  saved = false,
-) {
-  const gate = provider.projectSettings;
-  let inspection: Inspection | undefined;
-
-  try {
-    inspection = gate ? await inspectTask(c, provider, t) : undefined;
-  } catch (error) {
-    holdProject(t, retryReview(t, error, saved));
-
-    return;
-  }
-
-  if (inspection?.review) {
-    holdProject(t, { ...inspection.review, saved });
-
-    return;
-  }
-
-  const check = () => {
-    checkCurrent();
-    inspection?.check();
-  };
-
-  check();
-  const defaults = c.settings.shared(t.owner);
-
-  const effective = inspection
-    ? gate?.discovery?.(defaults, inspection.scope)
-    : undefined;
-
-  const prepared = { ...t };
-
-  const limited = await resolveStart(
-    provider,
-    prepared,
-    effective ?? defaults,
-    check,
-  );
-
-  check();
-
-  if (inspection) {
-    const current = await inspectTask(c, provider, t);
-
-    if (current.review) {
-      holdProject(t, { ...current.review, saved });
-
-      return;
-    }
-
-    if (
-      current.plan?.workspace !== inspection.plan?.workspace ||
-      fingerprint(current.scope) !== fingerprint(inspection.scope)
-    ) {
-      throw new Error(
-        "The settings source or revision changed during startup. Retry this request.",
-      );
-    }
-
-    inspection = current;
-  }
-
-  Object.assign(t, prepared);
-  if (inspection) applyScope(c, provider, t, inspection.scope);
-  delete t.pending_start;
-  delete t.project_review;
-  delete t.waiting_reason;
-  t.status = "queued";
-
-  return { limited, check };
-}
-
 /** Resuming an older session must not restore settings or server context the user withdrew. */
 export function applyScope(
   c: Control,
@@ -285,9 +208,7 @@ export function applyScope(
   if (
     t.turn &&
     (!previous ||
-      previous.identity !== scope.identity ||
-      previous.source !== scope.source ||
-      previous.home !== scope.home ||
+      sourceChanged(previous, scope) ||
       (previous.settings && !scope.settings) ||
       (previous.servers && !scope.servers) ||
       (previous.skills && !scope.skills) ||
@@ -300,6 +221,80 @@ export function applyScope(
   }
 
   t.project_scope = scope;
-  delete t.folder_trust_pending;
   provider.projectSettings?.apply(t, scope);
+}
+
+/** Read provider switches with the saved choices, including changes from another panel. */
+export async function projectApprovals(c: Control, owner: string) {
+  const approvals = c.projects?.approvals.list(owner) ?? [];
+  const settings = c.settings.shared(owner).providers;
+
+  return Promise.all(
+    approvals.map(async (approval): Promise<ApprovalView> => {
+      const { provider, repository } = approval;
+      const gate = c.providers.get(provider)?.projectSettings;
+      if (!gate?.local) return { ...approval, paused: "settings" };
+
+      const state = await gate.inspect({
+        repository,
+        approval,
+        settings: settings[provider],
+      });
+
+      if (state.settings_off) return { ...approval, paused: "settings" };
+
+      return state.offer_servers
+        ? approval
+        : { ...approval, paused: "servers" };
+    }),
+  );
+}
+
+/** Change one already approved checkout. Revocation also works when its path is unavailable. */
+export async function changeProjectApproval(
+  c: Control,
+  owner: string,
+  change: ApprovalChange,
+) {
+  const { provider, repository, version, servers } = change;
+  const key = { owner, provider, repository };
+  const approvals = c.projects?.approvals;
+  if (!approvals) throw new Error("Local approval is unavailable.");
+
+  if (servers === null) {
+    approvals.change(key, version, null);
+  } else {
+    const worker = c.providers.get(provider);
+
+    if (!worker?.projectSettings?.local) {
+      throw new Error("This worker does not use local project approvals.");
+    }
+
+    const current = await inspectProject(c, worker, owner, repository);
+
+    if (!current.state.offer_servers) {
+      throw new Error(
+        "Enable project settings and MCP servers before changing this choice.",
+      );
+    }
+
+    c.store.transaction(() => {
+      current.check();
+      approvals.change(key, version, servers);
+    });
+  }
+
+  c.projectSettingsChanged();
+
+  const active = servers
+    ? []
+    : [...c.active.values()].flatMap(({ task }) =>
+        task.owner === owner &&
+        task.provider === provider &&
+        task.repository === repository
+          ? [{ task_id: task.id, title: task.title, turn: task.turn }]
+          : [],
+      );
+
+  return { active };
 }

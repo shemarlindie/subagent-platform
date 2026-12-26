@@ -4,7 +4,6 @@ import type { ModelChoice } from "../../../../shared/providers/types.ts";
 import { taskFolder, type Task } from "../../../../shared/tasks/model.ts";
 import { LruCache } from "../../../platform/lru-cache.ts";
 import { KeyedReads } from "../../providers/keyed-reads.ts";
-import type { Provider } from "../../providers/types.ts";
 
 /**
  * The models each task's next turn is offered. They follow the settings the
@@ -15,31 +14,19 @@ export class TaskModels {
   private last = new LruCache<string, ModelChoice[]>(32);
 
   constructor(
-    private provider: (task: Task) => Promise<Provider | undefined>,
+    private load: (task: Task) => Promise<ModelChoice[]>,
     private changed: (owner: string) => void,
   ) {}
 
   /** Reads a task's models, at most every five minutes until its turn, folder or trust changes. */
   async read(task: Task) {
     if (task.project_review) return [];
-    const { id, turn, folder_trust_pending } = task;
+    const { id, turn } = task;
     const last = this.last;
 
     const models = await this.reads.get(
-      JSON.stringify([
-        id,
-        turn,
-        taskFolder(task),
-        folder_trust_pending,
-        task.project_scope,
-      ]),
-      async () => {
-        const current = { ...task };
-
-        return (
-          (await (await this.provider(current))?.taskModels?.(current)) ?? []
-        );
-      },
+      JSON.stringify([id, turn, taskFolder(task), task.project_scope]),
+      () => this.load(task),
     );
 
     if (last !== this.last) return [];

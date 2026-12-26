@@ -5,6 +5,7 @@ import {
   type Start,
   type Task,
 } from "../../../../shared/tasks/model.ts";
+import { generateTaskTitle } from "../../../../shared/tasks/task-title.ts";
 import { logEvent } from "../../../platform/logging/logger.ts";
 import type { Provider } from "../../providers/types.ts";
 import { gitState, WORKTREE_NEEDS_GIT } from "../../workspaces/git.ts";
@@ -14,7 +15,6 @@ import {
   modelRejectingEffort,
   speedRejection,
 } from "./policy-check.ts";
-import { generateTaskTitle } from "./task-title.ts";
 
 /** Validate user and agent choices without asking a worker to start. */
 export function prepareRequest(
@@ -155,10 +155,7 @@ export async function resolveStart(
     );
   }
 
-  Object.assign(task, req);
-  delete task.pending_start;
-
-  return limited;
+  return { options: req, limited };
 }
 
 /**

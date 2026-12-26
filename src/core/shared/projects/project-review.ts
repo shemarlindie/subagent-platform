@@ -1,5 +1,7 @@
 import * as z from "zod";
 
+import { folderChoice } from "./folder-trust.ts";
+
 /** The settings source and effective limits the worker will use. */
 export const projectScope = z.strictObject({
   source: z.string(),
@@ -7,7 +9,7 @@ export const projectScope = z.strictObject({
   servers: z.boolean(),
   skills: z.boolean().optional(),
   home: z.string().optional(),
-  trust: z.enum(["trusted", "untrusted"]).nullable().optional(),
+  trust: folderChoice.nullable().optional(),
   identity: z.string(),
   checkout: z.string().optional(),
   opening: z.string().optional(),
@@ -35,7 +37,7 @@ export const projectReview = z.strictObject({
   workspace: z.string().optional(),
   revision: z.string().optional(),
   home: z.string().optional(),
-  trust: z.enum(["trusted", "untrusted"]).nullable().optional(),
+  trust: folderChoice.nullable().optional(),
   integrations: z.boolean().optional(),
   settings_off: z.boolean().optional(),
   offer_servers: z.boolean().optional(),
@@ -50,15 +52,7 @@ export type ProjectReview = z.infer<typeof projectReview>;
 export const projectWait = "Waiting for project approval";
 
 const reviewAnswer = z.strictObject({
-  action: z.enum([
-    "allow",
-    "trust",
-    "restricted",
-    "worktree",
-    "continue",
-    "retry",
-    "cancel",
-  ]),
+  action: z.enum([...projectReview.shape.kind.options, "cancel"]),
   servers: z.boolean().optional(),
 });
 
