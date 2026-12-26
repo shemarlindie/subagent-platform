@@ -268,6 +268,14 @@ lines.on("line", (line) => {
       ? { agents: { enabled: false } }
       : {};
 
+    const trust = join(codexHome, "fixture-trust");
+
+    if (params.cwd && existsSync(trust)) {
+      config.projects = {
+        [params.cwd]: { trust_level: readFileSync(trust, "utf8") },
+      };
+    }
+
     const layers = params.includeLayers
       ? [{ name: { type: "user" }, version: "fixture", config }]
       : [];

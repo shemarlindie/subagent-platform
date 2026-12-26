@@ -5,9 +5,9 @@ import { gitWorktrees, missingCheckout, worktreeMain } from "./checkout.ts";
 import { git } from "./git.ts";
 import { branchTip } from "./workspace-deletion.ts";
 
-export interface WorktreePlan {
+export interface WorkspacePlan {
   workspace: string;
-  branch: string;
+  branch?: string;
   commit?: string;
   filter?: string;
 }
@@ -35,7 +35,7 @@ export async function inspectExisting(
   workspace: string,
   branch: string,
   baseCommit?: string,
-): Promise<WorktreePlan> {
+): Promise<WorkspacePlan> {
   if (await missingCheckout(workspace)) {
     const commit = (await branchTip(repository, branch)) ?? baseCommit;
 

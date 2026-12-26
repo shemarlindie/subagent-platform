@@ -1,6 +1,10 @@
 import * as z from "zod";
 
-import { deliveries } from "./model.ts";
+import {
+  approvalModeSchema,
+  deliveries,
+  providerOptionsSchema,
+} from "./model.ts";
 
 /** A follow-up keeps its identity and any native submission receipt when it moves between queues. */
 const taskMessageSchema = z.looseObject({
@@ -19,6 +23,20 @@ const queuedMessageSchema = taskMessageSchema.extend({
 
 /** State shared by the task scheduler and task storage. */
 export const turnStateSchema = z.object({
+  /** Explicit choices needed to check a deferred start against live worker policy. */
+  pending_start: z
+    .strictObject({
+      model: z.boolean(),
+      effort: z.boolean(),
+      speed: z.boolean(),
+      options: providerOptionsSchema.optional(),
+      approval_mode: approvalModeSchema.optional(),
+      alias: z.string().optional(),
+    })
+    .optional(),
+  /** Never replay a transcript from a broader settings scope. */
+  clean_session: z.literal(true).optional(),
+  project_cancelled: z.literal(true).optional(),
   /** Limits raised after this turn stopped at a budget. */
   budget_raised_for_turn: z
     .looseObject({

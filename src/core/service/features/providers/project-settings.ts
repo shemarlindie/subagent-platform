@@ -4,6 +4,7 @@ import type {
   ProjectScope,
 } from "../../../shared/projects/project-review.ts";
 import type { ProviderReadiness } from "../../../shared/providers/types.ts";
+import type { SharedSettings } from "../../../shared/settings/settings-schema.ts";
 import type { Task } from "../../../shared/tasks/model.ts";
 
 export interface ProjectContext {
@@ -28,5 +29,7 @@ export interface ProviderProjectSettings {
   installation?(refresh: boolean): Promise<ProviderReadiness>;
   inspect(context: ProjectContext): Promise<ProjectInspection>;
   apply(task: Task, scope: ProjectScope): void;
+  /** Use the same project layers for preflight discovery and execution. */
+  discovery?(defaults: SharedSettings, scope: ProjectScope): SharedSettings;
   clear(): void;
 }

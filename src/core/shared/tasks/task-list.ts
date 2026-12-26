@@ -51,6 +51,7 @@ export type TaskSummary = Pick<
   | "id"
   | "title"
   | "status"
+  | "waiting_reason"
   | "repository"
   | "conversation_id"
   | "worker_profile"
@@ -138,6 +139,7 @@ export function taskSummary(
     id: task.id,
     title: task.title,
     status: task.status,
+    ...(task.waiting_reason && { waiting_reason: task.waiting_reason }),
     repository: task.repository,
     ...(task.conversation_id ? { conversation_id: task.conversation_id } : {}),
     worker_profile: task.worker_profile,
@@ -154,6 +156,8 @@ export function taskSummary(
 
 /** Internal queue, recovery and deletion state omitted from every public task. */
 export const privateTaskFields = {
+  pending_start: undefined,
+  clean_session: undefined,
   root_finished_at: undefined,
   session_deletion_version: undefined,
 };

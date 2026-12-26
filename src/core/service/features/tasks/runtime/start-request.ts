@@ -2,7 +2,6 @@ import type { ModelChoice } from "../../../../shared/providers/types.ts";
 import type { SharedSettings } from "../../../../shared/settings/settings-schema.ts";
 import {
   readOnlyRole,
-  type InputAuthority,
   type Start,
   type Task,
 } from "../../../../shared/tasks/model.ts";
@@ -14,25 +13,64 @@ import {
   checkStartPolicy,
   modelRejectingEffort,
   speedRejection,
-  type Requested,
 } from "./policy-check.ts";
 import { generateTaskTitle } from "./task-title.ts";
 
-/**
- * A start request resolved for its provider and the owner's settings: the
- * provider's options, a generated title and a copy of the profile's
- * instructions, with what policy changed. `repository` is the resolved project
- * folder, whose settings the checks follow. Rejects requests that can't start,
- * once the provider is ready.
- */
-export async function resolveStart(
+/** Validate user and agent choices without asking a worker to start. */
+export function prepareRequest(
   provider: Provider,
   input: Start,
   defaults: SharedSettings,
-  authority: InputAuthority,
-  requested: Requested,
-  repository: string,
+  authority: Task["created_by"],
 ) {
+  const description = input.description.trim();
+  if (!description) throw new Error("Task description is required");
+
+  if (
+    input.workspace_strategy === "current_repo" &&
+    input.revision !== "HEAD"
+  ) {
+    throw new Error("Project folder workspace requires revision HEAD");
+  }
+
+  validateBudgets(provider, input);
+
+  const instructions =
+    defaults.profiles[input.worker_profile].instructions.trim();
+
+  return {
+    // Only a deferred start needs a safe, validated task to display before discovery.
+    ...(provider.projectSettings &&
+      provider.taskPolicy.prepareStart({ input, defaults, authority })),
+    title: generateTaskTitle(description),
+    description,
+    ...(instructions && { profile_instructions: instructions }),
+  };
+}
+
+/** Discover credentials and policy only for the selected worker after approval. */
+export async function resolveStart(
+  provider: Provider,
+  task: Task,
+  defaults: SharedSettings,
+) {
+  const requested = task.pending_start;
+  if (!requested) return;
+  const { repository, created_by: authority } = task;
+
+  const input: Start = {
+    ...task,
+    provider_options: requested.options,
+    approval_mode: requested.approval_mode,
+  };
+
+  const readiness = await provider.readiness?.(
+    { retryFailed: true },
+    repository,
+    defaults,
+  );
+
+  if (readiness?.ready === false) throw new Error(readiness.message);
   let models: Promise<ModelChoice[]> | undefined;
 
   const readModels = () =>
@@ -96,22 +134,12 @@ export async function resolveStart(
     authority,
   });
 
-  // Later edits to the profile apply to new tasks only.
-  const instructions =
-    defaults.profiles[input.worker_profile].instructions.trim();
-
   const req = {
-    ...input,
     model,
     reasoning_effort: effort,
     speed: speedReason ? undefined : speed,
     ...options,
-    title: generateTaskTitle(input.description),
-    description: input.description.trim(),
-    ...(instructions ? { profile_instructions: instructions } : {}),
   };
-
-  if (!req.description) throw new Error("Task description is required");
 
   const rejected = await unsupported(req.model, req.reasoning_effort);
 
@@ -121,13 +149,10 @@ export async function resolveStart(
     );
   }
 
-  validateBudgets(provider, req);
+  Object.assign(task, req);
+  delete task.pending_start;
 
-  if (req.workspace_strategy === "current_repo" && req.revision !== "HEAD") {
-    throw new Error("Project folder workspace requires revision HEAD");
-  }
-
-  return { req, limited };
+  return limited;
 }
 
 /**

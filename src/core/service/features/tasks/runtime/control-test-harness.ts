@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -34,7 +34,9 @@ export async function setup(
   provider: Provider = new TestProvider(),
   concurrency = 2,
 ) {
-  const dir = await mkdtemp(join(tmpdir(), "subagent-platform-test-"));
+  const dir = await realpath(
+    await mkdtemp(join(tmpdir(), "subagent-platform-test-")),
+  );
 
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const repo = join(dir, "repo");

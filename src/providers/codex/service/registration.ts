@@ -95,6 +95,14 @@ export const codexRegistration = {
       projectSettings: {
         inspect: folderTrust.inspect,
         installation: (refresh) => discovery.installation({ refresh }),
+        discovery(defaults, scope) {
+          const codex = {
+            ...codexSettings.parse(defaults.providers.codex),
+            project_config: scope.settings,
+          };
+
+          return { ...defaults, providers: { ...defaults.providers, codex } };
+        },
         apply(task, scope) {
           const options = storedOptions.parse(task.provider_options?.codex);
           options.project_config = scope.settings;

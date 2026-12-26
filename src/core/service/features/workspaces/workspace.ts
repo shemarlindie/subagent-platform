@@ -16,7 +16,7 @@ import { worktreeChanges } from "./worktree-changes.ts";
 import {
   filterVersion,
   inspectExisting,
-  type WorktreePlan,
+  type WorkspacePlan,
 } from "./worktree-plan.ts";
 
 const exists = (path: string) =>
@@ -245,7 +245,12 @@ export class Workspaces {
       })
     ).trim();
 
-    return { workspace: join(this.root, name), commit: baseCommit, branch };
+    return {
+      workspace: join(this.root, name),
+      commit: baseCommit,
+      branch,
+      filter: await filterVersion(t.repository),
+    };
   }
 
   /** Verify links or pin the commit and any executable Git configuration before checkout. */
@@ -253,19 +258,12 @@ export class Workspaces {
     t: Task,
     prefix: string,
     claimed: (branch: string, workspace: string) => boolean,
-  ): Promise<WorktreePlan | undefined> {
+  ): Promise<WorkspacePlan | undefined> {
     if (t.workspace_strategy !== "worktree") return;
     const { repository, workspace, branch } = t;
 
     if (!workspace) {
-      const plan = await this.planCreation(t, prefix, claimed);
-      if (!plan.branch) throw new Error(WORKTREE_NEEDS_GIT);
-
-      return {
-        ...plan,
-        branch: plan.branch,
-        filter: await filterVersion(repository),
-      };
+      return this.planCreation(t, prefix, claimed);
     }
 
     if (!branch || !within(this.root, workspace) || workspace === this.root) {
@@ -275,18 +273,35 @@ export class Workspaces {
     return inspectExisting(repository, workspace, branch, t.base_commit);
   }
 
-  /** Materialize only the commit that passed the task's last review. */
   async create(
     t: Task,
     branchPrefix: string,
     claimed: (branch: string, workspace: string) => boolean,
-    reviewed?: WorktreePlan,
   ) {
-    const {
-      commit: baseCommit,
-      workspace,
-      branch,
-    } = reviewed ?? (await this.planCreation(t, branchPrefix, claimed));
+    const plan = await this.planCreation(t, branchPrefix, claimed);
+    await this.materialize(t, plan);
+  }
+
+  /** Guard the last asynchronous reads before Git can invoke checkout filters. */
+  private async verifyCheckout(
+    repository: string,
+    plan: WorkspacePlan,
+    check?: () => void,
+  ) {
+    if (check && (await realpath(this.root)) !== this.root) {
+      throw new Error("The worktree root changed. Check the workspace path.");
+    }
+
+    if ((await filterVersion(repository)) !== plan.filter) {
+      throw new Error("Git filters changed. Check the worktree again.");
+    }
+
+    check?.();
+  }
+
+  /** Materialize only the workspace and commit that passed the task's final check. */
+  async materialize(t: Task, plan: WorkspacePlan, check?: () => void) {
+    const { commit: baseCommit, workspace, branch } = plan;
 
     if (baseCommit) t.base_commit = baseCommit;
 
@@ -299,9 +314,7 @@ export class Workspaces {
     if (!baseCommit) throw new Error(WORKTREE_NEEDS_GIT);
     await mkdir(this.root, { recursive: true, mode: 0o700 });
 
-    if (reviewed && (await filterVersion(t.repository)) !== reviewed.filter) {
-      throw new Error("Git filters changed. Check the worktree again.");
-    }
+    await this.verifyCheckout(t.repository, plan, check);
 
     await git(t.repository, [
       "worktree",
@@ -475,7 +488,8 @@ export class Workspaces {
    */
   async recreateWorktree(
     t: Task,
-    reviewed?: WorktreePlan,
+    reviewed?: WorkspacePlan,
+    check?: () => void,
   ): Promise<"branch" | "base"> {
     if (t.workspace_strategy !== "worktree" || !t.workspace || !t.branch) {
       throw new Error("This task has no worktree to recreate.");
@@ -492,14 +506,12 @@ export class Workspaces {
 
     const tip = await branchTip(t.repository, t.branch);
 
-    if (
-      reviewed &&
-      ((tip ?? t.base_commit) !== reviewed.commit ||
-        (await filterVersion(t.repository)) !== reviewed.filter)
-    ) {
-      throw new Error(
-        "The worktree revision or Git filters changed. Review it again.",
-      );
+    if (reviewed) {
+      if ((tip ?? t.base_commit) !== reviewed.commit) {
+        throw new Error("The worktree revision changed. Review it again.");
+      }
+
+      await this.verifyCheckout(t.repository, reviewed, check);
     }
 
     if (tip) {

@@ -120,12 +120,21 @@ test("inspecting creation and restoration pins the revision without running a Gi
   assert.ok(reviewed?.filter);
 
   await assert.rejects(
-    workspaces.create(candidate, "test/", () => false, original),
+    workspaces.materialize(candidate, original),
     /filters changed/,
   );
 
+  const revoked = () => {
+    throw new Error("Approval removed");
+  };
+
+  await assert.rejects(
+    workspaces.materialize(candidate, reviewed, revoked),
+    /Approval removed/,
+  );
+
   await assert.rejects(access(marker));
-  await workspaces.create(candidate, "test/", () => false, reviewed);
+  await workspaces.materialize(candidate, reviewed);
   const first = await readFile(marker, "utf8");
   assert.match(first, /ran/);
   assert.equal((await inspect())?.commit, undefined);
@@ -133,6 +142,12 @@ test("inspecting creation and restoration pins the revision without running a Gi
   const restore = await inspect();
   assert.equal(restore?.commit, reviewed.commit);
   assert.equal(restore?.filter, reviewed.filter);
+
+  await assert.rejects(
+    workspaces.recreateWorktree(candidate, restore, revoked),
+    /Approval removed/,
+  );
+
   assert.equal(await readFile(marker, "utf8"), first);
   await workspaces.recreateWorktree(candidate, restore);
   assert.equal(await readFile(marker, "utf8"), first + first);

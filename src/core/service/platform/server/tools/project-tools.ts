@@ -95,14 +95,6 @@ export function projectTools(c: Control, owner: string) {
         return trust.write(decision, check);
       },
     }),
-    app_trust_task_folder: tool({
-      description:
-        "User interface only: trust this task's registered project and enable its settings from the next turn.",
-      schema: z.strictObject({
-        task_id: z.string(),
-      }),
-      run: ({ task_id }) => c.trustTaskFolder(owner, task_id),
-    }),
     app_register_project: tool({
       description:
         "User interface only: approve and persist a folder selected by the user, with or without Git. Does not approve its parent or nested repositories.",

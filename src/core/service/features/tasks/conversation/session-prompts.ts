@@ -68,6 +68,18 @@ export class SessionPrompts {
   sessionPrompt(t: Task) {
     const attached = this.byMessage(t);
 
+    if (t.clean_session) {
+      const messages = this.unsent(t, attached);
+
+      if (!messages.length) {
+        throw new Error(
+          "Project settings changed. Start a clean task with your request.",
+        );
+      }
+
+      return messages.join("\n\n");
+    }
+
     const request = this.withAttachments(
       t,
       [t.description, ...(t.context ?? [])].join("\n\n"),

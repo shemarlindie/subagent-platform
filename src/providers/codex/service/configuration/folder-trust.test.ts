@@ -55,58 +55,6 @@ it("reads back the current state after a conflict, write failure or unexpected e
   });
 });
 
-it("skips native access when project settings are off and returns required read errors to headless starts", async () => {
-  const request = vi.fn().mockRejectedValue(new Error("Read failed"));
-  const trust = codexFolderTrust((operation) => operation({ request }));
-  const t = task();
-  t.provider = "codex";
-
-  t.provider_options = {
-    codex: { approval_decider: "user", project_config: false },
-  };
-
-  expect(await trust.prepare(t, true, check)).toBeUndefined();
-  await expect(trust.prepare(t, decision, check)).rejects.toThrow("turned off");
-  expect(request).not.toHaveBeenCalled();
-
-  t.provider_options = {
-    codex: { approval_decider: "user", project_config: true },
-  };
-
-  await expect(trust.prepare(t, undefined, check)).rejects.toThrow(
-    "Read failed",
-  );
-});
-
-it.each([
-  { choice: undefined, interaction: undefined, enabled: false },
-  { choice: "untrusted", interaction: true as const, enabled: false },
-  { choice: "trusted", interaction: true as const, enabled: true },
-])(
-  "applies $choice folder trust to task configuration",
-  async ({ choice, interaction, enabled }) => {
-    const request = vi.fn().mockResolvedValue(layers("1", choice));
-    const trust = codexFolderTrust((operation) => operation({ request }));
-    const t = task();
-    t.provider = "codex";
-
-    t.provider_options = {
-      codex: { approval_decider: "user", project_config: true },
-    };
-
-    expect(await trust.prepare(t, interaction, check)).toBeUndefined();
-    expect(t.provider_options.codex?.project_config).toBe(enabled);
-
-    expect(t.folder_trust_pending).toBe(
-      choice === undefined ? true : undefined,
-    );
-
-    expect(request.mock.calls.map(([method]) => method)).toEqual([
-      "config/read",
-    ]);
-  },
-);
-
 it("uses native project layer status without taking a trust entry from project files", async () => {
   const project = {
     name: { type: "project" },
@@ -147,29 +95,21 @@ it("uses native project layer status without taking a trust entry from project f
   expect((await trust.read(repository)).effective).toBe("untrusted");
 });
 
-it("keeps an explicit decision and requires the task worktree to share the project's trust", async () => {
-  const t = { ...task(), repository, workspace: repository + "-worktree" };
+it("a new opening cannot overwrite an existing refusal or a different home", async () => {
+  const request = vi.fn().mockResolvedValue(layers("1", "untrusted"));
+  const trust = codexFolderTrust((read) => read({ request, home: "one" }));
 
-  const request = vi
-    .fn()
-    .mockResolvedValueOnce(layers("1", "untrusted"))
-    .mockResolvedValueOnce(layers("1", "trusted"))
-    .mockResolvedValueOnce(layers("1"));
+  await expect(trust.write(decision, check, "two")).rejects.toThrow(
+    /home changed/,
+  );
 
-  const trust = codexFolderTrust((operation) => operation({ request }));
+  expect((await trust.write(decision, check, "one")).error).toMatch(/changed/);
 
-  expect((await trust.trustTask(t, check)).error).toMatch(/marked untrusted/);
+  expect(request.mock.calls.map(([method]) => method)).toEqual(["config/read"]);
+  request.mockRejectedValue(new Error("Read failed"));
 
-  expect((await trust.trustTask(t, check)).error).toMatch(/worktree/);
-
-  expect(request.mock.calls.map(([method]) => method)).toEqual([
-    "config/read",
-    "config/read",
-    "config/read",
-  ]);
-
-  expect(() => trust.trustedOptions(t, { project_config: false })).toThrow(
-    "Load project settings is off",
+  await expect(trust.inspect({ repository, settings: {} })).rejects.toThrow(
+    "Read failed",
   );
 });
 

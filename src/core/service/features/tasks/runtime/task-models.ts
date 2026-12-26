@@ -33,7 +33,13 @@ export class TaskModels {
         folder_trust_pending,
         task.project_scope,
       ]),
-      async () => (await (await this.provider(task))?.taskModels?.(task)) ?? [],
+      async () => {
+        const current = { ...task };
+
+        return (
+          (await (await this.provider(current))?.taskModels?.(current)) ?? []
+        );
+      },
     );
 
     if (last !== this.last) return [];

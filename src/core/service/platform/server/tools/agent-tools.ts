@@ -3,7 +3,7 @@ import { z } from "zod";
 import { attachmentsSchema } from "../../../../shared/attachments/model.ts";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { toWindowsPath } from "../../../../shared/filesystem/wsl-paths.ts";
-import type { FolderDecision } from "../../../../shared/projects/folder-trust.ts";
+import type { ManualAnswer } from "../../../../shared/projects/project-review.ts";
 import {
   conversation,
   MESSAGE_EVENTS,
@@ -79,7 +79,7 @@ export async function startTaskFromTool(
   authority: InputAuthority,
   directory: string | undefined,
   input: StartInput,
-  trust?: true | FolderDecision,
+  interaction?: true | ManualAnswer,
 ) {
   let { repository } = input;
 
@@ -99,7 +99,7 @@ export async function startTaskFromTool(
     },
     host,
     authority,
-    trust,
+    interaction,
   );
 }
 
@@ -121,7 +121,12 @@ export async function sendMessage(
     options,
   );
 
-  return { message_id, state, status: task.status };
+  return {
+    message_id,
+    state,
+    status: task.status,
+    ...(task.project_review && { waiting_reason: task.waiting_reason }),
+  };
 }
 
 /** Tools the parent agent calls; the panel uses some of them too. */
@@ -173,7 +178,7 @@ export function agentTools(context: ToolContext) {
       panel: true,
       conversation: "chat",
       description:
-        "Start a background task from the user's full request in description. Use attachments for material the worker wouldn't find on its own. If the result has workspace_fallback, tell the user the task runs directly in the project folder without an isolated worktree. To show an existing task, open the panel with its task_id instead of starting another.",
+        "Start a background task from the user's full request in description. If waiting_reason is Waiting for project approval, direct the user to Needs you. Keep the task ID and do not start it again. Use attachments for material the worker wouldn't find on its own. If the result has workspace_fallback, tell the user the task runs directly in the project folder without an isolated worktree. To show an existing task, open the panel with its task_id instead of starting another.",
       schema: startInput(host.sessionProject).extend({
         attachments: attachmentsSchema,
       }),

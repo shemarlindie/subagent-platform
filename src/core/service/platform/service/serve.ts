@@ -1,4 +1,4 @@
-import { chmodSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { Projects } from "../../features/projects/projects.ts";
@@ -136,7 +136,7 @@ export async function serve({
 
   const c = new Control(
     store,
-    new Workspaces(join(data, "worktrees"), []),
+    new Workspaces(join(realpathSync(data), "worktrees"), []),
     providers,
     concurrency,
   );

@@ -44,7 +44,13 @@ export async function startTurn(
     );
   }
 
-  const limited = await limitTurnModel(provider, t, c.settings.shared(t.owner));
+  const defaults = c.settings.shared(t.owner);
+
+  const discovery =
+    t.project_scope &&
+    provider.projectSettings?.discovery?.(defaults, t.project_scope);
+
+  const limited = await limitTurnModel(provider, t, discovery ?? defaults);
 
   if (limited) {
     c.store.event(t, "agent.limited", limited);
@@ -101,6 +107,14 @@ export function turnPrompt(
 async function prepareWorkspace(c: Control, t: Task) {
   let action: "created" | "recreated" | "reused" = "reused";
 
+  if (
+    t.project_scope &&
+    t.workspace_strategy === "worktree" &&
+    (!t.workspace || (await c.workspaces.worktreeMissing(t)))
+  ) {
+    throw new Error("The worktree changed before launch. Retry the checkout.");
+  }
+
   if (!t.workspace) {
     await c.workspaces.create(
       t,
@@ -110,7 +124,7 @@ async function prepareWorkspace(c: Control, t: Task) {
 
     c.store.save(t);
     action = "created";
-  } else if (await c.workspaces.worktreeMissing(t)) {
+  } else if (!t.project_scope && (await c.workspaces.worktreeMissing(t))) {
     // Remove worktree only frees disk space; the next turn brings it back.
     const from = await c.workspaces.recreateWorktree(t);
     delete t.workspace_removed;

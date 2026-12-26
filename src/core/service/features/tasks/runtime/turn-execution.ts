@@ -3,6 +3,7 @@ import type { Provider } from "../../providers/types.ts";
 import type { ActiveTurn } from "./active-turn.ts";
 import { runtimeDeadline } from "./budget.ts";
 import type { Control } from "./control.ts";
+import { verifyLaunch } from "./project-launch.ts";
 import { runContext } from "./run-context.ts";
 import { measureTaskWait } from "./timing.ts";
 import { clearSession, startTurn, turnPrompt } from "./turn-startup.ts";
@@ -27,6 +28,8 @@ export async function runTaskTurn(
     signal,
   );
 
+  await verifyLaunch(c, t, provider);
+  signal.throwIfAborted();
   a.prompted = true;
 
   const ctx = runContext(c, a, provider);
@@ -62,6 +65,9 @@ export async function runTaskTurn(
           reason: "session_unavailable",
         });
       });
+
+      await verifyLaunch(c, t, provider);
+      signal.throwIfAborted();
 
       return provider.run(ctx, fallback);
     }

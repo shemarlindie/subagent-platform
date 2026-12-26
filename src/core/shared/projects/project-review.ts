@@ -9,6 +9,9 @@ export const projectScope = z.strictObject({
   home: z.string().optional(),
   trust: z.enum(["trusted", "untrusted"]).nullable().optional(),
   identity: z.string(),
+  alias: z.string().optional(),
+  checkout: z.string().optional(),
+  commit: z.string().optional(),
   opening: z.string().optional(),
   exception: z.string().optional(),
   version: z.string().optional(),
@@ -38,3 +41,47 @@ export const projectReview = z.strictObject({
 });
 
 export type ProjectReview = z.infer<typeof projectReview>;
+
+export const projectWait = "Waiting for project approval";
+
+const reviewAnswer = z.strictObject({
+  action: z.enum([
+    "allow",
+    "trust",
+    "restricted",
+    "worktree",
+    "retry",
+    "cancel",
+  ]),
+  servers: z.boolean().optional(),
+});
+
+export type ReviewAnswer = z.infer<typeof reviewAnswer>;
+
+export const manualAnswer = reviewAnswer.extend({
+  request_id: z.string().min(1),
+});
+
+export type ManualAnswer = z.infer<typeof manualAnswer>;
+
+export const groupAnswer = reviewAnswer.extend({
+  requests: z
+    .array(
+      z.strictObject({
+        task_id: z.string().min(1),
+        request_id: z.string().min(1),
+      }),
+    )
+    .min(1),
+});
+
+export type GroupAnswer = z.infer<typeof groupAnswer>;
+
+export interface ReviewGroup extends ProjectReview {
+  tasks: {
+    task_id: string;
+    request_id: string;
+    title: string;
+    workspace?: string;
+  }[];
+}

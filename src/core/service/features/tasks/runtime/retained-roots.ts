@@ -57,6 +57,8 @@ export function retainedRoots(
       const next = task.queue[0];
 
       if (
+        // A new root needs a fresh check of the worker’s settings and checkout.
+        provider.projectSettings ||
         !task.root_finished_at ||
         control.stopped ||
         task.queue_paused ||
