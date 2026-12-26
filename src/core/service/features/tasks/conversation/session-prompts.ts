@@ -61,6 +61,19 @@ export class SessionPrompts {
     return undefined;
   }
 
+  /** Keep the original request when startup failed before the worker received any context. */
+  limitHistory(t: Task) {
+    if (
+      t.session_id ||
+      this.store.latestEvent(t.id, "agent.reply") ||
+      this.store.messages
+        .delivered(t.id)
+        .some((message) => message.turn !== undefined)
+    ) {
+      t.replay_from_turn = t.turn + 1;
+    }
+  }
+
   /**
    * A new session's prompt: the first turn's, then, on a later turn, the
    * earlier conversation, then the messages the worker hasn't received.
@@ -68,19 +81,32 @@ export class SessionPrompts {
   sessionPrompt(t: Task) {
     const attached = this.byMessage(t);
 
-    const request = this.withAttachments(
-      t,
-      [t.description, ...(t.context ?? [])].join("\n\n"),
-      attached.get(REQUEST_ID),
-    );
+    const parts = [];
 
-    const transcript = t.turn > 1 ? this.transcript(t, attached) : "";
+    if (!t.replay_from_turn) {
+      parts.push(
+        this.withAttachments(
+          t,
+          [t.description, ...(t.context ?? [])].join("\n\n"),
+          attached.get(REQUEST_ID),
+        ),
+      );
+    }
 
-    return [
-      request,
-      ...(transcript ? [transcript] : []),
-      ...this.unsent(t, attached),
-    ].join("\n\n");
+    if (t.turn > (t.replay_from_turn ?? 1)) {
+      const transcript = this.transcript(t, attached);
+      if (transcript) parts.push(transcript);
+    }
+
+    parts.push(...this.unsent(t, attached));
+
+    if (!parts.length) {
+      throw new Error(
+        "Project settings changed. Start a clean task with your request.",
+      );
+    }
+
+    return parts.join("\n\n");
   }
 
   /** The task's attachments by the message they came with. */
@@ -171,7 +197,9 @@ export class SessionPrompts {
     const received = new Set(
       this.store.messages
         .delivered(t.id)
-        .filter((m) => m.turn !== undefined)
+        .filter(
+          (m) => m.turn !== undefined && m.turn >= (t.replay_from_turn ?? 1),
+        )
         .map((m) => m.id),
     );
 
@@ -193,6 +221,7 @@ export class SessionPrompts {
       let entry: string | undefined;
 
       if (reply) {
+        if (t.replay_from_turn && reply.turn < t.replay_from_turn) continue;
         // A button answer only makes sense next to the question it answers.
         const ask = reply.wrap_up?.ask;
         entry = `Your reply:\n${reply.text}${ask ? `\n\nYour question under it:\n${ask}` : ""}`;
@@ -221,7 +250,9 @@ export class SessionPrompts {
 
     return entries.length
       ? [
-          "This task continues in a new session. The conversation so far, after the request above:",
+          t.replay_from_turn
+            ? "This task continues in a new session. The conversation since the project settings changed:"
+            : "This task continues in a new session. The conversation so far, after the request above:",
           ...entries,
           "The new message follows.",
         ].join("\n\n")

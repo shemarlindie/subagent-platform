@@ -46,7 +46,7 @@ export class ClaudeSandboxCheck {
   private read(executable: string) {
     return withReadSession(
       this.launch,
-      true,
+      false,
       {
         pathToClaudeCodeExecutable: executable,
         cwd: tmpdir(),

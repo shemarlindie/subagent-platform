@@ -5,10 +5,26 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 
 import { testHost } from "../../../../../tests/support/helpers.ts";
-import { Projects } from "../../../../core/service/features/projects/projects.ts";
+import { until } from "../../../../../tests/support/until.ts";
+import type { Control } from "../../../../core/service/features/tasks/runtime/control.ts";
 import { AppServerClient } from "../runtime/app-server-client.ts";
 import { CodexDiscovery } from "./discovery.ts";
 import { finished, setupCodex } from "./task-start-test-harness.ts";
+
+function answer(
+  c: Control,
+  id: string,
+  action: "trust" | "restricted" | "retry",
+) {
+  const review = c.store.get(id, "alice").project_review;
+  assert.ok(review);
+  expect(review.kind).toBe(action);
+
+  return c.reviews.answer("alice", {
+    action,
+    requests: [{ task_id: id, request_id: review.id }],
+  });
+}
 
 it("preserves the session and unsent input when a new worker opens another home", async () => {
   const { c, store, provider, input, dir } = await setupCodex();
@@ -24,11 +40,13 @@ it("preserves the session and unsent input when a new worker opens another home"
 
   const requests = vi.spyOn(AppServerClient.prototype, "request");
   await c.send("alice", first.id, "Resume this review", "user");
-  const held = await finished(store, first.id, 2);
+  await until(() => store.get(first.id, "alice").status === "waiting");
+  const held = store.get(first.id, "alice");
 
   expect(held).toMatchObject({
-    status: "failed",
-    retry_pending: true,
+    status: "waiting",
+    turn: 1,
+    project_review: { kind: "trust", home },
     session_id: first.session_id,
     session_state_ref: first.session_state_ref,
   });
@@ -43,8 +61,12 @@ it("preserves the session and unsent input when a new worker opens another home"
   );
 
   vi.stubEnv("CODEX_HOME", undefined);
-  c.resumeQueue("alice", first.id);
-  const resumed = await finished(store, first.id, 3);
+
+  // An answer for the other home cannot write here.
+  await answer(c, first.id, "trust");
+  expect(store.get(first.id, "alice").project_review?.kind).toBe("retry");
+  await answer(c, first.id, "retry");
+  const resumed = await finished(store, first.id, 2);
 
   expect(resumed).toMatchObject({
     status: "completed",
@@ -53,6 +75,33 @@ it("preserves the session and unsent input when a new worker opens another home"
 
   const turn = requests.mock.calls.find(([method]) => method === "turn/start");
   expect(JSON.stringify(turn)).toContain("Resume this review");
+});
+
+it("keeps a restricted opening through unrelated config writes and a sign-in retry", async () => {
+  const { c, store, provider, input, dir } = await setupCodex();
+  await writeFile(join(dir, ".codex", "fixture-trust"), "untrusted");
+  const gate = provider.projectSettings;
+  assert.ok(gate);
+  const inspect = gate.inspect;
+  let version = 0;
+
+  vi.spyOn(gate, "inspect").mockImplementation(async (context) => ({
+    ...(await inspect(context)),
+    trustVersion: String(++version),
+  }));
+
+  const { id } = await c.start("alice", input, testHost);
+
+  vi.spyOn(provider, "readiness").mockResolvedValueOnce({
+    ready: false,
+    details: {},
+    message: "Sign in again",
+  });
+
+  await answer(c, id, "restricted");
+  expect(store.get(id, "alice").project_review?.error).toBe("Sign in again");
+  await answer(c, id, "retry");
+  expect((await finished(store, id)).status).toBe("completed");
 });
 
 it("assigns a new worktree chat to the Desktop project rooted at its repository", async () => {
@@ -212,7 +261,7 @@ it("uses the task's saved researcher instructions across resume", async () => {
 });
 
 it("runs a task at the speed it asks for, then at the one picked for its next turn", async () => {
-  const { c, store, provider, input } = await setupCodex();
+  const { c, store, input } = await setupCodex();
   const requests = vi.spyOn(AppServerClient.prototype, "request");
 
   const tiers = () =>
@@ -238,7 +287,8 @@ it("runs a task at the speed it asks for, then at the one picked for its next tu
     testHost,
   );
 
-  // The first turn has started, and Codex hasn't opened its thread.
+  // A queued task can still change the first turn's speed.
+  await until(() => store.get(id, "alice").turn === 1);
   await c.setSpeed("alice", id, "standard");
 
   expect(await finished(store, id)).toMatchObject({
@@ -253,8 +303,15 @@ it("runs a task at the speed it asks for, then at the one picked for its next tu
 
   expect(tiers()).toEqual(["priority", "default"]);
 
-  // The task follows its worktree's settings, not its project's. The folder
-  // isn't trusted, so project settings are off until the user trusts it.
+  // The task follows the worktree and the current project settings switch.
+  const settings = (project_config: boolean) =>
+    c.settings.update(
+      "alice",
+      { set: { providers: { codex: { project_config } } } },
+      testHost,
+    );
+
+  settings(false);
   const { workspace } = store.get(id, "alice");
 
   const models = vi
@@ -269,15 +326,7 @@ it("runs a task at the speed it asks for, then at the one picked for its next tu
     "Model first does not offer fast speed. It offers standard.",
   );
 
-  c.projects = new Projects(store.database, c.workspaces);
-  await c.projects.register(input.repository);
-  assert.ok(provider.folderTrust);
-
-  vi.spyOn(provider.folderTrust, "trustTask").mockResolvedValue({
-    folder_trust: await provider.folderTrust.read(input.repository),
-  });
-
-  await c.trustTaskFolder("alice", id);
+  settings(true);
   models.mockRejectedValue(new Error("Offline"));
   await expect(c.setSpeed("alice", id, "fast")).rejects.toThrow("Offline");
   expect(models).toHaveBeenLastCalledWith(false, workspace, true);

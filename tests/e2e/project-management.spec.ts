@@ -11,23 +11,13 @@ import {
   send,
   startTask,
 } from "./console-actions.ts";
-import { createRepository, expect, test, visibleBox } from "./fixtures.ts";
-
-/** Call the console's project and task tools with the browser's login. */
-function consoleTools(page: Page, origin: string) {
-  const headers = { Origin: origin, "X-Subagent-Platform": "1" };
-
-  return async (tool: string, data: Record<string, unknown>) => {
-    const response = await page.request.post("/api/tools/" + tool, {
-      headers,
-      data,
-    });
-
-    await expect(response).toBeOK();
-
-    return (await response.json()).result;
-  };
-}
+import {
+  consoleTools,
+  createRepository,
+  expect,
+  test,
+  visibleBox,
+} from "./fixtures.ts";
 
 async function createProjectWorktree(page: Page, title: string) {
   await openAdvancedTask(page, `${title} [fixture:change]`);

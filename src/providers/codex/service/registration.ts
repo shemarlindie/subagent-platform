@@ -3,20 +3,20 @@ import { join } from "node:path";
 
 import { providerAbout } from "../../../core/service/features/providers/about.ts";
 import type { CheckOptions } from "../../../core/service/features/providers/cached-read.ts";
+import type { ProviderProjectSettings } from "../../../core/service/features/providers/project-settings.ts";
 import type { ProviderRegistration } from "../../../core/service/features/providers/registration.ts";
 import { setting } from "../../../core/service/platform/service/environment.ts";
 import type { ProviderMetadata } from "../../../core/shared/providers/metadata.ts";
 import type { SharedSettings } from "../../../core/shared/settings/settings-schema.ts";
 import { taskFolder, type Task } from "../../../core/shared/tasks/model.ts";
 import { codexDefinition } from "../shared/definition.ts";
-import {
-  codexSettings,
-  loadProjectSettings,
-  storedOptions,
-} from "../shared/settings.ts";
+import { codexSettings, storedOptions } from "../shared/settings.ts";
 import { CodexDiscovery } from "./configuration/discovery.ts";
 import { qualified } from "./configuration/executable.ts";
-import { codexFolderTrust } from "./configuration/folder-trust.ts";
+import {
+  applyCodexScope,
+  codexFolderTrust,
+} from "./configuration/folder-trust.ts";
 import { launchSettings } from "./configuration/launch-settings.ts";
 import { projectTrust } from "./configuration/project-trust.ts";
 import { CodexSandboxCheck } from "./configuration/sandbox-check.ts";
@@ -45,11 +45,16 @@ export const codexRegistration = {
       async settings(task, retryFailed) {
         const cwd = taskFolder(task);
         const { path, home } = await discovery.ready({ retryFailed }, cwd);
+
+        if (task.project_scope?.home && task.project_scope.home !== home) {
+          throw new Error("The Codex home changed. Review the project again.");
+        }
+
         const options = storedOptions.parse(task.provider_options?.codex);
 
         const launch = launchSettings(path, process.env, options.integrations);
 
-        const projectConfig = loadProjectSettings(options, task.turn);
+        const projectConfig = options.project_config;
         launch.args.push(...projectTrust(task.repository, cwd, projectConfig));
 
         const model =
@@ -86,6 +91,26 @@ export const codexRegistration = {
         },
       ),
       folderTrust,
+      projectSettings: {
+        inspect: folderTrust.inspect,
+        independentModels: (settings) =>
+          !discovery.relativeHome &&
+          !codexSettings.parse(settings.providers.codex).project_config,
+        installation: (refresh) => discovery.installation({ refresh }),
+        discovery(defaults, scope) {
+          const codex = {
+            ...codexSettings.parse(defaults.providers.codex),
+            project_config: scope.settings,
+          };
+
+          return { ...defaults, providers: { ...defaults.providers, codex } };
+        },
+        apply: applyCodexScope,
+        clear() {
+          discovery.clearModels();
+          provider.clearCommands();
+        },
+      } satisfies ProviderProjectSettings,
       planUsage: discovery.planUsage,
       readiness: async (options?: CheckOptions, repository?: string) =>
         (await discovery.read(options, repository)).readiness,
@@ -103,12 +128,11 @@ export const codexRegistration = {
         ),
       taskModels(task: Task) {
         const options = storedOptions.parse(task.provider_options?.codex);
-        const turn = task.turn + 1;
 
         return discovery.models(
           false,
           taskFolder(task),
-          loadProjectSettings(options, turn),
+          options.project_config,
         );
       },
       about: async (refresh: boolean) => {

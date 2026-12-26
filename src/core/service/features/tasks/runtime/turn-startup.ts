@@ -5,6 +5,7 @@ import { RunError } from "../../providers/run-error.ts";
 import type { Provider } from "../../providers/types.ts";
 import { gitState } from "../../workspaces/git.ts";
 import { worktreeClaimed } from "../storage/task-rows.ts";
+import type { ActiveTurn } from "./active-turn.ts";
 import type { Control } from "./control.ts";
 import { logStartLimited } from "./execution-logging.ts";
 import { limitTurnModel } from "./policy-check.ts";
@@ -27,11 +28,12 @@ export function countTurn(t: Task) {
  */
 export async function startTurn(
   c: Control,
-  t: Task,
+  active: ActiveTurn,
   provider: Provider,
   begin: number,
-  signal: AbortSignal,
 ) {
+  const { task: t, checkProject } = active;
+  const { signal } = active.abort;
   const timing = { task_id: t.id, turn: t.turn };
   const { projects } = c;
 
@@ -44,7 +46,22 @@ export async function startTurn(
     );
   }
 
-  const limited = await limitTurnModel(provider, t, c.settings.shared(t.owner));
+  const defaults = c.settings.shared(t.owner);
+
+  const discovery =
+    t.project_scope &&
+    provider.projectSettings?.discovery?.(defaults, t.project_scope);
+
+  checkProject?.();
+
+  const limited = await limitTurnModel(
+    provider,
+    t,
+    discovery ?? defaults,
+    checkProject,
+  );
+
+  checkProject?.();
 
   if (limited) {
     c.store.event(t, "agent.limited", limited);
@@ -101,6 +118,14 @@ export function turnPrompt(
 async function prepareWorkspace(c: Control, t: Task) {
   let action: "created" | "recreated" | "reused" = "reused";
 
+  if (
+    t.project_scope &&
+    t.workspace_strategy === "worktree" &&
+    (!t.workspace || (await c.workspaces.worktreeMissing(t)))
+  ) {
+    throw new Error("The worktree changed before launch. Retry the checkout.");
+  }
+
   if (!t.workspace) {
     await c.workspaces.create(
       t,
@@ -110,7 +135,7 @@ async function prepareWorkspace(c: Control, t: Task) {
 
     c.store.save(t);
     action = "created";
-  } else if (await c.workspaces.worktreeMissing(t)) {
+  } else if (!t.project_scope && (await c.workspaces.worktreeMissing(t))) {
     // Remove worktree only frees disk space; the next turn brings it back.
     const from = await c.workspaces.recreateWorktree(t);
     delete t.workspace_removed;
@@ -168,7 +193,9 @@ async function beginTurn(
 
   c.store.transaction(() => {
     if (newSession && t.turn > 1) {
-      c.store.event(t, "task.session_started", { reason: newSession });
+      c.store.event(t, "task.session_started", {
+        reason: t.replay_from_turn === t.turn ? "project_settings" : newSession,
+      });
     }
 
     c.store.save(t);

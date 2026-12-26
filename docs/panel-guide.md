@@ -46,6 +46,22 @@ permissions and budgets for one task without changing your defaults.
 To attach files, drop or paste them on the message or choose **Attach files**. A
 message takes up to 20 files totaling 50 MiB.
 
+### Review a checkout
+
+Review the worker, checkout and
+[settings access](configuration.md#session-restrictions) in Chat or **Needs
+you**. **Needs you** includes starts hidden by the project filter. Your answer
+covers only the listed tasks. If you approved the checkout elsewhere, choose
+**Continue** to start this group.
+
+For a separate worktree prompt, compare the paths and revision. Git filters can
+run before startup and the checkouts can have different permission rules. This
+decision applies only to that task.
+
+Closing the pane leaves delegated tasks waiting. **Cancel** ends the listed
+starts or returns you to your manual draft. If startup pauses after approval,
+fix the reported problem and choose **Retry** on the same request.
+
 ## Follow a task
 
 A task's dot is yellow when it needs input or waits for a rate limit, gray when
@@ -195,8 +211,10 @@ stopped.
 
 ## Manage projects
 
-To manage projects or change folder trust in Codex, open **Delegated Work** in
-the sidebar and choose **Manage projects…** from the project menu.
+In Codex, open **Delegated Work** in the sidebar and choose **Manage projects…**
+from the project menu. An individually registered project's actions include
+**Codex folder trust…**. For Claude, see
+[Project approvals](configuration.md#claude-session-restrictions).
 
 Removing a project revokes its [approval](configuration.md#repository-access).
 An approved parent folder or main checkout can still give access. If a task

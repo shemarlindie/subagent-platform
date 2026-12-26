@@ -41,7 +41,11 @@ const taskQueueChangedPayloadSchema = z.object({
 });
 
 const taskSessionStartedPayloadSchema = z.object({
-  reason: z.union([z.literal("no_session"), z.literal("session_unavailable")]),
+  reason: z.union([
+    z.literal("no_session"),
+    z.literal("session_unavailable"),
+    z.literal("project_settings"),
+  ]),
 });
 
 const taskWorktreeRecreatedPayloadSchema = z.object({

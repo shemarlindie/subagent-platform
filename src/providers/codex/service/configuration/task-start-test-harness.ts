@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 
 import { vi } from "vitest";
@@ -19,6 +20,9 @@ export async function setupCodex() {
   vi.stubEnv("HOME", dir);
   if (process.platform === "win32") vi.stubEnv("USERPROFILE", dir);
   vi.stubEnv("CODEX_HOME", undefined);
+  const home = join(dir, ".codex");
+  await mkdir(home, { recursive: true });
+  await writeFile(join(home, "fixture-trust"), "trusted");
   const mode = join(dir, "discovery-mode");
   const provider = codexRegistration.create(store, dir);
   c.providers.set("codex", provider);
@@ -37,6 +41,12 @@ export async function setupCodex() {
 export async function finished(store: Store, id: string, turn = 1) {
   await until(() => {
     const task = store.get(id, "alice");
+
+    if (task.project_review) {
+      throw new Error(
+        "Unexpected project review " + JSON.stringify(task.project_review),
+      );
+    }
 
     return task.turn === turn && ["completed", "failed"].includes(task.status);
   });

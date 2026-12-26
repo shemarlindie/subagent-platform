@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -11,7 +11,9 @@ import {
   type FixtureProviderOptions,
 } from "../../../../../../dev/service/fixture-provider.ts";
 import { copyCommittedRepository } from "../../../../../../tests/support/repository-test-harness.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Provider, RunContext } from "../../providers/types.ts";
+import { branchTip } from "../../workspaces/workspace-deletion.ts";
 import { Workspaces } from "../../workspaces/workspace.ts";
 import { Store } from "../storage/store.ts";
 import {
@@ -32,7 +34,9 @@ export async function setup(
   provider: Provider = new TestProvider(),
   concurrency = 2,
 ) {
-  const dir = await mkdtemp(join(tmpdir(), "subagent-platform-test-"));
+  const dir = await realpath(
+    await mkdtemp(join(tmpdir(), "subagent-platform-test-")),
+  );
 
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
   const repo = join(dir, "repo");
@@ -132,4 +136,9 @@ export class FileWriter extends TestProvider {
 
     return super.run(c, p);
   }
+}
+
+export async function assertBranchExists({ repository, branch }: Task) {
+  assert.ok(branch);
+  assert.ok(await branchTip(repository, branch));
 }

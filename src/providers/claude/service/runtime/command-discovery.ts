@@ -46,12 +46,24 @@ export class ClaudeCommands {
   list(task: Task) {
     const cwd = taskFolder(task);
     const { claude_code_settings } = readClaudeTaskOptions(task).claude_policy;
-    const key = JSON.stringify([cwd, claude_code_settings]);
 
-    return this.reads.get(key, () => this.discover(cwd, claude_code_settings));
+    const root =
+      claude_code_settings && task.repository !== cwd
+        ? task.repository
+        : undefined;
+
+    const key = JSON.stringify([cwd, root, claude_code_settings]);
+
+    return this.reads.get(key, () =>
+      this.discover(cwd, claude_code_settings, root),
+    );
   }
 
-  private async discover(cwd: string, useSettings: boolean) {
+  private async discover(
+    cwd: string,
+    useSettings: boolean,
+    projectConfigRoot?: string,
+  ) {
     const started = performance.now();
 
     const found = await withReadSession(
@@ -60,6 +72,7 @@ export class ClaudeCommands {
       {
         pathToClaudeCodeExecutable: await this.cli.executable(),
         cwd,
+        ...(projectConfigRoot && { projectConfigRoot }),
       },
       (session) => session.supportedCommands(),
     );

@@ -24,6 +24,13 @@ definition and registration into the
 | Shared control plane | Scheduling, workspaces, recorded diffs, budget checks, task ownership, persistence, conversation messages, steers, drafts and input serialization. |
 | Provider             | Model discovery, native execution, session creation and deletion, and native permissions.                                                          |
 
+## Project settings
+
+Implement `Provider.projectSettings` if discovery can run checkout code.
+`inspect` must identify the settings source and required decision without
+checking credentials or running project commands. Apply the approved scope to
+discovery, command suggestions and execution. Clear caches when it changes.
+
 ## Sign-in
 
 - Return `signedOutReadiness(installation, signInCommand)` only when the CLI

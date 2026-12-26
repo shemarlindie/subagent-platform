@@ -26,6 +26,8 @@ export class ClaudeDiscoveries {
     const status = checked ?? (await this.cli.status());
     const { executable: path, version } = status.details;
     if (!status.ready || !path) throw new Error(status.message);
+    // Empty setting sources need no checkout. Share the neutral sign-in and catalog read.
+    if (!useSettings) repository = undefined;
     const key = JSON.stringify([path, version, repository, useSettings]);
 
     let discovery = this.discoveries.get(key);

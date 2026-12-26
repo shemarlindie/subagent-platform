@@ -7,10 +7,6 @@ import {
 } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 
-import type {
-  FolderDecision,
-  TrustPrompt,
-} from "../../../../core/shared/projects/folder-trust.ts";
 import { readOnlyRole } from "../../../../core/shared/tasks/model.ts";
 import {
   useController,
@@ -24,13 +20,14 @@ import { FormFieldHint } from "../../../shared/forms/form-field-hint.tsx";
 import { AttachFilesButton } from "../../attachments/attach-files-button.tsx";
 import { DraftAttachments } from "../../attachments/draft-attachments.tsx";
 import { useDraftFiles } from "../../attachments/use-draft-files.ts";
-import { FolderTrustDialog } from "../../projects/folder-trust-dialog.tsx";
 import { DELEGATE_FORM_FIELDS } from "../delegate-initial-values.ts";
 import { readFailure } from "../delegate-reads.ts";
 import type { DelegateValues } from "../delegate-values.ts";
 import { composerWorker, workerReady } from "../delegation.ts";
 import { SandboxWarning } from "../fields/sandbox-warning.tsx";
 import { WorkspaceNoteView } from "../fields/workspace-note-view.tsx";
+import { StartReviewDialog } from "../start-review-dialog.tsx";
+import type { StartDecision, StartPrompt } from "../start-task.ts";
 import { useAsyncDefaults, useTaskWorker } from "../use-async-defaults.ts";
 import { useProjectWorkers } from "../use-project-workers.ts";
 import { workspaceNote } from "../workspace-note.ts";
@@ -151,10 +148,10 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
     hasMessage &&
     Boolean(repository);
 
-  const [prompt, setPrompt] = useState<TrustPrompt>();
+  const [prompt, setPrompt] = useState<StartPrompt>();
 
   const submit = (
-    decision?: FolderDecision,
+    decision?: StartDecision,
     event?: SubmitEvent<HTMLFormElement>,
   ) =>
     form.handleSubmit(async (values) => {
@@ -177,7 +174,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
       if (typeof failure === "string") {
         setPrompt(undefined);
         setError(failure);
-      } else if (failure) {
+      } else {
         setPrompt(failure);
       }
     })(event);
@@ -335,9 +332,8 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
           }
         />
       </form>
-      <FolderTrustDialog
+      <StartReviewDialog
         prompt={prompt}
-        busy={busy}
         onChoose={(choice) => void submit(choice)}
         onCancel={() => setPrompt(undefined)}
         restoreFocus={() => document.getElementById("new-task-message")}

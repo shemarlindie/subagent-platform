@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
-import type { FolderDecision } from "../../../../shared/projects/folder-trust.ts";
-import type { ModelCatalog } from "../../../../shared/providers/model-provider.ts";
+import type { EventPayloadMap } from "../../../../shared/events/event-contract.ts";
+import type { ManualAnswer } from "../../../../shared/projects/project-review.ts";
 import { assertSelectedProviderOptions } from "../../../../shared/providers/options.ts";
 import { REQUEST_ID } from "../../../../shared/tasks/conversation/messages.ts";
 import {
@@ -10,187 +11,281 @@ import {
   type Start,
   type Task,
 } from "../../../../shared/tasks/model.ts";
-import { scalarText } from "../../../../shared/text.ts";
 import { now } from "../../../../shared/time.ts";
-import { approvedFolder } from "../../projects/projects.ts";
-import { FolderTrustRequired } from "../../providers/folder-trust.ts";
+import type { Provider } from "../../providers/types.ts";
 import type { SettingsHost } from "../../settings/settings.ts";
 import { linkedCheckout } from "../../workspaces/checkout.ts";
 import type { Control } from "./control.ts";
 import { logStartLimited } from "./execution-logging.ts";
 import { isChoice } from "./policy-check.ts";
+import { inspectTask } from "./project-check.ts";
+import {
+  applyScope,
+  checkAnswer,
+  decideProject,
+  holdProject,
+  retryReview,
+} from "./project-decision.ts";
 import type { ProjectGuard } from "./project-guard.ts";
-import { resolveProjectWorkspace, resolveStart } from "./start-request.ts";
-
-type StartContext = Pick<
-  Control,
-  | "store"
-  | "settings"
-  | "providers"
-  | "projects"
-  | "workspaces"
-  | "attachments"
-  | "taskData"
->;
+import {
+  prepareRequest,
+  resolveProjectWorkspace,
+  resolveStart,
+} from "./start-request.ts";
 
 export type StartArguments = [
   owner: string,
   input: unknown,
   host: SettingsHost,
   authority?: InputAuthority,
-  interaction?: true | FolderDecision,
+  options?: {
+    interaction?: true | ManualAnswer;
+    alias?: Task["checkout_alias"];
+  },
 ];
 
-/**
- * The ready providers' models for the request's project, read only when the
- * request or its profile names a bare model ID whose provider they tell. A
- * folder that can't be resolved reads outside any project, and the start
- * reports its error later.
- */
-async function modelCatalogs(
-  c: StartContext,
+/** Pin the worker, profile and requested model before any fresh provider read. */
+async function requestedTask(
+  c: Control,
   owner: string,
   input: unknown,
   host: SettingsHost,
-): Promise<ModelCatalog[]> {
-  if (!c.settings.needsCatalogs(owner, input, host)) return [];
-  const settings = c.settings.shared(owner);
-
-  const repository = await approvedFolder(
-    c,
-    scalarText((input as { repository?: unknown }).repository),
-  );
-
-  return Promise.all(
-    [...c.providers.values()].map(async (provider) => {
-      // A new sign-in must count before the model picks a provider.
-      const readiness = await provider.readiness?.(
-        { retryFailed: true },
-        repository,
-        settings,
-      );
-
-      const models =
-        readiness?.ready === false
-          ? undefined
-          : await provider
-              .models?.(settings, repository)
-              .catch(() => undefined);
-
-      return { provider: provider.id, models };
-    }),
-  );
-}
-
-/**
- * Saves a queued task for a start request, with its attachments. The guard
- * keeps a project removal that overlaps the start from missing the task.
- */
-export async function startTask(
-  c: StartContext,
-  guard: ProjectGuard,
-  ...[owner, input, host, authority = "user", interaction]: StartArguments
+  authority: InputAuthority,
+  repository: string,
+  alias: Task["checkout_alias"],
 ) {
-  const catalogs = await modelCatalogs(c, owner, input, host);
-  const asked = input as Partial<Record<keyof Start, unknown>>;
+  const asked = input as Partial<Start>;
 
-  const parsed = startSchema.parse(
-    c.settings.taskInput(owner, input, host, catalogs),
+  const { attachments: _, ...parsed } = startSchema.parse(
+    c.settings.taskInput(owner, input, host, c.catalogs.get(owner)),
   );
 
   assertSelectedProviderOptions(parsed.provider, parsed.provider_options);
   const provider = c.providers.get(parsed.provider);
   if (!provider) throw new Error("Provider is not enabled");
+  const defaults = c.settings.shared(owner);
+  const options = prepareRequest(provider, parsed, defaults, authority);
 
-  const project = (c.projects ?? c.workspaces).access(parsed.repository);
-
-  // Readiness can use an approved project's environment. A missing CLI can still be diagnosed without one.
-  const readiness = await provider.readiness?.(
-    { retryFailed: true },
-    (await project.catch(() => undefined))?.repository,
-    c.settings.shared(owner),
+  const workspace = await resolveProjectWorkspace(
+    repository,
+    parsed,
+    defaults,
+    asked.workspace_strategy === "worktree",
   );
 
-  if (readiness?.ready === false) throw new Error(readiness.message);
-  const access = await project;
-  const { repository } = access;
-
-  const {
-    req: { attachments, ...req },
-    limited,
-  } = await resolveStart(
-    provider,
-    parsed,
-    c.settings.shared(owner),
-    authority,
-    {
+  return {
+    ...parsed,
+    ...options,
+    ...workspace,
+    ...(await linkedCheckout(repository)),
+    repository,
+    id: `task_${randomUUID()}`,
+    owner,
+    created_by: authority,
+    status: "queued",
+    pending_start: {
+      options: parsed.provider_options,
+      approval_mode: parsed.approval_mode,
       model: !!asked.model,
       effort: isChoice(asked.reasoning_effort),
       speed: isChoice(asked.speed),
     },
-    repository,
+    checkout_alias:
+      alias ??
+      (parsed.repository !== repository
+        ? { path: parsed.repository, target: repository }
+        : undefined),
+    pending_steers: [],
+    queue: [],
+    created_at: now(),
+    updated_at: now(),
+    turn: 0,
+    runtime_ms: 0,
+  } satisfies Task;
+}
+
+/** Recheck after discovery before committing any resolved options to the task. */
+export async function prepareStart(
+  c: Control,
+  provider: Provider,
+  t: Task,
+  checkCurrent: () => void,
+  saved: boolean,
+) {
+  const gate = provider.projectSettings;
+  let inspection: Awaited<ReturnType<typeof inspectTask>> | undefined;
+
+  try {
+    inspection = gate ? await inspectTask(c, provider, t) : undefined;
+  } catch (error) {
+    holdProject(t, retryReview(t, error, saved));
+
+    return;
+  }
+
+  if (inspection?.review) {
+    holdProject(t, { ...inspection.review, saved });
+
+    return;
+  }
+
+  const check = () => {
+    checkCurrent();
+    inspection?.check();
+  };
+
+  check();
+  const defaults = c.settings.shared(t.owner);
+
+  const effective = inspection
+    ? gate?.discovery?.(defaults, inspection.scope)
+    : undefined;
+
+  const resolved = await resolveStart(
+    provider,
+    t,
+    effective ?? defaults,
+    check,
   );
 
-  // Repository resolution can yield while the project is being deleted.
-  return guard.start(access, async (check) => {
-    const workspace = await resolveProjectWorkspace(
-      repository,
-      req,
-      c.settings.shared(owner),
-      (input as { workspace_strategy?: unknown }).workspace_strategy ===
-        "worktree",
-    );
+  if (resolved && inspection) {
+    check();
+    const current = await inspectTask(c, provider, t);
 
-    const t: Task = {
-      ...req,
-      ...workspace,
-      ...(await linkedCheckout(repository)),
-      repository,
-      id: `task_${randomUUID()}`,
-      owner,
-      created_by: authority,
-      status: "queued",
-      pending_steers: [],
-      queue: [],
-      created_at: now(),
-      updated_at: now(),
-      turn: 0,
-      runtime_ms: 0,
-    };
+    if (current.review) {
+      holdProject(t, { ...current.review, saved });
 
-    if (interaction && (!c.projects || authority !== "user")) {
+      return;
+    }
+
+    if (
+      current.plan?.workspace !== inspection.plan?.workspace ||
+      !isDeepStrictEqual(current.scope, inspection.scope)
+    ) {
       throw new Error(
-        "Folder trust decisions require the project management interface.",
+        "The settings source or revision changed during startup. Retry this request.",
       );
     }
 
-    const prompt = await provider.folderTrust?.prepare(t, interaction, check);
-    if (prompt) throw new FolderTrustRequired(prompt);
+    inspection = current;
+  }
+
+  if (resolved) {
+    Object.assign(t, resolved.options);
+    delete t.pending_start;
+  }
+
+  if (inspection) applyScope(c, provider, t, inspection.scope);
+  delete t.project_review;
+  delete t.waiting_reason;
+  t.status = "queued";
+
+  return { limited: resolved?.limited, check };
+}
+
+async function prepare(
+  c: Control,
+  provider: Provider,
+  t: Task,
+  check: () => void,
+  answer?: ManualAnswer,
+) {
+  if (answer) checkAnswer(t.project_review, answer);
+  let saved = !!t.project_review?.saved;
+
+  try {
+    if (answer) {
+      saved = (await decideProject(c, provider, [t], answer, check)) || saved;
+    }
+
+    return await prepareStart(c, provider, t, check, saved);
+  } catch (error) {
+    if (!answer) throw error;
+    holdProject(t, retryReview(t, error, saved));
+
+    return undefined;
+  }
+}
+
+/** A manual wait saves only its confirmation token. Delegated waits keep their task ID and attachments. */
+export async function startTask(
+  c: Control,
+  guard: ProjectGuard,
+  ...[
+    owner,
+    input,
+    host,
+    authority = "user",
+    { interaction, alias } = {},
+  ]: StartArguments
+) {
+  const asked = input as Partial<Record<keyof Start, unknown>>;
+
+  const access = await (c.projects ?? c.workspaces).access(
+    startSchema.shape.repository.parse(asked.repository),
+  );
+
+  const { repository } = access;
+
+  if (interaction && authority !== "user") {
+    throw new Error("Project review requires the user interface.");
+  }
+
+  const answer = typeof interaction === "object" ? interaction : undefined;
+
+  const task: Task = answer
+    ? c.manualStarts.take(owner, answer.request_id, host.id, input)
+    : await requestedTask(c, owner, input, host, authority, repository, alias);
+
+  if (task.repository !== repository) {
+    throw new Error("The checkout changed. Review the draft again.");
+  }
+
+  const provider = c.providers.get(task.provider);
+  if (!provider) throw new Error("Provider is not enabled");
+
+  return guard.start(access, async (check) => {
+    const result = await prepare(c, provider, task, check, answer);
+
+    if (interaction && task.project_review) {
+      c.manualStarts.ask(task, input, host.id, task.project_review);
+    }
+
+    const attachments =
+      startSchema.shape.attachments.parse(asked.attachments) ?? [];
 
     try {
       const snapshots = await c.attachments.prepare(
-        t.id,
+        task.id,
         repository,
-        attachments ?? [],
+        attachments,
         REQUEST_ID,
       );
 
       c.store.transaction(() => {
-        // In the transaction, so a CLI revocation can't land before the save.
-        check();
-        c.store.save(t);
-        c.attachments.save(t.id, snapshots);
-        c.store.event(t, "task.queued");
-        if (limited) c.store.event(t, "agent.limited", limited);
+        (result?.check ?? check)();
+        c.store.save(task);
+        c.attachments.save(task.id, snapshots);
+        if (result) recordQueued(c, task, result.limited);
       });
     } catch (error) {
-      // The task isn't saved, so its whole folder goes.
-      if (attachments?.length) await c.taskData.discard(t.id);
+      if (attachments.length) await c.taskData.discard(task.id);
       throw error;
     }
 
-    if (limited) logStartLimited(t, limited);
-
-    return t;
+    return task;
   });
+}
+
+export function recordQueued(
+  c: Control,
+  task: Task,
+  limited: EventPayloadMap["agent.limited"] | undefined,
+) {
+  c.store.event(task, "task.queued");
+
+  if (limited) {
+    c.store.event(task, "agent.limited", limited);
+    logStartLimited(task, limited);
+  }
 }

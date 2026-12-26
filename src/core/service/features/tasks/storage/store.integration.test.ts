@@ -428,7 +428,6 @@ test("stored tasks read back as saved, with open provider state, and malformed o
     },
     workspace_fallback: "no_git" as const,
     session_deletion_version: "tree",
-    folder_trust_pending: true as const,
   };
 
   store.save(withState);

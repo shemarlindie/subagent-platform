@@ -111,7 +111,7 @@ export class Settings {
       provider: string,
     ) => ProviderMetadata | undefined = providerMetadata,
     /** Tells the owner's panels to read their view again. */
-    private changed: (owner: string) => void = () => {},
+    private changed: (owner: string, providers: boolean) => void = () => {},
   ) {
     // Settings cover providers with presentation metadata. A service without
     // any still needs a valid provider default; tasks can still choose other
@@ -357,33 +357,11 @@ export class Settings {
       .onConflictDoUpdate({ target: userSettings.owner, set: { body } })
       .run();
 
-    this.changed(owner);
+    this.changed(owner, !!set.providers);
 
     return {
       values: this.shown(this.inHost(saved, host)),
     };
-  }
-
-  /**
-   * Whether resolving a start request needs model catalogs: the model that
-   * decides its provider, the request's or else its profile's, is a bare ID
-   * only a catalog can place. A request that names both a provider and a
-   * model runs them as given.
-   */
-  needsCatalogs(owner: string, input: unknown, host: SettingsHost) {
-    const args = z.record(z.string(), z.unknown()).parse(input);
-    const values = this.values(owner, host);
-    const requested = scalarText(args.model);
-    if (requested && args.provider !== undefined) return false;
-
-    const model =
-      requested ||
-      profileModel(
-        values,
-        scalarText(args.worker_profile ?? values.task.worker_profile),
-      );
-
-    return Boolean(model) && !splitModel(model).provider;
   }
 
   /**
@@ -413,7 +391,19 @@ export class Settings {
     const profile = scalarText(args.worker_profile ?? task.worker_profile);
     const named = scalarText(args.provider);
     const model = scalarText(args.model);
-    const owns = modelProvider(model, catalogs);
+    const owns = splitModel(model).provider;
+    const target = model || profileModel(defaults, profile);
+
+    if (
+      !named &&
+      target &&
+      target !== "default" &&
+      !modelProvider(target, catalogs)
+    ) {
+      throw new Error(
+        `Name the worker provider for model ${target}. No single cached catalog identifies it.`,
+      );
+    }
 
     if (named && owns && owns !== named) {
       throw new Error(

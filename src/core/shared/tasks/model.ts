@@ -1,6 +1,10 @@
 import * as z from "zod";
 
 import { panelAttachmentsSchema } from "../attachments/model.ts";
+import type {
+  ProjectReview,
+  ProjectScope,
+} from "../projects/project-review.ts";
 import { splitModel } from "../providers/model-provider.ts";
 import { speedSchema } from "../providers/speed.ts";
 import type { TaskPlan } from "./plan.ts";
@@ -81,7 +85,7 @@ export const startSchema = z.object({
     .string()
     .regex(/^[a-z][a-z0-9_-]{0,39}$/)
     .describe(
-      "Worker provider id from list_workers; only enabled providers can run. Leave it out unless the user names a provider. Omitted, the task runs on the provider its model belongs to, then the one its profile's saved model belongs to, then the user's default provider.",
+      "Worker provider ID from list_workers. Name it for a bare task or profile model unless a single cached catalog identifies the worker. Otherwise the task uses the model's provider tag, the profile's provider tag or the user's default provider.",
     ),
   worker_profile: z
     .enum(roles)
@@ -225,6 +229,8 @@ export interface Task extends Omit<Start, "attachments">, TurnState {
   created_by: Sender;
   status: Status;
   waiting_reason?: string;
+  project_review?: ProjectReview;
+  project_scope?: ProjectScope;
   created_at: string;
   updated_at: string;
   started_at?: string;
@@ -244,8 +250,6 @@ export interface Task extends Omit<Start, "attachments">, TurnState {
   /** The task worktree branch. */
   branch?: string;
 
-  /** A headless start found no native trust decision for this folder. */
-  folder_trust_pending?: true;
   session_id?: string;
   session_owner?: string;
   session_state_ref?: string;

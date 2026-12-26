@@ -12,6 +12,10 @@ export class LruCache<K, V extends object> {
     return value;
   }
 
+  delete(key: K) {
+    this.entries.delete(key);
+  }
+
   set(key: K, value: V) {
     this.entries.delete(key);
     this.entries.set(key, value);

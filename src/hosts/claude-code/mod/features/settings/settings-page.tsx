@@ -1,6 +1,10 @@
 import type { RenderChildren } from "claude-code";
 
 import {
+  approvalsHint,
+  approvalsTitle,
+} from "../../../../../panel/features/projects/approval-settings.ts";
+import {
   RUNTIME_KEYWORDS,
   RUNTIME_TITLE,
 } from "../../../../../panel/features/settings/runtime-choice.ts";
@@ -34,6 +38,7 @@ import { NavRow } from "../../ui/nav-row.tsx";
 import { Notice } from "../../ui/notice.tsx";
 import { view } from "../../ui/view.ts";
 import { About } from "./about.tsx";
+import { openApprovals, ProjectApprovals } from "./project-approvals.tsx";
 import { Runtime } from "./runtime.tsx";
 import {
   DISCARDING,
@@ -124,6 +129,15 @@ function settingsEntries(form: SettingsForm, search: SettingsSearch): Entry[] {
                   form={form}
                   search={search}
                 />
+                {section.id === "claude" && (
+                  <NavRow
+                    flush
+                    id="project-approvals"
+                    label={approvalsTitle}
+                    subtitle={approvalsHint}
+                    onPress={() => openApprovals()}
+                  />
+                )}
               </Box>
             ))}
           </Box>
@@ -291,6 +305,8 @@ function Home({ entries, search, total, save }: HomeProps) {
 export function SettingsPage() {
   const { controller, local, host, state } = view();
   controller.ensureSettingsLoaded();
+  const approvals = ProjectApprovals();
+  if (approvals) return approvals;
   const form = settingsForm();
   const search = settingsSearch(local.get(QUERY, ""));
   const entries = form && settingsEntries(form, search);

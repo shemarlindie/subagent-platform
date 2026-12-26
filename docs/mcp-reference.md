@@ -15,7 +15,13 @@ each tool's description explain how to delegate a task, follow it and answer it.
 
 `list_workers` caches model lists, including partial results and failures, for
 five minutes. Set `catalog` to `refresh` to retry now or `omit` for readiness
-only. Each folder has its own list, which follows its settings.
+only. Before approval, even a refresh returns only installation details and
+cached models the worker can use across projects. Pass `provider` if the model
+has no [unique match](configuration.md#provider-selection).
+
+When `start_task` or `send_message` reports `Waiting for project approval`,
+direct the user to **Needs you**. `list_messages` reports `running: false`
+during the wait. Resume polling the same task after the user decides.
 
 Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120
@@ -186,6 +192,12 @@ and deleting tasks need an app-only tool. See
 
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
 `include` or `only`. Archived tasks carry `archived_at`.
+
+Only the user can answer a project review. If `app_start_task` returns
+`project_review`, no task exists yet. Resubmit the draft with `project_answer`
+and its request ID. For delegated work, send the displayed task and request IDs
+to `app_answer_project_review`. Include `servers` on approval if offered.
+`submit_input` cannot answer either review.
 
 Before deleting tasks, show the user the resources from
 `app_preview_task_deletion`. Preview again if resources change.

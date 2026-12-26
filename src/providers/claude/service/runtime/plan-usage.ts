@@ -13,10 +13,7 @@ import {
 } from "../../../../core/service/platform/logging/logger.ts";
 import type { ActivityRateLimitWindow } from "../../../../core/shared/providers/activity/types.ts";
 import type { PlanUsage } from "../../../../core/shared/providers/plan-usage.ts";
-import type { SharedSettings } from "../../../../core/shared/settings/settings-schema.ts";
-import { claudeOverrideDefaults } from "../../shared/permissions.ts";
 import { claudeRateLimitLabels } from "../../shared/rate-limit-windows.ts";
-import { claudeSettingsSchema } from "../../shared/settings.ts";
 import type { ClaudeCli } from "../configuration/executable.ts";
 import { withReadSession } from "./session-reads.ts";
 
@@ -131,15 +128,14 @@ export class ClaudePlanUsage implements PlanUsageReader {
   private timer?: ReturnType<typeof setTimeout>;
   private watchers = new Set<() => void>();
   private warnedEventShape = false;
-  private useSettings = claudeOverrideDefaults.claude_code_settings;
 
   constructor(
     private launch: typeof query,
     private cli: Pick<ClaudeCli, "executable">,
   ) {}
 
-  current(settings?: SharedSettings) {
-    this.followSettings(settings);
+  current() {
+    if (this.lastStart === -Infinity) return this.value;
     // From the last success, so a failed read is retried at the interval.
     if (Date.now() - this.lastRead >= PLAN_USAGE_STALE_MS) this.refresh();
 
@@ -156,7 +152,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
    * window past a warning threshold, so this reads the undocumented
    * `unifiedWindows`. Anything unexpected leaves the value as it is.
    */
-  fromMessage(message: SDKMessage, useSettings: boolean) {
+  fromMessage(message: SDKMessage) {
     if (message.type !== "rate_limit_event") return;
 
     // Typed, but checked anyway, as throwing here would fail the turn.
@@ -186,7 +182,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
 
     // Only a read gives the plan and the per-model windows.
     if (!this.value) {
-      this.refresh(useSettings);
+      this.refresh();
 
       return;
     }
@@ -227,11 +223,9 @@ export class ClaudePlanUsage implements PlanUsageReader {
 
   /**
    * Reads now, or as soon as the interval allows. Without a watcher nothing
-   * would show the result, so nothing is read. Reads use Claude Code settings as
-   * the latest caller's settings or turn says.
+   * would show the result, so nothing is read. The first turn starts the first read.
    */
-  refresh(useSettings?: boolean) {
-    if (useSettings !== undefined) this.useSettings = useSettings;
+  refresh() {
     if (!this.watchers.size) return;
 
     if (this.reading) {
@@ -262,8 +256,8 @@ export class ClaudePlanUsage implements PlanUsageReader {
    * Reads for a user opening the meter, unless a read started in the last
    * `PLAN_USAGE_OPEN_INTERVAL_MS`. Resolves once the running read ends.
    */
-  refreshNow(settings?: SharedSettings) {
-    this.followSettings(settings);
+  refreshNow() {
+    if (this.lastStart === -Infinity) return Promise.resolve();
     if (this.reading) return this.reading;
 
     if (Date.now() - this.lastStart < PLAN_USAGE_OPEN_INTERVAL_MS) {
@@ -275,16 +269,6 @@ export class ClaudePlanUsage implements PlanUsageReader {
     this.timer = undefined;
 
     return this.start();
-  }
-
-  /** Reads use Claude Code settings as the latest caller's settings say. */
-  private followSettings(settings?: SharedSettings) {
-    const useSettings =
-      settings &&
-      claudeSettingsSchema.parse(settings.providers.claude)
-        .claude_code_settings;
-
-    if (useSettings !== undefined) this.useSettings = useSettings;
   }
 
   private start() {
@@ -329,7 +313,8 @@ export class ClaudePlanUsage implements PlanUsageReader {
   private async read() {
     const usage = await withReadSession(
       this.launch,
-      this.useSettings,
+      // The account meter has no approved checkout. Never run a personal credential helper.
+      false,
       {
         pathToClaudeCodeExecutable: await this.cli.executable(),
         cwd: tmpdir(),

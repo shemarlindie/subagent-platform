@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
-import { loadProjectSettings, storedOptions } from "../../shared/settings.ts";
+import { storedOptions } from "../../shared/settings.ts";
 import type { AppServerClient } from "../runtime/app-server-client.ts";
 import {
   configLayer,
@@ -31,11 +31,12 @@ const catalogue = z.object({
 });
 
 /** Resolve skills and thread overrides from the same workspace and native configuration. */
-export async function readWorkspaceSkills(client: AppServerClient, task: Task) {
+export async function readWorkspaceSkills(
+  client: Pick<AppServerClient, "request">,
+  task: Task,
+) {
   const cwd = taskFolder(task);
   const options = storedOptions.parse(task.provider_options?.codex);
-
-  const loadProject = loadProjectSettings(options, task.turn);
 
   const [{ config, layers }, { data }] = await Promise.all([
     client
@@ -48,15 +49,19 @@ export async function readWorkspaceSkills(client: AppServerClient, task: Task) {
 
   const projectLayers = layers.filter((layer) => layer.name.type === "project");
 
-  if (!loadProject && projectLayers.some((layer) => !layer.disabledReason)) {
+  if (
+    !options.project_config &&
+    projectLayers.some((layer) => !layer.disabledReason)
+  ) {
     throw new Error(
       "Codex still applies project configuration. Check the project's trust settings.",
     );
   }
 
   const project =
-    loadProject &&
-    (await trustedSkillProject(cwd, projectLayers, config.projects));
+    options.restricted_skills ||
+    (options.project_config &&
+      (await trustedSkillProject(cwd, projectLayers, config.projects)));
 
   const overrides = [...(config.skills?.config ?? [])];
   const available: WorkspaceSkill[] = [];

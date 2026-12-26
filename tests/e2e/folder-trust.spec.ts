@@ -1,20 +1,20 @@
 import { fixtureProviderCapabilities } from "../../dev/service/fixture-provider-metadata.ts";
 import { folderChoice } from "../../src/core/shared/projects/folder-trust.ts";
 import type { ModelChoice } from "../../src/core/shared/providers/types.ts";
-import { codexFolderTrust } from "../../src/providers/codex/service/configuration/folder-trust.ts";
+import {
+  applyCodexScope,
+  codexFolderTrust,
+} from "../../src/providers/codex/service/configuration/folder-trust.ts";
 import { codexTaskPolicy } from "../../src/providers/codex/service/configuration/task-policy.ts";
 import { codexDefinition } from "../../src/providers/codex/shared/definition.ts";
-import {
-  loadProjectSettings,
-  storedOptions,
-} from "../../src/providers/codex/shared/settings.ts";
+import { storedOptions } from "../../src/providers/codex/shared/settings.ts";
 import {
   openAdvancedTask,
   openManageProjects,
   send,
   startTask,
 } from "./console-actions.ts";
-import { expect, test } from "./fixtures.ts";
+import { consoleTools, expect, test } from "./fixtures.ts";
 import { startConsoleService } from "./server.ts";
 
 test.use({
@@ -41,54 +41,55 @@ test.use({
       ];
     };
 
+    const folderTrust = codexFolderTrust(async (operation) =>
+      operation({
+        home: "/demo/test-home",
+        async request(method, params) {
+          if (method === "config/read") {
+            return {
+              layers: [
+                {
+                  name: { type: "user" },
+                  version: String(version),
+                  config: { projects },
+                },
+              ],
+            };
+          }
+
+          expect(method).toBe("config/value/write");
+          expect(params.expectedVersion).toBe(String(version));
+
+          const path = JSON.parse(
+            String(params.keyPath).slice(
+              "projects.".length,
+              -".trust_level".length,
+            ),
+          ) as string;
+
+          projects[path] = { trust_level: folderChoice.parse(params.value) };
+          version++;
+
+          return { status: "ok" };
+        },
+      }),
+    );
+
     const service = await startConsoleService({
       ...codexDefinition,
       models: (_, repository) => models(repository),
       taskModels: (task) => models(task.repository),
       capabilities: fixtureProviderCapabilities,
       taskPolicy: codexTaskPolicy,
-      folderTrust: codexFolderTrust(async (operation) =>
-        operation({
-          async request(method, params) {
-            if (method === "config/read") {
-              return {
-                layers: [
-                  {
-                    name: { type: "user" },
-                    version: String(version),
-                    config: { projects },
-                  },
-                ],
-              };
-            }
-
-            expect(method).toBe("config/value/write");
-            expect(params.expectedVersion).toBe(String(version));
-
-            const path = JSON.parse(
-              String(params.keyPath).slice(
-                "projects.".length,
-                -".trust_level".length,
-              ),
-            ) as string;
-
-            projects[path] = { trust_level: folderChoice.parse(params.value) };
-            version++;
-
-            return { status: "ok" };
-          },
-        }),
-      ),
-      async run({ task, input, signal }) {
-        if (task.turn === 2) {
-          await input("Read", {}, signal, {
-            description: "Hold this turn while the user changes folder trust.",
-            approveLabel: "Finish this turn",
-          });
-        }
-
+      folderTrust,
+      projectSettings: {
+        inspect: folderTrust.inspect,
+        apply: applyCodexScope,
+        clear() {},
+      },
+      async run({ task }) {
         const options = storedOptions.parse(task.provider_options?.codex);
-        const enabled = loadProjectSettings(options, task.turn);
+        const enabled = options.project_config;
 
         return {
           reply: `Turn ${task.turn}: settings ${enabled ? "on" : "off"}.`,
@@ -107,8 +108,8 @@ test.use({
 for (const advanced of [false, true]) {
   test(`the ${advanced ? "advanced form" : "composer"} keeps its draft on trust dismissal and starts with the chosen trust`, async ({
     consolePage: page,
-    repository,
     consoleService,
+    repository,
   }) => {
     const message = "Check project settings";
 
@@ -136,7 +137,7 @@ for (const advanced of [false, true]) {
 
     if (!advanced) {
       await expect(prompt).toHaveAccessibleDescription(
-        "Trusted folder settings can run code automatically. Your choice also applies to other sessions using the same Codex home.",
+        /Folder settings can run code automatically.*other Codex sessions using this home/,
       );
     }
 
@@ -153,42 +154,41 @@ for (const advanced of [false, true]) {
       // Wait for the form to read the old version before a second user changes it.
       await expect(prompt).toContainText(repository);
 
-      const concurrent = await page.request.post(
-        "/api/tools/app_write_folder_trust",
-        {
-          data: {
-            provider: "codex",
-            repository,
-            version: "0",
-            choice: "trusted",
-          },
-          headers: {
-            Origin: consoleService.origin,
-            "X-Subagent-Platform": "1",
-          },
-        },
-      );
+      const call = consoleTools(page, consoleService.origin);
 
-      await expect(concurrent).toBeOK();
+      await call("app_write_folder_trust", {
+        provider: "codex",
+        repository,
+        version: "0",
+        choice: "untrusted",
+      });
 
       await prompt
-        .getByRole("button", { name: "Keep untrusted and start" })
+        .getByRole("button", { name: "Trust folder and start" })
         .click();
 
-      await expect(prompt.getByRole("alert")).toContainText(
-        "configuration changed",
-      );
-
-      await expect(prompt).toContainText("Current status: trusted");
-      await expect(page.locator("#description")).toHaveValue(message);
-    }
-
-    await prompt
-      .getByRole("button", {
-        name: advanced ? "Keep untrusted and start" : "Trust folder and start",
+      const paused = page.getByRole("dialog", {
+        name: "Startup paused",
         exact: true,
-      })
-      .click();
+      });
+
+      await expect(paused.getByRole("alert")).toContainText("settings changed");
+      await expect(page.locator("#description")).toHaveValue(message);
+      await paused.getByRole("button", { name: "Retry" }).click();
+
+      const refused = page.getByRole("dialog", {
+        name: "This folder is marked untrusted",
+      });
+
+      await expect(refused).toContainText("Repository skills remain available");
+      await refused.getByRole("button", { name: "Open restricted" }).click();
+    } else {
+      await expect(prompt.getByRole("button")).toHaveCount(2);
+
+      await prompt
+        .getByRole("button", { name: "Trust folder and start" })
+        .click();
+    }
 
     await expect(
       page.getByRole("region", { name: "Chat history" }),
@@ -222,88 +222,66 @@ for (const advanced of [false, true]) {
   });
 }
 
-test("an undecided chat task can dismiss the notice or trust the folder for its next turn", async ({
+test("delegated starts stay grouped across reloads and release together", async ({
   consolePage: page,
   consoleService,
   repository,
 }) => {
+  const call = consoleTools(page, consoleService.origin);
+
   const start = async (description: string) => {
-    const response = await page.request.post("/api/tools/start_task", {
-      data: {
-        repository,
-        description,
-        provider: "codex",
-        workspace_strategy: "current_repo",
-      },
-      headers: {
-        Origin: consoleService.origin,
-        "X-Subagent-Platform": "1",
-      },
+    const result = await call("start_task", {
+      repository,
+      description,
+      provider: "codex",
+      workspace_strategy: "current_repo",
     });
 
-    await expect(response).toBeOK();
-    const { result } = await response.json();
+    expect(result).toMatchObject({ turn: 0, status: "waiting" });
 
-    await page.goto(
+    return result.id as string;
+  };
+
+  const first = await start("Check the session state");
+  const second = await start("Check the config");
+
+  const open = async (task: string) =>
+    page.goto(
       "/?" +
         new URLSearchParams({
           dw_project: repository,
-          dw_task: result.id,
+          dw_task: task,
           dw_tab: "chat",
         }),
     );
 
-    await expect(
-      page.getByRole("region", { name: "Chat history" }),
-    ).toContainText("Turn 1: settings off.");
-  };
+  await open(first);
 
-  await start("Dismiss the folder notice");
+  const needs = page.getByRole("button", {
+    name: "Needs you 1 project review",
+    exact: true,
+  });
 
-  await page
-    .getByRole("button", { name: "Dismiss", exact: true })
-    .press("Enter");
-
-  await expect(
-    page.getByRole("textbox", { name: "Message", exact: true }),
-  ).toBeFocused();
-
+  await needs.click();
+  const group = page.getByRole("dialog", { name: "Needs you" });
+  await expect(group).toContainText("Check the session state");
+  await expect(group).toContainText("Check the config");
+  await group.getByRole("button", { name: "Close" }).click();
   await page.reload();
 
-  await expect(
-    page.getByRole("region", { name: "Chat history" }),
-  ).toContainText("Turn 1: settings off.");
+  const card = page.getByRole("region", {
+    name: "Trust this folder in Codex?",
+  });
 
-  await expect(
-    page.getByRole("button", { name: "Trust folder", exact: true }),
-  ).toHaveCount(0);
-
-  await start("Enable project settings");
-  await send(page, "Hold this turn");
-  const finish = page.getByRole("button", { name: "Finish this turn" });
-  await expect(finish).toBeVisible();
-
-  await page
-    .getByRole("button", { name: "Trust folder", exact: true })
-    .press("Enter");
-
-  const divider = page.getByText(
-    "Folder trusted · Project settings apply next turn",
-  );
-
-  await expect(divider).toBeVisible();
-  await finish.click();
+  await expect(card).toContainText(repository);
+  await card.getByRole("button", { name: "Trust folder and start" }).click();
   const history = page.getByRole("region", { name: "Chat history" });
-  await expect(history).toContainText("Turn 2: settings off.");
-  await page.reload();
-  await expect(divider).toBeVisible();
-
-  await expect(
-    page.getByRole("button", { name: "Trust folder", exact: true }),
-  ).toHaveCount(0);
-
-  await send(page, "Check project settings again");
-  await expect(history).toContainText("Turn 3: settings on.");
+  await expect(history).toContainText("Turn 1: settings on.");
+  await expect(needs).toHaveCount(0);
+  await open(second);
+  await expect(history).toContainText("Turn 1: settings on.");
+  await send(page, "Continue in the approved folder");
+  await expect(history).toContainText("Turn 2: settings on.");
 });
 
 test("the open task and New task form follow a folder trust change in Manage projects", async ({
@@ -335,7 +313,9 @@ test("the open task and New task form follow a folder trust change in Manage pro
 
   await page.getByRole("button", { name: "New task", exact: true }).click();
   const options = page.getByRole("group", { name: "Task options" });
-  await expect(options).toContainText("User model");
+  // A refusal blocks fresh discovery. This owner has no cached catalog.
+  await expect(options).toContainText("Default model");
+  await expect(options).not.toContainText("Project model");
   await trustFolder("Trust folder");
   await expect(options).toContainText("Project model");
 });

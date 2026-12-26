@@ -1,0 +1,128 @@
+.review-overlay {
+  z-index: 12;
+}
+.dialog.review-dialog {
+  z-index: 13;
+  width: min(460px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
+}
+.review-heading,
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.review-actions {
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.review-heading :is(h2, h3) {
+  margin: 0;
+}
+.review-heading h3 {
+  font-size: 14px;
+}
+.review-link {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-start;
+  height: auto;
+  padding: 6px 8px;
+  margin: 2px 8px;
+  font-size: 12px;
+  white-space: normal;
+}
+.review-link .chevron {
+  margin-left: auto;
+  transform: rotate(-90deg);
+}
+.start-review {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.review-list .start-review,
+.chat-footer > .start-review {
+  padding: 14px;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.chat-footer > .start-review {
+  max-height: min(60dvh, 480px);
+  margin-inline: var(--detail-pad, 24px);
+  overflow: auto;
+  background: var(--bg);
+}
+.start-review code {
+  white-space: pre-wrap;
+}
+.start-review :is(ul, p) {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.start-review li + li {
+  margin-top: 4px;
+}
+.review-heading span,
+.review-link span,
+.start-review p:not(.form-error),
+.review-servers span span {
+  color: var(--muted);
+}
+.review-servers {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  cursor: pointer;
+}
+.review-servers .checkbox {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.review-servers span span {
+  display: block;
+  margin-top: 4px;
+}
+
+.approval-settings,
+.checkout-approval,
+.approval-row,
+.task-settings-source {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.approval-settings .approval-row {
+  display: grid;
+  gap: 4px;
+  justify-content: flex-start;
+  justify-items: start;
+  height: auto;
+  padding: 10px;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid var(--line);
+}
+.checkout-approval,
+.task-settings-source {
+  justify-items: start;
+}
+.checkout-approval .review-actions,
+.checkout-approval .review-heading {
+  width: 100%;
+}
+.checkout-approval p,
+.approval-row span {
+  margin: 0;
+  color: var(--muted);
+}

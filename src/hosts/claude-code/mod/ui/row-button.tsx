@@ -3,7 +3,7 @@ import type { RenderChildren } from "claude-code";
 import { actionPress, type PressProps } from "./action.tsx";
 import { Box, Button } from "./elements.ts";
 import { MARK_COLUMNS } from "./marked.tsx";
-import { isTerminal } from "./view.ts";
+import { isTerminal, view } from "./view.ts";
 
 /** Where a button's content starts in the terminal, which pads it further. */
 const TERMINAL_INSET = 2;
@@ -11,7 +11,9 @@ const TERMINAL_INSET = 2;
 /** The room before a row's content, for a row that isn't a button. */
 export const rowInset = () => (isTerminal() ? TERMINAL_INSET : "xs");
 
-type RowButtonProps = PressProps & {
+export type RowButtonProps = PressProps & {
+  /** Align Desktop content with adjacent fields while retaining the hover inset. */
+  flush?: boolean;
   children: RenderChildren;
 };
 
@@ -25,13 +27,36 @@ export const RowButton = ({
   disabled,
   onPress,
   children,
-}: RowButtonProps) => (
-  <Button key={id} label={label} plain onPress={actionPress(onPress, disabled)}>
-    <Box paddingX="xs" paddingY="sm" columnGap={1} alignItems="center">
-      {children}
+  flush,
+}: RowButtonProps) => {
+  const inset = flush && view().surface === "desktop" ? 0.5 : undefined;
+
+  const button = (
+    <Button
+      key={id}
+      label={label}
+      plain
+      onPress={actionPress(onPress, disabled)}
+    >
+      <Box
+        paddingX={inset ?? "xs"}
+        paddingY="sm"
+        columnGap={1}
+        alignItems="center"
+      >
+        {children}
+      </Box>
+    </Button>
+  );
+
+  return inset ? (
+    <Box flexDirection="column" marginX={-inset}>
+      {button}
     </Box>
-  </Button>
-);
+  ) : (
+    button
+  );
+};
 
 /** What a pressable marked row shows below it, in line with its text. */
 export const RowBody = ({ children }: { children?: RenderChildren }) => (

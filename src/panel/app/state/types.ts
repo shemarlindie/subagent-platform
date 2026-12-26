@@ -1,6 +1,7 @@
 import type { MessageAttachment } from "../../../core/shared/attachments/model.ts";
 import type { Event } from "../../../core/shared/events/types.ts";
 import type { WslPaths } from "../../../core/shared/filesystem/wsl-paths.ts";
+import type { ReviewGroup } from "../../../core/shared/projects/project-review.ts";
 import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
 import type { SandboxSetupStatus } from "../../../core/shared/providers/types.ts";
 import type { PanelSettings } from "../../../core/shared/settings/settings-schema.ts";
@@ -244,6 +245,8 @@ export type Snapshot = {
   projectWorkers: Record<string, Worker[]>;
   /** Changes when a save can have changed a project's folder trust. */
   folderTrustRevision?: string;
+  /** Pending decisions across this conversation, including filtered tasks. */
+  projectReviews?: ReviewGroup[];
   /** Sandbox setups the user started here, by provider. */
   sandboxSetup: Record<string, SandboxSetupStatus>;
   projects: Project[];

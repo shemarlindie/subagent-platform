@@ -416,18 +416,6 @@ body[data-expanded-panel="true"]
   bottom: calc(100% + 8px);
   z-index: 1;
 }
-.task-folder-trust {
-  margin-inline: var(--detail-pad, 24px);
-}
-/* Keep the full path visible when the user decides which folder to trust. */
-.task-folder-trust .command {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.task-folder-trust p {
-  margin: 0;
-}
-
 .chat-footer > .chat-queue {
   padding-inline: var(--detail-pad, 24px);
 }

@@ -2,11 +2,17 @@ import { z } from "zod";
 
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { folderDecision } from "../../../../shared/projects/folder-trust.ts";
+import { approvalChange } from "../../../../shared/projects/project-approval.ts";
 import { browseProject } from "../../../features/projects/project-picker.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
 import {
+  changeProjectApproval,
+  projectApprovals,
+} from "../../../features/tasks/runtime/project-decision.ts";
+import {
   deletionConfirmation,
   missingRepositories,
+  taskId,
   tool,
 } from "./definition.ts";
 
@@ -48,6 +54,35 @@ async function trustTarget(c: Control, provider: string, path: string) {
 /** App-only tools for the user's registered projects. */
 export function projectTools(c: Control, owner: string) {
   return {
+    app_list_project_approvals: tool({
+      description:
+        "User interface only. List this owner's saved worker settings approvals.",
+      readOnly: true,
+      schema: z.strictObject({}),
+      run: () => projectApprovals(c, owner),
+    }),
+    app_update_project_approval: tool({
+      description:
+        "User interface only. Save the server choice for one approved checkout or revoke its project settings.",
+      schema: approvalChange,
+      run: (change) => changeProjectApproval(c, owner, change),
+    }),
+    app_stop_project_turn: tool({
+      description:
+        "User interface only. Stop a turn that was running when project access changed.",
+      schema: taskId.extend({ turn: z.number().int().positive() }),
+      run: async ({ task_id, turn }) => {
+        const task = c.active.get(task_id)?.task;
+
+        if (task?.owner !== owner || task.turn !== turn) {
+          return { stopped: false };
+        }
+
+        await c.interrupt(owner, task_id);
+
+        return { stopped: true };
+      },
+    }),
     app_read_folder_trust: tool({
       description:
         "User interface only: read the registered project's native folder trust.",
@@ -77,16 +112,19 @@ export function projectTools(c: Control, owner: string) {
           decision.repository,
         );
 
-        return trust.write(decision, check);
+        const { home, ...result } = await trust.write(decision, check);
+
+        if (!result.error && result.folder_trust.effective === "trusted") {
+          c.reviews.approvalSaved(owner, {
+            kind: "trust",
+            provider,
+            repository: result.folder_trust.repository,
+            home,
+          });
+        }
+
+        return result;
       },
-    }),
-    app_trust_task_folder: tool({
-      description:
-        "User interface only: trust this task's registered project and enable its settings from the next turn.",
-      schema: z.strictObject({
-        task_id: z.string(),
-      }),
-      run: ({ task_id }) => c.trustTaskFolder(owner, task_id),
     }),
     app_register_project: tool({
       description:

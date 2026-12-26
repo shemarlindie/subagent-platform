@@ -29,6 +29,10 @@ import {
   type TestContext,
 } from "vitest";
 
+import { checkoutIdentity } from "../../../src/core/service/features/projects/approvals.ts";
+import { Projects } from "../../../src/core/service/features/projects/projects.ts";
+import { Store } from "../../../src/core/service/features/tasks/storage/store.ts";
+import { Workspaces } from "../../../src/core/service/features/workspaces/workspace.ts";
 import type { AboutInfo } from "../../../src/core/shared/about/types.ts";
 import type { ProviderReadiness } from "../../../src/core/shared/providers/types.ts";
 import { fakeClaude } from "../../../src/providers/cli-test-harness.ts";
@@ -79,8 +83,10 @@ function nativeExecutable(bytes: Buffer) {
   );
 }
 
-async function claudeWorker(client: Client) {
-  const { result: workers } = await callJson(client, "list_workers");
+async function claudeWorker(client: Client, folder?: string) {
+  const { result: workers } = await callJson(client, "list_workers", {
+    repository: folder,
+  });
 
   return workers.find(
     (worker: { provider: string }) => worker.provider === "claude",
@@ -89,6 +95,32 @@ async function claudeWorker(client: Client) {
     models?: { value: string }[];
     model_discovery_error?: string;
   };
+}
+
+/** Isolate worker discovery from the host's own projects and approvals. */
+async function approvedService(name: string) {
+  const service = await extraService(name);
+  const store = new Store(join(service.data, "service.sqlite"));
+
+  try {
+    const projects = new Projects(
+      store.database,
+      new Workspaces(join(service.data, "worktrees"), []),
+    );
+
+    await projects.register(repository);
+
+    projects.approvals.allow(
+      { owner: "local", provider: "claude", repository },
+      checkoutIdentity(repository),
+      undefined,
+      false,
+    );
+  } finally {
+    store.close();
+  }
+
+  return service;
 }
 
 /** Connects over the packaged stdio entry, which starts the packaged service when none is running. */
@@ -447,10 +479,17 @@ describe("packed artifact", () => {
   });
 
   test("the packaged service runs the host's Claude Code for model discovery", async (context: TestContext) => {
-    const client = await connectStdio();
+    const service = await approvedService("data-discovery");
+
+    const client = await connectStdio(service, {
+      CLAUDE_CONFIG_DIR: join(service.data, "claude"),
+      ANTHROPIC_API_KEY: "test",
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:1",
+    });
 
     try {
-      const worker = await claudeWorker(client);
+      assert.equal((await claudeWorker(client)).models, undefined);
+      const worker = await claudeWorker(client, repository);
 
       if (!worker.readiness.ready && process.env.GITHUB_ACTIONS !== "true") {
         context.skip(
@@ -572,7 +611,7 @@ describe("packed artifact", () => {
       const alias = join(root, "claude-link");
       await symlink(dirname(supported), alias, directoryLink);
       const link = join(alias, basename(supported));
-      const overridden = await extraService("data-override");
+      const overridden = await approvedService("data-override");
 
       const client = await connectStdio(overridden, {
         SUBAGENT_PLATFORM_CLAUDE_PATH: link,

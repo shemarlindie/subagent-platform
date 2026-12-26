@@ -51,12 +51,12 @@ export const codexSettings = z
     project_config: settingSwitch(
       true,
       "Load project settings",
-      "Load configuration and skills from trusted projects.",
+      "Load trusted configuration and available repository skills. Restricted opening keeps skills. Turning this off disables both.",
     ),
     integrations: settingSwitch(
       true,
       "Use integrations",
-      "Load your Codex skills, MCP servers, apps, plugins and trusted hooks.",
+      "Load your Codex skills, MCP servers, apps, plugins and trusted hooks. Turning this off can disable protective hooks.",
     ),
     subagents: settingSwitch(
       true,
@@ -72,6 +72,8 @@ export const startOptions = z.strictObject({
 });
 
 export const storedOptions = codexSettings.unwrap().extend({
+  restricted_skills: z.literal(true).optional(),
+  /** Older tasks could grant trust during a turn. Only historical details use that boundary. */
   project_trust_from_turn: z.number().int().positive().optional(),
   context_usage: contextUsageSchema.optional(),
   token_usage: sessionTokens.optional(),
@@ -87,16 +89,6 @@ export const storedOptions = codexSettings.unwrap().extend({
     })
     .optional(),
 });
-
-/** A user grant starts at a turn boundary. */
-export function loadProjectSettings(
-  options: { project_config: boolean; project_trust_from_turn?: number },
-  turn: number,
-) {
-  return (
-    options.project_config && turn >= (options.project_trust_from_turn ?? 0)
-  );
-}
 
 export function settingRow(key: keyof z.infer<typeof codexSettings>) {
   return {

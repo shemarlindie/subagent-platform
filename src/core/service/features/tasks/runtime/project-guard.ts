@@ -1,4 +1,5 @@
-type ProjectAccess = {
+export type ProjectAccess = {
+  grant?: string;
   repository: string;
   inheritedFrom?: string;
   check?: () => void;

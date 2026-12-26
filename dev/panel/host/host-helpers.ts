@@ -10,6 +10,7 @@ import { PANEL_THEMES, PANEL_WIDTHS } from "../presets.ts";
 import type { PreviewRuntime } from "../scenarios/about.ts";
 import { withLongList } from "../scenarios/long-list-scenarios.ts";
 import type { PreviewPlanUsageState } from "../scenarios/plan-usage.ts";
+import { previewReview } from "../scenarios/project-reviews.ts";
 import { previewTool, type PreviewOptions } from "../scenarios/tools.ts";
 import { saveSettings } from "../scenarios/view-tools.ts";
 
@@ -361,6 +362,9 @@ export function fixtureResult(
   args: Record<string, unknown>,
   { longTaskList, ...options }: FixtureOptions,
 ) {
+  const review = previewReview(name, args);
+  if (review) return review;
+
   return name === "app_update_settings"
     ? saveSettings(args.set)
     : previewTool(name, args, longTaskList ? withLongList(options) : options);

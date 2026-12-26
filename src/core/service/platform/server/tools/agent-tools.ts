@@ -3,7 +3,7 @@ import { z } from "zod";
 import { attachmentsSchema } from "../../../../shared/attachments/model.ts";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { toWindowsPath } from "../../../../shared/filesystem/wsl-paths.ts";
-import type { FolderDecision } from "../../../../shared/projects/folder-trust.ts";
+import type { ManualAnswer } from "../../../../shared/projects/project-review.ts";
 import {
   conversation,
   MESSAGE_EVENTS,
@@ -79,14 +79,14 @@ export async function startTaskFromTool(
   authority: InputAuthority,
   directory: string | undefined,
   input: StartInput,
-  trust?: true | FolderDecision,
+  interaction?: true | ManualAnswer,
 ) {
-  let { repository } = input;
+  const session = host.sessionProject
+    ? await sessionProject(c, directory, input.repository)
+    : undefined;
 
-  if (host.sessionProject) {
-    repository = await sessionProject(c, directory, repository);
-  } else {
-    await autoRegisterChatProject(c, owner, directory, repository);
+  if (!session) {
+    await autoRegisterChatProject(c, owner, directory, input.repository);
   }
 
   // Null opts out of host correlation. Stored tasks use an optional string.
@@ -94,12 +94,12 @@ export async function startTaskFromTool(
     owner,
     {
       ...input,
-      repository,
+      repository: session?.repository ?? input.repository,
       conversation_id: input.conversation_id ?? undefined,
     },
     host,
     authority,
-    trust,
+    { interaction, alias: session?.alias },
   );
 }
 
@@ -121,7 +121,12 @@ export async function sendMessage(
     options,
   );
 
-  return { message_id, state, status: task.status };
+  return {
+    message_id,
+    state,
+    status: task.status,
+    ...(task.project_review && { waiting_reason: task.waiting_reason }),
+  };
 }
 
 /** Tools the parent agent calls; the panel uses some of them too. */
@@ -173,7 +178,7 @@ export function agentTools(context: ToolContext) {
       panel: true,
       conversation: "chat",
       description:
-        "Start a background task from the user's full request in description. Use attachments for material the worker wouldn't find on its own. If the result has workspace_fallback, tell the user the task runs directly in the project folder without an isolated worktree. To show an existing task, open the panel with its task_id instead of starting another.",
+        "Start a background task from the user's full request in description. If waiting_reason is Waiting for project approval, direct the user to Needs you. Keep the task ID and do not start it again. Use attachments for material the worker wouldn't find on its own. If the result has workspace_fallback, tell the user the task runs directly in the project folder without an isolated worktree. To show an existing task, open the panel with its task_id instead of starting another.",
       schema: startInput(host.sessionProject).extend({
         attachments: attachmentsSchema,
       }),
@@ -220,7 +225,7 @@ export function agentTools(context: ToolContext) {
     list_workers: tool({
       readOnly: true,
       description:
-        "List installed providers with their profiles, capabilities, readiness, models and any managed policy limits. Pass the task's repository when known, so its project settings apply. An unapproved folder reads what applies outside any project. When readiness.ready is false, report readiness.message to the user instead of retrying. An explicitly requested blocked choice fails. A blocked saved permission can have a fallback. The worker enforces policy when it runs.",
+        "List installed providers, profiles and capabilities. Pass the task's repository for project models, sign-in and managed limits. Before approval only installation details and cached models are available. When readiness.ready is false, report readiness.message to the user instead of retrying. An explicitly requested blocked choice fails. A blocked saved permission can have a fallback. The worker enforces policy when it runs.",
       schema: z.strictObject({
         repository: z.string().optional(),
         catalog: z
@@ -239,7 +244,7 @@ export function agentTools(context: ToolContext) {
       run: (a) => c.interrupt(owner, a.task_id, a.send_pending),
     }),
     send_message: tool({
-      description: `Send the worker a message. An idle task starts its next turn unless a retry, uncertain delivery or exhausted runtime budget holds its queue. Resolve the hold in the panel or raise the exhausted budget. New turns resume the session or start one with the conversation and recreate a removed worktree. While a turn runs, delivery decides how the message arrives. A task holds at most ${WAITING_MESSAGE_LIMIT} waiting messages, queued or pending steers, so further steers and queued messages fail until one is taken or removed. Returns message_id and state: started, pending_steer or queued. Read replies with list_messages.`,
+      description: `Send the worker a message. An idle task starts its next turn unless project review, a retry, uncertain delivery or an exhausted runtime budget holds it. Resolve the hold in the panel or raise the exhausted budget. New turns can recreate a removed worktree. If access changes, the worker may need a fresh session without prior context. While a turn runs, delivery decides how the message arrives. A task holds at most ${WAITING_MESSAGE_LIMIT} waiting messages, queued or pending steers, so further steers and queued messages fail until one is taken or removed. Returns message_id and state: started, pending_steer or queued. Read replies with list_messages.`,
       schema: messageInput,
       run: (a) => sendMessage(context, authority, a),
     }),

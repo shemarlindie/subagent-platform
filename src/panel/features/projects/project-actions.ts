@@ -1,3 +1,13 @@
+import type {
+  FolderDecision,
+  FolderTrust,
+  TrustPrompt,
+} from "../../../core/shared/projects/folder-trust.ts";
+import type {
+  ApprovalTurn,
+  ApprovalView,
+} from "../../../core/shared/projects/project-approval.ts";
+import type { GroupAnswer } from "../../../core/shared/projects/project-review.ts";
 import { selectedTask } from "../../app/state/selectors.ts";
 import type { Project, Snapshot, Task } from "../../app/state/types.ts";
 import type { UndoRecorder } from "../../app/state/undo-history.ts";
@@ -206,6 +216,68 @@ export class ProjectActions {
     ) {
       this.patch({ busy: false });
       this.context.clearProjectScope();
+    }
+  }
+
+  folderTrust(repository: string) {
+    return this.context.tool<FolderTrust>("app_read_folder_trust", {
+      provider: "codex",
+      repository,
+    });
+  }
+
+  setFolderTrust(decision: FolderDecision) {
+    return this.context.tool<TrustPrompt>("app_write_folder_trust", {
+      provider: "codex",
+      ...decision,
+    });
+  }
+
+  approvals() {
+    return this.context.tool<ApprovalView[]>("app_list_project_approvals");
+  }
+
+  /** A null switch revokes both approvals for this checkout. */
+  async saveApproval(
+    { provider, repository, version }: ApprovalView,
+    servers: boolean | null,
+  ) {
+    const result = await this.context.tool<{ active: ApprovalTurn[] }>(
+      "app_update_project_approval",
+      { provider, repository, version, servers },
+    );
+
+    this.context.run(() => this.context.refresh());
+
+    return result.active;
+  }
+
+  stopTurn({ task_id, turn }: ApprovalTurn) {
+    return this.context.tool<{ stopped: boolean }>("app_stop_project_turn", {
+      task_id,
+      turn,
+    });
+  }
+
+  /** Refresh after a conflicting answer too, so an obsolete card disappears. */
+  async answerReview(answer: GroupAnswer) {
+    const { connected, busy } = this.state();
+    if (!connected || busy || this.closed()) return;
+
+    this.patch({ busy: true });
+
+    try {
+      await this.context.tool("app_answer_project_review", answer);
+    } finally {
+      this.context.invalidateListReads();
+
+      if (!this.closed()) {
+        this.patch({ busy: false });
+
+        await this.context
+          .refresh()
+          .catch((error) => this.context.report(error));
+      }
     }
   }
 

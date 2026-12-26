@@ -691,6 +691,7 @@ export class Controller {
         return "rejected";
       }
 
+      this.patch({ projectReviews: view.project_reviews });
       const { pending } = request.args;
 
       if (pending && view.pending) {
@@ -908,6 +909,7 @@ export class Controller {
       ...patch,
       scopeVersion,
       tasks: [],
+      projectReviews: undefined,
       ...this.readCompletedPaging.reset(),
       taskListLoading: true,
       newTask: rescopedNewTask(this.state, patch, scopeVersion),

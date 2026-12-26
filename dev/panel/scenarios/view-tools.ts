@@ -1,9 +1,11 @@
+import { groupReviews } from "../../../src/core/shared/projects/project-review.ts";
 import type { PlanUsage } from "../../../src/core/shared/providers/plan-usage.ts";
 import {
   panelSettingsDefaults,
   type PanelSettings,
 } from "../../../src/core/shared/settings/settings-schema.ts";
 import type { Draft } from "../../../src/core/shared/tasks/conversation/drafts.ts";
+import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import type { PanelView } from "../../../src/panel/app/state/panel-view.ts";
 
 export type WaitRead = { revision: string; draft?: Draft | null };
@@ -105,10 +107,13 @@ export function withPreviewView(
   args: Record<string, unknown>,
   read: WaitRead,
   readPart: PartRead,
+  tasks: Task[],
   planUsage?: PlanUsage,
   autoRegisterChat = true,
 ) {
   if (draftOnly(args, read)) return read;
+
+  const conversation = (args.view as ViewParts).list.conversation_id;
 
   const view = composeView(args.view, (part, partArgs) =>
     part === "settings" ? previewPanelSettings : readPart(part, partArgs),
@@ -119,6 +124,11 @@ export function withPreviewView(
     view: {
       ...view,
       auto_register_chat: autoRegisterChat,
+      project_reviews: groupReviews(
+        tasks.filter(
+          (t) => !conversation || t.conversation_id === conversation,
+        ),
+      ),
       ...(planUsage && { plan_usage: planUsage }),
     },
   };
