@@ -35,7 +35,12 @@ export async function resolveHostProject(
   };
 }
 
-/** Only an exact checkout match can register the chat project. */
+/** A start targeting a subfolder of the chat checkout is a validation rejection. */
+export class ChatSubfolderError extends Error {
+  override name = "ChatSubfolderError";
+}
+
+/** Reject a subfolder of this checkout and leave other projects to normal access checks. */
 async function targetsChatRoot(root: string, repository: string) {
   if (!isAbsolute(repository)) return false;
   const actual = await realpath(repository).catch(() => undefined);
@@ -44,15 +49,20 @@ async function targetsChatRoot(root: string, repository: string) {
   // A nested checkout or linked worktree gets its own access check.
   if (actual && within(root, actual)) {
     const checkout = await gitRepositoryRoot(actual).catch(() => undefined);
-    if (checkout === root) throw new Error(`Use repository root: ${root}`);
+
+    if (checkout === root) {
+      throw new ChatSubfolderError(`Use the repository root ${root}`);
+    }
   }
 
   return false;
 }
 
 /**
- * The host directory can be a subfolder. An explicit task target must name
- * the checkout itself. Registration failures leave normal access checks in charge.
+ * Register the chat checkout from trusted host metadata. Only the transport
+ * can supply `directory`, which may be a subfolder. An explicit task target
+ * inside the checkout must name its root or this throws ChatSubfolderError.
+ * Registration failures leave normal access checks in charge.
  */
 export async function autoRegisterChatProject(
   c: Control,

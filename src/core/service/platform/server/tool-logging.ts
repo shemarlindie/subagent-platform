@@ -1,5 +1,6 @@
 import { AttachmentError } from "../../../shared/attachments/attachment-error.ts";
 import { SendRejectedError } from "../../../shared/tasks/conversation/send-errors.ts";
+import { ChatSubfolderError } from "../../features/projects/chat-project.ts";
 import { WORKTREE_NEEDS_GIT } from "../../features/workspaces/git.ts";
 import {
   errorCategory,
@@ -20,6 +21,7 @@ const rejectionMessages = new Set([
 
 function rejected(error: unknown) {
   return (
+    error instanceof ChatSubfolderError ||
     error instanceof SendRejectedError ||
     error instanceof PolicyRejectedError ||
     error instanceof AttachmentError ||
