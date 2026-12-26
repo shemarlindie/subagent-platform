@@ -103,7 +103,7 @@ check it.
   feedback.
 - Keep content from jumping as states change, per
   [Layout stability](docs/panel-architecture.md#layout-stability).
-- Follow the repository's Oxlint rules.
+- Follow the repository's Oxlint and Stylelint rules.
 - Put repository skills in `.agents/skills`, which Codex reads. Add a stub with
   the same frontmatter in `.claude/skills` that links to the shared skill.
 

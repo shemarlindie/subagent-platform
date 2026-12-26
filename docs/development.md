@@ -3,7 +3,8 @@
 Use this guide to build, run, change and check the project from a checkout. See
 [UI verification](ui-verification.md) for checking the panels in a browser.
 
-Run every command from the project root. You need Node.js 24 or later and Git.
+Run every command from the project root. The development tools require Git and
+Node.js 24.15 or newer on the 24.x line, or Node.js 26 or later.
 
 ## Setup
 
@@ -409,7 +410,12 @@ contract edits, and build first when a test reads `dist/`. Vitest hides console
 output from passing tests when it detects an agent. Add `--silent=false` to see
 the warnings and logs CI shows.
 
-Format edited files with:
+`npm run lint` checks CSS in `src` and `dev` with Stylelint. `npm run format`
+applies Stylelint fixes before Prettier formats the checkout. Keep
+comma-separated colors in the panel theme. Converting them can change rendered
+borders.
+
+For individual TypeScript files, run:
 
 ```sh
 npx prettier --write <files> && npx oxlint --fix <files> && npx prettier --write <files>
