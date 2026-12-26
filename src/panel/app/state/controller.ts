@@ -340,6 +340,11 @@ export class Controller {
     }
 
     const previous = this.state;
+
+    if ("repository" in patch && patch.repository !== previous.repository) {
+      patch = { ...patch, ...this.workerReads.reset() };
+    }
+
     this.state = patchState(previous, patch);
     // Every notification reruns each subscriber's selector.
     if (this.state === previous) return;
@@ -888,9 +893,6 @@ export class Controller {
 
     this.patch({
       ...patch,
-      ...("repository" in patch &&
-        patch.repository !== this.state.repository &&
-        this.workerReads.reset()),
       scopeVersion,
       tasks: [],
       ...this.readCompletedPaging.reset(),

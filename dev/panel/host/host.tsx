@@ -16,6 +16,7 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import { acceptsHostDirectory } from "../../../src/core/shared/panel/panel-contract.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import type { UiStatePersistence } from "../../../src/panel/app/state/types.ts";
 import { browserUiState } from "../../../src/panel/app/view-state.ts";
@@ -430,11 +431,9 @@ export function Host() {
       } else if (served === "fixture service") {
         result = await fixtureServiceCall(name, args);
       } else {
-        // A task link resolves its chat folder on a later context read.
         const input =
           name === "get_panel_context" &&
-          args.conversation_id !== null &&
-          !args.task_id
+          acceptsHostDirectory(args, current.threadId)
             ? { ...fixtureLaunchArgs(current), ...args }
             : args;
 

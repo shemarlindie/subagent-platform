@@ -86,7 +86,7 @@ async function fixture(t: TestContext) {
   return { dir, c, projects, repo, seed };
 }
 
-test("chat defaults use the latest owned task only for a single checkout", async (t) => {
+test("chat defaults use the latest owned task only for a single eligible checkout", async (t) => {
   const f = await fixture(t);
 
   const a = await f.repo("a");
@@ -115,6 +115,15 @@ test("chat defaults use the latest owned task only for a single checkout", async
     created_at: "2026-01-04",
   });
 
+  f.seed("deleted", join(f.dir, "deleted"), {
+    conversation_id: "chat-a",
+    project: a,
+  });
+
+  f.seed("unapproved", await f.repo("unapproved", false), {
+    conversation_id: "chat-a",
+  });
+
   assert.deepEqual(
     await resolvePanelContext(f.c, "alice", { conversation_id: "chat-a" }),
     {
@@ -137,7 +146,7 @@ test("chat defaults use the latest owned task only for a single checkout", async
     revision: "HEAD",
   });
 
-  f.seed("linked", join(f.dir, "linked"), {
+  f.seed("linked", b, {
     conversation_id: "chat-a",
     project: a,
   });
@@ -467,11 +476,22 @@ test("host correlation honors explicit values and isolates supported tools", () 
   );
 
   for (const name of ["open_subagent_platform", "get_panel_context"]) {
-    assert.deepEqual(
-      withConversation(hints(name), { conversation_id: null }, host),
-      {
-        conversation_id: null,
-      },
+    for (const conversation_id of [null, "another-chat"]) {
+      assert.deepEqual(
+        withConversation(hints(name), { conversation_id }, host),
+        {
+          conversation_id,
+        },
+      );
+    }
+
+    assert.equal(
+      withConversation(
+        hints(name),
+        { conversation_id: host.conversation },
+        host,
+      ).host_directory,
+      host.directory,
     );
 
     assert.equal(

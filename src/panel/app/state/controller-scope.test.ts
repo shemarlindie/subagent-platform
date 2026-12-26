@@ -478,9 +478,10 @@ test("a task link opens its checkout but resolves the next task's target from th
   const { controller, transport } = setup();
   transport.tasks = [task("b", "/b", "chat"), task("a", "/a", "chat")];
 
-  transport.context = {
-    panel_scope: { conversation_id: "chat", repository: "/a" },
-  };
+  const context = deferred<typeof transport.context>();
+
+  transport.handler = (name) =>
+    name === "get_panel_context" ? context.promise : undefined;
 
   controller.applyScope(
     {
@@ -495,7 +496,25 @@ test("a task link opens its checkout but resolves the next task's target from th
     false,
   );
 
-  await controller.start();
+  const starting = controller.start();
+  await flush();
+
+  // Advanced can finish a worker read before the chat folder is known.
+  controller.newTasks.openDelegate();
+  await flush();
+
+  context.resolve({
+    panel_scope: { conversation_id: "chat", repository: "/a" },
+  });
+
+  await starting;
+
+  assert.deepEqual(
+    transport.calls
+      .filter((call) => call.name === "list_workers")
+      .map((call) => call.args.repository),
+    [undefined, "/a"],
+  );
 
   expect(controller.getSnapshot()).toMatchObject({
     selected: "b",

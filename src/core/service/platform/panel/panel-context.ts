@@ -12,7 +12,10 @@ import {
   type PanelTaskList,
 } from "../../../shared/tasks/task-list.ts";
 import { resolveHostProject } from "../../features/projects/chat-project.ts";
-import { projectRepository } from "../../features/projects/projects.ts";
+import {
+  approvedFolder,
+  projectRepository,
+} from "../../features/projects/projects.ts";
 import type { Control } from "../../features/tasks/runtime/control.ts";
 import type { TaskFilters } from "../../features/tasks/storage/task-rows.ts";
 import { linkedCheckout } from "../../features/workspaces/checkout.ts";
@@ -44,6 +47,37 @@ export function taskPanelContext(task: Task) {
     },
     panel_selection: { task_id: task.id, tab: "chat" },
   } satisfies PanelOutput;
+}
+
+/** Session panes keep their latest task. A chat needs one available, approved checkout. */
+async function historyDefault(
+  c: Control,
+  owner: string,
+  conversation: string,
+  session: boolean,
+) {
+  if (session) {
+    const latest = c.store.latestInConversation(owner, conversation);
+    const repository = await approvedFolder(c, latest?.repository);
+
+    return {
+      repository,
+      revision:
+        repository === latest?.repository ? latest?.revision : undefined,
+    };
+  }
+
+  let only: string | undefined;
+
+  for (const { repository } of c.store.chatCheckouts(owner, conversation)) {
+    if ((await approvedFolder(c, repository)) !== repository) continue;
+    if (only) return undefined;
+    only = repository;
+  }
+
+  return only
+    ? c.store.latestInConversation(owner, conversation, only)
+    : undefined;
 }
 
 /** Correlation and defaults only. Registry and task ownership remain authoritative. */
@@ -79,24 +113,16 @@ export async function resolvePanelContext(
         )
       : undefined;
 
-  const source =
-    target ??
-    (conversationId && !args.repository && !hint?.repository
-      ? c.store.chatDefault(owner, conversationId, !session)
-      : undefined);
+  const requested = args.repository ?? target?.repository;
 
-  const requested = args.repository ?? source?.repository;
-  let repository = hint?.repository;
+  const history =
+    conversationId && !requested && !hint?.repository
+      ? await historyDefault(c, owner, conversationId, session)
+      : undefined;
 
-  if (!repository && requested) {
-    try {
-      repository = await projectRepository(c, requested);
-    } catch (error) {
-      if (args.repository || target) throw error;
-      // History is a default, not a requirement to keep an old checkout alive.
-      repository = undefined;
-    }
-  }
+  const repository = requested
+    ? await projectRepository(c, requested)
+    : (hint?.repository ?? history?.repository);
 
   if (target && repository !== target.repository) {
     throw new Error("Task belongs to a different repository");
@@ -126,8 +152,7 @@ export async function resolvePanelContext(
             repository,
             ...(project && { project }),
             revision:
-              args.revision ??
-              (source?.repository === repository ? source.revision : "HEAD"),
+              args.revision ?? target?.revision ?? history?.revision ?? "HEAD",
           }
         : {}),
     },

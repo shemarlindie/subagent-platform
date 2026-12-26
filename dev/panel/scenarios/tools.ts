@@ -140,7 +140,7 @@ function directoryPath(directory: unknown) {
 
 /**
  * Mirrors resolvePanelContext in src/core/service/platform/panel/panel-context.ts: an explicit or
- * host-directory project wins, then a sole checkout in the chat. Fixtures cannot
+ * host-directory project wins, then a sole eligible checkout in the chat. Fixtures cannot
  * run git, so an unregistered directory is offered as the candidate as is.
  */
 function panelContext(args: Record<string, unknown>, options: PreviewOptions) {
@@ -171,7 +171,12 @@ function panelContext(args: Record<string, unknown>, options: PreviewOptions) {
 
   const history =
     conversation && !target && !args.repository && !host
-      ? tasks.filter((task) => listed(task, { conversation_id: conversation }))
+      ? tasks.filter(
+          (task) =>
+            listed(task, { conversation_id: conversation }) &&
+            !missingTaskFolder(task) &&
+            projects.some((row) => row.repository === task.repository),
+        )
       : [];
 
   const source =

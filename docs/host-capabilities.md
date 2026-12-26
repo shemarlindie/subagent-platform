@@ -21,9 +21,9 @@ The service resolves context in this order:
 - `conversation_id: null` bypasses host correlation and means all chats.
 - Global launches ignore chat and directory context. The Codex chat list
   includes every project in that chat. New task prefers an explicit launch
-  target, then an approved chat folder. History can supply a default when the
-  chat's unarchived tasks share one checkout. Opening a task selects it without
-  making its checkout the default.
+  target, then the approved folder of that chat. History supplies a default only
+  when exactly one approved checkout with unarchived tasks is available. Opening
+  a task selects it without making its checkout the default.
 
 ## Codex
 

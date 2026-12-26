@@ -263,23 +263,26 @@ export class Store {
     );
   }
 
-  /** An owner's newest task, optionally limited to active history with a single checkout. */
-  chatDefault(owner: string, conversation: string, singleCheckout: boolean) {
+  /** Distinct checkout paths to check for a chat default, without loading task history. */
+  chatCheckouts(owner: string, conversation: string) {
+    return this.orm
+      .selectDistinct({ repository: tasks.repository })
+      .from(tasks)
+      .where(taskFilters(owner, { conversation, archived: "exclude" }))
+      .all();
+  }
+
+  /** The latest task in a session, or the latest unarchived task in a chat checkout. */
+  latestInConversation(
+    owner: string,
+    conversation: string,
+    repository?: string,
+  ): Task | undefined {
     const scope = taskFilters(owner, {
       conversation,
-      archived: singleCheckout ? "exclude" : "include",
+      repository,
+      archived: repository ? "exclude" : "include",
     });
-
-    if (singleCheckout) {
-      const checkouts = this.orm
-        .selectDistinct({ repository: tasks.repository })
-        .from(tasks)
-        .where(scope)
-        .limit(2)
-        .all();
-
-      if (checkouts.length !== 1) return undefined;
-    }
 
     return readTasks(this.orm, scope, newest, 1)[0];
   }
