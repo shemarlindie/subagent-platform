@@ -355,3 +355,53 @@ test("a project with no commit has one workspace, and a ready project restores t
   assert.equal(args.workspace_strategy, "current_repo");
   assert.equal(args.revision, "HEAD");
 });
+
+test("browsing chat projects keeps the draft and submits the linked launch checkout and revision", async (t) => {
+  const { controller, transport, user } = await setup(
+    t,
+    (transport) => {
+      transport.projects.push(
+        { repository: "/repo/b", kind: "repository" },
+        { repository: "/repo/linked", project: "/repo/b", kind: "repository" },
+      );
+
+      transport.tasks.push({
+        ...task("linked", "/repo/linked"),
+        project: "/repo/b",
+      });
+
+      configureModelDefaults(transport, {
+        "task.workspace_strategy": "worktree",
+      });
+    },
+    { conversation: "chat", start: false },
+  );
+
+  await act(async () => {
+    controller.applyScope(
+      {
+        panel_scope: {
+          conversation_id: "chat",
+          repository: "/repo/linked",
+          project: "/repo/b",
+          revision: "topic",
+        },
+      },
+      false,
+    );
+
+    await controller.start();
+  });
+
+  await user.click(screen.getByRole("button", { name: "New task" }));
+  const message = await screen.findByRole("textbox", { name: "Task message" });
+  await pasteText(user, message, "Check this checkout");
+  await selectOption(user, "Project scope", /\/repo\/a$/);
+  await user.click(message);
+  await user.keyboard("{Enter}");
+  const { args } = await startedTask(transport);
+  assert.equal(args.conversation_id, "chat");
+  assert.equal(args.repository, "/repo/linked");
+  assert.equal(args.revision, "topic");
+  assert.equal(args.description, "Check this checkout");
+});

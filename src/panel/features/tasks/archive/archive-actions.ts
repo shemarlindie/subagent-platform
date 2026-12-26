@@ -131,6 +131,7 @@ export class ArchiveActions {
         closed &&
         includes(closed) &&
         sameScope &&
+        before.chatProject === state.chatProject &&
         !state.selected &&
         !state.newTask &&
         state.previousTask === closed &&

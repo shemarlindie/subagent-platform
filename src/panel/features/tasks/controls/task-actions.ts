@@ -2,6 +2,7 @@ import { SendRejectedError } from "../../../../core/shared/tasks/conversation/se
 import type {
   BudgetRaise,
   Delivery,
+  TaskView,
 } from "../../../../core/shared/tasks/model.ts";
 import {
   isTimedPanelOperation,
@@ -9,11 +10,7 @@ import {
 } from "../../../../core/shared/tasks/panel-timing.ts";
 import { withFinalPeriod } from "../../../../core/shared/text.ts";
 import type { Task } from "../../../app/state/types.ts";
-import {
-  quote,
-  taskView,
-  type UndoEntry,
-} from "../../../app/state/undo-history.ts";
+import { quote } from "../../../app/state/undo-history.ts";
 import { errorMessage } from "../../../shared/utils/error-message.ts";
 import { randomId } from "../../../shared/utils/random-id.ts";
 import {
@@ -25,9 +22,16 @@ import {
   ArchiveActions,
   type ArchiveContext,
 } from "../archive/archive-actions.ts";
+import { findTask } from "../list/selectors.ts";
 import { PinActions } from "../pins/pin-actions.ts";
 import { UnreadActions } from "../unread/unread-actions.ts";
 import { boundedRequest } from "./bounded-request.ts";
+import {
+  QueueHistory,
+  withEditedMessage,
+  withoutQueuedMessages,
+  withQueueOrder,
+} from "./queue-edits.ts";
 import type { TimingReporter } from "./timing-reporter.ts";
 
 interface TaskActionContext extends ArchiveContext {
@@ -48,13 +52,8 @@ type PendingMessageRequest = {
 const UNCONFIRMED_SEND =
   "Delivery could not be confirmed. Your draft is kept. Retry the same message to safely check or complete delivery.";
 
-/** An undo entry whose steps resolve with a failure message, as actions do. */
-type ActionUndo = Omit<UndoEntry, "undo" | "redo"> & {
-  undo: () => Promise<string | undefined>;
-  redo: () => Promise<string | undefined>;
-};
-
-type RunOptions = {
+type RunOptions<T> = {
+  confirmed?: (result: T) => void;
   /** Resolve once the tool answers, refreshing in the background. */
   background?: boolean;
   /** Stop waiting after the bound and report this instead. */
@@ -77,16 +76,20 @@ export class TaskActions {
   readonly archive: ArchiveActions;
   /** Pins, moves and unpins tasks, without making the panel busy. */
   readonly pins: PinActions;
+  private readonly queueHistory: QueueHistory;
   private readonly sendRequests = new Map<string, PendingMessageRequest>();
 
   constructor(private context: TaskActionContext) {
     this.unread = new UnreadActions(context);
     this.archive = new ArchiveActions(context);
     this.pins = new PinActions(context);
+    this.queueHistory = new QueueHistory(context);
   }
 
   /** Reconciles local task changes with an accepted list. */
   settle(tasks: Task[]) {
+    this.queueHistory.settle();
+
     return this.unread.settle(this.pins.settle(this.archive.settle(tasks)));
   }
 
@@ -118,7 +121,7 @@ export class TaskActions {
 
     // The request is answered, so nothing about it needs remembering.
     this.context.forgetQuestion(request.id);
-    void this.context.refresh().catch((error) => this.context.report(error));
+    void this.refresh();
 
     return undefined;
   }
@@ -240,24 +243,24 @@ export class TaskActions {
 
   editQueued(task: Task, messageId: string, message: string) {
     const edit = (text: string) =>
-      this.run("app_edit_queued_message", {
-        task_id: task.id,
-        message_id: messageId,
-        message: text,
-      });
+      this.runQueue(
+        task.id,
+        "app_edit_queued_message",
+        { message_id: messageId, message: text },
+        (current, saved) => withEditedMessage(current, saved, messageId),
+      );
 
-    return this.recordUndo(
+    return this.queueHistory.change(
       task,
       () => edit(message),
       (queue) => {
         const previous = queue.find((m) => m.id === messageId)?.message;
 
         return (
-          previous !== undefined && {
+          previous !== undefined &&
+          previous !== message && {
             label: `Edited ${quote(previous)}`,
-            view: taskView(task.id, "chat", task.title),
             undo: () => edit(previous),
-            redo: () => edit(message),
           }
         );
       },
@@ -266,24 +269,25 @@ export class TaskActions {
 
   moveQueued(task: Task, messageId: string, index: number) {
     const move = (to: number) =>
-      this.run("app_move_queued_message", {
-        task_id: task.id,
-        message_id: messageId,
-        index: to,
-      });
+      this.runQueue(
+        task.id,
+        "app_move_queued_message",
+        { message_id: messageId, index: to },
+        withQueueOrder,
+      );
 
-    return this.recordUndo(
+    return this.queueHistory.change(
       task,
       () => move(index),
-      (queue) => {
-        const from = queue.findIndex((m) => m.id === messageId);
+      (queue, position) => {
+        const message = queue.find((m) => m.id === messageId);
+        if (!message) return false;
+        const from = position(message);
 
         return (
-          from >= 0 && {
-            label: `Moved ${quote(queue[from]?.message ?? "")}`,
-            view: taskView(task.id, "chat", task.title),
+          from !== index && {
+            label: `Moved ${quote(message.message)}`,
             undo: () => move(from),
-            redo: () => move(index),
           }
         );
       },
@@ -323,40 +327,64 @@ export class TaskActions {
 
   /** Renames a task, throwing when the service refuses. */
   async rename(task: Task, title: string) {
-    let previous = task.title;
-
     const rename = async (to: string) => {
-      await this.context.tool("app_rename_task", {
+      const saved = await this.context.tool<TaskView>("app_rename_task", {
         task_id: task.id,
         title: to,
       });
 
-      await this.context.refresh();
+      this.confirm(saved, (current) => ({ ...current, title: saved.title }));
+      void this.refresh();
+
+      return saved.title;
     };
 
     await this.context.undo.change(
-      () => {
-        // An earlier rename may have finished while this one waited.
-        previous = this.latest(task).title;
+      async () => {
+        const previous =
+          findTask(this.context.snapshot(), task.id)?.title ?? task.title;
 
-        return rename(title);
+        return { previous, saved: await rename(title) };
       },
-      () =>
-        previous === title
+      ({ previous, saved }) =>
+        previous === saved
           ? undefined
           : {
-              // Naming both titles identifies the task wherever the user is.
-              label: `Renamed ${quote(previous)} to ${quote(title)}`,
-              undo: () => rename(previous),
-              redo: () => rename(title),
+              label: `Renamed ${quote(previous)} to ${quote(saved)}`,
+              undo: async () => {
+                await rename(previous);
+              },
+              redo: async () => {
+                await rename(saved);
+              },
             },
     );
   }
 
-  /** Sets the speed of a task's next turn, throwing when the service refuses. */
+  /** Sets the next turn's speed, throwing when the service refuses. */
   async setSpeed(task: Task, speed: string) {
     await this.context.tool("app_set_task_speed", { task_id: task.id, speed });
-    await this.context.refresh();
+    // The next turn may already have consumed the override.
+    this.context.invalidateListReads();
+    void this.refresh();
+  }
+
+  /** A newer row already includes the write. Timestamps can tie, so merge only confirmed fields. */
+  private confirm(saved: TaskView, update: (current: Task) => Task) {
+    this.context.invalidateListReads();
+    const { tasks } = this.context.snapshot();
+
+    this.context.patch({
+      tasks: tasks.map((row) =>
+        row.id !== saved.id || row.updated_at > saved.updated_at
+          ? row
+          : update(row),
+      ),
+    });
+  }
+
+  private refresh() {
+    return this.context.refresh().catch((error) => this.context.report(error));
   }
 
   /**
@@ -369,94 +397,74 @@ export class TaskActions {
     ids: string[],
     label: (removed: Task["queue"]) => string,
   ) {
-    const remove = () =>
-      ids.length === 1
-        ? this.run("app_remove_queued_message", {
-            task_id: task.id,
-            message_id: ids[0],
-          })
-        : this.run("app_clear_queue", {
-            task_id: task.id,
-            ...(ids.length ? { message_ids: ids } : {}),
-          });
+    const single = ids.length === 1;
+    let targets = ids;
 
-    return this.recordUndo(task, remove, (queue) => {
-      // An earlier change may have removed some while this one waited.
-      const removed = queue.filter((m) => ids.includes(m.id));
+    const remove = async () => {
+      if (!targets.length) return;
 
-      return (
-        removed.length > 0 && {
-          label: label(removed),
-          // The messages leave the queue, so the change shows a toast.
-          toast: true,
-          // The label quotes one message, and the toast lists more.
-          ...(removed.length > 1
-            ? { items: removed.map((m) => m.message) }
-            : {}),
-          view: taskView(task.id, "chat", task.title),
-          undo: () =>
-            this.run("app_restore_queued_messages", {
-              task_id: task.id,
-              messages: removed.map((m) => ({
-                message_id: m.id,
-                index: queue.indexOf(m),
-              })),
-            }),
-          redo: remove,
-        }
+      return this.runQueue(
+        task.id,
+        single ? "app_remove_queued_message" : "app_clear_queue",
+        single ? { message_id: targets[0] } : { message_ids: targets },
+        (current) => withoutQueuedMessages(current, targets),
       );
+    };
+
+    return this.queueHistory.change(task, remove, (queue, position) => {
+      // Clear and Redo must skip messages an earlier change already removed.
+      const removed = queue.filter((m) => ids.includes(m.id));
+      if (!single) targets = removed.map((m) => m.id);
+      if (!removed.length) return false;
+
+      const messages = removed.map((m) => ({
+        message_id: m.id,
+        index: position(m),
+      }));
+
+      return {
+        label: label(removed),
+        toast: true,
+        items: removed.length > 1 ? removed.map((m) => m.message) : undefined,
+        undo: () =>
+          this.runQueue(task.id, "app_restore_queued_messages", { messages }),
+      };
     });
   }
 
-  /**
-   * Starts a queue action and remembers its `steps` once it succeeds,
-   * resolving with the action's failure message. The steps read the task's
-   * queue as the action starts, since earlier changes can finish while it
-   * waits. An action the panel refuses records nothing.
-   */
-  private recordUndo(
-    task: Task,
-    start: () => Promise<string | undefined>,
-    describe: (queue: Task["queue"]) => ActionUndo | false,
+  private runQueue(
+    id: string,
+    name: string,
+    args: Record<string, unknown>,
+    update?: (current: Task, saved: Task["queue"]) => Task,
   ) {
-    if (this.context.snapshot().busy || this.context.closed()) return start();
+    const before = findTask(this.context.snapshot(), id);
 
-    let steps: ActionUndo | false = false;
+    const confirmed = (saved: TaskView) =>
+      this.confirm(saved, (current) => {
+        this.queueHistory.confirm(before, current, saved);
 
-    return this.context.undo.change(
-      () => {
-        steps = describe(this.latest(task).queue);
+        return update ? update(current, saved.queue) : current;
+      });
 
-        return start();
-      },
-      (error) => {
-        if (error || !steps) return undefined;
-        const { undo, redo } = steps;
-
-        return {
-          ...steps,
-          undo: () => succeed(undo()),
-          redo: () => succeed(redo()),
-        };
-      },
+    return this.run(
+      name,
+      { task_id: id, ...args },
+      { background: true, confirmed },
     );
   }
 
-  /** The task as last loaded, which a change that waited reads as it starts. */
-  private latest(task: Task) {
-    return this.context.snapshot().tasks.find((t) => t.id === task.id) ?? task;
-  }
-
   /** Calls one task tool while marking the panel busy, then reloads. */
-  private async run(
+  private async run<T>(
     name: string,
     args: Record<string, unknown>,
     {
+      confirmed,
       background = false,
       timeoutMessage,
       failureMessage = errorMessage,
       track,
-    }: RunOptions = {},
+    }: RunOptions<T> = {},
   ): Promise<string | undefined> {
     if (this.context.snapshot().busy || this.context.closed()) {
       return "Wait for the last action.";
@@ -465,11 +473,11 @@ export class TaskActions {
     this.context.patch({ busy: true });
 
     try {
-      const call = this.context.tool(name, args);
+      const call = this.context.tool<T>(name, args);
       // Tracking first lets it observe a prompt outcome before this resolves.
       track?.(call);
 
-      await (timeoutMessage
+      const result = await (timeoutMessage
         ? boundedRequest(
             () => call,
             timeoutMessage,
@@ -485,24 +493,19 @@ export class TaskActions {
             },
           )
         : call);
+
+      // Releasing busy can start a waiting refresh synchronously.
+      confirmed?.(result);
     } catch (error) {
       return failureMessage(error);
     } finally {
       this.context.patch({ busy: false });
     }
 
-    const refresh = this.context
-      .refresh()
-      .catch((error) => this.context.report(error));
+    const refresh = this.refresh();
 
     if (!background) await refresh;
 
     return undefined;
   }
-}
-
-/** Rejects with an action's failure message. */
-async function succeed(result: Promise<string | undefined>) {
-  const error = await result;
-  if (error) throw new Error(error);
 }

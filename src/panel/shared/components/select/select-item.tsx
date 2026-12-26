@@ -36,7 +36,12 @@ export function SelectItem({
           <Icon name={option.icon} size={10} className="select-worker-icon" />
         )}
         <span className="select-item-text">
-          <Label>{option.label}</Label>
+          <Label
+            className={option.labelSuffix ? "select-item-label" : undefined}
+          >
+            {option.label}
+            {option.labelSuffix}
+          </Label>
           {option.description && (
             <span className="select-item-description">
               {option.description}

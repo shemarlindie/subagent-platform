@@ -2,6 +2,10 @@ import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 
 import { panelOutputSchema } from "../../../shared/panel/panel-contract.generated.ts";
+import {
+  openingListProject,
+  type PanelOutput,
+} from "../../../shared/panel/panel-contract.ts";
 import type { PanelTaskList } from "../../../shared/tasks/task-list.ts";
 import type { TaskFilters } from "../../features/tasks/storage/task-rows.ts";
 import type { HostPanel } from "../host/host-adapter.ts";
@@ -9,22 +13,12 @@ import { productGlyphIcons } from "../server/product-glyph.ts";
 import { panelContextInput, type PanelContextInput } from "./panel-context.ts";
 import { preloadPanelHtml, readPanelHtml } from "./panel-html.ts";
 
-type PanelContext = {
-  panel_scope: {
-    conversation_id: string | null;
-    repository?: string;
-    project?: string;
-    revision?: string;
-  };
-  panel_selection?: { task_id: string };
-} & Record<string, unknown>;
-
 /** The panel's tools and resource, named and annotated by the host. */
 export function delegationPanel(
   host: HostPanel,
   htmlPath: string,
-  initialTasks?: (filters: TaskFilters) => PanelTaskList,
-  context?: (args: PanelContextInput) => Promise<PanelContext>,
+  initialTasks: ((filters: TaskFilters) => PanelTaskList) | undefined,
+  context: (args: PanelContextInput) => Promise<PanelOutput>,
 ) {
   preloadPanelHtml(htmlPath);
 
@@ -49,9 +43,7 @@ export function delegationPanel(
       _meta: { ...host.toolMeta, ui: { resourceUri: host.uri } },
     },
     open: async (args: PanelContextInput) => {
-      const resolved = context
-        ? await context(args)
-        : { panel_scope: { conversation_id: args.conversation_id ?? null } };
+      const resolved = await context(args);
 
       // A task the host opens stays listed even when it's archived.
       const selected = resolved.panel_selection?.task_id;
@@ -69,9 +61,7 @@ export function delegationPanel(
           ...(initialTasks
             ? initialTasks({
                 conversation: resolved.panel_scope.conversation_id ?? undefined,
-                project:
-                  resolved.panel_scope.project ??
-                  resolved.panel_scope.repository,
+                project: openingListProject(resolved.panel_scope),
                 archived: "exclude",
                 include: selected ? [selected] : [],
               })

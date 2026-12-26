@@ -280,23 +280,6 @@ test("a successful queued refresh clears the earlier read's failure", async (t) 
   );
 });
 
-test("a successful refresh leaves an archive failure visible", async () => {
-  const { controller, transport } = setup();
-  const done = { ...task("a"), status: "completed" as const };
-  transport.tasks = [done];
-  await controller.start();
-
-  const write = transport.holdNext<ArchiveResult>("app_set_tasks_archived");
-  controller.run(() => controller.taskActions.archive.archive([done]));
-  await write.started;
-  write.reject(new Error("Archive unavailable."));
-  await flush();
-  await controller.refresh();
-
-  expect(controller.getSnapshot().tasks).toEqual([done]);
-  expect(controller.getSnapshot().actionFailure).toBe("Archive unavailable.");
-});
-
 test("the fallback refresh skips hidden panels and waits for a pending refresh", async () => {
   const { controller, transport, environment } = setupPolling("timeouts");
   transport.streamUpdates();
@@ -539,11 +522,38 @@ function transitions(controller: Controller, read: (tasks: Task[]) => boolean) {
   return values;
 }
 
-test("archive and undo change visibility once each even when lists omit the restored task", async () => {
+async function setupChatArchive() {
   const { controller, transport } = setup();
-  const done = { ...task("done"), status: "completed" as const };
-  transport.tasks = [done];
+  const done = { ...task("done", "/a", "chat"), status: "completed" as const };
+  const other = task("other", "/b", "chat");
+  transport.context = { panel_scope: { conversation_id: "chat" } };
+  transport.tasks = [done, other];
   await controller.start();
+  await controller.showProject("/a");
+
+  return { controller, transport, done, other };
+}
+
+test("a refused archive keeps the project filter and error through refreshes", async () => {
+  const { controller, transport, done, other } = await setupChatArchive();
+  const write = transport.holdNext<ArchiveResult>("app_set_tasks_archived");
+  controller.run(() => controller.taskActions.archive.archive([done]));
+  await write.started;
+  await controller.refresh();
+  const pending = controller.getSnapshot();
+  write.reject(new Error("Archive unavailable."));
+  await flush();
+  await controller.refresh();
+
+  const state = controller.getSnapshot();
+  expect(pending.chatProject).toBe("/a");
+  expect(state.tasks).toEqual([done, other]);
+  expect(state.chatProject).toBe("/a");
+  expect(state.actionFailure).toBe("Archive unavailable.");
+});
+
+test("archive and Undo change visibility once each and respect a project switch during Undo", async () => {
+  const { controller, transport, done, other } = await setupChatArchive();
 
   const visible = transitions(controller, (tasks) =>
     tasks.some((row) => row.id === done.id && !row.archived_at),
@@ -558,16 +568,22 @@ test("archive and undo change visibility once each even when lists omit the rest
 
     await write.started;
     expect(visible.at(-1)).toBe(!archive);
-    await controller.refresh();
+    if (archive) await controller.refresh();
+    else await controller.showProject("/b");
 
     const deliver = await holdList(controller, transport);
-    transport.tasks = archive ? [] : [done];
+    transport.tasks = archive ? [other] : [done, other];
     write.resolve({ task_ids: [done.id], skipped: [] });
     await change;
     await deliver();
   }
 
   expect(visible).toEqual([true, false, true]);
+
+  expect(controller.getSnapshot()).toMatchObject({
+    chatProject: "/b",
+    selected: undefined,
+  });
 });
 
 test("manual unread stays visible as the worker advances and a pre-save list arrives late", async () => {
@@ -614,6 +630,112 @@ test("a held wait's view older than the one applied is ignored", async () => {
   );
 });
 
+test.for(["title", "queued message"])(
+  "a late list cannot undo a confirmed %s or change the next Undo",
+  async (field) => {
+    const { controller, transport } = setup();
+    transport.streamUpdates();
+
+    const message = {
+      id: "m",
+      message: "Original",
+      from: "user",
+      delivery: "queue",
+    } as const;
+
+    const original = { ...task("a"), title: "Original", queue: [message] };
+    transport.tasks = [original];
+    await controller.start();
+
+    const rename = field === "title";
+
+    const current = () => {
+      const [row] = controller.getSnapshot().tasks;
+
+      return rename ? row?.title : row?.queue[0]?.message;
+    };
+
+    const values = [current()];
+
+    controller.subscribe(() => {
+      if (current() !== values.at(-1)) values.push(current());
+    });
+
+    const list = transport.holdNext<TaskList>("app_list_tasks");
+    const refresh = controller.refresh();
+    await list.started;
+    const tool = rename ? "app_rename_task" : "app_edit_queued_message";
+
+    transport.handler = (name, args) => {
+      if (name !== tool) return;
+
+      const value = String(rename ? args.title : args.message);
+
+      const saved = rename
+        ? { ...original, title: value }
+        : { ...original, queue: [{ ...message, message: value }] };
+
+      transport.tasks = [saved];
+
+      return saved;
+    };
+
+    const save = (value: string) =>
+      rename
+        ? controller.taskActions.rename(original, value)
+        : controller.taskActions.editQueued(original, message.id, value);
+
+    await save("First");
+    await save("Second");
+    const confirmed = current();
+    list.resolve({ tasks: [original] });
+    await refresh;
+
+    expect(confirmed).toBe("Second");
+    expect(values).toEqual(["Original", "First", "Second"]);
+    await controller.undo.undo(2);
+    await controller.undo.redo(2);
+
+    const edits = ["First", "Second", "First", "Original", "First", "Second"];
+    const writes = transport.calls.filter(({ name }) => name === tool);
+
+    expect(writes.map(({ args }) => args)).toEqual(
+      edits.map((text) =>
+        rename
+          ? { task_id: original.id, title: text }
+          : { task_id: original.id, message_id: message.id, message: text },
+      ),
+    );
+  },
+);
+
+test("a failed refresh reports the read error and leaves a saved rename reversible", async () => {
+  const { controller, transport } = setup();
+  transport.streamUpdates();
+  const original = task("a");
+  transport.tasks = [original];
+  await controller.start();
+  const titles: unknown[] = [];
+
+  transport.handler = (name, args) => {
+    if (name === "app_list_tasks" && titles.length === 1) {
+      throw new Error("List unavailable");
+    }
+
+    if (name !== "app_rename_task") return;
+    titles.push(args.title);
+
+    return { ...original, title: args.title };
+  };
+
+  await controller.taskActions.rename(original, "Saved");
+  await flush();
+  expect(controller.getSnapshot().error).toBe("List unavailable");
+  expect(controller.getSnapshot().tasks[0]?.title).toBe("Saved");
+  await controller.undo.undo();
+  expect(titles).toEqual(["Saved", original.title]);
+});
+
 async function holdPinChange(target: Task, pin: boolean) {
   const { controller, transport } = setup();
   transport.tasks = [target];
@@ -643,6 +765,7 @@ test("a refresh cannot reverse an unpin while the worker keeps updating", async 
     if (current()?.pin_position !== undefined) repinned();
   });
 
+  controller.applyScope({ ...transport.context, tasks: [pinned] }, false);
   const updated = { ...pinned, turn: 2 };
   transport.tasks = [updated];
   await controller.refresh();

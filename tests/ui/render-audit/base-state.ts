@@ -207,6 +207,8 @@ function serveActions(transport: FakeTransport) {
     transport.tasks = transport.tasks.map((task) =>
       task.id === id ? { ...task, ...change(task) } : task,
     );
+
+    return transport.tasks.find((task) => task.id === id);
   };
 
   const actions: Record<string, (args: Record<string, unknown>) => unknown> = {
@@ -227,24 +229,18 @@ function serveActions(transport: FakeTransport) {
 
       return {};
     },
-    app_move_queued_message: (args) => {
+    app_move_queued_message: (args) =>
       edit(args.task_id, ({ queue }) => {
         const moved = queue.filter(({ id }) => id !== args.message_id);
         const message = queue.find(({ id }) => id === args.message_id);
         if (message) moved.splice(Number(args.index), 0, message);
 
         return { queue: moved };
-      });
-
-      return {};
-    },
-    app_remove_queued_message: (args) => {
+      }),
+    app_remove_queued_message: (args) =>
       edit(args.task_id, ({ queue }) => ({
         queue: queue.filter(({ id }) => id !== args.message_id),
-      }));
-
-      return {};
-    },
+      })),
     app_set_tasks_archived: (args) => {
       const ids = args.task_ids as string[];
 

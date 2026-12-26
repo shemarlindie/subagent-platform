@@ -37,9 +37,11 @@ Choose **New task**, then pick a model and reasoning level under the message.
 The model also picks the worker, so choosing a Codex model runs the task on
 Codex. Your choice becomes the default for that profile.
 
-Click the project or branch to switch checkouts. **More options…** opens
-**Advanced task**, where you can set the workspace, permissions and budgets for
-one task without changing your defaults.
+Click the project or branch in **New task** to switch checkouts. Filtering a
+Codex chat by project doesn't change where the task runs.
+
+**More options…** opens **Advanced task**, where you can set the workspace,
+permissions and budgets for one task without changing your defaults.
 
 To attach files, drop or paste them on the message or choose **Attach files**. A
 message takes up to 20 files totaling 50 MiB.
@@ -48,6 +50,9 @@ message takes up to 20 files totaling 50 MiB.
 
 A task's dot is yellow when it needs input or waits for a rate limit, gray when
 queued, pulsing gray while working and the accent color when unread.
+
+When the project filter in Codex hides tasks that need your input, select the
+number beside the filter to open the first one.
 
 A worker's plan shows while it works. When it finishes, its reply can end with a
 recap and a question. In Codex, buttons under the reply send your answer. In
@@ -193,8 +198,8 @@ Claude Code uses the [checkout you opened](configuration.md#repository-access),
 so there is nothing to manage. If you remove a task's project in Codex, the task
 offers **Add project** in both apps.
 
-In Codex, open **Manage projects…** from the project menu to add, rename or
-remove projects and to change whether Codex trusts a folder.
+To manage projects or change folder trust in Codex, open **Delegated Work** in
+the sidebar and choose **Manage projects…** from the project menu.
 
 Removing a project revokes its approval. An approved parent folder or main
 checkout can still give access. **Also remove task data** deletes its tasks in
