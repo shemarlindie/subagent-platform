@@ -58,10 +58,7 @@ export async function observeTool<T>(
           ...fields,
           outcome: "rejected",
           error_type: error instanceof Error ? error.name : "NonError",
-          error_category:
-            error instanceof ProjectTargetError
-              ? "project"
-              : errorCategory(error),
+          error_category: errorCategory(error),
         });
       } else {
         logError("tool.completed", error, fields);

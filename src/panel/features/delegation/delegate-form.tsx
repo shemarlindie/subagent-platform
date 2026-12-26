@@ -141,13 +141,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
           project.workers,
         );
 
-        if (!result) {
-          setPrompt(undefined);
-
-          return false;
-        }
-
-        if ("folder_trust" in result) {
+        if (!result || "folder_trust" in result) {
           setPrompt(result);
 
           return false;

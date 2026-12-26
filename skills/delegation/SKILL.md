@@ -8,19 +8,17 @@ its contract. This skill covers the judgment calls they leave to you.
 
 ## Choose the repository
 
-In Claude Code, omit `repository` only for the session project. If `start_task`
-returns `review_project`, pass it to `open_panel`. Retry the same destination
-only after the user approves it and asks you to retry.
+In Claude Code, omit `repository` only for the session project.
 
 In Codex, use `get_current_project` or `list_projects` to find the repository.
 If host metadata is missing, use the absolute path from the task context.
 Ask if the project is unclear. Never guess or reuse a global last project.
 
-If Codex gets a `review_project` request, pass it to
-`open_subagent_platform`. Request one folder at a time. Wait for the user to
-approve and ask you to retry the same destination. If the panel cannot open,
-give the manual directions from the tool and reread the project list after
-approval.
+When a tool requests approval with `review_project`, pass the exact folder
+to `open_panel` in Claude Code or `open_subagent_platform` in Codex.
+Request one folder at a time. If the panel cannot open, give the tool's
+manual directions. Retry the same destination only after the user approves
+it and asks you to retry.
 
 Delegate against the actual repository. Never substitute pasted excerpts.
 

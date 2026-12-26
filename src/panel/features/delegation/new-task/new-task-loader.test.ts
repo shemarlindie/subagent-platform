@@ -83,11 +83,7 @@ test("refresh after losing approval preserves Advanced and the requested folder"
     }
   };
 
-  assert.equal(
-    await controller.newTasks.requestTask(values, "claude", "delegate"),
-    false,
-  );
-
+  await controller.newTasks.requestTask(values, "claude", "delegate");
   await controller.refresh();
   assert.equal(controller.getSnapshot().dialog, draft);
 
@@ -95,11 +91,14 @@ test("refresh after losing approval preserves Advanced and the requested folder"
   assert.equal(review?.repository, values.repository);
 
   const panel_scope = { conversation_id: null };
-  controller.applyScope({ panel_scope, review_project: "/another" }, false);
+
+  controller.applyScope(
+    { panel_scope, review_project: "/another", tasks: [] },
+    false,
+  );
 
   assert.equal(controller.getSnapshot().projectReview, review);
-  controller.projects.dismissReview();
-  assert.equal(controller.getSnapshot().projectReview, undefined);
+  assert.equal(controller.getSnapshot().tasks[0]?.id, "a");
 });
 
 test("replaying an approval request skips a project that has since been approved", async () => {

@@ -6,6 +6,7 @@ import { errorMessage } from "../../shared/utils/error-message.ts";
 import { renamedProject, withoutProject } from "./project-list.ts";
 import { mutateProject, type ProjectRemoval } from "./project-mutation.ts";
 import { projectUndoSteps } from "./project-undo.ts";
+import type { ProjectReviewState } from "./types.ts";
 
 interface ProjectActionContext {
   snapshot(): Snapshot;
@@ -316,7 +317,7 @@ export class ProjectActions {
   }
 
   /** A second launch cannot replace the folder waiting for the user's decision. */
-  review(repository: unknown, source: "launch" | "start") {
+  review(repository: unknown, source: ProjectReviewState["source"]) {
     if (
       this.closed() ||
       this.state().projectReview ||
@@ -330,7 +331,10 @@ export class ProjectActions {
     return true;
   }
 
-  /** A host may replay an old launch when the panel reloads. A rejected start takes precedence over a stale list. */
+  /**
+   * Save the project list and drop replayed requests for approved folders.
+   * A rejected start can be newer than the list, so its review stays open.
+   */
   listReceived(projects: Project[]) {
     const { projectReview } = this.state();
 
@@ -346,8 +350,29 @@ export class ProjectActions {
     });
   }
 
-  dismissReview() {
-    this.patch({ projectReview: undefined });
+  dismissReview(review: ProjectReviewState) {
+    if (this.state().projectReview === review) {
+      this.patch({ projectReview: undefined });
+    }
+  }
+
+  /** A late response belongs only to the request the user approved. */
+  async approveReview(review: ProjectReviewState) {
+    if (this.state().projectReview !== review || review.saving) return;
+
+    const saving = { ...review, saving: true, error: undefined };
+    this.patch({ projectReview: saving });
+
+    try {
+      await this.approveExact(review.repository);
+      this.dismissReview(saving);
+    } catch (error) {
+      if (this.state().projectReview === saving) {
+        this.patch({
+          projectReview: { ...review, error: errorMessage(error) },
+        });
+      }
+    }
   }
 
   /** Approve only the displayed path, keeping the current view and task defaults. */

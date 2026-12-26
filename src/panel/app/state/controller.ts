@@ -960,11 +960,11 @@ export class Controller {
         ),
       });
 
-      this.projects.review(data.review_project, "launch");
       this.readCompletedPaging.search();
       if (this.state.scopeKnown) this.newTasks.contextRead("ready");
     }
 
+    this.projects.review(data.review_project, "launch");
     if (refresh) this.revisions.due();
 
     return true;

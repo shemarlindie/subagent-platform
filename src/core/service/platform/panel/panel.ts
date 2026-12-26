@@ -14,6 +14,16 @@ import { productGlyphIcons } from "../server/product-glyph.ts";
 import { panelContextInput, type PanelContextInput } from "./panel-context.ts";
 import { preloadPanelHtml, readPanelHtml } from "./panel-html.ts";
 
+const panelInput = panelContextInput.extend({
+  review_project: z
+    .string()
+    .refine(
+      reviewableProject,
+      "Use the exact, printable absolute path from start_task.",
+    )
+    .optional(),
+});
+
 /** The panel's tools and resource, named and annotated by the host. */
 export function delegationPanel(
   host: HostPanel,
@@ -38,31 +48,17 @@ export function delegationPanel(
         "Open the Delegated Work panel beside this chat when the host supports it. Pass task_id to show an existing task, or an approved repository and revision to prefill New task. Pass review_project to show a folder for approval. Request one folder at a time. Wait for the user to approve and request a retry.",
       title: "Delegated Work",
       icons: productGlyphIcons,
-      inputSchema: panelContextInput.extend({
-        review_project: z.string().optional(),
-      }),
+      inputSchema: panelInput,
       outputSchema: panelOutputSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ...host.toolMeta, ui: { resourceUri: host.uri } },
     },
-    open: async ({
-      review_project,
-      ...args
-    }: PanelContextInput & { review_project?: string }) => {
-      if (review_project !== undefined) {
-        if (!reviewableProject(review_project)) {
-          throw new Error(
-            "Use the exact, printable absolute path from start_task.",
-          );
-        }
-
-        if (
-          args.task_id !== undefined ||
-          args.repository !== undefined ||
-          args.revision !== undefined
-        ) {
-          throw new Error("Pass review_project on its own.");
-        }
+    open: async ({ review_project, ...args }: z.infer<typeof panelInput>) => {
+      if (
+        review_project &&
+        (args.task_id !== undefined || args.repository || args.revision)
+      ) {
+        throw new Error("Pass review_project on its own.");
       }
 
       const resolved = await context(args);

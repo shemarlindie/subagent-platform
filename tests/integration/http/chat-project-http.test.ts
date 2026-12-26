@@ -116,31 +116,24 @@ test("Codex directs both callers to approve only the requested project", async (
 
     assert.equal(parent.status, 400);
     assert.equal(panel.status, 400);
-    const { error, review_project } = await panel.json();
     const agent = await parent.json();
-    assert.equal(review_project, target);
-    assert.equal(agent.review_project, target);
+    assert.match(agent.error, /open_subagent_platform/);
+    assert.ok(agent.error.includes(JSON.stringify({ review_project: target })));
 
-    assert.ok(
-      agent.error.includes(
-        "open_subagent_platform with " +
-          JSON.stringify({ review_project: target }),
-      ),
-    );
+    for (const { error, review_project } of [agent, await panel.json()]) {
+      assert.equal(review_project, target);
+      assert.ok(error.includes(target));
 
-    assert.ok(error.includes(target));
-
-    assert.ok(agent.error.endsWith(error));
+      if (target === repository) {
+        assert.match(error, /Allow tasks here/);
+      } else {
+        assert.match(error, /sidebar.*Manage projects… → Add project/);
+        assert.doesNotMatch(error, /Allow tasks here/);
+      }
+    }
 
     assert.deepEqual(registered(f), []);
     assert.equal(f.c.store.all().length, 0);
-
-    if (target === repository) {
-      assert.match(error, /Allow tasks here/);
-    } else {
-      assert.match(error, /sidebar.*Manage projects… → Add project/);
-      assert.doesNotMatch(error, /Allow tasks here/);
-    }
   }
 
   const other = await f.repo("other");
@@ -148,8 +141,6 @@ test("Codex directs both callers to approve only the requested project", async (
   await blockedStart(await f.repo("trusted/nested"));
 
   await f.setAuto(false);
-  const current = await f.post("/api/tools/get_current_project", {}, headers);
-  assert.match((await current.json()).result.next_step, /Allow tasks here/);
   await blockedStart(repository);
   await blockedStart(other);
 
@@ -182,6 +173,20 @@ test("a parent grant leaves a plain folder inside it available for separate appr
   const notes = join(f.dir, "notes");
   await mkdir(notes);
   await f.projects.register(f.dir, "parent");
+
+  const current = await f.post(
+    "/api/tools/get_current_project",
+    {},
+    {
+      ...f.bearer,
+      ...hostHeader(f.dir),
+    },
+  );
+
+  assert.match(
+    (await current.json()).result.next_step,
+    /Choose a Git repository inside it/,
+  );
 
   const start = (repository: string) =>
     f.post("/api/tools/start_task", startTask(repository), f.bearer);
@@ -272,7 +277,7 @@ test("HTTP auto-registration rejects model opt-out, body and cookie spoofing, an
   assert.deepEqual(registered(f), []);
 });
 
-test("MCP get_current_project reports the thread root without registering it", async (t) => {
+test("MCP keeps the thread root separate from a project approval request", async (t) => {
   const f = await fixture(t);
   const repository = await f.repo("mcp-project");
   const client = await f.connect();
@@ -316,12 +321,10 @@ test("MCP get_current_project reports the thread root without registering it", a
   assert.equal(denied.isError, true);
   assert.equal(denied._meta?.review_project, other);
 
-  const review = await client.callTool({
-    name: "open_subagent_platform",
-    arguments: { review_project: other },
-    _meta,
-  });
+  const open = (args: Record<string, unknown>) =>
+    client.callTool({ name: "open_subagent_platform", arguments: args, _meta });
 
+  const review = await open({ review_project: other });
   const launch = review.structuredContent as PanelOutput;
   assert.equal(launch.review_project, other);
   assert.equal(launch.panel_project_candidate?.repository, repository);
@@ -332,13 +335,7 @@ test("MCP get_current_project reports the thread root without registering it", a
     { review_project: "/misleading\npath" },
     { review_project: other, task_id: "x" },
   ]) {
-    const invalid = await client.callTool({
-      name: "open_subagent_platform",
-      arguments: args,
-      _meta,
-    });
-
-    assert.equal(invalid.isError, true);
+    assert.equal((await open(args)).isError, true);
   }
 
   assert.deepEqual(registered(f), []);

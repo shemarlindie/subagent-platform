@@ -7,6 +7,19 @@ import { powershellQuote, shellQuote } from "../../../core/shared/text.ts";
 import type { Snapshot, Task } from "../../app/state/types.ts";
 import type { Project } from "./types.ts";
 
+/** Check a replayed launch against the registry before showing it. */
+export function visibleProjectReview({
+  projectReview,
+  projectsLoaded,
+}: Snapshot) {
+  return {
+    review:
+      projectsLoaded || projectReview?.source === "start"
+        ? projectReview
+        : undefined,
+  };
+}
+
 type ProjectScopeState = Pick<
   Snapshot,
   "chatProject" | "project" | "repository"

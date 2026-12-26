@@ -2,6 +2,7 @@ import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import express from "express";
 
+import { toolFailure } from "../../../shared/panel/tool-reply.ts";
 import type { DraftUpdate } from "../../../shared/tasks/conversation/drafts.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import {
@@ -21,7 +22,7 @@ import { windowsDataHeader } from "../service/service-client.ts";
 import { Auth } from "./auth.ts";
 import { mcp } from "./mcp.ts";
 import { authRejectionLogger, requestLogging } from "./request-logging.ts";
-import { callTool, toolFailure } from "./tools.ts";
+import { callTool } from "./tools.ts";
 
 /** The host directory a stdio proxy forwards. Malformed values are ignored. */
 function hostDirectory(headers: express.Request["headers"]) {

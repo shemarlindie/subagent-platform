@@ -59,6 +59,7 @@ test("opting out stops new approvals for that owner and preserves prior access",
   const directory = hostDirectory(next);
   const current = await currentChatProject(f.control, "alice", directory);
   assert.match(current.next_step ?? "", /open_subagent_platform/);
+  assert.match(current.next_step ?? "", /Allow tasks here/);
 
   assert.ok(
     current.next_step?.includes(JSON.stringify({ review_project: next })),
@@ -246,15 +247,6 @@ test("an unregistered plain chat folder is reported, offered and never added", a
   await f.registerChat(folder);
 
   assert.deepEqual(f.projects.list(), []);
-  await f.projects.register(folder, "parent");
-
-  const parent = await currentChatProject(
-    f.control,
-    "alice",
-    hostDirectory(folder),
-  );
-
-  assert.match(parent.next_step ?? "", /Choose a Git repository inside it/);
 });
 
 test("a chat in a registered plain folder's subfolder resolves to that folder", async (t) => {

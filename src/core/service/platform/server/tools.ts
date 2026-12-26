@@ -1,7 +1,5 @@
 import { acceptsHostDirectory } from "../../../shared/panel/panel-contract.ts";
 import type { ToolFailure } from "../../../shared/panel/tool-reply.ts";
-import { ProjectReviewError } from "../../../shared/projects/project-review.ts";
-import { SendRejectedError } from "../../../shared/tasks/conversation/send-errors.ts";
 import type { InputAuthority, Task } from "../../../shared/tasks/model.ts";
 import { privateTaskFields } from "../../../shared/tasks/task-list.ts";
 import type { Control } from "../../features/tasks/runtime/control.ts";
@@ -102,18 +100,7 @@ export function withoutPrivateTaskState(result: unknown) {
   return result;
 }
 
-/** Keep programmatic recovery hints on both HTTP and MCP errors. */
-export function toolFailure(error: unknown): ToolFailure {
-  return {
-    error: error instanceof Error ? error.message : String(error),
-    ...(error instanceof SendRejectedError && { send_rejected: true }),
-    ...(error instanceof ProjectReviewError && {
-      review_project: error.repository,
-    }),
-  };
-}
-
-/** Report a tool failure to the host, including a proven rejection when a send can be retried. */
+/** MCP puts recovery hints in metadata, separate from the message. */
 export function toolError(failure: ToolFailure | string) {
   const { error: text, ...meta } =
     typeof failure === "string" ? { error: failure } : failure;

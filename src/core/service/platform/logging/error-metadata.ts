@@ -1,3 +1,4 @@
+import { ProjectTargetError } from "../../../shared/projects/project-review.ts";
 import { isBudgetFailure } from "../../../shared/tasks/failure.ts";
 
 /**
@@ -13,6 +14,7 @@ export function errorCategory(error: unknown) {
   if (!(error instanceof Error)) return "unknown";
   // Checked first: policy wording can mention networks or timeouts.
   if (error instanceof PolicyRejectedError) return "policy";
+  if (error instanceof ProjectTargetError) return "project";
   if ("code" in error && isBudgetFailure(error.code)) return "budget";
 
   const message = error.message.toLowerCase();

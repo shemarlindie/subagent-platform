@@ -1,28 +1,27 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 import {
   useController,
   useSnapshot,
 } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
-import { errorMessage } from "../../shared/utils/error-message.ts";
+import type { ProjectReviewState } from "./types.ts";
 
 interface ProjectReviewProps {
-  repository: string;
+  review: ProjectReviewState;
   inline: boolean;
 }
 
 /** Review the exact destination in place, keeping a blocked task's draft open. */
-export function ProjectReview({ repository, inline }: ProjectReviewProps) {
+export function ProjectReview({ review, inline }: ProjectReviewProps) {
   const controller = useController();
 
   const { connected, busy, projectCandidate, connection, dialog } = useSnapshot(
     ["connected", "busy", "projectCandidate", "connection", "dialog"],
   );
 
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const { repository, saving, error } = review;
   const cancel = useRef<HTMLButtonElement>(null);
 
   const label =
@@ -35,28 +34,7 @@ export function ProjectReview({ repository, inline }: ProjectReviewProps) {
   }
 
   function openChanged(open: boolean) {
-    if (!open && !saving) controller.projects.dismissReview();
-  }
-
-  async function approve() {
-    setSaving(true);
-    setError("");
-    const before = controller.getSnapshot();
-
-    try {
-      await controller.projects.approveExact(repository);
-      const after = controller.getSnapshot();
-
-      if (
-        after.scopeVersion === before.scopeVersion &&
-        after.projectReview === before.projectReview
-      ) {
-        controller.projects.dismissReview();
-      }
-    } catch (failure) {
-      setError(errorMessage(failure));
-      setSaving(false);
-    }
+    if (!open && !saving) controller.projects.dismissReview(review);
   }
 
   const title = "Allow tasks in this project?";
@@ -82,14 +60,14 @@ export function ProjectReview({ repository, inline }: ProjectReviewProps) {
         <Button
           ref={cancel}
           disabled={saving}
-          onClick={() => controller.projects.dismissReview()}
+          onClick={() => controller.projects.dismissReview(review)}
         >
           Cancel
         </Button>
         <Button
           variant="primary"
           disabled={saving || busy || !connected}
-          onClick={() => void approve()}
+          onClick={() => void controller.projects.approveReview(review)}
         >
           {saving ? "Adding…" : label}
         </Button>

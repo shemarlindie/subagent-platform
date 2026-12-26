@@ -1,6 +1,17 @@
 import { ProjectReviewError } from "../projects/project-review.ts";
 import { SendRejectedError } from "../tasks/conversation/send-errors.ts";
 
+/** Keep programmatic recovery hints on both HTTP and MCP errors. */
+export function toolFailure(error: unknown): ToolFailure {
+  return {
+    error: error instanceof Error ? error.message : String(error),
+    ...(error instanceof SendRejectedError && { send_rejected: true }),
+    ...(error instanceof ProjectReviewError && {
+      review_project: error.repository,
+    }),
+  };
+}
+
 /** Decode the same recovery hints from HTTP errors and MCP metadata. */
 export function toolReplyError(
   message: string,

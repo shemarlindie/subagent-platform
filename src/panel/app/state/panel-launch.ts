@@ -29,7 +29,7 @@ export function panelLaunch(state: Snapshot, scope: Scope, data: PanelData) {
     state.scopeKnown &&
     conversation === state.conversation
   ) {
-    return {};
+    return;
   }
 
   const candidate = projectCandidate(

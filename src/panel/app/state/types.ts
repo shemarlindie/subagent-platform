@@ -13,7 +13,10 @@ import type {
   FileDiffsState,
 } from "../../features/changes/types.ts";
 import type { PreviewFile } from "../../features/file-preview/file-format.ts";
-import type { Project } from "../../features/projects/types.ts";
+import type {
+  Project,
+  ProjectReviewState,
+} from "../../features/projects/types.ts";
 import type { Worker } from "../../features/providers/types.ts";
 import type {
   Defaults,
@@ -44,7 +47,6 @@ export type PanelData = {
     project?: unknown;
     revision?: string;
   };
-  /** A display-only approval request, independent of the chat and task defaults. */
   review_project?: string;
   panel_project_candidate?: {
     repository: string;
@@ -322,7 +324,7 @@ export type Snapshot = {
   /** A user action failure that stays visible until dismissed. */
   actionFailure?: string;
   loginRequired: boolean;
-  projectReview?: { repository: string; source: "launch" | "start" };
+  projectReview?: ProjectReviewState;
   dialog?: DialogState;
   formError: string;
   scopeVersion: number;

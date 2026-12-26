@@ -260,7 +260,7 @@ export class NewTaskLoader {
         throw error;
       }
 
-      return false as const;
+      return undefined;
     }
   }
 
@@ -279,7 +279,7 @@ export class NewTaskLoader {
     if (!newTask || state.busy || this.context.closed()) return undefined;
 
     this.context.patch({ busy: true });
-    let task: Task | TrustPrompt | false;
+    let task: Task | TrustPrompt | undefined;
 
     try {
       task = await this.requestTask(values, provider, "newTask", decision);
@@ -296,8 +296,7 @@ export class NewTaskLoader {
       return "The project or conversation changed while the task was starting. Check the original scope before retrying.";
     }
 
-    if (!task) return undefined;
-    if ("folder_trust" in task) return task;
+    if (!task || "folder_trust" in task) return task;
 
     // Chat's composer eases down from this box's height and takes over focus.
     await this.context.created(task, {
