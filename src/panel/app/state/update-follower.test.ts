@@ -207,6 +207,7 @@ test("a view request goes with each wait, and its view applies before the draft"
     draftRead: 1,
     scope: 1,
     projects: 0,
+    pins: 0,
     selection: 1,
     tab: 0,
   });

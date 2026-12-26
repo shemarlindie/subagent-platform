@@ -562,6 +562,7 @@ export class Controller {
       draftRead: this.draftFollower.reading(),
       scope: this.state.scopeVersion,
       projects: this.projectGeneration,
+      pins: this.taskActions.pins.generation,
       selection: this.selection.generation,
       tab: this.selection.tabIntent,
     };
@@ -611,7 +612,7 @@ export class Controller {
    * selected task's details. A list that no longer fits drops the view.
    */
   private async applyView({ view, request }: ViewRead): Promise<ApplyResult> {
-    if (this.staleListRead(request.scope, request.projects)) return "dropped";
+    if (this.staleListRead(request)) return "dropped";
 
     this.patch(viewSettings(view));
 
@@ -642,11 +643,9 @@ export class Controller {
       lacksNewSelection(request.args.list, view.list, this.state.selected) ||
       otherPages(request.args.list, this.state.readCompletedPages);
 
-    if (this.staleListRead(version, request.projects, outdated)) {
-      return "dropped";
-    }
+    if (outdated || this.staleListRead(request)) return "dropped";
 
-    const tasks = tasksInScope(view.list.tasks, this.state);
+    const tasks = this.listedTasks(view.list.tasks);
 
     const merged = this.timing.merge("view", view.list.tasks.length, () => {
       if (!this.acceptTaskList(tasks, view.list, request)) {
@@ -677,11 +676,17 @@ export class Controller {
     return "done";
   }
 
-  /** Project writes, and a newer selection a read lacks, make list reads stale. */
-  private staleListRead(scope: number, generation: number, lacking = false) {
+  /** Project and pin writes can invalidate a list the service already read. */
+  private staleListRead(request: ViewRequest) {
     return (
-      this.stale(scope) || generation !== this.projectGeneration || lacking
+      this.stale(request.scope) ||
+      request.projects !== this.projectGeneration ||
+      request.pins !== this.taskActions.pins.generation
     );
+  }
+
+  private listedTasks(tasks: Task[]) {
+    return this.taskActions.pins.settle(tasksInScope(tasks, this.state));
   }
 
   /** Reconciles removed approvals before reading tasks in the resulting scope. */
@@ -913,7 +918,7 @@ export class Controller {
     }
 
     this.applyProjectCandidate(data.panel_project_candidate);
-    this.applyOpeningTasks(data, scope);
+    this.applyOpeningTasks(data);
 
     this.contextRead("ready");
     if (refresh) this.revisions.due();
@@ -922,10 +927,7 @@ export class Controller {
   }
 
   /** Opening data can show tasks before refresh while respecting a restored view. */
-  private applyOpeningTasks(
-    data: PanelData,
-    scope: Pick<Snapshot, "conversation" | "repository" | "project">,
-  ) {
+  private applyOpeningTasks(data: PanelData) {
     const restored = this.restoredView;
     const restoredTaskView = restored?.selected || restored?.browsing;
 
@@ -935,7 +937,7 @@ export class Controller {
         : undefined;
 
     if (Array.isArray(data.tasks)) {
-      const tasks = tasksInScope(data.tasks, scope);
+      const tasks = this.listedTasks(data.tasks);
 
       // Opening data carries the full list, so select now as the refresh would
       // rather than showing the empty inspector until that read returns.

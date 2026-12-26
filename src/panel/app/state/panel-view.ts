@@ -78,6 +78,7 @@ export type ViewRequest = {
   draftRead: number;
   scope: number;
   projects: number;
+  pins: number;
   selection: number;
   tab: number;
 };

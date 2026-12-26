@@ -31,6 +31,19 @@ function pinLabel(verb: string, tasks: Task[]) {
 /** The pinned task IDs among `tasks`, from first to last. */
 const pinOrder = (tasks: Task[]) => pinnedTasks(tasks).map((task) => task.id);
 
+/** Numbers the listed tasks in `order` from 0, and unpins the others. */
+function withPinOrder(tasks: Task[], order: string[]) {
+  const positions = new Map(order.map((id, index) => [id, index]));
+
+  return tasks.map((task) => {
+    const position = positions.get(task.id);
+    if (position === task.pin_position) return task;
+    const { pin_position: _pinned, ...rest } = task;
+
+    return position === undefined ? rest : { ...rest, pin_position: position };
+  });
+}
+
 /**
  * Pins, moves and unpins tasks in the task list's Pinned group. Like
  * archiving, these show at once without making the panel busy, and the next
@@ -38,7 +51,25 @@ const pinOrder = (tasks: Task[]) => pinnedTasks(tasks).map((task) => task.id);
  * where it was.
  */
 export class PinActions {
+  // UndoHistory runs one change at a time, including undo and redo.
+  private pending?: { pins: TaskPin[]; order: string[] };
+  private settledWrites = 0;
+
   constructor(private context: TaskBatchContext) {}
+
+  /** A view requested before the last write settled can still carry the old order. */
+  get generation() {
+    return this.settledWrites;
+  }
+
+  /** Applies the pending pin change to a fresh list and keeps its original order for rollback. */
+  settle(tasks: Task[]) {
+    const change = this.pending;
+    if (!change) return tasks;
+    change.order = pinOrder(tasks);
+
+    return withPinOrder(tasks, reorderPins(change.order, change.pins));
+  }
 
   /** Pins tasks above the other pinned tasks, in the order given, or unpins them. */
   setPinned(tasks: Task[], pin: boolean) {
@@ -127,10 +158,10 @@ export class PinActions {
     return warning ? { warning } : undefined;
   }
 
-  /** Shows the pins at once, and puts the order back if the service fails. */
+  /** Shows the pins at once, then rolls back only changes the service didn't apply. */
   private async apply(pins: TaskPin[]): Promise<PinOutcome> {
-    const order = pinOrder(this.context.snapshot().tasks);
-    this.show(reorderPins(order, pins));
+    this.pending = { pins, order: [] };
+    this.context.patch({ tasks: this.settle(this.context.snapshot().tasks) });
 
     const { changed, failure } = await settleTaskBatches(
       pins,
@@ -139,32 +170,25 @@ export class PinActions {
         this.context.tool<PinResult>("app_set_task_pins", { pins: batch }),
     );
 
-    if (failure) this.show(order);
+    const { order } = this.pending;
+    this.pending = undefined;
+    this.settledWrites++;
+
+    const task_ids = changed.flatMap((result) => result.task_ids);
+    const skipped = changed.flatMap((result) => result.skipped);
+
+    if (failure || skipped.length) {
+      const saved = new Set(task_ids);
+      const applied = pins.filter((pin) => saved.has(pin.task_id));
+      const { tasks } = this.context.snapshot();
+
+      this.context.patch({
+        tasks: withPinOrder(tasks, reorderPins(order, applied)),
+      });
+    }
+
     if (failure && !changed.length) throw failure.error;
 
-    return {
-      task_ids: changed.flatMap((result) => result.task_ids),
-      skipped: changed.flatMap((result) => result.skipped),
-      ...(failure ? { failure } : {}),
-    };
-  }
-
-  /** Numbers the listed tasks in `order` from 0, and unpins the others. */
-  private show(order: string[]) {
-    if (this.context.closed()) return;
-    const { tasks } = this.context.snapshot();
-
-    this.context.patch({
-      tasks: tasks.map((task) => {
-        const index = order.indexOf(task.id);
-        const position = index < 0 ? undefined : index;
-        if (position === task.pin_position) return task;
-        const { pin_position: _pinned, ...rest } = task;
-
-        return position === undefined
-          ? rest
-          : { ...rest, pin_position: position };
-      }),
-    });
+    return { task_ids, skipped, ...(failure ? { failure } : {}) };
   }
 }

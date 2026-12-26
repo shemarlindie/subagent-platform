@@ -495,6 +495,7 @@ test("earlier Chat loads with the next view, and a view asked for before it load
     draftRead: 0,
     scope: 0,
     projects: 0,
+    pins: 0,
     tab: 0,
   };
 

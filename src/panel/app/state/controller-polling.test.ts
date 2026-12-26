@@ -537,6 +537,79 @@ test("a held wait's view older than the one applied is ignored", async () => {
   );
 });
 
+/** Starts a pin change and holds the service response across list refreshes. */
+async function holdPinChange(target: Task, pin: boolean) {
+  const { controller, transport } = setup();
+  transport.tasks = [target];
+  await controller.start();
+
+  const write = deferred<unknown>();
+
+  transport.handler = (name) =>
+    name === "app_set_task_pins" ? write.promise : undefined;
+
+  const change = controller.taskActions.pins.setPinned([target], pin);
+  await flush();
+
+  return { controller, transport, write, change };
+}
+
+test("a refresh cannot reverse an unpin while the worker keeps updating", async () => {
+  const running = task("running");
+  const pinned = { ...running, pin_position: 0 };
+
+  const { controller, transport, write, change } = await holdPinChange(
+    pinned,
+    false,
+  );
+
+  const current = () => controller.getSnapshot().tasks[0];
+  expect(current()?.pin_position).toBeUndefined();
+  const repinned = vi.fn();
+
+  controller.subscribe(() => {
+    if (current()?.pin_position !== undefined) repinned();
+  });
+
+  // A worker update arrives before the service has saved the unpin.
+  transport.tasks = [{ ...pinned, turn: 2 }];
+  await controller.refresh();
+  expect(current()?.turn).toBe(2);
+
+  // Another view read the old pins but arrives after the write succeeds.
+  const list = deferred<unknown>();
+
+  transport.handler = (name) =>
+    name === "app_list_tasks" ? list.promise : undefined;
+
+  const refresh = controller.refresh();
+  await flush();
+  write.resolve({ task_ids: [running.id], skipped: [] });
+  await change;
+  transport.handler = undefined;
+  transport.tasks = [{ ...running, turn: 3 }];
+  list.resolve({ tasks: [{ ...pinned, turn: 2 }] });
+  await refresh;
+  expect(current()?.turn).toBe(3);
+  expect(repinned).not.toHaveBeenCalled();
+});
+
+test("a failed pin keeps other pins received during the write", async () => {
+  const first = task("first");
+
+  const { controller, transport, write, change } = await holdPinChange(
+    first,
+    true,
+  );
+
+  transport.tasks = [first, { ...task("other"), pin_position: 0 }];
+  await controller.refresh();
+  expect(controller.getSnapshot().tasks[0]?.pin_position).toBeDefined();
+  write.reject(new Error("Pin failed"));
+  await expect(change).rejects.toThrow("Pin failed");
+  expect(controller.getSnapshot().tasks).toEqual(transport.tasks);
+});
+
 const projectReads = (transport: FakeTransport) =>
   transport.calls.filter(
     (call) => call.name === "list_workers" && call.args.repository,
