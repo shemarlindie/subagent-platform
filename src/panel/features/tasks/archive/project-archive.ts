@@ -4,15 +4,25 @@ import type { Controller } from "../../../app/state/controller.ts";
 import { projectTaskArgs } from "../../../app/state/task-list-read.ts";
 import type { Snapshot, Task, TaskList } from "../../../app/state/types.ts";
 import { TaskChangeError } from "../controls/task-batches.ts";
+import { listProject } from "../list/selectors.ts";
 
-/** A saved project's archive, or history outside the saved projects. */
+type ArchiveScope = { list: Snapshot } | { repository?: string };
+
+/** Read the current list's archive or a project archive across all chats. */
 export async function readArchivedTasks(
   controller: Controller,
-  repository?: string,
+  scope: ArchiveScope,
 ) {
+  const filters =
+    "list" in scope
+      ? {
+          conversation_id: scope.list.conversation ?? null,
+          project: listProject(scope.list),
+        }
+      : { conversation_id: null, archive_root: scope.repository ?? null };
+
   const { tasks } = await controller.tool<TaskList>("app_list_tasks", {
-    conversation_id: null,
-    archive_root: repository ?? null,
+    ...filters,
     archived: "only",
     read_completed: "all",
   });
