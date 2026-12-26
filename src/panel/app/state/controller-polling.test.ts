@@ -796,6 +796,40 @@ test("a failed pin keeps other pins received during the write", async () => {
   expect(controller.getSnapshot().tasks).toEqual(transport.tasks);
 });
 
+test("refreshes during and after a save keep the preview's wrap choice", async () => {
+  const { controller, transport } = setup();
+  await controller.start();
+
+  const settings = () => controller.getSnapshot().panelSettings;
+  const seen = [settings().changes_wrap_lines];
+
+  controller.subscribe(() => {
+    const wrapped = settings().changes_wrap_lines;
+    if (seen.at(-1) !== wrapped) seen.push(wrapped);
+  });
+
+  const write = transport.holdNext("update_settings");
+  const saving = controller.panelSettings.set("changes_wrap_lines", true);
+  await write.started;
+  expect(settings().changes_wrap_lines).toBe(true);
+
+  const old = { ...panelSettingsDefaults, row_icons: true };
+  transport.handler = (name) => (name === "view.settings" ? old : undefined);
+  await controller.refresh();
+  expect(settings().row_icons).toBe(true);
+
+  const read = transport.holdNext("view.settings");
+  const refreshing = controller.refresh();
+  await read.started;
+  const saved = { ...old, changes_wrap_lines: true };
+  transport.handler = (name) => (name === "view.settings" ? saved : undefined);
+  write.resolve({ values: { panel: saved } });
+  await saving;
+  read.resolve(old);
+  await refreshing;
+  expect(seen).toEqual([false, true]);
+});
+
 const projectReads = (transport: FakeTransport) =>
   transport.calls.filter(
     (call) => call.name === "list_workers" && call.args.repository,

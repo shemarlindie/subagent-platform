@@ -119,7 +119,6 @@ export class Controller {
   };
 
   readonly timing: TimingReporter = new TimingReporter(this.stateContext);
-  readonly panelSettings = new PanelSettingsActions(this.stateContext);
 
   private draftFollower = new DraftFollower({
     ...this.stateContext,
@@ -183,6 +182,12 @@ export class Controller {
   private readProjects = sharedRequest(() =>
     this.tool<Project[]>("list_projects"),
   );
+
+  readonly panelSettings = new PanelSettingsActions({
+    ...this.stateContext,
+    invalidateViews: this.invalidateListReads,
+    refresh: () => this.revisions.due(),
+  });
 
   readonly workerReads = new WorkerReads(this.stateContext);
 
@@ -646,7 +651,9 @@ export class Controller {
   private async applyView({ view, request }: ViewRead): Promise<ApplyResult> {
     if (this.staleListRead(request)) return "dropped";
 
-    this.patch(viewSettings(view));
+    const patch = viewSettings(view);
+    patch.panelSettings = this.panelSettings.settle(patch.panelSettings);
+    this.patch(patch);
 
     const removedProjects = this.reconcileProjects(view.projects);
 
