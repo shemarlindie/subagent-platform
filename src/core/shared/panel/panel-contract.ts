@@ -19,6 +19,10 @@ export interface PanelOutput {
   read_completed?: Record<string, number>;
 }
 
+/** A Codex chat lists every project, even when New task has a checkout. */
+export const openingListProject = (scope: PanelOutput["panel_scope"]) =>
+  scope.conversation_id ? undefined : (scope.project ?? scope.repository);
+
 /** A task link can resolve a different chat from the host supplying the folder. */
 export function acceptsHostDirectory(
   args: Record<string, unknown>,

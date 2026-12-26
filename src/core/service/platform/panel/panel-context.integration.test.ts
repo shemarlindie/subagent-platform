@@ -135,16 +135,20 @@ test("chat defaults use the latest owned task only for a single eligible checkou
     },
   );
 
-  const fromHost = await resolvePanelContext(f.c, "alice", {
+  const hint = {
     conversation_id: "chat-a",
     host_directory: pathToFileURL(a).href,
-  });
+  };
 
-  assert.deepEqual(fromHost.panel_scope, {
-    conversation_id: "chat-a",
-    repository: a,
-    revision: "HEAD",
-  });
+  for (const session of [false, true]) {
+    const context = await resolvePanelContext(f.c, "alice", hint, session);
+
+    assert.deepEqual(context.panel_scope, {
+      conversation_id: "chat-a",
+      repository: a,
+      revision: session ? "feature" : "HEAD",
+    });
+  }
 
   f.seed("linked", b, {
     conversation_id: "chat-a",
@@ -199,15 +203,15 @@ test("chat defaults use the latest owned task only for a single eligible checkou
 
 test("a chat list keeps linked and omitted projects and rejects included tasks from another chat or owner", async (t) => {
   const f = await fixture(t);
-  const a = await f.repo("a");
-  const b = await f.repo("b");
+  const a = join(f.dir, "a");
+  const b = join(f.dir, "b");
   f.seed("active", a, { conversation_id: "chat-a" });
   f.seed("other-chat", a, { conversation_id: "chat-b" });
   f.seed("other-owner", a, { owner: "bob", conversation_id: "chat-a" });
   const linked = join(f.dir, "linked");
   f.seed("linked", linked, { conversation_id: "chat-a", project: b });
 
-  const c = await f.repo("c");
+  const c = join(f.dir, "c");
 
   f.seed("done", c, {
     conversation_id: "chat-a",

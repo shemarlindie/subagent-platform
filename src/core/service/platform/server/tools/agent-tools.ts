@@ -133,7 +133,7 @@ export function agentTools(context: ToolContext) {
       readOnly: true,
       conversation: "panel",
       description:
-        "Resolve panel defaults for repository, revision and conversation from explicit arguments, host_directory or this conversation's sole eligible checkout. task_id selects an owned task. null conversation_id means all conversations. Never registers a project or starts work. For a returned panel_project_candidate, ask the user to use Allow tasks here in the panel.",
+        "Resolve panel defaults for repository, revision and conversation from explicit arguments, host_directory or this conversation's history. task_id selects an owned task. null conversation_id means all conversations. Never registers a project or starts work. For a returned panel_project_candidate, ask the user to use Allow tasks here in the panel.",
       schema: panelContextInput,
       run: (a) => resolvePanelContext(c, owner, a, host.sessionProject),
     }),

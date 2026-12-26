@@ -37,10 +37,14 @@ export const panelContextInput = z.strictObject({
 
 export type PanelContextInput = z.infer<typeof panelContextInput>;
 
-export function taskPanelContext(task: Task) {
+/** A task link selects its task, including when opened in the all-chats panel. */
+export function taskPanelContext(
+  task: Task,
+  conversation = task.conversation_id ?? null,
+) {
   return {
     panel_scope: {
-      conversation_id: task.conversation_id ?? null,
+      conversation_id: conversation,
       repository: task.repository,
       ...(task.project && { project: task.project }),
       revision: task.revision,
@@ -49,21 +53,53 @@ export function taskPanelContext(task: Task) {
   } satisfies PanelOutput;
 }
 
-/** Session panes keep their latest task. A chat needs one available, approved checkout. */
-async function historyDefault(
+/** Validate explicit arguments against the owned task before showing it. */
+async function openTask(c: Control, task: Task, args: PanelContextInput) {
+  if (
+    args.conversation_id != null &&
+    task.conversation_id !== args.conversation_id
+  ) {
+    throw new Error("Task belongs to a different conversation");
+  }
+
+  const repository = await projectRepository(
+    c,
+    args.repository ?? task.repository,
+  );
+
+  if (repository !== task.repository) {
+    throw new Error("Task belongs to a different repository");
+  }
+
+  if (args.revision && args.revision !== task.revision) {
+    throw new Error("Task uses a different revision");
+  }
+
+  return taskPanelContext(task, args.conversation_id);
+}
+
+/** Session panes keep their last revision. A Codex chat needs an unambiguous checkout. */
+async function checkoutDefault(
   c: Control,
   owner: string,
-  conversation: string,
+  conversation: string | null,
   session: boolean,
+  preferred?: string,
 ) {
+  if (!conversation || (preferred && !session)) {
+    return { repository: preferred };
+  }
+
   if (session) {
     const latest = c.store.latestInConversation(owner, conversation);
-    const repository = await approvedFolder(c, latest?.repository);
+
+    const repository =
+      preferred ?? (await approvedFolder(c, latest?.repository));
 
     return {
       repository,
       revision:
-        repository === latest?.repository ? latest?.revision : undefined,
+        latest?.repository === repository ? latest?.revision : undefined,
     };
   }
 
@@ -86,57 +122,32 @@ export async function resolvePanelContext(
   owner: string,
   args: PanelContextInput,
   session = false,
-) {
-  const target = args.task_id ? c.store.get(args.task_id, owner) : undefined;
+): Promise<PanelOutput> {
+  if (args.task_id) return openTask(c, c.store.get(args.task_id, owner), args);
+  const conversation = args.conversation_id ?? null;
 
-  if (
-    target &&
-    args.conversation_id != null &&
-    target.conversation_id !== args.conversation_id
-  ) {
-    throw new Error("Task belongs to a different conversation");
-  }
+  const hint = args.repository
+    ? undefined
+    : await resolveHostProject(c, owner, args.host_directory, session).catch(
+        (error: unknown) => {
+          // The panel still opens. Starting a task reports the problem.
+          if (error instanceof WindowsWorktreeError) return undefined;
+          throw error;
+        },
+      );
 
-  const conversationId =
-    args.conversation_id === null
-      ? null
-      : (args.conversation_id ?? target?.conversation_id ?? null);
+  const checkout = await checkoutDefault(
+    c,
+    owner,
+    conversation,
+    session,
+    args.repository
+      ? await projectRepository(c, args.repository)
+      : hint?.repository,
+  );
 
-  const hint =
-    args.repository === undefined && args.task_id === undefined
-      ? await resolveHostProject(c, owner, args.host_directory, session).catch(
-          (error: unknown) => {
-            // The panel still opens. Starting a task reports the problem.
-            if (error instanceof WindowsWorktreeError) return undefined;
-            throw error;
-          },
-        )
-      : undefined;
-
-  const requested = args.repository ?? target?.repository;
-
-  const history =
-    conversationId && !requested && !hint?.repository
-      ? await historyDefault(c, owner, conversationId, session)
-      : undefined;
-
-  const repository = requested
-    ? await projectRepository(c, requested)
-    : (hint?.repository ?? history?.repository);
-
-  if (target && repository !== target.repository) {
-    throw new Error("Task belongs to a different repository");
-  }
-
-  if (target && args.revision && args.revision !== target.revision) {
-    throw new Error("Task uses a different revision");
-  }
-
-  let project = target?.project;
-
-  if (!target && repository) {
-    project = (await linkedCheckout(repository)).project;
-  }
+  const repository = checkout?.repository;
+  const project = repository && (await linkedCheckout(repository)).project;
 
   return {
     ...(hint &&
@@ -146,25 +157,14 @@ export async function resolvePanelContext(
         panel_project_candidate: hint.candidate,
       }),
     panel_scope: {
-      conversation_id: conversationId,
-      ...(repository
-        ? {
-            repository,
-            ...(project && { project }),
-            revision:
-              args.revision ?? target?.revision ?? history?.revision ?? "HEAD",
-          }
-        : {}),
+      conversation_id: conversation,
+      ...(repository && {
+        repository,
+        ...(project && { project }),
+        revision: args.revision ?? checkout.revision ?? "HEAD",
+      }),
     },
-    ...(target
-      ? {
-          panel_selection: {
-            task_id: target.id,
-            tab: "chat",
-          },
-        }
-      : {}),
-  } satisfies PanelOutput;
+  };
 }
 
 /**

@@ -19,11 +19,7 @@ The service resolves context in this order:
 - An explicitly selected owned task supplies its own scope. Conflicting
   repository, revision or conversation arguments cause an error.
 - `conversation_id: null` bypasses host correlation and means all chats.
-- Global launches ignore chat and directory context. The Codex chat list
-  includes every project in that chat. New task prefers an explicit launch
-  target, then the approved folder of that chat. History supplies a default only
-  when exactly one approved checkout with unarchived tasks is available. Opening
-  a task selects it without making its checkout the default.
+- Global launches ignore chat and directory context.
 
 ## Codex
 
@@ -32,11 +28,14 @@ The service resolves context in this order:
 The panel advertises `inline` and `fullscreen` display modes and prefers
 `inline`. Codex decides the placement.
 
-| Entrypoint                          | Opens                                                                           |
-| ----------------------------------- | ------------------------------------------------------------------------------- |
-| `open_subagent_platform`            | The thread panel                                                                |
-| `app_open_subagent_platform_global` | The global panel. App-only.                                                     |
-| `start_task`                        | The new task's Chat on first open. An open chat keeps its filter and selection. |
+| Entrypoint                          | Opens                             |
+| ----------------------------------- | --------------------------------- |
+| `open_subagent_platform`            | The thread panel                  |
+| `app_open_subagent_platform_global` | The global panel. App-only.       |
+| `start_task`                        | The new task's Chat on first open |
+
+An open thread panel lists tasks across the chat. Background starts preserve its
+project filter and selection.
 
 The global entrypoint supplies the **Delegated Work** sidebar icon as
 [`brand-glyph-black.svg`](../assets/brand/brand-glyph-black.svg) and
@@ -93,10 +92,7 @@ The Codex [host adapter](architecture.md#host-adapters) advertises
 `capabilities.experimental["codex/sandbox-state-meta"]` and reads `sandboxCwd`
 as the directory hint. The service treats it as a local `file:` URI and resolves
 its canonical Git root. Without one, it uses the nearest registered folder, then
-the directory itself. It checks the result against approved projects. An
-unsupported, malformed, unavailable or unapproved hint falls back to explicit
-project selection or same-chat task history. The adapter reads directory context
-only and inherits no host permission profile.
+the directory itself. The adapter inherits no host permission profile.
 
 The adapter follows the public Codex source, last checked at `rust-v0.180.0`:
 
@@ -107,6 +103,11 @@ The adapter follows the public Codex source, last checked at `rust-v0.180.0`:
   `codex/sandbox-state-meta` as a deprecated alias of `codex/sandbox-state`.
 - [PathUri](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/utils/path-uri/src/lib.rs)
   defines the file URI form.
+
+**New task** uses an explicit launch target, then the chat's approved folder. If
+neither is available, history supplies a default only when exactly one approved
+checkout with unarchived tasks is available in that chat. Opening a task link
+leaves this choice alone.
 
 ### Composer mentions
 

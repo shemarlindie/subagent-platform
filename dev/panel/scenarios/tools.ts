@@ -1,5 +1,6 @@
 import "../../../src/providers/register.ts";
 
+import { openingListProject } from "../../../src/core/shared/panel/panel-contract.ts";
 import type { ProviderPolicy } from "../../../src/core/shared/providers/types.ts";
 import {
   windowActivity,
@@ -229,6 +230,8 @@ function panelContext(args: Record<string, unknown>, options: PreviewOptions) {
 /** Mirrors delegationPanel's open: the context plus the tasks in scope, with their read state. */
 function openPanel(args: Record<string, unknown>, options: PreviewOptions) {
   const context = panelContext(args, options);
+  const project = openingListProject(context.panel_scope);
+  const include = [context.panel_selection?.task_id];
 
   return {
     conversation_id: context.panel_scope.conversation_id,
@@ -239,18 +242,15 @@ function openPanel(args: Record<string, unknown>, options: PreviewOptions) {
             .filter((task) =>
               listed(task, {
                 conversation_id: context.panel_scope.conversation_id,
-                project: context.panel_scope.conversation_id
-                  ? undefined
-                  : (context.panel_scope.project ??
-                    context.panel_scope.repository),
-                include: [context.panel_selection?.task_id],
+                project,
+                include,
               }),
             )
             .map((task) => ({
               ...task,
               ...taskList.readFields(previewReadState(task.id)),
             })),
-          { include: [context.panel_selection?.task_id] },
+          { include },
         )
       : {}),
   };

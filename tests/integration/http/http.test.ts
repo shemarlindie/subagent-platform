@@ -345,34 +345,24 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     await checkSelectedTaskContext(client);
 
+    // The launch target and the chat's work can be in different projects.
     const scopedOpen = await client.callTool({
-      name: "open_subagent_platform",
-      arguments: { conversation_id: "conversation-a" },
-    });
-
-    assert.deepEqual(panel(scopedOpen).panel_scope, {
-      conversation_id: "conversation-a",
-      repository: dir,
-      revision: "HEAD",
-    });
-
-    assert.deepEqual(
-      (panel(scopedOpen).tasks as { id: string }[]).map((task) => task.id),
-      ["current-thread"],
-    );
-
-    // A different approved launch target cannot hide the conversation's tasks.
-    const anotherTarget = await client.callTool({
       name: "open_subagent_platform",
       arguments: { conversation_id: "conversation-c", repository: dir },
     });
 
-    assert.deepEqual(opened(anotherTarget), {
+    assert.deepEqual(panel(scopedOpen).panel_scope, {
+      conversation_id: "conversation-c",
+      repository: dir,
+      revision: "HEAD",
+    });
+
+    assert.deepEqual(opened(scopedOpen), {
       tasks: ["other-project"],
       counted: 0,
     });
 
-    assert.equal(scopedOpen._meta?.conversation_id, "conversation-a");
+    assert.equal(scopedOpen._meta?.conversation_id, "conversation-c");
     assert.equal(open._meta?.bootstrap, undefined);
     assert.equal(open._meta?.origin, undefined);
 
@@ -386,6 +376,11 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       conversation_id: "conversation-a",
       repository: dir,
       revision: "HEAD",
+    });
+
+    assert.deepEqual(opened(nativeOpen), {
+      tasks: ["current-thread"],
+      counted: 0,
     });
 
     const nativeTasks = await client.callTool({
