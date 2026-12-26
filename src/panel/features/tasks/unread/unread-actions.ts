@@ -4,7 +4,6 @@ import { quote, type UndoEntry } from "../../../app/state/undo-history.ts";
 import { chunks } from "../../../shared/utils/chunks.ts";
 import {
   settleTaskBatches,
-  TASK_BATCH_LIMIT,
   taskBatchWarning,
   type TaskBatchContext,
   type TaskBatchFailure,
@@ -336,7 +335,6 @@ export class UnreadActions {
 
     const { changed, failed, failure } = await settleTaskBatches(
       unread,
-      TASK_BATCH_LIMIT,
       async (batch) => {
         await this.context.tool("app_mark_tasks_read", {
           task_ids: batch.map((task) => task.id),

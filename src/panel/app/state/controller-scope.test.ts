@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 
 import { deferred, flush, setup, task } from "./controller-test-harness.ts";
 import { visibleTasks } from "./selectors.ts";
-import type { Task } from "./types.ts";
+import type { Task, TaskList } from "./types.ts";
 
 test("panel bootstrap explicitly requests global scope; host scope lists the whole chat without bootstrap", async () => {
   for (const explicit of [false, true]) {
@@ -83,24 +83,19 @@ test("a host scope supersedes a pending initial conversation", async () => {
 test("a project switch rejects an old list response and refreshes the current scope", async () => {
   const { controller, transport } = setup();
   await controller.start();
-  const gate = deferred<{ tasks: Task[] }>();
-
-  transport.handler = (name, args) => {
-    if (name === "app_list_tasks" && args.project === "/repo/b") {
-      return { tasks: [task("new", "/repo/b")] };
-    }
-
-    if (name === "app_list_tasks") return gate.promise;
-
-    return undefined;
-  };
-
+  const gate = transport.holdNext<TaskList>("app_list_tasks");
   const oldRefresh = controller.refresh();
-  await flush();
+  await gate.started;
+  transport.tasks = [task("new", "/repo/b")];
   await controller.changeProject("/repo/b");
   gate.resolve({ tasks: [task("stale")] });
   await oldRefresh;
-  await flush();
+
+  const reads = transport.calls.filter(
+    (call) => call.name === "app_list_tasks",
+  );
+
+  assert.equal(reads.at(-1)?.args.project, "/repo/b");
 
   assert.deepEqual(
     controller.getSnapshot().tasks.map((item) => item.id),
@@ -162,28 +157,18 @@ test("All chats preserves repository and discards a delayed conversation respons
 
   controller.setFilter("attention");
   controller.setSearch("old search");
-  const gate = deferred<{ tasks: Task[] }>();
-
-  transport.handler = (name, args) => {
-    if (name === "app_list_tasks" && args.conversation_id === "chat-a") {
-      return gate.promise;
-    }
-
-    if (name === "app_list_tasks") {
-      return {
-        tasks: [task("a", "/repo/a", "chat-a"), task("b", "/repo/a", "chat-b")],
-      };
-    }
-
-    return undefined;
-  };
-
+  const gate = transport.holdNext<TaskList>("app_list_tasks");
   const oldRefresh = controller.refresh();
-  await flush();
+  await gate.started;
+
+  transport.tasks = [
+    task("a", "/repo/a", "chat-a"),
+    task("b", "/repo/a", "chat-b"),
+  ];
+
   await controller.allChats();
   gate.resolve({ tasks: [task("stale", "/repo/a", "chat-a")] });
   await oldRefresh;
-  await flush();
   const state = controller.getSnapshot();
   assert.equal(state.conversation, undefined);
   assert.equal(state.repository, "/repo/a");
@@ -261,10 +246,7 @@ test("malformed scope data is rejected and the task list waits for a valid scope
 test("opening data selects the default task before the task-list read returns", async () => {
   const { controller, transport } = setup(true);
 
-  const listRead = deferred<{ tasks: Task[] }>();
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" ? listRead.promise : undefined;
+  const listRead = transport.holdNext<TaskList>("app_list_tasks");
 
   const done: Task = {
     ...task("done", "/repo/a", "chat"),
@@ -278,7 +260,7 @@ test("opening data selects the default task before the task-list read returns", 
 
   transport.tasks = [done, waiting];
   void controller.start();
-  await flush();
+  await listRead.started;
 
   transport.events.scope({
     panel_scope: { conversation_id: "chat" },
@@ -351,16 +333,11 @@ test("a list read that began before a selection can't drop it", async () => {
   transport.tasks = [task("listed")];
   await controller.start();
 
-  const gate = deferred<{ tasks: Task[] }>();
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" ? gate.promise : undefined;
-
+  const gate = transport.holdNext<TaskList>("app_list_tasks");
   const refresh = controller.refresh();
-  await flush();
+  await gate.started;
   // Undo reopens a task the read in flight still lacks.
   await controller.selection.select("reopened");
-  transport.handler = undefined;
   transport.tasks = [task("reopened"), task("listed")];
   gate.resolve({ tasks: [task("listed")] });
   await refresh;
@@ -413,13 +390,9 @@ test("a chat project filter survives a stale read and a background start, then a
   };
 
   await controller.start();
-  const old = deferred<{ tasks: Task[] }>();
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" ? old.promise : undefined;
-
+  const old = transport.holdNext<TaskList>("app_list_tasks");
   const read = controller.refresh();
-  await flush();
+  await old.started;
   await controller.showProject("/b");
 
   const open = {
@@ -429,7 +402,6 @@ test("a chat project filter survives a stale read and a background start, then a
 
   transport.tasks = [c, a, b];
   transport.events.scope({ ...open, result: c, tasks: [c] });
-  transport.handler = undefined;
   // The stale list contains the new selection but would remove the picker.
   old.resolve({ tasks: [b] });
   await read;
@@ -481,10 +453,8 @@ test("a task link changes chats without carrying a folder or worker state across
 
   transport.tasks = [task("b", "/b", "chat"), task("a", "/a", "chat")];
 
-  const context = deferred<typeof transport.context>();
-
-  transport.handler = (name) =>
-    name === "get_panel_context" ? context.promise : undefined;
+  const context =
+    transport.holdNext<typeof transport.context>("get_panel_context");
 
   controller.applyScope(
     {
@@ -500,7 +470,9 @@ test("a task link changes chats without carrying a folder or worker state across
   );
 
   const starting = controller.start();
-  await flush();
+  await context.started;
+  // The project group's menu can filter the opening list before the folder resolves.
+  await controller.showProject("/b");
 
   assert.equal(controller.getSnapshot().projectCandidate, undefined);
   // Advanced can finish a worker read before the chat folder is known.
@@ -524,7 +496,7 @@ test("a task link changes chats without carrying a folder or worker state across
     selected: "b",
     repository: "/a",
     revision: "HEAD",
-    chatProject: null,
+    chatProject: "/b",
   });
 
   assert.deepEqual(

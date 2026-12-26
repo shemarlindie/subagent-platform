@@ -14,8 +14,7 @@ interface ProjectActionContext {
   refresh(): Promise<void>;
   run(action: () => Promise<unknown>): void;
   report(error: unknown): void;
-  /** Marks a project write starting or ending, so views read before it are dropped. */
-  projectWrite(): void;
+  invalidateListReads(): void;
   /** Forgets a removed project in the current and reload-restored view. */
   clearProjectScope(): void;
   closeDialog(): void;
@@ -128,7 +127,7 @@ export class ProjectActions {
       scope === this.state().scopeVersion &&
       this.state().dialog === dialog;
 
-    this.context.projectWrite();
+    this.context.invalidateListReads();
     this.patch({ busy: true, formError: "" });
     let succeeded = false;
     const before = projects.find((p) => p.repository === repository);
@@ -165,7 +164,7 @@ export class ProjectActions {
     } catch (error) {
       if (active()) this.patch({ formError: errorMessage(error) });
     } finally {
-      this.context.projectWrite();
+      this.context.invalidateListReads();
 
       if (!this.closed()) {
         this.patch({ busy: false });
@@ -271,7 +270,7 @@ export class ProjectActions {
     }>("app_register_project", { repository });
 
     // A shared read can predate the registration.
-    this.context.projectWrite();
+    this.context.invalidateListReads();
     const projects = await this.context.tool<Project[]>("list_projects");
     const added = projects.find((row) => row.repository === registered);
     const state = this.state();
@@ -320,7 +319,7 @@ export class ProjectActions {
    * Fails if the task's path now leads to another folder.
    */
   async addAgain(repository: string) {
-    this.context.projectWrite();
+    this.context.invalidateListReads();
 
     try {
       await this.context.tool("app_register_project", {
@@ -328,7 +327,7 @@ export class ProjectActions {
         exact: true,
       });
     } finally {
-      this.context.projectWrite();
+      this.context.invalidateListReads();
     }
 
     if (this.closed()) return;

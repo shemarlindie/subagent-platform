@@ -25,12 +25,12 @@ import {
   ArchiveActions,
   type ArchiveContext,
 } from "../archive/archive-actions.ts";
-import { PinActions } from "../pins/pin-actions.ts";
+import { PinActions, type PinContext } from "../pins/pin-actions.ts";
 import { UnreadActions } from "../unread/unread-actions.ts";
 import { boundedRequest } from "./bounded-request.ts";
 import type { TimingReporter } from "./timing-reporter.ts";
 
-interface TaskActionContext extends ArchiveContext {
+interface TaskActionContext extends ArchiveContext, PinContext {
   timing: Pick<TimingReporter, "record">;
   refresh(): Promise<void>;
   report(error: unknown): void;
@@ -85,6 +85,11 @@ export class TaskActions {
     this.unread = new UnreadActions(context);
     this.archive = new ArchiveActions(context);
     this.pins = new PinActions(context);
+  }
+
+  /** Keeps local pin and read changes visible when a fresh task list arrives. */
+  settle(tasks: Task[]) {
+    return this.unread.settle(this.pins.settle(tasks));
   }
 
   /** Answers a worker's pending question from the task inspector. */

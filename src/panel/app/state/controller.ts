@@ -170,7 +170,8 @@ export class Controller {
   readonly selection: TaskSelection;
   private disposed = false;
   private started = false;
-  private projectGeneration = 0;
+  private listGeneration = 0;
+  private invalidateListReads = () => ++this.listGeneration;
   private arrivals = new TaskArrivals();
   private restoredView?: PersistedViewState;
   private persistedDialogs: PersistedDialogs;
@@ -223,7 +224,7 @@ export class Controller {
     ...this.stateContext,
     run: (action) => this.run(action),
     report: (error) => this.report(error),
-    projectWrite: () => ++this.projectGeneration,
+    invalidateListReads: this.invalidateListReads,
     clearProjectScope: () => this.clearProjectScope(),
     closeDialog: () => this.closeDialog(),
     submit: (operation) => this.submit(operation),
@@ -235,6 +236,7 @@ export class Controller {
   readonly taskActions = new TaskActions({
     timing: this.timing,
     ...this.stateContext,
+    invalidateListReads: this.invalidateListReads,
     open: (dialog) => this.open(dialog),
     report: (error) => this.report(error),
     forgetQuestion: (requestId) => this.session.remove("question", requestId),
@@ -348,6 +350,10 @@ export class Controller {
     this.state = patchState(previous, patch);
     // Every notification reruns each subscriber's selector.
     if (this.state === previous) return;
+
+    if (this.state.chatProject !== previous.chatProject) {
+      this.invalidateListReads();
+    }
 
     if (this.state.selected) {
       this.session.update("task", this.state.selected, { tab: this.state.tab });
@@ -566,8 +572,7 @@ export class Controller {
       args: viewArgs(this.state, this.restoredView?.selected),
       draftRead: this.draftFollower.reading(),
       scope: this.state.scopeVersion,
-      projects: this.projectGeneration,
-      chatProject: this.state.chatProject,
+      list: this.listGeneration,
       selection: this.selection.generation,
       tab: this.selection.tabIntent,
     };
@@ -589,8 +594,8 @@ export class Controller {
 
     if (this.stale(version)) return false;
 
-    // A task link identifies the task's checkout. Resolve the chat's launch
-    // target separately, keeping its selection while the read is in flight.
+    // A link opens the task before the chat's checkout resolves. Keep any
+    // selection or filter the user chose in the meantime.
     if (this.state.conversation) {
       const target = parsePanelScope(context.panel_scope);
 
@@ -599,7 +604,9 @@ export class Controller {
       }
 
       this.patch({
-        ...target,
+        repository: target.repository,
+        project: target.project,
+        revision: target.revision,
         ...projectCandidate(context.panel_project_candidate),
         scopeKnown: true,
       });
@@ -636,7 +643,7 @@ export class Controller {
    * selected task's details. A list that no longer fits drops the view.
    */
   private async applyView({ view, request }: ViewRead): Promise<ApplyResult> {
-    if (this.staleListRead(request.scope, request.projects)) return "dropped";
+    if (this.staleListRead(request)) return "dropped";
 
     this.patch(viewSettings(view));
 
@@ -664,13 +671,10 @@ export class Controller {
     // A list read that lacks a newer selection, or holds other pages than the
     // list asks for now, would undo them.
     const outdated =
-      request.chatProject !== this.state.chatProject ||
       lacksNewSelection(request.args.list, view.list, this.state.selected) ||
       otherPages(request.args.list, this.state.readCompletedPages);
 
-    if (this.staleListRead(version, request.projects, outdated)) {
-      return "dropped";
-    }
+    if (outdated || this.staleListRead(request)) return "dropped";
 
     const tasks = tasksInScope(view.list.tasks, this.state);
 
@@ -703,11 +707,9 @@ export class Controller {
     return "done";
   }
 
-  /** Project writes, and a newer selection a read lacks, make list reads stale. */
-  private staleListRead(scope: number, generation: number, lacking = false) {
-    return (
-      this.stale(scope) || generation !== this.projectGeneration || lacking
-    );
+  /** Project filters, project writes and pin changes can invalidate a list already read. */
+  private staleListRead(request: ViewRequest) {
+    return this.stale(request.scope) || request.list !== this.listGeneration;
   }
 
   /** Reconciles removed approvals before reading tasks in the resulting scope. */
@@ -810,7 +812,7 @@ export class Controller {
 
     this.patch({
       taskArrival: taskArrival?.id === selected ? undefined : taskArrival,
-      tasks: this.taskActions.unread.settle(tasks),
+      tasks: this.taskActions.settle(tasks),
       ...paging,
       chatProject,
       draft: this.draftFollower.retainListed(
@@ -944,7 +946,7 @@ export class Controller {
           data,
           this.restoredView,
           this.selection,
-          this.taskActions.unread,
+          this.taskActions,
         ),
       });
 

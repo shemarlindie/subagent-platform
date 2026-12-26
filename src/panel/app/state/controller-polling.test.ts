@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { panelSettingsDefaults } from "../../../core/shared/settings/settings-schema.ts";
+import type { PinResult } from "../../../core/shared/tasks/pins.ts";
 import {
   claudeWorker,
   deferred,
@@ -12,7 +13,7 @@ import {
   type FakeTransport,
 } from "./controller-test-harness.ts";
 import type { Controller } from "./controller.ts";
-import type { Task } from "./types.ts";
+import type { Task, TaskList } from "./types.ts";
 
 /** Fake all timers or just timeouts when the clock should keep running. */
 function setupPolling(timers: "timeouts" | "all") {
@@ -312,13 +313,10 @@ test("the fallback refresh skips hidden panels and waits for a pending refresh",
   await flush();
   assert.equal(transport.updateReads.length, initial);
   environment.setHidden(false);
-  const gate = deferred<{ tasks: Task[] }>();
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" ? gate.promise : undefined;
+  const gate = transport.holdNext<TaskList>("app_list_tasks");
 
   vi.advanceTimersByTime(30000);
-  await flush();
+  await gate.started;
   const pending = transport.updateReads.length;
   assert.equal(pending, initial + 1);
   vi.advanceTimersByTime(60000);
@@ -535,6 +533,70 @@ test("a held wait's view older than the one applied is ignored", async () => {
     controller.getSnapshot().tasks.map((item) => item.id),
     ["current"],
   );
+});
+
+async function holdPinChange(target: Task, pin: boolean) {
+  const { controller, transport } = setup();
+  transport.tasks = [target];
+  await controller.start();
+
+  const write = transport.holdNext<PinResult>("app_set_task_pins");
+  const change = controller.taskActions.pins.setPinned([target], pin);
+  await write.started;
+
+  return { controller, transport, write, change };
+}
+
+test("a refresh cannot reverse an unpin while the worker keeps updating", async () => {
+  const running = task("running");
+  const pinned = { ...running, pin_position: 0 };
+
+  const { controller, transport, write, change } = await holdPinChange(
+    pinned,
+    false,
+  );
+
+  const current = () => controller.getSnapshot().tasks[0];
+  expect(current()?.pin_position).toBeUndefined();
+  const repinned = vi.fn();
+
+  controller.subscribe(() => {
+    if (current()?.pin_position !== undefined) repinned();
+  });
+
+  controller.applyScope({ ...transport.context, tasks: [pinned] }, false);
+  const updated = { ...pinned, turn: 2 };
+  transport.tasks = [updated];
+  await controller.refresh();
+  expect(current()?.turn).toBe(2);
+
+  // Another view read the old pins but arrives after the write succeeds.
+  const list = transport.holdNext<TaskList>("app_list_tasks");
+  const refresh = controller.refresh();
+  await list.started;
+  write.resolve({ task_ids: [running.id], skipped: [] });
+  await change;
+  transport.tasks = [{ ...running, turn: 3 }];
+  list.resolve({ tasks: [updated] });
+  await refresh;
+  expect(current()?.turn).toBe(3);
+  expect(repinned).not.toHaveBeenCalled();
+});
+
+test("a failed pin keeps other pins received during the write", async () => {
+  const first = task("first");
+
+  const { controller, transport, write, change } = await holdPinChange(
+    first,
+    true,
+  );
+
+  transport.tasks = [first, { ...task("other"), pin_position: 0 }];
+  await controller.refresh();
+  expect(controller.getSnapshot().tasks[0]?.pin_position).toBeDefined();
+  write.reject(new Error("Pin failed"));
+  await expect(change).rejects.toThrow("Pin failed");
+  expect(controller.getSnapshot().tasks).toEqual(transport.tasks);
 });
 
 const projectReads = (transport: FakeTransport) =>

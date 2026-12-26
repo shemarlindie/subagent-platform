@@ -3,7 +3,7 @@ import {
   reconcileChatProject,
   revealProject,
 } from "../../features/projects/chat-projects.ts";
-import type { UnreadActions } from "../../features/tasks/unread/unread-actions.ts";
+import type { TaskActions } from "../../features/tasks/controls/task-actions.ts";
 import { DEFAULT_PAGE, PAGES } from "../navigation/pages.ts";
 import { tasksInScope, type parsePanelScope } from "./scope-reconciliation.ts";
 import { unloadedCounts } from "./task-list-read.ts";
@@ -75,10 +75,10 @@ export function openingTasks(
   data: PanelData,
   restored: PersistedViewState | undefined,
   selection: TaskSelection,
-  unread: UnreadActions,
+  taskActions: TaskActions,
 ): Partial<Snapshot> {
   const tasks = Array.isArray(data.tasks)
-    ? unread.settle(tasksInScope(data.tasks, state))
+    ? taskActions.settle(tasksInScope(data.tasks, state))
     : undefined;
 
   const readCompleted = unloadedCounts(data.read_completed);

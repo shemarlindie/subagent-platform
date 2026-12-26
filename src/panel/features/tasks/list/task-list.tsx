@@ -100,6 +100,13 @@ export function TaskList() {
   const { project, filter, tasks, pinned, unpinned, groups } =
     visibleTaskList(list);
 
+  const skeleton = (
+    <TaskListSkeleton
+      grouped={!project}
+      filter={taskListLoading ? list.filter : filter}
+    />
+  );
+
   // The count includes read completed tasks the list hasn't loaded.
   const unloaded = listsReadCompleted(filter) ? unloadedTasks(list) : 0;
 
@@ -337,7 +344,7 @@ export function TaskList() {
       }
 
       // Until a search settles, the previous counts may belong to other groups.
-      if (!groups.length) return <TaskListSkeleton />;
+      if (!groups.length) return skeleton;
 
       return (
         <ProjectGroups
@@ -446,7 +453,7 @@ export function TaskList() {
           <LoadingSwap
             className="task-list-loading-swap"
             loading={taskListLoading}
-            skeleton={<TaskListSkeleton />}
+            skeleton={skeleton}
           >
             {taskListLoading ? null : (
               <>
