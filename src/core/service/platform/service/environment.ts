@@ -1,6 +1,5 @@
 // Development scripts load this module in plain Node, so it imports only Node
 // built-ins.
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, win32 } from "node:path";
 
@@ -59,25 +58,11 @@ export function workerEnvironment(
   );
 }
 
-let defaultDirectory: string | undefined;
-
+/** Resolve the configured path relative to the caller's working directory. */
 export function dataDirectory(env: NodeJS.ProcessEnv = process.env) {
   const configured = setting("DATA", env);
-  if (configured) return resolve(configured);
 
-  // Chosen once per process, so a directory created later can't move the
-  // token protection and folder guard away from the state already in use.
-  defaultDirectory ??= chooseDefaultDirectory();
-
-  return defaultDirectory;
-}
-
-function chooseDefaultDirectory() {
-  const shared = join(homedir(), ".local", "share");
-  const current = join(shared, "subagent-platform");
-  const legacy = join(shared, "subagent-extension-for-codex");
-
-  // Git and the database store worktree paths, so an install that has only the
-  // legacy directory keeps it.
-  return !existsSync(current) && existsSync(legacy) ? legacy : current;
+  return configured
+    ? resolve(configured)
+    : join(homedir(), ".local", "share", "subagent-platform");
 }

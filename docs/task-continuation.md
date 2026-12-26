@@ -75,7 +75,8 @@ To follow new releases again, remove the marketplace and add it without a tag.
 ## Preserve service state
 
 Windows and each WSL2 distro keep separate data and worker sessions, so back up
-each one you use.
+each one you use. If you used the old Codex plugin, follow the
+[migration guide](../MIGRATING.md) to keep using its data directory.
 
 1. Close your apps and wait for the service to exit.
 2. Back up the whole data directory, `~/.local/share/subagent-platform` by
@@ -91,8 +92,9 @@ To undo a database migration, see
 
 Uninstalling a plugin keeps the data directory,
 `~/.local/share/subagent-platform` by default. It holds your tasks, settings and
-the worktrees the service creates. For older installations, check
-[which directory the service uses](configuration.md#legacy-names).
+the worktrees the service creates. Check
+[`SUBAGENT_PLATFORM_DATA`](configuration.md#environment-variables) for an
+override before deleting anything.
 
 1. Finish or stop all tasks, then save any changes you want to keep from task
    worktrees.

@@ -295,7 +295,10 @@ the same values.
 | `PORT`                            | `17317`                                | Service listener port, on loopback by default.                                                                                            |
 | `SUBAGENT_PLATFORM_ORIGIN`        | `http://127.0.0.1:<PORT>`              | Standalone origin and CORS allowlist.                                                                                                     |
 
-The plugins and a checkout share the default data directory.
+The plugins and a checkout share the default data directory. If you used
+Subagent Extension for Codex, follow the [migration guide](../MIGRATING.md) to
+keep using your old directory and remove old variables from workers'
+environments.
 
 ### Service address
 
@@ -323,13 +326,3 @@ only a new NTFS directory, so restrict an existing one yourself.
 The plugin checks that it reached the real service before it sends the token.
 The [panel dev host](development.md#panel-dev-host) doesn't, so don't run it on
 a computer you share.
-
-### Legacy names
-
-Subagent Extension for Codex used other names:
-
-- The service ignores variables that start with `SUBAGENT_EXTENSION_FOR_CODEX_`.
-  [Rename them](../MIGRATING.md).
-- The service keeps using `~/.local/share/subagent-extension-for-codex` when
-  `~/.local/share/subagent-platform` doesn't exist. Leave it where it is,
-  because Git and the database store worktree paths.
