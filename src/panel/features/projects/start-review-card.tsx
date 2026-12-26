@@ -28,7 +28,7 @@ import {
 type StartReviewProps =
   | {
       review: ProjectReview;
-      title?: string;
+      title: string;
       cancelRef: Ref<HTMLButtonElement>;
       onAnswer: (answer: ReviewAnswer) => void;
     }
@@ -47,9 +47,19 @@ export function StartReviewCard(props: StartReviewProps) {
   const [servers, setServers] = useState(true);
   const [error, setError] = useState<string>();
   const { review } = props;
-  const { title, details, primary } = startReview(review);
+  const { title, paths, details, primary } = startReview(review);
   const disabled = busy || !connected;
   const manual = "onAnswer" in props;
+
+  const tasks = manual
+    ? [
+        {
+          request_id: review.id,
+          title: props.title,
+          workspace: review.workspace,
+        },
+      ]
+    : props.review.tasks;
 
   async function answer(cancel: boolean) {
     const decision = reviewAnswer(review, servers, cancel);
@@ -72,44 +82,23 @@ export function StartReviewCard(props: StartReviewProps) {
         <span>{providerName(review.provider, workers)}</span>
       </div>
       <code>{review.repository}</code>
-      {review.source !== review.repository && (
-        <p>
-          Settings source · <code>{review.source}</code>
+      {paths.map(([label, value]) => (
+        <p key={label}>
+          {label} · <code>{value}</code>
         </p>
-      )}
-      {review.home && (
-        <p>
-          Codex home · <code>{review.home}</code>
-        </p>
-      )}
-      {review.revision && (
-        <p>
-          Revision · <code>{review.revision}</code>
-        </p>
-      )}
-      {manual ? (
-        <div>
-          <strong>{props.title}</strong>
-          {review.workspace && review.workspace !== review.repository && (
-            <p>
-              Worktree · <code>{review.workspace}</code>
-            </p>
-          )}
-        </div>
-      ) : (
-        <ul>
-          {props.review.tasks.map((task) => (
-            <li key={task.request_id}>
-              <strong>{task.title}</strong>
-              {task.workspace && task.workspace !== review.repository && (
-                <p>
-                  Worktree · <code>{task.workspace}</code>
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      ))}
+      <ul>
+        {tasks.map((task) => (
+          <li key={task.request_id}>
+            <strong>{task.title}</strong>
+            {task.workspace && task.workspace !== review.repository && (
+              <p>
+                Worktree · <code>{task.workspace}</code>
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
       {manual ? (
         <Dialog.Description>{details.join(" ")}</Dialog.Description>
       ) : (

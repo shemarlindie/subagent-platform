@@ -223,14 +223,20 @@ export class NewTaskLoader {
     decision?: StartDecision,
     workers?: Worker[],
   ) {
+    const state = this.context.snapshot();
+
     if (decision) {
-      return this.sendStart(decision.request, {
+      if (decision.scope !== state.scopeVersion) {
+        throw new Error(
+          "The project or conversation changed. Review this draft again.",
+        );
+      }
+
+      return this.sendStart(decision.request, decision.scope, {
         request_id: decision.review.id,
         ...decision.answer,
       });
     }
-
-    const state = this.context.snapshot();
 
     const choices =
       workers ?? state.projectWorkers[values.repository] ?? state.workers;
@@ -255,11 +261,12 @@ export class NewTaskLoader {
 
     await this.context.addChatProjectForTask(values.repository);
 
-    return this.sendStart(request);
+    return this.sendStart(request, state.scopeVersion);
   }
 
   private async sendStart(
-    request: Record<string, unknown>,
+    request: StartPrompt["request"],
+    scope: number,
     project_answer?: ManualAnswer,
   ): Promise<Task | StartPrompt> {
     const result = await this.context.tool<
@@ -268,13 +275,14 @@ export class NewTaskLoader {
 
     if ("id" in result) return result;
 
-    return { review: result.project_review, request };
+    return { review: result.project_review, request, scope };
   }
 
   /** Cancel only this review. Its form and staged files remain editable. */
   cancelReview({ request, review }: StartPrompt) {
     return this.context.tool("start_task", {
-      ...request,
+      repository: request.repository,
+      description: request.description,
       project_answer: { request_id: review.id, action: "cancel" },
     });
   }

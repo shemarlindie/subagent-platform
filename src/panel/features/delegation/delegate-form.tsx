@@ -330,7 +330,6 @@ function DelegateForm({ dialog }: DelegateFormProps) {
       />
       <StartReviewDialog
         prompt={prompt}
-        busy={busy}
         onChoose={(choice) => void submit(choice)}
         onCancel={() => setPrompt(undefined)}
         restoreFocus={() => document.getElementById("submit")}

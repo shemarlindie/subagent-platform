@@ -139,8 +139,8 @@ test("a task that starts after the scope changes is not selected", async () => {
   assert.notEqual(controller.getSnapshot().selected, "late");
 });
 
-test("the composer follows project changes and closes for another conversation", async () => {
-  const { controller } = await started();
+test("the composer follows project changes without carrying an approval and closes for another conversation", async () => {
+  const { controller, transport } = await started();
 
   const follows = (scope: Record<string, unknown>) => {
     controller.applyScope({ panel_scope: scope }, false);
@@ -150,7 +150,27 @@ test("the composer follows project changes and closes for another conversation",
 
   controller.newTasks.open();
   await flush();
-  follows({ conversation_id: null, repository: "/repo/a" });
+
+  transport.handler = (name) =>
+    name === "start_task"
+      ? { project_review: { id: "review", kind: "allow" } }
+      : undefined;
+
+  const prompt = await controller.newTasks.start(values, "claude");
+  assert(prompt && typeof prompt !== "string");
+  follows({ conversation_id: null, repository: "/repo/b" });
+
+  const result = await controller.newTasks.start(values, "claude", undefined, {
+    ...prompt,
+    answer: { action: "allow" },
+  });
+
+  assert.equal(typeof result, "string");
+
+  assert.equal(
+    transport.calls.filter((call) => call.name === "start_task").length,
+    1,
+  );
 
   controller.applyScope({ panel_scope: { conversation_id: "chat-1" } }, false);
   assert.equal(controller.getSnapshot().newTask, undefined);

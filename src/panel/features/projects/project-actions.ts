@@ -1,4 +1,9 @@
 import type {
+  FolderDecision,
+  FolderTrust,
+  TrustPrompt,
+} from "../../../core/shared/projects/folder-trust.ts";
+import type {
   ApprovalTurn,
   ApprovalView,
 } from "../../../core/shared/projects/project-approval.ts";
@@ -214,6 +219,20 @@ export class ProjectActions {
     }
   }
 
+  folderTrust(repository: string) {
+    return this.context.tool<FolderTrust>("app_read_folder_trust", {
+      provider: "codex",
+      repository,
+    });
+  }
+
+  setFolderTrust(decision: FolderDecision) {
+    return this.context.tool<TrustPrompt>("app_write_folder_trust", {
+      provider: "codex",
+      ...decision,
+    });
+  }
+
   approvals() {
     return this.context.tool<ApprovalView[]>("app_list_project_approvals");
   }
@@ -233,7 +252,7 @@ export class ProjectActions {
     return result.active;
   }
 
-  async stopTurn({ task_id, turn }: ApprovalTurn) {
+  stopTurn({ task_id, turn }: ApprovalTurn) {
     return this.context.tool<{ stopped: boolean }>("app_stop_project_turn", {
       task_id,
       turn,

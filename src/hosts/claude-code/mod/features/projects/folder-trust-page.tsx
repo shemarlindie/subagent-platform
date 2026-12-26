@@ -1,8 +1,6 @@
 import {
   folderTrustHelp,
   type FolderDecision,
-  type FolderTrust,
-  type TrustPrompt,
 } from "../../../../../core/shared/projects/folder-trust.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Page } from "../../layout/page.tsx";
@@ -23,15 +21,11 @@ export const openTrust = () => view().local.navigate(OPEN, true);
 export function FolderTrustPage({ task }: { task: Task }) {
   const { local, controller, state, host } = view();
   if (!local.get(OPEN, false)) return null;
-  const { provider, repository } = task;
+  const { repository } = task;
 
   const { value, loading, error } = local.load(
-    READ + ":" + state.folderTrustRevision,
-    () =>
-      controller.tool<FolderTrust>("app_read_folder_trust", {
-        provider,
-        repository,
-      }),
+    `${READ}:${state.folderTrustRevision}:${repository}`,
+    () => controller.projects.folderTrust(repository),
   );
 
   const busy = local.get(BUSY, false);
@@ -42,10 +36,11 @@ export function FolderTrustPage({ task }: { task: Task }) {
     local.set(BUSY, true);
 
     try {
-      const result = await controller.tool<TrustPrompt>(
-        "app_write_folder_trust",
-        { provider, repository, choice, version: value.version },
-      );
+      const result = await controller.projects.setFolderTrust({
+        repository,
+        choice,
+        version: value.version,
+      });
 
       if (result.error) {
         local.hold(ERROR, result.error);

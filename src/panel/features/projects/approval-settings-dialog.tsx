@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import type {
   ApprovalTurn,
@@ -22,6 +22,7 @@ import {
   stopHelp,
 } from "./approval-settings.ts";
 import { projectDisplayName } from "./selectors.ts";
+import { useProjectRead } from "./use-project-read.ts";
 
 interface CheckoutProps {
   approval: ApprovalView;
@@ -116,12 +117,6 @@ function RunningTurns({ turns, busy, stop }: TurnProps) {
   );
 }
 
-interface Read {
-  revision?: string;
-  approvals?: ApprovalView[];
-  error?: string;
-}
-
 type ApprovalSettingsProps = { repository?: string; onClose: () => void };
 
 /** Each opening reads the current checkouts. Ignore a response superseded by a settings change. */
@@ -131,43 +126,19 @@ export function ApprovalSettingsDialog({
 }: ApprovalSettingsProps) {
   const controller = useController();
   const revision = useSnapshot((state) => state.folderTrustRevision);
-  const [read, setRead] = useState<Read>();
-  const [attempt, retry] = useState(0);
+
+  const {
+    value: list,
+    error: readError,
+    reload,
+  } = useProjectRead(revision, () => controller.projects.approvals());
+
   const [path, select] = useState(repository);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [turns, setTurns] = useState<ApprovalTurn[]>([]);
 
-  useEffect(() => {
-    let current = true;
-
-    controller.projects.approvals().then(
-      (approvals) => {
-        if (current) {
-          setRead({
-            revision,
-            approvals: approvals.filter((item) => item.provider === "claude"),
-          });
-        }
-      },
-      (failure) => {
-        if (current) setRead({ revision, error: errorMessage(failure) });
-      },
-    );
-
-    return () => {
-      current = false;
-    };
-  }, [controller, revision, attempt]);
-
-  const loaded = read?.revision === revision ? read : undefined;
-  const list = loaded?.approvals;
   const selected = list?.find((item) => item.repository === path);
-
-  function reload() {
-    setRead(undefined);
-    retry(attempt + 1);
-  }
 
   function back() {
     select(undefined);
@@ -227,11 +198,11 @@ export function ApprovalSettingsDialog({
               {error}
             </p>
           )}
-          {!loaded && <p role="status">Loading approvals…</p>}
-          {loaded?.error && (
+          {!list && !readError && <p role="status">Loading approvals…</p>}
+          {readError && (
             <div>
               <p className="form-error" role="alert">
-                {loaded.error}
+                {readError}
               </p>
               <Button onClick={reload}>Retry</Button>
             </div>

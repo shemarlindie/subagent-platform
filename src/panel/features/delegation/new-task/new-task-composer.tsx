@@ -174,7 +174,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
       if (typeof failure === "string") {
         setPrompt(undefined);
         setError(failure);
-      } else if (failure) {
+      } else {
         setPrompt(failure);
       }
     })(event);
@@ -334,7 +334,6 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
       </form>
       <StartReviewDialog
         prompt={prompt}
-        busy={busy}
         onChoose={(choice) => void submit(choice)}
         onCancel={() => setPrompt(undefined)}
         restoreFocus={() => document.getElementById("new-task-message")}

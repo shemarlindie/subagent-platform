@@ -1,16 +1,16 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   folderTrustHelp,
   type FolderDecision,
-  type FolderTrust,
   type TrustPrompt,
 } from "../../../core/shared/projects/folder-trust.ts";
 import { useController } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
 import { errorMessage } from "../../shared/utils/error-message.ts";
 import { FolderTrustStatus } from "./folder-trust-status.tsx";
+import { useProjectRead } from "./use-project-read.ts";
 
 interface FolderTrustDialogProps {
   repository: string;
@@ -26,38 +26,23 @@ export function FolderTrustDialog({
 }: FolderTrustDialogProps) {
   const controller = useController();
   const cancel = useRef<HTMLButtonElement>(null);
+
+  const {
+    value,
+    error: readError,
+    reload,
+  } = useProjectRead(repository, () =>
+    controller.projects.folderTrust(repository),
+  );
+
   const [prompt, setPrompt] = useState<Partial<TrustPrompt>>();
   const [busy, setBusy] = useState(false);
-  const [attempt, retry] = useState(0);
-
-  useEffect(() => {
-    let current = true;
-
-    controller
-      .tool<FolderTrust>("app_read_folder_trust", {
-        provider: "codex",
-        repository,
-      })
-      .then(
-        (result) => {
-          if (current) setPrompt({ folder_trust: result });
-        },
-        (failure) => {
-          if (current) setPrompt({ error: errorMessage(failure) });
-        },
-      );
-
-    return () => {
-      current = false;
-    };
-  }, [controller, repository, attempt]);
-
-  const state = prompt?.folder_trust;
-  const error = prompt?.error;
+  const state = prompt ? prompt.folder_trust : value;
+  const error = prompt?.error ?? readError;
 
   function read() {
     setPrompt(undefined);
-    retry(attempt + 1);
+    reload();
   }
 
   async function save(choice: FolderDecision["choice"]) {
@@ -66,10 +51,11 @@ export function FolderTrustDialog({
     setPrompt({ folder_trust: state });
 
     try {
-      const result = await controller.tool<TrustPrompt>(
-        "app_write_folder_trust",
-        { provider: "codex", repository, choice, version: state.version },
-      );
+      const result = await controller.projects.setFolderTrust({
+        repository,
+        choice,
+        version: state.version,
+      });
 
       if (result.error) setPrompt(result);
       else onClose();

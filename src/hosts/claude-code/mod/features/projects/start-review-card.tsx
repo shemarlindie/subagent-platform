@@ -25,7 +25,7 @@ import { leaveListPage, openListPage } from "../tasks/list-view.ts";
 /** The same group is actionable from each listed task and from Needs you. */
 function ReviewCard({ group }: { group: ReviewGroup }) {
   const { local, controller, state } = view();
-  const { title, details, primary } = startReview(group);
+  const { title, paths, details, primary } = startReview(group);
   const key = `page:review:${group.id}`;
   const servers = local.get(key, true);
   const disabled = state.busy || !state.connected;
@@ -42,11 +42,11 @@ function ReviewCard({ group }: { group: ReviewGroup }) {
       blocking
     >
       <Text mono>{group.repository}</Text>
-      {group.source !== group.repository && (
-        <Help>Settings source · {group.source}</Help>
-      )}
-      {group.home && <Help>Codex home · {group.home}</Help>}
-      {group.revision && <Help>Revision · {group.revision}</Help>}
+      {paths.map(([label, value]) => (
+        <Help>
+          {label} · {value}
+        </Help>
+      ))}
       <Box flexDirection="column" gap="xs">
         {group.tasks.map((row) => (
           <Box key={row.request_id} flexDirection="column">

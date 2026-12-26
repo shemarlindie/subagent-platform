@@ -5,6 +5,7 @@ import type {
 import { splitModel } from "../../../core/shared/providers/model-provider.ts";
 import type { GitState } from "../../../core/shared/tasks/model.ts";
 import type { Worker } from "../../app/state/types.ts";
+import type { uploadArguments } from "../attachments/draft-file.ts";
 import { runsInPlace } from "../projects/selectors.ts";
 import type { DelegateValues } from "./delegate-values.ts";
 import { workerFor } from "./delegation.ts";
@@ -12,7 +13,9 @@ import { taskPermission } from "./task-permission.ts";
 
 /** Retain the submitted arguments while the user reviews, even across catalog refreshes. */
 export interface StartPrompt {
-  request: Record<string, unknown>;
+  scope: number;
+  request: ReturnType<typeof startTaskArguments> &
+    ReturnType<typeof uploadArguments>;
   review: ProjectReview;
 }
 

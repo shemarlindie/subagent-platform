@@ -177,13 +177,15 @@ export function ProjectApprovals() {
   const path = local.get<string>(PAGE);
   if (path === undefined) return null;
 
-  const { value, loading, error } = local.load(
-    READ + ":" + state.folderTrustRevision,
-    () => controller.projects.approvals(),
+  const {
+    value: list,
+    loading,
+    error,
+  } = local.load(READ + ":" + state.folderTrustRevision, () =>
+    controller.projects.approvals(),
   );
 
-  const list = value?.filter((entry) => entry.provider === "claude") ?? [];
-  const selected = path && list.find((row) => row.repository === path);
+  const selected = path && list?.find((row) => row.repository === path);
   const active = local.get<ApprovalTurn[]>(ACTIVE, []);
 
   const back = () => {
@@ -212,11 +214,11 @@ export function ProjectApprovals() {
           />
         </Box>
       )}
-      {value && !list.length && <Empty>No approved checkouts.</Empty>}
-      {value && path && list.length > 0 && (
+      {list && !list.length && <Empty>No approved checkouts.</Empty>}
+      {list && path && list.length > 0 && (
         <Help>No saved approval for {path}.</Help>
       )}
-      {list.map((row, index) => (
+      {list?.map((row, index) => (
         <RowButton
           id={`approval-${index}`}
           label={row.repository}

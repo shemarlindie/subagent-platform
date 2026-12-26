@@ -60,6 +60,7 @@ export function TaskSettingsSource({ task }: { task: Task }) {
           </Button>
           {open && (
             <FolderTrustDialog
+              key={task.repository}
               repository={task.repository}
               onClose={() => setOpen(false)}
               restoreFocus={() => trigger.current}

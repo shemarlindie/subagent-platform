@@ -6,7 +6,6 @@ import type {
 } from "../../../core/shared/projects/project-review.ts";
 import type { Task } from "../../app/state/types.ts";
 
-/** The two panes show and submit the same user decision. */
 export const serverOffer = "Also allow current and future project MCP servers";
 
 export const serverRisk =
@@ -24,7 +23,7 @@ const choices = {
   retry: "Retry",
 };
 
-function heading(review: ProjectReview) {
+export function reviewHeading(review: ProjectReview) {
   switch (review.kind) {
     case "allow":
       return "Allow Claude project settings?";
@@ -119,7 +118,21 @@ export function startReview(review: ProjectReview) {
     );
   }
 
-  return { title: heading(review), details, primary: choices[kind] };
+  const paths: [string, string][] = [];
+
+  if (review.source !== review.repository) {
+    paths.push(["Settings source", review.source]);
+  }
+
+  if (review.home) paths.push(["Codex home", review.home]);
+  if (review.revision) paths.push(["Revision", review.revision]);
+
+  return {
+    title: reviewHeading(review),
+    paths,
+    details,
+    primary: choices[kind],
+  };
 }
 
 /** Project filters do not change which starts a group covers. */
