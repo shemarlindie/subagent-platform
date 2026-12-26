@@ -14,7 +14,7 @@ export interface TaskBatchContext {
 }
 
 /** Maximum number of task IDs accepted by the panel's batch tools. */
-export const TASK_BATCH_LIMIT = 1000;
+const TASK_BATCH_LIMIT = 1000;
 
 export type TaskBatchFailure = { count: number; error: unknown };
 
@@ -33,14 +33,13 @@ export function taskBatchWarning(skipped: number, failure?: TaskBatchFailure) {
 /** Runs one request at a time and preserves the outcome of each batch. */
 export async function settleTaskBatches<T, Result>(
   items: T[],
-  size: number,
   apply: (batch: T[]) => Promise<Result>,
 ) {
   const changed: Result[] = [];
   const failed: T[] = [];
   let firstError: unknown;
 
-  for (const batch of chunks(items, size)) {
+  for (const batch of chunks(items, TASK_BATCH_LIMIT)) {
     try {
       changed.push(await apply(batch));
     } catch (error) {

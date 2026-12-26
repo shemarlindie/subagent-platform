@@ -9,7 +9,6 @@ import { errorMessage } from "../../../shared/utils/error-message.ts";
 import { boundedRequest } from "../controls/bounded-request.ts";
 import {
   settleTaskBatches,
-  TASK_BATCH_LIMIT,
   taskBatchWarning,
   type TaskBatchContext,
   type TaskBatchFailure,
@@ -192,20 +191,16 @@ export class ArchiveActions {
 
     this.show(new Map(ids.map((id) => [id, at])));
 
-    const { changed, failure } = await settleTaskBatches(
-      ids,
-      TASK_BATCH_LIMIT,
-      (batch) => {
-        const call = () =>
-          this.context.tool<ArchiveResult>("app_set_tasks_archived", {
-            task_ids: batch,
-            archived,
-            ...(stop ? { stop } : {}),
-          });
+    const { changed, failure } = await settleTaskBatches(ids, (batch) => {
+      const call = () =>
+        this.context.tool<ArchiveResult>("app_set_tasks_archived", {
+          task_ids: batch,
+          archived,
+          ...(stop ? { stop } : {}),
+        });
 
-        return stop ? boundedRequest(call, STILL_STOPPING, () => {}) : call();
-      },
-    );
+      return stop ? boundedRequest(call, STILL_STOPPING, () => {}) : call();
+    });
 
     const task_ids = changed.flatMap((result) => result.task_ids);
     const skipped = changed.flatMap((result) => result.skipped);

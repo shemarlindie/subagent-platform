@@ -77,8 +77,7 @@ export type ViewRequest = {
   /** The draft follower's number for this view's Chat read. */
   draftRead: number;
   scope: number;
-  projects: number;
-  pins: number;
+  list: number;
   selection: number;
   tab: number;
 };
