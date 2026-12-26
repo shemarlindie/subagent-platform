@@ -2,8 +2,10 @@ import { access, mkdir, opendir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 
 import { type Task } from "../../../shared/tasks/model.ts";
+import { generateTaskTitle } from "../../../shared/tasks/task-title.ts";
+import { entryAt } from "../../platform/filesystem/entry-at.ts";
 import { logEvent } from "../../platform/logging/logger.ts";
-import { listedWorktrees, worktreeMain } from "./checkout.ts";
+import { gitWorktrees, listedWorktrees, worktreeMain } from "./checkout.ts";
 import {
   git,
   gitRepositoryRoot,
@@ -93,7 +95,8 @@ export async function accessibleRealpath(path: string) {
 function worktreeName(t: Task, idLength?: number) {
   const id = t.id.replace(/^task_/, "").slice(0, idLength);
 
-  const slug = t.title
+  // Renaming a waiting task must not move the checkout shown in its review.
+  const slug = generateTaskTitle(t.description)
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()
@@ -186,7 +189,7 @@ export class Workspaces {
 
   /**
    * Plans the task's workspace. A worktree's folder and branch take a name
-   * from the title and part of the task ID, or the whole ID when that name
+   * from the original title and part of the task ID, or the whole ID when that name
    * is taken in Git, on disk or by another task (`claimed`).
    */
   private async planCreation(
@@ -495,14 +498,25 @@ export class Workspaces {
       throw new Error("This task has no worktree to recreate.");
     }
 
-    // Forget this worktree if its folder was deleted without Git. Pruning would
-    // also forget worktrees that are only out of reach, such as those Git for
-    // Windows made when this runs in WSL.
-    await git(t.repository, ["worktree", "remove", t.workspace]).catch(
-      () => {},
+    await mkdir(this.root, { recursive: true, mode: 0o700 });
+    const registrations = await gitWorktrees(t.repository);
+    const registered = registrations.some((row) => row.path === t.workspace);
+
+    const elsewhere = registrations.some(
+      (row) => row.branch === t.branch && row.path !== t.workspace,
     );
 
-    await mkdir(this.root, { recursive: true, mode: 0o700 });
+    if (await entryAt(t.workspace)) {
+      throw new Error(
+        "The worktree path is back in use. Check the checkout and retry.",
+      );
+    }
+
+    // Replace only this missing worktree's registration. Removing it first could
+    // delete a checkout restored during inspection, including ignored files.
+    const add = ["worktree", "add"];
+
+    if (registered && !elsewhere) add.push("--force");
 
     const tip = await branchTip(t.repository, t.branch);
 
@@ -515,7 +529,7 @@ export class Workspaces {
     }
 
     if (tip) {
-      await git(t.repository, ["worktree", "add", t.workspace, t.branch]);
+      await git(t.repository, [...add, t.workspace, t.branch]);
 
       return "branch";
     }
@@ -525,8 +539,7 @@ export class Workspaces {
     }
 
     await git(t.repository, [
-      "worktree",
-      "add",
+      ...add,
       "-b",
       t.branch,
       t.workspace,

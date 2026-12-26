@@ -52,11 +52,33 @@ export async function worktreesChangedAt(main: string) {
     ?.mtimeMs;
 }
 
+/** A submodule or separate Git directory can keep worktree metadata outside .git. */
+export async function commonDirectory(repository: string) {
+  const common = (
+    await git(repository, ["rev-parse", "--git-common-dir"])
+  ).trim();
+
+  return realpath(resolve(repository, common));
+}
+
+/** Only an approved main checkout can pass its access to a linked checkout. */
+export async function worktreeMain(repository: string, approved: string[]) {
+  const common = await verifiedCommonDirectory(
+    repository,
+    approved.map((root) => join(root, ".git")),
+  );
+
+  return common && dirname(common);
+}
+
 /**
  * Match both directions before running Git in a candidate folder. A stale
  * listing can survive a move or a .git file copied from a sibling worktree.
  */
-export async function worktreeMain(repository: string, approved: string[]) {
+export async function verifiedCommonDirectory(
+  repository: string,
+  commonDirs: string[],
+) {
   const file = join(repository, ".git");
   const pointer = await gitPointer(file);
   if (!pointer?.startsWith("gitdir: ")) return;
@@ -65,11 +87,11 @@ export async function worktreeMain(repository: string, approved: string[]) {
     resolve(repository, pointer.slice("gitdir: ".length)),
   );
 
-  const main = approved.find(
-    (root) => dirname(admin) === join(root, ".git", "worktrees"),
+  const directory = commonDirs.find(
+    (dir) => dirname(admin) === join(dir, "worktrees"),
   );
 
-  if (!main) return;
+  if (!directory) return;
 
   const back = await gitPointer(join(admin, "gitdir"));
   const common = await gitPointer(join(admin, "commondir"));
@@ -78,9 +100,9 @@ export async function worktreeMain(repository: string, approved: string[]) {
     back &&
     common &&
     resolve(admin, back) === file &&
-    resolve(admin, common) === join(main, ".git")
+    resolve(admin, common) === directory
   ) {
-    return main;
+    return directory;
   }
 
   return undefined;

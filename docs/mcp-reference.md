@@ -25,7 +25,7 @@ during the wait. Resume polling the same task after the user decides.
 
 Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120
-characters. The service names worktree branches and folders from the title.
+characters. The original title determines the worktree branch and folder names.
 
 Set per-task permissions under `provider_options.codex` or
 `provider_options.claude`. Claude also accepts `sandbox: true` to sandbox Bash

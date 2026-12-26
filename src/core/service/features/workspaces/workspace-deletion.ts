@@ -6,7 +6,7 @@ import type { RetainedWorktree } from "../../../shared/tasks/deletion-contract.t
 import type { Task } from "../../../shared/tasks/model.ts";
 import { entryAt } from "../../platform/filesystem/entry-at.ts";
 import { pathSymlinks } from "../../platform/filesystem/path-symlinks.ts";
-import { missingCheckout } from "./checkout.ts";
+import { commonDirectory, missingCheckout } from "./checkout.ts";
 import { git, gitRepositoryRoot } from "./git.ts";
 
 /** Verifies the task still owns the worktree and branch selected for removal. */
@@ -133,10 +133,4 @@ export async function branchTip(repository: string, branch: string) {
       throw error;
     },
   );
-}
-
-async function commonDirectory(path: string) {
-  const common = (await git(path, ["rev-parse", "--git-common-dir"])).trim();
-
-  return realpath(resolve(path, common));
 }

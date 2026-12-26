@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { access, chmod, readFile, realpath, writeFile } from "node:fs/promises";
+import {
+  access,
+  chmod,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 
 import { test } from "vitest";
@@ -90,6 +97,8 @@ test("inspecting creation and restoration pins the revision without running a Gi
     one: "1",
   });
 
+  await git(repository, ["init", "--separate-git-dir", join(dir, "metadata")]);
+
   const workspaces = new Workspaces(join(dir, "trees"), [repository]);
   const candidate = task("task_1234567890");
   candidate.repository = repository;
@@ -107,8 +116,10 @@ test("inspecting creation and restoration pins the revision without running a Gi
     `echo ran >> "${marker.replaceAll("\\", "/")}" && cat`,
   ]);
 
+  candidate.title = "Renamed during review";
   const reviewed = await inspect();
   assert.ok(reviewed?.filter);
+  assert.equal(reviewed.workspace, original.workspace);
   // Git can already have checkout filters installed for this user.
   assert.notEqual(reviewed.filter, original.filter);
 
@@ -144,4 +155,17 @@ test("inspecting creation and restoration pins the revision without running a Gi
   assert.equal(await readFile(marker, "utf8"), first);
   await workspaces.recreateWorktree(candidate, restore);
   assert.equal(await readFile(marker, "utf8"), first + first);
+
+  // A stale plan must never delete an intervening checkout or run its filters again.
+  await assert.rejects(
+    workspaces.recreateWorktree(candidate, restore),
+    /in use/,
+  );
+
+  assert.equal(await readFile(marker, "utf8"), first + first);
+
+  await git(reviewed.workspace, ["switch", "-c", "other"]);
+  await rm(reviewed.workspace, { recursive: true });
+  await workspaces.recreateWorktree(candidate, restore);
+  assert.equal(await readFile(marker, "utf8"), first.repeat(3));
 });

@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 
-import { gitWorktrees, missingCheckout, worktreeMain } from "./checkout.ts";
+import {
+  commonDirectory,
+  gitWorktrees,
+  missingCheckout,
+  verifiedCommonDirectory,
+} from "./checkout.ts";
 import { git } from "./git.ts";
 import { branchTip } from "./workspace-deletion.ts";
 
@@ -58,13 +63,15 @@ export async function inspectExisting(
     };
   }
 
-  const [main, ...linked] = await gitWorktrees(repository);
+  const [worktrees, common] = await Promise.all([
+    gitWorktrees(repository),
+    commonDirectory(repository),
+  ]);
 
   if (
-    !main ||
     (await realpath(workspace)) !== workspace ||
-    !linked.some((row) => row.path === workspace) ||
-    !(await worktreeMain(workspace, [main.path]))
+    !worktrees.slice(1).some((row) => row.path === workspace) ||
+    !(await verifiedCommonDirectory(workspace, [common]))
   ) {
     throw new Error(
       "The task worktree no longer belongs to this project. Verify both paths and retry.",
