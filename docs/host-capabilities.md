@@ -28,14 +28,11 @@ The service resolves context in this order:
 The panel advertises `inline` and `fullscreen` display modes and prefers
 `inline`. Codex decides the placement.
 
-| Entrypoint                          | Opens                             |
-| ----------------------------------- | --------------------------------- |
-| `open_subagent_platform`            | The thread panel                  |
-| `app_open_subagent_platform_global` | The global panel. App-only.       |
-| `start_task`                        | The new task's Chat on first open |
-
-An open thread panel lists tasks across the chat. Background starts preserve its
-project filter and selection.
+| Entrypoint                          | Result                                                         |
+| ----------------------------------- | -------------------------------------------------------------- |
+| `open_subagent_platform`            | Opens the thread panel.                                        |
+| `app_open_subagent_platform_global` | Opens the global panel. App only.                              |
+| `start_task`                        | Opens the new task's Chat or refreshes an open panel in place. |
 
 The global entrypoint supplies the **Delegated Work** sidebar icon as
 [`brand-glyph-black.svg`](../assets/brand/brand-glyph-black.svg) and
@@ -94,6 +91,11 @@ as the directory hint. The service treats it as a local `file:` URI and resolves
 its canonical Git root. Without one, it uses the nearest registered folder, then
 the directory itself. The adapter inherits no host permission profile.
 
+**New task** defaults to the chat's approved folder unless the caller passes
+`repository`. Without either, the panel checks the chat's unarchived tasks. It
+selects the only approved checkout or shows **Choose project** if there are
+several.
+
 The adapter follows the public Codex source, last checked at `rust-v0.180.0`:
 
 - [MCP tool metadata](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/mcp_tool_call.rs)
@@ -103,11 +105,6 @@ The adapter follows the public Codex source, last checked at `rust-v0.180.0`:
   `codex/sandbox-state-meta` as a deprecated alias of `codex/sandbox-state`.
 - [PathUri](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/utils/path-uri/src/lib.rs)
   defines the file URI form.
-
-**New task** uses an explicit launch target, then the chat's approved folder. If
-neither is available, history supplies a default only when exactly one approved
-checkout with unarchived tasks is available in that chat. Opening a task link
-leaves this choice alone.
 
 ### Composer mentions
 
