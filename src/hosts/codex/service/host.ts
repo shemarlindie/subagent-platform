@@ -2,7 +2,6 @@ import type {
   OpenAIUiResourceMetadata,
   OpenAIUiToolMetadata,
 } from "@openai/mcp-extensions/server";
-import { z } from "zod";
 
 import type { AppHostAdapter } from "../../../core/service/platform/host/host-adapter.ts";
 import { serverInstructions } from "../../../core/service/platform/host/instructions.ts";
@@ -17,7 +16,6 @@ import {
   registerMentions,
   searchAgentMentions,
 } from "./mentions.ts";
-import { checkPluginInstalls } from "./plugin-installs.ts";
 
 const panelTool = "open_subagent_platform";
 
@@ -50,7 +48,7 @@ export const codexHost: AppHostAdapter = {
     globalName: "app_open_subagent_platform_global",
     // Bump the URI when resource metadata or the panel's tool calls change, to
     // invalidate host caches.
-    uri: "ui://subagent-platform/app-v12",
+    uri: "ui://subagent-platform/app-v13",
     toolMeta: {
       "openai/ui": {
         entrypoints: [{ type: "thread" }],
@@ -70,21 +68,10 @@ export const codexHost: AppHostAdapter = {
     },
   },
   tools({ c }): Record<string, AnyTool> {
-    const installs = {
-      app_check_plugin_installs: tool({
-        readOnly: true,
-        description:
-          "User interface only: check whether Codex has the plugin installed under both its previous and renamed plugin IDs.",
-        schema: z.strictObject({}),
-        run: () => checkPluginInstalls(),
-      }),
-    };
-
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Temporary feature gate.
-    if (!composerMentionsEnabled) return installs;
+    if (!composerMentionsEnabled) return {};
 
     return {
-      ...installs,
       // The composer calls this. The stdio proxy and `register` list it
       // with the mention extension metadata.
       [mentionSearchToolName]: tool({

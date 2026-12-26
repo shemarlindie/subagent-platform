@@ -490,7 +490,6 @@ export function previewTool(
   const fixtures: Record<string, unknown> = {
     app_get_about: previewAbout(options),
     ...previewRuntimeChoice(options.runsIn, args.distro),
-    app_check_plugin_installs: { duplicate: false },
     app_preview_task_deletion: previewTaskDeletion(tasks, args),
     open_subagent_platform: openPanel(args, options),
     app_open_subagent_platform_global: openPanel(

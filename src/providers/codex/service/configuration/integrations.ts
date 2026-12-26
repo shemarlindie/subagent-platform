@@ -36,10 +36,7 @@ export const configLayer = z.object({
 });
 
 /** The parent plugin's names before and after its rename. */
-export const parentPlugins = [
-  "subagent-extension-for-codex",
-  "subagent-platform",
-];
+const parentPlugins = ["subagent-extension-for-codex", "subagent-platform"];
 
 /** Whether a plugin ID such as `name@marketplace` names the parent plugin. */
 export function isParentPlugin(id: string) {
