@@ -69,6 +69,7 @@ export async function createPanel(host: Host): Promise<Panel> {
     transport,
     {
       undo: false,
+      sessionProject: true,
       hidden: () => !transport.visible,
       // The pane shows the task list or a task, never both.
       wide: () => false,

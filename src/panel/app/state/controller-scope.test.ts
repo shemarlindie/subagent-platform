@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { expect, test } from "vitest";
 
 import { deferred, flush, setup, task } from "./controller-test-harness.ts";
+import { visibleTasks } from "./selectors.ts";
 import type { Task } from "./types.ts";
 
-test("panel bootstrap explicitly requests global scope; host scope skips bootstrap and filters results", async () => {
+test("panel bootstrap explicitly requests global scope; host scope lists the whole chat without bootstrap", async () => {
   for (const explicit of [false, true]) {
     const { controller, transport } = setup();
 
@@ -47,7 +48,6 @@ test("panel bootstrap explicitly requests global scope; host scope skips bootstr
       explicit
         ? {
             conversation_id: "chat-a",
-            project: "/repo/a",
             include: [],
             read_completed: "none",
           }
@@ -60,7 +60,7 @@ test("panel bootstrap explicitly requests global scope; host scope skips bootstr
 
     assert.deepEqual(
       controller.getSnapshot().tasks.map((item) => item.id),
-      explicit ? ["a"] : ["a", "b", "c"],
+      explicit ? ["a", "c"] : ["a", "b", "c"],
     );
   }
 });
@@ -394,3 +394,118 @@ test.each([
     });
   },
 );
+
+test("a chat project filter survives a stale read and a background start, then a task link reveals its task", async () => {
+  const { controller, transport } = setup(true);
+  const a = task("a", "/a", "chat");
+  const b = { ...task("b", "/linked", "chat"), project: "/b" };
+  const c = task("c", "/c", "chat");
+  transport.tasks = [a, b];
+
+  controller.applyScope(
+    {
+      panel_scope: {
+        conversation_id: "chat",
+        repository: "/a",
+        revision: "topic",
+      },
+      tasks: transport.tasks,
+    },
+    false,
+  );
+
+  await controller.start();
+  const old = deferred<{ tasks: Task[] }>();
+
+  transport.handler = (name) =>
+    name === "app_list_tasks" ? old.promise : undefined;
+
+  const read = controller.refresh();
+  await flush();
+  await controller.selection.filterProject("/b");
+
+  const open = {
+    panel_scope: { conversation_id: "chat", repository: "/c" },
+    panel_selection: { task_id: "c", tab: "chat" },
+  };
+
+  transport.tasks = [c, a, b];
+  transport.events.scope({ ...open, result: c, tasks: [c] });
+  transport.handler = undefined;
+  old.resolve({ tasks: [a] });
+  await read;
+  const state = controller.getSnapshot();
+  assert.equal(state.chatProject, "/b");
+  assert.equal(state.selected, "b");
+
+  assert.deepEqual(
+    visibleTasks(state).map((item) => item.id),
+    ["b"],
+  );
+
+  assert.ok(state.tasks.some((item) => item.id === "c"));
+
+  // A start with its own conversation cannot take over the open chat.
+  const other = task("other", "/c", "another");
+
+  controller.applyScope(
+    {
+      panel_scope: { conversation_id: "another", repository: "/c" },
+      result: other,
+      tasks: [other],
+    },
+    false,
+  );
+
+  assert.equal(controller.getSnapshot().conversation, "chat");
+
+  controller.applyScope({ ...open, tasks: transport.tasks }, false);
+
+  expect(controller.getSnapshot()).toMatchObject({
+    selected: "c",
+    chatProject: null,
+    repository: "/a",
+    revision: "topic",
+  });
+
+  await controller.selection.filterProject("/b");
+  transport.tasks = [a, c];
+  await controller.refresh();
+  assert.equal(controller.getSnapshot().chatProject, null);
+});
+
+test("a task link opens its checkout but resolves the next task's target from the chat", async () => {
+  const { controller, transport } = setup();
+  transport.tasks = [task("b", "/b", "chat"), task("a", "/a", "chat")];
+
+  transport.context = {
+    panel_scope: { conversation_id: "chat", repository: "/a" },
+  };
+
+  controller.applyScope(
+    {
+      panel_scope: {
+        conversation_id: "chat",
+        repository: "/b",
+        revision: "topic",
+      },
+      panel_selection: { task_id: "b" },
+      tasks: transport.tasks,
+    },
+    false,
+  );
+
+  await controller.start();
+
+  expect(controller.getSnapshot()).toMatchObject({
+    selected: "b",
+    repository: "/a",
+    revision: "HEAD",
+    chatProject: null,
+  });
+
+  assert.deepEqual(
+    transport.calls.find((call) => call.name === "get_panel_context")?.args,
+    { conversation_id: "chat" },
+  );
+});

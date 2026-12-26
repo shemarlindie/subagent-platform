@@ -1,5 +1,6 @@
 import { projectKey } from "../../../core/shared/projects/project-key.ts";
 import { projectApproved } from "../../features/projects/selectors.ts";
+import { scopedProject } from "./selectors.ts";
 import type { PanelData, Project, Snapshot, Task } from "./types.ts";
 
 /** Whether the open dialog belongs to an earlier panel scope, so its form can't submit. */
@@ -7,11 +8,15 @@ export const dialogStale = (state: Pick<Snapshot, "dialog" | "scopeVersion">) =>
   state.dialog?.scope !== state.scopeVersion;
 
 /** Validates host scope fields and supplies the panel's default revision. */
-export function parsePanelScope(scope: PanelData["panel_scope"]) {
+export function parsePanelScope(
+  scope: PanelData["panel_scope"],
+  sessionProject = false,
+) {
   if (
     !scope ||
     !(
-      typeof scope.conversation_id === "string" ||
+      (typeof scope.conversation_id === "string" &&
+        scope.conversation_id.length > 0) ||
       scope.conversation_id === null
     ) ||
     (scope.repository !== undefined && typeof scope.repository !== "string")
@@ -21,6 +26,7 @@ export function parsePanelScope(scope: PanelData["panel_scope"]) {
 
   return {
     conversation: scope.conversation_id ?? undefined,
+    chatProject: scope.conversation_id && !sessionProject ? null : undefined,
     repository: scope.repository,
     project:
       scope.repository && typeof scope.project === "string"
@@ -33,16 +39,17 @@ export function parsePanelScope(scope: PanelData["panel_scope"]) {
 /** Applies the same scope restriction to opening data and refreshed task lists. */
 export function tasksInScope(
   tasks: Task[],
-  {
-    conversation,
-    repository,
-    project,
-  }: Pick<Snapshot, "conversation" | "repository" | "project">,
+  scope: Pick<
+    Snapshot,
+    "conversation" | "repository" | "project" | "chatProject"
+  >,
 ) {
+  const project = scopedProject(scope);
+
   return tasks.filter(
     (task) =>
-      (!conversation || task.conversation_id === conversation) &&
-      (!repository || projectKey(task) === (project ?? repository)),
+      (!scope.conversation || task.conversation_id === scope.conversation) &&
+      (!project || projectKey(task) === project),
   );
 }
 

@@ -5,7 +5,9 @@ import type { PersistedViewState, Snapshot } from "../types.ts";
 export function persistView(state: Snapshot): PersistedViewState {
   return {
     ...(state.page !== DEFAULT_PAGE ? { page: state.page } : {}),
-    ...(state.repository ? { repository: state.repository } : {}),
+    ...(state.chatProject === undefined && state.repository
+      ? { repository: state.repository }
+      : {}),
     ...(state.selected && !state.browsing
       ? { selected: state.selected, tab: state.tab }
       : {}),

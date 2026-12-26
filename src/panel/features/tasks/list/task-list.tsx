@@ -97,9 +97,21 @@ export function TaskList() {
     (state) => ({ composing: Boolean(state.newTask) }),
   );
 
-  const { filter, tasks, pinned, unpinned, groups } = visibleTaskList(list);
+  const { project, filter, tasks, pinned, unpinned, groups } =
+    visibleTaskList(list);
+
   // The count includes read completed tasks the list hasn't loaded.
   const unloaded = listsReadCompleted(filter) ? unloadedTasks(list) : 0;
+
+  // Clearing a search leaves the previous rows on screen until the first page
+  // arrives. "Show more" needs that page's cursor to advance.
+  const pageLoading = (key: string) =>
+    list.readCompletedPages.loading === key ||
+    (unloaded > 0 &&
+      unloadedTasks(list, key) > 0 &&
+      (list.readCompletedPages.search !== list.search ||
+        !list.readCompletedPages.through?.[key]));
+
   const count = tasks.length + unloaded;
   const unsearched = { ...list, search: "" };
   const total = scopedTasks(unsearched).length + unloadedTasks(unsearched);
@@ -125,7 +137,7 @@ export function TaskList() {
 
   const shown = [
     ...pinned,
-    ...(list.repository
+    ...(project
       ? unpinned
       : projectGroups.groups.flatMap((group) =>
           group.open ? group.shown : [],
@@ -133,7 +145,7 @@ export function TaskList() {
   ];
 
   const selection = useTaskSelection(
-    JSON.stringify([scopeVersion, list.search, list.filter]),
+    JSON.stringify([scopeVersion, project, list.search, list.filter]),
     tasks,
     shown,
   );
@@ -308,8 +320,6 @@ export function TaskList() {
           : empty;
       }
 
-      const project = list.project ?? list.repository;
-
       if (project) {
         return (
           <>
@@ -318,7 +328,7 @@ export function TaskList() {
               <div className="task-group-footer">
                 <ShowMoreRow
                   unloaded={unloaded}
-                  loading={list.readCompletedPages.loading === project}
+                  loading={pageLoading(project)}
                   onShowMore={() =>
                     controller.readCompletedPaging.showMore(project)
                   }
@@ -335,7 +345,7 @@ export function TaskList() {
           model={projectGroups}
           choices={choices}
           projectName={projectName}
-          loading={list.readCompletedPages.loading}
+          pageLoading={pageLoading}
           renderRows={renderTasks}
         />
       );
@@ -346,7 +356,7 @@ export function TaskList() {
         {pinned.length > 0 && (
           <PinnedGroup
             tasks={pinned}
-            projectName={list.repository ? undefined : projectName}
+            projectName={project ? undefined : projectName}
             reorderable={!selecting}
             renderRow={renderRow}
           />

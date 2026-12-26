@@ -14,6 +14,8 @@ import type {
   Snapshot,
   Task,
 } from "../../../app/state/types.ts";
+import { singleChatProject } from "../../projects/chat-projects.ts";
+import { scopedProject, type ProjectScope } from "../../projects/selectors.ts";
 import { isPinned, pinnedTasks } from "../pins/pin-order.ts";
 import { statusTone } from "./task-status.ts";
 
@@ -85,6 +87,7 @@ export const TASK_LIST_FIELDS = [
   "readCompletedPages",
   "repository",
   "project",
+  "chatProject",
   "search",
   "filter",
   "selected",
@@ -106,16 +109,20 @@ export const matchesFilter = (task: Task, filter: Filter) =>
   filter === "all" ||
   (filter === "unread" ? Boolean(task.unread) : statusFilter(task) === filter);
 
+const listProject = (state: ProjectScope) =>
+  state.chatProject ?? scopedProject(state);
+
 // Tasks in the chosen project and search, before the status filter applies.
 // Archived tasks are left out. The Projects page lists them.
 export function scopedTasks(
-  state: Pick<TaskListState, "tasks" | "repository" | "project" | "search">,
+  state: ProjectScope & Pick<TaskListState, "tasks" | "search">,
 ) {
+  const project = listProject(state);
+
   return state.tasks.filter(
     (task) =>
       !task.archived_at &&
-      (!state.repository ||
-        projectKey(task) === (state.project ?? state.repository)) &&
+      (!project || projectKey(task) === project) &&
       matchesSearch(task, state.search),
   );
 }
@@ -151,14 +158,15 @@ export function visibleTaskList(state: TaskListState) {
         (filter === "unread" && task.id === listedTask(state))),
   );
 
-  const groups = state.repository ? [] : tasksByProject(unpinned);
+  const project = listProject(state) ?? singleChatProject(state);
+  const groups = project ? [] : tasksByProject(unpinned);
 
   const tasks = [
     ...pinned,
-    ...(state.repository ? unpinned : groups.flatMap((group) => group.tasks)),
+    ...(project ? unpinned : groups.flatMap((group) => group.tasks)),
   ];
 
-  return { filter, pinned, unpinned, groups, tasks };
+  return { project, filter, pinned, unpinned, groups, tasks };
 }
 
 /** All listed rows in display order, including rows hidden by a collapsed group. */
@@ -228,16 +236,15 @@ export const listsReadCompleted = (filter: Filter) =>
  * current search, it counts them all.
  */
 export function unloadedTasks(
-  state: Pick<
-    TaskListState,
-    | "readCompleted"
-    | "readCompletedMatching"
-    | "readCompletedPages"
-    | "repository"
-    | "project"
-    | "search"
-  >,
-  project = state.project ?? state.repository,
+  state: ProjectScope &
+    Pick<
+      TaskListState,
+      | "readCompleted"
+      | "readCompletedMatching"
+      | "readCompletedPages"
+      | "search"
+    >,
+  project = listProject(state),
 ) {
   const counts =
     state.search && state.readCompletedPages.search === state.search
@@ -246,8 +253,12 @@ export function unloadedTasks(
 
   if (project) return counts?.[project] ?? 0;
 
-  return Object.values(counts ?? {}).reduce((total, count) => total + count, 0);
+  return totalUnloaded(counts);
 }
+
+/** Completed tasks omitted across all project groups. */
+export const totalUnloaded = (counts: Snapshot["readCompleted"]) =>
+  Object.values(counts ?? {}).reduce((total, count) => total + count, 0);
 
 // Done and All count read completed tasks the list hasn't loaded.
 export function filterCounts(state: TaskListState) {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
+import { taskProjects } from "../../features/delegation/delegation.ts";
 import {
   defaults,
   deferred,
@@ -185,7 +186,7 @@ test("automatic global history does not prefill delegation, while an intentional
   );
 });
 
-test("New task offers the chat project only when auto-add is on and adds it before starting", async () => {
+test("an auto-add candidate requires a choice and registers only on start", async () => {
   for (const auto of [false, true]) {
     const { controller, transport } = setup();
 
@@ -207,7 +208,14 @@ test("New task offers the chat project only when auto-add is on and adds it befo
     assert.equal(dialog?.kind, "delegate");
 
     if (dialog?.kind === "delegate") {
-      assert.equal(dialog.repository, auto ? "/repo/chat" : "/repo/a");
+      assert.equal(dialog.repository, auto ? undefined : "/repo/a");
+
+      assert.equal(
+        taskProjects(controller.getSnapshot()).some(
+          (row) => row.repository === "/repo/chat" && row.pending,
+        ),
+        auto,
+      );
     }
 
     // A registered project never triggers registration.

@@ -26,7 +26,7 @@ export const PROJECT_TARGET_FIELDS = [
 
 export type ProjectTargetState = Pick<
   Snapshot,
-  (typeof PROJECT_TARGET_FIELDS)[number]
+  (typeof PROJECT_TARGET_FIELDS)[number] | "repository"
 >;
 
 /** Registered projects plus the chat's project when starting a task may add it. */
@@ -39,9 +39,11 @@ export function taskProjects(
     projects = projects.filter((row) => !row.missing);
   }
 
-  const candidate = state.projectCandidateAuto
-    ? state.projectCandidate
-    : undefined;
+  // A revoked launch target must not become an automatic registration again.
+  const candidate =
+    state.projectCandidateAuto && state.projectCandidate !== state.repository
+      ? state.projectCandidate
+      : undefined;
 
   return candidate &&
     !projects.some((project) => project.repository === candidate)
@@ -132,6 +134,12 @@ export const composerWorker = (
   workers: Worker[],
 ) => taskWorker(defaults, workers, { profile, profileModel: model });
 
+/** A pending folder must be chosen before a task can register it. */
+export const soleCheckout = (choices: Project[]) =>
+  choices.length === 1 && !choices[0]?.pending
+    ? choices[0]?.repository
+    : undefined;
+
 /** Resolve defaults without treating an automatically highlighted task as project intent. */
 export function delegationTarget(
   state: Snapshot,
@@ -140,7 +148,11 @@ export function delegationTarget(
 ) {
   projects = taskProjects(state, projects);
   const choices = projects.filter((project) => project.kind === "repository");
-  const task = explicitSelection ? selectedTask(state) : undefined;
+
+  const task =
+    explicitSelection && state.chatProject === undefined
+      ? selectedTask(state)
+      : undefined;
 
   const taskRepository =
     task && projectApproved(projects, task.repository)
@@ -158,8 +170,9 @@ export function delegationTarget(
     repository:
       scopedRepository ??
       taskRepository ??
-      choices.find((project) => project.pending)?.repository ??
-      (choices.length === 1 ? choices[0]?.repository : undefined),
+      (state.chatProject !== undefined && state.repository
+        ? undefined
+        : soleCheckout(choices)),
     revision: scopedRepository ? state.revision : taskRevision,
   };
 }

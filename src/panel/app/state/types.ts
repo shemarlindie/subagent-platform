@@ -35,6 +35,8 @@ import type { ComposerDraftPersistence } from "./session/session-state.ts";
 import type { UndoNotice } from "./undo-history.ts";
 
 export type PanelData = {
+  /** A start result contains just the new task, not a fresh panel list. */
+  result?: unknown;
   // Host data arrives unchecked; applyScope validates these before use.
   panel_scope?: {
     conversation_id?: unknown;
@@ -282,6 +284,8 @@ export type Snapshot = {
   /** Set while the inspector shows the new-task composer instead of a task. */
   newTask?: NewTaskState;
   conversation?: string;
+  /** In a Codex chat, null shows all groups and a project key filters the list. Other views leave this unset. */
+  chatProject?: string | null;
   repository?: string;
   /** Main checkout when the scoped repository is a linked checkout. */
   project?: string;

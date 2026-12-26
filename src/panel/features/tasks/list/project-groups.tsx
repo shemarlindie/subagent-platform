@@ -99,8 +99,8 @@ type ProjectGroupsProps = {
   model: ReturnType<typeof useProjectGroups>;
   choices: Map<string, Project>;
   projectName: (project: string) => string;
-  /** The project whose next page of read completed tasks is loading. */
-  loading?: string;
+  /** Whether the project's first or next page of completed work is loading. */
+  pageLoading: (project: string) => boolean;
   renderRows: (tasks: Task[]) => ReactNode;
 };
 
@@ -109,7 +109,7 @@ export function ProjectGroups({
   model,
   choices,
   projectName,
-  loading,
+  pageLoading,
   renderRows,
 }: ProjectGroupsProps) {
   return (
@@ -125,7 +125,7 @@ export function ProjectGroups({
           key={group.project}
           {...group}
           name={projectName(group.project)}
-          loading={loading === group.project}
+          loading={pageLoading(group.project)}
           onShowMore={showMore}
           onShowLess={showLess}
           actions={

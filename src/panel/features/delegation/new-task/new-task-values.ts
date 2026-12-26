@@ -8,13 +8,14 @@ import { profileModel } from "../../../../core/shared/settings/model-defaults.ts
 import { settingAt } from "../../../../core/shared/settings/setting-path.ts";
 import { scalarText } from "../../../../core/shared/text.ts";
 import type { NewTaskState, Worker } from "../../../app/state/types.ts";
+import { projectApproved, scopedProject } from "../../projects/selectors.ts";
 import type { Defaults } from "../../settings/types.ts";
 import {
   delegateInitialValues,
   type DelegateFormState,
 } from "../delegate-initial-values.ts";
 import type { DelegateValues } from "../delegate-values.ts";
-import { taskProjects } from "../delegation.ts";
+import { soleCheckout, taskProjects } from "../delegation.ts";
 
 /** The session-memory entry that keeps the composer's draft, one per chat. */
 export function newTaskSessionId(conversation?: string) {
@@ -28,7 +29,7 @@ export function draftTitle(description = "") {
 
 /** Projects a composed task can target. */
 export function newTaskProjects(state: DelegateFormState) {
-  const group = state.project ?? state.repository;
+  const group = scopedProject(state);
 
   const choices = taskProjects(state).filter(
     (row) => row.kind === "repository" && (!group || projectKey(row) === group),
@@ -39,6 +40,7 @@ export function newTaskProjects(state: DelegateFormState) {
 
   if (
     repository &&
+    projectApproved(state.projects, repository) &&
     !state.projects.some((row) => row.repository === repository)
   ) {
     choices.unshift({ repository, project, kind: "repository" });
@@ -87,9 +89,7 @@ export function newTaskInitialValues(
   state: DelegateFormState,
   projects: ReturnType<typeof newTaskProjects>,
 ): DelegateValues {
-  const repository =
-    state.repository ??
-    (projects.length === 1 ? projects[0]?.repository : undefined);
+  const repository = state.repository ?? soleCheckout(projects);
 
   const values = delegateInitialValues({
     dialog: {

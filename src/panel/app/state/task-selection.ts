@@ -1,3 +1,7 @@
+import {
+  projectTasks,
+  revealProject,
+} from "../../features/projects/chat-projects.ts";
 import { defaultSelection, selectionPatch } from "./selection.ts";
 import type { SessionStateStore } from "./session/session-state.ts";
 import type { PersistedViewState, Snapshot, Tab, Task } from "./types.ts";
@@ -58,27 +62,67 @@ export class TaskSelection {
     this.context.run(() => this.context.share());
   }
 
-  async select(id: string) {
+  async select(id: string, tab?: Tab) {
     const state = this.state();
 
-    if (state.browsing && state.selected === id) {
+    if (state.browsing && state.selected === id && !tab) {
       this.context.patch({ browsing: false });
 
       return this.context.share();
     }
 
-    this.context.patch(this.chooseTask(id));
+    this.context.patch(this.chooseTask(id, state.tasks, tab));
 
     await this.context.refresh();
     await this.context.share();
   }
 
-  /** Records a task the user or panel chose, returning the patch that shows it on its last tab. */
-  chooseTask(id: string) {
+  /** Change the visible project without moving the composer or changing its scope. */
+  async filterProject(chatProject: string | null) {
+    const state = this.state();
+
+    if (
+      state.busy ||
+      state.chatProject === undefined ||
+      chatProject === state.chatProject
+    ) {
+      return;
+    }
+
+    const tasks = projectTasks(state.tasks, chatProject);
+
+    const keep =
+      state.selected && tasks.some((task) => task.id === state.selected);
+
+    if (!keep && !state.newTask) {
+      this.reset(true);
+      const selected = this.defaultSelection(tasks);
+
+      this.context.patch({
+        ...selectionPatch(
+          selected,
+          selected ? this.tabOf(selected) : undefined,
+        ),
+        browsing: state.browsing,
+        previousTask: undefined,
+        chatProject,
+      });
+    } else {
+      this.context.patch({ chatProject });
+    }
+
+    await this.context.refresh();
+  }
+
+  /** Selects a task from the current list or a start result, restoring its last tab by default. */
+  chooseTask(id: string, tasks: Task[], tab = this.tabOf(id)) {
     this.choose();
     this.context.forgetRestoredView();
 
-    return selectionPatch(id, this.tabOf(id));
+    return {
+      chatProject: revealProject(this.state().chatProject, tasks, id),
+      ...selectionPatch(id, tab),
+    };
   }
 
   back() {

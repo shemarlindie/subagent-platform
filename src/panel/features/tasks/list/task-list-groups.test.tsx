@@ -100,7 +100,7 @@ test("a collapsed header flags hidden tasks waiting for a rate limit", async () 
 });
 
 test("long groups show 25 more rows per Show more, load a page when loaded rows run short, and Show less folds them again", async () => {
-  const { rows, view, controller, group } = setup({
+  const { rows, view, controller, group, update } = setup({
     tasks: [
       ...Array.from({ length: 40 }, (_, index) =>
         named(`a${index}`, "/repo/a"),
@@ -108,6 +108,16 @@ test("long groups show 25 more rows per Show more, load a page when loaded rows 
       named("b0", "/repo/b"),
     ],
     readCompleted: { "/repo/a": 30 },
+  });
+
+  // While a new search loads, the old rows have no cursor to continue from.
+  assert.ok(group("a").querySelector('[aria-busy="true"]'));
+
+  update({
+    readCompletedPages: {
+      search: "",
+      through: { "/repo/a": { created_at: "2026-01-01", key: 1 } },
+    },
   });
 
   const showMore = vi
