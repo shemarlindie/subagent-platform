@@ -69,41 +69,75 @@ const hostHeader = (repository: string) => ({
 
 const startTask = (repository: string) => ({
   description: "Review the current project",
+  provider: "fixture",
   repository,
 });
 
 const registered = (f: { projects: Projects }) =>
   f.projects.list().map((p) => p.repository);
 
-test("HTTP auto-registration happens only on task start for the trusted thread root", async (t) => {
+test("read-only tools and other destinations never register the chat root", async (t) => {
   const f = await fixture(t);
-
   const repository = await f.repo("trusted");
-  const other = await f.repo("other");
-
-  const header = { ...f.bearer, ...hostHeader(repository) };
-  // Read-only tools never register, even with trusted metadata.
-  const listed = await f.post("/api/tools/list_projects", {}, header);
+  const headers = { ...f.bearer, ...hostHeader(repository) };
+  const listed = await f.post("/api/tools/list_projects", {}, headers);
   assert.equal(listed.status, 200);
   assert.deepEqual((await listed.json()).result, []);
 
   assert.equal(
-    (await f.post("/api/tools/get_panel_context", {}, header)).status,
+    (await f.post("/api/tools/get_panel_context", {}, headers)).status,
     200,
   );
 
   assert.deepEqual(registered(f), []);
-  // A task for a different repository does not register the thread root.
-  await f.post("/api/tools/start_task", startTask(other), header);
+
+  const other = await f.repo("other");
+  const nested = await f.repo("trusted/nested");
+
+  for (const target of [other, nested]) {
+    const refused = await f.post(
+      "/api/tools/start_task",
+      startTask(target),
+      headers,
+    );
+
+    assert.equal(refused.status, 400);
+    assert.match((await refused.json()).error, /outside allowed roots/);
+    assert.deepEqual(registered(f), []);
+  }
+});
+
+test("Codex rejects a subfolder target before approving the discovered root", async (t) => {
+  const f = await fixture(t);
+  const repository = await f.repo("project");
+  const src = join(repository, "src");
+  await mkdir(src);
+
+  const headers = { ...f.bearer, ...hostHeader(src) };
+  const current = await f.post("/api/tools/get_current_project", {}, headers);
+  const { result } = await current.json();
+  assert.equal(result.repository, repository);
   assert.deepEqual(registered(f), []);
 
-  // Registration precedes task validation, so it holds even if the start fails.
-  await f.post(
+  const refused = await f.post(
     "/api/tools/start_task",
-    startTask(join(repository, ".")),
-    header,
+    startTask(src),
+    headers,
   );
 
+  assert.equal(refused.status, 400);
+  assert.deepEqual(registered(f), []);
+  assert.equal(f.c.store.all().length, 0);
+  assert.ok((await refused.json()).error.endsWith(repository));
+
+  const retry = await f.post(
+    "/api/tools/start_task",
+    startTask(result.repository),
+    headers,
+  );
+
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).result.repository, repository);
   assert.deepEqual(registered(f), [repository]);
 });
 
