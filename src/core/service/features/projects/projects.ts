@@ -5,7 +5,6 @@ import { basename, dirname, isAbsolute } from "node:path";
 
 import { eq, inArray } from "drizzle-orm";
 
-import { ProjectTargetError } from "../../../shared/projects/project-review.ts";
 import type { GitState } from "../../../shared/tasks/model.ts";
 import { type Database } from "../../platform/database/database.ts";
 import { dataDirectory } from "../../platform/service/environment.ts";
@@ -20,6 +19,7 @@ import {
 import { gitState, gitWorkTreeRoot } from "../workspaces/git.ts";
 import {
   accessibleRealpath,
+  ProjectTargetError,
   RepositoryNotApproved,
   within,
   type Workspaces,

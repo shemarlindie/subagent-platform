@@ -1,7 +1,7 @@
 import { AttachmentError } from "../../../shared/attachments/attachment-error.ts";
-import { ProjectTargetError } from "../../../shared/projects/project-review.ts";
 import { SendRejectedError } from "../../../shared/tasks/conversation/send-errors.ts";
 import { WORKTREE_NEEDS_GIT } from "../../features/workspaces/git.ts";
+import { ProjectTargetError } from "../../features/workspaces/workspace.ts";
 import {
   errorCategory,
   PolicyRejectedError,
@@ -58,7 +58,10 @@ export async function observeTool<T>(
           ...fields,
           outcome: "rejected",
           error_type: error instanceof Error ? error.name : "NonError",
-          error_category: errorCategory(error),
+          error_category:
+            error instanceof ProjectTargetError
+              ? "project"
+              : errorCategory(error),
         });
       } else {
         logError("tool.completed", error, fields);

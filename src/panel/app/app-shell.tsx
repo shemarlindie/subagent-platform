@@ -1,8 +1,8 @@
 import { useEffect, useInsertionEffect } from "react";
 
 import { LoginForm } from "../features/auth/login-form.tsx";
-import { ProjectReview } from "../features/projects/project-review.tsx";
-import { visibleProjectReview } from "../features/projects/selectors.ts";
+import { ProjectAccess } from "../features/projects/project-access.tsx";
+import { visibleProjectAccess } from "../features/projects/selectors.ts";
 import { InlinePreview } from "../features/tasks/list/inline-preview.tsx";
 import { useUnreadTitle } from "../features/tasks/unread/use-unread-title.ts";
 import { ActionFailureBanner } from "../shared/components/action-failure/action-failure-banner.tsx";
@@ -47,7 +47,7 @@ export function AppShell() {
   const { selected, browsing, newTask, host, error, dialog, review } =
     useSnapshot(
       ["selected", "browsing", "newTask", "host", "error", "dialog"],
-      visibleProjectReview,
+      visibleProjectAccess,
     );
 
   const compact = isCompact({ host }, embedded);
@@ -90,7 +90,7 @@ export function AppShell() {
         </>
       )}
       <DialogHost suspended={compact} />
-      {review && <ProjectReview review={review} inline={compact} />}
+      {review && <ProjectAccess review={review} inline={compact} />}
     </>
   );
 }

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 
 import { test, vi } from "vitest";
 
-import { ProjectReviewError } from "../../../../core/shared/projects/project-review.ts";
 import {
   deferred,
   flush,
@@ -77,17 +76,16 @@ test("refresh after losing approval preserves Advanced and the requested folder"
 
   transport.projects = [];
 
-  transport.handler = (name) => {
-    if (name === "start_task") {
-      throw new ProjectReviewError(values.repository, "Needs approval");
-    }
-  };
+  transport.handler = (name) =>
+    name === "start_task"
+      ? { review_project: values.repository, message: "Needs approval" }
+      : undefined;
 
   await controller.newTasks.requestTask(values, "claude", "delegate");
   await controller.refresh();
   assert.equal(controller.getSnapshot().dialog, draft);
 
-  const review = controller.getSnapshot().projectReview;
+  const review = controller.getSnapshot().projectAccess;
   assert.equal(review?.repository, values.repository);
 
   const panel_scope = { conversation_id: null };
@@ -97,7 +95,7 @@ test("refresh after losing approval preserves Advanced and the requested folder"
     false,
   );
 
-  assert.equal(controller.getSnapshot().projectReview, review);
+  assert.equal(controller.getSnapshot().projectAccess, review);
   assert.equal(controller.getSnapshot().tasks[0]?.id, "a");
 });
 
@@ -110,13 +108,13 @@ test("replaying an approval request skips a project that has since been approved
   };
 
   await controller.start();
-  assert.equal(controller.getSnapshot().projectReview, undefined);
+  assert.equal(controller.getSnapshot().projectAccess, undefined);
   transport.projects = [{ repository: "/repo", kind: "parent" }];
   controller.applyScope(transport.context, false);
   await controller.refresh();
 
   assert.equal(
-    controller.getSnapshot().projectReview?.repository,
+    controller.getSnapshot().projectAccess?.repository,
     values.repository,
   );
 });

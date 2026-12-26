@@ -1,4 +1,4 @@
-import { reviewableProject } from "../../../core/shared/projects/project-review.ts";
+import { reviewableProject } from "../../../core/shared/projects/project-access.ts";
 import { selectedTask } from "../../app/state/selectors.ts";
 import type { Project, Snapshot, Task } from "../../app/state/types.ts";
 import type { UndoRecorder } from "../../app/state/undo-history.ts";
@@ -6,7 +6,7 @@ import { errorMessage } from "../../shared/utils/error-message.ts";
 import { renamedProject, withoutProject } from "./project-list.ts";
 import { mutateProject, type ProjectRemoval } from "./project-mutation.ts";
 import { projectUndoSteps } from "./project-undo.ts";
-import type { ProjectReviewState } from "./types.ts";
+import type { ProjectAccessState } from "./types.ts";
 
 interface ProjectActionContext {
   snapshot(): Snapshot;
@@ -317,16 +317,16 @@ export class ProjectActions {
   }
 
   /** A second launch cannot replace the folder waiting for the user's decision. */
-  review(repository: unknown, source: ProjectReviewState["source"]) {
+  requestAccess(repository: unknown, source: ProjectAccessState["source"]) {
     if (
       this.closed() ||
-      this.state().projectReview ||
+      this.state().projectAccess ||
       !reviewableProject(repository)
     ) {
       return false;
     }
 
-    this.patch({ projectReview: { repository, source } });
+    this.patch({ projectAccess: { repository, source } });
 
     return true;
   }
@@ -336,40 +336,40 @@ export class ProjectActions {
    * A rejected start can be newer than the list, so its review stays open.
    */
   listReceived(projects: Project[]) {
-    const { projectReview } = this.state();
+    const { projectAccess } = this.state();
 
     const approved =
-      projectReview?.source === "launch" &&
+      projectAccess?.source === "launch" &&
       // A parent grant alone doesn't cover a plain folder inside it.
-      projects.some((row) => row.repository === projectReview.repository);
+      projects.some((row) => row.repository === projectAccess.repository);
 
     this.patch({
       projects,
       projectsLoaded: true,
-      ...(approved && { projectReview: undefined }),
+      ...(approved && { projectAccess: undefined }),
     });
   }
 
-  dismissReview(review: ProjectReviewState) {
-    if (this.state().projectReview === review) {
-      this.patch({ projectReview: undefined });
+  dismissAccess(review: ProjectAccessState) {
+    if (this.state().projectAccess === review) {
+      this.patch({ projectAccess: undefined });
     }
   }
 
   /** A late response belongs only to the request the user approved. */
-  async approveReview(review: ProjectReviewState) {
-    if (this.state().projectReview !== review || review.saving) return;
+  async approveAccess(review: ProjectAccessState) {
+    if (this.state().projectAccess !== review || review.saving) return;
 
     const saving = { ...review, saving: true, error: undefined };
-    this.patch({ projectReview: saving });
+    this.patch({ projectAccess: saving });
 
     try {
       await this.approveExact(review.repository);
-      this.dismissReview(saving);
+      this.dismissAccess(saving);
     } catch (error) {
-      if (this.state().projectReview === saving) {
+      if (this.state().projectAccess === saving) {
         this.patch({
-          projectReview: { ...review, error: errorMessage(error) },
+          projectAccess: { ...review, error: errorMessage(error) },
         });
       }
     }

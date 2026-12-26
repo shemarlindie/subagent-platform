@@ -6,7 +6,7 @@ import {
   openingListProject,
   type PanelOutput,
 } from "../../../shared/panel/panel-contract.ts";
-import { reviewableProject } from "../../../shared/projects/project-review.ts";
+import { reviewableProject } from "../../../shared/projects/project-access.ts";
 import type { PanelTaskList } from "../../../shared/tasks/task-list.ts";
 import type { TaskFilters } from "../../features/tasks/storage/task-rows.ts";
 import type { HostPanel } from "../host/host-adapter.ts";

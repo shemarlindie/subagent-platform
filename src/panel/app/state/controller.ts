@@ -210,7 +210,8 @@ export class Controller {
     seedDraft: (dialog, draft) =>
       this.persistedDialogs.seed(dialog, draft, false),
     explicitSelection: () => this.selection.explicit,
-    reviewProject: (repository) => this.projects.review(repository, "start"),
+    requestAccess: (repository) =>
+      this.projects.requestAccess(repository, "start"),
     addChatProjectForTask: (repository) =>
       this.projects.addChatProjectForTask(repository),
     loadedFiles: (form, id) => loadedFiles(this.session, form, id),
@@ -908,7 +909,7 @@ export class Controller {
     this.patch({
       ...patch,
       scopeVersion,
-      projectReview: undefined,
+      projectAccess: undefined,
       tasks: [],
       ...this.readCompletedPaging.reset(),
       taskListLoading: true,
@@ -964,7 +965,7 @@ export class Controller {
       if (this.state.scopeKnown) this.newTasks.contextRead("ready");
     }
 
-    this.projects.review(data.review_project, "launch");
+    this.projects.requestAccess(data.review_project, "launch");
     if (refresh) this.revisions.due();
 
     return true;

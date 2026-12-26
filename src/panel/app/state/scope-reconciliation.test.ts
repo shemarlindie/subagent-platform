@@ -26,16 +26,13 @@ test("removing the panel's project resets its repository", () => {
     "repository",
   );
 
+  const pending = state({
+    repository: gone.repository,
+    projectAccess: { repository: "/worktrees/linked", source: "start" },
+  });
+
   assert.equal(
-    projectRemovalReset(
-      state({
-        repository: gone.repository,
-        projectReview: { repository: "/worktrees/linked", source: "start" },
-      }),
-      [kept],
-      [gone],
-      undefined,
-    ),
+    projectRemovalReset(pending, [kept], [gone], undefined),
     undefined,
   );
 

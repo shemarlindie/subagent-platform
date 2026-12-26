@@ -67,7 +67,7 @@ export function projectRemovalReset(
   const { dialog, scopeVersion } = state;
 
   // Keep the draft when a lost grant blocks its start, including a worktree's main checkout.
-  if (state.projectReview?.source === "start") return undefined;
+  if (state.projectAccess?.source === "start") return undefined;
 
   const removedHere = (repository: string) =>
     removed.some((project) => project.repository === repository);

@@ -193,7 +193,7 @@ test("the proxy completes the MCP handshake while the service is still starting"
   assert.match(stderr(), /Proxy stopping: stdin closed/);
 });
 
-test("failed calls preserve the service message and recovery metadata", async (t) => {
+test("a failed call gives the service's message and says when a send was rejected", async (t) => {
   const { client } = await proxyWithStub(t, (req, res) => {
     if (req.url === "/health") return answerHealth(req, res);
 
@@ -203,12 +203,6 @@ test("failed calls preserve the service message and recovery metadata", async (t
     }
 
     res.statusCode = 400;
-
-    if (req.url?.endsWith("/app_start_task")) {
-      return res.end(
-        JSON.stringify({ error: "Needs approval", review_project: "/project" }),
-      );
-    }
 
     res.end(
       JSON.stringify(
@@ -230,18 +224,6 @@ test("failed calls preserve the service message and recovery metadata", async (t
       content: [{ type: "text", text: "Send refused" }],
     },
   );
-
-  const blocked = await client.callTool({
-    name: "app_start_task",
-    arguments: {
-      repository: "/project",
-      description: "Review",
-      provider: "fixture",
-    },
-  });
-
-  assert.equal(blocked.isError, true);
-  assert.equal(blocked._meta?.review_project, "/project");
 
   assert.deepEqual(
     await client.callTool({

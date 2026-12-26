@@ -276,24 +276,18 @@
   overflow-wrap: anywhere;
 }
 
-.project-review-overlay,
+.project-access-overlay,
 .folder-trust-overlay {
   z-index: 12;
 }
-.project-review.dialog,
+.project-access.dialog,
 #folder-trust-dialog.dialog {
   z-index: 13;
   width: min(420px, calc(100vw - 32px));
   overflow-wrap: anywhere;
 }
-.project-review-path {
+.project-access-path {
   white-space: pre-wrap;
-}
-.project-review-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
 }
 .folder-trust-actions {
   display: grid;

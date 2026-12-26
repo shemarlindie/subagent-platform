@@ -147,9 +147,6 @@ export async function runStdioProxy({
 
       return {
         error: body.error ?? "Service request failed",
-        ...(typeof body.review_project === "string" && {
-          review_project: body.review_project,
-        }),
         ...(body.send_rejected === true && { send_rejected: true as const }),
       };
     } catch (error) {
@@ -186,7 +183,7 @@ export async function runStdioProxy({
         const reply = await forwardTool(tool, args, extra._meta);
 
         if ("error" in reply) {
-          return toolError(reply);
+          return toolError(reply.error, reply.send_rejected);
         }
 
         return {

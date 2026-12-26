@@ -8,16 +8,11 @@ import type { Snapshot, Task } from "../../app/state/types.ts";
 import type { Project } from "./types.ts";
 
 /** Check a replayed launch against the registry before showing it. */
-export function visibleProjectReview({
-  projectReview,
-  projectsLoaded,
-}: Snapshot) {
-  return {
-    review:
-      projectsLoaded || projectReview?.source === "start"
-        ? projectReview
-        : undefined,
-  };
+export function visibleProjectAccess(state: Snapshot) {
+  const access = state.projectAccess;
+  const ready = state.projectsLoaded || access?.source === "start";
+
+  return { review: ready ? access : undefined };
 }
 
 type ProjectScopeState = Pick<

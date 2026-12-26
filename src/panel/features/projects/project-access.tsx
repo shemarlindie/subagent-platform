@@ -1,4 +1,4 @@
-import { Dialog } from "@base-ui/react/dialog";
+import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { useRef } from "react";
 
 import {
@@ -6,16 +6,16 @@ import {
   useSnapshot,
 } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
-import type { ProjectReviewState } from "./types.ts";
+import type { ProjectAccessState } from "./types.ts";
 
-interface ProjectReviewProps {
-  review: ProjectReviewState;
+interface ProjectAccessProps {
+  review: ProjectAccessState;
   inline: boolean;
 }
 
 /** Review the exact destination in place, keeping a blocked task's draft open. */
-export function ProjectReview({ review, inline }: ProjectReviewProps) {
-  const controller = useController();
+export function ProjectAccess({ review, inline }: ProjectAccessProps) {
+  const { projects } = useController();
 
   const { connected, busy, projectCandidate, connection, dialog } = useSnapshot(
     ["connected", "busy", "projectCandidate", "connection", "dialog"],
@@ -33,17 +33,17 @@ export function ProjectReview({ review, inline }: ProjectReviewProps) {
     );
   }
 
-  function openChanged(open: boolean) {
-    if (!open && !saving) controller.projects.dismissReview(review);
+  function dismiss() {
+    if (!saving) projects.dismissAccess(review);
   }
 
   const title = "Allow tasks in this project?";
 
-  const Description = inline ? "p" : Dialog.Description;
+  const Description = inline ? "p" : AlertDialog.Description;
 
   const content = (
     <>
-      <code className="managed-project-path project-review-path" dir="ltr">
+      <code className="managed-project-path project-access-path" dir="ltr">
         {repository}
       </code>
       <Description>
@@ -56,22 +56,18 @@ export function ProjectReview({ review, inline }: ProjectReviewProps) {
           {error}
         </p>
       )}
-      <div className="project-review-actions">
-        <Button
-          ref={cancel}
-          disabled={saving}
-          onClick={() => controller.projects.dismissReview(review)}
-        >
+      <footer>
+        <Button ref={cancel} disabled={saving} onClick={dismiss}>
           Cancel
         </Button>
         <Button
           variant="primary"
           disabled={saving || busy || !connected}
-          onClick={() => void controller.projects.approveReview(review)}
+          onClick={() => void projects.approveAccess(review)}
         >
           {saving ? "Adding…" : label}
         </Button>
-      </div>
+      </footer>
     </>
   );
 
@@ -85,18 +81,18 @@ export function ProjectReview({ review, inline }: ProjectReviewProps) {
   }
 
   return (
-    <Dialog.Root open disablePointerDismissal onOpenChange={openChanged}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="dialog-overlay project-review-overlay" />
-        <Dialog.Popup
-          className="dialog project-review"
+    <AlertDialog.Root open onOpenChange={dismiss}>
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className="dialog-overlay project-access-overlay" />
+        <AlertDialog.Popup
+          className="dialog project-access"
           initialFocus={cancel}
           finalFocus={restoreFocus}
         >
-          <Dialog.Title>{title}</Dialog.Title>
+          <AlertDialog.Title>{title}</AlertDialog.Title>
           {content}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }

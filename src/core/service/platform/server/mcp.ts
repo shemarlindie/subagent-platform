@@ -4,7 +4,7 @@ import {
   type ServerContext,
 } from "@modelcontextprotocol/server";
 
-import { toolFailure } from "../../../shared/panel/tool-reply.ts";
+import { SendRejectedError } from "../../../shared/tasks/conversation/send-errors.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import { readHints, type AppHostAdapter } from "../host/host-adapter.ts";
 import { panelTaskList, resolvePanelContext } from "../panel/panel-context.ts";
@@ -21,13 +21,17 @@ import {
   withoutPrivateTaskState,
 } from "./tools.ts";
 
+/** MCP errors carry the service message and any proof that a send was rejected. */
 async function toolResult(
   run: () => Promise<CallToolResult>,
 ): Promise<CallToolResult> {
   try {
     return await run();
   } catch (error) {
-    return toolError(toolFailure(error));
+    return toolError(
+      error instanceof Error ? error.message : String(error),
+      error instanceof SendRejectedError,
+    );
   }
 }
 

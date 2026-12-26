@@ -2,7 +2,7 @@ import type {
   FolderDecision,
   TrustPrompt,
 } from "../../../../core/shared/projects/folder-trust.ts";
-import { ProjectReviewError } from "../../../../core/shared/projects/project-review.ts";
+import type { ProjectAccessRequest } from "../../../../core/shared/projects/project-access.ts";
 import { settingAt } from "../../../../core/shared/settings/setting-path.ts";
 import { withSetting } from "../../../../core/shared/settings/settings-schema.ts";
 import { titleCase } from "../../../../core/shared/text.ts";
@@ -44,7 +44,7 @@ interface NewTaskLoaderContext extends DelegateReadContext {
   closed(): boolean;
   patch(patch: Partial<Snapshot>): void;
   tool<T>(name: string, args?: Record<string, unknown>): Promise<T>;
-  reviewProject(repository: string): boolean;
+  requestAccess(repository: string): boolean;
   addChatProjectForTask(repository: string): Promise<void>;
   /** A form's attached files, once each has loaded. */
   loadedFiles(form: "newTask" | "delegate", id: string): Promise<LoadedFile[]>;
@@ -247,21 +247,20 @@ export class NewTaskLoader {
 
     await this.context.addChatProjectForTask(values.repository);
 
-    try {
-      return await this.context.tool<Task | TrustPrompt>("start_task", request);
-    } catch (error) {
-      const current = this.context.snapshot();
+    const result = await this.context.tool<
+      Task | TrustPrompt | ProjectAccessRequest
+    >("start_task", request);
 
-      if (
-        !(error instanceof ProjectReviewError) ||
-        current.scopeVersion !== state.scopeVersion ||
-        !this.context.reviewProject(error.repository)
-      ) {
-        throw error;
-      }
+    if (!("review_project" in result)) return result;
 
-      return undefined;
+    if (
+      this.context.snapshot().scopeVersion !== state.scopeVersion ||
+      !this.context.requestAccess(result.review_project)
+    ) {
+      throw new Error(result.message);
     }
+
+    return undefined;
   }
 
   /**

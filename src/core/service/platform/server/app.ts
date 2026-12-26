@@ -2,8 +2,8 @@ import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import express from "express";
 
-import { toolFailure } from "../../../shared/panel/tool-reply.ts";
 import type { DraftUpdate } from "../../../shared/tasks/conversation/drafts.ts";
+import { SendRejectedError } from "../../../shared/tasks/conversation/send-errors.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import {
   boundedDirectory,
@@ -338,7 +338,10 @@ export function application(
 
       res.json({ result });
     } catch (e) {
-      res.status(400).json(toolFailure(e));
+      res.status(400).json({
+        error: e instanceof Error ? e.message : String(e),
+        ...(e instanceof SendRejectedError ? { send_rejected: true } : {}),
+      });
     }
   });
 

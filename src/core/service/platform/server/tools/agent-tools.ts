@@ -19,6 +19,7 @@ import { replyFrom, taskSummary } from "../../../../shared/tasks/task-list.ts";
 import {
   autoRegisterChatProject,
   chatApprovalError,
+  chatProjectAccess,
   currentChatProject,
   sessionProject,
 } from "../../../features/projects/chat-project.ts";
@@ -91,35 +92,28 @@ export async function startTaskFromTool(
     await autoRegisterChatProject(c, owner, directory, repository);
   }
 
-  try {
-    // Null opts out of host correlation. Stored tasks use an optional string.
-    return await c.start(
-      owner,
-      {
-        ...input,
-        repository,
-        conversation_id: input.conversation_id ?? undefined,
-      },
-      host,
-      authority,
-      trust,
-    );
-  } catch (error) {
-    if (
-      host.sessionProject ||
-      !c.projects ||
-      !(error instanceof RepositoryNotApproved)
-    ) {
-      throw error;
-    }
+  // Null opts out of host correlation. Stored tasks use an optional string.
+  const start = c.start(
+    owner,
+    {
+      ...input,
+      repository,
+      conversation_id: input.conversation_id ?? undefined,
+    },
+    host,
+    authority,
+    trust,
+  );
 
-    throw await chatApprovalError(
-      c,
-      input.conversation_id === null ? undefined : directory,
-      error.repository,
-      authority === "parent",
-    );
-  }
+  if (host.sessionProject || !c.projects) return start;
+
+  return start.catch((error: unknown) => {
+    if (!(error instanceof RepositoryNotApproved)) throw error;
+
+    const chat = input.conversation_id === null ? undefined : directory;
+
+    return chatProjectAccess(c, chat, error.repository);
+  });
 }
 
 /** Both send tools report the same receipt. Each passes its authenticated sender. */
@@ -196,8 +190,12 @@ export function agentTools(context: ToolContext) {
       schema: startInput(host.sessionProject).extend({
         attachments: attachmentsSchema,
       }),
-      run: (a, directory) =>
-        startTaskFromTool(context, authority, directory, a),
+      run: async (a, directory) => {
+        const start = await startTaskFromTool(context, authority, directory, a);
+        if ("review_project" in start) throw chatApprovalError(start);
+
+        return start;
+      },
     }),
     get_task: tool({
       readOnly: true,

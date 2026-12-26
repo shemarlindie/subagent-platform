@@ -2,14 +2,17 @@ import { lstat, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 
 import {
-  ProjectReviewError,
-  ProjectTargetError,
   reviewableProject,
-} from "../../../shared/projects/project-review.ts";
+  type ProjectAccessRequest,
+} from "../../../shared/projects/project-access.ts";
 import type { Control } from "../tasks/runtime/control.ts";
 import { listedWorktrees, worktreeMain } from "../workspaces/checkout.ts";
 import { gitRepositoryRoot, gitWorkTreeRoot } from "../workspaces/git.ts";
-import { accessibleRealpath, within } from "../workspaces/workspace.ts";
+import {
+  accessibleRealpath,
+  ProjectTargetError,
+  within,
+} from "../workspaces/workspace.ts";
 import {
   hostProjectCandidate,
   isGitRoot,
@@ -120,15 +123,14 @@ function approvalRequest(
   return `Call ${tool} with ${request}. Wait for the user to approve and ask you to retry.`;
 }
 
-/** Only the matching chat can offer its local approval action. */
-export async function chatApprovalError(
+/** Describe the access a blocked Codex start needs. Throw if approval cannot help. */
+export async function chatProjectAccess(
   c: Control,
   directory: string | undefined,
   repository: string,
-  forAgent: boolean,
-) {
+): Promise<ProjectAccessRequest> {
   if (c.projects?.registeredKind(repository) === "parent") {
-    return new ProjectTargetError(parentApprovalConflict);
+    throw new ProjectTargetError(parentApprovalConflict);
   }
 
   await checkApprovalTarget(repository);
@@ -141,13 +143,18 @@ export async function chatApprovalError(
 
   const message = `Subagent Platform needs approval for ${repository}. ${action}`;
 
-  if (!reviewableProject(repository)) return new ProjectTargetError(message);
-  if (!forAgent) return new ProjectReviewError(repository, message);
+  if (!reviewableProject(repository)) throw new ProjectTargetError(message);
 
-  const request = approvalRequest("open_subagent_platform", repository);
+  return { review_project: repository, message };
+}
 
-  return new ProjectReviewError(
-    repository,
+export function chatApprovalError({
+  review_project,
+  message,
+}: ProjectAccessRequest) {
+  const request = approvalRequest("open_subagent_platform", review_project);
+
+  return new ProjectTargetError(
     `${request} If the panel cannot open, give these directions. ${message}`,
   );
 }

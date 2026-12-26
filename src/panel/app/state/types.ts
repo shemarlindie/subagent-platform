@@ -15,7 +15,7 @@ import type {
 import type { PreviewFile } from "../../features/file-preview/file-format.ts";
 import type {
   Project,
-  ProjectReviewState,
+  ProjectAccessState,
 } from "../../features/projects/types.ts";
 import type { Worker } from "../../features/providers/types.ts";
 import type {
@@ -324,7 +324,7 @@ export type Snapshot = {
   /** A user action failure that stays visible until dismissed. */
   actionFailure?: string;
   loginRequired: boolean;
-  projectReview?: ProjectReviewState;
+  projectAccess?: ProjectAccessState;
   dialog?: DialogState;
   formError: string;
   scopeVersion: number;

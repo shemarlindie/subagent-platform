@@ -33,7 +33,7 @@ export function useUndoShortcuts() {
         !step ||
         event.defaultPrevented ||
         controller.getSnapshot().dialog ||
-        controller.getSnapshot().projectReview ||
+        controller.getSnapshot().projectAccess ||
         // Settings keeps its own draft, so Cmd+Z there means its fields.
         controller.getSnapshot().page === "settings" ||
         (event.target instanceof Element && event.target.closest(TEXT_ENTRY))

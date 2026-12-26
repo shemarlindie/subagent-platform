@@ -15,7 +15,7 @@ export type Project = {
   pending?: boolean;
 };
 
-export interface ProjectReviewState {
+export interface ProjectAccessState {
   repository: string;
   source: "launch" | "start";
   saving?: boolean;

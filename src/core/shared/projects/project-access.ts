@@ -1,18 +1,9 @@
 import { maxPathLength } from "../filesystem/path-limit.ts";
 
-/** A task destination the caller must change or get approved. */
-export class ProjectTargetError extends Error {
-  override name = "ProjectTargetError";
-}
-
-/** Carries a blocked task destination from the service to the original task form. */
-export class ProjectReviewError extends ProjectTargetError {
-  constructor(
-    readonly repository: string,
-    message: string,
-  ) {
-    super(message);
-  }
+/** A blocked panel start can offer access without creating a task. */
+export interface ProjectAccessRequest {
+  review_project: string;
+  message: string;
 }
 
 /** Only offer one-click approval for an unambiguous, printable absolute path. */
