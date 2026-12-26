@@ -415,14 +415,20 @@ applies Stylelint fixes before Prettier formats the checkout. Keep
 comma-separated colors in the panel theme. Converting them can change rendered
 borders.
 
-For individual TypeScript files, run:
+Format individual CSS files with Stylelint and Prettier.
 
 ```sh
-npx prettier --write <files> && npx oxlint --fix <files> && npx prettier --write <files>
+npx stylelint --fix <files> && npx prettier --write <files>
 ```
 
-Prettier runs twice because its wrapping can trigger lint fixes that it then
-formats.
+Format individual TypeScript files with Prettier and Oxlint.
+
+```sh
+npx prettier --write <files> && npx oxlint --fix <files> && npx prettier --write <files> oxlint-suppressions.json
+```
+
+Prettier runs twice because its wrapping can trigger lint fixes. The second pass
+also restores the final newline Oxlint removes from its suppressions file.
 
 Oxlint also enforces the [import rules](architecture.md#import-rules) and limits
 file length and complexity. Lower or remove exceptions when refactoring, and

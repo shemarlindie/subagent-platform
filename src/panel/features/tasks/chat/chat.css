@@ -545,8 +545,8 @@ body[data-expanded-panel="true"]
   /* Rows measure their offsets from the list. */
   position: relative;
   max-height: min(35vh, 180px);
-  padding-inline-end: 10px;
   /* The scrollbar runs in the group's padding, clear of the row actions. */
+  padding-inline-end: 10px;
   margin-inline-end: -10px;
   overflow-y: auto;
   overscroll-behavior: contain;
