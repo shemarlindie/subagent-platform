@@ -48,25 +48,19 @@ message takes up to 20 files totaling 50 MiB.
 
 ### Review a checkout
 
-If a worker needs project settings, check the worker, full path and listed tasks
-in Chat or **Needs you**. **Needs you** includes requests hidden by the project
-filter. Each answer covers just the listed starts. Other projects can start
-independently.
+Review the worker, checkout and
+[settings access](configuration.md#session-restrictions) in Chat or **Needs
+you**. **Needs you** includes starts hidden by the project filter. Your answer
+covers only the listed tasks. If you approved the checkout elsewhere, choose
+**Continue** to start this group.
 
-- **Trust folder and start** saves Codex trust. If Codex marks the folder
-  untrusted, **Open restricted** keeps that choice.
-- **Allow and start** saves Claude settings approval and the displayed MCP
-  choice. Review the [scope and risks](configuration.md#session-restrictions)
-  before deciding.
-- If you approved the checkout elsewhere, choose **Continue** to recheck
-  settings and start the listed tasks.
-- A separate worktree prompt applies only to that task. Compare both paths and
-  the revision. A Git filter can run before the worker starts, and the two
-  checkouts can have different permission rules.
+For a separate worktree prompt, compare the paths and revision. Git filters can
+run before startup and the checkouts can have different permission rules. This
+decision applies only to that task.
 
-Closing the pane keeps a delegated request waiting. **Cancel** ends the listed
-starts or returns you to your manual draft. If approval succeeded but startup
-paused, fix the reported problem and choose **Retry**. Keep the same task.
+Closing the pane leaves delegated tasks waiting. **Cancel** ends the listed
+starts or returns you to your manual draft. If startup pauses after approval,
+fix the reported problem and choose **Retry** on the same request.
 
 ## Follow a task
 

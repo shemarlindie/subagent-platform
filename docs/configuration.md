@@ -22,9 +22,9 @@ repository while **Automatically add chat projects** is on. To approve another
 folder, or one without Git, use **Allow tasks here** in a chat or **Manage
 projects… → Add project**.
 
-Allowing tasks here grants platform access only. Each worker checks its own
-[project settings](#session-restrictions) before startup. Tool calls still
-follow the [worker's permissions](#worker-permissions).
+**Allow tasks here** grants platform access. Workers check
+[project settings](#session-restrictions) and
+[tool permissions](#worker-permissions) separately.
 
 Add a Git repository at its root. Its linked worktrees are approved with it. A
 repository nested inside an approved one needs its own approval before you can
@@ -123,12 +123,9 @@ A task uses the first provider that one of these names:
 3. The profile's model, if its provider is on and the task has no model.
 4. The default provider.
 
-Write `codex:gpt-5.5` to name a model's provider. An untagged model in a task or
-profile needs a unique match in the cached catalogs from outside the project.
-Workers can reuse a model list across projects when their project settings are
-off and the worker home is independent of the checkout. If there is no match or
-several workers offer it, name the provider. A tag that conflicts with
-`provider` is an error.
+Tag a model with its provider, such as `codex:gpt-5.5`. The tag must match
+`provider` if you supply both. Without either, a task or profile model must
+match exactly one cached catalog that the worker can use across projects.
 
 ### Model and reasoning inheritance
 
@@ -179,21 +176,18 @@ Codex settings.
 | `integrations`   | Loads user skills, MCP servers, apps, plugins and trusted hooks.      |
 | `subagents`      | Allows child agents to run with the task’s workspace and permissions. |
 
-With **Load project settings** on, **Trust folder and start** saves your choice
-in the worker's Codex home. Other sessions using that home share it. Future
-changes can run code. To change trust, use **Details** or
+**Trust folder and start** applies to other sessions using the worker's Codex
+home. Future settings can run code. Change trust in **Details** or
 [Manage projects](panel-guide.md#manage-projects).
 
-For a folder marked untrusted, choose **Open restricted** for each new group.
-Codex keeps project configuration, hooks, MCP servers and command rules off.
-Eligible repository skills can still influence what the worker does. Follow-ups
-in the same scope keep the restricted opening.
+For an untrusted folder, **Open restricted** keeps project configuration, hooks,
+MCP servers and command rules off. Repository skills can still guide the worker.
+Each new group needs a decision. Follow-ups in the same scope keep that choice.
 
-Turning off **Load project settings** also disables repository skills, even in
-trusted folders. **Use integrations** works separately. Personal hooks and
-servers can run checkout files before the first model request. If that's
-possible in an unapproved folder, review the restricted opening. Turning off
-integrations can disable protective hooks.
+Turning off **Load project settings** disables repository skills even in trusted
+folders. **Use integrations** works separately. Personal hooks and servers can
+run checkout files before the first model request, so you may still see a
+restricted prompt. Disabling integrations can disable protective hooks.
 
 - Codex goals, memories, app suggestions, and desktop browser and computer-use
   tools are off in tasks. Workers decline MCP sign-in requests.
@@ -210,27 +204,21 @@ integrations can disable protective hooks.
 
 ### Claude session restrictions
 
-With **Use Claude Code settings** on, **Allow and start** lets Claude load user,
-project and local settings for this checkout. Hooks can run code, and permission
-rules can decide calls automatically. Approval covers future edits across your
-chats and apps on this service. Claude's own workspace trust is separate, so a
-folder you already trust can still ask.
+**Allow and start** lets Claude load user, project and local settings for this
+checkout across your chats and apps on this service. Hooks can run code and
+permission rules can decide calls automatically. Approval covers future edits
+and is separate from Claude's own workspace trust.
 
-**Also allow current and future project MCP servers** starts checked when both
-switches are on. New servers and changed commands can run automatically. Clear
-it to keep only platform MCP tools. This also excludes personal, plugin and
-cloud servers. Approved hooks can still run.
+With **Use Claude Code settings** and **Use MCP servers** on, the project MCP
+checkbox defaults to checked. New servers and changed commands can run
+automatically. Clearing the box leaves only platform MCP tools. Personal, plugin
+and cloud servers also stay off. Approved hooks can still run.
 
-Open **Settings → Providers → Claude → Project approvals** or follow the link in
-**Details**. Select a checkout to change **Allow project MCP servers**. **Save**
-applies the change across chats. **Discard** restores the saved value. Either
-global switch can pause server access. Turning it back on restores only what you
-approved.
-
-Confirm **Revoke project settings** to remove both choices. The next task that
-needs them asks again. Losing all platform access to the checkout also removes
-both choices. Active turns may keep their previous access. **Stop now** can
-interrupt them, but can't undo completed actions.
+Change or revoke access in **Settings → Providers → Claude → Project approvals**
+or **Details**. Turning off either global switch pauses server access and
+preserves your choice. Revoking settings or losing all platform access to the
+checkout clears both approvals. Active turns may keep their previous access
+until they finish or you choose **Stop now**.
 
 | Setting                | Default | Effect                                                                                                       |
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |

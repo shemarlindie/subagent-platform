@@ -26,12 +26,10 @@ definition and registration into the
 
 ## Project settings
 
-If discovery can run checkout code, implement `Provider.projectSettings`.
-`inspect` must determine the effective source and any required decision without
-starting a worker, checking credentials or running project commands. The service
-rechecks before releasing a start, preparing a worktree and resuming a turn. Use
-the approved scope for discovery, command suggestions and execution. Clear
-cached results when that scope changes.
+Implement `Provider.projectSettings` if discovery can run checkout code.
+`inspect` must identify the settings source and required decision without
+checking credentials or running project commands. Apply the approved scope to
+discovery, command suggestions and execution. Clear caches when it changes.
 
 ## Sign-in
 

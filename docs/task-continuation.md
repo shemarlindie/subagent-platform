@@ -5,19 +5,17 @@ delete your data.
 
 ## Continue a task
 
-Send a follow-up to a finished, failed or interrupted task. It resumes the
-worker's saved session. If the settings source or access changed, the worker may
-need [another review](panel-guide.md#review-a-checkout) or a fresh session. When
-the worker loses access or an older task has no record of its settings source,
-the fresh session receives only unsent messages. Include any context it needs in
-your follow-up.
+Send a follow-up to resume a finished, failed or interrupted task. If the
+settings source or access changes, the worker may need
+[another review](panel-guide.md#review-a-checkout). A change of source, reduced
+access or an unknown previous scope starts a fresh session with only unsent
+messages. Include any context the worker needs.
 
-If a session is missing, or Claude's was created on another computer, the task
-starts a **New session** with the original request and as much recent
-conversation as fits. After an access reset, it restores only the conversation
-since that reset. A command such as `/compact` needs the saved session, so it
-fails instead. Any other error, such as a transcript that can't be read, fails
-the turn and keeps your message for another try.
+If a session is missing or Claude created it on another computer, a **New
+session** restores the original request and as much recent conversation as fits.
+After an access reset it restores only messages since that reset. A command such
+as `/compact` needs the saved session and fails instead. Other errors, such as
+an unreadable transcript, fail the turn and keep your message for another try.
 
 A Codex worker's child agents can keep running after it replies. Their results
 don't wake it, so ask it to check on them.
@@ -29,8 +27,9 @@ original commit if the branch is gone.
 
 Closing your app doesn't stop its tasks. The service the plugin started exits
 about 15 seconds after your last app disconnects and its tasks finish. A task
-waiting for tool approval keeps it running. Project reviews survive a service
-restart and use no worker slot or task runtime while waiting.
+waiting for a tool decision or an answer to a question keeps it running.
+Delegated project reviews survive restarts and use no worker slot or task
+runtime while waiting.
 
 After a restart, tasks that were running show as interrupted. Send a message to
 continue. Messages the worker hadn't received are kept, and steers move to the
