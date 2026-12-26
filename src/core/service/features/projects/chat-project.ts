@@ -1,3 +1,4 @@
+import { realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 
 import type { Control } from "../tasks/runtime/control.ts";
@@ -38,45 +39,49 @@ export async function resolveHostProject(
   };
 }
 
+export class ChatSubfolderError extends Error {
+  override name = "ChatSubfolderError";
+}
+
 /**
- * Register the thread's Git root when a task is started from that thread.
- * A folder without Git stays the user's choice.
- * `directory` is the host's hint from transport metadata. Model tool arguments
- * cannot supply it.
- * `repository` is the task target: an explicit target must be inside the thread
- * root, while an omitted one may use it as the task default.
- * Best-effort: a failure here never blocks the task itself.
+ * Approve the chat's Git root when the task targets it. Only transport
+ * metadata can supply the chat directory, which may be a subfolder.
+ * Throw if the task itself targets a subfolder of that checkout.
  */
 export async function autoRegisterChatProject(
   c: Control,
   owner: string,
-  directory?: string,
-  repository?: string,
+  directory: string | undefined,
+  repository: string | undefined,
 ) {
-  try {
-    if (!c.projects || !c.settings.shared(owner).projects.auto_register_chat) {
-      return undefined;
-    }
+  if (!repository || !isAbsolute(repository)) return;
 
-    const candidate = await hostProjectCandidate(c, directory);
+  if (!c.projects || !c.settings.shared(owner).projects.auto_register_chat) {
+    return;
+  }
 
-    if (!candidate || !isGitRoot(candidate)) return undefined;
-    const root = candidate.repository;
+  const candidate = await hostProjectCandidate(c, directory).catch(
+    () => undefined,
+  );
 
-    if (
-      repository !== undefined &&
-      (!isAbsolute(repository) ||
-        (await gitRepositoryRoot(repository)) !== root)
-    ) {
-      return undefined;
-    }
+  if (!candidate || !isGitRoot(candidate)) return;
 
-    // Keep existing grants as they are instead of adding a redundant narrower row.
-    if (!(await approvedFolder(c, root))) await c.projects.register(root);
+  const root = candidate.repository;
+  const actual = await realpath(repository).catch(() => undefined);
 
-    return root;
-  } catch {
-    return undefined;
+  if (!actual || !within(root, actual)) return;
+
+  if (actual !== root) {
+    // A nested repository or linked worktree has its own root.
+    const checkout = await gitRepositoryRoot(actual).catch(() => undefined);
+
+    if (checkout !== root) return;
+    throw new ChatSubfolderError(`Use the repository root ${root}`);
+  }
+
+  if (!(await approvedFolder(c, root))) {
+    // Task creation still checks access if registration fails.
+    await c.projects.register(root).catch(() => undefined);
   }
 }
 
