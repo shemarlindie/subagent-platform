@@ -11,11 +11,11 @@ On Windows, **Runtime** chooses between Windows and a [WSL2 distro](wsl.md).
 
 ## Repository access
 
-**Claude Code** defaults to the Git checkout you opened, even from a subfolder,
-or the folder itself without Git. Starting a task there approves it. You can
-also name another project in the same chat. If it needs approval, check the path
-in **Delegated Work**, choose **Allow tasks**, then ask Claude to retry. Adding
-a folder to Claude or trusting it doesn't grant Subagent Platform access.
+**Claude Code** defaults to the Git checkout you opened, or the folder itself
+without Git. Starting a task there approves it. To work in another project, name
+it in the same chat. If it needs approval, check the path in **Delegated Work**,
+choose **Allow tasks**, then ask Claude to retry. Claude's **Add folder** and
+workspace trust don't grant Subagent Platform access.
 
 **Codex** uses approved projects. Starting a task approves the chat's Git
 repository while **Automatically add chat projects** is on. To approve another
@@ -41,7 +41,8 @@ and `~/Downloads`. The error says where to allow access. If it persists, move
 the project elsewhere. Access in those folders hasn't been verified.
 
 From a checkout, you can also manage approvals in a terminal. `approve-parent`
-approves every Git root under a folder:
+approves every Git root under a folder. If you open that parent folder in Claude
+Code, name the repository you want to use.
 
 ```sh
 node dist/projects-cli.js register /absolute/path/to/folder

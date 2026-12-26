@@ -51,9 +51,9 @@ message takes up to 20 files totaling 50 MiB.
 A task's dot is yellow when it needs input or waits for a rate limit, gray when
 queued, pulsing gray while working and the accent color when unread.
 
-In a chat with tasks in several projects, use the project filter to focus on
-one. Linked worktrees appear with their main project. If another project needs
-your input, select the count beside the filters to open the first request.
+The project filter groups linked worktrees with their main project. The number
+beside the filters counts tasks in other projects that need your input. Select
+it to open the next one.
 
 A worker's plan shows while it works. When it finishes, its reply can end with a
 recap and a question. In Codex, buttons under the reply send your answer. In
@@ -195,16 +195,15 @@ stopped.
 
 ## Manage projects
 
-You can [delegate across projects](configuration.md#repository-access) in either
-app. If you remove a task's project in Codex, the task offers **Add project** in
-both apps.
-
 To manage projects or change folder trust in Codex, open **Delegated Work** in
 the sidebar and choose **Manage projects…** from the project menu.
 
-Removing a project revokes its approval. An approved parent folder or main
-checkout can still give access. **Also remove task data** deletes its tasks in
-every chat, as [Delete tasks](#delete-tasks) describes.
+Removing a project revokes its [approval](configuration.md#repository-access).
+An approved parent folder or main checkout can still give access. If a task
+loses access, both apps offer **Add project**.
+
+**Also remove task data** deletes the project's tasks in every chat. See
+[Delete tasks](#delete-tasks).
 
 ## Plan usage
 
