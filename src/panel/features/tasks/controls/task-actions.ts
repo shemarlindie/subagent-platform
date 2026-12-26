@@ -85,7 +85,7 @@ export class TaskActions {
     this.pins = new PinActions(context);
   }
 
-  /** Applies pending task changes once the controller accepts a list. */
+  /** Reconciles local task changes with an accepted list. */
   settle(tasks: Task[]) {
     return this.unread.settle(this.pins.settle(this.archive.settle(tasks)));
   }

@@ -270,7 +270,6 @@ export function Timeline({
 
   const { items, atEnd, all, writing, cursor } = page;
   const { unread } = controller.taskActions;
-  const markRead = () => unread.markRead(task, cursor);
 
   const from = all ? newFrom(task) : undefined;
 
@@ -294,7 +293,11 @@ export function Timeline({
 
   if (canRead && state.connected) {
     frame.atEnd = (scrolled) => {
-      if (scrolled || reading) controller.run(markRead);
+      if (scrolled) unread.release(task.id);
+
+      if (scrolled || reading) {
+        controller.run(() => unread.readThrough(task, cursor));
+      }
     };
   }
 
@@ -308,7 +311,7 @@ export function Timeline({
           id="chat-read"
           label="Mark read through here"
           disabled={!state.connected}
-          onPress={markRead}
+          onPress={() => unread.markRead(task, cursor)}
         />
       )}
     </Box>

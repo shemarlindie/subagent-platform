@@ -4,6 +4,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import { panelSettingsDefaults } from "../../../core/shared/settings/settings-schema.ts";
 import type { ArchiveResult } from "../../../core/shared/tasks/archive.ts";
+import type { ReadState } from "../../../core/shared/tasks/conversation/unread.ts";
 import type { PinResult } from "../../../core/shared/tasks/pins.ts";
 import {
   claudeWorker,
@@ -511,6 +512,90 @@ test("a refresh leaves the connection status the transport reports", async () =>
   assert.equal(controller.getSnapshot().connection, "Connected");
 });
 
+/** Start a refresh now and deliver its captured rows after the write settles. */
+async function holdList(controller: Controller, transport: FakeTransport) {
+  const tasks = transport.tasks;
+  const list = transport.holdNext<TaskList>("app_list_tasks");
+  const refresh = controller.refresh();
+  await list.started;
+
+  return () => {
+    list.resolve({ tasks });
+
+    return refresh;
+  };
+}
+
+/** Every change visible to subscribers, including a reversal within a refresh. */
+function transitions(controller: Controller, read: (tasks: Task[]) => boolean) {
+  const current = () => read(controller.getSnapshot().tasks);
+  const values = [current()];
+
+  controller.subscribe(() => {
+    const next = current();
+    if (values.at(-1) !== next) values.push(next);
+  });
+
+  return values;
+}
+
+test("archive and undo change visibility once each even when lists omit the restored task", async () => {
+  const { controller, transport } = setup();
+  const done = { ...task("done"), status: "completed" as const };
+  transport.tasks = [done];
+  await controller.start();
+
+  const visible = transitions(controller, (tasks) =>
+    tasks.some((row) => row.id === done.id && !row.archived_at),
+  );
+
+  for (const archive of [true, false]) {
+    const write = transport.holdNext<ArchiveResult>("app_set_tasks_archived");
+
+    const change = archive
+      ? controller.taskActions.archive.archive([done])
+      : controller.undo.undo();
+
+    await write.started;
+    expect(visible.at(-1)).toBe(!archive);
+    await controller.refresh();
+
+    const deliver = await holdList(controller, transport);
+    transport.tasks = archive ? [] : [done];
+    write.resolve({ task_ids: [done.id], skipped: [] });
+    await change;
+    await deliver();
+  }
+
+  expect(visible).toEqual([true, false, true]);
+});
+
+test("manual unread stays visible as the worker advances and a pre-save list arrives late", async () => {
+  const { controller, transport } = setup();
+  const running = task("running");
+  transport.tasks = [running];
+  await controller.start();
+  const unread = transitions(controller, (tasks) => Boolean(tasks[0]?.unread));
+  const write = transport.holdNext<ReadState>("app_set_task_read");
+  const change = controller.taskActions.unread.markUnread(running);
+  await write.started;
+  expect(unread.at(-1)).toBe(true);
+
+  const updated = { ...running, turn: 2 };
+  transport.tasks = [updated];
+  await controller.refresh();
+  expect(controller.getSnapshot().tasks[0]?.turn).toBe(2);
+
+  const deliver = await holdList(controller, transport);
+  transport.tasks = [{ ...updated, unread: true, read_through: 7 }];
+  write.resolve({ unread: true, through: 7 });
+  await change;
+  await deliver();
+
+  expect(controller.getSnapshot().tasks[0]?.read_through).toBe(7);
+  expect(unread).toEqual([false, true]);
+});
+
 test("a held wait's view older than the one applied is ignored", async () => {
   const { controller, transport } = setup();
   transport.tasks = [task("current")];
@@ -528,20 +613,6 @@ test("a held wait's view older than the one applied is ignored", async () => {
     ["current"],
   );
 });
-
-/** Start a refresh now and deliver its captured rows after the write settles. */
-async function holdList(controller: Controller, transport: FakeTransport) {
-  const tasks = transport.tasks;
-  const list = transport.holdNext<TaskList>("app_list_tasks");
-  const refresh = controller.refresh();
-  await list.started;
-
-  return () => {
-    list.resolve({ tasks });
-
-    return refresh;
-  };
-}
 
 async function holdPinChange(target: Task, pin: boolean) {
   const { controller, transport } = setup();
@@ -600,50 +671,6 @@ test("a failed pin keeps other pins received during the write", async () => {
   write.reject(new Error("Pin failed"));
   await expect(change).rejects.toThrow("Pin failed");
   expect(controller.getSnapshot().tasks).toEqual(transport.tasks);
-});
-
-/** Every change visible to subscribers, including a reversal within a refresh. */
-function transitions(controller: Controller, read: (tasks: Task[]) => boolean) {
-  const current = () => read(controller.getSnapshot().tasks);
-  const values = [current()];
-
-  controller.subscribe(() => {
-    const next = current();
-    if (values.at(-1) !== next) values.push(next);
-  });
-
-  return values;
-}
-
-test("archive and undo change visibility once each even when lists omit the restored task", async () => {
-  const { controller, transport } = setup();
-  const done = { ...task("done"), status: "completed" as const };
-  transport.tasks = [done];
-  await controller.start();
-
-  const visible = transitions(controller, (tasks) =>
-    tasks.some((row) => row.id === done.id && !row.archived_at),
-  );
-
-  for (const archive of [true, false]) {
-    const write = transport.holdNext<ArchiveResult>("app_set_tasks_archived");
-
-    const change = archive
-      ? controller.taskActions.archive.archive([done])
-      : controller.undo.undo();
-
-    await write.started;
-    expect(visible.at(-1)).toBe(!archive);
-    await controller.refresh();
-
-    const deliver = await holdList(controller, transport);
-    transport.tasks = archive ? [] : [done];
-    write.resolve({ task_ids: [done.id], skipped: [] });
-    await change;
-    await deliver();
-  }
-
-  expect(visible).toEqual([true, false, true]);
 });
 
 const projectReads = (transport: FakeTransport) =>

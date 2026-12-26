@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { expect, test, vi } from "vitest";
 
+import type { ReadState } from "../../../../core/shared/tasks/conversation/unread.ts";
 import { task as taskFixture } from "../../../app/state/controller-test-harness.ts";
 import type { Snapshot, Task } from "../../../app/state/types.ts";
 import type { UndoEntry } from "../../../app/state/undo-history.ts";
@@ -17,8 +18,8 @@ function setup(tasks: Task[], selected?: string) {
   let snapshot = { tasks, selected } as Snapshot;
 
   const tool = vi.fn(
-    async (_name: string, _args: Record<string, unknown>) =>
-      ({ unread: false, through: 9 }) as never,
+    async (_name: string, args: Record<string, unknown>) =>
+      ({ unread: args.read === false, through: 9 }) as never,
   );
 
   const { recorder, entries } = undoRecorder();
@@ -42,7 +43,7 @@ function setup(tasks: Task[], selected?: string) {
   return { actions, tool, unread, entries, snapshot: () => snapshot };
 }
 
-test("reading sends each Chat cursor once, and only for an unread task", async () => {
+test("reading sends each Chat cursor once per visit, and only for an unread task", async () => {
   const open = task({ id: "a", unread: true });
   const { actions, tool, unread } = setup([open]);
 
@@ -55,10 +56,15 @@ test("reading sends each Chat cursor once, and only for an unread task", async (
   ]);
 
   assert.deepEqual(unread(), []);
+
+  // Another panel can mark the same cursor unread before Chat opens again.
+  actions.release(open.id);
+  await actions.readThrough(open, 4);
+  expect(tool).toHaveBeenCalledTimes(2);
 });
 
 test("a list fetch keeps the watched task read until Chat reads its new messages", async () => {
-  const { actions, tool } = setup([task({ id: "a" })], "a");
+  const { actions, tool, unread } = setup([task({ id: "a" })], "a");
 
   const listed = [
     task({ id: "a", unread: true, read_through: 4 }),
@@ -72,10 +78,15 @@ test("a list fetch keeps the watched task read until Chat reads its new messages
   assert.deepEqual(settled[0], task({ id: "a" }));
   assert.equal(settled[1], listed[1]);
 
+  // A newer reply is already waiting when the service records this cursor.
+  tool.mockResolvedValueOnce({ unread: true, through: 6 } as never);
   await actions.readThrough(settled[0], 6);
+  assert.deepEqual(unread(), []);
+  await actions.readThrough(settled[0], 7);
 
   assert.deepEqual(tool.mock.calls, [
     ["app_set_task_read", { task_id: "a", read: true, through: 6 }],
+    ["app_set_task_read", { task_id: "a", read: true, through: 7 }],
   ]);
 });
 
@@ -107,6 +118,57 @@ test("an open task marked unread stays unread while the user reads it, until the
     { task_id: "a", read: true, through: 4 },
   ]);
 });
+
+test.for(["away", "back"])(
+  "manual unread waits for all earlier reads with the reader %s",
+  async (reader) => {
+    const open = task({ id: "a" });
+    const { actions, tool, unread, snapshot } = setup([open], "a");
+    const earlier = Promise.withResolvers<ReadState>();
+    const later = Promise.withResolvers<ReadState>();
+    tool.mockReturnValueOnce(earlier.promise as Promise<never>);
+    tool.mockReturnValueOnce(later.promise as Promise<never>);
+    actions.watch(open.id);
+    const listed = { ...open, unread: true as const, read_through: 2 };
+    actions.settle([listed]);
+    const first = actions.readThrough(open, 4);
+    actions.settle([listed]);
+    const second = actions.readThrough(open, 6);
+
+    tool.mockResolvedValueOnce({ unread: true, through: 6 } as never);
+    const manual = actions.markUnread(open);
+    expect(unread()).toEqual([open.id]);
+    actions.release(open.id);
+    actions.watch(undefined);
+    if (reader === "back") actions.watch(open.id);
+    await actions.readThrough(listed, 6);
+    later.resolve({ unread: false, through: 6 });
+    await second;
+    expect(tool).toHaveBeenCalledTimes(2);
+    earlier.reject(new Error("offline"));
+    await first;
+    await manual;
+
+    expect(tool.mock.calls.slice(2)).toEqual([
+      ["app_set_task_read", { task_id: open.id, read: false }],
+    ]);
+
+    if (reader === "away") {
+      expect(unread()).toEqual([open.id]);
+      expect(snapshot().tasks[0]?.read_through).toBe(6);
+    } else {
+      // Returning to the end clears the manual flag even at the same cursor.
+      expect(unread()).toEqual([]);
+      await actions.readThrough(open, 6);
+
+      expect(tool).toHaveBeenLastCalledWith("app_set_task_read", {
+        task_id: open.id,
+        read: true,
+        through: 6,
+      });
+    }
+  },
+);
 
 test("marking shows at once and returns to what the task was when it fails", async () => {
   const open = task({ id: "a", unread: true });
@@ -231,6 +293,30 @@ test("marking unread from a message moves the divider at once, and back if the s
     { task_id: "a", read: true, through: 6 },
   ]);
 });
+
+test.for(["watching", "away"])(
+  "undoing unread from a reply stops at the original cursor with the reader %s",
+  async (reader) => {
+    const open = task({ id: "a" });
+    const { actions, entries, tool, snapshot, unread } = setup([open], "a");
+    snapshot().chat = { task: open.id, cursor: 9, items: [] };
+    tool.mockResolvedValueOnce({ unread: true, through: 4 } as never);
+    await actions.markUnreadFrom(open, 5);
+
+    if (reader === "watching") actions.watch(open.id);
+    else snapshot().chat = undefined;
+    tool.mockResolvedValueOnce({ unread: true, through: 9 } as never);
+    await entries[0]?.undo();
+
+    expect(tool).toHaveBeenLastCalledWith("app_set_task_read", {
+      task_id: open.id,
+      read: true,
+      through: 9,
+    });
+
+    expect(unread()).toEqual(reader === "watching" ? [] : [open.id]);
+  },
+);
 
 test("undoing mark read puts the task back unread from its read point, with the open task's divider", async () => {
   const open = task({

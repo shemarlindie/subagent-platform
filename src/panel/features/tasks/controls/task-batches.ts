@@ -59,23 +59,16 @@ export async function settleTaskBatches<T, Result>(
   apply: (batch: T[]) => Promise<Result>,
 ) {
   const changed: Result[] = [];
-  const failed: T[] = [];
-  let firstError: unknown;
+  let failure: TaskBatchFailure | undefined;
 
   for (const batch of chunks(items, TASK_BATCH_LIMIT)) {
     try {
       changed.push(await apply(batch));
     } catch (error) {
-      if (!failed.length) firstError = error;
-      failed.push(...batch);
+      failure ??= { count: 0, error };
+      failure.count += batch.length;
     }
   }
 
-  return {
-    changed,
-    failed,
-    failure: failed.length
-      ? { count: failed.length, error: firstError }
-      : undefined,
-  };
+  return { changed, failure };
 }

@@ -545,7 +545,7 @@ export class Controller {
 
   reconnect = () => this.updates.restart();
 
-  /** Requests a view. During a load, queues one rerun and returns without waiting for it. */
+  /** Reads and applies a view. During a load, queues one rerun and returns without waiting for it. */
   refresh = () => this.views.load();
 
   /**
@@ -682,7 +682,7 @@ export class Controller {
     return "done";
   }
 
-  /** A write can invalidate a view the service already read. */
+  /** A write can invalidate the whole view, including its settings. */
   private staleListRead(request: ViewRequest) {
     return this.stale(request.scope) || request.list !== this.listGeneration;
   }
