@@ -71,16 +71,20 @@ export type PersistedDialog = z.output<typeof reference> & {
 
 type PersistableDialog = Exclude<
   DialogState,
-  { kind: "attachment" | "draft-attachment" | "remove-missing" }
+  {
+    kind:
+      "attachment" | "draft-attachment" | "remove-missing" | "project-reviews";
+  }
 >;
 
-/** Previews and a reviewed set of missing paths last only until reload. */
+/** Previews and reviews of the current list last only until reload. */
 export function canPersistDialog(
   dialog: DialogState,
 ): dialog is PersistableDialog {
   return (
     dialog.kind !== "attachment" &&
     dialog.kind !== "draft-attachment" &&
+    dialog.kind !== "project-reviews" &&
     dialog.kind !== "remove-missing"
   );
 }

@@ -66,3 +66,16 @@
   height: 5px;
   border-radius: 3px;
 }
+
+.review-link {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  margin: 0 8px;
+  font-size: 12px;
+}
+.review-link .chevron {
+  transform: rotate(-90deg);
+}

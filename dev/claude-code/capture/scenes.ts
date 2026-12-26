@@ -2,7 +2,7 @@
 export function captureScenes(global: boolean) {
   const list = [
     ...(global ? [] : ["task-back"]),
-    { wait: "task-preview-stacked-questions" },
+    { wait: "list-manage", absent: "Loading tasks…" },
   ];
 
   const menu = [...list, "list-manage"];

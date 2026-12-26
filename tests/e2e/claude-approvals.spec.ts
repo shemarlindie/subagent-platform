@@ -5,11 +5,10 @@ import { claudeDefinition } from "../../src/providers/claude/shared/definition.t
 import { readClaudeTaskOptions } from "../../src/providers/claude/shared/task-options.ts";
 import { startTask } from "./console-actions.ts";
 import { consoleTools, expect, test } from "./fixtures.ts";
-import { startConsoleService } from "./server.ts";
 
 test.use({
-  inProcessService: async ({ fixtureProvider: _ }, use) => {
-    const service = await startConsoleService({
+  consoleWorker: async ({ fixtureProvider: _ }, use) => {
+    await use({
       ...claudeDefinition,
       projectSettings: claudeProjectSettings(() => {}),
       taskPolicy: claudeTaskPolicy,
@@ -31,13 +30,59 @@ test.use({
         };
       },
     });
-
-    try {
-      await use(service);
-    } finally {
-      await service.close();
-    }
   },
+});
+
+test("a delegated MCP opt-out follows the pending group between Chat and Needs you", async ({
+  consolePage: page,
+  consoleService,
+  repository,
+}) => {
+  const call = consoleTools(page, consoleService.origin);
+
+  const start = (description: string) =>
+    call("start_task", {
+      description,
+      repository,
+      provider: "claude",
+      workspace_strategy: "current_repo",
+    });
+
+  const { id } = await start("Inspect the page");
+
+  await page.goto(
+    "/?" + new URLSearchParams({ dw_task: id, dw_tab: "details" }),
+  );
+
+  await page.getByRole("button", { name: "Review in Chat" }).click();
+  await expect(page.getByRole("tab", { name: "Chat" })).toBeFocused();
+
+  const chat = page.getByRole("region", {
+    name: "Allow Claude project settings?",
+  });
+
+  await chat.getByRole("checkbox").uncheck();
+  await start("Check the styles");
+  await expect(chat).toContainText("Check the styles");
+
+  const needs = page.getByRole("button", { name: /^Needs you/ });
+  const queue = page.getByRole("dialog", { name: "Needs you" });
+  await needs.click();
+  await expect(queue.getByRole("checkbox")).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await page.getByRole("combobox", { name: "Project scope" }).click();
+  await page.getByRole("option").filter({ hasText: repository }).click();
+  await needs.click();
+  await expect(queue.getByRole("checkbox")).not.toBeChecked();
+  await queue.getByRole("button", { name: "Allow and start" }).click();
+
+  await expect(
+    page.getByRole("region", { name: "Chat history" }),
+  ).toContainText("Platform tools only");
+
+  expect(await call("app_list_project_approvals", {})).toMatchObject([
+    { repository, servers: false },
+  ]);
 });
 
 test("a checkout keeps the saved server choice through pauses and revocation offers to stop work", async ({
@@ -45,6 +90,8 @@ test("a checkout keeps the saved server choice through pauses and revocation off
   consoleService,
   repository,
 }) => {
+  const call = consoleTools(page, consoleService.origin);
+
   const prompt = page.getByRole("dialog", {
     name: "Allow Claude project settings?",
   });
@@ -54,21 +101,34 @@ test("a checkout keeps the saved server choice through pauses and revocation off
   await expect(offer).toBeChecked();
   await offer.click();
 
-  await expect(prompt).toContainText(
-    "Personal, plugin and cloud MCP servers stay off too.",
-  );
+  await expect(
+    prompt.getByText("Personal, plugin and cloud MCP servers stay off too."),
+  ).toBeVisible();
 
-  await prompt.getByRole("button", { name: "Allow and start" }).click();
+  // A policy change invalidates the request and issues a fresh approval after retry.
+  await call("app_update_settings", {
+    set: { providers: { claude: { subagents: false } } },
+  });
+
+  const allow = prompt.getByRole("button", { name: "Allow and start" });
+  await allow.click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(offer).not.toBeChecked();
+  await allow.click();
 
   await expect(
     page.getByRole("region", { name: "Chat history" }),
   ).toContainText("Platform tools only");
 
   const details = page.getByRole("tab", { name: "Details" });
-  const approvals = page.getByRole("dialog", { name: "Project approvals" });
+
+  const approvals = page.getByRole("dialog", {
+    name: "Claude project approval",
+    exact: true,
+  });
 
   const link = page.getByRole("button", {
-    name: "Project approvals",
+    name: "Claude project approval",
     exact: true,
   });
 
@@ -87,18 +147,27 @@ test("a checkout keeps the saved server choice through pauses and revocation off
 
   await expect(servers).not.toBeChecked();
   await servers.click();
+  await page.keyboard.press("Escape");
+  const keep = page.getByRole("button", { name: "Keep editing" });
+  await expect(keep).toBeFocused();
+  await keep.press("Enter");
+  await expect(servers).toBeFocused();
+  await expect(servers).toBeChecked();
   await approvals.getByRole("button", { name: "Discard" }).click();
   await expect(servers).not.toBeChecked();
   await servers.click();
   await approvals.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(approvals).toContainText("Project MCP servers allowed");
+
+  await expect(
+    approvals.getByText("Project MCP servers allowed", { exact: true }),
+  ).toBeVisible();
+
+  await expect(servers).toBeFocused();
+
   await page.keyboard.press("Escape");
   await page.reload();
   await link.click();
   await expect(servers).toBeChecked();
-
-  // Another client changes the global switch while the checkout is open.
-  const call = consoleTools(page, consoleService.origin);
 
   const integrations = (user_mcp: boolean) =>
     call("app_update_settings", {
@@ -124,15 +193,25 @@ test("a checkout keeps the saved server choice through pauses and revocation off
   await link.click();
 
   const revoke = approvals.getByRole("button", {
-    name: "Revoke project settings",
+    name: "Revoke approval",
   });
 
+  const confirmation = page.getByRole("dialog", {
+    name: "Revoke approval?",
+  });
+
+  await servers.click();
   await revoke.click();
-  await approvals.getByRole("button", { name: "Cancel" }).click();
-  await expect(servers).toBeChecked();
+  await expect(confirmation.getByRole("code")).toHaveText(repository);
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  await expect(servers).not.toBeChecked();
   await revoke.click();
-  await approvals.getByRole("button", { name: "Revoke", exact: true }).click();
-  await expect(approvals).toContainText("No approved checkouts.");
+
+  await confirmation
+    .getByRole("button", { name: "Revoke", exact: true })
+    .click();
+
+  await expect(approvals).toContainText("No saved approval");
   await approvals.getByRole("button", { name: "Stop now" }).click();
   await expect(approvals).not.toContainText("Work in progress");
   await page.keyboard.press("Escape");

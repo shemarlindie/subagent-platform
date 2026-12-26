@@ -13,11 +13,13 @@ import {
   FixtureProvider,
   type FixtureProviderOptions,
 } from "../../dev/service/fixture-provider.ts";
+import type { Provider } from "../../src/core/service/features/providers/types.ts";
 import { CONSOLE_TOKEN, startConsoleService } from "./server.ts";
 
 type ConsoleFixtures = {
   /** Fixture worker options, set per suite with `test.use`. */
   fixtureProvider: FixtureProviderOptions;
+  consoleWorker: Provider;
   /** The in-process service, which a test can disconnect. */
   inProcessService: Awaited<ReturnType<typeof startConsoleService>>;
   /** The service the console uses, in process unless a suite overrides it. */
@@ -94,10 +96,11 @@ export async function waitForMotionToFinish(locator: Locator) {
 
 export const test = base.extend<ConsoleFixtures>({
   fixtureProvider: [{ turnDelayMs: 0, replyPaceMs: 0 }, { option: true }],
-  inProcessService: async ({ fixtureProvider }, use) => {
-    const service = await startConsoleService(
-      new FixtureProvider(fixtureProvider),
-    );
+  consoleWorker: async ({ fixtureProvider }, use) => {
+    await use(new FixtureProvider(fixtureProvider));
+  },
+  inProcessService: async ({ consoleWorker }, use) => {
+    const service = await startConsoleService(consoleWorker);
 
     try {
       await use(service);

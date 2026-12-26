@@ -165,6 +165,9 @@ or sandbox access.
 
 ## Session restrictions
 
+[Manage worker access](panel-guide.md#manage-projects) under **Settings →
+Providers** or from a task’s **Details**.
+
 ### Codex session restrictions
 
 These `providers.codex` settings are on by default. Everything else follows your
@@ -177,12 +180,12 @@ Codex settings.
 | `subagents`      | Allows child agents to run with the task’s workspace and permissions. |
 
 **Trust folder and start** applies to other sessions using the worker's Codex
-home. Future settings can run code. Change trust in **Details** or
-[Manage projects](panel-guide.md#manage-projects).
+home. Future settings can run code.
 
-For an untrusted folder, **Open restricted** keeps project configuration, hooks,
-MCP servers and command rules off. Repository skills can still guide the worker.
-Each new group needs a decision. Follow-ups in the same scope keep that choice.
+**Open restricted** preserves the folder’s trust status. Codex skips the
+project’s configuration, hooks, MCP servers and command rules. Repository skills
+can still guide the worker. Each group needs a decision. Follow-ups in the same
+scope keep that choice.
 
 Turning off **Load project settings** disables repository skills even in trusted
 folders. **Use integrations** works separately. Personal hooks and servers can
@@ -209,15 +212,14 @@ checkout across your chats and apps on this service. Hooks can run code and
 permission rules can decide calls automatically. Approval covers future edits
 and is separate from Claude's own workspace trust.
 
-With **Use Claude Code settings** and **Use MCP servers** on, the project MCP
-checkbox defaults to checked. New servers and changed commands can run
+With **Use Claude Code settings** and **Use MCP servers** on, project MCP
+servers are checked by default. New servers and changed commands can run
 automatically. Clearing the box leaves only platform MCP tools. Personal, plugin
 and cloud servers also stay off. Approved hooks can still run.
 
-Change or revoke access in **Settings → Providers → Claude → Project approvals**
-or **Details**. Turning off either global switch pauses server access and
-preserves your choice. Revoking settings or losing all platform access to the
-checkout clears both approvals. Active turns may keep their previous access
+Turning off either global switch pauses server access and preserves your choice.
+Revoking approval or losing all platform access to the checkout clears the saved
+Claude settings and MCP permissions. Active turns may keep their previous access
 until they finish or you choose **Stop now**.
 
 | Setting                | Default | Effect                                                                                                       |

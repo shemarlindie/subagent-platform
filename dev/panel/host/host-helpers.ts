@@ -321,6 +321,8 @@ const fixtureReadTools = new Set([
   "app_get_file_change",
   "app_get_turn_activity",
   "app_list_commands",
+  "app_list_project_approvals",
+  "app_read_folder_trust",
   "list_projects",
   "app_list_tasks",
   "list_workers",

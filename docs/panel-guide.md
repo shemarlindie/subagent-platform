@@ -58,9 +58,9 @@ For a separate worktree prompt, compare the paths and revision. Git filters can
 run before startup and the checkouts can have different permission rules. This
 decision applies only to that task.
 
-Closing the pane leaves delegated tasks waiting. **Cancel** ends the listed
-starts or returns you to your manual draft. If startup pauses after approval,
-fix the reported problem and choose **Retry** on the same request.
+Closing the review leaves delegated tasks waiting. **Decline** ends the listed
+starts. **Cancel** returns you to a manual draft. If startup pauses after
+approval, fix the reported problem and choose **Retry** on the same request.
 
 ## Follow a task
 
@@ -211,10 +211,14 @@ stopped.
 
 ## Manage projects
 
-In Codex, open **Delegated Work** in the sidebar and choose **Manage projects…**
-from the project menu. An individually registered project's actions include
-**Codex folder trust…**. For Claude, see
-[Project approvals](configuration.md#claude-session-restrictions).
+In either app, open **Settings → Providers**. Under **Codex**, use **Codex
+folder trust** for individually registered folders. Under **Claude**, use
+**Claude project approvals** to change MCP access or revoke approval for any
+saved checkout, including linked worktrees.
+
+To manage one checkout, open the task’s **Details**. In Codex you can also open
+**Delegated Work** in the sidebar and choose **Manage projects…** from the
+project menu.
 
 Removing a project revokes its [approval](configuration.md#repository-access).
 An approved parent folder or main checkout can still give access. If a task

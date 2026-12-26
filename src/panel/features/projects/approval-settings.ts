@@ -1,11 +1,39 @@
 import type { ApprovalView } from "../../../core/shared/projects/project-approval.ts";
 import type { Task } from "../../app/state/types.ts";
-import { platformOnly, serverRisk } from "./start-review.ts";
+import { serverRisk } from "./start-review.ts";
 
-export const approvalsTitle = "Project approvals";
-export const approvalsHint = "Settings and MCP servers by checkout.";
+export const approvalsTitle = "Claude project approvals";
+export const approvalTitle = "Claude project approval";
+export const folderTrustTitle = "Codex folder trust";
+
+export interface ProjectSetting {
+  provider: "claude" | "codex";
+  label: string;
+  help: string;
+}
+
+export function projectSetting(provider: string): ProjectSetting | undefined {
+  if (provider === "claude") {
+    return {
+      provider,
+      label: approvalsTitle,
+      help: "Manage MCP servers or revoke approval.",
+    };
+  }
+
+  if (provider === "codex") {
+    return {
+      provider,
+      label: folderTrustTitle,
+      help: "Check or change trust for a folder.",
+    };
+  }
+
+  return undefined;
+}
+
 export const serverSetting = "Allow project MCP servers";
-export const revokeSetting = "Revoke project settings";
+export const revokeSetting = "Revoke approval";
 
 export const revokeHelp =
   "This removes settings and MCP access for this checkout across chats on this service. The next task that needs these settings will ask again. Platform access and Claude’s workspace trust stay the same.";
@@ -23,7 +51,7 @@ export function serverStatus({
   return servers ? "Project MCP servers allowed" : "Platform MCP tools only";
 }
 
-export function serverHelp({ paused }: ApprovalView, checked: boolean) {
+export function serverHelp(paused?: ApprovalView["paused"]) {
   if (paused === "settings") {
     return "Use Claude Code settings is off. User, project and local settings are paused. Your saved server choice stays in place.";
   }
@@ -32,9 +60,7 @@ export function serverHelp({ paused }: ApprovalView, checked: boolean) {
     return "Use MCP servers is off. Your saved choice is paused. Approved hooks can still run.";
   }
 
-  return checked
-    ? `Approved settings and hooks stay on. ${serverRisk} Your personal, plugin and cloud servers stay available.`
-    : `Approved settings and hooks stay on. ${platformOnly}`;
+  return `${serverRisk} Turning this off leaves only platform MCP tools. Approved settings and hooks stay on.`;
 }
 
 /** Separate the last turn's scope from the controls that apply to future turns. */
@@ -51,7 +77,8 @@ export function settingsSource(task: Task) {
   const scope = task.project_scope;
   if (!scope) return;
 
-  const usage = [`Turn ${task.turn}`];
+  const usage =
+    task.turn && task.status !== "queued" ? [`Turn ${task.turn}`] : [];
 
   if (!scope.settings) usage.push("Project settings off");
 

@@ -1,4 +1,3 @@
-import { Dialog } from "@base-ui/react/dialog";
 import { useRef } from "react";
 
 import { generateTaskTitle } from "../../../core/shared/tasks/task-title.ts";
@@ -6,6 +5,7 @@ import {
   useController,
   useSnapshot,
 } from "../../app/state/controller-context.tsx";
+import { DecisionDialog } from "../../shared/dialogs/decision-dialog.tsx";
 import { StartReviewCard } from "../projects/start-review-card.tsx";
 import { reviewHeading } from "../projects/start-review.ts";
 import type { StartDecision, StartPrompt } from "./start-task.ts";
@@ -31,7 +31,6 @@ export function StartReviewDialog({
   const { review, request } = prompt;
 
   const dismiss = () => {
-    if (busy) return;
     onCancel();
     controller.run(() => controller.newTasks.cancelReview(prompt));
   };
@@ -42,28 +41,20 @@ export function StartReviewDialog({
   };
 
   return (
-    <Dialog.Root
-      open
-      disablePointerDismissal
-      onOpenChange={(open) => !open && dismiss()}
+    <DecisionDialog
+      kind="start-review"
+      title={reviewHeading(review)}
+      busy={busy}
+      onClose={dismiss}
+      initialFocus={cancel}
+      finalFocus={restoreFocus}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="dialog-overlay review-overlay" />
-        <Dialog.Popup
-          className="dialog review-dialog"
-          initialFocus={cancel}
-          finalFocus={restoreFocus}
-        >
-          <Dialog.Title>{reviewHeading(review)}</Dialog.Title>
-          <StartReviewCard
-            key={review.id}
-            review={review}
-            title={generateTaskTitle(request.description)}
-            cancelRef={cancel}
-            onAnswer={choose}
-          />
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <StartReviewCard
+        review={review}
+        title={generateTaskTitle(request.description)}
+        cancelRef={cancel}
+        onAnswer={choose}
+      />
+    </DecisionDialog>
   );
 }

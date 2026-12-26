@@ -4,6 +4,7 @@ import {
   platformOnly,
   reviewAnswer,
   reviewCount,
+  reviewServers,
   serverOffer,
   serverRisk,
   startReview,
@@ -24,10 +25,9 @@ import { leaveListPage, openListPage } from "../tasks/list-view.ts";
 
 /** The same group is actionable from each listed task and from Needs you. */
 function ReviewCard({ group }: { group: ReviewGroup }) {
-  const { local, controller, state } = view();
+  const { controller, state } = view();
   const { title, paths, details, primary } = startReview(group);
-  const key = `page:review:${group.id}`;
-  const servers = local.get(key, true);
+  const servers = reviewServers(group, state.reviewServerOptOuts);
   const disabled = state.busy || !state.connected;
 
   const answer = (cancel: boolean) =>
@@ -68,13 +68,13 @@ function ReviewCard({ group }: { group: ReviewGroup }) {
           label={serverOffer}
           disabled={disabled}
           help={servers ? serverRisk : platformOnly}
-          onChange={(next) => local.set(key, next)}
+          onChange={(next) => controller.projects.setReviewServers(group, next)}
         />
       )}
       <Actions>
         <Action
           id={`cancel-${group.id}`}
-          label="Cancel"
+          label="Decline"
           quiet
           disabled={disabled}
           onPress={() => answer(true)}

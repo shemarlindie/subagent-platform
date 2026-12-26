@@ -7,7 +7,10 @@ import type {
   ApprovalTurn,
   ApprovalView,
 } from "../../../core/shared/projects/project-approval.ts";
-import type { GroupAnswer } from "../../../core/shared/projects/project-review.ts";
+import type {
+  GroupAnswer,
+  ReviewGroup,
+} from "../../../core/shared/projects/project-review.ts";
 import { selectedTask } from "../../app/state/selectors.ts";
 import type { Project, Snapshot, Task } from "../../app/state/types.ts";
 import type { UndoRecorder } from "../../app/state/undo-history.ts";
@@ -15,6 +18,7 @@ import { errorMessage } from "../../shared/utils/error-message.ts";
 import { renamedProject, withoutProject } from "./project-list.ts";
 import { mutateProject, type ProjectRemoval } from "./project-mutation.ts";
 import { projectUndoSteps } from "./project-undo.ts";
+import { reviewServers } from "./start-review.ts";
 
 interface ProjectActionContext {
   snapshot(): Snapshot;
@@ -237,19 +241,25 @@ export class ProjectActions {
     return this.context.tool<ApprovalView[]>("app_list_project_approvals");
   }
 
-  /** A null switch revokes both approvals for this checkout. */
+  /** A later save must keep the option to stop turns affected by earlier changes. */
   async saveApproval(
     { provider, repository, version }: ApprovalView,
     servers: boolean | null,
+    previous: ApprovalTurn[],
   ) {
-    const result = await this.context.tool<{ active: ApprovalTurn[] }>(
+    const { active } = await this.context.tool<{ active: ApprovalTurn[] }>(
       "app_update_project_approval",
       { provider, repository, version, servers },
     );
 
     this.context.run(() => this.context.refresh());
 
-    return result.active;
+    if (!active.length) return previous;
+
+    const turns = new Map<string, ApprovalTurn>();
+    for (const turn of [...previous, ...active]) turns.set(turn.task_id, turn);
+
+    return [...turns.values()];
   }
 
   stopTurn({ task_id, turn }: ApprovalTurn) {
@@ -257,6 +267,32 @@ export class ProjectActions {
       task_id,
       turn,
     });
+  }
+
+  /** Keep an opt-out when a group grows or splits. Only the all-conversations list can retire unseen tasks. */
+  showReviews(projectReviews?: ReviewGroup[]) {
+    const { conversation, reviewServerOptOuts: previous } = this.state();
+    if (!previous?.length) return this.patch({ projectReviews });
+
+    const optOuts = new Set(conversation ? previous : []);
+
+    for (const group of projectReviews ?? []) {
+      if (reviewServers(group, previous)) continue;
+      for (const task of group.tasks) optOuts.add(task.task_id);
+    }
+
+    this.patch({ projectReviews, reviewServerOptOuts: [...optOuts] });
+  }
+
+  setReviewServers(group: ReviewGroup, allow: boolean) {
+    const optOuts = new Set(this.state().reviewServerOptOuts);
+
+    for (const { task_id } of group.tasks) {
+      if (allow) optOuts.delete(task_id);
+      else optOuts.add(task_id);
+    }
+
+    this.patch({ reviewServerOptOuts: [...optOuts] });
   }
 
   /** Refresh after a conflicting answer too, so an obsolete card disappears. */

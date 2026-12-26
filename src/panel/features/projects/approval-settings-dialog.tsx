@@ -1,249 +1,240 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useState } from "react";
-
-import type {
-  ApprovalTurn,
-  ApprovalView,
-} from "../../../core/shared/projects/project-approval.ts";
 import {
-  useController,
-  useSnapshot,
-} from "../../app/state/controller-context.tsx";
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
+
+import { useSnapshot } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
-import { FormSwitch } from "../../shared/forms/form-switch.tsx";
-import { errorMessage } from "../../shared/utils/error-message.ts";
+import { DecisionDialog } from "../../shared/dialogs/decision-dialog.tsx";
+import { ApprovalCheckout } from "./approval-checkout.tsx";
+import { ApprovalFeedback } from "./approval-feedback.tsx";
 import {
   approvalsTitle,
+  approvalTitle,
   revokeHelp,
   revokeSetting,
-  serverHelp,
-  serverSetting,
   serverStatus,
-  stopHelp,
 } from "./approval-settings.ts";
-import { projectDisplayName } from "./selectors.ts";
-import { useProjectRead } from "./use-project-read.ts";
+import { CheckoutPicker, type CheckoutNavigation } from "./checkout-picker.tsx";
+import { projectScopeName } from "./selectors.ts";
+import { useProjectApprovals } from "./use-project-approvals.ts";
 
-interface CheckoutProps {
-  approval: ApprovalView;
-  busy: boolean;
-  save: (servers: boolean | null) => void;
+interface ApprovalSettingsProps extends CheckoutNavigation {
+  repository?: string;
 }
 
-/** The draft is local to one saved version and never changes global settings. */
-function Checkout({ approval, busy, save }: CheckoutProps) {
-  const [draft, setDraft] = useState(approval.servers);
-  const [confirm, setConfirm] = useState(false);
-  const checked = approval.paused ? approval.servers : draft;
-  const disabled = busy || approval.servers === checked;
+type Confirmation = "discard" | { version: string };
+
+const discardPrompt = {
+  title: "Discard unsaved changes?",
+  help: "Your changes to MCP servers haven’t been saved.",
+  cancel: "Keep editing",
+  action: "Discard",
+};
+
+const revokePrompt = {
+  title: revokeSetting + "?",
+  help: revokeHelp,
+  cancel: "Cancel",
+  action: "Revoke",
+};
+
+/** A refresh can replace the approval while its confirmation is visible. */
+function confirmation(
+  request: Confirmation | undefined,
+  changed: boolean,
+  version?: string,
+) {
+  if (!request) return;
+  if (request === "discard") return changed ? discardPrompt : undefined;
+
+  return request.version === version ? revokePrompt : undefined;
+}
+
+export function ApprovalSettingsDialog({
+  repository,
+  choose,
+  onClose,
+  restoreFocus,
+}: ApprovalSettingsProps) {
+  const projects = useSnapshot((state) => state.projects);
+
+  const {
+    list,
+    selected,
+    busy,
+    disabled,
+    changed,
+    toggle,
+    save,
+    feedback,
+    loading,
+  } = useProjectApprovals(repository);
+
+  const switchId = useId();
+  const cancel = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+  const [confirm, setConfirm] = useState<Confirmation>();
+
+  const prompt = confirmation(
+    confirm,
+    changed,
+    feedback.readError ? undefined : selected?.version,
+  );
+
+  const confirming = !!prompt;
+  const revoking = prompt === revokePrompt;
+
+  function focusSwitch() {
+    document.getElementById(switchId)?.focus();
+  }
+
+  useLayoutEffect(() => {
+    if (confirming) {
+      cancel.current?.focus();
+    } else if (trigger.current) {
+      setConfirm(undefined);
+      trigger.current.focus();
+      trigger.current = null;
+    }
+  }, [confirming]);
+
+  function close() {
+    if (confirming) {
+      setConfirm(undefined);
+    } else if (changed) {
+      trigger.current = document.getElementById(switchId);
+      setConfirm("discard");
+    } else {
+      onClose();
+    }
+  }
+
+  function requestRevoke(event: MouseEvent<HTMLButtonElement>) {
+    if (!selected) return;
+    trigger.current = event.currentTarget;
+    setConfirm({ version: selected.version });
+  }
+
+  function discardEdit() {
+    focusSwitch();
+    toggle();
+  }
+
+  function saveEdit() {
+    if (!selected) return;
+    focusSwitch();
+    void save(!selected.servers);
+  }
+
+  function accept() {
+    if (!revoking) return onClose();
+    setConfirm(undefined);
+    void save(null);
+  }
+
+  if (!repository) {
+    return (
+      <CheckoutPicker
+        restoreFocus={restoreFocus}
+        title={approvalsTitle}
+        empty="No approved checkouts."
+        choose={choose}
+        onClose={onClose}
+        items={list?.map((item) => ({
+          name: projectScopeName(item.repository, projects),
+          repository: item.repository,
+          status: serverStatus(item),
+        }))}
+        failure={
+          feedback.readError ? <ApprovalFeedback {...feedback} /> : undefined
+        }
+      />
+    );
+  }
 
   return (
-    <div className="checkout-approval">
-      <code>{approval.repository}</code>
-      {confirm ? (
+    <DecisionDialog
+      kind="project-approval"
+      title={prompt?.title ?? approvalTitle}
+      busy={busy}
+      onClose={close}
+      finalFocus={restoreFocus}
+    >
+      {prompt && (
         <>
-          <strong>{revokeSetting}?</strong>
-          <p>{revokeHelp}</p>
-          <div className="review-actions">
-            <Button disabled={busy} onClick={() => setConfirm(false)}>
-              Cancel
-            </Button>
-            <Button disabled={busy} variant="danger" onClick={() => save(null)}>
-              Revoke
-            </Button>
+          <div className="decision-body motion-swap scroll-fade" tabIndex={0}>
+            <code className="managed-project-path">{repository}</code>
+            <Dialog.Description>{prompt.help}</Dialog.Description>
           </div>
+          <footer>
+            <Button ref={cancel} onClick={() => setConfirm(undefined)}>
+              {prompt.cancel}
+            </Button>
+            <Button
+              disabled={revoking && disabled}
+              variant={revoking ? "danger" : "default"}
+              onClick={accept}
+            >
+              {prompt.action}
+            </Button>
+          </footer>
         </>
-      ) : (
-        <>
-          <FormSwitch
-            label={serverSetting}
-            checked={checked}
-            disabled={busy || !!approval.paused}
-            onCheckedChange={setDraft}
-            describedBy="approval-help"
+      )}
+      <div
+        className="decision-body motion-swap"
+        hidden={confirming}
+        aria-busy={loading}
+      >
+        <ApprovalFeedback {...feedback} />
+        {!list && loading && (
+          <p className="form-note empty-state" role="status">
+            Loading approval…
+          </p>
+        )}
+        {list && !selected && (
+          <p className="form-note empty-state">
+            No saved approval for{" "}
+            <code className="managed-project-path">{repository}</code>
+          </p>
+        )}
+        {selected && (
+          <ApprovalCheckout
+            name={projectScopeName(repository, projects)}
+            approval={selected}
+            switchId={switchId}
+            disabled={disabled}
+            changed={changed}
+            toggle={toggle}
           />
-          <p id="approval-help">{serverHelp(approval, checked)}</p>
-          <div className="review-actions">
-            <Button
-              disabled={disabled}
-              onClick={() => setDraft(approval.servers)}
-            >
-              Discard
-            </Button>
-            <Button
-              disabled={disabled}
-              variant="primary"
-              onClick={() => save(checked)}
-            >
-              Save
-            </Button>
-          </div>
+        )}
+      </div>
+      {selected && (
+        <footer className="approval-actions" hidden={confirming}>
           <Button
-            disabled={busy}
+            disabled={disabled}
             variant="text"
             underline
-            onClick={() => setConfirm(true)}
+            onClick={requestRevoke}
           >
             {revokeSetting}
           </Button>
-        </>
-      )}
-    </div>
-  );
-}
-
-interface TurnProps {
-  turns: ApprovalTurn[];
-  busy: boolean;
-  stop: (turn: ApprovalTurn) => void;
-}
-
-function RunningTurns({ turns, busy, stop }: TurnProps) {
-  if (!turns.length) return null;
-
-  return (
-    <div className="checkout-approval">
-      <strong>Work in progress</strong>
-      <p>{stopHelp}</p>
-      {turns.map((turn) => (
-        <div className="review-heading" key={turn.task_id}>
-          <span>{turn.title}</span>
-          <Button disabled={busy} onClick={() => stop(turn)}>
-            Stop now
-          </Button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-type ApprovalSettingsProps = { repository?: string; onClose: () => void };
-
-/** Each opening reads the current checkouts. Ignore a response superseded by a settings change. */
-export function ApprovalSettingsDialog({
-  repository,
-  onClose,
-}: ApprovalSettingsProps) {
-  const controller = useController();
-  const revision = useSnapshot((state) => state.folderTrustRevision);
-
-  const {
-    value: list,
-    error: readError,
-    reload,
-  } = useProjectRead(revision, () => controller.projects.approvals());
-
-  const [path, select] = useState(repository);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const [turns, setTurns] = useState<ApprovalTurn[]>([]);
-
-  const selected = list?.find((item) => item.repository === path);
-
-  function back() {
-    select(undefined);
-    setError(undefined);
-  }
-
-  async function save(value: boolean | null) {
-    if (!selected || busy) return;
-    setBusy(true);
-
-    try {
-      setTurns(await controller.projects.saveApproval(selected, value));
-      back();
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-      reload();
-    }
-  }
-
-  async function stop(turn: ApprovalTurn) {
-    setBusy(true);
-    setError(undefined);
-
-    try {
-      await controller.projects.stopTurn(turn);
-      setTurns(turns.filter((row) => row !== turn));
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const openChanged = (open: boolean) => {
-    if (!open && !busy) onClose();
-  };
-
-  return (
-    <Dialog.Root open onOpenChange={openChanged}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="dialog-overlay" />
-        <Dialog.Popup className="dialog approval-settings">
-          <div className="review-heading">
-            <Dialog.Title>{approvalsTitle}</Dialog.Title>
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={selected ? back : onClose}
-            >
-              {selected ? "Back" : "Close"}
-            </Button>
-          </div>
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-          {!list && !readError && <p role="status">Loading approvals…</p>}
-          {readError && (
-            <div>
-              <p className="form-error" role="alert">
-                {readError}
-              </p>
-              <Button onClick={reload}>Retry</Button>
-            </div>
-          )}
-          {selected ? (
-            <Checkout
-              key={selected.version}
-              approval={selected}
-              busy={busy}
-              save={(value) => void save(value)}
-            />
-          ) : (
+          {changed && (
             <>
-              <RunningTurns
-                turns={turns}
-                busy={busy}
-                stop={(turn) => void stop(turn)}
-              />
-              {list && !list.length && <p>No approved checkouts.</p>}
-              {list && list.length > 0 && path && (
-                <p>
-                  No saved approval for <code>{path}</code>.
-                </p>
-              )}
-              {list?.map((item) => (
-                <Button
-                  variant="ghost"
-                  key={item.repository}
-                  className="approval-row"
-                  disabled={busy}
-                  onClick={() => select(item.repository)}
-                >
-                  <strong>{projectDisplayName(item)}</strong>
-                  <code>{item.repository}</code>
-                  <span>{serverStatus(item)}</span>
-                </Button>
-              ))}
+              <Button disabled={disabled} onClick={discardEdit}>
+                Discard
+              </Button>
+              <Button disabled={disabled} variant="primary" onClick={saveEdit}>
+                Save
+              </Button>
             </>
           )}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </footer>
+      )}
+    </DecisionDialog>
   );
 }

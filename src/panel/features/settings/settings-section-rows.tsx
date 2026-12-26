@@ -1,3 +1,4 @@
+import { ProjectSettingRow } from "./project-setting-row.tsx";
 import { SettingsSearchHighlight } from "./search/settings-search-highlight.tsx";
 import type { SettingsSearch } from "./search/settings-search.ts";
 import {
@@ -10,17 +11,14 @@ import { ModelTable } from "./settings-model-table.tsx";
 
 interface SettingsSectionRowsProps extends SettingsControls {
   section: SettingSection;
-  rows: ReturnType<SettingsSearch["sectionResult"]>["rows"];
-  /** Whether the policy summary matches the search, or no search is active. */
-  policy: boolean;
+  result: ReturnType<SettingsSearch["sectionResult"]>;
   loading: boolean;
 }
 
 /** Keep filtered fields mounted so their drafts and validation stay active. */
 export function SettingsSectionRows({
   section,
-  rows,
-  policy,
+  result: { rows, policy },
   loading,
   control,
   register,
@@ -32,7 +30,17 @@ export function SettingsSectionRows({
           <Help id={`settings-${section.id}-help`} parts={section.help} />
         </div>
       ) : null}
-      {rows.map(({ row, scopes, match }) => {
+      {rows.map((item) => {
+        if ("project" in item) {
+          return (
+            !loading && (
+              <ProjectSettingRow key="project" setting={item.project} />
+            )
+          );
+        }
+
+        const { row, scopes, match } = item;
+
         if (row.kind === "models") {
           return (
             <ModelTable

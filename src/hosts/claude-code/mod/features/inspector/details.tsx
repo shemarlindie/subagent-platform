@@ -1,5 +1,6 @@
 import {
-  approvalsTitle,
+  approvalTitle,
+  folderTrustTitle,
   settingsSource,
 } from "../../../../../panel/features/projects/approval-settings.ts";
 import { registeredRepository } from "../../../../../panel/features/projects/selectors.ts";
@@ -21,7 +22,7 @@ import { liveTime, view } from "../../ui/view.ts";
 import { FolderTrustPage, openTrust } from "../projects/folder-trust-page.tsx";
 import { openApprovals } from "../settings/project-approvals.tsx";
 import { openSettingsPage } from "../settings/settings-page.tsx";
-import { taskHeading } from "./navigation.ts";
+import { showPage, taskHeading } from "./navigation.ts";
 
 /** The Details tab: what the task is, where it runs and what it used, with session information. */
 export function Details({ task }: { task: Task }) {
@@ -61,21 +62,29 @@ export function Details({ task }: { task: Task }) {
       <Help>{Object.values(taskMeta(task)).join(" · ")}</Help>
       <Facts facts={rows.filter((row) => main.has(row.label))} />
       {source && <Facts facts={[{ label: "Settings source", ...source }]} />}
-      {task.provider === "claude" && (
+      {task.project_review && (
+        <NavRow
+          id="review-in-chat"
+          label="Review in Chat"
+          onPress={() => showPage("conversation")}
+        />
+      )}
+      {!task.project_review && task.provider === "claude" && (
         <NavRow
           id="task-approvals"
-          label={approvalsTitle}
+          label={approvalTitle}
           onPress={() => {
             openSettingsPage("Providers");
             openApprovals(task.repository);
           }}
         />
       )}
-      {task.provider === "codex" &&
+      {!task.project_review &&
+        task.provider === "codex" &&
         registeredRepository(state.projects, task.repository) && (
           <NavRow
             id="task-trust"
-            label="Codex folder trust"
+            label={folderTrustTitle}
             onPress={openTrust}
           />
         )}

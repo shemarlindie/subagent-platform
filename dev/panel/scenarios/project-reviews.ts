@@ -1,4 +1,8 @@
 import type {
+  FolderDecision,
+  FolderTrust,
+} from "../../../src/core/shared/projects/folder-trust.ts";
+import type {
   ApprovalChange,
   ApprovalView,
 } from "../../../src/core/shared/projects/project-approval.ts";
@@ -107,8 +111,29 @@ const approvals: ApprovalView[] = [
   },
 ];
 
+const trust = new Map<string, FolderDecision["choice"]>([
+  [mobileApp.repository, "untrusted"],
+]);
+
+function folderTrust(repository: string): FolderTrust {
+  const effective = trust.get(repository) ?? null;
+
+  return { repository, effective, version: effective ?? "unset" };
+}
+
 /** Only fixture tasks and choices change. No worker or checkout runs. */
 export function previewReview(name: string, args: Record<string, unknown>) {
+  if (name === "app_read_folder_trust") {
+    return folderTrust(String(args.repository));
+  }
+
+  if (name === "app_write_folder_trust") {
+    const { repository, choice } = args as FolderDecision;
+    trust.set(repository, choice);
+
+    return { folder_trust: folderTrust(repository) };
+  }
+
   if (name === "app_answer_project_review") {
     const { action, requests, servers } = args as GroupAnswer;
 
@@ -123,6 +148,7 @@ export function previewReview(name: string, args: Record<string, unknown>) {
       delete task.waiting_reason;
       task.status = action === "cancel" ? "interrupted" : "queued";
       if (action === "cancel") task.project_cancelled = true;
+      if (action === "trust") trust.set(task.repository, "trusted");
 
       if (action === "allow") {
         approvals.push({
@@ -144,8 +170,13 @@ export function previewReview(name: string, args: Record<string, unknown>) {
     const index = approvals.findIndex((item) => item.version === version);
     const entry = approvals[index];
     if (!entry) throw new Error("This approval changed.");
-    if (servers === null) approvals.splice(index, 1);
-    else entry.servers = servers;
+
+    if (servers === null) {
+      approvals.splice(index, 1);
+    } else {
+      entry.servers = servers;
+      entry.version = crypto.randomUUID();
+    }
 
     return {
       active:

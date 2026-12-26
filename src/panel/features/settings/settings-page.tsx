@@ -15,7 +15,6 @@ import { BackButton } from "../../shared/components/navigation/back-button.tsx";
 import { PageFrame } from "../../shared/components/navigation/page-frame.tsx";
 import { Notice } from "../../shared/components/notice/notice.tsx";
 import { SearchField } from "../../shared/components/search/search-field.tsx";
-import { ApprovalLink } from "../projects/approval-link.tsx";
 import { SettingsSearchContext } from "./search/settings-search-context.ts";
 import { SettingsSearchSummary } from "./search/settings-search-summary.tsx";
 import { settingsSearch } from "./search/settings-search.ts";
@@ -187,7 +186,8 @@ export function SettingsPage() {
 
   const sectionViews: SettingsSectionView[] = shownSections.map(
     (section, index) => {
-      const { rows, matches, policy } = search.sectionResult(section);
+      const result = search.sectionResult(section);
+      const { matches } = result;
       const paths = sectionPaths(section);
 
       const resets = settings && sectionsForm([section], settings.defaults);
@@ -211,17 +211,11 @@ export function SettingsPage() {
           >
             <SettingsSectionRows
               section={section}
-              rows={rows}
-              policy={policy}
+              result={result}
               control={control}
               register={register}
               loading={loading}
             />
-            {section.id === "claude" && !loading && !search.active && (
-              <div className="setting-row">
-                <ApprovalLink />
-              </div>
-            )}
             {/* Section resets include hidden rows, so keep them out of search. */}
             <Presence
               show={Boolean(resets && !search.active && differs(resets, form))}

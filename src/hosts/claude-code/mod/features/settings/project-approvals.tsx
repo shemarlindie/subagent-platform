@@ -4,6 +4,7 @@ import type {
 } from "../../../../../core/shared/projects/project-approval.ts";
 import {
   approvalsTitle,
+  approvalTitle,
   revokeHelp,
   revokeSetting,
   serverHelp,
@@ -11,17 +12,18 @@ import {
   serverStatus,
   stopHelp,
 } from "../../../../../panel/features/projects/approval-settings.ts";
-import { projectDisplayName } from "../../../../../panel/features/projects/selectors.ts";
+import { projectScopeName } from "../../../../../panel/features/projects/selectors.ts";
 import { Page } from "../../layout/page.tsx";
 import { Action } from "../../ui/action.tsx";
 import { Actions } from "../../ui/actions.tsx";
 import { Box, Text } from "../../ui/elements.ts";
 import { Empty, Failure, Help, Loading } from "../../ui/feedback.tsx";
+import { NavRow } from "../../ui/nav-row.tsx";
 import { Notice } from "../../ui/notice.tsx";
-import { PageChevron } from "../../ui/page-chevron.tsx";
-import { RowButton } from "../../ui/row-button.tsx";
 import { Switch } from "../../ui/switch.tsx";
 import { view } from "../../ui/view.ts";
+import { CheckoutRow } from "../projects/checkout-row.tsx";
+import { DiscardPrompt } from "./discard-prompt.tsx";
 
 const PAGE = "page:approvals";
 const READ = PAGE + ":read";
@@ -82,7 +84,9 @@ function Checkout({ approval, back }: CheckoutProps) {
   const { local, state, controller, host } = view();
   const { repository, version, paused, servers } = approval;
   const key = `${EDIT}:${version}`;
-  const confirming = key + ":revoke";
+  const confirm = key + ":confirm";
+  const prompt = local.get<"revoke" | "discard">(confirm);
+  const cancel = () => local.clear(confirm);
   const checked = paused ? servers : local.get(key, servers);
   const busy = local.get(BUSY, false);
   const disabled = busy || !state.connected;
@@ -91,12 +95,15 @@ function Checkout({ approval, back }: CheckoutProps) {
     local.set(BUSY, true);
 
     try {
-      const turns = await controller.projects.saveApproval(approval, value);
+      const turns = await controller.projects.saveApproval(
+        approval,
+        value,
+        local.get(ACTIVE, []),
+      );
+
       local.hold(ACTIVE, turns);
 
-      host.notify(
-        value === null ? "Project settings revoked" : "Server choice saved",
-      );
+      host.notify(value === null ? "Approval revoked" : "Server choice saved");
 
       back();
     } finally {
@@ -107,40 +114,10 @@ function Checkout({ approval, back }: CheckoutProps) {
 
   return (
     <Page
-      title={projectDisplayName(approval)}
-      backLabel={approvalsTitle}
-      backDisabled={busy}
-      onBack={back}
-    >
-      <Text mono>{repository}</Text>
-      {local.get(confirming, false) ? (
-        <Notice tone="warning" heading={revokeSetting + "?"}>
-          <Help>{revokeHelp}</Help>
-          <Actions>
-            <Action
-              id="cancel-revoke"
-              label="Cancel"
-              disabled={busy}
-              onPress={() => local.set(confirming, false)}
-            />
-            <Action
-              id="confirm-revoke"
-              label="Revoke"
-              disabled={disabled}
-              onPress={() => save(null)}
-            />
-          </Actions>
-        </Notice>
-      ) : (
-        <Box flexDirection="column" gap="lg">
-          <Switch
-            id="project-mcp"
-            label={serverSetting}
-            checked={checked}
-            help={serverHelp(approval, checked)}
-            disabled={!!paused || disabled}
-            onChange={(value) => local.set(key, value)}
-          />
+      title={projectScopeName(repository, state.projects)}
+      subtitle="Claude approval"
+      actions={
+        !prompt && (
           <Actions>
             <Action
               id="discard-approval"
@@ -157,15 +134,58 @@ function Checkout({ approval, back }: CheckoutProps) {
               onPress={() => save(checked)}
             />
           </Actions>
-          <Box>
+        )
+      }
+      backLabel={approvalsTitle}
+      backDisabled={busy}
+      onBack={() => {
+        if (prompt) cancel();
+        else if (servers !== checked) local.set(confirm, "discard");
+        else back();
+      }}
+    >
+      <Text mono>{repository}</Text>
+      {prompt === "discard" && (
+        <DiscardPrompt discard={back} keepEditing={cancel} />
+      )}
+      {prompt === "revoke" && (
+        <Notice tone="warning" heading={revokeSetting + "?"}>
+          <Help>{revokeHelp}</Help>
+          <Actions>
             <Action
-              id="revoke-approval"
-              label={revokeSetting}
-              disabled={disabled}
-              onPress={() => local.set(confirming, true)}
+              id="cancel-revoke"
+              label="Cancel"
+              disabled={busy}
+              onPress={cancel}
             />
-          </Box>
-        </Box>
+            <Action
+              id="confirm-revoke"
+              label="Revoke"
+              disabled={disabled}
+              onPress={() => save(null)}
+            />
+          </Actions>
+        </Notice>
+      )}
+      {!prompt && (
+        <Switch
+          id="project-mcp"
+          label={serverSetting}
+          checked={checked}
+          help={serverHelp(paused)}
+          disabled={!!paused || disabled}
+          onChange={(value) => local.set(key, value)}
+        />
+      )}
+      {!prompt && (
+        <NavRow
+          flush
+          id="revoke-approval"
+          label={revokeSetting}
+          subtitle="End access to settings and MCP servers."
+          disabled={disabled}
+          onPress={() => local.set(confirm, "revoke")}
+        />
       )}
     </Page>
   );
@@ -197,10 +217,10 @@ export function ProjectApprovals() {
 
   return (
     <Page
-      title={approvalsTitle}
-      backLabel="Providers"
+      title={path ? approvalTitle : approvalsTitle}
+      backLabel={path ? approvalsTitle : "Providers"}
       backDisabled={local.get(BUSY, false)}
-      onBack={() => local.clear(PAGE)}
+      onBack={path ? back : () => local.clear(PAGE)}
     >
       {active.length > 0 && <RunningTurns turns={active} />}
       {loading && <Loading />}
@@ -214,27 +234,18 @@ export function ProjectApprovals() {
           />
         </Box>
       )}
-      {list && !list.length && <Empty>No approved checkouts.</Empty>}
-      {list && path && list.length > 0 && (
-        <Help>No saved approval for {path}.</Help>
-      )}
-      {list?.map((row, index) => (
-        <RowButton
-          id={`approval-${index}`}
-          label={row.repository}
-          disabled={local.get(BUSY, false)}
-          onPress={() => local.navigate(PAGE, row.repository)}
-        >
-          <Box flexDirection="column" flexGrow={1} flexShrink={1}>
-            <Text weight="medium">{projectDisplayName(row)}</Text>
-            <Text mono size="footnote">
-              {row.repository}
-            </Text>
-            <Help>{serverStatus(row)}</Help>
-          </Box>
-          <PageChevron />
-        </RowButton>
-      ))}
+      {list && path && <Empty>No saved approval for {path}.</Empty>}
+      {list && !path && !list.length && <Empty>No approved checkouts.</Empty>}
+      {!path &&
+        list?.map((row, index) => (
+          <CheckoutRow
+            id={`approval-${index}`}
+            repository={row.repository}
+            status={serverStatus(row)}
+            disabled={local.get(BUSY, false)}
+            onPress={() => local.navigate(PAGE, row.repository)}
+          />
+        ))}
     </Page>
   );
 }

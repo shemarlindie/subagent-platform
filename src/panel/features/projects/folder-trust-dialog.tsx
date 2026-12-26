@@ -8,7 +8,9 @@ import {
 } from "../../../core/shared/projects/folder-trust.ts";
 import { useController } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
+import { DecisionDialog } from "../../shared/dialogs/decision-dialog.tsx";
 import { errorMessage } from "../../shared/utils/error-message.ts";
+import { folderTrustTitle } from "./approval-settings.ts";
 import { FolderTrustStatus } from "./folder-trust-status.tsx";
 import { useProjectRead } from "./use-project-read.ts";
 
@@ -18,7 +20,6 @@ interface FolderTrustDialogProps {
   restoreFocus: () => HTMLElement | null;
 }
 
-/** Manage the same registered folder from Details or Manage projects. */
 export function FolderTrustDialog({
   repository,
   onClose,
@@ -66,53 +67,47 @@ export function FolderTrustDialog({
     }
   }
 
-  function openChanged(open: boolean) {
-    if (!open && !busy) onClose();
-  }
-
   return (
-    <Dialog.Root open disablePointerDismissal onOpenChange={openChanged}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="dialog-overlay folder-trust-overlay" />
-        <Dialog.Popup
-          id="folder-trust-dialog"
-          className="dialog"
-          initialFocus={cancel}
-          finalFocus={restoreFocus}
-        >
-          <Dialog.Title>Codex folder trust</Dialog.Title>
-          <code className="managed-project-path">{repository}</code>
-          {state && <FolderTrustStatus state={state} />}
-          <Dialog.Description>{folderTrustHelp}</Dialog.Description>
-          {error && (
-            <p role="alert" className="form-error">
-              {error}
-            </p>
-          )}
-          {!state && !error && <p role="status">Reading folder trust…</p>}
-          <div className="folder-trust-actions">
-            {state &&
-              (["trusted", "untrusted"] as const).map((choice) => (
-                <Button
-                  key={choice}
-                  variant={choice === "trusted" ? "primary" : "default"}
-                  disabled={busy}
-                  onClick={() => void save(choice)}
-                >
-                  {choice === "trusted" ? "Trust folder" : "Mark untrusted"}
-                </Button>
-              ))}
-            {!state && error && (
-              <Button disabled={busy} onClick={read}>
-                Retry
-              </Button>
-            )}
-            <Button ref={cancel} disabled={busy} onClick={onClose}>
-              Cancel
+    <DecisionDialog
+      kind="folder-trust"
+      title={folderTrustTitle}
+      busy={busy}
+      onClose={onClose}
+      initialFocus={cancel}
+      finalFocus={restoreFocus}
+    >
+      <div className="decision-body scroll-fade" tabIndex={0}>
+        <code className="managed-project-path">{repository}</code>
+        {state && <FolderTrustStatus state={state} />}
+        <Dialog.Description>{folderTrustHelp}</Dialog.Description>
+        {error && (
+          <p role="alert" className="form-error">
+            {error}
+          </p>
+        )}
+        {!state && !error && <p role="status">Reading folder trust…</p>}
+      </div>
+      <footer>
+        <Button ref={cancel} disabled={busy} onClick={onClose}>
+          Cancel
+        </Button>
+        {state &&
+          (["untrusted", "trusted"] as const).map((choice) => (
+            <Button
+              key={choice}
+              variant={choice === "trusted" ? "primary" : "default"}
+              disabled={busy}
+              onClick={() => void save(choice)}
+            >
+              {choice === "trusted" ? "Trust folder" : "Mark untrusted"}
             </Button>
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+          ))}
+        {!state && error && (
+          <Button disabled={busy} onClick={read}>
+            Retry
+          </Button>
+        )}
+      </footer>
+    </DecisionDialog>
   );
 }

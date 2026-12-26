@@ -14,11 +14,10 @@ import {
   send,
   startTask,
 } from "./console-actions.ts";
-import { consoleTools, expect, test } from "./fixtures.ts";
-import { startConsoleService } from "./server.ts";
+import { consoleTools, createRepository, expect, test } from "./fixtures.ts";
 
 test.use({
-  inProcessService: async ({ fixtureProvider: _ }, use) => {
+  consoleWorker: async ({ fixtureProvider: _ }, use) => {
     const projects: Record<string, { trust_level: string }> = {};
     let version = 0;
 
@@ -75,7 +74,7 @@ test.use({
       }),
     );
 
-    const service = await startConsoleService({
+    await use({
       ...codexDefinition,
       models: (_, repository) => models(repository),
       taskModels: (task) => models(task.repository),
@@ -96,12 +95,6 @@ test.use({
         };
       },
     });
-
-    try {
-      await use(service);
-    } finally {
-      await service.close();
-    }
   },
 });
 
@@ -183,7 +176,10 @@ for (const advanced of [false, true]) {
       await expect(refused).toContainText("Repository skills remain available");
       await refused.getByRole("button", { name: "Open restricted" }).click();
     } else {
-      await expect(prompt.getByRole("button")).toHaveCount(2);
+      await expect(prompt.locator("footer").getByRole("button")).toHaveText([
+        "Cancel",
+        "Trust folder and start",
+      ]);
 
       await prompt
         .getByRole("button", { name: "Trust folder and start" })
@@ -229,9 +225,9 @@ test("delegated starts stay grouped across reloads and release together", async 
 }) => {
   const call = consoleTools(page, consoleService.origin);
 
-  const start = async (description: string) => {
+  const start = async (description: string, checkout = repository) => {
     const result = await call("start_task", {
-      repository,
+      repository: checkout,
       description,
       provider: "codex",
       workspace_strategy: "current_repo",
@@ -241,9 +237,6 @@ test("delegated starts stay grouped across reloads and release together", async 
 
     return result.id as string;
   };
-
-  const first = await start("Check the session state");
-  const second = await start("Check the config");
 
   const open = async (task: string) =>
     page.goto(
@@ -255,7 +248,18 @@ test("delegated starts stay grouped across reloads and release together", async 
         }),
     );
 
-  await open(first);
+  await page.setViewportSize({ width: 1280, height: 460 });
+  await open(await start("Check the session state"));
+
+  const card = page.getByRole("region", {
+    name: "Trust this folder in Codex?",
+  });
+
+  const trust = card.getByRole("button", { name: "Trust folder and start" });
+  await expect(trust).toBeInViewport({ ratio: 1 });
+  const second = await start("Check the config");
+  await expect(card).toContainText("Check the config");
+  await expect(trust).toBeInViewport({ ratio: 1 });
 
   const needs = page.getByRole("button", {
     name: "Needs you 1 project review",
@@ -266,15 +270,34 @@ test("delegated starts stay grouped across reloads and release together", async 
   const group = page.getByRole("dialog", { name: "Needs you" });
   await expect(group).toContainText("Check the session state");
   await expect(group).toContainText("Check the config");
-  await group.getByRole("button", { name: "Close" }).click();
-  await page.reload();
 
-  const card = page.getByRole("region", {
-    name: "Trust this folder in Codex?",
+  const other = repository + "-other";
+  await createRepository(other);
+  await call("app_register_project", { repository: other });
+  await start("Review the other project", other);
+  await group.getByRole("button", { name: /repository-other/ }).press("Enter");
+
+  const active = group.getByRole("region");
+  await expect(active).toContainText("Review the other project");
+
+  // A decision in another panel replaces the request for this same task.
+  await call("app_write_folder_trust", {
+    provider: "codex",
+    repository: other,
+    version: "0",
+    choice: "trusted",
   });
 
+  await expect(active.getByRole("button", { name: "Continue" })).toBeVisible();
+  await active.getByRole("button", { name: "Decline" }).press("Enter");
+  await expect(active).toContainText("Check the config");
+  const close = group.getByRole("button", { name: "Close" });
+  await expect(close).toBeFocused();
+  await close.click();
+  await page.reload();
+
   await expect(card).toContainText(repository);
-  await card.getByRole("button", { name: "Trust folder and start" }).click();
+  await trust.click();
   const history = page.getByRole("region", { name: "Chat history" });
   await expect(history).toContainText("Turn 1: settings on.");
   await expect(needs).toHaveCount(0);

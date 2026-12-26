@@ -11,6 +11,7 @@ export function useHistoryMotion(
 ) {
   const shownTask = useRef<string | undefined>(undefined);
   const historyRef = useRef<HTMLDivElement>(null);
+  const pendingRef = useRef<HTMLDivElement>(null);
   const animateArrivals = !loading && shownTask.current === taskId;
 
   useLayoutEffect(() => {
@@ -25,9 +26,11 @@ export function useHistoryMotion(
     // remeasuring the whole conversation once for each row that resized.
     const observer = new ResizeObserver(onContentChange);
     observer.observe(history);
+    // An approval can arrive after the history has settled.
+    if (pendingRef.current) observer.observe(pendingRef.current);
 
     return () => observer.disconnect();
   }, [onContentChange, taskId]);
 
-  return { historyRef, animateArrivals };
+  return { historyRef, pendingRef, animateArrivals };
 }

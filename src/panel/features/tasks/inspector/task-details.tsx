@@ -11,7 +11,7 @@ import {
 import { changesSummary } from "../../changes/read-changes.ts";
 import type { ChangeCountsState } from "../../changes/types.ts";
 import { WorktreeActions } from "../../changes/worktree-actions.tsx";
-import { TaskSettingsSource } from "../../projects/approval-link.tsx";
+import { TaskSettingsSource } from "../../projects/task-settings-source.tsx";
 import { runtimeLive } from "../list/duration.ts";
 import { EstimatedCostLabel } from "./estimated-cost-label.tsx";
 import { TaskDetailsMeta } from "./task-details-meta.tsx";

@@ -135,6 +135,10 @@ export function startReview(review: ProjectReview) {
   };
 }
 
+export function reviewServers(group: ReviewGroup, optOuts?: string[]) {
+  return !group.tasks.some(({ task_id }) => optOuts?.includes(task_id));
+}
+
 /** Project filters do not change which starts a group covers. */
 export function taskReview(groups: ReviewGroup[] | undefined, task: Task) {
   const request = task.project_review;

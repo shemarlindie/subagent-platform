@@ -64,9 +64,10 @@ export function ProjectsPage() {
     closedArchive.current = undefined;
   }, [archive]);
 
-  const hasCodex = useSnapshot((state) =>
-    state.workers.some((worker) => worker.provider === "codex"),
-  );
+  const { hasCodex, hasClaude } = useSnapshot(({ workers }) => ({
+    hasCodex: workers.some((worker) => worker.provider === "codex"),
+    hasClaude: workers.some((worker) => worker.provider === "claude"),
+  }));
 
   const [listRef] = useAutoList<HTMLUListElement>();
   const registered = projects.filter((row) => !row.inherited);
@@ -275,7 +276,8 @@ export function ProjectsPage() {
                       </TooltipWrapper>
                       <ProjectActionsMenu
                         project={project}
-                        hasCodex={hasCodex && !project.missing}
+                        hasCodex={hasCodex}
+                        hasClaude={hasClaude}
                         disabled={disabled}
                       />
                     </div>

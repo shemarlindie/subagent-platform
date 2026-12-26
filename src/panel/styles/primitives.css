@@ -97,6 +97,13 @@
   box-shadow: var(--raised-shadow);
   transform: translate(-50%, -50%);
 }
+/* Dim the open form when a second dialog asks for a decision. */
+.dialog-overlay:has(~ .dialog[data-nested]) {
+  z-index: 12;
+}
+.dialog[data-nested] {
+  z-index: 13;
+}
 .dialog h2 {
   margin-top: 0;
 }

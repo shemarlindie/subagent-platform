@@ -8,7 +8,6 @@ import {
 import { useSessionState } from "../../../app/state/session/use-session-state.ts";
 import type { Snapshot, Task } from "../../../app/state/types.ts";
 import { ScrollLatestButton } from "../../../shared/components/scroll-latest-button/scroll-latest-button.tsx";
-import { TaskReview } from "../../projects/start-review-card.tsx";
 import { useReadingScroll } from "../evidence/use-reading-scroll.ts";
 import { selectedTask } from "../list/selectors.ts";
 import { NEW_MESSAGES_ID } from "../unread/new-messages.ts";
@@ -220,9 +219,7 @@ export const ChatPanel = memo(function ChatPanel({
           />
         )}
         {/* Keyed so draft and errors stay with their task. */}
-        {task && (task.project_review || task.project_cancelled) ? (
-          <TaskReview task={task} />
-        ) : (
+        {!task?.project_review && !task?.project_cancelled && (
           <Composer
             key={`composer:${taskId}`}
             task={task}

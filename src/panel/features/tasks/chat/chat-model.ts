@@ -70,6 +70,7 @@ export function composerMode(task: Task): ComposerMode {
 
 /** What the worker is doing now, while the conversation is active. */
 export function chatStatus(task: Task | undefined, events: Snapshot["events"]) {
+  if (task?.project_cancelled) return rowStatus(task);
   if (!task || composerMode(task) !== "busy") return;
   if (task.status !== "running") return rowStatus(task);
 

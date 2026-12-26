@@ -27,12 +27,15 @@ export function projectDisplayName(
 }
 
 /** Folder trust requires an individual registration, even for a linked checkout. */
+export function canManageFolderTrust(row: Project) {
+  return (
+    row.kind === "repository" && !row.inherited && !row.missing && !row.pending
+  );
+}
+
 export function registeredRepository(projects: Project[], repository: string) {
   return projects.some(
-    (row) =>
-      !row.inherited &&
-      row.repository === repository &&
-      row.kind === "repository",
+    (row) => row.repository === repository && canManageFolderTrust(row),
   );
 }
 

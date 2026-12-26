@@ -140,6 +140,8 @@ export type HandoffDialog = {
 /** Sends worker updates Codex hasn't seen, or marks them seen. */
 type PendingUpdatesDialog = { kind: "pending-updates"; scope: number };
 
+type ProjectReviewsDialog = { kind: "project-reviews"; scope: number };
+
 /** Confirms deleting the task and everything related to it. */
 export type DeleteDialog = { kind: "delete"; task: Task; scope: number };
 
@@ -196,6 +198,7 @@ export type DialogState =
   | DelegateDialog
   | RespondDialog
   | HandoffDialog
+  | ProjectReviewsDialog
   | PendingUpdatesDialog
   | DeleteDialog
   | ArchiveDialog
@@ -217,6 +220,7 @@ export type OpenDialogRequest = Unscoped<
   | AttachmentDialog
   | DraftAttachmentDialog
   | WorktreeDialog
+  | ProjectReviewsDialog
   | PendingUpdatesDialog
 >;
 
@@ -243,10 +247,12 @@ export type Snapshot = {
    * forms.
    */
   projectWorkers: Record<string, Worker[]>;
-  /** Changes when a save can have changed a project's folder trust. */
+  /** Invalidates reads after changes to project access, approvals or worker settings. */
   folderTrustRevision?: string;
   /** Pending decisions across this conversation, including filtered tasks. */
   projectReviews?: ReviewGroup[];
+  /** Remember opt-outs across project switches and retries, which replace the request ID. */
+  reviewServerOptOuts?: string[];
   /** Sandbox setups the user started here, by provider. */
   sandboxSetup: Record<string, SandboxSetupStatus>;
   projects: Project[];

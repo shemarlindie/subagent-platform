@@ -1,3 +1,4 @@
+import { projectSetting } from "../../../../../panel/features/projects/approval-settings.ts";
 import type { SettingsSearch } from "../../../../../panel/features/settings/search/settings-search.ts";
 import {
   differs,
@@ -8,7 +9,10 @@ import { Action } from "../../ui/action.tsx";
 import { Box, Text } from "../../ui/elements.ts";
 import { Facts } from "../../ui/facts.tsx";
 import { Help } from "../../ui/feedback.tsx";
+import { NavRow } from "../../ui/nav-row.tsx";
+import { openFolderList } from "../projects/folder-trust-page.tsx";
 import { ModelScopes } from "./model-scopes.tsx";
+import { openApprovals } from "./project-approvals.tsx";
 import { helpText, SettingRowView } from "./setting-row.tsx";
 import type { SettingsForm } from "./settings-form.ts";
 
@@ -48,10 +52,26 @@ export function SettingsSectionView({
   search,
 }: SettingsSectionProps) {
   const resets = sectionsForm([section], form.settings.defaults);
+  const project = projectSetting(section.id);
 
   return (
     <Box flexDirection="column" gap="md">
       {section.help?.length ? <Help>{helpText(section.help)}</Help> : null}
+      {project && (
+        <NavRow
+          flush
+          id={
+            project.provider === "codex" ? "folder-trust" : "project-approvals"
+          }
+          label={project.label}
+          subtitle={project.help}
+          onPress={
+            project.provider === "codex"
+              ? openFolderList
+              : () => openApprovals()
+          }
+        />
+      )}
       {section.rows.map((row) =>
         row.kind === "models" ? (
           <ModelScopes
