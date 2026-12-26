@@ -58,6 +58,8 @@ independently.
 - **Allow and start** saves Claude settings approval and the displayed MCP
   choice. Review the [scope and risks](configuration.md#session-restrictions)
   before deciding.
+- If you approved the checkout elsewhere, choose **Continue** to recheck
+  settings and start the listed tasks.
 - A separate worktree prompt applies only to that task. Compare both paths and
   the revision. A Git filter can run before the worker starts, and the two
   checkouts can have different permission rules.

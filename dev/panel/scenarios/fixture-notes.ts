@@ -29,8 +29,9 @@ export const fixtureNotes: Partial<Record<string, string>> = {
   "preview-second-trust": "Second start in a group",
   "preview-project-settings": "Claude project settings and MCP servers",
   "preview-restricted": "Restricted Codex start",
+  "preview-continue": "Start after another request saved approval",
   "preview-interrupted":
-    "Two committed turns, This turn, recorded changes and clean worktree removal",
+    "Two turns with a settings change, This turn, recorded changes and clean worktree removal",
   "preview-signals": "Rare SDK signals: Claude notes, info lines and a warning",
   "preview-long":
     "Trimmed timeline, View activity inside and outside the recent window, and custom instructions in Details",

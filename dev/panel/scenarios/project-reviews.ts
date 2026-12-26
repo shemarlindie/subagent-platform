@@ -21,7 +21,7 @@ function waiting(
   kind: ProjectReview["kind"],
   repository: string,
 ): Task {
-  const provider = kind === "allow" ? "claude" : "codex";
+  const provider = kind === "allow" || kind === "continue" ? "claude" : "codex";
 
   return {
     ...taskBase,
@@ -48,7 +48,7 @@ function waiting(
       repository,
       source: repository,
       ...(provider === "claude"
-        ? { offer_servers: true }
+        ? { offer_servers: kind === "allow", saved: kind === "continue" }
         : {
             integrations: true,
             home: "/demo/.codex",
@@ -83,6 +83,12 @@ export const reviewTasks = [
     "Inspect the mobile layout",
     "restricted",
     mobileApp.repository,
+  ),
+  waiting(
+    "preview-continue",
+    "Inspect the deployment scripts",
+    "continue",
+    taskBase.repository,
   ),
 ];
 
