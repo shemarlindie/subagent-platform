@@ -3,7 +3,11 @@ import { join } from "node:path";
 import type { parseArgs } from "node:util";
 
 import { CLAUDE_CODE, PANEL_THEMES, PANEL_WIDTHS } from "../presets.ts";
-import { withBrowser } from "./capture-browser.ts";
+import {
+  checkPageErrors,
+  withBrowser,
+  type CaptureSide,
+} from "./capture-browser.ts";
 import { compare } from "./compare.ts";
 import {
   checkoutState,
@@ -69,17 +73,43 @@ type Run = {
   report: Record<string, unknown>;
 };
 
+async function compareFiles(
+  before: string,
+  after: string,
+  tree: boolean,
+  out: string,
+) {
+  const a = await readFile(before);
+  const b = await readFile(after);
+  const changed = !a.equals(b);
+  if (tree || !changed) return { changed };
+
+  const result = await withBrowser(undefined, (browser) =>
+    compare(browser, a, b),
+  );
+
+  if (result.changed) await writeFile(join(out, "diff.png"), result.diff);
+
+  return { changed: result.changed > 0, pixels: result.changed };
+}
+
 /** Compare the final view using one fixture setup and this checkout's dependencies. */
 export async function captureRun(
   { scene, options, report }: Run,
-  capture: (file?: string, root?: string) => Promise<void>,
+  capture: (side: CaptureSide, file?: string, root?: string) => Promise<void>,
 ) {
+  const working: CaptureSide = { label: "working tree", errors: [] };
+  const revision: CaptureSide = { label: "base revision", errors: [] };
+  const sides = [working, revision];
+
   if (
     !options.base &&
     !options.dir &&
     (options.out || options.aria || options.inspect || options.log)
   ) {
-    return capture();
+    await capture(working);
+
+    return checkPageErrors(sides);
   }
 
   const dir = options.dir ?? ".subagent-platform/captures";
@@ -91,58 +121,38 @@ export async function captureRun(
   const ext = options.tree ? ".json" : ".png";
   const after = join(out, (base ? "after" : scene) + ext);
   const before = join(out, "before" + ext);
-  let stage = "working tree";
-  let changed: boolean | undefined;
-  let pixels: number | undefined;
+  let stage = working.label;
 
   try {
-    await capture(after);
+    await capture(working, after);
 
     if (base) {
-      stage = "base revision";
+      stage = revision.label;
 
-      await withRevision(base, (root) => capture(before, root));
-
-      stage = "comparison";
-
-      const a = await readFile(before);
-      const b = await readFile(after);
-
-      changed = !a.equals(b);
-
-      if (!options.tree && changed) {
-        const result = await withBrowser(undefined, (browser) =>
-          compare(browser, a, b),
-        );
-
-        pixels = result.changed;
-        changed = pixels > 0;
-        if (changed) await writeFile(join(out, "diff.png"), result.diff);
-      }
-
-      console.log(scene, changed ? "changed" : "unchanged");
+      await withRevision(base, (root) => capture(revision, before, root));
     }
 
-    stage = "";
+    // A page error doesn't interrupt the other capture. Name the first affected side.
+    if (working.errors.length) stage = working.label;
+    checkPageErrors(sides);
+
+    if (base) {
+      stage = "comparison";
+
+      const result = await compareFiles(before, after, !!options.tree, out);
+      Object.assign(report, result);
+      console.log(scene, result.changed ? "changed" : "unchanged");
+    }
   } catch (error) {
+    const failures = sides.filter((side) => side.errors.length);
+    if (failures.length) report.pageErrors = failures;
+    report.failedAt = stage;
     report.error = error instanceof Error ? error.message : String(error);
     throw error;
   } finally {
     await writeFile(
       join(out, "report.json"),
-      JSON.stringify(
-        {
-          ...report,
-          scene,
-          source,
-          base,
-          changed,
-          pixels,
-          failedAt: stage || undefined,
-        },
-        null,
-        2,
-      ) + "\n",
+      JSON.stringify({ ...report, scene, source, base }, null, 2) + "\n",
     );
   }
 }

@@ -71,8 +71,10 @@ npm run panel:capture -- --surface claude-code --task preview-plan --base HEAD
 
 `--base <ref>` replays the steps on a trusted Git revision with the current
 fixtures and dependencies, then saves `before`, `after` and a `diff.png` with
-changed pixels in red. Differences don't fail the command. Use `--dir <folder>`
-to choose where the output goes.
+changed pixels in red. Pixel differences don't fail the command. An uncaught
+page error on either revision fails the capture. Check `report.json` and any
+screenshots saved before failure. Use `--dir <folder>` to choose the output
+folder.
 
 ## Claude Code pane captures
 
