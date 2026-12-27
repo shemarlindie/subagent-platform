@@ -95,8 +95,8 @@ committed migration.
 ## Free space
 
 The service opens the database with `auto_vacuum=INCREMENTAL` and runs
-`PRAGMA incremental_vacuum` after deleting a task, so deleted history returns
-its space to the file system. The first open of a database created in another
+`PRAGMA incremental_vacuum` after a database upgrade or task deletion to return
+free pages to the file system. The first open of a database created in another
 mode runs one `VACUUM`, which can take a while on a large one.
 
 ## Restore a backup
