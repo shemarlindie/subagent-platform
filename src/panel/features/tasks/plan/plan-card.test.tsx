@@ -11,7 +11,7 @@ import { steps } from "../../../../core/shared/tasks/plan-test-harness.ts";
 import type { TaskPlan } from "../../../../core/shared/tasks/plan.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import { setup as setupController } from "../../../app/state/controller-test-harness.ts";
-import { useChatProgress } from "../chat/use-chat-progress.ts";
+import { useChatProgress } from "../chat/use-chat-progress.tsx";
 import { PlanCard } from "./plan-card.tsx";
 import { PlanHistoryRow } from "./plan-history-row.tsx";
 

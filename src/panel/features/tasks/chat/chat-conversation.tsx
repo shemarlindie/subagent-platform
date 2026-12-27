@@ -5,7 +5,7 @@ import { groupImages, sentRows } from "./chat-model.ts";
 import { ChatProgress } from "./chat-progress.tsx";
 import { ChatTimeline, type TimelineProps } from "./timeline/chat-timeline.tsx";
 import { childTurns } from "./timeline/child-turns.ts";
-import { useChatProgress } from "./use-chat-progress.ts";
+import { useChatProgress } from "./use-chat-progress.tsx";
 
 type ChatConversationProps = TimelineProps & {
   taskId: string;
@@ -43,7 +43,7 @@ export function ChatConversation({
     return { items: groupImages(timeline), pinned };
   }, [taskChat, task?.turn, activeTurn]);
 
-  const { live, plan, historyCard } = useChatProgress(
+  const { agents, plan, historyCard } = useChatProgress(
     taskId,
     task?.plan,
     rows?.pinned ?? [],
@@ -61,7 +61,7 @@ export function ChatConversation({
         {scrollButton}
         <ChatProgress
           task={task}
-          agents={live}
+          agents={agents}
           plan={plan}
           onPlanResize={onPlanResize}
         />

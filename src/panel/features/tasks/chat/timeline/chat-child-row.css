@@ -25,7 +25,7 @@
 }
 .chat-child-trigger {
   grid-template-columns: auto minmax(0, 1fr) fit-content(65%) auto;
-  row-gap: var(--chat-preview-gap);
+  row-gap: 2px;
 }
 .chat-child-trigger > .chat-child-name {
   margin-inline: 10px;
