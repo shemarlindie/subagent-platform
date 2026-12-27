@@ -6,6 +6,7 @@ import {
 import { chatItems } from "../../../src/core/shared/tasks/conversation/chat.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import { chatAttachments } from "./attachment-scenarios.ts";
+import { previewTurnFiles } from "./turn-files.ts";
 import { previewReadState } from "./unread-tools.ts";
 
 /** A fixture task's Chat for a view, read as the service's `chatRead` reads it. */
@@ -36,6 +37,15 @@ export function previewChat(
   ];
 
   for (const item of returned) {
+    const entry = item.kind === "message" ? item.message : item;
+
+    if (
+      entry.kind === "reply" ||
+      (entry.kind === "outcome" && entry.outcome !== "completed")
+    ) {
+      entry.changes = previewTurnFiles[task.id]?.[entry.turn];
+    }
+
     if (item.kind !== "message" || item.message.from === "worker") continue;
     const attachments = chatAttachments(task.id, item.message.id);
     if (attachments?.length) item.message.attachments = attachments;

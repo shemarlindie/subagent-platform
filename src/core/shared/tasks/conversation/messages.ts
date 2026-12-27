@@ -1,4 +1,5 @@
 import type { MessageAttachment } from "../../attachments/model.ts";
+import type { TurnChanges } from "../../changes/turn-changes.ts";
 import type { Event } from "../../events/types.ts";
 import type { Delivery, Sender, TaskView } from "../model.ts";
 import type { AgentVisualPayload } from "../visual-contract.ts";
@@ -12,6 +13,8 @@ export const MESSAGE_EVENTS = [
   "agent.message",
   "agent.reply",
   "agent.visual",
+  "task.turn_ended",
+  "task.files_updated",
 ];
 
 /** The id of a task's request in its conversation and attachments. */
@@ -43,6 +46,8 @@ export type ConversationMessage = {
   attachments?: MessageAttachment[];
   /** A reply's wrap-up from the worker. */
   wrap_up?: WrapUp;
+  /** The recorded net edits on a final reply. */
+  changes?: TurnChanges;
   /** A visual's published file, when the caller gives `conversation` its folder. */
   path?: string;
 };

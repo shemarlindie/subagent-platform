@@ -11,6 +11,7 @@ import {
   testHost,
 } from "../../../../../../tests/support/helpers.ts";
 import { copyCommittedRepository } from "../../../../../../tests/support/repository-test-harness.ts";
+import { readTurnChanges } from "../../changes/turn-files.ts";
 import { Workspaces } from "../../workspaces/workspace.ts";
 import { Store } from "../storage/store.ts";
 import { FileWriter, TestProvider, until } from "./control-test-harness.ts";
@@ -157,7 +158,15 @@ test("a saved worktree default falls back, and only a writing task reports it", 
 });
 
 test("git init between turns clears no_git and the next turn still runs", async (context) => {
-  const f = await folders(context);
+  const provider = new TestProvider();
+
+  provider.run = async (ctx) => {
+    ctx.editUnrecorded();
+
+    return { reply: "Done" };
+  };
+
+  const f = await folders(context, provider);
   const first = await f.finished((await f.start(f.plain)).id);
   assert.equal(first.no_git, true);
 
@@ -168,6 +177,9 @@ test("git init between turns clears no_git and the next turn still runs", async 
   assert.equal(second.status, "completed", second.error);
   assert.equal(second.no_git, undefined);
   assert.equal(second.base_commit, undefined);
+  const history = readTurnChanges(f.store.database, first.id, [1, 2]);
+  assert.equal(history.get(1)?.no_git, true);
+  assert.equal(history.get(2)?.no_git, false);
 });
 
 test("a removed .git doesn't fail the task's next new session", async (context) => {

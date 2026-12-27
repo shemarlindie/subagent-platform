@@ -172,9 +172,11 @@ export function childSession(root, missingHistory, home) {
       if (params?.threadId !== child.id) return false;
 
       if (method === "thread/turns/list") {
-        const data = missingHistory
-          ? [{ ...turn, id: "unavailable", status: "completed" }, turn]
-          : [turn];
+        // An earlier child can lose history during a follow-up.
+        const data =
+          missingHistory || root.turns.length > 1
+            ? [{ ...turn, id: "unavailable", status: "completed" }, turn]
+            : [turn];
 
         reply({ data, nextCursor: null });
       } else if (method === "turn/interrupt") {

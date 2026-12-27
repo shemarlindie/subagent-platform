@@ -2,9 +2,15 @@ import {
   chatWindow,
   type ChatWindowArgs,
 } from "../../../../shared/tasks/conversation/chat-window.ts";
-import { chatItems } from "../../../../shared/tasks/conversation/chat.ts";
+import {
+  chatItems,
+  type ChatItem,
+} from "../../../../shared/tasks/conversation/chat.ts";
+import type { ConversationMessage } from "../../../../shared/tasks/conversation/messages.ts";
+import type { TurnOutcome } from "../../../../shared/tasks/conversation/turn-results.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Attachments } from "../../attachments/attachments.ts";
+import { attachTurnChanges } from "../../changes/turn-files.ts";
 import type { Store } from "../storage/store.ts";
 
 /**
@@ -49,19 +55,35 @@ export function chatRead(
     ...(window.later ?? []),
   ];
 
-  const messages = returned.flatMap((item) =>
-    item.kind === "message" && item.message.from !== "worker"
-      ? [item.message]
-      : [],
-  );
+  attachFiles(store, attachments, task.id, returned);
+
+  return { ...window, next_cursor: Math.max(after, events.at(-1)?.id ?? 0) };
+}
+
+/** Limit both file queries to the requested chat window. */
+function attachFiles(
+  store: Store,
+  attachments: Attachments,
+  taskId: string,
+  returned: ChatItem[],
+) {
+  const entries: (ConversationMessage | TurnOutcome)[] = [];
+  const messages: ConversationMessage[] = [];
+
+  for (const item of returned) {
+    if (item.kind === "outcome") entries.push(item);
+    if (item.kind !== "message") continue;
+    if (item.message.from === "worker") entries.push(item.message);
+    else messages.push(item.message);
+  }
+
+  attachTurnChanges(store.database, taskId, entries);
 
   // Pages of worker output alone skip the read.
-  const attached = messages.length ? attachments.list(task.id) : [];
+  const attached = messages.length ? attachments.list(taskId) : [];
 
   for (const { file: _, ...a } of attached) {
     const message = messages.find((m) => m.id === a.message_id);
     if (message) message.attachments = [...(message.attachments ?? []), a];
   }
-
-  return { ...window, next_cursor: Math.max(after, events.at(-1)?.id ?? 0) };
 }

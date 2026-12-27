@@ -2,12 +2,7 @@ import { z } from "zod";
 
 import { attachmentsSchema } from "../../../../shared/attachments/model.ts";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
-import { toWindowsPath } from "../../../../shared/filesystem/wsl-paths.ts";
 import type { ManualAnswer } from "../../../../shared/projects/project-review.ts";
-import {
-  conversation,
-  MESSAGE_EVENTS,
-} from "../../../../shared/tasks/conversation/messages.ts";
 import { PARENT_SUPERVISION_PROTOCOL } from "../../../../shared/tasks/conversation/parent-protocol.ts";
 import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import {
@@ -31,6 +26,7 @@ import {
 import {
   MAX_MESSAGE_WAIT_SECONDS,
   pollMessages,
+  readMessages,
 } from "../../../features/tasks/conversation/message-poll.ts";
 import type { SendOptions } from "../../../features/tasks/runtime/send-requests.ts";
 import { RepositoryNotApproved } from "../../../features/workspaces/workspace.ts";
@@ -38,7 +34,6 @@ import {
   panelContextInput,
   resolvePanelContext,
 } from "../../panel/panel-context.ts";
-import { wslPaths } from "../../wsl/windows-host.ts";
 import {
   messageInput,
   queuedMessage,
@@ -331,15 +326,14 @@ export function agentTools(context: ToolContext) {
         "Read one conversation message by task and message ID, independent of the polling cursor.",
       schema: taskId.extend({ message_id: z.string().min(1) }),
       run: (a) => {
-        const task = c.store.get(a.task_id, owner);
-
-        const wsl = wslPaths();
-
-        const message = conversation(
-          task,
-          c.store.conversationEvents(task.id, MESSAGE_EVENTS),
-          (file) => toWindowsPath(wsl, c.visuals.path(task.id, file)),
-        ).find((m) => m.id === a.message_id);
+        const [message] = readMessages(
+          c.store,
+          c.visuals,
+          owner,
+          a.task_id,
+          0,
+          a.message_id,
+        ).messages;
 
         if (!message) throw new Error("Message not found");
 

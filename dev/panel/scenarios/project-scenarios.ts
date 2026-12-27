@@ -1,6 +1,7 @@
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import type { Project } from "../../../src/panel/features/projects/types.ts";
 import {
+  at,
   docsSite,
   mobileApp,
   mobileTrees,
@@ -10,6 +11,7 @@ import {
   taskBase,
   timestamps,
 } from "./scenario-context.ts";
+import { Timeline } from "./timeline.ts";
 import type { PreviewOptions } from "./tools.ts";
 
 // Projects of uneven sizes, so All projects shows long groups stopping at
@@ -277,3 +279,7 @@ export function registerProject(
       : { grant_revision: crypto.randomUUID(), name }),
   };
 }
+
+export const notesTimeline = new Timeline("preview-notes-plain", at(39), 39000)
+  .add("task.started", { turn: 1 })
+  .finish("I grouped the field notes by date and checked the links.");

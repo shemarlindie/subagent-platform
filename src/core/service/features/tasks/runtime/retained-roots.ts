@@ -1,3 +1,4 @@
+import type { TurnEdits } from "../../changes/turn-edits.ts";
 import type { Provider, RunContext } from "../../providers/types.ts";
 import type { ActiveTurn } from "./active-turn.ts";
 import { runtimeDeadline } from "./budget.ts";
@@ -10,13 +11,14 @@ import {
   recordQueueChange,
 } from "./queue.ts";
 import { publishTurn, rootReply } from "./turn-outcome.ts";
-import { countTurn } from "./turn-startup.ts";
+import { countTurn, workspaceWithoutGit } from "./turn-startup.ts";
 
 /** Finishes and starts root turns on an execution that still owns descendants. */
 export function retainedRoots(
   control: Control,
   provider: Provider,
   active: ActiveTurn,
+  edits: TurnEdits,
 ): Pick<NonNullable<RunContext["execution"]>, "publishRoot" | "nextRoot"> {
   const { store, changes, prompts } = control;
   const { task } = active;
@@ -57,7 +59,10 @@ export function retainedRoots(
     async nextRoot() {
       if (needsNewServer || !queued() || Date.now() < retryAfter) return;
 
+      let noGit: true | undefined;
+
       try {
+        noGit = await workspaceWithoutGit(task);
         needsNewServer = !(await launchMatches(control, task, provider));
       } catch {
         // Avoid starting an inspection on every poll while the worker is unavailable.
@@ -98,6 +103,7 @@ export function retainedRoots(
         // A spent budget throws here, which leaves the message queued.
         deadline = runtimeDeadline(task, start);
         countTurn(task);
+        task.no_git = noGit;
         delete task.root_finished_at;
         changes.clearTurn(task);
         store.event(task, "task.started", { turn: task.turn });
@@ -115,6 +121,7 @@ export function retainedRoots(
       });
 
       // The new root turn's limits apply once it is saved. The armed timer reads the new deadline.
+      edits.begin();
       active.prompted = true;
       active.deadline = deadline;
 

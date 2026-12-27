@@ -47,7 +47,7 @@ export const fixtureNotes: Partial<Record<string, string>> = {
   "preview-paused":
     "Paused queue with a leftover steer and two messages to reorder, edit or remove",
   "preview-conversation":
-    "Turns from the parent and the user, rich Markdown, and changes that outlast later commits",
+    "Two replies with edits, then a read-only turn with file links",
   "preview-budget": "Cost limit reached",
   "preview-runtime-budget": "Runtime limit reached",
   "preview-long-chat":
@@ -59,18 +59,17 @@ export const fixtureNotes: Partial<Record<string, string>> = {
   "preview-codex-reporting":
     "Codex children, image views, reasoning, web actions, shell output, compaction, file citations and whole-tree deletion",
   "preview-codex-child-plan":
-    "A child that finishes during the next turn, and active children above the plan",
+    "A late child edit on the first reply and active children above the plan",
   "preview-uncertain-steer":
     "Send again and Don't resend, for a message Codex may have received",
   "preview-crashed-worktree":
     "Claude crash with uncommitted edits: Retry turn, and warnings on removal and deletion",
   "preview-attachments":
     "Every attachment kind and viewer, a missing file, and a follow-up with its own attachments",
-  "preview-edit-log":
-    "Recorded edits of every kind, with the command warning in both scopes",
+  "preview-edit-log": "Five files, a hidden incomplete edit and a command gap",
   "preview-live-conversation":
     "A 32-second turn that repeats: thinking, two replies, a long command, compaction and a wrap-up question",
-  "preview-notes-plain": "Folder without Git",
+  "preview-notes-plain": "Folder without Git and a possible command edit",
   "preview-sketch": "Repository without a commit",
   "preview-codex-limited-ask": "Codex permission lowered by managed policy",
   "preview-policy-limited": "Claude mode limited by managed policy",

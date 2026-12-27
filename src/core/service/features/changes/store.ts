@@ -10,10 +10,10 @@ import { checkStored, decodeStored } from "../../platform/database/decode.ts";
 import type { FileEdit } from "../providers/types.ts";
 import { taskKey } from "../tasks/storage/schema.ts";
 import type { Store } from "../tasks/storage/store.ts";
-import { composeHunks } from "./compose.ts";
 import { hunksSchema } from "./hunks.ts";
 import { changePath } from "./paths.ts";
 import { fileChanges } from "./schema.ts";
+import { mergeRow } from "./turn-edits.ts";
 
 const rowSchema = createSelectSchema(fileChanges);
 
@@ -41,34 +41,6 @@ function decodeRow(row: StoredChange, taskId: string): RecordedChange {
     ...row,
     hunks: decodeStored(hunksSchema, row.hunks, record),
   };
-}
-
-/** Merge one edit into a scope. Incomplete rows never resume composition. */
-function mergeRow(
-  old: RecordedChange | undefined,
-  edit?: FileEdit,
-  unrecordedSource: FileEdit["source"] = "command",
-) {
-  const created = old?.created ?? !!edit?.created;
-  const deleted = edit ? !!edit.deleted : (old?.deleted ?? false);
-
-  const editSource = edit ? edit.source : unrecordedSource;
-
-  const source =
-    old?.source === "command" || editSource === "command" ? "command" : "tool";
-
-  let incomplete = !edit || !!old?.incomplete;
-  let hunks: Hunk[] = [];
-
-  if (!incomplete && edit) {
-    try {
-      hunks = composeHunks(old?.hunks ?? [], edit.hunks, created);
-    } catch {
-      incomplete = true;
-    }
-  }
-
-  return { created, deleted, source, incomplete, hunks } as const;
 }
 
 /** Each write commits both scopes and notifies readers together. */

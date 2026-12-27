@@ -122,16 +122,21 @@ async function prepareWorkspace(c: Control, t: Task) {
     action = from ? "recreated" : "created";
   }
 
-  // Read each turn, so a later `git init` or a removed `.git` takes effect.
-  if (t.workspace_strategy === "current_repo" && t.workspace) {
-    if ((await gitState(t.workspace)) === "none") t.no_git = true;
-    else delete t.no_git;
-  }
+  t.no_git = await workspaceWithoutGit(t);
 
   // Only a new control-plane turn resets the latest-turn edits.
   c.changes.clearTurn(t);
 
   return action;
+}
+
+/** Read each turn so a later git init or removed .git takes effect. */
+export async function workspaceWithoutGit(task: Task) {
+  if (task.workspace_strategy === "current_repo" && task.workspace) {
+    return (await gitState(task.workspace)) === "none" || undefined;
+  }
+
+  return undefined;
 }
 
 /**

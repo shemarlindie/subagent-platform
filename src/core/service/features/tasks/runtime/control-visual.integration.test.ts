@@ -158,9 +158,9 @@ test("a worker shows staged files as numbered visuals, whose published copies Ch
     );
 
     assert.deepEqual(
-      read.messages
-        .filter((m) => m.kind === "visual")
-        .map((m) => [m.id, m.text, m.path]),
+      read.messages.flatMap((m) =>
+        m.kind === "visual" ? [[m.id, m.text, m.path]] : [],
+      ),
       [
         [
           "visual_2",

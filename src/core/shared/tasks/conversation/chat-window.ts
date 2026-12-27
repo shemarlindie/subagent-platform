@@ -101,7 +101,12 @@ export function chatWindow(
 
   const shown = items
     .slice(start, end)
-    .filter((item) => after === 0 || item.event_id > after);
+    .filter(
+      (item) =>
+        after === 0 ||
+        item.event_id > after ||
+        (item.kind === "message" && (item.files_event_id ?? 0) > after),
+    );
 
   const first = older && start > 0 ? pageStart(items, start) : start;
   const last = newer && end < items.length ? pageEnd(items, end) : end;

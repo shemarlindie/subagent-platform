@@ -23,7 +23,7 @@ export function Outcome({ outcome }: { outcome: TurnOutcome }) {
       outcome.outcome
     ],
     messageTime(outcome.timestamp),
-    formatDuration(outcome.runtime_ms),
+    outcome.runtime_ms === null ? "" : formatDuration(outcome.runtime_ms),
     typeof outcome.cost_usd === "number"
       ? `~${formatCost(outcome.cost_usd)}`
       : "",

@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 
 import type { TurnOutcome } from "../../../../../core/shared/tasks/conversation/chat.ts";
 import { useController } from "../../../../app/state/controller-context.tsx";
@@ -32,10 +32,8 @@ export const TurnOutcomeRow = memo(function TurnOutcomeRow({
 }: TurnOutcomeRowProps) {
   const controller = useController();
 
-  const turnDuration = useMemo(
-    () => formatDuration(outcome.runtime_ms),
-    [outcome.runtime_ms],
-  );
+  const turnDuration =
+    outcome.runtime_ms === null ? null : formatDuration(outcome.runtime_ms);
 
   const outcomeLabel = OUTCOME_LABELS[outcome.outcome];
 
@@ -60,17 +58,19 @@ export const TurnOutcomeRow = memo(function TurnOutcomeRow({
             copyLabel="Copy response"
             markUnread={markUnread}
           />
-          <span className="chat-outcome-detail">
-            <span aria-hidden="true">·</span>
-            <TooltipWrapper label={turnDurationTitle}>
-              <span
-                className="chat-outcome-duration"
-                aria-label={turnDurationTitle}
-              >
-                {turnDuration}
-              </span>
-            </TooltipWrapper>
-          </span>
+          {turnDuration && (
+            <span className="chat-outcome-detail">
+              <span aria-hidden="true">·</span>
+              <TooltipWrapper label={turnDurationTitle}>
+                <span
+                  className="chat-outcome-duration"
+                  aria-label={turnDurationTitle}
+                >
+                  {turnDuration}
+                </span>
+              </TooltipWrapper>
+            </span>
+          )}
           {typeof outcome.cost_usd === "number" && (
             <span className="chat-outcome-detail">
               <span aria-hidden="true">·</span>
