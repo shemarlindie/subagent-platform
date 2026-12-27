@@ -35,19 +35,12 @@ export const configLayer = z.object({
   disabledReason: z.string().nullish(),
 });
 
-/** The parent plugin's names before and after its rename. */
-export const parentPlugins = [
-  "subagent-extension-for-codex",
-  "subagent-platform",
-];
+export const parentServer = "subx";
 
 /** Whether a plugin ID such as `name@marketplace` names the parent plugin. */
 export function isParentPlugin(id: string) {
-  return parentPlugins.includes(id.split("@")[0] ?? "");
+  return id.split("@")[0] === "subagent-platform";
 }
-
-/** The parent plugin's MCP server names before and after its rename. */
-export const parentServers = ["subagent-extension-for-codex", "subx"];
 
 /** The parent plugin and its service proxy must not load in workers, so they cannot delegate again. */
 export function workerIntegrations(
@@ -59,16 +52,11 @@ export function workerIntegrations(
   }
 
   const plugins = Object.keys(config.plugins ?? {}).filter(isParentPlugin);
-
-  const servers = Object.entries(config.mcp_servers ?? {}).filter(([name]) =>
-    parentServers.includes(name),
-  );
+  const server = config.mcp_servers?.[parentServer];
 
   return {
     plugins: Object.fromEntries(plugins.map((id) => [id, { enabled: false }])),
-    ...(servers.length && {
-      mcp_servers: disabledServers(Object.fromEntries(servers)),
-    }),
+    ...(server && { mcp_servers: disabledServers({ [parentServer]: server }) }),
   };
 }
 

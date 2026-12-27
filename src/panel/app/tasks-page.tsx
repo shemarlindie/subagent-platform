@@ -1,6 +1,5 @@
 import { Activity, useLayoutEffect } from "react";
 
-import { DuplicatePluginNotice } from "../features/duplicate-plugin/duplicate-plugin-notice.tsx";
 import { ReviewList } from "../features/projects/review-list.tsx";
 import { WorkerReadinessNotice } from "../features/providers/worker-readiness-notice.tsx";
 import { TaskInspector } from "../features/tasks/inspector/task-inspector.tsx";
@@ -27,7 +26,6 @@ export function TasksPage() {
   return (
     <>
       <Header taskRail={rail} />
-      <DuplicatePluginNotice />
       <WorkerReadinessNotice />
       <TaskLayout
         rail={rail}
