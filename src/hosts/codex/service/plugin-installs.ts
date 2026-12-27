@@ -4,7 +4,11 @@ import { promisify } from "node:util";
 import { z } from "zod";
 
 import { logError } from "../../../core/service/platform/logging/logger.ts";
-import { workerEnvironment } from "../../../core/service/platform/service/environment.ts";
+import {
+  dataDirectory,
+  legacyDataDirectory,
+  workerEnvironment,
+} from "../../../core/service/platform/service/environment.ts";
 import type { PluginInstallCheck } from "../../../core/shared/panel/plugin-installs.ts";
 import { locateCodex } from "../../../providers/codex/service/configuration/executable.ts";
 import { parentPlugins } from "../../../providers/codex/service/configuration/integrations.ts";
@@ -18,16 +22,12 @@ const pluginList = z.object({
 });
 
 /** Reads `codex plugin list --json` output. Only installed entries count, enabled or not. */
-function pluginInstalls(output: unknown): PluginInstallCheck {
+function hasDuplicate(output: unknown) {
   const installed = new Set(
     pluginList.parse(output).installed.map((entry) => entry.pluginId),
   );
 
-  return {
-    duplicate: parentPlugins.every((name) =>
-      installed.has(`${name}@${marketplace}`),
-    ),
-  };
+  return parentPlugins.every((name) => installed.has(`${name}@${marketplace}`));
 }
 
 /**
@@ -35,10 +35,15 @@ function pluginInstalls(output: unknown): PluginInstallCheck {
  * plugin IDs are installed. Finds no duplicate when the check can't run.
  */
 export async function checkPluginInstalls(): Promise<PluginInstallCheck> {
+  const result = {
+    duplicate: false,
+    legacyData: dataDirectory() === legacyDataDirectory(),
+  };
+
   try {
     const found = await locateCodex(process.env, process.platform);
 
-    if (!found) return { duplicate: false };
+    if (!found) return result;
 
     const { stdout } = await execute(
       found.path,
@@ -50,10 +55,10 @@ export async function checkPluginInstalls(): Promise<PluginInstallCheck> {
       },
     );
 
-    return pluginInstalls(JSON.parse(stdout));
+    result.duplicate = hasDuplicate(JSON.parse(stdout));
   } catch (error) {
     logError("host.plugin_check_failed", error);
-
-    return { duplicate: false };
   }
+
+  return result;
 }
