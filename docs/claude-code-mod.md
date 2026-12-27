@@ -42,10 +42,10 @@ elements and panel, and components read them through `view()` without props.
 controls in `ui/` build on them.
 
 Use type-only imports from `claude-code`. During `npm ci`,
-[`prepare-mod-types.mjs`](../scripts/prepare-mod-types.mjs) downloads
+[`prepare-mod-types.mjs`](../scripts/prepare-mod-types.mjs) reuses
 [Anthropic's declarations](https://github.com/anthropics/claude-code/blob/v2.1.358/mods/types/claude-code.d.ts)
-to `node_modules/.cache/claude-code.d.ts` and checks their SHA-256 digest. The
-plugin declares its own state in
+from npm's cache if the SHA-256 digest matches. Otherwise it downloads and
+verifies a fresh copy. The plugin declares its own state in
 [`types.d.ts`](../plugins/claude-code/types.d.ts).
 
 The types can be newer than the minimum version in `engines`, so they can
@@ -53,9 +53,10 @@ include APIs that the minimum lacks.
 
 To update the types, change the tag and digest in `prepare-mod-types.mjs` and
 the links to the tagged file. Check any API differences that affect the pane.
-Run `npm run prepare` and `npm run typecheck`. Then copy the minimum version's
-tagged file over the cached one, run `npm run typecheck` again and rerun
-`npm run prepare`.
+Run `npm run prepare` and `npm run typecheck`. Then replace
+`node_modules/.cache/claude-code.d.ts` with the minimum version's tagged file
+and run `npm run typecheck` again. Run `npm run prepare` to restore the pinned
+types.
 
 When raising the minimum version, compare its tagged file with the
 [declarations Claude Code writes](https://code.claude.com/docs/en/plugins/mods/create#get-type-definitions-for-your-version)

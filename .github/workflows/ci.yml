@@ -40,6 +40,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            scripts/prepare-mod-types.mjs
       - name: Verify native Windows ARM64 runtime
         if: matrix.os == 'windows-11-arm'
         run: node -e "require('node:assert/strict').equal(process.arch, 'arm64')"

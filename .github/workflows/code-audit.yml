@@ -25,6 +25,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            scripts/prepare-mod-types.mjs
       - run: npm ci
       - id: scan
         run: npm run audit:code -- --base "${{ github.event.pull_request.base.sha }}"

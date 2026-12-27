@@ -13,7 +13,7 @@ npm ci
 cp -n .env.example .env
 ```
 
-`npm ci` downloads the
+`npm ci` installs the
 [Claude Code mod types](claude-code-mod.md#claude-code-api). Run
 `npm run prepare` if you skipped install scripts or switched to a branch that
 uses a different version of the types.
