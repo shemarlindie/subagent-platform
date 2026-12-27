@@ -16,7 +16,6 @@ async function start({ client, repository }, description, workspace_strategy) {
     repository,
     workspace_strategy,
     description,
-    budget: { max_runtime_minutes: 4 },
   });
 
   assert.equal(task.provider, "codex");
@@ -127,7 +126,6 @@ export async function reads({ client, service, repository }) {
     worker_profile: "researcher",
     workspace_strategy: "worktree",
     repository,
-    budget: { max_runtime_minutes: 4 },
     description:
       "Check worktree read access\n\nReply READY without using tools.",
   });

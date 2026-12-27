@@ -15,7 +15,6 @@ export async function runRefusalScenario({ control, store, taskBase }) {
     ...taskBase,
     worker_profile: "reviewer",
     description: `The first code is ${first}. Reply READY. Use no tools.`,
-    budget: { max_runtime_minutes: 2, max_cost_usd: 0.25 },
   });
 
   const { session_id } = await waitForTask(control, store, task, 70_000);

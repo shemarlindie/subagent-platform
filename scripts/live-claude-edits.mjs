@@ -346,7 +346,7 @@ export async function runEditsScenario({
       workspace_strategy: "worktree",
       provider_options: { claude: { permission_mode: mode } },
       description,
-      budget: { max_runtime_minutes: 3, max_cost_usd: budget },
+      budget: { max_cost_usd: budget },
     });
 
   try {
@@ -571,7 +571,7 @@ Steps 3, 4 and 6 may fail. Continue past them without retrying.`
 1. Write: create note.txt containing alpha.
 2. Bash: run exactly: printf 'beta\\n' > bash.txt${restrictions}
 Then remember the code word red-fox and reply DONE.`,
-        budget: { max_runtime_minutes: 3, max_cost_usd: 0.5 },
+        budget: { max_cost_usd: 0.5 },
       });
 
       console.log(
@@ -617,12 +617,9 @@ Then remember the code word red-fox and reply DONE.`,
         "user",
       );
 
-      while (store.get(task.id, "verification").turn < 2) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
-
       const second = await waitForTask(control, store, task);
 
+      assert.equal(second.turn, 2);
       assert.equal(second.session_id, first.session_id, `${name}: resumed`);
       assert.deepEqual(await recordedChanges(control, task.id), changes);
       const resumed = await recordedChanges(control, task.id, 2);

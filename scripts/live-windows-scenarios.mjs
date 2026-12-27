@@ -169,7 +169,6 @@ export async function sandbox(context, worker) {
         worker_profile,
         repository: project,
         workspace_strategy: "current_repo",
-        budget: { max_runtime_minutes: 4 },
         description:
           "Check the sandbox\n\nRun each command once, in order, in a separate shell call. Some should fail. Don't retry a failure or request more permissions. Then reply with the contents of input.txt.\n" +
           [read, inside, beyond].join("\n"),
@@ -249,7 +248,6 @@ export async function stopped(
       ...worker,
       repository: project,
       workspace_strategy: "current_repo",
-      budget: { max_runtime_minutes: 4 },
       description:
         `Wait for a command\n\nThe label for this conversation is ${label}. Run this command once and wait for it to finish, then reply DONE. ` +
         (approved
