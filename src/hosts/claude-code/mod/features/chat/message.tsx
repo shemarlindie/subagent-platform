@@ -15,7 +15,7 @@ import { MessageAttachments } from "../attachments/message-attachments.tsx";
 import { WorkerMarkdown } from "../files/worker-markdown.tsx";
 import { inspect } from "../inspector/preview.ts";
 import { messageTime } from "./chat-timeline.ts";
-import { Outcome, ReplyHeading } from "./outcome.tsx";
+import { Outcome, ReplyFooter } from "./outcome.tsx";
 
 type CommandTextProps = { text: string; size?: "body" | "footnote" };
 
@@ -112,9 +112,6 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
       paddingX={fromWorker && isTerminal() ? "md" : 0}
       {...(fromWorker && outcome ? { key: outcome.id } : {})}
     >
-      {fromWorker && !streaming && (
-        <ReplyHeading task={task} message={message} />
-      )}
       {long && (
         <NavRow
           id={`full-${message.id}`}
@@ -156,7 +153,11 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
           attachments={message.attachments}
         />
       ) : null}
-      {outcome && <Outcome outcome={outcome} />}
+      {outcome ? (
+        <Outcome outcome={outcome} message={message} />
+      ) : (
+        fromWorker && !streaming && <ReplyFooter message={message} />
+      )}
     </Box>
   );
 }
