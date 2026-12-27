@@ -281,13 +281,23 @@
 }
 .project-access.dialog {
   z-index: 13;
-  width: min(420px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - 32px));
   overflow-wrap: anywhere;
+}
+.project-access .decision-body {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  line-height: 1.4;
+}
+.project-access .decision-body > * {
+  margin: 0;
 }
 .project-access-path {
   white-space: pre-wrap;
 }
 
+.project-access.dialog,
 .dialog[data-kind="checkout-list"],
 .dialog[data-kind="folder-trust"],
 .dialog[data-kind="project-approval"] {
@@ -367,6 +377,7 @@
   }
 }
 @media (width > 640px) {
+  .project-access.dialog,
   .dialog[data-kind="checkout-list"],
   .dialog[data-kind="folder-trust"],
   .dialog[data-kind="project-approval"] {

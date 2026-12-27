@@ -242,7 +242,6 @@
   --timeline-marker-y: calc(var(--group-pad) + 14px);
   padding-top: var(--group-pad);
   padding-bottom: var(--group-pad);
-  border-left: 0;
 }
 .activity-group[data-child-work] {
   --child-indent: 14px;
@@ -437,9 +436,6 @@
   > .activity-thinking:last-child
   > :last-child {
   margin-bottom: 0;
-}
-:is(.activity-message, .activity-stream).activity-error > .activity-body {
-  border-left: 3px solid var(--danger);
 }
 .activity-thinking-only .activity-group-heading strong {
   color: var(--muted);

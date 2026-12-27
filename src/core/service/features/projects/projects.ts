@@ -176,7 +176,7 @@ export class Projects {
 
     const revision = randomUUID();
 
-    // Only a fresh approval can be undone by the caller.
+    // Panels open across an update use already_registered to skip duplicate Undo steps.
     const previous = this.database.transaction(() => {
       const saved = this.registeredKind(actual);
       if (saved === kind) return saved;

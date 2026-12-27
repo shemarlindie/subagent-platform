@@ -37,7 +37,7 @@ button.primary {
   background: var(--text);
   border-color: var(--text);
 }
-button.primary:hover {
+button.primary:not(:disabled, [data-disabled], [aria-busy="true"]):hover {
   opacity: 0.85;
 }
 button.ghost {
