@@ -1,6 +1,7 @@
 import type { Event } from "../../../src/core/shared/events/types.ts";
 import {
   chatWindow,
+  fileTargets,
   type ChatWindowArgs,
 } from "../../../src/core/shared/tasks/conversation/chat-window.ts";
 import { chatItems } from "../../../src/core/shared/tasks/conversation/chat.ts";
@@ -29,26 +30,15 @@ export function previewChat(
     ...(read.unread && !bounds.latest && { unreadThrough: read.through }),
   });
 
-  // As the service does, each read of the request or a sent message adds its attachments.
-  const returned = [
-    ...(window.earlier ?? []),
-    ...window.items,
-    ...(window.later ?? []),
-  ];
+  const { sent, results } = fileTargets(window);
 
-  for (const item of returned) {
-    const entry = item.kind === "message" ? item.message : item;
+  for (const entry of results) {
+    entry.changes = previewTurnFiles[task.id]?.[entry.turn];
+  }
 
-    if (
-      entry.kind === "reply" ||
-      (entry.kind === "outcome" && entry.outcome !== "completed")
-    ) {
-      entry.changes = previewTurnFiles[task.id]?.[entry.turn];
-    }
-
-    if (item.kind !== "message" || item.message.from === "worker") continue;
-    const attachments = chatAttachments(task.id, item.message.id);
-    if (attachments?.length) item.message.attachments = attachments;
+  for (const message of sent.values()) {
+    const attachments = chatAttachments(task.id, message.id);
+    if (attachments?.length) message.attachments = attachments;
   }
 
   return { ...window, next_cursor: Math.max(after, events.at(-1)?.id ?? 0) };

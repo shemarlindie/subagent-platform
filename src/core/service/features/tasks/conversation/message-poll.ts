@@ -2,12 +2,10 @@ import type { Event } from "../../../../shared/events/types.ts";
 import { toWindowsPath } from "../../../../shared/filesystem/wsl-paths.ts";
 import {
   conversation,
-  type ConversationMessage,
+  showsTurnFiles,
+  type ConversationEntry,
 } from "../../../../shared/tasks/conversation/messages.ts";
-import {
-  turnResults,
-  type TurnOutcome,
-} from "../../../../shared/tasks/conversation/turn-results.ts";
+import { turnResults } from "../../../../shared/tasks/conversation/turn-results.ts";
 import { busyStatuses } from "../../../../shared/tasks/model.ts";
 import { planSummary } from "../../../../shared/tasks/plan.ts";
 import { wslPaths } from "../../../platform/wsl/windows-host.ts";
@@ -114,14 +112,12 @@ export function readMessages(
   const { outcomes, updates } = turnResults(events);
   const wsl = wslPaths();
 
-  const entries: (ConversationMessage | TurnOutcome)[] = conversation(
-    task,
-    events,
-    (file) => toWindowsPath(wsl, visuals.path(id, file)),
+  const entries: ConversationEntry[] = conversation(task, events, (file) =>
+    toWindowsPath(wsl, visuals.path(id, file)),
   );
 
   for (const outcome of outcomes.values()) {
-    if (outcome.outcome !== "completed") entries.push(outcome);
+    if (showsTurnFiles(outcome)) entries.push(outcome);
   }
 
   const selected = entries.filter((m) => {
@@ -131,7 +127,7 @@ export function readMessages(
     return m.kind === "reply" && (updates.get(m.turn) ?? 0) > after;
   });
 
-  attachTurnChanges(store.database, id, selected);
+  attachTurnChanges(store.database, id, selected.filter(showsTurnFiles));
 
   const messages = selected
     .filter((m) => m.kind !== "outcome" || m.changes)

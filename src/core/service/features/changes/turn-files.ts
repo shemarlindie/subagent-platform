@@ -2,8 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { createSelectSchema } from "drizzle-orm/zod";
 
 import type { TurnChanges } from "../../../shared/changes/turn-changes.ts";
-import type { ConversationMessage } from "../../../shared/tasks/conversation/messages.ts";
-import type { TurnOutcome } from "../../../shared/tasks/conversation/turn-results.ts";
+import type { ConversationEntry } from "../../../shared/tasks/conversation/messages.ts";
 import type { Database } from "../../platform/database/database.ts";
 import { checkStored } from "../../platform/database/decode.ts";
 import { taskKey } from "../tasks/storage/schema.ts";
@@ -11,10 +10,15 @@ import { turnFiles } from "./schema.ts";
 
 const rowSchema = createSelectSchema(turnFiles);
 
-/** Reads only the requested turns of an authorized task, in path order. */
-function readTurnChanges(database: Database, taskId: string, turns: number[]) {
-  const result = new Map<number, TurnChanges>();
-  if (!turns.length) return result;
+/** Read only the visible replies and turns that ended without a reply. */
+export function attachTurnChanges(
+  database: Database,
+  taskId: string,
+  results: ConversationEntry[],
+) {
+  if (!results.length) return;
+
+  const turns = results.map((m) => m.turn);
 
   const rows = database.orm
     .select()
@@ -28,15 +32,20 @@ function readTurnChanges(database: Database, taskId: string, turns: number[]) {
     .orderBy(turnFiles.turn, turnFiles.path)
     .all();
 
+  const byTurn = Map.groupBy(rows, (row) => row.turn);
+
+  for (const result of results) {
+    const files = byTurn.get(result.turn);
+    if (files) result.changes = summarize(taskId, files);
+  }
+}
+
+function summarize(taskId: string, rows: (typeof turnFiles.$inferSelect)[]) {
+  const summary: TurnChanges = { files: [], additions: 0, deletions: 0 };
+
   for (const row of rows) {
     checkStored(rowSchema, row, `turn file ${taskId}/${row.turn}/${row.path}`);
-    const { turn, path, source, status, additions, deletions, no_git } = row;
-    let summary = result.get(turn);
-
-    if (!summary) {
-      summary = { files: [], additions: 0, deletions: 0 };
-      result.set(turn, summary);
-    }
+    const { path, source, status, additions, deletions, no_git } = row;
 
     if (!path) {
       summary.unrecorded_commands = true;
@@ -57,28 +66,5 @@ function readTurnChanges(database: Database, taskId: string, turns: number[]) {
     summary.deletions += deletions ?? 0;
   }
 
-  return result;
-}
-
-/** Attach file facts once, to the reply or to a turn that ended without one. */
-export function attachTurnChanges(
-  database: Database,
-  taskId: string,
-  entries: (ConversationMessage | TurnOutcome)[],
-) {
-  const results = entries.filter(
-    (m) =>
-      m.kind === "reply" || (m.kind === "outcome" && m.outcome !== "completed"),
-  );
-
-  const changes = readTurnChanges(
-    database,
-    taskId,
-    results.map((m) => m.turn),
-  );
-
-  for (const result of results) {
-    const summary = changes.get(result.turn);
-    if (summary) result.changes = summary;
-  }
+  return summary;
 }

@@ -309,7 +309,7 @@ function showMessage(
  * compaction's note stands in for the output of the command that ran it.
  */
 export function chatItems(task: Task, events: Event[]): ChatItem[] {
-  const sorted = [...events].sort((a, b) => a.id - b.id);
+  const sorted = events.toSorted((a, b) => a.id - b.id);
   const [request, ...messages] = conversation(task, sorted);
   const { outcomes, updates } = turnResults(sorted);
   const children = childChatItems(sorted, task.provider === "codex");

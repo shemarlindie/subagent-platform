@@ -1,4 +1,9 @@
 import type { ChatItem } from "./chat.ts";
+import {
+  showsTurnFiles,
+  type ConversationEntry,
+  type ConversationMessage,
+} from "./messages.ts";
 
 /** The fewest items a page of Chat holds, unless it reaches an end. */
 const CHAT_PAGE_SIZE = 50;
@@ -31,6 +36,25 @@ export type ChatWindow = {
   /** Items remain after what this read returned. */
   newer?: true;
 };
+
+/** A refreshed row replaces the old one, so it needs its files again. */
+export function fileTargets({ earlier = [], items, later = [] }: ChatWindow) {
+  const sent = new Map<string, ConversationMessage>();
+  const results: ConversationEntry[] = [];
+
+  for (const item of [...earlier, ...items, ...later]) {
+    if (item.kind !== "message" && item.kind !== "outcome") continue;
+    const entry = item.kind === "message" ? item.message : item;
+
+    if (entry.kind !== "outcome" && entry.from !== "worker") {
+      sent.set(entry.id, entry);
+    } else if (showsTurnFiles(entry)) {
+      results.push(entry);
+    }
+  }
+
+  return { sent, results };
+}
 
 /**
  * The start of the turn holding `index`: the item after the last turn outcome
