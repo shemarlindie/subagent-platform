@@ -5,7 +5,7 @@ import { scrollContainer } from "./scroll-container.ts";
 /**
  * Calls `onScroll` for each `scroll` and `scrollend` event of the container
  * that scrolls `viewportRef`, which may be the view itself or an ancestor.
- * `onScrollAway` runs before an upward reading gesture moves the container.
+ * `onScrollAway` runs before wheel or keyboard input scrolls the container up.
  */
 export function useContainerScroll(
   viewportRef: RefObject<HTMLElement | null>,

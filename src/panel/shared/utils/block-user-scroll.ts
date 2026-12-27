@@ -1,4 +1,4 @@
-/** Prevent a loading region from moving while preserving browser zoom gestures. */
+/** Block wheel and keyboard scrolling during loading while allowing browser zoom. */
 export function blockUserScroll(element: HTMLElement) {
   const preventWheelScroll = (event: WheelEvent) => {
     if (!event.ctrlKey) event.preventDefault();

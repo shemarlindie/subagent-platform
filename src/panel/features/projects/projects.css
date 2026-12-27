@@ -197,7 +197,7 @@
   min-width: 0;
   max-width: none;
 }
-/* A touch-sized target around the icon, without changing the row's layout. */
+/* Enlarge the icon's click target without changing the row layout. */
 .managed-project-heading .project-git-icon {
   display: inline-flex;
   padding: 5px;
