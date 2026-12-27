@@ -17,9 +17,8 @@ import { closePreview, type Preview } from "./preview.ts";
 
 type FileReferenceProps = { task: Task; path: string; workspace?: boolean };
 
-/** Only a recorded edit can request a workspace path. Citations are text. */
 function FileReference({ task, path, workspace }: FileReferenceProps) {
-  const { state, local, controller } = view();
+  const { state, local, controller, surface } = view();
 
   const read =
     workspace && canOpenTaskFiles(state, task)
@@ -44,7 +43,7 @@ function FileReference({ task, path, workspace }: FileReferenceProps) {
       }
     >
       <Text weight="medium">{path}</Text>
-      {resolved && view().surface === "desktop" && (
+      {resolved && surface === "desktop" && (
         <Markdown text={fileLink(resolved)} />
       )}
       {read?.loading && <Loading />}

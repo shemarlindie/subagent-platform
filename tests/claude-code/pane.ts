@@ -139,14 +139,17 @@ test("Conversation holds its place and reads replies only at the live end", asyn
 test("file links stay with their reply even when the lists fill the drawing", async ($, on) => {
   const { press, waitFor, ui, reply } = await openPane($, on);
 
-  // Overflow drops the affected replies and their controls from the drawing.
+  // The first link fits the preview. The longer paths need the detail page.
+  const folder = (turn: number) => `src/${turn}/${"nested/".repeat(24)}`;
+
   const path = (turn: number, index: number) =>
     `src/${turn}/${"nested/".repeat(300)}${index}/module.ts`;
 
   for (let turn = 2; turn <= 13; turn++) {
     reply("x".repeat(4980) + `Turn ${turn}`, {
       files: Array.from({ length: 50 }, (_, index) => ({
-        path: index < 2 ? `src/${turn}/file #${index}.ts` : path(turn, index),
+        path:
+          index < 2 ? `${folder(turn)}file #${index}.ts` : path(turn, index),
         status: index === 1 ? "deleted" : "modified",
         source: "tool",
         incomplete: false,
@@ -170,7 +173,7 @@ test("file links stay with their reply even when the lists fill the drawing", as
     Array.from(
       { length: 12 },
       (_, i) =>
-        `[file #0.ts](file:///demo/project/src/${i + 2}/file%20%230.ts)`,
+        `[file #0.ts](file:///demo/project/${folder(i + 2)}file%20%230.ts)`,
     ),
   );
 

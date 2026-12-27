@@ -21,14 +21,23 @@ import {
   TurnFileRow,
 } from "./turn-file-row.tsx";
 
-type TurnFilesProps = { task: Task; turn: number; changes: TurnChanges };
+type TurnFilesProps = {
+  task: Task;
+  turn: number;
+  changes: TurnChanges;
+  replyLength?: number;
+};
 
-/** Up to twelve replies share one drawing, even when every list is expanded. */
 const PAGE_SIZE = 10;
-// Each reply can already use 5,000 of 95,000 characters. URLs count in full.
-const LINK_CHARS = 1800;
+// Twelve replies and their URLs share 95,000 characters with the pane controls.
+const REPLY_CHARS = 6800;
 
-export function TurnFiles({ task, turn, changes }: TurnFilesProps) {
+export function TurnFiles({
+  task,
+  turn,
+  changes,
+  replyLength = 0,
+}: TurnFilesProps) {
   const { local, state } = view();
   const { files } = changes;
   const id = `files-${task.id}-${turn}`;
@@ -77,7 +86,7 @@ export function TurnFiles({ task, turn, changes }: TurnFilesProps) {
       ? task.workspace
       : undefined;
 
-    const linkBudget = LINK_CHARS / Math.min(PAGE_SIZE, files.length);
+    const linkBudget = (REPLY_CHARS - replyLength) / visible;
 
     return (
       <Box flexDirection="column" gap="xs">

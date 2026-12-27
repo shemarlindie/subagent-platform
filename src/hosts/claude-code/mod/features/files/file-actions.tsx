@@ -11,7 +11,6 @@ type FileActionsProps = {
   openable?: boolean;
 };
 
-/** Copies a file's path, and opens a verified file in the terminal. */
 export function FileActions({ path, openable = false }: FileActionsProps) {
   const href = openable && isTerminal() && fileUrl(path);
   const id = `file:${path}`;

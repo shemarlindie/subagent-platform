@@ -105,6 +105,7 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
 
   // A page of twelve replies must leave room for controls and attachments.
   const long = message.text.length > 5000;
+  const text = long ? message.text.slice(0, 150) : message.text;
 
   return (
     <Box
@@ -120,14 +121,14 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
         <NavRow
           id={`full-${message.id}`}
           label="Read full message"
-          subtitle={message.text.slice(0, 150)}
+          subtitle={text}
           onPress={() => inspect({ kind: "text", message })}
         />
       )}
       {!long &&
         (fromWorker ? (
           <WorkerMarkdown
-            text={message.text}
+            text={text}
             folder={task.workspace ?? task.repository}
           />
         ) : (
@@ -158,7 +159,12 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
         />
       ) : null}
       {message.changes && (
-        <TurnFiles task={task} turn={message.turn} changes={message.changes} />
+        <TurnFiles
+          task={task}
+          turn={message.turn}
+          changes={message.changes}
+          replyLength={text.length}
+        />
       )}
       {outcome && <Outcome task={task} outcome={outcome} />}
     </Box>

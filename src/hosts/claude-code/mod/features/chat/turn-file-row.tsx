@@ -106,7 +106,6 @@ export function FileColumns({
 const displayFolder = (folder: string) =>
   folder.replace(/^(.{24}).+(.{24})$/su, "$1…$2");
 
-/** Only suppress repeated directories if every file has the same one. */
 export function commonFolder(files: TurnFile[]) {
   const first = files[0];
   if (!first || files.length < 2) return;
