@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import { deferred, flush, setup, task } from "./controller-test-harness.ts";
+import {
+  deferred,
+  flush,
+  holdList,
+  setup,
+  task,
+} from "./controller-test-harness.ts";
 
 test("a replay checks the latest grants even when a registry read is in flight", async () => {
   const { controller, transport } = setup();
@@ -68,7 +74,6 @@ test("a task-list read predating project removal never publishes its deleted tas
   await controller.start();
   await controller.selection.select(survivor.id);
   controller.manageProjects();
-  const tasksRead = transport.holdNext("app_list_tasks");
 
   const staleTasks: string[] = [];
 
@@ -82,10 +87,9 @@ test("a task-list read predating project removal never publishes its deleted tas
     unsubscribe();
   });
 
-  const before = transport.taskListReadCount;
-  const refresh = controller.refresh();
-  await tasksRead.started;
-  assert.equal(transport.taskListReadCount, before + 1);
+  const before = transport.taskListReads.length;
+  const deliver = await holdList(controller, transport);
+  assert.equal(transport.taskListReads.length, before + 1);
 
   transport.handler = (name) => {
     if (name !== "app_remove_project") return;
@@ -102,8 +106,7 @@ test("a task-list read predating project removal never publishes its deleted tas
     true,
   );
 
-  tasksRead.resolve({ tasks: [task("deleted", "/repo/a"), survivor] });
-  await refresh;
+  await deliver([task("deleted", "/repo/a"), survivor]);
   await flush();
 
   assert.deepEqual(staleTasks, []);

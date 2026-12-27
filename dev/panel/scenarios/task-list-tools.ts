@@ -129,7 +129,7 @@ const olderThan = (row: ReadCompletedCursor, cursor: ReadCompletedCursor) =>
  * first, so their position from the end stands in for `key`. `keep` holds the
  * included tasks and the newest one.
  */
-export function pageReadCompleted(
+function pageReadCompleted(
   rows: readonly PagedRow[],
   keep: ReadonlySet<string>,
   paging?: ReadCompletedPaging,

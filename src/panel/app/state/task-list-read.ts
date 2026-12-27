@@ -1,5 +1,5 @@
 import { scopedProject, showsReadCompleted } from "./selectors.ts";
-import type { ReadCompletedPages, Snapshot, Task, TaskList } from "./types.ts";
+import type { Snapshot, Task } from "./types.ts";
 
 /**
  * The `app_list_tasks` arguments for the panel's list. It leaves archived
@@ -27,31 +27,6 @@ export function taskListArgs(state: Snapshot, restored?: string) {
 }
 
 export type ListArgs = ReturnType<typeof taskListArgs>;
-
-/** Whether a list read used a different search or set of pages. */
-export function otherPages(args: ListArgs, pages: ReadCompletedPages) {
-  // A poll that skipped completed tasks can't answer a search.
-  if (args.read_completed === "none") return Boolean(pages.search);
-
-  return (
-    (args.search ?? "") !== pages.search ||
-    JSON.stringify([args.read_completed_through, args.read_completed_page]) !==
-      JSON.stringify([pages.through, pages.loading])
-  );
-}
-
-/**
- * The list's pages after a list read: a paged read sets each project's
- * cursor and ends the page it loaded.
- */
-export const pagesAfter = (
-  pages: ReadCompletedPages,
-  args: ListArgs,
-  list: TaskList,
-): ReadCompletedPages =>
-  args.read_completed === "page"
-    ? { search: pages.search, through: list.read_completed_through }
-    : pages;
 
 /** The `app_list_tasks` arguments for every unarchived task of a project in the panel's scope. */
 export const projectTaskArgs = (

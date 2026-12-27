@@ -60,19 +60,14 @@ export type PanelData = {
   read_completed?: unknown;
 };
 
-/** An `app_list_tasks` read. */
-export type TaskList = {
-  tasks: Task[];
-  /** Completed tasks the user has read that `tasks` leaves out, by project. */
-  read_completed?: Record<string, number>;
-  read_completed_matching?: Record<string, number>;
-  read_completed_through?: Record<string, ReadCompletedCursor>;
-};
+export type { PanelTaskList as TaskList } from "../../../core/shared/tasks/task-list.ts";
 
 /** How far the list has paged read completed tasks, for its next read. */
-export type ReadCompletedPages = {
+type ReadCompletedPages = {
   /** The search the list read applies. It follows the search box once typing pauses. */
   search: string;
+  /** Older matches by project. An empty map means the search finished with none left. */
+  matching?: Record<string, number>;
   /** Each project's oldest loaded read completed task. */
   through?: Record<string, ReadCompletedCursor>;
   /** The project whose next page is loading. */
@@ -244,8 +239,6 @@ export type Snapshot = {
   tasks: Task[];
   /** Completed tasks the user has read that `tasks` leaves out, by project. */
   readCompleted?: Record<string, number>;
-  /** With a list search, the left-out read completed tasks that match it. */
-  readCompletedMatching?: Record<string, number>;
   /** How the list pages read completed tasks under Done, All and search. */
   readCompletedPages: ReadCompletedPages;
   workers: Worker[];

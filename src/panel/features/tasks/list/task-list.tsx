@@ -16,9 +16,7 @@ import {
   emptyListText,
   listedTask,
   projectChoices,
-  scopedTasks,
   TASK_LIST_FIELDS,
-  totalUnloaded,
   visibleTaskList,
 } from "../../../app/state/selectors.ts";
 import type { Task } from "../../../app/state/types.ts";
@@ -95,23 +93,14 @@ export function TaskList() {
     (state) => ({ composing: Boolean(state.newTask) }),
   );
 
-  const {
-    project,
-    filter,
-    tasks,
-    pinned,
-    unpinned,
-    groups,
-    unloaded,
-    searching,
-    empty,
-  } = visibleTaskList(list);
+  const rows = visibleTaskList(list);
+  const { project, filter, tasks, pinned, unpinned, unloaded, total } = rows;
 
   const skeleton = (
     <TaskListSkeleton
       grouped={!project}
       filter={taskListLoading ? list.filter : filter}
-      announce={!searching}
+      announce={!rows.searching}
     />
   );
 
@@ -122,10 +111,6 @@ export function TaskList() {
     (left > 0 && !list.readCompletedPages.through?.[key]);
 
   const count = tasks.length + unloaded;
-
-  const total =
-    scopedTasks({ ...list, search: "" }).length +
-    totalUnloaded(list.readCompleted, project);
 
   const narrowed = count < total || Boolean(list.search);
 
@@ -140,20 +125,20 @@ export function TaskList() {
   const current = listedTask(list);
 
   const projectGroups = useProjectGroups(
-    groups,
+    rows.groups,
     list.search,
     current,
     (project) => controller.readCompletedPaging.showMore(project),
   );
 
-  const shown = [
-    ...pinned,
-    ...(project
-      ? unpinned
-      : projectGroups.groups.flatMap((group) =>
+  const shown = project
+    ? tasks
+    : [
+        ...pinned,
+        ...projectGroups.groups.flatMap((group) =>
           group.open ? group.shown : [],
-        )),
-  ];
+        ),
+      ];
 
   const selection = useTaskSelection(
     JSON.stringify([scopeVersion, project, list.search, list.filter]),
@@ -289,7 +274,7 @@ export function TaskList() {
       );
     }
 
-    if (searching && !tasks.length) return skeleton;
+    if (rows.searching && !tasks.length) return skeleton;
 
     const renderRow = (task: Task, project?: string, reorder?: RowReorder) => (
       <TaskRow
@@ -339,7 +324,7 @@ export function TaskList() {
         );
       }
 
-      if (!groups.length) return null;
+      if (!rows.groups.length) return null;
 
       return (
         <ProjectGroups
@@ -365,7 +350,7 @@ export function TaskList() {
           />
         )}
         {rest()}
-        {empty && (
+        {rows.empty && (
           <p className="help empty-state">
             {emptyListText(list.search, filter)}
           </p>
@@ -412,7 +397,7 @@ export function TaskList() {
           >
             <TaskListCount
               loading={taskListLoading}
-              searching={searching}
+              searching={rows.searching}
               shown={count}
               total={total}
               narrowed={narrowed}

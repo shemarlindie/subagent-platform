@@ -7,13 +7,11 @@ import {
   useSnapshot,
 } from "../../../app/state/controller-context.tsx";
 import {
-  effectiveFilter,
   FILTER_LABELS,
-  filterCounts,
   FILTERS,
   listsReadCompleted,
   showFilter,
-  taskSearchPending,
+  taskFilters,
 } from "../../../app/state/selectors.ts";
 import type { Filter } from "../../../app/state/types.ts";
 import { SkeletonShape } from "../../../shared/components/loading-skeleton/loading-skeleton.tsx";
@@ -28,14 +26,18 @@ export function TaskFilters() {
   const controller = useController();
 
   // Counts are selected as numbers, so a refresh that keeps them renders nothing.
-  const { search, loading, searching, current, hasTasks, ...counts } =
-    useSnapshot(["search"], (state) => ({
-      loading: state.taskListLoading,
-      searching: taskSearchPending(state),
-      current: effectiveFilter(state),
-      hasTasks: state.tasks.length > 0,
-      ...filterCounts(state),
-    }));
+  const {
+    search,
+    taskListLoading: loading,
+    searching,
+    current,
+    hasTasks,
+    ...counts
+  } = useSnapshot(["search", "taskListLoading"], (state) => {
+    const { counts, current, searching } = taskFilters(state);
+
+    return { ...counts, current, searching, hasTasks: state.tasks.length > 0 };
+  });
 
   const countLoading = (filter: Filter) =>
     loading || (searching && listsReadCompleted(filter));

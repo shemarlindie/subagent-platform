@@ -6,7 +6,6 @@ import {
   projectGroupName,
 } from "../../../../../panel/features/projects/selectors.ts";
 import {
-  filterCounts,
   listedTask,
   matchesFilter,
   visibleTaskList,
@@ -44,7 +43,7 @@ export function taskListRows() {
   const { local, state } = view();
   if (state.taskListLoading) return undefined;
   const list = visibleTaskList(state);
-  const { filter, pinned, unpinned, project: scope, unloaded } = list;
+  const { filter, pinned, unpinned, project: scope, tasks } = list;
 
   const choices = projectChoices(state);
 
@@ -54,18 +53,16 @@ export function taskListRows() {
     heading: "section" as const,
     tasks,
     lines: (task: Task) => {
+      if (scope) return taskLines(task);
       const key = projectKey(task);
 
-      return taskLines(
-        task,
-        scope ? undefined : projectGroupName(key, choices.get(key)),
-      );
+      return taskLines(task, projectGroupName(key, choices.get(key)));
     },
   });
 
   const blocks: Block[] = scope
     ? [
-        section("Needs you", [...pinned, ...unpinned].filter(needsUser)),
+        section("Needs you", tasks.filter(needsUser)),
         section(
           "Pinned",
           pinned.filter((task) => !needsUser(task)),
@@ -76,17 +73,10 @@ export function taskListRows() {
             unpinned.filter((task) => !needsUser(task)),
           ),
           key: scope,
-          unloaded,
+          unloaded: list.unloaded,
         },
       ]
-    : [
-        section("Pinned", pinned),
-        ...projectGroups(list.groups).map((group) => ({
-          ...group.block,
-          key: group.project,
-          group,
-        })),
-      ];
+    : [section("Pinned", pinned), ...projectGroups(list.groups, choices)];
 
   const pages = listPages(
     blocks.filter(
@@ -115,7 +105,8 @@ export function taskListRows() {
 
   return {
     filter,
-    tasks: list.tasks,
+    tasks,
+    total: list.total,
     empty: list.empty,
     searching: list.searching,
     parts: pages[page] ?? [],
@@ -275,7 +266,7 @@ export function TaskList({ rows }: TaskListProps) {
   if (!rows) return <Loading label="Loading tasks…" />;
 
   // Outside a conversation, the project menu stays to reach other projects.
-  if (!state.chatProject && !filterCounts(state).all) {
+  if (!state.chatProject && !rows.total) {
     return state.conversation ? (
       <NoTasks />
     ) : (

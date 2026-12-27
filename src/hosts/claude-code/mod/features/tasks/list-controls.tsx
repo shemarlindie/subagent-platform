@@ -10,14 +10,12 @@ import {
   projectScopeName,
 } from "../../../../../panel/features/projects/selectors.ts";
 import {
-  effectiveFilter,
   emptyListText,
   FILTER_LABELS,
-  filterCounts,
   FILTERS,
   listProject,
   showFilter,
-  taskSearchPending,
+  taskFilters,
 } from "../../../../../panel/features/tasks/list/selectors.ts";
 import type {
   Filter,
@@ -68,9 +66,7 @@ const MENU_FILTERS: Filter[] = [
 /** The status filter, with a count beside each filter that holds tasks. */
 function FilterSelect() {
   const { controller, state } = view();
-  const counts = filterCounts(state);
-  const current = effectiveFilter(state);
-  const searching = taskSearchPending(state);
+  const { current, searching, counts } = taskFilters(state);
 
   return (
     <Select

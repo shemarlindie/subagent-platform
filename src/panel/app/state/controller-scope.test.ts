@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 
 import { expect, test } from "vitest";
 
-import { deferred, flush, setup, task } from "./controller-test-harness.ts";
+import {
+  deferred,
+  flush,
+  holdList,
+  setup,
+  task,
+} from "./controller-test-harness.ts";
 import { visibleTasks } from "./selectors.ts";
 import type { Task, TaskList } from "./types.ts";
 
@@ -43,20 +49,11 @@ test("panel bootstrap explicitly requests global scope; host scope lists the who
       assert.deepEqual(call.args, { conversation_id: null });
     }
 
-    assert.deepEqual(
-      transport.calls.find((call) => call.name === "app_list_tasks")?.args,
-      explicit
-        ? {
-            conversation_id: "chat-a",
-            include: [],
-            read_completed: "none",
-          }
-        : {
-            conversation_id: null,
-            include: [],
-            read_completed: "none",
-          },
-    );
+    assert.deepEqual(transport.taskListReads[0], {
+      conversation_id: explicit ? "chat-a" : null,
+      include: [],
+      read_completed: "none",
+    });
 
     assert.deepEqual(
       controller.getSnapshot().tasks.map((item) => item.id),
@@ -83,19 +80,12 @@ test("a host scope supersedes a pending initial conversation", async () => {
 test("a project switch rejects an old list response and refreshes the current scope", async () => {
   const { controller, transport } = setup();
   await controller.start();
-  const gate = transport.holdNext<TaskList>("app_list_tasks");
-  const oldRefresh = controller.refresh();
-  await gate.started;
+  const deliver = await holdList(controller, transport);
   transport.tasks = [task("new", "/repo/b")];
   await controller.changeProject("/repo/b");
-  gate.resolve({ tasks: [task("stale")] });
-  await oldRefresh;
+  await deliver([task("stale")]);
 
-  const reads = transport.calls.filter(
-    (call) => call.name === "app_list_tasks",
-  );
-
-  assert.equal(reads.at(-1)?.args.project, "/repo/b");
+  assert.equal(transport.taskListReads.at(-1)?.project, "/repo/b");
 
   assert.deepEqual(
     controller.getSnapshot().tasks.map((item) => item.id),
@@ -158,9 +148,7 @@ test("All chats preserves repository and discards a delayed conversation respons
   controller.setFilter("attention");
   controller.setSearch("old search");
   controller.readCompletedPaging.search();
-  const gate = transport.holdNext<TaskList>("app_list_tasks");
-  const oldRefresh = controller.refresh();
-  await gate.started;
+  const deliver = await holdList(controller, transport);
 
   transport.tasks = [
     task("a", "/repo/a", "chat-a"),
@@ -168,8 +156,7 @@ test("All chats preserves repository and discards a delayed conversation respons
   ];
 
   await controller.allChats();
-  gate.resolve({ tasks: [task("stale", "/repo/a", "chat-a")] });
-  await oldRefresh;
+  await deliver([task("stale", "/repo/a", "chat-a")]);
   const state = controller.getSnapshot();
   assert.equal(state.conversation, undefined);
   assert.equal(state.repository, "/repo/a");
@@ -183,10 +170,7 @@ test("All chats preserves repository and discards a delayed conversation respons
     ["a", "b"],
   );
 
-  expect(
-    transport.calls.filter((call) => call.name === "app_list_tasks").at(-1)
-      ?.args,
-  ).toMatchObject({
+  expect(transport.taskListReads.at(-1)).toMatchObject({
     conversation_id: null,
     project: "/repo/a",
     read_completed: "none",
@@ -234,7 +218,7 @@ test("malformed scope data is rejected and the task list waits for a valid scope
   transport.context = { panel_scope: { conversation_id: 42 } };
   await controller.start();
   assert.equal(controller.getSnapshot().scopeKnown, false);
-  assert.ok(!transport.calls.some((call) => call.name === "app_list_tasks"));
+  assert.equal(transport.taskListReads.length, 0);
 
   assert.equal(
     controller.applyScope({ panel_scope: { conversation_id: "chat" } }, false),
@@ -334,14 +318,11 @@ test("a list read that began before a selection can't drop it", async () => {
   transport.tasks = [task("listed")];
   await controller.start();
 
-  const gate = transport.holdNext<TaskList>("app_list_tasks");
-  const refresh = controller.refresh();
-  await gate.started;
+  const deliver = await holdList(controller, transport);
   // Undo reopens a task the read in flight still lacks.
   await controller.selection.select("reopened");
   transport.tasks = [task("reopened"), task("listed")];
-  gate.resolve({ tasks: [task("listed")] });
-  await refresh;
+  await deliver();
   await flush();
 
   assert.equal(controller.getSnapshot().selected, "reopened");
@@ -391,9 +372,7 @@ test("a chat project filter survives a stale read and a background start, then a
   };
 
   await controller.start();
-  const old = transport.holdNext<TaskList>("app_list_tasks");
-  const read = controller.refresh();
-  await old.started;
+  const deliver = await holdList(controller, transport);
   await controller.showProject("/b");
 
   const open = {
@@ -404,8 +383,7 @@ test("a chat project filter survives a stale read and a background start, then a
   transport.tasks = [c, a, b];
   transport.events.scope({ ...open, result: c, tasks: [c] });
   // The stale list contains the new selection but would remove the picker.
-  old.resolve({ tasks: [b] });
-  await read;
+  await deliver([b]);
   const state = controller.getSnapshot();
   expect(state).toMatchObject({ chatProject: "/b", selected: "b" });
   assert.deepEqual(visibleTasks(state), [b]);

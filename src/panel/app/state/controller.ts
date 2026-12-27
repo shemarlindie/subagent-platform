@@ -67,7 +67,7 @@ import { selectionPatch } from "./selection.ts";
 import { availableFilter, findTask, projectChoices } from "./selectors.ts";
 import { SessionStateStore } from "./session/session-state.ts";
 import { TaskArrivals, taskArrivalTarget } from "./task-arrivals.ts";
-import { lacksNewSelection, otherPages } from "./task-list-read.ts";
+import { lacksNewSelection } from "./task-list-read.ts";
 import { TaskSelection } from "./task-selection.ts";
 import type {
   DialogState,
@@ -307,7 +307,7 @@ export class Controller {
     );
 
     const initial = initialState();
-
+    const search = this.restoredView.search ?? initial.search;
     const restoredSelection = browsing ? undefined : this.restoredView.selected;
 
     // Seed URL-backed controls before the first render, then validate task data on load.
@@ -315,10 +315,8 @@ export class Controller {
       ...initial,
       page: this.restoredView.page ?? initial.page,
       filter: this.restoredView.filter ?? initial.filter,
-      search: this.restoredView.search ?? initial.search,
-      readCompletedPages: {
-        search: this.restoredView.search ?? initial.search,
-      },
+      search,
+      readCompletedPages: { search },
       tab: this.restoredView.tab ?? initial.tab,
       selected: restoredSelection,
       browsing,
@@ -355,7 +353,10 @@ export class Controller {
     // Every notification reruns each subscriber's selector.
     if (this.state === previous) return;
 
-    if (this.state.chatProject !== previous.chatProject) {
+    if (
+      this.state.chatProject !== previous.chatProject ||
+      this.state.readCompletedPages !== previous.readCompletedPages
+    ) {
       this.invalidateListReads();
     }
 
@@ -674,13 +675,12 @@ export class Controller {
     if (this.workerReads.stale()) this.run(() => this.workerReads.refresh());
     if (version !== request.scope) return "again";
 
-    // A list read that lacks a newer selection, or holds other pages than the
-    // list asks for now, would undo them.
-    const outdated =
-      lacksNewSelection(request.args.list, view.list, this.state.selected) ||
-      otherPages(request.args.list, this.state.readCompletedPages);
-
-    if (outdated || this.staleListRead(request)) return "dropped";
+    if (
+      this.staleListRead(request) ||
+      lacksNewSelection(request.args.list, view.list, this.state.selected)
+    ) {
+      return "dropped";
+    }
 
     const tasks = tasksInScope(view.list.tasks, this.state);
 
@@ -714,7 +714,7 @@ export class Controller {
     return "done";
   }
 
-  /** Project filters and writes can invalidate the whole view without changing scope. */
+  /** Project filters, paging, and writes can invalidate reads in the same scope. */
   private staleListRead(request: ViewRequest) {
     return this.stale(request.scope) || request.list !== this.listGeneration;
   }
@@ -806,12 +806,10 @@ export class Controller {
       restored,
     );
 
-    const filter = restored
-      ? availableFilter(
-          { ...this.state, ...paging, chatProject, tasks },
-          restored.filter ?? this.state.filter,
-        )
-      : this.state.filter;
+    const filter =
+      restored?.filter === this.state.filter
+        ? availableFilter({ ...this.state, ...paging, chatProject, tasks })
+        : this.state.filter;
 
     // Don't persist defaults until the restored project and task resolve.
     this.restoredView = undefined;

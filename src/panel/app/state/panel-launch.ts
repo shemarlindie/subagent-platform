@@ -85,6 +85,12 @@ export function openingTasks(
   selection: TaskSelection,
   taskActions: TaskActions,
 ): Partial<Snapshot> {
+  const link =
+    restored?.selected || restored?.browsing ? undefined : data.panel_selection;
+
+  // Opening data omits older pages. Use it to seed the list or reveal a linked task.
+  if (!state.taskListLoading && !link) return {};
+
   const readCompleted = unloadedCounts(data.read_completed);
   let { chatProject } = state;
   let tasks: Task[] | undefined;
@@ -102,9 +108,6 @@ export function openingTasks(
   }
 
   const list = tasks ? { tasks, readCompleted, taskListLoading: false } : {};
-
-  const link =
-    restored?.selected || restored?.browsing ? undefined : data.panel_selection;
 
   if (typeof link?.task_id === "string") {
     return {
