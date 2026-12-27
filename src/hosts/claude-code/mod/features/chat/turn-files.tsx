@@ -66,10 +66,8 @@ export function TurnFiles({ task, turn, changes }: TurnFilesProps) {
     const expanded = page >= 0;
     const start = Math.max(0, page) * PAGE_SIZE;
 
-    const visible = files.slice(
-      start,
-      start + (expanded ? PAGE_SIZE : VISIBLE_FILES),
-    );
+    const pageFiles = files.slice(start, start + PAGE_SIZE);
+    const visible = expanded ? pageFiles : pageFiles.slice(0, VISIBLE_FILES);
 
     const wide = contentColumns() >= 56;
     const folder = !wide && commonFolder(files);
@@ -98,7 +96,7 @@ export function TurnFiles({ task, turn, changes }: TurnFilesProps) {
             <Action
               id={`more-${id}`}
               quiet
-              label={expanded ? "Show less" : moreFiles(files.length)}
+              label={expanded ? "Show less" : moreFiles(pageFiles.length)}
               onPress={() => local.set(key, expanded ? -1 : 0)}
             />
             {start > 0 && (
@@ -109,7 +107,7 @@ export function TurnFiles({ task, turn, changes }: TurnFilesProps) {
                 onPress={() => local.set(key, page - 1)}
               />
             )}
-            {expanded && start + PAGE_SIZE < files.length && (
+            {expanded && start + pageFiles.length < files.length && (
               <Action
                 id={`next-${id}`}
                 quiet
