@@ -23,12 +23,7 @@ function storyTool(
   const { task, events, draft } = storyAt(moment);
 
   return fixtureCall(name, args, {
-    data: storyData(
-      task,
-      events,
-      draft,
-      `showcase:${moment.step}:${events.length}`,
-    ),
+    data: storyData(task, events, draft, moment.step),
     addedProjects: [STORY_REPOSITORY],
   });
 }

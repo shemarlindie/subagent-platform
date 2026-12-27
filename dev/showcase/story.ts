@@ -18,13 +18,13 @@ export const storyData = (
   task: Task,
   events: ReturnType<PreviewData["eventsFor"]>,
   draft: Draft | undefined,
-  revision: string,
+  step: number,
 ): PreviewData => ({
   tasks: [task],
   taskFor: (row) => row,
   eventsFor: (id) => (id === task.id ? events : []),
   draftFor: (id) => (id === task.id ? draft : undefined),
-  revision,
+  revision: `showcase:${step}:${events.length}`,
 });
 
 /** The parent sends a follow-up after reading the first reply. */

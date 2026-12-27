@@ -142,10 +142,5 @@ export function storyAt({ step, streamed = 1 }: Moment) {
         }
       : undefined;
 
-  return storyData(
-    task,
-    t.events,
-    draft,
-    `showcase:${step}:${t.events.length}`,
-  );
+  return storyData(task, t.events, draft, step);
 }
