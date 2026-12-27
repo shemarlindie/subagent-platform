@@ -23,7 +23,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Hosted macOS runner shortages can block merges before tests start.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
         # Separate runners let Windows browser and CLI tests run in parallel.
         include:
           - { os: windows-latest, suite: vitest }
