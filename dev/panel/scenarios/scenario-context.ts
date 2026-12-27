@@ -99,7 +99,7 @@ export const taskBase = {
   repository: demoProject.repository,
   revision: "HEAD",
   workspace_strategy: "worktree" as const,
-  budget: { max_runtime_minutes: null, max_cost_usd: null },
+  budget: { max_cost_usd: null },
   created_by: "user" as const,
   instructions: [],
   pending_steers: [],

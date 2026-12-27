@@ -25,7 +25,6 @@ function ProviderFields({
       permission_mode: "inherit",
       approval_decider: "user",
       costMode: "limited",
-      runtimeMode: "limited",
     },
   });
 
@@ -298,8 +297,6 @@ test("known budget selections stay visible while workers finish loading", (t) =>
         workspace_strategy: "worktree",
         costMode: "limited",
         cost: 4,
-        runtimeMode: "limited",
-        runtime: 20,
       },
     });
 

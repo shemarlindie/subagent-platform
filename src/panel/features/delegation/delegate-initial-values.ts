@@ -82,16 +82,16 @@ function startingProfile(
   return profiles.includes(preferred) ? preferred : (profiles[0] ?? "");
 }
 
-/** A budget's starting mode: blank until settings load, then limited unless turned off. */
-function startingBudgetMode(settingsReady: boolean, unlimited: boolean) {
+/** Wait for settings before choosing the cost limit mode. */
+function startingBudgetMode(settingsReady: boolean, enabled: boolean) {
   if (!settingsReady) return "";
 
-  return unlimited ? "none" : "limited";
+  return enabled ? "limited" : "none";
 }
 
 /** A saved draft's budget amount, while settings have not supplied one yet. */
-function draftAmount(draft: PersistedDialogDraft, key: "runtime" | "cost") {
-  const value = draft[key];
+function draftCost(draft: PersistedDialogDraft) {
+  const value = draft.cost;
 
   return typeof value === "number" && Number.isFinite(value) ? value : "";
 }
@@ -150,17 +150,8 @@ export function delegateInitialValues({
       defaults.task.worker_profile,
       settingsReady,
     ),
-    runtimeMode: startingBudgetMode(
-      settingsReady,
-      !budget.max_runtime_minutes.enabled,
-    ),
-    runtime: settingsReady
-      ? budget.max_runtime_minutes.amount
-      : draftAmount(draft, "runtime"),
-    costMode: startingBudgetMode(settingsReady, !budget.max_cost_usd.enabled),
-    cost: settingsReady
-      ? budget.max_cost_usd.amount
-      : draftAmount(draft, "cost"),
+    costMode: startingBudgetMode(settingsReady, budget.max_cost_usd.enabled),
+    cost: settingsReady ? budget.max_cost_usd.amount : draftCost(draft),
     reasoning_effort: settingsReady ? "default" : "",
     speed: "default",
   };

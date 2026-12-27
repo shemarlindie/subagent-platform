@@ -84,53 +84,21 @@ export function chatStatus(task: Task | undefined, events: Snapshot["events"]) {
   return { kind, label: activity.text };
 }
 
-/** A budget the task has used up, with the amounts used and allowed. */
-export type SpentBudget = {
-  cost?: { used: number; allowed: number };
-  runtime?: { usedMinutes: number; allowedMinutes: number };
-};
+export type SpentBudget = { used: number; allowed: number };
 
-/**
- * The limits an idle task has reached, so the next message can raise them;
- * undefined while it has room. Claude stops at its own cost estimate, so a
- * budget failure counts even a little under the limit.
- */
+/** Claude may stop at its own estimate, slightly below the reported cost limit. */
 export function spentBudget(task: Task): SpentBudget | undefined {
-  if (composerMode(task) !== "idle") return undefined;
-  const { max_cost_usd, max_runtime_minutes } = task.budget;
+  const allowed = task.budget.max_cost_usd;
+  if (allowed === null || composerMode(task) !== "idle") return;
 
-  const cost = task.cost_usd ?? 0;
-  const minutes = task.runtime_ms / 60000;
-  const failed = task.status === "failed";
+  const used = task.cost_usd ?? 0;
 
-  const budgetRaise =
-    task.budget_raised_for_turn?.turn === task.turn
-      ? task.budget_raised_for_turn
-      : undefined;
+  const stopped =
+    task.status === "failed" &&
+    task.error_code === "cost_budget_exhausted" &&
+    task.budget_raised_for_turn?.turn !== task.turn;
 
-  const spent: SpentBudget = {
-    ...(max_cost_usd !== null &&
-    (cost >= max_cost_usd ||
-      (failed &&
-        !budgetRaise?.cost &&
-        task.error_code === "cost_budget_exhausted"))
-      ? { cost: { used: cost, allowed: max_cost_usd } }
-      : {}),
-    ...(max_runtime_minutes !== null &&
-    (minutes >= max_runtime_minutes ||
-      (failed &&
-        !budgetRaise?.runtime &&
-        task.error_code === "runtime_budget_exhausted"))
-      ? {
-          runtime: {
-            usedMinutes: minutes,
-            allowedMinutes: max_runtime_minutes,
-          },
-        }
-      : {}),
-  };
-
-  return spent.cost || spent.runtime ? spent : undefined;
+  return used >= allowed || stopped ? { used, allowed } : undefined;
 }
 
 export const formatCost = (usd: number) =>

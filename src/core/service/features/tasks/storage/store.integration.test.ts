@@ -424,7 +424,6 @@ test("stored tasks read back as saved, with open provider state, and malformed o
     budget_raised_for_turn: {
       turn: 1,
       cost: true as const,
-      runtime: true as const,
     },
     workspace_fallback: "no_git" as const,
     session_deletion_version: "tree",

@@ -64,7 +64,6 @@ const storedTaskSchema = z.looseObject({
   workspace_fallback: z.enum(["no_git", "no_commits"]).optional(),
   context: z.array(z.string()).optional(),
   budget: z.looseObject({
-    max_runtime_minutes: z.number().nullable(),
     max_cost_usd: z.number().nullable(),
     max_tokens: z.number().optional(),
   }),
@@ -89,7 +88,6 @@ const storedTaskSchema = z.looseObject({
 const convertedColumns = {
   body: tasks.body,
   budget_raised_cost: taskTurns.budget_raised_cost,
-  budget_raised_runtime: taskTurns.budget_raised_runtime,
   removed_at: taskWorkspaces.removed_at,
   branch_deleted_at: taskWorkspaces.branch_deleted_at,
 };
@@ -202,14 +200,12 @@ export const encodeTask = (t: Task) =>
  */
 export function encodeTurn(t: Task) {
   const raised = t.budget_raised_for_turn;
-  const current = raised?.turn === t.turn ? raised : undefined;
 
   return {
     started_at: t.run_started_at ?? null,
     plan: t.plan ?? null,
     root_finished_at: t.root_finished_at ?? null,
-    budget_raised_cost: current?.cost === true,
-    budget_raised_runtime: current?.runtime === true,
+    budget_raised_cost: raised?.turn === t.turn,
   } satisfies Partial<typeof taskTurns.$inferInsert>;
 }
 
@@ -260,12 +256,8 @@ export function decodeTask(row: StoredTask, parts: TaskParts): Task {
   if (row.removed_at !== null) task.workspace_removed = true;
   if (row.branch_deleted_at !== null) task.branch_deleted = true;
 
-  if (row.budget_raised_cost || row.budget_raised_runtime) {
-    task.budget_raised_for_turn = {
-      turn: row.turn,
-      ...(row.budget_raised_cost && { cost: true }),
-      ...(row.budget_raised_runtime && { runtime: true }),
-    };
+  if (row.budget_raised_cost) {
+    task.budget_raised_for_turn = { turn: row.turn, cost: true };
   }
 
   task.queue = parts.queue;

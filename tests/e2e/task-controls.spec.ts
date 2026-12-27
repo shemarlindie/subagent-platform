@@ -134,63 +134,41 @@ test("edit, reorder and remove queued messages, then stop and resume after reloa
   await expect(history).not.toContainText("Remove this turn");
 });
 
-test("exhaust the runtime budget, apply a higher limit and continue after reload", async ({
+test("raise a spent cost limit and continue after reload", async ({
   consolePage: page,
 }) => {
   await openAdvancedTask(
     page,
-    "Exercise the runtime limit [fixture:wait ms=60000]",
+    "Exercise the cost limit [fixture:cost usd=0.25]",
   );
 
-  await page
-    .getByRole("switch", { name: "Runtime limit", exact: true })
-    .check();
-
-  // Allow time to open the first session on slower Windows runners.
-  await page
-    .getByRole("spinbutton", { name: "Runtime limit (mins)", exact: true })
-    .fill("0.05");
-
+  await page.getByRole("switch", { name: "Cost limit", exact: true }).check();
+  await page.getByRole("spinbutton", { name: "Cost limit (USD)" }).fill("0.2");
   await page.getByRole("button", { name: "Start task", exact: true }).click();
 
   const history = page.getByRole("region", { name: "Chat history" });
-  await expect(history).toContainText("Fixture worker running turn 1");
-  await expect(history).toContainText("Runtime limit reached.");
-
-  await expect(history.getByRole("status")).toContainText(
-    "Runtime limit reached",
-  );
+  await expect(history).toContainText("Fixture session turn: 1.");
+  await expect(history.getByRole("status")).toContainText("Cost limit reached");
 
   await page.reload();
-  await expect(history).toContainText("Runtime limit reached.");
 
   const budget = page.getByRole("group", {
-    name: "Raise runtime limit",
+    name: "Raise cost limit",
     exact: true,
   });
 
-  await budget
-    .getByRole("spinbutton", { name: "Runtime limit (minutes)" })
-    .fill("1");
-
+  await budget.getByRole("spinbutton", { name: "Cost limit" }).fill("1");
   await budget.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(budget).toHaveCount(0);
   await page.reload();
 
-  await expect(
-    page.getByRole("group", { name: "Raise runtime limit", exact: true }),
-  ).toHaveCount(0);
-
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .fill("Continue within the raised limit");
-
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .press("Enter");
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect(composer).toBeVisible();
+  await expect(budget).toHaveCount(0);
+  await composer.fill("Continue within the raised limit");
+  await composer.press("Enter");
 
   await expect(history).toContainText("Fixture session turn: 2.");
-  await expect(history).toContainText("Runtime limit reached.");
 });
 
 firstReplyTest(

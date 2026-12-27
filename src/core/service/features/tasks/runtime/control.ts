@@ -3,6 +3,10 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 
 import { providerMetadata } from "../../../../shared/providers/metadata.ts";
+import {
+  idleBudgetUpdate,
+  raisedBudget,
+} from "../../../../shared/tasks/budget.ts";
 import { slashCommand } from "../../../../shared/tasks/conversation/commands.ts";
 import { checkWaitingLimit } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import {
@@ -17,7 +21,6 @@ import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
 import type { Projects } from "../../projects/projects.ts";
-import { RunError } from "../../providers/run-error.ts";
 import { type Provider } from "../../providers/types.ts";
 import { Settings } from "../../settings/settings.ts";
 import { Visuals } from "../../visuals/visuals.ts";
@@ -39,12 +42,7 @@ import {
   ARCHIVE_CLEANUP_INTERVAL_MS,
   cleanArchivedTasks,
 } from "./archive-cleanup.ts";
-import {
-  raiseBudget,
-  raisedBudget,
-  runtimeSpent,
-  validateBudgets,
-} from "./budget.ts";
+import { validateBudgets } from "./budget.ts";
 import { observeExecution } from "./execution-logging.ts";
 import { executionOwner } from "./execution-owner.ts";
 import { ManualStarts } from "./manual-starts.ts";
@@ -426,8 +424,6 @@ export class Control {
     } catch (caught) {
       recordTurnFailure(this.store, a, caught, !!worker?.retainsExecution);
     } finally {
-      a.clearDeadline();
-
       const outcome = t.status;
 
       try {
@@ -770,14 +766,9 @@ export class Control {
       throw new Error("A task's budget can only be changed while it is idle.");
     }
 
-    const { budget, raised } = raisedBudget(
-      task,
-      raise,
-      this.providers.get(task.provider),
-    );
-
-    task.budget = budget;
-    task.budget_raised_for_turn = raised;
+    const update = idleBudgetUpdate(task, raise);
+    validateBudgets(this.providers.get(task.provider), update);
+    Object.assign(task, update);
     this.store.save(task);
 
     return task;
@@ -829,9 +820,7 @@ export class Control {
     let t = this.executionTask(owner, id);
 
     const heldQueue = (task: Task) =>
-      uncertainSteer(task) ||
-      task.retry_pending ||
-      (!this.active.has(id) && runtimeSpent(task));
+      uncertainSteer(task) || task.retry_pending;
 
     const canFollowUp = (task: Task) => !this.busy(task) && !heldQueue(task);
 
@@ -868,7 +857,7 @@ export class Control {
         this.store,
         t,
         () => {
-          if (options.budget) raiseBudget(t, options.budget);
+          if (options.budget) t.budget = raisedBudget(t.budget, options.budget);
           write();
           save();
           record(m.id, state);
@@ -885,8 +874,6 @@ export class Control {
       return accept("queued", () => {
         validateBudgets(this.providers.get(t.provider), t);
         queueSent(this.store, t, m, "queue");
-
-        if (!heldQueue(t)) this.resumeTaskQueue(t);
       });
     }
 
@@ -1125,7 +1112,7 @@ export class Control {
     commitQueue(this.store, t, () => {
       decideDelivery(this.store, t, messageId, resend);
 
-      if (!uncertainSteer(t) && !t.retry_pending && !runtimeSpent(t)) {
+      if (!uncertainSteer(t) && !t.retry_pending) {
         this.advanceQueue(t);
       }
     });
@@ -1140,23 +1127,12 @@ export class Control {
       throw new Error("Resolve the earlier message first.");
     }
 
-    this.resumeTaskQueue(t);
+    commitQueue(this.store, t, () => this.advanceQueue(t));
 
     return t;
   }
 
-  private resumeTaskQueue(t: Task) {
-    commitQueue(this.store, t, () => this.advanceQueue(t));
-  }
-
   private advanceQueue(t: Task) {
-    if (runtimeSpent(t)) {
-      throw new RunError(
-        "runtime_budget_exhausted",
-        "Raise or remove the runtime limit before resuming.",
-      );
-    }
-
     if (advanceQueue(this.store, t, this.busy(t))) {
       this.store.database.afterCommit(() => {
         this.queueWaits.queued(t.id, "resume");

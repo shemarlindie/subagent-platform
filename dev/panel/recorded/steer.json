@@ -21,7 +21,6 @@
     "revision": "HEAD",
     "workspace_strategy": "worktree",
     "budget": {
-      "max_runtime_minutes": 3,
       "max_cost_usd": 0.5
     },
     "title": "Recorded: a steer, then interrupt and send now",

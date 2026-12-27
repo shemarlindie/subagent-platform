@@ -81,14 +81,11 @@
 .task-details-skeleton-meta-project {
   width: min(100%, 220px);
 }
-.task-details-skeleton-meta-limit {
-  width: 88px;
-}
-.task-details-meta-cost .task-details-skeleton-meta-limit {
+.task-details-skeleton-meta-cost {
   width: 72px;
 }
 .task-details-skeleton-meta-project,
-.task-details-skeleton-meta-limit {
+.task-details-skeleton-meta-cost {
   height: 6px;
   border-radius: 999px;
 }

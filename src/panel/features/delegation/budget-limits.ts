@@ -28,10 +28,10 @@ export function costNote(
 }
 
 /** Why a limit's amount can't be used, or true when it can. */
-export const validateAmount = (title: string, mode: string, value: unknown) =>
+export const validateCost = (mode: string, value: unknown) =>
   mode === "none" ||
   (typeof value === "number" && Number.isFinite(value) && value > 0) ||
-  `${title} must be greater than zero.`;
+  "Cost budget must be greater than zero.";
 
 /** Why a worker can't take a cost limit, or true when it can. */
 export const validateCostMode = (mode: string, provider?: Worker) =>

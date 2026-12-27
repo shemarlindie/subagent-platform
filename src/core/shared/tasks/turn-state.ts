@@ -43,12 +43,11 @@ export const turnStateSchema = z.object({
   /** The earliest turn whose context may be replayed after a project access change. */
   replay_from_turn: z.number().int().positive().optional(),
   project_cancelled: z.literal(true).optional(),
-  /** Limits raised after this turn stopped at a budget. */
+  /** The turn whose cost limit the user raised after it ended. */
   budget_raised_for_turn: z
     .looseObject({
       turn: z.number().int().nonnegative(),
-      cost: z.literal(true).optional(),
-      runtime: z.literal(true).optional(),
+      cost: z.literal(true),
     })
     .optional(),
   /**

@@ -84,19 +84,15 @@ run outside it.
 
 ## Budgets
 
-Runtime limits work for both workers. Cost limits work only for Claude tasks,
-because Codex doesn't report costs. Both are off at first. Turning a limit off
-keeps its amount. While a saved cost limit is on, an agent has to set
-`max_cost_usd` to `null` to start a Codex task.
+You can set a cost limit for Claude tasks. It starts off. Turning the default
+off keeps its amount. If the default is on, set `max_cost_usd` to `null` when
+starting a Codex task through a tool. Codex doesn't report costs.
 
-Limits add up across a task's turns. When a task reaches one, raise or remove it
-in the task, or have the parent agent send `budget` with `send_message`.
+Claude checks the total across turns after each response, so the last response
+can go over the limit. Usage from interrupted turns may be missing.
 
-- You can only raise or remove a task's limit. A removed limit can't come back.
-- Runtime includes time spent waiting for your input. A new limit applies from
-  the next turn.
-- Cost is checked after each response, so the last response can go over. Usage
-  from interrupted turns may be missing.
+Raise or remove a task's limit in the panel or send `budget` with
+`send_message`. Once removed, the limit stays off for that task.
 
 ## Models and task defaults
 

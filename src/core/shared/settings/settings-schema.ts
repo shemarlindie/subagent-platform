@@ -41,26 +41,17 @@ const settingHelp = {
 export const profileInstructionsMaxLength = 4000;
 
 // A limit keeps its amount while it's off, so turning it on restores it.
-const budget = (
-  title: string,
-  unit: string,
-  amount: number,
-  keywords: string[],
-) =>
-  z
-    .strictObject({
-      enabled: z
-        .boolean()
-        .meta({ title: `${title} on` })
-        .default(false),
-      amount: z
-        .number()
-        .positive()
-        .meta({ title: `${title} (${unit})` })
-        .default(amount),
-    })
-    .meta({ title, keywords })
-    .prefault({});
+const costLimit = z
+  .strictObject({
+    enabled: z.boolean().meta({ title: "Cost limit on" }).default(false),
+    amount: z
+      .number()
+      .positive()
+      .meta({ title: "Cost limit (USD)" })
+      .default(5),
+  })
+  .meta({ title: "Cost limit", keywords: ["spending", "price", "cost budget"] })
+  .prefault({});
 
 const modelScope = (label: string) =>
   z
@@ -183,16 +174,7 @@ export const sharedSettingsSchema = once(() =>
         .default("agent/"),
       budget: z
         .strictObject({
-          max_cost_usd: budget("Cost limit", "USD", 5, [
-            "spending",
-            "price",
-            "cost budget",
-          ]),
-          max_runtime_minutes: budget("Runtime limit", "minutes", 20, [
-            "timeout",
-            "time limit",
-            "duration",
-          ]),
+          max_cost_usd: costLimit,
         })
         .prefault({}),
     }),

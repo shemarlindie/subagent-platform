@@ -17,7 +17,6 @@ export function commitSend(
     ...task,
     queue: [...task.queue],
     pending_steers: [...task.pending_steers],
-    budget: { ...task.budget },
   };
 
   measureTaskWrite({ task_id: task.id, send_ref: sendRef(requestId) }, () =>

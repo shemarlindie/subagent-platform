@@ -46,7 +46,6 @@ export const fixtureNotes: Partial<Record<string, string>> = {
   "preview-conversation":
     "Two replies with edits, then a read-only turn with file links",
   "preview-budget": "Cost limit reached",
-  "preview-runtime-budget": "Runtime limit reached",
   "preview-long-chat":
     "Long conversation, read partway, so Chat opens at its New divider",
   "preview-live-streaming": "A reply that grows and restarts",

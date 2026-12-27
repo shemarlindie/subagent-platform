@@ -13,9 +13,8 @@ import { advanceAfterTurn, commitQueue, finishSteers } from "./queue.ts";
 import { endPlan } from "./task-plan.ts";
 
 /**
- * Ends a turn the service lost when it restarted. A root whose reply was
- * published completes, charged to its reply, and its queue goes on unless that
- * spent the runtime budget. Any other turn is interrupted.
+ * On restart, complete a published root at its reply time and advance its
+ * queue. Interrupt any other turn.
  * Steers still inside the provider were lost with it, so they wait at the
  * front of the queue, which pauses as after any interrupt.
  */
@@ -85,18 +84,11 @@ function recordStatusEvent(store: Store, t: Task) {
 export function recordTurnFailure(
   store: Store,
   a: ActiveTurn,
-  caught: unknown,
+  error: unknown,
   retainsExecution: boolean,
 ) {
   const t = a.task;
-  if (caught instanceof RunError && executionFailure(t, a, caught)) return;
-
-  const signal = a.abort.signal;
-  const error: unknown = signal.aborted ? signal.reason : caught;
-
-  if (!a.interrupt && !signal.aborted) {
-    logError("task.execution_failed", error, { turn: t.turn });
-  }
+  if (error instanceof RunError && executionFailure(t, a, error)) return;
 
   if (a.interrupt) {
     t.status = "interrupted";
@@ -106,6 +98,7 @@ export function recordTurnFailure(
     return;
   }
 
+  logError("task.execution_failed", error, { turn: t.turn });
   if (t.status === "interrupted") return;
   t.status = "failed";
 
@@ -179,7 +172,7 @@ export function recordFinishedTurn(
   });
 }
 
-/** A lost or crashed worker takes precedence over a concurrent interrupt or deadline. */
+/** A lost or crashed worker takes precedence over a concurrent interrupt. */
 function executionFailure(t: Task, a: ActiveTurn, error: RunError) {
   // The provider stopped a turn it lost, as a restart does for Claude.
   if (error.code === "turn_lost") {
@@ -229,16 +222,9 @@ export function rootReply(active: ActiveTurn, output: TurnOutput) {
   };
 }
 
-/** Charge retained work through release, or through the original deadline on timeout. */
+/** Use the latest root start when the worker retained the execution across turns. */
 function finishedRuntime(task: Task, active: ActiveTurn, begin: number) {
   const start = task.run_started_at ? Date.parse(task.run_started_at) : begin;
 
-  const deadline =
-    task.error_code === "runtime_budget_exhausted" && active.deadline;
-
-  return Math.max(
-    0,
-    (active.nativeCompletedAt ?? Date.now()) - start,
-    deadline ? deadline - start : 0,
-  );
+  return Math.max(0, (active.nativeCompletedAt ?? Date.now()) - start);
 }

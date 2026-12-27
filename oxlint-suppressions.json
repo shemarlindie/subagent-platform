@@ -1,7 +1,7 @@
 {
   "dev/panel/scenarios/tools.ts": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "dev/service/fixture-scenarios.ts": {
@@ -45,11 +45,6 @@
     }
   },
   "src/panel/features/tasks/activity/event-list.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/panel/features/tasks/chat/budget-raise-fields.tsx": {
     "complexity": {
       "count": 1
     }

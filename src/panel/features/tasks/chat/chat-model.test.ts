@@ -11,7 +11,7 @@ function failedBudgetTask(patch: Partial<Task> = {}): Task {
       provider: "claude",
       repository: "/repo",
       description: "Continue the task",
-      budget: { max_cost_usd: 2, max_runtime_minutes: 20 },
+      budget: { max_cost_usd: 2 },
     }),
     id: "task-1",
     title: "Continue the task",
@@ -37,18 +37,9 @@ test("budget usage handles completed tasks, provider failures and spent limits",
   );
 
   assert.deepEqual(spentBudget(failedBudgetTask({ cost_usd: 1.97 })), {
-    cost: { used: 1.97, allowed: 2 },
+    used: 1.97,
+    allowed: 2,
   });
-
-  assert.deepEqual(
-    spentBudget(
-      failedBudgetTask({
-        error_code: "runtime_budget_exhausted",
-        runtime_ms: 20 * 60_000,
-      }),
-    ),
-    { runtime: { usedMinutes: 20, allowedMinutes: 20 } },
-  );
 
   assert.equal(
     spentBudget(
@@ -73,31 +64,23 @@ test("a raised budget clears only its matching failure for that turn", () => {
 
   assert.equal(spentBudget(updated), undefined);
 
-  const runtimeRaised = failedBudgetTask({
-    budget_raised_for_turn: { turn: 2, runtime: true },
-  });
-
-  assert.deepEqual(spentBudget(runtimeRaised), {
-    cost: { used: 1, allowed: 2 },
-  });
-
   const laterTurn = failedBudgetTask({
     budget_raised_for_turn: { turn: 1, cost: true },
   });
 
   assert.deepEqual(spentBudget(laterTurn), {
-    cost: { used: 1, allowed: 2 },
+    used: 1,
+    allowed: 2,
   });
 
   const overNewLimit = failedBudgetTask({
     budget_raised_for_turn: { turn: 2, cost: true },
     cost_usd: 2.5,
-    runtime_ms: 22 * 60_000,
   });
 
   assert.deepEqual(spentBudget(overNewLimit), {
-    cost: { used: 2.5, allowed: 2 },
-    runtime: { usedMinutes: 22, allowedMinutes: 20 },
+    used: 2.5,
+    allowed: 2,
   });
 });
 

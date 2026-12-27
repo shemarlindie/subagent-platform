@@ -86,7 +86,7 @@ function enabledEntries<T>(record: Record<string, T>, ids: string[]) {
   );
 }
 
-/** A task budget from a saved limit: its amount when on, otherwise no limit. */
+/** Keep a disabled limit's saved amount out of new tasks. */
 const limit = ({ enabled, amount }: { enabled: boolean; amount: number }) =>
   enabled ? amount : null;
 
@@ -439,7 +439,6 @@ export class Settings {
       worker_profile: args.worker_profile ?? task.worker_profile,
       workspace_strategy: args.workspace_strategy ?? task.workspace_strategy,
       budget: {
-        max_runtime_minutes: limit(task.budget.max_runtime_minutes),
         max_cost_usd: limit(task.budget.max_cost_usd),
         ...z.record(z.string(), z.unknown()).parse(args.budget ?? {}),
       },

@@ -49,8 +49,6 @@ type ChatTimelineProps = {
   onContentChange: () => void;
   /** Runs after each render, to follow, restore and fade in rows. */
   onRendered: () => void;
-  budgetRaise: BudgetRaise;
-  onBudgetRaiseChange: (value: BudgetRaise) => void;
   onBudgetApply: (value: BudgetRaise) => Promise<string | undefined>;
   /** Where the "New" divider sits; it follows the newest read event. */
   newMessages?: NewMessages;
@@ -68,8 +66,6 @@ export function ChatTimeline({
   positionRestored,
   onContentChange,
   onRendered,
-  budgetRaise,
-  onBudgetRaiseChange,
   onBudgetApply,
   newMessages,
 }: ChatTimelineProps) {
@@ -298,8 +294,6 @@ export function ChatTimeline({
         <BudgetLimitNotice
           taskId={task.id}
           spent={spent}
-          value={budgetRaise}
-          onChange={onBudgetRaiseChange}
           onApply={onBudgetApply}
         />
       )}

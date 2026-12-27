@@ -57,10 +57,9 @@ function schemaNodes(node: SchemaNode, prefix = ""): [string, SchemaNode][] {
 
 const listed = (result: Read) => result.sections.flatMap(sectionPaths);
 
-const budgets = (
-  cost: { enabled?: boolean; amount?: number },
-  runtime: { enabled?: boolean; amount?: number } = {},
-) => ({ max_cost_usd: cost, max_runtime_minutes: runtime });
+const budget = (max_cost_usd: { enabled?: boolean; amount?: number }) => ({
+  max_cost_usd,
+});
 
 async function fixture(t: TestContext) {
   const dir = await testDirectory(t, "settings-test-");
@@ -116,7 +115,6 @@ test("settings expose only enabled providers, off budgets with amounts, and a de
   // A budget is off by default and keeps the amount it restores when on.
   const initialBudgets = {
     max_cost_usd: { enabled: false, amount: 5 },
-    max_runtime_minutes: { enabled: false, amount: 20 },
   };
 
   assert.deepEqual(settingAt(result.values, "task.budget"), initialBudgets);
@@ -776,20 +774,21 @@ test("invalid settings updates cannot partially persist other settings", async (
             fixture: { model: "saved-model", reasoning_effort: "medium" },
           },
         },
-        task: { budget: budgets({}, { enabled: true, amount: 121 }) },
+        task: { budget: budget({ enabled: true, amount: 121 }) },
       },
     },
     testHost,
   );
 
   const original = f.stored();
-  const runtime = (amount: number) => budgets({}, { amount });
 
   const invalid: [set: unknown, error?: RegExp][] = [
-    [{ task: { provider: "claude", budget: runtime(10) } }, /not enabled/],
-    [{ task: { budget: runtime(0) } }],
-    [{ task: { budget: budgets({ enabled: true, amount: 0 }) } }],
-    [{ task: { budget: budgets({ enabled: "yes" as unknown as boolean }) } }],
+    [
+      { task: { provider: "claude", budget: budget({ amount: 10 }) } },
+      /not enabled/,
+    ],
+    [{ task: { budget: budget({ enabled: true, amount: 0 }) } }],
+    [{ task: { budget: budget({ enabled: "yes" as unknown as boolean }) } }],
     // Budgets are groups, so an old number or null no longer stands for one.
     [{ task: { budget: { max_cost_usd: 7 } } }],
     [{ task: { budget: { max_cost_usd: null } } }],
@@ -812,7 +811,10 @@ test("invalid settings updates cannot partially persist other settings", async (
         { models: { providers: { unknown: { model: "unknown" } } } },
       ] as Record<string, unknown>[]
     ).map(
-      (set) => [{ task: { budget: runtime(11) }, ...set }] as [set: unknown],
+      (set) =>
+        [{ task: { budget: budget({ amount: 11 }) }, ...set }] as [
+          set: unknown,
+        ],
     ),
   ];
 
@@ -868,7 +870,7 @@ test("a model's length limit counts its ID, not its provider tag", async (t) => 
   assert.equal(input.model, id);
 });
 
-test("budget switches keep the amount across edits and restart", async (t) => {
+test("the cost limit keeps its amount across edits and restart", async (t) => {
   const f = await fixture(t);
 
   f.settings.update(
@@ -876,10 +878,7 @@ test("budget switches keep the amount across edits and restart", async (t) => {
     {
       set: {
         task: {
-          budget: budgets(
-            { enabled: true, amount: 7 },
-            { enabled: true, amount: 9 },
-          ),
+          budget: budget({ enabled: true, amount: 7 }),
         },
       },
     },
@@ -889,7 +888,7 @@ test("budget switches keep the amount across edits and restart", async (t) => {
   const disabled = f.settings.update(
     "alice",
     {
-      set: { task: { budget: budgets({ enabled: false }) } },
+      set: { task: { budget: budget({ enabled: false }) } },
     },
     testHost,
   );
@@ -924,7 +923,7 @@ test("budget switches keep the amount across edits and restart", async (t) => {
       set: {
         task: {
           worker_profile: "implementer",
-          budget: budgets({ enabled: false, amount: 11 }),
+          budget: budget({ enabled: false, amount: 11 }),
         },
       },
     },
@@ -948,7 +947,7 @@ test("budget switches keep the amount across edits and restart", async (t) => {
   f.settings.update(
     "alice",
     {
-      set: { task: { budget: budgets({ amount: 12 }) } },
+      set: { task: { budget: budget({ amount: 12 }) } },
     },
     testHost,
   );
@@ -966,7 +965,7 @@ test("budget switches keep the amount across edits and restart", async (t) => {
   const enabled = f.settings.update(
     "alice",
     {
-      set: { task: { budget: budgets({ enabled: true }) } },
+      set: { task: { budget: budget({ enabled: true }) } },
     },
     testHost,
   );
@@ -976,7 +975,7 @@ test("budget switches keep the amount across edits and restart", async (t) => {
     amount: 12,
   });
 
-  assert.deepEqual(taskBudget(), { max_runtime_minutes: 9, max_cost_usd: 12 });
+  assert.deepEqual(taskBudget(), { max_cost_usd: 12 });
 
   assert.equal(
     f.settings.values("alice", testHost).task.worker_profile,
@@ -1005,7 +1004,7 @@ test("removed providers fall back on effective reads without rewriting saved def
       set: {
         task: {
           provider: "claude",
-          budget: budgets({}, { enabled: true, amount: 7 }),
+          budget: budget({ enabled: true, amount: 7 }),
         },
       },
     },
@@ -1040,7 +1039,7 @@ test("removed providers fall back on effective reads without rewriting saved def
   );
 
   assert.deepEqual(
-    f.settings.values("alice", testHost).task.budget.max_runtime_minutes,
+    f.settings.values("alice", testHost).task.budget.max_cost_usd,
     {
       enabled: true,
       amount: 7,
@@ -1109,7 +1108,7 @@ test("Claude session restrictions are scalar user-only settings with stored defa
   assert.equal(after.providers.claude?.subagents, true);
   assert.equal(after.providers.claude?.claude_code_settings, false);
   assert.equal(after.providers.claude?.user_mcp, false);
-  assert.equal(after.task.budget.max_runtime_minutes.enabled, false);
+  assert.equal(after.task.budget.max_cost_usd.enabled, false);
 
   assert.throws(() =>
     f.settings.update(

@@ -19,7 +19,7 @@ const base: Task = {
   title: "Implement",
   description: "Implement the change",
   workspace_strategy: "worktree",
-  budget: { max_runtime_minutes: 20, max_cost_usd: 5 },
+  budget: { max_cost_usd: 5 },
   owner: "owner",
   status: "completed",
   created_at: "",

@@ -149,7 +149,7 @@ for (const guard of ["compose", "back", "dialog", "page", "busy"] as const) {
         name === "app_raise_budget" ? pending.promise : undefined;
 
       action = controller.taskActions.applyBudget(task("old"), {
-        max_runtime_minutes: 30,
+        max_cost_usd: 30,
       });
     }
 

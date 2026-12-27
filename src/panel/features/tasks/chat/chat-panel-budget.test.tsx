@@ -4,16 +4,7 @@ import assert from "node:assert/strict";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
 
-import { getElement } from "../../../shared/utils/dom-test-harness.ts";
 import { base, sent, setup } from "./chat-panel-test-harness.ts";
-
-const runtimeLimit = {
-  status: "failed",
-  error_code: "runtime_budget_exhausted",
-  budget: { ...base.budget, max_cost_usd: null },
-  runtime_ms: 22 * 60_000,
-  cost_usd: 0.44,
-} as const;
 
 const costLimit = {
   status: "failed",
@@ -31,137 +22,50 @@ function expectContinuePrompt(composer: HTMLElement, text: string) {
   );
 }
 
-test("runtime limits above 120 minutes preserve an existing composer draft", async () => {
-  const { tool, view, composer, type, updateTask } = setup(runtimeLimit);
-
-  expect(view.getByText("Runtime limit reached")).toBeTruthy();
-  expect(view.getByText("22 of 20 mins used")).toBeTruthy();
-
-  const apply = view.getByRole("button", { name: "Apply" });
-
+test("removing the cost limit preserves the composer draft", async () => {
+  const { tool, view, composer, type, updateTask } = setup(costLimit);
   type("Keep this draft");
 
-  const limit = view.getByRole("spinbutton", {
-    name: "Runtime limit (minutes)",
+  const limit = screen.getByRole<HTMLInputElement>("spinbutton", {
+    name: "Cost limit",
   });
 
-  assert.equal(limit.getAttribute("max"), null);
-  assert.equal((limit as HTMLInputElement).value, "20");
+  const apply = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Apply",
+  });
 
-  assert.equal((apply as HTMLButtonElement).disabled, true);
-  const limitSwitch = view.getByRole("switch", { name: "Runtime limit" });
-  fireEvent.click(limitSwitch);
-  assert.equal((limit as HTMLInputElement).disabled, true);
-  assert.equal((apply as HTMLButtonElement).disabled, false);
+  assert.equal(limit.value, "5");
+  assert.equal(apply.disabled, true);
 
-  fireEvent.click(limitSwitch);
-  assert.equal((limit as HTMLInputElement).disabled, false);
-  assert.equal((apply as HTMLButtonElement).disabled, true);
+  fireEvent.change(limit, { target: { value: "4" } });
+  assert.equal(apply.disabled, true);
 
-  fireEvent.change(limit, { target: { value: "121" } });
+  expect(view.getByRole("alert").textContent).toMatch(
+    /Enter a limit higher than \$5/,
+  );
 
+  const toggle = view.getByRole("switch", { name: "Cost limit" });
+  fireEvent.click(toggle);
+  assert.equal(limit.disabled, true);
   expect(view.queryByRole("alert")).toBeNull();
+  fireEvent.click(toggle);
+  assert.equal(limit.value, "4");
+  assert.equal(apply.disabled, true);
 
-  assert.equal((apply as HTMLButtonElement).disabled, false);
+  fireEvent.click(toggle);
   fireEvent.click(apply);
 
   await waitFor(() =>
     expect(sent(tool)).toEqual([
       [
         "app_raise_budget",
-        { task_id: "task-1", budget: { max_runtime_minutes: 121 } },
+        { task_id: "task-1", budget: { max_cost_usd: null } },
       ],
     ]),
   );
 
-  updateTask({
-    budget: { ...base.budget, max_runtime_minutes: 121, max_cost_usd: null },
-    budget_raised_for_turn: { turn: 1, runtime: true },
-  });
-
-  await waitFor(() => {
-    expectContinuePrompt(composer, "Keep this draft");
-  });
-});
-
-test("combined budget notice prompts after both spent dimensions are raised", async () => {
-  const { tool, view, composer, updateTask } = setup({
-    status: "failed",
-    cost_usd: 5.02,
-    runtime_ms: 22 * 60_000,
-  });
-
-  expect(
-    view.getByText("Apply higher cost and runtime limits to continue."),
-  ).toBeTruthy();
-
-  const cost = view.getByRole("spinbutton", { name: "Cost limit" });
-  fireEvent.change(cost, { target: { value: "8" } });
-
-  fireEvent.click(
-    getElement(
-      view.getByRole("group", { name: "Raise cost limit" }),
-      ".chat-budget-apply",
-    ),
-  );
-
-  await waitFor(() => assert.equal(sent(tool).length, 1));
-
-  updateTask({
-    budget: { ...base.budget, max_cost_usd: 8 },
-    budget_raised_for_turn: { turn: 1, cost: true },
-  });
-
-  assert.equal((composer as HTMLTextAreaElement).value, "");
-  expect(view.queryByRole("tooltip")).toBeNull();
-  expect(view.getByText("Runtime limit reached")).toBeTruthy();
-
-  const runtime = view.getByRole("spinbutton", {
-    name: "Runtime limit (minutes)",
-  });
-
-  fireEvent.change(runtime, { target: { value: "24" } });
-
-  fireEvent.click(
-    getElement(
-      view.getByRole("group", { name: "Raise runtime limit" }),
-      ".chat-budget-apply",
-    ),
-  );
-
-  await waitFor(() => assert.equal(sent(tool).length, 2));
-
-  updateTask({
-    budget: { ...base.budget, max_cost_usd: 8, max_runtime_minutes: 24 },
-    budget_raised_for_turn: { turn: 1, cost: true, runtime: true },
-  });
-
-  await waitFor(() => {
-    expectContinuePrompt(composer, "Continue");
-  });
-});
-
-test("a runtime limit below the current budget shows validation feedback", () => {
-  const { view } = setup(runtimeLimit);
-
-  const apply = view.getByRole("button", { name: "Apply" });
-
-  const limit = view.getByRole("spinbutton", {
-    name: "Runtime limit (minutes)",
-  });
-
-  fireEvent.change(limit, { target: { value: "19" } });
-
-  assert.equal(
-    view.getByRole("alert").textContent,
-    "Enter a limit higher than 20 mins.",
-  );
-
-  assert.equal(limit.getAttribute("aria-invalid"), "true");
-  assert.equal((apply as HTMLButtonElement).disabled, true);
-
-  fireEvent.change(limit, { target: { value: "21" } });
-  expect(view.queryByRole("alert")).toBeNull();
+  updateTask({ budget: { max_cost_usd: null } });
+  await waitFor(() => expectContinuePrompt(composer, "Keep this draft"));
 });
 
 test("budget controls lock while a limit update is in flight", async () => {

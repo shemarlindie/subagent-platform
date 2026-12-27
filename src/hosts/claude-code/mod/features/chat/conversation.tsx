@@ -54,7 +54,7 @@ function DecisionAction({ task }: { task: Task }) {
 
   if (spentBudget(task)) {
     return (
-      <Action id="review-limits" label="Review limits" onPress={showDesk} />
+      <Action id="review-limits" label="Review cost limit" onPress={showDesk} />
     );
   }
 

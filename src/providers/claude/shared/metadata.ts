@@ -57,7 +57,6 @@ export const claudeCapabilities = {
   interactive_input: true,
   worktree: true,
   cost_budget: true,
-  runtime_budget: true,
   token_budget: false,
   // Settings can turn subagents off per user.
   subagents: true,

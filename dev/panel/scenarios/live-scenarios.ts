@@ -190,7 +190,6 @@ export const statusTasks: Task[] = liveStates.map((live, index) => ({
   provider_options: settingOptions(),
   status: "running",
   workspace_strategy: "current_repo",
-  budget: { max_runtime_minutes: null, max_cost_usd: null },
   run_started_at: liveClock(),
   ...timestamps(120 + index, 1),
 }));
@@ -204,7 +203,6 @@ export const liveTasks: Task[] = [
     worker_profile: "implementer",
     status: "running",
     workspace_strategy: "current_repo",
-    budget: { max_runtime_minutes: null, max_cost_usd: null },
     run_started_at: liveClock(),
     ...timestamps(135, 1),
   },
@@ -216,7 +214,6 @@ export const liveTasks: Task[] = [
     worker_profile: "implementer",
     status: "running",
     workspace_strategy: "current_repo",
-    budget: { max_runtime_minutes: null, max_cost_usd: null },
     run_started_at: liveClock(),
     ...timestamps(136, 1),
   },

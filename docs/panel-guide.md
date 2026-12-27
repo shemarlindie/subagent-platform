@@ -40,7 +40,7 @@ Click the project or branch in **New task** to switch checkouts. Filtering a
 Codex chat by project doesn't change where the task runs.
 
 **More options…** opens **Advanced task**, where you can set the workspace,
-permissions and budgets for one task without changing your defaults.
+permissions and the cost limit for one task without changing your defaults.
 
 To attach files, drop or paste them on the message or choose **Attach files**. A
 message takes up to 20 files totaling 50 MiB.
@@ -122,9 +122,8 @@ task's message box:
   up to 10 waiting messages. You can edit, reorder or remove them.
 - Interrupting a task pauses its queue. Choose **Resume**, or send another
   message.
-- When a task reaches its cost or runtime limit, raise the limit in the task. In
-  Claude Code, then ask Claude to continue. See
-  [Budgets](configuration.md#budgets).
+- When a task reaches its [cost limit](configuration.md#budgets), raise or
+  remove it. If you're using Claude Code, ask Claude to continue afterward.
 
 If the Codex panel can't confirm that a message was sent, the text stays in the
 message box. Sending it again won't create a duplicate. After a reload, check

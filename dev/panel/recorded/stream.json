@@ -8,7 +8,6 @@
     "revision": "HEAD",
     "workspace_strategy": "worktree",
     "budget": {
-      "max_runtime_minutes": 3,
       "max_cost_usd": 0.3
     },
     "provider_options": {

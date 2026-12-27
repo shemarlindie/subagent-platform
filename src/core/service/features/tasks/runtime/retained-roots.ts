@@ -1,7 +1,7 @@
 import type { TurnEdits } from "../../changes/turn-edits.ts";
 import type { Provider, RunContext } from "../../providers/types.ts";
 import type { ActiveTurn } from "./active-turn.ts";
-import { runtimeDeadline } from "./budget.ts";
+import { checkCostBudget } from "./budget.ts";
 import type { Control } from "./control.ts";
 import { launchMatches } from "./project-launch.ts";
 import {
@@ -87,8 +87,8 @@ export function retainedRoots(
         return;
       }
 
+      checkCostBudget(task);
       const start = Date.now();
-      let deadline: number | null = null;
 
       const root = store.taskTransaction(task, () => {
         const before = queueSnapshot(task);
@@ -100,8 +100,6 @@ export function retainedRoots(
         task.runtime_ms += Math.max(0, start - Date.parse(task.run_started_at));
 
         task.run_started_at = new Date(start).toISOString();
-        // A spent budget throws here, which leaves the message queued.
-        deadline = runtimeDeadline(task, start);
         countTurn(task);
         task.no_git = noGit;
         delete task.root_finished_at;
@@ -119,10 +117,8 @@ export function retainedRoots(
         };
       });
 
-      // The new root turn's limits apply once it is saved. The armed timer reads the new deadline.
       edits.begin();
       active.prompted = true;
-      active.deadline = deadline;
 
       return root;
     },

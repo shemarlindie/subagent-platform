@@ -407,7 +407,6 @@ export const lifecycleTasks: Task[] = [
     provider_options: settingOptions(),
     status: "running",
     workspace_strategy: "current_repo",
-    budget: { max_runtime_minutes: null, max_cost_usd: null },
     runtime_ms: 90000,
     workspace: "/demo/project",
     base_commit: FAKE_COMMIT,

@@ -125,7 +125,7 @@ export function userTools(
     }),
     app_raise_budget: tool({
       description:
-        "User interface only: apply higher task budget limits without sending a message or starting a turn. Each limit can only increase or be set to null to remove the limit.",
+        "User interface only: raise the cost limit on an idle task without starting a turn. Set max_cost_usd to null to remove it.",
       schema: taskId.extend({ budget: budgetRaiseSchema }),
       run: (a) => {
         const task = c.applyBudget(owner, a.task_id, a.budget);

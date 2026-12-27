@@ -129,15 +129,7 @@ export const startSchema = z.object({
       "current_repo uses the approved project folder directly, including uncommitted files, and requires revision HEAD. worktree creates an isolated checkout at revision without uncommitted files and needs a Git repository with at least one commit. Use it for isolated or parallel edits.",
     ),
   budget: z
-    .object({
-      max_runtime_minutes: z
-        .number()
-        .positive()
-        .nullable()
-        .default(null)
-        .describe(
-          "Runtime budget in minutes. Null disables the limit; new tasks have no runtime limit by default.",
-        ),
+    .strictObject({
       max_cost_usd: z
         .number()
         .positive()
@@ -148,7 +140,7 @@ export const startSchema = z.object({
         ),
       max_tokens: z.number().int().positive().optional(),
     })
-    .default({ max_runtime_minutes: null, max_cost_usd: null }),
+    .default({ max_cost_usd: null }),
 });
 
 export type Start = z.infer<typeof startSchema>;
@@ -179,22 +171,13 @@ export type Sender = InputAuthority;
 export const deliveries = ["steer", "queue", "interrupt"] as const;
 export type Delivery = (typeof deliveries)[number];
 
-/**
- * A follow-up's budget change. Each limit can only go up: a higher amount,
- * or null for no limit.
- */
-export const budgetRaiseSchema = z
-  .object({
-    max_runtime_minutes: startSchema.shape.budget
-      .unwrap()
-      .shape.max_runtime_minutes.unwrap()
-      .optional(),
-    max_cost_usd: startSchema.shape.budget
-      .unwrap()
-      .shape.max_cost_usd.unwrap()
-      .optional(),
-  })
-  .strict();
+/** A follow-up can raise the cost limit or remove it with null. */
+export const budgetRaiseSchema = z.strictObject({
+  max_cost_usd: startSchema.shape.budget
+    .unwrap()
+    .shape.max_cost_usd.unwrap()
+    .optional(),
+});
 
 export type BudgetRaise = z.infer<typeof budgetRaiseSchema>;
 

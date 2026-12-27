@@ -9,13 +9,8 @@ import { exportSettings, importSettings } from "./settings-transfer.ts";
 const exported = (settings: Record<string, unknown>, format = 2) =>
   JSON.stringify({ format, version: "0.0.0", settings });
 
-const limits = (
-  cost: { enabled?: boolean; amount?: number },
-  runtime: { enabled?: boolean; amount?: number },
-) => ({
-  set: {
-    task: { budget: { max_cost_usd: cost, max_runtime_minutes: runtime } },
-  },
+const costLimit = (enabled: boolean, amount: number) => ({
+  set: { task: { budget: { max_cost_usd: { enabled, amount } } } },
 });
 
 test("an export restores every saved default on another owner", () => {
@@ -29,7 +24,6 @@ test("an export restores every saved default on another owner", () => {
           worker_profile: "researcher",
           budget: {
             max_cost_usd: { enabled: true, amount: 12 },
-            max_runtime_minutes: { enabled: false, amount: 43 },
           },
         },
         providers: {
@@ -56,19 +50,7 @@ test("an export restores every saved default on another owner", () => {
     settings.values("source", testHost),
   );
 
-  assert.deepEqual(
-    settings.values("target", testHost).task.budget.max_runtime_minutes,
-    {
-      enabled: false,
-      amount: 43,
-    },
-  );
-
-  settings.update(
-    "source",
-    limits({ enabled: false, amount: 17 }, {}),
-    testHost,
-  );
+  settings.update("source", costLimit(false, 17), testHost);
 
   importSettings(
     settings,
@@ -169,14 +151,10 @@ test("an import refuses a format 1 export from before settings were grouped", ()
   );
 });
 
-test("a fresh source restores default budget amounts over the target's saved amounts", () => {
+test("a fresh source restores the default cost limit", () => {
   const settings = transferSettings();
 
-  settings.update(
-    "target",
-    limits({ enabled: true, amount: 99 }, { enabled: true, amount: 99 }),
-    testHost,
-  );
+  settings.update("target", costLimit(true, 99), testHost);
 
   importSettings(
     settings,
@@ -187,5 +165,4 @@ test("a fresh source restores default budget amounts over the target's saved amo
 
   const { budget } = settings.values("target", testHost).task;
   assert.deepEqual(budget.max_cost_usd, { enabled: false, amount: 5 });
-  assert.deepEqual(budget.max_runtime_minutes, { enabled: false, amount: 20 });
 });

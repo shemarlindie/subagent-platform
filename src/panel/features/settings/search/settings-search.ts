@@ -254,7 +254,7 @@ export function settingsSearch(query: string) {
 export type SettingsSearch = ReturnType<typeof settingsSearch>;
 
 export const NO_RESULTS_HINT =
-  "Try fewer words or a setting name, such as “model” or “runtime”.";
+  "Try fewer words or a setting name, such as “model” or “cost”.";
 
 /** How many settings a search found, and in how many sections. */
 export const searchSummary = (

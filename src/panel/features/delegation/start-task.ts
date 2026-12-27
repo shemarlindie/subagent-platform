@@ -70,8 +70,6 @@ export function startTaskArguments(
     workspace_strategy: strategy,
     conversation_id: conversation ?? null,
     budget: {
-      max_runtime_minutes:
-        values.runtimeMode === "none" ? null : Number(values.runtime),
       max_cost_usd: values.costMode === "none" ? null : Number(values.cost),
     },
   };

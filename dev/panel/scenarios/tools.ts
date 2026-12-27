@@ -6,7 +6,7 @@ import {
   windowActivity,
   windowTurnActivity,
 } from "../../../src/core/shared/tasks/activity/activity-tail.ts";
-import { budgetRaiseSchema } from "../../../src/core/shared/tasks/model.ts";
+import { idleBudgetUpdate } from "../../../src/core/shared/tasks/budget.ts";
 import * as taskList from "../../../src/core/shared/tasks/task-list.ts";
 import {
   catalogRead,
@@ -243,54 +243,7 @@ function raisePreviewBudget(taskId: unknown, value: unknown) {
     throw new Error("A task's budget can only be changed while it is idle.");
   }
 
-  const raise = budgetRaiseSchema.parse(value);
-  const originalBudget = task.budget;
-  const budget = { ...originalBudget };
-
-  for (const key of ["max_runtime_minutes", "max_cost_usd"] as const) {
-    const next = raise[key];
-    const current = task.budget[key];
-
-    if (next === undefined) continue;
-
-    if (next !== null && (current === null || next < current)) {
-      throw new Error(
-        `The budget can only be raised: ${key} is ${current ?? "unlimited"}`,
-      );
-    }
-
-    budget[key] = next;
-  }
-
-  if (
-    budget.max_runtime_minutes === task.budget.max_runtime_minutes &&
-    budget.max_cost_usd === task.budget.max_cost_usd
-  ) {
-    throw new Error("Choose a changed budget limit to apply.");
-  }
-
-  task.budget = budget;
-
-  const previousRaise =
-    task.budget_raised_for_turn?.turn === task.turn
-      ? task.budget_raised_for_turn
-      : undefined;
-
-  const costRaised =
-    budget.max_cost_usd !== null &&
-    originalBudget.max_cost_usd !== null &&
-    budget.max_cost_usd > originalBudget.max_cost_usd;
-
-  const runtimeRaised =
-    budget.max_runtime_minutes !== null &&
-    originalBudget.max_runtime_minutes !== null &&
-    budget.max_runtime_minutes > originalBudget.max_runtime_minutes;
-
-  task.budget_raised_for_turn = {
-    turn: task.turn,
-    ...((previousRaise?.cost || costRaised) && { cost: true }),
-    ...((previousRaise?.runtime || runtimeRaised) && { runtime: true }),
-  };
+  Object.assign(task, idleBudgetUpdate(task, value));
 
   return { budget: task.budget, status: task.status };
 }

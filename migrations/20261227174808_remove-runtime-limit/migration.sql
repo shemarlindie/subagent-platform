@@ -1,0 +1,1 @@
+ALTER TABLE `task_turns` DROP COLUMN `budget_raised_runtime`;

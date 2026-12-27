@@ -20,7 +20,7 @@ export const runtimeLive = (task: Task) =>
 /** Finished runs plus the one in progress, which `runtime_ms` does not yet include. */
 export function taskRuntimeMs(task: Task, now: number) {
   // An input request holds the current run open. Freeze its display when the
-  // request arrived; resuming reconciles with the backend's runtime budget.
+  // request arrived. Resuming includes the time spent waiting.
   const waiting = task.status === "waiting" && Boolean(task.pending_input);
 
   if (!task.run_started_at || (!runtimeLive(task) && !waiting)) {

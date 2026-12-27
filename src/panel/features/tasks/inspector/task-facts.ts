@@ -10,7 +10,7 @@ import { hasRevision, workspaceFallbackReason } from "../task-workspace.ts";
 
 export const ESTIMATED_COST_LABEL = "Estimated cost";
 
-/** The task's project and limits, or sample text to size a placeholder. */
+/** The task's project and cost limit, or sample text to size a placeholder. */
 export function taskMeta(task?: Task) {
   const project = task
     ? [
@@ -22,13 +22,10 @@ export function taskMeta(task?: Task) {
       ].join(" · ")
     : "repository · revision · isolated worktree";
 
-  const runtime = task?.budget.max_runtime_minutes;
   const cost = task?.budget.max_cost_usd;
 
   return {
     project,
-    runtime:
-      runtime === null ? "No runtime limit" : `${runtime ?? 20} min limit`,
     cost: cost === null ? "No cost limit" : `$${cost ?? 10} budget`,
   };
 }

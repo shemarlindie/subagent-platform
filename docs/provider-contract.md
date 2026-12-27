@@ -51,11 +51,11 @@ so it supplies only the end date.
 success and throws on failure or interruption. Only successful turns record a
 reply.
 
-Throw `RunError(code, details?)` for a failure with a machine-readable code.
-Budget failures use `cost_budget_exhausted` or `runtime_budget_exhausted`. The
-task and its `task.failed` event retain `error_code` and any raw provider
-details in `error`. Clients map the code to display text. Failures without
-details save only the code.
+Throw `RunError(code, details?)` for a failure with a machine-readable code. Use
+`cost_budget_exhausted` when a task reaches its cost limit. The task and its
+`task.failed` event retain `error_code` and any raw provider details in `error`.
+Clients map the code to display text. Failures without details save only the
+code.
 
 The task conversation layer builds the prompt. A new session receives the
 original request, supplied context and bounded conversation history. A resumed
@@ -92,9 +92,8 @@ which records its prompt and steer submissions. Its rules:
 If a Codex child or its background command outlives the parent turn, save the
 parent's reply and mark its turn complete together. While the child runs, the
 task keeps its concurrency slot and workspace, and handles the child's
-permission requests. It keeps the original deadline until the next root turn
-starts. A follow-up can reuse the same server. Record late child activity under
-the parent turn that requested the work.
+permission requests. A follow-up can reuse the same server. Record late child
+activity under the parent turn that requested the work.
 
 A provider reports the worker's plan with
 `RunContext.planUpdated(steps, changed?)`. Task control saves it on the task,

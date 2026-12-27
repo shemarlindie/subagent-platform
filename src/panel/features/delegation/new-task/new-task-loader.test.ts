@@ -23,8 +23,6 @@ const values: DelegateValues = {
   speed: "default",
   revision: "HEAD",
   workspace_strategy: "current_repo",
-  runtimeMode: "none",
-  runtime: "",
   costMode: "none",
   cost: "",
 };
