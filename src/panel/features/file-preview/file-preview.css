@@ -152,6 +152,9 @@
 }
 .diff-path {
   flex: 1;
+}
+.diff-path,
+.diff-heading .diff-stat {
   font-family: var(--font-mono);
 }
 .diff-tag {
@@ -163,7 +166,6 @@
 }
 .diff-stat {
   flex: none;
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 .diff-stat .add {

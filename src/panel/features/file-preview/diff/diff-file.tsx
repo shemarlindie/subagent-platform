@@ -19,7 +19,6 @@ import {
 } from "./diff-format.ts";
 import { DiffStat } from "./diff-stat.tsx";
 
-/** The sign shown before each line of a diff. */
 const DIFF_SIGNS: Record<"add" | "del" | "normal", string> = {
   add: "+",
   del: "−",
@@ -34,7 +33,7 @@ type DiffFileProps = {
 export function DiffFile({ file, initiallyOpen }: DiffFileProps) {
   const [open, setOpen] = useState(initiallyOpen);
   const deferredOpen = useDeferredValue(open);
-  const language = pathLanguage(diffPath(file));
+  const path = diffPath(file);
   const body = useRef<HTMLDivElement>(null);
 
   useAnimatedHeight(body, open && deferredOpen);
@@ -56,22 +55,18 @@ export function DiffFile({ file, initiallyOpen }: DiffFileProps) {
     <details className="diff-file" open={open} onToggle={handleToggle}>
       <summary className="diff-heading">
         <span className="diff-path text-ellipsis">
-          {renamed ? `${file.from} → ${file.to}` : diffPath(file)}
+          {renamed ? `${file.from} → ${file.to}` : path}
         </span>
         {file.new && <span className="diff-tag">new</span>}
         {file.deleted && <span className="diff-tag">deleted</span>}
         <DiffStat additions={file.additions} deletions={file.deletions} />
       </summary>
-      {/* A collapsed file unmounts its rows. */}
       {open && (
         <div ref={body}>
           {deferredOpen ? (
-            <DiffRows file={file} language={language} />
+            <DiffRows file={file} language={pathLanguage(path)} />
           ) : (
-            <Progress
-              label={`Rendering ${diffPath(file)}`}
-              className="diff-progress"
-            />
+            <Progress label={`Rendering ${path}`} className="diff-progress" />
           )}
         </div>
       )}

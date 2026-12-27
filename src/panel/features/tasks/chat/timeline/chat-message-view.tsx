@@ -93,7 +93,10 @@ export const ChatMessageView = memo(function ChatMessageView({
       {message.wrap_up && (
         <WrapUpBox taskId={taskId} message={message} answerable={answerable} />
       )}
-      {taskId && messageFiles(taskId, message)}
+      {message.changes && <TurnFiles changes={message.changes} />}
+      {taskId && message.attachments && (
+        <MessageAttachments taskId={taskId} attachments={message.attachments} />
+      )}
       {showMessageActions && (
         <div className="chat-message-actions">
           <ChatMessageActions
@@ -115,27 +118,6 @@ export const ChatMessageView = memo(function ChatMessageView({
     </article>
   );
 });
-
-function messageFiles(
-  taskId: string,
-  { attachments, changes }: ConversationMessage,
-) {
-  if (changes) {
-    return <TurnFiles key={taskId} changes={changes} />;
-  }
-
-  if (attachments?.length) {
-    return (
-      <MessageAttachments
-        key={taskId}
-        taskId={taskId}
-        attachments={attachments}
-      />
-    );
-  }
-
-  return null;
-}
 
 function messageLabel(message: ConversationMessage, worker: string) {
   if (message.from === "worker") return worker;
