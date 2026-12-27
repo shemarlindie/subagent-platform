@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { isProcessRunning } from "../src/core/service/platform/service/process-info.ts";
+import { fixtureApproval } from "./live-claude-project.mjs";
 import {
   call,
   completed,
@@ -244,7 +245,7 @@ export async function stopped(
 
     const command = `powershell.exe -NoProfile -ExecutionPolicy Bypass -File wait.ps1 -Folder '${markers}'`;
 
-    const { id } = await call(context.client, "start_task", {
+    const started = await call(context.client, "start_task", {
       ...worker,
       repository: project,
       workspace_strategy: "current_repo",
@@ -256,6 +257,16 @@ export async function stopped(
           : "Don't request more permissions.\n") +
         command,
     });
+
+    if (worker.provider === "claude") {
+      await panel(
+        context.service,
+        "app_answer_project_review",
+        fixtureApproval(started, project),
+      );
+    }
+
+    const { id } = started;
 
     const { requests } = await answering(
       context,

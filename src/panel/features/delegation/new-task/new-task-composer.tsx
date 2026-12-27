@@ -1,16 +1,6 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type SubmitEvent,
-} from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 
-import type {
-  FolderDecision,
-  TrustPrompt,
-} from "../../../../core/shared/projects/folder-trust.ts";
 import { readOnlyRole } from "../../../../core/shared/tasks/model.ts";
 import {
   useController,
@@ -24,7 +14,6 @@ import { FormFieldHint } from "../../../shared/forms/form-field-hint.tsx";
 import { AttachFilesButton } from "../../attachments/attach-files-button.tsx";
 import { DraftAttachments } from "../../attachments/draft-attachments.tsx";
 import { useDraftFiles } from "../../attachments/use-draft-files.ts";
-import { FolderTrustDialog } from "../../projects/folder-trust-dialog.tsx";
 import { DELEGATE_FORM_FIELDS } from "../delegate-initial-values.ts";
 import { readFailure } from "../delegate-reads.ts";
 import type { DelegateValues } from "../delegate-values.ts";
@@ -33,6 +22,7 @@ import { SandboxWarning } from "../fields/sandbox-warning.tsx";
 import { WorkspaceNoteView } from "../fields/workspace-note-view.tsx";
 import { useAsyncDefaults, useTaskWorker } from "../use-async-defaults.ts";
 import { useProjectWorkers } from "../use-project-workers.ts";
+import { useTaskSubmit } from "../use-task-submit.tsx";
 import { workspaceNote } from "../workspace-note.ts";
 import {
   advancedDraft,
@@ -151,13 +141,12 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
     hasMessage &&
     Boolean(repository);
 
-  const [prompt, setPrompt] = useState<TrustPrompt>();
-
-  const submit = (
-    decision?: FolderDecision,
-    event?: SubmitEvent<HTMLFormElement>,
-  ) =>
-    form.handleSubmit(async (values) => {
+  const { submit, reviewDialog } = useTaskSubmit({
+    draft: newTask,
+    form,
+    canSubmit,
+    focusId: "new-task-message",
+    async send(values, decision, setPrompt) {
       setError(undefined);
 
       const failure = await controller.newTasks.start(
@@ -173,26 +162,21 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
         decision,
       );
 
-      // On success the composer closes and the controller clears its draft.
       if (typeof failure === "string") {
         setPrompt(undefined);
         setError(failure);
       } else {
         setPrompt(failure);
       }
-    })(event);
-
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (canSubmit) void submit(undefined, event);
-  }
+    },
+  });
 
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
 
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      if (canSubmit) void submit();
+      submit();
     } else if (event.key === "Escape" && !form.getValues("description")) {
       event.preventDefault();
       controller.selection.back();
@@ -229,7 +213,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
         className="chat-composer new-task-composer"
         noValidate
         aria-busy={busy || undefined}
-        onSubmit={handleSubmit}
+        onSubmit={submit}
       >
         <div className="chat-composer-body">
           <DraftAttachments attachments={attachments} disabled={busy} />
@@ -335,13 +319,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
           }
         />
       </form>
-      <FolderTrustDialog
-        prompt={prompt}
-        busy={busy}
-        onChoose={(choice) => void submit(choice)}
-        onCancel={() => setPrompt(undefined)}
-        restoreFocus={() => document.getElementById("new-task-message")}
-      />
+      {reviewDialog}
     </FormProvider>
   );
 }

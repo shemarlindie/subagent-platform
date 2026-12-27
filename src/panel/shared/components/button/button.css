@@ -21,12 +21,12 @@ textarea {
   padding: 5px;
 }
 button.danger-button {
-  color: var(--color-text-danger);
+  color: color-mix(in srgb, var(--danger) 80%, var(--text));
   background: var(--color-background-danger);
   border-color: var(--color-border-danger);
 }
 .danger-button:not(:disabled):hover {
-  opacity: 0.85;
+  opacity: 0.9;
 }
 /* Text buttons (variant "text"); the global button:hover fill is overridden on purpose. */
 .text-button {

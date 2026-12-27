@@ -1,0 +1,675 @@
+import assert from "node:assert/strict";
+import { symlink, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { expect, test, vi } from "vitest";
+import * as z from "zod";
+
+import { Projects } from "../../../src/core/service/features/projects/projects.ts";
+import {
+  eventData,
+  PromptRecorder,
+  until,
+} from "../../../src/core/service/features/tasks/runtime/control-test-harness.ts";
+import { callTool } from "../../../src/core/service/platform/server/tools.ts";
+import { projectReview as reviewSchema } from "../../../src/core/shared/projects/project-review.ts";
+import type { Task } from "../../../src/core/shared/tasks/model.ts";
+import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
+import { setupClaudePermissions } from "../../../src/providers/claude/service/configuration/permissions-test-harness.ts";
+import { claudeProjectSettings } from "../../../src/providers/claude/service/configuration/project-settings.ts";
+import { testHost } from "../../support/helpers.ts";
+import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
+
+function waitingRequest(task: Task) {
+  assert.ok(task.project_review);
+
+  return { task_id: task.id, request_id: task.project_review.id };
+}
+
+/** Real local settings decisions and user routes with a worker that only records prompts. */
+async function projectReview() {
+  const worker = Object.assign(new PromptRecorder(), {
+    projectSettings: claudeProjectSettings(() => {}),
+  });
+
+  const readiness = vi.spyOn(worker, "readiness");
+  const { validateSession } = worker.taskPolicy;
+  const { c, store, request } = await setupClaudePermissions(worker);
+  // The fixture owns its sessions in memory. Claude's validator expects a transcript on disk.
+  worker.taskPolicy = { ...worker.taskPolicy, validateSession };
+  const projects = new Projects(store.database, c.workspaces);
+  c.projects = projects;
+  await projects.register(request.repository);
+  const approvals = () => projects.approvals.list("alice");
+
+  const ui = (name: string, args: unknown) =>
+    callTool(c, "alice", name, args, testHost, "user");
+
+  const updateApproval = (servers: boolean | null, saved = approvals()[0]) => {
+    assert.ok(saved);
+
+    return ui("app_update_project_approval", { ...saved, servers });
+  };
+
+  const start = (fields = {}) =>
+    c.start("alice", { ...request, ...fields }, testHost, "parent");
+
+  const get = (id: string) => store.get(id, "alice");
+
+  const group = () => {
+    const [review] = c.reviews.list("alice");
+    assert.ok(review);
+
+    return review;
+  };
+
+  const answer = (review = group(), servers = true) =>
+    c.reviews.answer("alice", {
+      action: review.kind,
+      requests: review.tasks,
+      ...(review.offer_servers && { servers }),
+    });
+
+  async function anotherCheckout() {
+    const other = join(request.repository, "..", "other");
+    await copyCommittedRepository(other);
+    await projects.register(other);
+
+    return other;
+  }
+
+  async function completedTask(servers = true) {
+    const { id } = await start();
+    await answer(group(), servers);
+    await until(() => get(id).status === "completed");
+
+    return id;
+  }
+
+  return {
+    c,
+    store,
+    request,
+    anotherCheckout,
+    completedTask,
+    worker,
+    readiness,
+    projects,
+    approvals,
+    updateApproval,
+    ui,
+    start,
+    get,
+    group,
+    answer,
+  };
+}
+
+test("a Claude session keeps the requested alias through project review", async () => {
+  const { c, anotherCheckout, request, group, answer, approvals, readiness } =
+    await projectReview();
+
+  const other = await anotherCheckout();
+  const path = join(request.repository, "..", "alias");
+  await symlink(other, path, "junction");
+
+  await callTool(
+    c,
+    "alice",
+    "start_task",
+    { ...request, repository: path, conversation_id: "here" },
+    claudeCodeHost,
+    "parent",
+    pathToFileURL(request.repository).href,
+  );
+
+  const shown = group();
+  expect(shown.repository).toBe(other);
+  await unlink(path);
+  await symlink(request.repository, path, "junction");
+  await answer(shown);
+
+  expect(group().kind).toBe("retry");
+  expect(approvals()).toEqual([]);
+  expect(readiness).not.toHaveBeenCalled();
+});
+
+test("a project wait uses no worker and declining the first start prevents reuse", async () => {
+  const { c, store, start, get, readiness, approvals, ui } =
+    await projectReview();
+
+  const task = await start();
+  const request = waitingRequest(task);
+  const { task_id } = request;
+
+  expect(task.project_review).toMatchObject({
+    kind: "allow",
+    offer_servers: true,
+  });
+
+  expect(c.idle()).toBe(true);
+  expect(store.events(task_id, "alice")).toEqual([]);
+
+  expect(
+    await callTool(
+      c,
+      "alice",
+      "list_messages",
+      { task_id, wait_seconds: 1 },
+      testHost,
+    ),
+  ).toMatchObject({
+    status: "waiting",
+    turn: 0,
+    running: false,
+    waiting_reason: "Waiting for project approval",
+  });
+
+  expect(await c.taskModels.read(task)).toEqual([]);
+  expect(await c.commands("alice", task_id)).toEqual([]);
+
+  await expect(
+    ui("app_submit_input", { ...request, approved: true }),
+  ).rejects.toThrow(/Waiting/);
+
+  await expect(c.send("alice", task_id, "go", "parent")).rejects.toThrow(
+    /Waiting/,
+  );
+
+  const cancel = () =>
+    ui("app_answer_project_review", { action: "cancel", requests: [request] });
+
+  await cancel();
+  await expect(cancel()).rejects.toThrow(/changed/);
+
+  expect(get(task_id)).toMatchObject({
+    turn: 0,
+    runtime_ms: 0,
+    status: "interrupted",
+    project_cancelled: true,
+  });
+
+  await expect(c.send("alice", task_id, "again", "parent")).rejects.toThrow(
+    /cancelled/,
+  );
+
+  expect(readiness).not.toHaveBeenCalled();
+  expect(approvals()).toEqual([]);
+});
+
+test("only the user's exact group can start, even with two clients and a later request", async () => {
+  const flow = await projectReview();
+  const { c, get, start, ui, readiness } = flow;
+
+  const other = await flow.anotherCheckout();
+  const a = await start({ conversation_id: "here" });
+
+  const b = await start({
+    conversation_id: "here",
+    description: "Check errors",
+  });
+
+  const different = await start({ conversation_id: "here", repository: other });
+
+  const group = c.reviews
+    .list("alice", "here")
+    .find((g) => g.repository === a.repository);
+
+  assert.ok(group);
+  const later = await start({ conversation_id: "another" });
+  expect(group.tasks.map((t) => t.task_id).sort()).toEqual([a.id, b.id].sort());
+  expect(c.reviews.list("alice", "another")[0]?.tasks).toHaveLength(1);
+  expect(c.reviews.list("bob")).toEqual([]);
+
+  const requests = [waitingRequest(a), waitingRequest(b)];
+  const args = { requests, action: "allow", servers: true };
+  const tool = "app_answer_project_review";
+
+  await expect(callTool(c, "alice", tool, args, testHost)).rejects.toThrow(
+    /user interface/,
+  );
+
+  await expect(
+    callTool(c, "bob", tool, args, testHost, "user"),
+  ).rejects.toThrow();
+
+  await expect(ui(tool, { requests, action: "allow" })).rejects.toThrow();
+
+  await expect(
+    ui(tool, { ...args, requests: [...requests, ...requests] }),
+  ).rejects.toThrow();
+
+  await expect(
+    ui(tool, {
+      ...args,
+      requests: [...requests, waitingRequest(different)],
+    }),
+  ).rejects.toThrow();
+
+  expect(readiness).not.toHaveBeenCalled();
+
+  readiness.mockImplementationOnce(async () => {
+    await ui("app_rename_task", {
+      task_id: a.id,
+      title: "Renamed during sign-in",
+    });
+
+    return { ready: true, details: {} };
+  });
+
+  const two = await Promise.allSettled([ui(tool, args), ui(tool, args)]);
+  expect(two.map((x) => x.status).sort()).toEqual(["fulfilled", "rejected"]);
+  await until(() => [a, b].every((t) => get(t.id).status === "completed"));
+  expect(readiness).toHaveBeenCalledTimes(2);
+  expect(get(different.id).status).toBe("waiting");
+  expect(get(a.id).title).toBe("Renamed during sign-in");
+
+  for (const t of [a, b]) {
+    expect(eventData(flow.store, t.id, "task.queued")).toHaveLength(1);
+  }
+
+  expect(flow.approvals()).toEqual([
+    expect.objectContaining({
+      repository: flow.request.repository,
+      servers: true,
+    }),
+  ]);
+
+  const [refreshed] = c.reviews.list("alice", "another");
+  assert.ok(refreshed);
+  expect(refreshed.kind).toBe("continue");
+  expect(get(later.id)).toMatchObject({ status: "waiting", turn: 0 });
+
+  await expect(
+    ui(tool, { ...args, requests: [waitingRequest(later)] }),
+  ).rejects.toThrow(/changed/);
+
+  await flow.answer(refreshed);
+  await until(() => get(later.id).status === "completed");
+});
+
+async function manualReview() {
+  const flow = await projectReview();
+  const { c, request } = flow;
+  const draft = { ...request, conversation_id: "draft" };
+  const directory = pathToFileURL(request.repository).href;
+
+  const start = (fields = {}) =>
+    callTool(
+      c,
+      "alice",
+      "app_start_task",
+      { ...draft, ...fields },
+      testHost,
+      "user",
+      directory,
+    );
+
+  const ask = async () => {
+    const { project_review } = z
+      .strictObject({ project_review: reviewSchema })
+      .parse(await start());
+
+    return { request_id: project_review.id, action: "allow", servers: false };
+  };
+
+  const submit = (project_answer: unknown, fields = {}) =>
+    start({ ...fields, project_answer });
+
+  return { ...flow, ask, submit };
+}
+
+test("a manual confirmation expires and cannot change the draft or create a task on cancel", async () => {
+  const { ask, submit, store, readiness, approvals } = await manualReview();
+
+  const first = await ask();
+
+  await expect(submit(first, { description: "Replacement" })).rejects.toThrow(
+    /draft changed/,
+  );
+
+  expect(
+    await submit({ request_id: first.request_id, action: "cancel" }),
+  ).toEqual({ cancelled: true });
+
+  await expect(submit(first)).rejects.toThrow(/expired/);
+  const expired = await ask();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 16 * 60_000);
+  await expect(submit(expired)).rejects.toThrow(/expired/);
+  clock.mockRestore();
+  expect(readiness).not.toHaveBeenCalled();
+  expect(store.withStatus(["waiting", "queued"])).toEqual([]);
+  expect(approvals()).toEqual([]);
+  const fresh = await ask();
+
+  expect(await submit(fresh)).toMatchObject({
+    provider: "claude",
+    status: "queued",
+  });
+
+  await expect(submit(fresh)).rejects.toThrow(/expired/);
+  expect(approvals()[0]?.servers).toBe(false);
+});
+
+test.each(["before", "during"])(
+  "losing project access %s a manual answer returns to project approval",
+  async (when) => {
+    const { c, request, worker, projects, store, approvals, ask, submit } =
+      await manualReview();
+
+    const answer = await ask();
+    const remove = () => c.removeProject("alice", request.repository);
+
+    if (when === "before") {
+      await remove();
+    } else {
+      const gate = worker.projectSettings;
+      const inspect = gate.inspect.bind(gate);
+
+      vi.spyOn(gate, "inspect").mockImplementationOnce(async (input) => {
+        await remove();
+
+        return inspect(input);
+      });
+    }
+
+    expect(await submit(answer)).toMatchObject({
+      review_project: request.repository,
+    });
+
+    expect(projects.list()).toEqual([]);
+    expect(store.all()).toEqual([]);
+    expect(approvals()).toEqual([]);
+
+    await projects.register(request.repository);
+    await expect(submit(answer)).rejects.toThrow(/expired/);
+  },
+);
+
+test("a failed write stays blocked and sign-in retry keeps the saved server choice", async () => {
+  const { projects, start, group, get, answer, readiness, approvals } =
+    await projectReview();
+
+  const t = await start();
+
+  vi.spyOn(projects.approvals, "allow").mockImplementationOnce(() => {
+    throw new Error("storage unavailable");
+  });
+
+  await answer();
+
+  expect(get(t.id).project_review).toMatchObject({
+    kind: "retry",
+    saved: false,
+    error: "storage unavailable",
+  });
+
+  expect(approvals()).toEqual([]);
+  expect(readiness).not.toHaveBeenCalled();
+  await answer();
+
+  readiness.mockResolvedValueOnce({
+    ready: false,
+    message: "Sign in again",
+    details: {},
+  });
+
+  await answer(group(), false);
+
+  expect(get(t.id)).toMatchObject({
+    turn: 0,
+    status: "waiting",
+    project_review: { kind: "retry", saved: true, error: "Sign in again" },
+  });
+
+  const saved = approvals();
+  expect(saved[0]?.servers).toBe(false);
+  await answer();
+  await until(() => get(t.id).status === "completed");
+  expect(approvals()).toEqual(saved);
+
+  expect(get(t.id).project_scope).toMatchObject({
+    settings: true,
+    servers: false,
+  });
+});
+
+test("changing access or settings invalidates an outstanding answer before any discovery", async () => {
+  const { c, projects, request, start, group, answer, approvals, readiness } =
+    await projectReview();
+
+  await start();
+  const stale = group();
+  projects.remove(request.repository, true);
+  await projects.register(request.repository);
+  await answer(stale);
+  expect(group().kind).toBe("retry");
+  await answer();
+  const settings = group();
+
+  c.settings.update(
+    "alice",
+    { set: { providers: { claude: { user_mcp: false } } } },
+    testHost,
+  );
+
+  await answer(settings);
+  expect(group().kind).toBe("retry");
+  expect(approvals()).toEqual([]);
+  expect(readiness).not.toHaveBeenCalled();
+  await answer();
+  expect(group().offer_servers).toBe(false);
+  await answer();
+  expect(approvals()[0]?.servers).toBe(false);
+  projects.remove(request.repository, true);
+  expect(approvals()).toEqual([]);
+});
+
+test("a stale Undo leaves the replacement approval and its starting task intact", async () => {
+  const { request, projects, completedTask, ui, readiness, start, approvals } =
+    await projectReview();
+
+  const stale = projects.remove(request.repository);
+  const replacement = await projects.register(request.repository);
+  await completedTask(false);
+  const saved = approvals();
+  readiness.mockClear();
+
+  readiness.mockImplementationOnce(async () => {
+    await expect(ui("app_remove_project", stale)).rejects.toThrow(
+      /approval changed/,
+    );
+
+    return { ready: true, details: {} };
+  });
+
+  expect((await start()).status).toBe("queued");
+  expect(readiness).toHaveBeenCalled();
+  expect(approvals()).toEqual(saved);
+
+  assert("grant_revision" in replacement);
+  const { repository, grant_revision } = replacement;
+  const remove = { repository, grant_revision };
+  expect(await ui("app_remove_project", remove)).toEqual(remove);
+  expect(approvals()).toEqual([]);
+});
+
+test("a settings-free catalog resolves a bare model without consulting an unapproved checkout", async () => {
+  const { c, worker, request, start, readiness } = await projectReview();
+
+  const models = vi.fn(async () => [
+    { value: "opus", displayName: "Opus", description: "" },
+  ]);
+
+  worker.models = models;
+  worker.projectSettings.independentModels = () => true;
+
+  const bare = () => start({ provider: undefined, model: "opus" });
+  await c.availableWorkers("alice", request.repository);
+  await expect(bare()).rejects.toThrow("Name the worker provider");
+  expect(readiness).not.toHaveBeenCalled();
+
+  c.settings.update(
+    "alice",
+    { set: { providers: { claude: { claude_code_settings: false } } } },
+    testHost,
+  );
+
+  await c.availableWorkers("alice", request.repository);
+  expect(models).toHaveBeenCalledWith(expect.anything(), undefined, false);
+  await c.availableWorkers("alice");
+  expect((await bare()).provider).toBe("claude");
+});
+
+test("revoking settings during sign-in stops further discovery and hides stale results", async () => {
+  const { c, request, worker, readiness, updateApproval, start, answer, get } =
+    await projectReview();
+
+  const policy = vi.fn(async () => undefined);
+  worker.policy = policy;
+  const models = vi.spyOn(worker, "models");
+
+  const revoke = async () => {
+    await updateApproval(null);
+
+    return { ready: true, details: {} };
+  };
+
+  const t = await start({ model: "opus" });
+  readiness.mockImplementationOnce(revoke);
+  await answer();
+  expect(get(t.id)).toMatchObject({ turn: 0, status: "waiting" });
+  expect(policy).not.toHaveBeenCalled();
+
+  await answer();
+  await answer();
+  await until(() => get(t.id).status === "completed");
+  models.mockClear();
+  readiness.mockImplementationOnce(revoke);
+  const [status] = await c.availableWorkers("alice", request.repository);
+  expect(models).not.toHaveBeenCalled();
+  expect(status?.models).toBeUndefined();
+});
+
+test("slow checkouts share capacity and interrupt releases a place for another start", async () => {
+  const { c, start, answer, get } = await projectReview();
+  c.concurrency = 2;
+  const release = Promise.withResolvers<void>();
+  const materialize = c.workspaces.materialize.bind(c.workspaces);
+
+  const pending = vi
+    .spyOn(c.workspaces, "materialize")
+    .mockImplementation(async (...args) => {
+      if (args[0].workspace_strategy === "worktree") await release.promise;
+
+      return materialize(...args);
+    });
+
+  try {
+    const first = await start({ workspace_strategy: "worktree" });
+    await answer();
+    const second = await start({ workspace_strategy: "worktree" });
+    await until(() => pending.mock.calls.length === 2);
+    const third = await start();
+    expect(get(third.id).status).toBe("queued");
+    await c.interrupt("alice", first.id);
+    await until(() => get(third.id).status === "completed");
+    expect(get(second.id).turn).toBe(0);
+    release.resolve();
+    await until(() => get(second.id).status === "completed");
+    expect(get(first.id)).toMatchObject({ turn: 0, status: "interrupted" });
+  } finally {
+    release.resolve();
+  }
+});
+
+test("a scope change before the first session keeps the original request", async () => {
+  const { c, worker, request, start, answer, updateApproval, get } =
+    await projectReview();
+
+  vi.spyOn(worker, "run").mockRejectedValueOnce(
+    new Error("Worker unavailable"),
+  );
+
+  const { id } = await start();
+  await answer();
+  await until(() => get(id).status === "failed");
+  expect(get(id).session_id).toBeUndefined();
+  await updateApproval(false);
+  await c.send("alice", id, "Retry", "user");
+  await until(() => get(id).status === "completed");
+  expect(worker.prompts[0]).toContain(request.description);
+});
+
+test("granting servers keeps the session and recovery after withdrawal replays only later turns", async () => {
+  const flow = await projectReview();
+  const { c, store, get, worker } = flow;
+
+  const id = await flow.completedTask(false);
+
+  const send = async (text: string) => {
+    const turn = get(id).turn;
+    await c.send("alice", id, text, "user");
+    await until(() => get(id).turn > turn && get(id).status === "completed");
+  };
+
+  const [old] = flow.approvals();
+  assert.ok(old);
+  await flow.updateApproval(true);
+
+  await expect(flow.updateApproval(null, old)).rejects.toThrow(/changed/);
+
+  await send("Use the new servers");
+  expect(eventData(store, id, "task.session_started")).toEqual([]);
+  await flow.updateApproval(false);
+  await send("Use local files");
+
+  expect(get(id).project_scope).toMatchObject({
+    settings: true,
+    servers: false,
+  });
+
+  expect(worker.prompts.at(-1)).toBe("Use local files");
+
+  expect(eventData(store, id, "task.session_started")).toEqual([
+    { reason: "project_settings" },
+  ]);
+
+  const task = get(id);
+  delete task.session_id;
+  store.save(task);
+  await send("Keep going");
+  const recovered = worker.prompts.at(-1);
+  expect(recovered).toContain("Use local files");
+  expect(recovered).toContain("Keep going");
+  expect(recovered).not.toContain("Use the new servers");
+  expect(recovered).not.toContain(flow.request.description);
+});
+
+test("cancelling a follow-up after revocation discards its input and preserves the previous turn", async () => {
+  const flow = await projectReview();
+  const { c, get } = flow;
+
+  const id = await flow.completedTask();
+  const previous = get(id).session_id;
+  await flow.updateApproval(null);
+  await c.send("alice", id, "Never send this", "user");
+
+  expect(get(id)).toMatchObject({
+    status: "waiting",
+    turn: 1,
+    session_id: previous,
+  });
+
+  await c.reviews.answer("alice", {
+    requests: flow.group().tasks,
+    action: "cancel",
+  });
+
+  expect(flow.approvals()).toEqual([]);
+  await c.send("alice", id, "New instruction", "user");
+  await flow.answer();
+  await until(() => get(id).status === "completed");
+  expect(flow.worker.prompts[1]).toBe("New instruction");
+});

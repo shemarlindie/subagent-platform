@@ -5,6 +5,7 @@ import { test, vi } from "vitest";
 import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { reportedSpeed } from "../../../../shared/providers/speed.ts";
 import { callTool } from "../../../platform/server/tools.ts";
+import type { ProviderProjectSettings } from "../../providers/project-settings.ts";
 import { RunError } from "../../providers/run-error.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { Store } from "../storage/store.ts";
@@ -440,14 +441,14 @@ test("a published root retains its slot and hands off the queued message exactly
     assert.equal(ctx.task.queue[0]?.message, "continue");
     assert.equal(ctx.task.speed, undefined);
     ctx.sessionOption("speed", { speed: "standard" });
-    const next = execution.nextRoot();
+    const next = await execution.nextRoot();
     assert.ok(next);
     assert.equal(ctx.task.speed, "fast");
     assert.equal(reportedSpeed(ctx.task), undefined);
     assert.equal(ctx.task.turn, 2);
     assert.ok(next.submission.text.endsWith("continue"));
     execution.publishRoot({ reply: "second" }, Date.now());
-    assert.equal(execution.nextRoot()?.submission.text, "later");
+    assert.equal((await execution.nextRoot())?.submission.text, "later");
     throw new RunError("execution_lost");
   });
 
@@ -527,7 +528,7 @@ test.each([2, null])(
       });
 
       assert.equal(active?.deadline, original);
-      assert.ok(ctx.execution?.nextRoot());
+      assert.ok(await ctx.execution?.nextRoot());
 
       assert.equal(active?.deadline, limit === null ? null : original + 60_000);
 
@@ -543,12 +544,24 @@ test.each([2, null])(
   },
 );
 
-test("a retained handoff after the budget is spent leaves the message queued", async () => {
+test.each([
+  "the budget is spent",
+  "project settings change",
+  "inspection fails",
+])("a retained handoff leaves the message queued after %s", async (reason) => {
   const started = Promise.withResolvers<RunContext>();
   const finish = Promise.withResolvers<void>();
+  let settings = true;
 
   const worker = Object.assign(new TestProvider(), {
     retainsExecution: true as const,
+    projectSettings: {
+      async inspect({ repository }) {
+        return { source: repository, settings, servers: false };
+      },
+      apply() {},
+      clear() {},
+    } satisfies ProviderProjectSettings,
   });
 
   worker.run = async (ctx) => {
@@ -575,14 +588,29 @@ test("a retained handoff after the budget is spent leaves the message queued", a
 
     const ctx = await started.promise;
     await c.send("alice", task.id, "continue", "user");
-    // The deadline passes before its timer runs.
-    vi.setSystemTime(Date.now() + 61_000);
+    assert.ok(ctx.execution);
 
-    assert.throws(
-      () => ctx.execution?.nextRoot(),
-      (error) =>
-        error instanceof RunError && error.code === "runtime_budget_exhausted",
-    );
+    if (reason === "the budget is spent") {
+      // The deadline passes before its timer runs.
+      vi.setSystemTime(Date.now() + 61_000);
+
+      await assert.rejects(
+        ctx.execution.nextRoot(),
+        (error) =>
+          error instanceof RunError &&
+          error.code === "runtime_budget_exhausted",
+      );
+    } else {
+      if (reason === "project settings change") {
+        settings = false;
+      } else {
+        vi.spyOn(worker.projectSettings, "inspect").mockRejectedValueOnce(
+          new Error("Worker unavailable"),
+        );
+      }
+
+      assert.equal(await ctx.execution.nextRoot(), undefined);
+    }
 
     const saved = store.get(task.id, "alice");
     assert.equal(saved.turn, 1);
@@ -591,6 +619,11 @@ test("a retained handoff after the budget is spent leaves the message queued", a
       saved.queue.map((m) => m.message),
       ["continue"],
     );
+
+    if (reason === "inspection fails") {
+      vi.setSystemTime(Date.now() + 5000);
+      assert.ok(await ctx.execution.nextRoot());
+    }
   } finally {
     vi.useRealTimers();
     finish.resolve();

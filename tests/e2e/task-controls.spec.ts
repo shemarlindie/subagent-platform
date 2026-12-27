@@ -146,13 +146,15 @@ test("exhaust the runtime budget, apply a higher limit and continue after reload
     .getByRole("switch", { name: "Runtime limit", exact: true })
     .check();
 
+  // Allow time to open the first session on slower Windows runners.
   await page
     .getByRole("spinbutton", { name: "Runtime limit (mins)", exact: true })
-    .fill("0.01");
+    .fill("0.05");
 
   await page.getByRole("button", { name: "Start task", exact: true }).click();
 
   const history = page.getByRole("region", { name: "Chat history" });
+  await expect(history).toContainText("Fixture worker running turn 1");
   await expect(history).toContainText("Runtime limit reached.");
 
   await expect(history.getByRole("status")).toContainText(

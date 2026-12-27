@@ -1,6 +1,7 @@
 import type { MessageAttachment } from "../../../core/shared/attachments/model.ts";
 import type { Event } from "../../../core/shared/events/types.ts";
 import type { WslPaths } from "../../../core/shared/filesystem/wsl-paths.ts";
+import type { ReviewGroup } from "../../../core/shared/projects/project-review.ts";
 import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
 import type { SandboxSetupStatus } from "../../../core/shared/providers/types.ts";
 import type { PanelSettings } from "../../../core/shared/settings/settings-schema.ts";
@@ -12,6 +13,7 @@ import type {
   ChangesState,
   FileDiffsState,
 } from "../../features/changes/types.ts";
+import type { StartPrompt } from "../../features/delegation/start-task.ts";
 import type { PreviewFile } from "../../features/file-preview/file-format.ts";
 import type {
   Project,
@@ -83,7 +85,9 @@ export type DelegateDialogRead =
   "context" | "settings" | "projects" | "workers";
 
 /** Both new-task forms track independent reads for each opening or retry. */
-type TaskFormReads = {
+type TaskFormState = {
+  /** Holds the submitted request and protects the draft if access changes during review. */
+  startPrompt?: StartPrompt;
   scope: number;
   request: number;
   statuses: Record<DelegateDialogRead, DialogReadStatus>;
@@ -91,7 +95,7 @@ type TaskFormReads = {
   defaults?: Defaults;
 };
 
-export type NewTaskState = TaskFormReads & {
+export type NewTaskState = TaskFormState & {
   /** A project added from the composer's project chip, for the chip to select. */
   addedProject?: string;
 };
@@ -123,7 +127,7 @@ export type SettingsPageDialog = {
 };
 
 /** Advanced task keeps its identity while project, worker and settings reads complete. */
-export type DelegateDialog = TaskFormReads & {
+export type DelegateDialog = TaskFormState & {
   kind: "delegate";
   repository?: string;
   revision?: string;
@@ -142,6 +146,8 @@ export type HandoffDialog = {
 
 /** Sends worker updates Codex hasn't seen, or marks them seen. */
 type PendingUpdatesDialog = { kind: "pending-updates"; scope: number };
+
+type ProjectReviewsDialog = { kind: "project-reviews"; scope: number };
 
 /** Confirms deleting the task and everything related to it. */
 export type DeleteDialog = { kind: "delete"; task: Task; scope: number };
@@ -199,6 +205,7 @@ export type DialogState =
   | DelegateDialog
   | RespondDialog
   | HandoffDialog
+  | ProjectReviewsDialog
   | PendingUpdatesDialog
   | DeleteDialog
   | ArchiveDialog
@@ -220,6 +227,7 @@ export type OpenDialogRequest = Unscoped<
   | AttachmentDialog
   | DraftAttachmentDialog
   | WorktreeDialog
+  | ProjectReviewsDialog
   | PendingUpdatesDialog
 >;
 
@@ -246,8 +254,12 @@ export type Snapshot = {
    * forms.
    */
   projectWorkers: Record<string, Worker[]>;
-  /** Changes when a save can have changed a project's folder trust. */
+  /** Invalidates reads after changes to project access, approvals or worker settings. */
   folderTrustRevision?: string;
+  /** Pending decisions across this conversation, including filtered tasks. */
+  projectReviews?: ReviewGroup[];
+  /** Remember opt-outs across project switches and retries, which replace the request ID. */
+  reviewServerOptOuts?: string[];
   /** Sandbox setups the user started here, by provider. */
   sandboxSetup: Record<string, SandboxSetupStatus>;
   projects: Project[];

@@ -9,7 +9,9 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 
 import { callTool } from "../src/core/service/platform/server/tools.ts";
 import { shellQuote } from "../src/core/shared/text.ts";
+import { codexHost } from "../src/hosts/codex/service/host.ts";
 import { ClaudeAgentProvider } from "../src/providers/claude/service/runtime/provider.ts";
+import { configureClaude, startClaude } from "./live-claude-project.mjs";
 
 const editTools = new Set(["Write", "Edit", "NotebookEdit", "Bash"]);
 const largeLine = `line 3 ${"x".repeat(40)}`;
@@ -143,16 +145,28 @@ export async function waitForTask(control, store, task, timeoutMs = 185000) {
 async function recordedChanges(control, id, scope = "task") {
   const args = { task_id: id, scope };
 
-  const first = await callTool(control, "verification", "get_changes", args);
+  const first = await callTool(
+    control,
+    "verification",
+    "get_changes",
+    args,
+    codexHost,
+  );
 
   let diff = first.diff;
   let cursor = first.next_cursor;
 
   while (cursor) {
-    const page = await callTool(control, "verification", "get_changes", {
-      ...args,
-      cursor,
-    });
+    const page = await callTool(
+      control,
+      "verification",
+      "get_changes",
+      {
+        ...args,
+        cursor,
+      },
+      codexHost,
+    );
 
     assert.deepEqual(page.files, first.files);
     diff += page.diff;
@@ -344,7 +358,7 @@ export async function runEditsScenario({
   observed,
 }) {
   const start = (description, mode = "default", budget = 1.5) =>
-    control.start("verification", {
+    startClaude(control, {
       ...taskBase,
       worker_profile: "implementer",
       workspace_strategy: "worktree",
@@ -542,9 +556,7 @@ export async function runFoldersScenario({
   taskBase,
   canSandbox,
 }) {
-  control.settings.update("verification", {
-    set: { providers: { claude: { sandbox: canSandbox } } },
-  });
+  configureClaude(control, { sandbox: canSandbox });
 
   // Claude Code's sandbox lets commands write to the temporary directory,
   // which holds this run's folders, so the outside file is in home.
@@ -559,8 +571,7 @@ export async function runFoldersScenario({
       const folder = join(root, name);
       await mkdir(folder);
       if (name === "no-commits") execFileSync("git", ["init", "-q", folder]);
-      control.workspaces.allowedRoots.push(folder);
-      control.workspaces.exactRoots.push(folder);
+      await control.projects.register(folder, "repository", true);
 
       // Never attempt writes outside the project without Bash isolation.
       const restrictions = outside
@@ -572,7 +583,7 @@ export async function runFoldersScenario({
 Steps 3, 4 and 6 may fail. Continue past them without retrying.`
         : "";
 
-      const task = await control.start("verification", {
+      const task = await startClaude(control, {
         ...taskBase,
         repository: folder,
         worker_profile: "implementer",

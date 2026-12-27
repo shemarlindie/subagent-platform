@@ -52,6 +52,13 @@ export function tasksInScope(
   );
 }
 
+/** A grant can disappear while the user reviews worker settings or restores access. */
+function reviewingStart({ projectAccess, dialog, newTask }: Snapshot) {
+  const form = dialog?.kind === "delegate" ? dialog : newTask;
+
+  return projectAccess?.source === "start" || !!form?.startPrompt;
+}
+
 /**
  * How a fresh project list invalidates the panel scope: "repository" when the
  * panel's own project was removed, "scope" when an open removal or New Task
@@ -66,8 +73,7 @@ export function projectRemovalReset(
 ): "repository" | "scope" | undefined {
   const { dialog, scopeVersion } = state;
 
-  // Keep the draft when a lost grant blocks its start, including a worktree's main checkout.
-  if (state.projectAccess?.source === "start") return undefined;
+  if (reviewingStart(state)) return undefined;
 
   const removedHere = (repository: string) =>
     removed.some((project) => project.repository === repository);

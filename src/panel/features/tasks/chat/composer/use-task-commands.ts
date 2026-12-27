@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 
 import type { ProviderCommand } from "../../../../../core/shared/providers/types.ts";
 import type { Task } from "../../../../../core/shared/tasks/model.ts";
-import { useController } from "../../../../app/state/controller-context.tsx";
+import {
+  useController,
+  useSnapshot,
+} from "../../../../app/state/controller-context.tsx";
 import { useSessionState } from "../../../../app/state/session/use-session-state.ts";
 
 /**
@@ -11,7 +14,7 @@ import { useSessionState } from "../../../../app/state/session/use-session-state
  * arrive, or if the read fails, there are none and the composer works as usual.
  */
 export function useTaskCommands(
-  task: Pick<Task, "id" | "folder_trust_pending"> | undefined,
+  task: Pick<Task, "id"> | undefined,
   sessionId: string,
 ) {
   const taskId = task?.id;
@@ -26,7 +29,8 @@ export function useTaskCommands(
     commands: ProviderCommand[];
   }>();
 
-  const key = JSON.stringify([taskId, task?.folder_trust_pending]);
+  const revision = useSnapshot((state) => state.folderTrustRevision);
+  const key = JSON.stringify([taskId, revision]);
   const requested = useRef<string>(undefined);
 
   useEffect(() => {

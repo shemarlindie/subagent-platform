@@ -13,20 +13,20 @@ import {
   Notice,
   NoticeText,
 } from "../../../../shared/components/notice/notice.tsx";
+import { StartReviewCard } from "../../../projects/start-review-card.tsx";
+import { taskReview } from "../../../projects/start-review.ts";
 import { InlinePermissionRequest } from "../../controls/inline-permission-request.tsx";
 import { QuestionForm } from "../../controls/question-form.tsx";
 
 type PendingInputProps = { task: Task };
 
-/**
- * The worker's question or permission request at the end of Chat. Questions
- * render as cards and permissions include their review details and actions.
- */
+/** Decisions waiting at the end of Chat. */
 export const PendingInput = memo(function PendingInput({
   task,
 }: PendingInputProps) {
   const controller = useController();
   const busy = useSnapshot((state) => state.busy);
+  const review = useSnapshot((state) => taskReview(state.projectReviews, task));
   const pending = task.pending_input;
 
   const isQuestion = pending?.kind === "question";
@@ -36,6 +36,9 @@ export const PendingInput = memo(function PendingInput({
   // Pending requests fold in and out so the messages above don't jump.
   return (
     <>
+      <Presence show={Boolean(review)}>
+        {review && <StartReviewCard key={review.id} review={review} inChat />}
+      </Presence>
       <Presence show={hasQuestions}>
         {/* Keyed so a new request starts with fresh answers. */}
         {pending && (

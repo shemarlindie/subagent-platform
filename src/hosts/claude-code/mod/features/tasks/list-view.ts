@@ -2,7 +2,8 @@ import type { LocalState } from "../../runtime/local-state.ts";
 import { view } from "../../ui/view.ts";
 
 /** The task list's own pages, which open in its place. */
-export type ListPage = "list" | "search" | "manage" | "archived" | "usage";
+export type ListPage =
+  "list" | "search" | "manage" | "archived" | "usage" | "reviews";
 
 type ListView = {
   page: ListPage;

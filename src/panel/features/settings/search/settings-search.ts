@@ -1,3 +1,4 @@
+import { projectSetting } from "../../projects/approval-settings.ts";
 import type {
   HelpPart,
   ModelScope,
@@ -192,7 +193,19 @@ export function settingsSearch(query: string) {
       return match;
     };
 
-    const rows = section.rows.map((row) => {
+    const project = projectSetting(section.id);
+
+    const projectMatch =
+      project &&
+      keep(
+        fieldMatch(
+          section,
+          [{ path: "", label: project.label, help: [project.help] }],
+          project.label,
+        ),
+      );
+
+    const fields = section.rows.map((row) => {
       const scopes =
         row.kind === "models"
           ? row.scopes.map((scope) => ({
@@ -217,6 +230,11 @@ export function settingsSearch(query: string) {
 
       return { row, scopes, match, score };
     });
+
+    const rows =
+      project && projectMatch
+        ? [{ project, score: projectMatch.score }, ...fields]
+        : fields;
 
     if (terms.length) rows.sort((a, b) => a.score - b.score);
 

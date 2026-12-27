@@ -57,6 +57,11 @@ export async function pollMessages(
       }
     };
 
+    const onChange = (changed: string | undefined) => {
+      if (changed === owner && store.find(id, owner)?.project_review) resolve();
+    };
+
+    store.bus.on("change", onChange);
     // The read and subscription are synchronous, so a task event cannot fall between them.
     store.bus.on("event", onEvent);
     const timer = setTimeout(resolve, waitSeconds * 1000);
@@ -66,6 +71,7 @@ export async function pollMessages(
     } finally {
       clearTimeout(timer);
       store.bus.off("event", onEvent);
+      store.bus.off("change", onChange);
     }
 
     result = read();
@@ -80,7 +86,8 @@ export async function pollMessages(
     next_cursor: Math.max(after, store.lastEventId(id)),
     status: task.status,
     turn: task.turn,
-    running: busyStatuses.includes(task.status),
+    running: !task.project_review && busyStatuses.includes(task.status),
+    ...(task.waiting_reason && { waiting_reason: task.waiting_reason }),
     pending_input: task.pending_input ?? null,
     queued_messages: task.queue.length,
     ...(task.plan ? { plan: planSummary(task.plan) } : {}),
@@ -114,6 +121,7 @@ function readMessages(
     task,
     messages,
     settled:
+      !!task.project_review ||
       messages.length > 0 ||
       events.some(
         (e) =>

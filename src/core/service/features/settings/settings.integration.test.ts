@@ -557,7 +557,11 @@ test("model and reasoning defaults resolve independently from task through role 
   );
 
   const resolve = (args: Record<string, unknown> = {}) => {
-    const input = settings.taskInput("alice", args, testHost);
+    const input = settings.taskInput(
+      "alice",
+      { provider: "fixture", ...args },
+      testHost,
+    );
 
     return [input.model, input.reasoning_effort];
   };
@@ -652,8 +656,11 @@ test("effective provider and role select the matching defaults and isolate owner
   );
 
   assert.equal(
-    f.settings.taskInput("alice", { worker_profile: "reviewer" }, testHost)
-      .model,
+    f.settings.taskInput(
+      "alice",
+      { provider: "claude", worker_profile: "reviewer" },
+      testHost,
+    ).model,
     "review-model",
   );
 
@@ -740,9 +747,12 @@ test("a task runs on the provider its model or its profile's model belongs to", 
 
   assert.deepEqual(start({ model: "claude:opus" }), ["claude", "opus"]);
   assert.deepEqual(start({ model: "opus" }), ["claude", "opus"]);
-  // An ID no provider or several providers list runs on the default.
-  assert.deepEqual(start({ model: "custom" }), ["claude", "custom"]);
-  assert.deepEqual(start({ model: "shared" }), ["claude", "shared"]);
+
+  for (const model of ["custom", "shared"]) {
+    assert.throws(() => start({ model }), /Name the worker provider/);
+    assert.deepEqual(start({ provider: "claude", model }), ["claude", model]);
+  }
+
   // A named provider skips a profile model that belongs to another.
   assert.deepEqual(start({ provider: "claude" }), ["claude", undefined]);
 
@@ -1139,7 +1149,10 @@ test("settings accept a new built-in's metadata without provider-ID handling", a
     testHost,
   );
 
-  assert.equal(settings.taskInput("alice", {}, testHost).model, "new-model");
+  assert.equal(
+    settings.taskInput("alice", { provider: "new-built-in" }, testHost).model,
+    "new-model",
+  );
 });
 
 test("execution approval defaults do not change native Claude settings", async (t) => {
@@ -1299,7 +1312,10 @@ test("each host saves its own provider and profile models, starting from its def
   assert.deepEqual(choices(codex), ["codex", "claude:opus"]);
   assert.deepEqual(choices(claudeCode), ["claude", "listed"]);
 
-  // An untagged model needs catalogs only in the host that saved it.
-  assert.equal(f.settings.needsCatalogs("alice", {}, claudeCode), true);
-  assert.equal(f.settings.needsCatalogs("alice", {}, codex), false);
+  assert.throws(
+    () => f.settings.taskInput("alice", {}, claudeCode),
+    /Name the worker provider/,
+  );
+
+  assert.equal(f.settings.taskInput("alice", {}, codex).provider, "claude");
 });

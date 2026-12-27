@@ -14,6 +14,7 @@ import {
   reconcileChatProject,
 } from "../../features/projects/chat-projects.ts";
 import { ProjectActions } from "../../features/projects/project-actions.ts";
+import { WorkerApprovals } from "../../features/projects/worker-approvals.ts";
 import { SandboxSetupActions } from "../../features/providers/sandbox-setup-actions.ts";
 import { WorkerReads } from "../../features/providers/worker-reads.ts";
 import { PanelSettingsActions } from "../../features/settings/panel-settings-actions.ts";
@@ -108,7 +109,11 @@ const READS_STOPPED = {
 /** Owns async lifecycles and reviewed scope; components own presentation and drafts. */
 export class Controller {
   private state: Snapshot;
+  private invalidateListReads = () => ++this.listGeneration;
   private stateContext = {
+    invalidateListReads: this.invalidateListReads,
+    run: (action: () => Promise<unknown>) => this.run(action),
+    report: (error: unknown) => this.report(error),
     snapshot: () => this.state,
     recordHistory: () => this.environment.undo !== false,
     refresh: () => this.refresh(),
@@ -123,7 +128,6 @@ export class Controller {
   private draftFollower = new DraftFollower({
     ...this.stateContext,
     streamsDrafts: () => this.transport.watch !== undefined,
-    run: (action) => this.run(action),
     retarget: () => this.updates.retarget(),
   });
 
@@ -171,7 +175,6 @@ export class Controller {
   private disposed = false;
   private started = false;
   private listGeneration = 0;
-  private invalidateListReads = () => ++this.listGeneration;
   private arrivals = new TaskArrivals();
   private restoredView?: PersistedViewState;
   private persistedDialogs: PersistedDialogs;
@@ -226,11 +229,9 @@ export class Controller {
   /** The user's reversible changes, for undo and redo. */
   readonly undo = new UndoHistory(this.stateContext);
 
+  readonly workerApprovals = new WorkerApprovals(this.stateContext);
   readonly projects = new ProjectActions({
     ...this.stateContext,
-    run: (action) => this.run(action),
-    report: (error) => this.report(error),
-    invalidateListReads: this.invalidateListReads,
     clearProjectScope: () => this.clearProjectScope(),
     closeDialog: () => this.closeDialog(),
     submit: (operation) => this.submit(operation),
@@ -242,9 +243,7 @@ export class Controller {
   readonly taskActions = new TaskActions({
     timing: this.timing,
     ...this.stateContext,
-    invalidateListReads: this.invalidateListReads,
     open: (dialog) => this.open(dialog),
-    report: (error) => this.report(error),
     forgetQuestion: (requestId) => this.session.remove("question", requestId),
     leaveSelection: () => this.selection.leave(true),
     select: (id) => this.selection.select(id),
@@ -281,7 +280,6 @@ export class Controller {
 
     this.selection = new TaskSelection({
       ...this.stateContext,
-      run: (action) => this.run(action),
       share: () => this.share(),
       forgetRestoredView: () => (this.restoredView = undefined),
       forgetRestoredTask: () =>
@@ -691,6 +689,7 @@ export class Controller {
         return "rejected";
       }
 
+      this.workerApprovals.showReviews(view.project_reviews);
       const { pending } = request.args;
 
       if (pending && view.pending) {
@@ -910,6 +909,7 @@ export class Controller {
       scopeVersion,
       projectAccess: undefined,
       tasks: [],
+      projectReviews: undefined,
       ...this.readCompletedPaging.reset(),
       taskListLoading: true,
       newTask: rescopedNewTask(this.state, patch, scopeVersion),

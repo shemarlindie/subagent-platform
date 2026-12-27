@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import "../src/providers/register.ts";
 
+import { Projects } from "../src/core/service/features/projects/projects.ts";
 import { Control } from "../src/core/service/features/tasks/runtime/control.ts";
 import { Store } from "../src/core/service/features/tasks/storage/store.ts";
 import { Workspaces } from "../src/core/service/features/workspaces/workspace.ts";
@@ -18,6 +19,11 @@ import {
   runFoldersScenario,
 } from "./live-claude-edits.mjs";
 import { runIsolatedScenario } from "./live-claude-isolated.mjs";
+import {
+  configureClaude,
+  fixtureApproval,
+  startClaude,
+} from "./live-claude-project.mjs";
 import { runRefusalScenario } from "./live-claude-refusal.mjs";
 import { runTokenScenario } from "./live-claude-token.mjs";
 import { report, withPackage } from "./live-package.mjs";
@@ -227,11 +233,22 @@ await claude.updateMetadata(true);
 
 const canSandbox = !claude.metadata.nativePermissions.sandbox.unavailable;
 
-const control = new Control(
-  store,
-  new Workspaces(join(root, "worktrees"), [repo]),
-  new Map([["claude", claude]]),
-);
+function setup(taskStore, worker) {
+  const workspaces = new Workspaces(join(root, "worktrees"), []);
+
+  const control = new Control(
+    taskStore,
+    workspaces,
+    new Map([["claude", worker]]),
+  );
+
+  control.projects = new Projects(taskStore.database, workspaces);
+
+  return control;
+}
+
+const control = setup(store, claude);
+await control.projects.register(repo, "repository", true);
 
 if (scenario === "sandbox" && !canSandbox) {
   try {
@@ -257,7 +274,7 @@ if (scenario === "sandbox" && !canSandbox) {
     observed: edits.observed,
   });
 } else if (scenario === "read") {
-  const task = await control.start("verification", {
+  const task = await startClaude(control, {
     ...taskBase,
     worker_profile: "reviewer",
     description:
@@ -324,7 +341,7 @@ if (scenario === "sandbox" && !canSandbox) {
     await control.close();
   }
 } else if (scenario === "resume") {
-  const task = await control.start("verification", {
+  const task = await startClaude(control, {
     ...taskBase,
     worker_profile: "reviewer",
     description:
@@ -361,11 +378,7 @@ if (scenario === "sandbox" && !canSandbox) {
     await control.close();
     const nextStore = new Store(join(root, "tasks.sqlite"));
 
-    reopened = new Control(
-      nextStore,
-      new Workspaces(join(root, "worktrees"), [repo]),
-      new Map([["claude", provider()]]),
-    );
+    reopened = setup(nextStore, provider());
 
     await reopened.recover();
 
@@ -490,6 +503,8 @@ if (scenario === "sandbox" && !canSandbox) {
       budget: { max_runtime_minutes: 1, max_cost_usd: 0.25 },
     });
 
+    await control.reviews.answer("verification", fixtureApproval(task, repo));
+
     console.log(
       JSON.stringify({ phase: "mcp_task_created", task_id: task.id, root }),
     );
@@ -556,7 +571,7 @@ if (scenario === "sandbox" && !canSandbox) {
 } else if (scenario === "budget") {
   const limit = 0.001;
 
-  const task = await control.start("verification", {
+  const task = await startClaude(control, {
     ...taskBase,
     worker_profile: "reviewer",
     description:
@@ -624,13 +639,17 @@ if (scenario === "sandbox" && !canSandbox) {
 } else if (scenario === "parity") {
   const { access } = await import("node:fs/promises");
 
-  const task = await control.start("verification", {
-    ...taskBase,
-    worker_profile: "implementer",
-    description:
-      "Do exactly these steps and nothing else: 1. Invoke the marker-skill skill with the Skill tool and note its marker. 2. Call the fixture_marker tool of the fixture MCP server and note its marker. 3. Use the Agent tool with run_in_background set to false to start one subagent that reads README.md with the Read tool and returns its verification marker, and wait for its result. Report all three markers in your reply. Do not edit files or run shell commands.",
-    budget: { max_runtime_minutes: 3, max_cost_usd: 0.5 },
-  });
+  const task = await startClaude(
+    control,
+    {
+      ...taskBase,
+      worker_profile: "implementer",
+      description:
+        "Do exactly these steps and nothing else: 1. Invoke the marker-skill skill with the Skill tool and note its marker. 2. Call the fixture_marker tool of the fixture MCP server and note its marker. 3. Use the Agent tool with run_in_background set to false to start one subagent that reads README.md with the Read tool and returns its verification marker, and wait for its result. Report all three markers in your reply. Do not edit files or run shell commands.",
+      budget: { max_runtime_minutes: 3, max_cost_usd: 0.5 },
+    },
+    true,
+  );
 
   console.log(
     JSON.stringify({
@@ -758,11 +777,9 @@ if (scenario === "sandbox" && !canSandbox) {
   ];
 
   // The sandbox is opt-in; default parity leaves Bash to the user's settings.
-  control.settings.update("verification", {
-    set: { providers: { claude: { sandbox: true } } },
-  });
+  configureClaude(control, { sandbox: true });
 
-  const task = await control.start("verification", {
+  const task = await startClaude(control, {
     ...taskBase,
     worker_profile: "implementer",
     // Fixture writes stay out of the primary checkout.

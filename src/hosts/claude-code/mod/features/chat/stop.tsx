@@ -8,7 +8,7 @@ import { currentTarget } from "./chat-timeline.ts";
 /** Stops the running turn. The user steers the worker through Claude Code. */
 export function Stop({ task }: { task: Task }) {
   const { controller, host, state } = view();
-  if (composerMode(task) === "idle") return null;
+  if (task.project_review || composerMode(task) === "idle") return null;
   const session = controller.session.get("task", task.id);
   const chat = state.chat?.task === task.id ? state.chat : undefined;
 

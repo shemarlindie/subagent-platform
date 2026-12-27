@@ -2,6 +2,7 @@ import type { Provider, RunContext } from "../../providers/types.ts";
 import type { ActiveTurn } from "./active-turn.ts";
 import { runtimeDeadline } from "./budget.ts";
 import type { Control } from "./control.ts";
+import { launchMatches } from "./project-launch.ts";
 import {
   deliverNext,
   finishSteers,
@@ -13,15 +14,15 @@ import { countTurn } from "./turn-startup.ts";
 
 /** Finishes and starts root turns on an execution that still owns descendants. */
 export function retainedRoots(
-  control: Pick<
-    Control,
-    "store" | "changes" | "stopped" | "drafts" | "prompts" | "approved"
-  >,
+  control: Control,
   provider: Provider,
   active: ActiveTurn,
 ): Pick<NonNullable<RunContext["execution"]>, "publishRoot" | "nextRoot"> {
   const { store, changes, prompts } = control;
   const { task } = active;
+  let needsNewServer = false;
+  let retryAfter = 0;
+  const queued = () => (task.queue_paused ? undefined : task.queue[0]);
 
   return {
     publishRoot(output, completedAt) {
@@ -53,13 +54,27 @@ export function retainedRoots(
         store.save(task);
       });
     },
-    nextRoot() {
-      const next = task.queue[0];
+    async nextRoot() {
+      if (needsNewServer || !queued() || Date.now() < retryAfter) return;
+
+      try {
+        needsNewServer = !(await launchMatches(control, task, provider));
+      } catch {
+        // Avoid starting an inspection on every poll while the worker is unavailable.
+        retryAfter = Date.now() + 2000;
+
+        return;
+      }
+
+      // The scheduler rechecks the queued message after this server retires.
+      if (needsNewServer) return;
+
+      // A message can be reordered or cancelled during the check.
+      const next = queued();
 
       if (
         !task.root_finished_at ||
         control.stopped ||
-        task.queue_paused ||
         !next ||
         !control.approved(task) ||
         active.abort.signal.aborted

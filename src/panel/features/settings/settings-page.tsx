@@ -186,7 +186,8 @@ export function SettingsPage() {
 
   const sectionViews: SettingsSectionView[] = shownSections.map(
     (section, index) => {
-      const { rows, matches, policy } = search.sectionResult(section);
+      const result = search.sectionResult(section);
+      const { matches } = result;
       const paths = sectionPaths(section);
 
       const resets = settings && sectionsForm([section], settings.defaults);
@@ -210,8 +211,7 @@ export function SettingsPage() {
           >
             <SettingsSectionRows
               section={section}
-              rows={rows}
-              policy={policy}
+              result={result}
               control={control}
               register={register}
               loading={loading}

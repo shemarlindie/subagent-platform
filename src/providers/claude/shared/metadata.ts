@@ -49,3 +49,19 @@ export const claudeMetadataWithoutSandbox = {
     },
   },
 } satisfies ProviderMetadata;
+
+export const claudeCapabilities = {
+  interrupt: true,
+  session_continue: true,
+  session_state_portable: false,
+  interactive_input: true,
+  worktree: true,
+  cost_budget: true,
+  runtime_budget: true,
+  token_budget: false,
+  // Settings can turn subagents off per user.
+  subagents: true,
+  parallel_subagents: true,
+  dynamic_subagents: false,
+  slash_commands: true,
+};

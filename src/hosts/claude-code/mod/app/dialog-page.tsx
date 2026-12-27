@@ -44,6 +44,7 @@ function dialogContent(dialog: ModalDialog) {
         form: <ArchiveForm dialog={dialog} />,
       };
     case "project":
+    case "project-reviews":
     case "remove-missing":
     case "remove-project":
     case "worktree":

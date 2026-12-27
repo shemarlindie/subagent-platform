@@ -14,6 +14,14 @@ const unavailable = (message: string) => ({ available: false, message });
 
 export type ProjectSelection = string | { missing: string[] };
 
+export interface ProjectRemoval {
+  delete_tasks?: boolean;
+  confirmation?: string;
+  delete_agent_task?: boolean;
+  discard_changes?: boolean;
+  grant_revision?: string;
+}
+
 /** The owned tasks and resources that one deletion request may review or remove. */
 export class DeletionSelection {
   private versions = new Map<string, { workspace: string; session?: string }>();

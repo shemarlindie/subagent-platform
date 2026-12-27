@@ -21,7 +21,6 @@ it.for([
   "archived resume",
   "managed",
   "children",
-  "child finishes after folder trust",
   "child follow-up at expiry",
   "child stopped after reply",
   "child failure",
@@ -101,7 +100,7 @@ it.for([
       }),
       provider_options: {
         codex: {
-          project_config: prompt !== "child finishes after folder trust",
+          project_config: true,
           subagents: prompt !== "managed",
           approval_decider: childMode ? "parent_agent" : "user",
         },
@@ -333,27 +332,6 @@ it.for([
       { reply: "reply from start 1" },
       { reply: "reply from start 2" },
     ]);
-
-    return;
-  }
-
-  if (prompt === "child finishes after folder trust") {
-    execution.publishRoot.mockImplementationOnce(() => {
-      ctx.task.provider_options = {
-        codex: {
-          ...ctx.task.provider_options?.codex,
-          project_config: true,
-          project_trust_from_turn: ctx.task.turn + 1,
-        },
-      };
-    });
-
-    await expect(provider.run(ctx, prompt)).resolves.toEqual({
-      reply: "reply from start 1",
-    });
-
-    expect(execution.publishRoot).toHaveBeenCalledOnce();
-    expect(execution.nextRoot).not.toHaveBeenCalled();
 
     return;
   }

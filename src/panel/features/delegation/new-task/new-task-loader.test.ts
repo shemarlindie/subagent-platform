@@ -67,12 +67,23 @@ test("a failed start keeps the composer and its draft and returns the error", as
   );
 });
 
-test("refresh after losing approval preserves Advanced and the requested folder", async () => {
+async function advanced() {
   const { controller, transport } = await started();
   controller.newTasks.openDelegate(values.repository);
   await flush();
   const draft = controller.getSnapshot().dialog;
-  assert.equal(draft?.kind, "delegate");
+  assert(draft?.kind === "delegate");
+
+  return { controller, transport, draft };
+}
+
+const workerReview = (name: string) =>
+  name === "start_task"
+    ? { project_review: { id: "review", kind: "allow" } }
+    : undefined;
+
+test("refresh after losing approval preserves Advanced and the requested folder", async () => {
+  const { controller, transport, draft } = await advanced();
 
   transport.projects = [];
 
@@ -97,6 +108,28 @@ test("refresh after losing approval preserves Advanced and the requested folder"
 
   assert.equal(controller.getSnapshot().projectAccess, review);
   assert.equal(controller.getSnapshot().tasks[0]?.id, "a");
+});
+
+test("removing a project during worker review keeps the Advanced draft open", async () => {
+  const { controller, transport, draft } = await advanced();
+
+  transport.handler = workerReview;
+
+  const prompt = await controller.newTasks.requestTask(
+    values,
+    "claude",
+    "delegate",
+  );
+
+  assert(prompt && "review" in prompt);
+  controller.newTasks.setPrompt(draft.request, prompt);
+  transport.projects = [];
+  await controller.refresh();
+
+  const dialog = controller.getSnapshot().dialog;
+  assert(dialog?.kind === "delegate");
+  assert.equal(dialog.startPrompt, prompt);
+  assert.equal(dialog.scope, controller.getSnapshot().scopeVersion);
 });
 
 test("a file that fails to load stops the start before the chat project is added", async () => {
@@ -171,8 +204,8 @@ test("a task that starts after the scope changes is not selected", async () => {
   assert.notEqual(controller.getSnapshot().selected, "late");
 });
 
-test("the composer follows project changes and closes for another conversation", async () => {
-  const { controller } = await started();
+test("the composer follows project changes without carrying an approval and closes for another conversation", async () => {
+  const { controller, transport } = await started();
 
   const follows = (scope: Record<string, unknown>) => {
     controller.applyScope({ panel_scope: scope }, false);
@@ -182,7 +215,28 @@ test("the composer follows project changes and closes for another conversation",
 
   controller.newTasks.open();
   await flush();
-  follows({ conversation_id: null, repository: "/repo/a" });
+
+  transport.handler = workerReview;
+
+  const prompt = await controller.newTasks.start(values, "claude");
+  assert(prompt && typeof prompt !== "string");
+  const draft = controller.getSnapshot().newTask;
+  assert(draft);
+  controller.newTasks.setPrompt(draft.request, prompt);
+  follows({ conversation_id: null, repository: "/repo/b" });
+  assert.equal(controller.getSnapshot().newTask?.startPrompt, undefined);
+
+  const result = await controller.newTasks.start(values, "claude", undefined, {
+    ...prompt,
+    answer: { action: "allow" },
+  });
+
+  assert.equal(typeof result, "string");
+
+  assert.equal(
+    transport.calls.filter((call) => call.name === "start_task").length,
+    1,
+  );
 
   controller.applyScope({ panel_scope: { conversation_id: "chat-1" } }, false);
   assert.equal(controller.getSnapshot().newTask, undefined);

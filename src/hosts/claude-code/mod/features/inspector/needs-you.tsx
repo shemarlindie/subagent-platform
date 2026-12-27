@@ -10,13 +10,10 @@ import { Marked } from "../../ui/marked.tsx";
 import { rowInset } from "../../ui/row-button.tsx";
 import { view } from "../../ui/view.ts";
 import { requestResult } from "../chat/answered.ts";
-import {
-  FolderTrustCard,
-  needsFolderTrust,
-} from "../chat/folder-trust-card.tsx";
 import { LimitCard } from "../chat/limit-card.tsx";
 import { RequestCard } from "../chat/pending-input.tsx";
 import { RemovedProjectCard } from "../chat/removed-project-card.tsx";
+import { TaskReviewCard } from "../projects/start-review-card.tsx";
 
 /** Scrolls the pane to the section when an action arrives. */
 const NEEDS_YOU = "needs-you";
@@ -25,15 +22,11 @@ const NEEDS_YOU = "needs-you";
 const SHOWN = "preview:needs-you:shown";
 
 type DeskAction = {
-  id: "request" | "limit" | "project" | "trust";
+  id: "request" | "limit" | "project" | "review";
   card: RenderChildren;
 };
 
-/**
- * What only the user can do, blocking actions first. A request exists only
- * during a turn and a limit only after one. Folder trust needs an approved
- * project, so a task has at most two.
- */
+/** Actions for the task, with blocking requests first. */
 function deskActions(task: Task) {
   const { local, state } = view();
 
@@ -61,8 +54,8 @@ function deskActions(task: Task) {
     actions.push({ id: "project", card: <RemovedProjectCard task={task} /> });
   }
 
-  if (needsFolderTrust(task)) {
-    actions.push({ id: "trust", card: <FolderTrustCard task={task} /> });
+  if (task.project_review) {
+    actions.push({ id: "review", card: <TaskReviewCard task={task} /> });
   }
 
   return { actions, result };

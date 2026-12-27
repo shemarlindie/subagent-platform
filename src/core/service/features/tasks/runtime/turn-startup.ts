@@ -3,11 +3,14 @@ import type { Task } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
 import { RunError } from "../../providers/run-error.ts";
 import type { Provider } from "../../providers/types.ts";
+import { missingCheckout } from "../../workspaces/checkout.ts";
 import { gitState } from "../../workspaces/git.ts";
-import { worktreeClaimed } from "../storage/task-rows.ts";
+import type { ActiveTurn } from "./active-turn.ts";
 import type { Control } from "./control.ts";
 import { logStartLimited } from "./execution-logging.ts";
 import { limitTurnModel } from "./policy-check.ts";
+import { discoverySettings } from "./project-check.ts";
+import { checkout, planWorkspace } from "./task-worktree.ts";
 import { measureTaskWait } from "./timing.ts";
 
 /** Moves a task to its next turn, which runs at the speed picked for it. */
@@ -27,11 +30,12 @@ export function countTurn(t: Task) {
  */
 export async function startTurn(
   c: Control,
-  t: Task,
+  active: ActiveTurn,
   provider: Provider,
   begin: number,
-  signal: AbortSignal,
 ) {
+  const { task: t, checkProject } = active;
+  const { signal } = active.abort;
   const timing = { task_id: t.id, turn: t.turn };
   const { projects } = c;
 
@@ -44,7 +48,11 @@ export async function startTurn(
     );
   }
 
-  const limited = await limitTurnModel(provider, t, c.settings.shared(t.owner));
+  const defaults = discoverySettings(c, provider, t.owner, t.project_scope);
+  checkProject?.();
+  const limited = await limitTurnModel(provider, t, defaults, checkProject);
+
+  checkProject?.();
 
   if (limited) {
     c.store.event(t, "agent.limited", limited);
@@ -101,27 +109,17 @@ export function turnPrompt(
 async function prepareWorkspace(c: Control, t: Task) {
   let action: "created" | "recreated" | "reused" = "reused";
 
-  if (!t.workspace) {
-    await c.workspaces.create(
-      t,
-      c.settings.shared(t.owner).task.worktree_branch_prefix,
-      (branch, path) => worktreeClaimed(c.store.database.orm, branch, path),
-    );
+  const worktree = t.workspace_strategy === "worktree";
 
-    c.store.save(t);
-    action = "created";
-  } else if (await c.workspaces.worktreeMissing(t)) {
-    // Remove worktree only frees disk space; the next turn brings it back.
-    const from = await c.workspaces.recreateWorktree(t);
-    delete t.workspace_removed;
-    delete t.branch_deleted;
+  if (!t.workspace || (worktree && (await missingCheckout(t.workspace)))) {
+    if (worktree && t.project_scope) {
+      throw new Error(
+        "The worktree changed before launch. Retry the checkout.",
+      );
+    }
 
-    c.store.transaction(() => {
-      c.store.save(t);
-      c.store.event(t, "task.worktree_recreated", { from });
-    });
-
-    action = "recreated";
+    const { from } = await checkout(c, t, await planWorkspace(c, t));
+    action = from ? "recreated" : "created";
   }
 
   // Read each turn, so a later `git init` or a removed `.git` takes effect.
@@ -168,7 +166,9 @@ async function beginTurn(
 
   c.store.transaction(() => {
     if (newSession && t.turn > 1) {
-      c.store.event(t, "task.session_started", { reason: newSession });
+      c.store.event(t, "task.session_started", {
+        reason: t.replay_from_turn === t.turn ? "project_settings" : newSession,
+      });
     }
 
     c.store.save(t);

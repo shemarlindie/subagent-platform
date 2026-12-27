@@ -18,6 +18,7 @@ import {
   showDesk,
   taskHeading,
 } from "../inspector/navigation.ts";
+import { TaskReviewCard } from "../projects/start-review-card.tsx";
 import { chatTimeline } from "./chat-timeline.ts";
 import { historyPage, Timeline } from "./timeline.tsx";
 
@@ -138,6 +139,7 @@ export function Conversation({ task }: { task: Task }) {
     >
       {links}
       <Timeline task={task} page={page} />
+      {!history && task.project_review && <TaskReviewCard task={task} />}
       {/* Desktop scrolls the header away, so the end of the page leads back too.
           Adding this only after a scroll would leave the reader short of the end. */}
       {page?.atEnd && view().surface === "desktop" && (

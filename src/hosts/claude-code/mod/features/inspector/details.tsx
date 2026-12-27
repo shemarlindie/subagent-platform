@@ -1,3 +1,9 @@
+import {
+  approvalTitle,
+  folderTrustTitle,
+  settingsSource,
+} from "../../../../../panel/features/projects/approval-settings.ts";
+import { registeredRepository } from "../../../../../panel/features/projects/selectors.ts";
 import { providerName } from "../../../../../panel/features/providers/provider-name.ts";
 import {
   ESTIMATED_COST_LABEL,
@@ -11,12 +17,19 @@ import { Page } from "../../layout/page.tsx";
 import { Disclosure } from "../../ui/disclosure.tsx";
 import { Facts } from "../../ui/facts.tsx";
 import { Help } from "../../ui/feedback.tsx";
+import { NavRow } from "../../ui/nav-row.tsx";
 import { liveTime, view } from "../../ui/view.ts";
-import { taskHeading } from "./navigation.ts";
+import { FolderTrustPage, openTrust } from "../projects/folder-trust-page.tsx";
+import { openApprovals } from "../settings/project-approvals.tsx";
+import { openSettingsPage } from "../settings/settings-page.tsx";
+import { showPage, taskHeading } from "./navigation.ts";
 
 /** The Details tab: what the task is, where it runs and what it used, with session information. */
 export function Details({ task }: { task: Task }) {
   const { state } = view();
+  const trust = FolderTrustPage({ task });
+  if (trust) return trust;
+  const source = settingsSource(task);
 
   const { Changes: _, ...facts } = taskFacts(
     task,
@@ -48,6 +61,33 @@ export function Details({ task }: { task: Task }) {
     <Page title="Details" {...taskHeading(task)}>
       <Help>{Object.values(taskMeta(task)).join(" · ")}</Help>
       <Facts facts={rows.filter((row) => main.has(row.label))} />
+      {source && <Facts facts={[{ label: "Settings source", ...source }]} />}
+      {task.project_review && (
+        <NavRow
+          id="review-in-chat"
+          label="Review in Chat"
+          onPress={() => showPage("conversation")}
+        />
+      )}
+      {!task.project_review && task.provider === "claude" && (
+        <NavRow
+          id="task-approvals"
+          label={approvalTitle}
+          onPress={() => {
+            openSettingsPage("Providers");
+            openApprovals(task.repository);
+          }}
+        />
+      )}
+      {!task.project_review &&
+        task.provider === "codex" &&
+        registeredRepository(state.projects, task.repository) && (
+          <NavRow
+            id="task-trust"
+            label={folderTrustTitle}
+            onPress={openTrust}
+          />
+        )}
       <Disclosure
         id="task-more"
         title="Task and session information"

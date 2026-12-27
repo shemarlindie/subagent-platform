@@ -313,8 +313,8 @@ export const inputTasks: Task[] = [
   },
   {
     ...taskBase,
-    ...worktree("preview-folder-trust"),
-    id: "preview-folder-trust",
+    ...worktree("preview-command-permission"),
+    id: "preview-command-permission",
     provider: "codex",
     title: "Check the session-state diff",
     description: "Compare the session-state change against the last release.",
@@ -324,10 +324,8 @@ export const inputTasks: Task[] = [
     },
     status: "waiting",
     waiting_reason: "waiting_for_permission",
-    // Codex hasn't been told whether to trust the task's worktree yet.
-    folder_trust_pending: true,
     pending_input: {
-      id: "preview-folder-trust-request",
+      id: "preview-command-permission-request",
       tool: "Bash",
       kind: "permission",
       input: {

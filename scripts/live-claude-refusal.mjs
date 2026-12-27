@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
 import { waitForTask } from "./live-claude-edits.mjs";
+import { startClaude } from "./live-claude-project.mjs";
 
 /**
  * Where Claude Code can't sandbox Bash, a required sandbox refuses the turn.
@@ -10,7 +11,7 @@ import { waitForTask } from "./live-claude-edits.mjs";
 export async function runRefusalScenario({ control, store, taskBase }) {
   const [first, second] = [randomUUID(), randomUUID()];
 
-  const task = await control.start("verification", {
+  const task = await startClaude(control, {
     ...taskBase,
     worker_profile: "reviewer",
     description: `The first code is ${first}. Reply READY. Use no tools.`,

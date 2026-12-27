@@ -1,0 +1,114 @@
+.card-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  margin: 0 0 8px;
+}
+.card-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.card-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.card-step {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 9px;
+  font-size: 11px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.card-step[aria-current="step"] {
+  color: var(--text);
+  border-color: var(--accent);
+}
+/*
+ * Every card shares one grid cell, so the deck is as tall as its tallest card
+ * and moving between cards never changes its height.
+ */
+.card-stack {
+  --peek-step: 7px;
+  display: grid;
+  padding-bottom: calc(var(--peek) * var(--peek-step));
+}
+.stack-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  transform-origin: 50% 100%;
+  transition:
+    transform var(--motion-slow) var(--ease-out),
+    opacity var(--motion-slow) var(--ease-out),
+    visibility var(--motion-slow);
+}
+.stack-card[data-position="active"] {
+  z-index: 3;
+  box-shadow: 0 4px 12px #00000014;
+}
+.stack-card:not([data-position="active"]) {
+  overflow: hidden;
+  pointer-events: none;
+}
+.stack-card[data-position="ahead"] {
+  z-index: calc(3 - var(--depth));
+  background: color-mix(
+    in srgb,
+    var(--surface) calc(100% - var(--depth) * 25%),
+    var(--bg)
+  );
+  transform: translateY(calc(var(--depth) * var(--peek-step)))
+    scale(calc(1 - var(--depth) * 0.04));
+}
+.stack-card[data-position="behind"],
+.stack-card[data-hidden] {
+  visibility: hidden;
+  opacity: 0;
+}
+.stack-card[data-position="behind"] {
+  transform: translateX(-28px) rotate(-1.5deg);
+}
+/* Content fades in as a card reaches the front, so peeking cards stay blank. */
+.stack-card > * {
+  transition: opacity var(--motion-base) var(--ease-out);
+}
+.stack-card:not([data-position="active"]) > * {
+  opacity: 0;
+}
+.stack-heading {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+.stack-hint {
+  flex: none;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.stack-card .stack-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}

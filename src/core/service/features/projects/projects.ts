@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute } from "node:path";
 
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import type { GitState } from "../../../shared/tasks/model.ts";
 import { type Database } from "../../platform/database/database.ts";
@@ -24,6 +25,7 @@ import {
   within,
   type Workspaces,
 } from "../workspaces/workspace.ts";
+import { ProjectApprovals } from "./approvals.ts";
 import { projectRoots } from "./schema.ts";
 
 const realpathOrSame = (path: string) => realpath(path).catch(() => path);
@@ -104,6 +106,7 @@ const GIT_STATE_REUSE_MS = 10_000;
 
 /** Saved approvals and the Git checkouts they cover. Task arguments never grant access. */
 export class Projects {
+  readonly approvals: ProjectApprovals;
   private gitStates = new Map<
     string,
     {
@@ -118,8 +121,9 @@ export class Projects {
   constructor(
     private database: Database,
     private workspaces: Workspaces,
-    private onChange: () => void = () => {},
+    private onChange: (accessChanged: boolean) => void = () => {},
   ) {
+    this.approvals = new ProjectApprovals(database);
     this.refresh();
   }
 
@@ -144,6 +148,7 @@ export class Projects {
     path: string,
     kind: "repository" | "parent" = "repository",
     exact = false,
+    name?: string,
   ) {
     if (!isAbsolute(path)) {
       throw new Error("Registration requires an absolute path");
@@ -169,7 +174,9 @@ export class Projects {
       }
     }
 
-    // Report an existing grant so a repeated approval records no Undo step.
+    const revision = randomUUID();
+
+    // Panels open across an update use already_registered to skip duplicate Undo steps.
     const previous = this.database.transaction(() => {
       const saved = this.registeredKind(actual);
       if (saved === kind) return saved;
@@ -177,21 +184,28 @@ export class Projects {
 
       this.database.orm
         .insert(projectRoots)
-        .values({ path: actual, kind })
-        .onConflictDoUpdate({ target: projectRoots.path, set: { kind } })
+        .values({ path: actual, kind, revision, name })
+        .onConflictDoUpdate({
+          target: projectRoots.path,
+          set: { kind, revision },
+        })
         .run();
+
+      if (saved) this.pruneApprovals();
 
       return saved;
     });
 
     this.gitStates.delete(actual);
     this.refresh();
-    if (previous !== kind) this.onChange();
+    if (previous !== kind) this.onChange(true);
 
     return {
       repository: actual,
       kind,
-      ...(previous && { already_registered: true }),
+      ...(previous
+        ? { already_registered: true }
+        : { grant_revision: revision }),
     };
   }
 
@@ -354,6 +368,8 @@ export class Projects {
           .delete(projectRoots)
           .where(inArray(projectRoots.path, keys))
           .run();
+
+        this.pruneApprovals();
       }
 
       return keys;
@@ -361,7 +377,7 @@ export class Projects {
 
     this.gitStates.clear();
     this.refresh();
-    if (removed.length) this.onChange();
+    if (removed.length) this.onChange(true);
 
     return { removed };
   }
@@ -380,7 +396,7 @@ export class Projects {
       .run();
 
     if (!result.changes) throw new Error("Project is no longer registered");
-    this.onChange();
+    this.onChange(false);
 
     return { repository, name: trimmed };
   }
@@ -389,28 +405,48 @@ export class Projects {
    * Registry identity is used directly so missing directories can still be
    * removed. Another spelling of a saved root, such as a symlink, removes the
    * root it resolves to, so a removal never leaves the approval in place.
-   * Removing a root that is already gone succeeds.
    * Exact removal keeps a changed symlink from redirecting a reviewed saved key.
+   * An absent root is a no-op unless Undo or Redo supplied a revision.
+   * A stale revision fails without changing the current approval.
    */
-  remove(repository: string, exact = false) {
-    this.gitStates.clear();
+  remove(repository: string, exact = false, expectedRevision?: string) {
+    const revision = expectedRevision
+      ? eq(projectRoots.revision, expectedRevision)
+      : undefined;
 
-    const deleted = (path: string) =>
+    const remove = (path: string) =>
       this.database.orm
         .delete(projectRoots)
-        .where(eq(projectRoots.path, path))
-        .run().changes;
+        .where(and(eq(projectRoots.path, path), revision))
+        .returning({ grant_revision: projectRoots.revision })
+        .get();
 
-    if (!deleted(repository) && !exact) {
-      try {
-        deleted(realpathSync(repository));
-      } catch {}
-    }
+    const removed = this.database.transaction(() => {
+      let row = remove(repository);
 
-    this.refresh();
-    this.onChange();
+      if (!row && expectedRevision) {
+        throw new Error("The project approval changed.");
+      }
 
-    return { repository };
+      if (!row && !exact) {
+        let path;
+
+        try {
+          path = realpathSync(repository);
+        } catch {}
+
+        if (path) row = remove(path);
+      }
+
+      this.pruneApprovals();
+
+      return row;
+    });
+
+    this.gitStates.clear();
+    this.onChange(true);
+
+    return { repository, ...removed };
   }
 
   /** Only the grant at this path, excluding inherited access. */
@@ -427,9 +463,22 @@ export class Projects {
     }
   }
 
+  private pruneApprovals() {
+    const roots = this.refresh();
+    this.approvals.prune((path, main) => !!this.grant(path, main, roots));
+  }
+
   /** Whether saved approvals cover a checkout, directly or through its main checkout. */
   covers(repository: string, main?: string | null) {
-    return this.refresh().some((root) =>
+    return !!this.grant(repository, main);
+  }
+
+  private grant(
+    repository: string,
+    main?: string | null,
+    roots = this.refresh(),
+  ) {
+    return roots.find((root) =>
       root.kind === "repository"
         ? root.path === repository || root.path === main
         : within(root.path, repository),
@@ -438,7 +487,7 @@ export class Projects {
 
   /** Read saved approvals again inside the write transaction to catch revocation. */
   private assertApproved(actual: string, inheritedFrom?: string) {
-    const approved = this.covers(actual, inheritedFrom);
+    const approved = this.grant(actual, inheritedFrom);
 
     if (!approved) {
       throw new RepositoryNotApproved(
@@ -446,6 +495,8 @@ export class Projects {
         "Repository outside allowed roots (register this repository or approve its parent)",
       );
     }
+
+    return approved.revision ?? approved.path;
   }
 
   async resolve(path: string) {
@@ -460,9 +511,14 @@ export class Projects {
     const { repository, inheritedFrom } = await this.workspaces.access(path);
 
     if (inheritedFrom) await assertPlainFolderAllowed(repository);
-    const check = () => this.assertApproved(repository, inheritedFrom);
-    check();
+    const grant = this.assertApproved(repository, inheritedFrom);
 
-    return { repository, inheritedFrom, check };
+    const check = () => {
+      if (this.assertApproved(repository, inheritedFrom) !== grant) {
+        throw new Error("Project access changed. Review this checkout again.");
+      }
+    };
+
+    return { repository, inheritedFrom, grant, check };
   }
 }

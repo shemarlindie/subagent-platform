@@ -8,6 +8,7 @@ import { delegateDialog } from "../../features/delegation/delegate-form.tsx";
 import { projectDialog } from "../../features/projects/project-form.tsx";
 import { removeMissingDialog } from "../../features/projects/remove-missing-form.tsx";
 import { removeProjectDialog } from "../../features/projects/remove-project-form.tsx";
+import { projectReviewsDialog } from "../../features/projects/review-list.tsx";
 import { archiveDialog } from "../../features/tasks/archive/archive-form.tsx";
 import { deleteTaskDialog } from "../../features/tasks/controls/delete-task-form.tsx";
 import { handoffDialog } from "../../features/tasks/controls/handoff-form.tsx";
@@ -28,6 +29,7 @@ const registry: { [K in DialogKind]: DialogDefinition<K> } = {
   respond: permissionDialog,
   handoff: handoffDialog,
   "pending-updates": pendingUpdatesDialog,
+  "project-reviews": projectReviewsDialog,
   delete: deleteTaskDialog,
   archive: archiveDialog,
   file: changedFileDialog,

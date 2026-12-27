@@ -1,4 +1,26 @@
 import type { Task } from "../../app/state/types.ts";
+import {
+  saveStrings,
+  storedStrings,
+} from "../../shared/utils/stored-strings.ts";
+
+const fallbackNotices = "dw_dismissed_workspace_notices";
+
+/** Which worktree warnings the user has dismissed on this host. */
+export function dismissedFallbacks(storage?: Storage) {
+  return storedStrings(fallbackNotices, storage);
+}
+
+export function dismissFallback(
+  taskId: string,
+  previous: ReadonlySet<string>,
+  storage?: Storage,
+) {
+  const dismissed = new Set(previous).add(taskId);
+  saveStrings(fallbackNotices, dismissed, storage);
+
+  return dismissed;
+}
 
 /** Why a task that should have had a worktree edits its project directly. */
 export function workspaceFallbackReason({ workspace_fallback }: Task) {

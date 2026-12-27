@@ -96,6 +96,9 @@ test("reads run one at a time, wait for the interval and keep the last value on 
 
   reader.watch(watcher);
   assert.equal(reader.current(), undefined);
+  await reader.refreshNow();
+  assert.equal(calls.mock.calls.length, 0);
+  reader.refresh();
   // A request while the first read runs is served by one later read.
   reader.refresh();
   reader.refresh();

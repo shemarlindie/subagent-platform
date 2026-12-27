@@ -1,16 +1,6 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type SubmitEvent,
-} from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useWatch } from "react-hook-form";
 
-import type {
-  FolderDecision,
-  TrustPrompt,
-} from "../../../core/shared/projects/folder-trust.ts";
 import { readOnlyRole } from "../../../core/shared/tasks/model.ts";
 import {
   useController,
@@ -22,7 +12,6 @@ import { Presence } from "../../shared/components/motion/presence.tsx";
 import { defineDialog } from "../../shared/dialogs/dialog-definition.ts";
 import { FormFooter } from "../../shared/forms/form-footer.tsx";
 import { usePersistedDialogForm } from "../../shared/forms/use-persisted-dialog-form.ts";
-import { FolderTrustDialog } from "../projects/folder-trust-dialog.tsx";
 import { runsInPlace } from "../projects/selectors.ts";
 import {
   DELEGATE_FORM_FIELDS,
@@ -51,6 +40,7 @@ import { WorkspaceNoteView } from "./fields/workspace-note-view.tsx";
 import { newTaskSessionId } from "./new-task/new-task-values.ts";
 import { useAsyncDefaults, useTaskWorker } from "./use-async-defaults.ts";
 import { useProjectWorkers } from "./use-project-workers.ts";
+import { useTaskSubmit } from "./use-task-submit.tsx";
 import { workspaceNote } from "./workspace-note.ts";
 
 interface DelegateFormProps {
@@ -125,13 +115,12 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     !project.pending &&
     Boolean(repository.trim());
 
-  const [prompt, setPrompt] = useState<TrustPrompt>();
-
-  const submit = (
-    decision?: FolderDecision,
-    event?: SubmitEvent<HTMLFormElement>,
-  ) =>
-    form.handleSubmit(async (values) => {
+  const { submit, reviewDialog } = useTaskSubmit({
+    draft: dialog,
+    form,
+    canSubmit,
+    focusId: "submit",
+    async send(values, decision, setPrompt) {
       const finished = await controller.submit(async () => {
         const result = await controller.newTasks.requestTask(
           values,
@@ -141,7 +130,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
           project.workers,
         );
 
-        if (!result || "folder_trust" in result) {
+        if (!result || "review" in result) {
           setPrompt(result);
 
           return false;
@@ -151,17 +140,8 @@ function DelegateForm({ dialog }: DelegateFormProps) {
       }, true);
 
       if (!finished) setPrompt(undefined);
-    })(event);
-
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    if (!canSubmit) {
-      event.preventDefault();
-
-      return;
-    }
-
-    void submit(undefined, event);
-  }
+    },
+  });
 
   // Project changes reset only project-bound defaults, preserving the task draft.
   useEffect(() => {
@@ -225,7 +205,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
   const revisionShown = !inPlace && strategy !== "current_repo";
 
   return (
-    <form noValidate onSubmit={handleSubmit}>
+    <form noValidate onSubmit={submit}>
       <Presence show={Object.values(statuses).includes("error")}>
         <div className="form-error form-field-error" role="alert">
           <span>
@@ -331,13 +311,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
         workersReady={statuses.workers === "ready"}
         settingsLoading={statuses.settings === "loading"}
       />
-      <FolderTrustDialog
-        prompt={prompt}
-        busy={busy}
-        onChoose={(choice) => void submit(choice)}
-        onCancel={() => setPrompt(undefined)}
-        restoreFocus={() => document.getElementById("submit")}
-      />
+      {reviewDialog}
       <FormFooter label="Start task" disabled={!canSubmit} />
     </form>
   );

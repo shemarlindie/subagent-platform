@@ -2,7 +2,6 @@ import { expect, test, vi } from "vitest";
 
 import type { ModelChoice } from "../../../../shared/providers/types.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
-import type { Provider } from "../../providers/types.ts";
 import { TaskModels } from "./task-models.ts";
 
 test("views get a task's last-read models, and each turn's read is announced only on a change", async () => {
@@ -10,10 +9,7 @@ test("views get a task's last-read models, and each turn's read is announced onl
   const load = vi.fn<() => Promise<ModelChoice[]>>();
   const changed = vi.fn<(owner: string) => void>();
 
-  const models = new TaskModels(
-    () => Promise.resolve({ taskModels: load } as unknown as Provider),
-    changed,
-  );
+  const models = new TaskModels(load, changed);
 
   const turn = (turn: number) => ({ id: "t", owner: "alice", turn }) as Task;
 
@@ -35,4 +31,18 @@ test("views get a task's last-read models, and each turn's read is announced onl
   await models.read(worktree);
   await models.read({ ...worktree, workspace_removed: true });
   expect(load).toHaveBeenCalledTimes(5);
+});
+
+test("a late model response cannot repopulate a cleared project", async () => {
+  const pending = Promise.withResolvers<ModelChoice[]>();
+  const changed = vi.fn();
+
+  const models = new TaskModels(() => pending.promise, changed);
+
+  const task = { id: "one", turn: 1 } as Task;
+  const read = models.read(task);
+  models.clear();
+  pending.resolve([{ value: "old", description: "", displayName: "Old" }]);
+  expect(await read).toEqual([]);
+  expect(changed).not.toHaveBeenCalled();
 });

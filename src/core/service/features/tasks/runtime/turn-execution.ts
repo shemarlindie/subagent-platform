@@ -3,6 +3,7 @@ import type { Provider } from "../../providers/types.ts";
 import type { ActiveTurn } from "./active-turn.ts";
 import { runtimeDeadline } from "./budget.ts";
 import type { Control } from "./control.ts";
+import { verifyLaunch } from "./project-launch.ts";
 import { runContext } from "./run-context.ts";
 import { measureTaskWait } from "./timing.ts";
 import { clearSession, startTurn, turnPrompt } from "./turn-startup.ts";
@@ -16,7 +17,7 @@ export async function runTaskTurn(
 ) {
   const t = a.task;
   const signal = a.abort.signal;
-  const newSession = await startTurn(c, t, provider, begin, signal);
+  const newSession = await startTurn(c, a, provider, begin);
   a.armDeadline(runtimeDeadline(t, begin));
 
   const { text: prompt, command } = await turnPrompt(
@@ -27,6 +28,10 @@ export async function runTaskTurn(
     signal,
   );
 
+  await verifyLaunch(c, t, provider);
+  signal.throwIfAborted();
+  // The first launch verified the selected alias. Follow-ups use the canonical checkout.
+  delete t.checkout_alias;
   a.prompted = true;
 
   const ctx = runContext(c, a, provider);
@@ -62,6 +67,9 @@ export async function runTaskTurn(
           reason: "session_unavailable",
         });
       });
+
+      await verifyLaunch(c, t, provider);
+      signal.throwIfAborted();
 
       return provider.run(ctx, fallback);
     }

@@ -41,6 +41,7 @@ import {
   managedPolicyTimelines,
 } from "./managed-policy-scenarios.ts";
 import { planTasks, planTimelines } from "./plan-scenarios.ts";
+import { reviewTasks } from "./project-reviews.ts";
 import { projectTasks } from "./project-scenarios.ts";
 import {
   promptCacheTasks,
@@ -106,7 +107,7 @@ export const previewTasks: Task[] = [
   "preview-claude-mcp-tool",
   "preview-edit-permission",
   "preview-oversized-permission",
-  "preview-folder-trust",
+  "preview-command-permission",
   "preview-interrupted",
   "preview-signals",
   "preview-long",
@@ -136,6 +137,7 @@ export const previewTasks: Task[] = [
     statusTasks,
     recordedFixtures.map((recorded) => recorded.task),
     projectTasks,
+    reviewTasks,
     managedPolicyTasks,
     promptCacheTasks,
     speedTasks,

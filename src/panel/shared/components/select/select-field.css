@@ -265,6 +265,6 @@ form .select-trigger {
   text-align: center;
 }
 /* Base UI keeps the empty message mounted while results show. */
-.lookup-popup .select-empty:empty {
+.select-empty:empty {
   display: none;
 }

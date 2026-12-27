@@ -45,7 +45,9 @@ the job. Check the current stable and latest releases with
 ## Live Claude checks
 
 Run `npm run build` first. Each run covers one scenario in a temporary project
-with a small cost limit, and records full events:
+with a small cost limit and records full events. The runner approves Claude
+settings only for its disposable checkouts. Only `parity` enables external MCP
+servers, including any enabled personal servers.
 
 ```sh
 SUBAGENT_PLATFORM_LIVE_VERIFY=1 npx tsx scripts/verify-live-claude.mjs <scenario>

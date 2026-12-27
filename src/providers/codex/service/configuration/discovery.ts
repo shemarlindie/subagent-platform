@@ -124,10 +124,12 @@ export class CodexDiscovery {
   }
 
   /** A relative home belongs to the directory from which the CLI starts. */
+  get relativeHome() {
+    return !!this.env.CODEX_HOME && !isAbsolute(this.env.CODEX_HOME);
+  }
+
   private discoveryCwd(workspace?: string) {
-    return workspace && this.env.CODEX_HOME && !isAbsolute(this.env.CODEX_HOME)
-      ? workspace
-      : this.root;
+    return workspace && this.relativeHome ? workspace : this.root;
   }
 
   async read(

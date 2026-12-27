@@ -66,7 +66,8 @@ export function mergeChat(
     items: mergeItems(shown?.items ?? [], read),
     cursor: read.next_cursor,
     ...(read.missing && { missing: true }),
-    models: read.models ?? shown?.models,
+    // The service keeps the last eligible list. Omission can mean access was withdrawn.
+    models: read.models,
     ...(read.older && { older: true }),
     ...(loadingOlder && { loadingOlder: true }),
     ...(read.newer && { newer: true }),

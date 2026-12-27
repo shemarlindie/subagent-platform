@@ -26,10 +26,12 @@ export function taskPage(state: Snapshot, local: LocalState): Destination {
  * they leave a desk alone while it shows a pending request.
  */
 export function canOpenTask(state: Snapshot, local: LocalState) {
+  const task = selectedTask(state);
+
   const deciding =
     !state.browsing &&
     taskPage(state, local) === "desk" &&
-    Boolean(selectedTask(state)?.pending_input);
+    Boolean(task?.pending_input || task?.project_review);
 
   return (
     !state.busy &&

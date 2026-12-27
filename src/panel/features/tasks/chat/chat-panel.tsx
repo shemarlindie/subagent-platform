@@ -17,7 +17,6 @@ import { composerMode, draftRow } from "./chat-model.ts";
 import { ChatProgress } from "./chat-progress.tsx";
 import { Composer } from "./composer/composer.tsx";
 import { MessageQueue } from "./queue/message-queue.tsx";
-import { TaskFolderTrustNotice } from "./task-folder-trust-notice.tsx";
 import { ChatTimeline } from "./timeline/chat-timeline.tsx";
 
 type ChatPanelProps = { task?: Task; taskId: string };
@@ -202,15 +201,6 @@ export const ChatPanel = memo(function ChatPanel({
           }
           onClick={returnToLatest(scrollToLatest)}
         />
-        {task?.folder_trust_pending &&
-          task.workspace &&
-          !task.workspace_removed && (
-            <TaskFolderTrustNotice
-              key={task.id}
-              taskId={task.id}
-              repository={task.repository}
-            />
-          )}
         <ChatProgress
           agentFooterRef={setAgentFooter}
           task={task}
@@ -229,15 +219,17 @@ export const ChatPanel = memo(function ChatPanel({
           />
         )}
         {/* Keyed so draft and errors stay with their task. */}
-        <Composer
-          key={`composer:${taskId}`}
-          task={task}
-          taskId={taskId}
-          budgetApplyVersion={budgetApplyVersion}
-          disabled={!ready}
-          onSend={returnToLatest(resumeFollowing)}
-          onCollapse={pinned ? resumeFollowing : undefined}
-        />
+        {!task?.project_review && !task?.project_cancelled && (
+          <Composer
+            key={`composer:${taskId}`}
+            task={task}
+            taskId={taskId}
+            budgetApplyVersion={budgetApplyVersion}
+            disabled={!ready}
+            onSend={returnToLatest(resumeFollowing)}
+            onCollapse={pinned ? resumeFollowing : undefined}
+          />
+        )}
       </div>
     </div>
   );

@@ -203,7 +203,7 @@ test("commands sent or steered while a task waits to start run as turns of their
   c.steerQueued("alice", t.id, usage.message_id);
   assert.equal(sent.state, "queued");
   c.concurrency = 1;
-  void c.schedule();
+  c.schedule();
   await until(() => store.get(t.id, "alice").turn === 3);
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.match(recorder.prompts[0] ?? "", /Also check the tests$/);

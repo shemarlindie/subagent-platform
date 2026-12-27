@@ -87,7 +87,8 @@ Ask in a chat:
 - **Codex:** _"Ask Claude to find out why the login test is flaky."_
 
 By default, workers use your current checkout. To keep their edits separate, ask
-for a worktree.
+for a worktree. If the worker is **Waiting for project approval**, open **Needs
+you** to [review the checkout](docs/panel-guide.md#review-a-checkout).
 
 To open the Delegated Work panel:
 

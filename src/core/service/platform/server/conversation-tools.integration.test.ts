@@ -910,6 +910,7 @@ test("an update wait returns the panel view as of its revision, except for draft
       "json_bytes",
       "list",
       "pending",
+      "project_reviews",
       "projects",
       "settings",
     ]);

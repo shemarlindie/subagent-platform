@@ -10,7 +10,6 @@ import { titleCase } from "../../../core/shared/text.ts";
 import { codexMetadata } from "./metadata.ts";
 import {
   codexSettings,
-  loadProjectSettings,
   profileChoices,
   profileLabels,
   settingRow,
@@ -106,12 +105,11 @@ export const codexDefinition = {
         profileLabels[effective.permission_profile];
     }
 
-    facts["Load project settings"] = project_config ? "On" : "Off";
+    const loaded =
+      project_config &&
+      task.turn >= (options.data.project_trust_from_turn ?? 0);
 
-    if (project_config && !loadProjectSettings(options.data, task.turn)) {
-      facts["Load project settings"] = "On from next turn";
-    }
-
+    facts["Load project settings"] = loaded ? "On" : "Off";
     facts["Use integrations"] = integrations ? "On" : "Off";
     facts["Subagents requested"] = subagents ? "On" : "Off";
 

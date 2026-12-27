@@ -24,11 +24,12 @@ import type { ProviderMetadata } from "../../../../core/shared/providers/metadat
 import { type ProviderReadiness } from "../../../../core/shared/providers/types.ts";
 import type { SharedSettings } from "../../../../core/shared/settings/settings-schema.ts";
 import { slashCommand } from "../../../../core/shared/tasks/conversation/commands.ts";
-import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
-import { claudeMetadata } from "../../shared/metadata.ts";
+import type { Task } from "../../../../core/shared/tasks/model.ts";
+import { claudeCapabilities, claudeMetadata } from "../../shared/metadata.ts";
 import { claudeSettingsSchema } from "../../shared/settings.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 import { ClaudeCli, claudeCliSupport } from "../configuration/executable.ts";
+import { claudeProjectSettings } from "../configuration/project-settings.ts";
 import type { SettingsReader } from "../configuration/session-settings.ts";
 import { cachedSignInEnd } from "../configuration/sign-in.ts";
 import { claudeTaskPolicy } from "../configuration/task-policy.ts";
@@ -81,22 +82,17 @@ const usesSettings = (settings?: SharedSettings) =>
 export class ClaudeAgentProvider implements Provider {
   id = "claude";
   taskPolicy = claudeTaskPolicy;
-  metadata: ProviderMetadata = claudeMetadata;
-  capabilities = {
-    interrupt: true,
-    session_continue: true,
-    session_state_portable: false,
-    interactive_input: true,
-    worktree: true,
-    cost_budget: true,
-    runtime_budget: true,
-    token_budget: false,
-    // Settings can turn subagents off per user.
-    subagents: true,
-    parallel_subagents: true,
-    dynamic_subagents: false,
-    slash_commands: true,
+  projectSettings = {
+    independentModels: (settings: SharedSettings) => !usesSettings(settings),
+    ...claudeProjectSettings(() => {
+      this.discoveries = new ClaudeDiscoveries(this.launch, this.cli);
+      this.commandLists = new ClaudeCommands(this.launch, this.cli);
+    }),
+    installation: (refresh: boolean) => this.cli.status({ refresh }),
   };
+
+  metadata: ProviderMetadata = claudeMetadata;
+  capabilities = { ...claudeCapabilities };
 
   private discoveries: ClaudeDiscoveries;
   private commandLists: ClaudeCommands;
@@ -210,7 +206,7 @@ export class ClaudeAgentProvider implements Provider {
 
   async taskModels(task: Task) {
     const { claude_code_settings } = readClaudeTaskOptions(task).claude_policy;
-    const folder = taskFolder(task);
+    const folder = task.repository;
 
     return (await this.discoveries.get(claude_code_settings, folder)).models();
   }
@@ -446,7 +442,7 @@ export class ClaudeAgentProvider implements Provider {
         }
 
         localOutput = normalize(c, m, measured) ?? localOutput;
-        this.planUsage.fromMessage(m, Boolean(options.settingSources?.length));
+        this.planUsage.fromMessage(m);
 
         recordFastMode(c, m);
 
@@ -535,7 +531,7 @@ export class ClaudeAgentProvider implements Provider {
       inbox.end();
       stream.close();
       // The turn's requests count against the plan.
-      this.planUsage.refresh(Boolean(options.settingSources?.length));
+      this.planUsage.refresh();
     }
   }
 

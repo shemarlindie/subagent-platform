@@ -4,6 +4,7 @@ import { access, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { WORKER_SERVER } from "../src/providers/claude/service/runtime/worker-tool-names.ts";
+import { configureClaude, startClaude } from "./live-claude-project.mjs";
 
 /** Exercise each settings switch independently against the parity fixture. */
 export async function runIsolatedScenario({
@@ -20,11 +21,9 @@ export async function runIsolatedScenario({
     ]) {
       await rm(join(root, "hook-fired"), { force: true });
 
-      control.settings.update("verification", {
-        set: { providers: { claude: settings } },
-      });
+      configureClaude(control, settings);
 
-      const task = await control.start("verification", {
+      const task = await startClaude(control, {
         ...taskBase,
         worker_profile: "reviewer",
         conversation_id: "isolated-verification",

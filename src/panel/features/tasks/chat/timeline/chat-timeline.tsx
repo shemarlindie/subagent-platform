@@ -142,7 +142,7 @@ export function ChatTimeline({
 
   const loading = !task || !items || !positionRestored;
 
-  const { historyRef, animateArrivals } = useHistoryMotion(
+  const { historyRef, pendingRef, animateArrivals } = useHistoryMotion(
     task?.id,
     loading,
     onContentChange,
@@ -303,7 +303,11 @@ export function ChatTimeline({
           onApply={onBudgetApply}
         />
       )}
-      {task && <PendingInput task={task} />}
+      {task && (
+        <div className="chat-pending" ref={pendingRef}>
+          <PendingInput task={task} />
+        </div>
+      )}
     </div>
   );
 }

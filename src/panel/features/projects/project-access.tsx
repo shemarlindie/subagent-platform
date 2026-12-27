@@ -8,6 +8,10 @@ import {
 import { Button } from "../../shared/components/button/button.tsx";
 import type { ProjectAccessState } from "./types.ts";
 
+function focusError(error: HTMLParagraphElement | null) {
+  error?.focus();
+}
+
 interface ProjectAccessProps {
   review: ProjectAccessState;
   inline: boolean;
@@ -43,19 +47,27 @@ export function ProjectAccess({ review, inline }: ProjectAccessProps) {
 
   const content = (
     <>
-      <code className="managed-project-path project-access-path" dir="ltr">
-        {repository}
-      </code>
-      <Description>
-        Approval applies across chats and includes linked worktrees. After
-        approval, start the task again or ask Codex to retry.
-      </Description>
-      {!connected && <p role="status">{connection}</p>}
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
+      <div
+        className={inline ? undefined : "decision-body scroll-fade"}
+        tabIndex={inline ? undefined : 0}
+      >
+        <code className="managed-project-path project-access-path" dir="ltr">
+          {repository}
+        </code>
+        <Description>
+          Approval applies across chats and includes linked worktrees.
+        </Description>
+        {!connected && <p role="status">{connection}</p>}
+        {saving && <p role="status">Adding project…</p>}
+        {connected && !saving && !error && (
+          <p>After approval, start the task again or ask Codex to retry.</p>
+        )}
+        {error && (
+          <p className="form-error" role="alert" tabIndex={-1} ref={focusError}>
+            {error}
+          </p>
+        )}
+      </div>
       <footer>
         <Button ref={cancel} disabled={saving} onClick={dismiss}>
           Cancel
@@ -63,9 +75,11 @@ export function ProjectAccess({ review, inline }: ProjectAccessProps) {
         <Button
           variant="primary"
           disabled={saving || busy || !connected}
+          focusableWhenDisabled
+          aria-busy={saving}
           onClick={() => void projects.approveAccess(review)}
         >
-          {saving ? "Adding…" : label}
+          {label}
         </Button>
       </footer>
     </>
@@ -85,7 +99,7 @@ export function ProjectAccess({ review, inline }: ProjectAccessProps) {
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="dialog-overlay project-access-overlay" />
         <AlertDialog.Popup
-          className="dialog project-access"
+          className="dialog decision-dialog project-access"
           initialFocus={cancel}
           finalFocus={restoreFocus}
         >

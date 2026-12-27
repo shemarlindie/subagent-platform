@@ -41,7 +41,7 @@ export function defaultTask(tasks: Task[]) {
   const listed = tasks.filter((task) => !task.archived_at);
 
   return (
-    listed.find((task) => task.pending_input) ??
+    listed.find((task) => task.pending_input || task.project_review) ??
     listed.find((task) => !terminal(task)) ??
     listed[0]
   );

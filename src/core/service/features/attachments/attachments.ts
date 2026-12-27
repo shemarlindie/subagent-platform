@@ -344,6 +344,14 @@ export class Attachments {
     }
   }
 
+  /** Drop a cancelled first request's metadata in the same transaction as its wait. */
+  cancelStart(taskId: string) {
+    this.store.database.orm
+      .delete(taskAttachments)
+      .where(eq(taskAttachments.task_key, taskKey(taskId)))
+      .run();
+  }
+
   /** Saves the metadata. */
   save(taskId: string, rows: TaskAttachment[]) {
     if (!rows.length) return;

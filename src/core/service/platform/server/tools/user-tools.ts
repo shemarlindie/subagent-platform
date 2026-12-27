@@ -1,9 +1,11 @@
 import { z } from "zod";
 
 import { panelAttachmentsSchema } from "../../../../shared/attachments/model.ts";
-import { folderDecision } from "../../../../shared/projects/folder-trust.ts";
+import {
+  groupAnswer,
+  manualAnswer,
+} from "../../../../shared/projects/project-review.ts";
 import { budgetRaiseSchema } from "../../../../shared/tasks/model.ts";
-import { FolderTrustRequired } from "../../../features/providers/folder-trust.ts";
 import { aboutInfo, openDataDirectory } from "../../service/about.ts";
 import { activeRuntime } from "../../wsl/windows-host.ts";
 import { activityTools } from "./activity-tools.ts";
@@ -73,26 +75,37 @@ export function userTools(
       ...tools.start_task,
       schema: tools.start_task.schema.extend({
         attachments: panelAttachmentsSchema,
-        folder_trust: z.union([z.literal(true), folderDecision]).optional(),
+        project_answer: manualAnswer.optional(),
       }),
       // The panel already shows the new task, so it opens no inline panel.
       panel: false,
       description:
         "User interface only: create a task with the user-selected native permission mode.",
-      run: async ({ folder_trust, ...input }, directory) => {
-        try {
-          return await startTaskFromTool(
-            context,
-            "user",
-            directory,
-            input,
-            folder_trust,
-          );
-        } catch (error) {
-          if (error instanceof FolderTrustRequired) return error.prompt;
-          throw error;
+      run: async ({ project_answer, ...input }, directory) => {
+        if (project_answer?.action === "cancel") {
+          c.manualStarts.cancel(owner, project_answer.request_id);
+
+          return { cancelled: true };
         }
+
+        const task = await startTaskFromTool(
+          context,
+          "user",
+          directory,
+          input,
+          project_answer ?? true,
+        );
+
+        return "project_review" in task && task.project_review
+          ? { project_review: task.project_review }
+          : task;
       },
+    }),
+    app_answer_project_review: tool({
+      description:
+        "User interface only. Decide the listed requests for one worker and checkout.",
+      schema: groupAnswer,
+      run: (answer) => c.reviews.answer(owner, answer),
     }),
     app_send_message: tool({
       ...tools.send_message,

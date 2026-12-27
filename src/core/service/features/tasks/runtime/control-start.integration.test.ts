@@ -588,7 +588,7 @@ test("a turn queued before its project is removed fails instead of running", asy
   const queued = await c.start("owner", input(repo), testHost);
   await c.removeProject("owner", repository);
   c.concurrency = 1;
-  void c.schedule();
+  c.schedule();
 
   await until(() => store.get(queued.id, "owner").status === "failed");
 
@@ -838,24 +838,18 @@ test("a reasoning level a request names above the managed cap fails, and a saved
   assert.equal((await start({})).reasoning_effort, "xhigh");
 });
 
-test("a profile's bare model runs the task on the only provider that lists it in the project", async () => {
+test("bare models use only a unique cached catalog outside the project", async () => {
   const { c, repo } = await underPolicy(undefined);
   const claude = c.providers.get("claude");
   assert.ok(claude);
 
-  // Only the project's own settings add the model.
-  claude.models = async (_, repository) =>
-    repository === (await realpath(repo))
-      ? [{ value: "opus", displayName: "Opus", description: "" }]
-      : [];
-
-  // Signed in since the last check, which only a retry notices.
-  claude.readiness = async (options) => ({
-    ready: !!options?.retryFailed,
-    details: {},
-  });
-
-  c.providers.set("fixture", new TestProvider());
+  const check = vi.fn(async () => ({ ready: true, details: {} }));
+  const choice = { value: "opus", displayName: "Opus", description: "" };
+  claude.readiness = check;
+  claude.models = async () => [choice];
+  const other: Provider = new TestProvider();
+  other.readiness = check;
+  c.providers.set("fixture", other);
 
   c.settings.update(
     "alice",
@@ -870,17 +864,38 @@ test("a profile's bare model runs the task on the only provider that lists it in
 
   const { provider: _, ...request } = input(repo);
 
-  const task = await c.start(
-    "alice",
-    {
-      ...request,
-      worker_profile: "implementer",
-    },
-    testHost,
-  );
+  const start = (model?: string) =>
+    c.start("alice", { ...request, model }, testHost);
 
+  await assert.rejects(start(), /Name the worker provider/);
+  await assert.rejects(start("opus"), /Name the worker provider/);
+  assert.equal(check.mock.calls.length, 0);
+
+  await c.availableWorkers("alice", repo);
+  await assert.rejects(start("opus"), /Name the worker provider/);
+  await c.availableWorkers("alice");
+  // A failed refresh keeps the last valid catalog until it expires.
+  vi.spyOn(claude, "models").mockRejectedValueOnce(new Error("Offline"));
+  await c.availableWorkers("alice");
+  check.mockClear();
+  const task = await start();
   assert.equal(task.provider, "claude");
   assert.equal(task.model, "opus");
+  assert.equal(check.mock.calls.length, 1);
+
+  other.models = async () => [choice];
+  await c.availableWorkers("alice");
+  check.mockClear();
+  await assert.rejects(start(), /Name the worker provider/);
+
+  await assert.rejects(
+    c.start("alice", { ...request, repository: join(repo, "..") }, testHost),
+    /outside allowed roots/,
+  );
+
+  assert.equal(check.mock.calls.length, 0);
+  assert.equal((await start("claude:opus")).provider, "claude");
+  assert.equal(check.mock.calls.length, 1);
 });
 
 test("failed discovery blocks no start", async () => {

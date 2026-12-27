@@ -29,6 +29,8 @@ export class ActiveTurn {
     readonly task: Task,
     private control: Control,
     readonly done: Promise<void>,
+    /** Recheck the queued start while provider discovery yields. */
+    readonly checkProject?: () => void,
   ) {
     this.input = new PendingInput(
       task,

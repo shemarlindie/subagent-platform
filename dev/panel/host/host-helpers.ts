@@ -10,6 +10,7 @@ import { PANEL_THEMES, PANEL_WIDTHS } from "../presets.ts";
 import type { PreviewRuntime } from "../scenarios/about.ts";
 import { withLongList } from "../scenarios/long-list-scenarios.ts";
 import type { PreviewPlanUsageState } from "../scenarios/plan-usage.ts";
+import { previewReview } from "../scenarios/project-reviews.ts";
 import { previewTool, type PreviewOptions } from "../scenarios/tools.ts";
 import { saveSettings } from "../scenarios/view-tools.ts";
 
@@ -79,11 +80,15 @@ export function fixtureProjectEdit(
   const { addedProjects, removedProjects = [], projectNames = {} } = edits;
 
   if (tool === "app_register_project") {
-    const { repository } = result as { repository: string };
+    const { repository, name } = result as {
+      repository: string;
+      name?: string;
+    };
 
     return {
       ...edits,
       addedProjects: [...new Set([...addedProjects, repository])],
+      ...(name && { projectNames: { ...projectNames, [repository]: name } }),
       removedProjects: removedProjects.filter((path) => path !== repository),
     };
   }
@@ -320,6 +325,8 @@ const fixtureReadTools = new Set([
   "app_get_file_change",
   "app_get_turn_activity",
   "app_list_commands",
+  "app_list_project_approvals",
+  "app_read_folder_trust",
   "list_projects",
   "app_list_tasks",
   "list_workers",
@@ -361,6 +368,9 @@ export function fixtureResult(
   args: Record<string, unknown>,
   { longTaskList, ...options }: FixtureOptions,
 ) {
+  const review = previewReview(name, args);
+  if (review) return review;
+
   return name === "app_update_settings"
     ? saveSettings(args.set)
     : previewTool(name, args, longTaskList ? withLongList(options) : options);

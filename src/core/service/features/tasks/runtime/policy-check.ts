@@ -46,9 +46,6 @@ function explicitMode(provider: Provider, input: Start) {
     : undefined;
 }
 
-/** Which choices a start request makes itself, as opposed to saved defaults. */
-export type Requested = { model: boolean; effort: boolean; speed: boolean };
-
 /** Unknown models and unknown effort levels defer to the provider. */
 export function modelRejectingEffort(
   models: ModelChoice[],
@@ -91,7 +88,7 @@ export async function checkStartPolicy(
   provider: Provider,
   input: Start,
   defaults: SharedSettings,
-  requested: Requested,
+  requested: NonNullable<Task["pending_start"]>,
   repository: string,
   catalog: () => Promise<ModelChoice[]>,
 ): Promise<
@@ -170,6 +167,7 @@ export async function limitTurnModel(
   provider: Provider,
   t: Task,
   defaults: SharedSettings,
+  checkProject?: () => void,
 ) {
   if (!t.model || !provider.policy) return undefined;
 
@@ -180,6 +178,8 @@ export async function limitTurnModel(
     .catch(() => undefined);
 
   if (!policy?.available_models) return undefined;
+
+  checkProject?.();
 
   const models =
     (await provider.models?.(defaults, repository).catch(() => [])) ?? [];

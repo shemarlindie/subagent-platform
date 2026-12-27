@@ -3,6 +3,7 @@ import { useEffect } from "react";
 
 import { buttonClass } from "../shared/components/button/button.tsx";
 import { Icon } from "../shared/components/icons/icons.tsx";
+import { Notice } from "../shared/components/notice/notice.tsx";
 import { useController, useSnapshot } from "./state/controller-context.tsx";
 import type { UndoNotice } from "./state/undo-history.ts";
 
@@ -40,6 +41,44 @@ export function UndoNotification({ notice, timeout }: UndoNotificationProps) {
         : controller.undo.undo(notice.steps),
     );
 
+  const failureTone = notice.offer ? "warning" : "error";
+
+  const copy = (
+    <>
+      <Toast.Title className="undo-text" title={notice.text} />
+      {notice.items && (
+        <Toast.Description render={<ul />} className="undo-items">
+          {notice.items.map((item, index) => (
+            <li key={index} title={item}>
+              <span className="text-ellipsis">{item}</span>
+            </li>
+          ))}
+          {notice.rest && (
+            <li className="undo-rest">
+              <span className="text-ellipsis">{notice.rest}</span>
+            </li>
+          )}
+        </Toast.Description>
+      )}
+    </>
+  );
+
+  const actions = (
+    <>
+      {notice.offer && (
+        <Toast.Action data-action={notice.offer} disabled={busy} onClick={step}>
+          {notice.offer === "redo" ? "Redo" : "Undo"}
+        </Toast.Action>
+      )}
+      <Toast.Close
+        aria-label="Dismiss"
+        className={buttonClass("ghost", { className: "toast-close" })}
+      >
+        <Icon name="close" size={8} />
+      </Toast.Close>
+    </>
+  );
+
   return (
     <Toast.Viewport className="toast-viewport">
       {toasts.map((toast) => (
@@ -50,38 +89,12 @@ export function UndoNotification({ notice, timeout }: UndoNotificationProps) {
           data-failed={notice.failed || undefined}
           swipeDirection={[]}
         >
-          <div className="undo-copy">
-            <Toast.Title className="undo-text" title={notice.text} />
-            {notice.items && (
-              <Toast.Description render={<ul />} className="undo-items">
-                {notice.items.map((item, index) => (
-                  <li key={index} title={item}>
-                    <span className="undo-item-text">{item}</span>
-                  </li>
-                ))}
-                {notice.rest && (
-                  <li className="undo-rest">
-                    <span className="undo-item-text">{notice.rest}</span>
-                  </li>
-                )}
-              </Toast.Description>
-            )}
-          </div>
-          {notice.offer && (
-            <Toast.Action
-              data-action={notice.offer}
-              disabled={busy}
-              onClick={step}
-            >
-              {notice.offer === "redo" ? "Redo" : "Undo"}
-            </Toast.Action>
-          )}
-          <Toast.Close
-            aria-label="Dismiss"
-            className={buttonClass("ghost", { className: "toast-close" })}
-          >
-            <Icon name="close" size={8} />
-          </Toast.Close>
+          <Notice
+            tone={notice.failed ? failureTone : "plain"}
+            icon={notice.failed ? undefined : "check-circle"}
+            message={copy}
+            inlineAction={actions}
+          />
         </Toast.Root>
       ))}
     </Toast.Viewport>

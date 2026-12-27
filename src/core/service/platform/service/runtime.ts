@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -72,4 +72,11 @@ export const minimumNode = Number(manifest.engines.node.match(/\d+/)[0]);
 /** The service database, shared with the projects CLI. */
 export function databasePath(data: string) {
   return join(data, "service.sqlite");
+}
+
+/** Git records real paths. The worktrees folder may not exist on first use. */
+export function worktreeRoot(data: string) {
+  const root = join(realpathSync.native(data), "worktrees");
+
+  return existsSync(root) ? realpathSync.native(root) : root;
 }

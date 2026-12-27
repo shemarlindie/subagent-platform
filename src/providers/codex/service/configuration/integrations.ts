@@ -47,7 +47,7 @@ export function isParentPlugin(id: string) {
 }
 
 /** The parent plugin's MCP server names before and after its rename. */
-const parentServers = ["subagent-extension-for-codex", "subx"];
+export const parentServers = ["subagent-extension-for-codex", "subx"];
 
 /** The parent plugin and its service proxy must not load in workers, so they cannot delegate again. */
 export function workerIntegrations(

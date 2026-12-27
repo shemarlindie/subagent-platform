@@ -275,6 +275,7 @@ const interrupted = lifecycle(
     },
   ],
   ["task.queued"],
+  ["task.session_started", { reason: "project_settings" }],
   ["task.started", { turn: 2 }],
   [
     "task.turn_ended",

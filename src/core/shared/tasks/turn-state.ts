@@ -1,6 +1,11 @@
 import * as z from "zod";
 
-import { deliveries } from "./model.ts";
+import { projectScope } from "../projects/project-review.ts";
+import {
+  approvalModeSchema,
+  deliveries,
+  providerOptionsSchema,
+} from "./model.ts";
 
 /** A follow-up keeps its identity and any native submission receipt when it moves between queues. */
 const taskMessageSchema = z.looseObject({
@@ -19,6 +24,25 @@ const queuedMessageSchema = taskMessageSchema.extend({
 
 /** State shared by the task scheduler and task storage. */
 export const turnStateSchema = z.object({
+  /** Explicit choices needed to check a deferred start against live worker policy. */
+  pending_start: z
+    .strictObject({
+      model: z.boolean(),
+      effort: z.boolean(),
+      speed: z.boolean(),
+      options: providerOptionsSchema.optional(),
+      approval_mode: approvalModeSchema.optional(),
+    })
+    .optional(),
+  /** A reviewed opening is provisional until the worker can take the turn. */
+  pending_opening: projectScope.optional(),
+  /** The original path may resolve to a subfolder of the selected checkout. */
+  checkout_alias: z
+    .strictObject({ path: z.string(), target: z.string() })
+    .optional(),
+  /** The earliest turn whose context may be replayed after a project access change. */
+  replay_from_turn: z.number().int().positive().optional(),
+  project_cancelled: z.literal(true).optional(),
   /** Limits raised after this turn stopped at a budget. */
   budget_raised_for_turn: z
     .looseObject({

@@ -1,20 +1,15 @@
 .undo-toast {
   max-width: 480px;
-  padding: 6px 6px 6px 12px;
 }
-/* A failure takes the warning accent that notices use. */
-.undo-toast[data-failed] {
-  border-left: 2px solid var(--warn);
-}
-.undo-copy {
-  flex: 1;
-  min-width: 0;
+.undo-toast > .notice {
+  /* The floating toast takes its width from the message. */
+  container-type: normal;
 }
 .undo-text {
   margin: 0;
   font-size: inherit;
   font-weight: inherit;
-  line-height: 1.4;
+  line-height: inherit;
   overflow-wrap: anywhere;
 }
 /* Long summaries wrap to two lines. A failure's reason shows in full. */
@@ -43,17 +38,11 @@
 .undo-items .undo-rest::before {
   visibility: hidden;
 }
-.undo-item-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* With a list, the buttons stay beside the summary line, centered on it. */
-.undo-toast:has(.undo-items) {
+.undo-toast:has(.undo-items) .notice-row {
   align-items: flex-start;
 }
-.undo-toast:has(.undo-items) .undo-copy {
+.undo-toast:has(.undo-items) .notice-summary {
   padding-top: 7px;
 }
 /* Centers the smaller dismiss button on the Undo or Redo button. */

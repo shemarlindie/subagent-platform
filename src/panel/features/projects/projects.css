@@ -276,20 +276,169 @@
   overflow-wrap: anywhere;
 }
 
-.project-access-overlay,
-.folder-trust-overlay {
+.project-access-overlay {
   z-index: 12;
 }
-.project-access.dialog,
-#folder-trust-dialog.dialog {
+.project-access.dialog {
   z-index: 13;
-  width: min(420px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - 32px));
   overflow-wrap: anywhere;
+}
+.project-access .decision-body {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  line-height: 1.4;
+}
+.project-access .decision-body > * {
+  margin: 0;
 }
 .project-access-path {
   white-space: pre-wrap;
 }
-.folder-trust-actions {
+
+.project-access.dialog,
+.dialog[data-kind="checkout-list"],
+.dialog[data-kind="folder-trust"],
+.dialog[data-kind="project-approval"] {
+  height: 360px;
+}
+.dialog[data-kind="start-review"] {
+  height: 460px;
+}
+.dialog[data-kind="project-reviews"] {
+  display: flex;
+  flex-direction: column;
+  height: 500px;
+}
+/* Reserve the selector rows and stack depth as requests arrive or leave. */
+.dialog[data-kind="project-reviews"] .card-stack {
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  padding-bottom: calc(2 * var(--peek-step));
+  isolation: isolate;
+}
+.dialog[data-kind="project-reviews"] .card-progress {
+  flex: none;
+  flex-flow: column nowrap;
+  align-items: stretch;
+  height: 76px;
+}
+.dialog[data-kind="project-reviews"] .card-steps {
+  row-gap: 7px;
+  min-height: 0;
+  padding: 3px;
+  margin: -3px 0 -3px -3px;
+  overflow: auto;
+  scroll-snap-type: y proximity;
+  scroll-padding-block: 3px;
+}
+.dialog[data-kind="project-reviews"] .card-step {
+  white-space: nowrap;
+  scroll-snap-align: start;
+}
+.project-review {
   display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 8px;
+  min-height: 0;
+  margin-inline: -4px;
+  font-size: var(--font-text-sm-size);
+  overflow-wrap: anywhere;
+}
+.review-content {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 4px;
+  margin-block: -4px;
+  overflow: auto;
+}
+.project-review .notice-actions {
+  margin-inline: 4px;
+}
+.review-content > .form-error,
+.project-review .stack-heading {
+  margin: 0;
+}
+/* On short panels the pinned MCP choice would leave only a few lines for the decision. */
+@media (height < 540px) {
+  .project-review {
+    grid-template-rows: auto auto;
+    align-content: start;
+    padding-bottom: 4px;
+    overflow: auto;
+    scroll-padding-block: 4px;
+  }
+  .review-content {
+    overflow: visible;
+  }
+}
+@media (width > 640px) {
+  .project-access.dialog,
+  .dialog[data-kind="checkout-list"],
+  .dialog[data-kind="folder-trust"],
+  .dialog[data-kind="project-approval"] {
+    height: 300px;
+  }
+  .dialog[data-kind="start-review"] {
+    height: 400px;
+  }
+  .dialog[data-kind="project-reviews"] .card-progress {
+    height: 52px;
+  }
+}
+.project-servers {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  cursor: pointer;
+}
+.project-servers .form-note {
+  display: grid;
+  margin-top: 4px;
+}
+.project-servers .form-note > span {
+  grid-area: 1 / 1;
+}
+.project-servers .form-note [aria-hidden="true"] {
+  visibility: hidden;
+}
+footer:has(> .project-servers) {
+  flex-wrap: wrap;
+}
+:is(footer, .notice-actions) > .project-servers {
+  flex-basis: 100%;
+}
+
+.approval-feedback {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.approval-actions {
+  min-height: 34px;
+  margin-top: 6px;
+}
+.approval-actions .text-button {
+  min-height: 34px;
+  margin-right: auto;
+}
+
+.dialog[data-kind="checkout-list"] .chevron {
+  transform: rotate(-90deg);
+}
+.dialog[data-kind="checkout-list"] .select-item {
+  padding-inline: 8px;
+  margin-inline: -8px;
+}
+
+.dialog[data-kind="checkout-list"] .lookup-search {
+  margin: 3px 0 6px;
+}
+.dialog[data-kind="checkout-list"] .select-empty {
+  text-align: center;
 }

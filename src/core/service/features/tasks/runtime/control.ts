@@ -13,12 +13,11 @@ import {
   type Task,
   type TaskMessage,
 } from "../../../../shared/tasks/model.ts";
-import { now } from "../../../../shared/time.ts";
 import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
 import { Changes } from "../../changes/changes.ts";
-import { approvedFolder, type Projects } from "../../projects/projects.ts";
+import type { Projects } from "../../projects/projects.ts";
 import { RunError } from "../../providers/run-error.ts";
 import { type Provider } from "../../providers/types.ts";
 import { Settings } from "../../settings/settings.ts";
@@ -49,8 +48,13 @@ import {
 } from "./budget.ts";
 import { observeExecution } from "./execution-logging.ts";
 import { executionOwner } from "./execution-owner.ts";
+import { ManualStarts } from "./manual-starts.ts";
 import { speedRejection } from "./policy-check.ts";
+import { approvedTask } from "./project-check.ts";
+import { holdProject, reviewFollowUp } from "./project-decision.ts";
 import { ProjectGuard } from "./project-guard.ts";
+import { checkQueuedProject } from "./project-launch.ts";
+import { ProjectReviews } from "./project-reviews.ts";
 import { QueueWaits } from "./queue-wait.ts";
 import {
   advanceQueue,
@@ -58,6 +62,7 @@ import {
   commitQueue,
   editQueuedMessage,
   holdSteer,
+  interruptQueued,
   joinsUnsent,
   moveQueuedMessage,
   queueSent,
@@ -80,8 +85,11 @@ import {
 } from "./send-requests.ts";
 import { decideDelivery, uncertainSteer } from "./steer-delivery.ts";
 import { TaskChanges } from "./task-changes.ts";
-import { DeletionSelection, type ProjectSelection } from "./task-deletion.ts";
-import { trustTaskFolder } from "./task-folder-trust.ts";
+import {
+  DeletionSelection,
+  type ProjectRemoval,
+  type ProjectSelection,
+} from "./task-deletion.ts";
 import { TaskModels } from "./task-models.ts";
 import { startTask, type StartArguments } from "./task-start.ts";
 import { measureTaskWait, recordTaskTiming, sendRef } from "./timing.ts";
@@ -93,7 +101,12 @@ import {
   rootReply,
 } from "./turn-outcome.ts";
 import { countTurn } from "./turn-startup.ts";
-import { worker, workerStatus, type CatalogRead } from "./worker-status.ts";
+import {
+  readWorkers,
+  worker,
+  WorkerCatalogs,
+  type CatalogRead,
+} from "./worker-status.ts";
 
 export class Control {
   changes: Changes;
@@ -114,7 +127,7 @@ export class Control {
   private sendRequests: SendRequests;
   /** Observes queue waits for the timing log. */
   private queueWaits = new QueueWaits();
-  scheduling = false;
+  private preparing = new Set<string>();
   stopped = false;
   /** Whether a newer service is taking over once running turns end. */
   draining = false;
@@ -138,7 +151,8 @@ export class Control {
   /** The panel's activity pages, with each task's tally of older events. */
   activity: ActivityPages;
   taskModels: TaskModels;
-  /** Changes with each attempt to save folder trust and each service start, so forms reread their models. */
+  readonly catalogs = new WorkerCatalogs();
+  /** Invalidates panel reads when trust or worker settings change and after a service restart. */
   folderTrustRevision = randomUUID();
   projects?: Projects;
   attachments: Attachments;
@@ -148,6 +162,8 @@ export class Control {
   /** The data directory, which holds the worktrees and task folders. */
   private data: string;
   private projectGuard = new ProjectGuard();
+  readonly manualStarts = new ManualStarts();
+  readonly reviews = new ProjectReviews(this, this.projectGuard);
   constructor(
     public store: Store,
     public workspaces: Workspaces,
@@ -165,7 +181,10 @@ export class Control {
       store.database,
       () => [...providers.keys()],
       (id) => providerMetadata(id, providers.get(id)?.metadata),
-      (owner) => store.markChanged(owner),
+      (owner, providersChanged) => {
+        if (providersChanged) this.projectSettingsChanged();
+        store.markChanged(owner);
+      },
     );
 
     this.taskData = new TaskFolders(join(this.data, "tasks"));
@@ -183,7 +202,11 @@ export class Control {
     this.activity = new ActivityPages(store);
 
     this.taskModels = new TaskModels(
-      (task) => this.approvedProvider(task),
+      async (task) => {
+        const read = await approvedTask(this, task);
+
+        return (await read?.provider.taskModels?.(read.task)) ?? [];
+      },
       (owner) => store.markChanged(owner),
     );
 
@@ -192,12 +215,21 @@ export class Control {
     for (const provider of providers.values()) {
       provider.planUsage?.watch(() => store.sharedChanged());
 
-      provider.folderTrust?.watch(() => {
-        this.folderTrustRevision = randomUUID();
-        this.taskModels.clear();
-        store.sharedChanged();
-      });
+      provider.folderTrust?.watch(() => this.projectSettingsChanged());
     }
+  }
+
+  /** Do not publish an old model or command list after a settings or trust change. */
+  projectSettingsChanged() {
+    this.folderTrustRevision = randomUUID();
+    this.taskModels.clear();
+    this.catalogs.clear();
+
+    for (const provider of this.providers.values()) {
+      provider.projectSettings?.clear();
+    }
+
+    this.store.sharedChanged();
   }
 
   async recover() {
@@ -223,6 +255,8 @@ export class Control {
 
     // Workers exit with the service, so a turn never outlives it.
     for (const t of this.store.withStatus(busyStatuses)) {
+      if (t.project_review) continue;
+
       if (t.status === "queued") {
         this.queueWaits.queued(t.id, "recovery");
         continue;
@@ -240,7 +274,7 @@ export class Control {
       );
     }
 
-    void this.schedule();
+    this.schedule();
 
     // Cleanup that fell due while the service was stopped runs now.
     this.cleanArchives();
@@ -258,15 +292,12 @@ export class Control {
     });
   }
 
-  /**
-   * Whether no task is running, starting, queued or waiting, so stopping
-   * interrupts nothing.
-   */
+  /** Stored project reviews can wait across restarts without a running worker. */
   idle() {
     return (
-      !this.scheduling &&
+      !this.preparing.size &&
       !this.active.size &&
-      !this.store.withStatus(busyStatuses).length
+      !this.store.withStatus(busyStatuses).some((t) => !t.project_review)
     );
   }
 
@@ -275,35 +306,33 @@ export class Control {
   }
 
   /**
-   * Workers as tasks in `repository` would find them. An unapproved or unknown
-   * folder reads what applies outside any project, so nothing launches there.
+   * Before approval only report static capabilities, the installed version and
+   * any known project-independent models. Even a personal helper can run code.
    */
   async availableWorkers(
     owner: string,
     repository?: string,
     catalog?: CatalogRead,
   ) {
-    const folder = await approvedFolder(this, repository);
-
-    return Promise.all(
-      [...this.providers.values()].map((provider) =>
-        workerStatus(provider, this.settings.shared(owner), folder, catalog),
-      ),
-    );
+    return readWorkers(this, owner, repository, catalog);
   }
 
   async start(...request: StartArguments) {
     const t = await startTask(this, this.projectGuard, ...request);
 
-    this.queueWaits.queued(t.id, "start");
-    void this.schedule();
+    if (t.status === "queued") this.startQueued(t);
 
     return t;
   }
 
-  async schedule() {
-    if (this.scheduling || this.stopped) return;
-    this.scheduling = true;
+  startQueued(t: Task) {
+    this.queueWaits.queued(t.id, "start");
+    this.schedule();
+  }
+
+  schedule() {
+    if (this.stopped) return;
+
     const scanStarted = performance.now();
     let taskCount = 0;
     let scannedCount = 0;
@@ -312,22 +341,23 @@ export class Control {
       const tasks = this.store.withStatus(["queued"]);
       taskCount = tasks.length;
 
-      for (const t of tasks) {
+      for (const task of tasks) {
         scannedCount++;
-        if (this.active.size >= this.concurrency) break;
+        if (this.active.size + this.preparing.size >= this.concurrency) break;
 
-        if (this.deleting.has(t.id) || this.worktreeChanges.has(t.id)) continue;
-        if (this.sessionArchiving.has(t.id)) continue;
+        const { id } = task;
+        if (this.deleting.has(id) || this.worktreeChanges.has(id)) continue;
+        if (this.sessionArchiving.has(id) || this.preparing.has(id)) continue;
 
-        t.status = "starting";
-        countTurn(t);
-        delete t.run_started_at;
-        this.store.save(t);
-        this.activate(t);
+        const provider = this.providers.get(task.provider);
+
+        if (provider?.projectSettings) {
+          void this.prepareQueued(task, provider);
+        } else {
+          this.activate(task);
+        }
       }
     } finally {
-      this.scheduling = false;
-
       recordTaskTiming({
         phase: "scheduler_scan",
         duration_ms: performance.now() - scanStarted,
@@ -337,9 +367,39 @@ export class Control {
     }
   }
 
-  private activate(t: Task) {
+  /** A slow Git checkout must leave the other places in the queue available. */
+  private async prepareQueued(task: Task, provider: Provider) {
+    const { id } = task;
+    this.preparing.add(id);
+
+    const ready = await this.worktreeChanges.track(
+      id,
+      checkQueuedProject(this, provider, task, () => this.preparing.has(id)),
+    );
+
+    const pending = this.preparing.delete(id);
+    if (this.stopped) return;
+
+    if (
+      pending &&
+      ready &&
+      !this.deleting.has(id) &&
+      !this.sessionArchiving.has(id)
+    ) {
+      this.activate(ready.task, ready.check);
+    } else {
+      if (pending && !ready) this.queueWaits.ended(id, "aborted");
+      this.schedule();
+    }
+  }
+
+  private activate(t: Task, checkProject?: () => void) {
+    t.status = "starting";
+    countTurn(t);
+    delete t.run_started_at;
+    this.store.save(t);
     const completion = Promise.withResolvers<void>();
-    const active = new ActiveTurn(t, this, completion.promise);
+    const active = new ActiveTurn(t, this, completion.promise, checkProject);
 
     this.active.set(t.id, active);
     this.queueWaits.ended(t.id, "success", t.turn);
@@ -393,7 +453,7 @@ export class Control {
         finishStorage(outcome, t.turn);
         this.active.delete(t.id);
         this.queueWaits.capacity(this.active.size >= this.concurrency);
-        if (!this.stopped) queueMicrotask(() => void this.schedule());
+        if (!this.stopped) queueMicrotask(() => this.schedule());
       }
     }
   }
@@ -412,18 +472,29 @@ export class Control {
     return this.projects?.covers(t.repository, t.project) ?? true;
   }
 
-  /** Holds execution controls while asynchronous deletion removes task resources. */
-  private mutableTask(owner: string, id: string) {
+  /** Read the owned task, including edits held by an active turn. */
+  private currentTask(owner: string, id: string) {
     const task = this.store.get(id, owner);
     if (this.deleting.has(id)) throw new Error("Task is being deleted");
 
-    return task;
+    return this.active.get(id)?.task ?? task;
   }
 
-  trustTaskFolder(owner: string, id: string) {
-    return trustTaskFolder(this, this.projectGuard, () =>
-      this.currentTask(owner, id),
-    );
+  /** Project review blocks execution controls. Users can still manage the task. */
+  private executionTask(owner: string, id: string) {
+    const task = this.currentTask(owner, id);
+
+    if (task.project_review) {
+      throw new Error(
+        "Waiting for project approval. The user can review or cancel this request in Needs you.",
+      );
+    }
+
+    if (task.project_cancelled) {
+      throw new Error("This start was cancelled. Start a new task.");
+    }
+
+    return task;
   }
 
   /** Changes the display title, including the task held by an active turn. */
@@ -443,7 +514,7 @@ export class Control {
 
   /** Sets the speed of the task's next turn, if its models offer it. */
   async setSpeed(owner: string, id: string, speed: string) {
-    const current = this.currentTask(owner, id);
+    const current = this.executionTask(owner, id);
 
     const rejection = await speedRejection(
       () => this.taskModels.read(current),
@@ -454,7 +525,7 @@ export class Control {
     if (rejection) throw new Error(rejection);
 
     // The task can start a turn or be deleted during the read.
-    const task = this.currentTask(owner, id);
+    const task = this.executionTask(owner, id);
 
     task.next_speed = speed;
     this.store.save(task);
@@ -471,7 +542,7 @@ export class Control {
 
   /** Worktree actions wait until the task isn't running or about to. */
   idleWorktreeTask(owner: string, id: string) {
-    const t = this.mutableTask(owner, id);
+    const t = this.executionTask(owner, id);
 
     if (this.busy(t)) {
       throw new Error(
@@ -566,38 +637,36 @@ export class Control {
   async removeProject(
     owner: string,
     repository: string,
-    deleteTasks = false,
-    confirmation?: string,
-    deleteAgentTasks = false,
-    discardChanges = false,
+    options: ProjectRemoval = {},
   ) {
-    const projects = this.projects;
+    const { projects, projectGuard } = this;
 
     if (!projects) {
       throw new Error("Project management is unavailable in this service.");
     }
 
-    if (this.projectGuard.isRemoving(repository)) {
+    if (projectGuard.isRemoving(repository)) {
       throw new Error("Project task data is being removed");
     }
 
-    const remove = () => projects.remove(repository, true);
-
-    if (deleteTasks) {
+    if (options.delete_tasks) {
       const selection = new DeletionSelection(
         this,
         owner,
         repository,
-        deleteAgentTasks,
-        discardChanges,
+        !!options.delete_agent_task,
+        options.discard_changes,
       );
 
-      return this.discardSelection(selection, confirmation, remove);
+      return this.discardSelection(selection, options.confirmation, () =>
+        projects.remove(repository, true),
+      );
     }
 
-    this.projectGuard.stopStarts(repository);
+    const removed = projects.remove(repository, true, options.grant_revision);
+    projectGuard.stopStarts(repository);
 
-    return remove();
+    return removed;
   }
 
   /**
@@ -649,7 +718,7 @@ export class Control {
     } finally {
       for (const id of ids) this.deleting.delete(id);
       for (const path of repositories) this.projectGuard.endRemoval(path);
-      void this.schedule();
+      this.schedule();
     }
   }
 
@@ -660,11 +729,17 @@ export class Control {
    * with them instead.
    */
   async interrupt(owner: string, id: string, sendPending = false) {
-    return this.interruptTask(this.mutableTask(owner, id), sendPending);
+    return this.interruptTask(this.executionTask(owner, id), sendPending);
   }
 
   /** Interrupts a task the caller has already read and checked. */
   private async interruptTask(t: Task, sendPending = false) {
+    if (t.project_review) {
+      await this.reviews.cancel([t]);
+
+      return t;
+    }
+
     const { id, owner } = t;
     const a = this.active.get(id);
 
@@ -687,24 +762,17 @@ export class Control {
       throw new Error(`Cannot interrupt a ${t.status} task`);
     }
 
-    t.status = "interrupted";
-    t.completed_at = now();
-    delete t.waiting_reason;
-
-    commitQueue(this.store, t, () => {
-      if (t.queue.length) t.queue_paused = true;
-      this.store.event(t, "task.interrupted");
-    });
-
+    interruptQueued(this.store, t);
+    this.preparing.delete(id);
     this.queueWaits.ended(id, "aborted");
-    void this.schedule();
+    this.schedule();
 
     return t;
   }
 
   /** Applies a budget increase to an idle task without starting a turn. */
   applyBudget(owner: string, id: string, raise: BudgetRaise) {
-    const task = this.mutableTask(owner, id);
+    const task = this.executionTask(owner, id);
 
     if (this.busy(task)) {
       throw new Error("A task's budget can only be changed while it is idle.");
@@ -741,7 +809,7 @@ export class Control {
     const m: TaskMessage = { id: `msg_${randomUUID()}`, message, from };
 
     const send = async (record: RecordSend) => {
-      const t = this.mutableTask(owner, id);
+      const t = this.executionTask(owner, id);
       const inputs = options.attachments ?? [];
       refuseAttachedCommand(this.runsCommands(t), message, inputs.length);
 
@@ -765,8 +833,8 @@ export class Control {
     options: SendOptions,
     record: RecordSend,
   ): Promise<SentMessage> {
-    await this.checkCommand(this.mutableTask(owner, id), m.message);
-    let t = this.currentTask(owner, id);
+    await this.checkCommand(this.executionTask(owner, id), m.message);
+    let t = this.executionTask(owner, id);
 
     const heldQueue = (task: Task) =>
       uncertainSteer(task) ||
@@ -774,6 +842,8 @@ export class Control {
       (!this.active.has(id) && runtimeSpent(task));
 
     const canFollowUp = (task: Task) => !this.busy(task) && !heldQueue(task);
+
+    let review: Task["project_review"];
 
     if (this.projects && canFollowUp(t)) {
       const projects = this.projects;
@@ -784,10 +854,13 @@ export class Control {
         () => projects.resolve(t.repository),
       );
 
-      // The task can disappear or start a turn during project validation.
-      t = this.currentTask(owner, id);
+      const priorTurn = t.turn;
+      review = await reviewFollowUp(this, t);
 
-      if (!canFollowUp(t)) {
+      // The task can disappear or start a turn during project validation.
+      t = this.executionTask(owner, id);
+
+      if (t.turn !== priorTurn || !canFollowUp(t)) {
         return this.sendOnce(owner, id, m, save, options, record);
       }
     }
@@ -826,27 +899,7 @@ export class Control {
     }
 
     if (!this.busy(t)) {
-      const held = !joinsUnsent(this.store, t, m.message, this.runsCommands(t));
-
-      const sent = accept(held ? "queued" : "started", () => {
-        validateBudgets(this.providers.get(t.provider), t);
-        if (held) checkWaitingLimit(t, 1);
-        const before = queueSnapshot(t);
-        if (held) holdSteer(t, m);
-        else this.store.messages.deliver(t.id, [m]);
-        delete t.queue_paused;
-        requeue(t);
-        this.store.save(t);
-        recordMessage(this.store, t, m, delivery);
-        recordQueueChange(this.store, t, before);
-        this.store.event(t, "task.queued");
-        this.archive.unarchive(t);
-      });
-
-      this.queueWaits.queued(id, "followup");
-      void this.schedule();
-
-      return sent;
+      return this.sendFollowUp(t, m, delivery, review, accept);
     }
 
     if (t.pending_input && delivery === "steer") {
@@ -885,16 +938,43 @@ export class Control {
     return result;
   }
 
-  /** The owned task, including the copy held by an active turn. */
-  private currentTask(owner: string, id: string) {
-    const stored = this.mutableTask(owner, id);
+  /** Keep a follow-up out of the runnable queue when its worker needs a decision. */
+  private sendFollowUp(
+    t: Task,
+    m: TaskMessage,
+    delivery: ReturnType<typeof messageDelivery>,
+    review: Task["project_review"],
+    accept: (state: SentMessage["state"], write: () => void) => SentMessage,
+  ) {
+    const held = !joinsUnsent(this.store, t, m.message, this.runsCommands(t));
 
-    return this.active.get(id)?.task ?? stored;
+    const sent = accept(held || review ? "queued" : "started", () => {
+      validateBudgets(this.providers.get(t.provider), t);
+      if (held) checkWaitingLimit(t, 1);
+      const before = queueSnapshot(t);
+      if (held) holdSteer(t, m);
+      else this.store.messages.deliver(t.id, [m]);
+      delete t.queue_paused;
+      requeue(t);
+      if (review) holdProject(t, review);
+      this.store.save(t);
+      recordMessage(this.store, t, m, delivery);
+      recordQueueChange(this.store, t, before);
+      if (!review) this.store.event(t, "task.queued");
+      this.archive.unarchive(t);
+    });
+
+    if (!review) {
+      this.queueWaits.queued(t.id, "followup");
+      this.schedule();
+    }
+
+    return sent;
   }
 
   /** Sends a queued message into the busy task without changing its identity. */
   steerQueued(owner: string, id: string, messageId: string) {
-    const t = this.currentTask(owner, id);
+    const t = this.executionTask(owner, id);
     const a = this.active.get(id);
 
     if (a?.abort.signal.aborted) throw new Error("Task was interrupted.");
@@ -917,8 +997,8 @@ export class Control {
     messageId: string,
     message: string,
   ) {
-    await this.checkCommand(this.currentTask(owner, id), message);
-    const t = this.currentTask(owner, id);
+    await this.checkCommand(this.executionTask(owner, id), message);
+    const t = this.executionTask(owner, id);
 
     const attached = this.attachments.list(t.id, messageId).length;
     refuseAttachedCommand(this.runsCommands(t), message, attached);
@@ -927,32 +1007,38 @@ export class Control {
     return t;
   }
 
-  /** A task's provider, to read from the task's folder while its project is approved. */
-  private async approvedProvider(t: Task) {
-    await this.projects?.resolve(t.repository);
-
-    return this.providers.get(t.provider);
-  }
-
   /** The slash commands a task can run, for suggestions. */
   async commands(owner: string, id: string) {
     const t = this.store.get(id, owner);
 
-    return taskCommands(await this.approvedProvider(t), t);
+    const revision = this.folderTrustRevision;
+    const read = await approvedTask(this, t);
+    if (!read) return [];
+    const list = await taskCommands(read.provider, read.task);
+
+    return revision === this.folderTrustRevision ? list : [];
   }
 
   /**
    * Refuses a command the task's provider won't run in a task. It may wait for
    * command discovery, so callers read the task again afterwards.
    */
-  private async checkCommand(t: Task, message: string) {
+  private async checkCommand(task: Task, message: string) {
     if (!slashCommand(message)) return;
-    await checkCommand(await this.approvedProvider(t), t, message);
+    const read = await approvedTask(this, task);
+
+    if (!read) {
+      throw new Error(
+        "Send a regular message first to check project settings, then try the command again.",
+      );
+    }
+
+    await checkCommand(read.provider, read.task, message);
   }
 
   /** Moves a queued message to `index`, behind steers the worker already has. */
   moveQueued(owner: string, id: string, messageId: string, index: number) {
-    const t = this.currentTask(owner, id);
+    const t = this.executionTask(owner, id);
     moveQueuedMessage(this.store, t, messageId, index);
 
     return t;
@@ -970,7 +1056,7 @@ export class Control {
     messages?: string | readonly string[],
     by?: Sender,
   ) {
-    const t = this.currentTask(owner, id);
+    const t = this.executionTask(owner, id);
     clearQueuedMessages(this.store, t, messages, by);
 
     return t;
@@ -993,7 +1079,8 @@ export class Control {
   ) {
     const stops = await Promise.allSettled(
       ids.map(async (id) => {
-        if (this.busy(task(id))) await this.interruptTask(task(id));
+        const current = task(id);
+        if (this.busy(current)) await this.interruptTask(current);
         if (!discardQueue) return;
 
         // Stopping moves steers the turn hadn't taken to the queue.
@@ -1019,7 +1106,7 @@ export class Control {
    * busy keeps them paused, and an archived task returns to the lists.
    */
   restoreQueued(owner: string, id: string, placements: QueuePlacement[]) {
-    const t = this.currentTask(owner, id);
+    const t = this.executionTask(owner, id);
 
     restoreQueuedMessages(this.store, t, placements, this.busy(t), () =>
       this.archive.unarchive(t),
@@ -1039,7 +1126,7 @@ export class Control {
       throw new Error("Only the user can resolve uncertain delivery.");
     }
 
-    const t = this.currentTask(owner, id);
+    const t = this.executionTask(owner, id);
 
     if (this.store.messages.decided(t.id, messageId)) return t;
 
@@ -1055,7 +1142,7 @@ export class Control {
   }
 
   resumeQueue(owner: string, id: string) {
-    const t = this.currentTask(owner, id);
+    const t = this.executionTask(owner, id);
 
     if (uncertainSteer(t)) {
       throw new Error("Resolve the earlier message first.");
@@ -1081,7 +1168,7 @@ export class Control {
     if (advanceQueue(this.store, t, this.busy(t))) {
       this.store.database.afterCommit(() => {
         this.queueWaits.queued(t.id, "resume");
-        void this.schedule();
+        this.schedule();
       });
     }
   }
@@ -1106,7 +1193,7 @@ export class Control {
     message?: string,
     authority: InputAuthority = "user",
   ) {
-    const t = this.mutableTask(owner, id);
+    const t = this.executionTask(owner, id);
 
     if (t.pending_input?.id !== requestId) {
       throw new Error("Input request is stale");

@@ -31,9 +31,11 @@ import { Box } from "../../ui/elements.ts";
 import { Failure, Help, Loading } from "../../ui/feedback.tsx";
 import { SearchField } from "../../ui/field.tsx";
 import { NavRow } from "../../ui/nav-row.tsx";
-import { Notice } from "../../ui/notice.tsx";
 import { view } from "../../ui/view.ts";
+import { FolderTrustPage } from "../projects/folder-trust-page.tsx";
 import { About } from "./about.tsx";
+import { DiscardPrompt } from "./discard-prompt.tsx";
+import { ProjectApprovals } from "./project-approvals.tsx";
 import { Runtime } from "./runtime.tsx";
 import {
   DISCARDING,
@@ -64,7 +66,11 @@ type Entry = {
 
 /** The setting a search found first in a section, by its name. */
 function firstFound(result: ReturnType<SettingsSearch["sectionResult"]>) {
-  for (const { row, scopes, match } of result.rows) {
+  for (const item of result.rows) {
+    if ("project" in item) return item.project.label;
+
+    const { row, scopes, match } = item;
+
     if (row.kind === "models") {
       const scope = scopes.find((entry) => entry.match);
       if (scope) return scope.scope.label;
@@ -173,41 +179,23 @@ export function openSettingsPage(id: string) {
   if (controller.getSnapshot().page === "settings") local.navigate(OPEN, id);
 }
 
-/** Asks before unsaved changes are lost. */
-function DiscardPrompt() {
-  const { controller, local } = view();
-
-  return (
-    <Notice tone="warning" heading="Discard unsaved changes?">
-      <Actions>
-        <Action
-          id="settings-discard"
-          label="Discard"
-          onPress={() => {
-            controller.guardDismiss(undefined);
-            controller.backFromSettings();
-          }}
-        />
-        <Action
-          id="settings-keep"
-          label="Keep editing"
-          primary
-          onPress={() => local.set(DISCARDING, false)}
-        />
-      </Actions>
-    </Notice>
-  );
-}
-
 /** What every settings page shows above its own content. */
 function Status({ total }: { total: number }) {
-  const { local, state } = view();
+  const { local, state, controller } = view();
   const discarding = total > 0 && local.get(DISCARDING, false);
   if (!discarding && !state.formError) return null;
 
   return (
     <Box flexDirection="column" gap="sm">
-      {discarding && <DiscardPrompt />}
+      {discarding && (
+        <DiscardPrompt
+          discard={() => {
+            controller.guardDismiss(undefined);
+            controller.backFromSettings();
+          }}
+          keepEditing={() => local.set(DISCARDING, false)}
+        />
+      )}
       {state.formError && <Failure>{state.formError}</Failure>}
     </Box>
   );
@@ -291,6 +279,10 @@ function Home({ entries, search, total, save }: HomeProps) {
 export function SettingsPage() {
   const { controller, local, host, state } = view();
   controller.ensureSettingsLoaded();
+  const trust = FolderTrustPage({});
+  if (trust) return trust;
+  const approvals = ProjectApprovals();
+  if (approvals) return approvals;
   const form = settingsForm();
   const search = settingsSearch(local.get(QUERY, ""));
   const entries = form && settingsEntries(form, search);

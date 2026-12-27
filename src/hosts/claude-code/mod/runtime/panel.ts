@@ -115,14 +115,17 @@ export async function createPanel(host: Host): Promise<Panel> {
     }
 
     const known = new Map(
-      previous.tasks.map((t) => [t.id, t.pending_input?.id]),
+      previous.tasks.map((t) => [
+        t.id,
+        t.pending_input?.id ?? t.project_review?.id,
+      ]),
     );
 
     const request = state.tasks.find(
       (t) =>
-        t.pending_input &&
+        (t.pending_input || t.project_review) &&
         known.has(t.id) &&
-        known.get(t.id) !== t.pending_input.id,
+        known.get(t.id) !== (t.pending_input?.id ?? t.project_review?.id),
     );
 
     if (!request) return;

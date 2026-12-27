@@ -238,3 +238,42 @@ export const projectsWith = ({
       ...project,
       name: projectNames[project.repository] ?? project.name,
     }));
+
+/** Simulate registration against the folders in the preview. */
+export function registerProject(
+  path: unknown,
+  name: unknown,
+  options: PreviewOptions,
+) {
+  if (typeof path !== "string" || !path.startsWith("/")) {
+    throw new Error("Registration requires an absolute path");
+  }
+
+  const repository = path.replace(/\/+$/, "") || "/";
+  // A path with whitespace stands in for a missing folder.
+  if (/\s/.test(repository)) throw new Error("No Git repository at this path");
+
+  const projects = projectsWith(options);
+
+  // A folder inside a known repository is not its Git root.
+  if (
+    projects.some(
+      ({ repository: root, kind }) =>
+        kind === "repository" && repository.startsWith(`${root}/`),
+    )
+  ) {
+    throw new Error("Use repository root");
+  }
+
+  const saved = projects.some(
+    (row) => row.repository === repository && !row.inherited,
+  );
+
+  return {
+    repository,
+    kind: "repository",
+    ...(saved
+      ? { already_registered: true }
+      : { grant_revision: crypto.randomUUID(), name }),
+  };
+}

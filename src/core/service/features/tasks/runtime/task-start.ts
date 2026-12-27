@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import type { FolderDecision } from "../../../../shared/projects/folder-trust.ts";
-import type { ModelCatalog } from "../../../../shared/providers/model-provider.ts";
+import type { TaskAttachment } from "../../../../shared/attachments/model.ts";
+import type { EventPayloadMap } from "../../../../shared/events/event-contract.ts";
+import type {
+  ManualAnswer,
+  ProjectReview,
+} from "../../../../shared/projects/project-review.ts";
 import { assertSelectedProviderOptions } from "../../../../shared/providers/options.ts";
 import { REQUEST_ID } from "../../../../shared/tasks/conversation/messages.ts";
 import {
@@ -10,187 +14,272 @@ import {
   type Start,
   type Task,
 } from "../../../../shared/tasks/model.ts";
-import { scalarText } from "../../../../shared/text.ts";
 import { now } from "../../../../shared/time.ts";
-import { approvedFolder } from "../../projects/projects.ts";
-import { FolderTrustRequired } from "../../providers/folder-trust.ts";
+import type { Provider } from "../../providers/types.ts";
 import type { SettingsHost } from "../../settings/settings.ts";
 import { linkedCheckout } from "../../workspaces/checkout.ts";
 import type { Control } from "./control.ts";
 import { logStartLimited } from "./execution-logging.ts";
 import { isChoice } from "./policy-check.ts";
+import {
+  discoverySettings,
+  inspectTask,
+  recheckStart,
+  type TaskInspection,
+} from "./project-check.ts";
+import {
+  applyScope,
+  checkAnswer,
+  decideProject,
+  holdProject,
+  retryReview,
+} from "./project-decision.ts";
 import type { ProjectGuard } from "./project-guard.ts";
-import { resolveProjectWorkspace, resolveStart } from "./start-request.ts";
-
-type StartContext = Pick<
-  Control,
-  | "store"
-  | "settings"
-  | "providers"
-  | "projects"
-  | "workspaces"
-  | "attachments"
-  | "taskData"
->;
+import {
+  prepareRequest,
+  resolveProjectWorkspace,
+  resolveStart,
+} from "./start-request.ts";
 
 export type StartArguments = [
   owner: string,
   input: unknown,
   host: SettingsHost,
   authority?: InputAuthority,
-  interaction?: true | FolderDecision,
+  options?: {
+    interaction?: true | ManualAnswer;
+    alias?: Task["checkout_alias"];
+  },
 ];
 
-/**
- * The ready providers' models for the request's project, read only when the
- * request or its profile names a bare model ID whose provider they tell. A
- * folder that can't be resolved reads outside any project, and the start
- * reports its error later.
- */
-async function modelCatalogs(
-  c: StartContext,
+/** Pin the worker, profile and requested model before any fresh provider read. */
+async function requestedTask(
+  c: Control,
   owner: string,
   input: unknown,
   host: SettingsHost,
-): Promise<ModelCatalog[]> {
-  if (!c.settings.needsCatalogs(owner, input, host)) return [];
-  const settings = c.settings.shared(owner);
-
-  const repository = await approvedFolder(
-    c,
-    scalarText((input as { repository?: unknown }).repository),
-  );
-
-  return Promise.all(
-    [...c.providers.values()].map(async (provider) => {
-      // A new sign-in must count before the model picks a provider.
-      const readiness = await provider.readiness?.(
-        { retryFailed: true },
-        repository,
-        settings,
-      );
-
-      const models =
-        readiness?.ready === false
-          ? undefined
-          : await provider
-              .models?.(settings, repository)
-              .catch(() => undefined);
-
-      return { provider: provider.id, models };
-    }),
-  );
-}
-
-/**
- * Saves a queued task for a start request, with its attachments. The guard
- * keeps a project removal that overlaps the start from missing the task.
- */
-export async function startTask(
-  c: StartContext,
-  guard: ProjectGuard,
-  ...[owner, input, host, authority = "user", interaction]: StartArguments
+  authority: InputAuthority,
+  repository: string,
+  alias: Task["checkout_alias"],
 ) {
-  const catalogs = await modelCatalogs(c, owner, input, host);
-  const asked = input as Partial<Record<keyof Start, unknown>>;
+  const asked = input as Partial<Start>;
 
-  const parsed = startSchema.parse(
-    c.settings.taskInput(owner, input, host, catalogs),
+  const { attachments: _, ...parsed } = startSchema.parse(
+    c.settings.taskInput(owner, input, host, c.catalogs.get(owner)),
   );
 
   assertSelectedProviderOptions(parsed.provider, parsed.provider_options);
   const provider = c.providers.get(parsed.provider);
   if (!provider) throw new Error("Provider is not enabled");
+  const defaults = c.settings.shared(owner);
+  const options = prepareRequest(provider, parsed, defaults, authority);
 
-  const project = (c.projects ?? c.workspaces).access(parsed.repository);
-
-  // Readiness can use an approved project's environment. A missing CLI can still be diagnosed without one.
-  const readiness = await provider.readiness?.(
-    { retryFailed: true },
-    (await project.catch(() => undefined))?.repository,
-    c.settings.shared(owner),
+  const workspace = await resolveProjectWorkspace(
+    repository,
+    parsed,
+    defaults,
+    asked.workspace_strategy === "worktree",
   );
 
-  if (readiness?.ready === false) throw new Error(readiness.message);
-  const access = await project;
-  const { repository } = access;
-
-  const {
-    req: { attachments, ...req },
-    limited,
-  } = await resolveStart(
-    provider,
-    parsed,
-    c.settings.shared(owner),
-    authority,
-    {
+  return {
+    ...parsed,
+    ...options,
+    ...workspace,
+    ...(await linkedCheckout(repository)),
+    repository,
+    id: `task_${randomUUID()}`,
+    owner,
+    created_by: authority,
+    status: "queued",
+    pending_start: {
+      options: parsed.provider_options,
+      approval_mode: parsed.approval_mode,
       model: !!asked.model,
       effort: isChoice(asked.reasoning_effort),
       speed: isChoice(asked.speed),
     },
-    repository,
-  );
+    checkout_alias:
+      alias ??
+      (parsed.repository !== repository
+        ? { path: parsed.repository, target: repository }
+        : undefined),
+    pending_steers: [],
+    queue: [],
+    created_at: now(),
+    updated_at: now(),
+    turn: 0,
+    runtime_ms: 0,
+  } satisfies Task;
+}
 
-  // Repository resolution can yield while the project is being deleted.
-  return guard.start(access, async (check) => {
-    const workspace = await resolveProjectWorkspace(
-      repository,
-      req,
-      c.settings.shared(owner),
-      (input as { workspace_strategy?: unknown }).workspace_strategy ===
-        "worktree",
+interface PreparedStart {
+  check: () => void;
+  limited?: EventPayloadMap["agent.limited"];
+}
+
+/** A decision can release a single draft or a group. Every task resolves its own worker options. */
+export async function prepareStart(
+  c: Control,
+  provider: Provider,
+  task: Task,
+  guard: () => void,
+  answer?: ManualAnswer,
+): Promise<PreparedStart> {
+  if (answer) checkAnswer(task.project_review, answer);
+
+  const pause = (review: ProjectReview) => {
+    holdProject(task, { ...review, saved: !!task.project_review?.saved });
+
+    return { check: guard };
+  };
+
+  let inspection: TaskInspection | undefined;
+  const gate = provider.projectSettings;
+
+  try {
+    if (answer) await decideProject(c, provider, [task], answer, guard);
+
+    if (gate) inspection = await inspectTask(c, provider, task);
+  } catch (error) {
+    return pause(retryReview(task, error));
+  }
+
+  if (inspection?.review) return pause(inspection.review);
+
+  const check = () => {
+    guard();
+    inspection?.check();
+  };
+
+  try {
+    check();
+
+    const defaults = discoverySettings(
+      c,
+      provider,
+      task.owner,
+      inspection?.scope,
     );
 
-    const t: Task = {
-      ...req,
-      ...workspace,
-      ...(await linkedCheckout(repository)),
-      repository,
-      id: `task_${randomUUID()}`,
-      owner,
-      created_by: authority,
-      status: "queued",
-      pending_steers: [],
-      queue: [],
-      created_at: now(),
-      updated_at: now(),
-      turn: 0,
-      runtime_ms: 0,
-    };
+    const resolved = await resolveStart(provider, task, defaults, check);
 
-    if (interaction && (!c.projects || authority !== "user")) {
-      throw new Error(
-        "Folder trust decisions require the project management interface.",
-      );
+    if (resolved && inspection) {
+      check();
+      inspection = await recheckStart(c, provider, task, inspection);
+      if (inspection.review) return pause(inspection.review);
     }
 
-    const prompt = await provider.folderTrust?.prepare(t, interaction, check);
-    if (prompt) throw new FolderTrustRequired(prompt);
+    if (resolved) {
+      Object.assign(task, resolved.options);
+      delete task.pending_start;
+    }
+
+    // A queued follow-up can still be interrupted before it takes a worker slot.
+    if (inspection && !task.turn) {
+      applyScope(c, provider, task, inspection.scope);
+    }
+
+    delete task.project_review;
+    delete task.waiting_reason;
+    task.status = "queued";
+
+    return { check, limited: resolved?.limited };
+  } catch (error) {
+    if (!task.project_review) throw error;
+
+    return pause(retryReview(task, error));
+  }
+}
+
+/** Initial and resumed requests publish the task and its queue event together. */
+export function saveStart(
+  c: Control,
+  task: Task,
+  ready: PreparedStart,
+  snapshots?: TaskAttachment[],
+) {
+  c.store.transaction(() => {
+    ready.check();
+    c.store.save(task);
+    if (snapshots) c.attachments.save(task.id, snapshots);
+    if (task.status !== "queued") return;
+    c.store.event(task, "task.queued");
+
+    if (ready.limited) {
+      c.store.event(task, "agent.limited", ready.limited);
+      logStartLimited(task, ready.limited);
+    }
+  });
+}
+
+/** A manual wait saves only its confirmation token. Delegated waits keep their task ID and attachments. */
+export async function startTask(
+  c: Control,
+  guard: ProjectGuard,
+  ...[
+    owner,
+    input,
+    host,
+    authority = "user",
+    { interaction, alias } = {},
+  ]: StartArguments
+) {
+  const asked = input as Partial<Record<keyof Start, unknown>>;
+
+  if (interaction && authority !== "user") {
+    throw new Error("Project review requires the user interface.");
+  }
+
+  // A matching answer is single-use even if the project has since lost access.
+  const answer = typeof interaction === "object" ? interaction : undefined;
+
+  const pending =
+    answer && c.manualStarts.take(owner, answer.request_id, host.id, input);
+
+  const access = await (c.projects ?? c.workspaces).access(
+    startSchema.shape.repository.parse(asked.repository),
+  );
+
+  const { repository } = access;
+
+  const task: Task =
+    pending ??
+    (await requestedTask(c, owner, input, host, authority, repository, alias));
+
+  if (task.repository !== repository) {
+    throw new Error("The checkout changed. Review the draft again.");
+  }
+
+  const provider = c.providers.get(task.provider);
+  if (!provider) throw new Error("Provider is not enabled");
+
+  return guard.start(access, async (check) => {
+    const result = await prepareStart(c, provider, task, check, answer);
+
+    if (interaction && task.project_review) {
+      result.check();
+      c.manualStarts.remember(task, input, host.id, task.project_review.id);
+
+      return task;
+    }
+
+    const attachments =
+      startSchema.shape.attachments.parse(asked.attachments) ?? [];
 
     try {
       const snapshots = await c.attachments.prepare(
-        t.id,
+        task.id,
         repository,
-        attachments ?? [],
+        attachments,
         REQUEST_ID,
       );
 
-      c.store.transaction(() => {
-        // In the transaction, so a CLI revocation can't land before the save.
-        check();
-        c.store.save(t);
-        c.attachments.save(t.id, snapshots);
-        c.store.event(t, "task.queued");
-        if (limited) c.store.event(t, "agent.limited", limited);
-      });
+      saveStart(c, task, result, snapshots);
     } catch (error) {
-      // The task isn't saved, so its whole folder goes.
-      if (attachments?.length) await c.taskData.discard(t.id);
+      if (attachments.length) await c.taskData.discard(task.id);
       throw error;
     }
 
-    if (limited) logStartLimited(t, limited);
-
-    return t;
+    return task;
   });
 }

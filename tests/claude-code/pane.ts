@@ -38,6 +38,43 @@ test("the project filter groups worktrees and reveals input from another project
   await waitFor("permission:release-allow");
 });
 
+test("Needs you submits the listed starts with the chosen server access", async ($, on) => {
+  const { press, waitFor, reviews, answers } = await openPane($, on);
+  await press("task-back");
+
+  reviews.push({
+    id: "first",
+    group: "website",
+    provider: "claude",
+    repository: "/demo/website",
+    source: "/demo/website",
+    kind: "allow",
+    offer_servers: true,
+    tasks: [
+      { task_id: "a", request_id: "first", title: "Review the API" },
+      { task_id: "b", request_id: "second", title: "Check the tests" },
+    ],
+  });
+
+  await press("project-reviews");
+  const toggle = "toggle-project-servers-first";
+  await waitFor(toggle, ({ label }) => String(label).endsWith(", checked"));
+  await press(toggle);
+  await waitFor(toggle, ({ label }) => String(label).endsWith(", unchecked"));
+  await press("start-first");
+
+  expect(answers).toEqual([
+    {
+      action: "allow",
+      servers: false,
+      requests: [
+        { task_id: "a", request_id: "first" },
+        { task_id: "b", request_id: "second" },
+      ],
+    },
+  ]);
+});
+
 test("only Allow tasks approves the displayed project", async ($, on) => {
   const { press, waitFor, ui, approvals } = await openPane($, on);
   const repository = "/demo/other project";

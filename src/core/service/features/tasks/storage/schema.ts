@@ -271,7 +271,7 @@ export const taskSessions = sqliteTable("task_sessions", {
   cost_usd: real(),
   /** The last confirmed native session tree, kept when its cleanup fails. */
   deletion_version: text(),
-  /** A start found no native trust decision for the task's folder. */
+  /** Older services recorded a missing native trust decision here. */
   folder_trust_pending: integer({ mode: "boolean" }).notNull().default(false),
 });
 

@@ -63,13 +63,14 @@ export function groupImages(items: TimelineItem[]) {
 export type ComposerMode = "idle" | "busy" | "input";
 
 export function composerMode(task: Task): ComposerMode {
-  if (task.pending_input) return "input";
+  if (task.pending_input || task.project_review) return "input";
 
   return busyStatuses.includes(task.status) ? "busy" : "idle";
 }
 
 /** What the worker is doing now, while the conversation is active. */
 export function chatStatus(task: Task | undefined, events: Snapshot["events"]) {
+  if (task?.project_cancelled) return rowStatus(task);
   if (!task || composerMode(task) !== "busy") return;
   if (task.status !== "running") return rowStatus(task);
 

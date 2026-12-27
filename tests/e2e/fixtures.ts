@@ -13,11 +13,13 @@ import {
   FixtureProvider,
   type FixtureProviderOptions,
 } from "../../dev/service/fixture-provider.ts";
+import type { Provider } from "../../src/core/service/features/providers/types.ts";
 import { CONSOLE_TOKEN, startConsoleService } from "./server.ts";
 
 type ConsoleFixtures = {
   /** Fixture worker options, set per suite with `test.use`. */
   fixtureProvider: FixtureProviderOptions;
+  consoleWorker: Provider;
   /** The in-process service, which a test can disconnect. */
   inProcessService: Awaited<ReturnType<typeof startConsoleService>>;
   /** The service the console uses, in process unless a suite overrides it. */
@@ -43,6 +45,22 @@ export async function createRepository(repository: string) {
     "-qm",
     "initial",
   ]);
+}
+
+/** Call the console's project and task tools with the browser's login. */
+export function consoleTools(page: Page, origin: string) {
+  const headers = { Origin: origin, "X-Subagent-Platform": "1" };
+
+  return async (tool: string, data: Record<string, unknown>) => {
+    const response = await page.request.post("/api/tools/" + tool, {
+      headers,
+      data,
+    });
+
+    await expect(response).toBeOK();
+
+    return (await response.json()).result;
+  };
 }
 
 /** An attribute the element must have. */
@@ -78,10 +96,11 @@ export async function waitForMotionToFinish(locator: Locator) {
 
 export const test = base.extend<ConsoleFixtures>({
   fixtureProvider: [{ turnDelayMs: 0, replyPaceMs: 0 }, { option: true }],
-  inProcessService: async ({ fixtureProvider }, use) => {
-    const service = await startConsoleService(
-      new FixtureProvider(fixtureProvider),
-    );
+  consoleWorker: async ({ fixtureProvider }, use) => {
+    await use(new FixtureProvider(fixtureProvider));
+  },
+  inProcessService: async ({ consoleWorker }, use) => {
+    const service = await startConsoleService(consoleWorker);
 
     try {
       await use(service);

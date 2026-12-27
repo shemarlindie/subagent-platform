@@ -4,8 +4,8 @@ Use this guide to change worker defaults and permissions, choose which folders
 tasks can use, and configure the service.
 
 Open **Manage → Settings** in the Claude Code pane or **Settings** in the Codex
-panel header. Changes apply to new tasks. To raise a limit on an existing task,
-see [Budgets](#budgets).
+panel header. Task defaults apply to new tasks. To raise a limit on an existing
+task, see [Budgets](#budgets).
 
 On Windows, **Runtime** chooses between Windows and a [WSL2 distro](wsl.md).
 
@@ -21,6 +21,10 @@ In **Codex**, starting a task approves the chat's Git repository when
 **Automatically add chat projects** is on. If a task needs approval, review the
 folder in **Delegated Work** and retry after approval. To add a folder manually,
 use **Manage projects… → Add project** in the sidebar.
+
+**Allow tasks here** grants platform access. Workers check
+[project settings](#session-restrictions) and
+[tool permissions](#worker-permissions) separately.
 
 Add a Git repository at its root. Its linked worktrees are approved with it. A
 repository nested inside an approved one needs its own approval before you can
@@ -119,9 +123,9 @@ A task uses the first provider that one of these names:
 3. The profile's model, if its provider is on and the task has no model.
 4. The default provider.
 
-Write `codex:gpt-5.5` to name a model's provider. Without the tag, a model names
-a provider only when exactly one catalog lists it. A tag that conflicts with
-`provider` is an error.
+Tag a model with its provider, such as `codex:gpt-5.5`. The tag must match
+`provider` if you supply both. Without either, a task or profile model must
+match exactly one cached catalog that the worker can use across projects.
 
 ### Model and reasoning inheritance
 
@@ -161,6 +165,8 @@ or sandbox access.
 
 ## Session restrictions
 
+[Manage worker access](panel-guide.md#manage-projects) for each checkout.
+
 ### Codex session restrictions
 
 These `providers.codex` settings are on by default. Everything else follows your
@@ -168,13 +174,21 @@ Codex settings.
 
 | Setting          | Effect                                                                |
 | ---------------- | --------------------------------------------------------------------- |
-| `project_config` | Loads configuration and skills from trusted projects.                 |
+| `project_config` | Loads trusted project configuration and eligible repository skills.   |
 | `integrations`   | Loads user skills, MCP servers, apps, plugins and trusted hooks.      |
 | `subagents`      | Allows child agents to run with the task’s workspace and permissions. |
 
-Codex skips a project's settings and skills until you trust the folder. The task
-asks when you haven't decided, and **Trust folder** applies from the next turn.
-To change your answer, use **Manage projects…** in the Codex panel.
+**Trust folder and start** lets current and future folder settings run code in
+other sessions using the worker’s Codex home.
+
+**Open restricted** leaves trust unchanged. Codex skips project configuration,
+hooks, MCP servers and command rules. Repository skills can still guide the
+worker. Each group needs a decision. Follow-ups in the same scope keep it.
+
+Turning off **Load project settings** disables repository skills even in trusted
+folders. **Use integrations** works separately. Personal hooks and servers can
+run checkout files before the first model request, so you may still see a
+restricted prompt. Disabling integrations can disable protective hooks.
 
 - Codex goals, memories, app suggestions, and desktop browser and computer-use
   tools are off in tasks. Workers decline MCP sign-in requests.
@@ -191,9 +205,20 @@ To change your answer, use **Manage projects…** in the Codex panel.
 
 ### Claude session restrictions
 
-Claude tasks load your user, project and local Claude Code settings, including
-`CLAUDE.md`, skills, hooks, permission rules and MCP servers. Your allow and
-deny rules can decide a call before anyone is asked.
+**Allow and start** lets Claude load user, project and local settings for this
+checkout across your chats and apps on this service. Hooks can run code and
+permission rules can decide calls automatically. Approval covers future edits
+and is separate from Claude's own workspace trust.
+
+With **Use Claude Code settings** and **Use MCP servers** on, project MCP
+servers are checked by default. New servers and changed commands can run
+automatically. Clearing the box leaves only platform MCP tools. Personal, plugin
+and cloud servers also stay off. Approved hooks can still run.
+
+Turning off either global switch pauses server access and preserves your choice.
+Revoking approval or losing all platform access to the checkout clears the saved
+Claude settings and MCP permissions. Active turns may keep their previous access
+until they finish or you choose **Stop now**.
 
 | Setting                | Default | Effect                                                                                                       |
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
@@ -272,7 +297,7 @@ service.
 
 An export covers the app you made it in, so export and import in each. It can
 change permissions. Import lists anything it skipped, such as unknown settings.
-Approve projects separately on each computer.
+Approve projects and Claude project settings separately on each computer.
 
 If the export came from a newer version, update the plugin first. See
 [Settings transfer](mcp-reference.md#settings-transfer) for supported formats.
