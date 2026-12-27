@@ -1,15 +1,15 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { useRef, type ReactNode } from "react";
 
+import { useSnapshot } from "../../app/state/controller-context.tsx";
 import { Chevron } from "../../shared/components/chevron.tsx";
 import { matchesSearch } from "../../shared/components/select/lookup-matching.ts";
 import { DecisionDialog } from "../../shared/dialogs/decision-dialog.tsx";
-
-interface Entry {
-  repository: string;
-  name: string;
-  status?: string;
-}
+import {
+  checkoutList,
+  type Checkout,
+  type CheckoutList,
+} from "./approval-settings.ts";
 
 export interface CheckoutNavigation {
   choose: (path: string) => void;
@@ -17,38 +17,38 @@ export interface CheckoutNavigation {
   restoreFocus: () => HTMLElement | null;
 }
 
-interface CheckoutPickerProps extends CheckoutNavigation {
-  title: string;
-  items?: Entry[];
-  empty: string;
-  failure?: ReactNode;
-}
+type CheckoutPickerProps = CheckoutNavigation &
+  CheckoutList & { failure?: ReactNode };
 
-export function CheckoutPicker({
-  title,
-  items,
-  choose,
-  onClose,
-  restoreFocus,
-  empty,
-  failure,
-}: CheckoutPickerProps) {
+export function CheckoutPicker(props: CheckoutPickerProps) {
+  const { choose, onClose, restoreFocus, failure } = props;
+
+  const { projects, projectsLoaded } = useSnapshot([
+    "projects",
+    "projectsLoaded",
+  ]);
+
+  const { label, items, empty } = checkoutList(
+    { projects, projectsLoaded },
+    props,
+  );
+
   const search = useRef<HTMLInputElement>(null);
 
-  function select(item: Entry | null) {
+  function select(item: Checkout | null) {
     if (item) choose(item.repository);
   }
 
   return (
     <DecisionDialog
       kind="checkout-list"
-      title={title}
+      title={label}
       busy={false}
       onClose={onClose}
       initialFocus={search}
       finalFocus={restoreFocus}
     >
-      <Combobox.Root<Entry>
+      <Combobox.Root<Checkout>
         inline
         open
         autoHighlight
@@ -79,7 +79,7 @@ export function CheckoutPicker({
             </Combobox.Empty>
           )}
           <Combobox.List>
-            {(item: Entry) => (
+            {(item: Checkout) => (
               <Combobox.Item
                 className="select-item"
                 key={item.repository}

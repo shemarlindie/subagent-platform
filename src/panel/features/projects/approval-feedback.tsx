@@ -1,18 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
 
-import type { ApprovalTurn } from "../../../core/shared/projects/project-approval.ts";
 import { Button } from "../../shared/components/button/button.tsx";
 import { Notice } from "../../shared/components/notice/notice.tsx";
 import { stopHelp } from "./approval-settings.ts";
+import type { useProjectApprovals } from "./use-project-approvals.ts";
 
-interface FeedbackProps {
-  error?: string;
-  readError?: string;
-  reload: () => void;
-  turns: ApprovalTurn[];
-  busy: boolean;
-  stop: (turn: ApprovalTurn) => void;
-}
+type FeedbackProps = ReturnType<typeof useProjectApprovals>["feedback"];
 
 export function ApprovalFeedback({
   error,

@@ -23,7 +23,7 @@ function waiting(
   id: string,
   title: string,
   kind: ProjectReview["kind"],
-  repository: string,
+  repository = taskBase.repository,
 ): Task {
   const provider = kind === "allow" || kind === "continue" ? "claude" : "codex";
 
@@ -64,18 +64,8 @@ function waiting(
 
 /** A separate chat keeps decisions out of unrelated conversation fixtures. */
 export const reviewTasks = [
-  waiting(
-    "preview-folder-trust",
-    "Review the API",
-    "trust",
-    taskBase.repository,
-  ),
-  waiting(
-    "preview-second-trust",
-    "Check the tests",
-    "trust",
-    taskBase.repository,
-  ),
+  waiting("preview-folder-trust", "Review the API", "trust"),
+  waiting("preview-second-trust", "Check the tests", "trust"),
   waiting(
     "preview-project-settings",
     "Review the sign-in page",
@@ -88,28 +78,23 @@ export const reviewTasks = [
     "restricted",
     mobileApp.repository,
   ),
-  waiting(
-    "preview-continue",
-    "Inspect the deployment scripts",
-    "continue",
-    taskBase.repository,
-  ),
+  waiting("preview-continue", "Inspect the deployment scripts", "continue"),
 ];
 
-const approvals: ApprovalView[] = [
-  {
-    repository: taskBase.repository,
+const approvals = new Map<string, ApprovalView>();
+let approvalVersion = 0;
+
+function approve(repository: string, servers: boolean) {
+  approvals.set(repository, {
+    repository,
     provider: "claude",
-    version: "project",
-    servers: true,
-  },
-  {
-    repository: mobileApp.repository,
-    provider: "claude",
-    version: "mobile",
-    servers: false,
-  },
-];
+    version: String(++approvalVersion),
+    servers,
+  });
+}
+
+approve(taskBase.repository, true);
+approve(mobileApp.repository, false);
 
 const trust = new Map<string, FolderDecision["choice"]>([
   [mobileApp.repository, "untrusted"],
@@ -150,33 +135,23 @@ export function previewReview(name: string, args: Record<string, unknown>) {
       if (action === "cancel") task.project_cancelled = true;
       if (action === "trust") trust.set(task.repository, "trusted");
 
-      if (action === "allow") {
-        approvals.push({
-          provider: task.provider,
-          repository: task.repository,
-          version: task.id,
-          servers: !!servers,
-        });
-      }
+      if (action === "allow") approve(task.repository, !!servers);
     }
 
     return {};
   }
 
-  if (name === "app_list_project_approvals") return structuredClone(approvals);
+  if (name === "app_list_project_approvals") return [...approvals.values()];
 
   if (name === "app_update_project_approval") {
-    const { version, servers } = args as ApprovalChange;
-    const index = approvals.findIndex((item) => item.version === version);
-    const entry = approvals[index];
-    if (!entry) throw new Error("This approval changed.");
+    const { repository, version, servers } = args as ApprovalChange;
 
-    if (servers === null) {
-      approvals.splice(index, 1);
-    } else {
-      entry.servers = servers;
-      entry.version = crypto.randomUUID();
+    if (approvals.get(repository)?.version !== version) {
+      throw new Error("This approval changed.");
     }
+
+    if (servers === null) approvals.delete(repository);
+    else approve(repository, servers);
 
     return {
       active:

@@ -52,11 +52,7 @@ export function FolderTrustDialog({
     setPrompt({ folder_trust: state });
 
     try {
-      const result = await controller.projects.setFolderTrust({
-        repository,
-        choice,
-        version: state.version,
-      });
+      const result = await controller.projects.setFolderTrust(state, choice);
 
       if (result.error) setPrompt(result);
       else onClose();

@@ -9,6 +9,7 @@ import type {
 } from "../../../core/shared/projects/project-approval.ts";
 import type {
   GroupAnswer,
+  ReviewAnswer,
   ReviewGroup,
 } from "../../../core/shared/projects/project-review.ts";
 import { selectedTask } from "../../app/state/selectors.ts";
@@ -230,10 +231,15 @@ export class ProjectActions {
     });
   }
 
-  setFolderTrust(decision: FolderDecision) {
+  setFolderTrust(
+    { repository, version }: FolderTrust,
+    choice: FolderDecision["choice"],
+  ) {
     return this.context.tool<TrustPrompt>("app_write_folder_trust", {
       provider: "codex",
-      ...decision,
+      repository,
+      version,
+      choice,
     });
   }
 
@@ -296,14 +302,21 @@ export class ProjectActions {
   }
 
   /** Refresh after a conflicting answer too, so an obsolete card disappears. */
-  async answerReview(answer: GroupAnswer) {
+  async answerReview(group: ReviewGroup, answer: ReviewAnswer) {
     const { connected, busy } = this.state();
     if (!connected || busy || this.closed()) return;
 
     this.patch({ busy: true });
 
     try {
-      await this.context.tool("app_answer_project_review", answer);
+      // Only the requests this card showed can move forward.
+      await this.context.tool("app_answer_project_review", {
+        ...answer,
+        requests: group.tasks.map(({ task_id, request_id }) => ({
+          task_id,
+          request_id,
+        })),
+      } satisfies GroupAnswer);
     } finally {
       this.context.invalidateListReads();
 

@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type SubmitEvent,
-} from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useWatch } from "react-hook-form";
 
 import { readOnlyRole } from "../../../core/shared/tasks/model.ts";
@@ -44,10 +38,9 @@ import { RevisionField } from "./fields/revision-field.tsx";
 import { WorkspaceField } from "./fields/workspace-field.tsx";
 import { WorkspaceNoteView } from "./fields/workspace-note-view.tsx";
 import { newTaskSessionId } from "./new-task/new-task-values.ts";
-import { StartReviewDialog } from "./start-review-dialog.tsx";
-import type { StartDecision, StartPrompt } from "./start-task.ts";
 import { useAsyncDefaults, useTaskWorker } from "./use-async-defaults.ts";
 import { useProjectWorkers } from "./use-project-workers.ts";
+import { useTaskSubmit } from "./use-task-submit.tsx";
 import { workspaceNote } from "./workspace-note.ts";
 
 interface DelegateFormProps {
@@ -122,13 +115,11 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     !project.pending &&
     Boolean(repository.trim());
 
-  const [prompt, setPrompt] = useState<StartPrompt>();
-
-  const submit = (
-    decision?: StartDecision,
-    event?: SubmitEvent<HTMLFormElement>,
-  ) =>
-    form.handleSubmit(async (values) => {
+  const { submit, reviewDialog } = useTaskSubmit({
+    form,
+    canSubmit,
+    focusId: "submit",
+    async send(values, decision, setPrompt) {
       const finished = await controller.submit(async () => {
         const result = await controller.newTasks.requestTask(
           values,
@@ -148,17 +139,8 @@ function DelegateForm({ dialog }: DelegateFormProps) {
       }, true);
 
       if (!finished) setPrompt(undefined);
-    })(event);
-
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    if (!canSubmit) {
-      event.preventDefault();
-
-      return;
-    }
-
-    void submit(undefined, event);
-  }
+    },
+  });
 
   // Project changes reset only project-bound defaults, preserving the task draft.
   useEffect(() => {
@@ -222,7 +204,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
   const revisionShown = !inPlace && strategy !== "current_repo";
 
   return (
-    <form noValidate onSubmit={handleSubmit}>
+    <form noValidate onSubmit={submit}>
       <Presence show={Object.values(statuses).includes("error")}>
         <div className="form-error form-field-error" role="alert">
           <span>
@@ -328,12 +310,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
         workersReady={statuses.workers === "ready"}
         settingsLoading={statuses.settings === "loading"}
       />
-      <StartReviewDialog
-        prompt={prompt}
-        onChoose={(choice) => void submit(choice)}
-        onCancel={() => setPrompt(undefined)}
-        restoreFocus={() => document.getElementById("submit")}
-      />
+      {reviewDialog}
       <FormFooter label="Start task" disabled={!canSubmit} />
     </form>
   );

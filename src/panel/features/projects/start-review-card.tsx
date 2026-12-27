@@ -23,7 +23,6 @@ import { errorMessage } from "../../shared/utils/error-message.ts";
 import { providerName } from "../providers/provider-name.ts";
 import { StructuredValue } from "../tasks/shared/structured-value.tsx";
 import {
-  groupAnswer,
   platformOnly,
   reviewAnswer,
   reviewServers,
@@ -104,18 +103,15 @@ export function StartReviewCard(props: StartReviewProps) {
 
   const { metadata, taskFields } = taskSummary(props, provider);
 
-  async function answer(event: MouseEvent, cancel: boolean) {
+  async function answer(event: MouseEvent, choice: ReviewAnswer) {
     // A double-click can land on the next review at the same position.
     if (event.detail > 1) return;
 
-    const decision = reviewAnswer(review, servers, cancel);
-    if ("onAnswer" in props) return props.onAnswer(decision);
+    if (manual) return props.onAnswer(choice);
     setError(undefined);
 
     try {
-      await controller.projects.answerReview(
-        groupAnswer(props.review, decision),
-      );
+      await controller.projects.answerReview(props.review, choice);
     } catch (failure) {
       setError(errorMessage(failure));
     }
@@ -168,14 +164,14 @@ export function StartReviewCard(props: StartReviewProps) {
       <Button
         ref={manual ? props.cancelRef : undefined}
         disabled={manual ? busy : disabled}
-        onClick={(event) => void answer(event, true)}
+        onClick={(event) => void answer(event, { action: "cancel" })}
       >
         {manual ? "Cancel" : "Decline"}
       </Button>
       <Button
         variant="primary"
         disabled={disabled}
-        onClick={(event) => void answer(event, false)}
+        onClick={(event) => void answer(event, reviewAnswer(review, servers))}
       >
         {primary}
       </Button>

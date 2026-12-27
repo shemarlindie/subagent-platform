@@ -1,35 +1,70 @@
 import type { ApprovalView } from "../../../core/shared/projects/project-approval.ts";
-import type { Task } from "../../app/state/types.ts";
+import type { Snapshot, Task } from "../../app/state/types.ts";
+import {
+  canManageFolderTrust,
+  projectDisplayName,
+  projectScopeName,
+} from "./selectors.ts";
 import { serverRisk } from "./start-review.ts";
 
 export const approvalsTitle = "Claude project approvals";
 export const approvalTitle = "Claude project approval";
 export const folderTrustTitle = "Codex folder trust";
 
-export interface ProjectSetting {
-  provider: "claude" | "codex";
-  label: string;
-  help: string;
+const settings = {
+  claude: {
+    provider: "claude",
+    label: approvalsTitle,
+    help: "Manage MCP servers or revoke approval.",
+    empty: "No approved checkouts.",
+  },
+  codex: {
+    provider: "codex",
+    label: folderTrustTitle,
+    help: "Check or change trust for a folder.",
+    empty: "No registered folders.",
+  },
+} as const;
+
+export type ProjectSetting = (typeof settings)[keyof typeof settings];
+
+export function projectSetting(provider: string) {
+  return provider === "claude" || provider === "codex"
+    ? settings[provider]
+    : undefined;
 }
 
-export function projectSetting(provider: string): ProjectSetting | undefined {
-  if (provider === "claude") {
-    return {
-      provider,
-      label: approvalsTitle,
-      help: "Manage MCP servers or revoke approval.",
-    };
+export type CheckoutList =
+  { provider: "codex" } | { provider: "claude"; approvals?: ApprovalView[] };
+
+export interface Checkout {
+  name: string;
+  repository: string;
+  status?: string;
+}
+
+/** Codex edits registered folders. Claude can also have approvals for linked checkouts. */
+export function checkoutList(
+  { projects, projectsLoaded }: Pick<Snapshot, "projects" | "projectsLoaded">,
+  source: CheckoutList,
+) {
+  const { label, empty } = settings[source.provider];
+  let items: Checkout[] | undefined;
+
+  if (source.provider === "claude") {
+    items = source.approvals?.map((item) => ({
+      name: projectScopeName(item.repository, projects),
+      repository: item.repository,
+      status: serverStatus(item),
+    }));
+  } else if (projectsLoaded) {
+    items = projects.filter(canManageFolderTrust).map((row) => ({
+      name: projectDisplayName(row),
+      repository: row.repository,
+    }));
   }
 
-  if (provider === "codex") {
-    return {
-      provider,
-      label: folderTrustTitle,
-      help: "Check or change trust for a folder.",
-    };
-  }
-
-  return undefined;
+  return { label, empty, items };
 }
 
 export const serverSetting = "Allow project MCP servers";

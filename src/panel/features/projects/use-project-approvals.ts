@@ -34,28 +34,12 @@ export function useProjectApprovals(repository?: string) {
     setEdited(changed ? undefined : selected?.version);
   }
 
-  async function save(servers: boolean | null) {
-    if (disabled || !selected) return;
+  async function run(write: () => Promise<void>) {
     setBusy(true);
     setError(undefined);
 
     try {
-      const active = await controller.projects.saveApproval(
-        selected,
-        servers,
-        turns,
-      );
-
-      setTurns(active);
-      setEdited(undefined);
-
-      reload(
-        servers === null
-          ? current.filter((row) => row !== selected)
-          : current.map((row) =>
-              row === selected ? { ...row, servers } : row,
-            ),
-      );
+      await write();
     } catch (failure) {
       setError(errorMessage(failure));
       reload();
@@ -64,18 +48,31 @@ export function useProjectApprovals(repository?: string) {
     }
   }
 
-  async function stop(turn: ApprovalTurn) {
-    setBusy(true);
-    setError(undefined);
+  function save(servers: boolean | null) {
+    if (disabled || !selected) return;
 
-    try {
+    void run(async () => {
+      setTurns(
+        await controller.projects.saveApproval(selected, servers, turns),
+      );
+
+      setEdited(undefined);
+
+      reload(
+        current.flatMap((row) => {
+          if (row !== selected) return row;
+
+          return servers === null ? [] : { ...row, servers };
+        }),
+      );
+    });
+  }
+
+  function stop(turn: ApprovalTurn) {
+    void run(async () => {
       await controller.projects.stopTurn(turn);
       setTurns(turns.filter((row) => row !== turn));
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   return {

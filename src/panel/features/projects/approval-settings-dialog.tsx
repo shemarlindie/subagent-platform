@@ -1,11 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MouseEvent,
-} from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useSnapshot } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
@@ -13,11 +7,9 @@ import { DecisionDialog } from "../../shared/dialogs/decision-dialog.tsx";
 import { ApprovalCheckout } from "./approval-checkout.tsx";
 import { ApprovalFeedback } from "./approval-feedback.tsx";
 import {
-  approvalsTitle,
   approvalTitle,
   revokeHelp,
   revokeSetting,
-  serverStatus,
 } from "./approval-settings.ts";
 import { CheckoutPicker, type CheckoutNavigation } from "./checkout-picker.tsx";
 import { projectScopeName } from "./selectors.ts";
@@ -27,129 +19,79 @@ interface ApprovalSettingsProps extends CheckoutNavigation {
   repository?: string;
 }
 
-type Confirmation = "discard" | { version: string };
-
-const discardPrompt = {
-  title: "Discard unsaved changes?",
-  help: "Your changes to MCP servers haven’t been saved.",
-  cancel: "Keep editing",
-  action: "Discard",
-};
-
-const revokePrompt = {
-  title: revokeSetting + "?",
-  help: revokeHelp,
-  cancel: "Cancel",
-  action: "Revoke",
-};
+type Confirmation = { kind: "revoke" | "discard"; version: string };
 
 /** A refresh can replace the approval while its confirmation is visible. */
-function confirmation(
+function activeConfirmation(
   request: Confirmation | undefined,
-  changed: boolean,
-  version?: string,
+  { selected, changed, feedback }: ReturnType<typeof useProjectApprovals>,
 ) {
-  if (!request) return;
-  if (request === "discard") return changed ? discardPrompt : undefined;
+  if (!request || request.version !== selected?.version) return;
 
-  return request.version === version ? revokePrompt : undefined;
+  if (request.kind === "discard") {
+    return changed ? "Discard unsaved changes?" : undefined;
+  }
+
+  return feedback.readError ? undefined : revokeSetting + "?";
 }
 
 export function ApprovalSettingsDialog({
   repository,
-  choose,
-  onClose,
-  restoreFocus,
+  ...navigation
 }: ApprovalSettingsProps) {
+  const { onClose, restoreFocus } = navigation;
   const projects = useSnapshot((state) => state.projects);
 
-  const {
-    list,
-    selected,
-    busy,
-    disabled,
-    changed,
-    toggle,
-    save,
-    feedback,
-    loading,
-  } = useProjectApprovals(repository);
-
+  const approvals = useProjectApprovals(repository);
+  const { list, selected, busy, disabled, changed, feedback } = approvals;
   const switchId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
-  const [confirm, setConfirm] = useState<Confirmation>();
+  const [request, setRequest] = useState<Confirmation>();
 
-  const prompt = confirmation(
-    confirm,
-    changed,
-    feedback.readError ? undefined : selected?.version,
-  );
+  const prompt = activeConfirmation(request, approvals);
+  const revoking = request?.kind === "revoke";
 
-  const confirming = !!prompt;
-  const revoking = prompt === revokePrompt;
-
-  function focusSwitch() {
-    document.getElementById(switchId)?.focus();
+  function confirm(kind: Confirmation["kind"], from: HTMLElement | null) {
+    if (!selected) return;
+    trigger.current = from;
+    setRequest({ kind, version: selected.version });
   }
 
   useLayoutEffect(() => {
-    if (confirming) {
+    if (prompt) {
       cancel.current?.focus();
     } else if (trigger.current) {
-      setConfirm(undefined);
+      setRequest(undefined);
       trigger.current.focus();
       trigger.current = null;
     }
-  }, [confirming]);
+  }, [prompt]);
 
   function close() {
-    if (confirming) {
-      setConfirm(undefined);
-    } else if (changed) {
-      trigger.current = document.getElementById(switchId);
-      setConfirm("discard");
-    } else {
-      onClose();
-    }
+    if (prompt) setRequest(undefined);
+    else if (changed) confirm("discard", document.getElementById(switchId));
+    else onClose();
   }
 
-  function requestRevoke(event: MouseEvent<HTMLButtonElement>) {
-    if (!selected) return;
-    trigger.current = event.currentTarget;
-    setConfirm({ version: selected.version });
-  }
-
-  function discardEdit() {
-    focusSwitch();
-    toggle();
-  }
-
-  function saveEdit() {
-    if (!selected) return;
-    focusSwitch();
-    void save(!selected.servers);
+  function finishEdit(save: boolean) {
+    document.getElementById(switchId)?.focus();
+    if (save && selected) approvals.save(!selected.servers);
+    else approvals.toggle();
   }
 
   function accept() {
     if (!revoking) return onClose();
-    setConfirm(undefined);
-    void save(null);
+    setRequest(undefined);
+    approvals.save(null);
   }
 
   if (!repository) {
     return (
       <CheckoutPicker
-        restoreFocus={restoreFocus}
-        title={approvalsTitle}
-        empty="No approved checkouts."
-        choose={choose}
-        onClose={onClose}
-        items={list?.map((item) => ({
-          name: projectScopeName(item.repository, projects),
-          repository: item.repository,
-          status: serverStatus(item),
-        }))}
+        {...navigation}
+        provider="claude"
+        approvals={list}
         failure={
           feedback.readError ? <ApprovalFeedback {...feedback} /> : undefined
         }
@@ -160,7 +102,7 @@ export function ApprovalSettingsDialog({
   return (
     <DecisionDialog
       kind="project-approval"
-      title={prompt?.title ?? approvalTitle}
+      title={prompt ?? approvalTitle}
       busy={busy}
       onClose={close}
       finalFocus={restoreFocus}
@@ -169,29 +111,33 @@ export function ApprovalSettingsDialog({
         <>
           <div className="decision-body motion-swap scroll-fade" tabIndex={0}>
             <code className="managed-project-path">{repository}</code>
-            <Dialog.Description>{prompt.help}</Dialog.Description>
+            <Dialog.Description>
+              {revoking
+                ? revokeHelp
+                : "Your changes to MCP servers haven’t been saved."}
+            </Dialog.Description>
           </div>
           <footer>
-            <Button ref={cancel} onClick={() => setConfirm(undefined)}>
-              {prompt.cancel}
+            <Button ref={cancel} onClick={close}>
+              {revoking ? "Cancel" : "Keep editing"}
             </Button>
             <Button
               disabled={revoking && disabled}
               variant={revoking ? "danger" : "default"}
               onClick={accept}
             >
-              {prompt.action}
+              {revoking ? "Revoke" : "Discard"}
             </Button>
           </footer>
         </>
       )}
       <div
         className="decision-body motion-swap"
-        hidden={confirming}
-        aria-busy={loading}
+        hidden={!!prompt}
+        aria-busy={approvals.loading}
       >
         <ApprovalFeedback {...feedback} />
-        {!list && loading && (
+        {!list && approvals.loading && (
           <p className="form-note empty-state" role="status">
             Loading approval…
           </p>
@@ -209,26 +155,30 @@ export function ApprovalSettingsDialog({
             switchId={switchId}
             disabled={disabled}
             changed={changed}
-            toggle={toggle}
+            toggle={approvals.toggle}
           />
         )}
       </div>
       {selected && (
-        <footer className="approval-actions" hidden={confirming}>
+        <footer className="approval-actions" hidden={!!prompt}>
           <Button
             disabled={disabled}
             variant="text"
             underline
-            onClick={requestRevoke}
+            onClick={(event) => confirm("revoke", event.currentTarget)}
           >
             {revokeSetting}
           </Button>
           {changed && (
             <>
-              <Button disabled={disabled} onClick={discardEdit}>
+              <Button disabled={disabled} onClick={() => finishEdit(false)}>
                 Discard
               </Button>
-              <Button disabled={disabled} variant="primary" onClick={saveEdit}>
+              <Button
+                disabled={disabled}
+                variant="primary"
+                onClick={() => finishEdit(true)}
+              >
                 Save
               </Button>
             </>

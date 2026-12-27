@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type SubmitEvent,
-} from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 
 import { readOnlyRole } from "../../../../core/shared/tasks/model.ts";
@@ -26,10 +20,9 @@ import type { DelegateValues } from "../delegate-values.ts";
 import { composerWorker, workerReady } from "../delegation.ts";
 import { SandboxWarning } from "../fields/sandbox-warning.tsx";
 import { WorkspaceNoteView } from "../fields/workspace-note-view.tsx";
-import { StartReviewDialog } from "../start-review-dialog.tsx";
-import type { StartDecision, StartPrompt } from "../start-task.ts";
 import { useAsyncDefaults, useTaskWorker } from "../use-async-defaults.ts";
 import { useProjectWorkers } from "../use-project-workers.ts";
+import { useTaskSubmit } from "../use-task-submit.tsx";
 import { workspaceNote } from "../workspace-note.ts";
 import {
   advancedDraft,
@@ -148,13 +141,11 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
     hasMessage &&
     Boolean(repository);
 
-  const [prompt, setPrompt] = useState<StartPrompt>();
-
-  const submit = (
-    decision?: StartDecision,
-    event?: SubmitEvent<HTMLFormElement>,
-  ) =>
-    form.handleSubmit(async (values) => {
+  const { submit, reviewDialog } = useTaskSubmit({
+    form,
+    canSubmit,
+    focusId: "new-task-message",
+    async send(values, decision, setPrompt) {
       setError(undefined);
 
       const failure = await controller.newTasks.start(
@@ -170,26 +161,21 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
         decision,
       );
 
-      // On success the composer closes and the controller clears its draft.
       if (typeof failure === "string") {
         setPrompt(undefined);
         setError(failure);
       } else {
         setPrompt(failure);
       }
-    })(event);
-
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (canSubmit) void submit(undefined, event);
-  }
+    },
+  });
 
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
 
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      if (canSubmit) void submit();
+      submit();
     } else if (event.key === "Escape" && !form.getValues("description")) {
       event.preventDefault();
       controller.selection.back();
@@ -226,7 +212,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
         className="chat-composer new-task-composer"
         noValidate
         aria-busy={busy || undefined}
-        onSubmit={handleSubmit}
+        onSubmit={submit}
       >
         <div className="chat-composer-body">
           <DraftAttachments attachments={attachments} disabled={busy} />
@@ -332,12 +318,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
           }
         />
       </form>
-      <StartReviewDialog
-        prompt={prompt}
-        onChoose={(choice) => void submit(choice)}
-        onCancel={() => setPrompt(undefined)}
-        restoreFocus={() => document.getElementById("new-task-message")}
-      />
+      {reviewDialog}
     </FormProvider>
   );
 }

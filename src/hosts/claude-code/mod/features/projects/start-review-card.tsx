@@ -1,6 +1,5 @@
 import type { ReviewGroup } from "../../../../../core/shared/projects/project-review.ts";
 import {
-  groupAnswer,
   platformOnly,
   reviewAnswer,
   reviewCount,
@@ -29,11 +28,6 @@ function ReviewCard({ group }: { group: ReviewGroup }) {
   const { title, paths, details, primary } = startReview(group);
   const servers = reviewServers(group, state.reviewServerOptOuts);
   const disabled = state.busy || !state.connected;
-
-  const answer = (cancel: boolean) =>
-    controller.projects.answerReview(
-      groupAnswer(group, reviewAnswer(group, servers, cancel)),
-    );
 
   return (
     <ActionCard
@@ -77,14 +71,21 @@ function ReviewCard({ group }: { group: ReviewGroup }) {
           label="Decline"
           quiet
           disabled={disabled}
-          onPress={() => answer(true)}
+          onPress={() =>
+            controller.projects.answerReview(group, { action: "cancel" })
+          }
         />
         <Action
           id={`start-${group.id}`}
           label={primary}
           primary
           disabled={disabled}
-          onPress={() => answer(false)}
+          onPress={() =>
+            controller.projects.answerReview(
+              group,
+              reviewAnswer(group, servers),
+            )
+          }
         />
       </Actions>
     </ActionCard>

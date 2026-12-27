@@ -9,7 +9,6 @@ import {
   revokeSetting,
   serverHelp,
   serverSetting,
-  serverStatus,
   stopHelp,
 } from "../../../../../panel/features/projects/approval-settings.ts";
 import { projectScopeName } from "../../../../../panel/features/projects/selectors.ts";
@@ -22,7 +21,7 @@ import { NavRow } from "../../ui/nav-row.tsx";
 import { Notice } from "../../ui/notice.tsx";
 import { Switch } from "../../ui/switch.tsx";
 import { view } from "../../ui/view.ts";
-import { CheckoutRow } from "../projects/checkout-row.tsx";
+import { checkoutRows } from "../projects/checkout-rows.tsx";
 import { DiscardPrompt } from "./discard-prompt.tsx";
 
 const PAGE = "page:approvals";
@@ -235,17 +234,14 @@ export function ProjectApprovals() {
         </Box>
       )}
       {list && path && <Empty>No saved approval for {path}.</Empty>}
-      {list && !path && !list.length && <Empty>No approved checkouts.</Empty>}
-      {!path &&
-        list?.map((row, index) => (
-          <CheckoutRow
-            id={`approval-${index}`}
-            repository={row.repository}
-            status={serverStatus(row)}
-            disabled={local.get(BUSY, false)}
-            onPress={() => local.navigate(PAGE, row.repository)}
-          />
-        ))}
+      {list &&
+        !path &&
+        checkoutRows({
+          provider: "claude",
+          page: PAGE,
+          approvals: list,
+          disabled: local.get(BUSY, false),
+        })}
     </Page>
   );
 }

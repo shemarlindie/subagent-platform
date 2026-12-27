@@ -3,18 +3,15 @@ import {
   type FolderDecision,
 } from "../../../../../core/shared/projects/folder-trust.ts";
 import { folderTrustTitle } from "../../../../../panel/features/projects/approval-settings.ts";
-import {
-  canManageFolderTrust,
-  projectScopeName,
-} from "../../../../../panel/features/projects/selectors.ts";
+import { projectScopeName } from "../../../../../panel/features/projects/selectors.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Page } from "../../layout/page.tsx";
 import { Action } from "../../ui/action.tsx";
 import { Actions } from "../../ui/actions.tsx";
 import { Text } from "../../ui/elements.ts";
-import { Empty, Failure, Help, Loading } from "../../ui/feedback.tsx";
+import { Failure, Help, Loading } from "../../ui/feedback.tsx";
 import { view } from "../../ui/view.ts";
-import { CheckoutRow } from "./checkout-row.tsx";
+import { checkoutRows } from "./checkout-rows.tsx";
 
 const DETAILS = "preview:trust";
 const SETTINGS = "page:trust";
@@ -27,31 +24,6 @@ export function openFolderList() {
   local.navigate(SETTINGS, "");
 }
 
-function FolderList() {
-  const { state, local } = view();
-  const folders = state.projects.filter(canManageFolderTrust);
-
-  return (
-    <Page
-      title={folderTrustTitle}
-      backLabel="Providers"
-      onBack={() => local.clear(SETTINGS)}
-    >
-      {!state.projectsLoaded && <Loading />}
-      {state.projectsLoaded && !folders.length && (
-        <Empty>No registered folders.</Empty>
-      )}
-      {folders.map(({ repository }, index) => (
-        <CheckoutRow
-          id={`folder-${index}`}
-          repository={repository}
-          onPress={() => local.navigate(SETTINGS, repository)}
-        />
-      ))}
-    </Page>
-  );
-}
-
 export function FolderTrustPage({ task }: { task?: Task }) {
   const { local, controller, state, host } = view();
   const key = task ? DETAILS : SETTINGS;
@@ -60,7 +32,18 @@ export function FolderTrustPage({ task }: { task?: Task }) {
     ? local.get(DETAILS, false) && task.repository
     : local.get<string>(SETTINGS);
 
-  if (repository === "") return <FolderList />;
+  if (repository === "") {
+    return (
+      <Page
+        title={folderTrustTitle}
+        backLabel="Providers"
+        onBack={() => local.clear(SETTINGS)}
+      >
+        {checkoutRows({ provider: "codex", page: SETTINGS })}
+      </Page>
+    );
+  }
+
   if (!repository) return null;
   const read = key + ":read";
   const saving = key + ":busy";
@@ -79,11 +62,7 @@ export function FolderTrustPage({ task }: { task?: Task }) {
     local.set(saving, true);
 
     try {
-      const result = await controller.projects.setFolderTrust({
-        repository,
-        choice,
-        version: value.version,
-      });
+      const result = await controller.projects.setFolderTrust(value, choice);
 
       if (result.error) {
         local.hold(failure, result.error);

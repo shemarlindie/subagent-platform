@@ -1,34 +1,9 @@
 import { useRef, useState } from "react";
 
-import { useSnapshot } from "../../app/state/controller-context.tsx";
 import { ApprovalSettingsDialog } from "./approval-settings-dialog.tsx";
-import { folderTrustTitle, type ProjectSetting } from "./approval-settings.ts";
-import { CheckoutPicker, type CheckoutNavigation } from "./checkout-picker.tsx";
+import type { ProjectSetting } from "./approval-settings.ts";
+import { CheckoutPicker } from "./checkout-picker.tsx";
 import { FolderTrustDialog } from "./folder-trust-dialog.tsx";
-import { canManageFolderTrust, projectDisplayName } from "./selectors.ts";
-
-function FolderPicker(navigation: CheckoutNavigation) {
-  const { projects, projectsLoaded } = useSnapshot([
-    "projects",
-    "projectsLoaded",
-  ]);
-
-  return (
-    <CheckoutPicker
-      {...navigation}
-      title={folderTrustTitle}
-      empty="No registered folders."
-      items={
-        projectsLoaded
-          ? projects.filter(canManageFolderTrust).map((row) => ({
-              name: projectDisplayName(row),
-              repository: row.repository,
-            }))
-          : undefined
-      }
-    />
-  );
-}
 
 interface Target {
   provider: ProjectSetting["provider"];
@@ -59,14 +34,10 @@ export function useProjectSettingsDialog(repository?: string) {
     );
   } else if (target.repository) {
     dialog = (
-      <FolderTrustDialog
-        repository={target.repository}
-        onClose={navigation.onClose}
-        restoreFocus={navigation.restoreFocus}
-      />
+      <FolderTrustDialog {...navigation} repository={target.repository} />
     );
   } else {
-    dialog = <FolderPicker {...navigation} />;
+    dialog = <CheckoutPicker {...navigation} provider="codex" />;
   }
 
   return { trigger, open, dialog };

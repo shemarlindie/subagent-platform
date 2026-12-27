@@ -1,5 +1,4 @@
 import type {
-  GroupAnswer,
   ProjectReview,
   ReviewAnswer,
   ReviewGroup,
@@ -14,75 +13,75 @@ export const serverRisk =
 export const platformOnly =
   "Only the platform’s MCP tools stay available. Personal, plugin and cloud MCP servers stay off too.";
 
-const choices = {
-  allow: "Allow and start",
-  trust: "Trust folder and start",
-  restricted: "Open restricted",
-  worktree: "Continue",
-  continue: "Continue",
-  retry: "Retry",
-};
-
-export function reviewHeading(review: ProjectReview) {
-  switch (review.kind) {
+/** Keep the action, heading, and scope of consent together for both hosts. */
+export function reviewDecision({
+  kind,
+  settings_off,
+  offer_servers,
+  saved,
+}: ProjectReview) {
+  switch (kind) {
     case "allow":
-      return "Allow Claude project settings?";
+      return {
+        title: "Allow Claude project settings?",
+        primary: "Allow and start",
+        details: [
+          "These settings can run code at startup. Approval covers future changes for your Claude workers on this service. Claude’s own trust stays separate.",
+          ...(!offer_servers
+            ? [
+                "Use MCP servers is off. Approved hooks can still run.",
+                platformOnly,
+              ]
+            : []),
+        ],
+      };
     case "trust":
-      return "Trust this folder in Codex?";
+      return {
+        title: "Trust this folder in Codex?",
+        primary: "Trust folder and start",
+        details: [
+          "Folder settings can run code automatically. Trust covers future changes and applies to other Codex sessions using this home.",
+        ],
+      };
     case "restricted":
-      return review.settings_off
-        ? "Load project settings is off"
-        : "This folder is marked untrusted";
+      return {
+        title: settings_off
+          ? "Load project settings is off"
+          : "This folder is marked untrusted",
+        primary: "Open restricted",
+        details: [
+          settings_off
+            ? "Project configuration and repository skills stay off."
+            : "Project configuration, hooks, servers and command rules stay off. Repository skills remain available and can influence later actions.",
+          "This choice covers only the listed starts. Codex trust stays unchanged.",
+        ],
+      };
     case "worktree":
-      return "Review this checkout";
+      return {
+        title: "Review this checkout",
+        primary: "Continue",
+        details: [],
+      };
     case "continue":
-      return "Project settings approved in another request";
+      return {
+        title: "Project settings approved in another request",
+        primary: "Continue",
+        details: [
+          "Continue to recheck settings and start the listed work. Project settings can run code at startup.",
+        ],
+      };
     case "retry":
-      return review.saved ? "Approval saved. Startup paused" : "Startup paused";
+      return {
+        title: saved ? "Approval saved. Startup paused" : "Startup paused",
+        primary: "Retry",
+        details: [],
+      };
   }
 }
 
-/** The effective settings and any operations that can run before the first request. */
 export function startReview(review: ProjectReview) {
   const { kind, integrations, settings_off, filter, protections } = review;
-  const details: string[] = [];
-
-  if (kind === "continue") {
-    details.push(
-      "Continue to recheck settings and start the listed work. Project settings can run code at startup.",
-    );
-  }
-
-  if (kind === "allow") {
-    details.push(
-      "These settings can run code at startup. Approval covers future changes for your Claude workers on this service. Claude’s own trust stays separate.",
-    );
-
-    if (!review.offer_servers) {
-      details.push(
-        "Use MCP servers is off. Approved hooks can still run.",
-        platformOnly,
-      );
-    }
-  }
-
-  if (kind === "trust") {
-    details.push(
-      "Folder settings can run code automatically. Trust covers future changes and applies to other Codex sessions using this home.",
-    );
-  }
-
-  if (kind === "restricted") {
-    details.push(
-      settings_off
-        ? "Project configuration and repository skills stay off."
-        : "Project configuration, hooks, servers and command rules stay off. Repository skills remain available and can influence later actions.",
-    );
-
-    details.push(
-      "This choice covers only the listed starts. Codex trust stays unchanged.",
-    );
-  }
+  const { title, primary, details } = reviewDecision(review);
 
   if (integrations !== undefined) {
     details.push(
@@ -127,12 +126,7 @@ export function startReview(review: ProjectReview) {
   if (review.home) paths.push(["Codex home", review.home]);
   if (review.revision) paths.push(["Revision", review.revision]);
 
-  return {
-    title: reviewHeading(review),
-    paths,
-    details,
-    primary: choices[kind],
-  };
+  return { title, primary, paths, details };
 }
 
 export function reviewServers(group: ReviewGroup, optOuts?: string[]) {
@@ -154,25 +148,8 @@ export function taskReview(groups: ReviewGroup[] | undefined, task: Task) {
 export function reviewAnswer(
   review: ProjectReview,
   servers: boolean,
-  cancel: boolean,
 ): ReviewAnswer {
-  if (cancel) return { action: "cancel" };
-
   return { action: review.kind, ...(review.offer_servers && { servers }) };
-}
-
-/** Bind the answer to the exact requests the card showed. */
-export function groupAnswer(
-  group: ReviewGroup,
-  answer: ReviewAnswer,
-): GroupAnswer {
-  return {
-    ...answer,
-    requests: group.tasks.map(({ task_id, request_id }) => ({
-      task_id,
-      request_id,
-    })),
-  };
 }
 
 export const reviewCount = (count: number) =>
