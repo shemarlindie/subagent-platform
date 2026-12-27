@@ -2,7 +2,8 @@
 -- Advancing the counter alone did not, so skip starts we cannot confirm.
 INSERT INTO turn_files (task_key, turn, path, status, source, additions, deletions)
 SELECT f.task_key, t.current_turn, f.path,
-       CASE WHEN f.created THEN 'added' WHEN f.deleted THEN 'deleted' ELSE 'modified' END,
+       -- An incomplete create followed by a delete can set both flags.
+       CASE WHEN f.deleted THEN 'deleted' WHEN f.created THEN 'added' ELSE 'modified' END,
        f.source,
        sum(substr(line.value, 1, 1) = '+'),
        sum(substr(line.value, 1, 1) = '-')
@@ -21,3 +22,7 @@ GROUP BY f.task_key, f.path;
 -- A service restart ended the running turn without a task.turn_ended event.
 UPDATE events SET chat = 1
 WHERE type = 'task.interrupted' AND CASE WHEN json_valid(data) THEN json_extract(data, '$.reason') END = 'service_restart';
+--> statement-breakpoint
+UPDATE `user_settings`
+SET `body` = json_remove(`body`, '$.panel.changes_wrap_lines')
+WHERE json_type(`body`, '$.panel.changes_wrap_lines') IS NOT NULL;
