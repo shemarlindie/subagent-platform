@@ -20,7 +20,7 @@ export function retainedRoots(
   active: ActiveTurn,
   edits: TurnEdits,
 ): Pick<NonNullable<RunContext["execution"]>, "publishRoot" | "nextRoot"> {
-  const { store, changes, prompts } = control;
+  const { store, prompts } = control;
   const { task } = active;
   let needsNewServer = false;
   let retryAfter = 0;
@@ -105,7 +105,6 @@ export function retainedRoots(
         countTurn(task);
         task.no_git = noGit;
         delete task.root_finished_at;
-        changes.clearTurn(task);
         store.event(task, "task.started", { turn: task.turn });
         deliverNext(store, task);
 

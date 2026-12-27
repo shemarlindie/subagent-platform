@@ -363,66 +363,27 @@ export class Workspaces {
     return from;
   }
 
-  /**
-   * Removes a worktree task's worktree and keeps its branch. Uncommitted
-   * changes are listed instead of removed, unless `force` discards them.
-   */
-  async removeWorktree(t: Task, force = false, changesVersion?: string) {
-    if (t.workspace_strategy !== "worktree" || !t.workspace || !t.branch) {
-      throw new Error("This task has no worktree to remove.");
+  /** Archive cleanup keeps the branch and leaves dirty worktrees in place. */
+  async removeCleanWorktree(task: Task) {
+    const { worktree } = await workspaceDeletion(task, this.root);
+
+    if (!worktree) {
+      throw new Error("Cannot verify the archived worktree for removal.");
     }
 
-    if (!(await exists(t.workspace))) {
-      throw new Error("The worktree was already removed.");
-    }
-
-    const resources = await this.managedDeletion(t);
-
-    if (!force || t.error_code === "execution_lost") {
-      const dirty = await worktreeChanges(
-        t.workspace,
-        resources.version,
-        t.error_code === "execution_lost" ? "crash" : "list",
-      );
-
-      if (dirty && (!force || changesVersion !== dirty.changes_version)) {
-        return dirty;
-      }
-
-      // A clean tree must still pass Git's normal check at the time of removal.
-      if (!dirty) force = false;
-    }
-
-    // The folder can disappear while the removal is checked.
-    if (!resources.worktree) {
-      throw new Error("The worktree was already removed.");
-    }
-
-    await git(t.repository, [
-      "worktree",
-      "remove",
-      ...(force ? ["--force"] : []),
-      resources.worktree,
+    const dirty = await git(worktree, [
+      "status",
+      "--porcelain",
+      "--untracked-files=normal",
+      "--ignore-submodules=none",
     ]);
 
-    return { status: "removed" as const };
-  }
+    if (dirty) return false;
 
-  /**
-   * Deletes a worktree task's branch once its worktree is removed.
-   */
-  async deleteBranch(t: Task) {
-    if (t.workspace_strategy !== "worktree" || !t.workspace || !t.branch) {
-      throw new Error("This task has no branch to delete.");
-    }
+    // Git checks again if a file changed after the status read.
+    await git(task.repository, ["worktree", "remove", worktree]);
 
-    if (await exists(t.workspace)) {
-      throw new Error("Remove the worktree before deleting its branch.");
-    }
-
-    await this.managedDeletion(t);
-
-    await git(t.repository, ["branch", "-D", "--end-of-options", t.branch]);
+    return true;
   }
 
   /**
@@ -476,33 +437,14 @@ export class Workspaces {
 
     const changes =
       projectRemoval && resources.worktree
-        ? await worktreeChanges(
-            resources.worktree,
-            resources.version,
-            "project",
-          )
+        ? await worktreeChanges(resources.worktree, resources.version)
         : undefined;
 
     return {
       ...resources,
-      changedFiles: changes?.files.length,
+      changedFiles: changes?.changedFiles,
       untrackedFiles: changes?.untrackedFiles,
-      version: changes?.changes_version ?? resources.version,
+      version: changes?.version ?? resources.version,
     };
-  }
-
-  /** Worktree actions only change a worktree inside the managed folder. */
-  private async managedDeletion(t: Task) {
-    const resources = await this.deletion(t);
-
-    if (resources.retained) {
-      throw new Error(
-        resources.retained.missingCheckout
-          ? "Restore the missing checkout before changing its worktree or branch."
-          : "The recorded worktree is outside this task's managed location.",
-      );
-    }
-
-    return resources;
   }
 }

@@ -30,17 +30,14 @@ export const fixtureNotes: Partial<Record<string, string>> = {
   "preview-project-settings": "Claude project settings and MCP servers",
   "preview-restricted": "Restricted Codex start",
   "preview-continue": "Start after another request saved approval",
-  "preview-interrupted":
-    "Two turns with a settings change, This turn, recorded changes and clean worktree removal",
+  "preview-interrupted": "Two interrupted turns with separate file summaries",
   "preview-signals": "Rare SDK signals: Claude notes, info lines and a warning",
   "preview-long":
     "Trimmed timeline, View activity inside and outside the recent window, and custom instructions in Details",
   "preview-many-turns":
     "Many turns, one failed. View activity loads older ones separately",
-  "preview-build":
-    "60-file diff, listed as 61 because of a rename. Removal asks before discarding changes",
-  "preview-profile":
-    "Large added files and several pages of diffs and previews",
+  "preview-build": "60 recorded files with expandable rows",
+  "preview-profile": "Three files with one incomplete edit",
   "preview-resumed": "Worktree recreated from its branch in a new session",
   "preview-steering":
     "Taken and pending steers, and queued messages, one from the parent",
@@ -57,13 +54,13 @@ export const fixtureNotes: Partial<Record<string, string>> = {
     "1,500 characters a second, to check that Chat follows smoothly",
   "preview-claude-children": "Two Claude children, one finished and one failed",
   "preview-codex-reporting":
-    "Codex children, image views, reasoning, web actions, shell output, compaction, file citations and whole-tree deletion",
+    "Codex children, image views, reasoning, web actions, shell output, compaction and file citations",
   "preview-codex-child-plan":
     "A late child edit on the first reply and active children above the plan",
   "preview-uncertain-steer":
     "Send again and Don't resend, for a message Codex may have received",
   "preview-crashed-worktree":
-    "Claude crash with uncommitted edits: Retry turn, and warnings on removal and deletion",
+    "Claude crash with uncommitted edits, Retry turn and a deletion warning",
   "preview-attachments":
     "Every attachment kind and viewer, a missing file, and a follow-up with its own attachments",
   "preview-edit-log": "Five files, a hidden incomplete edit and a command gap",

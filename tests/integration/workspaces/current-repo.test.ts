@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { structuredPatch } from "diff";
 import { test, type TestContext } from "vitest";
 
+import { readMessages } from "../../../src/core/service/features/tasks/conversation/message-poll.ts";
 import {
   startSchema,
   type Task,
@@ -119,10 +120,13 @@ test("current repository review prompts leave out the working tree diff", async 
     1,
   );
 
-  // The task's own changes leave out the user's earlier edits.
-  const changes = s.c.changes.changes(completed);
+  assert.equal(
+    readMessages(s.c.store, s.c.visuals, "alice", completed.id, 0).messages.at(
+      -1,
+    )?.changes,
+    undefined,
+  );
 
-  assert.deepEqual(changes.files, []);
   assert.equal(s.git("status", "--porcelain"), before);
 
   assert.equal(
@@ -308,13 +312,19 @@ test("current repository write profiles edit the checkout while preserving unrel
     1,
   );
 
-  // Only the worker's edit is the task's change, not the unrelated ones.
-  const changes = s.c.changes.changes(completed);
+  const changes = readMessages(
+    s.c.store,
+    s.c.visuals,
+    "alice",
+    completed.id,
+    0,
+  ).messages.at(-1)?.changes;
 
   assert.deepEqual(
-    changes.files.map((file) => file.path),
+    changes?.files.map((file) => file.path),
     ["implementation.ts"],
   );
 
-  assert.ok(changes.diff.includes("+export const value = 2;"));
+  assert.equal(changes?.additions, 1);
+  assert.equal(changes?.deletions, 1);
 });

@@ -19,11 +19,7 @@ export type PersistedDialogId = (typeof persistedDialogIds)[number];
 const taskId = z.string().min(1);
 const optionalText = z.string().optional().catch(undefined);
 
-const handoffTarget = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("reply"), id: taskId }),
-  z.object({ kind: z.literal("file"), path: z.string().min(1) }),
-  z.object({ kind: z.literal("changes"), scope: z.enum(["task", "turn"]) }),
-]);
+const handoffTarget = z.object({ kind: z.literal("reply"), id: taskId });
 
 /** Only these fields identify a dialog across reloads. Server data is read again. */
 const reference = z.discriminatedUnion("kind", [

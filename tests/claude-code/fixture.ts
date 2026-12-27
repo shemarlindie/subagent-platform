@@ -170,7 +170,6 @@ export async function openPane($: Engine, on: On) {
         removal.submitted.push(args);
 
         return {};
-      case "app_get_change_counts":
       case "app_record_timing":
         return {};
       default:

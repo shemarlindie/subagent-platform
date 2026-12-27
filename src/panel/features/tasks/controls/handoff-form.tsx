@@ -2,7 +2,7 @@ import {
   useController,
   useSnapshot,
 } from "../../../app/state/controller-context.tsx";
-import type { Task } from "../../../app/state/types.ts";
+import type { HandoffDialog } from "../../../app/state/types.ts";
 import {
   defineDialog,
   firstTextField,
@@ -10,12 +10,9 @@ import {
 import { Field } from "../../../shared/forms/fields.tsx";
 import { FormFooter } from "../../../shared/forms/form-footer.tsx";
 import { usePersistedDialogForm } from "../../../shared/forms/use-persisted-dialog-form.ts";
-import { handoffMessage, type HandoffTarget } from "./handoff-message.ts";
+import { handoffMessage } from "./handoff-message.ts";
 
-type HandoffFormProps = {
-  task: Task;
-  target?: HandoffTarget;
-};
+type HandoffFormProps = Pick<HandoffDialog, "task" | "target">;
 
 function footerLabel(canSend: boolean, canCopy: boolean) {
   if (canSend) return "Send to conversation";
@@ -67,7 +64,7 @@ function HandoffForm({ task, target }: HandoffFormProps) {
 
 export const handoffDialog = defineDialog<"handoff">({
   title: ({ target }) =>
-    target ? `Ask Codex about this ${target.kind}` : "Bring task to Codex",
+    target ? "Ask Codex about this reply" : "Bring task to Codex",
   render: ({ task, target }) => <HandoffForm task={task} target={target} />,
   initialFocus: firstTextField,
   restoreFocus: () => document.getElementById("task-menu"),

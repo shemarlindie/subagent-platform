@@ -32,6 +32,9 @@ function summary(...files: TurnFile[]): TurnChanges {
 export const previewTurnFiles: Partial<
   Record<string, Record<number, TurnChanges>>
 > = {
+  "showcase-login-test": {
+    1: summary(file("src/login.test.ts", 4, 2), file("src/token.ts", 2, 2)),
+  },
   "preview-conversation": {
     1: summary(
       file("server/upload.test.ts", 16, 0, "added"),

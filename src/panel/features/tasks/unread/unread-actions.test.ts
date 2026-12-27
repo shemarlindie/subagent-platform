@@ -134,7 +134,6 @@ test.for(["away", "back"])(
     const listed = { ...open, unread: true as const, read_through: 2 };
     actions.settle([listed]);
     const first = actions.readThrough(open, 4);
-    actions.settle([listed]);
     const second = actions.readThrough(open, 6);
 
     tool.mockResolvedValueOnce({ unread: true, through: 6 });

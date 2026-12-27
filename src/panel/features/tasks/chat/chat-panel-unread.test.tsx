@@ -121,7 +121,6 @@ const failureNotes = noteItems.map((_, index): ChatItem => ({
   kind: "note",
   id: `note-${index}`,
   event_id: index,
-  timestamp: "",
   note: "failure",
   text: `Failure ${index}`,
 }));
@@ -162,7 +161,6 @@ test("a task marked unread with nothing new opens without a divider, and a later
     kind: "note",
     id: "later",
     event_id: noteItems.length + 1,
-    timestamp: "",
     note: "failure",
     text: "Later failure",
   };

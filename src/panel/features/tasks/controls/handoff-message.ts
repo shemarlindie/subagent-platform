@@ -1,67 +1,42 @@
-import type { ChangeScope } from "../../../../core/shared/changes/changes.ts";
 import type { Task } from "../types.ts";
-
-export type HandoffTarget =
-  | { kind: "reply"; id: string }
-  | { kind: "file"; path: string; scope?: ChangeScope }
-  | { kind: "changes"; scope: ChangeScope };
 
 const excerpt = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max)}… (truncated)` : text;
 
-/** How the message names a target, how to find it and what precedes its excerpt. */
-function targetDetails(task: Task, target: HandoffTarget) {
-  const taskId = `task_id=${JSON.stringify(task.id)}`;
-
-  switch (target.kind) {
-    case "reply":
-      return {
-        subject: "this reply",
-        identity: `Reply ID: ${JSON.stringify(target.id)}`,
-        instructions: `Retrieve the conversation with list_messages using ${taskId} and find the reply with this exact ID, following next_cursor if needed.`,
-        context: "Selected reply excerpt: ",
-      };
-
-    case "file": {
-      const turn = target.scope === "turn";
-
-      const scope = target.scope
-        ? `, scope=${JSON.stringify(target.scope)}`
-        : "";
-
-      return {
-        subject: "this file",
-        identity: `File path: ${JSON.stringify(target.path)}${turn ? `\nScope: turn ${task.turn}` : ""}`,
-        instructions: `${turn ? "If the latest turn has changed, say so and stop. " : ""}Retrieve the task diff with get_changes using ${taskId}${scope}, following next_cursor if needed, and locate this exact file path. Read its contents with get_changed_file using ${taskId} and path=${JSON.stringify(target.path)}. For large files, pass next_cursor back as cursor until all contents are read.`,
-        context: "Selected file excerpt: ",
-      };
-    }
-
-    case "changes":
-      return {
-        subject: "the recorded changes",
-        identity: `Scope: ${target.scope === "turn" ? `turn ${task.turn}` : "whole task"}`,
-        instructions: `${target.scope === "turn" ? "If the latest turn has changed, say so and stop. " : ""}Retrieve every recorded file and its diff with get_changes using ${taskId} and scope=${JSON.stringify(target.scope)}, following next_cursor until all pages are read. Read a file's current contents with get_changed_file when its diff is not enough.`,
-        context: "Recorded files:\n",
-      };
-  }
-}
-
 export function handoffMessage(
   task: Task,
-  target?: HandoffTarget,
-  contextText?: string,
+  reply?: { id: string; text?: string },
 ) {
-  if (target) {
-    const { subject, identity, instructions, context } = targetDetails(
-      task,
-      target,
-    );
+  const request = reply ? "Help me with this reply from" : "Review";
+  const id = `task_id=${JSON.stringify(task.id)}`;
 
-    return `Help me with ${subject} from delegated task ${task.id}: ${task.title} (${task.provider}, ${task.status}).\n${identity}\nRetrieve current task state with get_task using task_id=${JSON.stringify(task.id)}. ${instructions} Inspect the evidence before proposing next steps or applying changes.\n\nRepository: ${task.repository}\nRevision: ${task.revision}\n${task.branch ? `Branch: ${task.branch}\n` : ""}${context}${contextText === undefined ? "Retrieve the selected context with the tools above." : excerpt(contextText, 5000)}`;
+  const read = reply
+    ? `Read the selected reply with get_message using ${id} and message_id=${JSON.stringify(reply.id)}.`
+    : `Read the conversation with list_messages using ${id}. Send follow-ups with send_message.`;
+
+  const details = [
+    `${request} delegated task ${task.id}: ${task.title} (${task.provider}, ${task.status}).`,
+    `Get current task state with get_task using ${id}. ${read}`,
+    "Check the turn’s file summary and any recording gaps. Inspect the workspace within your permissions before proposing or applying changes.",
+    "",
+    `Repository: ${task.repository}`,
+    `Revision: ${task.revision}`,
+  ];
+
+  if (task.branch) details.push(`Branch: ${task.branch}`);
+
+  if (reply) {
+    if (reply.text !== undefined) {
+      details.push(`Selected reply excerpt: ${excerpt(reply.text, 5000)}`);
+    }
+  } else {
+    const latest = task.reply?.text;
+
+    details.push(
+      `Description excerpt: ${excerpt(task.description, 1500)}`,
+      `Latest reply excerpt: ${latest === undefined ? "No reply yet." : excerpt(latest, 2500)}`,
+    );
   }
 
-  const reply = task.reply?.text;
-
-  return `Review delegated task ${task.id}: ${task.title} (${task.provider}, ${task.status}).\nRetrieve current state with get_task and the conversation, including the worker's replies, with list_messages using task_id=${JSON.stringify(task.id)}. Read what it changed with get_changes, and send follow-ups with send_message. Inspect the evidence before proposing next steps or applying changes.\n\nRepository: ${task.repository}\nRevision: ${task.revision}\n${task.branch ? `Branch: ${task.branch}\n` : ""}Description excerpt: ${excerpt(task.description, 1500)}\nLatest reply excerpt: ${reply === undefined ? "No reply yet." : excerpt(reply, 2500)}`;
+  return details.join("\n");
 }

@@ -111,7 +111,6 @@ export class UnreadActions {
     }
 
     this.sent.set(id, through);
-    this.settled.delete(id);
 
     const reads = this.automatic.get(id) ?? new Set<Promise<ReadState>>();
 
@@ -128,6 +127,9 @@ export class UnreadActions {
       const result = await call;
       if (this.sent.get(id) !== through || this.context.closed()) return;
 
+      // Chat may catch up to the list while an earlier cursor is still saving.
+      this.settled.delete(id);
+
       this.context.patch({
         tasks: this.context
           .snapshot()
@@ -140,7 +142,6 @@ export class UnreadActions {
     } catch {
       if (this.sent.get(id) !== through) return;
       this.sent.delete(id);
-      if (settled !== undefined) this.settled.set(id, settled);
     } finally {
       reads.delete(call);
       if (!reads.size) this.automatic.delete(id);

@@ -18,7 +18,7 @@ type NetEdit = {
 };
 
 /** An incomplete file stays incomplete even if a later edit has a usable patch. */
-export function mergeRow(
+function mergeRow(
   old: NetEdit | undefined,
   edit?: FileEdit,
   unrecordedSource: FileEdit["source"] = "command",
@@ -44,9 +44,9 @@ export function mergeRow(
 }
 
 function status({ created, deleted }: NetEdit): TurnFile["status"] {
-  if (created) return "added";
+  if (deleted) return "deleted";
 
-  return deleted ? "deleted" : "modified";
+  return created ? "added" : "modified";
 }
 
 function counts({ hunks, incomplete }: NetEdit) {

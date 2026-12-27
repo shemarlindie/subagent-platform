@@ -230,7 +230,6 @@ export class FakeTransport implements Transport {
       app_list_tasks: { tasks: this.tasks },
       get_settings: { values: defaults },
       start_task: this.tasks[0],
-      app_get_change_counts: { files: 0, additions: 0, deletions: 0 },
       submit_input: {},
     };
 

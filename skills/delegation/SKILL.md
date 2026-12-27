@@ -55,8 +55,9 @@ result after that task finishes, and attach the result inline.
 ## Supervise and report
 
 Follow the `list_messages` and `get_message` descriptions while the task runs.
-A worker's reply is its own account. Check its edits with `get_changes` before
-reporting them, and inspect the diffs before applying or building on them.
+Check the file summary on each reply or outcome for edits and recording gaps.
+Before relying on an edit, use `get_task` to locate the workspace and inspect
+it within your permissions.
 
 Continue a finished task with `send_message`. When a turn stops at its budget,
 raise the budget in `send_message`. You can't resume a start cancelled before

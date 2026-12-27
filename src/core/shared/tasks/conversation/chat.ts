@@ -50,7 +50,7 @@ export const isChatEvent = (type: string, data: Record<string, unknown>) =>
   (type === "claude.activity" &&
     (data.subtype === "compact_boundary" || data.compact_result === "failed"));
 
-type ChatEvent = { id: string; event_id: number; timestamp: string };
+type ChatEvent = { id: string; event_id: number };
 
 /** A small marker between messages. */
 export type ChatNote = ChatEvent & {
@@ -116,7 +116,6 @@ export type ChatItem =
 const eventFields = (e: Event) => ({
   id: `evt_${e.id}`,
   event_id: e.id,
-  timestamp: e.timestamp,
 });
 
 /** The note for a failure that no turn outcome shows. */

@@ -102,10 +102,7 @@ export function turnPrompt(
   );
 }
 
-/**
- * Readies the task's workspace for a turn: creates it on the first turn,
- * recreates a removed worktree, and clears the latest-turn edits.
- */
+/** Create, restore or reuse the workspace for this turn. */
 async function prepareWorkspace(c: Control, t: Task) {
   let action: "created" | "recreated" | "reused" = "reused";
 
@@ -123,9 +120,6 @@ async function prepareWorkspace(c: Control, t: Task) {
   }
 
   t.no_git = await workspaceWithoutGit(t);
-
-  // Only a new control-plane turn resets the latest-turn edits.
-  c.changes.clearTurn(t);
 
   return action;
 }

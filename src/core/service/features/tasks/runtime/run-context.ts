@@ -38,16 +38,9 @@ export function runContext(
       : undefined,
     taskFolder: c.taskData.folder(t.id),
     attachments: c.attachments.folder(t.id),
-    fileChanged: (edit, turn) =>
-      c.store.recordEffect(() => {
-        edits.record(edit, turn);
-        c.changes.record(t, edit, turn);
-      }),
+    fileChanged: (edit, turn) => edits.record(edit, turn),
     editUnrecorded: (path, source, turn) =>
-      c.store.recordEffect(() => {
-        edits.unrecorded(path, source, turn);
-        c.changes.unrecorded(t, path, source, turn);
-      }),
+      edits.unrecorded(path, source, turn),
     signal: a.abort.signal,
     promptSent: () => a.promptReceived(),
     promptHeld: () => {

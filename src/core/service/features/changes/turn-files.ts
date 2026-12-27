@@ -12,11 +12,7 @@ import { turnFiles } from "./schema.ts";
 const rowSchema = createSelectSchema(turnFiles);
 
 /** Reads only the requested turns of an authorized task, in path order. */
-export function readTurnChanges(
-  database: Database,
-  taskId: string,
-  turns: number[],
-) {
+function readTurnChanges(database: Database, taskId: string, turns: number[]) {
   const result = new Map<number, TurnChanges>();
   if (!turns.length) return result;
 

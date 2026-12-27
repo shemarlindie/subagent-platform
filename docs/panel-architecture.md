@@ -123,9 +123,8 @@ The controller keeps session memory apart from view state that can survive a
 reload.
 
 - **Session memory:** `controller.session` (`app/state/session/`) holds per-task
-  tabs, composer visibility, reading positions, opened and viewed files in
-  Changes, question answers and new-task options. It lasts until the controller
-  is replaced.
+  tabs, composer visibility, reading positions, question answers and new-task
+  options. It lasts until the controller is replaced.
 - **Composer model and reasoning:** saved on the service as profile settings.
   See [New-task composer](#new-task-composer).
 - **Panel settings:** display preferences such as worker icons are service
@@ -149,9 +148,8 @@ what survives a restart.
 
 ## Feature integration points
 
-- **Changes** (`features/changes/`) owns change reads, file selection, worktree
-  actions and the Changes tab. File viewers stay in `features/file-preview/` so
-  other views can reuse them.
+- **Chat** keeps file summaries with the turn that owns them. Both hosts use the
+  display rules in `features/tasks/chat/files/`.
 - **Unread** (`features/tasks/unread/`) owns read tracking. The service stores
   read state. The panel updates the list optimistically and reconciles on
   refresh. Chat records only content it has loaded and shown at the latest

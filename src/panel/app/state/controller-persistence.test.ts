@@ -140,7 +140,7 @@ test("restores saved dialogs in order and removes each deliberate close", async 
       {
         kind: "handoff",
         taskId: "task-1",
-        target: { kind: "file", path: "src/auth.ts" },
+        target: { kind: "reply", id: "selected" },
         draft: { message: "continue the migration" },
       },
     ],
@@ -152,7 +152,7 @@ test("restores saved dialogs in order and removes each deliberate close", async 
   const handoff = controller.getSnapshot().dialog;
   assert.equal(handoff?.kind, "handoff");
   if (handoff?.kind !== "handoff") throw new Error("Expected targeted handoff");
-  assert.deepEqual(handoff.target, { kind: "file", path: "src/auth.ts" });
+  assert.deepEqual(handoff.target, { kind: "reply", id: "selected" });
 
   assert.deepEqual(controller.dialogs.draft("handoff"), {
     message: "continue the migration",

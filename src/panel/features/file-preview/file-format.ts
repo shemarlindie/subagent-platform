@@ -2,7 +2,6 @@
  * Format detection and helpers for previewing a file: its MIME type, how it is
  * rendered, the views it offers and the source text it shows.
  */
-import { imageMime } from "../../../core/shared/changes/changes.ts";
 import { parseDiffFiles } from "./diff/diff-format.ts";
 
 /** A file to preview. Without a format or MIME type, it comes from the path's extension. */
@@ -36,12 +35,15 @@ const MIME_FORMATS: Partial<Record<string, FileFormat>> = {
   "text/tab-separated-values": "csv",
 };
 
-/**
- * MIME types for extensions whose format the MIME type decides. Raster images
- * come from the shared `imageMime` list. SVG is here because the service sends
- * it as text.
- */
 const EXTENSION_MIMES: Record<string, string> = {
+  avif: "image/avif",
+  bmp: "image/bmp",
+  gif: "image/gif",
+  ico: "image/x-icon",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
   csv: "text/csv",
   diff: "text/x-diff",
   json: "application/json",
@@ -155,11 +157,7 @@ export function baseMime(
     return file.mime_type.replace(/;.*$/s, "").trim().toLowerCase();
   }
 
-  return (
-    EXTENSION_MIMES[extensionOf(file.path) ?? ""] ??
-    imageMime(file.path) ??
-    "text/plain"
-  );
+  return EXTENSION_MIMES[extensionOf(file.path) ?? ""] ?? "text/plain";
 }
 
 /** Files known by name rather than extension. */

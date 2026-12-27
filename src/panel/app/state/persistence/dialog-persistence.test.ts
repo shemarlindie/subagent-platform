@@ -93,56 +93,49 @@ test("parses only valid dialog descriptors and keeps the newest eight", () => {
   );
 });
 
-for (const target of [
-  { kind: "reply", id: "older-reply" },
-  { kind: "file", path: "src/auth.ts" },
-  { kind: "changes", scope: "turn" },
-] as const) {
-  test(`targeted ${target.kind} handoffs round-trip their target and edited draft`, () => {
-    const dialog = {
-      kind: "handoff",
-      task: { id: "task-1" },
-      scope: 1,
-      target,
-    } as HandoffDialog;
+test("a reply handoff keeps its target and edited draft on reload", () => {
+  const target = { kind: "reply", id: "older-reply" } as const;
 
-    const persisted = persistDialog(dialog);
+  const dialog = {
+    kind: "handoff",
+    task: { id: "task-1" },
+    scope: 1,
+    target,
+  } as HandoffDialog;
 
-    if (persisted.kind !== "handoff") {
-      throw new Error("Expected handoff descriptor");
-    }
+  const persisted = persistDialog(dialog);
 
-    const draft = { message: "Edited question about the selected context." };
+  if (persisted.kind !== "handoff") {
+    throw new Error("Expected handoff descriptor");
+  }
 
-    assert.deepEqual(parsePersistedDialog({ ...persisted, draft }), {
+  const draft = { message: "Edited question about the selected context." };
+
+  assert.deepEqual(parsePersistedDialog({ ...persisted, draft }), {
+    kind: "handoff",
+    taskId: "task-1",
+    target,
+    draft,
+  });
+
+  assert.equal(sameDialogReference(persisted, { ...persisted, draft }), true);
+
+  assert.equal(
+    sameDialogReference(persisted, {
       kind: "handoff",
       taskId: "task-1",
-      target,
-      draft,
-    });
+    }),
+    false,
+  );
 
-    assert.equal(sameDialogReference(persisted, { ...persisted, draft }), true);
-
-    assert.equal(
-      sameDialogReference(persisted, {
-        kind: "handoff",
-        taskId: "task-1",
-      }),
-      false,
-    );
-
-    assert.equal(
-      sameDialogReference(persisted, {
-        ...persisted,
-        target:
-          target.kind === "reply"
-            ? { kind: "reply", id: "another-reply" }
-            : { kind: "file", path: "src/another.ts" },
-      }),
-      false,
-    );
-  });
-}
+  assert.equal(
+    sameDialogReference(persisted, {
+      ...persisted,
+      target: { kind: "reply", id: "another-reply" },
+    }),
+    false,
+  );
+});
 
 test("malformed handoff targets are rejected instead of becoming whole-task handoffs", () => {
   for (const target of [
@@ -152,8 +145,8 @@ test("malformed handoff targets are rejected instead of becoming whole-task hand
     { kind: "reply" },
     { kind: "reply", id: "" },
     { kind: "reply", id: 42 },
-    { kind: "file", path: "" },
-    { kind: "file", path: ["src/auth.ts"] },
+    { kind: "file", path: "src/auth.ts" },
+    { kind: "changes", scope: "turn" },
     { kind: "message", id: "reply" },
   ]) {
     assert.equal(

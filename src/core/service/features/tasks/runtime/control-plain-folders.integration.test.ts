@@ -11,8 +11,8 @@ import {
   testHost,
 } from "../../../../../../tests/support/helpers.ts";
 import { copyCommittedRepository } from "../../../../../../tests/support/repository-test-harness.ts";
-import { readTurnChanges } from "../../changes/turn-files.ts";
 import { Workspaces } from "../../workspaces/workspace.ts";
+import { readMessages } from "../conversation/message-poll.ts";
 import { Store } from "../storage/store.ts";
 import { FileWriter, TestProvider, until } from "./control-test-harness.ts";
 import { Control } from "./control.ts";
@@ -82,7 +82,9 @@ test("a task runs in place in a plain folder and records its edits", async (cont
   assert.equal(provider.prompts.get(t.id), t.description);
 
   assert.deepEqual(
-    f.c.changes.changes(t, "task").files.map((file) => file.path),
+    readMessages(f.store, f.c.visuals, "alice", t.id, 0)
+      .messages.at(-1)
+      ?.changes?.files.map((file) => file.path),
     ["note.txt"],
   );
 });
@@ -177,9 +179,12 @@ test("git init between turns clears no_git and the next turn still runs", async 
   assert.equal(second.status, "completed", second.error);
   assert.equal(second.no_git, undefined);
   assert.equal(second.base_commit, undefined);
-  const history = readTurnChanges(f.store.database, first.id, [1, 2]);
-  assert.equal(history.get(1)?.no_git, true);
-  assert.equal(history.get(2)?.no_git, false);
+  const { messages } = readMessages(f.store, f.c.visuals, "alice", first.id, 0);
+
+  assert.deepEqual(
+    messages.filter((m) => m.kind === "reply").map((m) => m.changes?.no_git),
+    [true, false],
+  );
 });
 
 test("a removed .git doesn't fail the task's next new session", async (context) => {

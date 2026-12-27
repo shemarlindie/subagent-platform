@@ -176,9 +176,7 @@ export const attachmentDialog = defineDialog<"attachment">({
       {attachments.length > 1 && (
         <AttachmentNav attachment={attachment} attachments={attachments} />
       )}
-      {!isBinaryFormat(attachment.format) && (
-        <FilePreviewOptions setting="attachment_wrap_lines" />
-      )}
+      {!isBinaryFormat(attachment.format) && <FilePreviewOptions />}
     </FilePreviewHeading>
   ),
 });

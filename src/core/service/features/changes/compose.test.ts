@@ -6,10 +6,16 @@ import {
   structuredPatch,
   type StructuredPatchHunk as Hunk,
 } from "diff";
-import parseDiff from "parse-diff";
 import { describe, expect, it } from "vitest";
 
-import { composeHunks, formatFileDiff } from "./compose.ts";
+import { composeHunks } from "./compose.ts";
+
+function apply(base: string, hunks: Hunk[]) {
+  return applyPatch(base, {
+    ...structuredPatch("file.txt", "file.txt", "", ""),
+    hunks,
+  });
+}
 
 function patch(before: string, after: string, context = 3) {
   return structuredPatch("file.txt", "file.txt", before, after, "", "", {
@@ -37,7 +43,7 @@ function changedLines(hunks: Hunk[]) {
 }
 
 describe("composeHunks", () => {
-  it("cancels added and removed lines across a known region (C2)", () => {
+  it("cancels added and removed lines across a known region", () => {
     const base = "first\nsecond\nthird\n";
     const intermediate = "first\nthird\n";
     const restored = "first\nsecond\nthird\n";
@@ -45,7 +51,7 @@ describe("composeHunks", () => {
     expect(composeVersions(["", base, intermediate, ""], true)).toEqual([]);
   });
 
-  it("keeps hunks separate across unknown lines and limits context (C1)", () => {
+  it("keeps hunks separate across unknown lines and limits context", () => {
     const base = Array.from(
       { length: 30 },
       (_, index) => `line ${index}\n`,
@@ -56,10 +62,10 @@ describe("composeHunks", () => {
     const hunks = composeVersions([base, first, final], false, 1);
     expect(hunks).toHaveLength(2);
     expect(hunks.every((hunk) => hunk.oldLines === 3)).toBe(true);
-    expect(applyPatch(base, formatFileDiff("file.txt", hunks))).toBe(final);
+    expect(apply(base, hunks)).toBe(final);
   });
 
-  it("keeps large created files within ordinary array call limits (C1)", () => {
+  it("keeps large created files within ordinary array call limits", () => {
     const count = 130_000;
 
     const edit: Hunk = {
@@ -82,18 +88,16 @@ describe("composeHunks", () => {
     ["first\nlast", "first\nlast\nnew", "first\nlast\nnew\n"],
     ["first\nlast", "first", ""],
     ["", "one", "one\ntwo"],
-  ])("preserves final newline changes through %j (C3)", (...versions) => {
+  ])("preserves final newline changes through %j", (...versions) => {
     const hunks = composeVersions(versions);
 
-    expect(applyPatch(versions[0], formatFileDiff("file.txt", hunks))).toBe(
-      versions.at(-1),
-    );
+    expect(apply(versions[0], hunks)).toBe(versions.at(-1));
 
     if (versions[0] === versions.at(-1)) expect(hunks).toEqual([]);
   });
 
   it.each([0, 1, 2])(
-    "places pure insertions at offset %i in both conventions (C4)",
+    "places pure insertions at offset %i in both conventions",
     (offset) => {
       const base = "first\nsecond\n";
       const lines = ["first", "second"];
@@ -106,22 +110,20 @@ describe("composeHunks", () => {
         oldStart: hunk.oldStart - 1,
       }));
 
-      expect(
-        applyPatch(base, formatFileDiff("file.txt", composeHunks([], jsdiff))),
-      ).toBe(after);
+      expect(apply(base, composeHunks([], jsdiff))).toBe(after);
 
       expect(composeHunks([], claude)).toEqual(composeHunks([], jsdiff));
     },
   );
 
-  it("places insertion-only hunks after earlier hunks change the line count (C4)", () => {
+  it("places insertion-only hunks after earlier hunks change the line count", () => {
     const base = "a\nb\nc\nd\ne\nf\n";
     const after = "first\nsecond\na\nb\nc\nd\ne\nf\nlast\n";
     const hunks = composeHunks([], patch(base, after, 0));
-    expect(applyPatch(base, formatFileDiff("file.txt", hunks))).toBe(after);
+    expect(apply(base, hunks)).toBe(after);
   });
 
-  it("rejects contradictory context, removals and EOF markers (C5)", () => {
+  it("rejects contradictory context, removals and EOF markers", () => {
     const stored = patch("one\ntwo\n", "one\nthree\n");
 
     expect(() =>
@@ -145,7 +147,7 @@ describe("composeHunks", () => {
     ).toThrow(/end/u);
   });
 
-  it("rejects malformed hunk bodies and overlapping coordinates (C5)", () => {
+  it("rejects malformed hunk bodies and overlapping coordinates", () => {
     const [hunk] = patch("old\n", "new\n");
     assert.ok(hunk);
 
@@ -165,57 +167,6 @@ describe("composeHunks", () => {
   });
 });
 
-describe("formatFileDiff", () => {
-  it.each([
-    ["old\n", "new\n", false, false],
-    ["", "new", true, false],
-    ["old", "", false, true],
-  ])(
-    "formats readable Git diffs with matching statistics (C6)",
-    (before, after, created, deleted) => {
-      const hunks = composeHunks([], patch(before, after), created);
-
-      const formatted = formatFileDiff(
-        "folder/file.txt",
-        hunks,
-        created,
-        deleted,
-      );
-
-      const [parsed] = parseDiff(formatted);
-
-      expect(formatted).toContain(
-        "diff --git a/folder/file.txt b/folder/file.txt\n",
-      );
-
-      expect(formatted).not.toContain("===");
-
-      expect(formatted).toContain(
-        `--- ${created ? "/dev/null" : "a/folder/file.txt"}\n`,
-      );
-
-      expect(formatted).toContain(
-        `+++ ${deleted ? "/dev/null" : "b/folder/file.txt"}\n`,
-      );
-
-      expect(parsed?.additions).toBe(
-        hunks
-          .flatMap((hunk) => hunk.lines)
-          .filter((line) => line.startsWith("+")).length,
-      );
-
-      expect(parsed?.deletions).toBe(
-        hunks
-          .flatMap((hunk) => hunk.lines)
-          .filter((line) => line.startsWith("-")).length,
-      );
-
-      expect(applyPatch(before, formatted)).toBe(after);
-    },
-  );
-});
-
-/** Seeded edits exercise the persisted net diff, not a retained in-memory model. */
 function runFuzz(context: number, created: boolean, repeated: boolean) {
   let seed = 17 + context;
 
@@ -280,10 +231,7 @@ function runFuzz(context: number, created: boolean, repeated: boolean) {
 
       hunks = composeHunks(hunks, edit, created);
 
-      expect(
-        applyPatch(base, formatFileDiff("file.txt", hunks, created)),
-        `run ${run}, step ${step}`,
-      ).toBe(next);
+      expect(apply(base, hunks), `run ${run}, step ${step}`).toBe(next);
 
       if (!repeated) {
         if (base === next) expect(hunks).toEqual([]);

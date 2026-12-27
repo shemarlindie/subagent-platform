@@ -26,13 +26,7 @@ export function AskReplyButton({
   const ask = () => {
     const task = findTask(controller.getSnapshot(), taskId);
 
-    if (task) {
-      controller.prepareHandoff(
-        task,
-        { kind: "reply", id: message.id },
-        message.text,
-      );
-    }
+    if (task) controller.prepareHandoff(task, message);
   };
 
   return (

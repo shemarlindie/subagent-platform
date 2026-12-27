@@ -95,7 +95,11 @@ async function sessionLifecycle(service, task) {
 }
 
 const deleteSession = (service, task, children = []) =>
-  deleteTask(service, task, ({ session }) => {
+  deleteTask(service, task, ({ session, worktreeWarning }) => {
+    if (task.error_code === "execution_lost") {
+      assert.equal(worktreeWarning, task.error);
+    }
+
     assert.equal(session?.tree?.root, task.session_id);
     assert.deepEqual(session.tree.children, children);
   });
@@ -153,11 +157,6 @@ export async function reads({ client, service, repository }) {
   const actual = task.reply.text.trim().split(/\s+/);
   await unlink(file);
 
-  assert.equal(
-    (await panel(service, "app_remove_worktree", { task_id: id })).status,
-    "removed",
-  );
-
   await deleteSession(service, task);
 
   assert.deepEqual(
@@ -199,11 +198,6 @@ export async function children(context) {
   assert.equal(root.reply.text.trim(), "ROOT_READY");
   assert.ok(root.branch && root.session_id);
 
-  await assert.rejects(
-    panel(service, "app_remove_worktree", args),
-    /Wait until the task stops/,
-  );
-
   await access(root.workspace);
   const events = () => call(client, "list_events", args);
 
@@ -239,13 +233,8 @@ export async function children(context) {
   assert.equal(resumed.session_id, root.session_id);
   assert.equal(resumed.reply.text.trim(), uuid);
 
-  assert.equal(
-    (await panel(service, "app_remove_worktree", args)).status,
-    "removed",
-  );
-
-  await assert.rejects(access(root.workspace), { code: "ENOENT" });
   await deleteSession(service, resumed, [answer.data.agent_origin.thread_id]);
+  await assert.rejects(access(root.workspace), { code: "ENOENT" });
 }
 
 export async function crash(context) {
@@ -282,29 +271,7 @@ export async function crash(context) {
     return current.error_code === "execution_lost" && current;
   });
 
-  const remove = (options) =>
-    panel(service, "app_remove_worktree", { ...args, ...options });
-
-  const confirmation = await remove({});
-  assert.equal(confirmation.status, "confirmation_required");
-  assert.equal(confirmation.crash_turn, failed.turn);
-  const crash_turn = confirmation.crash_turn;
-  const dirty = await remove({ crash_turn });
-  assert.equal(dirty.status, "uncommitted");
-  assert.ok(dirty.changes_version);
   assert.equal(await readFile(marker, "utf8"), "keep until confirmed");
-
-  assert.equal(
-    (
-      await remove({
-        crash_turn,
-        force: true,
-        changes_version: dirty.changes_version,
-      })
-    ).status,
-    "removed",
-  );
-
-  await assert.rejects(access(task.workspace), { code: "ENOENT" });
   await deleteSession(service, failed);
+  await assert.rejects(access(task.workspace), { code: "ENOENT" });
 }

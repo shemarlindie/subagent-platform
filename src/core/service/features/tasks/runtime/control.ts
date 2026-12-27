@@ -16,7 +16,6 @@ import {
 import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
-import { Changes } from "../../changes/changes.ts";
 import type { Projects } from "../../projects/projects.ts";
 import { RunError } from "../../providers/run-error.ts";
 import { type Provider } from "../../providers/types.ts";
@@ -109,7 +108,6 @@ import {
 } from "./worker-status.ts";
 
 export class Control {
-  changes: Changes;
   /** Which tasks the user archived from the panel's lists. */
   archive: ArchiveStore;
   /** Which tasks the user pinned to the top of the task list. */
@@ -171,7 +169,6 @@ export class Control {
     public concurrency = 3,
   ) {
     this.data = dirname(workspaces.root);
-    this.changes = new Changes(store);
     this.archive = new ArchiveStore(store);
     this.pins = new PinStore(store);
     this.pendingUpdates = new PendingUpdateStore(store);
@@ -540,21 +537,16 @@ export class Control {
     return task;
   }
 
-  /** Worktree actions wait until the task isn't running or about to. */
-  idleWorktreeTask(owner: string, id: string) {
-    const t = this.executionTask(owner, id);
+  /** Archive cleanup must not race execution, deletion or session changes. */
+  canCleanArchive(task: Task) {
+    const { id } = task;
 
-    if (this.busy(t)) {
-      throw new Error(
-        "Wait until the task stops before changing its worktree.",
-      );
-    }
-
-    if (this.worktreeChanges.has(id)) {
-      throw new Error("Wait until the current worktree change finishes.");
-    }
-
-    return t;
+    return (
+      !this.busy(task) &&
+      !this.deleting.has(id) &&
+      !this.worktreeChanges.has(id) &&
+      !this.sessionArchiving.has(id)
+    );
   }
 
   /**

@@ -93,10 +93,9 @@ and direct links.
 ### Codex data sources
 
 **Data: fixtures** needs no service. Interactions update simulated state, and
-prepared fixtures can't start tasks. Changes and worktree calls listed in
-`FIXTURE_SERVICE_TOOLS` run real service code against disposable repositories,
-which reset when you edit the source. Fixtures live in `dev/panel/scenarios/`
-and stay out of the production bundle.
+prepared fixtures can't start tasks. Attachment and visual tools in
+`FIXTURE_SERVICE_TOOLS` run real service code with temporary files. Fixtures
+live in `dev/panel/scenarios/` and stay out of the production bundle.
 
 **Data: live** connects to a running service through the Vite proxy, which adds
 the admin token so it never reaches the page.

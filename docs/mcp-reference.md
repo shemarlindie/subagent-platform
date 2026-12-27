@@ -135,32 +135,22 @@ after acceptance, so retry them with the original ID.
 
 ## Recorded changes
 
-`get_changes` reads the task's recorded net edits for `scope: "task"` (the
-default) or `scope: "turn"` (the latest turn). Both workspace strategies and the
-panel use the same stored diffs. Committing files, removing a worktree or
-deleting its branch leaves a recorded diff unchanged.
+`list_messages` and `get_message` include `changes` on the turn's reply when the
+worker recorded edits or gaps. A failed or interrupted turn with edits and no
+reply has a `kind: "outcome"` entry instead. A late child edit can return an
+updated entry after your cursor. Replace the entry with the same `id`, even if
+the update removes `changes`.
 
-- Every page lists all files, sorted by path. Diff pages split between whole
-  files.
-- Each file has `source: "tool" | "command"`, `incomplete`, and a status of
-  `added`, `modified` or `deleted`.
-- An incomplete file has no diff. It counts as a file but adds no lines to the
-  totals.
-- When a command changed files it could not name, the response says some command
-  changes were not recorded.
-- A reverted file, or one created and deleted in the same scope, drops out
-  unless it is incomplete.
+- `files` lists net edits in workspace-relative path order. Each entry has
+  `path`, `status` (added, modified or deleted), `source` (tool or command),
+  `additions`, `deletions` and `incomplete`. Exact reversions drop out.
+- An incomplete file stays in the list with null counts. The turn's `additions`
+  and `deletions` count only complete files.
+- `unrecorded_commands` means some command edits may be missing. When known,
+  `no_git` describes the folder during that turn.
 
-`get_changed_file` reads a file as it is now, from the task worktree or approved
-checkout, so later edits by others can appear. It reads only paths recorded in
-the task or latest-turn scope. A missing file returns `deleted`, and a removed
-worktree returns `unavailable`. Images return base64 content and other binary
-files return their size.
-
-`app_get_change_counts` reads totals from the same stored diffs. The panel's
-Changes tab reads the file list with `app_get_change_list` and each file's diff
-with `app_get_file_change` when the file opens. A file read returns
-`stale: true` once the recorded edits no longer match the list's revision.
+For details, use `get_task` to locate the workspace and inspect it within your
+permissions. Current files may include later edits by others.
 
 ### Recording limits
 

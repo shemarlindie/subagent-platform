@@ -22,6 +22,7 @@ export function migrate(client: DatabaseSync, folder: string, path: string) {
 
   if (!migrations.length) throw new Error(`No migrations found in ${folder}`);
 
+  let reclaimPages = false;
   client.exec("BEGIN IMMEDIATE");
 
   try {
@@ -70,6 +71,10 @@ export function migrate(client: DatabaseSync, folder: string, path: string) {
         if (statement.trim()) client.exec(statement);
       }
 
+      if (versioned && migration.name === "20261227052238_drop-file-changes") {
+        reclaimPages = true;
+      }
+
       record.run(
         migration.hash,
         migration.folderMillis,
@@ -91,6 +96,10 @@ export function migrate(client: DatabaseSync, folder: string, path: string) {
     client.exec("ROLLBACK");
     throw error;
   }
+
+  // The old patches can occupy most of the file. Reclaim their pages once the
+  // migration is durable, outside its rollback path.
+  if (reclaimPages) client.exec("PRAGMA incremental_vacuum");
 }
 
 /** Applied migration names, oldest first. Empty before the ledger exists. */

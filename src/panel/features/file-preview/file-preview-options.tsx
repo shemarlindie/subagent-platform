@@ -9,13 +9,12 @@ import { Icon } from "../../shared/components/icons/icons.tsx";
 import { MenuPopup } from "../../shared/components/menu-popup.tsx";
 import { TooltipWrapper } from "../../shared/components/tooltip.tsx";
 
-type FilePreviewOptionsProps = {
-  setting: "attachment_wrap_lines" | "changes_wrap_lines";
-};
-
-export function FilePreviewOptions({ setting }: FilePreviewOptionsProps) {
+export function FilePreviewOptions() {
   const controller = useController();
-  const wrapLines = useSnapshot((state) => state.panelSettings[setting]);
+
+  const wrapLines = useSnapshot(
+    (state) => state.panelSettings.attachment_wrap_lines,
+  );
 
   return (
     <Menu.Root>
@@ -33,7 +32,7 @@ export function FilePreviewOptions({ setting }: FilePreviewOptionsProps) {
         <Menu.CheckboxItem
           checked={wrapLines}
           onCheckedChange={(value) =>
-            void controller.panelSettings.set(setting, value)
+            void controller.panelSettings.set("attachment_wrap_lines", value)
           }
         >
           Wrap lines

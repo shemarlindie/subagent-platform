@@ -95,13 +95,7 @@ export function ReplyActions({ task, message }: ReplyProps) {
             id="ask-reply"
             icon="send"
             label="Ask Claude Code"
-            onPress={() =>
-              controller.prepareHandoff(
-                task,
-                { kind: "reply", id: message.id },
-                message.text,
-              )
-            }
+            onPress={() => controller.prepareHandoff(task, message)}
           />
         )}
         <NavRow

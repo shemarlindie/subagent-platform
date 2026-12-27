@@ -1,4 +1,6 @@
-import { isBinary } from "../changes/changes.ts";
+/** Git's own test: a NUL byte in the first 8,000 bytes means binary. */
+export const isBinary = (bytes: Uint8Array) =>
+  bytes.subarray(0, 8000).includes(0);
 
 /** The type of bytes that are neither text nor a known image or document. */
 export const OCTET_STREAM = "application/octet-stream";

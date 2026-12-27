@@ -1,18 +1,37 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
+import { structuredPatch } from "diff";
 import { expect, test, type TestContext } from "vitest";
 
-import { edit } from "../../../src/core/service/features/changes/changes-test-harness.ts";
 import { TurnEdits } from "../../../src/core/service/features/changes/turn-edits.ts";
 import type {
+  FileEdit,
   Provider,
   RunContext,
 } from "../../../src/core/service/features/providers/types.ts";
 import { chatRead } from "../../../src/core/service/features/tasks/conversation/chat-read.ts";
 import type { pollMessages } from "../../../src/core/service/features/tasks/conversation/message-poll.ts";
+import { cleanLater } from "../../../src/core/service/features/tasks/runtime/control-test-harness.ts";
+import { setTasksArchived } from "../../../src/core/service/features/tasks/runtime/task-archive.ts";
 import { callTool } from "../../../src/core/service/platform/server/tools.ts";
 import { testHost } from "../../support/helpers.ts";
 import { workspaceFixture } from "./workspace-test-harness.ts";
+
+function edit(
+  path: string,
+  before = "before\n",
+  after = "after\n",
+  flags: Partial<Pick<FileEdit, "created" | "deleted" | "source">> = {},
+): FileEdit {
+  return {
+    path,
+    hunks: structuredPatch(path, path, before, after).hunks,
+    source: "tool",
+    ...flags,
+  };
+}
 
 async function start(
   context: TestContext,
@@ -26,7 +45,12 @@ async function start(
 
   const { id } = await c.start(
     "alice",
-    { provider: provider.id, repository: repo, description: "Edit files" },
+    {
+      provider: provider.id,
+      repository: repo,
+      description: "Edit files",
+      workspace_strategy: "worktree",
+    },
     testHost,
   );
 
@@ -207,5 +231,68 @@ test("restart shows only committed edits on the interrupted turn", async (contex
     outcome: "interrupted",
     runtime_ms: null,
     changes: { additions: 2, deletions: 1 },
+  });
+});
+
+test("archived summaries preserve incomplete edits but cannot open files in a reused worktree path", async (context) => {
+  const { c, id, done, parent, chat } = await start(context, {
+    async run(ctx) {
+      ctx.fileChanged(
+        edit("old.txt", "old\n", "first\n", { source: "command" }),
+      );
+
+      ctx.fileChanged(edit("old.txt", "unseen\n", "later\n"));
+      ctx.fileChanged(edit("old.txt", "later\n", "final\n"));
+      ctx.fileChanged(edit("a.txt", "", "new\n", { created: true }));
+      ctx.fileChanged(edit("temp.txt", "", "new\n", { created: true }));
+      ctx.editUnrecorded("temp.txt", "tool");
+      ctx.fileChanged(edit("temp.txt", "changed\n", "", { deleted: true }));
+
+      return { reply: "Edited" };
+    },
+  });
+
+  const { workspace } = await done();
+  assert.ok(workspace);
+
+  const open = () =>
+    callTool(
+      c,
+      "alice",
+      "app_get_task_file_path",
+      { task_id: id, path: "old.txt" },
+      testHost,
+      "user",
+    );
+
+  const path = join(workspace, "old.txt");
+  expect(await open()).toMatchObject({ path });
+  const reply = (await parent()).messages.at(-1);
+
+  expect(reply?.changes).toMatchObject({
+    files: [
+      { path: "a.txt", status: "added", additions: 1 },
+      {
+        path: "old.txt",
+        status: "modified",
+        source: "command",
+        incomplete: true,
+        additions: null,
+        deletions: null,
+      },
+      { path: "temp.txt", status: "deleted", incomplete: true },
+    ],
+    additions: 1,
+    deletions: 0,
+  });
+
+  await setTasksArchived(c, "alice", [id], true).sessions;
+  await cleanLater(c);
+  await mkdir(workspace);
+  await writeFile(path, "unrelated");
+  await expect(open()).rejects.toThrow(/workspace was removed/);
+
+  expect(chat().items.find((item) => item.id === reply?.id)).toMatchObject({
+    message: reply,
   });
 });

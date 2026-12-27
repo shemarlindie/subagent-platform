@@ -8,10 +8,6 @@ import type { PanelSettings } from "../../../core/shared/settings/settings-schem
 import type { PendingTaskUpdates } from "../../../core/shared/tasks/conversation/parent-updates.ts";
 import type { GitState } from "../../../core/shared/tasks/model.ts";
 import type { ReadCompletedCursor } from "../../../core/shared/tasks/read-completed-pages.ts";
-import type {
-  ChangeCountsState,
-  ChangesState,
-} from "../../features/changes/types.ts";
 import type { StartPrompt } from "../../features/delegation/start-task.ts";
 import type { PreviewFile } from "../../features/file-preview/file-format.ts";
 import type {
@@ -29,7 +25,6 @@ import type {
 } from "../../features/tasks/activity/event-history.ts";
 import type { ChatState } from "../../features/tasks/chat/chat-state.ts";
 import type { DraftState } from "../../features/tasks/chat/drafts/draft-state.ts";
-import type { HandoffTarget } from "../../features/tasks/controls/handoff-message.ts";
 import type { Filter, Tab, Task } from "../../features/tasks/types.ts";
 import type { HostState } from "../../transports/types.ts";
 import type { PageId } from "../navigation/pages.ts";
@@ -139,7 +134,7 @@ type RespondDialog = { kind: "respond"; task: Task; scope: number };
 export type HandoffDialog = {
   kind: "handoff";
   task: Task;
-  target?: HandoffTarget;
+  target?: { kind: "reply"; id: string };
   scope: number;
 };
 
@@ -288,10 +283,6 @@ export type Snapshot = {
   filter: Filter | null;
   search: string;
   tab: Tab;
-  /** The selected task's change totals, for its tab count and Details. */
-  changeCounts?: ChangeCountsState;
-  /** The selected task's changes, read while the Changes tab is open. */
-  changes?: ChangesState;
   connected: boolean;
   scopeKnown: boolean;
   busy: boolean;

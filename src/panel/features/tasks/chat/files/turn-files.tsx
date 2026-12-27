@@ -49,6 +49,7 @@ export function TurnFiles({ changes }: TurnFilesProps) {
   const openFile = useContext(FileLinkContext);
 
   const { removed, command, onResize } = useContext(TurnFilesContext);
+  const unavailable = removed && files.length > 0;
   const multiple = files.length > 1;
   const expandedLimit = all ? Infinity : VISIBLE_FILES;
   const limit = multiple && !open ? 0 : expandedLimit;
@@ -62,11 +63,11 @@ export function TurnFiles({ changes }: TurnFilesProps) {
   const visible = files.length > limit ? files.slice(0, limit) : files;
   const note = recordingNote(changes, visible.length);
 
-  const notes = (note || (removed && files.length > 0)) && (
+  const notes = (note || unavailable) && (
     <div className="turn-files-note">
       {note && <div>{note}</div>}
       {changes.no_git && command && <GitSetup command={command} />}
-      {removed && (
+      {unavailable && (
         <div>Files can’t be opened because the worktree was removed.</div>
       )}
     </div>

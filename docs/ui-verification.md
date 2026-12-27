@@ -296,13 +296,12 @@ storage. Override saved choices in a link with `surface` (`codex` or
 `width` (`360`, `480`, `760` or `fill`).
 
 Choose **Launch > Task** to pick a fixture on either surface. Links can open a
-task tab (`chat`, `changes` or `details`, plus `activity` in Codex) or a
-settings section.
+task tab (`chat` or `details`, plus `activity` in Codex) or a settings section.
 
 - Codex opens by default. Try
   `/?display=fullscreen&launch=global&dw_task=preview-plan&dw_tab=chat`.
 - For Claude Code, try
-  `/?surface=claude-code&dw_task=preview-edit-log&dw_tab=changes` or
+  `/?surface=claude-code&dw_task=preview-edit-log&dw_tab=chat` or
   `/?surface=claude-code&dw_page=settings&dw_section=about`. The Bridge log
   skips successful update polls. Switching surfaces or closing the tab ends the
   CLI session.
@@ -350,11 +349,7 @@ one with `dw_task=<id>`.
 Read marks and queued messages reset when the preview reloads. To check adding a
 folder without Git, use a path with `no-git` in it in **Manage projects…**.
 
-Changes fixtures in `dev/panel/scenarios/change-fixtures.ts` replay recorded
-edits into real temporary Git repositories for file previews and worktree
-actions. Worktree actions change these repositories. A Vite restart or a service
-source edit rebuilds them. To get fresh state without restarting a shared dev
-host, start another with `npx vite --port <port> --strictPort`.
+`dev/panel/scenarios/turn-files.ts` supplies file summaries for both hosts.
 
 ## Measurement
 

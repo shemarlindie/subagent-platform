@@ -17,27 +17,15 @@ async function worktreeEntry(path: string) {
 }
 
 /** A removal confirmation covers the files visible to Git at review time. */
-export async function worktreeChanges(
-  workspace: string,
-  identity: string,
-  mode: "list" | "crash" | "project",
-): Promise<
-  | {
-      status: "uncommitted";
-      files: string[];
-      untrackedFiles?: number;
-      changes_version?: string;
-    }
-  | undefined
-> {
-  if (mode === "project") await checkSubmodules(workspace);
+export async function worktreeChanges(workspace: string, identity: string) {
+  await checkSubmodules(workspace);
 
   const status = await git(workspace, [
     "status",
     "--porcelain",
     "-z",
-    ...(mode === "project" ? ["--ignore-submodules=none"] : []),
-    ...(mode === "list" ? [] : ["--untracked-files=all"]),
+    "--ignore-submodules=none",
+    "--untracked-files=all",
   ]);
 
   const entries = status.split("\0");
@@ -53,8 +41,6 @@ export async function worktreeChanges(
   }
 
   if (!files.length) return;
-  const dirty = { status: "uncommitted" as const, files };
-  if (mode === "list") return dirty;
   const version = createHash("sha256").update(identity).update(status);
 
   version.update(
@@ -63,7 +49,7 @@ export async function worktreeChanges(
 
   for (const file of files) {
     // Git reports a nested repository as one directory, hiding edits inside it.
-    if (mode === "project" && file.endsWith("/")) {
+    if (file.endsWith("/")) {
       throw new Error(
         `Review the nested repository before removing project tasks: ${join(workspace, file)}`,
       );
@@ -79,9 +65,9 @@ export async function worktreeChanges(
   }
 
   return {
-    ...dirty,
-    ...(mode === "project" && untracked && { untrackedFiles: untracked }),
-    changes_version: version.digest("hex"),
+    changedFiles: files.length,
+    untrackedFiles: untracked || undefined,
+    version: version.digest("hex"),
   };
 }
 
