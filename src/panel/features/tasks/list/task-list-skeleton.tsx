@@ -14,7 +14,11 @@ const GROUPS: RowWidth[][] = [
   ["short", "medium"],
 ];
 
-type TaskListSkeletonProps = { grouped: boolean; filter: Filter | null };
+type TaskListSkeletonProps = {
+  grouped: boolean;
+  filter: Filter | null;
+  announce: boolean;
+};
 
 /** Keep the layout first shown, even if the scope resolves during the read. */
 export function TaskListSkeleton(props: TaskListSkeletonProps) {
@@ -31,6 +35,7 @@ export function TaskListSkeleton(props: TaskListSkeletonProps) {
   return (
     <LoadingSkeleton
       label="Loading tasks"
+      announce={props.announce}
       blockScroll
       className="task-list-skeleton"
     >

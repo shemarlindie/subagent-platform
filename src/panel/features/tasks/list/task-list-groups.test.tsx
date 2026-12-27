@@ -164,6 +164,14 @@ test("long groups show every row while searching or when one project is listed",
   assert.equal(setup({ tasks: tasks.slice(0, 7) }).rows("a").length, 7);
 });
 
+test("selecting a local match shows the selection while older tasks are searched", () => {
+  const { view } = setup({ search: "a3", readCompleted: { "/repo/a": 1 } });
+  assert.equal(view.getByRole("status").textContent, "Searching…");
+
+  fireEvent.click(view.getByRole("button", { name: /^a3/ }), { ctrlKey: true });
+  assert.equal(view.getByRole("status").textContent, "1 selected");
+});
+
 test("bulk selection skips hidden rows and keeps picks hidden by Show less", async () => {
   const { view, toggle } = setup({ tasks: [...tasks, named("c0", "/repo/c")] });
 

@@ -42,7 +42,7 @@ function TaskListPage() {
 
   return (
     <Frame
-      header={<Header />}
+      header={<Header canSearch={!rows || rows.total > 0} />}
       footer={
         <Box flexDirection="column" gap="md">
           <Pages rows={rows} />

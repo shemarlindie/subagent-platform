@@ -1,5 +1,5 @@
 import { showsReadCompleted } from "./selectors.ts";
-import { pagesAfter, unloadedCounts, type ListArgs } from "./task-list-read.ts";
+import { unloadedCounts, type ListArgs } from "./task-list-read.ts";
 import type { Snapshot, TaskList } from "./types.ts";
 
 /** How long typing in the search box pauses before the list reads its matches. */
@@ -25,29 +25,27 @@ export class ReadCompletedPaging {
 
   constructor(private context: ReadCompletedPagingContext) {}
 
-  /** The state a list read sets, from the arguments it was made with. */
+  /** A filter that skips completed tasks keeps the loaded pages for when it changes back. */
   accept(args: ListArgs, list: TaskList): Partial<Snapshot> {
     this.listed = args.read_completed;
-    const pages = this.context.snapshot().readCompletedPages;
+    const readCompleted = unloadedCounts(list.read_completed);
+    if (args.read_completed === "none") return { readCompleted };
 
     return {
-      readCompleted: unloadedCounts(list.read_completed),
-      readCompletedMatching: unloadedCounts(list.read_completed_matching),
-      readCompletedPages: pagesAfter(pages, args, list),
+      readCompleted,
+      readCompletedPages: {
+        search: args.search ?? "",
+        matching: list.read_completed_matching,
+        through: list.read_completed_through,
+      },
     };
   }
 
-  /** The state a new scope starts from: the first page, under the same search. */
-  reset(): Partial<Snapshot> {
+  /** Start the new scope on the first page of its search. */
+  reset(search: string): Partial<Snapshot> {
     this.listed = undefined;
 
-    return {
-      readCompleted: undefined,
-      readCompletedMatching: undefined,
-      readCompletedPages: {
-        search: this.context.snapshot().readCompletedPages.search,
-      },
-    };
+    return { readCompleted: undefined, readCompletedPages: { search } };
   }
 
   /** Sends the search box's text to the list read once typing pauses, or at once when cleared. */

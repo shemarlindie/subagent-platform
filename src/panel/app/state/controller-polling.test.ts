@@ -10,6 +10,7 @@ import {
   claudeWorker,
   deferred,
   flush,
+  holdList,
   setup,
   task,
   type FakeTransport,
@@ -349,13 +350,13 @@ test("embedded startup retries through its update wait when its first read fails
   await flush();
   fails = false;
 
-  const previousReads = transport.taskListReadCount;
+  const previousReads = transport.taskListReads.length;
 
   // The update wait's first retry returns the view.
   vi.advanceTimersByTime(2000);
   await flush();
 
-  assert.equal(transport.taskListReadCount, previousReads + 1);
+  assert.equal(transport.taskListReads.length, previousReads + 1);
 
   assert.equal(controller.getSnapshot().connection, "Connected");
 
@@ -445,20 +446,20 @@ test("a new revision refreshes a visible panel, and a hidden one once it is show
   const { controller, transport, environment } = setupPolling("timeouts");
   await controller.start();
 
-  const initial = transport.taskListReadCount;
+  const initial = transport.taskListReads.length;
   transport.events.revision("boot:1");
   vi.advanceTimersByTime(100);
   await flush();
-  assert.equal(transport.taskListReadCount, initial + 1);
+  assert.equal(transport.taskListReads.length, initial + 1);
 
   environment.setHidden(true);
   transport.events.revision("boot:2");
   vi.advanceTimersByTime(100);
   await flush();
-  assert.equal(transport.taskListReadCount, initial + 1);
+  assert.equal(transport.taskListReads.length, initial + 1);
   environment.setHidden(false);
   await flush();
-  assert.equal(transport.taskListReadCount, initial + 2);
+  assert.equal(transport.taskListReads.length, initial + 2);
 });
 
 test("each completed refresh restarts the fallback wait", async () => {
@@ -466,15 +467,15 @@ test("each completed refresh restarts the fallback wait", async () => {
   transport.streamUpdates();
   await controller.start();
 
-  const initial = transport.taskListReadCount;
+  const initial = transport.taskListReads.length;
   vi.advanceTimersByTime(20000);
   await controller.refresh();
   vi.advanceTimersByTime(20000);
   await flush();
-  assert.equal(transport.taskListReadCount, initial + 1);
+  assert.equal(transport.taskListReads.length, initial + 1);
   vi.advanceTimersByTime(10000);
   await flush();
-  assert.equal(transport.taskListReadCount, initial + 2);
+  assert.equal(transport.taskListReads.length, initial + 2);
 });
 
 test("a refresh leaves the connection status the transport reports", async () => {
@@ -494,20 +495,6 @@ test("a refresh leaves the connection status the transport reports", async () =>
   await assert.rejects(controller.refresh(), /temporarily unavailable/);
   assert.equal(controller.getSnapshot().connection, "Connected");
 });
-
-/** Start a refresh now and deliver its captured rows after the write settles. */
-async function holdList(controller: Controller, transport: FakeTransport) {
-  const tasks = transport.tasks;
-  const list = transport.holdNext<TaskList>("app_list_tasks");
-  const refresh = controller.refresh();
-  await list.started;
-
-  return () => {
-    list.resolve({ tasks });
-
-    return refresh;
-  };
-}
 
 /** Every change visible to subscribers, including a reversal within a refresh. */
 function transitions(controller: Controller, read: (tasks: Task[]) => boolean) {
@@ -630,6 +617,31 @@ test("a held wait's view older than the one applied is ignored", async () => {
   );
 });
 
+test("a poll that skipped completed tasks cannot remove a later search match", async () => {
+  const { controller, transport } = setup();
+  transport.tasks = [task("running")];
+  const finish = holdPoll(transport);
+  await controller.start();
+
+  controller.setSearch("needle");
+  controller.readCompletedPaging.search();
+
+  transport.tasks = [
+    ...transport.tasks,
+    { ...task("needle"), status: "completed" },
+  ];
+
+  await controller.refresh();
+
+  const match = transitions(controller, (tasks) =>
+    tasks.some((item) => item.id === "needle"),
+  );
+
+  finish("boot:2", "running");
+  await flush();
+  expect(match).toEqual([true]);
+});
+
 test.for(["title", "queued message"])(
   "a late list cannot undo a confirmed %s or change the next Undo",
   async (field) => {
@@ -661,9 +673,7 @@ test.for(["title", "queued message"])(
       if (current() !== values.at(-1)) values.push(current());
     });
 
-    const list = transport.holdNext<TaskList>("app_list_tasks");
-    const refresh = controller.refresh();
-    await list.started;
+    const deliver = await holdList(controller, transport);
     const tool = rename ? "app_rename_task" : "app_edit_queued_message";
 
     transport.handler = (name, args) => {
@@ -688,8 +698,7 @@ test.for(["title", "queued message"])(
     await save("First");
     await save("Second");
     const confirmed = current();
-    list.resolve({ tasks: [original] });
-    await refresh;
+    await deliver();
 
     expect(confirmed).toBe("Second");
     expect(values).toEqual(["Original", "First", "Second"]);

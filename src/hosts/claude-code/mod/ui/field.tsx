@@ -1,5 +1,6 @@
 import { Action } from "./action.tsx";
 import { Box, Input, Text } from "./elements.ts";
+import { Loading } from "./feedback.tsx";
 import { view } from "./view.ts";
 
 type FieldProps = {
@@ -90,12 +91,14 @@ export function Field({
 type SearchFieldProps = Pick<
   FieldProps,
   "id" | "placeholder" | "autoFocus" | "value" | "onInput"
->;
+> & { hint?: string; searching?: boolean };
 
 /** Keep typing local. Only an explicit search changes the results. */
 export function SearchField({
   onInput,
   value,
+  hint,
+  searching,
   id,
   ...props
 }: SearchFieldProps) {
@@ -137,12 +140,16 @@ export function SearchField({
           onPress={() => apply("")}
         />
       </Box>
-      {value && (
-        <Text
-          size="footnote"
-          dimColor
-          wrap="truncate-end"
-        >{`Results for “${value}”`}</Text>
+      {(value || hint) && (
+        <Box flexDirection="column" justifyContent="center" minHeight={1}>
+          {searching ? (
+            <Loading label="Searching…" />
+          ) : (
+            <Text size="footnote" dimColor wrap="truncate-end">
+              {value ? `Results for “${value}”` : hint}
+            </Text>
+          )}
+        </Box>
       )}
     </Box>
   );

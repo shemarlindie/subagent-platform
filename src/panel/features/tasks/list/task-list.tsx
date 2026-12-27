@@ -15,12 +15,8 @@ import {
 import {
   emptyListText,
   listedTask,
-  listsReadCompleted,
-  matchesFilter,
   projectChoices,
-  scopedTasks,
   TASK_LIST_FIELDS,
-  unloadedTasks,
   visibleTaskList,
 } from "../../../app/state/selectors.ts";
 import type { Task } from "../../../app/state/types.ts";
@@ -97,30 +93,25 @@ export function TaskList() {
     (state) => ({ composing: Boolean(state.newTask) }),
   );
 
-  const { project, filter, tasks, pinned, unpinned, groups } =
-    visibleTaskList(list);
+  const rows = visibleTaskList(list);
+  const { project, filter, tasks, pinned, unpinned, unloaded, total } = rows;
 
   const skeleton = (
     <TaskListSkeleton
       grouped={!project}
       filter={taskListLoading ? list.filter : filter}
+      announce={!rows.searching}
     />
   );
-
-  // The count includes read completed tasks the list hasn't loaded.
-  const unloaded = listsReadCompleted(filter) ? unloadedTasks(list) : 0;
 
   // Clearing a search leaves the previous rows on screen until the first page
   // arrives. "Show more" needs that page's cursor to advance.
   const pageLoading = (key: string, left: number) =>
     list.readCompletedPages.loading === key ||
-    (left > 0 &&
-      (list.readCompletedPages.search !== list.search ||
-        !list.readCompletedPages.through?.[key]));
+    (left > 0 && !list.readCompletedPages.through?.[key]);
 
   const count = tasks.length + unloaded;
-  const unsearched = { ...list, search: "" };
-  const total = scopedTasks(unsearched).length + unloadedTasks(unsearched);
+
   const narrowed = count < total || Boolean(list.search);
 
   const choices = projectChoices({
@@ -134,21 +125,20 @@ export function TaskList() {
   const current = listedTask(list);
 
   const projectGroups = useProjectGroups(
-    groups,
+    rows.groups,
     list.search,
     current,
-    (project) => (unloaded ? unloadedTasks(list, project) : 0),
     (project) => controller.readCompletedPaging.showMore(project),
   );
 
-  const shown = [
-    ...pinned,
-    ...(project
-      ? unpinned
-      : projectGroups.groups.flatMap((group) =>
+  const shown = project
+    ? tasks
+    : [
+        ...pinned,
+        ...projectGroups.groups.flatMap((group) =>
           group.open ? group.shown : [],
-        )),
-  ];
+        ),
+      ];
 
   const selection = useTaskSelection(
     JSON.stringify([scopeVersion, project, list.search, list.filter]),
@@ -284,6 +274,8 @@ export function TaskList() {
       );
     }
 
+    if (rows.searching && !tasks.length) return skeleton;
+
     const renderRow = (task: Task, project?: string, reorder?: RowReorder) => (
       <TaskRow
         key={task.id}
@@ -313,17 +305,6 @@ export function TaskList() {
       );
 
     const rest = () => {
-      // The message would be wrong while a pinned task matches the filter.
-      if (!unpinned.length && !unloaded) {
-        if (pinned.some((task) => matchesFilter(task, filter))) return null;
-
-        return (
-          <p className="help empty-state">
-            {emptyListText(list.search, filter)}
-          </p>
-        );
-      }
-
       if (project) {
         return (
           <>
@@ -343,8 +324,7 @@ export function TaskList() {
         );
       }
 
-      // Until a search settles, the previous counts may belong to other groups.
-      if (!groups.length) return skeleton;
+      if (!rows.groups.length) return null;
 
       return (
         <ProjectGroups
@@ -370,6 +350,11 @@ export function TaskList() {
           />
         )}
         {rest()}
+        {rows.empty && (
+          <p className="help empty-state">
+            {emptyListText(list.search, filter)}
+          </p>
+        )}
       </>
     );
   };
@@ -412,6 +397,7 @@ export function TaskList() {
           >
             <TaskListCount
               loading={taskListLoading}
+              searching={rows.searching}
               shown={count}
               total={total}
               narrowed={narrowed}

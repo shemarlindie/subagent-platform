@@ -1,14 +1,13 @@
 import { MISSING_CHECKOUTS } from "../../../../../core/shared/projects/project-key.ts";
 import {
-  projectChoices,
   projectGroupName,
+  type projectChoices,
 } from "../../../../../panel/features/projects/selectors.ts";
 import { projectArchive } from "../../../../../panel/features/tasks/archive/project-archive.ts";
 import {
   groupRows,
   groupSignals,
   listedTask,
-  unloadedTasks,
   type ProjectTasks,
 } from "../../../../../panel/features/tasks/list/selectors.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
@@ -24,7 +23,6 @@ import { RowButton } from "../../ui/row-button.tsx";
 import { Tooltip } from "../../ui/tooltip.tsx";
 import { isTerminal, view } from "../../ui/view.ts";
 import { openProject } from "./list-controls.tsx";
-import type { ListBlock } from "./list-pages.ts";
 import { taskLines } from "./task-row.tsx";
 
 /** Projects whose group isn't in its default state. Only Missing checkouts starts closed. */
@@ -35,18 +33,19 @@ const COLLAPSED_PROJECTS_KEY = "dw_collapsed_projects";
  * long group stops early and View all opens its project. A chat can also
  * filter by projects that no longer have a registration.
  */
-export function projectGroups(groups: ProjectTasks[], countsUnloaded: boolean) {
+export function projectGroups(
+  groups: ProjectTasks[],
+  choices: ReturnType<typeof projectChoices>,
+) {
   const { state, storage } = view();
-  const choices = projectChoices(state);
   const overrides = storedStrings(COLLAPSED_PROJECTS_KEY, storage);
 
-  return groups.map(({ project, tasks }) => {
+  return groups.map(({ project, tasks, unloaded }) => {
     const target = choices.get(project);
 
     const capped =
       (state.conversation || target) && !state.search && groups.length > 1;
 
-    const unloaded = countsUnloaded ? unloadedTasks(state, project) : 0;
     const open = overrides.has(project) === (project === MISSING_CHECKOUTS);
 
     const { shown, hidden } = capped
@@ -58,24 +57,24 @@ export function projectGroups(groups: ProjectTasks[], countsUnloaded: boolean) {
       : { tasks: shown, unloaded };
 
     return {
-      project,
-      name: projectGroupName(project, target),
-      tasks,
-      hidden,
-      total: tasks.length + unloaded,
-      open,
-      /** The group as the list splits it into pages. */
-      block: {
-        heading: "group",
-        lines: taskLines,
-        note: open && project === MISSING_CHECKOUTS,
-        ...(open ? rows : { tasks: [] }),
-      } satisfies ListBlock,
+      key: project,
+      heading: "group" as const,
+      lines: taskLines,
+      note: open && project === MISSING_CHECKOUTS,
+      ...(open ? rows : { tasks: [] }),
+      group: {
+        project,
+        name: projectGroupName(project, target),
+        tasks,
+        hidden,
+        total: tasks.length + unloaded,
+        open,
+      },
     };
   });
 }
 
-export type ProjectGroup = ReturnType<typeof projectGroups>[number];
+export type ProjectGroup = ReturnType<typeof projectGroups>[number]["group"];
 
 /** Dots for what hidden tasks hold: unread, needing attention and working. */
 function GroupSignals({ tasks }: { tasks: Task[] }) {

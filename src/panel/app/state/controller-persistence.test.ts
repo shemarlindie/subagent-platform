@@ -10,7 +10,7 @@ import {
   task,
 } from "./controller-test-harness.ts";
 import { chatDigest } from "./persistence/persisted-dialogs.ts";
-import { effectiveFilter, visibleTasks } from "./selectors.ts";
+import { taskFilters, visibleTasks } from "./selectors.ts";
 import type { UiStatePersistence } from "./types.ts";
 
 function setupWithViewState(initial: UiStatePersistence["initial"]) {
@@ -58,7 +58,7 @@ test("browser view state seeds the first render, restores a task, and persists l
 
   assert.deepEqual(
     // The first view confirms the project, and the next reads its tasks.
-    transport.calls.findLast((call) => call.name === "app_list_tasks")?.args,
+    transport.taskListReads.at(-1),
     // An archived restored task still opens.
     {
       conversation_id: null,
@@ -83,6 +83,23 @@ test("browser view state seeds the first render, restores a task, and persists l
 
   controller.setSearch("Changed");
   assert.equal(saved.at(-1)?.view.search, "Changed");
+});
+
+test("clearing a restored search and filter during the first read keeps them cleared", async () => {
+  const { controller, transport } = setupWithViewState({
+    view: { search: "Migrate", filter: "active" },
+  });
+
+  transport.tasks = [task("running")];
+  const page = transport.holdNext("app_list_tasks");
+  const started = controller.start();
+  await page.started;
+  controller.setSearch("");
+  controller.setFilter("all");
+  page.resolve({ tasks: transport.tasks });
+  await started;
+  assert.equal(controller.getSnapshot().search, "");
+  assert.equal(controller.getSnapshot().filter, "all");
 });
 
 test("opening the composer while a linked task still loads keeps it open in the linked project", async () => {
@@ -327,7 +344,7 @@ test("a restored filter with no matches falls back to precedence and is removed 
   await controller.start();
 
   assert.equal(controller.getSnapshot().filter, null);
-  assert.equal(effectiveFilter(controller.getSnapshot()), "failed");
+  assert.equal(taskFilters(controller.getSnapshot()).current, "failed");
 
   assert.deepEqual(
     visibleTasks(controller.getSnapshot()).map((item) => item.id),

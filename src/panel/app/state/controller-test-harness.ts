@@ -15,6 +15,7 @@ import type {
   Defaults,
   PanelData,
   Task,
+  TaskList,
   Transport,
   TransportEvents,
   UiStatePersistence,
@@ -27,6 +28,23 @@ export function deferred<T>() {
 export const flush = async () => {
   for (let i = 0; i < 30; i++) await Promise.resolve();
 };
+
+/** Start a refresh and release its list later, using the original rows by default. */
+export async function holdList(
+  controller: Controller,
+  transport: FakeTransport,
+) {
+  const tasks = transport.tasks;
+  const list = transport.holdNext<TaskList>("app_list_tasks");
+  const refresh = controller.refresh();
+  await list.started;
+
+  return (rows = tasks) => {
+    list.resolve({ tasks: rows });
+
+    return refresh;
+  };
+}
 
 /** Claude as list_workers returns it. */
 export const claudeWorker = (ready: boolean) => ({
@@ -113,16 +131,20 @@ export class FakeTransport implements Transport {
   /** The revision views return. */
   revision = "boot:1";
 
+  private reads(tool: string) {
+    return this.calls
+      .filter(({ name }) => name === tool)
+      .map(({ args }) => args);
+  }
+
   /** Includes list reads made while composing an update view. */
-  get taskListReadCount() {
-    return this.calls.filter(({ name }) => name === "app_list_tasks").length;
+  get taskListReads() {
+    return this.reads("app_list_tasks");
   }
 
   /** Includes immediate view and draft reads as well as long polls. */
   get updateReads() {
-    return this.calls
-      .filter(({ name }) => name === "app_wait_for_updates")
-      .map(({ args }) => args);
+    return this.reads("app_wait_for_updates");
   }
 
   get polls(): Poll[] {

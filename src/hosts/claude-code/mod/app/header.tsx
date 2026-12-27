@@ -1,6 +1,5 @@
 import { singleChatProject } from "../../../../panel/features/projects/chat-projects.ts";
 import { projectScopeName } from "../../../../panel/features/projects/selectors.ts";
-import { filterCounts } from "../../../../panel/features/tasks/list/selectors.ts";
 import { openListPage } from "../features/tasks/list-view.ts";
 import { PendingUpdatesButton } from "../features/tasks/pending-updates-button.tsx";
 import { Heading } from "../layout/page.tsx";
@@ -24,7 +23,7 @@ function statusText() {
  * The task list's title, scope and main actions. Outside a conversation it
  * names the project shown and leads back to the conversation.
  */
-export function Header() {
+export function Header({ canSearch }: { canSearch: boolean }) {
   const { state, showSession } = view();
   const { conversation, project, repository, projects } = state;
 
@@ -49,7 +48,7 @@ export function Header() {
       actions={
         <Box columnGap="xs" alignItems="center" flexShrink={0}>
           {conversation && <PendingUpdatesButton />}
-          {(state.taskListLoading || filterCounts(state).all > 0) && (
+          {canSearch && (
             <IconAction
               id="search-tasks"
               icon="search"

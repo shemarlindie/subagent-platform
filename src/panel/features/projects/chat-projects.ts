@@ -2,7 +2,7 @@ import { projectKey } from "../../../core/shared/projects/project-key.ts";
 import { rowStatus } from "../../../core/shared/tasks/task-status.ts";
 import type { Controller } from "../../app/state/controller.ts";
 import type { Project, Snapshot, Task } from "../../app/state/types.ts";
-import { projectScopeName } from "./selectors.ts";
+import { groupTasksByProject, projectScopeName } from "./selectors.ts";
 
 /** Every unarchived group in the chat, including projects with only unloaded history. */
 export function chatProjectGroups(
@@ -10,14 +10,10 @@ export function chatProjectGroups(
   readCompleted?: Snapshot["readCompleted"],
   selected?: Snapshot["chatProject"],
 ) {
-  const groups = Map.groupBy(
+  const groups = groupTasksByProject(
     tasks.filter((task) => !task.archived_at),
-    projectKey,
+    readCompleted,
   );
-
-  for (const key of Object.keys(readCompleted ?? {})) {
-    if (!groups.has(key)) groups.set(key, []);
-  }
 
   // Keep the picker's selected option while its last task is being archived.
   if (selected && !groups.has(selected)) groups.set(selected, []);

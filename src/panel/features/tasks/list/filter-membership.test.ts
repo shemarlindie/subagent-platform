@@ -5,20 +5,33 @@ import { test } from "vitest";
 import { statusLabel } from "../../../../core/shared/tasks/task-status.ts";
 import { task as taskFixture } from "../../../app/state/controller-test-harness.ts";
 import {
-  effectiveFilter,
-  filterCounts,
+  FILTERS,
   GROUP_ROW_LIMIT,
   groupRows,
+  taskFilters,
   visibleTasks,
+  type TaskListState,
 } from "../../../app/state/selectors.ts";
-import type { Filter, Snapshot, Task } from "../../../app/state/types.ts";
+import type { Filter, Task } from "../../../app/state/types.ts";
+
+const list = (
+  tasks: Task[],
+  patch: Partial<TaskListState> = {},
+): TaskListState => ({
+  tasks,
+  filter: null,
+  search: "",
+  readCompletedPages: { search: "" },
+  ...patch,
+});
 
 const task = (patch: Partial<Task>): Task => ({
   ...taskFixture("t", "/repo"),
-  title: "t",
-  description: "t",
   ...patch,
 });
+
+const visibleIds = (state: TaskListState) =>
+  visibleTasks(state).map((task) => task.id);
 
 const input = {
   kind: "question" as const,
@@ -60,23 +73,15 @@ const cases: [string, Partial<Task>, Filter[]][] = [
     { live_activity: { text: "Context compaction failed", state: "failed" } },
     ["all", "failed"],
   ],
-] as never;
+];
 
 test("each task state appears only in its own filter besides All", () => {
   for (const [name, patch, expected] of cases) {
-    const found = (
-      ["all", "active", "attention", "completed", "failed"] as Filter[]
-    ).filter(
-      (filter) =>
-        visibleTasks({
-          tasks: [task(patch)],
-          filter,
-          search: "",
-          readCompletedPages: { search: "" },
-        }).length === 1,
+    const found = FILTERS.filter(
+      (filter) => visibleTasks(list([task(patch)], { filter })).length === 1,
     );
 
-    assert.deepEqual(found, expected, name);
+    assert.deepEqual(new Set(found), new Set(expected), name);
   }
 });
 
@@ -110,17 +115,8 @@ test("filter counts match each filter's list and follow search and scope", () =>
     }),
   ];
 
-  const state = (patch: object) =>
-    ({
-      tasks,
-      filter: null,
-      search: "",
-      readCompletedPages: { search: "" },
-      repository: "/repo",
-      ...patch,
-    }) as unknown as Snapshot;
-
-  const counts = filterCounts(state({}));
+  const state = list(tasks, { repository: "/repo" });
+  const { counts } = taskFilters(state);
 
   assert.deepEqual(counts, {
     all: 3,
@@ -131,35 +127,31 @@ test("filter counts match each filter's list and follow search and scope", () =>
     unread: 0,
   });
 
-  for (const filter of Object.keys(counts) as Filter[]) {
-    assert.equal(counts[filter], visibleTasks(state({ filter })).length);
+  for (const filter of FILTERS) {
+    assert.equal(counts[filter], visibleTasks({ ...state, filter }).length);
   }
 
   // Search narrows every count, but the selected filter does not.
-  assert.deepEqual(filterCounts(state({ search: "alpha", filter: "failed" })), {
-    all: 2,
-    active: 1,
-    attention: 0,
-    completed: 1,
-    failed: 0,
-    unread: 0,
-  });
+  assert.deepEqual(
+    taskFilters({ ...state, search: "alpha", filter: "failed" }).counts,
+    {
+      all: 2,
+      active: 1,
+      attention: 0,
+      completed: 1,
+      failed: 0,
+      unread: 0,
+    },
+  );
 });
 
 test("Done and All count read completed tasks the list left out", () => {
-  const state = (patch: object) =>
-    ({
-      tasks: [task({ id: "a", status: "running" })],
-      readCompleted: { "/repo": 2, "/elsewhere": 5 },
-      readCompletedMatching: { "/repo": 1 },
-      readCompletedPages: { search: "" },
-      filter: null,
-      search: "",
-      repository: "/repo",
-      ...patch,
-    }) as unknown as Snapshot;
+  const state = list([task({ id: "a" })], {
+    readCompleted: { "/repo": 2, "/elsewhere": 5 },
+    repository: "/repo",
+  });
 
-  assert.deepEqual(filterCounts(state({})), {
+  assert.deepEqual(taskFilters(state).counts, {
     all: 3,
     active: 1,
     attention: 0,
@@ -168,99 +160,74 @@ test("Done and All count read completed tasks the list left out", () => {
     unread: 0,
   });
 
-  assert.equal(filterCounts(state({ repository: undefined })).completed, 7);
-  // A search counts its matches once the list reads with it, and every
-  // unloaded task until then.
-  assert.equal(filterCounts(state({ search: "t" })).completed, 2);
-
   assert.equal(
-    filterCounts(state({ search: "t", readCompletedPages: { search: "t" } }))
-      .completed,
-    1,
+    taskFilters({ ...state, repository: undefined }).counts.completed,
+    7,
   );
+
+  const result = {
+    ...state,
+    search: "t",
+    readCompletedPages: { search: "t", matching: { "/repo": 1 } },
+  };
+
+  assert.equal(taskFilters(result).counts.completed, 1);
+  assert.equal(taskFilters({ ...result, search: "new" }).counts.completed, 2);
 });
 
 test("the filter follows the first nonempty one in order until chosen", () => {
-  const state = (tasks: Task[], patch: object = {}) =>
-    ({
-      tasks,
-      filter: null,
-      search: "",
-      ...patch,
-    }) as unknown as Snapshot;
+  const current = (tasks: Task[], filter: Filter | null = null) =>
+    taskFilters(list(tasks, { filter })).current;
 
   const running = task({ id: "a", status: "running" });
   const failed = task({ id: "b", status: "failed" });
   const done = task({ id: "c", status: "completed" });
   const asking = task({ id: "d", pending_input: input });
 
-  assert.equal(effectiveFilter(state([])), "all");
-  assert.equal(effectiveFilter(state([done])), "completed");
-  assert.equal(effectiveFilter(state([done, running])), "active");
-  assert.equal(effectiveFilter(state([done, running, failed])), "failed");
-  assert.equal(effectiveFilter(state([done, failed, asking])), "attention");
+  assert.equal(current([]), "all");
+  assert.equal(current([done]), "completed");
+  assert.equal(current([done, running]), "active");
+  assert.equal(current([done, running, failed]), "failed");
+  assert.equal(current([done, failed, asking]), "attention");
 
   // A chosen filter wins, even when it is empty.
-  assert.equal(
-    effectiveFilter(state([asking], { filter: "failed" })),
-    "failed",
-  );
-
-  assert.equal(effectiveFilter(state([asking], { filter: "all" })), "all");
+  assert.equal(current([asking], "failed"), "failed");
+  assert.equal(current([asking], "all"), "all");
 });
 
 test("Unread cuts across the status filters and keeps the open task listed", () => {
-  const state = (patch: object) =>
-    ({
-      tasks: [
-        task({ id: "a", status: "completed", unread: true }),
-        task({ id: "b", status: "failed", unread: true }),
-        task({ id: "c", status: "running" }),
-      ],
-      filter: "unread",
-      search: "",
-      ...patch,
-    }) as unknown as Snapshot;
-
-  assert.equal(filterCounts(state({})).unread, 2);
-
-  assert.deepEqual(
-    visibleTasks(state({})).map((task) => task.id),
-    ["a", "b"],
+  const state = list(
+    [
+      task({ id: "a", status: "completed", unread: true }),
+      task({ id: "b", status: "failed", unread: true }),
+      task({ id: "c", status: "running" }),
+    ],
+    { filter: "unread" },
   );
+
+  assert.equal(taskFilters(state).counts.unread, 2);
+
+  assert.deepEqual(visibleIds(state), ["a", "b"]);
 
   // The task being read stays until another is chosen, but isn't counted.
-  assert.deepEqual(
-    visibleTasks(state({ selected: "c" })).map((task) => task.id),
-    ["a", "b", "c"],
-  );
+  assert.deepEqual(visibleIds({ ...state, selected: "c" }), ["a", "b", "c"]);
 
   // It is never chosen by default, since reading tasks empties it.
-  assert.equal(effectiveFilter(state({ filter: null })), "failed");
+  assert.equal(taskFilters({ ...state, filter: null }).current, "failed");
 });
 
 test("across projects, visible tasks come grouped by project in list order", () => {
-  const state = (patch: object) =>
-    ({
-      tasks: [
-        task({ id: "a1", repository: "/a" }),
-        task({ id: "b1", repository: "/b" }),
-        task({ id: "a2", repository: "/a" }),
-      ],
-      filter: "all",
-      search: "",
-      ...patch,
-    }) as unknown as Snapshot;
-
-  assert.deepEqual(
-    visibleTasks(state({})).map((task) => task.id),
-    ["a1", "a2", "b1"],
+  const state = list(
+    [
+      task({ id: "a1", repository: "/a" }),
+      task({ id: "b1", repository: "/b" }),
+      task({ id: "a2", repository: "/a" }),
+    ],
+    { filter: "all" },
   );
 
-  assert.deepEqual(
-    visibleTasks(state({ repository: "/a" })).map((task) => task.id),
-    ["a1", "a2"],
-  );
+  assert.deepEqual(visibleIds(state), ["a1", "a2", "b1"]);
+  assert.deepEqual(visibleIds({ ...state, repository: "/a" }), ["a1", "a2"]);
 });
 
 test("a long group stops at the row limit and keeps the selected task shown", () => {

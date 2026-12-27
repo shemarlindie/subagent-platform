@@ -1,15 +1,15 @@
 import { expect, test, vi } from "vitest";
 
-import { pageReadCompleted } from "../../../../dev/panel/scenarios/task-list-tools.ts";
+import { lightList } from "../../../../dev/panel/scenarios/task-list-tools.ts";
 import { flush, setup, task } from "./controller-test-harness.ts";
-import { filterCounts } from "./selectors.ts";
+import { taskFilters, visibleTaskList } from "./selectors.ts";
 import type { Task } from "./types.ts";
 
 const done = (n: number, title = "Review"): Task => ({
-  ...task(`done_${String(n).padStart(2, "0")}`),
+  ...task(`done_${n}`),
   status: "completed",
   title,
-  created_at: `2026-01-01T00:${String(n).padStart(2, "0")}:00.000Z`,
+  created_at: new Date(n * 1000).toISOString(),
 });
 
 test("Done pages read completed tasks, keeps loaded pages across refreshes and searches the rest", async (t) => {
@@ -17,42 +17,24 @@ test("Done pages read completed tasks, keeps loaded pages across refreshes and s
   t.onTestFinished(() => void vi.useRealTimers());
   const { controller, transport } = setup(true);
 
-  // 92 read completed tasks, newest first, as the service lists them.
-  let tasks = Array.from({ length: 92 }, (_, i) =>
-    done(91 - i, i === 80 ? "Fix the needle" : "Review"),
-  );
+  let tasks = [
+    ...Array.from({ length: 50 }, (_, i) => done(50 - i)),
+    done(0, "Fix the needle"),
+  ];
 
-  transport.handler = (name, args) => {
-    if (name !== "app_list_tasks") return undefined;
-    const search = (args.search as string | undefined) ?? "";
-
-    const { ids, ...counts } = pageReadCompleted(
-      tasks.map((item) => ({
-        ...item,
-        readCompleted: true,
-        matches: item.title.toLowerCase().includes(search.toLowerCase()),
-      })),
-      new Set([...(args.include as string[]), tasks[0]?.id ?? ""]),
-      args.read_completed === "page"
-        ? {
-            through: args.read_completed_through as never,
-            page: args.read_completed_page as string | undefined,
-            search,
-          }
-        : undefined,
-    );
-
-    return { tasks: tasks.filter((item) => ids.includes(item.id)), ...counts };
-  };
+  transport.handler = (name, args) =>
+    name === "app_list_tasks" ? lightList(tasks, args) : undefined;
 
   const loaded = () => controller.getSnapshot().tasks.length;
-  const doneCount = () => filterCounts(controller.getSnapshot()).completed;
+
+  const doneCount = () =>
+    taskFilters(controller.getSnapshot()).counts.completed;
 
   // With nothing unfinished, the default filter is Done, so a page loads.
   await controller.start();
   await flush();
   expect(loaded()).toBe(25);
-  expect(doneCount()).toBe(92);
+  expect(doneCount()).toBe(51);
 
   controller.readCompletedPaging.showMore("/repo/a");
   expect(controller.getSnapshot().readCompletedPages.loading).toBe("/repo/a");
@@ -61,27 +43,40 @@ test("Done pages read completed tasks, keeps loaded pages across refreshes and s
   expect(controller.getSnapshot().readCompletedPages.loading).toBeUndefined();
 
   // A refresh keeps both pages and adds a newer task at the top.
-  tasks = [done(92), ...tasks];
+  tasks = [done(51), ...tasks];
   await controller.refresh();
   expect(loaded()).toBe(51);
-  expect(doneCount()).toBe(93);
+  expect(doneCount()).toBe(52);
 
   // Other filters read none of them.
   controller.setFilter("active");
   await controller.refresh();
 
-  expect(
-    transport.calls.findLast((call) => call.name === "app_list_tasks")?.args,
-  ).toMatchObject({ read_completed: "none" });
+  expect(transport.taskListReads.at(-1)?.read_completed).toBe("none");
 
   // A search reads its matches past the loaded pages once typing pauses.
   controller.setSearch("needle");
   await vi.advanceTimersByTimeAsync(300);
 
-  expect(controller.getSnapshot().tasks.map((item) => item.id)).toContain(
-    "done_11",
-  );
-
   controller.setFilter("completed");
+  const list = () => visibleTaskList(controller.getSnapshot());
   expect(doneCount()).toBe(1);
+
+  // Reopening the same panel sends a preview without older matches.
+  transport.events.scope({
+    ...transport.context,
+    ...lightList(tasks, { read_completed: "none" }),
+  });
+
+  expect(list().tasks.map((task) => task.id)).toEqual(["done_0"]);
+  await flush();
+
+  // Wait for the first page before declaring the search empty.
+  const pending = { searching: true, empty: false, unloaded: 0 };
+  controller.setSearch("missing");
+  expect(list()).toMatchObject(pending);
+  vi.advanceTimersByTime(300);
+  expect(list()).toMatchObject(pending);
+  await flush();
+  expect(list()).toMatchObject({ searching: false, empty: true });
 });

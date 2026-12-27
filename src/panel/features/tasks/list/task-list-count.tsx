@@ -6,6 +6,7 @@ import type { useTaskSelection } from "./use-task-selection.ts";
 
 type TaskListCountProps = {
   loading: boolean;
+  searching: boolean;
   /** How many tasks the list shows, out of `total` when narrowed. */
   shown: number;
   total: number;
@@ -19,6 +20,7 @@ type TaskListCountProps = {
  */
 export function TaskListCount({
   loading,
+  searching,
   shown,
   total,
   narrowed,
@@ -31,6 +33,7 @@ export function TaskListCount({
   if (mode.selecting !== selecting) setMode({ selecting, switched: true });
 
   const count = narrowed ? `${shown} of ${total}` : shown;
+  const result = searching ? <span role="status">Searching…</span> : count;
 
   const status = selection.working
     ? "Applying…"
@@ -64,7 +67,7 @@ export function TaskListCount({
               {status}
             </span>
           ) : (
-            count
+            result
           )}
         </span>
       </LoadingSwap>
