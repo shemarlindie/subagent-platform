@@ -28,7 +28,7 @@ import { inspect } from "../inspector/preview.ts";
 import type { ChatTimeline } from "./chat-timeline.ts";
 import { ChildCard } from "./child-agents.tsx";
 import { Message, SentBubble } from "./message.tsx";
-import { Outcome } from "./outcome.tsx";
+import { MessageFooter } from "./outcome.tsx";
 import { PlanSteps } from "./plan.tsx";
 import { ViewedImagesRow } from "./viewed-images.tsx";
 
@@ -76,7 +76,7 @@ function drawRow(
 
     case "outcome":
       return responseOutcome(items[index - 1], item) ? null : (
-        <Outcome outcome={item} />
+        <MessageFooter outcome={item} />
       );
     case "answers":
       return (

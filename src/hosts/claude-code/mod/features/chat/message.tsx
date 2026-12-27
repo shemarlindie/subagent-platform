@@ -6,7 +6,6 @@ import type { ConversationMessage } from "../../../../../core/shared/tasks/conve
 import { citationParts } from "../../../../../panel/features/file-preview/markdown/codex-citations.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Card } from "../../ui/card.tsx";
-import { CopyButton } from "../../ui/copy-button.tsx";
 import { Box, Text } from "../../ui/elements.ts";
 import { Help } from "../../ui/feedback.tsx";
 import { NavRow } from "../../ui/nav-row.tsx";
@@ -14,8 +13,7 @@ import { contentColumns, isTerminal } from "../../ui/view.ts";
 import { MessageAttachments } from "../attachments/message-attachments.tsx";
 import { WorkerMarkdown } from "../files/worker-markdown.tsx";
 import { inspect } from "../inspector/preview.ts";
-import { messageTime } from "./chat-timeline.ts";
-import { Outcome, ReplyFooter } from "./outcome.tsx";
+import { MessageFooter } from "./outcome.tsx";
 
 type CommandTextProps = { text: string; size?: "body" | "footnote" };
 
@@ -66,7 +64,6 @@ export function SentBubble({ parent, children }: SentBubbleProps) {
 /** A message someone sent the worker, set apart from its replies. */
 function SentMessage({ message }: { message: ConversationMessage }) {
   const parent = message.from === "parent";
-  const copyId = `copy-sent-${message.id}`;
 
   return (
     <Box key={message.id} flexDirection="column">
@@ -80,11 +77,7 @@ function SentMessage({ message }: { message: ConversationMessage }) {
           />
         )}
       </SentBubble>
-
-      <Box columnGap="xs" alignItems="center" justifyContent="flex-end">
-        <Help>{messageTime(message.timestamp)}</Help>
-        <CopyButton id={copyId} text={message.text} />
-      </Box>
+      <MessageFooter message={message} />
     </Box>
   );
 }
@@ -100,6 +93,7 @@ type MessageProps = {
 /** One message, with its attachments and how its turn ended. */
 export function Message({ task, message, streaming, outcome }: MessageProps) {
   const fromWorker = message.from === "worker";
+  const recordedReply = fromWorker && !streaming;
   const wrapUp = message.wrap_up;
 
   // A page of twelve replies must leave room for controls and attachments.
@@ -129,8 +123,7 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
         ) : (
           <SentMessage message={message} />
         ))}
-      {fromWorker &&
-        !streaming &&
+      {recordedReply &&
         citationParts(message.text).map((part, index) =>
           typeof part === "string" ? null : (
             <NavRow
@@ -153,11 +146,7 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
           attachments={message.attachments}
         />
       ) : null}
-      {outcome ? (
-        <Outcome outcome={outcome} message={message} />
-      ) : (
-        fromWorker && !streaming && <ReplyFooter message={message} />
-      )}
+      {recordedReply && <MessageFooter message={message} outcome={outcome} />}
     </Box>
   );
 }

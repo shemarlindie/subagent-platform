@@ -15,52 +15,50 @@ import { taskLinks } from "../inspector/navigation.ts";
 import { closePreview, inspect } from "../inspector/preview.ts";
 import { messageTime } from "./chat-timeline.ts";
 
-type OutcomeProps = { outcome: TurnOutcome; message?: ConversationMessage };
-
-/** Duration and cost stay with the turn even when it ended without a reply. */
-export function Outcome({ outcome, message }: OutcomeProps) {
+/** Summarize a turn even if it ended without a reply. */
+function turnFacts(turn: TurnOutcome) {
   const facts = [
     { completed: "", failed: "Failed", interrupted: "Interrupted" }[
-      outcome.outcome
+      turn.outcome
     ],
-    messageTime(outcome.timestamp),
-    formatDuration(outcome.runtime_ms),
-    typeof outcome.cost_usd === "number"
-      ? `~${formatCost(outcome.cost_usd)}`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+    messageTime(turn.timestamp),
+    formatDuration(turn.runtime_ms),
+    typeof turn.cost_usd === "number" && `~${formatCost(turn.cost_usd)}`,
+  ];
+
+  return facts.filter(Boolean).join(" · ");
+}
+
+type MessageFooterProps =
+  | { message: ConversationMessage; outcome?: undefined }
+  | { message?: ConversationMessage; outcome: TurnOutcome };
+
+/** Sent messages align right. Only worker messages have a More menu. */
+export function MessageFooter({ message, outcome }: MessageFooterProps) {
+  const worker = message?.from === "worker";
+  const kind = worker ? "response" : "sent";
+  const detail = outcome ? turnFacts(outcome) : messageTime(message.timestamp);
 
   return (
     <Box flexDirection="column" gap="xs">
-      {message ? (
-        <ReplyFooter message={message} detail={facts} />
-      ) : (
-        <Help>{facts}</Help>
-      )}
-      {outcome.error && <Failure>{outcome.error}</Failure>}
-    </Box>
-  );
-}
-
-type ReplyFooterProps = { message: ConversationMessage; detail?: string };
-
-/** Show reply controls beside the message time or the turn summary. */
-export function ReplyFooter({ message, detail }: ReplyFooterProps) {
-  return (
-    <Box columnGap="xs" alignItems="center">
-      <Box flexGrow={1} flexShrink={1}>
-        <Help>{detail ?? messageTime(message.timestamp)}</Help>
+      <Box columnGap="xs" alignItems="center" justifyContent="flex-end">
+        <Box flexGrow={worker || outcome ? 1 : 0} flexShrink={1}>
+          <Help>{detail}</Help>
+        </Box>
+        {message && (
+          <CopyButton id={`copy-${kind}-${message.id}`} text={message.text} />
+        )}
+        {worker && (
+          <IconAction
+            icon="more"
+            id={`turn-${message.id}`}
+            quiet
+            label="More"
+            onPress={() => inspect({ kind: "reply", message })}
+          />
+        )}
       </Box>
-      <CopyButton id={`copy-response-${message.id}`} text={message.text} />
-      <IconAction
-        icon="more"
-        id={`turn-${message.id}`}
-        quiet
-        label="More"
-        onPress={() => inspect({ kind: "reply", message })}
-      />
+      {outcome?.error && <Failure>{outcome.error}</Failure>}
     </Box>
   );
 }
