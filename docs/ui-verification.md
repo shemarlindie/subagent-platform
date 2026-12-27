@@ -104,7 +104,13 @@ To move to a newer build, update `BUILD` in
 zip URL that
 `https://api.anthropic.com/api/desktop/darwin/universal/zip/latest/redirect`
 redirects to, and the zip's SHA-256. Then update the names that `desktop.html`
-imports and `renderer.ts` loads until captures pass.
+imports and `renderer.ts` loads until captures pass. Include a reply with an
+external Markdown link to check that the renderer has the app context it needs.
+
+```sh
+npm run panel:capture -- --surface claude-code --task preview-conversation \
+  --click conversation --wait 'role=link[name="ripgrep"]'
+```
 
 Captures run the mod in an isolated project where a local endpoint rejects model
 calls. Check native focus, scrolling and app shortcuts in the app itself.

@@ -129,7 +129,8 @@ export async function renderer(prefix = "") {
     frame: asset("vendor-frame"),
     vendor: asset("vendor-all-0"),
     pane: asset("c2719cf1b"),
-    account: asset("shared-160"),
+    app: asset("shared-160"),
+    query: asset("vendor-query"),
   };
 
   const css = [

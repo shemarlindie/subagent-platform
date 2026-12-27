@@ -106,7 +106,7 @@
     </script>
     <script type="module">
       // These exports belong to the pinned desktop build in renderer.ts.
-      import { cS as accountContext } from "account";
+      import { cS as accountContext, HY as ConfigurationProvider } from "app";
       import { yq as createRoot, gl as jsx } from "frame";
       import {
         NB as ComposerSlot,
@@ -114,6 +114,7 @@
         Iw as events,
         $O as Pane,
       } from "pane";
+      import { wu as QueryClient, Vi as QueryClientProvider } from "query";
       import {
         Ai as createRoute,
         AL as createRouter,
@@ -133,16 +134,22 @@
         formatDate: String,
         formatTime: String,
       };
-      // The pane reads the app's router, so give it one with a single route.
+      // Markdown links read the app's router, account, configuration, and query client.
       const router = createRouter({ routeTree: createRoute({}) });
+      const client = new QueryClient();
       const mount = (selector, element) =>
         createRoot(document.querySelector(selector)).render(
           jsx(intlContext.Provider, {
             value: intl,
             children: jsx(accountContext.Provider, {
-              // Links to images read the signed-in account.
               value: { account: { uuid: "preview" } },
-              children: jsx(RouterContext, { router, children: element }),
+              children: jsx(ConfigurationProvider, {
+                config: { applicationType: "claude-dot" },
+                children: jsx(QueryClientProvider, {
+                  client,
+                  children: jsx(RouterContext, { router, children: element }),
+                }),
+              }),
             }),
           }),
         );
