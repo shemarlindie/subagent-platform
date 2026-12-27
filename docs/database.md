@@ -47,28 +47,28 @@ scheduling paths indexed, so their cost grows with the rows a request needs.
 
 ## Change a schema
 
+Plan the upgrade from the target branch to the PR's final state. Fold fixes into
+the PR's unreleased migrations.
+
 1. Edit the owning feature's Drizzle schema, or add one and collect it in
    `src/core/service/platform/database/schema.ts`.
-2. Run `npm run db:generate -- --name <change>` and review the SQL. SQLite
-   rebuilds a table for many column changes, which drops its triggers. Recreate
-   them at the end.
-3. Keep all of a change's schema edits in this one generated migration, whether
-   they change existing tables or add new ones, and plan it that way.
-4. Group data changes in one custom migration with
-   `npx drizzle-kit generate --custom --name <change>`. Remove its duplicate
-   `snapshot.json` before generating the next migration. If a backfill reads a
-   table you plan to drop, generate the drop separately after the backfill. For
-   a new required column without a default, rebuild the table and fill the
-   column in the generated migration so it works on populated tables.
-5. Check a data change once against rows stored before it. For example, write a
-   temporary test that copies the earlier migration folders, passes that folder
-   to `openDatabase`, inserts rows, and then opens the database with every
-   migration. State the result in the pull request and leave the test
-   uncommitted.
-6. Run the focused database tests and the affected feature tests.
+2. Run `npm run db:generate -- --name <change>` once for the final schema.
+   Review the SQL. Recreate triggers lost in SQLite table rebuilds. For a new
+   required column without a default, rebuild the table and fill the column.
+3. Group data changes in one custom migration with
+   `npx drizzle-kit generate --custom --name <change>`. Discard the duplicate
+   `snapshot.json` from each custom migration before generating the next. Keep
+   one snapshot for the final schema and none for data-only changes. If a
+   backfill reads a table you drop, move the generated `DROP TABLE` and the
+   original snapshot together into a final migration after the backfill.
+4. Confirm `npm run db:generate -- --explain` finds no pending schema changes.
+   Run the focused database and feature tests.
+5. Check data changes once with a disposable database. Pass the earlier
+   migrations to `openDatabase`, insert representative rows, then reopen it with
+   all migrations. Report the result in the PR and leave the probe out of the
+   test suite.
 
-Commit the new folders under `migrations/` with the change. Never edit a
-committed migration.
+Commit the new folders under `migrations/` with the change.
 
 ## Migration application
 

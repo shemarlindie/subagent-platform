@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "3fc324c2-a234-4700-b70f-fbc2c2b88a6e",
+  "id": "840089de-ef75-4e55-bffc-090e38cecad2",
   "prevIds": [
-    "1d5082f7-f0fb-4105-b47f-2026dffa2d03"
+    "b54661c8-49f0-4129-9bb9-47797630c3af"
   ],
   "ddl": [
     {
