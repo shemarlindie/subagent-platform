@@ -1,9 +1,50 @@
-import type { TurnChanges } from "../../../../../core/shared/changes/turn-changes.ts";
+import type {
+  TurnChanges,
+  TurnFile,
+} from "../../../../../core/shared/changes/turn-changes.ts";
 import { gitInitCommand } from "../../../projects/selectors.ts";
 import type { Project } from "../../../projects/types.ts";
 import type { Task } from "../../types.ts";
 
 export const VISIBLE_FILES = 3;
+
+export type CountsProps = {
+  counts: Pick<TurnFile, "additions" | "deletions">;
+  widths?: number[];
+};
+
+/** Reserve space for the widest file on either side, including hidden rows. */
+export function countWidths(files: TurnFile[]) {
+  let additions = 0;
+  let deletions = 0;
+
+  for (const file of files) {
+    additions = Math.max(additions, file.additions ?? 0);
+    deletions = Math.max(deletions, file.deletions ?? 0);
+  }
+
+  return [additions, deletions].map((value) =>
+    value ? String(value).length + 1 : 0,
+  );
+}
+
+export function countColumns({
+  counts: { additions, deletions },
+  widths,
+}: CountsProps) {
+  return [
+    {
+      kind: "add",
+      label: additions ? `+${additions}` : "",
+      width: widths?.[0],
+    },
+    {
+      kind: "delete",
+      label: deletions ? `−${deletions}` : "",
+      width: widths?.[1],
+    },
+  ].filter(({ label, width }) => label || width);
+}
 
 /** A later checkout can retire the setup action on older turns. */
 export function gitSetup(task: Task | undefined, projects: Project[]) {
@@ -49,11 +90,8 @@ export function moreFiles(count: number) {
   return `Show ${remaining} more ${remaining === 1 ? "file" : "files"}`;
 }
 
-/** The filename comes first. Keep the containing folder visible on long paths. */
 export function fileParts(path: string) {
-  const parts = path.split("/");
-  const name = parts.pop();
-  const directory = parts.length > 2 ? `…/${parts.at(-1)}` : parts.join("/");
+  const start = path.lastIndexOf("/") + 1;
 
-  return { name, directory };
+  return { name: path.slice(start), folder: path.slice(0, start) };
 }

@@ -1,5 +1,6 @@
 import type { TurnChanges } from "../../../../../core/shared/changes/turn-changes.ts";
 import {
+  countWidths,
   fileCount,
   gitSetup,
   moreFiles,
@@ -15,12 +16,7 @@ import { Disclosure } from "../../ui/disclosure.tsx";
 import { Box, Text } from "../../ui/elements.ts";
 import { Help } from "../../ui/feedback.tsx";
 import { contentColumns, isTerminal, view } from "../../ui/view.ts";
-import {
-  commonFolder,
-  Counts,
-  countWidths,
-  TurnFileRow,
-} from "./turn-file-row.tsx";
+import { commonFolder, Counts, TurnFileRow } from "./turn-file-row.tsx";
 
 type TurnFilesProps = { task: Task; turn: number; changes: TurnChanges };
 
@@ -71,7 +67,7 @@ export function TurnFiles({ task, turn, changes }: TurnFilesProps) {
 
     const wide = contentColumns() >= 56;
     const folder = !wide && commonFolder(files);
-    const widths = countWidths(changes);
+    const widths = countWidths(files);
     const links = isTerminal() && canOpenTaskFiles(state, task);
 
     return (

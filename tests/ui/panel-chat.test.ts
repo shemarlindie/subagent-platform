@@ -95,7 +95,13 @@ test("turn totals include folded files and the recording note follows the visibl
   const more = screen.getByRole("button", { name: "Show 2 more files" });
   assertAbsent(screen.queryByText("incomplete.bin"));
   assert.ok(screen.getByText(/file and command edits/));
-  await user.click(more);
+  more.focus();
+  await user.keyboard("{Enter}");
+
+  expect(document.activeElement).toBe(
+    screen.getByRole("group", { name: /incomplete\.bin/ }),
+  );
+
   assert.ok(screen.getByText("Not recorded"));
   assertAbsent(screen.queryByText(/file and command edits/));
   await user.click(header);

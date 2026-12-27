@@ -19,6 +19,8 @@ interface TooltipWrapperProps {
   triggerLabel?: string | null;
   /** Keeps the tooltip closed. */
   disabled?: boolean;
+  /** Let the pointer reach nearby controls under a floating label. */
+  disableHoverablePopup?: boolean;
   popupClassName?: string;
   arrow?: boolean;
   sideOffset?: number;
@@ -32,6 +34,7 @@ export function TooltipWrapper({
   onOpenChange,
   triggerLabel,
   disabled,
+  disableHoverablePopup,
   popupClassName,
   arrow = false,
   sideOffset = 6,
@@ -69,7 +72,12 @@ export function TooltipWrapper({
   }, [changeOpen, open]);
 
   return (
-    <Tooltip.Root open={open} onOpenChange={changeOpen} disabled={disabled}>
+    <Tooltip.Root
+      open={open}
+      onOpenChange={changeOpen}
+      disabled={disabled}
+      disableHoverablePopup={disableHoverablePopup}
+    >
       <Tooltip.Trigger
         delay={250}
         aria-label={triggerLabel === null ? undefined : (triggerLabel ?? label)}

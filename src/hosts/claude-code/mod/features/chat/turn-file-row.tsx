@@ -1,41 +1,34 @@
 import type { TurnFile } from "../../../../../core/shared/changes/turn-changes.ts";
+import {
+  countColumns,
+  fileParts,
+  type CountsProps,
+} from "../../../../../panel/features/tasks/chat/files/file-summary.ts";
 import { Action } from "../../ui/action.tsx";
 import { CopyButton } from "../../ui/copy-button.tsx";
 import { Box, Text } from "../../ui/elements.ts";
 import { Help } from "../../ui/feedback.tsx";
 import { inspect } from "../inspector/preview.ts";
 
-type LineCounts = Pick<TurnFile, "additions" | "deletions">;
-
-const labels = ({ additions, deletions }: LineCounts) => [
-  additions ? `+${additions}` : "",
-  deletions ? `−${deletions}` : "",
-];
-
-/** The totals hold the longest labels. Leave room for signs wider than a digit. */
-export const countWidths = (totals: LineCounts) =>
-  labels(totals).map((label) => (label ? label.length + 1 : 0));
-
-type CountsProps = { counts: LineCounts; widths?: number[] };
-
 /** Align the counts in rows and let the smaller totals sit next to the title. */
-export function Counts({ counts, widths }: CountsProps) {
+export function Counts(props: CountsProps) {
   return (
     <Box columnGap={1} flexShrink={0}>
-      {labels(counts).map((label, index) =>
-        label || widths?.[index] ? (
-          <Box width={widths?.[index]} justifyContent="flex-end">
-            <Text
-              tabular
-              size={widths ? "body" : "footnote"}
-              weight="medium"
-              color={index ? "error" : "success"}
-            >
-              {label}
-            </Text>
-          </Box>
-        ) : null,
-      )}
+      {countColumns(props).map(({ label, width, kind }) => (
+        <Box
+          width={width}
+          justifyContent={kind === "add" ? "flex-end" : "flex-start"}
+        >
+          <Text
+            tabular
+            size={width ? "body" : "footnote"}
+            weight="medium"
+            color={kind === "add" ? "success" : "error"}
+          >
+            {label}
+          </Text>
+        </Box>
+      ))}
     </Box>
   );
 }
@@ -44,15 +37,13 @@ export function Counts({ counts, widths }: CountsProps) {
 const displayPart = (text: string) =>
   text.replace(/^(.{24}).+(.{24})$/su, "$1…$2");
 
-const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
-
 /** Only suppress repeated directories if every file has the same one. */
 export function commonFolder(files: TurnFile[]) {
   const first = files[0];
   if (!first || files.length < 2) return;
-  const folder = folderOf(first.path);
+  const { folder } = fileParts(first.path);
 
-  return folder && files.every((file) => folderOf(file.path) === folder)
+  return folder && files.every((file) => fileParts(file.path).folder === folder)
     ? displayPart(folder)
     : undefined;
 }
@@ -76,8 +67,8 @@ export function TurnFileRow({
   links,
 }: FileRowProps) {
   const { path, status, source } = file;
-  const folder = folderOf(path);
-  const name = path.slice(folder.length);
+  const { name, folder } = fileParts(path);
+  const deleted = status === "deleted";
 
   const note = [
     status !== "modified" && status,
@@ -98,7 +89,12 @@ export function TurnFileRow({
         <Box flexShrink={1} alignItems="center">
           {wide && directory && <Box flexShrink={100}>{directory}</Box>}
           <Box flexShrink={1}>
-            <Text weight="medium" wrap="truncate-middle">
+            <Text
+              weight="medium"
+              wrap="truncate-middle"
+              dimColor={deleted}
+              strikethrough={deleted}
+            >
               {displayPart(name)}
             </Text>
           </Box>
@@ -111,20 +107,20 @@ export function TurnFileRow({
         {!wide && directory}
         {!wide && note && <Help>{note}</Help>}
       </Box>
-      {file.incomplete ? (
-        <Box flexShrink={0}>
-          <Help>Not recorded</Help>
-        </Box>
-      ) : (
-        <Counts counts={file} widths={widths} />
-      )}
-      {links && status !== "deleted" && (
+      {links && !deleted && (
         <Action
           id={`link-${id}`}
           quiet
           label="Link"
           onPress={() => inspect({ kind: "task-file", path })}
         />
+      )}
+      {file.incomplete ? (
+        <Box flexShrink={0}>
+          <Help>Not recorded</Help>
+        </Box>
+      ) : (
+        <Counts counts={file} widths={widths} />
       )}
       <CopyButton id={`copy-${id}`} text={path} label="Copy path" />
     </Box>

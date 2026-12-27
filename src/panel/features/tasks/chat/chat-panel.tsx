@@ -1,4 +1,11 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import type { BudgetRaise } from "../../../../core/shared/tasks/model.ts";
 import {
@@ -175,10 +182,31 @@ export const ChatPanel = memo(function ChatPanel({
   const command = useSnapshot((state) => gitSetup(task, state.projects));
   const removed = task?.workspace_removed;
 
+  const disclosure = useRef<HTMLElement | null>(null);
+
   const files = useMemo(
-    () => ({ removed, command, onResize: onReaderResize }),
-    [removed, command, onReaderResize],
+    () => ({ removed, command, disclosure }),
+    [removed, command],
   );
+
+  // Keep the reader's place through each frame of a disclosure. Incoming
+  // replies can follow the end again if it's still in view.
+  const onContentChange = useCallback(() => {
+    const element = disclosure.current;
+    disclosure.current = null;
+    if (!element?.isConnected) return reconcileAfterContentChange();
+
+    const moving = element
+      .getAnimations({ subtree: true })
+      .some(
+        (motion) =>
+          motion instanceof CSSTransition &&
+          motion.transitionProperty === "height",
+      );
+
+    if (moving) disclosure.current = element;
+    onReaderResize();
+  }, [onReaderResize, reconcileAfterContentChange]);
 
   return (
     <div className="chat chat-with-history">
@@ -189,7 +217,7 @@ export const ChatPanel = memo(function ChatPanel({
           task={task}
           viewportRef={viewportRef}
           positionRestored={positionRestored}
-          onContentChange={reconcileAfterContentChange}
+          onContentChange={onContentChange}
           onRendered={restoreChat}
           budgetRaise={budgetRaise}
           onBudgetRaiseChange={changeBudgetRaise}
