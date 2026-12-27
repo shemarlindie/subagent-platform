@@ -116,6 +116,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     Boolean(repository.trim());
 
   const { submit, reviewDialog } = useTaskSubmit({
+    draft: dialog,
     form,
     canSubmit,
     focusId: "submit",
@@ -129,7 +130,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
           project.workers,
         );
 
-        if ("review" in result) {
+        if (!result || "review" in result) {
           setPrompt(result);
 
           return false;

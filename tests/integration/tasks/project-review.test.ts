@@ -289,20 +289,39 @@ test("only the user's exact group can start, even with two clients and a later r
   await until(() => get(later.id).status === "completed");
 });
 
-test("a manual confirmation expires and cannot change the draft or create a task on cancel", async () => {
-  const { ui, request, store, readiness, approvals } = await projectReview();
+async function manualReview() {
+  const flow = await projectReview();
+  const { c, request } = flow;
   const draft = { ...request, conversation_id: "draft" };
+  const directory = pathToFileURL(request.repository).href;
 
-  const prompt = z.strictObject({ project_review: reviewSchema });
+  const start = (fields = {}) =>
+    callTool(
+      c,
+      "alice",
+      "app_start_task",
+      { ...draft, ...fields },
+      testHost,
+      "user",
+      directory,
+    );
 
   const ask = async () => {
-    const { project_review } = prompt.parse(await ui("app_start_task", draft));
+    const { project_review } = z
+      .strictObject({ project_review: reviewSchema })
+      .parse(await start());
 
     return { request_id: project_review.id, action: "allow", servers: false };
   };
 
   const submit = (project_answer: unknown, fields = {}) =>
-    ui("app_start_task", { ...draft, ...fields, project_answer });
+    start({ ...fields, project_answer });
+
+  return { ...flow, ask, submit };
+}
+
+test("a manual confirmation expires and cannot change the draft or create a task on cancel", async () => {
+  const { ask, submit, store, readiness, approvals } = await manualReview();
 
   const first = await ask();
 
@@ -332,6 +351,41 @@ test("a manual confirmation expires and cannot change the draft or create a task
   await expect(submit(fresh)).rejects.toThrow(/expired/);
   expect(approvals()[0]?.servers).toBe(false);
 });
+
+test.each(["before", "during"])(
+  "losing project access %s a manual answer returns to project approval",
+  async (when) => {
+    const { c, request, worker, projects, store, approvals, ask, submit } =
+      await manualReview();
+
+    const answer = await ask();
+    const remove = () => c.removeProject("alice", request.repository);
+
+    if (when === "before") {
+      await remove();
+    } else {
+      const gate = worker.projectSettings;
+      const inspect = gate.inspect.bind(gate);
+
+      vi.spyOn(gate, "inspect").mockImplementationOnce(async (input) => {
+        await remove();
+
+        return inspect(input);
+      });
+    }
+
+    expect(await submit(answer)).toMatchObject({
+      review_project: request.repository,
+    });
+
+    expect(projects.list()).toEqual([]);
+    expect(store.all()).toEqual([]);
+    expect(approvals()).toEqual([]);
+
+    await projects.register(request.repository);
+    await expect(submit(answer)).rejects.toThrow(/expired/);
+  },
+);
 
 test("a failed write stays blocked and sign-in retry keeps the saved server choice", async () => {
   const { projects, start, group, get, answer, readiness, approvals } =

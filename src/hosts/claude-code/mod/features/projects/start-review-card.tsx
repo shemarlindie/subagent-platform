@@ -62,7 +62,9 @@ function ReviewCard({ group }: { group: ReviewGroup }) {
           label={serverOffer}
           disabled={disabled}
           help={servers ? serverRisk : platformOnly}
-          onChange={(next) => controller.projects.setReviewServers(group, next)}
+          onChange={(next) =>
+            controller.workerApprovals.setReviewServers(group, next)
+          }
         />
       )}
       <Actions>
@@ -72,7 +74,7 @@ function ReviewCard({ group }: { group: ReviewGroup }) {
           quiet
           disabled={disabled}
           onPress={() =>
-            controller.projects.answerReview(group, { action: "cancel" })
+            controller.workerApprovals.answerReview(group, { action: "cancel" })
           }
         />
         <Action
@@ -81,7 +83,7 @@ function ReviewCard({ group }: { group: ReviewGroup }) {
           primary
           disabled={disabled}
           onPress={() =>
-            controller.projects.answerReview(
+            controller.workerApprovals.answerReview(
               group,
               reviewAnswer(group, servers),
             )

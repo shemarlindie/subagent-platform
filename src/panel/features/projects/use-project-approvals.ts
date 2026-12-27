@@ -17,7 +17,7 @@ export function useProjectApprovals(repository?: string) {
     lastValue: list,
     error: readError,
     reload,
-  } = useProjectRead(revision, () => controller.projects.approvals());
+  } = useProjectRead(revision, () => controller.workerApprovals.list());
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -52,9 +52,7 @@ export function useProjectApprovals(repository?: string) {
     if (disabled || !selected) return;
 
     void run(async () => {
-      setTurns(
-        await controller.projects.saveApproval(selected, servers, turns),
-      );
+      setTurns(await controller.workerApprovals.save(selected, servers, turns));
 
       setEdited(undefined);
 
@@ -70,7 +68,7 @@ export function useProjectApprovals(repository?: string) {
 
   function stop(turn: ApprovalTurn) {
     void run(async () => {
-      await controller.projects.stopTurn(turn);
+      await controller.workerApprovals.stopTurn(turn);
       setTurns(turns.filter((row) => row !== turn));
     });
   }

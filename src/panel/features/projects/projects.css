@@ -276,6 +276,18 @@
   overflow-wrap: anywhere;
 }
 
+.project-access-overlay {
+  z-index: 12;
+}
+.project-access.dialog {
+  z-index: 13;
+  width: min(420px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
+}
+.project-access-path {
+  white-space: pre-wrap;
+}
+
 .dialog[data-kind="checkout-list"],
 .dialog[data-kind="folder-trust"],
 .dialog[data-kind="project-approval"] {

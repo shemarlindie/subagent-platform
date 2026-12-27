@@ -21,6 +21,7 @@ import { gitState, gitWorkTreeRoot } from "../workspaces/git.ts";
 import {
   accessibleRealpath,
   ProjectTargetError,
+  RepositoryNotApproved,
   within,
   type Workspaces,
 } from "../workspaces/workspace.ts";
@@ -47,7 +48,7 @@ export async function assertPlainFolderAllowed(folder: string) {
     within(folder, home) ||
     windows === "too-broad"
   ) {
-    throw new Error(
+    throw new ProjectTargetError(
       `${folder} is too broad to add. Choose a more specific folder.`,
     );
   }
@@ -55,7 +56,7 @@ export async function assertPlainFolderAllowed(folder: string) {
   const data = await realpathOrSame(dataDirectory());
 
   if (within(folder, data) || within(data, folder) || windows === "own-data") {
-    throw new Error(
+    throw new ProjectTargetError(
       `${folder} includes Subagent Platform's own data. Choose a different folder.`,
     );
   }
@@ -172,33 +173,37 @@ export class Projects {
       }
     }
 
-    const changed = this.database.transaction(() => {
-      const previous = this.registeredKind(actual);
-      if (previous === kind) return false;
+    // Report an existing grant so a repeated approval records no Undo step.
+    const previous = this.database.transaction(() => {
+      const saved = this.registeredKind(actual);
+      if (saved === kind) return saved;
+      if (exact && saved) throw new ProjectTargetError(parentApprovalConflict);
+
       const revision = randomUUID();
 
-      const result = this.database.orm
+      this.database.orm
         .insert(projectRoots)
         .values({ path: actual, kind, revision })
         .onConflictDoUpdate({
           target: projectRoots.path,
           set: { kind, revision },
-          setWhere: exact ? eq(projectRoots.kind, kind) : undefined,
         })
         .run();
 
-      if (!result.changes) throw new ProjectTargetError(parentApprovalConflict);
+      if (saved) this.pruneApprovals();
 
-      if (previous) this.pruneApprovals();
-
-      return true;
+      return saved;
     });
 
     this.gitStates.delete(actual);
     this.refresh();
-    if (changed) this.onChange(true);
+    if (previous !== kind) this.onChange(true);
 
-    return { repository: actual, kind };
+    return {
+      repository: actual,
+      kind,
+      ...(previous && { already_registered: true }),
+    };
   }
 
   list() {
@@ -470,7 +475,8 @@ export class Projects {
     const approved = this.grant(actual, inheritedFrom);
 
     if (!approved) {
-      throw new Error(
+      throw new RepositoryNotApproved(
+        actual,
         "Repository outside allowed roots (register this repository or approve its parent)",
       );
     }

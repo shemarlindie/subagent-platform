@@ -96,7 +96,7 @@ export function userTools(
           project_answer ?? true,
         );
 
-        return task.project_review
+        return "project_review" in task && task.project_review
           ? { project_review: task.project_review }
           : task;
       },

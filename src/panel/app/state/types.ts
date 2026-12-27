@@ -13,8 +13,12 @@ import type {
   ChangesState,
   FileDiffsState,
 } from "../../features/changes/types.ts";
+import type { StartPrompt } from "../../features/delegation/start-task.ts";
 import type { PreviewFile } from "../../features/file-preview/file-format.ts";
-import type { Project } from "../../features/projects/types.ts";
+import type {
+  Project,
+  ProjectAccessState,
+} from "../../features/projects/types.ts";
 import type { Worker } from "../../features/providers/types.ts";
 import type {
   Defaults,
@@ -45,6 +49,7 @@ export type PanelData = {
     project?: unknown;
     revision?: string;
   };
+  review_project?: string;
   panel_project_candidate?: {
     repository: string;
     git?: GitState;
@@ -80,7 +85,9 @@ export type DelegateDialogRead =
   "context" | "settings" | "projects" | "workers";
 
 /** Both new-task forms track independent reads for each opening or retry. */
-type TaskFormReads = {
+type TaskFormState = {
+  /** Holds the submitted request and protects the draft if access changes during review. */
+  startPrompt?: StartPrompt;
   scope: number;
   request: number;
   statuses: Record<DelegateDialogRead, DialogReadStatus>;
@@ -88,7 +95,7 @@ type TaskFormReads = {
   defaults?: Defaults;
 };
 
-export type NewTaskState = TaskFormReads & {
+export type NewTaskState = TaskFormState & {
   /** A project added from the composer's project chip, for the chip to select. */
   addedProject?: string;
 };
@@ -120,7 +127,7 @@ export type SettingsPageDialog = {
 };
 
 /** Advanced task keeps its identity while project, worker and settings reads complete. */
-export type DelegateDialog = TaskFormReads & {
+export type DelegateDialog = TaskFormState & {
   kind: "delegate";
   repository?: string;
   revision?: string;
@@ -329,6 +336,7 @@ export type Snapshot = {
   /** A user action failure that stays visible until dismissed. */
   actionFailure?: string;
   loginRequired: boolean;
+  projectAccess?: ProjectAccessState;
   dialog?: DialogState;
   formError: string;
   scopeVersion: number;

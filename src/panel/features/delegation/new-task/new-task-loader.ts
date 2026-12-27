@@ -1,3 +1,4 @@
+import type { ProjectAccessRequest } from "../../../../core/shared/projects/project-access.ts";
 import type {
   ManualAnswer,
   ProjectReview,
@@ -70,7 +71,9 @@ export function rescopedNewTask(
   const sameChat =
     !("conversation" in patch) || patch.conversation === conversation;
 
-  return newTask && sameChat ? { ...newTask, scope } : undefined;
+  return newTask && sameChat
+    ? { ...newTask, scope, startPrompt: undefined }
+    : undefined;
 }
 
 /**
@@ -152,6 +155,18 @@ export class NewTaskLoader {
     }
 
     return newTask?.request === request ? newTask : undefined;
+  }
+
+  setPrompt(request: number, startPrompt?: StartPrompt) {
+    const form = this.form(request);
+
+    if (!form || form.startPrompt === startPrompt) return;
+
+    this.context.patch(
+      "kind" in form
+        ? { dialog: { ...form, startPrompt } }
+        : { newTask: { ...form, startPrompt } },
+    );
   }
 
   private update(
@@ -268,10 +283,24 @@ export class NewTaskLoader {
     request: StartPrompt["request"],
     scope: number,
     project_answer?: ManualAnswer,
-  ): Promise<Task | StartPrompt> {
+  ): Promise<Task | StartPrompt | undefined> {
     const result = await this.context.tool<
-      Task | { project_review: ProjectReview }
+      Task | ProjectAccessRequest | { project_review: ProjectReview }
     >("start_task", project_answer ? { ...request, project_answer } : request);
+
+    if ("review_project" in result) {
+      const current = this.context.snapshot();
+
+      if (current.scopeVersion !== scope || current.projectAccess) {
+        throw new Error(result.message);
+      }
+
+      this.context.patch({
+        projectAccess: { repository: result.review_project, source: "start" },
+      });
+
+      return undefined;
+    }
 
     if ("id" in result) return result;
 
@@ -302,7 +331,7 @@ export class NewTaskLoader {
     if (!newTask || state.busy || this.context.closed()) return undefined;
 
     this.context.patch({ busy: true });
-    let task: Task | StartPrompt;
+    let task: Task | StartPrompt | undefined;
 
     try {
       task = await this.requestTask(values, provider, "newTask", decision);
@@ -319,7 +348,7 @@ export class NewTaskLoader {
       return "The project or conversation changed while the task was starting. Check the original scope before retrying.";
     }
 
-    if ("review" in task) return task;
+    if (!task || "review" in task) return task;
 
     // Chat's composer eases down from this box's height and takes over focus.
     await this.context.created(task, {

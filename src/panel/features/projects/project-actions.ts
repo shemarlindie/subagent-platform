@@ -1,17 +1,4 @@
-import type {
-  FolderDecision,
-  FolderTrust,
-  TrustPrompt,
-} from "../../../core/shared/projects/folder-trust.ts";
-import type {
-  ApprovalTurn,
-  ApprovalView,
-} from "../../../core/shared/projects/project-approval.ts";
-import type {
-  GroupAnswer,
-  ReviewAnswer,
-  ReviewGroup,
-} from "../../../core/shared/projects/project-review.ts";
+import { reviewableProject } from "../../../core/shared/projects/project-access.ts";
 import { selectedTask } from "../../app/state/selectors.ts";
 import type { Project, Snapshot, Task } from "../../app/state/types.ts";
 import type { UndoRecorder } from "../../app/state/undo-history.ts";
@@ -19,9 +6,11 @@ import { errorMessage } from "../../shared/utils/error-message.ts";
 import { renamedProject, withoutProject } from "./project-list.ts";
 import { mutateProject, type ProjectRemoval } from "./project-mutation.ts";
 import { projectUndoSteps } from "./project-undo.ts";
-import { reviewServers } from "./start-review.ts";
+import type { ProjectAccessState } from "./types.ts";
 
-interface ProjectActionContext {
+type Registration = Project & { already_registered?: boolean };
+
+export interface ProjectContext {
   snapshot(): Snapshot;
   closed(): boolean;
   patch(patch: Partial<Snapshot>): void;
@@ -30,6 +19,9 @@ interface ProjectActionContext {
   run(action: () => Promise<unknown>): void;
   report(error: unknown): void;
   invalidateListReads(): void;
+}
+
+interface ProjectActionContext extends ProjectContext {
   /** Forgets a removed project in the current and reload-restored view. */
   clearProjectScope(): void;
   closeDialog(): void;
@@ -45,6 +37,7 @@ interface ProjectActionContext {
 /** Adds, renames, removes and picks projects. */
 export class ProjectActions {
   private undoSteps;
+  private pendingReview?: ProjectAccessState;
 
   constructor(private context: ProjectActionContext) {
     this.undoSteps = projectUndoSteps(context);
@@ -224,112 +217,6 @@ export class ProjectActions {
     }
   }
 
-  folderTrust(repository: string) {
-    return this.context.tool<FolderTrust>("app_read_folder_trust", {
-      provider: "codex",
-      repository,
-    });
-  }
-
-  setFolderTrust(
-    { repository, version }: FolderTrust,
-    choice: FolderDecision["choice"],
-  ) {
-    return this.context.tool<TrustPrompt>("app_write_folder_trust", {
-      provider: "codex",
-      repository,
-      version,
-      choice,
-    });
-  }
-
-  approvals() {
-    return this.context.tool<ApprovalView[]>("app_list_project_approvals");
-  }
-
-  /** A later save must keep the option to stop turns affected by earlier changes. */
-  async saveApproval(
-    { provider, repository, version }: ApprovalView,
-    servers: boolean | null,
-    previous: ApprovalTurn[],
-  ) {
-    const { active } = await this.context.tool<{ active: ApprovalTurn[] }>(
-      "app_update_project_approval",
-      { provider, repository, version, servers },
-    );
-
-    this.context.run(() => this.context.refresh());
-
-    if (!active.length) return previous;
-
-    const turns = new Map<string, ApprovalTurn>();
-    for (const turn of [...previous, ...active]) turns.set(turn.task_id, turn);
-
-    return [...turns.values()];
-  }
-
-  stopTurn({ task_id, turn }: ApprovalTurn) {
-    return this.context.tool<{ stopped: boolean }>("app_stop_project_turn", {
-      task_id,
-      turn,
-    });
-  }
-
-  /** Keep an opt-out when a group grows or splits. Only the all-conversations list can retire unseen tasks. */
-  showReviews(projectReviews?: ReviewGroup[]) {
-    const { conversation, reviewServerOptOuts: previous } = this.state();
-    if (!previous?.length) return this.patch({ projectReviews });
-
-    const optOuts = new Set(conversation ? previous : []);
-
-    for (const group of projectReviews ?? []) {
-      if (reviewServers(group, previous)) continue;
-      for (const task of group.tasks) optOuts.add(task.task_id);
-    }
-
-    this.patch({ projectReviews, reviewServerOptOuts: [...optOuts] });
-  }
-
-  setReviewServers(group: ReviewGroup, allow: boolean) {
-    const optOuts = new Set(this.state().reviewServerOptOuts);
-
-    for (const { task_id } of group.tasks) {
-      if (allow) optOuts.delete(task_id);
-      else optOuts.add(task_id);
-    }
-
-    this.patch({ reviewServerOptOuts: [...optOuts] });
-  }
-
-  /** Refresh after a conflicting answer too, so an obsolete card disappears. */
-  async answerReview(group: ReviewGroup, answer: ReviewAnswer) {
-    const { connected, busy } = this.state();
-    if (!connected || busy || this.closed()) return;
-
-    this.patch({ busy: true });
-
-    try {
-      // Only the requests this card showed can move forward.
-      await this.context.tool("app_answer_project_review", {
-        ...answer,
-        requests: group.tasks.map(({ task_id, request_id }) => ({
-          task_id,
-          request_id,
-        })),
-      } satisfies GroupAnswer);
-    } finally {
-      this.context.invalidateListReads();
-
-      if (!this.closed()) {
-        this.patch({ busy: false });
-
-        await this.context
-          .refresh()
-          .catch((error) => this.context.report(error));
-      }
-    }
-  }
-
   async browse() {
     return this.context.tool<{ repository: string | null }>(
       "app_browse_project",
@@ -386,9 +273,10 @@ export class ProjectActions {
   private async registerAndList(repository: string) {
     const scope = this.state().scopeVersion;
 
-    const { repository: registered } = await this.context.tool<{
-      repository: string;
-    }>("app_register_project", { repository });
+    const { repository: registered, already_registered } =
+      await this.context.tool<Registration>("app_register_project", {
+        repository,
+      });
 
     // A shared read can predate the registration.
     this.context.invalidateListReads();
@@ -417,7 +305,10 @@ export class ProjectActions {
       });
     }
 
-    return { repository: registered, added };
+    return {
+      repository: registered,
+      added: already_registered ? undefined : added,
+    };
   }
 
   /** Add the chat project the user chose in New task before its task starts. */
@@ -435,12 +326,72 @@ export class ProjectActions {
     await this.registerAndList(repository);
   }
 
+  /** A replay must wait for a registry read started after this launch. */
+  reviewOnLaunch(repository: unknown) {
+    if (
+      this.state().projectAccess ||
+      this.pendingReview ||
+      !reviewableProject(repository)
+    ) {
+      return;
+    }
+
+    this.pendingReview = { repository, source: "launch" };
+    this.context.invalidateListReads();
+  }
+
+  cancelPendingReview() {
+    this.pendingReview = undefined;
+  }
+
+  listReceived(projects: Project[]) {
+    const review = this.state().projectAccess ?? this.pendingReview;
+    this.cancelPendingReview();
+
+    // A parent grant alone doesn't cover a plain folder inside it.
+    const approved =
+      review?.source === "launch" &&
+      projects.some((row) => row.repository === review.repository);
+
+    this.patch({
+      projects,
+      projectsLoaded: true,
+      projectAccess: approved ? undefined : review,
+    });
+  }
+
+  dismissAccess(review: ProjectAccessState) {
+    if (this.state().projectAccess === review) {
+      this.patch({ projectAccess: undefined });
+    }
+  }
+
+  /** A late response belongs only to the request the user approved. */
+  async approveAccess(review: ProjectAccessState) {
+    if (this.state().projectAccess !== review || review.saving) return;
+
+    const saving = { ...review, saving: true, error: undefined };
+    this.patch({ projectAccess: saving });
+
+    try {
+      await this.approveExact(review.repository);
+      this.dismissAccess(saving);
+    } catch (error) {
+      if (this.state().projectAccess === saving) {
+        this.patch({
+          projectAccess: { ...review, error: errorMessage(error) },
+        });
+      }
+    }
+  }
+
   /** Approve only the displayed path, keeping the current view and task defaults. */
   async approveExact(repository: string) {
     this.context.invalidateListReads();
+    let result: Registration;
 
     try {
-      await this.context.tool("app_register_project", {
+      result = await this.context.tool<Registration>("app_register_project", {
         repository,
         exact: true,
       });
@@ -454,9 +405,9 @@ export class ProjectActions {
       this.patch({ projectCandidate: undefined, projectCandidateAuto: false });
     }
 
-    this.context.undo.record(
-      this.undoSteps.addition({ repository, kind: "repository" }),
-    );
+    if (!result.already_registered) {
+      this.context.undo.record(this.undoSteps.addition(result));
+    }
 
     await this.context.refresh().catch((error) => this.context.report(error));
   }

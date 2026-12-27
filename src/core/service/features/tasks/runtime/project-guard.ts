@@ -29,11 +29,11 @@ export class ProjectGuard {
     this.starting.add(start);
 
     const check = () => {
+      checkApproval?.();
+
       if (start.stopped || paths.some((path) => this.removing.has(path))) {
         throw new Error("Project task data is being deleted");
       }
-
-      checkApproval?.();
     };
 
     try {

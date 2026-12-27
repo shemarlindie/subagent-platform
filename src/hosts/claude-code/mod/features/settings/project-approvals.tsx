@@ -44,7 +44,7 @@ function RunningTurns({ turns }: { turns: ApprovalTurn[] }) {
     local.set(BUSY, true);
 
     try {
-      const { stopped } = await controller.projects.stopTurn(turn);
+      const { stopped } = await controller.workerApprovals.stopTurn(turn);
 
       local.set(
         ACTIVE,
@@ -94,7 +94,7 @@ function Checkout({ approval, back }: CheckoutProps) {
     local.set(BUSY, true);
 
     try {
-      const turns = await controller.projects.saveApproval(
+      const turns = await controller.workerApprovals.save(
         approval,
         value,
         local.get(ACTIVE, []),
@@ -201,7 +201,7 @@ export function ProjectApprovals() {
     loading,
     error,
   } = local.load(READ + ":" + state.folderTrustRevision, () =>
-    controller.projects.approvals(),
+    controller.workerApprovals.list(),
   );
 
   const selected = path && list?.find((row) => row.repository === path);

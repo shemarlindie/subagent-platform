@@ -226,21 +226,25 @@ export async function startTask(
 ) {
   const asked = input as Partial<Record<keyof Start, unknown>>;
 
+  if (interaction && authority !== "user") {
+    throw new Error("Project review requires the user interface.");
+  }
+
+  // A matching answer is single-use even if the project has since lost access.
+  const answer = typeof interaction === "object" ? interaction : undefined;
+
+  const pending =
+    answer && c.manualStarts.take(owner, answer.request_id, host.id, input);
+
   const access = await (c.projects ?? c.workspaces).access(
     startSchema.shape.repository.parse(asked.repository),
   );
 
   const { repository } = access;
 
-  if (interaction && authority !== "user") {
-    throw new Error("Project review requires the user interface.");
-  }
-
-  const answer = typeof interaction === "object" ? interaction : undefined;
-
-  const task: Task = answer
-    ? c.manualStarts.take(owner, answer.request_id, host.id, input)
-    : await requestedTask(c, owner, input, host, authority, repository, alias);
+  const task: Task =
+    pending ??
+    (await requestedTask(c, owner, input, host, authority, repository, alias));
 
   if (task.repository !== repository) {
     throw new Error("The checkout changed. Review the draft again.");
@@ -253,6 +257,7 @@ export async function startTask(
     const result = await prepareStart(c, provider, task, check, answer);
 
     if (interaction && task.project_review) {
+      result.check();
       c.manualStarts.remember(task, input, host.id, task.project_review.id);
 
       return task;

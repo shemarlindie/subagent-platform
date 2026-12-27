@@ -33,7 +33,7 @@ export function FolderTrustDialog({
     error: readError,
     reload,
   } = useProjectRead(repository, () =>
-    controller.projects.folderTrust(repository),
+    controller.workerApprovals.folderTrust(repository),
   );
 
   const [prompt, setPrompt] = useState<Partial<TrustPrompt>>();
@@ -52,7 +52,10 @@ export function FolderTrustDialog({
     setPrompt({ folder_trust: state });
 
     try {
-      const result = await controller.projects.setFolderTrust(state, choice);
+      const result = await controller.workerApprovals.setFolderTrust(
+        state,
+        choice,
+      );
 
       if (result.error) setPrompt(result);
       else onClose();

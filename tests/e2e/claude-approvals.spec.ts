@@ -87,10 +87,10 @@ test("a delegated MCP opt-out follows the pending group between Chat and Needs y
 
 test("a checkout keeps the saved server choice through pauses and revocation offers to stop work", async ({
   consolePage: page,
-  consoleService,
+  inProcessService,
   repository,
 }) => {
-  const call = consoleTools(page, consoleService.origin);
+  const call = consoleTools(page, inProcessService.origin);
 
   const prompt = page.getByRole("dialog", {
     name: "Allow Claude project settings?",
@@ -105,12 +105,32 @@ test("a checkout keeps the saved server choice through pauses and revocation off
     prompt.getByText("Personal, plugin and cloud MCP servers stay off too."),
   ).toBeVisible();
 
+  // Losing access replaces the settings prompt. Restoring it must not start the draft.
+  const allow = prompt.getByRole("button", { name: "Allow and start" });
+  const access = page.getByRole("alertdialog");
+
+  await call("app_remove_project", { repository });
+  inProcessService.announceChange();
+
+  await expect(
+    page.getByText("Choose checkout", { exact: true }),
+  ).toBeVisible();
+
+  await allow.click();
+  await access.getByRole("button", { name: "Add project" }).click();
+
+  await expect(page.getByRole("textbox", { name: "Task message" })).toHaveValue(
+    "Review the release",
+  );
+
+  await page.getByRole("button", { name: "Start task", exact: true }).click();
+  await expect(offer).not.toBeChecked();
+
   // A policy change invalidates the request and issues a fresh approval after retry.
   await call("app_update_settings", {
     set: { providers: { claude: { subagents: false } } },
   });
 
-  const allow = prompt.getByRole("button", { name: "Allow and start" });
   await allow.click();
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(offer).not.toBeChecked();

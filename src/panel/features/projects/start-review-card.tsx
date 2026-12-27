@@ -36,6 +36,8 @@ type StartReviewProps =
       review: ProjectReview;
       title: string;
       cancelRef: Ref<HTMLButtonElement>;
+      servers: boolean;
+      onServersChange: (allow: boolean) => void;
       onAnswer: (answer: ReviewAnswer) => void;
     }
   | { review: ReviewGroup; inChat?: boolean };
@@ -81,7 +83,6 @@ export function StartReviewCard(props: StartReviewProps) {
     "reviewServerOptOuts",
   ]);
 
-  const [manualServers, setManualServers] = useState(true);
   const [error, setError] = useState<string>();
   const alert = useRef<HTMLDivElement>(null);
 
@@ -96,7 +97,7 @@ export function StartReviewCard(props: StartReviewProps) {
   const manual = "onAnswer" in props;
 
   const servers = manual
-    ? manualServers
+    ? props.servers
     : reviewServers(props.review, reviewServerOptOuts);
 
   const provider = providerName(review.provider, workers);
@@ -111,7 +112,7 @@ export function StartReviewCard(props: StartReviewProps) {
     setError(undefined);
 
     try {
-      await controller.projects.answerReview(props.review, choice);
+      await controller.workerApprovals.answerReview(props.review, choice);
     } catch (failure) {
       setError(errorMessage(failure));
     }
@@ -124,9 +125,9 @@ export function StartReviewCard(props: StartReviewProps) {
         disabled={disabled}
         onCheckedChange={
           manual
-            ? setManualServers
+            ? props.onServersChange
             : (value) =>
-                controller.projects.setReviewServers(props.review, value)
+                controller.workerApprovals.setReviewServers(props.review, value)
         }
       />
       <span>

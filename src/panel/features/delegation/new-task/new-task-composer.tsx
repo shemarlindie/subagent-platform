@@ -142,6 +142,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
     Boolean(repository);
 
   const { submit, reviewDialog } = useTaskSubmit({
+    draft: newTask,
     form,
     canSubmit,
     focusId: "new-task-message",

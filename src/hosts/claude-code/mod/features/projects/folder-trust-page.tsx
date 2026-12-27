@@ -51,7 +51,7 @@ export function FolderTrustPage({ task }: { task?: Task }) {
 
   const { value, loading, error } = local.load(
     `${read}:${state.folderTrustRevision}:${repository}`,
-    () => controller.projects.folderTrust(repository),
+    () => controller.workerApprovals.folderTrust(repository),
   );
 
   const busy = local.get(saving, false);
@@ -62,7 +62,10 @@ export function FolderTrustPage({ task }: { task?: Task }) {
     local.set(saving, true);
 
     try {
-      const result = await controller.projects.setFolderTrust(value, choice);
+      const result = await controller.workerApprovals.setFolderTrust(
+        value,
+        choice,
+      );
 
       if (result.error) {
         local.hold(failure, result.error);

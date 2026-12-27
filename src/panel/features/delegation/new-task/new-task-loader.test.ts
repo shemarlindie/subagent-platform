@@ -67,6 +67,71 @@ test("a failed start keeps the composer and its draft and returns the error", as
   );
 });
 
+async function advanced() {
+  const { controller, transport } = await started();
+  controller.newTasks.openDelegate(values.repository);
+  await flush();
+  const draft = controller.getSnapshot().dialog;
+  assert(draft?.kind === "delegate");
+
+  return { controller, transport, draft };
+}
+
+const workerReview = (name: string) =>
+  name === "start_task"
+    ? { project_review: { id: "review", kind: "allow" } }
+    : undefined;
+
+test("refresh after losing approval preserves Advanced and the requested folder", async () => {
+  const { controller, transport, draft } = await advanced();
+
+  transport.projects = [];
+
+  transport.handler = (name) =>
+    name === "start_task"
+      ? { review_project: values.repository, message: "Needs approval" }
+      : undefined;
+
+  await controller.newTasks.requestTask(values, "claude", "delegate");
+  await controller.refresh();
+  assert.equal(controller.getSnapshot().dialog, draft);
+
+  const review = controller.getSnapshot().projectAccess;
+  assert.equal(review?.repository, values.repository);
+
+  const panel_scope = { conversation_id: null };
+
+  controller.applyScope(
+    { panel_scope, review_project: "/another", tasks: [] },
+    false,
+  );
+
+  assert.equal(controller.getSnapshot().projectAccess, review);
+  assert.equal(controller.getSnapshot().tasks[0]?.id, "a");
+});
+
+test("removing a project during worker review keeps the Advanced draft open", async () => {
+  const { controller, transport, draft } = await advanced();
+
+  transport.handler = workerReview;
+
+  const prompt = await controller.newTasks.requestTask(
+    values,
+    "claude",
+    "delegate",
+  );
+
+  assert(prompt && "review" in prompt);
+  controller.newTasks.setPrompt(draft.request, prompt);
+  transport.projects = [];
+  await controller.refresh();
+
+  const dialog = controller.getSnapshot().dialog;
+  assert(dialog?.kind === "delegate");
+  assert.equal(dialog.startPrompt, prompt);
+  assert.equal(dialog.scope, controller.getSnapshot().scopeVersion);
+});
+
 test("a file that fails to load stops the start before the chat project is added", async () => {
   const { controller } = setup();
   const addProject = vi.spyOn(controller.projects, "addChatProjectForTask");
@@ -151,14 +216,15 @@ test("the composer follows project changes without carrying an approval and clos
   controller.newTasks.open();
   await flush();
 
-  transport.handler = (name) =>
-    name === "start_task"
-      ? { project_review: { id: "review", kind: "allow" } }
-      : undefined;
+  transport.handler = workerReview;
 
   const prompt = await controller.newTasks.start(values, "claude");
   assert(prompt && typeof prompt !== "string");
+  const draft = controller.getSnapshot().newTask;
+  assert(draft);
+  controller.newTasks.setPrompt(draft.request, prompt);
   follows({ conversation_id: null, repository: "/repo/b" });
+  assert.equal(controller.getSnapshot().newTask?.startPrompt, undefined);
 
   const result = await controller.newTasks.start(values, "claude", undefined, {
     ...prompt,

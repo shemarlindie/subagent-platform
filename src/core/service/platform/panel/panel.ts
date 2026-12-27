@@ -6,12 +6,23 @@ import {
   openingListProject,
   type PanelOutput,
 } from "../../../shared/panel/panel-contract.ts";
+import { reviewableProject } from "../../../shared/projects/project-access.ts";
 import type { PanelTaskList } from "../../../shared/tasks/task-list.ts";
 import type { TaskFilters } from "../../features/tasks/storage/task-rows.ts";
 import type { HostPanel } from "../host/host-adapter.ts";
 import { productGlyphIcons } from "../server/product-glyph.ts";
 import { panelContextInput, type PanelContextInput } from "./panel-context.ts";
 import { preloadPanelHtml, readPanelHtml } from "./panel-html.ts";
+
+const panelInput = panelContextInput.extend({
+  review_project: z
+    .string()
+    .refine(
+      reviewableProject,
+      "Use the exact, printable absolute path from start_task.",
+    )
+    .optional(),
+});
 
 /** The panel's tools and resource, named and annotated by the host. */
 export function delegationPanel(
@@ -34,15 +45,22 @@ export function delegationPanel(
     uri: host.uri,
     tool: {
       description:
-        "Open the Delegated Work panel beside this chat when the host supports it. Pass task_id to show an existing task, or an approved repository and revision to prefill New task. Task tools work without the panel.",
+        "Open the Delegated Work panel beside this chat when the host supports it. Pass task_id to show an existing task, or an approved repository and revision to prefill New task. Pass review_project to show a folder for approval. Request one folder at a time. Wait for the user to approve and request a retry.",
       title: "Delegated Work",
       icons: productGlyphIcons,
-      inputSchema: panelContextInput,
+      inputSchema: panelInput,
       outputSchema: panelOutputSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ...host.toolMeta, ui: { resourceUri: host.uri } },
     },
-    open: async (args: PanelContextInput) => {
+    open: async ({ review_project, ...args }: z.infer<typeof panelInput>) => {
+      if (
+        review_project &&
+        (args.task_id !== undefined || args.repository || args.revision)
+      ) {
+        throw new Error("Pass review_project on its own.");
+      }
+
       const resolved = await context(args);
 
       // A task the host opens stays listed even when it's archived.
@@ -52,12 +70,15 @@ export function delegationPanel(
         content: [
           {
             type: "text" as const,
-            text: "Delegated Work ready. Use list_tasks to retrieve tasks.",
+            text: review_project
+              ? "Project approval requested. Wait for the user to approve and ask you to retry."
+              : "Delegated Work ready. Use list_tasks to retrieve tasks.",
           },
         ],
         structuredContent: {
           conversation_id: resolved.panel_scope.conversation_id,
           ...resolved,
+          ...(review_project && { review_project }),
           ...(initialTasks
             ? initialTasks({
                 conversation: resolved.panel_scope.conversation_id ?? undefined,

@@ -58,7 +58,12 @@ test("opting out stops new approvals for that owner and preserves prior access",
 
   const directory = hostDirectory(next);
   const current = await currentChatProject(f.control, "alice", directory);
-  assert.match(current.next_step ?? "", /^Ask the user/);
+  assert.match(current.next_step ?? "", /open_subagent_platform/);
+  assert.match(current.next_step ?? "", /Allow tasks here/);
+
+  assert.ok(
+    current.next_step?.includes(JSON.stringify({ review_project: next })),
+  );
 
   await f.registerChat(next, "bob");
 
