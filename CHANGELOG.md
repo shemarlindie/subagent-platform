@@ -3,6 +3,63 @@
 Each release's notes come from its section here. The release workflow fails
 without one. Write for users: what changed, and anything to do by hand.
 
+## 0.18.0
+
+### Breaking changes
+
+Update both plugins together if you use both. Reconnect MCP clients to refresh
+their tools. If you may need to downgrade, back up the database before updating
+(#443, #450).
+
+- Each reply now lists the files the worker reported changing and the lines
+  added or removed. This replaces the **Changes** view. The upgrade drops stored
+  patches. Use Git in the task workspace to inspect diffs or remove worktrees
+  and branches manually (#443).
+- Tasks no longer have a time limit. The upgrade clears saved runtime limits
+  (#450).
+- For MCP integrations, replace `get_changes` and `get_changed_file` with
+  `list_messages` or `get_message` for summaries and `get_task` for the
+  workspace. Omit `max_runtime_minutes` even when null. `budget_raised_for_turn`
+  now holds a turn number (#443, #450).
+
+### Projects
+
+- Claude Code can delegate to several projects in one chat. In both apps, filter
+  tasks by project and see how many tasks elsewhere need your input (#428,
+  #438).
+- Review project settings before a worker can run startup commands. Manage
+  approvals in **Settings > Providers**. If a destination needs access, the
+  Codex panel shows the folder and keeps your draft while you approve it (#440,
+  #441).
+- If you still use the old data folder, choose **How to migrate** in the panel
+  for instructions. This update leaves your files in place (#442).
+
+### Chat
+
+- In Codex, open a running child agent’s preview to read its history. It stays
+  open when the agent finishes and moves into the conversation. Opening **Plan**
+  collapses **Agents** and vice versa (#456, #457, #458).
+- Both apps group consecutive messages and tool calls and distinguish a failed
+  tool call from a failed task (#458).
+- In Codex, question buttons stay in place as you move between prompts. The
+  arrows in **New task** are easier to see (#429, #452).
+- In Claude Code, replies show the time once, beside the reply actions (#444).
+
+### Fixes
+
+- Codex no longer approves a whole repository when a task requests an invalid
+  subfolder (#437).
+- Both apps keep local matches visible and show **Searching…** while checking
+  older tasks (#445).
+- In Codex, refreshes no longer undo pins, archive or read status, or **Wrap
+  lines**. Undo steps through quick title and queue edits in order (#433, #434,
+  #435, #436).
+- The Codex task list jumps less as it loads, and rows no longer peek above
+  group headers. Resizing keeps your place in Chat and Activity. The **Needs
+  you** scrollbar stays clear of buttons (#430, #453, #454, #455).
+- When raising a cost limit, the panel flags amounts that would still leave the
+  task blocked (#450).
+
 ## 0.17.1
 
 ### Plugin details
