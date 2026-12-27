@@ -343,7 +343,7 @@
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 8px;
   min-height: 0;
-  margin-inline: -4px;
+  margin-inline: calc(-1 * var(--card-pad-inline));
   font-size: var(--font-text-sm-size);
   overflow-wrap: anywhere;
 }
@@ -351,12 +351,12 @@
   display: grid;
   gap: 6px;
   align-content: start;
-  padding: 4px;
+  padding: 4px var(--card-pad-inline);
   margin-block: -4px;
   overflow: auto;
 }
 .project-review .notice-actions {
-  margin-inline: 4px;
+  margin-inline: var(--card-pad-inline);
 }
 .review-content > .form-error,
 .project-review .stack-heading {
