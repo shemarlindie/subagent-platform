@@ -223,11 +223,6 @@ header .toolbar {
   text-align: left;
   border: 1px solid transparent;
 }
-@media (pointer: coarse) {
-  .row {
-    min-height: 36px;
-  }
-}
 .task-list-scroll-area {
   position: relative;
   display: flex;

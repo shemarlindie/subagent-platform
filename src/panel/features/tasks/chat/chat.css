@@ -1093,15 +1093,6 @@ button.task-run-summary[data-popup-open] {
   margin: 4px 0 0;
   color: color-mix(in srgb, var(--danger) 80%, var(--text));
 }
-@media (pointer: coarse) {
-  .chat-budget-controls .form-switch-label,
-  .chat-budget-limit-input > input[type="number"] {
-    min-height: 44px;
-  }
-  .chat-budget-limit-input > input[type="number"] {
-    font-size: 16px;
-  }
-}
 @container chat (width <= 330px) {
   .notice[data-prompt],
   .question-form .stack-card {

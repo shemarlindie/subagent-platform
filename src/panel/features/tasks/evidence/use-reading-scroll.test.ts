@@ -612,7 +612,7 @@ test("a shrinking row's clamp during a glide keeps following", (t) => {
   ).toBeNull();
 });
 
-test.for(["wheel", "touch", "keyboard"] as const)(
+test.for(["wheel", "keyboard"] as const)(
   "%s reading intent releases following before a content resize",
   (gesture, t) => {
     const advance = useFrames(t);
@@ -630,9 +630,6 @@ test.for(["wheel", "touch", "keyboard"] as const)(
       fireEvent.wheel(viewport, { deltaY: -100, ctrlKey: true });
       expect(button()).toBeNull();
       fireEvent.wheel(viewport, { deltaY: -100 });
-    } else if (gesture === "touch") {
-      fireEvent.touchStart(viewport, { touches: [{ clientY: 100 }] });
-      fireEvent.touchMove(viewport, { touches: [{ clientY: 200 }] });
     } else {
       fireEvent.keyDown(viewport, { key: "ArrowUp" });
     }
