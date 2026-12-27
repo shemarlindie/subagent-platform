@@ -11,7 +11,8 @@ the [design review](#design-review).
    `npm run dev:ui`. Start `service-dev` (port 17317) only for live data. Start
    or restart a server without asking, and tell the user when you do.
 2. Open `http://127.0.0.1:5317` and choose **Surface**. For Codex, set **Data**
-   to **Fixtures**. Claude Code always uses fixtures.
+   to **Fixtures**. Claude Code always uses fixtures and starts a local CLI
+   process per tab, so open it on localhost even when running with `--host`.
 3. Check the relevant scenarios at narrow and wide widths, and in both themes
    when layout or styling changes. Check keyboard navigation, focus, loading,
    error and empty states when the change involves them.
