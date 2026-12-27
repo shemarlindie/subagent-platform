@@ -104,6 +104,42 @@ it("keeps a restricted opening through unrelated config writes and a sign-in ret
   expect((await finished(store, id)).status).toBe("completed");
 });
 
+it("keeps the last session through a failed follow-up review and a queued interrupt", async () => {
+  const { c, store, provider, input, dir } = await setupCodex();
+  const { id } = await c.start("alice", input, testHost);
+  const first = await finished(store, id);
+  assert.ok(first.session_id);
+
+  const task = () => store.get(id, "alice");
+  await writeFile(join(dir, ".codex", "fixture-trust"), "untrusted");
+  await c.send("alice", id, "Check the change", "user");
+  await until(() => task().status === "waiting");
+
+  const gate = provider.projectSettings;
+  assert.ok(gate);
+  const inspect = gate.inspect.bind(gate);
+
+  vi.spyOn(gate, "inspect")
+    .mockImplementationOnce(inspect)
+    .mockRejectedValueOnce(new Error("Settings unavailable"));
+
+  await answer(c, id, "restricted");
+  expect(task().session_id).toBe(first.session_id);
+  c.concurrency = 0;
+  await answer(c, id, "retry");
+  expect(task().status).toBe("queued");
+  await c.interrupt("alice", id);
+  const stopped = task();
+  expect(stopped.session_id).toBe(first.session_id);
+  expect(stopped.project_scope).toEqual(first.project_scope);
+  expect(stopped.replay_from_turn).toBeUndefined();
+
+  c.concurrency = 1;
+  await c.send("alice", id, "Try again", "user");
+  await until(() => task().status === "waiting");
+  expect(task().project_review?.kind).toBe("restricted");
+});
+
 it("assigns a new worktree chat to the Desktop project rooted at its repository", async () => {
   const { c, store, dir, input } = await setupCodex();
   const repository = await realpath(input.repository);

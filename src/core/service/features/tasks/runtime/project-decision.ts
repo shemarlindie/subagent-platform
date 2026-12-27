@@ -10,6 +10,7 @@ import type { Provider } from "../../providers/types.ts";
 import type { Control } from "./control.ts";
 import {
   inspectTask,
+  reviewedScope,
   sourceChanged,
   type TaskInspection,
 } from "./project-check.ts";
@@ -46,7 +47,7 @@ export function retryReview(task: Task, reason: unknown): ProjectReview {
     kind: "retry",
     provider,
     repository,
-    source: task.project_scope?.source ?? repository,
+    source: reviewedScope(task)?.source ?? repository,
     workspace,
     saved: !!task.project_review?.saved,
     error,
@@ -111,9 +112,7 @@ export async function decideProject(
   check();
 
   if (action === "restricted" || action === "worktree") {
-    for (const { task, entry } of inspected) {
-      applyScope(c, provider, task, entry.scope);
-    }
+    for (const { task, entry } of inspected) task.pending_opening = entry.scope;
 
     return;
   }
@@ -201,6 +200,7 @@ export function applyScope(
     delete t.plan;
   }
 
+  delete t.pending_opening;
   t.project_scope = scope;
   provider.projectSettings?.apply(t, scope);
 }

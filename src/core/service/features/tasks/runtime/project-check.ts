@@ -164,6 +164,11 @@ export function discoverySettings(
   );
 }
 
+/** Inspection follows the pending choice. The last applied scope still owns the session. */
+export function reviewedScope(task: Task) {
+  return task.pending_opening ?? task.project_scope;
+}
+
 /** An opening applies only to this task and to the Git inputs used to build a missing checkout. */
 function reviewKind(
   kind: ProjectReview["kind"] | undefined,
@@ -174,7 +179,7 @@ function reviewKind(
   if (kind !== "restricted" && kind !== "worktree") return kind;
   const { checkout, ...source } = scope;
   scope.opening = fingerprint(task.id, source, workspace);
-  const previous = task.project_scope;
+  const previous = reviewedScope(task);
 
   if (
     previous?.opening === scope.opening &&
@@ -196,7 +201,7 @@ export async function inspectTask(c: Control, provider: Provider, task: Task) {
   const { workspace, commit, filter: driver } = plan ?? {};
   const scope = taskScope(identity, state, approval?.id);
   const { source, home, trust, settings, exception } = scope;
-  const previous = task.project_scope;
+  const previous = reviewedScope(task);
   const filter = !!driver && !settings;
 
   const moved =

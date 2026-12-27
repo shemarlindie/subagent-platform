@@ -56,6 +56,7 @@ export function interruptQueued(store: Store, task: Task) {
     task.status = "interrupted";
     task.completed_at = now();
     delete task.waiting_reason;
+    delete task.pending_opening;
     if (task.queue.length) task.queue_paused = true;
     store.event(task, "task.interrupted");
   });

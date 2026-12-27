@@ -158,6 +158,7 @@ export function taskSummary(
 export const privateTaskFields = {
   checkout_alias: undefined,
   pending_start: undefined,
+  pending_opening: undefined,
   replay_from_turn: undefined,
   root_finished_at: undefined,
   session_deletion_version: undefined,

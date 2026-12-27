@@ -174,7 +174,11 @@ export async function prepareStart(
       delete task.pending_start;
     }
 
-    if (inspection) applyScope(c, provider, task, inspection.scope);
+    // A queued follow-up can still be interrupted before it takes a worker slot.
+    if (inspection && !task.turn) {
+      applyScope(c, provider, task, inspection.scope);
+    }
+
     delete task.project_review;
     delete task.waiting_reason;
     task.status = "queued";

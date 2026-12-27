@@ -112,8 +112,7 @@ export function settingsSource(task: Task) {
   const scope = task.project_scope;
   if (!scope) return;
 
-  const usage =
-    task.turn && task.status !== "queued" ? [`Turn ${task.turn}`] : [];
+  const usage = task.turn ? [`Turn ${task.turn}`] : [];
 
   if (!scope.settings) usage.push("Project settings off");
 

@@ -1,5 +1,6 @@
 import * as z from "zod";
 
+import { projectScope } from "../projects/project-review.ts";
 import {
   approvalModeSchema,
   deliveries,
@@ -33,6 +34,8 @@ export const turnStateSchema = z.object({
       approval_mode: approvalModeSchema.optional(),
     })
     .optional(),
+  /** A reviewed opening is provisional until the worker can take the turn. */
+  pending_opening: projectScope.optional(),
   /** The original path may resolve to a subfolder of the selected checkout. */
   checkout_alias: z
     .strictObject({ path: z.string(), target: z.string() })
