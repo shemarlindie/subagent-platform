@@ -101,6 +101,7 @@
   /* Panel tokens: aliases of the host variables, so a host override reaches every surface. */
   --bg: var(--color-background-primary);
   --text: var(--color-text-primary);
+  --text-secondary: color-mix(in srgb, var(--text) 72%, var(--bg));
   /*
    * Codex's secondary text, about 50% of the text color, falls under 4.5:1 on panel
    * grays and their hover. Each theme sets a share that keeps 5:1.

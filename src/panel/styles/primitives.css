@@ -82,6 +82,7 @@
   --dialog-pad: 24px;
   /* A dialog floats, so its sticky parts and fields fill with the dialog color. */
   --bg: var(--dialog-bg);
+  --notice-bg: color-mix(in srgb, var(--tint) 5%, var(--bg));
   position: fixed;
   top: 50%;
   left: 50%;

@@ -1,10 +1,6 @@
 .undo-toast {
   max-width: 480px;
 }
-.undo-toast > .notice {
-  /* The floating toast takes its width from the message. */
-  container-type: normal;
-}
 .undo-text {
   margin: 0;
   font-size: inherit;

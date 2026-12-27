@@ -50,6 +50,7 @@ export function WrapUpBox({ taskId, message, answerable }: WrapUpBoxProps) {
           {actions.map(({ label }, index) => (
             <Button
               key={label}
+              className="card-action"
               variant={index === 0 ? "primary" : "default"}
               onClick={() => reply(label, task)}
             >

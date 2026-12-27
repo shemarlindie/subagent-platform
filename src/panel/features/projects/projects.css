@@ -340,7 +340,6 @@
 }
 .project-review {
   display: grid;
-  flex: 1;
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 8px;
   min-height: 0;
@@ -390,16 +389,44 @@
     height: 52px;
   }
 }
+.review-details {
+  padding: 8px 10px;
+  background: var(--bg);
+  border-radius: var(--radius);
+}
+.review-details > .value-fields {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: 5px 14px;
+  margin: 0;
+}
+.review-details > .value-fields > div {
+  display: contents;
+}
+.review-details dd:not([data-field="task"]) > .value-text {
+  font-family: var(--font-mono);
+}
+.review-details .value-list {
+  padding: 0;
+  list-style: none;
+}
+.review-details .value-list li + li {
+  margin-top: 2px;
+}
 .project-servers {
   display: flex;
-  gap: 8px;
+  gap: 7px;
   align-items: flex-start;
   margin: 0;
+  font-size: inherit;
   cursor: pointer;
+}
+.project-servers .checkbox {
+  margin-top: calc((1lh - 16px) / 2);
 }
 .project-servers .form-note {
   display: grid;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 .project-servers .form-note > span {
   grid-area: 1 / 1;

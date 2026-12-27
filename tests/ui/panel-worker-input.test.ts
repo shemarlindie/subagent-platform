@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect } from "vitest";
 
+import type { Question } from "../../src/panel/app/state/types.ts";
 import {
   act,
   assert,
@@ -12,25 +13,35 @@ import {
   SKIPPED_ANSWER,
   test,
   waitFor,
+  type FakeTransport,
 } from "./panel-test-support.ts";
 
-test("worker question accepts a custom answer with no preset selection", async (t) => {
-  const { transport, user } = await setupInspector(t, (transport) => {
-    const [current] = transport.tasks;
+function ask(transport: FakeTransport, questions: Question[]) {
+  const [current] = transport.tasks;
+  assert.ok(current);
 
-    assert.ok(current);
+  current.pending_input = {
+    id: "request",
+    tool: "AskUserQuestion",
+    kind: "question",
+    input: { questions },
+  };
+}
 
-    current.pending_input = {
-      id: "request",
-      tool: "AskUserQuestion",
-      kind: "question",
-      input: {
-        questions: [
-          { question: "Which approach?", options: [{ label: "Preset" }] },
-        ],
-      },
-    };
-  });
+function submissions(transport: FakeTransport) {
+  return transport.calls
+    .filter((call) => call.name === "submit_input")
+    .map((call) => call.args);
+}
+
+test("a custom answer replaces a single choice", async (t) => {
+  const questions = [
+    { question: "Which approach?", options: [{ label: "Preset" }] },
+  ];
+
+  const { transport, user } = await setupInspector(t, (transport) =>
+    ask(transport, questions),
+  );
 
   // Questions show their choices directly, without a notice or dialog.
   assertAbsent(screen.queryByRole("button", { name: /Claude has a question/ }));
@@ -55,7 +66,6 @@ test("worker question accepts a custom answer with no preset selection", async (
     "Custom approach",
   );
 
-  // A typed answer replaces the single choice.
   assert.equal(
     screen.getByRole<HTMLInputElement>("radio", { name: "Preset" }).checked,
     false,
@@ -64,40 +74,20 @@ test("worker question accepts a custom answer with no preset selection", async (
   await user.click(screen.getByRole("button", { name: "Respond" }));
 
   await waitFor(() =>
-    assert.equal(
-      transport.calls.filter((call) => call.name === "submit_input").length,
-      1,
-    ),
-  );
-
-  assert.deepEqual(
-    transport.calls.find((call) => call.name === "submit_input")?.args,
-    {
-      task_id: "one",
-      request_id: "request",
-      approved: true,
-      input: {
-        questions: [
-          { question: "Which approach?", options: [{ label: "Preset" }] },
-        ],
-        answers: { "Which approach?": "Custom approach" },
+    assert.deepEqual(submissions(transport), [
+      {
+        task_id: "one",
+        request_id: "request",
+        approved: true,
+        input: { questions, answers: { "Which approach?": "Custom approach" } },
       },
-    },
+    ]),
   );
 });
 
 test("a question without options answers in a text box and shows send failures inline", async (t) => {
   const { transport, user } = await setupInspector(t, (transport) => {
-    const [current] = transport.tasks;
-
-    assert.ok(current);
-
-    current.pending_input = {
-      id: "request",
-      tool: "AskUserQuestion",
-      kind: "question",
-      input: { questions: [{ question: "Which branch?" }] },
-    };
+    ask(transport, [{ question: "Which branch?" }]);
 
     const original = transport.tool.bind(transport);
     let failures = 1;
@@ -126,54 +116,34 @@ test("a question without options answers in a text box and shows send failures i
   await screen.findByText("Input request is stale");
   await user.click(screen.getByRole("button", { name: "Respond" }));
 
-  await waitFor(() =>
-    assert.equal(
-      transport.calls.filter((call) => call.name === "submit_input").length,
-      2,
-    ),
-  );
+  await waitFor(() => assert.equal(submissions(transport).length, 2));
 
-  assert.deepEqual(
-    transport.calls.findLast((call) => call.name === "submit_input")?.args
-      .input,
-    {
-      questions: [{ question: "Which branch?" }],
-      answers: { "Which branch?": "main" },
-    },
-  );
+  assert.deepEqual(submissions(transport)[1]?.input, {
+    questions: [{ question: "Which branch?" }],
+    answers: { "Which branch?": "main" },
+  });
 });
 
 test("unsent question answers survive switching tasks and clear once sent", async (t) => {
   const { controller, transport, user } = await setup(t, (transport) => {
-    const [current] = transport.tasks;
-
-    assert.ok(current);
-
-    current.pending_input = {
-      id: "request",
-      tool: "AskUserQuestion",
-      kind: "question",
-      input: {
-        questions: [
-          {
-            question: "Which checks?",
-            header: "Checks",
-            multiSelect: true,
-            options: [{ label: "Types" }, { label: "Tests" }],
-          },
-          {
-            question: "Which scope?",
-            header: "Scope",
-            options: [{ label: "All" }],
-          },
-          {
-            question: "Which owner?",
-            header: "Owner",
-            options: [{ label: "Me" }],
-          },
-        ],
+    ask(transport, [
+      {
+        question: "Which checks?",
+        header: "Checks",
+        multiSelect: true,
+        options: [{ label: "Types" }, { label: "Tests" }],
       },
-    };
+      {
+        question: "Which scope?",
+        header: "Scope",
+        options: [{ label: "All" }],
+      },
+      {
+        question: "Which owner?",
+        header: "Owner",
+        options: [{ label: "Me" }],
+      },
+    ]);
 
     // Like the service, answering resolves the request, so the form unmounts.
     const original = transport.tool.bind(transport);
@@ -195,7 +165,6 @@ test("unsent question answers survive switching tasks and clear once sent", asyn
 
   await user.click(screen.getByRole("checkbox", { name: "Tests" }));
   await user.click(screen.getByRole("button", { name: "Next" }));
-  // Next submits the form, so the next card appears asynchronously.
   await screen.findByText("Question 2 of 3");
   await user.click(screen.getByRole("button", { name: "Skip this question" }));
 
@@ -205,20 +174,14 @@ test("unsent question answers survive switching tasks and clear once sent", asyn
     "Platform team",
   );
 
-  const reopen = async () => {
-    act(() => controller.selection.back());
+  act(() => controller.selection.back());
 
-    await waitFor(() =>
-      assertAbsent(screen.queryByRole("button", { name: "Respond" })),
-    );
+  await waitFor(() =>
+    assertAbsent(screen.queryByRole("button", { name: "Respond" })),
+  );
 
-    await act(() => controller.selection.select("one"));
-    await screen.findByText(/Question \d of 3/);
-  };
-
-  await reopen();
-  // The same card, choices, typed answer and skip come back.
-  assert.ok(screen.getByText("Question 3 of 3"));
+  await act(() => controller.selection.select("one"));
+  await screen.findByText("Question 3 of 3");
 
   assert.equal(
     screen.getByRole<HTMLInputElement>("textbox", {
@@ -227,9 +190,7 @@ test("unsent question answers survive switching tasks and clear once sent", asyn
     "Platform team",
   );
 
-  assert.ok(
-    screen.getByRole("button", { name: "Scope" }).hasAttribute("data-skipped"),
-  );
+  screen.getByRole("button", { name: "Scope", description: "Skipped" });
 
   await user.click(screen.getByRole("button", { name: "Checks" }));
 
@@ -241,20 +202,15 @@ test("unsent question answers survive switching tasks and clear once sent", asyn
   await user.click(screen.getByRole("button", { name: "Respond" }));
 
   await waitFor(() =>
-    assert.deepEqual(
-      (
-        transport.calls.find((call) => call.name === "submit_input")?.args
-          .input as any
-      )?.answers,
-      {
+    expect(submissions(transport)[0]?.input).toMatchObject({
+      answers: {
         "Which checks?": "Tests",
         "Which scope?": SKIPPED_ANSWER,
         "Which owner?": "Platform team",
       },
-    ),
+    }),
   );
 
-  // An answered request leaves no draft, even though the form unmounts afterwards.
   await waitFor(() =>
     assertAbsent(screen.queryByRole("button", { name: "Respond" })),
   );
@@ -264,21 +220,10 @@ test("unsent question answers survive switching tasks and clear once sent", asyn
 
 test("keyboard focus follows the stacked question cards", async (t) => {
   const { user } = await setupInspector(t, (transport) => {
-    const [current] = transport.tasks;
-
-    assert.ok(current);
-
-    current.pending_input = {
-      id: "request",
-      tool: "AskUserQuestion",
-      kind: "question",
-      input: {
-        questions: [
-          { question: "Which format?", options: [{ label: "YAML" }] },
-          { question: "Which scope?", options: [{ label: "All" }] },
-        ],
-      },
-    };
+    ask(transport, [
+      { question: "Which format?", options: [{ label: "YAML" }] },
+      { question: "Which scope?", options: [{ label: "All" }] },
+    ]);
   });
 
   // Enter in a typed answer moves on and continues in the next card.
@@ -303,5 +248,44 @@ test("keyboard focus follows the stacked question cards", async (t) => {
 
   expect(document.activeElement).toBe(
     screen.getByRole("button", { name: "Respond" }),
+  );
+});
+
+test("inline approval focuses the optional message and sends it with the decision", async (t) => {
+  const { transport, user } = await setupInspector(t, (transport) => {
+    const [task] = transport.tasks;
+    assert.ok(task);
+
+    task.pending_input = {
+      id: "permission",
+      tool: "Bash",
+      kind: "permission",
+      input: { command: "npm run typecheck", description: "Run the checks." },
+    };
+  });
+
+  screen.getByRole("form", { name: "Permission request: Bash" });
+  screen.getByText("npm run typecheck");
+
+  await user.click(screen.getByRole("button", { name: "Add a message" }));
+
+  const message = await screen.findByRole("textbox", {
+    name: "Optional message to worker",
+  });
+
+  await waitFor(() => expect(document.activeElement).toBe(message));
+  await user.keyboard("Run only the checks.");
+
+  await user.click(
+    screen.getByRole("button", { name: "Approve this request once" }),
+  );
+
+  await waitFor(() =>
+    assert.deepEqual(submissions(transport)[0], {
+      task_id: "one",
+      request_id: "permission",
+      approved: true,
+      message: "Run only the checks.",
+    }),
   );
 });

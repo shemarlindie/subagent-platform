@@ -11,11 +11,19 @@ type CardStackProps = {
   label: string;
   active: number;
   steps: ReactNode;
+  /** Shared controls that keep focus when the front card changes. */
+  footer?: ReactNode;
   children: ReactElement[];
 };
 
 /** Keep the tallest card's space while only the front card is interactive. */
-export function CardStack({ label, active, steps, children }: CardStackProps) {
+export function CardStack({
+  label,
+  active,
+  steps,
+  footer,
+  children,
+}: CardStackProps) {
   const count = children.length;
 
   return (
@@ -50,6 +58,7 @@ export function CardStack({ label, active, steps, children }: CardStackProps) {
             </div>
           );
         })}
+        {footer && <div className="stack-footer">{footer}</div>}
       </div>
     </>
   );

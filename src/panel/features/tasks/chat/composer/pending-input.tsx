@@ -68,6 +68,7 @@ export const PendingInput = memo(function PendingInput({
           actions={
             <Button
               id="respond"
+              className="card-action"
               variant="primary"
               disabled={busy}
               onClick={() => controller.open({ kind: "respond", task })}

@@ -20,13 +20,14 @@ export function emptyAnswers(questions: Question[]): Answers {
   };
 }
 
-// Presets come first; a typed answer replaces a single choice and joins a multiple one.
-function answerFor(
+/** A typed answer replaces a single choice and follows multiple choices. */
+export function answerFor(
   question: Question,
-  preset: string | string[] | undefined,
-  custom: string | undefined,
+  index: number,
+  { answers, custom }: Answers,
 ) {
-  const typed = custom?.trim() ?? "";
+  const preset = answers[index];
+  const typed = custom[index]?.trim() ?? "";
 
   if (Array.isArray(preset)) {
     return [...preset, ...(typed ? [typed] : [])].join(", ");
@@ -39,7 +40,7 @@ function answerFor(
 export function questionAnswers(
   questions: Question[],
   skipped: ReadonlySet<number>,
-  { answers, custom }: Answers,
+  values: Answers,
 ) {
   return questions.map(
     (question, index) =>
@@ -47,7 +48,7 @@ export function questionAnswers(
         question.question,
         skipped.has(index)
           ? SKIPPED_ANSWER
-          : answerFor(question, answers[index], custom[index]),
+          : answerFor(question, index, values),
       ] as const,
   );
 }

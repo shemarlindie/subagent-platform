@@ -127,7 +127,7 @@ export function ProjectsPage() {
       <div className="project-manager">
         <Presence show={missing.length > 0}>
           <Notice
-            className="missing-projects"
+            className="missing-projects notice-compact"
             tone="plain"
             icon="folder-x"
             message={
@@ -142,6 +142,7 @@ export function ProjectsPage() {
             inlineAction={
               <Button
                 ref={review}
+                className="card-action"
                 aria-describedby="missing-project-count"
                 disabled={disabled}
                 onClick={() =>

@@ -48,3 +48,29 @@ button.danger-button {
 .text-button.underline {
   text-decoration: underline;
 }
+/* Compact actions on tinted cards use the page color for secondary buttons. */
+button.card-action {
+  padding: 5px 9px;
+  line-height: 18px;
+  border: 0;
+  border-radius: 7px;
+}
+button.card-action.primary {
+  padding-inline: 11px;
+  font-weight: var(--font-weight-medium);
+}
+button.card-action:not(.primary) {
+  background: var(--bg);
+}
+button.card-action:not(.primary):hover {
+  background: color-mix(in srgb, var(--tint) 9%, var(--bg));
+}
+button.card-action:focus-visible {
+  outline-color: var(--accent);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  button.card-action {
+    min-height: 44px;
+  }
+}
