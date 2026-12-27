@@ -13,10 +13,8 @@ npm ci
 cp -n .env.example .env
 ```
 
-`npm ci` downloads the
-[Claude Code mod types](claude-code-mod.md#claude-code-api). Run
-`npm run prepare` if you skipped install scripts or switched to a branch that
-uses a different version of the types.
+Run `npm run prepare` if you skipped install scripts or switched to a branch
+with different [Claude Code mod types](claude-code-mod.md#claude-code-api).
 
 `npm run dev`, `dev:ui`, `dev:reset`, `start` and `projects` load `.env` when
 present, and shell variables take precedence. The example keeps data in
