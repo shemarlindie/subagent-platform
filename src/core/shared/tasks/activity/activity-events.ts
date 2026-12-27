@@ -99,6 +99,7 @@ export function activityFailed(e: Event) {
 }
 
 const quiet = new Set([
+  "task.files_updated",
   "agent.started",
   "agent.turn_started",
   "task.started",

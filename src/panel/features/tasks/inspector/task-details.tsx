@@ -8,44 +8,21 @@ import {
   formatUserDateTime,
   type UserDateTimePreferences,
 } from "../../../shared/utils/user-date-time.ts";
-import { changesSummary } from "../../changes/read-changes.ts";
-import type { ChangeCountsState } from "../../changes/types.ts";
-import { WorktreeActions } from "../../changes/worktree-actions.tsx";
 import { TaskSettingsSource } from "../../projects/task-settings-source.tsx";
 import { runtimeLive } from "../list/duration.ts";
 import { EstimatedCostLabel } from "./estimated-cost-label.tsx";
 import { TaskDetailsMeta } from "./task-details-meta.tsx";
-import {
-  ChangesSkeleton,
-  TaskDetailsSkeleton,
-} from "./task-details-skeleton.tsx";
+import { TaskDetailsSkeleton } from "./task-details-skeleton.tsx";
 import { ESTIMATED_COST_LABEL, taskFacts } from "./task-facts.ts";
 
 type TaskDetailsProps = {
   task?: Task;
-  /** The selected task's change totals, read live for the tab count and Details. */
-  counts?: ChangeCountsState;
   /** The host's locale and time zone, as used by Chat and Activity. */
   preferences?: UserDateTimePreferences;
 };
 
 // Facts that keep the user's line breaks.
 const multilineFacts = new Set(["Description", "Custom instructions"]);
-
-/** The changes fact: a live summary, or why there is none. */
-function ChangesFact({ counts }: { counts?: ChangeCountsState }) {
-  return (
-    <LoadingSwap
-      as="span"
-      className="task-details-value-swap loading-swap-inline task-details-changes-value-swap"
-      loading={!counts?.data && !counts?.error}
-      busy={false}
-      skeleton={<ChangesSkeleton />}
-    >
-      {counts?.error || (counts?.data && changesSummary(counts.data))}
-    </LoadingSwap>
-  );
-}
 
 type TaskDateProps = {
   timestamp: string;
@@ -69,7 +46,7 @@ function TaskDate({ timestamp, preferences, children }: TaskDateProps) {
   );
 }
 
-export function TaskDetails({ task, counts, preferences }: TaskDetailsProps) {
+export function TaskDetails({ task, preferences }: TaskDetailsProps) {
   const now = useNow(Boolean(task && runtimeLive(task)));
 
   const text = task && taskFacts(task, now, preferences);
@@ -96,7 +73,6 @@ export function TaskDetails({ task, counts, preferences }: TaskDetailsProps) {
           {task.description}
         </ClampedText>
       ),
-      Changes: <ChangesFact counts={counts} />,
     };
 
   return (
@@ -131,7 +107,6 @@ export function TaskDetails({ task, counts, preferences }: TaskDetailsProps) {
               </div>
             ))}
           </dl>
-          {counts?.data && <WorktreeActions task={task} changes={counts} />}
         </div>
       ) : null}
     </LoadingSwap>

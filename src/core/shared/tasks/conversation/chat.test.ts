@@ -60,7 +60,6 @@ test("Chat shows a compaction failure between replies without ending the turn", 
     kind: "note",
     id: "evt_2",
     event_id: 2,
-    timestamp: "",
     note: "failure",
     text: "Context compaction failed",
   });

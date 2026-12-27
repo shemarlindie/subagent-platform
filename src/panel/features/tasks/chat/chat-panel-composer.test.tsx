@@ -99,7 +99,6 @@ test("a matching note in history does not hide the live status", () => {
         kind: "note",
         id: "compaction-failure",
         event_id: 1,
-        timestamp: "2026-10-09T12:00:00Z",
         note: "failure",
         text,
       },

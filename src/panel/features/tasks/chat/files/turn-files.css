@@ -1,0 +1,185 @@
+.turn-files,
+.turn-files-note {
+  align-self: stretch;
+  min-width: 0;
+  margin-block: 8px 4px;
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--border-radius-lg);
+}
+.turn-files {
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  color: var(--text);
+}
+.turn-files-header,
+.turn-file-row,
+.turn-files-more,
+.turn-files-setup {
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 12px;
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+}
+.turn-files-header,
+.turn-file-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 12px;
+}
+.turn-files-more,
+.turn-files-setup {
+  display: flex;
+}
+.turn-files :focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+.turn-files-header,
+.turn-files-single .turn-file-row {
+  min-height: 42px;
+}
+.turn-files-header > svg,
+.turn-files-header .chevron,
+.turn-file-row s,
+.turn-file-open {
+  color: var(--muted);
+}
+:is(.turn-files, .turn-files-note) .chevron {
+  transition: transform var(--motion-base) var(--ease-out);
+}
+.turn-files-header[aria-expanded="false"] .chevron {
+  transform: rotate(-90deg);
+}
+.turn-files-list,
+.turn-files-more {
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.turn-files-list {
+  padding: 4px;
+}
+.turn-files-list .turn-file-row {
+  padding-inline: 8px;
+  font-weight: normal;
+  border-radius: var(--radius);
+}
+.turn-file-icon {
+  position: relative;
+  display: flex;
+  color: var(--muted);
+}
+.turn-file-icon :is(.turn-file-add, .turn-file-delete) {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  background: var(--bg);
+  border-radius: 50%;
+  stroke-width: 3;
+}
+.turn-file-path {
+  display: grid;
+  grid-auto-columns: fit-content(100%) minmax(0, max-content);
+  grid-auto-flow: column;
+  column-gap: 6px;
+  align-items: baseline;
+}
+@container (width <= 360px) {
+  .turn-file-path {
+    grid-auto-flow: row;
+  }
+}
+.turn-file-open {
+  justify-self: center;
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+.turn-file-row:is(:hover, :focus-visible) .turn-file-open {
+  opacity: 1;
+}
+.turn-file-counts {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+.turn-file-add {
+  color: color-mix(in srgb, var(--success) 70%, var(--text));
+}
+.turn-file-delete {
+  color: color-mix(in srgb, var(--danger) 75%, var(--text));
+}
+.turn-file-folder,
+.turn-file-gap,
+.turn-files-more,
+.turn-files-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.turn-file-folder,
+.turn-file-gap {
+  font-weight: normal;
+}
+.turn-files-more {
+  gap: 4px;
+  justify-content: center;
+}
+.turn-files-setup[aria-expanded="true"] .chevron,
+.turn-files-more[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+.turn-files-note {
+  padding: 10px 12px;
+}
+.turn-files .turn-files-note {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.turn-files-setup {
+  gap: 4px;
+  width: auto;
+  min-height: 24px;
+  padding: 0;
+  color: var(--text);
+}
+.turn-files-command {
+  padding-top: 4px;
+  color: var(--text);
+}
+.turn-files-command .command {
+  padding: 5px 8px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.turn-files-setup:hover {
+  text-decoration: underline;
+  background: transparent;
+}
+/* Move the list and the recording note together from the first frame. */
+@supports (interpolate-size: allow-keywords) {
+  .turn-files .collapse-panel {
+    height: 0;
+    opacity: 0;
+    interpolate-size: allow-keywords;
+  }
+  .turn-files .collapse-panel[data-open] {
+    height: auto;
+    opacity: 1;
+    @starting-style {
+      &[data-starting-style] {
+        height: 0;
+        opacity: 0;
+      }
+    }
+  }
+}

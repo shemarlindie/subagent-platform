@@ -231,7 +231,6 @@ export class TaskSelection {
       tab = state.tab;
     } else if (
       requestedTab === "chat" ||
-      requestedTab === "changes" ||
       requestedTab === "activity" ||
       requestedTab === "details"
     ) {

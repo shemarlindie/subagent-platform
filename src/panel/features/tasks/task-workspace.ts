@@ -1,8 +1,18 @@
-import type { Task } from "../../app/state/types.ts";
+import type { Snapshot, Task } from "../../app/state/types.ts";
 import {
   saveStrings,
   storedStrings,
 } from "../../shared/utils/stored-strings.ts";
+import { projectRemoved } from "../projects/selectors.ts";
+
+export function canOpenTaskFiles(state: Snapshot, task: Task | undefined) {
+  return Boolean(
+    task?.workspace &&
+    !task.workspace_removed &&
+    !state.chat?.missing &&
+    !projectRemoved(state, task),
+  );
+}
 
 const fallbackNotices = "dw_dismissed_workspace_notices";
 

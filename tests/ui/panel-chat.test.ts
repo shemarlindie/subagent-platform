@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect } from "vitest";
 
+import { previewTurnFiles } from "../../dev/panel/scenarios/turn-files.ts";
 import { decodedEvent } from "../../src/core/shared/events/decode.ts";
 import type { ChatMessage } from "../../src/core/shared/tasks/conversation/chat.ts";
 import { getElement } from "../../src/panel/shared/utils/dom-test-harness.ts";
@@ -79,6 +80,62 @@ function workerReply(id: string, text: string): ChatMessage {
   };
 }
 
+test("turn totals include folded files and the recording note follows the visible rows", async (t) => {
+  const { user } = await setup(t, (transport) => {
+    const reply = workerReply("reply", "Edited the parser.");
+
+    reply.message.changes = previewTurnFiles["preview-edit-log"]?.[1];
+    transport.chat = [reply];
+  });
+
+  const header = screen.getByRole("button", {
+    name: /5 known files\s*\+3\s*−3/,
+  });
+
+  const more = screen.getByRole("button", { name: "Show 2 more files" });
+  assertAbsent(screen.queryByRole("group", { name: /incomplete\.bin/ }));
+  assert.ok(screen.getByText(/file and command edits/));
+  more.focus();
+  await user.keyboard("{Enter}");
+
+  expect(document.activeElement).toBe(
+    screen.getByRole("group", { name: /incomplete\.bin/ }),
+  );
+
+  assert.ok(screen.getByText("Not recorded"));
+  assertAbsent(screen.queryByText(/file and command edits/));
+  await user.click(header);
+  assert.ok(screen.getByText(/file and command edits/));
+  await user.keyboard("{Enter}");
+  await user.click(screen.getByRole("button", { name: "Show less" }));
+  assertAbsent(screen.queryByRole("group", { name: /modified\.txt/ }));
+});
+
+test("a failure grouped with progress still shows the outcome’s file summary", async (t) => {
+  await setup(t, (transport) => {
+    const progress = workerReply("progress", "Checking the test.");
+    progress.message.kind = "message";
+
+    transport.chat = [
+      progress,
+      {
+        kind: "outcome",
+        id: "failed",
+        turn: 1,
+        outcome: "failed",
+        event_id: 2,
+        timestamp: "",
+        runtime_ms: 1000,
+        cost_usd: null,
+        changes: previewTurnFiles["preview-failed"]?.[1],
+      },
+    ];
+  });
+
+  const row = screen.getByRole("group", { name: /src\/http\/retry\.test\.ts/ });
+  assert.ok(row.textContent?.includes("retry.test.ts"));
+});
+
 test("Ask Codex about an older reply prepares that reply and sends only the edited draft", async (t) => {
   const { controller, transport, user } = await setup(
     t,
@@ -120,7 +177,7 @@ test("Ask Codex about an older reply prepares that reply and sends only the edit
   expect(field.value).toContain("Earlier reply about the authentication bug.");
   expect(field.value).not.toContain("Latest reply is unrelated");
   expect(field.value).toContain("/repo/a");
-  expect(field.value).toContain("list_messages");
+  expect(field.value).toContain("get_message");
   expect(transport.messages).toEqual([]);
   const sharedBeforeRefresh = [...transport.shared];
   await act(() => controller.refresh());

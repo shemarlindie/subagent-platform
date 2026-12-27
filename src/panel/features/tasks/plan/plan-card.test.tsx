@@ -170,7 +170,6 @@ test("an ended plan folds into one Chat row that expands to its steps", async ()
     kind: "plan",
     id: "e1",
     event_id: 1,
-    timestamp: "",
     steps: steps("completed", "pending"),
   };
 

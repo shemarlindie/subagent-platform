@@ -47,7 +47,7 @@ export interface ExecutionState {
     children: string[];
     retiring?: true;
   };
-  missingHistory?: true;
+  missingHistory?: Set<number>;
   manualCompact?: true;
   promptId: string;
   threadId?: string;

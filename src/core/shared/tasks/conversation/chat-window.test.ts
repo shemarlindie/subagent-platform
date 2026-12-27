@@ -9,7 +9,6 @@ const note = (id: string, event_id: number): ChatItem => ({
   kind: "note",
   id,
   event_id,
-  timestamp: "",
   note: "compaction",
   text: id,
 });

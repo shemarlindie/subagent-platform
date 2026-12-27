@@ -2,12 +2,9 @@ import type { Key, ReactNode } from "react";
 
 type MotionTag = "span" | "strong" | "div";
 
-type MotionVariant = "swap" | "rise";
-
 interface MotionContentProps {
   changeKey: Key | null | undefined;
   as?: MotionTag;
-  variant?: MotionVariant;
   className?: string;
   children: ReactNode;
 }
@@ -16,11 +13,10 @@ interface MotionContentProps {
 export function MotionContent({
   changeKey,
   as: Tag = "span",
-  variant = "swap",
   className,
   children,
 }: MotionContentProps) {
-  const classes = [`motion-${variant}`, className].filter(Boolean).join(" ");
+  const classes = ["motion-swap", className].filter(Boolean).join(" ");
 
   return (
     <Tag key={changeKey} className={classes}>

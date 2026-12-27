@@ -126,8 +126,6 @@ export const timestamps = (start: number, minutes: number) => ({
   updated_at: at(start + minutes),
 });
 
-// Stand-ins for a worktree task's Git fields. The fixture service replaces
-// them with a real repository's (dev/panel/scenarios/change-fixtures.ts).
 export const FAKE_COMMIT = "4f1c2d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e";
 
 export const worktree = (id: string) => ({

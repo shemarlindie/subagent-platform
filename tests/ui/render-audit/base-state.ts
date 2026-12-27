@@ -8,12 +8,7 @@ import {
   isChatEvent,
 } from "../../../src/core/shared/tasks/conversation/chat.ts";
 import type { Task } from "../../../src/panel/app/state/types.ts";
-import {
-  setup,
-  task,
-  testChanges,
-  type FakeTransport,
-} from "../panel-test-support.ts";
+import { setup, task, type FakeTransport } from "../panel-test-support.ts";
 import { commits } from "./render-recorder.ts";
 
 /** How the panel is laid out: wide shows the list beside the inspector. */
@@ -78,7 +73,7 @@ export function storeChat(transport: FakeTransport) {
 
 /**
  * Three listed tasks across two projects, one unread and one archived. The
- * selected task runs its second turn, with Chat, Activity, changes, a queue
+ * selected task runs its second turn, with Chat, Activity, a queue
  * and pending updates.
  */
 function configureBase(transport: FakeTransport) {
@@ -164,7 +159,6 @@ function configureBase(transport: FakeTransport) {
 
   storeChat(transport);
   serveActions(transport);
-  transport.changes = testChanges();
 
   transport.pendingUpdates = [
     {

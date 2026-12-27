@@ -130,7 +130,7 @@ for what users see.
 | `src/core/service/features/providers`    | Provider contracts, settings, task policy and registration                   |
 | `src/core/service/features/projects`     | Approved roots, registration and host-project policy                         |
 | `src/core/service/features/workspaces`   | Git worktree lifecycle and hardened service Git commands                     |
-| `src/core/service/features/changes`      | Recorded edits, running task and turn diffs, and change inspection           |
+| `src/core/service/features/changes`      | Edit composition and per-turn file summaries                                 |
 | `src/core/service/features/settings`     | User defaults and settings document                                          |
 | `src/core/service/platform/server`       | HTTP and MCP authentication, transport, tool dispatch and the stdio proxy    |
 | `src/core/service/platform/panel`        | Embedded resource, launch scope and optional host context                    |
@@ -208,17 +208,17 @@ Worker replies are plain text or Markdown. Provider activity is a separate event
 stream. Draft deltas are transient, while completed messages and task events
 persist.
 
-SQLite stores tasks, events, recorded file changes, settings and approved
-projects. Recorded changes store hunks without full file contents. Related
-writes commit in one transaction, and notifications run after commit. See
+SQLite stores tasks, events, per-turn file summaries, settings and approved
+projects. Related writes commit in one transaction, and notifications run after
+commit. See
 [Transactions and notifications](database.md#transactions-and-notifications).
 
 ## Workspace and permission boundaries
 
 A task's workspace strategy decides whether the worker uses the approved folder
-or a separate checkout. Either way, the changes feature stores its edits as task
-and latest-turn diffs. See
-[Recorded changes](mcp-reference.md#recorded-changes).
+or a separate checkout. Either way, the service builds
+[file summaries](mcp-reference.md#recorded-changes) from worker edits. A
+checkout diff can include other people’s work.
 
 Approved projects are canonical roots, with explicit parent grants where
 configured. Task arguments never grant access. The server validates repositories

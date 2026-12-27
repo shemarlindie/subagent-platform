@@ -11,7 +11,6 @@ for (const [names, reason] of [
     "rename archive delete new resume worktree",
     "Use the panel's task and workspace controls.",
   ],
-  ["diff", "Open the Changes tab."],
   ["status pwd cwd usage", "Open task details or Usage in the panel."],
   ["skills", "Type / in the task composer to choose a skill."],
   ["copy mention", "Use the panel's message controls or attach a file."],
@@ -24,7 +23,7 @@ for (const [names, reason] of [
     "Messages must stay in the task's workspace and session.",
   ],
   [
-    "review recap goal init",
+    "diff review recap goal init",
     "The delegated worker does not provide this Codex workflow.",
   ],
   [

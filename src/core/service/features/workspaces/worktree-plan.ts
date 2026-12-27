@@ -63,6 +63,13 @@ export async function inspectExisting(
     };
   }
 
+  await verifyWorktree(repository, workspace);
+
+  return { workspace, branch };
+}
+
+/** Check the registered Git worktree and its on-disk identity together. */
+export async function verifyWorktree(repository: string, workspace: string) {
   const [worktrees, common] = await Promise.all([
     gitWorktrees(repository),
     commonDirectory(repository),
@@ -77,6 +84,4 @@ export async function inspectExisting(
       "The task worktree no longer belongs to this project. Verify both paths and retry.",
     );
   }
-
-  return { workspace, branch };
 }

@@ -64,7 +64,7 @@ test("draft and tab updates preserve stable scroll cells without scroll notifica
   reading.chat.position = { top: 120, pinned: false };
 
   assert.equal(changed.mock.calls.length, 0);
-  session.update("task", "a", { tab: "changes", composerDraft: "draft" });
+  session.update("task", "a", { tab: "details", composerDraft: "draft" });
 
   assert.equal(session.get("task", "a").reading, reading);
   assert.deepEqual(reading.chat.position, { top: 120, pinned: false });

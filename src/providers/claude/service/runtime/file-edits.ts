@@ -1,11 +1,21 @@
 import { structuredPatch, type StructuredPatchHunk as Hunk } from "diff";
+import { z } from "zod";
 
-import { hunksSchema } from "../../../../core/service/features/changes/hunks.ts";
 import type {
   FileEdit,
   RunContext,
 } from "../../../../core/service/features/providers/types.ts";
 import { logError } from "../../../../core/service/platform/logging/logger.ts";
+
+const hunksSchema = z.array(
+  z.object({
+    oldStart: z.number().int().nonnegative(),
+    oldLines: z.number().int().nonnegative(),
+    newStart: z.number().int().nonnegative(),
+    newLines: z.number().int().nonnegative(),
+    lines: z.array(z.string()),
+  }),
+);
 
 interface FileEdits {
   edits: FileEdit[];
@@ -40,7 +50,7 @@ function add(
 ) {
   if (!filePath || !hunks) {
     result.unrecorded.push(filePath);
-  } else if (hunks.length) {
+  } else if (hunks.length || flags.created || flags.deleted) {
     result.edits.push({ path: filePath, hunks, ...flags });
   }
 }

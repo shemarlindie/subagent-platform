@@ -1,13 +1,10 @@
-import { act } from "@testing-library/react";
-
-import { testChanges } from "../../panel-test-support.ts";
 import { event, SELECTED, storeChat, type Mounted } from "../base-state.ts";
 import {
   addTask,
   askPermission,
   askQuestion,
   refreshWith,
-  showTab,
+  showActivity,
   updateTask,
   type Scenario,
 } from "./scenario.ts";
@@ -144,7 +141,7 @@ export const readScenarios: Scenario[] = [
   {
     label: "Activity events append with Activity shown",
     group: "Reads",
-    prepare: showTab("activity"),
+    prepare: showActivity,
     change: appendActivity,
   },
   {
@@ -167,47 +164,6 @@ export const readScenarios: Scenario[] = [
 
         storeChat(mounted.transport);
       }),
-  },
-  {
-    label: "Change counts change",
-    group: "Reads",
-    change: async ({ controller, transport }) => {
-      const changes = testChanges();
-
-      transport.changes = {
-        ...changes,
-        list: { ...changes.list, additions: 3 },
-      };
-
-      await act(() => controller.changes.loadCounts());
-    },
-  },
-  {
-    label: "A changed file's content changes",
-    group: "Reads",
-    prepare: showTab("changes"),
-    // A refresh reads changes again once they're stale, as this does.
-    change: async ({ controller, transport }) => {
-      const { list, diffs } = testChanges();
-
-      transport.changes = {
-        list: {
-          ...list,
-          files: list.files.map((file) =>
-            file.path === "src/a.ts"
-              ? { ...file, additions: 2, signature: "a2" }
-              : file,
-          ),
-          additions: 2,
-          revision: "r2",
-        },
-        diffs: {
-          "src/a.ts": `${diffs["src/a.ts"]}@@ -5 +5 @@\n-old tail\n+new tail\n`,
-        },
-      };
-
-      await act(() => controller.changes.loadChanges());
-    },
   },
   {
     label: "Projects change",

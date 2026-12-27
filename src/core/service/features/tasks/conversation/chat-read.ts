@@ -1,20 +1,13 @@
 import {
-  chatWindow,
+  chatPage,
   type ChatWindowArgs,
 } from "../../../../shared/tasks/conversation/chat-window.ts";
-import { chatItems } from "../../../../shared/tasks/conversation/chat.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Attachments } from "../../attachments/attachments.ts";
+import { attachTurnChanges } from "../../changes/turn-files.ts";
 import type { Store } from "../storage/store.ts";
 
-/**
- * A task's Chat window (see `chatWindow`) as a panel view returns it. An item
- * read again replaces the earlier one with its id, so each sent message
- * carries its attachments, which never change, whenever it's read. The first
- * read also returns the request with its attachments, and reaches back to
- * the first item an unread task's user hasn't read, ending a page after it.
- * With `latest`, it returns the latest page whether or not the task is unread.
- */
+/** The first page reaches back to the first unread item unless the caller asks for the latest. */
 export function chatRead(
   store: Store,
   attachments: Attachments,
@@ -38,30 +31,19 @@ export function chatRead(
   const read =
     after === 0 && from === undefined && !latest && store.readState(task.id);
 
-  const window = chatWindow(chatItems(task, events), {
+  const { page, sent, results } = chatPage(task, events, {
     ...args,
     ...(read && read.unread && { unreadThrough: read.through }),
   });
 
-  const returned = [
-    ...(window.earlier ?? []),
-    ...window.items,
-    ...(window.later ?? []),
-  ];
+  attachTurnChanges(store.database, task.id, results);
 
-  const messages = returned.flatMap((item) =>
-    item.kind === "message" && item.message.from !== "worker"
-      ? [item.message]
-      : [],
-  );
-
-  // Pages of worker output alone skip the read.
-  const attached = messages.length ? attachments.list(task.id) : [];
-
-  for (const { file: _, ...a } of attached) {
-    const message = messages.find((m) => m.id === a.message_id);
-    if (message) message.attachments = [...(message.attachments ?? []), a];
+  if (sent.size) {
+    for (const { file: _, ...attachment } of attachments.list(task.id)) {
+      const message = sent.get(attachment.message_id);
+      if (message) (message.attachments ??= []).push(attachment);
+    }
   }
 
-  return { ...window, next_cursor: Math.max(after, events.at(-1)?.id ?? 0) };
+  return page;
 }

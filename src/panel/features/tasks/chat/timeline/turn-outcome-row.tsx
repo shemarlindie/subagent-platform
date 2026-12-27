@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 
 import type { TurnOutcome } from "../../../../../core/shared/tasks/conversation/chat.ts";
 import { useController } from "../../../../app/state/controller-context.tsx";
@@ -7,6 +7,7 @@ import { TooltipWrapper } from "../../../../shared/components/tooltip.tsx";
 import { formatDuration } from "../../list/duration.ts";
 import { estimatedCostNote } from "../../shared/estimated-cost.ts";
 import { formatCost } from "../chat-model.ts";
+import { TurnFiles } from "../files/turn-files.tsx";
 import { ChatMessageActions } from "./chat-message-actions.tsx";
 
 type TurnOutcomeRowProps = {
@@ -32,10 +33,8 @@ export const TurnOutcomeRow = memo(function TurnOutcomeRow({
 }: TurnOutcomeRowProps) {
   const controller = useController();
 
-  const turnDuration = useMemo(
-    () => formatDuration(outcome.runtime_ms),
-    [outcome.runtime_ms],
-  );
+  const turnDuration =
+    outcome.runtime_ms === null ? null : formatDuration(outcome.runtime_ms);
 
   const outcomeLabel = OUTCOME_LABELS[outcome.outcome];
 
@@ -47,6 +46,7 @@ export const TurnOutcomeRow = memo(function TurnOutcomeRow({
       data-outcome={outcome.outcome}
       data-chat-item={outcome.id}
     >
+      {outcome.changes && <TurnFiles changes={outcome.changes} />}
       {outcome.outcome !== "completed" && (
         <div className="chat-note chat-outcome-note" role="separator">
           <span>{outcomeLabel}</span>
@@ -60,17 +60,19 @@ export const TurnOutcomeRow = memo(function TurnOutcomeRow({
             copyLabel="Copy response"
             markUnread={markUnread}
           />
-          <span className="chat-outcome-detail">
-            <span aria-hidden="true">·</span>
-            <TooltipWrapper label={turnDurationTitle}>
-              <span
-                className="chat-outcome-duration"
-                aria-label={turnDurationTitle}
-              >
-                {turnDuration}
-              </span>
-            </TooltipWrapper>
-          </span>
+          {turnDuration && (
+            <span className="chat-outcome-detail">
+              <span aria-hidden="true">·</span>
+              <TooltipWrapper label={turnDurationTitle}>
+                <span
+                  className="chat-outcome-duration"
+                  aria-label={turnDurationTitle}
+                >
+                  {turnDuration}
+                </span>
+              </TooltipWrapper>
+            </span>
+          )}
           {typeof outcome.cost_usd === "number" && (
             <span className="chat-outcome-detail">
               <span aria-hidden="true">·</span>

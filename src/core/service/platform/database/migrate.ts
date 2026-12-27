@@ -22,6 +22,7 @@ export function migrate(client: DatabaseSync, folder: string, path: string) {
 
   if (!migrations.length) throw new Error(`No migrations found in ${folder}`);
 
+  let upgraded: boolean;
   client.exec("BEGIN IMMEDIATE");
 
   try {
@@ -63,9 +64,13 @@ export function migrate(client: DatabaseSync, folder: string, path: string) {
       `INSERT INTO ${LEDGER}(hash, created_at, name, applied_at) VALUES(?,?,?,?)`,
     );
 
-    for (const migration of migrations) {
-      if (applied.has(migration.name)) continue;
+    const pending = migrations.filter(
+      (migration) => !applied.has(migration.name),
+    );
 
+    upgraded = applied.size > 0 && pending.length > 0;
+
+    for (const migration of pending) {
       for (const statement of migration.sql) {
         if (statement.trim()) client.exec(statement);
       }
@@ -91,6 +96,9 @@ export function migrate(client: DatabaseSync, folder: string, path: string) {
     client.exec("ROLLBACK");
     throw error;
   }
+
+  // Reclaim space from dropped tables only after the upgrade commits.
+  if (upgraded) client.exec("PRAGMA incremental_vacuum");
 }
 
 /** Applied migration names, oldest first. Empty before the ledger exists. */

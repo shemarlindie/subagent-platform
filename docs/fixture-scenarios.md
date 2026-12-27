@@ -150,9 +150,8 @@ Use real tool calls to check the authority boundaries documented in
   to answer a user-routed permission. Use the panel to resolve the permission.
 - Queue a user message, then try to remove it with the parent tool. Only the
   user-authorized tool can remove another sender's message.
-- Complete `[fixture:change]` and remove the worktree without force. It must
-  report uncommitted files and preserve them. Use force only to check explicit
-  discard in the disposable demo repository.
+- Archive a completed `[fixture:change]` task. After the cleanup delay, its
+  uncommitted file should still be in the worktree.
 
 [Demo scripts](development.md#drive-the-demo-from-scripts) can compare parent
 and user authority. The single-owner demo can't verify cross-owner isolation or

@@ -186,11 +186,11 @@ test("rename a project and remove its approval while retaining task history and 
     expect(bounds.overflows).toBe(false);
   }
 
-  await page.getByRole("tab", { name: "Changes" }).click();
+  await page.getByRole("tab", { name: "Chat" }).click();
 
-  await expect(page.getByRole("tabpanel", { name: "Changes" })).toContainText(
-    "Generated for task",
-  );
+  await expect(
+    page.getByText(/^fixture-scenario-.*-turn-1\.md$/),
+  ).toBeVisible();
 
   expect(await readdir(worktrees)).toEqual(retainedWorktrees);
 
@@ -200,7 +200,6 @@ test("rename a project and remove its approval while retaining task history and 
     }).trim(),
   ).not.toBe("");
 
-  await page.getByRole("tab", { name: "Chat" }).click();
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   const send = page.getByRole("button", { name: "Send", exact: true });
   await message.fill("Continue after adding the project");

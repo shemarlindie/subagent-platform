@@ -1,7 +1,7 @@
 import type { MessageAttachment } from "../../../core/shared/attachments/model.ts";
+import type { ConversationMessage } from "../../../core/shared/tasks/conversation/messages.ts";
 import { panelLoadOperation } from "../../../core/shared/tasks/panel-timing.ts";
 import { loadedFiles } from "../../features/attachments/loaded-files.ts";
-import { ChangeLoader } from "../../features/changes/change-loader.ts";
 import { delegateReadsReady } from "../../features/delegation/delegate-reads.ts";
 import {
   NewTaskLoader,
@@ -19,10 +19,7 @@ import { SandboxSetupActions } from "../../features/providers/sandbox-setup-acti
 import { WorkerReads } from "../../features/providers/worker-reads.ts";
 import { PanelSettingsActions } from "../../features/settings/panel-settings-actions.ts";
 import { DraftFollower } from "../../features/tasks/chat/drafts/draft-follower.ts";
-import {
-  handoffMessage,
-  type HandoffTarget,
-} from "../../features/tasks/controls/handoff-message.ts";
+import { handoffMessage } from "../../features/tasks/controls/handoff-message.ts";
 import { TaskActions } from "../../features/tasks/controls/task-actions.ts";
 import { TaskChangeError } from "../../features/tasks/controls/task-batches.ts";
 import { TimingReporter } from "../../features/tasks/controls/timing-reporter.ts";
@@ -210,8 +207,7 @@ export class Controller {
   readonly sandboxSetup = new SandboxSetupActions(this.formContext);
   readonly newTasks = new NewTaskLoader({
     ...this.formContext,
-    seedDraft: (dialog, draft) =>
-      this.persistedDialogs.seed(dialog, draft, false),
+    seedDraft: (dialog, draft) => this.persistedDialogs.seed(dialog, draft),
     explicitSelection: () => this.selection.explicit,
     addChatProjectForTask: (repository) =>
       this.projects.addChatProjectForTask(repository),
@@ -250,11 +246,6 @@ export class Controller {
     undo: this.undo,
   });
 
-  readonly changes = new ChangeLoader({
-    ...this.stateContext,
-    open: (dialog) => this.open(dialog),
-  });
-
   readonly pendingUpdates = new PendingUpdateTracker(this.stateContext);
 
   private views = new ViewRefresh({
@@ -285,10 +276,7 @@ export class Controller {
       forgetRestoredTask: () =>
         (this.restoredView &&= listView(this.restoredView)),
       wide: () => this.environment.wide(),
-      tabShown: () => {
-        this.draftFollower.show();
-        this.run(() => this.changes.loadChangesIfStale());
-      },
+      tabShown: () => this.draftFollower.show(),
       session: this.session,
     });
 
@@ -706,10 +694,6 @@ export class Controller {
     this.persistedDialogs.restore(tasks, version);
     if (merged === "stale") return this.stale(version) ? "dropped" : "partial";
     if (this.stale(version)) return "done";
-    // Prefetch the selected task's change totals for the tab count. Do not hold
-    // up the task list while Git reads in the background.
-    this.run(() => this.changes.loadCountsIfStale());
-    this.run(() => this.changes.loadChangesIfStale());
 
     return "done";
   }
@@ -1096,45 +1080,35 @@ export class Controller {
     });
   }
 
-  /** Prepares an editable Codex message; delivery happens only when the user submits. */
-  prepareHandoff(task: Task, target: HandoffTarget, contextText?: string) {
-    const previous = this.state.dialog;
-    if (this.disposed || this.state.busy || !this.state.conversation) return;
-
+  /** Prepare a reply question for the user to edit before sending. */
+  prepareHandoff(
+    taskId: string,
+    reply: Pick<ConversationMessage, "id" | "text">,
+  ) {
     if (
-      previous &&
-      (previous.kind !== "file" ||
-        previous.task.id !== task.id ||
-        previous.scope !== this.state.scopeVersion)
+      this.disposed ||
+      this.state.busy ||
+      this.state.dialog ||
+      !this.state.conversation
     ) {
       return;
     }
 
-    if (!this.state.tasks.some((current) => current.id === task.id)) return;
+    const task = findTask(this.state, taskId);
+    if (!task) return;
 
     const dialog: DialogState = {
       kind: "handoff",
       task,
-      target,
+      target: { kind: "reply", id: reply.id },
       scope: this.state.scopeVersion,
     };
 
-    // Seed the form before publishing it and keep its file preview underneath.
-    this.persistedDialogs.seed(
-      dialog,
-      { message: handoffMessage(task, target, contextText) },
-      Boolean(previous),
-    );
+    this.persistedDialogs.seed(dialog, {
+      message: handoffMessage(task, reply),
+    });
 
     this.patch({ dialog, formError: "" });
-  }
-
-  /** Moves the open file preview to another of its task's changed files. */
-  showChangedFile(path: string) {
-    const { dialog } = this.state;
-    if (dialog?.kind !== "file" || dialog.path === path) return;
-
-    this.patch({ dialog: { ...dialog, path } });
   }
 
   /** Moves the open attachment preview to another of its message's attachments. */

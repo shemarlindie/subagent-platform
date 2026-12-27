@@ -1,44 +1,11 @@
 import { z } from "zod";
 
-import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
 import { taskId, tool } from "./definition.ts";
 
-const changeScope = taskId.extend({ scope: z.enum(["task", "turn"]) });
-
-/** App-only reads for a task's Activity and Changes tabs and Details. */
+/** App-only reads for a task's Activity tab and Details. */
 export function activityTools(c: Control, owner: string) {
   return {
-    app_get_change_counts: tool({
-      readOnly: true,
-      description:
-        "User interface only: recorded change totals for the Changes tab and Details.",
-      schema: taskId,
-      run: (a) => c.changes.counts(c.store.get(a.task_id, owner)),
-    }),
-    app_get_change_list: tool({
-      readOnly: true,
-      description:
-        "User interface only: the Changes tab's file list and totals with each file's signature and the list's revision, without diffs.",
-      schema: changeScope,
-      run: (a) => c.changes.changeList(c.store.get(a.task_id, owner), a.scope),
-    }),
-    app_get_file_change: tool({
-      readOnly: true,
-      description:
-        "User interface only: one listed file's diff for the Changes tab. Stale once the recorded changes no longer match revision. Incomplete files have no diff.",
-      schema: changeScope.extend({
-        path: z.string().min(1).max(maxPathLength),
-        revision: z.string().max(100),
-      }),
-      run: (a) =>
-        c.changes.fileChange(
-          c.store.get(a.task_id, owner),
-          a.scope,
-          a.path,
-          a.revision,
-        ),
-    }),
     app_get_original_response: tool({
       readOnly: true,
       description:

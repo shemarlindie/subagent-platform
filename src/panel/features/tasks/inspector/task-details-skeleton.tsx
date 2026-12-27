@@ -8,7 +8,7 @@ import {
 } from "../../../shared/components/loading-skeleton/loading-skeleton.tsx";
 import { TaskDetailsMeta } from "./task-details-meta.tsx";
 
-type FactKind = "short" | "medium" | "long" | "description" | "changes";
+type FactKind = "short" | "medium" | "long" | "description";
 
 /** Reserve the usual facts while the task loads, then mirror its actual labels. */
 const factLayout: Record<
@@ -26,7 +26,6 @@ const factLayout: Record<
   Model: ["small", "medium"],
   Reasoning: ["medium", "medium"],
   Workspace: ["small", "long"],
-  Changes: ["small", "changes"],
   Repository: ["small", "long"],
   "Workspace strategy": ["medium", "medium"],
   "Base commit": ["small", "medium"],
@@ -35,16 +34,6 @@ const factLayout: Record<
   "Runtime used": ["medium", "short"],
   "Estimated cost": ["medium", "short"],
 };
-
-export function ChangesSkeleton() {
-  return (
-    <span className="task-details-changes-skeleton">
-      <SkeletonShape className="task-details-changes-count" />
-      <SkeletonShape className="task-details-changes-files" />
-      <SkeletonShape className="task-details-changes-state" />
-    </span>
-  );
-}
 
 function factValue(kind: FactKind, text?: string): ReactNode {
   if (kind === "description") {
@@ -59,10 +48,6 @@ function factValue(kind: FactKind, text?: string): ReactNode {
         </span>
       </SkeletonTextFrame>
     );
-  }
-
-  if (kind === "changes") {
-    return <ChangesSkeleton />;
   }
 
   return (

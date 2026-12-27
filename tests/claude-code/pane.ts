@@ -136,6 +136,74 @@ test("Conversation holds its place and reads replies only at the live end", asyn
   expect(reads).toEqual([1, 2, 3]);
 });
 
+test("file links stay with their reply even when the lists fill the drawing", async ($, on) => {
+  const { press, waitFor, ui, reply } = await openPane($, on);
+
+  // The first link fits the preview. The longer paths need the detail page.
+  const folder = (turn: number) => `src/${turn}/${"nested/".repeat(24)}`;
+
+  const path = (turn: number, index: number) =>
+    `src/${turn}/${"nested/".repeat(300)}${index}/module.ts`;
+
+  for (let turn = 2; turn <= 13; turn++) {
+    reply("x".repeat(4980) + `Turn ${turn}`, {
+      files: Array.from({ length: 50 }, (_, index) => ({
+        path:
+          index < 2 ? `${folder(turn)}file #${index}.ts` : path(turn, index),
+        status: index === 1 ? "deleted" : "modified",
+        source: "tool",
+        incomplete: false,
+        additions: 1,
+        deletions: 0,
+      })),
+      additions: 50,
+      deletions: 0,
+    });
+  }
+
+  const links = async () =>
+    (await ui.findAll({ type: "Markdown" }))
+      .map((node) => node.props.text)
+      .filter((text) => String(text).includes("file:"));
+
+  await press("conversation");
+  await waitFor("more-files-audit-3");
+
+  expect(await links()).toEqual(
+    Array.from(
+      { length: 12 },
+      (_, i) =>
+        `[file #0.ts](file:///demo/project/${folder(i + 2)}file%20%230.ts)`,
+    ),
+  );
+
+  await press("more-files-audit-2");
+  expect(await ui.find({ key: "link-files-audit-3-3" })).toBeUndefined();
+
+  for (let turn = 3; turn <= 13; turn++) {
+    await press(`more-files-audit-${turn}`);
+  }
+
+  await press("next-files-audit-13");
+  await press("link-files-audit-13-13");
+  await waitFor("copy-path");
+
+  expect(await links()).toEqual([
+    `[module.ts](file:///demo/project/${path(13, 13)})`,
+  ]);
+
+  await press("page-back");
+  await press("disclosure-files-audit-2");
+
+  await waitFor("disclosure-files-audit-2", ({ label }) =>
+    String(label).endsWith("collapsed"),
+  );
+
+  expect(await ui.find({ key: "link-files-audit-2-3" })).toBeUndefined();
+  await waitFor("link-files-audit-3-3");
+  await waitFor("link-files-audit-13-13");
+});
+
 test("refresh invalidates removal consent when a session can no longer be verified", async ($, on) => {
   const { press, waitFor, ui, removal } = await openPane($, on);
   const toggle = "toggle-delete-session";

@@ -41,10 +41,6 @@ import type {
   Transport,
   TransportEvents,
 } from "../../src/panel/app/state/types.ts";
-import type {
-  ChangedFileContent,
-  ChangeList,
-} from "../../src/panel/features/changes/types.ts";
 import { ProjectsPage } from "../../src/panel/features/projects/projects-page.tsx";
 import { SettingsPage } from "../../src/panel/features/settings/settings-page.tsx";
 import { SKIPPED_ANSWER } from "../../src/panel/features/tasks/controls/question-answers.ts";
@@ -152,23 +148,6 @@ export class FakeTransport implements Transport {
   ];
 
   calls: { name: string; args: Record<string, unknown> }[] = [];
-  /**
-   * The change list, which also answers app_get_change_counts, and each
-   * file's diff. A file read with another revision is stale.
-   */
-  changes: TestChanges = {
-    list: {
-      scope: "task",
-      files: [],
-      additions: 0,
-      deletions: 0,
-      revision: "r1",
-    },
-    diffs: {},
-  };
-
-  /** get_changed_file results by path. */
-  changedFiles: Record<string, ChangedFileContent> = {};
   shared: Record<string, unknown>[] = [];
   messages: string[] = [];
   /** A view's pending update tasks. */
@@ -249,10 +228,6 @@ export class FakeTransport implements Transport {
       list_projects: this.projects,
       list_workers: this.workers,
       app_list_tasks: { tasks: this.tasks },
-      app_get_change_counts: changeCounts(this.changes.list),
-      app_get_change_list: this.changes.list,
-      app_get_file_change: fileChange(this.changes, args),
-      get_changed_file: this.changedFiles[String(args.path)],
       get_settings: { values: defaults },
       start_task: this.tasks[0],
       submit_input: {},
@@ -681,62 +656,3 @@ export {
   waitFor,
   within,
 };
-
-// Two pages of one file each, as the service pages a large diff. The second
-// file is binary.
-/** A change list and its files' diffs, as the service gives them. */
-export type TestChanges = { list: ChangeList; diffs: Record<string, string> };
-
-function changeCounts({ files, revision: _, ...totals }: ChangeList) {
-  return { ...totals, files: files.length };
-}
-
-function fileChange(
-  { list, diffs }: TestChanges,
-  args: Record<string, unknown>,
-) {
-  if (args.revision !== list.revision) return { stale: true };
-  const diff = diffs[String(args.path)];
-
-  return { stale: false, ...(diff === undefined ? {} : { diff }) };
-}
-
-/** A modified file with a diff, and an incomplete binary file without one. */
-export function testChanges(binary = "logo.png"): TestChanges {
-  return {
-    list: {
-      scope: "task",
-      files: [
-        {
-          path: "src/a.ts",
-          status: "modified",
-          additions: 1,
-          deletions: 1,
-          source: "tool",
-          incomplete: false,
-          signature: "a1",
-          hunks: 1,
-          lines: 2,
-        },
-        {
-          path: binary,
-          status: "added",
-          additions: 0,
-          deletions: 0,
-          source: "command",
-          incomplete: true,
-          signature: "b1",
-          hunks: 0,
-          lines: 0,
-        },
-      ],
-      additions: 1,
-      deletions: 1,
-      revision: "r1",
-    },
-    diffs: {
-      "src/a.ts":
-        "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-old line\n+new line\n",
-    },
-  };
-}

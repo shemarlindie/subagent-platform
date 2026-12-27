@@ -17,7 +17,6 @@ import { Failure } from "../../ui/feedback.tsx";
 import { NavRow } from "../../ui/nav-row.tsx";
 import { Notice } from "../../ui/notice.tsx";
 import { view } from "../../ui/view.ts";
-import { ChangeSummary } from "../changes/file-list.tsx";
 import { LatestUpdate } from "../chat/latest-update.tsx";
 import { CurrentStep } from "../chat/plan.tsx";
 import { Stop } from "../chat/stop.tsx";
@@ -62,9 +61,6 @@ function DeskHeader({ task }: { task: Task }) {
 }
 
 function Destinations({ task }: { task: Task }) {
-  const { changeCounts } = view().state;
-
-  const counts = changeCounts?.task === task.id ? changeCounts.data : undefined;
   const turns = `${task.turn} turn${task.turn === 1 ? "" : "s"}`;
 
   return (
@@ -73,11 +69,6 @@ function Destinations({ task }: { task: Task }) {
         id="conversation"
         {...taskLinks.conversation}
         detail={task.unread ? "Unread" : turns}
-      />
-      <NavRow
-        id="tab-changes"
-        {...taskLinks.changes}
-        detail={counts && <ChangeSummary {...counts} />}
       />
       <NavRow id="worker" {...taskLinks.worker} detail={workerSummary(task)} />
       <MarkRead task={task} />

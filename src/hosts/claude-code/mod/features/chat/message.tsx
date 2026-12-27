@@ -66,19 +66,13 @@ function SentMessage({ message }: { message: ConversationMessage }) {
   const parent = message.from === "parent";
 
   return (
-    <Box key={message.id} flexDirection="column">
-      <SentBubble parent={parent}>
-        {parent && !slashCommand(message.text) ? (
-          <WorkerMarkdown text={message.text} />
-        ) : (
-          <CommandText
-            text={message.text}
-            size={parent ? "body" : "footnote"}
-          />
-        )}
-      </SentBubble>
-      <MessageFooter message={message} />
-    </Box>
+    <SentBubble parent={parent}>
+      {parent && !slashCommand(message.text) ? (
+        <WorkerMarkdown text={message.text} />
+      ) : (
+        <CommandText text={message.text} size={parent ? "body" : "footnote"} />
+      )}
+    </SentBubble>
   );
 }
 
@@ -93,11 +87,11 @@ type MessageProps = {
 /** One message, with its attachments and how its turn ended. */
 export function Message({ task, message, streaming, outcome }: MessageProps) {
   const fromWorker = message.from === "worker";
-  const recordedReply = fromWorker && !streaming;
   const wrapUp = message.wrap_up;
 
   // A page of twelve replies must leave room for controls and attachments.
   const long = message.text.length > 5000;
+  const text = long ? message.text.slice(0, 150) : message.text;
 
   return (
     <Box
@@ -110,20 +104,21 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
         <NavRow
           id={`full-${message.id}`}
           label="Read full message"
-          subtitle={message.text.slice(0, 150)}
+          subtitle={text}
           onPress={() => inspect({ kind: "text", message })}
         />
       )}
       {!long &&
         (fromWorker ? (
           <WorkerMarkdown
-            text={message.text}
+            text={text}
             folder={task.workspace ?? task.repository}
           />
         ) : (
           <SentMessage message={message} />
         ))}
-      {recordedReply &&
+      {fromWorker &&
+        !streaming &&
         citationParts(message.text).map((part, index) =>
           typeof part === "string" ? null : (
             <NavRow
@@ -146,7 +141,14 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
           attachments={message.attachments}
         />
       ) : null}
-      {recordedReply && <MessageFooter message={message} outcome={outcome} />}
+      {!streaming && (
+        <MessageFooter
+          task={task}
+          message={message}
+          outcome={outcome}
+          replyLength={text.length}
+        />
+      )}
     </Box>
   );
 }

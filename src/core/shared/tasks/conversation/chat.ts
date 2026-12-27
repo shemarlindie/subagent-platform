@@ -12,6 +12,9 @@ import {
   MESSAGE_EVENTS,
   type ConversationMessage,
 } from "./messages.ts";
+import { turnResults, type TurnOutcome } from "./turn-results.ts";
+
+export type { TurnOutcome } from "./turn-results.ts";
 
 /**
  * Events Chat is built from, besides compaction markers. Input requests add
@@ -21,7 +24,6 @@ import {
 export const CHAT_EVENTS = [
   "agent.compacted",
   ...MESSAGE_EVENTS,
-  "task.turn_ended",
   "task.failed",
   "task.folder_trusted",
   "task.session_started",
@@ -39,6 +41,7 @@ export const CHAT_EVENTS = [
  */
 export const isChatEvent = (type: string, data: Record<string, unknown>) =>
   CHAT_EVENTS.includes(type) ||
+  (type === "task.interrupted" && data.reason === "service_restart") ||
   ((type === "tool.started" || type === "tool.completed") &&
     (data.agent_origin !== undefined || data.child_lifecycle !== undefined)) ||
   (type === "tool.completed" &&
@@ -47,17 +50,7 @@ export const isChatEvent = (type: string, data: Record<string, unknown>) =>
   (type === "claude.activity" &&
     (data.subtype === "compact_boundary" || data.compact_result === "failed"));
 
-type ChatEvent = { id: string; event_id: number; timestamp: string };
-
-/** How a turn ended, for its outcome row. */
-export type TurnOutcome = ChatEvent &
-  Pick<
-    EventPayloadMap["task.turn_ended"],
-    "turn" | "outcome" | "runtime_ms" | "cost_usd"
-  > & {
-    kind: "outcome";
-    error?: string;
-  };
+type ChatEvent = { id: string; event_id: number };
 
 /** A small marker between messages. */
 export type ChatNote = ChatEvent & {
@@ -81,6 +74,8 @@ export type ChatMessage = {
   id: string;
   event_id: number;
   message: ConversationMessage;
+  /** A late edit refreshes the row without moving the user's read position. */
+  files_event_id?: number;
 };
 
 /** Answers to the worker's questions, from whoever answered them. */
@@ -121,7 +116,6 @@ export type ChatItem =
 const eventFields = (e: Event) => ({
   id: `evt_${e.id}`,
   event_id: e.id,
-  timestamp: e.timestamp,
 });
 
 /** The note for a failure that no turn outcome shows. */
@@ -276,11 +270,15 @@ function replacedVisual(items: ChatItem[], marker: ChatItem) {
   return true;
 }
 
-function chatMessage(message: ConversationMessage): ChatMessage {
+function chatMessage(
+  message: ConversationMessage,
+  update?: number,
+): ChatMessage {
   return {
     kind: "message",
     id: message.id,
     event_id: message.event_id,
+    ...(message.kind === "reply" && update && { files_event_id: update }),
     message,
   };
 }
@@ -311,8 +309,9 @@ function showMessage(
  * compaction's note stands in for the output of the command that ran it.
  */
 export function chatItems(task: Task, events: Event[]): ChatItem[] {
-  const sorted = [...events].sort((a, b) => a.id - b.id);
+  const sorted = events.toSorted((a, b) => a.id - b.id);
   const [request, ...messages] = conversation(task, sorted);
+  const { outcomes, updates } = turnResults(sorted);
   const children = childChatItems(sorted, task.provider === "codex");
   const compactedTurns = new Set<number>();
   const items: ChatItem[] = [chatMessage(request)];
@@ -327,23 +326,15 @@ export function chatItems(task: Task, events: Event[]): ChatItem[] {
       next++;
 
       if (showMessage(message, e, compactedTurns)) {
-        items.push(chatMessage(message));
+        items.push(chatMessage(message, updates.get(message.turn)));
       }
     }
 
-    const turnEnded = eventPayload(e, "task.turn_ended");
+    const outcome = outcomes.get(e.id);
     const failed = eventPayload(e, "task.failed");
     turn = eventPayload(e, "task.started")?.turn ?? turn;
 
-    if (turnEnded) {
-      const outcome: TurnOutcome = {
-        kind: "outcome",
-        id: `turn_${turnEnded.turn}_${e.id}`,
-        event_id: e.id,
-        timestamp: e.timestamp,
-        ...turnEnded,
-      };
-
+    if (outcome) {
       items.push(outcome);
       failedOutcome = outcome.outcome === "failed" ? outcome : undefined;
     } else if (failed) {

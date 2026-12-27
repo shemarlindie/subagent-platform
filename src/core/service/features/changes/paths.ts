@@ -1,16 +1,14 @@
 import { realpathSync } from "node:fs";
 import { stat } from "node:fs/promises";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-} from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
-import { untrustedNetworkPath } from "../workspaces/workspace.ts";
+import { untrustedNetworkPath, within } from "../workspaces/workspace.ts";
+
+function missing(error: unknown) {
+  const { code } = error as NodeJS.ErrnoException;
+
+  return code === "ENOENT" || code === "ENOTDIR";
+}
 
 /**
  * Resolve missing targets through their nearest existing parent, including
@@ -21,8 +19,7 @@ function canonical(path: string): string {
   try {
     return realpathSync.native(path);
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+    if (!missing(error)) throw error;
     const parent = dirname(path);
     if (parent === path) throw error;
 
@@ -30,58 +27,37 @@ function canonical(path: string): string {
   }
 }
 
-/** Tool paths are canonical workspace-relative paths, excluding Git metadata. */
-export function changePath(workspace: string, path: string) {
+/** Resolve both names against the same checkout, excluding Git metadata. */
+function workspacePath(workspace: string, path: string) {
   const root = realpathSync.native(workspace);
   const requested = resolve(workspace, path);
   if (untrustedNetworkPath(requested, [workspace, root])) return undefined;
-  const target = canonical(requested);
-  const rel = relative(root, target);
+  const absolute = canonical(requested);
+  if (!within(root, absolute)) return undefined;
+  const rel = relative(root, absolute);
+  if (!rel || rel.split(/[\\/]/).includes(".git")) return undefined;
 
-  if (
-    !rel ||
-    rel === ".." ||
-    rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) ||
-    isAbsolute(rel) ||
-    rel.split(/[\\/]/).includes(".git")
-  ) {
-    return undefined;
-  }
-
-  return rel.split(sep).join("/");
+  return { absolute, relative: rel.split(sep).join("/") };
 }
 
-const missing = (error: unknown) =>
-  ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
+/** A canonical workspace-relative name, including for a deleted file. */
+export const changePath = (workspace: string, path: string) =>
+  workspacePath(workspace, path)?.relative;
 
 /**
- * The absolute path of a regular file in a task workspace, for the host to
- * open. `path` is workspace-relative or absolute. Rejects paths outside the
- * workspace or in Git metadata, after resolving symlinks. The host opens the
- * path later, so a worker that changes the workspace in between can move
- * what it names.
+ * A regular file the host can open. The worker can still change the file
+ * between this check and the host opening it.
  */
-export async function workspaceFilePath(
-  workspace: string | undefined,
-  path: string,
-) {
-  if (!workspace) throw new Error("The task has no workspace yet.");
-  let relative: string | undefined;
+export async function workspaceFilePath(workspace: string, path: string) {
+  const file = workspacePath(workspace, path);
 
-  try {
-    relative = changePath(workspace, path);
-  } catch (error) {
-    if (!missing(error)) throw error;
-    throw new Error("The task workspace was removed.", { cause: error });
-  }
-
-  if (relative === undefined) {
+  if (!file) {
     throw new Error(
       `${path} is outside the task workspace or in Git metadata.`,
     );
   }
 
-  const absolute = join(realpathSync.native(workspace), relative);
+  const { absolute, relative } = file;
 
   const info = await stat(absolute).catch((error: unknown) => {
     if (missing(error)) throw new Error(`${relative} doesn't exist.`);

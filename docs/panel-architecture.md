@@ -28,8 +28,9 @@ Code API calls in their respective renderers. The
 and steering to chat. Ask the user if a feature's scope is unclear. Note any
 intentional differences in the pull request.
 
-Run `npm run check` to type check and build both panels.
-[Capture](ui-verification.md#drive-either-panel) the affected states in each.
+Try the first working interaction in both panels with the same fixture.
+[Compare](ui-verification.md#drive-either-panel) the affected states side by
+side.
 
 ## State ownership and component patterns
 
@@ -37,10 +38,6 @@ Run `npm run check` to type check and build both panels.
 one view read at a time and drops stale views. `TaskDetailLoader` merges Chat
 and Activity and reads turn history. `TaskSelection` tracks the current task and
 tab so outdated reads cannot replace a newer selection.
-
-Actions are grouped by concern: `selection`, `taskActions`, `newTasks`,
-`projects`, `changes`, `taskDetails`, `dialogs`, `panelSettings`, `session` and
-`undo`. Dialogs submit through `controller.submit`.
 
 Render from the current snapshot. Read changing values with
 `controller.getSnapshot()` in action handlers. Keep scope checks in the
@@ -123,9 +120,8 @@ The controller keeps session memory apart from view state that can survive a
 reload.
 
 - **Session memory:** `controller.session` (`app/state/session/`) holds per-task
-  tabs, composer visibility, reading positions, opened and viewed files in
-  Changes, question answers and new-task options. It lasts until the controller
-  is replaced.
+  tabs, composer visibility, reading positions, question answers and new-task
+  options. It lasts until the controller is replaced.
 - **Composer model and reasoning:** saved on the service as profile settings.
   See [New-task composer](#new-task-composer).
 - **Panel settings:** display preferences such as worker icons are service
@@ -149,9 +145,8 @@ what survives a restart.
 
 ## Feature integration points
 
-- **Changes** (`features/changes/`) owns change reads, file selection, worktree
-  actions and the Changes tab. File viewers stay in `features/file-preview/` so
-  other views can reuse them.
+- **Chat** keeps file summaries with the turn that owns them. Both hosts use the
+  display rules in `features/tasks/chat/files/`.
 - **Unread** (`features/tasks/unread/`) owns read tracking. The service stores
   read state. The panel updates the list optimistically and reconciles on
   refresh. Chat records only content it has loaded and shown at the latest

@@ -3,7 +3,6 @@ import {
   useController,
   useSnapshot,
 } from "../../../../app/state/controller-context.tsx";
-import { findTask } from "../../../../app/state/selectors.ts";
 import { Button } from "../../../../shared/components/button/button.tsx";
 
 type AskReplyButtonProps = {
@@ -23,21 +22,14 @@ export function AskReplyButton({
 
   if (!threadMode) return null;
 
-  const ask = () => {
-    const task = findTask(controller.getSnapshot(), taskId);
-
-    if (task) {
-      controller.prepareHandoff(
-        task,
-        { kind: "reply", id: message.id },
-        message.text,
-      );
-    }
-  };
-
   return (
     <>
-      <Button variant="text" underline className="chat-handoff" onClick={ask}>
+      <Button
+        variant="text"
+        underline
+        className="chat-handoff"
+        onClick={() => controller.prepareHandoff(taskId, message)}
+      >
         Ask Codex about this reply
       </Button>
       {inline && <span aria-hidden="true">·</span>}

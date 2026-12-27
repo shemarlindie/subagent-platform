@@ -250,22 +250,13 @@ export function fixtureLaunchArgs(
 /**
  * Fixture tools the Vite dev server answers with the real service code
  * (dev/panel/fixture-service/service.ts), for behavior the browser fixtures cannot fake.
- * The browser fixtures do not answer them. Changes are read from real Git
- * repositories built from dev/panel/scenarios/change-fixtures.ts.
  */
 export const FIXTURE_SERVICE_TOOLS: string[] = [
-  "app_get_change_counts",
-  "app_get_change_list",
-  "app_get_file_change",
-  "get_changed_file",
-  "app_remove_worktree",
-  "app_delete_branch",
   "app_get_attachment",
   "app_get_attachment_path",
   "app_get_visual",
   "app_get_viewed_image",
   "app_stage_file",
-  "app_get_task_file_path",
 ];
 
 const FIXTURE_SERVICE_PATH = "/fixture-service/tools/";
@@ -312,7 +303,6 @@ const errorText = (error: unknown) =>
 // Keep mutations out of this list so the inspection toggle never delays writes.
 const fixtureReadTools = new Set([
   "browse_files",
-  "get_changed_file",
   "get_panel_context",
   "get_settings",
   "app_get_about",
@@ -320,9 +310,6 @@ const fixtureReadTools = new Set([
   "app_get_visual",
   "app_get_viewed_image",
   "app_get_original_response",
-  "app_get_change_counts",
-  "app_get_change_list",
-  "app_get_file_change",
   "app_get_turn_activity",
   "app_list_commands",
   "app_list_project_approvals",

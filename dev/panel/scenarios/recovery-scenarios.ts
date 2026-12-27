@@ -50,11 +50,6 @@ export const uncertainDeliveryTask: Task = {
 const crashError =
   "Claude exited unexpectedly. A command may still be running in this worktree.";
 
-/**
- * The worker exited mid-turn and left uncommitted edits in its worktree. The
- * turn is held for Retry turn, and removing the worktree or deleting the task
- * warns first. Its repository comes from change-fixtures.ts.
- */
 export const crashedWorktreeTask: Task = {
   ...taskBase,
   id: "preview-crashed-worktree",

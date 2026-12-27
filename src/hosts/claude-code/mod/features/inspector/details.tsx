@@ -31,7 +31,7 @@ export function Details({ task }: { task: Task }) {
   if (trust) return trust;
   const source = settingsSource(task);
 
-  const { Changes: _, ...facts } = taskFacts(
+  const facts = taskFacts(
     task,
     runtimeLive(task) ? liveTime() : Date.now(),
     state.host,

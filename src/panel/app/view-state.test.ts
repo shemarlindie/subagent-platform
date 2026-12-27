@@ -94,9 +94,8 @@ test("dialog flags use one per unique dialog while drafts stay in local storage"
       draft: { description: "private task request" },
     },
     {
-      kind: "file" as const,
+      kind: "handoff" as const,
       taskId: "task-1",
-      path: "src/config.ts",
     },
   ];
 
@@ -104,7 +103,7 @@ test("dialog flags use one per unique dialog while drafts stay in local storage"
 
   const url = new URL(browser.href);
   assert.equal(url.searchParams.get("dw_dlg_delegate"), "1");
-  assert.equal(url.searchParams.get("dw_dlg_file"), "1");
+  assert.equal(url.searchParams.get("dw_dlg_handoff"), "1");
   assert.equal(url.searchParams.has("dw_dlg_project"), false);
   assert.equal(browser.href.includes("private task request"), false);
 
@@ -113,7 +112,7 @@ test("dialog flags use one per unique dialog while drafts stay in local storage"
     dialogs,
   });
 
-  url.searchParams.delete("dw_dlg_file");
+  url.searchParams.delete("dw_dlg_handoff");
   browser.win.history.replaceState(browser.win.history.state, "", url);
 
   assert.deepEqual(browserUiState(browser.win).initial, {
@@ -128,7 +127,7 @@ test("dialog flags use one per unique dialog while drafts stay in local storage"
     false,
   );
 
-  assert.equal(new URL(browser.href).searchParams.has("dw_dlg_file"), false);
+  assert.equal(new URL(browser.href).searchParams.has("dw_dlg_handoff"), false);
 
   assert.deepEqual(browserUiState(browser.win).initial, {
     view: { selected: "task-1" },
@@ -225,12 +224,6 @@ test("action variants have distinct dialog flags", () => {
     { kind: "handoff" as const, taskId: "task-1" },
     { kind: "respond" as const, taskId: "task-1", requestId: "request-1" },
     { kind: "delete" as const, taskId: "task-3" },
-    { kind: "worktree" as const, action: "remove" as const, taskId: "task-1" },
-    {
-      kind: "worktree" as const,
-      action: "delete-branch" as const,
-      taskId: "task-2",
-    },
   ];
 
   browserUiState(browser.win).save({ view: {}, dialogs });
@@ -239,8 +232,6 @@ test("action variants have distinct dialog flags", () => {
   assert.equal(params.get("dw_dlg_handoff"), "1");
   assert.equal(params.get("dw_dlg_permission"), "1");
   assert.equal(params.get("dw_dlg_delete_task"), "1");
-  assert.equal(params.get("dw_dlg_worktree_remove"), "1");
-  assert.equal(params.get("dw_dlg_worktree_delete_branch"), "1");
   assert.equal(params.has("dw_dlg_control"), false);
   assert.deepEqual(browserUiState(browser.win).initial.dialogs, dialogs);
 });

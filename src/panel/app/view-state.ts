@@ -48,7 +48,7 @@ const filters: Filter[] = [
   "unread",
 ];
 
-const tabs: Tab[] = ["chat", "changes", "activity", "details"];
+const tabs: Tab[] = ["chat", "activity", "details"];
 
 const dialogKey = (id: PersistedDialogId) => `dw_dlg_${id}`;
 

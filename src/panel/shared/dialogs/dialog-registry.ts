@@ -2,8 +2,6 @@ import {
   attachmentDialog,
   draftAttachmentDialog,
 } from "../../features/attachments/attachment-dialog.tsx";
-import { changedFileDialog } from "../../features/changes/changed-file-preview.tsx";
-import { worktreeDialog } from "../../features/changes/worktree-form.tsx";
 import { delegateDialog } from "../../features/delegation/delegate-form.tsx";
 import { projectDialog } from "../../features/projects/project-form.tsx";
 import { removeMissingDialog } from "../../features/projects/remove-missing-form.tsx";
@@ -32,10 +30,8 @@ const registry: { [K in DialogKind]: DialogDefinition<K> } = {
   "project-reviews": projectReviewsDialog,
   delete: deleteTaskDialog,
   archive: archiveDialog,
-  file: changedFileDialog,
   attachment: attachmentDialog,
   "draft-attachment": draftAttachmentDialog,
-  worktree: worktreeDialog,
 };
 
 /** Looks up by the dialog's kind, which TypeScript cannot correlate with the entry. */

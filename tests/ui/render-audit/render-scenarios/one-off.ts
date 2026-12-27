@@ -5,7 +5,7 @@ import {
   addTask,
   askPermission,
   askQuestion,
-  showTab,
+  showActivity,
   type Scenario,
 } from "./scenario.ts";
 
@@ -172,7 +172,7 @@ export const oneOffScenarios: Scenario[] = [
   {
     label: "Expand an Activity group",
     group: "One-off",
-    prepare: showTab("activity"),
+    prepare: showActivity,
     change: async ({ user }) => {
       const timeline = screen.getByRole("region", { name: "Activity history" });
 
@@ -183,40 +183,6 @@ export const oneOffScenarios: Scenario[] = [
       if (!trigger) throw new Error("No collapsed Activity group");
       await user.click(trigger);
     },
-  },
-  {
-    label: "Mark a changed file viewed",
-    group: "One-off",
-    prepare: showTab("changes"),
-    change: ({ user }) =>
-      user.click(screen.getByRole("checkbox", { name: "Viewed src/a.ts" })),
-  },
-  {
-    label: "Open a changed file",
-    group: "One-off",
-    prepare: showTab("changes"),
-    change: ({ user }) => user.click(button("Preview src/a.ts")),
-  },
-  {
-    label: "Switch changed files",
-    group: "One-off",
-    prepare: async (mounted) => {
-      await showTab("changes")(mounted);
-      await mounted.user.click(button("Preview src/a.ts"));
-    },
-    // The open preview covers the file list, so this switches as its file menu does.
-    change: async ({ controller }) => {
-      await act(async () => controller.showChangedFile("logo.png"));
-    },
-  },
-  {
-    label: "Open the file preview options",
-    group: "One-off",
-    prepare: async (mounted) => {
-      await showTab("changes")(mounted);
-      await mounted.user.click(button("Preview src/a.ts"));
-    },
-    change: ({ user }) => user.click(button("File preview options")),
   },
   {
     label: "Copy a Chat message",

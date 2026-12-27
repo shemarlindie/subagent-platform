@@ -15,7 +15,7 @@ can't show, with **Launch: Global** and no task starts.
 ## 1. Pick the scope
 
 Name the feature area and the behaviors to check. Give each behavior an ID,
-such as `CH1` for the first Changes check.
+such as `CH1` for the first Chat check.
 [Delegated Work panel](../../../docs/panel-guide.md) describes the expected
 behavior. Then find what already exists for the area:
 
@@ -78,9 +78,8 @@ shows how to sign in and call tools as an agent. Reuse `startTask`, `send` and
 
 - Names match partially by default, so "Reviewer" also matches "Security
   reviewer". Pass `exact: true` for fixed names, and an anchored pattern for
-  names with changing text. The Changes tab reads "Changes 8", and a task
-  row's name adds its profile and elapsed time, so match them with
-  `/^Changes/` and `/^<title>/`.
+  names with changing text. A task row's name adds its profile and elapsed
+  time, so match it with `/^<title>/`.
 - Check host calls, such as a sent message or an opened file, with the
   capture command's `--log` step.
 - Reload the page to confirm a change persisted. Wait for the mutation to

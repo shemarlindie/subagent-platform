@@ -1,9 +1,11 @@
 import type { MessageAttachment } from "../../attachments/model.ts";
+import type { TurnChanges } from "../../changes/turn-changes.ts";
 import type { Event } from "../../events/types.ts";
 import type { Delivery, Sender, TaskView } from "../model.ts";
 import type { AgentVisualPayload } from "../visual-contract.ts";
 import { visualId, visualPlaceholder } from "../visual.ts";
 import type { WrapUp } from "../wrap-up-contract.ts";
+import type { TurnOutcome } from "./turn-results.ts";
 
 /** Events a conversation is derived from, besides the task's own request. */
 export const MESSAGE_EVENTS = [
@@ -12,10 +14,19 @@ export const MESSAGE_EVENTS = [
   "agent.message",
   "agent.reply",
   "agent.visual",
+  "task.turn_ended",
+  "task.files_updated",
 ];
 
 /** The id of a task's request in its conversation and attachments. */
 export const REQUEST_ID = "request";
+
+export type ConversationEntry = ConversationMessage | TurnOutcome;
+
+/** Completed turns show edits on the reply. Other turns use the outcome. */
+export const showsTurnFiles = (entry: ConversationEntry) =>
+  entry.kind === "reply" ||
+  (entry.kind === "outcome" && entry.outcome !== "completed");
 
 /** One message in a task's conversation. */
 export type ConversationMessage = {
@@ -43,6 +54,8 @@ export type ConversationMessage = {
   attachments?: MessageAttachment[];
   /** A reply's wrap-up from the worker. */
   wrap_up?: WrapUp;
+  /** The recorded net edits on a final reply. */
+  changes?: TurnChanges;
   /** A visual's published file, when the caller gives `conversation` its folder. */
   path?: string;
 };
@@ -71,7 +84,7 @@ function visualLine(
 }
 
 /**
- * A task's conversation from its events, in order: its request, the
+ * Build a conversation from events in ID order. It includes the request, the
  * messages the user and parent sent, the worker's messages and each
  * successful turn's reply, with a line for each visual the worker showed. A
  * reply that repeats the turn's last worker message takes that message's
@@ -99,9 +112,7 @@ export function conversation(
     },
   ];
 
-  for (const { id: event_id, timestamp, view } of events.toSorted(
-    (a, b) => a.id - b.id,
-  )) {
+  for (const { id: event_id, timestamp, view } of events) {
     if (view.kind !== "known") continue;
     const position = { event_id, timestamp, turn };
 

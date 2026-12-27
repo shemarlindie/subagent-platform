@@ -132,11 +132,6 @@ const panelSchema = z
       "Wrap lines in attachment previews",
       "Wrap long lines instead of scrolling sideways. Set from the preview's options menu.",
     ),
-    changes_wrap_lines: settingSwitch(
-      false,
-      "Wrap lines in Changes previews",
-      "Wrap long lines in changed files and diffs instead of scrolling sideways. Set from the preview's options menu.",
-    ),
   })
   .meta({ userOnly: true })
   .prefault({});

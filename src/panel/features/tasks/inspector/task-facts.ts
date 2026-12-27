@@ -42,10 +42,6 @@ function taskDate(timestamp: string, preferences?: UserDateTimePreferences) {
   });
 }
 
-/**
- * What Details lists, by label and in order. `Changes` holds the place of the
- * change totals, which are read separately.
- */
 export function taskFacts(
   task: Task,
   now: number,
@@ -65,7 +61,6 @@ export function taskFacts(
       : {}),
     Workspace: task.workspace ?? "Preparing",
     ...(task.branch ? { Branch: task.branch } : {}),
-    Changes: "",
     Repository: task.repository,
     ...(task.checkout_branch ? { "Launch branch": task.checkout_branch } : {}),
     "Workspace strategy":

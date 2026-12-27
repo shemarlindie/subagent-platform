@@ -7,6 +7,7 @@ import { test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
 import type { RunContext } from "../../providers/types.ts";
+import { readMessages } from "../conversation/message-poll.ts";
 import { Store } from "../storage/store.ts";
 import {
   eventData,
@@ -703,7 +704,9 @@ test("runtime budget expiry retains recorded edits", async () => {
     assert.deepEqual(eventData(store, task.id, "agent.reply"), []);
 
     assert.deepEqual(
-      c.changes.changes(stopped).files.map((file) => file.path),
+      readMessages(store, c.visuals, "alice", stopped.id, 0)
+        .messages.at(-1)
+        ?.changes?.files.map((file) => file.path),
       ["before-budget.txt"],
     );
   } finally {

@@ -54,6 +54,7 @@ childPlan.add("task.instruction", {
 });
 
 childPlan.add("task.started", { turn: 2 });
+childPlan.add("task.files_updated", { service_turn: 1 });
 
 childPlan.add("tool.completed", {
   id: "finish-history",

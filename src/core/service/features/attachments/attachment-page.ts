@@ -12,11 +12,15 @@ import {
   type FilePage,
   type MessageAttachment,
 } from "../../../shared/attachments/model.ts";
-import {
-  decodeFileCursor,
-  encodeFileCursor,
-} from "../../../shared/changes/changes.ts";
 import { OPEN_FLAGS } from "./project-file.ts";
+
+function decodeFileCursor(cursor: string) {
+  const [, revision, offset] = /^([0-9a-f]{64}):(\d+)$/.exec(cursor) ?? [];
+
+  if (!revision || !offset) throw new Error("Invalid file cursor");
+
+  return { revision, offset: Number(offset) };
+}
 
 /** One version of a stored file, recognized without reading its content. */
 const revisionOf = (info: BigIntStats) =>
@@ -115,7 +119,7 @@ export async function filePage(
     const size = Number(info.size);
     const revision = revisionOf(info);
 
-    if (page && page.tree !== revision) {
+    if (page && page.revision !== revision) {
       throw new Error("The file changed while it was read");
     }
 
@@ -158,7 +162,7 @@ export async function filePage(
         ? { encoding: "base64" as const, mime_type: expected.mime_type }
         : {}),
       content,
-      ...(stop < size ? { next_cursor: encodeFileCursor(revision, stop) } : {}),
+      ...(stop < size ? { next_cursor: `${revision}:${stop}` } : {}),
     };
   } finally {
     await file.close();

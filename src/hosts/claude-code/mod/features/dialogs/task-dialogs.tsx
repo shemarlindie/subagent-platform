@@ -15,7 +15,7 @@ import { dialogField } from "./dialog-field.ts";
 import { ParentMessage } from "./parent-message.tsx";
 import { PendingWork } from "./pending-work.tsx";
 
-/** Sends this session a message about a task, a reply or a file. */
+/** Sends this session a message about a task or reply. */
 export function HandoffForm({ dialog }: { dialog: HandoffDialog }) {
   const message = dialogField(
     "handoff",

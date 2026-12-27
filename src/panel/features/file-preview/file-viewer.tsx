@@ -1,8 +1,6 @@
 import { memo, useMemo } from "react";
 
 import { CodeView } from "./code/code-view.tsx";
-import { DiffFile } from "./diff/diff-file.tsx";
-import { type ParsedDiffFile } from "./diff/diff-format.ts";
 import { DiffView } from "./diff/diff-view.tsx";
 import {
   delimiterOf,
@@ -18,15 +16,12 @@ import { TableView } from "./table/table-view.tsx";
 type FileViewerProps = {
   file: PreviewFile;
   view: FileView;
-  /** The file's own diff, for the `changes` view. */
-  diff?: ParsedDiffFile;
 };
 
 // Skip rebuilding a large view tree during urgent tab switches.
 export const FileViewer = memo(function FileViewer({
   file,
   view,
-  diff,
 }: FileViewerProps) {
   const rows = useMemo(
     () =>
@@ -54,13 +49,5 @@ export const FileViewer = memo(function FileViewer({
       );
     case "source":
       return source ? <CodeView {...source} /> : null;
-    case "changes":
-      return (
-        diff && (
-          <div className="diff-view">
-            <DiffFile file={diff} initiallyOpen />
-          </div>
-        )
-      );
   }
 });

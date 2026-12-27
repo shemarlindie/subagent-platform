@@ -1,7 +1,7 @@
 import type { RenderChildren } from "claude-code";
 
 import { actionPress, type PressProps } from "./action.tsx";
-import { Box, Button } from "./elements.ts";
+import { Box, Button, Text } from "./elements.ts";
 import { MARK_COLUMNS } from "./marked.tsx";
 import { isTerminal, view } from "./view.ts";
 
@@ -57,6 +57,23 @@ export const RowButton = ({
     button
   );
 };
+
+/** Keep a row’s count or status beside the label even if the label shrinks. */
+export function RowDetail({ children }: { children?: RenderChildren }) {
+  if (!children) return null;
+
+  return (
+    <Box flexShrink={0}>
+      {typeof children === "string" ? (
+        <Text dimColor size="footnote" tabular>
+          {children}
+        </Text>
+      ) : (
+        children
+      )}
+    </Box>
+  );
+}
 
 /** What a pressable marked row shows below it, in line with its text. */
 export const RowBody = ({ children }: { children?: RenderChildren }) => (

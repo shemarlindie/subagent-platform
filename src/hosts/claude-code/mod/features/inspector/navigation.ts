@@ -8,7 +8,7 @@ import { projectReview } from "../projects/project-review.ts";
 type DeskPage =
   "desk" | "conversation" | "plan" | "actions" | "worker" | "usage";
 
-type Destination = DeskPage | "changes" | "details";
+type Destination = DeskPage | "details";
 
 const PAGE = "preview:page";
 const TURN = "preview:turn";
@@ -16,7 +16,7 @@ const NEW_FROM = "preview:new-from";
 
 /** Shared tabs still own their reads. The chat tab hosts the desk and its pages. */
 export function taskPage(state: Snapshot, local: LocalState): Destination {
-  if (state.tab === "changes" || state.tab === "details") return state.tab;
+  if (state.tab === "details") return state.tab;
 
   return local.get<DeskPage>(PAGE, "desk");
 }
@@ -46,7 +46,7 @@ export function showPage(page: Destination) {
   const { controller, local } = view();
   const state = controller.getSnapshot();
 
-  const tab = page === "changes" || page === "details" ? page : "chat";
+  const tab = page === "details" ? page : "chat";
 
   local.forget("preview:inspect");
   local.forget(NEW_FROM);
@@ -71,11 +71,6 @@ export const taskLinks = {
     icon: "message",
     label: "Conversation",
     onPress: showConversation,
-  },
-  changes: {
-    icon: "diff",
-    label: "Changes",
-    onPress: () => showPage("changes"),
   },
   worker: {
     icon: "sliders",

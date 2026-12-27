@@ -22,7 +22,6 @@ import {
 } from "./control-test-harness.ts";
 import type { Control } from "./control.ts";
 import { setTasksArchived } from "./task-archive.ts";
-import { deleteTaskBranch, removeTaskWorktree } from "./task-worktree.ts";
 
 test("worktree branches use the owner's prefix, and Git rejects invalid names", async () => {
   const { c, store, repo, dir } = await setup();
@@ -87,97 +86,10 @@ test("worktree branches use the owner's prefix, and Git rejects invalid names", 
   }
 });
 
-test("a stopped task's worktree is removed, keeping the branch, then the branch can be deleted", async () => {
+test("a follow-up restores the missing worktree from its branch or base without pruning another worktree", async () => {
   const { c, store, repo, dir } = await setup();
 
-  const branches = () =>
-    execFileSync("git", [
-      "-C",
-      repo,
-      "branch",
-      "--list",
-      "--format=%(refname:short)",
-      "agent/*",
-    ])
-      .toString()
-      .trim();
-
-  const pins = () =>
-    execFileSync("git", ["-C", repo, "for-each-ref", "refs/agent-tasks"])
-      .toString()
-      .trim();
-
   try {
-    const running = await c.start("alice", input(repo, "[input]"), testHost);
-    await until(() => !!store.get(running.id, "alice").pending_input);
-
-    await assert.rejects(
-      removeTaskWorktree(c, "alice", running.id),
-      /Wait until the task stops/,
-    );
-
-    await c.interrupt("alice", running.id);
-    const t = store.get(running.id, "alice");
-
-    await assert.rejects(
-      deleteTaskBranch(c, "alice", t.id),
-      /Remove the worktree before deleting its branch/,
-    );
-
-    // Uncommitted work is listed, not discarded, until the user confirms.
-    assert.ok(t.workspace);
-    await writeFile(join(t.workspace, "draft.txt"), "draft\n");
-
-    assert.deepEqual(await removeTaskWorktree(c, "alice", t.id), {
-      status: "uncommitted",
-      files: ["draft.txt"],
-    });
-
-    assert.deepEqual(await removeTaskWorktree(c, "alice", t.id, true), {
-      status: "removed",
-    });
-
-    assert.equal(branches(), t.branch);
-    assert.equal(store.get(t.id, "alice").workspace_removed, true);
-    assert.equal(pins(), "");
-
-    await assert.rejects(
-      removeTaskWorktree(c, "alice", t.id),
-      /already removed/,
-    );
-
-    assert.deepEqual(await deleteTaskBranch(c, "alice", t.id), {
-      status: "deleted",
-    });
-
-    assert.equal(branches(), "");
-    assert.equal(store.get(t.id, "alice").branch_deleted, true);
-    assert.equal(pins(), "");
-
-    // Each outcome is a task event.
-    assert.deepEqual(
-      store
-        .events(t.id, "alice")
-        .filter(
-          (e) =>
-            e.type.startsWith("task.worktree") ||
-            e.type.startsWith("task.branch"),
-        )
-        .map((e) => [e.type, e.data]),
-      [
-        [
-          "task.worktree_removed",
-          { path: t.workspace, branch: t.branch, forced: true },
-        ],
-        ["task.branch_deleted", { branch: t.branch }],
-      ],
-    );
-
-    // Another user can't act on the task.
-    await assert.rejects(removeTaskWorktree(c, "bob", t.id));
-
-    // The next message recreates the worktree: from its branch, or from the
-    // base commit once the branch is gone too.
     const paused = await c.start("alice", input(repo, "[input]"), testHost);
     await until(() => !!store.get(paused.id, "alice").pending_input);
     await c.interrupt("alice", paused.id);
@@ -190,19 +102,27 @@ test("a stopped task's worktree is removed, keeping the branch, then the branch 
     execFileSync("git", ["-C", repo, "worktree", "add", "--detach", other]);
     await rename(other, `${other}-moved`);
     await rm(deleted, { recursive: true });
+
+    await assert.rejects(
+      c.workspaces.workspaceForRead(store.get(paused.id, "alice")),
+      /workspace was removed/,
+    );
+
     await c.send("alice", paused.id, "Carry on", "user");
     await until(() => store.get(paused.id, "alice").status === "completed");
     const resumed = store.get(paused.id, "alice").workspace;
     assert.ok(resumed && existsSync(resumed));
     await rename(`${other}-moved`, other);
     execFileSync("git", ["-C", other, "status"]);
-    await removeTaskWorktree(c, "alice", paused.id);
-    await deleteTaskBranch(c, "alice", paused.id);
+    const { branch } = store.get(paused.id, "alice");
+    assert.ok(branch);
+    execFileSync("git", ["-C", repo, "worktree", "remove", resumed]);
+    execFileSync("git", ["-C", repo, "branch", "-D", branch]);
     await c.send("alice", paused.id, "Once more", "user");
     await until(() => store.get(paused.id, "alice").turn === 3);
     await until(() => store.get(paused.id, "alice").status === "completed");
     const recreated = store.get(paused.id, "alice");
-    assert.equal(branches(), recreated.branch);
+    assert.equal(recreated.branch, branch);
     assert.ok(recreated.workspace);
 
     assert.equal(
@@ -256,13 +176,7 @@ test("archive cleanup an hour later removes clean worktrees and keeps those with
     assert.equal(archivedClean.workspace_removed, true);
     assert.ok(archivedClean.workspace && !existsSync(archivedClean.workspace));
 
-    execFileSync("git", [
-      "-C",
-      repo,
-      "rev-parse",
-      "--verify",
-      `refs/heads/${archivedClean.branch}`,
-    ]);
+    await assertBranchExists(archivedClean);
 
     assert.equal(store.get(dirty.id, "alice").workspace_removed, undefined);
     assert.ok(existsSync(join(dirtyPath, "draft.txt")));
@@ -355,13 +269,13 @@ test("an undo during a session archive leaves the session unarchived", async () 
  * `releaseAll` stops holding, so closing never waits on a held removal.
  */
 function holdRemovals(c: Control) {
-  const remove = c.workspaces.removeWorktree.bind(c.workspaces);
+  const remove = c.workspaces.removeCleanWorktree.bind(c.workspaces);
   const held: (() => void)[] = [];
   let holding = true;
 
-  vi.spyOn(c.workspaces, "removeWorktree").mockImplementation(
-    async (t, force) => {
-      const result = await remove(t, force);
+  vi.spyOn(c.workspaces, "removeCleanWorktree").mockImplementation(
+    async (t) => {
+      const result = await remove(t);
       if (holding) await new Promise<void>((resolve) => held.push(resolve));
 
       return result;
@@ -413,7 +327,8 @@ test("a worktree removal holds the task's next turn and its deletion until it fi
 
     // Deletion waits too, so removal can't save the deleted task again.
     const discard = vi.spyOn(c.workspaces, "discard");
-    const removing = removeTaskWorktree(c, "alice", t.id);
+    await setTasksArchived(c, "alice", [t.id], true).sessions;
+    const removing = cleanLater(c);
     await until(() => removals.held() === 1);
     const deleting = c.delete("alice", t.id);
     assert.equal(discard.mock.calls.length, 0);
@@ -495,7 +410,7 @@ test("archiving again during cleanup cancels the old cleanup and waits an hour",
   }
 });
 
-test("cleanup skips a task with a worktree change running, and a later sweep cleans it", async () => {
+test("overlapping sweeps leave cleanup to the one already removing the worktree", async () => {
   const { c, store, repo } = await setup();
   const removals = holdRemovals(c);
 
@@ -510,7 +425,7 @@ test("cleanup skips a task with a worktree change running, and a later sweep cle
     const t = await c.start("alice", input(repo), testHost);
     await until(() => store.get(t.id, "alice").status === "completed");
     await setTasksArchived(c, "alice", [t.id], true).sessions;
-    const removing = removeTaskWorktree(c, "alice", t.id);
+    const removing = cleanLater(c);
     await until(() => removals.held() === 1);
     await cleanLater(c);
     assert.deepEqual(due(), [t.id]);
@@ -569,7 +484,11 @@ test("shutdown waits for a worktree removal and stops archive cleanup", async ()
     assert.equal(closeStore.mock.calls.length, 0);
     removals.release();
     await Promise.all([closing, cleanup]);
-    assert.equal(vi.mocked(c.workspaces.removeWorktree).mock.calls.length, 1);
+
+    assert.equal(
+      vi.mocked(c.workspaces.removeCleanWorktree).mock.calls.length,
+      1,
+    );
   } finally {
     // The harness closes the service after the test.
     removals.releaseAll();

@@ -157,7 +157,7 @@ test("restores saved dialogs in order and removes each deliberate close", async 
       {
         kind: "handoff",
         taskId: "task-1",
-        target: { kind: "file", path: "src/auth.ts" },
+        target: { kind: "reply", id: "selected" },
         draft: { message: "continue the migration" },
       },
     ],
@@ -169,7 +169,7 @@ test("restores saved dialogs in order and removes each deliberate close", async 
   const handoff = controller.getSnapshot().dialog;
   assert.equal(handoff?.kind, "handoff");
   if (handoff?.kind !== "handoff") throw new Error("Expected targeted handoff");
-  assert.deepEqual(handoff.target, { kind: "file", path: "src/auth.ts" });
+  assert.deepEqual(handoff.target, { kind: "reply", id: "selected" });
 
   assert.deepEqual(controller.dialogs.draft("handoff"), {
     message: "continue the migration",
@@ -194,7 +194,7 @@ test("restores saved dialogs in order and removes each deliberate close", async 
   assert.equal(saved.at(-1)?.dialogs, undefined);
 });
 
-test("closing a restored preview immediately skips unavailable and stale dialogs beneath it", async () => {
+test("closing a restored dialog immediately skips unavailable and stale dialogs beneath it", async () => {
   const current = task("task-1");
 
   current.pending_input = {
@@ -217,14 +217,14 @@ test("closing a restored preview immediately skips unavailable and stale dialogs
       { kind: "respond", taskId: current.id, requestId: "old-request" },
       { kind: "remove-project", repository: "/repo/missing" },
       { kind: "handoff", taskId: "missing-task" },
-      { kind: "file", taskId: current.id, path: "src/auth.ts" },
+      { kind: "delete", taskId: current.id },
     ],
   });
 
   transport.tasks = [current];
 
   await controller.start();
-  assert.equal(controller.getSnapshot().dialog?.kind, "file");
+  assert.equal(controller.getSnapshot().dialog?.kind, "delete");
 
   controller.dismiss();
 
@@ -352,28 +352,6 @@ test("a restored filter with no matches falls back to precedence and is removed 
   );
 
   assert.equal(saved.at(-1)?.view.filter, undefined);
-});
-
-test("the file preview moves between changed files and saves where it is", async () => {
-  const { controller, transport, saved } = setupWithViewState({ view: {} });
-  transport.tasks = [task("task-1")];
-
-  await controller.start();
-
-  // Only an open file preview moves.
-  controller.showChangedFile("src/b.ts");
-  assert.equal(controller.getSnapshot().dialog, undefined);
-
-  controller.open({ kind: "file", task: task("task-1"), path: "src/a.ts" });
-  controller.showChangedFile("src/b.ts");
-
-  const dialog = controller.getSnapshot().dialog;
-
-  assert.equal(dialog?.kind === "file" && dialog.path, "src/b.ts");
-
-  assert.deepEqual(saved.at(-1)?.dialogs, [
-    { kind: "file", taskId: "task-1", path: "src/b.ts" },
-  ]);
 });
 
 test("a refresh that changes nothing notifies no subscriber and saves no view state", async () => {
