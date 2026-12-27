@@ -48,19 +48,17 @@ message takes up to 20 files totaling 50 MiB.
 
 ### Review a checkout
 
-Review the worker, checkout and
-[settings access](configuration.md#session-restrictions) in Chat or **Needs
-you**. **Needs you** includes starts hidden by the project filter. Your answer
+**Needs you** shows pending starts across project filters. You can also review
+[settings access](configuration.md#session-restrictions) in Chat. Your choice
 covers only the listed tasks. If you approved the checkout elsewhere, choose
-**Continue** to start this group.
+**Continue**.
 
-For a separate worktree prompt, compare the paths and revision. Git filters can
-run before startup and the checkouts can have different permission rules. This
-decision applies only to that task.
+For a worktree, compare the paths and revision. Git filters can run before
+startup and permission rules can differ. This choice covers one task.
 
-Closing the review leaves delegated tasks waiting. **Decline** ends the listed
-starts. **Cancel** returns you to a manual draft. If startup pauses after
-approval, fix the reported problem and choose **Retry** on the same request.
+Closing a review leaves delegated tasks waiting. **Decline** ends the listed
+starts. **Cancel** keeps a manual draft. If startup pauses after approval, fix
+the reported problem and choose **Retry**.
 
 ## Follow a task
 
@@ -211,14 +209,12 @@ stopped.
 
 ## Manage projects
 
-In either app, open **Settings → Providers**. Under **Codex**, use **Codex
-folder trust** for individually registered folders. Under **Claude**, use
-**Claude project approvals** to change MCP access or revoke approval for any
-saved checkout, including linked worktrees.
+Open **Settings → Providers** in either app. **Codex folder trust** lists
+registered folders. **Claude project approvals** lets you change MCP access or
+revoke approval for saved checkouts, including linked worktrees.
 
-To manage one checkout, open the task’s **Details**. In Codex you can also open
-**Delegated Work** in the sidebar and choose **Manage projects…** from the
-project menu.
+For one checkout, open the task’s **Details**. In Codex you can also choose
+**Manage projects…** from the project menu in the **Delegated Work** sidebar.
 
 Removing a project revokes its [approval](configuration.md#repository-access).
 An approved parent folder or main checkout can still give access. If a task

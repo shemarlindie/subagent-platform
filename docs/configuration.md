@@ -165,8 +165,7 @@ or sandbox access.
 
 ## Session restrictions
 
-[Manage worker access](panel-guide.md#manage-projects) under **Settings →
-Providers** or from a task’s **Details**.
+[Manage worker access](panel-guide.md#manage-projects) for each checkout.
 
 ### Codex session restrictions
 
@@ -179,13 +178,12 @@ Codex settings.
 | `integrations`   | Loads user skills, MCP servers, apps, plugins and trusted hooks.      |
 | `subagents`      | Allows child agents to run with the task’s workspace and permissions. |
 
-**Trust folder and start** applies to other sessions using the worker's Codex
-home. Future settings can run code.
+**Trust folder and start** lets current and future folder settings run code in
+other sessions using the worker’s Codex home.
 
-**Open restricted** preserves the folder’s trust status. Codex skips the
-project’s configuration, hooks, MCP servers and command rules. Repository skills
-can still guide the worker. Each group needs a decision. Follow-ups in the same
-scope keep that choice.
+**Open restricted** leaves trust unchanged. Codex skips project configuration,
+hooks, MCP servers and command rules. Repository skills can still guide the
+worker. Each group needs a decision. Follow-ups in the same scope keep it.
 
 Turning off **Load project settings** disables repository skills even in trusted
 folders. **Use integrations** works separately. Personal hooks and servers can

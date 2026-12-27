@@ -193,11 +193,10 @@ and deleting tasks need an app-only tool. See
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
 `include` or `only`. Archived tasks carry `archived_at`.
 
-Only the user can answer a project review. If `app_start_task` returns
-`project_review`, no task exists yet. Resubmit the draft with `project_answer`
-and its request ID. For delegated work, send the displayed task and request IDs
-to `app_answer_project_review`. Include `servers` on approval if offered.
-`submit_input` cannot answer either review.
+If `app_start_task` returns `project_review`, no task exists yet. Resubmit the
+draft with the request ID in `project_answer`. For delegated work, send the
+displayed task and request IDs to `app_answer_project_review`. Include `servers`
+on approval if offered. `submit_input` cannot answer either review.
 
 Before deleting tasks, show the user the resources from
 `app_preview_task_deletion`. Preview again if resources change.
