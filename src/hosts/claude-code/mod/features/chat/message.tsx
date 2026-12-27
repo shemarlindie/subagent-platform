@@ -6,7 +6,6 @@ import type { ConversationMessage } from "../../../../../core/shared/tasks/conve
 import { citationParts } from "../../../../../panel/features/file-preview/markdown/codex-citations.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Card } from "../../ui/card.tsx";
-import { CopyButton } from "../../ui/copy-button.tsx";
 import { Box, Text } from "../../ui/elements.ts";
 import { Help } from "../../ui/feedback.tsx";
 import { NavRow } from "../../ui/nav-row.tsx";
@@ -14,9 +13,7 @@ import { contentColumns, isTerminal } from "../../ui/view.ts";
 import { MessageAttachments } from "../attachments/message-attachments.tsx";
 import { WorkerMarkdown } from "../files/worker-markdown.tsx";
 import { inspect } from "../inspector/preview.ts";
-import { messageTime } from "./chat-timeline.ts";
-import { Outcome, ReplyHeading } from "./outcome.tsx";
-import { TurnFiles } from "./turn-files.tsx";
+import { MessageFooter } from "./outcome.tsx";
 
 type CommandTextProps = { text: string; size?: "body" | "footnote" };
 
@@ -67,26 +64,15 @@ export function SentBubble({ parent, children }: SentBubbleProps) {
 /** A message someone sent the worker, set apart from its replies. */
 function SentMessage({ message }: { message: ConversationMessage }) {
   const parent = message.from === "parent";
-  const copyId = `copy-sent-${message.id}`;
 
   return (
-    <Box key={message.id} flexDirection="column">
-      <SentBubble parent={parent}>
-        {parent && !slashCommand(message.text) ? (
-          <WorkerMarkdown text={message.text} />
-        ) : (
-          <CommandText
-            text={message.text}
-            size={parent ? "body" : "footnote"}
-          />
-        )}
-      </SentBubble>
-
-      <Box columnGap="xs" alignItems="center" justifyContent="flex-end">
-        <Help>{messageTime(message.timestamp)}</Help>
-        <CopyButton id={copyId} text={message.text} />
-      </Box>
-    </Box>
+    <SentBubble parent={parent}>
+      {parent && !slashCommand(message.text) ? (
+        <WorkerMarkdown text={message.text} />
+      ) : (
+        <CommandText text={message.text} size={parent ? "body" : "footnote"} />
+      )}
+    </SentBubble>
   );
 }
 
@@ -114,9 +100,6 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
       paddingX={fromWorker && isTerminal() ? "md" : 0}
       {...(fromWorker && outcome ? { key: outcome.id } : {})}
     >
-      {fromWorker && !streaming && (
-        <ReplyHeading task={task} message={message} />
-      )}
       {long && (
         <NavRow
           id={`full-${message.id}`}
@@ -158,15 +141,14 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
           attachments={message.attachments}
         />
       ) : null}
-      {message.changes && (
-        <TurnFiles
+      {!streaming && (
+        <MessageFooter
           task={task}
-          turn={message.turn}
-          changes={message.changes}
+          message={message}
+          outcome={outcome}
           replyLength={text.length}
         />
       )}
-      {outcome && <Outcome task={task} outcome={outcome} />}
     </Box>
   );
 }
