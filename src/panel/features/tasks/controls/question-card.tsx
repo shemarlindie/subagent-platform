@@ -5,14 +5,14 @@ import type {
   QuestionAnswers as Answers,
   Question,
 } from "../../../app/state/types.ts";
+import { Icon } from "../../../shared/components/icons/icons.tsx";
 
 interface QuestionCardProps {
   question: Question;
   index: number;
   register: UseFormRegister<Answers>;
   setValue: UseFormSetValue<Answers>;
-  custom: string;
-  skipped: boolean;
+  custom?: boolean;
   onNext?: () => void;
   onUnskip: () => void;
 }
@@ -23,7 +23,6 @@ export function QuestionCard({
   register,
   setValue,
   custom,
-  skipped,
   onNext,
   onUnskip,
 }: QuestionCardProps) {
@@ -41,9 +40,11 @@ export function QuestionCard({
     void presetField.onChange(event);
   };
 
-  const handleOtherChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleCustomChange = (
+    event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+  ) => {
     if (event.target.value.trim()) {
-      if (!multiple) setValue(`answers.${index}`, "");
+      if (options.length && !multiple) setValue(`answers.${index}`, "");
       onUnskip();
     }
 
@@ -58,20 +59,11 @@ export function QuestionCard({
     }
   };
 
-  const handleTextChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
-    if (event.target.value.trim()) onUnskip();
-    void customField.onChange(event);
-  };
-
   return (
-    <div
-      className="question-card"
-      data-skipped={skipped || undefined}
-      role="group"
-      aria-labelledby={`${id}-text`}
-    >
+    <div className="question-card" role="group" aria-labelledby={`${id}-text`}>
       <div className="stack-heading">
         <p id={`${id}-text`} className="stack-title">
+          <Icon name="help" size={14} />
           {question.question}
         </p>
         {options.length > 0 && (
@@ -95,7 +87,7 @@ export function QuestionCard({
                 onChange={handlePresetChange}
               />
               <span className="question-option-text">
-                <span className="question-option-label">{option.label}</span>
+                <span className="question-option-label">{option.label}</span>{" "}
                 {option.description && (
                   <span className="question-option-description">
                     {option.description}
@@ -104,26 +96,23 @@ export function QuestionCard({
               </span>
             </label>
           ))}
-          <div
-            className="question-option question-other"
-            data-filled={Boolean(custom.trim()) || undefined}
-          >
-            <input
-              type="text"
-              aria-label="Write your own answer"
-              placeholder="Other — write your own answer"
-              {...customField}
-              onChange={handleOtherChange}
-              onKeyDown={handleOtherKeyDown}
-            />
-          </div>
+          <input
+            className="question-other"
+            type="text"
+            aria-label="Write your own answer"
+            placeholder="Other — write your own answer"
+            data-filled={custom || undefined}
+            {...customField}
+            onChange={handleCustomChange}
+            onKeyDown={handleOtherKeyDown}
+          />
         </div>
       ) : (
         <textarea
           aria-labelledby={`${id}-text`}
           placeholder="Write your answer"
           {...customField}
-          onChange={handleTextChange}
+          onChange={handleCustomChange}
         />
       )}
     </div>

@@ -195,20 +195,25 @@ body[data-expanded-panel="true"]
   font-size: 11px;
   color: var(--muted);
 }
-/* Each question sits quietly above its answer. */
 .chat-answers {
   display: grid;
-  gap: 8px;
+  gap: 5px;
+}
+.chat-answers > div + div {
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
 }
 .chat-answers dt {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-secondary);
 }
 .chat-answers dd {
   margin: 0;
+  font-weight: var(--font-weight-medium);
 }
 .chat-answers dd[data-skipped] {
   font-style: italic;
+  font-weight: normal;
   color: var(--muted);
 }
 .chat-worker-text {
@@ -223,20 +228,16 @@ body[data-expanded-panel="true"]
   .markdown-body {
   color: var(--muted);
 }
-/* The worker's wrap-up: where things stand, then its question and answers. */
 .wrap-up {
   display: grid;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 7px;
   margin-block-start: 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--border-radius-lg);
 }
 .wrap-up p {
   margin: 0;
 }
 .wrap-up-recap {
-  color: var(--muted);
+  color: var(--text-secondary);
 }
 .wrap-up-ask {
   font-weight: var(--font-weight-medium);
@@ -244,7 +245,14 @@ body[data-expanded-panel="true"]
 .wrap-up-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
+}
+.wrap-up-actions button:not(.primary) {
+  background: var(--user-bubble-bg);
+  border-color: transparent;
+}
+.wrap-up-actions button:not(.primary):hover {
+  background: color-mix(in srgb, var(--tint) 10%, transparent);
 }
 .chat-handoff {
   margin-block-start: 4px;
@@ -1034,12 +1042,6 @@ button.task-run-summary[data-popup-open] {
   margin: 0;
   font-size: 12px;
 }
-.chat-budget-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  min-width: 0;
-}
 .chat-budget-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1047,29 +1049,25 @@ button.task-run-summary[data-popup-open] {
   align-items: center;
   font-size: 12px;
 }
-.chat-budget-switch-control {
-  color: var(--muted);
-  white-space: nowrap;
-}
-.chat-budget-switch-control .form-switch-label {
+.chat-budget-controls .form-switch-label {
   gap: 6px;
   font-size: 11px;
+  color: var(--muted);
 }
 .chat-budget-limit-input {
   display: flex;
-  flex: 0 1 8.5em;
+  flex: 1 1 76px;
   align-items: center;
-  width: 8.5em;
-  max-width: 100%;
+  min-width: 0;
   background: var(--bg);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: 6px;
 }
 .chat-budget-limit-input:focus-within {
   outline: var(--focus-ring);
   outline-offset: 0;
 }
-.chat-budget-limit-input[data-invalid] {
+.chat-budget-limit-input:has([aria-invalid="true"]) {
   border-color: var(--danger);
 }
 .chat-budget-limit-input[data-disabled] {
@@ -1081,9 +1079,7 @@ button.task-run-summary[data-popup-open] {
   color: var(--muted);
 }
 .chat-budget-limit-input > input[type="number"] {
-  box-sizing: border-box;
   flex: 1;
-  width: 100%;
   min-width: 0;
   padding: 6px 6px 6px 3px;
   background: transparent;
@@ -1092,11 +1088,9 @@ button.task-run-summary[data-popup-open] {
 .chat-budget-limit-input > input[type="number"]:focus-visible {
   outline: none;
 }
-.chat-budget-apply {
+.chat-budget-controls .card-action {
   flex: none;
-  padding: 4px 8px;
   margin-inline-start: auto;
-  font-size: 11px;
 }
 .chat-budget-error {
   margin: 4px 0 0;

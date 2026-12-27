@@ -1,3 +1,18 @@
+.archived-task-notice {
+  padding: 9px 11px;
+}
+.archived-task-notice .notice-copy {
+  flex-flow: row wrap;
+  row-gap: 0;
+  align-items: baseline;
+}
+.archived-task-notice .notice-message {
+  font-weight: var(--font-weight-medium);
+}
+.archived-task-notice time {
+  font: inherit;
+  color: var(--text-secondary);
+}
 .project-archive {
   display: grid;
   gap: 12px;

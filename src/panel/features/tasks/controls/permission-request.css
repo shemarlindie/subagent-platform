@@ -8,14 +8,14 @@
 .permission-details > .value-fields {
   margin: 0;
 }
-/*
- * Commands sit in a compact tinted card, so their blocks are tighter than
- * Activity's and use the page background to stand out from the card.
- */
 .permission-details pre {
   padding: 8px 10px;
   margin: 0;
   background: var(--bg);
+}
+.permission-request pre {
+  font-size: 12px;
+  border: 0;
 }
 .permission-message {
   display: grid;
@@ -53,12 +53,13 @@
 }
 .permission-message-input {
   display: block;
-  width: 100%;
   min-width: 0;
-  height: 36px;
   min-height: 36px;
-  padding: 8px;
   line-height: 18px;
+  border: 0;
+}
+.permission-message-input::placeholder {
+  color: var(--muted);
 }
 @container notice (max-width: 295px) {
   .permission-request .notice-actions button {

@@ -7,7 +7,6 @@ import { Button } from "../../../shared/components/button/button.tsx";
 import { Notice } from "../../../shared/components/notice/notice.tsx";
 import { formatArchivedAt } from "./archived-at.ts";
 
-/** Says when the open task was archived, with a button to unarchive it. Renders nothing for other tasks. */
 export function ArchivedTaskNotice({ task }: { task: Task }) {
   const controller = useController();
   const host = useSnapshot((state) => state.host);
@@ -17,14 +16,16 @@ export function ArchivedTaskNotice({ task }: { task: Task }) {
 
   return (
     <Notice
+      className="archived-task-notice"
       tone="info"
       icon="archive"
-      message="This task is archived."
+      message="Archived"
       metadata={
         <time dateTime={archivedAt}>{formatArchivedAt(archivedAt, host)}</time>
       }
       inlineAction={
         <Button
+          className="card-action"
           onClick={() =>
             controller.run(() => controller.taskActions.archive.toggle(task))
           }

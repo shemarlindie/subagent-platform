@@ -147,7 +147,7 @@ export function StartReviewCard(props: StartReviewProps) {
           {error || review.error}
         </div>
       )}
-      <div className="permission-details">
+      <div className={manual ? "permission-details" : "review-details"}>
         <StructuredValue
           value={{
             worker: manual ? provider : undefined,
@@ -163,6 +163,7 @@ export function StartReviewCard(props: StartReviewProps) {
   const actions = (
     <>
       <Button
+        className={manual ? undefined : "card-action"}
         ref={manual ? props.cancelRef : undefined}
         disabled={manual ? busy : disabled}
         onClick={(event) => void answer(event, { action: "cancel" })}
@@ -170,6 +171,7 @@ export function StartReviewCard(props: StartReviewProps) {
         {manual ? "Cancel" : "Decline"}
       </Button>
       <Button
+        className={manual ? undefined : "card-action"}
         variant="primary"
         disabled={disabled}
         onClick={(event) => void answer(event, reviewAnswer(review, servers))}

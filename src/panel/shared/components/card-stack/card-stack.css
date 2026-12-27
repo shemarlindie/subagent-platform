@@ -21,35 +21,36 @@
   gap: 4px;
   align-items: center;
   max-width: 100%;
-  padding: 2px 9px;
+  padding: 3px 8px;
   font-size: 11px;
+  font-weight: var(--font-weight-medium);
   color: var(--muted);
   background: transparent;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 999px;
 }
 .card-step[aria-current="step"] {
   color: var(--text);
-  border-color: var(--accent);
+  background: color-mix(in srgb, var(--tint) 11%, transparent);
 }
 /*
- * Every card shares one grid cell, so the deck is as tall as its tallest card
- * and moving between cards never changes its height.
+ * All cards span the same rows, so the tallest card sets the height.
+ * The optional footer occupies the second row above the front card.
  */
 .card-stack {
-  --peek-step: 7px;
+  --peek-step: 5px;
   display: grid;
+  grid-template-rows: auto auto;
   padding-bottom: calc(var(--peek) * var(--peek-step));
 }
 .stack-card {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  grid-area: 1 / 1;
+  display: grid;
+  grid-area: 1 / 1 / -1;
+  grid-template-rows: subgrid;
   min-width: 0;
-  padding: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  padding: 11px 12px;
+  background: var(--notice-bg);
   border-radius: 10px;
   transform-origin: 50% 100%;
   transition:
@@ -59,7 +60,12 @@
 }
 .stack-card[data-position="active"] {
   z-index: 3;
-  box-shadow: 0 4px 12px #00000014;
+}
+.stack-footer {
+  z-index: 4;
+  grid-area: 2 / 1;
+  min-width: 0;
+  margin: 8px 12px 11px;
 }
 .stack-card:not([data-position="active"]) {
   overflow: hidden;
@@ -69,7 +75,7 @@
   z-index: calc(3 - var(--depth));
   background: color-mix(
     in srgb,
-    var(--surface) calc(100% - var(--depth) * 25%),
+    var(--tint) calc(19% - var(--depth) * 6%),
     var(--bg)
   );
   transform: translateY(calc(var(--depth) * var(--peek-step)))

@@ -75,17 +75,16 @@
 .notice > .form-error {
   margin: 0;
 }
-/* Short metadata shares the heading row. Long names wrap to their own line. */
-@container notice (width > 295px) {
-  .notice-copy:has(> h3) {
-    flex-flow: row wrap;
-    align-items: baseline;
-    justify-content: space-between;
-  }
-  .notice-copy h3 + .notice-message {
-    flex-basis: 100%;
-    order: 1;
-  }
+/* Keep short metadata on the heading line, letting long tool names wrap. */
+.notice[data-prompt] .notice-copy {
+  flex-flow: row wrap;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.notice[data-prompt] {
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--border-radius-md);
 }
 .notice-actions {
   display: flex;

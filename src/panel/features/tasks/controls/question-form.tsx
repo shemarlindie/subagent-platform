@@ -16,7 +16,11 @@ import { Button } from "../../../shared/components/button/button.tsx";
 import { CardStack } from "../../../shared/components/card-stack/card-stack.tsx";
 import { Icon } from "../../../shared/components/icons/icons.tsx";
 import { Presence } from "../../../shared/components/motion/presence.tsx";
-import { emptyAnswers, questionAnswers } from "./question-answers.ts";
+import {
+  answerFor,
+  emptyAnswers,
+  questionAnswers,
+} from "./question-answers.ts";
 import { QuestionCard } from "./question-card.tsx";
 
 function submitLabel(busy: boolean, sending: boolean) {
@@ -34,7 +38,6 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
   const controller = useController();
   const busy = useSnapshot((state) => state.busy);
   const questions = pendingQuestions(task);
-  const stacked = questions.length > 1;
   const request = pending.id;
 
   // Answers left unsent when this request was last on screen.
@@ -62,22 +65,27 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
   const form = useRef<HTMLFormElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
   const focusAfterMove = useRef<"card" | "submit">(undefined);
-  const presets = useWatch({ control, name: "answers" });
-  const customs = useWatch({ control, name: "custom" });
 
-  const answerEntries = questionAnswers(questions, skipped, {
-    answers: presets,
-    custom: customs,
+  const progress = useWatch({
+    control,
+    compute: (values) =>
+      questions.map((question, index) => ({
+        answered: Boolean(answerFor(question, index, values)),
+        custom: Boolean(values.custom[index]?.trim()),
+      })),
   });
 
-  const answers = answerEntries.map(([, answer]) => answer);
-  const unanswered = answers.findIndex((answer) => !answer);
-  const last = active === questions.length - 1;
-  const sending = last || unanswered < 0;
+  const unanswered = progress.findIndex(
+    (step, index) => !step.answered && !skipped.has(index),
+  );
 
-  const incompleteMessage = stacked
-    ? "Answer each question before sending."
-    : "Answer the question before sending.";
+  const sending = active === questions.length - 1 || unanswered < 0;
+  const isSkipped = skipped.has(active);
+
+  const incompleteMessage =
+    questions.length > 1
+      ? "Answer each question before sending."
+      : "Answer the question before sending.";
 
   const message = incomplete && unanswered >= 0 ? incompleteMessage : error;
 
@@ -123,12 +131,11 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
     [updateSession, getValues],
   );
 
-  // A skipped card drops its partial answer and moves on to the next card.
-  const skipOne = (index: number) => {
-    setValue(`answers.${index}`, questions[index]?.multiSelect ? [] : "");
-    setValue(`custom.${index}`, "");
-    setSkipped(new Set(skipped).add(index));
-    if (index < questions.length - 1) show(index + 1);
+  const skip = () => {
+    setValue(`answers.${active}`, questions[active]?.multiSelect ? [] : "");
+    setValue(`custom.${active}`, "");
+    setSkipped(new Set(skipped).add(active));
+    if (active < questions.length - 1) show(active + 1);
   };
 
   const unskip = (index: number) => {
@@ -150,31 +157,23 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
     show(active + 1);
   };
 
-  // Next moves one card on. Sending first returns to any unanswered card;
-  // it returns true only when every question has an answer or a skip.
-  const advance = () => {
-    if (sending) {
-      if (unanswered < 0) return true;
+  const respond = async (values: Answers) => {
+    if (!sending) return show(active + 1);
+
+    if (unanswered >= 0) {
       setActive(unanswered);
       setIncomplete(true);
 
-      return false;
+      return;
     }
 
-    show(active + 1);
-
-    return false;
-  };
-
-  const respond = async () => {
-    if (!advance()) return;
     // Set before sending: a successful answer can unmount the form before
     // the call returns, and an answered request must not leave a draft.
     sent.current = true;
 
     const failure = await controller.taskActions.answer(
       task,
-      Object.fromEntries(answerEntries),
+      Object.fromEntries(questionAnswers(questions, skipped, values)),
     );
 
     sent.current = !failure;
@@ -190,27 +189,69 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
       <CardStack
         label="Question"
         active={active}
-        steps={questions.map((question, index) => (
-          <button
-            key={index}
-            type="button"
-            className="card-step"
-            aria-current={index === active ? "step" : undefined}
-            data-answered={
-              (Boolean(answers[index]) && !skipped.has(index)) || undefined
-            }
-            data-skipped={skipped.has(index) || undefined}
-            title={skipped.has(index) ? "Skipped" : undefined}
-            onClick={() => show(index)}
-          >
-            {skipped.has(index) ? (
-              <Icon name="minus" size={8} />
-            ) : (
-              answers[index] && <Icon name="check" size={8} />
-            )}
-            {question.header || `Question ${index + 1}`}
-          </button>
-        ))}
+        footer={
+          <>
+            <div className="question-actions">
+              {isSkipped && (
+                <span
+                  role="status"
+                  title="The worker will use its best judgment"
+                >
+                  Skipped
+                </span>
+              )}
+              {/* One button toggles between Skip and Undo, so keyboard focus stays on it. */}
+              <Button
+                variant="text"
+                underline={isSkipped}
+                onClick={() => (isSkipped ? unskip(active) : skip())}
+              >
+                {isSkipped ? "Undo" : "Skip this question"}
+              </Button>
+              <div className="question-nav">
+                {active > 0 && (
+                  <Button className="card-action" onClick={goBack}>
+                    Back
+                  </Button>
+                )}
+                <Button
+                  className="card-action"
+                  ref={submit}
+                  type="submit"
+                  variant="primary"
+                  disabled={busy}
+                >
+                  {submitLabel(busy, sending)}
+                </Button>
+              </div>
+            </div>
+            <Presence show={Boolean(message)}>
+              <p className="form-error question-error" role="alert">
+                {message}
+              </p>
+            </Presence>
+          </>
+        }
+        steps={questions.map((question, index) => {
+          const omitted = skipped.has(index);
+          const answered = progress[index]?.answered;
+
+          return (
+            <button
+              key={index}
+              type="button"
+              className="card-step"
+              aria-current={index === active ? "step" : undefined}
+              data-answered={answered || undefined}
+              title={omitted ? "Skipped" : undefined}
+              onClick={() => show(index)}
+            >
+              {question.header || `Question ${index + 1}`}
+              {omitted && <Icon name="minus" size={8} />}
+              {answered && <Icon name="check" size={8} />}
+            </button>
+          );
+        })}
       >
         {questions.map((question, index) => (
           <QuestionCard
@@ -219,43 +260,12 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
             index={index}
             register={register}
             setValue={setValue}
-            custom={customs[index] ?? ""}
-            skipped={skipped.has(index)}
+            custom={progress[index]?.custom}
             onNext={sending ? undefined : goNext}
             onUnskip={() => unskip(index)}
           />
         ))}
       </CardStack>
-      {/* One action row for the front card, below the cards. */}
-      <div className="question-actions">
-        {skipped.has(active) && (
-          <span role="status" title="Claude will use its best judgment">
-            Skipped
-          </span>
-        )}
-        {/* One button toggles between Skip and Undo, so keyboard focus stays on it. */}
-        <Button
-          variant="text"
-          underline={skipped.has(active)}
-          onClick={() =>
-            skipped.has(active) ? unskip(active) : skipOne(active)
-          }
-        >
-          {skipped.has(active) ? "Undo" : "Skip this question"}
-        </Button>
-        <div className="question-nav">
-          {active > 0 && <Button onClick={goBack}>Back</Button>}
-          <Button ref={submit} type="submit" variant="primary" disabled={busy}>
-            {submitLabel(busy, sending)}
-          </Button>
-        </div>
-      </div>
-      {/* Below the buttons, errors fold in and out without moving the cards or the buttons. */}
-      <Presence show={Boolean(message)}>
-        <p className="form-error question-error" role="alert">
-          {message}
-        </p>
-      </Presence>
     </form>
   );
 }

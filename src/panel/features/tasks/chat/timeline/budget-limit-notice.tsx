@@ -53,21 +53,15 @@ export function BudgetLimitNotice({
     <Notice
       data-chat-item={`budget-limit-${task.id}`}
       tone="warning"
-      icon="alert-triangle"
       heading={<span role="status">{title}</span>}
       message={detail}
       metadata={usage}
     >
-      <div
-        className="chat-budget-field"
-        role="group"
-        aria-label="Raise cost limit"
-      >
+      <div role="group" aria-label="Raise cost limit">
         <div className="chat-budget-controls">
           <div
             className="chat-budget-limit-input"
             data-disabled={enabled ? undefined : ""}
-            data-invalid={validation ? "" : undefined}
           >
             <span aria-hidden="true">$</span>
             <input
@@ -85,18 +79,16 @@ export function BudgetLimitNotice({
               onChange={(event) => changeAmount(event.target.value)}
             />
           </div>
-          <span className="chat-budget-switch-control">
-            <FormSwitch
-              label={enabled ? "Enabled" : "Disabled"}
-              ariaLabel="Cost limit"
-              checked={enabled}
-              disabled={busy}
-              onCheckedChange={toggleLimit}
-            />
-          </span>
+          <FormSwitch
+            label={enabled ? "Enabled" : "Disabled"}
+            ariaLabel="Cost limit"
+            checked={enabled}
+            disabled={busy}
+            onCheckedChange={toggleLimit}
+          />
           <Button
             variant="primary"
-            className="chat-budget-apply"
+            className="card-action"
             disabled={busy || !!error}
             onClick={() => void apply()}
           >

@@ -76,10 +76,19 @@ export function InlinePermissionRequest({
         }
         actions={
           <>
-            <Button disabled={busy} onClick={decide(false)}>
+            <Button
+              className="card-action"
+              disabled={busy}
+              onClick={decide(false)}
+            >
               Deny
             </Button>
-            <Button variant="primary" disabled={busy} onClick={decide(true)}>
+            <Button
+              className="card-action"
+              variant="primary"
+              disabled={busy}
+              onClick={decide(true)}
+            >
               {presentation.approveLabel}
             </Button>
           </>

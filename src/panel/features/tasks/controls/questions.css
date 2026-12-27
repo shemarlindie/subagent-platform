@@ -1,72 +1,87 @@
+/* Let the 8px mark and its gap use the step's padding without moving the row. */
+.question-form .card-step {
+  padding-inline: 11px;
+  font-size: 12px;
+}
+.question-form .card-step:has(svg) {
+  padding-inline: 5px;
+}
 .card-step[data-answered] {
   color: var(--text);
 }
 .card-step[data-answered] svg {
-  color: var(--success);
+  color: color-mix(in srgb, var(--success) 80%, var(--text));
+}
+.question-card .stack-title {
+  position: relative;
+  padding-inline-start: 20px;
+}
+.question-card .stack-title svg {
+  position: absolute;
+  inset-block-start: calc((1lh - 14px) / 2);
+  inset-inline-start: 0;
+  color: var(--muted);
 }
 .question-options {
   display: grid;
-  gap: 6px;
+  gap: 2px;
 }
 .question-form .question-option {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 7px 10px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 9px;
+  align-content: center;
   margin: 0;
   font-size: inherit;
   color: inherit;
   cursor: pointer;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  transition:
-    background-color var(--motion-fast) ease,
-    border-color var(--motion-fast) ease;
+}
+.question-option,
+.question-other {
+  min-height: 32px;
+  padding: 6px 9px;
+  border-radius: var(--radius);
+  transition: background-color var(--motion-fast) ease;
 }
 .question-option:hover {
   background: var(--hover);
 }
 .question-option:has(input:checked),
 .question-other[data-filled] {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--notice-bg));
+}
+.question-option:has(input:checked):hover {
+  background: color-mix(in srgb, var(--accent) 16%, var(--notice-bg));
 }
 .question-option:has(input:focus-visible) {
   outline: var(--focus-ring);
 }
-.question-option input:is([type="radio"], [type="checkbox"]) {
-  flex: none;
-  width: auto;
+.question-option input {
+  width: 1em;
+  height: 1em;
   padding: 0;
-  margin: 0;
+  margin: calc((1lh - 1em) / 2) 0 0;
   accent-color: var(--accent);
 }
 .question-option-text {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-  align-items: baseline;
   min-width: 0;
-}
-.question-option-text > * {
-  max-width: 100%;
   overflow-wrap: anywhere;
 }
 .question-option-label {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 .question-option-description {
+  margin-inline-start: 4px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-secondary);
 }
-.question-form .question-other {
-  padding: 0;
-  cursor: text;
-}
-.question-other input {
-  padding: 7px 10px;
-  background: transparent;
+.question-other {
+  margin-top: 3px;
   border: 0;
+}
+.question-other::placeholder,
+.question-card textarea::placeholder {
+  color: var(--muted);
 }
 /* The option row carries the focus ring for its input. */
 .question-option input:focus-visible {
@@ -74,13 +89,13 @@
 }
 .question-card textarea {
   display: block;
+  border: 0;
 }
-/* The front card's actions: skip on the left, navigation and sending on the right. */
 .question-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin-top: 8px;
 }
 .question-actions > :is([role="status"], .text-button) {
   font-size: 12px;
@@ -91,22 +106,14 @@
 }
 .question-nav {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   margin-left: auto;
 }
-/* Skipped choices stay usable; picking one takes the skip back. */
-.question-card[data-skipped] :is(.question-options, textarea) {
-  opacity: 0.5;
-  transition: opacity var(--motion-base) var(--ease-out);
-}
-.question-card[data-skipped] :is(.question-options, textarea):hover,
-.question-card[data-skipped] :is(.question-options, textarea):focus-within {
-  opacity: 1;
-}
-.card-step[data-skipped] {
-  border-style: dashed;
-}
-
 .question-form .question-error {
   margin: 10px 0 0;
+}
+@media (pointer: coarse) {
+  .question-form :is(button, .question-option, .question-other) {
+    min-height: 44px;
+  }
 }
