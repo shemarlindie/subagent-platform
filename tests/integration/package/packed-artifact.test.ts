@@ -253,13 +253,15 @@ describe("packed artifact", () => {
       await access(join(pkg, file));
     }
 
-    // The service and projects CLI migrate the database from these at startup.
-    const migrations = await readdir(join(process.cwd(), "migrations"));
-    assert.ok(migrations.length);
+    const migrations = await readdir("migrations", { withFileTypes: true });
 
-    for (const migration of migrations) {
-      await access(join(pkg, "migrations", migration, "migration.sql"));
-    }
+    assert.deepEqual(
+      packedFiles.filter((file) => file.startsWith("migrations/")).sort(),
+      migrations
+        .filter((entry) => entry.isDirectory())
+        .map(({ name }) => `migrations/${name}/migration.sql`)
+        .sort(),
+    );
 
     const files = (await readdir(pkg, { recursive: true, withFileTypes: true }))
       .filter((entry) => entry.isFile())

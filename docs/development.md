@@ -383,7 +383,8 @@ Windows command fixtures use the C# compiler included with .NET Framework 4.x.
 
 Before pushing, run the [code audit](../scripts/audit/README.md).
 
-To isolate a failure, run `npm run schemas:check`, `npm run format:check`,
+To isolate a failure, run `npm run schemas:check`,
+[`npm run db:check`](database.md#change-a-schema), `npm run format:check`,
 `npm run lint`, `npm run knip`, `npm run typecheck` or `npm run build` on its
 own.
 
