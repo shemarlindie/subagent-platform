@@ -89,7 +89,7 @@ export function TaskInspector() {
               ) : null}
             </LoadingSwap>
           </div>
-          <EvidenceTabs task={task} taskId={selected ?? ""} />
+          <EvidenceTabs task={task} removed={removed} taskId={selected ?? ""} />
         </div>
       ) : (
         !awaitingSelection && (

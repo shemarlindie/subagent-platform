@@ -296,13 +296,18 @@ export function useReadingScroll({
     return blockUserScroll(viewport);
   }, [active, blockScrollWhileLoading, ready]);
 
-  const judge = useCallback(
-    (viewport: HTMLElement, container: HTMLElement) => {
+  /** After a reader scroll or disclosure, follow new content only if the end is still in view. */
+  const readPosition = useCallback(
+    (scroller?: HTMLElement) => {
+      const viewport = viewportRef.current;
+      if (!viewport || !activeRef.current) return;
+      const container = scroller ?? scrollContainer(viewport);
+      if (glide.current) endGlide();
       stopAnimations();
       pin(follow !== false && followsEnd(container, releasedTop.current));
       remember(viewport, container);
     },
-    [follow, pin, remember, stopAnimations],
+    [endGlide, follow, pin, remember, stopAnimations],
   );
 
   const awaitGlide = useCallback(() => {
@@ -310,13 +315,9 @@ export function useReadingScroll({
     window.clearTimeout(glideTimer.current);
 
     glideTimer.current = window.setTimeout(() => {
-      if (!started || glide.current !== started) return;
-      glide.current = undefined;
-      const viewport = viewportRef.current;
-      if (!viewport || !activeRef.current) return;
-      judge(viewport, scrollContainer(viewport));
+      if (started && glide.current === started) readPosition();
     }, GLIDE_STALL_MS);
-  }, [judge]);
+  }, [readPosition]);
 
   const startGlide = useCallback(
     (container: HTMLElement, target: number, row?: HTMLElement) => {
@@ -501,10 +502,9 @@ export function useReadingScroll({
 
         if (progress === "closer") awaitGlide();
         if (progress !== "left") return;
-        glide.current = undefined;
       }
 
-      judge(viewport, container);
+      readPosition(container);
     },
     stopFollowing,
   );
@@ -549,6 +549,7 @@ export function useReadingScroll({
     pinned,
     /** Change whether the next render follows the end without scrolling now. */
     setFollowing: pin,
+    onReaderResize: readPosition,
     positionRestored: !reportPositionRestored || positionRestored,
     reconcileAfterContentChange,
     resumeFollowing,

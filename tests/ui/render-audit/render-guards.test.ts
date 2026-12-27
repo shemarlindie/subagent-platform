@@ -200,12 +200,6 @@ test("checking an archived task renders only its row", async (t) => {
   expect(renders(result.renders, "ArchivedTaskRow")).toHaveLength(1);
 });
 
-test("marking one changed file viewed renders only its section", async (t) => {
-  const result = await run(t, "Mark a changed file viewed");
-
-  expect(renders(result.renders, "ChangedFileSection")).toHaveLength(1);
-});
-
 test("appending Activity events renders only the cards whose groups changed", async (t) => {
   const result = await run(t, "Activity events append with Activity shown");
   const cards = renders(result.renders, "GroupCard");

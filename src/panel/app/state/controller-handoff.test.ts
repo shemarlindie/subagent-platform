@@ -4,7 +4,7 @@ import { test } from "vitest";
 
 import { deferred, setup, task } from "./controller-test-harness.ts";
 
-async function openFilePreview() {
+async function startInChat() {
   const { controller, transport } = setup(true);
   const selected = task("task-1", "/repo/a", "thread-one");
 
@@ -14,23 +14,22 @@ async function openFilePreview() {
 
   transport.tasks = [selected];
   await controller.start();
-  controller.open({ kind: "file", task: selected, path: "src/auth.ts" });
 
   return { controller, selected };
 }
 
-test("preparing a handoff preserves the preview beneath it and replaces an older draft for the target", async () => {
-  const { controller, selected } = await openFilePreview();
+test("preparing a handoff replaces an older draft for the target", async () => {
+  const { controller, selected } = await startInChat();
 
   controller.prepareHandoff(
     selected,
-    { kind: "file", path: "src/auth.ts" },
-    "Selected file evidence.",
+    { kind: "reply", id: "reply" },
+    "Selected reply evidence.",
   );
 
   assert.match(
     String(controller.dialogs.draft("handoff")?.message),
-    /Selected file evidence\./,
+    /Selected reply evidence\./,
   );
 
   controller.dialogs.saveDraft("handoff", { message: "Old unsent draft." });
@@ -38,13 +37,13 @@ test("preparing a handoff preserves the preview beneath it and replaces an older
 
   controller.prepareHandoff(
     selected,
-    { kind: "file", path: "src/auth.ts" },
-    "Updated file evidence.",
+    { kind: "reply", id: "reply" },
+    "Updated reply evidence.",
   );
 
   assert.match(
     String(controller.dialogs.draft("handoff")?.message),
-    /Updated file evidence\./,
+    /Updated reply evidence\./,
   );
 
   assert.doesNotMatch(
@@ -53,8 +52,6 @@ test("preparing a handoff preserves the preview beneath it and replaces an older
   );
 
   controller.dismiss();
-  const preview = controller.getSnapshot().dialog;
-  assert.equal(preview?.kind === "file" && preview.path, "src/auth.ts");
 });
 
 test("prepareHandoff rejects a stale task after scope changes and after disposal", async () => {
@@ -101,20 +98,20 @@ test("prepareHandoff rejects a stale task after scope changes and after disposal
   assert.equal(controller.getSnapshot().dialog, undefined);
 });
 
-test("prepareHandoff does not replace a preview during submission", async () => {
-  const { controller, selected } = await openFilePreview();
-  const preview = controller.getSnapshot().dialog;
+test("prepareHandoff does not open during submission", async () => {
+  const { controller, selected } = await startInChat();
+  controller.open({ kind: "delete", task: selected });
   const gate = deferred<void>();
   const submitting = controller.submit(() => gate.promise);
   assert.equal(controller.getSnapshot().busy, true);
 
   controller.prepareHandoff(
     selected,
-    { kind: "file", path: "src/auth.ts" },
-    "File evidence.",
+    { kind: "reply", id: "reply" },
+    "Reply evidence.",
   );
 
-  assert.equal(controller.getSnapshot().dialog, preview);
+  assert.equal(controller.getSnapshot().dialog?.kind, "delete");
   gate.resolve();
   await submitting;
   assert.equal(controller.getSnapshot().dialog, undefined);
@@ -134,14 +131,4 @@ test("global mode cannot prepare a targeted handoff for a listed task", async ()
   );
 
   assert.equal(controller.getSnapshot().dialog, undefined);
-  controller.open({ kind: "file", task: selected, path: "src/auth.ts" });
-  const preview = controller.getSnapshot().dialog;
-
-  controller.prepareHandoff(
-    selected,
-    { kind: "file", path: "src/auth.ts" },
-    "File evidence.",
-  );
-
-  assert.equal(controller.getSnapshot().dialog, preview);
 });

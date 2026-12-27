@@ -352,6 +352,18 @@ export function previewTool(
     );
   }
 
+  if (name === "app_get_task_file_path") {
+    const task = tasksOf(options).find(({ id }) => id === args.task_id);
+
+    if (!task?.workspace || task.workspace_removed) {
+      throw new Error("Workspace unavailable.");
+    }
+
+    const path = String(args.path);
+
+    return { path: path.startsWith("/") ? path : `${task.workspace}/${path}` };
+  }
+
   if (name === "app_raise_budget") {
     if (!options.successfulBudgetUpdates) {
       throw new Error(

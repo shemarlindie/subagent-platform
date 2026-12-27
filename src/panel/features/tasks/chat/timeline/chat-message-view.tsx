@@ -7,6 +7,7 @@ import { MessageAttachments } from "../../../attachments/message-attachments.tsx
 import { MarkdownView } from "../../../file-preview/markdown/markdown-view.tsx";
 import { MessageText } from "../../shared/message-text.tsx";
 import { markdownParts } from "../drafts/complete-paragraphs.ts";
+import { TurnFiles } from "../files/turn-files.tsx";
 import { AskReplyButton } from "./ask-reply-button.tsx";
 import { ChatMessageActions } from "./chat-message-actions.tsx";
 import { MarkUnreadButton } from "./mark-unread-button.tsx";
@@ -92,14 +93,7 @@ export const ChatMessageView = memo(function ChatMessageView({
       {message.wrap_up && (
         <WrapUpBox taskId={taskId} message={message} answerable={answerable} />
       )}
-      {taskId && message.attachments?.length ? (
-        // Keyed by task, so another task's row fits and folds afresh.
-        <MessageAttachments
-          key={taskId}
-          taskId={taskId}
-          attachments={message.attachments}
-        />
-      ) : undefined}
+      {taskId && messageFiles(taskId, message)}
       {showMessageActions && (
         <div className="chat-message-actions">
           <ChatMessageActions
@@ -121,6 +115,27 @@ export const ChatMessageView = memo(function ChatMessageView({
     </article>
   );
 });
+
+function messageFiles(
+  taskId: string,
+  { attachments, changes }: ConversationMessage,
+) {
+  if (changes) {
+    return <TurnFiles key={taskId} changes={changes} />;
+  }
+
+  if (attachments?.length) {
+    return (
+      <MessageAttachments
+        key={taskId}
+        taskId={taskId}
+        attachments={attachments}
+      />
+    );
+  }
+
+  return null;
+}
 
 function messageLabel(message: ConversationMessage, worker: string) {
   if (message.from === "worker") return worker;

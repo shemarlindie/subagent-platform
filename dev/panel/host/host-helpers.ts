@@ -265,7 +265,6 @@ export const FIXTURE_SERVICE_TOOLS: string[] = [
   "app_get_visual",
   "app_get_viewed_image",
   "app_stage_file",
-  "app_get_task_file_path",
 ];
 
 const FIXTURE_SERVICE_PATH = "/fixture-service/tools/";

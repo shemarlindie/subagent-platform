@@ -92,6 +92,7 @@ const ICON_NAMES = [
   "file",
   "file-diff",
   "file-code",
+  "terminal",
   "file-text",
   "note",
   "paperclip",

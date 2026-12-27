@@ -24,16 +24,6 @@
       "count": 1
     }
   },
-  "src/panel/features/changes/changed-file-preview.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/panel/features/changes/changes-panel.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/panel/features/delegation/delegate-form.tsx": {
     "complexity": {
       "count": 1

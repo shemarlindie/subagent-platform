@@ -61,11 +61,7 @@ const missing = (error: unknown) =>
  * path later, so a worker that changes the workspace in between can move
  * what it names.
  */
-export async function workspaceFilePath(
-  workspace: string | undefined,
-  path: string,
-) {
-  if (!workspace) throw new Error("The task has no workspace yet.");
+export async function workspaceFilePath(workspace: string, path: string) {
   let relative: string | undefined;
 
   try {

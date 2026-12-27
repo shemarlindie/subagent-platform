@@ -1,5 +1,4 @@
 import type { Task } from "../tasks/types.ts";
-import type { ChangeCounts } from "./types.ts";
 
 /** What a task's changes depend on: a new status or turn reloads them. */
 export const changesKey = (task: Task) => `${task.status}:${task.turn}`;
@@ -14,13 +13,4 @@ export function changesStale(
     state.task !== task.id ||
     (!state.loading && state.key !== changesKey(task))
   );
-}
-
-/** "+12 −3, 4 files" */
-export function changesSummary({
-  additions,
-  deletions,
-  files,
-}: Pick<ChangeCounts, "additions" | "deletions" | "files">) {
-  return `+${additions} −${deletions}, ${files} ${files === 1 ? "file" : "files"}`;
 }

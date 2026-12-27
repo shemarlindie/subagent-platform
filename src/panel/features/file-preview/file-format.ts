@@ -20,9 +20,7 @@ export type PreviewFile = {
 export type FileFormat =
   "diff" | "json" | "markdown" | "csv" | "image" | "code" | "text" | "document";
 
-/** `diff` renders a diff file's content; `changes` renders the previewed file's own diff. */
-export type FileView =
-  "preview" | "diff" | "table" | "image" | "source" | "changes";
+export type FileView = "preview" | "diff" | "table" | "image" | "source";
 
 /** SVGs larger than this show as source only, never rendered as an image. */
 export const MAX_SVG_IMAGE_BYTES = 64 * 1024;
@@ -124,7 +122,6 @@ const VIEW_LABELS: Record<FileView, string> = {
   table: "Table",
   image: "Image",
   source: "Source",
-  changes: "Diff",
 };
 
 function extensionOf(path: string) {
@@ -293,7 +290,7 @@ export function isLargeSvg(file: PreviewFile) {
 }
 
 /** A file's views, best first; every file has at least one. */
-export type FileViews = [FileView, ...FileView[]];
+type FileViews = [FileView, ...FileView[]];
 
 export function fileViews(file: PreviewFile): FileViews {
   switch (fileFormat(file)) {

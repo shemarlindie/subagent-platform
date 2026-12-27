@@ -12,9 +12,6 @@ export const persistedDialogIds = [
   "pending_updates",
   "delete_task",
   "archive",
-  "file",
-  "worktree_remove",
-  "worktree_delete_branch",
 ] as const;
 
 export type PersistedDialogId = (typeof persistedDialogIds)[number];
@@ -54,13 +51,6 @@ const reference = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("delete"), taskId }),
   z.object({ kind: z.literal("archive"), taskIds: z.array(taskId).min(1) }),
-  z.object({ kind: z.literal("file"), taskId, path: z.string() }),
-  z.object({
-    kind: z.literal("worktree"),
-    taskId,
-    action: z.enum(["remove", "delete-branch"]),
-    files: z.array(z.string()).optional(),
-  }),
 ]);
 
 export type PersistedDialogDraft = Record<string, unknown>;
@@ -144,13 +134,8 @@ export function persistedDialogId(dialog: PersistedDialog): PersistedDialogId {
       return "delete_task";
     case "pending-updates":
       return "pending_updates";
-    case "worktree":
-      return dialog.action === "remove"
-        ? "worktree_remove"
-        : "worktree_delete_branch";
     case "archive":
     case "delegate":
-    case "file":
     case "handoff":
     case "project":
     case "remove-project":

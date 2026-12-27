@@ -7,6 +7,7 @@ import { TooltipWrapper } from "../../../../shared/components/tooltip.tsx";
 import { formatDuration } from "../../list/duration.ts";
 import { estimatedCostNote } from "../../shared/estimated-cost.ts";
 import { formatCost } from "../chat-model.ts";
+import { TurnFiles } from "../files/turn-files.tsx";
 import { ChatMessageActions } from "./chat-message-actions.tsx";
 
 type TurnOutcomeRowProps = {
@@ -45,6 +46,7 @@ export const TurnOutcomeRow = memo(function TurnOutcomeRow({
       data-outcome={outcome.outcome}
       data-chat-item={outcome.id}
     >
+      {outcome.changes && <TurnFiles changes={outcome.changes} />}
       {outcome.outcome !== "completed" && (
         <div className="chat-note chat-outcome-note" role="separator">
           <span>{outcomeLabel}</span>

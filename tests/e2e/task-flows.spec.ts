@@ -4,6 +4,7 @@ import {
   openAdvancedTask,
   openManageProjects,
   selectWorktree,
+  send,
   startTask,
 } from "./console-actions.ts";
 import { expect, test } from "./fixtures.ts";
@@ -209,82 +210,33 @@ test("create a task, answer input, approve a tool, and continue after reload", a
   ).toBeVisible();
 });
 
-test("review recorded worktree edits and retain them after removing the worktree", async ({
+test("worktree edits stay with their replies across turns and reloads", async ({
   consolePage: page,
 }) => {
-  await openAdvancedTask(page, "Review a recorded change [fixture:change]");
+  await openAdvancedTask(page, "Write the first file [fixture:change]");
   await selectWorktree(page);
   await page.getByRole("button", { name: "Start task", exact: true }).click();
+  const history = page.getByRole("region", { name: "Chat history" });
 
   await expect(
-    page
-      .getByRole("region", { name: "Chat history" })
-      .getByText(/Fixture session turn: 1\./),
+    history.getByText(/^fixture-scenario-.*-turn-1\.md$/),
   ).toBeVisible();
 
-  await page.getByRole("tab", { name: "Changes" }).click();
+  await send(page, "Write another file [fixture:change]");
 
   await expect(
-    page.getByText(/^fixture-scenario-.*-turn-1\.md$/),
-  ).toBeVisible();
-
-  await expect(page.getByRole("tabpanel", { name: "Changes" })).toContainText(
-    "Generated for task",
-  );
-
-  await page
-    .getByRole("button", { name: /^Preview fixture-scenario-/ })
-    .click();
-
-  const preview = page.getByRole("dialog");
-  await expect(preview).toContainText("Generated for task");
-  await preview.getByRole("button", { name: "Close", exact: true }).click();
-
-  await page
-    .getByRole("button", { name: "Remove worktree", exact: true })
-    .click();
-
-  const confirmation = page.getByRole("dialog");
-  await expect(confirmation).toBeVisible();
-
-  await confirmation
-    .getByRole("button", { name: "Discard changes and remove" })
-    .click();
-
-  await expect(confirmation).toHaveCount(0);
-
-  await expect(
-    page.getByRole("button", { name: "Delete local branch", exact: true }),
-  ).toBeEnabled();
-
-  await page
-    .getByRole("button", { name: "Delete local branch", exact: true })
-    .click();
-
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Delete local branch", exact: true })
-    .click();
-
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-
-  await expect(
-    page.getByRole("button", { name: "Delete local branch", exact: true }),
-  ).toHaveCount(0);
-
-  await expect(
-    page.getByText(/^fixture-scenario-.*-turn-1\.md$/),
+    history.getByText(/^fixture-scenario-.*-turn-2\.md$/),
   ).toBeVisible();
 
   await page.reload();
 
-  await expect(
-    page.getByText(/^fixture-scenario-.*-turn-1\.md$/),
-  ).toBeVisible();
+  const replies = history
+    .getByRole("article")
+    .filter({ hasText: "Fixture session turn:" });
 
-  await expect(page.getByRole("tabpanel", { name: "Changes" })).toContainText(
-    "Generated for task",
-  );
+  await expect(replies).toHaveCount(2);
+  await expect(replies.first()).toContainText("-turn-1.md");
+  await expect(replies.last()).toContainText("-turn-2.md");
 });
 
 test("a failed turn keeps its history and accepts a successful follow-up", async ({

@@ -1,10 +1,8 @@
 import {
   useDeferredValue,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type ReactNode,
   type SyntheticEvent,
 } from "react";
 
@@ -31,65 +29,23 @@ const DIFF_SIGNS: Record<"add" | "del" | "normal", string> = {
 type DiffFileProps = {
   file: ParsedDiffFile;
   initiallyOpen: boolean;
-  /** Controls whether the file is open; it otherwise keeps its own state. */
-  open?: boolean;
-  /** Shown instead of rows when the file has none. */
-  emptyNote?: string;
-  /** A tag after the file's path, such as its state. */
-  tag?: string;
-  /** Shown above the rows while the file is open. */
-  note?: string;
-  /** Shown in place of the rows while the file is open, such as while they load. */
-  placeholder?: ReactNode;
-  /** Buttons in the file's header; using them doesn't toggle the file. */
-  actions?: ReactNode;
-  /** Called when the reader opens or closes the file. */
-  onOpenChange?: (open: boolean) => void;
-  /** Called after deferred rows mount, so a caller can position the reader. */
-  onContentReady?: () => void;
-  /** Data attributes for the file's section, such as an identifying key. */
-  [data: `data-${string}`]: string | undefined;
 };
 
-export function DiffFile({
-  file,
-  initiallyOpen,
-  open: controlledOpen,
-  emptyNote = "No content changes",
-  tag,
-  note,
-  placeholder,
-  actions,
-  onOpenChange,
-  onContentReady,
-  ...data
-}: DiffFileProps) {
-  const [ownOpen, setOpen] = useState(initiallyOpen);
-  const open = controlledOpen ?? ownOpen;
+export function DiffFile({ file, initiallyOpen }: DiffFileProps) {
+  const [open, setOpen] = useState(initiallyOpen);
   const deferredOpen = useDeferredValue(open);
-  const renderRows = open && deferredOpen && !placeholder;
   const language = pathLanguage(diffPath(file));
   const body = useRef<HTMLDivElement>(null);
 
-  // The rows can be taller than the placeholder or progress before them, as
-  // when lines wrap, so files below ease to the new height instead of jumping.
-  useAnimatedHeight(body, renderRows);
+  useAnimatedHeight(body, open && deferredOpen);
 
   const renamed =
     file.from && file.to && file.from !== file.to && !file.new && !file.deleted;
 
-  useLayoutEffect(() => {
-    if (renderRows) onContentReady?.();
-  }, [onContentReady, renderRows]);
-
   function handleToggle(event: SyntheticEvent<HTMLDetailsElement>) {
     const details = event.currentTarget;
 
-    // A file that renders open also fires toggle; only report a change.
-    if (details.open !== open) {
-      setOpen(details.open);
-      onOpenChange?.(details.open);
-    }
+    setOpen(details.open);
 
     // Collapsing from a header stuck at the top would leave the file above
     // the view; bring it back.
@@ -97,43 +53,26 @@ export function DiffFile({
   }
 
   return (
-    <details
-      {...data}
-      className="diff-file"
-      open={open}
-      onToggle={handleToggle}
-    >
+    <details className="diff-file" open={open} onToggle={handleToggle}>
       <summary className="diff-heading">
         <span className="diff-path text-ellipsis">
           {renamed ? `${file.from} → ${file.to}` : diffPath(file)}
         </span>
         {file.new && <span className="diff-tag">new</span>}
         {file.deleted && <span className="diff-tag">deleted</span>}
-        {tag && <span className="diff-tag">{tag}</span>}
         <DiffStat additions={file.additions} deletions={file.deletions} />
-        {actions && (
-          // A click in the summary would also open or close the file.
-          <span
-            className="diff-actions"
-            onClick={(event) => event.preventDefault()}
-          >
-            {actions}
-          </span>
-        )}
       </summary>
       {/* A collapsed file unmounts its rows. */}
       {open && (
         <div ref={body}>
-          {note && <p className="help diff-file-note">{note}</p>}
-          {placeholder ??
-            (deferredOpen ? (
-              <DiffRows file={file} language={language} emptyNote={emptyNote} />
-            ) : (
-              <Progress
-                label={`Rendering ${diffPath(file)}`}
-                className="diff-progress"
-              />
-            ))}
+          {deferredOpen ? (
+            <DiffRows file={file} language={language} />
+          ) : (
+            <Progress
+              label={`Rendering ${diffPath(file)}`}
+              className="diff-progress"
+            />
+          )}
         </div>
       )}
     </details>
@@ -143,16 +82,17 @@ export function DiffFile({
 type DiffRowsProps = {
   file: ParsedDiffFile;
   language?: string;
-  emptyNote: string;
 };
 
 /** A file's rows in blocks; only blocks near the visible area mount. */
-function DiffRows({ file, language, emptyNote }: DiffRowsProps) {
+function DiffRows({ file, language }: DiffRowsProps) {
   const rows = useMemo(() => diffRows(file), [file]);
 
   return (
     <div className="diff-table hljs">
-      {rows.length === 0 && <p className="help diff-empty">{emptyNote}</p>}
+      {rows.length === 0 && (
+        <p className="help diff-empty">No content changes</p>
+      )}
       <PreviewRows rows={rows}>
         {(row, index) => renderDiffRow(row, index, language)}
       </PreviewRows>

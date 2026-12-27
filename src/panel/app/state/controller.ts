@@ -210,8 +210,7 @@ export class Controller {
   readonly sandboxSetup = new SandboxSetupActions(this.formContext);
   readonly newTasks = new NewTaskLoader({
     ...this.formContext,
-    seedDraft: (dialog, draft) =>
-      this.persistedDialogs.seed(dialog, draft, false),
+    seedDraft: (dialog, draft) => this.persistedDialogs.seed(dialog, draft),
     explicitSelection: () => this.selection.explicit,
     addChatProjectForTask: (repository) =>
       this.projects.addChatProjectForTask(repository),
@@ -250,10 +249,7 @@ export class Controller {
     undo: this.undo,
   });
 
-  readonly changes = new ChangeLoader({
-    ...this.stateContext,
-    open: (dialog) => this.open(dialog),
-  });
+  readonly changes = new ChangeLoader(this.stateContext);
 
   readonly pendingUpdates = new PendingUpdateTracker(this.stateContext);
 
@@ -1104,14 +1100,11 @@ export class Controller {
 
   /** Prepares an editable Codex message; delivery happens only when the user submits. */
   prepareHandoff(task: Task, target: HandoffTarget, contextText?: string) {
-    const previous = this.state.dialog;
-    if (this.disposed || this.state.busy || !this.state.conversation) return;
-
     if (
-      previous &&
-      (previous.kind !== "file" ||
-        previous.task.id !== task.id ||
-        previous.scope !== this.state.scopeVersion)
+      this.disposed ||
+      this.state.busy ||
+      this.state.dialog ||
+      !this.state.conversation
     ) {
       return;
     }
@@ -1125,22 +1118,11 @@ export class Controller {
       scope: this.state.scopeVersion,
     };
 
-    // Seed the form before publishing it and keep its file preview underneath.
-    this.persistedDialogs.seed(
-      dialog,
-      { message: handoffMessage(task, target, contextText) },
-      Boolean(previous),
-    );
+    this.persistedDialogs.seed(dialog, {
+      message: handoffMessage(task, target, contextText),
+    });
 
     this.patch({ dialog, formError: "" });
-  }
-
-  /** Moves the open file preview to another of its task's changed files. */
-  showChangedFile(path: string) {
-    const { dialog } = this.state;
-    if (dialog?.kind !== "file" || dialog.path === path) return;
-
-    this.patch({ dialog: { ...dialog, path } });
   }
 
   /** Moves the open attachment preview to another of its message's attachments. */

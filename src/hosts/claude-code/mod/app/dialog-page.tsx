@@ -47,9 +47,7 @@ function dialogContent(dialog: ModalDialog) {
     case "project-reviews":
     case "remove-missing":
     case "remove-project":
-    case "worktree":
     case "delegate":
-    case "file":
     case "respond":
     case "attachment":
     case "draft-attachment":

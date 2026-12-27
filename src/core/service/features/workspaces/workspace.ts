@@ -12,6 +12,7 @@ import { worktreeChanges } from "./worktree-changes.ts";
 import {
   filterVersion,
   inspectExisting,
+  verifyWorktree,
   type WorkspacePlan,
 } from "./worktree-plan.ts";
 
@@ -198,6 +199,35 @@ export class Workspaces {
     return { repository: actual, inheritedFrom };
   }
 
+  private checkManagedPath(workspace: string) {
+    if (!within(this.root, workspace) || workspace === this.root) {
+      throw new Error("The managed worktree path could not be verified.");
+    }
+  }
+
+  /** Resolve a file only against the approved checkout or its existing task worktree. */
+  async workspaceForRead(task: Task) {
+    const { workspace, repository } = task;
+    if (!workspace) throw new Error("The task has no workspace yet.");
+
+    if (task.workspace_removed) {
+      throw new Error("The task workspace was removed.");
+    }
+
+    if ((await this.repository(repository)) !== repository) {
+      throw new Error("The task repository changed.");
+    }
+
+    if (task.workspace_strategy === "worktree") {
+      this.checkManagedPath(workspace);
+      await verifyWorktree(repository, workspace);
+    } else if (workspace !== repository) {
+      throw new Error("The task workspace changed.");
+    }
+
+    return workspace;
+  }
+
   /** Pin the checkout and commit before approval. A recorded workspace must still belong to the project. */
   async plan(
     t: Task,
@@ -207,9 +237,8 @@ export class Workspaces {
     if (t.workspace_strategy === "worktree" && t.workspace) {
       const { workspace, branch } = t;
 
-      if (!branch || !within(this.root, workspace) || workspace === this.root) {
-        throw new Error("The managed worktree path could not be verified.");
-      }
+      this.checkManagedPath(workspace);
+      if (!branch) throw new Error("The managed worktree has no branch.");
 
       return inspectExisting(t.repository, workspace, branch, t.base_commit);
     }

@@ -11,7 +11,6 @@ import type { ReadCompletedCursor } from "../../../core/shared/tasks/read-comple
 import type {
   ChangeCountsState,
   ChangesState,
-  FileDiffsState,
 } from "../../features/changes/types.ts";
 import type { StartPrompt } from "../../features/delegation/start-task.ts";
 import type { PreviewFile } from "../../features/file-preview/file-format.ts";
@@ -155,14 +154,6 @@ export type DeleteDialog = { kind: "delete"; task: Task; scope: number };
 /** Confirms stopping the tasks' pending work to archive them. */
 export type ArchiveDialog = { kind: "archive"; tasks: Task[]; scope: number };
 
-/** A file the task changed, previewed as it is now and as its diff. */
-type FileDialog = {
-  kind: "file";
-  task: Task;
-  path: string;
-  scope: number;
-};
-
 type DraftAttachmentDialog = {
   kind: "draft-attachment";
   file: PreviewFile;
@@ -176,18 +167,6 @@ type AttachmentDialog = {
   attachment: MessageAttachment;
   /** All of the message's attachments, to step through in order. */
   attachments: MessageAttachment[];
-  scope: number;
-};
-
-/** Confirms removing a worktree with uncommitted `files`, or deleting a branch. */
-export type WorktreeDialog = {
-  kind: "worktree";
-  action: "remove" | "delete-branch";
-  task: Task;
-  warning?: string;
-  crashTurn?: number;
-  changesVersion?: string;
-  files?: string[];
   scope: number;
 };
 
@@ -209,10 +188,8 @@ export type DialogState =
   | PendingUpdatesDialog
   | DeleteDialog
   | ArchiveDialog
-  | FileDialog
   | AttachmentDialog
-  | DraftAttachmentDialog
-  | WorktreeDialog;
+  | DraftAttachmentDialog;
 
 type Unscoped<D> = D extends DialogState ? Omit<D, "scope"> : never;
 
@@ -223,10 +200,8 @@ export type OpenDialogRequest = Unscoped<
   | HandoffDialog
   | DeleteDialog
   | ArchiveDialog
-  | FileDialog
   | AttachmentDialog
   | DraftAttachmentDialog
-  | WorktreeDialog
   | ProjectReviewsDialog
   | PendingUpdatesDialog
 >;
@@ -317,8 +292,6 @@ export type Snapshot = {
   changeCounts?: ChangeCountsState;
   /** The selected task's changes, read while the Changes tab is open. */
   changes?: ChangesState;
-  /** Diffs read for the selected task's change list, by path. */
-  changeDiffs?: FileDiffsState;
   connected: boolean;
   scopeKnown: boolean;
   busy: boolean;

@@ -1,8 +1,7 @@
 # File previews
 
-Use this guide when changing file viewers or shared Markdown rendering. The
-feature provides viewers for the Changes tab's diffs and its **Preview** modal.
-Chat and Activity also render messages with its [Markdown view](#markdown).
+Attachments use these viewers. Chat and Activity share the
+[Markdown view](#markdown).
 
 ## Ownership
 
@@ -25,10 +24,7 @@ the extension. The table lists each format's views, best first.
 | JSON, code and text      | Source (minified JSON is pretty-printed)                            |
 
 `FilePreview` renders loaded content. Its caller owns reads, errors and file
-navigation. Changes supplies a file's parsed diff as an additional **Diff** view
-and owns the selected view and line-wrapping choice across files. Keep these
-workflow decisions outside the reusable viewers. Raster image content is base64.
-SVG content is markup.
+navigation. Raster image content is base64. SVG content is markup.
 
 ## Markdown
 

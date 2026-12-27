@@ -8,7 +8,6 @@ import { afterEach, expect, test } from "vitest";
 
 import { ControllerContext } from "../../app/state/controller-context.tsx";
 import type { Controller } from "../../app/state/controller.ts";
-import { parseDiffFiles, type ParsedDiffFile } from "./diff/diff-format.ts";
 import { type PreviewFile } from "./file-format.ts";
 import { FilePreview } from "./file-preview.tsx";
 
@@ -25,11 +24,11 @@ const controller = {
   report: () => {},
 } as unknown as Controller;
 
-const preview = (file: PreviewFile, diff?: ParsedDiffFile) =>
+const preview = (file: PreviewFile) =>
   createElement(
     ControllerContext.Provider,
     { value: controller },
-    createElement(FilePreview, { file, diff }),
+    createElement(FilePreview, { file }),
   );
 
 const show = (file: PreviewFile) => render(preview(file));
@@ -78,29 +77,17 @@ test("a new file without the chosen view opens in its best view", async () => {
   assert.ok(view.container.querySelector("img"));
 });
 
-test("a file with its own diff adds a Diff view after its format's views", async () => {
-  const [diff] = parseDiffFiles(
-    "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1 +1 @@\n-# Old\n+# Notes",
-  );
-
-  const view = render(preview({ path: "notes.md", content: "# Notes" }, diff));
+test("a patch attachment opens as a structured diff", () => {
+  const view = show({
+    path: "notes.patch",
+    content: "--- a/notes.md\n+++ b/notes.md\n@@ -1 +1 @@\n-# Old\n+# Notes",
+  });
 
   assert.deepEqual(
-    screen.getAllByRole("button").map((button) => button.textContent),
-    ["Preview", "Source", "Diff"],
-  );
-
-  assert.ok(view.container.querySelector(".markdown-body h1"));
-
-  await userEvent.click(screen.getByRole("button", { name: "Diff" }));
-
-  await waitFor(() =>
-    assert.deepEqual(
-      [...view.container.querySelectorAll(".diff-row")].map(
-        (row) => row.textContent,
-      ),
-      ["1−# Old", "1+# Notes"],
+    [...view.container.querySelectorAll(".diff-row")].map(
+      (row) => row.textContent,
     ),
+    ["1−# Old", "1+# Notes"],
   );
 });
 

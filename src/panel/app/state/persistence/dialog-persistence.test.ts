@@ -168,25 +168,6 @@ test("malformed handoff targets are rejected instead of becoming whole-task hand
   }
 });
 
-test("malformed worktree actions or file lists invalidate the confirmation", () => {
-  const saved = { kind: "worktree", taskId: "task-1", action: "remove" };
-
-  for (const invalid of [
-    { action: undefined },
-    { action: "delete" },
-    { files: null },
-    { files: "src/auth.ts" },
-    { files: ["src/auth.ts", 42] },
-  ]) {
-    assert.equal(parsePersistedDialog({ ...saved, ...invalid }), undefined);
-  }
-
-  assert.deepEqual(parsePersistedDialog({ ...saved, files: ["src/auth.ts"] }), {
-    ...saved,
-    files: ["src/auth.ts"],
-  });
-});
-
 test("malformed optional fields are omitted while the dialog draft survives", () => {
   const draft = { message: "Keep my unsent answer" };
 
@@ -229,16 +210,4 @@ test("project removal restores only its target even when storage supplies a draf
     }),
     { kind: "remove-project", repository: "/repo/a" },
   );
-});
-
-test("file previews require a string path while preserving an empty stored path", () => {
-  const saved = { kind: "file", taskId: "task-1" };
-
-  assert.equal(parsePersistedDialog(saved), undefined);
-  assert.equal(parsePersistedDialog({ ...saved, path: [] }), undefined);
-
-  assert.deepEqual(parsePersistedDialog({ ...saved, path: "" }), {
-    ...saved,
-    path: "",
-  });
 });

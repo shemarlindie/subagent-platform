@@ -1,0 +1,127 @@
+.turn-files,
+.turn-files-note {
+  align-self: stretch;
+  min-width: 0;
+  margin-block: 8px 4px;
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--border-radius-lg);
+}
+.turn-files {
+  overflow: hidden;
+  color: var(--text);
+}
+.turn-files-header,
+.turn-file-row,
+.turn-files-more,
+.turn-files-setup {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 12px;
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+}
+.turn-files :focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.turn-files-header,
+.turn-files-single .turn-file-row {
+  min-height: 42px;
+}
+.turn-files-header[aria-expanded="false"] .chevron,
+.turn-files-setup[aria-expanded="false"] .chevron {
+  transform: rotate(-90deg);
+}
+.turn-files-list,
+.turn-files-more {
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.turn-file-icon {
+  position: relative;
+  display: flex;
+  flex: none;
+  color: var(--muted);
+}
+.turn-file-icon :is(.turn-file-add, .turn-file-delete) {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  background: var(--bg);
+  border-radius: 50%;
+  stroke-width: 3;
+}
+.turn-file-path {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: baseline;
+  min-width: 0;
+}
+.turn-file-folder {
+  min-width: min(38%, 68px);
+  max-width: 40%;
+}
+.turn-file-open {
+  flex: none;
+  opacity: 0;
+}
+.turn-file-row:is(:hover, :focus-visible) .turn-file-open {
+  opacity: 1;
+}
+.turn-file-counts {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.turn-file-add {
+  color: color-mix(in srgb, var(--success) 75%, var(--text));
+}
+.turn-file-delete {
+  color: color-mix(in srgb, var(--danger) 75%, var(--text));
+}
+.turn-file-folder,
+.turn-file-gap,
+.turn-files-more,
+.turn-files-note {
+  font-size: 12px;
+  font-weight: normal;
+  color: var(--muted);
+}
+.turn-file-gap {
+  flex: none;
+}
+.turn-files-more {
+  justify-content: center;
+}
+.turn-files-more[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+.turn-files-note {
+  padding: 10px 12px;
+}
+.turn-files .turn-files-note {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.turn-files-setup {
+  width: auto;
+  min-height: 24px;
+  padding: 0;
+  color: var(--text);
+}
+.turn-files-setup:hover {
+  text-decoration: underline;
+  background: transparent;
+}

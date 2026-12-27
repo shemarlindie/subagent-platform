@@ -10,52 +10,6 @@
   height: 24px;
   border-width: 2px;
 }
-.diff-skeleton-rows {
-  min-width: 0;
-}
-.diff-skeleton-rows .diff-hunk {
-  display: flex;
-  align-items: center;
-  min-height: 23.6px;
-}
-.diff-skeleton-hunk-line {
-  width: min(42%, 320px);
-  height: 7px;
-}
-.diff-skeleton-row {
-  align-items: center;
-  min-height: 17.6px;
-}
-.diff-skeleton-number {
-  display: block;
-  width: 14px;
-  height: 7px;
-  margin-left: auto;
-  border-radius: 2px;
-}
-.diff-skeleton-sign {
-  width: 5px;
-  height: 7px;
-}
-.diff-skeleton-row.add .diff-skeleton-sign {
-  background-color: color-mix(in srgb, var(--success) 42%, var(--surface));
-}
-.diff-skeleton-row.del .diff-skeleton-sign {
-  background-color: color-mix(in srgb, var(--danger) 42%, var(--surface));
-}
-.diff-skeleton-code {
-  height: 7px;
-  border-radius: 2px;
-}
-.diff-skeleton-code-wide {
-  width: 82%;
-}
-.diff-skeleton-code-medium {
-  width: 62%;
-}
-.diff-skeleton-code-short {
-  width: 44%;
-}
 .file-meta {
   display: flex;
   flex-wrap: wrap;
@@ -212,11 +166,6 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
-.diff-actions {
-  display: inline-flex;
-  flex: none;
-  gap: 4px;
-}
 .diff-stat .add {
   color: var(--success);
 }
@@ -260,8 +209,7 @@
 .diff-sign {
   user-select: none;
 }
-.diff-empty,
-.diff-file-note {
+.diff-empty {
   padding: 4px 12px;
 }
 
@@ -415,15 +363,11 @@
 }
 
 /*
- * Changes and attachment previews are wider than form dialogs, for code and
+ * Attachment previews are wider than form dialogs, for code and
  * diffs. They take the full available height so switching views or files never
  * resizes them. Only the active view renders, and longer content scrolls inside.
  */
-#dialog.dialog:is(
-    [data-kind="file"],
-    [data-kind="attachment"],
-    [data-kind="draft-attachment"]
-  ) {
+#dialog.dialog:is([data-kind="attachment"], [data-kind="draft-attachment"]) {
   display: flex;
   flex-direction: column;
   width: min(960px, calc(100vw - 32px));
@@ -433,11 +377,7 @@
  * A preview's file row names the file, so it takes the heading's place, level
  * with the close button.
  */
-.dialog:is(
-    [data-kind="file"],
-    [data-kind="attachment"],
-    [data-kind="draft-attachment"]
-  )
+.dialog:is([data-kind="attachment"], [data-kind="draft-attachment"])
   > .dialog-heading {
   z-index: 2;
   flex: none;
@@ -445,11 +385,7 @@
   padding: 0;
 }
 /* Keep the dialog title and generated footnote heading available to screen readers. */
-.dialog:is(
-    [data-kind="file"],
-    [data-kind="attachment"],
-    [data-kind="draft-attachment"]
-  )
+.dialog:is([data-kind="attachment"], [data-kind="draft-attachment"])
   > .dialog-heading
   > h2,
 .markdown-body .footnotes h2 {
@@ -540,10 +476,6 @@
 /* Keeps room for the name; the switcher and actions wrap below it instead. */
 .file-preview-toolbar .file-meta {
   flex: 1 1 12rem;
-}
-.toolbar-actions {
-  display: flex;
-  gap: 6px;
 }
 .file-preview-body .code-view {
   font-size: 12px;

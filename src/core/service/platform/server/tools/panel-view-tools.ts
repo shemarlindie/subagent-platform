@@ -265,7 +265,7 @@ export function panelViewTools(
       schema: taskId.extend({ path: z.string().min(1).max(maxPathLength) }),
       run: async (a) => ({
         path: await workspaceFilePath(
-          c.store.get(a.task_id, owner).workspace,
+          await c.workspaces.workspaceForRead(c.store.get(a.task_id, owner)),
           a.path,
         ),
       }),

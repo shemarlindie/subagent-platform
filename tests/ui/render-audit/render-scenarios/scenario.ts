@@ -83,11 +83,9 @@ export function updateTask(
   );
 }
 
-export const showTab =
-  (tab: "activity" | "changes") =>
-  async ({ controller }: Mounted) => {
-    await act(async () => controller.selection.setTab(tab));
-  };
+export async function showActivity({ controller }: Mounted) {
+  await act(async () => controller.selection.setTab("activity"));
+}
 
 /** A new task arrives in the second project. */
 export const addTask = (mounted: Mounted) =>

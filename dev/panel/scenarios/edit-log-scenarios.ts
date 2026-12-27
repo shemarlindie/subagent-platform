@@ -79,9 +79,7 @@ export const editLogTask: Task = {
   status: "completed",
   created_at: at(165),
   updated_at: timeline.end,
-  // A later turn shows This turn. The replay records every edit in the
-  // latest turn's rows, so both scopes show them.
-  turn: 2,
+  workspace: taskBase.repository,
 };
 
 export const editLogTimeline = timeline;

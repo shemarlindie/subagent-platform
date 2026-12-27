@@ -136,11 +136,6 @@ export const gitInitCommand = (folder: string) =>
   "git init " +
   (windowsPath(folder) ? powershellQuote(folder) : shellQuote(folder));
 
-export const changeDirectoryCommand = (folder: string) =>
-  windowsPath(folder)
-    ? "Set-Location -LiteralPath " + powershellQuote(folder)
-    : "cd " + shellQuote(folder);
-
 /** A project's path for a menu, with its tag when it has one. */
 export function projectPathLabel(project: Project) {
   const tag = gitTag(project.git);
