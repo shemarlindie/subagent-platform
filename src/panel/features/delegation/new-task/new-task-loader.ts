@@ -44,7 +44,6 @@ interface NewTaskLoaderContext extends DelegateReadContext {
   closed(): boolean;
   patch(patch: Partial<Snapshot>): void;
   tool<T>(name: string, args?: Record<string, unknown>): Promise<T>;
-  requestAccess(repository: string): boolean;
   addChatProjectForTask(repository: string): Promise<void>;
   /** A form's attached files, once each has loaded. */
   loadedFiles(form: "newTask" | "delegate", id: string): Promise<LoadedFile[]>;
@@ -253,12 +252,15 @@ export class NewTaskLoader {
 
     if (!("review_project" in result)) return result;
 
-    if (
-      this.context.snapshot().scopeVersion !== state.scopeVersion ||
-      !this.context.requestAccess(result.review_project)
-    ) {
+    const current = this.context.snapshot();
+
+    if (current.scopeVersion !== state.scopeVersion || current.projectAccess) {
       throw new Error(result.message);
     }
+
+    this.context.patch({
+      projectAccess: { repository: result.review_project, source: "start" },
+    });
 
     return undefined;
   }

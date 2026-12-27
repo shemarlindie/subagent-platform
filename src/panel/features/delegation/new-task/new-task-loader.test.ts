@@ -99,26 +99,6 @@ test("refresh after losing approval preserves Advanced and the requested folder"
   assert.equal(controller.getSnapshot().tasks[0]?.id, "a");
 });
 
-test("replaying an approval request skips a project that has since been approved", async () => {
-  const { controller, transport } = setup();
-
-  transport.context = {
-    panel_scope: { conversation_id: null },
-    review_project: values.repository,
-  };
-
-  await controller.start();
-  assert.equal(controller.getSnapshot().projectAccess, undefined);
-  transport.projects = [{ repository: "/repo", kind: "parent" }];
-  controller.applyScope(transport.context, false);
-  await controller.refresh();
-
-  assert.equal(
-    controller.getSnapshot().projectAccess?.repository,
-    values.repository,
-  );
-});
-
 test("a file that fails to load stops the start before the chat project is added", async () => {
   const { controller } = setup();
   const addProject = vi.spyOn(controller.projects, "addChatProjectForTask");

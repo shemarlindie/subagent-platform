@@ -8,6 +8,8 @@ import { mutateProject, type ProjectRemoval } from "./project-mutation.ts";
 import { projectUndoSteps } from "./project-undo.ts";
 import type { ProjectAccessState } from "./types.ts";
 
+type Registration = Project & { already_registered?: boolean };
+
 interface ProjectActionContext {
   snapshot(): Snapshot;
   closed(): boolean;
@@ -32,6 +34,7 @@ interface ProjectActionContext {
 /** Adds, renames, removes and picks projects. */
 export class ProjectActions {
   private undoSteps;
+  private pendingReview?: ProjectAccessState;
 
   constructor(private context: ProjectActionContext) {
     this.undoSteps = projectUndoSteps(context);
@@ -267,9 +270,10 @@ export class ProjectActions {
   private async registerAndList(repository: string) {
     const scope = this.state().scopeVersion;
 
-    const { repository: registered } = await this.context.tool<{
-      repository: string;
-    }>("app_register_project", { repository });
+    const { repository: registered, already_registered } =
+      await this.context.tool<Registration>("app_register_project", {
+        repository,
+      });
 
     // A shared read can predate the registration.
     this.context.invalidateListReads();
@@ -298,7 +302,10 @@ export class ProjectActions {
       });
     }
 
-    return { repository: registered, added };
+    return {
+      repository: registered,
+      added: already_registered ? undefined : added,
+    };
   }
 
   /** Add the chat project the user chose in New task before its task starts. */
@@ -316,37 +323,37 @@ export class ProjectActions {
     await this.registerAndList(repository);
   }
 
-  /** A second launch cannot replace the folder waiting for the user's decision. */
-  requestAccess(repository: unknown, source: ProjectAccessState["source"]) {
+  /** A replay must wait for a registry read started after this launch. */
+  reviewOnLaunch(repository: unknown) {
     if (
-      this.closed() ||
       this.state().projectAccess ||
+      this.pendingReview ||
       !reviewableProject(repository)
     ) {
-      return false;
+      return;
     }
 
-    this.patch({ projectAccess: { repository, source } });
-
-    return true;
+    this.pendingReview = { repository, source: "launch" };
+    this.context.invalidateListReads();
   }
 
-  /**
-   * Save the project list and drop replayed requests for approved folders.
-   * A rejected start can be newer than the list, so its review stays open.
-   */
-  listReceived(projects: Project[]) {
-    const { projectAccess } = this.state();
+  cancelPendingReview() {
+    this.pendingReview = undefined;
+  }
 
+  listReceived(projects: Project[]) {
+    const review = this.state().projectAccess ?? this.pendingReview;
+    this.cancelPendingReview();
+
+    // A parent grant alone doesn't cover a plain folder inside it.
     const approved =
-      projectAccess?.source === "launch" &&
-      // A parent grant alone doesn't cover a plain folder inside it.
-      projects.some((row) => row.repository === projectAccess.repository);
+      review?.source === "launch" &&
+      projects.some((row) => row.repository === review.repository);
 
     this.patch({
       projects,
       projectsLoaded: true,
-      ...(approved && { projectAccess: undefined }),
+      projectAccess: approved ? undefined : review,
     });
   }
 
@@ -378,9 +385,10 @@ export class ProjectActions {
   /** Approve only the displayed path, keeping the current view and task defaults. */
   async approveExact(repository: string) {
     this.context.invalidateListReads();
+    let result: Registration;
 
     try {
-      await this.context.tool("app_register_project", {
+      result = await this.context.tool<Registration>("app_register_project", {
         repository,
         exact: true,
       });
@@ -394,9 +402,9 @@ export class ProjectActions {
       this.patch({ projectCandidate: undefined, projectCandidateAuto: false });
     }
 
-    this.context.undo.record(
-      this.undoSteps.addition({ repository, kind: "repository" }),
-    );
+    if (!result.already_registered) {
+      this.context.undo.record(this.undoSteps.addition(result));
+    }
 
     await this.context.refresh().catch((error) => this.context.report(error));
   }

@@ -59,7 +59,16 @@ async function fixture(t: TestContext) {
       claude(directory),
     );
 
-  return { c, dir, projects, ...session, repo, setAuto, claude, start };
+  const codex = (directory: string) => {
+    const headers = { ...session.bearer, ...hostHeader(directory) };
+
+    const start = (path: string) =>
+      session.post("/api/tools/start_task", startTask(path), headers);
+
+    return { headers, start };
+  };
+
+  return { c, dir, projects, ...session, repo, setAuto, claude, start, codex };
 }
 
 const hostHeader = (repository: string) => ({
@@ -97,7 +106,7 @@ async function expectReview(start: Promise<Response>, repository: string) {
 test("Codex directs both callers to approve only the requested project", async (t) => {
   const f = await fixture(t);
   const repository = await f.repo("trusted");
-  const headers = { ...f.bearer, ...hostHeader(repository) };
+  const { headers, start } = f.codex(repository);
   const listed = await f.post("/api/tools/list_projects", {}, headers);
   assert.equal(listed.status, 200);
   assert.deepEqual((await listed.json()).result, []);
@@ -110,8 +119,9 @@ test("Codex directs both callers to approve only the requested project", async (
   assert.deepEqual(registered(f), []);
 
   async function blockedStart(target: string) {
+    const parent = await start(target);
+
     const body = startTask(target);
-    const parent = await f.post("/api/tools/start_task", body, headers);
     const panel = await f.post("/api/user-tools/app_start_task", body, headers);
 
     assert.equal(parent.status, 400);
@@ -144,12 +154,14 @@ test("Codex directs both callers to approve only the requested project", async (
   await blockedStart(other);
 
   const approval = { repository: other, exact: true };
-  await f.post("/api/user-tools/app_register_project", approval, f.cookie);
 
-  await expectTarget(
-    f.post("/api/tools/start_task", startTask(other), headers),
-    other,
-  );
+  const approve = () =>
+    f.post("/api/user-tools/app_register_project", approval, f.cookie);
+
+  await approve();
+  const replay = await approve();
+  assert.equal((await replay.json()).result.already_registered, true);
+  await expectTarget(start(other), other);
 
   assert.deepEqual(registered(f), [other]);
 });
@@ -160,13 +172,10 @@ test("a parent grant leaves a plain folder inside it available for separate appr
   await mkdir(notes);
   await f.projects.register(f.dir, "parent");
 
-  const headers = { ...f.bearer, ...hostHeader(f.dir) };
+  const { headers, start } = f.codex(f.dir);
   const current = await f.post("/api/tools/get_current_project", {}, headers);
   const { result } = await current.json();
   assert.match(result.next_step, /Choose a Git repository inside it/);
-
-  const start = (path: string) =>
-    f.post("/api/tools/start_task", startTask(path), headers);
 
   const parent = await start(f.dir);
   assert.equal(parent.status, 400);
@@ -185,14 +194,11 @@ test("Codex rejects a subfolder target before approving the discovered root", as
   const src = join(repository, "src");
   await mkdir(src);
 
-  const headers = { ...f.bearer, ...hostHeader(src) };
+  const { headers, start } = f.codex(src);
   const current = await f.post("/api/tools/get_current_project", {}, headers);
   const { result } = await current.json();
   assert.equal(result.repository, repository);
   assert.deepEqual(registered(f), []);
-
-  const start = (path: string) =>
-    f.post("/api/tools/start_task", startTask(path), headers);
 
   for (const auto of [false, true]) {
     await f.setAuto(auto);

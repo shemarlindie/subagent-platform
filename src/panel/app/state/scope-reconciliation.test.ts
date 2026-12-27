@@ -16,36 +16,23 @@ function state(patch: Partial<Snapshot>): Snapshot {
 }
 
 test("removing the panel's project resets its repository", () => {
-  assert.equal(
+  const reset = (patch: Partial<Snapshot>) =>
     projectRemovalReset(
-      state({ repository: gone.repository }),
+      state({ repository: gone.repository, ...patch }),
       [kept],
       [gone],
       undefined,
-    ),
-    "repository",
-  );
+    );
 
-  const pending = state({
-    repository: gone.repository,
-    projectAccess: { repository: "/worktrees/linked", source: "start" },
-  });
+  assert.equal(reset({}), "repository");
+  assert.equal(reset({ conversation: "chat" }), undefined);
 
-  assert.equal(
-    projectRemovalReset(pending, [kept], [gone], undefined),
-    undefined,
-  );
+  const projectAccess = {
+    repository: "/worktrees/linked",
+    source: "start",
+  } as const;
 
-  // A chat scope keeps its repository; the chat chooses it.
-  assert.equal(
-    projectRemovalReset(
-      state({ repository: gone.repository, conversation: "chat" }),
-      [kept],
-      [gone],
-      undefined,
-    ),
-    undefined,
-  );
+  assert.equal(reset({ projectAccess }), undefined);
 });
 
 test("an open removal dialog resets the scope once its project is gone", () => {

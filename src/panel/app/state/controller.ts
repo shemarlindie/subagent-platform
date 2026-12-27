@@ -210,8 +210,6 @@ export class Controller {
     seedDraft: (dialog, draft) =>
       this.persistedDialogs.seed(dialog, draft, false),
     explicitSelection: () => this.selection.explicit,
-    requestAccess: (repository) =>
-      this.projects.requestAccess(repository, "start"),
     addChatProjectForTask: (repository) =>
       this.projects.addChatProjectForTask(repository),
     loadedFiles: (form, id) => loadedFiles(this.session, form, id),
@@ -888,6 +886,7 @@ export class Controller {
    * once the new scope's list settles it.
    */
   private invalidateScope(patch: Partial<Snapshot>, share = false) {
+    this.projects.cancelPendingReview();
     this.selection.reset(share);
     const scopeVersion = this.state.scopeVersion + 1;
     const currentDialog = this.state.dialog;
@@ -965,7 +964,7 @@ export class Controller {
       if (this.state.scopeKnown) this.newTasks.contextRead("ready");
     }
 
-    this.projects.requestAccess(data.review_project, "launch");
+    this.projects.reviewOnLaunch(data.review_project);
     if (refresh) this.revisions.due();
 
     return true;

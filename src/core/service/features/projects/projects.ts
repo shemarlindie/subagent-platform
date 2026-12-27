@@ -169,23 +169,30 @@ export class Projects {
       }
     }
 
-    const result = this.database.orm
-      .insert(projectRoots)
-      .values({ path: actual, kind })
-      .onConflictDoUpdate({
-        target: projectRoots.path,
-        set: { kind },
-        setWhere: exact ? eq(projectRoots.kind, kind) : undefined,
-      })
-      .run();
+    // Report an existing grant so a repeated approval records no Undo step.
+    const previous = this.database.transaction(() => {
+      const saved = this.registeredKind(actual);
+      if (saved === kind) return saved;
+      if (exact && saved) throw new ProjectTargetError(parentApprovalConflict);
 
-    if (!result.changes) throw new ProjectTargetError(parentApprovalConflict);
+      this.database.orm
+        .insert(projectRoots)
+        .values({ path: actual, kind })
+        .onConflictDoUpdate({ target: projectRoots.path, set: { kind } })
+        .run();
+
+      return saved;
+    });
 
     this.gitStates.delete(actual);
     this.refresh();
-    this.onChange();
+    if (previous !== kind) this.onChange();
 
-    return { repository: actual, kind };
+    return {
+      repository: actual,
+      kind,
+      ...(previous && { already_registered: true }),
+    };
   }
 
   list() {
