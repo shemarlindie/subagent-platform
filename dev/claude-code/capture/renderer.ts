@@ -11,9 +11,9 @@ import { extractFile, listPackage } from "@electron/asar";
 
 /** The Claude Desktop build that desktop.html imports from. */
 const BUILD = {
-  version: "19.39161.1",
-  url: "https://downloads.claude.ai/releases/darwin/universal/19.39161.1/Claude-9ab2d3fb0dee39a67278fb51fcc4e138527c5d7f.zip",
-  sha256: "28ee00ba2a242701284fff21d22f100a1d3f464a3398310d058bd3ba7d784507",
+  version: "20.3155.1",
+  url: "https://downloads.claude.ai/releases/darwin/universal/20.3155.1/Claude-36341367c8cb1f07dc05a61b28902830e86018f4.zip",
+  sha256: "0b9b6cd05c500d56c5bb2ac48a2fdbd3e13206d7e8577eb3d49cef2da717bea4",
 };
 
 const mime: Record<string, string> = {
@@ -133,7 +133,7 @@ export async function renderer(prefix = "") {
   };
 
   const css = [
-    "c19e90103",
+    "c122c052f",
     "c2800af3e",
     "c6a992d55",
     "frame-window",

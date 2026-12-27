@@ -92,7 +92,7 @@ Install [Claude Code](../README.md#install) on your `PATH` or set
 Chromium with `npx playwright install chromium`.
 
 The Claude Code dev host and graphical captures replay a pinned Claude Desktop
-build. On first use they download it from Anthropic (441 MB) and keep its
+build. On first use they download it from Anthropic (426 MB) and keep its
 renderer archive, `ion-dist.asar`, in
 `~/.cache/subagent-platform/claude-desktop/<version>/`. The download needs
 `unzip`. To replay another build, such as the installed app, set

@@ -56,6 +56,11 @@
           throw error;
         }
       };
+      const pane = {
+        id: "delegated-work",
+        title: "Delegated Work",
+        plugin: "subagent-platform",
+      };
       const listen = () => () => {};
       window["claude.web"] = { LocalSessions: { onOnEvent: listen } };
       window["claude.engineSurface"] = {
@@ -80,7 +85,6 @@
             };
           },
           uiAttach: async () => ({}),
-          uiPanes: async () => ({}),
           uiScroll: async () => ({}),
           uiFocus: async () => ({}),
           onUiScrolled: listen,
@@ -88,7 +92,15 @@
             subscribers.add(cb);
             return () => subscribers.delete(cb);
           },
-          onUiPanesChanged: listen,
+          onUiPanesChanged: (cb) => {
+            // Set focus before the renderer measures the pane.
+            cb("preview", {
+              panes: [pane],
+              shown_id: pane.id,
+              focused_id: pane.id,
+            });
+            return () => {};
+          },
         },
       };
     </script>
@@ -101,7 +113,6 @@
         vq as Drawing,
         Iw as events,
         $O as Pane,
-        iq as roster,
       } from "pane";
       import {
         Ai as createRoute,
@@ -110,18 +121,8 @@
         Id as RouterContext,
       } from "vendor";
 
-      const pane = {
-        id: "delegated-work",
-        title: "Delegated Work",
-        plugin: "subagent-platform",
-      };
       await document.fonts.ready;
       events.start();
-      roster.getState().setRoster("preview", {
-        panes: [pane],
-        shownId: pane.id,
-        focusedId: pane.id,
-      });
       const intl = {
         locale: "en",
         defaultLocale: "en",
