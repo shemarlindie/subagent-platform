@@ -433,8 +433,6 @@ body[data-expanded-panel="true"]
 /* Pinned progress cards and their history entries share disclosure controls. */
 .plan-card,
 .chat-child {
-  --chat-card-pad: 12px;
-  --chat-preview-gap: 2px;
   font-size: 13px;
   line-height: 18px;
   background: var(--user-bubble-bg);
@@ -445,7 +443,7 @@ body[data-expanded-panel="true"]
   display: grid;
   align-items: center;
   width: 100%;
-  padding: var(--chat-card-pad) 14px;
+  padding: 12px 14px;
   font: inherit;
   color: var(--text);
   text-align: left;
@@ -479,43 +477,32 @@ body[data-expanded-panel="true"]
   display: contents;
 }
 .chat-progress-cards:has(.chat-child) {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, auto);
   max-height: 40vh;
 }
 .chat-progress-cards:has(.chat-child) .plan-card {
   margin-top: 8px;
 }
+/* Size each header to its contents. Only the body needs to shrink. */
 .chat-progress-cards :is(.plan-card, .chat-child) {
+  display: grid;
+  grid-template: max-content minmax(0, 1fr) / minmax(0, 1fr);
   margin-inline: var(--detail-pad, 24px);
 }
-.chat-progress-cards :is(.plan-card, .chat-child),
-.chat-progress-cards :is(.plan-card, .chat-child) > .collapse-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-/* Reserve each header while the two cards share the available height. */
-.chat-progress-cards:has(.chat-child) :is(.plan-card, .chat-child) {
-  min-height: calc(1lh + 2 * var(--chat-card-pad));
-}
-.chat-progress-cards .chat-child:has(.chat-child-latest) {
-  min-height: calc(2lh + 2 * var(--chat-card-pad) + var(--chat-preview-gap));
-}
-.chat-progress-cards :is(.plan-card-row, .chat-child-trigger) {
-  flex-shrink: 0;
-}
-/* Base UI measures scrollHeight while the opening panel is still zero-height. */
-.chat-progress-cards .collapse-panel[data-starting-style] > .scroll-fade {
-  flex-shrink: 0;
+/* Let Base UI measure the full content before the opening transition. */
+.chat-progress-cards
+  :is(.plan-card, .chat-child)
+  > .collapse-panel:not([data-starting-style]) {
+  display: grid;
+  max-height: 100%;
 }
 /* When the headers leave less than two rows, scroll both cards together. */
 @media (height < 440px) {
   .chat-progress-cards:has(.chat-child) {
+    display: block;
     overflow-y: auto;
-  }
-  .chat-progress-cards :is(.plan-card, .chat-child) {
-    flex-shrink: 0;
   }
   .chat-progress-cards:has(.chat-child) .scroll-fade {
     max-height: none;

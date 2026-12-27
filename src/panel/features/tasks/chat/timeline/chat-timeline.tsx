@@ -7,6 +7,7 @@ import {
   type RefObject,
 } from "react";
 
+import type { ChatChild } from "../../../../../core/shared/tasks/conversation/child-chat.ts";
 import { useSnapshot } from "../../../../app/state/controller-context.tsx";
 import type { Snapshot, Task } from "../../../../app/state/types.ts";
 import { LoadingSwap } from "../../../../shared/components/loading-skeleton/loading-swap.tsx";
@@ -34,7 +35,6 @@ import { ChatSkeleton } from "./chat-skeleton.tsx";
 import { ChildStartLine } from "./child-start-line.tsx";
 import { QuestionAnswersRow } from "./question-answers-row.tsx";
 import { TurnOutcomeRow } from "./turn-outcome-row.tsx";
-import type { useChildCards } from "./use-child-cards.tsx";
 import { useHistoryMotion } from "./use-history-motion.ts";
 import { WorkspaceFallbackNotice } from "./workspace-fallback-notice.tsx";
 
@@ -53,7 +53,7 @@ export type TimelineProps = {
 type ChatTimelineProps = TimelineProps & {
   taskChat?: Snapshot["chat"];
   items?: ChatRow[];
-  historyCard: ReturnType<typeof useChildCards>["historyCard"];
+  historyCard: (child: ChatChild, arriving: boolean) => ReactNode;
 };
 
 /**
