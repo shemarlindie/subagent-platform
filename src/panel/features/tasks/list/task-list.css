@@ -423,6 +423,8 @@
   font-size: 11px;
   line-height: 13px;
   background: var(--sidebar-bg);
+  /* Cover the seam if the sticky header and scroll edge round to different pixels. */
+  box-shadow: 0 -1px var(--sidebar-bg);
 }
 .task-group-note {
   margin: 0 8px 2px;
