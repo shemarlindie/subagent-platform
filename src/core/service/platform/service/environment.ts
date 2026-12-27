@@ -79,10 +79,14 @@ export function dataDirectory(env: NodeJS.ProcessEnv = process.env) {
   return defaultDirectory;
 }
 
+/** The default data folder before the plugin rename. */
+export function legacyDataDirectory() {
+  return join(homedir(), ".local", "share", "subagent-extension-for-codex");
+}
+
 function chooseDefaultDirectory() {
-  const shared = join(homedir(), ".local", "share");
-  const current = join(shared, "subagent-platform");
-  const legacy = join(shared, "subagent-extension-for-codex");
+  const current = join(homedir(), ".local", "share", "subagent-platform");
+  const legacy = legacyDataDirectory();
 
   // Git and the database store worktree paths, so an install that has only the
   // legacy directory keeps it.

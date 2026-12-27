@@ -8,55 +8,91 @@ import {
 import { Button } from "../../shared/components/button/button.tsx";
 import { Presence } from "../../shared/components/motion/presence.tsx";
 import { Notice } from "../../shared/components/notice/notice.tsx";
+import {
+  saveStrings,
+  storedStrings,
+} from "../../shared/utils/stored-strings.ts";
 
-/** The guide's section on GitHub. Release notes link here too. */
+const storageKey = "dw_dismissed_app_notices";
+const migration = "legacy-data";
+
 const guideUrl =
-  "https://github.com/shemarlindie/subagent-platform/blob/main/MIGRATING.md#switch-to-subagent-platform-for-codex";
+  "https://github.com/shemarlindie/subagent-platform/blob/main/MIGRATING.md";
 
-/**
- * Warns when the host has the plugin installed under both its previous and
- * current ID, and links to the steps that remove the old one. Each connection
- * asks the host again.
- */
+/** The duplicate install warning takes priority over the migration reminder. */
 export function DuplicatePluginNotice() {
   const controller = useController();
   const connected = useSnapshot((state) => state.connected);
-  const [duplicate, setDuplicate] = useState(false);
+  const [check, setCheck] = useState<PluginInstallCheck>();
+
+  const [dismissed, setDismissed] = useState(() =>
+    storedStrings(storageKey).has(migration),
+  );
+
+  const dismiss = () => {
+    setDismissed(true);
+    saveStrings(storageKey, storedStrings(storageKey).add(migration));
+  };
 
   useEffect(() => {
     if (!connected) return;
 
     controller
       .tool<PluginInstallCheck>("app_check_plugin_installs")
-      .then((result) => setDuplicate(result.duplicate))
+      .then(setCheck)
       // A failed check shows no warning.
       .catch(() => undefined);
   }, [connected, controller]);
 
   /** Opens the guide outside the panel, through the host when it can. */
   const openGuide = () => {
+    const section = check?.duplicate
+      ? "switch-plugins"
+      : "migrate-your-data-folder";
+
+    const url = `${guideUrl}#${section}`;
     const openLink = controller.transport.openLink?.bind(controller.transport);
 
     if (openLink) {
-      controller.run(() => openLink(guideUrl));
+      controller.run(() => openLink(url));
     } else {
-      window.open(guideUrl, "_blank", "noreferrer");
+      window.open(url, "_blank", "noreferrer");
     }
   };
 
+  const show = check?.duplicate || (check?.legacyData && !dismissed);
+
   return (
-    <Presence show={duplicate}>
+    <Presence show={!!show}>
       <div className="worker-readiness" role="status">
-        <Notice
-          tone="warning"
-          heading="Both versions of this plugin are installed"
-          message="Make sure Subagent Platform for Codex is enabled, then uninstall Subagent Extension for Codex. Your tasks and settings carry over."
-          actions={
-            <Button variant="primary" onClick={openGuide}>
-              How to uninstall
-            </Button>
-          }
-        />
+        {check?.duplicate ? (
+          <Notice
+            tone="warning"
+            heading="Both versions of this plugin are installed"
+            message="Make sure Subagent Platform for Codex is enabled, then uninstall Subagent Extension for Codex. Your tasks and settings carry over."
+            actions={
+              <Button variant="primary" onClick={openGuide}>
+                How to uninstall the old plugin
+              </Button>
+            }
+          />
+        ) : (
+          <Notice
+            tone="info"
+            heading="Your data folder is changing"
+            message="A future update will stop checking the old folder by default. Migrate your tasks, settings and worktrees before updating."
+            actions={
+              <>
+                <Button variant="text" onClick={dismiss}>
+                  Dismiss
+                </Button>
+                <Button variant="primary" onClick={openGuide}>
+                  How to migrate
+                </Button>
+              </>
+            }
+          />
+        )}
       </div>
     </Presence>
   );

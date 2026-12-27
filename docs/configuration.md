@@ -359,5 +359,5 @@ Subagent Extension for Codex used other names:
 - The service ignores variables that start with `SUBAGENT_EXTENSION_FOR_CODEX_`.
   [Rename them](../MIGRATING.md).
 - The service keeps using `~/.local/share/subagent-extension-for-codex` when
-  `~/.local/share/subagent-platform` doesn't exist. Leave it where it is,
-  because Git and the database store worktree paths.
+  `~/.local/share/subagent-platform` doesn't exist.
+  [How to migrate your data folder](../MIGRATING.md#migrate-your-data-folder).
