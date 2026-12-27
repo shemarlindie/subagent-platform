@@ -130,9 +130,11 @@ function extensionOf(path: string) {
   return /\.([a-z0-9]{1,8})$/i.exec(path)?.[1]?.toLowerCase();
 }
 
-/** The last segment of a path. */
+/** Backslashes are part of the filename on an absolute Unix path. */
 export function fileName(path: string) {
-  return path.split(/[\\/]/).at(-1) || path;
+  const separator = path.startsWith("/") ? "/" : /[\\/]/;
+
+  return path.split(separator).at(-1) || path;
 }
 
 /** The MIME type of each format a file can be sent as. */

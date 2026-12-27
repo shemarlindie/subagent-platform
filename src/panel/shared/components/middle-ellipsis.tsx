@@ -4,9 +4,11 @@ type MiddleEllipsisProps = {
   keepEnd?: number;
 };
 
+const graphemes = new Intl.Segmenter();
+
 /** Let the browser shorten the leading text only when the label runs out of room. */
 export function MiddleEllipsis({ text, keepEnd = 6 }: MiddleEllipsisProps) {
-  const characters = Array.from(text);
+  const characters = Array.from(graphemes.segment(text), (s) => s.segment);
 
   if (characters.length <= keepEnd) {
     return <span className="middle-ellipsis text-ellipsis">{text}</span>;

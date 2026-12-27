@@ -14,12 +14,7 @@ import { Help } from "../../ui/feedback.tsx";
 import { Icon } from "../../ui/icon.tsx";
 import { RowButton } from "../../ui/row-button.tsx";
 import { view } from "../../ui/view.ts";
-import {
-  commonFolder,
-  FileColumns,
-  fileLayout,
-  TurnFileRow,
-} from "./turn-file-row.tsx";
+import { FileColumns, fileLayout, TurnFileRow } from "./turn-file-row.tsx";
 
 type TurnFilesProps = {
   task: Task;
@@ -48,7 +43,7 @@ export function TurnFiles({
   const expanded = page >= 0;
   const start = Math.max(0, page) * PAGE_SIZE;
 
-  const { title, totals, row, visible, note, toggle } = fileSummary(changes, {
+  const { header, row, visible, note, toggle } = fileSummary(changes, {
     open,
     expanded,
     start,
@@ -78,8 +73,9 @@ export function TurnFiles({
 
   if (!files.length) return notes;
 
-  const layout = fileLayout(totals);
-  const folder = visible ? commonFolder(files) : undefined;
+  const layout = fileLayout(header);
+  const heading = layout(header, `${files.length.toLocaleString()} files`);
+  const label = [header.title, heading.folder].filter(Boolean).join(", ");
 
   function rows() {
     const workspace = canOpenTaskFiles(state, task)
@@ -95,7 +91,6 @@ export function TurnFiles({
             row={row(file)}
             id={`${id}-${start + index}`}
             layout={layout}
-            shared={Boolean(folder)}
             workspace={workspace}
             linkBudget={linkBudget}
           />
@@ -144,26 +139,16 @@ export function TurnFiles({
 
   return (
     <Card appearance="outline">
-      {title && (
-        <RowButton {...button(title)}>
+      {header.title && (
+        <RowButton {...button(label)}>
           <FileColumns
-            layout={layout}
+            line={heading}
             icon={<Icon name="diff" dim />}
-            counts={totals}
             action={<Icon name={open ? "open" : "closed"} size={9} dim />}
           >
-            <Box flexDirection="column" flexGrow={1} flexShrink={1}>
-              <Text weight="medium" wrap="truncate-end">
-                {layout.width(totals) < title.length
-                  ? `${files.length.toLocaleString()} files`
-                  : title}
-              </Text>
-              {folder && (
-                <Text dimColor size="footnote" wrap="truncate-middle">
-                  {folder}
-                </Text>
-              )}
-            </Box>
+            <Text weight="medium" wrap="truncate-end">
+              {heading.title}
+            </Text>
           </FileColumns>
         </RowButton>
       )}

@@ -310,7 +310,7 @@ const profile = lifecycle(
   [
     "agent.reply",
     {
-      text: "Wrote the build profile and its reports: the build log, size reports and a dependency graph.",
+      text: "Wrote size reports for the API and web builds and updated the dependency graph.",
       turn: 1,
     },
   ],

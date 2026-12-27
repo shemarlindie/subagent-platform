@@ -1,45 +1,56 @@
-import { useContext } from "react";
+import { useContext, type ReactNode } from "react";
 
 import { Icon } from "../../../../shared/components/icons/icons.tsx";
+import { MiddleEllipsis } from "../../../../shared/components/middle-ellipsis.tsx";
 import { TooltipWrapper } from "../../../../shared/components/tooltip.tsx";
 import { useSingleFlight } from "../../../../shared/utils/use-single-flight.ts";
 import { FileLinkContext } from "../../../file-preview/markdown/file-link-context.ts";
-import type { CountsProps, FileRow } from "./file-summary.ts";
+import type { FileLine, FileRow } from "./file-summary.ts";
 
-export function Counts({ counts }: CountsProps) {
-  if (typeof counts === "string") {
-    return <span className="turn-file-gap">{counts}</span>;
-  }
+type FileColumnsProps = {
+  line: FileLine;
+  children: ReactNode;
+};
+
+export function FileColumns({ line, children }: FileColumnsProps) {
+  const { counts, folder } = line;
 
   return (
-    <span className="turn-file-counts">
-      {counts.map(({ label, width, kind }) => (
-        <span
-          key={kind}
-          className={`turn-file-${kind}`}
-          style={{ width: `${width}ch` }}
-        >
-          {label}
+    <>
+      <span className="turn-file-path" aria-hidden="true">
+        {children}
+        {folder && (
+          <bdi className="turn-file-folder">
+            <MiddleEllipsis text={folder} />
+          </bdi>
+        )}
+      </span>
+      {typeof counts === "string" ? (
+        <span className="turn-file-gap">{counts}</span>
+      ) : (
+        <span className="turn-file-counts">
+          {counts.map(({ label, width, kind }) => (
+            <span
+              key={kind}
+              className={`turn-file-${kind}`}
+              style={{ width: `${width}ch` }}
+            >
+              {label}
+            </span>
+          ))}
         </span>
-      ))}
-    </span>
+      )}
+    </>
   );
 }
 
-export function TurnFileRow({
-  path,
-  status,
-  name,
-  folder,
-  icon,
-  label,
-  description,
-  counts,
-}: FileRow) {
+export function TurnFileRow(row: FileRow) {
+  const { path, title, status, icon, label, description, counts } = row;
   const openFile = useContext(FileLinkContext);
   const deleted = status === "deleted";
   const [opening, run] = useSingleFlight();
   const canOpen = openFile && !deleted;
+  const name = <MiddleEllipsis text={title} />;
 
   const info =
     typeof counts === "string" ? `${description} · ${counts}` : description;
@@ -62,13 +73,9 @@ export function TurnFileRow({
           Open {path} in Codex · {description}
         </span>
       )}
-      <span className="turn-file-path" aria-hidden={Boolean(canOpen)}>
-        <bdi className="text-ellipsis">{deleted ? <s>{name}</s> : name}</bdi>
-        {folder && (
-          <bdi className="turn-file-folder text-ellipsis">{folder}</bdi>
-        )}
-      </span>
-      <Counts counts={counts} />
+      <FileColumns line={row}>
+        <bdi>{deleted ? <s>{name}</s> : name}</bdi>
+      </FileColumns>
       {canOpen && (
         <Icon name="arrow-up-right" className="turn-file-open" size={8} />
       )}

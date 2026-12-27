@@ -93,7 +93,7 @@ test("turn totals include folded files and the recording note follows the visibl
   });
 
   const more = screen.getByRole("button", { name: "Show 2 more files" });
-  assertAbsent(screen.queryByText("incomplete.bin"));
+  assertAbsent(screen.queryByRole("group", { name: /incomplete\.bin/ }));
   assert.ok(screen.getByText(/file and command edits/));
   more.focus();
   await user.keyboard("{Enter}");
@@ -108,7 +108,7 @@ test("turn totals include folded files and the recording note follows the visibl
   assert.ok(screen.getByText(/file and command edits/));
   await user.keyboard("{Enter}");
   await user.click(screen.getByRole("button", { name: "Show less" }));
-  assertAbsent(screen.queryByText("modified.txt"));
+  assertAbsent(screen.queryByRole("group", { name: /modified\.txt/ }));
 });
 
 test("a failure grouped with progress still shows the outcome’s file summary", async (t) => {
@@ -132,7 +132,8 @@ test("a failure grouped with progress still shows the outcome’s file summary",
     ];
   });
 
-  assert.ok(screen.getByText("retry.test.ts"));
+  const row = screen.getByRole("group", { name: /src\/http\/retry\.test\.ts/ });
+  assert.ok(row.textContent?.includes("retry.test.ts"));
 });
 
 test("Ask Codex about an older reply prepares that reply and sends only the edited draft", async (t) => {

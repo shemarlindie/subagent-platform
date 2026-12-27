@@ -36,8 +36,8 @@ export const fixtureNotes: Partial<Record<string, string>> = {
     "Trimmed timeline, View activity inside and outside the recent window, and custom instructions in Details",
   "preview-many-turns":
     "Many turns, one failed. View activity loads older ones separately",
-  "preview-build": "60 recorded files with expandable rows",
-  "preview-profile": "Three files with one incomplete edit",
+  "preview-build": "60 files in one folder",
+  "preview-profile": "Two stats.json files and one incomplete edit",
   "preview-resumed": "Worktree recreated from its branch in a new session",
   "preview-steering":
     "Taken and pending steers, and queued messages, one from the parent",

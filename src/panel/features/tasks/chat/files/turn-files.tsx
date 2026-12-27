@@ -19,7 +19,7 @@ import {
   VISIBLE_FILES,
   type FileSummary,
 } from "./file-summary.ts";
-import { Counts, TurnFileRow } from "./turn-file-row.tsx";
+import { FileColumns, TurnFileRow } from "./turn-file-row.tsx";
 
 type TurnFilesProps = { changes: TurnChanges };
 
@@ -92,7 +92,7 @@ export function TurnFiles({ changes }: TurnFilesProps) {
   const more = useFileDisclosure();
   const { removed, command, numbers } = useContext(TurnFilesContext);
 
-  const { title, toggle, totals, note, row } = fileSummary(changes, {
+  const { header, toggle, note, row } = fileSummary(changes, {
     open: list.open,
     expanded: more.open,
     numbers,
@@ -133,7 +133,7 @@ export function TurnFiles({ changes }: TurnFilesProps) {
 
   const rows = <FileRows files={files} row={row} />;
 
-  if (!title) {
+  if (!header.title) {
     return (
       <div className="turn-files turn-files-single">
         {rows}
@@ -146,8 +146,10 @@ export function TurnFiles({ changes }: TurnFilesProps) {
     <Collapsible.Root className="turn-files" {...list}>
       <Collapsible.Trigger className="turn-files-header">
         <Icon name="diff" size={14} />
-        <span>{title}</span>
-        <Counts counts={totals} />
+        <span className="visually-hidden">
+          {header.title} {header.folder}
+        </span>
+        <FileColumns line={header}>{header.title}</FileColumns>
         <Chevron size={10} />
       </Collapsible.Trigger>
       <FilePanel>

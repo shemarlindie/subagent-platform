@@ -124,6 +124,7 @@
     "rehype-slug": "^6.0.0",
     "remark-gfm": "^4.0.1",
     "semver": "^7.8.6",
+    "string-width": "^8.3.0",
     "stylelint": "18.2.0",
     "stylelint-config-recess-order": "7.10.2",
     "stylelint-config-standard": "41.1.0",

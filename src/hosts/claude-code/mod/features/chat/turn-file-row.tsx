@@ -1,12 +1,10 @@
 import type { RenderChildren } from "claude-code";
 import cliTruncate from "cli-truncate";
+import stringWidth from "string-width";
 
-import type { TurnFile } from "../../../../../core/shared/changes/turn-changes.ts";
-import {
-  fileParts,
-  type CountsProps,
-  type FileRow,
-  type FileSummary,
+import type {
+  FileLine,
+  FileRow,
 } from "../../../../../panel/features/tasks/chat/files/file-summary.ts";
 import { Action } from "../../ui/action.tsx";
 import { Box, Markdown, Text } from "../../ui/elements.ts";
@@ -14,11 +12,11 @@ import { Help } from "../../ui/feedback.tsx";
 import { Icon } from "../../ui/icon.tsx";
 import { MARK_COLUMNS } from "../../ui/marked.tsx";
 import { rowInset } from "../../ui/row-button.tsx";
-import { contentColumns, isTerminal, view } from "../../ui/view.ts";
-import { fileLink, fileUrl } from "../files/worker-markdown.tsx";
+import { contentColumns, isRoomy, isTerminal, view } from "../../ui/view.ts";
+import { fileLink } from "../files/worker-markdown.tsx";
 import { inspect } from "../inspector/preview.ts";
 
-function Counts({ counts }: CountsProps) {
+function Counts({ counts }: FileLine) {
   return (
     <Box columnGap={1} flexShrink={0}>
       {typeof counts === "string" ? (
@@ -42,12 +40,14 @@ function Counts({ counts }: CountsProps) {
 
 // The outline, padding, source icon and chevron occupy ten columns.
 const GUTTERS = 10;
+// The drawing budget includes text the surface would truncate.
+const MAX_LABEL = 49;
 
 /** Choose one layout for the card. Markdown links have no truncation mode. */
-export function fileLayout(totals: FileSummary["totals"]) {
+export function fileLayout(header: FileLine) {
   const columns = contentColumns() - GUTTERS;
 
-  function available(counts: FileRow["counts"]) {
+  function available(counts: FileLine["counts"]) {
     const used =
       typeof counts === "string"
         ? counts.length + 1
@@ -56,28 +56,53 @@ export function fileLayout(totals: FileSummary["totals"]) {
     return columns - used;
   }
 
-  const stacked = available(totals) < 12;
+  const stacked = available(header.counts) < 12;
+  const inline = isRoomy();
 
-  return {
-    stacked,
-    width: (counts: FileRow["counts"]) =>
-      stacked ? columns : available(counts),
+  return ({ title, folder, counts }: FileLine, compact?: string) => {
+    const room = stacked ? columns : available(counts);
+
+    const reserve =
+      inline && folder
+        ? Math.min(stringWidth(folder), Math.floor(room / 3)) + 1
+        : 0;
+
+    const width = Math.min(MAX_LABEL, Math.max(5, room - reserve));
+
+    const label =
+      compact && stringWidth(title) > width
+        ? compact
+        : cliTruncate(title, width, { position: "middle" });
+
+    const remaining = Math.min(
+      MAX_LABEL,
+      room - (inline ? stringWidth(label) + 1 : 0),
+    );
+
+    return {
+      title: label,
+      folder: cliTruncate(folder, remaining, { position: "start" }),
+      counts,
+      inline,
+      stacked,
+    };
   };
 }
 
-type FileColumnsProps = CountsProps & {
-  layout: ReturnType<typeof fileLayout>;
+type FileLayout = ReturnType<typeof fileLayout>;
+
+type FileColumnsProps = {
+  line: ReturnType<FileLayout>;
   children: RenderChildren;
   icon: RenderChildren;
   action: RenderChildren;
 };
 
 export function FileColumns({
-  counts,
+  line,
   children,
   icon,
   action,
-  layout,
 }: FileColumnsProps) {
   return (
     <Box flexDirection="column" flexGrow={1} flexShrink={1}>
@@ -85,35 +110,34 @@ export function FileColumns({
         <Box width={2} flexShrink={0}>
           {icon}
         </Box>
-        <Box flexGrow={1} flexShrink={1} alignItems="center" columnGap="xs">
+        <Box
+          flexGrow={1}
+          flexShrink={1}
+          flexDirection={line.inline ? "row" : "column"}
+          alignItems={line.inline ? "center" : "flex-start"}
+          columnGap="xs"
+        >
           {children}
+          {line.folder && (
+            <Box width={line.inline ? 0 : "100%"} flexGrow={1}>
+              <Text dimColor size="footnote" wrap="truncate-middle">
+                {line.folder}
+              </Text>
+            </Box>
+          )}
         </Box>
-        {!layout.stacked && <Counts counts={counts} />}
+        {!line.stacked && <Counts {...line} />}
         <Box width={2} flexShrink={0} justifyContent="center">
           {action}
         </Box>
       </Box>
-      {layout.stacked && (
+      {line.stacked && (
         <Box paddingLeft={MARK_COLUMNS}>
-          <Counts counts={counts} />
+          <Counts {...line} />
         </Box>
       )}
     </Box>
   );
-}
-
-// The engine counts the full text even when the surface truncates it.
-const displayFolder = (folder: string) =>
-  folder.replace(/^(.{24}).+(.{24})$/su, "$1…$2");
-
-export function commonFolder(files: TurnFile[]) {
-  const first = files[0];
-  if (!first || files.length < 2) return;
-  const { folder } = fileParts(first.path);
-
-  return folder && files.every((file) => fileParts(file.path).folder === folder)
-    ? displayFolder(folder)
-    : undefined;
 }
 
 const tones = {
@@ -125,8 +149,7 @@ const tones = {
 type FileRowProps = {
   id: string;
   row: FileRow;
-  layout: ReturnType<typeof fileLayout>;
-  shared: boolean;
+  layout: FileLayout;
   workspace?: string;
   linkBudget: number;
 };
@@ -135,19 +158,13 @@ export function TurnFileRow({
   id,
   row,
   layout,
-  shared,
   workspace,
   linkBudget,
 }: FileRowProps) {
-  const { path, name, status, counts } = row;
+  const { path, status } = row;
   const deleted = status === "deleted";
   const canOpen = workspace && !deleted;
-  const folder = shared ? "" : row.folder;
-  const width = layout.width(counts) - (folder ? 6 : 0);
-
-  const label = cliTruncate(name, Math.max(5, Math.min(49, width)), {
-    position: "middle",
-  });
+  const line = layout(row);
 
   function filename() {
     if (!canOpen) {
@@ -158,20 +175,20 @@ export function TurnFileRow({
           dimColor={deleted}
           strikethrough={deleted}
         >
-          {label}
+          {line.title}
         </Text>
       );
     }
 
     if (view().surface === "desktop") {
-      const link = fileLink(label, fileUrl(`${workspace}/${path}`));
+      const link = fileLink(`${workspace}/${path}`, line.title);
       if (link.length <= linkBudget) return <Markdown text={link} />;
     }
 
     return (
       <Action
         id={`link-${id}`}
-        label={label}
+        label={line.title}
         quiet
         onPress={() => inspect({ kind: "task-file", path })}
       />
@@ -189,8 +206,7 @@ export function TurnFileRow({
       paddingY={isTerminal() ? 0 : 0.25}
     >
       <FileColumns
-        counts={counts}
-        layout={layout}
+        line={line}
         icon={
           <Icon
             name={row.icon}
@@ -210,13 +226,6 @@ export function TurnFileRow({
         <Box flexShrink={1} hover={hover}>
           {filename()}
         </Box>
-        {folder && (
-          <Box width={0} flexGrow={1}>
-            <Text dimColor size="footnote" wrap="truncate-middle">
-              {displayFolder(folder)}
-            </Text>
-          </Box>
-        )}
       </FileColumns>
     </Box>
   );

@@ -10,6 +10,7 @@
 }
 .turn-files {
   position: relative;
+  container-type: inline-size;
   overflow: hidden;
   color: var(--text);
 }
@@ -84,13 +85,16 @@
   stroke-width: 3;
 }
 .turn-file-path {
-  display: flex;
-  gap: 6px;
+  display: grid;
+  grid-auto-columns: fit-content(100%) minmax(0, max-content);
+  grid-auto-flow: column;
+  column-gap: 6px;
   align-items: baseline;
 }
-.turn-file-folder {
-  min-width: min(38%, 68px);
-  max-width: 40%;
+@container (width <= 360px) {
+  .turn-file-path {
+    grid-auto-flow: row;
+  }
 }
 .turn-file-open {
   justify-self: center;

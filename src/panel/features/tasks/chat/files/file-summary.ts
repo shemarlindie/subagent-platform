@@ -53,17 +53,18 @@ function recordingNote(changes: TurnChanges, start: number, visible: number) {
   return changes.no_git ? `This folder had no Git. ${gap}` : gap;
 }
 
-export function fileParts(path: string) {
-  const start = path.lastIndexOf("/") + 1;
-
-  return { name: path.slice(start), folder: path.slice(0, start) };
+function parentFolder(path: string) {
+  return path.substring(0, path.lastIndexOf("/"));
 }
 
-function shortFolder(folder: string) {
-  const path = folder.slice(0, -1);
-  const parts = path.split("/");
+function commonFolder(files: TurnFile[]) {
+  const first = files[0];
+  if (!first || files.length < 2) return "";
+  const folder = parentFolder(first.path);
 
-  return parts.length > 2 ? `…/${parts.at(-1)}` : path;
+  return folder && files.every(({ path }) => parentFolder(path) === folder)
+    ? folder
+    : "";
 }
 
 type SummaryOptions = {
@@ -76,7 +77,7 @@ type SummaryOptions = {
 
 export type FileSummary = ReturnType<typeof fileSummary>;
 export type FileRow = ReturnType<FileSummary["row"]>;
-export type CountsProps = { counts: FileRow["counts"] };
+export type FileLine = Pick<FileRow, "title" | "folder" | "counts">;
 
 /** Compute the header once. Each host formats only the rows it draws. */
 export function fileSummary(
@@ -92,48 +93,40 @@ export function fileSummary(
   const { files, unrecorded_commands } = changes;
   const count = files.length;
   const multiple = count > 1;
+  const shared = commonFolder(files);
   const limit = expanded ? pageSize : VISIBLE_FILES;
   const visible = multiple && !open ? 0 : Math.min(count - start, limit);
   const remaining = Math.min(count, pageSize) - VISIBLE_FILES;
   const label = unrecorded_commands ? "known files" : "files changed";
 
-  // Totals include hidden rows and set both column widths, including signs.
-  const width = (n: number) => (n ? numbers.format(n).length + 1 : 0);
-  const added = width(changes.additions);
-  const deleted = width(changes.deletions);
+  const plus = (n: number | null) => (n ? `+${numbers.format(n)}` : "");
+  const minus = (n: number | null) => (n ? `−${numbers.format(n)}` : "");
+  const added = plus(changes.additions);
+  const deleted = minus(changes.deletions);
 
-  function columns({
-    additions,
-    deletions,
-  }: Pick<TurnFile, "additions" | "deletions">) {
+  // Every row reserves the columns set by the totals, even for zero counts.
+  function columns(add: string, del: string) {
     return [
-      {
-        kind: "add",
-        label: additions ? `+${numbers.format(additions)}` : "",
-        width: added,
-      },
-      {
-        kind: "delete",
-        label: deletions ? `−${numbers.format(deletions)}` : "",
-        width: deleted,
-      },
+      { kind: "add", label: add, width: added.length },
+      { kind: "delete", label: del, width: deleted.length },
     ].filter(({ width }) => width);
   }
 
   function row(file: TurnFile) {
     const { path, status, source, incomplete } = file;
     const { icon, label } = editSources[source];
-    const { name, folder } = fileParts(path);
 
     return {
-      name,
-      folder: shortFolder(folder),
+      title: path.slice(path.lastIndexOf("/") + 1),
+      folder: shared ? "" : parentFolder(path),
       path,
       status,
       icon,
       label,
       description: status === "modified" ? label : `${label} · ${status}`,
-      counts: incomplete ? "Not recorded" : columns(file),
+      counts: incomplete
+        ? "Not recorded"
+        : columns(plus(file.additions), minus(file.deletions)),
     };
   }
 
@@ -145,8 +138,11 @@ export function fileSummary(
   }
 
   return {
-    title: multiple ? `${numbers.format(count)} ${label}` : undefined,
-    totals: columns(changes),
+    header: {
+      title: multiple ? `${numbers.format(count)} ${label}` : "",
+      folder: shared,
+      counts: columns(added, deleted),
+    },
     toggle: toggleLabel(),
     note: recordingNote(changes, start, visible),
     visible,

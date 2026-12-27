@@ -80,8 +80,8 @@ export const previewTurnFiles: Partial<
   },
   "preview-profile": {
     1: summary(
-      file("build/log.txt", 120, 0, "added"),
-      file("build/profile.json", 52, 0, "added"),
+      file("packages/api/build/stats.json", 120, 0, "added"),
+      file("packages/web/build/stats.json", 52, 0, "added"),
       file("build/report.png", null, null),
     ),
   },
