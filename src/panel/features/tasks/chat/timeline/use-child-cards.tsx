@@ -17,13 +17,10 @@ const childIcons = {
 } as const;
 
 /** Share disclosure state and keyboard focus as children move between Chat and the footer. */
-export function useChildCards(pinned: ChatChild[]) {
+export function useChildCards(pinned: ChatChild[], collapsePlan: () => void) {
   const [expanded, setExpanded] = useState<string[]>([]);
   const [openTurn, setOpenTurn] = useState<number>();
   const rosterOpen = openTurn !== undefined && openTurn === pinned[0]?.turn;
-
-  const setRosterOpen = (open: boolean) =>
-    setOpenTurn(open ? pinned[0]?.turn : undefined);
 
   const selected = expanded.findLast((id) =>
     pinned.some((child) => child.id === id),
@@ -78,6 +75,17 @@ export function useChildCards(pinned: ChatChild[]) {
     ]);
   }
 
+  function close() {
+    setOpenTurn(undefined);
+    selectPinned();
+  }
+
+  function setRosterOpen(open: boolean) {
+    collapsePlan();
+    if (open) setOpenTurn(pinned[0]?.turn);
+    else close();
+  }
+
   function single(child: ChatChild, pinnedHere: boolean, arriving = false) {
     const last = child.rows.at(-1);
     const status = childStatus(child, pinnedHere);
@@ -87,7 +95,7 @@ export function useChildCards(pinned: ChatChild[]) {
 
     function changeOpen(open: boolean) {
       if (pinnedHere) {
-        selectPinned(open ? child.id : undefined);
+        if (open) selectPinned(child.id);
         setRosterOpen(open);
       } else {
         setExpanded((previous) =>
@@ -107,7 +115,7 @@ export function useChildCards(pinned: ChatChild[]) {
         title={child.name}
         status={status}
         preview={preview}
-        open={pinnedHere ? selected === child.id : expanded.includes(child.id)}
+        open={expanded.includes(child.id)}
         onOpenChange={changeOpen}
         eventId={child.event_id}
         arriving={arriving}
@@ -146,6 +154,8 @@ export function useChildCards(pinned: ChatChild[]) {
 
   return {
     live,
+    open: pinned.length === 1 ? Boolean(selected) : rosterOpen,
+    close,
     historyCard: (child: ChatChild, arriving?: boolean) =>
       single(child, false, arriving),
   };
