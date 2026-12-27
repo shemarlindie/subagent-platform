@@ -1,6 +1,5 @@
 import type { TurnOutcome } from "../../../../../core/shared/tasks/conversation/chat.ts";
 import type { ConversationMessage } from "../../../../../core/shared/tasks/conversation/messages.ts";
-import { providerName } from "../../../../../panel/features/providers/provider-name.ts";
 import { formatCost } from "../../../../../panel/features/tasks/chat/chat-model.ts";
 import { formatDuration } from "../../../../../panel/features/tasks/list/duration.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
@@ -8,7 +7,7 @@ import { Page } from "../../layout/page.tsx";
 import { IconAction } from "../../ui/action.tsx";
 import { copyIcon, copyLabel, copyPress } from "../../ui/copied.ts";
 import { CopyButton } from "../../ui/copy-button.tsx";
-import { Box, Text } from "../../ui/elements.ts";
+import { Box } from "../../ui/elements.ts";
 import { Failure, Help } from "../../ui/feedback.tsx";
 import { NavRow } from "../../ui/nav-row.tsx";
 import { view } from "../../ui/view.ts";
@@ -16,54 +15,58 @@ import { taskLinks } from "../inspector/navigation.ts";
 import { closePreview, inspect } from "../inspector/preview.ts";
 import { messageTime } from "./chat-timeline.ts";
 
-/** Duration and cost stay with the turn even when it ended without a reply. */
-export function Outcome({ outcome }: { outcome: TurnOutcome }) {
+/** Summarize a turn even if it ended without a reply. */
+function turnFacts(turn: TurnOutcome) {
   const facts = [
     { completed: "", failed: "Failed", interrupted: "Interrupted" }[
-      outcome.outcome
+      turn.outcome
     ],
-    messageTime(outcome.timestamp),
-    formatDuration(outcome.runtime_ms),
-    typeof outcome.cost_usd === "number"
-      ? `~${formatCost(outcome.cost_usd)}`
-      : "",
+    messageTime(turn.timestamp),
+    formatDuration(turn.runtime_ms),
+    typeof turn.cost_usd === "number" && `~${formatCost(turn.cost_usd)}`,
   ];
+
+  return facts.filter(Boolean).join(" · ");
+}
+
+type MessageFooterProps =
+  | { message: ConversationMessage; outcome?: undefined }
+  | { message?: ConversationMessage; outcome: TurnOutcome };
+
+/** Sent messages align right. Only worker messages have a More menu. */
+export function MessageFooter({ message, outcome }: MessageFooterProps) {
+  const worker = message?.from === "worker";
+  const kind = worker ? "response" : "sent";
+  const detail = outcome ? turnFacts(outcome) : messageTime(message.timestamp);
 
   return (
     <Box flexDirection="column" gap="xs">
-      <Help>{facts.filter(Boolean).join(" · ")}</Help>
-      {outcome.error && <Failure>{outcome.error}</Failure>}
-    </Box>
-  );
-}
-
-type ReplyProps = { task: Task; message: ConversationMessage };
-
-/** Worker messages always expose their controls, including on touch surfaces. */
-export function ReplyHeading({ task, message }: ReplyProps) {
-  const { state } = view();
-  const copyId = `copy-response-${message.id}`;
-
-  return (
-    <Box columnGap="xs" alignItems="center">
-      <Text weight="medium">{providerName(task.provider, state.workers)}</Text>
-      <Box flexGrow={1} flexShrink={1}>
-        {message.timestamp && <Help>{messageTime(message.timestamp)}</Help>}
+      <Box columnGap="xs" alignItems="center" justifyContent="flex-end">
+        <Box flexGrow={worker || outcome ? 1 : 0} flexShrink={1}>
+          <Help>{detail}</Help>
+        </Box>
+        {message && (
+          <CopyButton id={`copy-${kind}-${message.id}`} text={message.text} />
+        )}
+        {worker && (
+          <IconAction
+            icon="more"
+            id={`turn-${message.id}`}
+            quiet
+            label="More"
+            onPress={() => inspect({ kind: "reply", message })}
+          />
+        )}
       </Box>
-      <CopyButton id={copyId} text={message.text} />
-      <IconAction
-        icon="more"
-        id={`turn-${message.id}`}
-        quiet
-        label="More"
-        onPress={() => inspect({ kind: "reply", message })}
-      />
+      {outcome?.error && <Failure>{outcome.error}</Failure>}
     </Box>
   );
 }
+
+type ReplyActionsProps = { task: Task; message: ConversationMessage };
 
 /** Actions that apply to one recorded reply. */
-export function ReplyActions({ task, message }: ReplyProps) {
+export function ReplyActions({ task, message }: ReplyActionsProps) {
   const { controller, state } = view();
 
   return (
