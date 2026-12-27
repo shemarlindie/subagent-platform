@@ -43,6 +43,16 @@ const GUTTERS = 10;
 // The drawing budget includes text the surface would truncate.
 const MAX_LABEL = 49;
 
+/** Limit cli-truncate's scan to the last few directories when they fill the label. */
+function folderTail(folder: string) {
+  const start = folder.lastIndexOf("/", folder.length - MAX_LABEL - 1);
+  if (start <= 0) return folder;
+
+  const tail = folder.slice(start);
+
+  return stringWidth(tail) > MAX_LABEL ? tail : folder;
+}
+
 /** Choose one layout for the card. Markdown links have no truncation mode. */
 export function fileLayout(header: FileLine) {
   const columns = contentColumns() - GUTTERS;
@@ -59,7 +69,9 @@ export function fileLayout(header: FileLine) {
   const stacked = available(header.counts) < 12;
   const inline = isRoomy();
 
-  return ({ title, folder, counts }: FileLine, compact?: string) => {
+  return (line: FileLine, compact?: string) => {
+    const { title, counts } = line;
+    const folder = folderTail(line.folder);
     const room = stacked ? columns : available(counts);
 
     const reserve =
