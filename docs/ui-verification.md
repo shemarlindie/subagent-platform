@@ -11,8 +11,8 @@ the [design review](#design-review).
    `npm run dev:ui`. Start `service-dev` (port 17317) only for live data. Start
    or restart a server without asking, and tell the user when you do.
 2. Open `http://127.0.0.1:5317` and choose **Surface**. For Codex, set **Data**
-   to **Fixtures**. Claude Code always uses fixtures and starts a local CLI
-   process per tab, so open it on localhost even when running with `--host`.
+   to **Fixtures**. Claude Code always uses fixtures. With `--host`, anyone who
+   can reach the dev server can start a Claude Code fixture process per tab.
 3. Check the relevant scenarios at narrow and wide widths, and in both themes
    when layout or styling changes. Check keyboard navigation, focus, loading,
    error and empty states when the change involves them.
@@ -99,6 +99,10 @@ renderer archive, `ion-dist.asar`, in
 `unzip`. To replay another build, such as the installed app, set
 `CLAUDE_DESKTOP_ASAR` to its `ion-dist.asar`. Replay may not work with other
 builds. Terminal captures and `--tree` don't need Claude Desktop.
+
+Replay has no local Code workspace, so a file link can appear as plain text.
+Check file opening
+[in Claude Desktop](claude-code-mod.md#check-in-claude-desktop).
 
 To move to a newer build, update `BUILD` in
 [`renderer.ts`](../dev/claude-code/capture/renderer.ts) with the version, the
