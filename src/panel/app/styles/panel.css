@@ -116,9 +116,6 @@ header > .toolbar {
 header .toolbar {
   align-items: center;
 }
-.shell {
-  min-height: 540px;
-}
 .task-list-resizer {
   --task-list-resizer-hover-delay: 300ms;
   position: relative;

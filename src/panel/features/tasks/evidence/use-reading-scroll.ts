@@ -88,7 +88,7 @@ export function useReadingScroll({
   const pinnedRef = useRef(reading.position?.pinned ?? true);
   const [pinned, setPinned] = useState(pinnedRef.current);
   const [positionRestored, setPositionRestored] = useState(false);
-  const restored = useRef(false);
+  const restoredIn = useRef<HTMLElement | null>(null);
   const activeRef = useRef(false);
   const correctedScrollTop = useRef<number | undefined>(undefined);
   const rows = useRef(new Map<string, RowPosition>());
@@ -223,15 +223,8 @@ export function useReadingScroll({
     if (!ready) {
       // A resize while loading must not restore the previous task's position
       // over the placeholder or the position captured for the next reveal.
-      restored.current = false;
-      if (!viewport || !active) return;
-
-      // Task details can add pending input after the placeholder first renders.
-      // Keep a pinned chat at its latest edge as that loading layout changes.
-      if (blockScrollWhileLoading && pinnedRef.current) {
-        const container = scrollContainer(viewport);
-        container.scrollTop = end(container);
-      }
+      restoredIn.current = null;
+      reconcileAfterContentChange();
 
       return;
     }
@@ -243,16 +236,7 @@ export function useReadingScroll({
     stopAnimations();
 
     const previous = rows.current;
-    const update = restored.current && !revealed;
-    const gliding = continueGlide(viewport, container);
-
-    if (!gliding && !(update && followLatest(viewport, container))) {
-      // Correct the old anchor before remembering coordinates from the new content.
-      restore(viewport, container, update);
-      remember(viewport, container);
-    }
-
-    restored.current = true;
+    const { update, gliding } = syncPosition(viewport, container, revealed);
 
     // Rows that changed while hidden appear in place rather than replaying
     // motion. Rows moved by a glide stay still, while arrivals still fade in.
@@ -339,40 +323,54 @@ export function useReadingScroll({
     [awaitGlide, endGlide, remember],
   );
 
-  /**
-   * Following `smoothly`, glide on to the end while pinned. Returns whether
-   * that kept the reader at the end, so no restore is needed. The ordinary
-   * restore judges a reader scroll still waiting for its event.
-   */
-  const followLatest = useCallback(
-    (viewport: HTMLElement, container: HTMLElement) => {
-      if (follow !== "smoothly" || !pinnedRef.current || !canGlide(container)) {
-        return false;
+  /** Restore the saved row or follow the end after a render or resize. */
+  const syncPosition = useCallback(
+    (viewport: HTMLElement, container: HTMLElement, revealed = false) => {
+      // Scroll offsets and ongoing glides belong to one container. When the
+      // inspector takes over scrolling or gives it back, use the row anchor.
+      const update = restoredIn.current === container && !revealed;
+
+      if (!update) {
+        endGlide();
+      } else if (continueGlide(viewport, container)) {
+        return { update, gliding: true };
       }
 
-      if (reading.position?.top !== container.scrollTop) return false;
-
-      if (distanceFromEnd(container) >= 1) {
-        startGlide(container, end(container));
+      // A reader scroll can precede its event. Let restore account for it.
+      if (
+        update &&
+        follow === "smoothly" &&
+        pinnedRef.current &&
+        reading.position?.top === container.scrollTop &&
+        canGlide(container)
+      ) {
+        if (distanceFromEnd(container) >= 1) {
+          startGlide(container, end(container));
+        }
+      } else {
+        restore(viewport, container, update);
       }
 
       remember(viewport, container);
+      restoredIn.current = container;
 
-      return true;
+      return { update, gliding: false };
     },
-    [follow, reading, startGlide, remember],
+    [continueGlide, endGlide, follow, reading, remember, restore, startGlide],
   );
 
   const reconcileAfterContentChange = useCallback(() => {
     const viewport = viewportRef.current;
-    if (!viewport || !activeRef.current || !restored.current) return;
-
+    if (!viewport || !activeRef.current) return;
     const container = scrollContainer(viewport);
-    if (continueGlide(viewport, container)) return;
-    if (followLatest(viewport, container)) return;
-    restore(viewport, container, true);
-    remember(viewport, container);
-  }, [continueGlide, followLatest, remember, restore]);
+
+    if (restoredIn.current) {
+      syncPosition(viewport, container);
+    } else if (blockScrollWhileLoading && pinnedRef.current) {
+      // Keep the placeholder pinned as task-specific controls arrive.
+      container.scrollTop = end(container);
+    }
+  }, [blockScrollWhileLoading, syncPosition]);
 
   const focused = useRef<number | undefined>(undefined);
   const focusId = focus?.id;
@@ -426,32 +424,16 @@ export function useReadingScroll({
     const viewport = viewportRef.current;
     if (!viewport || typeof ResizeObserver === "undefined") return;
 
-    const observer = new ResizeObserver(() => {
-      if (!activeRef.current) return;
-      const container = scrollContainer(viewport);
-
-      // While Chat is loading, task-specific controls can still arrive and
-      // resize the viewport. Re-anchor the placeholder without restoring an
-      // old task's reading position over it.
-      if (!restored.current) {
-        if (blockScrollWhileLoading && pinnedRef.current) {
-          container.scrollTop = end(container);
-        }
-
-        return;
-      }
-
-      reconcileAfterContentChange();
-    });
+    const observer = new ResizeObserver(reconcileAfterContentChange);
 
     observer.observe(viewport);
 
     return () => observer.disconnect();
-  }, [reconcileAfterContentChange, blockScrollWhileLoading]);
+  }, [reconcileAfterContentChange]);
 
   const stopFollowing = () => {
     const viewport = viewportRef.current;
-    if (!viewport || !activeRef.current || !restored.current) return;
+    if (!viewport || !activeRef.current || !restoredIn.current) return;
     if (!pinnedRef.current && !glide.current) return;
     const container = scrollContainer(viewport);
     if (end(container) === 0) return;
@@ -475,7 +457,7 @@ export function useReadingScroll({
         glide.current = undefined;
       }
 
-      if (!viewport || !activeRef.current || !restored.current) return;
+      if (!viewport || !activeRef.current || !restoredIn.current) return;
       const container = scrollContainer(viewport);
       const top = container.scrollTop;
       const corrected = correctedScrollTop.current;

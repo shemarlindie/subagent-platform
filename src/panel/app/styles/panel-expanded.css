@@ -104,11 +104,6 @@ body[data-expanded-panel="true"] .activity-panel .activity-turn-banner {
 body[data-expanded-panel="true"] .activity-panel .activity-scroll-latest {
   right: calc(var(--detail-pad) - 4px);
 }
-@media (width <= 640px) {
-  body[data-expanded-panel="true"] .detail.has-task {
-    --detail-pad: 18px;
-  }
-}
 /* Too short for a fixed header: the whole inspector scrolls instead. */
 body[data-expanded-panel="true"] .detail[data-stacked] .task-view {
   height: auto;
