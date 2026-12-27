@@ -42,7 +42,10 @@ export function captureScenes(global: boolean) {
       "conversation",
       { wait: "Conversation turn", absent: "Loading messages…" },
     ],
-    files: ["conversation", { wait: "added.txt", absent: "Loading messages…" }],
+    files: [
+      "conversation",
+      { wait: "5 known files", absent: "Loading messages…" },
+    ],
     worker: ["worker", { wait: "worker-compact" }],
     manage: [...menu, { wait: "manage-archived" }],
     finished: [{ wait: "task-read", absent: "Loading messages…" }],

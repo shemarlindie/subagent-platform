@@ -16,6 +16,7 @@ const target = { id: "audit", title: "Audit", repository };
 
 const task = {
   ...target,
+  workspace: repository,
   provider: "codex",
   worker_profile: "reviewer",
   conversation_id: thread,
@@ -102,7 +103,7 @@ export async function openPane($: Engine, on: On) {
       revision: `fixture:${messages.length}:${otherTasks.length}:${reviews.length}`,
       view: {
         settings: {},
-        projects: [],
+        projects: [{ repository, kind: "repository" }],
         project_reviews: reviews,
         pending: { tasks: [] },
         list: {
@@ -164,6 +165,8 @@ export async function openPane($: Engine, on: On) {
         reads.push(Number(args.through));
 
         return { unread: false, through: args.through };
+      case "app_get_task_file_path":
+        return { path: `${repository}/${String(args.path)}` };
       case "app_preview_task_deletion":
         return preview(args.delete_agent_task === true);
       case "app_delete_tasks":

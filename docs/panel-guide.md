@@ -146,9 +146,9 @@ Look below the worker's reply in **Conversation** or **Chat**. If the turn
 failed or stopped before a reply, look at the end of that turn. Line totals
 exclude files with [incomplete edits](mcp-reference.md#recording-limits).
 
-Where supported, opening a file shows its current contents, including later
-edits by others. In Claude Code, **Copy path** copies the path relative to the
-task's workspace, even after the worktree is gone.
+Select a filename to open the current file, which can include later edits by
+others. [Claude Code file links](host-capabilities.md#claude-code) depend on
+where you run the pane.
 
 ## Manage tasks
 

@@ -9,23 +9,34 @@ import { view } from "./view.ts";
 type DisclosureProps = {
   id: string;
   title: string;
-  /** A string draws dim. Other content draws as given. */
-  detail?: RenderChildren;
+  detail?: string;
   /** Muted supporting text, smaller than the content around it. */
   quiet?: boolean;
   /** Open until the user closes it. */
   initiallyOpen?: boolean;
-  /** A note that stays visible while the rest is hidden. */
-  collapsed?: () => RenderChildren;
   /** Draws the content only while open. */
   content: () => RenderChildren;
 };
 
-const openKey = (id: string) => `open:${id}`;
-
 /** Label-only surfaces and assistive tools cannot see the disclosure arrow. */
 export const disclosureLabel = (title: string, open: boolean) =>
   title + (open ? ", expanded" : ", collapsed");
+
+/** The same toggle can head a marked section or a full-width list. */
+export function disclosureState(id: string, initiallyOpen = false) {
+  const { local } = view();
+  const key = `open:${id}`;
+  const open = local.get(key, initiallyOpen);
+
+  return {
+    open,
+    button: (title: string) => ({
+      id: `disclosure-${id}`,
+      label: disclosureLabel(title, open),
+      onPress: () => local.set(key, !open),
+    }),
+  };
+}
 
 /** A row that shows or hides the content below it. */
 export function Disclosure({
@@ -33,20 +44,14 @@ export function Disclosure({
   title,
   detail,
   quiet = false,
-  initiallyOpen = false,
-  collapsed,
+  initiallyOpen,
   content,
 }: DisclosureProps) {
-  const { local } = view();
-  const open = local.get(openKey(id), initiallyOpen);
+  const { open, button } = disclosureState(id, initiallyOpen);
 
   return (
     <Box flexDirection="column">
-      <RowButton
-        id={`disclosure-${id}`}
-        label={disclosureLabel(title, open)}
-        onPress={() => local.set(openKey(id), !open)}
-      >
+      <RowButton {...button(title)}>
         <DisclosureRow
           open={open}
           title={title}
@@ -54,12 +59,10 @@ export function Disclosure({
           quiet={quiet}
         />
       </RowButton>
-      {open ? (
+      {open && (
         <Box flexDirection="column" paddingY="xs">
           <RowBody>{content()}</RowBody>
         </Box>
-      ) : (
-        collapsed?.()
       )}
     </Box>
   );

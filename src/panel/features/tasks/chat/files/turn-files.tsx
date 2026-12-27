@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type RefObject,
 } from "react";
 
 import type { TurnChanges } from "../../../../../core/shared/changes/turn-changes.ts";
@@ -16,11 +15,9 @@ import { Icon } from "../../../../shared/components/icons/icons.tsx";
 import { MotionContent } from "../../../../shared/components/motion/motion-content.tsx";
 import { Presence } from "../../../../shared/components/motion/presence.tsx";
 import {
-  countWidths,
-  fileCount,
-  moreFiles,
-  recordingNote,
+  fileSummary,
   VISIBLE_FILES,
+  type FileSummary,
 } from "./file-summary.ts";
 import { Counts, TurnFileRow } from "./turn-file-row.tsx";
 
@@ -29,16 +26,17 @@ type TurnFilesProps = { changes: TurnChanges };
 export const TurnFilesContext = createContext<{
   removed?: boolean;
   command?: string;
-  disclosure?: RefObject<HTMLElement | null>;
+  numbers?: Intl.NumberFormat;
+  onToggle?: (element: HTMLElement) => void;
 }>({});
 
 function useFileDisclosure(initiallyOpen = false) {
-  const { disclosure } = useContext(TurnFilesContext);
+  const { onToggle } = useContext(TurnFilesContext);
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(initiallyOpen);
 
   function onOpenChange(next: boolean) {
-    if (disclosure) disclosure.current = ref.current;
+    if (ref.current) onToggle?.(ref.current);
     setOpen(next);
   }
 
@@ -75,18 +73,16 @@ function GitSetup({ command }: { command: string }) {
 
 type FileRowsProps = {
   files: TurnChanges["files"];
-  widths: number[];
+  row: FileSummary["row"];
   more?: boolean;
 };
 
-function FileRows({ files, widths, more }: FileRowsProps) {
+function FileRows({ files, row, more }: FileRowsProps) {
   const rows = more
     ? files.slice(VISIBLE_FILES)
     : files.slice(0, VISIBLE_FILES);
 
-  return rows.map((file) => (
-    <TurnFileRow key={file.path} file={file} widths={widths} />
-  ));
+  return rows.map((file) => <TurnFileRow key={file.path} {...row(file)} />);
 }
 
 /** File facts arrive with the message. Opening a row is the only workspace read. */
@@ -94,11 +90,15 @@ export function TurnFiles({ changes }: TurnFilesProps) {
   const { files } = changes;
   const list = useFileDisclosure(true);
   const more = useFileDisclosure();
-  const { removed, command } = useContext(TurnFilesContext);
-  const widths = countWidths([changes]);
+  const { removed, command, numbers } = useContext(TurnFilesContext);
+
+  const { title, toggle, totals, note, row } = fileSummary(changes, {
+    open: list.open,
+    expanded: more.open,
+    numbers,
+  });
+
   const unavailable = removed && files.length > 0;
-  const multiple = files.length > 1;
-  const limit = more.open ? files.length : VISIBLE_FILES;
 
   // Expanding moves the trigger past the new rows. Tab should reach them first.
   useLayoutEffect(() => {
@@ -112,8 +112,6 @@ export function TurnFiles({ changes }: TurnFilesProps) {
       .querySelector<HTMLElement>(":scope .collapse-panel .turn-file-row")
       ?.focus({ preventScroll: true });
   }, [more.open, more.ref]);
-
-  const note = recordingNote(changes, multiple && !list.open ? 0 : limit);
 
   const notes = (
     <Presence show={Boolean(note || unavailable)}>
@@ -133,9 +131,9 @@ export function TurnFiles({ changes }: TurnFilesProps) {
 
   if (!files.length) return notes;
 
-  const rows = <FileRows files={files} widths={widths} />;
+  const rows = <FileRows files={files} row={row} />;
 
-  if (!multiple) {
+  if (!title) {
     return (
       <div className="turn-files turn-files-single">
         {rows}
@@ -144,14 +142,12 @@ export function TurnFiles({ changes }: TurnFilesProps) {
     );
   }
 
-  const label = more.open ? "Show less" : moreFiles(files.length);
-
   return (
     <Collapsible.Root className="turn-files" {...list}>
       <Collapsible.Trigger className="turn-files-header">
         <Icon name="diff" size={14} />
-        <span>{fileCount(changes)}</span>
-        <Counts counts={changes} widths={widths} />
+        <span>{title}</span>
+        <Counts counts={totals} />
         <Chevron size={10} />
       </Collapsible.Trigger>
       <FilePanel>
@@ -159,12 +155,12 @@ export function TurnFiles({ changes }: TurnFilesProps) {
           <div className="turn-files-list">
             {rows}
             <FilePanel>
-              <FileRows files={files} widths={widths} more />
+              <FileRows files={files} row={row} more />
             </FilePanel>
           </div>
-          {files.length > VISIBLE_FILES && (
+          {toggle && (
             <Collapsible.Trigger className="turn-files-more">
-              <MotionContent changeKey={label}>{label}</MotionContent>
+              <MotionContent changeKey={toggle}>{toggle}</MotionContent>
               <Chevron size={9} />
             </Collapsible.Trigger>
           )}

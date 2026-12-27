@@ -8,44 +8,21 @@ import type { Task } from "../../types.ts";
 
 export const VISIBLE_FILES = 3;
 
-type LineCounts = Pick<TurnFile, "additions" | "deletions">;
+const editSources = {
+  tool: { icon: "file-code", label: "Tool edit" },
+  command: { icon: "terminal", label: "Command edit" },
+} as const;
 
-export type CountsProps = {
-  counts: LineCounts;
-  widths?: number[];
-};
+const defaultNumbers = new Intl.NumberFormat();
 
-/** Reserve space for the widest value in each column, including its sign. */
-export function countWidths(rows: LineCounts[]) {
-  let additions = 0;
-  let deletions = 0;
+export function fileNumberFormat(locale?: string) {
+  if (!locale) return defaultNumbers;
 
-  for (const row of rows) {
-    additions = Math.max(additions, row.additions ?? 0);
-    deletions = Math.max(deletions, row.deletions ?? 0);
+  try {
+    return new Intl.NumberFormat(locale);
+  } catch {
+    return defaultNumbers;
   }
-
-  return [additions, deletions].map((value) =>
-    value ? String(value).length + 1 : 0,
-  );
-}
-
-export function countColumns({
-  counts: { additions, deletions },
-  widths,
-}: CountsProps) {
-  return [
-    {
-      kind: "add",
-      label: additions ? `+${additions}` : "",
-      width: widths?.[0],
-    },
-    {
-      kind: "delete",
-      label: deletions ? `−${deletions}` : "",
-      width: widths?.[1],
-    },
-  ].filter(({ label, width }) => label || width);
 }
 
 /** A later checkout can retire the setup action on older turns. */
@@ -59,11 +36,7 @@ export function gitSetup(task: Task | undefined, projects: Project[]) {
 }
 
 /** Empty and folded lists still need to explain what their totals leave out. */
-export function recordingNote(
-  changes: TurnChanges,
-  visible: number,
-  start = 0,
-) {
+function recordingNote(changes: TurnChanges, start: number, visible: number) {
   const hidden = changes.files.some(
     (file, index) =>
       file.incomplete && (index < start || index >= start + visible),
@@ -80,20 +53,103 @@ export function recordingNote(
   return changes.no_git ? `This folder had no Git. ${gap}` : gap;
 }
 
-export function fileCount({ files, unrecorded_commands }: TurnChanges) {
-  return unrecorded_commands
-    ? `${files.length} known files`
-    : `${files.length} files changed`;
-}
-
-export function moreFiles(count: number) {
-  const remaining = count - VISIBLE_FILES;
-
-  return `Show ${remaining} more ${remaining === 1 ? "file" : "files"}`;
-}
-
 export function fileParts(path: string) {
   const start = path.lastIndexOf("/") + 1;
 
   return { name: path.slice(start), folder: path.slice(0, start) };
+}
+
+function shortFolder(folder: string) {
+  const path = folder.slice(0, -1);
+  const parts = path.split("/");
+
+  return parts.length > 2 ? `…/${parts.at(-1)}` : path;
+}
+
+type SummaryOptions = {
+  open: boolean;
+  expanded: boolean;
+  start?: number;
+  pageSize?: number;
+  numbers?: Intl.NumberFormat;
+};
+
+export type FileSummary = ReturnType<typeof fileSummary>;
+export type FileRow = ReturnType<FileSummary["row"]>;
+export type CountsProps = { counts: FileRow["counts"] };
+
+/** Compute the header once. Each host formats only the rows it draws. */
+export function fileSummary(
+  changes: TurnChanges,
+  {
+    open,
+    expanded,
+    start = 0,
+    pageSize = changes.files.length,
+    numbers = defaultNumbers,
+  }: SummaryOptions,
+) {
+  const { files, unrecorded_commands } = changes;
+  const count = files.length;
+  const multiple = count > 1;
+  const limit = expanded ? pageSize : VISIBLE_FILES;
+  const visible = multiple && !open ? 0 : Math.min(count - start, limit);
+  const remaining = Math.min(count, pageSize) - VISIBLE_FILES;
+  const label = unrecorded_commands ? "known files" : "files changed";
+
+  // Totals include hidden rows and set both column widths, including signs.
+  const width = (n: number) => (n ? numbers.format(n).length + 1 : 0);
+  const added = width(changes.additions);
+  const deleted = width(changes.deletions);
+
+  function columns({
+    additions,
+    deletions,
+  }: Pick<TurnFile, "additions" | "deletions">) {
+    return [
+      {
+        kind: "add",
+        label: additions ? `+${numbers.format(additions)}` : "",
+        width: added,
+      },
+      {
+        kind: "delete",
+        label: deletions ? `−${numbers.format(deletions)}` : "",
+        width: deleted,
+      },
+    ].filter(({ width }) => width);
+  }
+
+  function row(file: TurnFile) {
+    const { path, status, source, incomplete } = file;
+    const { icon, label } = editSources[source];
+    const { name, folder } = fileParts(path);
+
+    return {
+      name,
+      folder: shortFolder(folder),
+      path,
+      status,
+      icon,
+      label,
+      description: status === "modified" ? label : `${label} · ${status}`,
+      counts: incomplete ? "Not recorded" : columns(file),
+    };
+  }
+
+  function toggleLabel() {
+    if (remaining <= 0) return;
+    if (expanded) return "Show less";
+
+    return `Show ${numbers.format(remaining)} more ${remaining === 1 ? "file" : "files"}`;
+  }
+
+  return {
+    title: multiple ? `${numbers.format(count)} ${label}` : undefined,
+    totals: columns(changes),
+    toggle: toggleLabel(),
+    note: recordingNote(changes, start, visible),
+    visible,
+    row,
+  };
 }

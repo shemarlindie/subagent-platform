@@ -136,26 +136,18 @@ test("Conversation holds its place and reads replies only at the live end", asyn
   expect(reads).toEqual([1, 2, 3]);
 });
 
-test("long file lists stay within the drawing and copy full paths from the right reply", async ($, on) => {
-  const copied: string[] = [];
-
-  on("ui.copy", (_, event) => {
-    copied.push(event.text);
-
-    return { value: { isCopied: true } };
-  });
-
+test("file links stay with their reply even when the lists fill the drawing", async ($, on) => {
   const { press, waitFor, ui, reply } = await openPane($, on);
 
   // Overflow drops the affected replies and their controls from the drawing.
   const path = (turn: number, index: number) =>
-    `src/${turn}/${"nested/".repeat(300)}${index}/${"long-name-".repeat(15)}module.ts`;
+    `src/${turn}/${"nested/".repeat(300)}${index}/module.ts`;
 
-  for (let turn = 2; turn <= 11; turn++) {
-    reply(`Turn ${turn}`, {
+  for (let turn = 2; turn <= 13; turn++) {
+    reply("x".repeat(4980) + `Turn ${turn}`, {
       files: Array.from({ length: 50 }, (_, index) => ({
-        path: path(turn, index),
-        status: "modified",
+        path: index < 2 ? `src/${turn}/file #${index}.ts` : path(turn, index),
+        status: index === 1 ? "deleted" : "modified",
         source: "tool",
         incomplete: false,
         additions: 1,
@@ -166,28 +158,47 @@ test("long file lists stay within the drawing and copy full paths from the right
     });
   }
 
+  const links = async () =>
+    (await ui.findAll({ type: "Markdown" }))
+      .map((node) => node.props.text)
+      .filter((text) => String(text).includes("file:"));
+
   await press("conversation");
   await waitFor("more-files-audit-3");
-  await press("more-files-audit-2");
-  await press("copy-files-audit-2-3");
-  expect(copied).toEqual([path(2, 3)]);
-  expect(await ui.find({ key: "copy-files-audit-3-3" })).toBeUndefined();
 
-  for (let turn = 3; turn <= 11; turn++) {
+  expect(await links()).toEqual(
+    Array.from(
+      { length: 12 },
+      (_, i) =>
+        `[file #0.ts](file:///demo/project/src/${i + 2}/file%20%230.ts)`,
+    ),
+  );
+
+  await press("more-files-audit-2");
+  expect(await ui.find({ key: "link-files-audit-3-3" })).toBeUndefined();
+
+  for (let turn = 3; turn <= 13; turn++) {
     await press(`more-files-audit-${turn}`);
   }
 
-  await press("copy-files-audit-11-3");
-  expect(copied.at(-1)).toBe(path(11, 3));
+  await press("next-files-audit-13");
+  await press("link-files-audit-13-13");
+  await waitFor("copy-path");
+
+  expect(await links()).toEqual([
+    `[module.ts](file:///demo/project/${path(13, 13)})`,
+  ]);
+
+  await press("page-back");
   await press("disclosure-files-audit-2");
 
   await waitFor("disclosure-files-audit-2", ({ label }) =>
     String(label).endsWith("collapsed"),
   );
 
-  expect(await ui.find({ key: "copy-files-audit-2-0" })).toBeUndefined();
-  await press("copy-files-audit-3-0");
-  expect(copied.at(-1)).toBe(path(3, 0));
+  expect(await ui.find({ key: "link-files-audit-2-3" })).toBeUndefined();
+  await waitFor("link-files-audit-3-3");
+  await waitFor("link-files-audit-13-13");
 });
 
 test("refresh invalidates removal consent when a session can no longer be verified", async ($, on) => {

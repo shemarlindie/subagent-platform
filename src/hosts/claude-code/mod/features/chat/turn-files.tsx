@@ -1,41 +1,56 @@
 import type { TurnChanges } from "../../../../../core/shared/changes/turn-changes.ts";
 import {
-  countWidths,
-  fileCount,
+  fileSummary,
   gitSetup,
-  moreFiles,
-  recordingNote,
-  VISIBLE_FILES,
 } from "../../../../../panel/features/tasks/chat/files/file-summary.ts";
 import { canOpenTaskFiles } from "../../../../../panel/features/tasks/task-workspace.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
-import { Action } from "../../ui/action.tsx";
+import { Action, IconAction } from "../../ui/action.tsx";
 import { Card } from "../../ui/card.tsx";
 import { CommandLine } from "../../ui/command-line.tsx";
-import { Disclosure } from "../../ui/disclosure.tsx";
+import { Disclosure, disclosureState } from "../../ui/disclosure.tsx";
 import { Box, Text } from "../../ui/elements.ts";
 import { Help } from "../../ui/feedback.tsx";
-import { contentColumns, isTerminal, view } from "../../ui/view.ts";
-import { commonFolder, Counts, TurnFileRow } from "./turn-file-row.tsx";
+import { Icon } from "../../ui/icon.tsx";
+import { RowButton } from "../../ui/row-button.tsx";
+import { view } from "../../ui/view.ts";
+import {
+  commonFolder,
+  FileColumns,
+  fileLayout,
+  TurnFileRow,
+} from "./turn-file-row.tsx";
 
 type TurnFilesProps = { task: Task; turn: number; changes: TurnChanges };
 
 /** Up to twelve replies share one drawing, even when every list is expanded. */
 const PAGE_SIZE = 10;
+// Each reply can already use 5,000 of 95,000 characters. URLs count in full.
+const LINK_CHARS = 1800;
 
 export function TurnFiles({ task, turn, changes }: TurnFilesProps) {
   const { local, state } = view();
   const { files } = changes;
   const id = `files-${task.id}-${turn}`;
   const key = `page:${id}`;
+  const { open, button } = disclosureState(id, true);
+  const pages = Math.ceil(files.length / PAGE_SIZE);
+  const page = Math.min(local.get(key, -1), pages - 1);
+  const expanded = page >= 0;
+  const start = Math.max(0, page) * PAGE_SIZE;
+
+  const { title, totals, row, visible, note, toggle } = fileSummary(changes, {
+    open,
+    expanded,
+    start,
+    pageSize: PAGE_SIZE,
+  });
+
   const setup = changes.no_git && gitSetup(task, state.projects);
+  const removed = files.length > 0 && task.workspace_removed;
 
-  function notes(visible: number, start = 0) {
-    const note = recordingNote(changes, visible, start);
-    const removed = files.length > 0 && task.workspace_removed;
-    if (!note && !removed) return null;
-
-    return (
+  const notes =
+    note || removed ? (
       <Box flexDirection="column" gap="xs">
         {note && <Help>{note}</Help>}
         {setup && (
@@ -50,90 +65,101 @@ export function TurnFiles({ task, turn, changes }: TurnFilesProps) {
         )}
         {removed && <Help>Worktree removed.</Help>}
       </Box>
-    );
-  }
+    ) : null;
+
+  if (!files.length) return notes;
+
+  const layout = fileLayout(totals);
+  const folder = visible ? commonFolder(files) : undefined;
 
   function rows() {
-    const page = Math.min(
-      local.get(key, -1),
-      Math.ceil(files.length / PAGE_SIZE) - 1,
-    );
+    const workspace = canOpenTaskFiles(state, task)
+      ? task.workspace
+      : undefined;
 
-    const expanded = page >= 0;
-    const start = Math.max(0, page) * PAGE_SIZE;
-
-    const pageFiles = files.slice(start, start + PAGE_SIZE);
-    const visible = expanded ? pageFiles : pageFiles.slice(0, VISIBLE_FILES);
-
-    const wide = contentColumns() >= 56;
-    const folder = !wide && commonFolder(files);
-    const widths = countWidths(files);
-    const links = isTerminal() && canOpenTaskFiles(state, task);
+    const linkBudget = LINK_CHARS / Math.min(PAGE_SIZE, files.length);
 
     return (
       <Box flexDirection="column" gap="xs">
-        {folder && (
-          <Text dimColor size="footnote" wrap="truncate-middle">
-            {folder}
-          </Text>
-        )}
-        {visible.map((file, index) => (
+        {files.slice(start, start + visible).map((file, index) => (
           <TurnFileRow
+            row={row(file)}
             id={`${id}-${start + index}`}
-            file={file}
-            wide={wide}
+            layout={layout}
             shared={Boolean(folder)}
-            widths={widths}
-            links={links}
+            workspace={workspace}
+            linkBudget={linkBudget}
           />
         ))}
-        {files.length > VISIBLE_FILES && (
-          <Box flexWrap="wrap" gap="xs">
+        {toggle && (
+          <Box flexWrap="wrap" alignItems="center">
             <Action
               id={`more-${id}`}
               quiet
-              label={expanded ? "Show less" : moreFiles(pageFiles.length)}
+              label={toggle}
               onPress={() => local.set(key, expanded ? -1 : 0)}
             />
-            {start > 0 && (
-              <Action
-                id={`prev-${id}`}
-                quiet
-                label="Previous files"
-                onPress={() => local.set(key, page - 1)}
-              />
-            )}
-            {expanded && start + pageFiles.length < files.length && (
-              <Action
-                id={`next-${id}`}
-                quiet
-                label="Next files"
-                onPress={() => local.set(key, page + 1)}
-              />
+            {expanded && pages > 1 && (
+              <Box
+                flexGrow={1}
+                columnGap="xs"
+                alignItems="center"
+                justifyContent="flex-end"
+              >
+                <IconAction
+                  id={`prev-${id}`}
+                  icon="back"
+                  iconSize={10}
+                  label="Previous"
+                  disabled={page === 0}
+                  onPress={() => local.set(key, page - 1)}
+                />
+                <Text tabular dimColor size="footnote">
+                  {`${(page + 1).toLocaleString()} / ${pages.toLocaleString()}`}
+                </Text>
+                <IconAction
+                  id={`next-${id}`}
+                  icon="closed"
+                  iconSize={10}
+                  label="Next"
+                  disabled={page + 1 === pages}
+                  onPress={() => local.set(key, page + 1)}
+                />
+              </Box>
             )}
           </Box>
         )}
-        {notes(visible.length, start)}
       </Box>
     );
   }
 
-  if (!files.length) return notes(0);
-
   return (
     <Card appearance="outline">
-      {files.length === 1 ? (
-        rows()
-      ) : (
-        <Disclosure
-          id={id}
-          initiallyOpen
-          title={fileCount(changes)}
-          detail={<Counts counts={changes} />}
-          content={rows}
-          collapsed={() => notes(0)}
-        />
+      {title && (
+        <RowButton {...button(title)}>
+          <FileColumns
+            layout={layout}
+            icon={<Icon name="diff" dim />}
+            counts={totals}
+            action={<Icon name={open ? "open" : "closed"} size={9} dim />}
+          >
+            <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+              <Text weight="medium" wrap="truncate-end">
+                {layout.width(totals) < title.length
+                  ? `${files.length.toLocaleString()} files`
+                  : title}
+              </Text>
+              {folder && (
+                <Text dimColor size="footnote" wrap="truncate-middle">
+                  {folder}
+                </Text>
+              )}
+            </Box>
+          </FileColumns>
+        </RowButton>
       )}
+      {visible > 0 && rows()}
+      {notes}
     </Card>
   );
 }
