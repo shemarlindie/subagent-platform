@@ -8,11 +8,13 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { pinnedPlan } from "../../../../../core/shared/tasks/plan.ts";
 import { useSnapshot } from "../../../../app/state/controller-context.tsx";
 import type { Task } from "../../../../app/state/types.ts";
 import { LoadingSwap } from "../../../../shared/components/loading-skeleton/loading-swap.tsx";
 import { providerName } from "../../../providers/provider-name.ts";
 import { PlanHistoryRow } from "../../plan/plan-history-row.tsx";
+import { usePlanDisclosure } from "../../plan/use-plan-disclosure.ts";
 import { NewMessagesDivider } from "../../unread/new-messages-divider.tsx";
 import { newMessagesIndex } from "../../unread/new-messages.ts";
 import { useLeavingDivider } from "../../unread/use-leaving-divider.ts";
@@ -42,6 +44,7 @@ import { WorkspaceFallbackNotice } from "./workspace-fallback-notice.tsx";
 
 type ChatTimelineProps = {
   task?: Task;
+  taskId: string;
   agentFooter: HTMLElement | null;
   viewportRef: RefObject<HTMLDivElement | null>;
   positionRestored: boolean;
@@ -60,6 +63,7 @@ type ChatTimelineProps = {
  */
 export function ChatTimeline({
   task,
+  taskId,
   agentFooter,
   viewportRef,
   positionRestored,
@@ -143,7 +147,8 @@ export function ChatTimeline({
     onContentChange,
   );
 
-  const { live, historyCard } = useChildCards(children?.pinned ?? []);
+  const plan = usePlanDisclosure(taskId, pinnedPlan(task?.plan));
+  const { live, historyCard } = useChildCards(children?.pinned ?? [], plan);
 
   // Rows an earlier page adds above the first row shown before don't arrive.
   const firstShown = useRef<string>(undefined);

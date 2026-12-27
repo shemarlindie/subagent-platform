@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { createPortal } from "react-dom";
-import { expect, it, onTestFinished } from "vitest";
+import { afterEach, expect, it, onTestFinished } from "vitest";
 
 import type { ChatChild } from "../../../../../core/shared/tasks/conversation/child-chat.ts";
 import { childTurns } from "./child-turns.ts";
 import { useChildCards } from "./use-child-cards.tsx";
+
+afterEach(cleanup);
 
 function Children({
   agents,
@@ -33,8 +36,57 @@ function Children({
   );
 }
 
+it("switches between the plan and pinned agents without reopening a hidden selection", async () => {
+  const user = userEvent.setup();
+
+  const agent: ChatChild = {
+    kind: "child",
+    id: "a",
+    name: "Amber",
+    event_id: 1,
+    turn: 1,
+    rows: [],
+  };
+
+  function Progress({ group }: { group: boolean }) {
+    const [open, setOpen] = useState(true);
+
+    const agents = group
+      ? [agent, { ...agent, id: "b", name: "Blue" }]
+      : [agent];
+
+    const { live } = useChildCards(agents, { open, setOpen });
+
+    return (
+      <>
+        {live}
+        <button aria-expanded={open} onClick={() => setOpen(!open)}>
+          Plan
+        </button>
+      </>
+    );
+  }
+
+  const view = render(<Progress group={false} />);
+  const plan = view.getByRole("button", { name: "Plan" });
+  await user.click(view.getByRole("button", { name: /Amber/ }));
+  expect(plan.ariaExpanded).toBe("false");
+
+  view.rerender(<Progress group />);
+  const roster = view.getByRole("button", { name: /2 agents/ });
+  expect(roster.ariaExpanded).toBe("true");
+  await user.click(plan);
+  expect(roster.ariaExpanded).toBe("false");
+
+  view.rerender(<Progress group={false} />);
+  await user.click(plan);
+
+  expect(view.getByRole("button", { name: /Amber/ }).ariaExpanded).toBe(
+    "false",
+  );
+});
+
 it("moves an open single child into history when its turn ends without a recorded outcome", async () => {
-  onTestFinished(cleanup);
   const user = userEvent.setup();
 
   const child: ChatChild = {
@@ -74,7 +126,6 @@ it("moves an open single child into history when its turn ends without a recorde
 });
 
 it("keeps an inspected child through grouping, later deliveries and turn completion", async () => {
-  onTestFinished(cleanup);
   const user = userEvent.setup();
   const footer = document.createElement("div");
   document.body.append(footer);

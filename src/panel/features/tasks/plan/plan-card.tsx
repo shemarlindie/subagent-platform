@@ -6,12 +6,11 @@ import {
   planProgress,
   type TaskPlan,
 } from "../../../../core/shared/tasks/plan.ts";
-import { useSessionState } from "../../../app/state/session/use-session-state.ts";
 import { Chevron } from "../../../shared/components/chevron.tsx";
 import { useAnimatedHeight } from "../../../shared/components/motion/use-animated-height.ts";
-import { planCollapseChoice, planCollapsed } from "./plan-collapse.ts";
 import { PlanStepIcon, type PlanStepState } from "./plan-step-icon.tsx";
 import { PlanSteps } from "./plan-steps.tsx";
+import { usePlanDisclosure } from "./use-plan-disclosure.ts";
 
 type PlanCardProps = {
   taskId: string;
@@ -26,21 +25,13 @@ type PlanCardProps = {
 export function PlanCard({ taskId, plan, working, onResize }: PlanCardProps) {
   const card = useRef<HTMLDivElement>(null);
 
-  const [choice, setChoice] = useSessionState(
-    "task",
-    taskId,
-    (state) => state.planCollapse,
-  );
-
-  const collapsed = planCollapsed(plan, choice);
+  const { key, open, setOpen } = usePlanDisclosure(taskId, plan);
   const stale = Boolean(plan.stale);
-
-  const shape = `${collapsed}\n${plan.steps.map((s) => s.content).join("\n")}`;
+  const shape = `${open}\n${key}`;
   const lastShape = useRef(shape);
 
-  // Eases changes to the open steps. The panel eases its own opening and closing,
-  // so the card measures no change then.
-  useAnimatedHeight(card, shape);
+  // Only animate edits to the list. Base UI owns the disclosure transition.
+  useAnimatedHeight(card, key);
 
   useLayoutEffect(() => {
     // Measuring a shorter card can clamp Chat before the animation starts.
@@ -61,7 +52,7 @@ export function PlanCard({ taskId, plan, working, onResize }: PlanCardProps) {
     plan.steps.find((s) => s.status === "pending");
 
   // Collapsed, the row shows the current step, unless the plan is stale.
-  const showStep = collapsed && !stale;
+  const showStep = !open && !stale;
 
   // One row in both forms, so the count and caret stay put and focus stays on it.
   // Only the label fades between forms.
@@ -71,10 +62,8 @@ export function PlanCard({ taskId, plan, working, onResize }: PlanCardProps) {
       className="plan-card"
       role="region"
       aria-label={label}
-      open={!collapsed}
-      onOpenChange={(open) =>
-        setChoice({ planCollapse: planCollapseChoice(plan, !open) })
-      }
+      open={open}
+      onOpenChange={setOpen}
     >
       <Collapsible.Trigger className="plan-card-row">
         {showStep ? (

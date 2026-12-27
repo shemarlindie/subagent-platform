@@ -1,7 +1,6 @@
 import type { DraftFile } from "../../../features/attachments/draft-file.ts";
 import type { DelegateValues } from "../../../features/delegation/delegate-values.ts";
 import type { ReadingState } from "../../../features/tasks/evidence/reading-state.ts";
-import type { PlanCollapse } from "../../../features/tasks/plan/plan-collapse.ts";
 import type { QuestionDraft, Tab } from "../types.ts";
 
 type FilesDraft = { files?: DraftFile[]; fileErrors?: string[] };
@@ -28,8 +27,8 @@ export type TaskSessionState = FilesDraft & {
     chat: ReadingState;
     activity: ReadingState;
   };
-  /** Whether the user collapsed or expanded the worker's current plan. */
-  planCollapse?: PlanCollapse;
+  /** A new list of steps starts expanded. */
+  collapsedPlanKey?: string;
 };
 
 type QuestionSessionState = {

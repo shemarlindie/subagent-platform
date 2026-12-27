@@ -206,6 +206,7 @@ export const ChatPanel = memo(function ChatPanel({
       <TurnFilesContext value={files}>
         <ChatTimeline
           key={taskId}
+          taskId={taskId}
           agentFooter={agentFooter}
           task={task}
           viewportRef={viewportRef}
