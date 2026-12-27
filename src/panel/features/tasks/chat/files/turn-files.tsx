@@ -3,7 +3,6 @@ import {
   createContext,
   useContext,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -96,7 +95,7 @@ export function TurnFiles({ changes }: TurnFilesProps) {
   const list = useFileDisclosure(true);
   const more = useFileDisclosure();
   const { removed, command } = useContext(TurnFilesContext);
-  const widths = useMemo(() => countWidths(files), [files]);
+  const widths = countWidths([changes]);
   const unavailable = removed && files.length > 0;
   const multiple = files.length > 1;
   const limit = more.open ? files.length : VISIBLE_FILES;
@@ -152,7 +151,7 @@ export function TurnFiles({ changes }: TurnFilesProps) {
       <Collapsible.Trigger className="turn-files-header">
         <Icon name="diff" size={14} />
         <span>{fileCount(changes)}</span>
-        <Counts counts={changes} />
+        <Counts counts={changes} widths={widths} />
         <Chevron size={10} />
       </Collapsible.Trigger>
       <FilePanel>

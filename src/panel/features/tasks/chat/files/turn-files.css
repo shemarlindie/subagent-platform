@@ -17,7 +17,6 @@
 .turn-file-row,
 .turn-files-more,
 .turn-files-setup {
-  display: flex;
   gap: 8px;
   align-items: center;
   width: 100%;
@@ -27,6 +26,15 @@
   text-align: left;
   border: 0;
   border-radius: 0;
+}
+.turn-files-header,
+.turn-file-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 12px;
+}
+.turn-files-more,
+.turn-files-setup {
+  display: flex;
 }
 .turn-files :focus-visible {
   outline: var(--focus-ring);
@@ -65,7 +73,6 @@
 .turn-file-icon {
   position: relative;
   display: flex;
-  flex: none;
   color: var(--muted);
 }
 .turn-file-icon :is(.turn-file-add, .turn-file-delete) {
@@ -78,17 +85,15 @@
 }
 .turn-file-path {
   display: flex;
-  flex: 1;
   gap: 6px;
   align-items: baseline;
-  min-width: 0;
 }
 .turn-file-folder {
   min-width: min(38%, 68px);
   max-width: 40%;
 }
 .turn-file-open {
-  flex: none;
+  justify-self: center;
   opacity: 0;
   transition: opacity var(--motion-fast) var(--ease-out);
 }
@@ -97,15 +102,10 @@
 }
 .turn-file-counts {
   display: flex;
-  flex: none;
   gap: 6px;
-  margin-left: auto;
   font-size: 12px;
   font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
-}
-.turn-file-counts .turn-file-add {
-  text-align: right;
 }
 .turn-file-add {
   color: color-mix(in srgb, var(--success) 70%, var(--text));
@@ -123,9 +123,6 @@
 .turn-file-folder,
 .turn-file-gap {
   font-weight: normal;
-}
-.turn-file-gap {
-  flex: none;
 }
 .turn-files-more {
   gap: 4px;

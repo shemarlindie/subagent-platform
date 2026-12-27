@@ -15,10 +15,7 @@ export function Counts(props: CountsProps) {
   return (
     <Box columnGap={1} flexShrink={0}>
       {countColumns(props).map(({ label, width, kind }) => (
-        <Box
-          width={width}
-          justifyContent={kind === "add" ? "flex-end" : "flex-start"}
-        >
+        <Box width={width}>
           <Text
             tabular
             size={width ? "body" : "footnote"}

@@ -8,19 +8,21 @@ import type { Task } from "../../types.ts";
 
 export const VISIBLE_FILES = 3;
 
+type LineCounts = Pick<TurnFile, "additions" | "deletions">;
+
 export type CountsProps = {
-  counts: Pick<TurnFile, "additions" | "deletions">;
+  counts: LineCounts;
   widths?: number[];
 };
 
-/** Reserve space for the widest file on either side, including hidden rows. */
-export function countWidths(files: TurnFile[]) {
+/** Reserve space for the widest value in each column, including its sign. */
+export function countWidths(rows: LineCounts[]) {
   let additions = 0;
   let deletions = 0;
 
-  for (const file of files) {
-    additions = Math.max(additions, file.additions ?? 0);
-    deletions = Math.max(deletions, file.deletions ?? 0);
+  for (const row of rows) {
+    additions = Math.max(additions, row.additions ?? 0);
+    deletions = Math.max(deletions, row.deletions ?? 0);
   }
 
   return [additions, deletions].map((value) =>

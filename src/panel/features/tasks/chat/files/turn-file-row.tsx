@@ -70,13 +70,13 @@ export function TurnFileRow({ file, widths }: TurnFileRowProps) {
           <bdi className="turn-file-folder text-ellipsis">{directory}</bdi>
         )}
       </span>
-      {canOpen && (
-        <Icon name="arrow-up-right" className="turn-file-open" size={8} />
-      )}
       {incomplete ? (
         <span className="turn-file-gap">Not recorded</span>
       ) : (
         <Counts counts={file} widths={widths} />
+      )}
+      {canOpen && (
+        <Icon name="arrow-up-right" className="turn-file-open" size={8} />
       )}
     </>
   );
