@@ -136,6 +136,55 @@ test("Conversation holds its place and reads replies only at the live end", asyn
   expect(reads).toEqual([1, 2, 3]);
 });
 
+test("long file lists stay within the drawing and copy full paths from the right reply", async ($, on) => {
+  const copied: string[] = [];
+
+  on("ui.copy", (_, event) => {
+    copied.push(event.text);
+
+    return { value: { isCopied: true } };
+  });
+
+  const { press, waitFor, ui, reply } = await openPane($, on);
+
+  // Drawing the unabridged paths would discard the whole reply.
+  const deep = "nested/".repeat(300);
+
+  const path = (folder: string, index: number) =>
+    folder + "/" + deep + index + "/module.ts";
+
+  for (const folder of ["client", "server"]) {
+    reply(folder, {
+      files: Array.from({ length: 50 }, (_, index) => ({
+        path: path(folder, index),
+        status: "modified",
+        source: "tool",
+        incomplete: false,
+        additions: 1,
+        deletions: 0,
+      })),
+      additions: 50,
+      deletions: 0,
+    });
+  }
+
+  await press("conversation");
+  await waitFor("more-files-audit-3");
+  await press("more-files-audit-2");
+  await press("copy-files-audit-2-3");
+  expect(copied).toEqual([path("client", 3)]);
+  expect(await ui.find({ key: "copy-files-audit-3-3" })).toBeUndefined();
+  await press("disclosure-files-audit-2");
+
+  await waitFor("disclosure-files-audit-2", ({ label }) =>
+    String(label).endsWith("collapsed"),
+  );
+
+  expect(await ui.find({ key: "copy-files-audit-2-0" })).toBeUndefined();
+  await press("copy-files-audit-3-0");
+  expect(copied.at(-1)).toBe(path("server", 0));
+});
+
 test("refresh invalidates removal consent when a session can no longer be verified", async ($, on) => {
   const { press, waitFor, ui, removal } = await openPane($, on);
   const toggle = "toggle-delete-session";

@@ -1,9 +1,11 @@
 import { displayTitle } from "../../../../../panel/features/attachments/attachment-display.ts";
+import { canOpenTaskFiles } from "../../../../../panel/features/tasks/task-workspace.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Page } from "../../layout/page.tsx";
 import { Action } from "../../ui/action.tsx";
 import { copyLabel, copyPress } from "../../ui/copied.ts";
 import { Box, Text } from "../../ui/elements.ts";
+import { Failure, Loading } from "../../ui/feedback.tsx";
 import { view } from "../../ui/view.ts";
 import { AttachmentContent } from "../attachments/message-attachments.tsx";
 import { ChildRows } from "../chat/child-agents.tsx";
@@ -13,7 +15,41 @@ import { FileActions } from "../files/file-actions.tsx";
 import { WorkerMarkdown } from "../files/worker-markdown.tsx";
 import { closePreview, type Preview } from "./preview.ts";
 
-/** Use recorded content only. A citation is not permission to read a local file. */
+type FileReferenceProps = { task: Task; path: string; workspace?: boolean };
+
+/** Only a recorded edit can request a workspace path. Citations are text. */
+function FileReference({ task, path, workspace }: FileReferenceProps) {
+  const { state, local, controller } = view();
+
+  const read =
+    workspace && canOpenTaskFiles(state, task)
+      ? local.load("preview:inspect:file", () =>
+          controller.tool<{ path: string }>("app_get_task_file_path", {
+            task_id: task.id,
+            path,
+          }),
+        )
+      : undefined;
+
+  const resolved = read?.value?.path;
+
+  return (
+    <Page
+      title={workspace ? "File link" : "File reference"}
+      subtitle={task.title}
+      backLabel="Back"
+      onBack={closePreview}
+      footer={
+        <FileActions path={resolved ?? path} openable={Boolean(resolved)} />
+      }
+    >
+      <Text weight="medium">{path}</Text>
+      {read?.loading && <Loading />}
+      {read?.error && <Failure>{read.error}</Failure>}
+    </Page>
+  );
+}
+
 export function PreviewPage({ task, item }: { task: Task; item: Preview }) {
   const { state } = view();
   const back = { backLabel: "Back", onBack: closePreview };
@@ -98,16 +134,10 @@ export function PreviewPage({ task, item }: { task: Task; item: Preview }) {
           <Visual task={task} item={item} />
         </Page>
       );
+
     case "reference":
-      return (
-        <Page
-          title="File reference"
-          subtitle={task.title}
-          {...back}
-          footer={<FileActions path={item.path} />}
-        >
-          <Text weight="medium">{item.path}</Text>
-        </Page>
-      );
+      return <FileReference task={task} path={item.path} />;
+    case "task-file":
+      return <FileReference task={task} path={item.path} workspace />;
   }
 }

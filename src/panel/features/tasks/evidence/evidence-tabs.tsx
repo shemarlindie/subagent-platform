@@ -25,11 +25,12 @@ import {
   useHostFileOpener,
   useTaskFileOpener,
 } from "../shared/use-task-file-opener.ts";
+import { canOpenTaskFiles } from "../task-workspace.ts";
 
-type EvidenceTabsProps = { task?: Task; taskId: string; removed: boolean };
+type EvidenceTabsProps = { task?: Task; taskId: string };
 
 /** Keeps one tab shell mounted while only its header or content changes with data. */
-export function EvidenceTabs({ task, taskId, removed }: EvidenceTabsProps) {
+export function EvidenceTabs({ task, taskId }: EvidenceTabsProps) {
   const controller = useController();
   // Worker messages link files in the task workspace. Codex file citations can
   // name any path, which the host's viewer opens or declines.
@@ -54,10 +55,8 @@ export function EvidenceTabs({ task, taskId, removed }: EvidenceTabsProps) {
     "host",
   ]);
 
-  const openFile =
-    task?.workspace && !task.workspace_removed && !removed && !chat?.missing
-      ? openWorkspaceFile
-      : undefined;
+  const available = useSnapshot((state) => canOpenTaskFiles(state, task));
+  const openFile = available ? openWorkspaceFile : undefined;
 
   // Chat reads messages with their attachments, which Activity lists too.
   const attachments = useMemo(

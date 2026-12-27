@@ -16,6 +16,7 @@ import { WorkerMarkdown } from "../files/worker-markdown.tsx";
 import { inspect } from "../inspector/preview.ts";
 import { messageTime } from "./chat-timeline.ts";
 import { Outcome, ReplyHeading } from "./outcome.tsx";
+import { TurnFiles } from "./turn-files.tsx";
 
 type CommandTextProps = { text: string; size?: "body" | "footnote" };
 
@@ -156,7 +157,10 @@ export function Message({ task, message, streaming, outcome }: MessageProps) {
           attachments={message.attachments}
         />
       ) : null}
-      {outcome && <Outcome outcome={outcome} />}
+      {message.changes && (
+        <TurnFiles task={task} turn={message.turn} changes={message.changes} />
+      )}
+      {outcome && <Outcome task={task} outcome={outcome} />}
     </Box>
   );
 }

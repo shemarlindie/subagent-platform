@@ -76,7 +76,7 @@ function drawRow(
 
     case "outcome":
       return responseOutcome(items[index - 1], item) ? null : (
-        <Outcome outcome={item} />
+        <Outcome task={task} outcome={item} />
       );
     case "answers":
       return (

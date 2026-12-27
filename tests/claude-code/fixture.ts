@@ -1,6 +1,7 @@
 import type { On } from "claude-code";
 import { mock, type Engine } from "claude-code/testing";
 
+import type { TurnChanges } from "../../src/core/shared/changes/turn-changes.ts";
 import type { ReviewGroup } from "../../src/core/shared/projects/project-review.ts";
 import type { ChatMessage } from "../../src/core/shared/tasks/conversation/chat.ts";
 import type { TaskDeletionPreview } from "../../src/core/shared/tasks/deletion-contract.ts";
@@ -55,7 +56,7 @@ export async function openPane($: Engine, on: On) {
   const answers: Record<string, unknown>[] = [];
   const otherTasks: Partial<PanelTask>[] = [];
 
-  function reply(text: string) {
+  function reply(text: string, changes?: TurnChanges) {
     const event_id = messages.length + 1;
     const id = "reply-" + event_id;
 
@@ -71,6 +72,7 @@ export async function openPane($: Engine, on: On) {
         from: "worker",
         kind: "reply",
         text,
+        changes,
       },
     });
   }

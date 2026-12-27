@@ -2,10 +2,9 @@ import type {
   ChangeCounts,
   ChangeList,
   ChangeScope,
-  ListedChange,
 } from "../../../core/shared/changes/changes.ts";
 
-export type { ChangeCounts, ChangeList, ChangeScope, ListedChange };
+export type { ChangeCounts, ChangeList, ChangeScope };
 
 /** The selected task's change list, read while the Changes tab is open. */
 export type ChangesState = {

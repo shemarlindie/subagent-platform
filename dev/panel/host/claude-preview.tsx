@@ -22,8 +22,8 @@ function linkedView(task?: string) {
     throw new Error("Unknown fixture task: " + task);
   }
 
-  if (tab && (!task || !["chat", "changes", "details"].includes(tab))) {
-    throw new Error("Use dw_task with dw_tab=chat, changes or details.");
+  if (tab && (!task || !["chat", "details"].includes(tab))) {
+    throw new Error("Use dw_task with dw_tab=chat or details.");
   }
 
   return { task, tab: tab ?? undefined };

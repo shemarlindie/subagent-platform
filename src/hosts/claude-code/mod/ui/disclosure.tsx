@@ -3,18 +3,20 @@ import type { RenderChildren } from "claude-code";
 import { Box, Text } from "./elements.ts";
 import { Icon } from "./icon.tsx";
 import { Marked } from "./marked.tsx";
-import { RowBody, RowButton } from "./row-button.tsx";
+import { RowBody, RowButton, RowDetail } from "./row-button.tsx";
 import { view } from "./view.ts";
 
 type DisclosureProps = {
   id: string;
   title: string;
-  /** Muted text after the title, such as a status or count. */
-  detail?: string;
+  /** A string draws dim. Other content draws as given. */
+  detail?: RenderChildren;
   /** Muted supporting text, smaller than the content around it. */
   quiet?: boolean;
   /** Open until the user closes it. */
   initiallyOpen?: boolean;
+  /** A note that stays visible while the rest is hidden. */
+  collapsed?: () => RenderChildren;
   /** Draws the content only while open. */
   content: () => RenderChildren;
 };
@@ -32,6 +34,7 @@ export function Disclosure({
   detail,
   quiet = false,
   initiallyOpen = false,
+  collapsed,
   content,
 }: DisclosureProps) {
   const { local } = view();
@@ -51,10 +54,12 @@ export function Disclosure({
           quiet={quiet}
         />
       </RowButton>
-      {open && (
+      {open ? (
         <Box flexDirection="column" paddingY="xs">
           <RowBody>{content()}</RowBody>
         </Box>
+      ) : (
+        collapsed?.()
       )}
     </Box>
   );
@@ -92,13 +97,7 @@ export const DisclosureRow = ({
       >
         {title}
       </Text>
-      {detail && (
-        <Box flexShrink={0}>
-          <Text dimColor size="footnote" tabular>
-            {detail}
-          </Text>
-        </Box>
-      )}
+      <RowDetail>{detail}</RowDetail>
     </Box>
   </Marked>
 );

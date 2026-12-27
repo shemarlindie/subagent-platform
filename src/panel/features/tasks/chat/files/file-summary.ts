@@ -16,9 +16,14 @@ export function gitSetup(task: Task | undefined, projects: Project[]) {
 }
 
 /** Empty and folded lists still need to explain what their totals leave out. */
-export function recordingNote(changes: TurnChanges, visible: number) {
+export function recordingNote(
+  changes: TurnChanges,
+  visible: number,
+  start = 0,
+) {
   const hidden = changes.files.some(
-    (file, index) => index >= visible && file.incomplete,
+    (file, index) =>
+      file.incomplete && (index < start || index >= start + visible),
   );
 
   if (!changes.unrecorded_commands) {

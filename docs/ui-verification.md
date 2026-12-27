@@ -193,7 +193,7 @@ host link and ordered actions. The command saves `panel.mp4` in `--dir`. Use
 
 ```sh
 npm run panel:record -- '/?surface=claude-code&dw_task=preview-edit-log' \
-  --click '[data-press-key="tab-changes"]' --wait 'text=added.txt' --dir tabs
+  --click '[data-press-key="conversation"]' --wait 'text=added.txt' --dir tabs
 ```
 
 For other captures, run a [script](#screenshot-scripts) that calls `record` with

@@ -3,7 +3,7 @@ import type { RenderChildren } from "claude-code";
 import { Box, Text } from "./elements.ts";
 import { Icon, type IconName } from "./icon.tsx";
 import { PageChevron } from "./page-chevron.tsx";
-import { RowButton, type RowButtonProps } from "./row-button.tsx";
+import { RowButton, RowDetail, type RowButtonProps } from "./row-button.tsx";
 
 type NavRowProps = Omit<RowButtonProps, "children"> & {
   icon?: IconName;
@@ -35,17 +35,7 @@ export function NavRow({
           </Text>
         )}
       </Box>
-      {detail && (
-        <Box flexShrink={0}>
-          {typeof detail === "string" ? (
-            <Text size="footnote" dimColor>
-              {detail}
-            </Text>
-          ) : (
-            detail
-          )}
-        </Box>
-      )}
+      <RowDetail>{detail}</RowDetail>
       {!immediate && <PageChevron />}
     </RowButton>
   );

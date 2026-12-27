@@ -12,12 +12,18 @@ import { Box, Text } from "../../ui/elements.ts";
 import { Failure, Help } from "../../ui/feedback.tsx";
 import { NavRow } from "../../ui/nav-row.tsx";
 import { view } from "../../ui/view.ts";
-import { taskLinks } from "../inspector/navigation.ts";
 import { closePreview, inspect } from "../inspector/preview.ts";
 import { messageTime } from "./chat-timeline.ts";
+import { TurnFiles } from "./turn-files.tsx";
 
 /** Duration and cost stay with the turn even when it ended without a reply. */
-export function Outcome({ outcome }: { outcome: TurnOutcome }) {
+export function Outcome({
+  task,
+  outcome,
+}: {
+  task: Task;
+  outcome: TurnOutcome;
+}) {
   const facts = [
     { completed: "", failed: "Failed", interrupted: "Interrupted" }[
       outcome.outcome
@@ -31,6 +37,9 @@ export function Outcome({ outcome }: { outcome: TurnOutcome }) {
 
   return (
     <Box flexDirection="column" gap="xs">
+      {outcome.changes && (
+        <TurnFiles task={task} turn={outcome.turn} changes={outcome.changes} />
+      )}
       <Help>{facts.filter(Boolean).join(" · ")}</Help>
       {outcome.error && <Failure>{outcome.error}</Failure>}
     </Box>
@@ -81,9 +90,6 @@ export function ReplyActions({ task, message }: ReplyProps) {
           icon={copyIcon("reply-copy")}
           onPress={copyPress("reply-copy", message.text)}
         />
-        {message.turn === task.turn && (
-          <NavRow id="reply-changes" {...taskLinks.changes} />
-        )}
         {state.conversation && message.kind === "reply" && (
           <NavRow
             id="ask-reply"

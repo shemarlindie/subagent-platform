@@ -1,6 +1,5 @@
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { view } from "../../ui/view.ts";
-import { Changes } from "../changes/changes.tsx";
 import { Conversation } from "../chat/conversation.tsx";
 import { FullPlan } from "../chat/plan.tsx";
 import { PlanUsagePage } from "../providers/plan-usage-meter.tsx";
@@ -19,8 +18,6 @@ export function TaskPage({ task }: { task: Task }) {
   if (item) return <PreviewPage task={task} item={item} />;
 
   switch (taskPage(state, local)) {
-    case "changes":
-      return <Changes task={task} />;
     case "usage":
       return <PlanUsagePage onBack={showDesk} />;
     case "details":
