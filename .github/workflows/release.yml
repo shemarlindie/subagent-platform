@@ -86,13 +86,8 @@ jobs:
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            scripts/prepare-mod-types.mjs
           registry-url: https://registry.npmjs.org
       - run: npm ci
 
@@ -204,13 +199,7 @@ jobs:
       VERSION: ${{ needs.publish.outputs.version }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            scripts/prepare-mod-types.mjs
+      - uses: ./.github/actions/setup-node
       - run: npm ci
       - run: npm install --global @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.357
 

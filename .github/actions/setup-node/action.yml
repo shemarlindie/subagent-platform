@@ -1,0 +1,18 @@
+name: Set up Node.js for npm ci
+description: Cache npm downloads and the pinned Claude Code types.
+
+inputs:
+  registry-url:
+    description: Registry to configure for publishing.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 24
+        registry-url: ${{ inputs.registry-url }}
+        cache: npm
+        cache-dependency-path: |
+          package-lock.json
+          scripts/prepare-mod-types.mjs

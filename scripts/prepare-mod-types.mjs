@@ -40,11 +40,11 @@ async function loadTypes() {
   const folder = join(cache, "subagent-platform");
   const file = join(folder, `claude-code-${tag}.d.ts`);
 
-  const cached = await readFile(file)
-    .then(verify)
-    .catch(() => undefined);
-
-  if (cached) return cached;
+  try {
+    return verify(await readFile(file));
+  } catch {
+    // Treat unreadable or damaged entries as cache misses.
+  }
 
   const types = await download();
 
