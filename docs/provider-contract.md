@@ -143,15 +143,12 @@ hunks. Pass `"tool"` for an edit tool so the incomplete entry keeps its source.
 The source defaults to `"command"`. Omit the path when a command changed files
 it could not name.
 
-The control plane resolves paths through `realpath`, including deleted files
-through their parent directory. It drops paths outside the task workspace or
-inside `.git`. Pass the originating turn for late child edits, even after a
-follow-up starts.
+Pass the originating turn for late child edits, even after a follow-up starts.
+The service ignores paths that resolve outside the task workspace or inside
+`.git`.
 
-The changes feature composes hunks in memory and saves net file counts per turn.
-A contradictory or missing edit leaves that file incomplete for the rest of the
-turn. See [Recorded changes](mcp-reference.md#recorded-changes) for reads and
-recording limits.
+A missing or contradictory edit leaves the file's counts unknown for the rest of
+the turn. See [Recorded changes](mcp-reference.md#recorded-changes).
 
 ### Claude edit recording
 

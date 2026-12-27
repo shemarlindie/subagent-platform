@@ -56,8 +56,8 @@ result after that task finishes, and attach the result inline.
 
 Follow the `list_messages` and `get_message` descriptions while the task runs.
 Check the file summary on each reply or outcome for edits and recording gaps.
-Before relying on an edit, use `get_task` to locate the workspace and inspect
-it within your permissions.
+Before relying on an edit, use `get_task` to locate the workspace and check the
+changed files.
 
 Continue a finished task with `send_message`. When a turn stops at its budget,
 raise the budget in `send_message`. You can't resume a start cancelled before

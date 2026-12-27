@@ -150,8 +150,7 @@ the update removes `changes`.
 - `unrecorded_commands` means some command edits may be missing. When known,
   `no_git` describes the folder during that turn.
 
-For details, use `get_task` to locate the workspace and inspect it within your
-permissions. Current files may include later edits by others.
+Use `get_task` to find the workspace. Files may include later edits by others.
 
 ### Recording limits
 

@@ -17,7 +17,7 @@ export function handoffMessage(
   const details = [
     `${request} delegated task ${task.id}: ${task.title} (${task.provider}, ${task.status}).`,
     `Get current task state with get_task using ${id}. ${read}`,
-    "Check the turn’s file summary and any recording gaps. Inspect the workspace within your permissions before proposing or applying changes.",
+    "Check the turn’s file summary and any recording gaps. Inspect the workspace before proposing or applying changes.",
     "",
     `Repository: ${task.repository}`,
     `Revision: ${task.revision}`,

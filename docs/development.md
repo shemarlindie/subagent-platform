@@ -87,15 +87,12 @@ and direct links.
 - **Codex** supports React Fast Refresh, CSS hot replacement and live data.
 - **Claude Code** uses the
   [desktop renderer](ui-verification.md#claude-code-pane-captures) and an
-  isolated fixture session on localhost. Choose **Relaunch** to rebuild the mod
-  after edits.
+  isolated fixture session. Choose **Relaunch** to rebuild the mod after edits.
 
 ### Codex data sources
 
-**Data: fixtures** needs no service. Interactions update simulated state, and
-prepared fixtures can't start tasks. Attachment and visual tools in
-`FIXTURE_SERVICE_TOOLS` run real service code with temporary files. Fixtures
-live in `dev/panel/scenarios/` and stay out of the production bundle.
+**Data: fixtures** simulates interactions without a running service. To start
+tasks with a fixture worker, use the [demo](#demo).
 
 **Data: live** connects to a running service through the Vite proxy, which adds
 the admin token so it never reaches the page.
@@ -105,8 +102,8 @@ the admin token so it never reaches the page.
   port 17317. `PORT` sets the dev host's own port.
 - Start the service first, and restart Vite after its port changes.
 
-For a fixture worker, follow [Demo](#demo). For real workers with throwaway
-data, give both processes the same data directory:
+For real workers with throwaway data, give both processes the same data
+directory:
 
 ```sh
 SUBAGENT_PLATFORM_DATA=/tmp/panel-dev PORT=4399 npm run dev
@@ -115,7 +112,8 @@ SUBAGENT_PLATFORM_DATA=/tmp/panel-dev npm run dev:ui
 
 ### Access from your local network
 
-Pass `--host` to listen on network interfaces:
+Use `--host` only on a trusted local network. If the dev host connects to a
+service, others on the network can view and manage live tasks.
 
 ```sh
 npm run dev -- --host
@@ -126,10 +124,6 @@ Then open `http://<service-computer-LAN-IP>:5317` for the dev host or
 `http://<service-computer-LAN-IP>:17317` for the console. The dev host's live
 mode needs `--host` only on `dev:ui`. Restart after your network addresses
 change.
-
-The dev host adds the admin token, so anyone who can reach it can control the
-service in live mode. Use these flags only on a trusted local network. Public
-and multi-user hosting are out of scope.
 
 ## Recorded fixtures
 

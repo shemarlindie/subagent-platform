@@ -28,8 +28,9 @@ Code API calls in their respective renderers. The
 and steering to chat. Ask the user if a feature's scope is unclear. Note any
 intentional differences in the pull request.
 
-Run `npm run check` to type check and build both panels.
-[Capture](ui-verification.md#drive-either-panel) the affected states in each.
+Try the first working interaction in both panels with the same fixture.
+[Compare](ui-verification.md#drive-either-panel) the affected states side by
+side.
 
 ## State ownership and component patterns
 
@@ -37,10 +38,6 @@ Run `npm run check` to type check and build both panels.
 one view read at a time and drops stale views. `TaskDetailLoader` merges Chat
 and Activity and reads turn history. `TaskSelection` tracks the current task and
 tab so outdated reads cannot replace a newer selection.
-
-Actions are grouped by concern: `selection`, `taskActions`, `newTasks`,
-`projects`, `changes`, `taskDetails`, `dialogs`, `panelSettings`, `session` and
-`undo`. Dialogs submit through `controller.submit`.
 
 Render from the current snapshot. Read changing values with
 `controller.getSnapshot()` in action handlers. Keep scope checks in the
