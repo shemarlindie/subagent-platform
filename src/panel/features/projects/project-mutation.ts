@@ -45,20 +45,24 @@ export async function mutateProject(
   repository: string,
   name: string | undefined,
   removal: ProjectRemoval,
-): Promise<{ name?: string }> {
+): Promise<{ name?: string; grant_revision?: string | null }> {
   if (name !== undefined) {
     return client.tool("app_rename_project", { repository, name });
   }
 
   if (removal.missing) {
     await removeMissingProjects(client, [repository], removal);
-  } else {
-    await client.tool("app_remove_project", {
-      repository,
-      ...(removal.discardChanges && { discard_changes: true }),
-      ...removalArgs(removal),
-    });
+
+    return {};
   }
 
-  return {};
+  const { grant_revision } = await client.tool<{
+    grant_revision?: string | null;
+  }>("app_remove_project", {
+    repository,
+    ...(removal.discardChanges && { discard_changes: true }),
+    ...removalArgs(removal),
+  });
+
+  return removal.deleteTasks ? {} : { grant_revision };
 }

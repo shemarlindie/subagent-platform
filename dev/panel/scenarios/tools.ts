@@ -36,7 +36,11 @@ import {
   previewSettings,
   previewSettingsDefaults,
 } from "./preview-settings.ts";
-import { missingTaskFolder, projectsWith } from "./project-scenarios.ts";
+import {
+  missingTaskFolder,
+  projectsWith,
+  registerProject,
+} from "./project-scenarios.ts";
 import { PREVIEW_QUEUE_TOOLS, previewQueueTool } from "./queue-tools.ts";
 import {
   previewSandboxMetadata,
@@ -94,32 +98,6 @@ export type PreviewOptions = {
 
 const tasksOf = (options: PreviewOptions) =>
   options.data?.tasks ?? previewTasks;
-
-/**
- * Mirrors ProjectRegistry.register without touching the disk: an absolute
- * repository root. The caller decides whether to remember it.
- */
-function registerProject(path: unknown, options: PreviewOptions) {
-  if (typeof path !== "string" || !path.startsWith("/")) {
-    throw new Error("Registration requires an absolute path");
-  }
-
-  const repository = path.replace(/\/+$/, "") || "/";
-  // Stands in for a missing directory, as in directoryPath.
-  if (/\s/.test(repository)) throw new Error("No Git repository at this path");
-
-  // A folder inside a known repository is not its Git root.
-  if (
-    projectsWith(options).some(
-      ({ repository: root, kind }) =>
-        kind === "repository" && repository.startsWith(`${root}/`),
-    )
-  ) {
-    throw new Error("Use repository root");
-  }
-
-  return { repository, kind: "repository" };
-}
 
 /**
  * The path of a file URI directory hint; plain paths are ignored, as on the
@@ -385,7 +363,7 @@ export function previewTool(
   }
 
   if (name === "app_register_project") {
-    return registerProject(args.repository, options);
+    return registerProject(args.repository, args.name, options);
   }
 
   if (name === "app_rename_project") {
@@ -429,7 +407,10 @@ export function previewTool(
   }
 
   if (name === "app_remove_project") {
-    return { repository: args.repository };
+    return {
+      repository: args.repository,
+      grant_revision: args.grant_revision ?? null,
+    };
   }
 
   if (PREVIEW_QUEUE_TOOLS.includes(name)) {

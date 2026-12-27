@@ -6,9 +6,7 @@ import { errorMessage } from "../../shared/utils/error-message.ts";
 import { renamedProject, withoutProject } from "./project-list.ts";
 import { mutateProject, type ProjectRemoval } from "./project-mutation.ts";
 import { projectUndoSteps } from "./project-undo.ts";
-import type { ProjectAccessState } from "./types.ts";
-
-type Registration = Project & { already_registered?: boolean };
+import type { ProjectAccessState, Registration } from "./types.ts";
 
 export interface ProjectContext {
   snapshot(): Snapshot;
@@ -163,7 +161,12 @@ export class ProjectActions {
 
       succeeded = true;
       if (dialog) this.context.closeDialog();
-      const change = this.undoSteps.change(before, name, removal.deleteTasks);
+
+      const change =
+        name === undefined
+          ? this.undoSteps.removal(before, result.grant_revision)
+          : this.undoSteps.rename(before, name);
+
       if (change) this.context.undo.record(change);
 
       if (name === undefined) {
@@ -273,10 +276,14 @@ export class ProjectActions {
   private async registerAndList(repository: string) {
     const scope = this.state().scopeVersion;
 
-    const { repository: registered, already_registered } =
-      await this.context.tool<Registration>("app_register_project", {
+    const result = await this.context.tool<Registration>(
+      "app_register_project",
+      {
         repository,
-      });
+      },
+    );
+
+    const registered = result.repository;
 
     // A shared read can predate the registration.
     this.context.invalidateListReads();
@@ -305,10 +312,7 @@ export class ProjectActions {
       });
     }
 
-    return {
-      repository: registered,
-      added: already_registered ? undefined : added,
-    };
+    return result;
   }
 
   /** Add the chat project the user chose in New task before its task starts. */
@@ -405,11 +409,17 @@ export class ProjectActions {
       this.patch({ projectCandidate: undefined, projectCandidateAuto: false });
     }
 
-    if (!result.already_registered) {
-      this.context.undo.record(this.undoSteps.addition(result));
-    }
+    this.recordAddition(result);
 
     await this.context.refresh().catch((error) => this.context.report(error));
+  }
+
+  private recordAddition(project: Registration) {
+    if (project.grant_revision) {
+      this.context.undo.record(
+        this.undoSteps.addition(project, project.grant_revision),
+      );
+    }
   }
 
   async register(repository: string) {
@@ -421,10 +431,7 @@ export class ProjectActions {
     await this.context.submit(async () => {
       const result = await this.registerAndList(repository);
       registered = result.repository;
-
-      if (result.added) {
-        this.context.undo.record(this.undoSteps.addition(result.added));
-      }
+      this.recordAddition(result);
     });
 
     if (

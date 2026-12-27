@@ -85,7 +85,11 @@ import {
 } from "./send-requests.ts";
 import { decideDelivery, uncertainSteer } from "./steer-delivery.ts";
 import { TaskChanges } from "./task-changes.ts";
-import { DeletionSelection, type ProjectSelection } from "./task-deletion.ts";
+import {
+  DeletionSelection,
+  type ProjectRemoval,
+  type ProjectSelection,
+} from "./task-deletion.ts";
 import { TaskModels } from "./task-models.ts";
 import { startTask, type StartArguments } from "./task-start.ts";
 import { measureTaskWait, recordTaskTiming, sendRef } from "./timing.ts";
@@ -633,38 +637,36 @@ export class Control {
   async removeProject(
     owner: string,
     repository: string,
-    deleteTasks = false,
-    confirmation?: string,
-    deleteAgentTasks = false,
-    discardChanges = false,
+    options: ProjectRemoval = {},
   ) {
-    const projects = this.projects;
+    const { projects, projectGuard } = this;
 
     if (!projects) {
       throw new Error("Project management is unavailable in this service.");
     }
 
-    if (this.projectGuard.isRemoving(repository)) {
+    if (projectGuard.isRemoving(repository)) {
       throw new Error("Project task data is being removed");
     }
 
-    const remove = () => projects.remove(repository, true);
-
-    if (deleteTasks) {
+    if (options.delete_tasks) {
       const selection = new DeletionSelection(
         this,
         owner,
         repository,
-        deleteAgentTasks,
-        discardChanges,
+        !!options.delete_agent_task,
+        options.discard_changes,
       );
 
-      return this.discardSelection(selection, confirmation, remove);
+      return this.discardSelection(selection, options.confirmation, () =>
+        projects.remove(repository, true),
+      );
     }
 
-    this.projectGuard.stopStarts(repository);
+    const removed = projects.remove(repository, true, options.grant_revision);
+    projectGuard.stopStarts(repository);
 
-    return remove();
+    return removed;
   }
 
   /**

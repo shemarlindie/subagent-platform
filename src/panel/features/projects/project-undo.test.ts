@@ -5,66 +5,108 @@ import { expect, test, vi } from "vitest";
 import type { Project } from "../../app/state/types.ts";
 import { projectUndoSteps } from "./project-undo.ts";
 
+const project: Project = {
+  repository: "/work/parser",
+  name: "Parser tools",
+  kind: "repository",
+};
+
 function setup() {
-  const tool = vi.fn(async (name: string, args: Record<string, unknown>) =>
-    name === "list_projects" ? [] : { repository: args.repository },
+  let revision = 0;
+
+  const tool = vi.fn<
+    (name: string, args: Record<string, unknown>) => Promise<unknown>
+  >(async (name) =>
+    name === "app_register_project"
+      ? { grant_revision: String(++revision) }
+      : undefined,
   );
+
+  const removals = () =>
+    tool.mock.calls
+      .filter(([name]) => name === "app_remove_project")
+      .map(([, args]) => args);
 
   return {
     tool,
+    removals,
     steps: projectUndoSteps({ tool: tool as never, patch: vi.fn() }),
   };
 }
 
-const project = (patch: Partial<Project> = {}): Project => ({
-  repository: "/work/parser",
-  name: "Parser tools",
-  kind: "repository",
-  ...patch,
-});
-
-test("a project with its folder's name needs no rename, and renames undo to the old name", async () => {
+test("Undo omits the default folder name on restore and reverses a rename", async () => {
   const { tool, steps } = setup();
 
-  const unchanged = steps.change(project({ name: "parser" }), undefined);
-  assert.ok(unchanged);
-  await unchanged.undo();
+  const restore = steps.removal({ ...project, name: "parser" }, null);
+  assert.ok(restore);
+  await restore.undo();
 
-  expect(tool.mock.calls.map(([name]) => name)).toEqual([
-    "app_register_project",
-    "list_projects",
-  ]);
+  expect(tool).toHaveBeenCalledWith("app_register_project", {
+    repository: project.repository,
+    exact: true,
+  });
 
-  const rename = steps.change(project(), " Parser ");
+  const rename = steps.rename(project, " Parser ");
   assert.ok(rename);
   expect(rename.label).toBe("Renamed project “Parser tools” to “Parser”");
   expect(rename.toast).toBeUndefined();
   await rename.undo();
 
   expect(tool).toHaveBeenCalledWith("app_rename_project", {
-    repository: "/work/parser",
-    name: "Parser tools",
+    repository: project.repository,
+    name: project.name,
   });
 });
 
-test("removing tasks, removing a parent folder grant and an unchanged name leave nothing to undo", () => {
+test("an irreversible removal, a parent grant and an unchanged name leave nothing to undo", () => {
   const { steps } = setup();
-
-  expect(steps.change(project(), undefined, true)).toBeUndefined();
-  expect(steps.change(project({ kind: "parent" }), undefined)).toBeUndefined();
-  expect(steps.change(project(), "Parser tools")).toBeUndefined();
-  expect(steps.change(undefined, undefined)).toBeUndefined();
+  expect(steps.removal(project)).toBeUndefined();
+  expect(steps.removal({ ...project, kind: "parent" }, "old")).toBeUndefined();
+  expect(steps.rename(project, "Parser tools")).toBeUndefined();
+  expect(steps.removal(undefined, "old")).toBeUndefined();
 });
 
-test("undoing an added project removes its approval", async () => {
-  const { tool, steps } = setup();
-  const entry = steps.addition(project());
+test("both Undo and Redo use the approval restored by their matching step", async () => {
+  const { tool, steps, removals } = setup();
+  const addition = steps.addition(project, "original");
+  const removal = steps.removal(project, "original");
+  assert.ok(removal);
+  expect(addition.label).toBe("Added project “Parser tools”");
+  await removal.undo();
 
-  expect(entry.label).toBe("Added project “Parser tools”");
-  await entry.undo();
-
-  expect(tool).toHaveBeenCalledWith("app_remove_project", {
-    repository: "/work/parser",
-    delete_tasks: false,
+  expect(tool).toHaveBeenCalledWith("app_register_project", {
+    repository: project.repository,
+    exact: true,
+    name: project.name,
   });
+
+  await addition.undo();
+  await addition.redo();
+  await removal.redo();
+
+  expect(removals()).toEqual(
+    ["1", "2"].map((grant_revision) => ({
+      repository: project.repository,
+      grant_revision,
+      delete_tasks: false,
+    })),
+  );
+});
+
+test("restoring a replacement does not transfer ownership to an earlier Add", async () => {
+  const { steps, removals } = setup();
+  const addition = steps.addition(project, "original");
+  const removal = steps.removal(project, "replacement");
+  assert.ok(removal);
+  await removal.undo();
+  await addition.undo();
+  expect(removals()[0]?.grant_revision).toBe("original");
+});
+
+test("a duplicate restore fails before Redo can claim the other approval", async () => {
+  const { tool, steps } = setup();
+  const removal = steps.removal(project, "original");
+  assert.ok(removal);
+  tool.mockResolvedValueOnce({});
+  await expect(removal.undo()).rejects.toThrow(/already approved/);
 });

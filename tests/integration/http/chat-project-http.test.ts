@@ -4,7 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { test, type TestContext } from "vitest";
+import { expect, test, type TestContext } from "vitest";
 
 import { fixtureProvider } from "../../../dev/service/fixture-provider-test-helpers.ts";
 import { projectFixture } from "../../../src/core/service/features/projects/projects-test-harness.ts";
@@ -160,7 +160,13 @@ test("Codex directs both callers to approve only the requested project", async (
 
   await approve();
   const replay = await approve();
-  assert.equal((await replay.json()).result.already_registered, true);
+
+  assert.deepEqual((await replay.json()).result, {
+    repository: other,
+    kind: "repository",
+    already_registered: true,
+  });
+
   await expectTarget(start(other), other);
 
   assert.deepEqual(registered(f), [other]);
@@ -354,9 +360,10 @@ test("HTTP exposes project registration only to the panel", async (t) => {
 
   assert.equal(accepted.status, 200);
 
-  assert.deepEqual((await accepted.json()).result, {
+  expect((await accepted.json()).result).toEqual({
     repository,
     kind: "repository",
+    grant_revision: expect.any(String),
   });
 
   assert.equal(await f.projects.resolve(repository), repository);

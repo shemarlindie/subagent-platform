@@ -146,13 +146,11 @@ test.each([false, true])(
     const fixedDeletion = vi.spyOn(fixed, "deleteSession");
     const treeDeletion = vi.spyOn(tree, "deleteSession");
 
-    await c.removeProject(
-      "alice",
-      repository,
-      true,
-      idle.confirmation,
-      includeSession,
-    );
+    await c.removeProject("alice", repository, {
+      delete_tasks: true,
+      confirmation: idle.confirmation,
+      delete_agent_task: includeSession,
+    });
 
     assert.equal(c.active.has(first.id), false);
     assert.ok(workspaces.every((path) => path && !existsSync(path)));
@@ -176,7 +174,11 @@ test("project removal requires consent for the current worktree edits", async ()
   const review = () => c.taskDeletionPreview("alice", [], false, repository);
 
   const remove = (confirmation?: string, discard = true) =>
-    c.removeProject("alice", repository, true, confirmation, false, discard);
+    c.removeProject("alice", repository, {
+      delete_tasks: true,
+      confirmation,
+      discard_changes: discard,
+    });
 
   await writeFile(file, "first draft");
   const { confirmation } = await review();
@@ -220,7 +222,11 @@ test.each(["task", "project"])(
     const remove = (confirmation?: string) =>
       kind === "task"
         ? c.delete("alice", task.id, true, confirmation)
-        : c.removeProject("alice", repository, true, confirmation, true);
+        : c.removeProject("alice", repository, {
+            delete_tasks: true,
+            confirmation,
+            delete_agent_task: true,
+          });
 
     const localOnly = (await preview(false)).confirmation;
     const stale = (await preview(true)).confirmation;

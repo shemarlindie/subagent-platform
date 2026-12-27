@@ -80,11 +80,15 @@ export function fixtureProjectEdit(
   const { addedProjects, removedProjects = [], projectNames = {} } = edits;
 
   if (tool === "app_register_project") {
-    const { repository } = result as { repository: string };
+    const { repository, name } = result as {
+      repository: string;
+      name?: string;
+    };
 
     return {
       ...edits,
       addedProjects: [...new Set([...addedProjects, repository])],
+      ...(name && { projectNames: { ...projectNames, [repository]: name } }),
       removedProjects: removedProjects.filter((path) => path !== repository),
     };
   }

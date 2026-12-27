@@ -466,6 +466,35 @@ test("changing access or settings invalidates an outstanding answer before any d
   expect(approvals()).toEqual([]);
 });
 
+test("a stale Undo leaves the replacement approval and its starting task intact", async () => {
+  const { request, projects, completedTask, ui, readiness, start, approvals } =
+    await projectReview();
+
+  const stale = projects.remove(request.repository);
+  const replacement = await projects.register(request.repository);
+  await completedTask(false);
+  const saved = approvals();
+  readiness.mockClear();
+
+  readiness.mockImplementationOnce(async () => {
+    await expect(ui("app_remove_project", stale)).rejects.toThrow(
+      /approval changed/,
+    );
+
+    return { ready: true, details: {} };
+  });
+
+  expect((await start()).status).toBe("queued");
+  expect(readiness).toHaveBeenCalled();
+  expect(approvals()).toEqual(saved);
+
+  assert("grant_revision" in replacement);
+  const { repository, grant_revision } = replacement;
+  const remove = { repository, grant_revision };
+  expect(await ui("app_remove_project", remove)).toEqual(remove);
+  expect(approvals()).toEqual([]);
+});
+
 test("a settings-free catalog resolves a bare model without consulting an unapproved checkout", async () => {
   const { c, worker, request, start, readiness } = await projectReview();
 

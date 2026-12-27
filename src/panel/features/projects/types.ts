@@ -15,6 +15,9 @@ export type Project = {
   pending?: boolean;
 };
 
+/** Only a new registration returns a revision for Undo. */
+export type Registration = Project & { grant_revision?: string };
+
 export interface ProjectAccessState {
   repository: string;
   source: "launch" | "start";

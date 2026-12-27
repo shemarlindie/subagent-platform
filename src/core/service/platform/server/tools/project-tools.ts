@@ -16,6 +16,8 @@ import {
   tool,
 } from "./definition.ts";
 
+const projectName = z.string().trim().min(1).max(200);
+
 const removal = z
   .strictObject({
     delete_tasks: z.boolean().default(false),
@@ -131,6 +133,7 @@ export function projectTools(c: Control, owner: string) {
         "User interface only: approve and persist a folder selected by the user, with or without Git. Does not approve its parent or nested repositories.",
       schema: z.strictObject({
         repository: z.string().min(1).max(maxPathLength),
+        name: projectName.optional(),
         exact: z
           .boolean()
           .optional()
@@ -145,7 +148,7 @@ export function projectTools(c: Control, owner: string) {
           );
         }
 
-        return c.projects.register(a.repository, "repository", a.exact);
+        return c.projects.register(a.repository, "repository", a.exact, a.name);
       },
     }),
     app_browse_project: tool({
@@ -159,7 +162,7 @@ export function projectTools(c: Control, owner: string) {
         "User interface only: rename a registered project without changing its repository or tasks.",
       schema: z.strictObject({
         repository: z.string().min(1).max(maxPathLength),
-        name: z.string().trim().min(1).max(200),
+        name: projectName,
       }),
       run: (a) => projectManager(c).rename(a.repository, a.name),
     }),
@@ -178,19 +181,18 @@ export function projectTools(c: Control, owner: string) {
     app_remove_project: tool({
       description:
         "User interface only: remove a saved project approval. With delete_tasks, stop pending work and delete the reviewed tasks, including any isolated worktrees and branches marked for removal. Set discard_changes only if the user confirmed discarding the previewed edits. Project files stay intact.",
-      schema: removal.safeExtend({
-        discard_changes: z.boolean().default(false),
-        repository: z.string().min(1).max(maxPathLength),
-      }),
-      run: (a) =>
-        c.removeProject(
-          owner,
-          a.repository,
-          a.delete_tasks,
-          a.confirmation,
-          a.delete_agent_task,
-          a.discard_changes,
+      schema: removal
+        .safeExtend({
+          discard_changes: z.boolean().default(false),
+          repository: z.string().min(1).max(maxPathLength),
+          grant_revision: z.uuid().optional(),
+        })
+        .refine(
+          (a) => !a.grant_revision || !a.delete_tasks,
+          "Undo and Redo cannot delete task data.",
         ),
+      run: ({ repository, ...options }) =>
+        c.removeProject(owner, repository, options),
     }),
   };
 }

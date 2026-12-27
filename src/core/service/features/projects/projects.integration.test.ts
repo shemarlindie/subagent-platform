@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { FixtureProvider } from "../../../../../dev/service/fixture-provider.ts";
 import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
@@ -203,7 +203,10 @@ test("removing project task data deletes its tasks, history and approval", async
   });
 
   await assert.rejects(
-    f.control.removeProject("owner", f.repository, true, earlier.confirmation),
+    f.control.removeProject("owner", f.repository, {
+      delete_tasks: true,
+      confirmation: earlier.confirmation,
+    }),
     /Deletion details changed/,
   );
 
@@ -249,7 +252,7 @@ test("failed project cleanup keeps approval and remaining tasks and reports part
   });
 
   await assert.rejects(
-    f.control.removeProject("owner", f.repository, true),
+    f.control.removeProject("owner", f.repository, { delete_tasks: true }),
     /Saved approvals were not removed.*Some task data may already be removed.*Worktree cleanup failed/,
   );
 
@@ -257,7 +260,7 @@ test("failed project cleanup keeps approval and remaining tasks and reports part
   assert.equal(await f.projects.resolve(f.repository), f.repository);
   f.control.rename("owner", kept.id, "Retry cleanup");
   vi.mocked(f.workspaces.discard).mockResolvedValue(undefined);
-  await f.control.removeProject("owner", f.repository, true);
+  await f.control.removeProject("owner", f.repository, { delete_tasks: true });
   assert.deepEqual(f.store.all(), []);
   assert.deepEqual(f.projects.list(), []);
 });
@@ -284,7 +287,10 @@ test("project removal locks new tasks and every batch member during cleanup", as
     })
     .mockResolvedValue(undefined);
 
-  const removal = f.control.removeProject("owner", f.repository, true);
+  const removal = f.control.removeProject("owner", f.repository, {
+    delete_tasks: true,
+  });
+
   await started;
 
   try {
@@ -372,10 +378,13 @@ test("project registration requires user authority and grants live persistent ac
 
   assert.deepEqual(f.projects.list(), []);
 
-  assert.deepEqual(
+  expect(
     await callTool(control, "owner", tool, { repository }, testHost, "user"),
-    { repository, kind: "repository" },
-  );
+  ).toEqual({
+    repository,
+    kind: "repository",
+    grant_revision: expect.any(String),
+  });
 
   assert.equal(await f.projects.resolve(repository), repository);
   await callTool(control, "owner", tool, { repository }, testHost, "user");
@@ -860,7 +869,7 @@ test("a plain folder registers at its exact root and lists without Git", async (
   const folder = join(f.dir, "notes");
   await mkdir(join(folder, "sub"), { recursive: true });
 
-  assert.deepEqual(await f.projects.register(folder), {
+  expect(await f.projects.register(folder)).toMatchObject({
     repository: folder,
     kind: "repository",
   });

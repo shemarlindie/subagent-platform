@@ -4,7 +4,7 @@ import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute } from "node:path";
 
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import type { GitState } from "../../../shared/tasks/model.ts";
 import { type Database } from "../../platform/database/database.ts";
@@ -148,6 +148,7 @@ export class Projects {
     path: string,
     kind: "repository" | "parent" = "repository",
     exact = false,
+    name?: string,
   ) {
     if (!isAbsolute(path)) {
       throw new Error("Registration requires an absolute path");
@@ -173,17 +174,17 @@ export class Projects {
       }
     }
 
-    // Report an existing grant so a repeated approval records no Undo step.
+    const revision = randomUUID();
+
+    // Only a fresh approval can be undone by the caller.
     const previous = this.database.transaction(() => {
       const saved = this.registeredKind(actual);
       if (saved === kind) return saved;
       if (exact && saved) throw new ProjectTargetError(parentApprovalConflict);
 
-      const revision = randomUUID();
-
       this.database.orm
         .insert(projectRoots)
-        .values({ path: actual, kind, revision })
+        .values({ path: actual, kind, revision, name })
         .onConflictDoUpdate({
           target: projectRoots.path,
           set: { kind, revision },
@@ -202,7 +203,9 @@ export class Projects {
     return {
       repository: actual,
       kind,
-      ...(previous && { already_registered: true }),
+      ...(previous
+        ? { already_registered: true }
+        : { grant_revision: revision }),
     };
   }
 
@@ -402,36 +405,48 @@ export class Projects {
    * Registry identity is used directly so missing directories can still be
    * removed. Another spelling of a saved root, such as a symlink, removes the
    * root it resolves to, so a removal never leaves the approval in place.
-   * Removing a root that is already gone succeeds.
    * Exact removal keeps a changed symlink from redirecting a reviewed saved key.
+   * An absent root is a no-op unless Undo or Redo supplied a revision.
+   * A stale revision fails without changing the current approval.
    */
-  remove(repository: string, exact = false) {
-    this.gitStates.clear();
+  remove(repository: string, exact = false, expectedRevision?: string) {
+    const revision = expectedRevision
+      ? eq(projectRoots.revision, expectedRevision)
+      : undefined;
 
-    const deleted = (path: string) =>
+    const remove = (path: string) =>
       this.database.orm
         .delete(projectRoots)
-        .where(eq(projectRoots.path, path))
-        .run().changes;
+        .where(and(eq(projectRoots.path, path), revision))
+        .returning({ grant_revision: projectRoots.revision })
+        .get();
 
-    this.database.transaction(() => {
-      if (!deleted(repository) && !exact) {
+    const removed = this.database.transaction(() => {
+      let row = remove(repository);
+
+      if (!row && expectedRevision) {
+        throw new Error("The project approval changed.");
+      }
+
+      if (!row && !exact) {
         let path;
 
         try {
           path = realpathSync(repository);
         } catch {}
 
-        if (path) deleted(path);
+        if (path) row = remove(path);
       }
 
       this.pruneApprovals();
+
+      return row;
     });
 
-    this.refresh();
+    this.gitStates.clear();
     this.onChange(true);
 
-    return { repository };
+    return { repository, ...removed };
   }
 
   /** Only the grant at this path, excluding inherited access. */

@@ -588,7 +588,7 @@ test("failed starts and overlapping project removal leave no folder", async () =
   const start = c.start("alice", { ...input(repo), attachments }, testHost);
   await prepared;
   assert.equal((await taskFolders(root)).length, 1);
-  await c.removeProject("alice", repository, true);
+  await c.removeProject("alice", repository, { delete_tasks: true });
   release();
   await assert.rejects(start, /being deleted/);
   assert.deepEqual(store.all(), []);
