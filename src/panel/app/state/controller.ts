@@ -693,7 +693,6 @@ export class Controller {
 
     this.persistedDialogs.restore(tasks, version);
     if (merged === "stale") return this.stale(version) ? "dropped" : "partial";
-    if (this.stale(version)) return "done";
 
     return "done";
   }
