@@ -28,15 +28,18 @@ my installed version if needed.
 
 Check the active folder, any overrides and both data folders. My data may
 still be in ~/.local/share/subagent-extension-for-codex even if the app now
-opens ~/.local/share/subagent-platform. If both contain data or you're unsure
-which to use, stop and ask me. Never overwrite or merge data.
+opens ~/.local/share/subagent-platform. Stop if the old folder is missing or
+both paths point to the same folder. If both contain data or you're unsure
+which to use, ask me. Only proceed if I want to migrate the old data. Never
+overwrite or merge data.
 
 Wait for tasks to finish. Have me close all apps using the plugin so they
 can't restart the service. If that would close this chat, first give me all
 the migration steps to run in a separate terminal after I close the apps.
 
-Confirm the service has exited. Create and verify a full backup before moving
-the old folder to ~/.local/share/subagent-platform. Preserve tasks, settings,
+Confirm the service has exited. Create and verify a full backup. If the new
+folder exists, move it aside first. Move the old folder into place at
+~/.local/share/subagent-platform. Preserve tasks, settings,
 attachments, worker sessions and uncommitted changes. Update worktree paths
 in the database and repair Git links. Check for old plugin installs and update
 settings that point to the old folder without exposing secrets. After I reopen
@@ -61,6 +64,9 @@ it with the default one.
 If you already switched plugins, restart your apps to load the old folder.
 
 ### Switch plugins
+
+Before switching,
+[check your data folder and environment variables](#switch-to-subagent-platform-for-codex).
 
 1. In Delegated Work, let running tasks finish and send or copy any unsent
    messages. Unsent messages don't carry over.
