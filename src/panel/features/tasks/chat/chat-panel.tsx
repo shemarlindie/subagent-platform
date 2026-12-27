@@ -19,13 +19,12 @@ import { selectedTask } from "../list/selectors.ts";
 import { NEW_MESSAGES_ID } from "../unread/new-messages.ts";
 import { useMarkRead } from "../unread/use-mark-read.ts";
 import { useNewMessagesFrom } from "../unread/use-new-messages-from.ts";
+import { ChatConversation } from "./chat-conversation.tsx";
 import { composerMode, draftRow } from "./chat-model.ts";
-import { ChatProgress } from "./chat-progress.tsx";
 import { Composer } from "./composer/composer.tsx";
 import { fileNumberFormat, gitSetup } from "./files/file-summary.ts";
 import { TurnFilesContext } from "./files/turn-files.tsx";
 import { MessageQueue } from "./queue/message-queue.tsx";
-import { ChatTimeline } from "./timeline/chat-timeline.tsx";
 
 type ChatPanelProps = { task?: Task; taskId: string };
 
@@ -51,7 +50,6 @@ export const ChatPanel = memo(function ChatPanel({
   taskId,
 }: ChatPanelProps) {
   const controller = useController();
-  const [agentFooter, setAgentFooter] = useState<HTMLDivElement | null>(null);
 
   const [budgetApplyVersion, setBudgetApplyVersion] = useState(0);
 
@@ -204,10 +202,10 @@ export const ChatPanel = memo(function ChatPanel({
   return (
     <div className="chat chat-with-history">
       <TurnFilesContext value={files}>
-        <ChatTimeline
+        <ChatConversation
           key={taskId}
           taskId={taskId}
-          agentFooter={agentFooter}
+          onPlanResize={pinned ? resumeFollowing : undefined}
           task={task}
           viewportRef={viewportRef}
           positionRestored={positionRestored}
@@ -217,54 +215,47 @@ export const ChatPanel = memo(function ChatPanel({
             setBudgetApplyVersion((version) => version + 1)
           }
           newMessages={divider}
-        />
+          scrollButton={
+            <ScrollLatestButton
+              show={ready && positionRestored && !pinned}
+              direction="down"
+              label={
+                unread
+                  ? "Scroll to unread messages"
+                  : "Scroll to latest message"
+              }
+              className="chat-scroll-latest"
+              badge={
+                unread && (
+                  <span className="scroll-latest-unread" aria-hidden="true" />
+                )
+              }
+              onClick={returnToLatest(scrollToLatest)}
+            />
+          }
+        >
+          {task && (
+            <MessageQueue
+              taskId={task.id}
+              pending={task.pending_steers}
+              queue={task.queue}
+              paused={Boolean(task.queue_paused)}
+              retry={task.retry_pending}
+              steerable={composerMode(task) === "busy"}
+            />
+          )}
+          {!task?.project_review && !task?.project_cancelled && (
+            <Composer
+              task={task}
+              taskId={taskId}
+              budgetApplyVersion={budgetApplyVersion}
+              disabled={!ready}
+              onSend={returnToLatest(resumeFollowing)}
+              onCollapse={pinned ? resumeFollowing : undefined}
+            />
+          )}
+        </ChatConversation>
       </TurnFilesContext>
-      <div className="chat-footer">
-        {/* Never replace a saved reading position with the empty loading layout. */}
-        <ScrollLatestButton
-          show={ready && positionRestored && !pinned}
-          direction="down"
-          label={
-            unread ? "Scroll to unread messages" : "Scroll to latest message"
-          }
-          className="chat-scroll-latest"
-          badge={
-            unread && (
-              <span className="scroll-latest-unread" aria-hidden="true" />
-            )
-          }
-          onClick={returnToLatest(scrollToLatest)}
-        />
-        <ChatProgress
-          agentFooterRef={setAgentFooter}
-          task={task}
-          onPlanResize={pinned ? resumeFollowing : undefined}
-        />
-        {/* Keyed so switching tasks swaps the queue instead of animating its rows. */}
-        {task && (
-          <MessageQueue
-            key={`queue:${task.id}`}
-            taskId={task.id}
-            pending={task.pending_steers}
-            queue={task.queue}
-            paused={Boolean(task.queue_paused)}
-            retry={task.retry_pending}
-            steerable={composerMode(task) === "busy"}
-          />
-        )}
-        {/* Keyed so draft and errors stay with their task. */}
-        {!task?.project_review && !task?.project_cancelled && (
-          <Composer
-            key={`composer:${taskId}`}
-            task={task}
-            taskId={taskId}
-            budgetApplyVersion={budgetApplyVersion}
-            disabled={!ready}
-            onSend={returnToLatest(resumeFollowing)}
-            onCollapse={pinned ? resumeFollowing : undefined}
-          />
-        )}
-      </div>
     </div>
   );
 });

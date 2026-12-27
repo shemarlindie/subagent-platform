@@ -10,11 +10,16 @@ import { Chevron } from "../../../shared/components/chevron.tsx";
 import { useAnimatedHeight } from "../../../shared/components/motion/use-animated-height.ts";
 import { PlanStepIcon, type PlanStepState } from "./plan-step-icon.tsx";
 import { PlanSteps } from "./plan-steps.tsx";
-import { usePlanDisclosure } from "./use-plan-disclosure.ts";
+
+export type PlanDisclosure = {
+  plan: TaskPlan;
+  stepsKey: string;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+};
 
 type PlanCardProps = {
-  taskId: string;
-  plan: TaskPlan;
+  disclosure: PlanDisclosure;
   /** The worker is at work on its current step. */
   working: boolean;
   /** Called after the card changes size, so Chat can stay at its latest message. */
@@ -22,16 +27,15 @@ type PlanCardProps = {
 };
 
 /** The worker's plan above Chat's composer while it has steps left. */
-export function PlanCard({ taskId, plan, working, onResize }: PlanCardProps) {
+export function PlanCard({ disclosure, working, onResize }: PlanCardProps) {
   const card = useRef<HTMLDivElement>(null);
-
-  const { key, open, setOpen } = usePlanDisclosure(taskId, plan);
+  const { plan, stepsKey, open, setOpen } = disclosure;
   const stale = Boolean(plan.stale);
-  const shape = `${open}\n${key}`;
+  const shape = `${open}\n${stepsKey}`;
   const lastShape = useRef(shape);
 
   // Only animate edits to the list. Base UI owns the disclosure transition.
-  useAnimatedHeight(card, key);
+  useAnimatedHeight(card, stepsKey);
 
   useLayoutEffect(() => {
     // Measuring a shorter card can clamp Chat before the animation starts.
@@ -51,11 +55,7 @@ export function PlanCard({ taskId, plan, working, onResize }: PlanCardProps) {
     currentPlanStep(plan.steps) ??
     plan.steps.find((s) => s.status === "pending");
 
-  // Collapsed, the row shows the current step, unless the plan is stale.
-  const showStep = !open && !stale;
-
-  // One row in both forms, so the count and caret stay put and focus stays on it.
-  // Only the label fades between forms.
+  // Keep the same trigger so focus survives the label swap.
   return (
     <Collapsible.Root
       ref={card}
@@ -66,7 +66,7 @@ export function PlanCard({ taskId, plan, working, onResize }: PlanCardProps) {
       onOpenChange={setOpen}
     >
       <Collapsible.Trigger className="plan-card-row">
-        {showStep ? (
+        {!open && !stale ? (
           <span key="step" className="plan-card-label motion-swap">
             <PlanStepIcon status={current?.status ?? "pending"} state={state} />
             <span className="plan-card-current">{current?.content}</span>

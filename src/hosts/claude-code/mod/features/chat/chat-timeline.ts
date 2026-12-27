@@ -4,6 +4,7 @@ import {
   composerMode,
   draftRow,
   groupImages,
+  sentRows,
 } from "../../../../../panel/features/tasks/chat/chat-model.ts";
 import { childTurns } from "../../../../../panel/features/tasks/chat/timeline/child-turns.ts";
 import { formatOutcomeTimestamp } from "../../../../../panel/features/tasks/chat/timeline/outcome-timestamp.ts";
@@ -52,14 +53,7 @@ export function chatTimeline(task: Task) {
   // Running child agents stay in place in the timeline, with a live status.
   const { timeline } = childTurns(taskChat.items, task.turn);
 
-  // Pending steers and queued messages stay out of the timeline until sent.
-  const waiting = new Set(
-    [...task.pending_steers, ...task.queue].map((message) => message.id),
-  );
-
-  const items = groupImages(timeline).filter(
-    (item) => !(item.kind === "message" && waiting.has(item.id)),
-  );
+  const items = sentRows(task, groupImages(timeline));
 
   const writing = taskChat.newer
     ? undefined

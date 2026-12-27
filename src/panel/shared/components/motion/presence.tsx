@@ -57,6 +57,7 @@ function frames(variant: Variant, element: HTMLElement): Keyframe[] {
   const style = getComputedStyle(element);
 
   const edges = [
+    "minHeight",
     "paddingTop",
     "paddingBottom",
     "marginTop",

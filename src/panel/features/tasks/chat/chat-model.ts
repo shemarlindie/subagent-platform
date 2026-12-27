@@ -57,6 +57,17 @@ export function groupImages(items: TimelineItem[]) {
   return grouped;
 }
 
+/** Pending steers and queued messages stay outside history until sent. */
+export function sentRows(task: Task, rows: ChatRow[]) {
+  const waiting = new Set(
+    [...task.pending_steers, ...task.queue].map((message) => message.id),
+  );
+
+  return rows.filter(
+    (item) => !(item.kind === "message" && waiting.has(item.id)),
+  );
+}
+
 /**
  * What the composer can do for a task: start its next turn, steer or
  * queue into a running one, or only queue while the worker waits for input.

@@ -6,15 +6,12 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { createPortal } from "react-dom";
 
-import { pinnedPlan } from "../../../../../core/shared/tasks/plan.ts";
 import { useSnapshot } from "../../../../app/state/controller-context.tsx";
-import type { Task } from "../../../../app/state/types.ts";
+import type { Snapshot, Task } from "../../../../app/state/types.ts";
 import { LoadingSwap } from "../../../../shared/components/loading-skeleton/loading-swap.tsx";
 import { providerName } from "../../../providers/provider-name.ts";
 import { PlanHistoryRow } from "../../plan/plan-history-row.tsx";
-import { usePlanDisclosure } from "../../plan/use-plan-disclosure.ts";
 import { NewMessagesDivider } from "../../unread/new-messages-divider.tsx";
 import { newMessagesIndex } from "../../unread/new-messages.ts";
 import { useLeavingDivider } from "../../unread/use-leaving-divider.ts";
@@ -22,9 +19,9 @@ import type { NewMessages } from "../../unread/use-new-messages-from.ts";
 import {
   composerMode,
   draftRow,
-  groupImages,
   responseOutcome,
   spentBudget,
+  type ChatRow,
 } from "../chat-model.ts";
 import { PendingInput } from "../composer/pending-input.tsx";
 import { ViewedImagesRow } from "../images/viewed-images-row.tsx";
@@ -35,17 +32,14 @@ import { ChatNoteRow } from "./chat-note-row.tsx";
 import { ChatPageLoader } from "./chat-page-loader.tsx";
 import { ChatSkeleton } from "./chat-skeleton.tsx";
 import { ChildStartLine } from "./child-start-line.tsx";
-import { childTurns } from "./child-turns.ts";
 import { QuestionAnswersRow } from "./question-answers-row.tsx";
 import { TurnOutcomeRow } from "./turn-outcome-row.tsx";
-import { useChildCards } from "./use-child-cards.tsx";
+import type { useChildCards } from "./use-child-cards.tsx";
 import { useHistoryMotion } from "./use-history-motion.ts";
 import { WorkspaceFallbackNotice } from "./workspace-fallback-notice.tsx";
 
-type ChatTimelineProps = {
+export type TimelineProps = {
   task?: Task;
-  taskId: string;
-  agentFooter: HTMLElement | null;
   viewportRef: RefObject<HTMLDivElement | null>;
   positionRestored: boolean;
   onContentChange: () => void;
@@ -56,6 +50,12 @@ type ChatTimelineProps = {
   newMessages?: NewMessages;
 };
 
+type ChatTimelineProps = TimelineProps & {
+  taskChat?: Snapshot["chat"];
+  items?: ChatRow[];
+  historyCard: ReturnType<typeof useChildCards>["historyCard"];
+};
+
 /**
  * The conversation: messages, answers to questions, turn outcomes and notes,
  * then any input the worker is waiting for. It follows new messages while the
@@ -63,8 +63,9 @@ type ChatTimelineProps = {
  */
 export function ChatTimeline({
   task,
-  taskId,
-  agentFooter,
+  taskChat,
+  items,
+  historyCard,
   viewportRef,
   positionRestored,
   onContentChange,
@@ -72,36 +73,8 @@ export function ChatTimeline({
   onBudgetApplied,
   newMessages,
 }: ChatTimelineProps) {
-  const { chat, workers, draft } = useSnapshot(["chat", "workers", "draft"]);
-
-  const taskChat = task && chat?.task === task.id ? chat : undefined;
+  const { workers, draft } = useSnapshot(["workers", "draft"]);
   const worker = task ? providerName(task.provider, workers) : "";
-
-  // Pending steers and queued messages show above the composer until sent.
-  const waiting = new Set(
-    task ? [...task.pending_steers, ...task.queue].map((m) => m.id) : [],
-  );
-
-  const activeTurn =
-    task?.status === "running" || task?.status === "waiting"
-      ? task.turn
-      : undefined;
-
-  const children = useMemo(() => {
-    if (!taskChat) return undefined;
-
-    const { timeline, pinned } = childTurns(
-      taskChat.items,
-      task?.turn,
-      activeTurn,
-    );
-
-    return { timeline: groupImages(timeline), pinned };
-  }, [taskChat, task?.turn, activeTurn]);
-
-  const items = children?.timeline.filter(
-    (item) => !(item.kind === "message" && waiting.has(item.id)),
-  );
 
   // The same row while the shown draft is unchanged, so the streaming message
   // renders only when a paragraph finishes. It belongs after the latest item,
@@ -147,9 +120,6 @@ export function ChatTimeline({
     onContentChange,
   );
 
-  const plan = usePlanDisclosure(taskId, pinnedPlan(task?.plan));
-  const { live, historyCard } = useChildCards(children?.pinned ?? [], plan);
-
   // Rows an earlier page adds above the first row shown before don't arrive.
   const firstShown = useRef<string>(undefined);
   const first = visibleItems?.[0]?.id;
@@ -189,7 +159,6 @@ export function ChatTimeline({
       >
         {task && (
           <div className="chat-history" ref={historyRef}>
-            {agentFooter && live && createPortal(live, agentFooter)}
             {taskChat?.older && (
               <ChatPageLoader
                 edge="older"

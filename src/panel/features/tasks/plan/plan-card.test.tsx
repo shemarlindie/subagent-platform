@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { onTestFinished, test } from "vitest";
+import { afterEach, test } from "vitest";
 
 import type { ChatPlan } from "../../../../core/shared/tasks/conversation/chat.ts";
 import type { PlanStep } from "../../../../core/shared/tasks/plan-contract.ts";
@@ -11,6 +11,7 @@ import { steps } from "../../../../core/shared/tasks/plan-test-harness.ts";
 import type { TaskPlan } from "../../../../core/shared/tasks/plan.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import { setup as setupController } from "../../../app/state/controller-test-harness.ts";
+import { useChatProgress } from "../chat/use-chat-progress.ts";
 import { PlanCard } from "./plan-card.tsx";
 import { PlanHistoryRow } from "./plan-history-row.tsx";
 
@@ -19,28 +20,34 @@ const plan = (s: PlanStep[], stale?: true): TaskPlan => ({
   ...(stale ? { stale } : {}),
 });
 
-function setup() {
-  onTestFinished(cleanup);
+afterEach(cleanup);
 
+type CardProps = {
+  taskId: string;
+  plan: TaskPlan;
+  working: boolean;
+  onResize?: () => void;
+};
+
+function Card({ taskId, plan, ...props }: CardProps) {
+  const { plan: disclosure } = useChatProgress(taskId, plan, []);
+
+  return disclosure && <PlanCard disclosure={disclosure} {...props} />;
+}
+
+function setup() {
   const { controller } = setupController();
 
-  const card = (
-    p: TaskPlan,
+  return (
+    plan: TaskPlan,
     working = true,
     taskId = "a",
     onResize?: () => void,
   ) => (
     <ControllerContext.Provider value={controller}>
-      <PlanCard
-        taskId={taskId}
-        plan={p}
-        working={working}
-        onResize={onResize}
-      />
+      <Card plan={plan} working={working} taskId={taskId} onResize={onResize} />
     </ControllerContext.Provider>
   );
-
-  return { card };
 }
 
 const visibleSteps = () =>
@@ -52,9 +59,10 @@ const visibleSteps = () =>
     ]);
 
 test("an open plan shows every step, and collapsing leaves the current one", async () => {
-  const { card } = setup();
+  const card = setup();
 
-  const view = render(card(plan(steps("completed", "in_progress", "pending"))));
+  const active = plan(steps("completed", "in_progress", "pending"));
+  const view = render(card(active));
 
   assert.ok(screen.getByRole("region", { name: "Plan, 1 of 3 steps done" }));
 
@@ -68,9 +76,7 @@ test("an open plan shows every step, and collapsing leaves the current one", asy
   // as during a compaction.
   assert.ok(view.container.querySelector(".plan-step-spin"));
 
-  view.rerender(
-    card(plan(steps("completed", "in_progress", "pending")), false),
-  );
+  view.rerender(card(active, false));
 
   assert.equal(view.container.querySelector(".plan-step-spin"), null);
   assert.deepEqual(visibleSteps()[1], ["Paused", "Step 2"]);
@@ -95,32 +101,33 @@ test("an open plan shows every step, and collapsing leaves the current one", asy
 });
 
 test("collapsing stays with its task across remounts until the plan changes", async () => {
-  const { card } = setup();
+  const card = setup();
   const open = plan(steps("in_progress", "pending"));
   const view = render(card(open));
   await userEvent.click(screen.getByRole("button", { expanded: true }));
 
   // Another task's plan is unaffected, and the first stays collapsed on return.
-  view.rerender(card(plan(steps("in_progress", "pending")), true, "b"));
+  view.rerender(card(open, true, "b"));
   assert.equal(visibleSteps().length, 2);
   view.unmount();
   const again = render(card(open));
   assert.equal(visibleSteps().length, 0);
 
-  // A new list opens expanded.
-  again.rerender(card(plan(steps("in_progress", "pending", "pending"))));
+  // Merging the same lines into one step produces a new list.
+  again.rerender(
+    card(plan([{ content: "Step 1\nStep 2", status: "in_progress" }])),
+  );
 
-  assert.equal(visibleSteps().length, 3);
+  assert.equal(visibleSteps().length, 1);
 });
 
 test("the card reports each resize so Chat can keep its latest message in view", async () => {
-  const { card } = setup();
+  const card = setup();
   let resizes = 0;
   const onResize = () => resizes++;
 
-  const view = render(
-    card(plan(steps("in_progress", "pending")), true, "a", onResize),
-  );
+  const active = plan(steps("in_progress", "pending"));
+  const view = render(card(active, true, "a", onResize));
 
   assert.equal(resizes, 0);
 
@@ -128,9 +135,7 @@ test("the card reports each resize so Chat can keep its latest message in view",
   assert.equal(resizes, 1);
 
   // A stale plan only renames the header, so the card keeps its size.
-  view.rerender(
-    card(plan(steps("in_progress", "pending"), true), true, "a", onResize),
-  );
+  view.rerender(card({ ...active, stale: true }, true, "a", onResize));
 
   assert.equal(resizes, 1);
 
@@ -142,7 +147,7 @@ test("the card reports each resize so Chat can keep its latest message in view",
 });
 
 test("a stale plan says so in both forms and pauses its current step", async () => {
-  const { card } = setup();
+  const card = setup();
   render(card(plan(steps("completed", "in_progress"), true)));
 
   assert.equal(
@@ -164,8 +169,6 @@ test("a stale plan says so in both forms and pauses its current step", async () 
 });
 
 test("an ended plan folds into one Chat row that expands to its steps", async () => {
-  onTestFinished(cleanup);
-
   const item: ChatPlan = {
     kind: "plan",
     id: "e1",
