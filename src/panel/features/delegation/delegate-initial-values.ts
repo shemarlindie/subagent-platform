@@ -82,7 +82,6 @@ function startingProfile(
   return profiles.includes(preferred) ? preferred : (profiles[0] ?? "");
 }
 
-/** Wait for settings before choosing the cost limit mode. */
 function startingBudgetMode(settingsReady: boolean, enabled: boolean) {
   if (!settingsReady) return "";
 

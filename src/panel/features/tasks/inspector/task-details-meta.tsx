@@ -2,7 +2,6 @@ import type { Task } from "../../../app/state/types.ts";
 import { SkeletonShape } from "../../../shared/components/loading-skeleton/loading-skeleton.tsx";
 import { taskMeta } from "./task-facts.ts";
 
-/** Use the same text to measure the placeholder and display the task's project and cost limit. */
 export function TaskDetailsMeta({
   task,
   loading,

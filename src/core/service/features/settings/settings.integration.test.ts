@@ -57,10 +57,6 @@ function schemaNodes(node: SchemaNode, prefix = ""): [string, SchemaNode][] {
 
 const listed = (result: Read) => result.sections.flatMap(sectionPaths);
 
-const budget = (max_cost_usd: { enabled?: boolean; amount?: number }) => ({
-  max_cost_usd,
-});
-
 async function fixture(t: TestContext) {
   const dir = await testDirectory(t, "settings-test-");
   const path = join(dir, "settings.sqlite");
@@ -101,7 +97,7 @@ async function fixture(t: TestContext) {
   };
 }
 
-test("settings expose only enabled providers, off budgets with amounts, and a default per value", async (t) => {
+test("settings list enabled providers and give each field a default", async (t) => {
   const { settings } = await fixture(t);
   const result = settings.read("alice", testHost);
   assert.deepEqual(settingsReadOutputSchema.parse(result), result);
@@ -112,13 +108,10 @@ test("settings expose only enabled providers, off budgets with amounts, and a de
     assert.equal("default" in field, false, `${path} has no schema default`);
   }
 
-  // A budget is off by default and keeps the amount it restores when on.
-  const initialBudgets = {
-    max_cost_usd: { enabled: false, amount: 5 },
-  };
+  const initialBudget = { max_cost_usd: { enabled: false, amount: 5 } };
 
-  assert.deepEqual(settingAt(result.values, "task.budget"), initialBudgets);
-  assert.deepEqual(settingAt(result.defaults, "task.budget"), initialBudgets);
+  assert.deepEqual(settingAt(result.values, "task.budget"), initialBudget);
+  assert.deepEqual(settingAt(result.defaults, "task.budget"), initialBudget);
 
   assert.deepEqual(
     settingPaths(result.defaults).sort(),
@@ -774,7 +767,7 @@ test("invalid settings updates cannot partially persist other settings", async (
             fixture: { model: "saved-model", reasoning_effort: "medium" },
           },
         },
-        task: { budget: budget({ enabled: true, amount: 121 }) },
+        task: { budget: { max_cost_usd: { enabled: true, amount: 121 } } },
       },
     },
     testHost,
@@ -782,40 +775,38 @@ test("invalid settings updates cannot partially persist other settings", async (
 
   const original = f.stored();
 
+  const limit = (max_cost_usd: unknown) => ({
+    task: { budget: { max_cost_usd } },
+  });
+
+  const invalidModels = [
+    { providers: { fixture: { model: 123 } } },
+    { providers: { fixture: { model: "x".repeat(201) } } },
+    { providers: { fixture: { reasoning_effort: "unsupported" } } },
+    { profiles: { reviewer: { reasoning_effort: 1 } } },
+    { providers: { unknown: { model: "unknown" } } },
+  ];
+
   const invalid: [set: unknown, error?: RegExp][] = [
     [
-      { task: { provider: "claude", budget: budget({ amount: 10 }) } },
+      {
+        task: { provider: "claude", budget: { max_cost_usd: { amount: 10 } } },
+      },
       /not enabled/,
     ],
-    [{ task: { budget: budget({ enabled: true, amount: 0 }) } }],
-    [{ task: { budget: budget({ enabled: "yes" as unknown as boolean }) } }],
-    // Budgets are groups, so an old number or null no longer stands for one.
-    [{ task: { budget: { max_cost_usd: 7 } } }],
-    [{ task: { budget: { max_cost_usd: null } } }],
+    [limit({ enabled: true, amount: 0 })],
+    [limit({ enabled: "yes" })],
+    [limit(7)],
+    [limit(null)],
     [{ approval_policy: "allow_all" }],
     [{ unknown: true }],
     [{ task: { unknown: true } }],
     [{ default_provider: "fixture" }],
     [{}, /Set at least one setting/],
     [{ task: { budget: {} } }, /Set at least one setting/],
-    ...(
-      [
-        { models: { providers: { fixture: { model: 123 } } } },
-        { models: { providers: { fixture: { model: "x".repeat(201) } } } },
-        {
-          models: {
-            providers: { fixture: { reasoning_effort: "unsupported" } },
-          },
-        },
-        { models: { profiles: { reviewer: { reasoning_effort: 1 } } } },
-        { models: { providers: { unknown: { model: "unknown" } } } },
-      ] as Record<string, unknown>[]
-    ).map(
-      (set) =>
-        [{ task: { budget: budget({ amount: 11 }) }, ...set }] as [
-          set: unknown,
-        ],
-    ),
+    ...invalidModels.map((models): [unknown] => [
+      { ...limit({ amount: 11 }), models },
+    ]),
   ];
 
   for (const [set, error] of invalid) {
@@ -872,48 +863,31 @@ test("a model's length limit counts its ID, not its provider tag", async (t) => 
 
 test("the cost limit keeps its amount across edits and restart", async (t) => {
   const f = await fixture(t);
+  const path = "task.budget.max_cost_usd";
 
-  f.settings.update(
-    "alice",
-    {
-      set: {
-        task: {
-          budget: budget({ enabled: true, amount: 7 }),
-        },
-      },
-    },
-    testHost,
-  );
+  const read = (owner: string) =>
+    settingAt(f.settings.read(owner, testHost).values, path);
 
-  const disabled = f.settings.update(
-    "alice",
-    {
-      set: { task: { budget: budget({ enabled: false }) } },
-    },
-    testHost,
-  );
-
-  assert.deepEqual(settingsUpdateOutputSchema.parse(disabled), disabled);
-
-  assert.deepEqual(settingAt(disabled.values, "task.budget.max_cost_usd"), {
-    enabled: false,
-    amount: 7,
-  });
-
-  assert.deepEqual(
-    settingAt(
-      f.settings.read("alice", testHost).values,
-      "task.budget.max_cost_usd",
-    ),
-    {
-      enabled: false,
-      amount: 7,
-    },
-  );
+  const update = (max_cost_usd: { enabled?: boolean; amount?: number }) =>
+    f.settings.update(
+      "alice",
+      { set: { task: { budget: { max_cost_usd } } } },
+      testHost,
+    );
 
   const taskBudget = () =>
     f.settings.taskInput("alice", { description: "Review" }, testHost).budget;
 
+  update({ enabled: true, amount: 7 });
+  const disabled = update({ enabled: false });
+  assert.deepEqual(settingsUpdateOutputSchema.parse(disabled), disabled);
+
+  assert.deepEqual(settingAt(disabled.values, path), {
+    enabled: false,
+    amount: 7,
+  });
+
+  assert.deepEqual(read("alice"), { enabled: false, amount: 7 });
   assert.equal(taskBudget().max_cost_usd, null);
 
   // A host resubmits the amount when another setting changes. The off switch wins.
@@ -922,8 +896,8 @@ test("the cost limit keeps its amount across edits and restart", async (t) => {
     {
       set: {
         task: {
-          worker_profile: "implementer",
-          budget: budget({ enabled: false, amount: 11 }),
+          worker_profile: "reviewer",
+          budget: { max_cost_usd: { enabled: false, amount: 11 } },
         },
       },
     },
@@ -931,46 +905,15 @@ test("the cost limit keeps its amount across edits and restart", async (t) => {
   );
 
   f.reopen();
+  assert.deepEqual(read("alice"), { enabled: false, amount: 11 });
 
-  assert.deepEqual(
-    settingAt(
-      f.settings.read("alice", testHost).values,
-      "task.budget.max_cost_usd",
-    ),
-    {
-      enabled: false,
-      amount: 11,
-    },
-  );
-
-  // Editing the amount leaves the limit off.
-  f.settings.update(
-    "alice",
-    {
-      set: { task: { budget: budget({ amount: 12 }) } },
-    },
-    testHost,
-  );
-
-  assert.deepEqual(
-    f.settings.values("alice", testHost).task.budget.max_cost_usd,
-    {
-      enabled: false,
-      amount: 12,
-    },
-  );
-
+  update({ amount: 12 });
+  assert.deepEqual(read("alice"), { enabled: false, amount: 12 });
   assert.equal(taskBudget().max_cost_usd, null);
 
-  const enabled = f.settings.update(
-    "alice",
-    {
-      set: { task: { budget: budget({ enabled: true }) } },
-    },
-    testHost,
-  );
+  const enabled = update({ enabled: true });
 
-  assert.deepEqual(settingAt(enabled.values, "task.budget.max_cost_usd"), {
+  assert.deepEqual(settingAt(enabled.values, path), {
     enabled: true,
     amount: 12,
   });
@@ -979,19 +922,10 @@ test("the cost limit keeps its amount across edits and restart", async (t) => {
 
   assert.equal(
     f.settings.values("alice", testHost).task.worker_profile,
-    "implementer",
+    "reviewer",
   );
 
-  assert.deepEqual(
-    settingAt(
-      f.settings.read("bob", testHost).values,
-      "task.budget.max_cost_usd",
-    ),
-    {
-      enabled: false,
-      amount: 5,
-    },
-  );
+  assert.deepEqual(read("bob"), { enabled: false, amount: 5 });
 });
 
 test("removed providers fall back on effective reads without rewriting saved defaults", async (t) => {
@@ -1004,7 +938,7 @@ test("removed providers fall back on effective reads without rewriting saved def
       set: {
         task: {
           provider: "claude",
-          budget: budget({ enabled: true, amount: 7 }),
+          budget: { max_cost_usd: { enabled: true, amount: 7 } },
         },
       },
     },

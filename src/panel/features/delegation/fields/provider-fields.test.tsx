@@ -226,7 +226,7 @@ test("workers without native mode selection do not offer approval delegation", (
 
   assert.match(
     view.container.textContent ?? "",
-    /This provider requires No cost limit/,
+    /Turn off the cost limit to use this worker/,
   );
 });
 

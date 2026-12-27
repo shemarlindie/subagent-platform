@@ -1,6 +1,6 @@
 import { budgetRaiseSchema, type Start, type Task } from "./model.ts";
 
-/** A follow-up can raise or remove the cost limit. */
+/** A send can repeat the current limit. Keep the original budget intact for rollback. */
 export function raisedBudget(budget: Start["budget"], raise: unknown) {
   const { max_cost_usd: next } = budgetRaiseSchema.parse(raise);
   const current = budget.max_cost_usd;
@@ -16,7 +16,7 @@ export function raisedBudget(budget: Start["budget"], raise: unknown) {
   return { ...budget, max_cost_usd: next };
 }
 
-/** An idle raise clears this turn's limit prompt without starting another turn. */
+/** An edit without a message must change the limit. Record which turn it applies to. */
 export function idleBudgetUpdate(task: Task, raise: unknown) {
   const budget = raisedBudget(task.budget, raise);
 

@@ -7,7 +7,6 @@ import {
   useState,
 } from "react";
 
-import type { BudgetRaise } from "../../../../core/shared/tasks/model.ts";
 import {
   useController,
   useSnapshot,
@@ -61,15 +60,6 @@ export const ChatPanel = memo(function ChatPanel({
     chatTask: state.chat?.task,
     newer: Boolean(state.chat?.newer),
   }));
-
-  const applyBudgetRaise = async (value: BudgetRaise) => {
-    if (!task) return;
-
-    const error = await controller.taskActions.applyBudget(task, value);
-    if (!error) setBudgetApplyVersion((version) => version + 1);
-
-    return error;
-  };
 
   const ready = Boolean(task && chatTask === task.id);
 
@@ -222,7 +212,9 @@ export const ChatPanel = memo(function ChatPanel({
           positionRestored={positionRestored}
           onContentChange={onContentChange}
           onRendered={restoreChat}
-          onBudgetApply={applyBudgetRaise}
+          onBudgetApplied={() =>
+            setBudgetApplyVersion((version) => version + 1)
+          }
           newMessages={divider}
         />
       </TurnFilesContext>

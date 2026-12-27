@@ -50,9 +50,7 @@ describe("settings search matching", () => {
   it("requires every query word and ignores blank queries", () => {
     expect(settingsSearch("cost task").rowMatch(task, cost)).toBeDefined();
 
-    expect(
-      settingsSearch("spending banana").rowMatch(task, cost),
-    ).toBeUndefined();
+    expect(settingsSearch("cost banana").rowMatch(task, cost)).toBeUndefined();
 
     expect(settingsSearch("  ").active).toBe(false);
   });

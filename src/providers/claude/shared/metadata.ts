@@ -15,7 +15,7 @@ export const claudeMetadata = {
     (level) => level !== "none" && level !== "minimal",
   ),
   costBudgetHelp:
-    "Claude checks cost after a response. Usage may exceed the budget, and interrupted usage may be missing.",
+    "Claude checks cost after a response. Usage may exceed the limit, and interrupted usage may be missing.",
   nativePermissions: {
     permissionOption: "permission_mode",
     readOnlyMode: "plan",

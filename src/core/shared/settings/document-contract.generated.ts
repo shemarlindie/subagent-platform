@@ -50,7 +50,6 @@ const budgetSettingRowSchema = settingRowBaseSchema.extend({
   kind: z.literal("budget"),
   unit: z.string(),
   min: z.number(),
-  max: z.number().optional(),
 });
 
 const policyGroupSchema = z.object({

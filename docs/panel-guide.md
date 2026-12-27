@@ -122,8 +122,8 @@ task's message box:
   up to 10 waiting messages. You can edit, reorder or remove them.
 - Interrupting a task pauses its queue. Choose **Resume**, or send another
   message.
-- When a task reaches its [cost limit](configuration.md#budgets), raise or
-  remove it. If you're using Claude Code, ask Claude to continue afterward.
+- Changing a [cost limit](configuration.md#cost-limits) in the panel doesn't
+  restart the task. Send a follow-up or ask Claude Code to continue.
 
 If the Codex panel can't confirm that a message was sent, the text stays in the
 message box. Sending it again won't create a duplicate. After a reload, check

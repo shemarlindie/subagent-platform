@@ -58,7 +58,7 @@ export const messageInput = taskId.extend({
   budget: budgetRaiseSchema
     .optional()
     .describe(
-      "Raise the task's cost limit before sending, or set max_cost_usd to null to remove it.",
+      "Raise the task's total cost limit above the amount already spent, or set max_cost_usd to null to remove it.",
     ),
   attachments: attachmentsSchema,
 });

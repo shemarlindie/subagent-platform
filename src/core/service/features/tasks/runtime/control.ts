@@ -105,6 +105,9 @@ import {
   type CatalogRead,
 } from "./worker-status.ts";
 
+const followUpHeld = (task: Task) =>
+  task.retry_pending || !!uncertainSteer(task);
+
 export class Control {
   /** Which tasks the user archived from the panel's lists. */
   archive: ArchiveStore;
@@ -819,10 +822,7 @@ export class Control {
     await this.checkCommand(this.executionTask(owner, id), m.message);
     let t = this.executionTask(owner, id);
 
-    const heldQueue = (task: Task) =>
-      uncertainSteer(task) || task.retry_pending;
-
-    const canFollowUp = (task: Task) => !this.busy(task) && !heldQueue(task);
+    const canFollowUp = (task: Task) => !this.busy(task) && !followUpHeld(task);
 
     let review: Task["project_review"];
 
@@ -868,7 +868,7 @@ export class Control {
       return { task: t, message_id: m.id, state };
     };
 
-    if (heldQueue(t)) {
+    if (followUpHeld(t)) {
       checkWaitingLimit(t, 1);
 
       return accept("queued", () => {
@@ -1112,9 +1112,7 @@ export class Control {
     commitQueue(this.store, t, () => {
       decideDelivery(this.store, t, messageId, resend);
 
-      if (!uncertainSteer(t) && !t.retry_pending) {
-        this.advanceQueue(t);
-      }
+      if (!followUpHeld(t)) this.advanceQueue(t);
     });
 
     return t;

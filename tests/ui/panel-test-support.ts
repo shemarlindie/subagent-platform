@@ -642,7 +642,6 @@ export const budgetRow = {
   label: "Cost limit",
   unit: "USD",
   min: 0.01,
-  max: 100,
 };
 
 export {

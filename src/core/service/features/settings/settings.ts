@@ -49,6 +49,7 @@ import { speedPath } from "../../../shared/settings/speed-setting.ts";
 import {
   modelNameSchema,
   reasoningSchema,
+  startBudgetSchema,
   type InputAuthority,
 } from "../../../shared/tasks/model.ts";
 import { scalarText } from "../../../shared/text.ts";
@@ -86,9 +87,18 @@ function enabledEntries<T>(record: Record<string, T>, ids: string[]) {
   );
 }
 
-/** Keep a disabled limit's saved amount out of new tasks. */
-const limit = ({ enabled, amount }: { enabled: boolean; amount: number }) =>
-  enabled ? amount : null;
+/** An explicit null overrides an enabled default for this task. */
+function taskBudget(
+  defaults: SharedSettings["task"]["budget"],
+  requested: unknown,
+) {
+  const cost = defaults.max_cost_usd;
+
+  return {
+    max_cost_usd: cost.enabled ? cost.amount : null,
+    ...startBudgetSchema.parse(requested ?? {}),
+  };
+}
 
 /** The host a request came from, whose own settings apply. */
 export type SettingsHost = Pick<HostAdapter, "id" | "defaultProvider">;
@@ -438,10 +448,7 @@ export class Settings {
       provider,
       worker_profile: args.worker_profile ?? task.worker_profile,
       workspace_strategy: args.workspace_strategy ?? task.workspace_strategy,
-      budget: {
-        max_cost_usd: limit(task.budget.max_cost_usd),
-        ...z.record(z.string(), z.unknown()).parse(args.budget ?? {}),
-      },
+      budget: taskBudget(task.budget, args.budget),
     });
   }
 }

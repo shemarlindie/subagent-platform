@@ -32,6 +32,7 @@ export const BudgetFields = memo(function BudgetFields({
   const disabled = !settingsReady || !workersReady;
   const limited = mode === "limited";
   const describedBy = "cost-note budget-error";
+  const error = errors.costMode?.message ?? errors.cost?.message;
 
   return (
     <div className="task-budget-fields">
@@ -43,7 +44,7 @@ export const BudgetFields = memo(function BudgetFields({
           <span className="setting-amount" data-off={!limited || undefined}>
             <AsyncControl
               loading={settingsLoading && cost === "" && mode !== "none"}
-              label="Loading cost budget defaults"
+              label="Loading cost limit"
             >
               <input
                 id="cost"
@@ -85,10 +86,10 @@ export const BudgetFields = memo(function BudgetFields({
         </div>
       </div>
       <p id="cost-note" className="help">
-        {costNote(provider, workersReady, mode)}
+        {!error && costNote(provider, workersReady, mode)}
       </p>
       <div id="budget-error" className="form-error" role="alert">
-        {errors.costMode?.message ?? errors.cost?.message}
+        {error}
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import {
   windowTurnActivity,
 } from "../../../src/core/shared/tasks/activity/activity-tail.ts";
 import { idleBudgetUpdate } from "../../../src/core/shared/tasks/budget.ts";
+import { busyStatuses } from "../../../src/core/shared/tasks/model.ts";
 import * as taskList from "../../../src/core/shared/tasks/task-list.ts";
 import {
   catalogRead,
@@ -239,7 +240,7 @@ function raisePreviewBudget(taskId: unknown, value: unknown) {
   const task = previewTasks.find((candidate) => candidate.id === taskId);
   if (!task) throw new Error("Task not found");
 
-  if (["queued", "starting", "running", "waiting"].includes(task.status)) {
+  if (busyStatuses.includes(task.status)) {
     throw new Error("A task's budget can only be changed while it is idle.");
   }
 

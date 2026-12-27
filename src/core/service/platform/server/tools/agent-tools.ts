@@ -5,7 +5,7 @@ import type { ManualAnswer } from "../../../../shared/projects/project-review.ts
 import { PARENT_SUPERVISION_PROTOCOL } from "../../../../shared/tasks/conversation/parent-protocol.ts";
 import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import {
-  budgetRaiseSchema,
+  startBudgetSchema,
   startSchema,
   type InputAuthority,
 } from "../../../../shared/tasks/model.ts";
@@ -59,10 +59,7 @@ const startInput = (session?: true) =>
       workspace_strategy: startSchema.shape.workspace_strategy
         .unwrap()
         .optional(),
-      budget: startSchema.shape.budget
-        .unwrap()
-        .extend(budgetRaiseSchema.shape)
-        .optional(),
+      budget: startBudgetSchema.optional(),
     })
     // A misnamed field would otherwise start the task without it.
     .strict();
@@ -167,7 +164,7 @@ export function agentTools(context: ToolContext) {
     get_settings: tool({
       readOnly: true,
       description:
-        "Read the user's delegation defaults and budgets. The schema marks user-only groups with userOnly: true.",
+        "Read the user's delegation defaults. The schema marks user-only groups with userOnly: true.",
       schema: z.strictObject({}),
       outputSchema: settingsReadOutputSchema,
       run: async () =>

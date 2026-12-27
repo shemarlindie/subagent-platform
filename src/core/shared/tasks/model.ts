@@ -70,6 +70,23 @@ export const approvalRank: Record<ApprovalMode, number> = {
 
 export type InputAuthority = "user" | "parent";
 
+const costLimit = z.number().positive().nullable();
+
+export const startBudgetSchema = z.strictObject({
+  max_cost_usd: costLimit
+    .optional()
+    .describe(
+      "Total cost limit in USD across turns. Omit to inherit the saved default. Pass null for no limit. Codex cannot enforce a limit. Claude can exceed it on the last response, and interrupted usage may be missing.",
+    ),
+  max_tokens: z.number().int().positive().optional(),
+});
+
+export const budgetRaiseSchema = z.strictObject({
+  max_cost_usd: costLimit.optional(),
+});
+
+export type BudgetRaise = z.infer<typeof budgetRaiseSchema>;
+
 export const startSchema = z.object({
   provider_options: providerOptionsSchema
     .optional()
@@ -128,19 +145,9 @@ export const startSchema = z.object({
     .describe(
       "current_repo uses the approved project folder directly, including uncommitted files, and requires revision HEAD. worktree creates an isolated checkout at revision without uncommitted files and needs a Git repository with at least one commit. Use it for isolated or parallel edits.",
     ),
-  budget: z
-    .strictObject({
-      max_cost_usd: z
-        .number()
-        .positive()
-        .nullable()
-        .default(null)
-        .describe(
-          "Provider-native cost budget in USD. New tasks have no cost limit by default. Claude stops after a response reaches the budget, so a response can exceed it and interrupted usage may be missing. Null disables the budget; unsupported providers reject numeric limits.",
-        ),
-      max_tokens: z.number().int().positive().optional(),
-    })
-    .default({ max_cost_usd: null }),
+  budget: startBudgetSchema
+    .extend({ max_cost_usd: costLimit.default(null) })
+    .prefault({}),
 });
 
 export type Start = z.infer<typeof startSchema>;
@@ -170,16 +177,6 @@ export type Sender = InputAuthority;
 /** How a message reaches the worker; on an idle task, each starts the next turn. */
 export const deliveries = ["steer", "queue", "interrupt"] as const;
 export type Delivery = (typeof deliveries)[number];
-
-/** A follow-up can raise the cost limit or remove it with null. */
-export const budgetRaiseSchema = z.strictObject({
-  max_cost_usd: startSchema.shape.budget
-    .unwrap()
-    .shape.max_cost_usd.unwrap()
-    .optional(),
-});
-
-export type BudgetRaise = z.infer<typeof budgetRaiseSchema>;
 
 export interface InputPresentation {
   description: string;

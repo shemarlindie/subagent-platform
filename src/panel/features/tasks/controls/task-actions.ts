@@ -1,6 +1,5 @@
 import { SendRejectedError } from "../../../../core/shared/tasks/conversation/send-errors.ts";
 import type {
-  BudgetRaise,
   Delivery,
   TaskView,
 } from "../../../../core/shared/tasks/model.ts";
@@ -146,9 +145,11 @@ export class TaskActions {
     );
   }
 
-  /** Applies a new task budget without starting the next turn. */
-  applyBudget(task: Task, budget: BudgetRaise) {
-    return this.run("app_raise_budget", { task_id: task.id, budget });
+  applyCostLimit(task: Task, limit: number | null) {
+    return this.run("app_raise_budget", {
+      task_id: task.id,
+      budget: { max_cost_usd: limit },
+    });
   }
 
   /**

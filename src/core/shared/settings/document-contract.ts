@@ -84,7 +84,6 @@ interface BudgetSettingRow extends SettingRowBase {
   kind: "budget";
   unit: string;
   min: number;
-  max?: number;
 }
 
 export interface ModelsSettingRow {

@@ -53,9 +53,8 @@ reply.
 
 Throw `RunError(code, details?)` for a failure with a machine-readable code. Use
 `cost_budget_exhausted` when a task reaches its cost limit. The task and its
-`task.failed` event retain `error_code` and any raw provider details in `error`.
-Clients map the code to display text. Failures without details save only the
-code.
+`task.failed` event store the code in `error_code` and any provider details in
+`error`. Clients format the code for display.
 
 The task conversation layer builds the prompt. A new session receives the
 original request, supplied context and bounded conversation history. A resumed

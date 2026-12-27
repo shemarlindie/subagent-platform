@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   ChatViewedImage,
 } from "../../../../core/shared/tasks/conversation/chat.ts";
+import { isBudgetFailure } from "../../../../core/shared/tasks/failure.ts";
 import { busyStatuses } from "../../../../core/shared/tasks/model.ts";
 import { rowStatus } from "../../../../core/shared/tasks/task-status.ts";
 import type { Snapshot, Task } from "../../../app/state/types.ts";
@@ -95,7 +96,7 @@ export function spentBudget(task: Task): SpentBudget | undefined {
 
   const stopped =
     task.status === "failed" &&
-    task.error_code === "cost_budget_exhausted" &&
+    isBudgetFailure(task.error_code) &&
     task.budget_raised_for_turn !== task.turn;
 
   return used >= allowed || stopped ? { used, allowed } : undefined;

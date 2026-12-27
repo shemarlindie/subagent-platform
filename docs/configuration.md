@@ -4,8 +4,8 @@ Use this guide to change worker defaults and permissions, choose which folders
 tasks can use, and configure the service.
 
 Open **Manage → Settings** in the Claude Code pane or **Settings** in the Codex
-panel header. Task defaults apply to new tasks. To raise a limit on an existing
-task, see [Budgets](#budgets).
+panel header. Task defaults apply to new tasks. For existing tasks, see
+[Cost limits](#cost-limits).
 
 On Windows, **Runtime** chooses between Windows and a [WSL2 distro](wsl.md).
 
@@ -82,17 +82,18 @@ default settings, a Claude task that can write has your full Claude Code
 capabilities. The Bash sandbox covers commands only. The model and its harness
 run outside it.
 
-## Budgets
+## Cost limits
 
-You can set a cost limit for Claude tasks. It starts off. Turning the default
-off keeps its amount. If the default is on, set `max_cost_usd` to `null` when
-starting a Codex task through a tool. Codex doesn't report costs.
+Claude checks the total cost across turns after each response. The last response
+can exceed the limit. Usage from interrupted turns may be missing.
 
-Claude checks the total across turns after each response, so the last response
-can go over the limit. Usage from interrupted turns may be missing.
+Cost limits start off. Turning off the default keeps its saved amount. Codex
+doesn't report costs. If the default is on, pass `null` for
+`budget.max_cost_usd` when starting a Codex task.
 
-Raise or remove a task's limit in the panel or send `budget` with
-`send_message`. Once removed, the limit stays off for that task.
+To continue, set a limit higher than both the old limit and the amount spent, or
+remove it. Use the panel or pass `budget.max_cost_usd` with `send_message`.
+Removing a task's limit is permanent.
 
 ## Models and task defaults
 
