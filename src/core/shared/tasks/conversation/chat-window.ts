@@ -1,4 +1,6 @@
-import type { ChatItem } from "./chat.ts";
+import type { Event } from "../../events/types.ts";
+import type { Task } from "../model.ts";
+import { chatItems, type ChatItem } from "./chat.ts";
 import {
   showsTurnFiles,
   type ConversationEntry,
@@ -37,8 +39,10 @@ export type ChatWindow = {
   newer?: true;
 };
 
-/** A refreshed row replaces the old one, so it needs its files again. */
-export function fileTargets({ earlier = [], items, later = [] }: ChatWindow) {
+/** Return the page and the rows that need attachments or turn files, including refreshed rows. */
+export function chatPage(task: Task, events: Event[], args: ChatWindowArgs) {
+  const window = chatWindow(chatItems(task, events), args);
+  const { earlier = [], items, later = [] } = window;
   const sent = new Map<string, ConversationMessage>();
   const results: ConversationEntry[] = [];
 
@@ -53,7 +57,9 @@ export function fileTargets({ earlier = [], items, later = [] }: ChatWindow) {
     }
   }
 
-  return { sent, results };
+  const next_cursor = Math.max(args.after, events.at(-1)?.id ?? 0);
+
+  return { page: { ...window, next_cursor }, sent, results };
 }
 
 /**

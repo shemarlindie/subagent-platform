@@ -1087,7 +1087,10 @@ export class Controller {
   }
 
   /** Prepare a reply question for the user to edit before sending. */
-  prepareHandoff(task: Task, reply: Pick<ConversationMessage, "id" | "text">) {
+  prepareHandoff(
+    taskId: string,
+    reply: Pick<ConversationMessage, "id" | "text">,
+  ) {
     if (
       this.disposed ||
       this.state.busy ||
@@ -1097,7 +1100,8 @@ export class Controller {
       return;
     }
 
-    if (!this.state.tasks.some((current) => current.id === task.id)) return;
+    const task = findTask(this.state, taskId);
+    if (!task) return;
 
     const dialog: DialogState = {
       kind: "handoff",

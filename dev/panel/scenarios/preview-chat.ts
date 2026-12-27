@@ -1,10 +1,8 @@
 import type { Event } from "../../../src/core/shared/events/types.ts";
 import {
-  chatWindow,
-  fileTargets,
+  chatPage,
   type ChatWindowArgs,
 } from "../../../src/core/shared/tasks/conversation/chat-window.ts";
-import { chatItems } from "../../../src/core/shared/tasks/conversation/chat.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import { chatAttachments } from "./attachment-scenarios.ts";
 import { previewTurnFiles } from "./turn-files.ts";
@@ -24,13 +22,11 @@ export function previewChat(
     latest?: true;
   };
 
-  const window = chatWindow(chatItems(task, events), {
+  const { page, sent, results } = chatPage(task, events, {
     ...bounds,
     after,
     ...(read.unread && !bounds.latest && { unreadThrough: read.through }),
   });
-
-  const { sent, results } = fileTargets(window);
 
   for (const entry of results) {
     entry.changes = previewTurnFiles[task.id]?.[entry.turn];
@@ -41,5 +37,5 @@ export function previewChat(
     if (attachments?.length) message.attachments = attachments;
   }
 
-  return { ...window, next_cursor: Math.max(after, events.at(-1)?.id ?? 0) };
+  return page;
 }

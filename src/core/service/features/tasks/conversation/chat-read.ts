@@ -1,9 +1,7 @@
 import {
-  chatWindow,
-  fileTargets,
+  chatPage,
   type ChatWindowArgs,
 } from "../../../../shared/tasks/conversation/chat-window.ts";
-import { chatItems } from "../../../../shared/tasks/conversation/chat.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Attachments } from "../../attachments/attachments.ts";
 import { attachTurnChanges } from "../../changes/turn-files.ts";
@@ -33,12 +31,11 @@ export function chatRead(
   const read =
     after === 0 && from === undefined && !latest && store.readState(task.id);
 
-  const window = chatWindow(chatItems(task, events), {
+  const { page, sent, results } = chatPage(task, events, {
     ...args,
     ...(read && read.unread && { unreadThrough: read.through }),
   });
 
-  const { sent, results } = fileTargets(window);
   attachTurnChanges(store.database, task.id, results);
 
   if (sent.size) {
@@ -48,5 +45,5 @@ export function chatRead(
     }
   }
 
-  return { ...window, next_cursor: Math.max(after, events.at(-1)?.id ?? 0) };
+  return page;
 }
