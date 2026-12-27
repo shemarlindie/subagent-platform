@@ -2,7 +2,7 @@
 // change with a small MP4 or stills of the main moments:
 // npm run showcase:capture [-- --app codex --theme dark --music track.mp3 --preview --stills]
 import { execFile } from "node:child_process";
-import { mkdir, rename } from "node:fs/promises";
+import { cp, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs, promisify } from "node:util";
 
@@ -98,23 +98,24 @@ async function withDemo(
   checkPageErrors([side]);
 }
 
-async function saveStills(target: Target) {
+/** Build the sheet from this run only, even when the output folder has older stills. */
+async function saveStills(target: Target, dir: string) {
   const name = outputName(target);
-  await mkdir(name, { recursive: true });
 
   await withDemo(target, LARGE, async (demo) => {
-    const stage = new Stage(demo, name);
+    const stage = new Stage(demo, dir);
     await stage.prepare(target.theme);
     await stage.play();
   });
 
   await run("ffmpeg", [
     ...["-y", "-v", "error", "-pattern_type", "glob"],
-    ...["-i", join(name, "*.png"), "-frames:v", "1"],
+    ...["-i", join(dir, "*.png"), "-frames:v", "1"],
     ...["-vf", "scale=960:-1,tile=3x3:padding=8:color=gray"],
     `${name}.png`,
   ]);
 
+  await cp(dir, name, { recursive: true });
   console.log(`${name}.png`);
 }
 
@@ -184,32 +185,35 @@ async function encode(
   if (values.music) await addMusic(path, values.music);
 }
 
-/** Runs `step` for each app, letting both clean up before a failure ends it. */
-async function together(step: (app: string) => Promise<void>) {
-  const results = await Promise.allSettled(apps.map(step));
-  const failed = results.find(({ status }) => status === "rejected");
-  if (failed?.status === "rejected") throw failed.reason;
+async function captureApp(target: Target) {
+  if (values.stills) {
+    return withTempDir("showcase-", (dir) => saveStills(target, dir));
+  }
+
+  for (const recording of recordings) {
+    await withTempDir("showcase-", async (frames) => {
+      await recordFrames(target, recording, frames);
+      await encode(target, recording, frames);
+    });
+  }
 }
 
 async function capture() {
   await mkdir(values.out, { recursive: true });
 
   for (const theme of themes) {
-    if (values.stills) {
-      await together((app) => saveStills({ app, theme }));
+    const targets = apps.map((app) => ({ app, theme }));
+
+    // Give each final recording the full frame budget.
+    if (!values.preview && !values.stills) {
+      for (const target of targets) await captureApp(target);
       continue;
     }
 
-    // Both apps record together. Encoding waits, since it would cost frames.
-    for (const recording of recordings) {
-      await withTempDir("showcase-", async (dir) => {
-        const each = (step: typeof recordFrames) =>
-          together((app) => step({ app, theme }, recording, join(dir, app)));
-
-        await each(recordFrames);
-        await each(encode);
-      });
-    }
+    // Let both browsers close before reporting a failed preview.
+    const results = await Promise.allSettled(targets.map(captureApp));
+    const failed = results.find(({ status }) => status === "rejected");
+    if (failed?.status === "rejected") throw failed.reason;
   }
 }
 

@@ -25,9 +25,9 @@ after `--`:
 - `--music <file>` adds a quiet track to the MP4s and fades it out at the end.
 - `--out <dir>` writes to another folder.
 
-Both apps record together, in real time, and the full set takes about three
-minutes. A busy computer can lose frames. The command prints how many each
-recording `missed` and when. Close busy apps and record again if a miss shows.
+Final recordings run one app at a time to reduce missed frames. The command
+prints how many frames each recording `missed` and when. If needed, close busy
+apps and repeat the affected recording with `--app` and `--theme`.
 
 The GIF runs at 33⅓ fps because 50 fps makes it much larger. It has its own
 recording, since scaling the video down softens the text and grows the file.
@@ -40,8 +40,8 @@ Keep each file under 10 MB, GitHub's attachment limit on free plans.
 npm run showcase:capture -- --preview
 ```
 
-This saves a small `<app>-<theme>.preview.mp4` of each demo in about a minute.
-`--stills` saves images of the main moments instead.
+Both apps preview in parallel. This saves a small `<app>-<theme>.preview.mp4` of
+each demo. Use `--stills` for individual images and a contact sheet.
 
 ## Update the README
 

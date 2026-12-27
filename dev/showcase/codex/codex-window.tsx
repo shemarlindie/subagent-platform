@@ -29,7 +29,7 @@ export type ShowcaseWindow = Window & {
 const opening: Scene = {
   items: 0,
   panel: "loading",
-  moment: { step: STEP.reading },
+  moment: { step: STEP.idea },
 };
 
 const theme: Theme =

@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-banner-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme-banner-light.svg">
-    <img src="docs/assets/readme-banner-fallback.svg" width="381" alt="Subagent Platform for Codex and Claude Code">
+    <img src="docs/assets/readme-banner-fallback.svg" width="381" alt="Subagent Platform for Claude Code and Codex">
   </picture>
 </p>
 
@@ -10,7 +10,7 @@
   <a href="#install">Install</a> &ensp;·&ensp;
   <a href="#start-a-task">Start a task</a> &ensp;·&ensp;
   <a href="#documentation">Documentation</a> &ensp;·&ensp;
-  Videos: <a href="https://github.com/user-attachments/assets/ae3eb169-7a66-4bb9-a944-9d4891e20691">Claude Code</a>, <a href="https://github.com/user-attachments/assets/b2121ff8-1030-491b-afd4-0ab95b9a5ab4">Codex</a>
+  Videos: <a href="https://github.com/user-attachments/assets/ff3b8de4-68a0-4a59-9df2-771d3e4b1565">Claude Code</a>, <a href="https://github.com/user-attachments/assets/fee1fbce-3fa2-45b6-bfaf-417439096854">Codex</a>
 </p>
 
 <p align="center">
@@ -31,8 +31,8 @@ Claude Code harness, and Codex runs through its local CLI.
 <summary><b>In Claude Code</b></summary>
 <br>
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/b2ba176d-41a4-468c-9a42-f4aa1dd1f8b8">
-  <img width="1440" alt="Claude hands a flaky test to Codex, answers its question and checks the fix, with the task open in the Delegated Work panel" src="https://github.com/user-attachments/assets/141158b2-27b7-4532-8652-c54a1e0a7bf8">
+  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/26db0237-fe23-4865-b505-6dfa7f125f0c">
+  <img width="1440" alt="Claude asks Codex to review uncommitted changes and follows up on a risk of losing guest drafts during signup" src="https://github.com/user-attachments/assets/d043af62-38bc-4352-8df4-ad108424c9d6">
 </picture>
 </details>
 
@@ -40,8 +40,8 @@ Claude Code harness, and Codex runs through its local CLI.
 <summary><b>In Codex</b></summary>
 <br>
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/e8047aac-ebf9-4b8a-bc92-c8d40b4e8966">
-  <img width="1440" alt="Codex asks Claude for a review and one more check, then fixes what Claude finds, with the task open in the Delegated Work panel" src="https://github.com/user-attachments/assets/2d46bd07-3ff8-4787-a31f-f33742b36441">
+  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/b943bd25-1902-4ff1-a0ae-23b7a093730c">
+  <img width="1440" alt="Codex and Claude brainstorm how guests can save drafts locally and sign up later to share or sync" src="https://github.com/user-attachments/assets/28e70e0c-5246-4eeb-b764-711dc923f8a1">
 </picture>
 </details>
 
@@ -84,7 +84,7 @@ Moving from Subagent Extension for Codex? Follow the
 Ask in a chat:
 
 - **Claude Code:** _"Have Codex review my uncommitted changes."_
-- **Codex:** _"Ask Claude to find out why the login test is flaky."_
+- **Codex:** _"Brainstorm with Claude on how to simplify signup."_
 
 By default, workers use your current checkout. To keep their edits separate, ask
 for a worktree. If the worker is **Waiting for project approval**, open **Needs

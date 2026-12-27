@@ -1,5 +1,4 @@
-// The Codex demo's chat and task: Claude reviews a fix, and Codex asks for one
-// more check.
+// Codex and Claude design a signup flow around guest projects.
 import type { Draft } from "../../../src/core/shared/tasks/conversation/drafts.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import {
@@ -7,12 +6,17 @@ import {
   taskBase,
 } from "../../panel/scenarios/scenario-context.ts";
 import { begin, Timeline } from "../../panel/scenarios/timeline.ts";
-import { planAt, STORY_REPOSITORY, type Moment } from "../story.ts";
+import {
+  followUp,
+  STORY_REPOSITORY,
+  turnStartedAt,
+  type Moment,
+} from "../story.ts";
 
 export const STORY_THREAD = "showcase-thread";
 const startedAt = "2026-12-24T09:00:00.000Z";
 
-type CodexRowIcon = "mcp" | "extension" | "edit" | "terminal";
+type CodexRowIcon = "mcp" | "extension";
 
 export type CodexItem =
   | { kind: "user" | "prose"; text: string }
@@ -20,54 +24,72 @@ export type CodexItem =
   /** An app Codex opens from a tool result, inline first. */
   | { kind: "app"; name: string };
 
-export const PROMPT = "Ask Claude to review the login fix.";
-const FOLLOW_UP = "Check the refresh tokens too.";
+export const PROMPT = "Brainstorm with Claude on how to simplify signup.";
+
+const FOLLOW_UP = "What if they want to keep working on another device?";
+export const ANSWER = "Save on this device";
+const question = "How should guests keep their work after closing the tab?";
+
+const request: NonNullable<Task["pending_input"]> = {
+  id: "showcase-guest-storage",
+  tool: "AskUserQuestion",
+  kind: "question",
+  input: {
+    questions: [
+      {
+        question,
+        header: "Guest projects",
+        multiSelect: false,
+        options: [{ label: ANSWER }, { label: "Ask them to sign up first" }],
+      },
+    ],
+  },
+};
 
 /** Codex's chat, in the order its items appear. */
 export const chat: CodexItem[] = [
   { kind: "user", text: PROMPT },
-  { kind: "prose", text: "I'll ask Claude for a review." },
+  {
+    kind: "prose",
+    text: "What if people could start a project as guests? I'll run that by Claude.",
+  },
   { kind: "row", icon: "mcp", text: "MCP start_task on subx" },
   { kind: "app", name: "Subagent Platform for Codex" },
-  { kind: "row", icon: "extension", text: "Read Claude's review" },
+  { kind: "row", icon: "extension", text: "Read Claude's question" },
   {
     kind: "prose",
-    text: "The login fix is good. I'll ask Claude to check the refresh tokens too.",
+    text: "I'd save drafts locally so guests can come back tomorrow.",
   },
+  { kind: "row", icon: "mcp", text: "MCP submit_input on subx" },
+  { kind: "row", icon: "extension", text: "Read Claude's idea" },
   { kind: "row", icon: "mcp", text: "MCP send_message on subx" },
   { kind: "row", icon: "extension", text: "Read Claude's reply" },
-  { kind: "row", icon: "edit", text: "Edited refresh.ts" },
-  { kind: "row", icon: "terminal", text: "Ran npm test" },
   {
     kind: "prose",
-    text: "I fixed the refresh tokens too, and all 49 tests pass.",
+    text: "Let guests start right away. Autosave on this device and offer signup when they want to share or sync.",
   },
 ];
 
 /** The task's steps, in order. */
 export const STEP = {
-  reading: 0,
-  checking: 1,
-  testing: 2,
-  reviewed: 3,
-  following: 4,
-  done: 5,
+  idea: 0,
+  question: 1,
+  answered: 2,
+  sharing: 3,
+  followUp: 4,
+  sync: 5,
 };
 
-const plan = ["Read the diff", "Check the token logic", "Check the test"];
+const sharing = "Sharing could be our first natural signup prompt.";
 
-const review = "The fix is right, and the test now uses a fixed time.";
-
-const followUpReview =
-  "**Refresh tokens have the same bug.** `refresh.ts:31` still reads the clock.";
+const sync =
+  "Let them sign up to sync. Keep the local copy until the upload succeeds.";
 
 const storyTask: Task = {
   ...taskBase,
-  id: "showcase-login-review",
-  title: "Review the login fix",
-  description:
-    "Review the login fix in the working tree. `isExpired` now takes the time as an argument. Don't edit files.",
-  worker_profile: "reviewer",
+  id: "showcase-signup",
+  title: "Simplify signup",
+  description: "What if people could start a project without signing up?",
   // A read-only profile starts in plan mode.
   provider_options: {
     claude: {
@@ -115,74 +137,45 @@ function addReply(
   return undefined;
 }
 
-function addReview(t: Timeline, { step, streamed = 1 }: Moment) {
-  const planned = (current: number) =>
-    t.add("agent.plan", { steps: planAt(plan, current) });
-
-  begin(t, ["Read", "Grep"]);
-  planned(0);
-  t.say("Reading the diff and its callers.");
-  const reading = t.toolStart("Read", { file_path: "src/auth/token.ts" });
-  if (step < STEP.checking) return undefined;
-
-  t.toolDone(reading, "3\texport function isExpired(token, now) {");
-  planned(1);
-  const checking = t.toolStart("Grep", { pattern: "isExpired", path: "src" });
-  if (step < STEP.testing) return undefined;
-
-  t.toolDone(checking, "src/auth/login.ts:12\nsrc/auth/refresh.ts:31");
-  planned(2);
-  const testing = t.toolStart("Read", { file_path: "tests/login.test.ts" });
-  if (step < STEP.reviewed) return undefined;
-
-  t.toolDone(testing, "6\t  expect(isExpired(token, NOW)).toBe(true);");
-  planned(plan.length);
-
-  return addReply(t, 1, review, step === STEP.reviewed ? streamed : 1);
-}
-
-function addFollowUp(t: Timeline, { step, streamed = 1 }: Moment) {
-  t.add(
-    "task.instruction",
-    {
-      message_id: "msg_showcase_follow_up",
-      message: FOLLOW_UP,
-      from: "parent",
-      delivery: "queue",
-    },
-    9000,
-  )
-    .add("task.queued", {}, 100)
-    .add("task.started", { turn: 2 }, 300);
-
-  const reading = t.toolStart("Read", { file_path: "src/auth/refresh.ts" });
-  if (step < STEP.done) return undefined;
-  t.toolDone(reading, "31\t  return token.exp <= Date.now() / 1000;");
-
-  return addReply(t, 2, followUpReview, streamed);
-}
-
 /** The task, events and clock at a moment. */
-export function storyAt(moment: Moment) {
-  const { step } = moment;
+export function storyAt({ step, streamed = 1 }: Moment) {
   const t = new Timeline(storyTask.id, startedAt, 1);
-  let draft = addReview(t, moment);
-  if (step >= STEP.following) draft = addFollowUp(t, moment);
+  begin(t, ["AskUserQuestion"]);
+  const second = step >= STEP.followUp;
+  let draft: Draft | undefined;
 
-  const running =
-    step < STEP.reviewed || step === STEP.following || draft !== undefined;
+  if (step >= STEP.question) t.add("agent.input_required", { request });
+
+  if (step >= STEP.answered) {
+    t.add("agent.input_decision", {
+      request_id: request.id,
+      approved: true,
+      authority: "parent",
+      answers: { [question]: ANSWER },
+    }).add("agent.input_submitted", { approved: true }, 200);
+  }
+
+  if (step >= STEP.sharing) {
+    draft = addReply(t, 1, sharing, second ? 1 : streamed);
+  }
+
+  if (second) followUp(t, FOLLOW_UP);
+  if (step === STEP.sync) draft = addReply(t, 2, sync, streamed);
+
+  const done = (step === STEP.sharing || step === STEP.sync) && !draft;
 
   const task: Task = {
     ...storyTask,
-    status: running ? "running" : "completed",
-    turn: step < STEP.following ? 1 : 2,
-    run_started_at:
-      t.events.findLast((e) => e.type === "task.started")?.timestamp ??
-      startedAt,
+    status: done ? "completed" : "running",
+    ...(step === STEP.question && {
+      status: "waiting",
+      waiting_reason: "waiting_for_user",
+      pending_input: request,
+    }),
+    turn: second ? 2 : 1,
+    run_started_at: turnStartedAt(t),
     updated_at: t.end,
-    ...(step < STEP.reviewed && { plan: { steps: planAt(plan, step) } }),
   };
 
-  // The panel's clock: a few seconds after the latest event.
   return { task, events: t.events, draft, now: Date.parse(t.end) + 4000 };
 }

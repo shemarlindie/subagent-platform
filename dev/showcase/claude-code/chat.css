@@ -10,7 +10,7 @@ body {
   transition: grid-template-columns 400ms ease;
 }
 body.split {
-  grid-template-columns: minmax(0, 1fr) 571px;
+  grid-template-columns: minmax(0, 1fr) var(--showcase-pane-width);
 }
 .side {
   overflow: hidden;
@@ -20,7 +20,7 @@ body.split {
   border-color: color-mix(in srgb, currentcolor 12%, transparent);
 }
 .side #pane {
-  width: 571px;
+  width: var(--showcase-pane-width);
 }
 .chat {
   display: flex;
