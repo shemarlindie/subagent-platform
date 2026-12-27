@@ -286,7 +286,8 @@ Check each affected surface at narrow and wide widths and in both themes.
 - Hierarchy, spacing, alignment and typography match nearby UI.
 - Controls follow the
   [shared conventions](panel-architecture.md#shared-controls), icon-only
-  controls have accessible names, and focus order and touch targets work.
+  controls have accessible names, keyboard focus is visible and moves in a
+  logical order, and click targets are easy to use.
 - Text meets WCAG AA contrast (4.5:1 for body text, 3:1 for large text and UI
   components) in each host theme.
 

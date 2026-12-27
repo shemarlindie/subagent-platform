@@ -62,12 +62,3 @@
 .permission-message-input::placeholder {
   color: var(--muted);
 }
-@media (pointer: coarse) {
-  .permission-message-trigger,
-  .permission-message-input {
-    min-height: 44px;
-  }
-  .permission-message-input {
-    font-size: 16px;
-  }
-}

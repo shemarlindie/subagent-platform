@@ -76,6 +76,10 @@ submission.
 
 ## Layout stability
 
+Prefer a single responsive layout across panel sizes. Add device-specific
+controls, sizing or alternate layouts only when the usability benefit justifies
+the additional complexity.
+
 Keep controls in place across loading, success and failure. Reserve room for
 changing content and show progress within existing space. Preserve reading
 position when rows arrive or change size. Respect reduced motion.

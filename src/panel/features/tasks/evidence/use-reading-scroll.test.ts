@@ -612,7 +612,7 @@ test("a shrinking row's clamp during a glide keeps following", (t) => {
   ).toBeNull();
 });
 
-test.for(["wheel", "touch", "keyboard"] as const)(
+test.for(["wheel", "keyboard"] as const)(
   "%s reading intent releases following before a content resize",
   (gesture, t) => {
     const advance = useFrames(t);
@@ -630,9 +630,6 @@ test.for(["wheel", "touch", "keyboard"] as const)(
       fireEvent.wheel(viewport, { deltaY: -100, ctrlKey: true });
       expect(button()).toBeNull();
       fireEvent.wheel(viewport, { deltaY: -100 });
-    } else if (gesture === "touch") {
-      fireEvent.touchStart(viewport, { touches: [{ clientY: 100 }] });
-      fireEvent.touchMove(viewport, { touches: [{ clientY: 200 }] });
     } else {
       fireEvent.keyDown(viewport, { key: "ArrowUp" });
     }
@@ -808,25 +805,18 @@ test("stacked chat restores its anchor through the inspector's shared scroller",
   fireEvent.scroll(inspector);
   assert.equal(reading.position?.pinned, false);
 
-  view.rerender(
-    createElement(Chat, {
-      reading,
-      items: ["earlier", ...items],
-      stacked: true,
-    }),
-  );
+  const history = { reading, items: ["earlier", ...items] };
+  const stacked = createElement(Chat, { ...history, stacked: true });
+  view.rerender(stacked);
 
   assert.equal(inspector.scrollTop, 225);
   assert.deepEqual(reading.position?.anchor, { id: "b", top: -25 });
   view.unmount();
 
-  const restored = render(
-    createElement(Chat, {
-      reading,
-      items: ["earlier", ...items],
-      stacked: true,
-    }),
-  );
+  const restored = render(stacked);
 
   assert.equal(restored.getByTestId("inspector").scrollTop, 225);
+
+  restored.rerender(createElement(Chat, history));
+  assert.equal(restored.getByTestId("chat").scrollTop, 225);
 });

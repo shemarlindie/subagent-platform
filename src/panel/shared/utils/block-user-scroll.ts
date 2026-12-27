@@ -1,11 +1,7 @@
-/** Prevent a loading region from moving while preserving browser zoom gestures. */
+/** Block wheel and keyboard scrolling during loading while allowing browser zoom. */
 export function blockUserScroll(element: HTMLElement) {
   const preventWheelScroll = (event: WheelEvent) => {
     if (!event.ctrlKey) event.preventDefault();
-  };
-
-  const preventTouchScroll = (event: TouchEvent) => {
-    if (event.touches.length <= 1) event.preventDefault();
   };
 
   const preventKeyScroll = (event: KeyboardEvent) => {
@@ -25,16 +21,10 @@ export function blockUserScroll(element: HTMLElement) {
   };
 
   element.addEventListener("wheel", preventWheelScroll, { passive: false });
-
-  element.addEventListener("touchmove", preventTouchScroll, {
-    passive: false,
-  });
-
   element.addEventListener("keydown", preventKeyScroll);
 
   return () => {
     element.removeEventListener("wheel", preventWheelScroll);
-    element.removeEventListener("touchmove", preventTouchScroll);
     element.removeEventListener("keydown", preventKeyScroll);
   };
 }
