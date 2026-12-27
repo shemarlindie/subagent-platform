@@ -54,14 +54,12 @@ scheduling paths indexed, so their cost grows with the rows a request needs.
    them at the end.
 3. Keep all of a change's schema edits in this one generated migration, whether
    they change existing tables or add new ones, and plan it that way.
-4. Write any data change, such as a backfill, in one custom migration from
-   `npx drizzle-kit generate --custom --name <change>`. Keeping it out of the
-   generated SQL shows reviewers which SQL is hand-written. It runs after the
-   generated migration, in the same transaction. When a backfill reads a table
-   the change removes, generate the removal as its own migration after the
-   backfill. When it fills a new required column, rebuild the table in the
-   generated migration and fill the column there, since adding one without a
-   default fails once the table has rows.
+4. Group data changes in one custom migration with
+   `npx drizzle-kit generate --custom --name <change>`. Remove its duplicate
+   `snapshot.json` before generating the next migration. If a backfill reads a
+   table you plan to drop, generate the drop separately after the backfill. For
+   a new required column without a default, rebuild the table and fill the
+   column in the generated migration so it works on populated tables.
 5. Check a data change once against rows stored before it. For example, write a
    temporary test that copies the earlier migration folders, passes that folder
    to `openDatabase`, inserts rows, and then opens the database with every
