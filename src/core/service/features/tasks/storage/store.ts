@@ -28,7 +28,7 @@ import {
   openDatabase,
   type Database,
 } from "../../../platform/database/database.ts";
-import { chatEvents } from "./chat-events.ts";
+import { chatEvents, conversationEvents } from "./chat-events.ts";
 import {
   EVENT_PAGE_SIZE,
   insertEvent,
@@ -547,9 +547,8 @@ export class Store {
     return this.reads.rows("chat", () => chatEvents(this.orm, id, after));
   }
 
-  /** A task's Chat events of `types`, in order, for its conversation. */
-  conversationEvents(id: string, types: readonly string[]): Event[] {
-    return chatEvents(this.orm, id, 0, types);
+  conversationEvents(id: string, after: number) {
+    return conversationEvents(this.orm, id, after);
   }
 
   close() {

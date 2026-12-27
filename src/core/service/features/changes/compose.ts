@@ -1,8 +1,4 @@
-import {
-  formatPatch,
-  structuredPatch,
-  type StructuredPatchHunk as Hunk,
-} from "diff";
+import { structuredPatch, type StructuredPatchHunk as Hunk } from "diff";
 
 type Gap = { kind: "gap"; start: number; count: number };
 
@@ -248,23 +244,4 @@ export function composeHunks(
   applyHunks(document, edit);
 
   return documentHunks(document);
-}
-
-/** Render a stored net diff with Git file headers and standard zero-line ranges. */
-export function formatFileDiff(
-  path: string,
-  hunks: Hunk[],
-  created = false,
-  deleted = false,
-): string {
-  return formatPatch({
-    isGit: true,
-    isCreate: created,
-    isDelete: deleted,
-    oldFileName: created ? "/dev/null" : `a/${path}`,
-    newFileName: deleted ? "/dev/null" : `b/${path}`,
-    oldHeader: undefined,
-    newHeader: undefined,
-    hunks,
-  });
 }

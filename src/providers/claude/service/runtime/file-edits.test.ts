@@ -311,7 +311,7 @@ test("M1 NotebookEdit computes a three-context diff of the entire notebook JSON"
   ).toBe(updated);
 });
 
-test("M2 Write update computes missing hunks and drops identical content", () => {
+test("Write computes missing hunks and distinguishes an empty file from an unchanged one", () => {
   expect(
     claudeFileEdits("Write", { ...writeUpdate, structuredPatch: [] }),
   ).toEqual(claudeFileEdits("Write", writeUpdate));
@@ -331,7 +331,9 @@ test("M2 Write update computes missing hunks and drops identical content", () =>
       content: "",
       structuredPatch: [],
     }),
-  ).toEqual({ edits: [], unrecorded: [] });
+  ).toMatchObject({
+    edits: [{ path: "/repo/empty.txt", created: true, hunks: [] }],
+  });
 });
 
 test("M1 edit tools mark an unreadable edit incomplete", () => {

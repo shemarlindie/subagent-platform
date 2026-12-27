@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
-import { workspaceFilePath } from "./paths.ts";
+import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
+import { changePath, workspaceFilePath } from "./paths.ts";
 
-// changePath's own rules, such as symlink escapes, are covered with the change store.
 test("workspace file paths resolve to existing files and say why others can't open", async (t) => {
   const root = await realpath(await testDirectory(t, "workspace-path-"));
   const workspace = join(root, "workspace");
@@ -48,9 +49,45 @@ test("workspace file paths resolve to existing files and say why others can't op
       join(workspace, "src", "a.ts"),
     );
   }
-
-  await assert.rejects(
-    workspaceFilePath(join(root, "removed"), "a.ts"),
-    /workspace was removed/,
-  );
 });
+
+testDirectoryLinks(
+  "recorded paths keep the same name through aliases and deletion and exclude symlink escapes",
+  async (linkDirectory, context) => {
+    const root = await testDirectory(context, "linked-workspace-");
+    const workspace = join(root, "workspace");
+    const alias = join(root, "alias");
+    const real = join(workspace, "real");
+    const outside = join(root, "outside");
+    const git = join(workspace, ".git");
+    await mkdir(real, { recursive: true });
+    await mkdir(outside);
+    await mkdir(git);
+    await linkDirectory(workspace, alias);
+    await linkDirectory(real, join(workspace, "linked"));
+    await linkDirectory(outside, join(workspace, "escape"));
+    await linkDirectory(git, join(workspace, "metadata"));
+    const path = join(real, "file.txt");
+    await writeFile(path, "after");
+    const target = await realpath(path);
+    assert.equal(changePath(alias, target), "real/file.txt");
+    assert.equal(await workspaceFilePath(alias, "linked/file.txt"), target);
+    await rm(path);
+    assert.equal(changePath(workspace, "linked/file.txt"), "real/file.txt");
+
+    for (const path of [
+      ".",
+      "../outside/file.txt",
+      join(outside, "file.txt"),
+      ".git/config",
+      "escape/file.txt",
+      "metadata/config",
+    ]) {
+      assert.equal(changePath(workspace, path), undefined);
+    }
+
+    if (existsSync(join(workspace, ".GIT"))) {
+      assert.equal(changePath(workspace, ".GIT/config"), undefined);
+    }
+  },
+);

@@ -64,7 +64,7 @@ export interface RunContext {
     >;
     terminal(completedAt: number | undefined): void;
   };
-  /** Records a tool edit durably in the task and latest turn. */
+  /** Pass the originating turn when a child edit arrives after a follow-up. */
   fileChanged(edit: FileEdit, turn?: number): void;
   /** Reports an edit whose diff could not be captured. */
   editUnrecorded(

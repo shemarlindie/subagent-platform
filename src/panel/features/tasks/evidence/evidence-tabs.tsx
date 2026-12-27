@@ -10,7 +10,6 @@ import type { Tab, Task } from "../../../app/state/types.ts";
 import { LoadingSwap } from "../../../shared/components/loading-skeleton/loading-swap.tsx";
 import { TabList } from "../../../shared/components/tabs/tab-list.tsx";
 import { useActiveTabInView } from "../../../shared/components/tabs/use-active-tab-in-view.ts";
-import { ChangesPanel } from "../../changes/changes-panel.tsx";
 import {
   FileCitationContext,
   FileLinkContext,
@@ -26,7 +25,7 @@ import {
   useHostFileOpener,
   useTaskFileOpener,
 } from "../shared/use-task-file-opener.ts";
-import { TabLabel } from "./tab-label.tsx";
+import { canOpenTaskFiles } from "../task-workspace.ts";
 
 type EvidenceTabsProps = { task?: Task; taskId: string };
 
@@ -35,12 +34,11 @@ export function EvidenceTabs({ task, taskId }: EvidenceTabsProps) {
   const controller = useController();
   // Worker messages link files in the task workspace. Codex file citations can
   // name any path, which the host's viewer opens or declines.
-  const openFile = useTaskFileOpener(taskId);
+  const openWorkspaceFile = useTaskFileOpener(taskId);
   const openCitation = useHostFileOpener();
 
   const {
     tab,
-    changeCounts,
     activityFocus,
     events,
     droppedEvents,
@@ -49,7 +47,6 @@ export function EvidenceTabs({ task, taskId }: EvidenceTabsProps) {
     host,
   } = useSnapshot([
     "tab",
-    "changeCounts",
     "activityFocus",
     "events",
     "droppedEvents",
@@ -57,6 +54,9 @@ export function EvidenceTabs({ task, taskId }: EvidenceTabsProps) {
     "chat",
     "host",
   ]);
+
+  const available = useSnapshot((state) => canOpenTaskFiles(state, task));
+  const openFile = available ? openWorkspaceFile : undefined;
 
   // Chat reads messages with their attachments, which Activity lists too.
   const attachments = useMemo(
@@ -71,9 +71,6 @@ export function EvidenceTabs({ task, taskId }: EvidenceTabsProps) {
   );
 
   const listRef = useActiveTabInView(tab);
-
-  const counts =
-    task && changeCounts?.task === task.id ? changeCounts : undefined;
 
   const focus =
     task && activityFocus?.task === task.id ? activityFocus : undefined;
@@ -175,9 +172,6 @@ export function EvidenceTabs({ task, taskId }: EvidenceTabsProps) {
           <Tabs.Tab value="activity" id="tab-activity">
             Activity
           </Tabs.Tab>
-          <Tabs.Tab value="changes" id="tab-changes">
-            <TabLabel count={counts?.data?.files ?? 0}>Changes</TabLabel>
-          </Tabs.Tab>
           <Tabs.Tab value="details" id="tab-details">
             Details
           </Tabs.Tab>
@@ -192,9 +186,6 @@ export function EvidenceTabs({ task, taskId }: EvidenceTabsProps) {
           <FileLinkContext value={openFile}>
             <ChatPanel task={task} taskId={taskId} />
           </FileLinkContext>
-        </Tabs.Panel>
-        <Tabs.Panel value="changes">
-          <ChangesPanel task={task} taskId={taskId} />
         </Tabs.Panel>
         {/* Stays mounted so the reading position survives tab switches. */}
         <Tabs.Panel
@@ -228,13 +219,9 @@ export function EvidenceTabs({ task, taskId }: EvidenceTabsProps) {
         </Tabs.Panel>
         <Tabs.Panel
           value="details"
-          aria-busy={
-            (!task && tab === "details") ||
-            (task && !counts?.data && !counts?.error) ||
-            undefined
-          }
+          aria-busy={(!task && tab === "details") || undefined}
         >
-          <TaskDetails task={task} counts={counts} preferences={host} />
+          <TaskDetails task={task} preferences={host} />
         </Tabs.Panel>
       </Tabs.Root>
     </FileCitationContext>

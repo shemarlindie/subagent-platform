@@ -14,21 +14,13 @@ import { view } from "../ui/view.ts";
 
 type ModalDialog = Exclude<DialogState, SettingsPageDialog>;
 
-function handoffSubtitle(dialog: Extract<ModalDialog, { kind: "handoff" }>) {
-  if (dialog.target?.kind !== "changes") return dialog.task.title;
-
-  return dialog.target.scope === "turn"
-    ? "Changes · This turn"
-    : "Changes · Whole task";
-}
-
 /** A dialog's title and form. */
 function dialogContent(dialog: ModalDialog) {
   switch (dialog.kind) {
     case "handoff":
       return {
         title: dialog.target ? "Ask Claude Code" : "Bring to Claude Code",
-        subtitle: handoffSubtitle(dialog),
+        subtitle: dialog.task.title,
         form: <HandoffForm dialog={dialog} />,
       };
     case "pending-updates":
@@ -47,9 +39,7 @@ function dialogContent(dialog: ModalDialog) {
     case "project-reviews":
     case "remove-missing":
     case "remove-project":
-    case "worktree":
     case "delegate":
-    case "file":
     case "respond":
     case "attachment":
     case "draft-attachment":

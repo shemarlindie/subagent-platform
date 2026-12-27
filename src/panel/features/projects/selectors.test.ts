@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 
 import {
-  changeDirectoryCommand,
   gitInitCommand,
   projectApproved,
   projectDisplayName,
@@ -14,8 +13,8 @@ test("the Git setup command names its folder and survives shell quoting", () => 
 
   expect(gitInitCommand("C:\\Bob's notes")).toBe("git init 'C:\\Bob''s notes'");
 
-  expect(changeDirectoryCommand("\\\\server\\repo\\[Bob’s]")).toBe(
-    "Set-Location -LiteralPath '\\\\server\\repo\\[Bob’’s]'",
+  expect(gitInitCommand("\\\\server\\repo\\[Bob’s]")).toBe(
+    "git init '\\\\server\\repo\\[Bob’’s]'",
   );
 });
 

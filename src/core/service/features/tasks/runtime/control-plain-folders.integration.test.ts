@@ -12,6 +12,7 @@ import {
 } from "../../../../../../tests/support/helpers.ts";
 import { copyCommittedRepository } from "../../../../../../tests/support/repository-test-harness.ts";
 import { Workspaces } from "../../workspaces/workspace.ts";
+import { readMessages } from "../conversation/message-poll.ts";
 import { Store } from "../storage/store.ts";
 import { FileWriter, TestProvider, until } from "./control-test-harness.ts";
 import { Control } from "./control.ts";
@@ -81,7 +82,9 @@ test("a task runs in place in a plain folder and records its edits", async (cont
   assert.equal(provider.prompts.get(t.id), t.description);
 
   assert.deepEqual(
-    f.c.changes.changes(t, "task").files.map((file) => file.path),
+    readMessages(f.store, f.c.visuals, "alice", t.id, 0)
+      .messages.at(-1)
+      ?.changes?.files.map((file) => file.path),
     ["note.txt"],
   );
 });
@@ -157,7 +160,15 @@ test("a saved worktree default falls back, and only a writing task reports it", 
 });
 
 test("git init between turns clears no_git and the next turn still runs", async (context) => {
-  const f = await folders(context);
+  const provider = new TestProvider();
+
+  provider.run = async (ctx) => {
+    ctx.editUnrecorded();
+
+    return { reply: "Done" };
+  };
+
+  const f = await folders(context, provider);
   const first = await f.finished((await f.start(f.plain)).id);
   assert.equal(first.no_git, true);
 
@@ -168,6 +179,12 @@ test("git init between turns clears no_git and the next turn still runs", async 
   assert.equal(second.status, "completed", second.error);
   assert.equal(second.no_git, undefined);
   assert.equal(second.base_commit, undefined);
+  const { messages } = readMessages(f.store, f.c.visuals, "alice", first.id, 0);
+
+  assert.deepEqual(
+    messages.filter((m) => m.kind === "reply").map((m) => m.changes?.no_git),
+    [true, false],
+  );
 });
 
 test("a removed .git doesn't fail the task's next new session", async (context) => {

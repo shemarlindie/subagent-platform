@@ -106,8 +106,9 @@ zip URL that
 redirects to, and the zip's SHA-256. Then update the names that `desktop.html`
 imports and `renderer.ts` loads until captures pass.
 
-Captures run the mod in an isolated project where a local endpoint rejects model
-calls. Check native focus, scrolling and app shortcuts in the app itself.
+Captures run the mod in an isolated project without model calls. Replay can show
+file links as plain text. Check file opening, focus, scrolling and shortcuts
+[in Claude Desktop](claude-code-mod.md#check-in-claude-desktop).
 
 Omit `--task` to use a prepared scene. `--help` lists them. The default, `task`,
 shows the question form.
@@ -193,7 +194,7 @@ host link and ordered actions. The command saves `panel.mp4` in `--dir`. Use
 
 ```sh
 npm run panel:record -- '/?surface=claude-code&dw_task=preview-edit-log' \
-  --click '[data-press-key="tab-changes"]' --wait 'text=added.txt' --dir tabs
+  --click '[data-press-key="conversation"]' --wait 'text=added.txt' --dir tabs
 ```
 
 For other captures, run a [script](#screenshot-scripts) that calls `record` with
@@ -296,13 +297,12 @@ storage. Override saved choices in a link with `surface` (`codex` or
 `width` (`360`, `480`, `760` or `fill`).
 
 Choose **Launch > Task** to pick a fixture on either surface. Links can open a
-task tab (`chat`, `changes` or `details`, plus `activity` in Codex) or a
-settings section.
+task tab (`chat` or `details`, plus `activity` in Codex) or a settings section.
 
 - Codex opens by default. Try
   `/?display=fullscreen&launch=global&dw_task=preview-plan&dw_tab=chat`.
 - For Claude Code, try
-  `/?surface=claude-code&dw_task=preview-edit-log&dw_tab=changes` or
+  `/?surface=claude-code&dw_task=preview-edit-log&dw_tab=chat` or
   `/?surface=claude-code&dw_page=settings&dw_section=about`. The Bridge log
   skips successful update polls. Switching surfaces or closing the tab ends the
   CLI session.
@@ -349,12 +349,6 @@ one with `dw_task=<id>`.
 
 Read marks and queued messages reset when the preview reloads. To check adding a
 folder without Git, use a path with `no-git` in it in **Manage projects…**.
-
-Changes fixtures in `dev/panel/scenarios/change-fixtures.ts` replay recorded
-edits into real temporary Git repositories for file previews and worktree
-actions. Worktree actions change these repositories. A Vite restart or a service
-source edit rebuilds them. To get fresh state without restarting a shared dev
-host, start another with `npx vite --port <port> --strictPort`.
 
 ## Measurement
 

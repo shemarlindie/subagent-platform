@@ -7,17 +7,17 @@ import { fileUrl, hostPath } from "./worker-markdown.tsx";
 
 type FileActionsProps = {
   path: string;
-  /** Only verified artifacts can open. A citation is just a path. */
+  /** Only verified paths can open. A citation is just a path. */
   openable?: boolean;
 };
 
-/** Copies a file's path, and opens a verified artifact in the terminal. */
 export function FileActions({ path, openable = false }: FileActionsProps) {
+  const href = openable && isTerminal() && fileUrl(path);
   const id = `file:${path}`;
 
   return (
     <PageLinks>
-      {openable && isTerminal() && <Link href={fileUrl(path)} label="Open" />}
+      {href && href.length <= 2048 && <Link href={href} label="Open" />}
       <Action
         id={openable ? "copy-path" : "copy-reference"}
         icon={copyIcon(id)}

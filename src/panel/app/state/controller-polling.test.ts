@@ -801,17 +801,17 @@ test("refreshes during and after a save keep the preview's wrap choice", async (
   await controller.start();
 
   const settings = () => controller.getSnapshot().panelSettings;
-  const seen = [settings().changes_wrap_lines];
+  const seen = [settings().attachment_wrap_lines];
 
   controller.subscribe(() => {
-    const wrapped = settings().changes_wrap_lines;
+    const wrapped = settings().attachment_wrap_lines;
     if (seen.at(-1) !== wrapped) seen.push(wrapped);
   });
 
   const write = transport.holdNext("update_settings");
-  const saving = controller.panelSettings.set("changes_wrap_lines", true);
+  const saving = controller.panelSettings.set("attachment_wrap_lines", true);
   await write.started;
-  expect(settings().changes_wrap_lines).toBe(true);
+  expect(settings().attachment_wrap_lines).toBe(true);
 
   const old = { ...panelSettingsDefaults, row_icons: true };
   transport.handler = (name) => (name === "view.settings" ? old : undefined);
@@ -821,7 +821,7 @@ test("refreshes during and after a save keep the preview's wrap choice", async (
   const read = transport.holdNext("view.settings");
   const refreshing = controller.refresh();
   await read.started;
-  const saved = { ...old, changes_wrap_lines: true };
+  const saved = { ...old, attachment_wrap_lines: true };
   transport.handler = (name) => (name === "view.settings" ? saved : undefined);
   write.resolve({ values: { panel: saved } });
   await saving;

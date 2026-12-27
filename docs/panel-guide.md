@@ -8,7 +8,6 @@ Use the panel to follow tasks, answer workers and review their changes:
 | Start or steer a task  | Ask in chat                           | Ask in chat, or use **New task** and the message box in a task    |
 | Read the conversation  | **Conversation**                      | **Chat**, with every tool call in **Activity**                    |
 | Answer a worker        | **Needs you**, or tell Claude in chat | **Chat**                                                          |
-| Review edits           | **Changes**                           | **Changes**                                                       |
 | Change settings        | **Manage → Settings**                 | **Settings** in the panel header                                  |
 | See other chats' tasks | **Manage → All conversations**        | Open the panel from the sidebar                                   |
 
@@ -143,28 +142,13 @@ Code**. You can edit the message before it's sent.
 
 ## Review changes
 
-**Changes** lists the files a task edited, for the whole task or only its latest
-turn. The record stays after you commit the files or remove the worktree. Some
-edits can't be recorded, and the view says so when that happens. See
-[Recording limits](mcp-reference.md#recording-limits).
+Look below the worker's reply in **Conversation** or **Chat**. If the turn
+failed or stopped before a reply, look at the end of that turn. Line totals
+exclude files with [incomplete edits](mcp-reference.md#recording-limits).
 
-In Claude Code, select a file or **Ask Claude Code** to have Claude go through
-the changes with you. The Codex panel shows the diffs.
-
-In Codex, **Preview** shows a file as it is now, including later edits by
-others. **Viewed** collapses a file until it changes again.
-
-### Worktree actions
-
-The service never merges a worktree's changes. In Codex, **Changes** gives you
-the checkout, diff and push commands, and two ways to clean up:
-
-- **Remove worktree** keeps the branch, and asks before it discards uncommitted
-  changes.
-- **Delete local branch** is a separate step. Remote branches stay.
-
-If you message the task later, its worktree is created again from the branch, or
-from the original commit if the branch is gone.
+Select a filename to open the current file, which can include later edits by
+others. [Claude Code file links](host-capabilities.md#claude-code) depend on
+where you run the pane.
 
 ## Manage tasks
 
@@ -178,9 +162,9 @@ Archiving stops pending work and discards queued messages. An hour later, the
 service removes the task's worktree unless it has uncommitted changes or a
 command may still be running. The branch stays.
 
-To restore a task, send it a message or unarchive it. Archived tasks are under
-**Manage → Archived tasks** in Claude Code and **Projects → View archived
-tasks** in Codex.
+To restore a task, [send it a message](task-continuation.md#continue-a-task) or
+unarchive it. Archived tasks are under **Manage → Archived tasks** in Claude
+Code and **Projects → View archived tasks** in Codex.
 
 ### Delete tasks
 

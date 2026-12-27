@@ -1,7 +1,7 @@
 import type { PanelTask } from "../../../core/shared/tasks/task-list.ts";
 
 export type Task = PanelTask;
-export type Tab = "chat" | "changes" | "activity" | "details";
+export type Tab = "chat" | "activity" | "details";
 
 export type Filter =
   "all" | "active" | "attention" | "completed" | "failed" | "unread";

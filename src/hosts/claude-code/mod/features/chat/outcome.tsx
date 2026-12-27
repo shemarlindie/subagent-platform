@@ -11,9 +11,9 @@ import { Box } from "../../ui/elements.ts";
 import { Failure, Help } from "../../ui/feedback.tsx";
 import { NavRow } from "../../ui/nav-row.tsx";
 import { view } from "../../ui/view.ts";
-import { taskLinks } from "../inspector/navigation.ts";
 import { closePreview, inspect } from "../inspector/preview.ts";
 import { messageTime } from "./chat-timeline.ts";
+import { TurnFiles } from "./turn-files.tsx";
 
 /** Summarize a turn even if it ended without a reply. */
 function turnFacts(turn: TurnOutcome) {
@@ -22,25 +22,40 @@ function turnFacts(turn: TurnOutcome) {
       turn.outcome
     ],
     messageTime(turn.timestamp),
-    formatDuration(turn.runtime_ms),
+    turn.runtime_ms !== null && formatDuration(turn.runtime_ms),
     typeof turn.cost_usd === "number" && `~${formatCost(turn.cost_usd)}`,
   ];
 
   return facts.filter(Boolean).join(" · ");
 }
 
-type MessageFooterProps =
+type MessageFooterProps = { task: Task; replyLength?: number } & (
   | { message: ConversationMessage; outcome?: undefined }
-  | { message?: ConversationMessage; outcome: TurnOutcome };
+  | { message?: ConversationMessage; outcome: TurnOutcome }
+);
 
 /** Sent messages align right. Only worker messages have a More menu. */
-export function MessageFooter({ message, outcome }: MessageFooterProps) {
+export function MessageFooter({
+  task,
+  message,
+  outcome,
+  replyLength,
+}: MessageFooterProps) {
   const worker = message?.from === "worker";
   const kind = worker ? "response" : "sent";
   const detail = outcome ? turnFacts(outcome) : messageTime(message.timestamp);
+  const result = message?.changes ? message : outcome;
 
   return (
     <Box flexDirection="column" gap="xs">
+      {result?.changes && (
+        <TurnFiles
+          task={task}
+          turn={result.turn}
+          changes={result.changes}
+          replyLength={replyLength}
+        />
+      )}
       <Box columnGap="xs" alignItems="center" justifyContent="flex-end">
         <Box flexGrow={worker || outcome ? 1 : 0} flexShrink={1}>
           <Help>{detail}</Help>
@@ -84,21 +99,12 @@ export function ReplyActions({ task, message }: ReplyActionsProps) {
           icon={copyIcon("reply-copy")}
           onPress={copyPress("reply-copy", message.text)}
         />
-        {message.turn === task.turn && (
-          <NavRow id="reply-changes" {...taskLinks.changes} />
-        )}
         {state.conversation && message.kind === "reply" && (
           <NavRow
             id="ask-reply"
             icon="send"
             label="Ask Claude Code"
-            onPress={() =>
-              controller.prepareHandoff(
-                task,
-                { kind: "reply", id: message.id },
-                message.text,
-              )
-            }
+            onPress={() => controller.prepareHandoff(task.id, message)}
           />
         )}
         <NavRow

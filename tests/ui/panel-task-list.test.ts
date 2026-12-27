@@ -183,7 +183,7 @@ test("evidence tabs support keyboard arrows and keep tab focus through refresh",
     ),
   );
 
-  await user.keyboard("{ArrowRight}{ArrowRight}");
+  await user.keyboard("{ArrowRight}");
 
   await waitFor(() =>
     assert.equal(

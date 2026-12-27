@@ -1,4 +1,11 @@
-import type { ChatItem } from "./chat.ts";
+import type { Event } from "../../events/types.ts";
+import type { Task } from "../model.ts";
+import { chatItems, type ChatItem } from "./chat.ts";
+import {
+  showsTurnFiles,
+  type ConversationEntry,
+  type ConversationMessage,
+} from "./messages.ts";
 
 /** The fewest items a page of Chat holds, unless it reaches an end. */
 const CHAT_PAGE_SIZE = 50;
@@ -31,6 +38,29 @@ export type ChatWindow = {
   /** Items remain after what this read returned. */
   newer?: true;
 };
+
+/** Return the page and the rows that need attachments or turn files, including refreshed rows. */
+export function chatPage(task: Task, events: Event[], args: ChatWindowArgs) {
+  const window = chatWindow(chatItems(task, events), args);
+  const { earlier = [], items, later = [] } = window;
+  const sent = new Map<string, ConversationMessage>();
+  const results: ConversationEntry[] = [];
+
+  for (const item of [...earlier, ...items, ...later]) {
+    if (item.kind !== "message" && item.kind !== "outcome") continue;
+    const entry = item.kind === "message" ? item.message : item;
+
+    if (entry.kind !== "outcome" && entry.from !== "worker") {
+      sent.set(entry.id, entry);
+    } else if (showsTurnFiles(entry)) {
+      results.push(entry);
+    }
+  }
+
+  const next_cursor = Math.max(args.after, events.at(-1)?.id ?? 0);
+
+  return { page: { ...window, next_cursor }, sent, results };
+}
 
 /**
  * The start of the turn holding `index`: the item after the last turn outcome
@@ -101,7 +131,12 @@ export function chatWindow(
 
   const shown = items
     .slice(start, end)
-    .filter((item) => after === 0 || item.event_id > after);
+    .filter(
+      (item) =>
+        after === 0 ||
+        item.event_id > after ||
+        (item.kind === "message" && (item.files_event_id ?? 0) > after),
+    );
 
   const first = older && start > 0 ? pageStart(items, start) : start;
   const last = newer && end < items.length ? pageEnd(items, end) : end;

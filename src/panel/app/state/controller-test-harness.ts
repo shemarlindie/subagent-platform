@@ -198,12 +198,6 @@ export class FakeTransport implements Transport {
       app_list_tasks: { tasks: this.tasks },
       "view.activity": { events: [] },
       app_record_timing: {},
-      app_get_change_counts: {
-        scope: "task",
-        files: 0,
-        additions: 0,
-        deletions: 0,
-      },
       "view.chat": { items: [], next_cursor: 0 },
       "view.pending": { tasks: [] },
       "view.settings": panelSettingsDefaults,

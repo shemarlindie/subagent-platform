@@ -3,8 +3,10 @@ import { open, realpath, stat, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 
 import { AttachmentError } from "../../../shared/attachments/attachment-error.ts";
-import { documentMime } from "../../../shared/attachments/file-type.ts";
-import { isBinary } from "../../../shared/changes/changes.ts";
+import {
+  documentMime,
+  isBinary,
+} from "../../../shared/attachments/file-type.ts";
 import { changePath } from "../changes/paths.ts";
 
 const CHUNK_BYTES = 64 * 1024;

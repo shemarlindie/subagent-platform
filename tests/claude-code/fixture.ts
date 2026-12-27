@@ -1,6 +1,7 @@
 import type { On } from "claude-code";
 import { mock, type Engine } from "claude-code/testing";
 
+import type { TurnChanges } from "../../src/core/shared/changes/turn-changes.ts";
 import type { ReviewGroup } from "../../src/core/shared/projects/project-review.ts";
 import type { ChatMessage } from "../../src/core/shared/tasks/conversation/chat.ts";
 import type { TaskDeletionPreview } from "../../src/core/shared/tasks/deletion-contract.ts";
@@ -15,6 +16,7 @@ const target = { id: "audit", title: "Audit", repository };
 
 const task = {
   ...target,
+  workspace: repository,
   provider: "codex",
   worker_profile: "reviewer",
   conversation_id: thread,
@@ -55,7 +57,7 @@ export async function openPane($: Engine, on: On) {
   const answers: Record<string, unknown>[] = [];
   const otherTasks: Partial<PanelTask>[] = [];
 
-  function reply(text: string) {
+  function reply(text: string, changes?: TurnChanges) {
     const event_id = messages.length + 1;
     const id = "reply-" + event_id;
 
@@ -71,6 +73,7 @@ export async function openPane($: Engine, on: On) {
         from: "worker",
         kind: "reply",
         text,
+        changes,
       },
     });
   }
@@ -100,7 +103,7 @@ export async function openPane($: Engine, on: On) {
       revision: `fixture:${messages.length}:${otherTasks.length}:${reviews.length}`,
       view: {
         settings: {},
-        projects: [],
+        projects: [{ repository, kind: "repository" }],
         project_reviews: reviews,
         pending: { tasks: [] },
         list: {
@@ -162,13 +165,14 @@ export async function openPane($: Engine, on: On) {
         reads.push(Number(args.through));
 
         return { unread: false, through: args.through };
+      case "app_get_task_file_path":
+        return { path: `${repository}/${String(args.path)}` };
       case "app_preview_task_deletion":
         return preview(args.delete_agent_task === true);
       case "app_delete_tasks":
         removal.submitted.push(args);
 
         return {};
-      case "app_get_change_counts":
       case "app_record_timing":
         return {};
       default:

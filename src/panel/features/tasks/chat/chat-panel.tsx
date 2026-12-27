@@ -1,4 +1,11 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import type { BudgetRaise } from "../../../../core/shared/tasks/model.ts";
 import {
@@ -16,6 +23,8 @@ import { useNewMessagesFrom } from "../unread/use-new-messages-from.ts";
 import { composerMode, draftRow } from "./chat-model.ts";
 import { ChatProgress } from "./chat-progress.tsx";
 import { Composer } from "./composer/composer.tsx";
+import { fileNumberFormat, gitSetup } from "./files/file-summary.ts";
+import { TurnFilesContext } from "./files/turn-files.tsx";
 import { MessageQueue } from "./queue/message-queue.tsx";
 import { ChatTimeline } from "./timeline/chat-timeline.tsx";
 
@@ -89,6 +98,7 @@ export const ChatPanel = memo(function ChatPanel({
     viewportRef,
     pinned,
     setFollowing,
+    onReaderResize,
     positionRestored,
     reconcileAfterContentChange,
     resumeFollowing,
@@ -169,22 +179,67 @@ export const ChatPanel = memo(function ChatPanel({
   };
 
   const unread = Boolean(task?.unread);
+  const command = useSnapshot((state) => gitSetup(task, state.projects));
+  const locale = useSnapshot((state) => state.host.locale);
+  const removed = task?.workspace_removed;
+
+  const disclosure = useRef<{ element: HTMLElement; height: number }>(
+    undefined,
+  );
+
+  const files = useMemo(
+    () => ({
+      removed,
+      command,
+      numbers: fileNumberFormat(locale),
+      onToggle(element: HTMLElement) {
+        if (disclosure.current?.element !== element) {
+          disclosure.current = {
+            element,
+            height: element.getBoundingClientRect().height,
+          };
+        }
+      },
+    }),
+    [removed, command, locale],
+  );
+
+  // A quick double toggle can finish without resizing anything. Only hold
+  // the reader's place on frames where the disclosure itself changed height.
+  const onContentChange = useCallback(() => {
+    const current = disclosure.current;
+
+    if (current?.element.isConnected) {
+      const height = current.element.getBoundingClientRect().height;
+
+      if (height !== current.height) {
+        current.height = height;
+
+        return onReaderResize();
+      }
+    }
+
+    disclosure.current = undefined;
+    reconcileAfterContentChange();
+  }, [onReaderResize, reconcileAfterContentChange]);
 
   return (
     <div className="chat chat-with-history">
-      <ChatTimeline
-        key={taskId}
-        agentFooter={agentFooter}
-        task={task}
-        viewportRef={viewportRef}
-        positionRestored={positionRestored}
-        onContentChange={reconcileAfterContentChange}
-        onRendered={restoreChat}
-        budgetRaise={budgetRaise}
-        onBudgetRaiseChange={changeBudgetRaise}
-        onBudgetApply={applyBudgetRaise}
-        newMessages={divider}
-      />
+      <TurnFilesContext value={files}>
+        <ChatTimeline
+          key={taskId}
+          agentFooter={agentFooter}
+          task={task}
+          viewportRef={viewportRef}
+          positionRestored={positionRestored}
+          onContentChange={onContentChange}
+          onRendered={restoreChat}
+          budgetRaise={budgetRaise}
+          onBudgetRaiseChange={changeBudgetRaise}
+          onBudgetApply={applyBudgetRaise}
+          newMessages={divider}
+        />
+      </TurnFilesContext>
       <div className="chat-footer">
         {/* Never replace a saved reading position with the empty loading layout. */}
         <ScrollLatestButton

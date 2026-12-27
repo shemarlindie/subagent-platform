@@ -149,16 +149,10 @@ export class PersistedDialogs {
     }
   }
 
-  /** Opens `dialog` with a seeded draft, above the open dialog when `stack` is set. */
-  seed(dialog: DialogState, draft: PersistedDialogDraft, stack: boolean) {
-    if (!canPersistDialog(dialog)) {
-      return;
+  seed(dialog: DialogState, draft: PersistedDialogDraft) {
+    if (canPersistDialog(dialog)) {
+      this.dialogs = [{ ...persistDialog(dialog), draft }];
     }
-
-    this.dialogs = [
-      ...(stack ? this.dialogs : []),
-      { ...persistDialog(dialog), draft },
-    ];
   }
 
   /** Forgets the open dialog. */

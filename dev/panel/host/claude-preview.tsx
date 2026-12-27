@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { randomId } from "../../../src/panel/shared/utils/random-id.ts";
 import type {
   PreviewCommand,
   PreviewEvent,
@@ -22,8 +23,8 @@ function linkedView(task?: string) {
     throw new Error("Unknown fixture task: " + task);
   }
 
-  if (tab && (!task || !["chat", "changes", "details"].includes(tab))) {
-    throw new Error("Use dw_task with dw_tab=chat, changes or details.");
+  if (tab && (!task || !["chat", "details"].includes(tab))) {
+    throw new Error("Use dw_task with dw_tab=chat or details.");
   }
 
   return { task, tab: tab ?? undefined };
@@ -62,7 +63,7 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
     const hot = import.meta.hot;
     const iframe = frame.current;
     if (!hot || !iframe) return;
-    const key = crypto.randomUUID();
+    const key = randomId();
     const pending = new Map<string, PromiseWithResolvers<unknown>>();
     let view: Desktop | undefined;
     let closed = false;
@@ -111,7 +112,7 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
             desktop.document.documentElement.dataset.mode = theme.current;
 
             desktop.relay = (method, fields) => {
-              const id = crypto.randomUUID();
+              const id = randomId();
               const call = Promise.withResolvers<unknown>();
               pending.set(id, call);
               send({ action: "request", id, method, fields });

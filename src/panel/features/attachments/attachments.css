@@ -51,12 +51,6 @@
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
-.attachment-added {
-  color: var(--success);
-}
-.attachment-removed {
-  color: var(--danger);
-}
 .attachment-row-toggle {
   flex: none;
   height: 24px;

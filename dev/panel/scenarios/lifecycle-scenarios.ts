@@ -264,7 +264,6 @@ const interrupted = lifecycle(
     { turn: 1, outcome: "interrupted", runtime_ms: 70000, cost_usd: 0 },
   ],
   ["task.interrupted"],
-  // A second turn, so the Changes tab offers This turn.
   [
     "task.instruction",
     {
@@ -284,7 +283,6 @@ const interrupted = lifecycle(
   ["task.interrupted", { reason: "service_restart" }],
 );
 
-// --- Changes: a 60-file diff from large-files.ts, for the Changes tab -------
 const build = lifecycle(
   "preview-build",
   105,
@@ -304,7 +302,6 @@ const build = lifecycle(
   ["task.completed"],
 );
 
-// --- Changes: every file in large-files.ts, for the file previews ----------
 const profile = lifecycle(
   "preview-profile",
   107,
@@ -313,7 +310,7 @@ const profile = lifecycle(
   [
     "agent.reply",
     {
-      text: "Wrote the build profile and its reports: the build log, size reports and a dependency graph.",
+      text: "Wrote size reports for the API and web builds and updated the dependency graph.",
       turn: 1,
     },
   ],
@@ -396,7 +393,6 @@ export const lifecycleTasks: Task[] = [
     error: "Worker stopped: reached the maximum number of turns.",
     runtime_ms: 310000,
     cost_usd: 1.18,
-    // Its worktree was removed; the Changes tab names the branch.
     ...worktree("preview-failed"),
     workspace_removed: true,
     ...timestamps(30, 6),

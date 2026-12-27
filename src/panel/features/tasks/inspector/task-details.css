@@ -1,14 +1,5 @@
-.task-details-loading-swap,
-.task-details-value-swap {
+.task-details-loading-swap {
   min-width: 0;
-}
-.task-details-value-swap {
-  max-width: 100%;
-  vertical-align: baseline;
-}
-.task-details .task-details-value-swap > .loading-swap-skeleton,
-.task-details .task-details-value-swap > .loading-swap-content {
-  align-items: baseline;
 }
 .task-details .facts {
   grid-template-columns: minmax(128px, max-content) minmax(0, 1fr);
@@ -100,29 +91,6 @@
 .task-details-skeleton-meta-limit {
   height: 6px;
   border-radius: 999px;
-}
-.task-details-changes-skeleton {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-  min-height: 1lh;
-}
-.task-details-changes-value-swap {
-  min-width: 172px;
-  min-height: 1lh;
-}
-.task-details-changes-skeleton .skeleton-shape {
-  height: 6px;
-  border-radius: 999px;
-}
-.task-details-changes-count {
-  width: 46px;
-}
-.task-details-changes-files {
-  width: 38px;
-}
-.task-details-changes-state {
-  width: 72px;
 }
 .estimated-cost-label {
   display: inline-flex;

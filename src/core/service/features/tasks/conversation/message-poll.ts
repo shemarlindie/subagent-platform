@@ -2,11 +2,14 @@ import type { Event } from "../../../../shared/events/types.ts";
 import { toWindowsPath } from "../../../../shared/filesystem/wsl-paths.ts";
 import {
   conversation,
-  MESSAGE_EVENTS,
+  showsTurnFiles,
+  type ConversationEntry,
 } from "../../../../shared/tasks/conversation/messages.ts";
+import { turnResults } from "../../../../shared/tasks/conversation/turn-results.ts";
 import { busyStatuses } from "../../../../shared/tasks/model.ts";
 import { planSummary } from "../../../../shared/tasks/plan.ts";
 import { wslPaths } from "../../../platform/wsl/windows-host.ts";
+import { attachTurnChanges } from "../../changes/turn-files.ts";
 import type { Visuals } from "../../visuals/visuals.ts";
 import type { Store } from "../storage/store.ts";
 import type { Drafts } from "./drafts.ts";
@@ -95,27 +98,40 @@ export async function pollMessages(
   };
 }
 
-function readMessages(
+/** Both parent tools read the same entries and request only their file lists. */
+export function readMessages(
   store: Store,
   visuals: Visuals,
   owner: string,
   id: string,
   after: number,
+  messageId?: string,
 ) {
   const task = store.get(id, owner);
-
-  const events = store.conversationEvents(id, [
-    ...MESSAGE_EVENTS,
-    "task.turn_ended",
-    "agent.input_required",
-  ]);
-
+  const events = store.conversationEvents(id, after);
+  const { outcomes, updates } = turnResults(events);
   const wsl = wslPaths();
 
-  // A read from the start includes the request, which has no event.
-  const messages = conversation(task, events, (file) =>
+  const entries: ConversationEntry[] = conversation(task, events, (file) =>
     toWindowsPath(wsl, visuals.path(id, file)),
-  ).filter((m) => m.event_id > after || (after === 0 && m.kind === "request"));
+  );
+
+  for (const outcome of outcomes.values()) {
+    if (showsTurnFiles(outcome)) entries.push(outcome);
+  }
+
+  const selected = entries.filter((m) => {
+    if (messageId !== undefined) return m.id === messageId;
+    if (!after || m.event_id > after) return true;
+
+    return m.kind === "reply" && (updates.get(m.turn) ?? 0) > after;
+  });
+
+  attachTurnChanges(store.database, id, selected.filter(showsTurnFiles));
+
+  const messages = selected
+    .filter((m) => m.kind !== "outcome" || m.changes)
+    .sort((a, b) => a.event_id - b.event_id);
 
   return {
     task,
@@ -126,7 +142,9 @@ function readMessages(
       events.some(
         (e) =>
           e.id > after &&
-          (e.type === "task.turn_ended" || e.type === "agent.input_required"),
+          (e.type === "task.turn_ended" ||
+            e.type === "agent.input_required" ||
+            e.type === "task.interrupted"),
       ),
   };
 }

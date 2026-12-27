@@ -30,9 +30,12 @@ export const fileUrl = (servicePath: string) => {
   );
 };
 
-/** A Markdown link to a file, labeled with its name. */
-export const fileLink = (path: string, href = fileUrl(path)) =>
-  `[${fileName(path).replace(/[\\[\]`*_]/g, "\\$&")}](${href})`;
+const markdownLink = (label: string, href: string) =>
+  `[${label.replace(/[\\[\]`*_]/g, "\\$&")}](${href})`;
+
+/** Keep the complete destination even when a row shortens its label. */
+export const fileLink = (path: string, label = fileName(path)) =>
+  markdownLink(label, fileUrl(path));
 
 /** Resolve links once. Only authored links can have a line suffix. */
 function linkFiles(text: string, folder?: string) {
@@ -52,8 +55,8 @@ function linkFiles(text: string, folder?: string) {
   return citationParts(text)
     .map((part) => {
       if (typeof part !== "string") {
-        return fileLink(
-          part.path,
+        return markdownLink(
+          fileName(part.path),
           target(part.path) ?? markdownPath(part.path),
         );
       }

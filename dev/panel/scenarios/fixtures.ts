@@ -42,7 +42,7 @@ import {
 } from "./managed-policy-scenarios.ts";
 import { planTasks, planTimelines } from "./plan-scenarios.ts";
 import { reviewTasks } from "./project-reviews.ts";
-import { projectTasks } from "./project-scenarios.ts";
+import { notesTimeline, projectTasks } from "./project-scenarios.ts";
 import {
   promptCacheTasks,
   promptCacheTimelines,
@@ -168,6 +168,7 @@ export const previewEvents: Event[] = [
   ...childPlan.events,
   ...attachmentTimeline.events,
   ...editLogTimeline.events,
+  ...notesTimeline.events,
   ...crashedWorktree.events,
   ...liveConversationEvents,
   ...[

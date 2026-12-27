@@ -1,5 +1,4 @@
 import type { DraftFile } from "../../../features/attachments/draft-file.ts";
-import type { ChangesReading } from "../../../features/changes/changes-reading.ts";
 import type { DelegateValues } from "../../../features/delegation/delegate-values.ts";
 import type { ReadingState } from "../../../features/tasks/evidence/reading-state.ts";
 import type { PlanCollapse } from "../../../features/tasks/plan/plan-collapse.ts";
@@ -28,12 +27,9 @@ export type TaskSessionState = FilesDraft & {
   reading: {
     chat: ReadingState;
     activity: ReadingState;
-    changes: ChangesReading;
   };
   /** Whether the user collapsed or expanded the worker's current plan. */
   planCollapse?: PlanCollapse;
-  /** Changed files the reader marked viewed: each path's change signature. */
-  viewedChanges: ReadonlyMap<string, string>;
 };
 
 type QuestionSessionState = {
@@ -71,8 +67,7 @@ const defaults = {
   task: (): TaskSessionState => ({
     tab: "chat",
     composerDraft: "",
-    reading: { chat: {}, activity: {}, changes: { open: new Map() } },
-    viewedChanges: new Map(),
+    reading: { chat: {}, activity: {} },
   }),
   question: (): QuestionSessionState => ({}),
   newTask: (): NewTaskSessionState => ({ draft: {} }),

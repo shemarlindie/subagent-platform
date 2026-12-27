@@ -2,6 +2,7 @@ import type { EventPayloadMap } from "../../../../shared/events/event-contract.t
 import type { EventType } from "../../../../shared/events/event-types.ts";
 import { eventPayload } from "../../../../shared/events/payload.ts";
 import { withSessionOption } from "../../../../shared/providers/options.ts";
+import { TurnEdits } from "../../changes/turn-edits.ts";
 import type { Provider, RunContext } from "../../providers/types.ts";
 import type { ActiveTurn } from "./active-turn.ts";
 import type { Control } from "./control.ts";
@@ -19,12 +20,13 @@ export function runContext(
   const t = a.task;
   const planUpdated = planRecorder(c.store, t);
   const retains = !!provider.retainsExecution;
+  const edits = new TurnEdits(c.store, t);
 
   return {
     task: t,
     execution: retains
       ? {
-          ...retainedRoots(c, provider, a),
+          ...retainedRoots(c, provider, a, edits),
           submissionId: c.store.messages.submissionId(t.id),
           submitting: (id) => submittingSteer(c.store, t, id),
           rejected: (id) => rejectedSteer(c.store, t, id),
@@ -36,9 +38,9 @@ export function runContext(
       : undefined,
     taskFolder: c.taskData.folder(t.id),
     attachments: c.attachments.folder(t.id),
-    fileChanged: (edit, turn) => c.changes.record(t, edit, turn),
+    fileChanged: (edit, turn) => edits.record(edit, turn),
     editUnrecorded: (path, source, turn) =>
-      c.changes.unrecorded(t, path, source, turn),
+      edits.unrecorded(path, source, turn),
     signal: a.abort.signal,
     promptSent: () => a.promptReceived(),
     promptHeld: () => {

@@ -56,13 +56,12 @@ type Tab = {
   relay?: Awaited<ReturnType<typeof openPane>>;
 };
 
-/** One fixture CLI per local Vite connection. A remount replaces the session. */
+/** One fixture CLI per Vite connection. A remount replaces the session. */
 export function claudePreview(): Plugin {
   let comparison: ReturnType<typeof fixtureClockPlugin>["api"] | undefined;
   const prefix = "/__mod-" + crypto.randomUUID();
   let assets: Awaited<ReturnType<typeof renderer>> | undefined;
   const tabs = new Map<WebSocketClient, Tab>();
-  const local = new WeakSet<object>();
   const running = new Set<Promise<void>>();
 
   async function handle(
@@ -71,15 +70,6 @@ export function claudePreview(): Plugin {
   ) {
     const send = (event: PreviewEvent) =>
       client.send("preview:event", { key, event });
-
-    if (!local.has(client.socket)) {
-      send({
-        type: "error",
-        message: "Open the dev host on localhost to use Claude Code.",
-      });
-
-      return;
-    }
 
     const tab = tabs.get(client);
 
@@ -206,16 +196,6 @@ export function claudePreview(): Plugin {
             "Cross-Origin-Resource-Policy": "same-origin",
           })
           .end(file.body);
-      });
-
-      server.ws.on("connection", (socket, req) => {
-        if (
-          ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
-            req.socket.remoteAddress ?? "",
-          )
-        ) {
-          local.add(socket);
-        }
       });
 
       server.ws.on("preview:command", (data, client) => {

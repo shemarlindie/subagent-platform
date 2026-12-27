@@ -130,7 +130,7 @@ delegation.
 
 | Surface            | `file:` links                              | Images                            |
 | ------------------ | ------------------------------------------ | --------------------------------- |
-| Desktop            | Plain text                                 | PNG and SVG                       |
+| Desktop            | Markdown links work in local Code sessions | PNG and SVG                       |
 | Terminal           | **Open** links, if the terminal opens them | PNG in supported terminals        |
 | VS Code and mobile | Plain text                                 | SVG. PNGs show their description. |
 

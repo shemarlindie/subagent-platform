@@ -52,9 +52,9 @@
 @import "../features/file-preview/file-preview.css";
 @import "../shared/components/copy-button/copy-button.css";
 @import "../shared/components/step-nav/step-nav.css";
-@import "../features/changes/changes.css";
 @import "../shared/components/command-line/command-line.css";
 @import "../features/tasks/chat/chat.css";
+@import "../features/tasks/chat/files/turn-files.css";
 @import "../features/tasks/chat/timeline/chat-child-row.css";
 @import "../features/tasks/chat/images/viewed-images.css";
 @import "../features/tasks/plan/plan.css";

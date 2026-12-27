@@ -42,7 +42,10 @@ export function captureScenes(global: boolean) {
       "conversation",
       { wait: "Conversation turn", absent: "Loading messages…" },
     ],
-    changes: ["tab-changes", { wait: "added.txt", absent: "Loading…" }],
+    files: [
+      "conversation",
+      { wait: "5 known files", absent: "Loading messages…" },
+    ],
     worker: ["worker", { wait: "worker-compact" }],
     manage: [...menu, { wait: "manage-archived" }],
     finished: [{ wait: "task-read", absent: "Loading messages…" }],
@@ -65,7 +68,7 @@ export function captureScenes(global: boolean) {
 }
 
 const SCENE_TASKS: Record<string, string> = {
-  changes: "preview-edit-log",
+  files: "preview-edit-log",
   chat: "preview-plan",
   worker: "preview-plan",
   running: "preview-plan",

@@ -92,6 +92,7 @@ export async function awaitRetirement(
         observed: state.observed,
         started: state.started,
         patches: state.patches,
+        missingHistory: state.missingHistory,
       };
 
       return { state: following, submission: next.submission };

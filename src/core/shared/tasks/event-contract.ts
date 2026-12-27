@@ -75,6 +75,7 @@ interface TaskStatusPayload {
 export interface TaskEventPayloadMap {
   "task.started": TaskStartedPayload;
   "task.turn_ended": TaskTurnEndedPayload;
+  "task.files_updated": { service_turn: number };
   "task.instruction": TaskInstructionPayload;
   "task.queue_changed": TaskQueueChangedPayload;
   "task.session_started": TaskSessionStartedPayload;

@@ -2,14 +2,12 @@ import type {
   AttachmentPage,
   FilePage,
 } from "../../../core/shared/attachments/model.ts";
-import type { ChangedFileContent } from "../../../core/shared/changes/changes.ts";
 import type { VisualPage } from "../../../core/shared/tasks/visual.ts";
 
 export type PreviewPages = {
   app_get_attachment: AttachmentPage;
   app_get_visual: VisualPage;
   app_get_viewed_image: FilePage;
-  get_changed_file: ChangedFileContent;
 };
 
 export type Page = PreviewPages[keyof PreviewPages];

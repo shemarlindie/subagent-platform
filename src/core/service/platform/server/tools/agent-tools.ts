@@ -1,13 +1,7 @@
 import { z } from "zod";
 
 import { attachmentsSchema } from "../../../../shared/attachments/model.ts";
-import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
-import { toWindowsPath } from "../../../../shared/filesystem/wsl-paths.ts";
 import type { ManualAnswer } from "../../../../shared/projects/project-review.ts";
-import {
-  conversation,
-  MESSAGE_EVENTS,
-} from "../../../../shared/tasks/conversation/messages.ts";
 import { PARENT_SUPERVISION_PROTOCOL } from "../../../../shared/tasks/conversation/parent-protocol.ts";
 import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import {
@@ -31,6 +25,7 @@ import {
 import {
   MAX_MESSAGE_WAIT_SECONDS,
   pollMessages,
+  readMessages,
 } from "../../../features/tasks/conversation/message-poll.ts";
 import type { SendOptions } from "../../../features/tasks/runtime/send-requests.ts";
 import { RepositoryNotApproved } from "../../../features/workspaces/workspace.ts";
@@ -38,7 +33,6 @@ import {
   panelContextInput,
   resolvePanelContext,
 } from "../../panel/panel-context.ts";
-import { wslPaths } from "../../wsl/windows-host.ts";
 import {
   messageInput,
   queuedMessage,
@@ -294,7 +288,7 @@ export function agentTools(context: ToolContext) {
     }),
     list_messages: tool({
       readOnly: true,
-      description: `Read a task's conversation after a cursor: the request, messages from you and the user, worker messages, each successful turn's reply (kind reply) and a line for each visual the worker showed the user in the panel (kind visual), with the path of its file, which you can read. Pass next_cursor back as after. With wait_seconds (at most ${MAX_MESSAGE_WAIT_SECONDS}), it waits for a new message, the end of the turn or an input request. A wait that times out includes draft, the message being written. Also returns status, turn, running, pending_input, queued_messages (the queued message count) and plan progress while the worker has a plan. A plan update alone doesn't end a wait. Read what a turn changed with get_changes(scope: "turn"). ${PARENT_SUPERVISION_PROTOCOL}`,
+      description: `Read a task's conversation after a cursor: the request, messages from you and the user, worker messages, each successful turn's reply (kind reply) and a line for each visual the worker showed the user in the panel (kind visual), with the path of its file, which you can read. Pass next_cursor back as after. With wait_seconds (at most ${MAX_MESSAGE_WAIT_SECONDS}), it waits for a new message, the end of the turn or an input request. A wait that times out includes draft, the message being written. Also returns status, turn, running, pending_input, queued_messages (the queued message count) and plan progress while the worker has a plan. A plan update alone doesn't end a wait. A reply or a failed or interrupted turn without a reply (kind outcome) can include changes with the turn's net files and line counts. Incomplete files have unknown counts. unrecorded_commands means command edits may be missing. Late edits return the updated entry with the same ID. ${PARENT_SUPERVISION_PROTOCOL}`,
       schema: taskId.extend({
         after: z.number().int().nonnegative().default(0),
         wait_seconds: z
@@ -328,18 +322,17 @@ export function agentTools(context: ToolContext) {
     get_message: tool({
       readOnly: true,
       description:
-        "Read one conversation message by task and message ID, independent of the polling cursor.",
+        "Read one message or turn outcome by task and message ID, including its file summary if available, independent of the polling cursor.",
       schema: taskId.extend({ message_id: z.string().min(1) }),
       run: (a) => {
-        const task = c.store.get(a.task_id, owner);
-
-        const wsl = wslPaths();
-
-        const message = conversation(
-          task,
-          c.store.conversationEvents(task.id, MESSAGE_EVENTS),
-          (file) => toWindowsPath(wsl, c.visuals.path(task.id, file)),
-        ).find((m) => m.id === a.message_id);
+        const [message] = readMessages(
+          c.store,
+          c.visuals,
+          owner,
+          a.task_id,
+          0,
+          a.message_id,
+        ).messages;
 
         if (!message) throw new Error("Message not found");
 
@@ -349,28 +342,6 @@ export function agentTools(context: ToolContext) {
 
         return { message };
       },
-    }),
-    get_changes: tool({
-      readOnly: true,
-      description:
-        "Read the worker's recorded edits for the whole task or the latest turn as a unified diff with per-file stats. Prefer this to the worker's own account of its changes. Every page lists every file. Pass next_cursor to read more diffs. Incomplete files have no diff, and unrecorded_commands means a command changed or, in a folder without Git, may have changed files without recorded edits. Inspect those files directly. Commits and worktree removal leave these diffs unchanged. Worktree commits are on task.branch.",
-      schema: taskId.extend({
-        scope: z.enum(["task", "turn"]).default("task"),
-        cursor: z.string().max(300).optional(),
-      }),
-      run: (a) =>
-        c.changes.changes(c.store.get(a.task_id, owner), a.scope, a.cursor),
-    }),
-    get_changed_file: tool({
-      readOnly: true,
-      description:
-        "Read a changed file's current content on disk, including later edits by anyone. path must appear in the task or latest-turn changes. state is deleted for a missing file, unavailable for a removed workspace, or binary with its size for other binary files. Images are base64. Pass next_cursor for more content.",
-      schema: taskId.extend({
-        path: z.string().min(1).max(maxPathLength),
-        cursor: z.string().max(300).optional(),
-      }),
-      run: (a) =>
-        c.changes.changedFile(c.store.get(a.task_id, owner), a.path, a.cursor),
     }),
     list_events: tool({
       readOnly: true,

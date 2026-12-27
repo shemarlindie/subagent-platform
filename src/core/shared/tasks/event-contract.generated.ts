@@ -91,6 +91,9 @@ const taskStatusPayloadSchema = z.object({
 export const taskEventPayloadMapSchema = z.object({
   "task.started": taskStartedPayloadSchema,
   "task.turn_ended": taskTurnEndedPayloadSchema,
+  "task.files_updated": z.object({
+    service_turn: z.number(),
+  }),
   "task.instruction": taskInstructionPayloadSchema,
   "task.queue_changed": taskQueueChangedPayloadSchema,
   "task.session_started": taskSessionStartedPayloadSchema,

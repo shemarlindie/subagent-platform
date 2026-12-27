@@ -333,6 +333,8 @@ it.for([
       { reply: "reply from start 2" },
     ]);
 
+    expect(ctx.editUnrecorded).toHaveBeenCalledWith(undefined, "command", 1);
+
     return;
   }
 

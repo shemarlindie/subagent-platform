@@ -19,10 +19,10 @@ version and upgrade instructions under `providers.<id>` in About. Wire the
 definition and registration into the
 [composition roots](architecture.md#import-rules).
 
-| Owner                | Responsibilities                                                                                                                                   |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shared control plane | Scheduling, workspaces, recorded diffs, budget checks, task ownership, persistence, conversation messages, steers, drafts and input serialization. |
-| Provider             | Model discovery, native execution, session creation and deletion, and native permissions.                                                          |
+| Owner                | Responsibilities                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shared control plane | Scheduling, workspaces, turn file summaries, budget checks, task ownership, persistence, conversation messages, steers, drafts and input serialization. |
+| Provider             | Model discovery, native execution, session creation and deletion, and native permissions.                                                               |
 
 ## Project settings
 
@@ -139,22 +139,16 @@ unified diff against the file just before that edit. See
 [`FileEdit`](../src/core/service/features/providers/types.ts).
 
 Call `editUnrecorded(path, source)` when you know the changed file but not its
-hunks. Pass `"tool"` for an edit tool so the incomplete diff keeps its source.
+hunks. Pass `"tool"` for an edit tool so the incomplete entry keeps its source.
 The source defaults to `"command"`. Omit the path when a command changed files
 it could not name.
 
-The control plane resolves paths through `realpath`, including deleted files
-through their parent directory. It drops paths outside the task workspace or
-inside `.git`, and composes each edit into the durable task and latest-turn
-diffs immediately.
+Pass the originating turn for late child edits, even after a follow-up starts.
+The service ignores paths that resolve outside the task workspace or inside
+`.git`.
 
-Turn start clears only the latest-turn rows. Late child edits update the task
-diff, and the latest-turn diff if no newer turn has started.
-
-The changes feature owns composition and persistence. A contradictory or missing
-edit marks that file incomplete and clears its hunks, and later edits cannot
-restore that diff. See [Recorded changes](mcp-reference.md#recorded-changes) for
-reads and recording limits.
+A missing or contradictory edit leaves the file's counts unknown for the rest of
+the turn. See [Recorded changes](mcp-reference.md#recorded-changes).
 
 ### Claude edit recording
 

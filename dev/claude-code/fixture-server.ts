@@ -36,7 +36,7 @@ import { previewTasks } from "../panel/scenarios/fixtures.ts";
 import { livePreview } from "../panel/scenarios/live-preview.ts";
 import { previewPlanUsage } from "../panel/scenarios/plan-usage.ts";
 import { PREVIEW_THREAD } from "../panel/scenarios/scenario-context.ts";
-import { storyAt, storyChangeCounts } from "../showcase/claude-code/story.ts";
+import { storyAt } from "../showcase/claude-code/story.ts";
 import type { Moment } from "../showcase/story.ts";
 
 const {
@@ -81,17 +81,12 @@ async function clockValue<T>() {
   return (await (await fetch(log)).json()) as T;
 }
 
-/** The fixture service's answer, with the demo's own change totals. */
-async function serviceTool(name: string, args: Record<string, unknown>) {
-  return story && name === "app_get_change_counts"
-    ? storyChangeCounts(await clockValue<Moment>())
-    : fixtureServiceTool(name, args);
-}
-
 async function result(name: string, args: Record<string, unknown>) {
   if (name === "app_submit_input") return {};
 
-  if (FIXTURE_SERVICE_TOOLS.includes(name)) return serviceTool(name, args);
+  if (FIXTURE_SERVICE_TOOLS.includes(name)) {
+    return fixtureServiceTool(name, args);
+  }
 
   if (name === "app_wait_for_updates") {
     await new Promise((resolve) =>

@@ -2,6 +2,7 @@ import alert from "../../../../../assets/icons/alert-triangle.svg";
 import archiveAll from "../../../../../assets/icons/archive-all.svg";
 import archiveCompleted from "../../../../../assets/icons/archive-completed.svg";
 import archive from "../../../../../assets/icons/archive.svg";
+import arrowUpRight from "../../../../../assets/icons/arrow-up-right.svg";
 import checkCircleFilled from "../../../../../assets/icons/check-circle-filled.svg";
 import check from "../../../../../assets/icons/check.svg";
 import chevronDown from "../../../../../assets/icons/chevron-down.svg";
@@ -16,6 +17,7 @@ import diff from "../../../../../assets/icons/diff.svg";
 import expandDiagonal from "../../../../../assets/icons/expand-diagonal.svg";
 import eyeOff from "../../../../../assets/icons/eye-off.svg";
 import eye from "../../../../../assets/icons/eye.svg";
+import fileCode from "../../../../../assets/icons/file-code.svg";
 import folder from "../../../../../assets/icons/folder-x.svg";
 import glasses from "../../../../../assets/icons/glasses.svg";
 import image from "../../../../../assets/icons/image.svg";
@@ -32,6 +34,7 @@ import quietConstellation from "../../../../../assets/icons/quiet-constellation.
 import refresh from "../../../../../assets/icons/refresh.svg";
 import search from "../../../../../assets/icons/search.svg";
 import sliders from "../../../../../assets/icons/sliders.svg";
+import terminal from "../../../../../assets/icons/terminal.svg";
 import { Box, Svg, Text } from "./elements.ts";
 import { motion } from "./motion.ts";
 import { STATUS_COLORS } from "./status-colors.ts";
@@ -65,6 +68,7 @@ const ICONS = {
   pin: { text: "✧", file: pin },
   unpin: { text: "×", file: pinOff },
   "expand-diagonal": { text: "↗", file: expandDiagonal },
+  "arrow-up-right": { text: "↗", file: arrowUpRight },
   alert: { text: "!", file: alert },
   info: { text: "i", file: info },
   folder: { text: "×", file: folder },
@@ -95,6 +99,8 @@ const ICONS = {
   sliders: { text: "≡", file: sliders },
   message: { text: "▭", file: message },
   diff: { text: "±", file: diff },
+  "file-code": { text: "<>", file: fileCode },
+  terminal: { text: ">_", file: terminal },
   // The app has no such controls for a mod, so these are drawn here.
   "checkbox-off": {
     text: "☐",
@@ -131,6 +137,7 @@ export type IconName = keyof typeof ICONS;
 
 type IconProps = {
   name: IconName;
+  alt?: string;
   /** Size of a shared SVG inside the fixed 16 px slot. */
   size?: number;
   dim?: boolean;
@@ -140,6 +147,7 @@ type IconProps = {
 /** A small picture. Its button or text says what it means. */
 export function Icon({
   name,
+  alt = "",
   size = name === "close" ? 9 : 14,
   dim = false,
   tone,
@@ -173,7 +181,7 @@ export function Icon({
     <Box flexShrink={0} minHeight={0.8}>
       <Svg
         source={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 16" fill="none" stroke="currentColor"${color} stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"${dim ? ' opacity=".6"' : ""}>${drawn}</svg>`}
-        alt=""
+        alt={alt}
         width={width}
         height={16}
       />

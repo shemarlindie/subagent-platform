@@ -14,7 +14,6 @@ import { SegmentedOption } from "../../shared/components/segmented-option.tsx";
 import { formatBytes } from "../../shared/utils/format.ts";
 import { scrollChildIntoView } from "../../shared/utils/scroll-into-view.ts";
 import { hasClipboardApi } from "../../shared/utils/write-clipboard.ts";
-import { type ParsedDiffFile } from "./diff/diff-format.ts";
 import {
   fileBytes,
   fileFormat,
@@ -23,7 +22,6 @@ import {
   MAX_SVG_IMAGE_BYTES,
   viewLabel,
   type FileView,
-  type FileViews,
   type PreviewFile,
 } from "./file-format.ts";
 import { FileToolbar } from "./file-toolbar.tsx";
@@ -32,19 +30,6 @@ import { Progress } from "./progress.tsx";
 
 type FilePreviewProps = {
   file: PreviewFile;
-  /** Extra toolbar buttons, before Copy. */
-  beforeActions?: ReactNode;
-  /** Extra toolbar buttons, after Copy. */
-  actions?: ReactNode;
-  /** The file's own diff; adds a Diff view after the format's views. */
-  diff?: ParsedDiffFile;
-  /** The chosen view, when the owner keeps it across files. */
-  view?: FileView;
-  onViewChange?: (view: FileView) => void;
-  /** The owner's progress, such as reading the next file; replaces the view's. */
-  progress?: ReactNode;
-  /** Shows the switcher with a single view too, so files share one layout. */
-  alwaysShowViews?: boolean;
   /** Wrap source and diff lines; otherwise their viewers scroll horizontally. */
   wrapLines?: boolean;
   /** Content between the toolbar and the viewer, such as a summary. */
@@ -54,13 +39,6 @@ type FilePreviewProps = {
 /** A file with a switcher between the views its format offers. */
 export function FilePreview({
   file,
-  beforeActions,
-  actions,
-  diff,
-  view: chosenView,
-  onViewChange,
-  progress,
-  alwaysShowViews = false,
   wrapLines = false,
   before,
 }: FilePreviewProps) {
@@ -68,17 +46,12 @@ export function FilePreview({
   const canCopy = !controller.transport.embedded && hasClipboardApi();
   const format = fileFormat(file);
 
-  const views = useMemo(
-    (): FileViews => (diff ? [...fileViews(file), "changes"] : fileViews(file)),
-    [file, diff],
-  );
+  const views = useMemo(() => fileViews(file), [file]);
 
   // Sizing reads the whole content, so it runs once per file, not per render.
   const size = useMemo(() => fileBytes(file), [file]);
   const largeSvg = useMemo(() => isLargeSvg(file), [file]);
-  const [ownView, setOwnView] = useState<FileView>(views[0]);
-  const chosen = chosenView ?? ownView;
-  const setView = onViewChange ?? setOwnView;
+  const [chosen, setView] = useState<FileView>(views[0]);
   // A new file may not offer the chosen view; it then opens in its best one.
   const view = views.includes(chosen) ? chosen : views[0];
   // The switcher follows `view` at once; the body renders `shown` in the
@@ -88,7 +61,7 @@ export function FilePreview({
   const switcherRef = useRef<HTMLDivElement>(null);
 
   const switcher =
-    views.length > 1 || alwaysShowViews ? (
+    views.length > 1 ? (
       <ToggleGroup
         ref={switcherRef}
         className="view-switch"
@@ -113,18 +86,11 @@ export function FilePreview({
   }, [view, views]);
 
   return (
-    // Read-only, so there is no footer: the close button and Escape dismiss it.
     <div className="file-preview" data-wrap-lines={wrapLines}>
       <FileToolbar path={file.path} format={format} bytes={size}>
         {switcher}
-        <span className="toolbar-actions">
-          {beforeActions}
-          {/* Only show Copy where the browser exposes clipboard access. */}
-          {canCopy && format !== "image" && <CopyButton text={file.content} />}
-          {actions}
-        </span>
-        {progress ||
-          (rendering && <Progress label={`Showing ${viewLabel(view)}`} />)}
+        {canCopy && format !== "image" && <CopyButton text={file.content} />}
+        {rendering && <Progress label={`Showing ${viewLabel(view)}`} />}
       </FileToolbar>
       <div
         className="file-preview-body"
@@ -138,7 +104,7 @@ export function FilePreview({
             as source only.
           </p>
         )}
-        <FileViewer file={file} view={shown} diff={diff} />
+        <FileViewer file={file} view={shown} />
       </div>
     </div>
   );

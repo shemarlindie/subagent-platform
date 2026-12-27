@@ -1,0 +1,174 @@
+import { Collapsible } from "@base-ui/react/collapsible";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+import type { TurnChanges } from "../../../../../core/shared/changes/turn-changes.ts";
+import { Chevron } from "../../../../shared/components/chevron.tsx";
+import { CopyableCode } from "../../../../shared/components/command-line/copyable-code.tsx";
+import { Icon } from "../../../../shared/components/icons/icons.tsx";
+import { MotionContent } from "../../../../shared/components/motion/motion-content.tsx";
+import { Presence } from "../../../../shared/components/motion/presence.tsx";
+import {
+  fileSummary,
+  VISIBLE_FILES,
+  type FileSummary,
+} from "./file-summary.ts";
+import { FileColumns, TurnFileRow } from "./turn-file-row.tsx";
+
+type TurnFilesProps = { changes: TurnChanges };
+
+export const TurnFilesContext = createContext<{
+  removed?: boolean;
+  command?: string;
+  numbers?: Intl.NumberFormat;
+  onToggle?: (element: HTMLElement) => void;
+}>({});
+
+function useFileDisclosure(initiallyOpen = false) {
+  const { onToggle } = useContext(TurnFilesContext);
+  const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(initiallyOpen);
+
+  function onOpenChange(next: boolean) {
+    if (ref.current) onToggle?.(ref.current);
+    setOpen(next);
+  }
+
+  return { ref, open, onOpenChange };
+}
+
+function FilePanel({ children }: { children: ReactNode }) {
+  return (
+    <Collapsible.Panel
+      className="collapse-panel"
+      render={(props, { open }) => <div {...props} inert={!open} />}
+    >
+      {children}
+    </Collapsible.Panel>
+  );
+}
+
+function GitSetup({ command }: { command: string }) {
+  const setup = useFileDisclosure();
+
+  return (
+    <Collapsible.Root {...setup}>
+      <Collapsible.Trigger className="turn-files-setup">
+        Set up Git <Chevron size={9} />
+      </Collapsible.Trigger>
+      <FilePanel>
+        <div className="turn-files-command">
+          <CopyableCode text={command} copyLabel="Copy Git setup command" />
+        </div>
+      </FilePanel>
+    </Collapsible.Root>
+  );
+}
+
+type FileRowsProps = {
+  files: TurnChanges["files"];
+  row: FileSummary["row"];
+  more?: boolean;
+};
+
+function FileRows({ files, row, more }: FileRowsProps) {
+  const rows = more
+    ? files.slice(VISIBLE_FILES)
+    : files.slice(0, VISIBLE_FILES);
+
+  return rows.map((file) => <TurnFileRow key={file.path} {...row(file)} />);
+}
+
+/** File facts arrive with the message. Opening a row is the only workspace read. */
+export function TurnFiles({ changes }: TurnFilesProps) {
+  const { files } = changes;
+  const list = useFileDisclosure(true);
+  const more = useFileDisclosure();
+  const { removed, command, numbers } = useContext(TurnFilesContext);
+
+  const { header, toggle, note, row } = fileSummary(changes, {
+    open: list.open,
+    expanded: more.open,
+    numbers,
+  });
+
+  const unavailable = removed && files.length > 0;
+
+  // Expanding moves the trigger past the new rows. Tab should reach them first.
+  useLayoutEffect(() => {
+    const root = more.ref.current;
+
+    if (!more.open || !root?.querySelector(".turn-files-more:focus-visible")) {
+      return;
+    }
+
+    root
+      .querySelector<HTMLElement>(":scope .collapse-panel .turn-file-row")
+      ?.focus({ preventScroll: true });
+  }, [more.open, more.ref]);
+
+  const notes = (
+    <Presence show={Boolean(note || unavailable)}>
+      <div className="turn-files-note">
+        {note && (
+          <MotionContent as="div" changeKey={note}>
+            {note}
+          </MotionContent>
+        )}
+        {changes.no_git && command && <GitSetup command={command} />}
+        {unavailable && (
+          <div>Files can’t be opened because the worktree was removed.</div>
+        )}
+      </div>
+    </Presence>
+  );
+
+  if (!files.length) return notes;
+
+  const rows = <FileRows files={files} row={row} />;
+
+  if (!header.title) {
+    return (
+      <div className="turn-files turn-files-single">
+        {rows}
+        {notes}
+      </div>
+    );
+  }
+
+  return (
+    <Collapsible.Root className="turn-files" {...list}>
+      <Collapsible.Trigger className="turn-files-header">
+        <Icon name="diff" size={14} />
+        <span className="visually-hidden">
+          {header.title} {header.folder}
+        </span>
+        <FileColumns line={header}>{header.title}</FileColumns>
+        <Chevron size={10} />
+      </Collapsible.Trigger>
+      <FilePanel>
+        <Collapsible.Root {...more}>
+          <div className="turn-files-list">
+            {rows}
+            <FilePanel>
+              <FileRows files={files} row={row} more />
+            </FilePanel>
+          </div>
+          {toggle && (
+            <Collapsible.Trigger className="turn-files-more">
+              <MotionContent changeKey={toggle}>{toggle}</MotionContent>
+              <Chevron size={9} />
+            </Collapsible.Trigger>
+          )}
+        </Collapsible.Root>
+      </FilePanel>
+      {notes}
+    </Collapsible.Root>
+  );
+}

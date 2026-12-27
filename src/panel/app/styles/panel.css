@@ -386,33 +386,6 @@ h3 {
   font-size: 11px;
   color: var(--muted);
 }
-/* The badge is absolutely positioned at the label's upper right, like a superscript.
-   It takes no space in the tab, so the count never changes its width. */
-.tab-label {
-  position: relative;
-}
-.tab-badge {
-  position: absolute;
-  top: -5px;
-  left: 100%;
-  display: inline-grid;
-  place-items: center;
-  margin-left: 2px;
-  pointer-events: none;
-}
-/* A full circle for one digit; wider counts stretch into a pill. */
-.tab-count {
-  box-sizing: border-box;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 4px;
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  line-height: 14px;
-  text-align: center;
-  background: color-mix(in srgb, var(--tint) 10%, transparent);
-  border-radius: 999px;
-}
 [role="tabpanel"] {
   /* Content can offset by this, such as a header sticking above the padding. */
   --tab-panel-top-pad: 14px;

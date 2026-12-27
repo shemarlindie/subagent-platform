@@ -55,16 +55,6 @@ export function restoreDialog(
       return { kind: saved.kind, task, target: saved.target, scope };
     case "delete":
       return { kind: saved.kind, task, scope };
-    case "file":
-      return { kind: saved.kind, task, path: saved.path, scope };
-    case "worktree":
-      return {
-        kind: saved.kind,
-        action: saved.action,
-        task,
-        files: saved.files,
-        scope,
-      };
   }
 }
 

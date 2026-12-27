@@ -2,7 +2,6 @@ import { parsePatch, structuredPatch, type StructuredPatchHunk } from "diff";
 import { z } from "zod";
 
 import type { RunContext } from "../../../../core/service/features/providers/types.ts";
-import { logError } from "../../../../core/service/platform/logging/logger.ts";
 import type { EventPayloadMap } from "../../../../core/shared/events/event-contract.ts";
 import {
   EVENT_EXCERPT_CHARS,
@@ -33,14 +32,6 @@ function recordPatch(
   ctx: Pick<RunContext, "editUnrecorded" | "fileChanged">,
   { path, kind, diff }: z.infer<typeof change>,
 ) {
-  if (kind.type === "update" && kind.move_path) {
-    // The move supplies neither the whole original nor the whole new file.
-    ctx.editUnrecorded(path, "tool");
-    ctx.editUnrecorded(kind.move_path, "tool");
-
-    return;
-  }
-
   let hunks: StructuredPatchHunk[] | undefined;
 
   if (diff !== undefined && kind.type === "update") {
@@ -60,7 +51,7 @@ function recordPatch(
     ).hunks;
   }
 
-  if (hunks?.length) {
+  if (hunks && (hunks.length || kind.type !== "update")) {
     ctx.fileChanged({
       path,
       hunks,
@@ -263,29 +254,19 @@ function fileChanges(
 ) {
   const changes = patchEntries(item.changes);
 
-  for (const file of changes) {
-    try {
-      if (item.status === "completed") {
-        if ("kind" in file) recordPatch(ctx, file);
-        else ctx.editUnrecorded(file.path, "tool");
-      } else if (item.status === "failed") {
+  if (item.status === "completed" || item.status === "failed") {
+    for (const file of changes) {
+      const patch = "kind" in file ? file : undefined;
+
+      if (patch?.kind.type === "update" && patch.kind.move_path) {
+        // A move supplies neither the whole original nor the whole new file.
         ctx.editUnrecorded(file.path, "tool");
-
-        if (
-          "kind" in file &&
-          file.kind.type === "update" &&
-          file.kind.move_path
-        ) {
-          ctx.editUnrecorded(file.kind.move_path, "tool");
-        }
+        ctx.editUnrecorded(patch.kind.move_path, "tool");
+      } else if (item.status === "completed" && patch) {
+        recordPatch(ctx, patch);
+      } else {
+        ctx.editUnrecorded(file.path, "tool");
       }
-    } catch (error) {
-      // Resolving a changed path can fail after the worker has already edited it.
-      if (!(error instanceof Error && "syscall" in error)) throw error;
-
-      logError("provider.file_edit_record_failed", error, {
-        tool: "Apply patch",
-      });
     }
   }
 

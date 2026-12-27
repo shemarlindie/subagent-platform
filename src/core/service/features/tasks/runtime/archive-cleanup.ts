@@ -1,6 +1,6 @@
+import type { Task } from "../../../../shared/tasks/model.ts";
 import { logError } from "../../../platform/logging/logger.ts";
 import type { Control } from "./control.ts";
-import { removeTaskWorktree } from "./task-worktree.ts";
 import { recordTaskTiming } from "./timing.ts";
 
 /** How long an archived task keeps its worktree and files. */
@@ -31,30 +31,34 @@ export async function cleanArchivedTasks(c: Control, now = Date.now()) {
 
     try {
       // An unarchive, a later archive or a deletion can come first.
-      if (
-        !c.archive.awaitsCleanup(id, archived_at) ||
-        c.active.has(id) ||
-        c.worktreeChanges.has(id) ||
-        c.sessionArchiving.has(id)
-      ) {
-        continue;
-      }
+      if (!c.archive.awaitsCleanup(id, archived_at)) continue;
+      const task = c.store.get(id, owner);
+      if (!c.canCleanArchive(task)) continue;
 
       // An unarchive restores the task, but not its pin.
       c.pins.setPins(owner, [{ task_id: id, pinned: false }]);
       c.visuals.discardStaged(id);
       c.taskData.prune(id);
-      const t = c.store.get(id, owner);
 
       if (
-        t.workspace_strategy === "worktree" &&
-        t.workspace &&
-        !t.workspace_removed &&
-        t.error_code !== "execution_lost"
+        task.workspace_strategy === "worktree" &&
+        task.workspace &&
+        !task.workspace_removed &&
+        !task.project_cancelled &&
+        task.error_code !== "execution_lost"
       ) {
         worktrees++;
-        const { status } = await removeTaskWorktree(c, owner, id);
-        if (status === "removed") removed++;
+
+        // Hold queued turns and deletion until the removal is saved.
+        try {
+          if (
+            await c.worktreeChanges.track(id, removeArchivedWorktree(c, task))
+          ) {
+            removed++;
+          }
+        } finally {
+          c.schedule();
+        }
       }
 
       c.archive.cleaned(id, archived_at);
@@ -71,4 +75,21 @@ export async function cleanArchivedTasks(c: Control, now = Date.now()) {
     worktree_count: worktrees,
     removed_count: removed,
   });
+}
+
+async function removeArchivedWorktree(c: Control, task: Task) {
+  if (!(await c.workspaces.removeCleanWorktree(task))) return false;
+
+  // A follow-up may have changed the task while Git ran.
+  const current = c.store.get(task.id, task.owner);
+  current.workspace_removed = true;
+  c.store.save(current);
+
+  c.store.event(current, "task.worktree_removed", {
+    path: current.workspace,
+    branch: current.branch,
+    forced: false,
+  });
+
+  return true;
 }

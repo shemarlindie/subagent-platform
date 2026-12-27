@@ -212,7 +212,10 @@ export function childAgents(
       for (const { turn, origin } of turns ?? []) {
         if (turn.status === "inProgress") continue;
 
-        const items = await readForReplay(turnItems(client, id, turn.id));
+        const items = await readForReplay(
+          turnItems(client, id, turn.id),
+          turn.rootTurnId,
+        );
 
         if (!items) continue;
         collectChildren(items, pending);
@@ -229,7 +232,10 @@ export function childAgents(
     const roots: NativeItem[] = [];
 
     for (const rootTurn of Object.keys(retained.rootTurns)) {
-      const items = await readForReplay(turnItems(client, threadId, rootTurn));
+      const items = await readForReplay(
+        turnItems(client, threadId, rootTurn),
+        rootTurn,
+      );
 
       for (const item of items ?? []) {
         if (item.type === "subAgentActivity") {
@@ -245,7 +251,7 @@ export function childAgents(
     await replay(roots);
   }
 
-  async function readForReplay<T>(read: Promise<T>) {
+  async function readForReplay<T>(read: Promise<T>, root?: string | null) {
     try {
       return await read;
     } catch (error) {
@@ -256,17 +262,19 @@ export function childAgents(
         task_id: ctx.task.id,
       });
 
-      missingHistory();
+      missingHistory(root);
 
       return undefined;
     }
   }
 
   /** A missing root or child history can hide edits. Record the gap once per turn. */
-  function missingHistory() {
-    if (state.missingHistory) return;
-    ctx.editUnrecorded();
-    state.missingHistory = true;
+  function missingHistory(root?: string | null) {
+    const turn = (root && state.retained?.rootTurns[root]) || ctx.task.turn;
+    const gaps = (state.missingHistory ??= new Set());
+    if (gaps.has(turn)) return;
+    ctx.editUnrecorded(undefined, "command", turn);
+    gaps.add(turn);
   }
 
   return {

@@ -5,6 +5,7 @@ import { Icon } from "../../shared/components/icons/icons.tsx";
 import { MiddleEllipsis } from "../../shared/components/middle-ellipsis.tsx";
 import { TooltipWrapper } from "../../shared/components/tooltip.tsx";
 import { useSingleFlight } from "../../shared/utils/use-single-flight.ts";
+import { DiffStat } from "../file-preview/diff/diff-stat.tsx";
 import {
   attachmentRange,
   attachmentSize,
@@ -18,20 +19,19 @@ type AttachmentChipContentProps = { attachment: MessageAttachment };
 export function AttachmentChipContent({
   attachment,
 }: AttachmentChipContentProps) {
+  const { additions, deletions } = attachment;
+
   return (
     <>
       <Icon name={attachmentIcon(attachment)} size={11} />
       <MiddleEllipsis keepEnd={12} text={displayTitle(attachment)} />
-      <span className="attachment-chip-size">
-        {attachment.source === "diff" ? (
-          <>
-            <span className="attachment-added">+{attachment.additions}</span>{" "}
-            <span className="attachment-removed">−{attachment.deletions}</span>
-          </>
-        ) : (
-          (attachmentRange(attachment) ?? attachmentSize(attachment))
-        )}
-      </span>
+      {additions !== undefined && deletions !== undefined ? (
+        <DiffStat additions={additions} deletions={deletions} />
+      ) : (
+        <span className="attachment-chip-size">
+          {attachmentRange(attachment) ?? attachmentSize(attachment)}
+        </span>
+      )}
     </>
   );
 }

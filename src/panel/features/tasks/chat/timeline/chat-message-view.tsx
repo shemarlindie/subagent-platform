@@ -7,6 +7,7 @@ import { MessageAttachments } from "../../../attachments/message-attachments.tsx
 import { MarkdownView } from "../../../file-preview/markdown/markdown-view.tsx";
 import { MessageText } from "../../shared/message-text.tsx";
 import { markdownParts } from "../drafts/complete-paragraphs.ts";
+import { TurnFiles } from "../files/turn-files.tsx";
 import { AskReplyButton } from "./ask-reply-button.tsx";
 import { ChatMessageActions } from "./chat-message-actions.tsx";
 import { MarkUnreadButton } from "./mark-unread-button.tsx";
@@ -92,14 +93,10 @@ export const ChatMessageView = memo(function ChatMessageView({
       {message.wrap_up && (
         <WrapUpBox taskId={taskId} message={message} answerable={answerable} />
       )}
-      {taskId && message.attachments?.length ? (
-        // Keyed by task, so another task's row fits and folds afresh.
-        <MessageAttachments
-          key={taskId}
-          taskId={taskId}
-          attachments={message.attachments}
-        />
-      ) : undefined}
+      {message.changes && <TurnFiles changes={message.changes} />}
+      {taskId && message.attachments && (
+        <MessageAttachments taskId={taskId} attachments={message.attachments} />
+      )}
       {showMessageActions && (
         <div className="chat-message-actions">
           <ChatMessageActions

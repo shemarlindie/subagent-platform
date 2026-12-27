@@ -198,9 +198,7 @@ test("MCP advertises app-only aliases and lets the parent agent answer delegated
     "app_set_up_sandbox",
     "app_register_project",
     "app_browse_project",
-    "app_remove_worktree",
     "app_delete_tasks",
-    "app_delete_branch",
   ]) {
     const tool = tools.find((entry) => entry.name === name);
     assert.ok(tool, `${name} must be available to the app`);

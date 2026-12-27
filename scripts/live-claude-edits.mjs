@@ -142,38 +142,21 @@ export async function waitForTask(control, store, task, timeoutMs = 185000) {
   throw new Error(`Edit verification timed out for ${task.id}`);
 }
 
-async function recordedChanges(control, id, scope = "task") {
-  const args = { task_id: id, scope };
+async function recordedChanges(control, task_id, turn = 1) {
+  const call = (tool, args) =>
+    callTool(control, "verification", tool, { task_id, ...args }, codexHost);
 
-  const first = await callTool(
-    control,
-    "verification",
-    "get_changes",
-    args,
-    codexHost,
+  const { messages } = await call("list_messages");
+
+  const reply = messages.find(
+    (message) => message.kind === "reply" && message.turn === turn,
   );
 
-  let diff = first.diff;
-  let cursor = first.next_cursor;
+  assert.ok(reply, `Missing reply on turn ${turn}`);
+  const { message } = await call("get_message", { message_id: reply.id });
+  assert.deepEqual(message.changes, reply.changes);
 
-  while (cursor) {
-    const page = await callTool(
-      control,
-      "verification",
-      "get_changes",
-      {
-        ...args,
-        cursor,
-      },
-      codexHost,
-    );
-
-    assert.deepEqual(page.files, first.files);
-    diff += page.diff;
-    cursor = page.next_cursor;
-  }
-
-  return { ...first, diff };
+  return reply.changes;
 }
 
 function requireFile(
@@ -348,7 +331,6 @@ function assertHookEvidence(hooks, store, id) {
   return { git_diff_observed: !!untrackedEdit.gitDiff };
 }
 
-/** Run through the real control plane and public change-tool dispatcher. */
 export async function runEditsScenario({
   control,
   store,
@@ -387,11 +369,6 @@ Then reply DONE.`);
     const ended = await waitForTask(control, store, task);
     const changes = await recordedChanges(control, task.id);
 
-    assert.deepEqual(await recordedChanges(control, task.id, "turn"), {
-      ...changes,
-      scope: "turn",
-    });
-
     for (const [file, status, source, incomplete] of [
       ["created.txt", "added"],
       ["write-update.txt", "modified"],
@@ -413,9 +390,10 @@ Then reply DONE.`);
       "L9: git command adds unknown-files marker",
     );
 
-    assert.match(changes.diff, /hello world/);
-    assert.match(changes.diff, /LINE 3/);
-    assert.match(changes.diff, /print\(2\)/);
+    const content = (file) => readFile(join(ended.workspace, file), "utf8");
+    assert.match(await content("created.txt"), /hello world/);
+    assert.match(await content("large.txt"), /LINE 3/);
+    assert.match(await content("nb.ipynb"), /print\(2\)/);
     const hookEvidence = assertHookEvidence(observed.hooks, store, task.id);
 
     console.log(
@@ -498,9 +476,9 @@ Then reply DONE.`);
       { code: "ENOENT" },
     );
 
-    assert.equal(
-      (await recordedChanges(control, background.id)).files.length,
-      0,
+    assert.deepEqual(
+      (await recordedChanges(control, background.id))?.files ?? [],
+      [],
     );
 
     assert.equal(
@@ -646,6 +624,14 @@ Then remember the code word red-fox and reply DONE.`,
       const second = await waitForTask(control, store, task);
 
       assert.equal(second.session_id, first.session_id, `${name}: resumed`);
+      assert.deepEqual(await recordedChanges(control, task.id), changes);
+      const resumed = await recordedChanges(control, task.id, 2);
+
+      if (name === "plain") {
+        assert.ok(resumed.unrecorded_commands && resumed.no_git);
+      } else {
+        requireFile(resumed, "resume.txt", "added", "command");
+      }
 
       assert.equal(
         await readFile(join(folder, "resume.txt"), "utf8"),
