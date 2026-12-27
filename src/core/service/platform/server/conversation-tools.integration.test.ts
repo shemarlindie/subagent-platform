@@ -442,10 +442,7 @@ test("delivery, sender and queue ownership follow the calling tool", async () =>
   assert.equal(updated.status, "completed");
   assert.equal(updated.budget.max_cost_usd, 6);
 
-  assert.deepEqual(store.get(t.id, "alice").budget_raised_for_turn, {
-    turn: 2,
-    cost: true,
-  });
+  assert.equal(store.get(t.id, "alice").budget_raised_for_turn, 2);
 
   await assert.rejects(apply(6), /Choose a changed budget limit/);
   await apply(null);

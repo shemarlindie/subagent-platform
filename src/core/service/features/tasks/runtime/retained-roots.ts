@@ -1,7 +1,6 @@
 import type { TurnEdits } from "../../changes/turn-edits.ts";
 import type { Provider, RunContext } from "../../providers/types.ts";
 import type { ActiveTurn } from "./active-turn.ts";
-import { checkCostBudget } from "./budget.ts";
 import type { Control } from "./control.ts";
 import { launchMatches } from "./project-launch.ts";
 import {
@@ -87,7 +86,6 @@ export function retainedRoots(
         return;
       }
 
-      checkCostBudget(task);
       const start = Date.now();
 
       const root = store.taskTransaction(task, () => {

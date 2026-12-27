@@ -96,7 +96,7 @@ export function spentBudget(task: Task): SpentBudget | undefined {
   const stopped =
     task.status === "failed" &&
     task.error_code === "cost_budget_exhausted" &&
-    task.budget_raised_for_turn?.turn !== task.turn;
+    task.budget_raised_for_turn !== task.turn;
 
   return used >= allowed || stopped ? { used, allowed } : undefined;
 }

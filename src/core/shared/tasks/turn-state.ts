@@ -44,12 +44,7 @@ export const turnStateSchema = z.object({
   replay_from_turn: z.number().int().positive().optional(),
   project_cancelled: z.literal(true).optional(),
   /** The turn whose cost limit the user raised after it ended. */
-  budget_raised_for_turn: z
-    .looseObject({
-      turn: z.number().int().nonnegative(),
-      cost: z.literal(true),
-    })
-    .optional(),
+  budget_raised_for_turn: z.number().int().nonnegative().optional(),
   /**
    * When the running turn's root reply was published while its worker still
    * runs. A restart completes the turn and charges its runtime to this time.

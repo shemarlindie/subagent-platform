@@ -89,7 +89,7 @@ test("budget controls lock while a limit update is in flight", async () => {
 
   updateTask({
     budget: { ...base.budget, max_cost_usd: 8 },
-    budget_raised_for_turn: { turn: 1, cost: true },
+    budget_raised_for_turn: 1,
   });
 
   await waitFor(() => {
@@ -136,7 +136,7 @@ test("a successful limit update opens and focuses a collapsed composer", async (
 
   updateTask({
     budget: { ...base.budget, max_cost_usd: 8 },
-    budget_raised_for_turn: { turn: 1, cost: true },
+    budget_raised_for_turn: 1,
   });
 
   await waitFor(() => {

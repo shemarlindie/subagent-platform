@@ -59,13 +59,13 @@ test("budget usage handles completed tasks, provider failures and spent limits",
 
 test("a raised budget clears only its matching failure for that turn", () => {
   const updated = failedBudgetTask({
-    budget_raised_for_turn: { turn: 2, cost: true },
+    budget_raised_for_turn: 2,
   });
 
   assert.equal(spentBudget(updated), undefined);
 
   const laterTurn = failedBudgetTask({
-    budget_raised_for_turn: { turn: 1, cost: true },
+    budget_raised_for_turn: 1,
   });
 
   assert.deepEqual(spentBudget(laterTurn), {
@@ -74,7 +74,7 @@ test("a raised budget clears only its matching failure for that turn", () => {
   });
 
   const overNewLimit = failedBudgetTask({
-    budget_raised_for_turn: { turn: 2, cost: true },
+    budget_raised_for_turn: 2,
     cost_usd: 2.5,
   });
 

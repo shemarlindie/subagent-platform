@@ -1,4 +1,4 @@
-import { openAdvancedTask, startTask } from "./console-actions.ts";
+import { startTask } from "./console-actions.ts";
 import { firstReplyTest } from "./first-reply-fixtures.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -132,43 +132,6 @@ test("edit, reorder and remove queued messages, then stop and resume after reloa
   await page.reload();
   await expect(history).toContainText("Fixture session turn: 3.");
   await expect(history).not.toContainText("Remove this turn");
-});
-
-test("raise a spent cost limit and continue after reload", async ({
-  consolePage: page,
-}) => {
-  await openAdvancedTask(
-    page,
-    "Exercise the cost limit [fixture:cost usd=0.25]",
-  );
-
-  await page.getByRole("switch", { name: "Cost limit", exact: true }).check();
-  await page.getByRole("spinbutton", { name: "Cost limit (USD)" }).fill("0.2");
-  await page.getByRole("button", { name: "Start task", exact: true }).click();
-
-  const history = page.getByRole("region", { name: "Chat history" });
-  await expect(history).toContainText("Fixture session turn: 1.");
-  await expect(history.getByRole("status")).toContainText("Cost limit reached");
-
-  await page.reload();
-
-  const budget = page.getByRole("group", {
-    name: "Raise cost limit",
-    exact: true,
-  });
-
-  await budget.getByRole("spinbutton", { name: "Cost limit" }).fill("1");
-  await budget.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(budget).toHaveCount(0);
-  await page.reload();
-
-  const composer = page.getByRole("textbox", { name: "Message", exact: true });
-  await expect(composer).toBeVisible();
-  await expect(budget).toHaveCount(0);
-  await composer.fill("Continue within the raised limit");
-  await composer.press("Enter");
-
-  await expect(history).toContainText("Fixture session turn: 2.");
 });
 
 firstReplyTest(

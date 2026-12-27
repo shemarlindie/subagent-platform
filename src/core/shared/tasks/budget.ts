@@ -27,8 +27,6 @@ export function idleBudgetUpdate(task: Task, raise: unknown) {
   return {
     budget,
     budget_raised_for_turn:
-      budget.max_cost_usd === null
-        ? undefined
-        : { turn: task.turn, cost: true as const },
+      budget.max_cost_usd === null ? undefined : task.turn,
   };
 }

@@ -421,10 +421,7 @@ test("stored tasks read back as saved, with open provider state, and malformed o
     provider_state: { nested: [1, { kept: true }] },
     model: "opus",
     turn: 1,
-    budget_raised_for_turn: {
-      turn: 1,
-      cost: true as const,
-    },
+    budget_raised_for_turn: 1,
     workspace_fallback: "no_git" as const,
     session_deletion_version: "tree",
   };
