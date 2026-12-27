@@ -3,7 +3,6 @@ import type { Task } from "./model.ts";
 const FAILURE_MESSAGES = new Map<string, string>([
   ["command_rejected", "The worker could not run this command."],
   ["cost_budget_exhausted", "Cost limit reached."],
-  ["runtime_budget_exhausted", "Runtime limit reached."],
   ["error_max_turns", "Claude stopped at its turn limit."],
   [
     "error_max_structured_output_retries",
@@ -18,11 +17,8 @@ const FAILURE_MESSAGES = new Map<string, string>([
   ],
 ]);
 
-/** Whether a failure code means the task used up its cost or runtime limit. */
 export function isBudgetFailure(code: unknown) {
-  return (
-    code === "cost_budget_exhausted" || code === "runtime_budget_exhausted"
-  );
+  return code === "cost_budget_exhausted";
 }
 
 /** Formats a saved failure code and optional provider details for display. */

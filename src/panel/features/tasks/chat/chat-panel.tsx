@@ -7,7 +7,6 @@ import {
   useState,
 } from "react";
 
-import type { BudgetRaise } from "../../../../core/shared/tasks/model.ts";
 import {
   useController,
   useSnapshot,
@@ -29,8 +28,6 @@ import { MessageQueue } from "./queue/message-queue.tsx";
 import { ChatTimeline } from "./timeline/chat-timeline.tsx";
 
 type ChatPanelProps = { task?: Task; taskId: string };
-
-type BudgetRaiseDraft = { taskId: string; value: BudgetRaise };
 
 /** The last visible message, including paragraphs added to a streaming reply. */
 function chatEnd(state: Snapshot) {
@@ -56,11 +53,6 @@ export const ChatPanel = memo(function ChatPanel({
   const controller = useController();
   const [agentFooter, setAgentFooter] = useState<HTMLDivElement | null>(null);
 
-  const [budgetDraft, setBudgetDraft] = useState<BudgetRaiseDraft>(() => ({
-    taskId,
-    value: {},
-  }));
-
   const [budgetApplyVersion, setBudgetApplyVersion] = useState(0);
 
   // Chat content renders in the timeline, so only its task is selected here.
@@ -68,20 +60,6 @@ export const ChatPanel = memo(function ChatPanel({
     chatTask: state.chat?.task,
     newer: Boolean(state.chat?.newer),
   }));
-
-  const budgetRaise = budgetDraft.taskId === taskId ? budgetDraft.value : {};
-
-  const changeBudgetRaise = (value: BudgetRaise) =>
-    setBudgetDraft({ taskId, value });
-
-  const applyBudgetRaise = async (value: BudgetRaise) => {
-    if (!task) return;
-
-    const error = await controller.taskActions.applyBudget(task, value);
-    if (!error) setBudgetApplyVersion((version) => version + 1);
-
-    return error;
-  };
 
   const ready = Boolean(task && chatTask === task.id);
 
@@ -234,9 +212,9 @@ export const ChatPanel = memo(function ChatPanel({
           positionRestored={positionRestored}
           onContentChange={onContentChange}
           onRendered={restoreChat}
-          budgetRaise={budgetRaise}
-          onBudgetRaiseChange={changeBudgetRaise}
-          onBudgetApply={applyBudgetRaise}
+          onBudgetApplied={() =>
+            setBudgetApplyVersion((version) => version + 1)
+          }
           newMessages={divider}
         />
       </TurnFilesContext>

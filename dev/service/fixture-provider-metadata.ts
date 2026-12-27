@@ -82,7 +82,6 @@ export const fixtureProviderCapabilities = {
   interactive_input: true,
   worktree: true,
   cost_budget: true,
-  runtime_budget: true,
   token_budget: false,
   subagents: true,
   parallel_subagents: true,

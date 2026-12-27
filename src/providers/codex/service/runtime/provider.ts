@@ -71,7 +71,6 @@ export class CodexProvider implements Provider {
     interactive_input: true,
     worktree: true,
     cost_budget: false,
-    runtime_budget: true,
     token_budget: false,
     subagents: true,
     parallel_subagents: true,

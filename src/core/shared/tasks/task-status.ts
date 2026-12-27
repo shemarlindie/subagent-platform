@@ -23,7 +23,6 @@ export const stopped = (task: Pick<TaskStatusFields, "status" | "error">) =>
 // Limits you set, named so they read apart from errors.
 const LIMIT_LABELS: Partial<Record<string, string>> = {
   cost_budget_exhausted: "Cost limit reached",
-  runtime_budget_exhausted: "Runtime limit reached",
   error_max_turns: "Turn limit reached",
 };
 

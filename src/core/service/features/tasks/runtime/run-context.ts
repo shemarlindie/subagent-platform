@@ -33,7 +33,9 @@ export function runContext(
           closeSteers: () => {
             delete a.sink;
           },
-          terminal: (completedAt) => a.finished(completedAt),
+          terminal: (completedAt) => {
+            a.nativeCompletedAt = completedAt;
+          },
         }
       : undefined,
     taskFolder: c.taskData.folder(t.id),

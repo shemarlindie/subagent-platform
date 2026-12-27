@@ -429,7 +429,6 @@ test("task tools honor defaults and explicit overrides without changing existing
         task: {
           worker_profile: "reviewer",
           budget: {
-            max_runtime_minutes: { enabled: true, amount: 9 },
             max_cost_usd: { enabled: true, amount: 3 },
           },
         },
@@ -455,7 +454,6 @@ test("task tools honor defaults and explicit overrides without changing existing
 
   assert.equal(task.provider, "fixture");
   assert.equal(task.worker_profile, "reviewer");
-  assert.equal(task.budget.max_runtime_minutes, 9);
   assert.equal(task.budget.max_cost_usd, 1);
   assert.equal(task.profile_instructions, "Run the linter before replying.");
 
@@ -465,7 +463,7 @@ test("task tools honor defaults and explicit overrides without changing existing
       set: {
         task: {
           worker_profile: "researcher",
-          budget: { max_runtime_minutes: { amount: 7 } },
+          budget: { max_cost_usd: { amount: 7 } },
         },
         profiles: { reviewer: { instructions: "" } },
       },
@@ -475,7 +473,7 @@ test("task tools honor defaults and explicit overrides without changing existing
 
   const saved = c.store.get(task.id, "alice");
   assert.equal(saved.worker_profile, "reviewer");
-  assert.equal(saved.budget.max_runtime_minutes, 9);
+  assert.equal(saved.budget.max_cost_usd, 1);
   assert.equal(saved.profile_instructions, "Run the linter before replying.");
 
   const other: any = await callTool(
@@ -491,7 +489,6 @@ test("task tools honor defaults and explicit overrides without changing existing
 
   assert.equal(other.worker_profile, "implementer");
   assert.equal(other.profile_instructions, undefined);
-  assert.equal(other.budget.max_runtime_minutes, null);
   assert.equal(other.budget.max_cost_usd, null);
 
   const explicit = await c.start(
@@ -504,6 +501,7 @@ test("task tools honor defaults and explicit overrides without changing existing
   );
 
   assert.equal(explicit.worker_profile, "implementer");
+  assert.equal(explicit.budget.max_cost_usd, 7);
 
   assert.equal(
     c.settings.values("alice", testHost).task.worker_profile,
@@ -535,7 +533,7 @@ test("unsupported budgets and providers fail before task persistence, and an exp
     [
       {
         ...input(repo),
-        budget: { max_runtime_minutes: null, max_cost_usd: 1 },
+        budget: { max_cost_usd: 1 },
       },
       /does not support cost budgets/,
     ],

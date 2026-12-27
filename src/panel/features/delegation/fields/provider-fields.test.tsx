@@ -25,7 +25,6 @@ function ProviderFields({
       permission_mode: "inherit",
       approval_decider: "user",
       costMode: "limited",
-      runtimeMode: "limited",
     },
   });
 
@@ -227,7 +226,7 @@ test("workers without native mode selection do not offer approval delegation", (
 
   assert.match(
     view.container.textContent ?? "",
-    /This provider requires No cost limit/,
+    /Turn off the cost limit to use this worker/,
   );
 });
 
@@ -298,8 +297,6 @@ test("known budget selections stay visible while workers finish loading", (t) =>
         workspace_strategy: "worktree",
         costMode: "limited",
         cost: 4,
-        runtimeMode: "limited",
-        runtime: 20,
       },
     });
 

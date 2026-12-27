@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import type { ChatItem } from "../../../../core/shared/tasks/conversation/chat.ts";
 import type { WrapUp } from "../../../../core/shared/tasks/wrap-up-contract.ts";
 import { getElement } from "../../../shared/utils/dom-test-harness.ts";
-import { base, sent, setup } from "./chat-panel-test-harness.ts";
+import { sent, setup } from "./chat-panel-test-harness.ts";
 
 const reply = (turn: number, wrapUp: WrapUp): ChatItem => ({
   kind: "message",
@@ -67,7 +67,7 @@ test("a spent budget holds the buttons until it's raised", () => {
   const { view } = setup(
     {
       turn: 1,
-      budget: { ...base.budget, max_cost_usd: 1 },
+      budget: { max_cost_usd: 1 },
       cost_usd: 1.2,
     },
     [],

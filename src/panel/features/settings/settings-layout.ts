@@ -199,10 +199,7 @@ export const validateText = (
   new RegExp(`^(?:${row.pattern})$`).test(value) ||
   `${row.label} has characters a branch name can't use.`;
 
-/**
- * Why a limit's amount can't be used, or true when it can. A limit that is off
- * may be blank, but an amount it would restore must fit.
- */
+/** A disabled limit may be blank. A saved amount must still be valid. */
 export const validateAmount = (
   row: Extract<SettingRow, { kind: "budget" }>,
   value: string,
@@ -210,12 +207,8 @@ export const validateAmount = (
 ) =>
   (value === ""
     ? !on
-    : Number.isFinite(Number(value)) &&
-      Number(value) >= row.min &&
-      (row.max === undefined || Number(value) <= row.max)) ||
-  (row.max === undefined
-    ? `Enter an amount of at least ${row.min} ${row.unit}.`
-    : `Enter an amount from ${row.min} to ${row.max} ${row.unit}.`);
+    : Number.isFinite(Number(value)) && Number(value) >= row.min) ||
+  `Enter an amount of at least ${row.min} ${row.unit}.`;
 
 /** Why a typed model can't be used, or true when it can. */
 export const validateModelId = (value: string) =>

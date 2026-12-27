@@ -258,7 +258,6 @@ export function SettingRowView({
                 type="number"
                 inputMode="decimal"
                 min={row.min}
-                max={row.max}
                 step="any"
                 required={on}
                 disabled={!on || loading}

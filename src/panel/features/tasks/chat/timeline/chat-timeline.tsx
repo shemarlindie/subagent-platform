@@ -8,7 +8,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import type { BudgetRaise } from "../../../../../core/shared/tasks/model.ts";
 import { useSnapshot } from "../../../../app/state/controller-context.tsx";
 import type { Task } from "../../../../app/state/types.ts";
 import { LoadingSwap } from "../../../../shared/components/loading-skeleton/loading-swap.tsx";
@@ -49,9 +48,7 @@ type ChatTimelineProps = {
   onContentChange: () => void;
   /** Runs after each render, to follow, restore and fade in rows. */
   onRendered: () => void;
-  budgetRaise: BudgetRaise;
-  onBudgetRaiseChange: (value: BudgetRaise) => void;
-  onBudgetApply: (value: BudgetRaise) => Promise<string | undefined>;
+  onBudgetApplied: () => void;
   /** Where the "New" divider sits; it follows the newest read event. */
   newMessages?: NewMessages;
 };
@@ -68,9 +65,7 @@ export function ChatTimeline({
   positionRestored,
   onContentChange,
   onRendered,
-  budgetRaise,
-  onBudgetRaiseChange,
-  onBudgetApply,
+  onBudgetApplied,
   newMessages,
 }: ChatTimelineProps) {
   const { chat, workers, draft } = useSnapshot(["chat", "workers", "draft"]);
@@ -296,11 +291,10 @@ export function ChatTimeline({
       )}
       {task && spent && (
         <BudgetLimitNotice
-          taskId={task.id}
+          key={spent.allowed}
+          task={task}
           spent={spent}
-          value={budgetRaise}
-          onChange={onBudgetRaiseChange}
-          onApply={onBudgetApply}
+          onApplied={onBudgetApplied}
         />
       )}
       {task && (

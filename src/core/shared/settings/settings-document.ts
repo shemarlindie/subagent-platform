@@ -164,12 +164,6 @@ export function settingsSections(
           unit: "USD",
           min: 0.01,
         },
-        {
-          kind: "budget",
-          ...described("task.budget.max_runtime_minutes"),
-          unit: "mins",
-          min: 0.01,
-        },
       ],
     },
     // Each provider's own settings, with its managed policy when it reports one.

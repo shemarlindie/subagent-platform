@@ -725,14 +725,14 @@ test("settings search groups all matches, explains choices and keeps saved edits
     page.getByText("Includes Researcher", { exact: true }),
   ).toBeVisible();
 
-  await search.fill("timeout");
+  await search.fill("spending");
 
   await expect(
-    page.getByRole("spinbutton", { name: "Runtime limit (mins)" }),
+    page.getByRole("spinbutton", { name: "Cost limit (USD)" }),
   ).toBeVisible();
 
   await expect(
-    page.getByText("Related to timeout", { exact: true }),
+    page.getByText("Related to spending", { exact: true }),
   ).toBeVisible();
 
   await search.fill("researcher instructions");
@@ -841,7 +841,7 @@ test.describe("with motion", () => {
 
     const position = await pageFrame.evaluate((element) => element.scrollTop);
     expect(position).toBeGreaterThan(focusedPosition);
-    await search.fill("timeout");
+    await search.fill("spending");
     await expect(instructions).toBeHidden();
     await search.press("Escape");
     await expect(search).toBeFocused();

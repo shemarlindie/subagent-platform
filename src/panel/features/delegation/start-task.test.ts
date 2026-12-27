@@ -38,7 +38,6 @@ test("task forms submit each worker's permission fallback and preserve blocks wi
         approval_decider: "user",
         sandbox: "on",
         model: "",
-        runtimeMode: "none",
         costMode: "none",
       } as DelegateValues,
       provider,

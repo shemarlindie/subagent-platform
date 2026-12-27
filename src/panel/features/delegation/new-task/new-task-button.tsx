@@ -45,7 +45,7 @@ export function NewTaskButton({ disabled }: NewTaskButtonProps) {
             <span className="select-item-text">
               <span>Advanced task…</span>
               <span className="select-item-description">
-                Workspace, permissions and budgets
+                Workspace, permissions and cost limit
               </span>
             </span>
           </Menu.Item>

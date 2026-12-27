@@ -215,9 +215,6 @@ export const taskTurns = sqliteTable(
     plan: text({ mode: "json" }).$type<TaskPlan>(),
     root_finished_at: text(),
     budget_raised_cost: integer({ mode: "boolean" }).notNull().default(false),
-    budget_raised_runtime: integer({ mode: "boolean" })
-      .notNull()
-      .default(false),
     ended_event_id: integer(),
     ended_at: text(),
     outcome: text({ enum: ["completed", "failed", "interrupted"] }),

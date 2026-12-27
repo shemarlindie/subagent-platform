@@ -60,18 +60,7 @@ export const claudeWorker = (ready: boolean) => ({
       },
 });
 
-const initialDefaults = settingsDefaults("claude");
-
-export const defaults: Defaults = {
-  ...initialDefaults,
-  task: {
-    ...initialDefaults.task,
-    budget: {
-      ...initialDefaults.task.budget,
-      max_runtime_minutes: { enabled: true, amount: 0.5 },
-    },
-  },
-};
+export const defaults: Defaults = settingsDefaults("claude");
 
 export function task(
   id: string,
@@ -88,7 +77,7 @@ export function task(
     title: "Review",
     description: "Review",
     workspace_strategy: "worktree",
-    budget: { max_runtime_minutes: 20, max_cost_usd: null },
+    budget: { max_cost_usd: null },
     owner: "owner",
     status: "running",
     created_at: "",

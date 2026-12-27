@@ -125,7 +125,6 @@ export const liveConversationTask: Task = {
   provider_options: settingOptions(),
   status: "running",
   workspace_strategy: "current_repo",
-  budget: { max_runtime_minutes: null, max_cost_usd: null },
   run_started_at: new Date(startedAt).toISOString(),
   created_at: new Date(startedAt).toISOString(),
   updated_at: new Date(startedAt).toISOString(),

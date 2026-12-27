@@ -40,7 +40,7 @@
     "repository": "/demo/project",
     "revision": "HEAD",
     "workspace_strategy": "current_repo",
-    "budget": { "max_runtime_minutes": null, "max_cost_usd": null },
+    "budget": { "max_cost_usd": null },
     "created_by": "parent",
     "status": "completed",
     "created_at": "2026-10-02T11:39:59.999Z",

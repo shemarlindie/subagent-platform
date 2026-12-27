@@ -1,7 +1,6 @@
 import type { EventPayloadMap } from "../../../../shared/events/event-contract.ts";
 import type { Task, TaskMessage } from "../../../../shared/tasks/model.ts";
 import type { WrapUp } from "../../../../shared/tasks/wrap-up-contract.ts";
-import { RunError } from "../../providers/run-error.ts";
 import type { Steer } from "../../providers/types.ts";
 import { PendingInput } from "../input/pending-input.ts";
 import type { Control } from "./control.ts";
@@ -20,10 +19,6 @@ export class ActiveTurn {
   nativeCompletedAt?: number;
   /** The provider has the root turn's prompt and hasn't said whether its session got it. */
   prompted = false;
-  /** When the current root turn runs out of time, or null without a limit. */
-  deadline: number | null = null;
-  private ended = false;
-  private timer?: NodeJS.Timeout;
 
   constructor(
     readonly task: Task,
@@ -59,50 +54,6 @@ export class ActiveTurn {
     const { store } = this.control;
     this.prompted = false;
     store.recordEffect(() => store.messages.held(this.task.id, this.task.turn));
-  }
-
-  clearDeadline() {
-    clearTimeout(this.timer);
-  }
-
-  /** A turn that finished natively is never charged a later deadline. */
-  finished(completedAt: number | undefined) {
-    this.clearDeadline();
-    this.nativeCompletedAt = completedAt;
-    this.ended = true;
-  }
-
-  /**
-   * Aborts the turn at its deadline. The timer rereads `deadline`, which a
-   * retained root's next turn can extend or remove.
-   */
-  armDeadline(deadline: number | null) {
-    this.deadline = deadline;
-
-    if (
-      deadline === null ||
-      this.ended ||
-      this.timer ||
-      this.abort.signal.aborted
-    ) {
-      return;
-    }
-
-    const check = () => {
-      const current = this.deadline;
-      if (current === null) return;
-      const remaining = current - Date.now();
-
-      if (remaining > 0) {
-        this.timer = setTimeout(check, Math.min(remaining, 2_147_483_647));
-
-        return;
-      }
-
-      this.abort.abort(new RunError("runtime_budget_exhausted"));
-    };
-
-    check();
   }
 
   /** Before the sink attaches, steers stay pending. A refused steer goes back to the queue. */

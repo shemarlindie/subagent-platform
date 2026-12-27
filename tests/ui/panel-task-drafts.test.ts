@@ -89,18 +89,6 @@ test("dialog focuses task, preserves the draft and field node during refresh, an
 
   assert.equal(
     screen
-      .getByRole("switch", { name: "Runtime limit" })
-      .getAttribute("aria-checked"),
-    "true",
-  );
-
-  assert.equal(
-    screen.getByLabelText<HTMLInputElement>("Runtime limit (mins)").value,
-    "0.5",
-  );
-
-  assert.equal(
-    screen
       .getByRole("switch", { name: "Cost limit" })
       .getAttribute("aria-checked"),
     "false",

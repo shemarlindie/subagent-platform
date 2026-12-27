@@ -61,16 +61,9 @@ test("delegation submits the full request without a title and search matches des
   assert.ok(!("task" in submitted));
 });
 
-test("task form keeps fractional runtime defaults and rejects cost budgets for unsupported workers", async (t) => {
+test("the task form rejects cost budgets for unsupported workers", async (t) => {
   const { transport, user } = await setupDelegate(t);
   await screen.findByRole("dialog");
-
-  await waitFor(() =>
-    assert.equal(
-      screen.getByLabelText<HTMLInputElement>("Runtime limit (mins)").value,
-      "0.5",
-    ),
-  );
 
   assert.equal(selectedProjectPath(), "/repo/a");
 
@@ -86,9 +79,9 @@ test("task form keeps fractional runtime defaults and rejects cost budgets for u
   await user.click(screen.getByRole("switch", { name: "Cost limit" }));
   await user.click(screen.getByRole("button", { name: "Start task" }));
 
-  await screen.findByText(
-    "This worker cannot enforce a cost budget. Choose No cost limit.",
-  );
+  await screen.findByText("Turn off the cost limit to use this worker.", {
+    selector: '[role="alert"]',
+  });
 
   assert.equal(
     transport.calls.filter((call) => call.name === "start_task").length,
@@ -100,10 +93,7 @@ test("task form keeps fractional runtime defaults and rejects cost budgets for u
 
   const call = await startedTask(transport);
 
-  assert.deepEqual(call.args.budget, {
-    max_runtime_minutes: 0.5,
-    max_cost_usd: null,
-  });
+  assert.deepEqual(call.args.budget, { max_cost_usd: null });
 
   assert.equal(call.args.conversation_id, null);
   assert.equal(call.args.provider, "fixture");
@@ -128,15 +118,10 @@ test("a thread's Advanced task notes and starts the task in that conversation", 
   assert.equal((await startedTask(transport)).args.conversation_id, "chat-1");
 });
 
-test("zero runtime and cost budgets cannot launch a task", async (t) => {
+test("a task needs a positive amount when the cost limit is enabled", async (t) => {
   const { transport, user } = await setupDelegate(t);
   await screen.findByRole("dialog");
   await enterTask(user, "Budget validation");
-  const runtime = screen.getByLabelText("Runtime limit (mins)");
-
-  await waitFor(() =>
-    assert.equal((runtime as HTMLInputElement).disabled, false),
-  );
 
   await waitFor(() =>
     assert.equal(
@@ -147,24 +132,12 @@ test("zero runtime and cost budgets cannot launch a task", async (t) => {
     ),
   );
 
-  await user.clear(runtime);
-  await pasteText(user, runtime, "0");
-  await user.click(screen.getByRole("button", { name: "Start task" }));
-
-  await screen.findByText("Runtime limit must be greater than zero.");
-
-  assert.equal(
-    transport.calls.filter((call) => call.name === "start_task").length,
-    0,
-  );
-
-  await user.clear(runtime);
-  await pasteText(user, runtime, "1");
   await user.click(screen.getByRole("switch", { name: "Cost limit" }));
   const cost = screen.getByLabelText("Cost limit (USD)");
   await user.clear(cost);
   await pasteText(user, cost, "0");
   await user.click(screen.getByRole("button", { name: "Start task" }));
+  await screen.findByText("Enter a cost limit greater than zero.");
 
   assert.equal(
     transport.calls.filter((call) => call.name === "start_task").length,
@@ -175,12 +148,9 @@ test("zero runtime and cost budgets cannot launch a task", async (t) => {
   await pasteText(user, cost, "0.01");
   await user.click(screen.getByRole("button", { name: "Start task" }));
 
-  await waitFor(() =>
-    assert.deepEqual(
-      transport.calls.find((call) => call.name === "start_task")?.args.budget,
-      { max_runtime_minutes: 1, max_cost_usd: 0.01 },
-    ),
-  );
+  assert.deepEqual((await startedTask(transport)).args.budget, {
+    max_cost_usd: 0.01,
+  });
 });
 
 test("project folder selection hides the revision and submits HEAD with the checkout strategy", async (t) => {

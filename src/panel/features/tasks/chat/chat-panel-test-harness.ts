@@ -5,29 +5,21 @@ import { onTestFinished, vi } from "vitest";
 
 import type { ChatItem } from "../../../../core/shared/tasks/conversation/chat.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
-import { setup as setupController } from "../../../app/state/controller-test-harness.ts";
+import {
+  setup as setupController,
+  task as taskFixture,
+} from "../../../app/state/controller-test-harness.ts";
 import type { Event, Task } from "../../../app/state/types.ts";
 import { ChatPanel } from "./chat-panel.tsx";
 import type { ChatState } from "./chat-state.ts";
 
 const base: Task = {
-  id: "task-1",
-  repository: "/repo",
-  revision: "HEAD",
-  provider: "claude",
+  ...taskFixture("task-1", "/repo"),
   worker_profile: "implementer",
   title: "Implement",
   description: "Implement the change",
-  workspace_strategy: "worktree",
-  budget: { max_runtime_minutes: 20, max_cost_usd: 5 },
-  owner: "owner",
+  budget: { max_cost_usd: 5 },
   status: "completed",
-  created_at: "",
-  updated_at: "",
-  created_by: "user",
-  pending_steers: [],
-  queue: [],
-  turn: 1,
   runtime_ms: 60000,
   cost_usd: 1,
 };
@@ -156,7 +148,7 @@ function setup(
 const sent = (tool: ReturnType<typeof setup>["tool"]) =>
   tool.mock.calls.map(([name, args]) => [name, args]);
 
-export { base, sent, setup };
+export { sent, setup };
 
 const noteItems: ChatItem[] = Array.from({ length: 6 }, (_, index) => ({
   kind: "note",

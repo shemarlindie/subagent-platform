@@ -62,11 +62,7 @@ export class SendRequests {
         JSON.stringify({
           message,
           delivery: options.delivery ?? "steer",
-          budget: options.budget
-            ? Object.entries(options.budget).sort(([a], [b]) =>
-                a.localeCompare(b),
-              )
-            : null,
+          budget: options.budget ? Object.entries(options.budget) : null,
           // Left out when empty, so earlier receipts still match.
           ...(options.attachments?.length
             ? {

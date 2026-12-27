@@ -14,8 +14,6 @@ export type DelegateValues = {
   speed: string;
   revision: string;
   workspace_strategy: "" | "worktree" | "current_repo";
-  runtimeMode: string;
-  runtime: number | "";
   costMode: string;
   cost: number | "";
 };

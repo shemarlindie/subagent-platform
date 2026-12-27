@@ -58,7 +58,7 @@ export const messageInput = taskId.extend({
   budget: budgetRaiseSchema
     .optional()
     .describe(
-      "Raise the task's budget first, so a turn stopped by its budget can carry on. Each limit can only go up: a higher amount, or null for no limit.",
+      "Raise the task's total cost limit above the amount already spent, or set max_cost_usd to null to remove it.",
     ),
   attachments: attachmentsSchema,
 });

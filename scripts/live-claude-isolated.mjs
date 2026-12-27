@@ -29,7 +29,6 @@ export async function runIsolatedScenario({
         conversation_id: "isolated-verification",
         description:
           "Read README.md with the native Read tool. Include the exact README verification marker in your final reply. Do not use other tools or ask questions.",
-        budget: { max_runtime_minutes: 1, max_cost_usd: 0.25 },
       });
 
       console.log(

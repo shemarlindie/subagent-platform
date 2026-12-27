@@ -8,6 +8,7 @@ import { callTool } from "../../../platform/server/tools.ts";
 import type { ProviderProjectSettings } from "../../providers/project-settings.ts";
 import { RunError } from "../../providers/run-error.ts";
 import type { RunContext } from "../../providers/types.ts";
+import { readMessages } from "../conversation/message-poll.ts";
 import { Store } from "../storage/store.ts";
 import {
   eventData,
@@ -398,32 +399,6 @@ test.each(["ordinary", "/compact"])(
   },
 );
 
-test("a budget increase on a send releases older messages in order", async () => {
-  const { c, repo, store } = await setup();
-  const task = await c.start("alice", input(repo), testHost);
-  await until(() => store.get(task.id, "alice").status === "completed");
-  const exhausted = store.get(task.id, "alice");
-  exhausted.budget.max_runtime_minutes = 1;
-  exhausted.runtime_ms = 60000;
-  store.save(exhausted);
-  await c.send("alice", task.id, "first", "parent");
-
-  await c.send("alice", task.id, "second", "user", {
-    budget: { max_runtime_minutes: 2 },
-  });
-
-  await until(
-    () =>
-      store.get(task.id, "alice").turn === 3 &&
-      store.get(task.id, "alice").status === "completed",
-  );
-
-  assert.deepEqual(
-    store.messages.delivered(task.id).map((m) => m.message),
-    ["first", "second"],
-  );
-});
-
 test("a published root retains its slot and hands off the queued message exactly once", async () => {
   const worker = Object.assign(new TestProvider(), {
     retainsExecution: true as const,
@@ -435,6 +410,7 @@ test("a published root retains its slot and hands off the queued message exactly
   const run = vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
     const execution = ctx.execution;
     assert.ok(execution);
+    ctx.editUnrecorded("first.txt", "tool");
     execution.publishRoot({ reply: "first" }, Date.now());
     ready.resolve();
     await followUp.promise;
@@ -447,6 +423,7 @@ test("a published root retains its slot and hands off the queued message exactly
     assert.equal(reportedSpeed(ctx.task), undefined);
     assert.equal(ctx.task.turn, 2);
     assert.ok(next.submission.text.endsWith("continue"));
+    ctx.editUnrecorded("second.txt", "tool");
     execution.publishRoot({ reply: "second" }, Date.now());
     assert.equal((await execution.nextRoot())?.submission.text, "later");
     throw new RunError("execution_lost");
@@ -469,6 +446,18 @@ test("a published root retains its slot and hands off the queued message exactly
   assert.equal(run.mock.calls.length, 2);
   assert.equal(store.get(root.id, "alice").error_code, "execution_lost");
 
+  const { messages } = readMessages(store, c.visuals, "alice", root.id, 0);
+
+  assert.deepEqual(
+    messages
+      .filter((m) => m.kind === "reply")
+      .map((m) => [m.turn, m.changes?.files.map((file) => file.path)]),
+    [
+      [1, ["first.txt"]],
+      [2, ["second.txt"]],
+    ],
+  );
+
   assert.deepEqual(
     eventData(store, root.id, "agent.reply").map((e) => e.text),
     ["first", "second"],
@@ -485,14 +474,22 @@ test("a published root retains its slot and hands off the queued message exactly
   );
 });
 
-test.each([2, null])(
-  "a retained follow-up applies the new runtime limit (%s) at handoff",
-  async (limit) => {
+test.each(["project settings change", "inspection fails"])(
+  "a retained handoff leaves the message queued after %s",
+  async (reason) => {
     const started = Promise.withResolvers<RunContext>();
     const finish = Promise.withResolvers<void>();
+    let settings = true;
 
     const worker = Object.assign(new TestProvider(), {
       retainsExecution: true as const,
+      projectSettings: {
+        async inspect({ repository }) {
+          return { source: repository, settings, servers: false };
+        },
+        apply() {},
+        clear() {},
+      } satisfies ProviderProjectSettings,
     });
 
     worker.run = async (ctx) => {
@@ -500,107 +497,19 @@ test.each([2, null])(
       started.resolve(ctx);
       await finish.promise;
 
-      return { reply: "second" };
+      return { reply: "done" };
     };
 
-    const { c, repo } = await setup(worker);
+    const { c, repo, store } = await setup(worker);
 
     try {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 
-      const task = await c.start(
-        "alice",
-        {
-          ...input(repo),
-          budget: { max_runtime_minutes: 1 },
-        },
-        testHost,
-      );
-
+      const task = await c.start("alice", input(repo), testHost);
       const ctx = await started.promise;
-      const active = c.active.get(task.id);
-      const original = active?.deadline;
-      assert.ok(original);
-      await vi.advanceTimersByTimeAsync(30_000);
+      await c.send("alice", task.id, "continue", "user");
+      assert.ok(ctx.execution);
 
-      await c.send("alice", task.id, "continue", "user", {
-        budget: { max_runtime_minutes: limit },
-      });
-
-      assert.equal(active?.deadline, original);
-      assert.ok(await ctx.execution?.nextRoot());
-
-      assert.equal(active?.deadline, limit === null ? null : original + 60_000);
-
-      await vi.advanceTimersByTimeAsync(30_000);
-      assert.equal(ctx.signal.aborted, false);
-      await vi.advanceTimersByTimeAsync(60_000);
-      assert.equal(ctx.signal.aborted, limit !== null);
-    } finally {
-      vi.useRealTimers();
-      finish.resolve();
-      await c.close();
-    }
-  },
-);
-
-test.each([
-  "the budget is spent",
-  "project settings change",
-  "inspection fails",
-])("a retained handoff leaves the message queued after %s", async (reason) => {
-  const started = Promise.withResolvers<RunContext>();
-  const finish = Promise.withResolvers<void>();
-  let settings = true;
-
-  const worker = Object.assign(new TestProvider(), {
-    retainsExecution: true as const,
-    projectSettings: {
-      async inspect({ repository }) {
-        return { source: repository, settings, servers: false };
-      },
-      apply() {},
-      clear() {},
-    } satisfies ProviderProjectSettings,
-  });
-
-  worker.run = async (ctx) => {
-    ctx.execution?.publishRoot({ reply: "first" }, Date.now());
-    started.resolve(ctx);
-    await finish.promise;
-
-    return { reply: "done" };
-  };
-
-  const { c, repo, store } = await setup(worker);
-
-  try {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-
-    const task = await c.start(
-      "alice",
-      {
-        ...input(repo),
-        budget: { max_runtime_minutes: 1 },
-      },
-      testHost,
-    );
-
-    const ctx = await started.promise;
-    await c.send("alice", task.id, "continue", "user");
-    assert.ok(ctx.execution);
-
-    if (reason === "the budget is spent") {
-      // The deadline passes before its timer runs.
-      vi.setSystemTime(Date.now() + 61_000);
-
-      await assert.rejects(
-        ctx.execution.nextRoot(),
-        (error) =>
-          error instanceof RunError &&
-          error.code === "runtime_budget_exhausted",
-      );
-    } else {
       if (reason === "project settings change") {
         settings = false;
       } else {
@@ -610,28 +519,28 @@ test.each([
       }
 
       assert.equal(await ctx.execution.nextRoot(), undefined);
+
+      const saved = store.get(task.id, "alice");
+      assert.equal(saved.turn, 1);
+
+      assert.deepEqual(
+        saved.queue.map((m) => m.message),
+        ["continue"],
+      );
+
+      if (reason === "inspection fails") {
+        vi.setSystemTime(Date.now() + 5000);
+        assert.ok(await ctx.execution.nextRoot());
+      }
+    } finally {
+      vi.useRealTimers();
+      finish.resolve();
+      await c.close();
     }
+  },
+);
 
-    const saved = store.get(task.id, "alice");
-    assert.equal(saved.turn, 1);
-
-    assert.deepEqual(
-      saved.queue.map((m) => m.message),
-      ["continue"],
-    );
-
-    if (reason === "inspection fails") {
-      vi.setSystemTime(Date.now() + 5000);
-      assert.ok(await ctx.execution.nextRoot());
-    }
-  } finally {
-    vi.useRealTimers();
-    finish.resolve();
-    await c.close();
-  }
-});
-
-test.each(["running", "published", "published past its budget"])(
+test.each(["running", "published", "published with a paused queue"])(
   "a restart ends a %s turn at once",
   async (state) => {
     const worker = Object.assign(new TestProvider(), {
@@ -644,7 +553,7 @@ test.each(["running", "published", "published past its budget"])(
     const run = vi.spyOn(worker, "run");
     const started = Date.now() - 5000;
     const before = store.get(task.id, "alice");
-    const spent = state === "published past its budget";
+    const paused = state === "published with a paused queue";
 
     // The service stopped during a turn, and its worker exited with it.
     store.save({
@@ -655,10 +564,8 @@ test.each(["running", "published", "published past its budget"])(
       ...(state !== "running" && {
         root_finished_at: new Date(started + 2000).toISOString(),
       }),
-      ...(spent && {
-        budget: { ...before.budget, max_runtime_minutes: 1 },
-        runtime_ms: 59_000,
-      }),
+      runtime_ms: 59_000,
+      queue_paused: paused,
       queue: [
         { id: "later", message: "later", from: "parent", delivery: "queue" },
       ],
@@ -669,13 +576,10 @@ test.each(["running", "published", "published past its budget"])(
     assert.equal(recovered.root_finished_at, undefined);
 
     if (state !== "running") {
-      // The turn is charged to its published reply.
-      const charged = (spent ? 59_000 : before.runtime_ms) + 2000;
-      assert.equal(recovered.runtime_ms, charged);
+      assert.equal(recovered.runtime_ms, 61_000);
     }
 
-    if (spent) {
-      // The charge spends the budget, so the queue waits.
+    if (paused) {
       assert.equal(recovered.status, "completed");
       assert.equal(recovered.queue_paused, true);
       assert.equal(run.mock.calls.length, 0);

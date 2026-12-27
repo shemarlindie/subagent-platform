@@ -1,7 +1,7 @@
 import { RunError } from "../../providers/run-error.ts";
 import type { Provider } from "../../providers/types.ts";
 import type { ActiveTurn } from "./active-turn.ts";
-import { runtimeDeadline } from "./budget.ts";
+import { checkCostBudget } from "./budget.ts";
 import type { Control } from "./control.ts";
 import { verifyLaunch } from "./project-launch.ts";
 import { runContext } from "./run-context.ts";
@@ -18,7 +18,7 @@ export async function runTaskTurn(
   const t = a.task;
   const signal = a.abort.signal;
   const newSession = await startTurn(c, a, provider, begin);
-  a.armDeadline(runtimeDeadline(t, begin));
+  checkCostBudget(t);
 
   const { text: prompt, command } = await turnPrompt(
     c,

@@ -7,7 +7,6 @@
     "revision": "HEAD",
     "workspace_strategy": "current_repo",
     "budget": {
-      "max_runtime_minutes": 1,
       "max_cost_usd": 0.25
     },
     "provider_options": {

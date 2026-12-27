@@ -39,19 +39,25 @@ test("settings-dependent values stay blank while settings load", () => {
   const values = delegateInitialValues({
     dialog: loading,
     scope,
-    draft: { runtime: 12, cost: "not a number" },
+    draft: { cost: 12 },
   });
 
   assert.equal(values.repository, "/repo");
   assert.equal(values.revision, "");
   assert.equal(values.workspace_strategy, "");
   assert.equal(values.profile, "");
-  assert.equal(values.runtimeMode, "");
   assert.equal(values.costMode, "");
   assert.equal(values.reasoning_effort, "");
-  // A saved draft's amounts show until settings supply theirs.
-  assert.equal(values.runtime, 12);
-  assert.equal(values.cost, "");
+  assert.equal(values.cost, 12);
+
+  assert.equal(
+    delegateInitialValues({
+      dialog: loading,
+      scope,
+      draft: { cost: "not a number" },
+    }).cost,
+    "",
+  );
 });
 
 test("a loading dialog targets the panel scope only once it is known", () => {

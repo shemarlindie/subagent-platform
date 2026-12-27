@@ -8,7 +8,6 @@ export interface Capabilities {
   interactive_input: boolean;
   worktree: boolean;
   cost_budget: boolean;
-  runtime_budget: boolean;
   token_budget: boolean;
   subagents: boolean;
   parallel_subagents: boolean;

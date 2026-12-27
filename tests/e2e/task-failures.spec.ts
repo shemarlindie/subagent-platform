@@ -15,6 +15,9 @@ test("a spent cost budget blocks continuation until a higher limit is applied", 
   const history = page.getByRole("region", { name: "Chat history" });
   await expect(history).toContainText("Fixture session turn: 1.");
 
+  await expect(history.getByRole("status")).toContainText("Cost limit reached");
+  await page.reload();
+
   const budget = page.getByRole("group", {
     name: "Raise cost limit",
     exact: true,

@@ -469,12 +469,12 @@ test("host returns output schema results as sent and unwraps other tools", async
     arguments: { conversation_id: null },
   });
 
-  const settings = { values: { max_runtime_minutes: 0.5, max_cost_usd: null } };
+  const settings = { values: { max_cost_usd: 0.5 } };
   respond({ structuredContent: settings });
   assert.deepEqual(await transport.tool("get_settings"), settings);
 
   assert.deepEqual(
-    await transport.tool("set_agent_settings", { max_runtime_minutes: 0.5 }),
+    await transport.tool("set_agent_settings", { max_cost_usd: 0.5 }),
     settings,
   );
 

@@ -43,14 +43,8 @@ export const turnStateSchema = z.object({
   /** The earliest turn whose context may be replayed after a project access change. */
   replay_from_turn: z.number().int().positive().optional(),
   project_cancelled: z.literal(true).optional(),
-  /** Limits raised after this turn stopped at a budget. */
-  budget_raised_for_turn: z
-    .looseObject({
-      turn: z.number().int().nonnegative(),
-      cost: z.literal(true).optional(),
-      runtime: z.literal(true).optional(),
-    })
-    .optional(),
+  /** The turn whose cost limit the user raised after it ended. */
+  budget_raised_for_turn: z.number().int().nonnegative().optional(),
   /**
    * When the running turn's root reply was published while its worker still
    * runs. A restart completes the turn and charges its runtime to this time.

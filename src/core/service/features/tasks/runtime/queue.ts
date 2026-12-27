@@ -9,7 +9,6 @@ import {
 } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
 import type { Store } from "../storage/store.ts";
-import { runtimeSpent } from "./budget.ts";
 import type { QueueCause } from "./queue-wait.ts";
 
 /** The queue as `task.queue_changed` records it. */
@@ -195,9 +194,7 @@ export function advanceAfterTurn(
 ) {
   const before = queueSnapshot(t);
 
-  const spent = runtimeSpent(t);
-  if (spent) t.queue_paused = true;
-  const sendNow = sendPending && !spent && approved;
+  const sendNow = sendPending && approved;
   const taken = finishSteers(t, sendNow, runsCommands);
 
   if (taken.length) {

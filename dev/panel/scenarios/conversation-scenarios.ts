@@ -371,25 +371,6 @@ budgetTask.turnEnded(1, "failed", 302000, 2.04);
 
 budgetTask.add("task.failed", { error_code: "cost_budget_exhausted" }, 200);
 
-// A runtime-only limit failure, with its control in the warning notice.
-const runtimeBudgetTask = new Timeline("preview-runtime-budget", at(127), 2050);
-begin(runtimeBudgetTask, ["Read", "Edit"]);
-runtimeBudgetTask.say("Finishing the migration and checking all call sites.");
-
-runtimeBudgetTask.tool(
-  "Read",
-  { file_path: "src/dates.ts" },
-  "1\texport function formatDate(d: Date) {",
-);
-
-runtimeBudgetTask.turnEnded(1, "failed", 22 * 60000, 0.44);
-
-runtimeBudgetTask.add(
-  "task.failed",
-  { error_code: "runtime_budget_exhausted" },
-  200,
-);
-
 // A conversation long enough for Chat to load earlier pages as it scrolls.
 const longChat = new Timeline("preview-long-chat", at(130), 6000);
 begin(longChat, ["Read", "Edit"]);
@@ -473,7 +454,7 @@ export const conversationTasks: Task[] = [
     worker_profile: "implementer",
     status: "failed",
     error_code: "cost_budget_exhausted",
-    budget: { max_runtime_minutes: 20, max_cost_usd: 2 },
+    budget: { max_cost_usd: 2 },
     runtime_ms: 302000,
     cost_usd: 2.04,
     ...timestamps(125, 5),
@@ -491,19 +472,6 @@ export const conversationTasks: Task[] = [
     cost_usd: longChatTurns * 0.12,
     ...timestamps(130, 30),
   },
-  {
-    ...taskBase,
-    id: "preview-runtime-budget",
-    title: "Finish the date helper migration",
-    description: "Finish moving date helpers and update every call site.",
-    worker_profile: "implementer",
-    status: "failed",
-    error_code: "runtime_budget_exhausted",
-    budget: { max_runtime_minutes: 20, max_cost_usd: null },
-    runtime_ms: 22 * 60000,
-    cost_usd: 0.44,
-    ...timestamps(127, 22),
-  },
 ];
 
 export const conversationTimelines = [
@@ -512,5 +480,4 @@ export const conversationTimelines = [
   conversationTask,
   budgetTask,
   longChat,
-  runtimeBudgetTask,
 ];

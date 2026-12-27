@@ -5,18 +5,18 @@ import { describe, expect, it } from "vitest";
 import type { ModelScope, SettingSection } from "../settings-layout.ts";
 import { settingsSearch } from "./settings-search.ts";
 
-const runtime = {
+const cost = {
   kind: "budget",
-  label: "Runtime limit",
-  path: "task.budget.max_runtime_minutes",
-  unit: "mins",
+  label: "Cost limit",
+  path: "task.budget.max_cost_usd",
+  unit: "USD",
   min: 0.01,
 } as const;
 
 const task: SettingSection = {
   id: "task",
   title: "Task defaults",
-  rows: [runtime],
+  rows: [cost],
 };
 
 const researcher: ModelScope = {
@@ -48,28 +48,19 @@ const profiles: SettingSection = {
 
 describe("settings search matching", () => {
   it("requires every query word and ignores blank queries", () => {
-    expect(
-      settingsSearch("runtime task").rowMatch(task, runtime),
-    ).toBeDefined();
+    expect(settingsSearch("cost task").rowMatch(task, cost)).toBeDefined();
 
-    expect(
-      settingsSearch("timeout banana").rowMatch(task, runtime),
-    ).toBeUndefined();
+    expect(settingsSearch("cost banana").rowMatch(task, cost)).toBeUndefined();
 
     expect(settingsSearch("  ").active).toBe(false);
   });
 
   it("finds budget subfield paths and the words within paths", () => {
     expect(
-      settingsSearch("task.budget.max_runtime_minutes.amount").rowMatch(
-        task,
-        runtime,
-      ),
+      settingsSearch("task.budget.max_cost_usd.amount").rowMatch(task, cost),
     ).toBeDefined();
 
-    expect(
-      settingsSearch("runtime minutes").rowMatch(task, runtime),
-    ).toBeDefined();
+    expect(settingsSearch("cost usd").rowMatch(task, cost)).toBeDefined();
   });
 
   it("ranks direct labels ahead of descriptions, choices and section context", () => {

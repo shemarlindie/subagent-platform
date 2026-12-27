@@ -1034,11 +1034,6 @@ button.task-run-summary[data-popup-open] {
   margin: 0;
   font-size: 12px;
 }
-.chat-budget-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
-  gap: 8px;
-}
 .chat-budget-field {
   display: flex;
   flex-direction: column;
@@ -1084,10 +1079,6 @@ button.task-run-summary[data-popup-open] {
   flex: none;
   padding-inline-start: 8px;
   color: var(--muted);
-}
-.chat-budget-limit-input > span[data-suffix] {
-  order: 1;
-  padding-inline: 0 8px;
 }
 .chat-budget-limit-input > input[type="number"] {
   box-sizing: border-box;

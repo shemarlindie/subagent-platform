@@ -249,7 +249,7 @@ test("a turn stopped by its budget resumes after a follow-up raises it", async (
     "alice",
     {
       ...input(repo),
-      budget: { max_runtime_minutes: 20, max_cost_usd: 1 },
+      budget: { max_cost_usd: 1 },
     },
     testHost,
   );
@@ -277,18 +277,20 @@ test("a turn stopped by its budget resumes after a follow-up raises it", async (
 
   assert.equal(store.get(t.id, "alice").status, "failed");
 
-  await c.send("alice", t.id, "More", "parent", {
-    budget: { max_cost_usd: 2, max_runtime_minutes: null },
-  });
+  const send = (max_cost_usd: number) =>
+    c.send("alice", t.id, "More", "parent", {
+      request_id: "raise-limit",
+      budget: { max_cost_usd },
+    });
 
+  const sent = await send(2);
   await until(() => store.get(t.id, "alice").status === "completed");
+  assert.equal((await send(2)).message_id, sent.message_id);
+  await assert.rejects(send(3), /different payload/);
 
-  assert.equal(store.get(t.id, "alice").error_code, undefined);
-
-  assert.deepEqual(store.get(t.id, "alice").budget, {
-    max_cost_usd: 2,
-    max_runtime_minutes: null,
-  });
+  const saved = store.get(t.id, "alice");
+  assert.equal(saved.error_code, undefined);
+  assert.deepEqual(saved.budget, { max_cost_usd: 2 });
 });
 
 test("cost counts each turn once, though a resumed session reports its running total", async () => {
@@ -436,23 +438,6 @@ test("a session's effective options and prompt cache are stored apart from what 
   });
 });
 
-test("runtime budget stops a worker waiting for input", async () => {
-  const { c, store, repo } = await setup();
-
-  const t = await c.start(
-    "alice",
-    {
-      ...input(repo, "[input]"),
-      budget: { max_runtime_minutes: 0.002, max_cost_usd: 1 },
-    },
-    testHost,
-  );
-
-  await until(() => store.get(t.id, "alice").status === "failed");
-  assert.equal(store.get(t.id, "alice").error, undefined);
-  assert.equal(store.get(t.id, "alice").error_code, "runtime_budget_exhausted");
-});
-
 test("restart recovery marks live task interrupted, ends its plan and clears stale permissions", async () => {
   const { c, store, repo } = await setup();
   const t = await c.start("alice", input(repo, "[input]"), testHost);
@@ -488,7 +473,7 @@ test("a follow-up revalidates provider budget support before changing an interru
     "alice",
     {
       ...input(repo),
-      budget: { max_runtime_minutes: null, max_cost_usd: 1 },
+      budget: { max_cost_usd: 1 },
     },
     testHost,
   );
@@ -652,14 +637,13 @@ test("user task renaming checks ownership and persists across active turn update
   assert.equal(store.get(task.id, "alice").description, task.description);
 });
 
-test("runtime budget expiry retains recorded edits", async () => {
+test("interrupting a long input wait keeps the turn's edits and duration", async () => {
   const started = Promise.withResolvers<RunContext>();
-  const finish = Promise.withResolvers<void>();
   const provider = new TestProvider();
 
   provider.run = async (context) => {
     assert.ok(context.task.workspace);
-    const path = join(context.task.workspace, "before-budget.txt");
+    const path = join(context.task.workspace, "before-interrupt.txt");
     await writeFile(path, "written\n");
 
     context.fileChanged({
@@ -670,9 +654,14 @@ test("runtime budget expiry retains recorded edits", async () => {
     });
 
     started.resolve(context);
-    await finish.promise;
 
-    return { reply: "Provider returned after deadline" };
+    await context.input(
+      "AskUserQuestion",
+      { questions: [{ question: "Continue?" }] },
+      context.signal,
+    );
+
+    return { reply: "Done" };
   };
 
   const { c, store, repo } = await setup(provider);
@@ -685,33 +674,30 @@ test("runtime budget expiry retains recorded edits", async () => {
       {
         ...input(repo),
         conversation_id: "parent-chat",
-        budget: { max_runtime_minutes: 0.01, max_cost_usd: null },
       },
       testHost,
     );
 
     const context = await started.promise;
-    await vi.advanceTimersByTimeAsync(599);
+    const day = 24 * 60 * 60 * 1000;
+    await vi.advanceTimersByTimeAsync(day);
     assert.equal(context.signal.aborted, false);
-    await vi.advanceTimersByTimeAsync(1);
+    assert.ok(store.get(task.id, "alice").pending_input);
+
+    const stopped = await c.interrupt("alice", task.id);
     assert.equal(context.signal.aborted, true);
-    vi.useRealTimers();
-    finish.resolve();
-    await until(() => !c.active.has(task.id));
-    const stopped = store.get(task.id, "alice");
-    assert.equal(stopped.status, "failed");
-    assert.equal(stopped.error_code, "runtime_budget_exhausted");
+    assert.equal(stopped.status, "interrupted");
+    assert.equal(stopped.runtime_ms, day);
     assert.deepEqual(eventData(store, task.id, "agent.reply"), []);
 
     assert.deepEqual(
       readMessages(store, c.visuals, "alice", stopped.id, 0)
         .messages.at(-1)
         ?.changes?.files.map((file) => file.path),
-      ["before-budget.txt"],
+      ["before-interrupt.txt"],
     );
   } finally {
     vi.useRealTimers();
-    finish.resolve();
     await c.close();
   }
 });

@@ -55,20 +55,25 @@ test("parent approval allows paths but keeps names as search terms", async (t) =
 });
 
 test("browsing a project inside delegation preserves the draft and starts only after Start task", async (t) => {
-  const { controller, transport, user } = await setup(t, (transport) =>
+  const { controller, transport, user } = await setup(t, (transport) => {
+    for (const worker of transport.workers) {
+      worker.capabilities.cost_budget = true;
+    }
+
     configureProjectRegistration(transport, {
       picked: "/repo/alias",
       canonicalRepository: "/repo/canonical",
-    }),
-  );
+    });
+  });
 
   await openAdvancedTask(user);
   const dialog = await screen.findByRole("dialog");
   await enterTask(user, "Review this new project with my draft intact");
   await pasteText(user, screen.getByLabelText("Model"), "fixture:draft-model");
-  const runtime = screen.getByLabelText("Runtime limit (mins)");
-  await user.clear(runtime);
-  await pasteText(user, runtime, "12.5");
+  await user.click(screen.getByRole("switch", { name: "Cost limit" }));
+  const cost = screen.getByLabelText<HTMLInputElement>("Cost limit (USD)");
+  await user.clear(cost);
+  await pasteText(user, cost, "12.5");
   const scope = controller.getSnapshot().repository;
   await user.click(within(dialog).getByRole("button", { name: "Browse…" }));
 
@@ -87,7 +92,7 @@ test("browsing a project inside delegation preserves the draft and starts only a
     "Review this new project with my draft intact",
   );
 
-  assert.equal((runtime as HTMLInputElement).value, "12.5");
+  assert.equal(cost.value, "12.5");
 
   assert.equal(
     within(dialog).getByLabelText<HTMLInputElement>("Model").value,
@@ -119,11 +124,7 @@ test("browsing a project inside delegation preserves the draft and starts only a
 
   assert.equal(started.args.provider, "fixture");
 
-  assert.equal(
-    (started.args.budget as { max_runtime_minutes: number })
-      .max_runtime_minutes,
-    12.5,
-  );
+  assert.deepEqual(started.args.budget, { max_cost_usd: 12.5 });
 });
 
 test("task project registration failure preserves the selected project and draft", async (t) => {

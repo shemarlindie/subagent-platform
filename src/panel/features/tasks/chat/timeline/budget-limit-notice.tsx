@@ -1,55 +1,114 @@
-import type { BudgetRaise } from "../../../../../core/shared/tasks/model.ts";
+import { useState } from "react";
+
+import {
+  useController,
+  useSnapshot,
+} from "../../../../app/state/controller-context.tsx";
+import type { Task } from "../../../../app/state/types.ts";
+import { Button } from "../../../../shared/components/button/button.tsx";
 import { Notice } from "../../../../shared/components/notice/notice.tsx";
-import { limitDetail, limitTitle } from "../budget-limit.ts";
-import { BudgetRaiseFields } from "../budget-raise-fields.tsx";
-import { formatCost, type SpentBudget } from "../chat-model.ts";
+import { FormFieldError } from "../../../../shared/forms/form-field-error.tsx";
+import { FormSwitch } from "../../../../shared/forms/form-switch.tsx";
+import { budgetNotice, costLimitError } from "../budget-limit.ts";
+import type { SpentBudget } from "../chat-model.ts";
 
 type BudgetLimitNoticeProps = {
-  taskId: string;
+  task: Task;
   spent: SpentBudget;
-  value: BudgetRaise;
-  onChange: (value: BudgetRaise) => void;
-  onApply: (value: BudgetRaise) => Promise<string | undefined>;
+  onApplied: () => void;
 };
 
-/** Shows the reached limits in the conversation, next to the failed turn. */
 export function BudgetLimitNotice({
-  taskId,
+  task,
   spent,
-  value,
-  onChange,
-  onApply,
+  onApplied,
 }: BudgetLimitNoticeProps) {
-  const { cost, runtime } = spent;
-  const fields: ("cost" | "runtime")[] = [];
-  if (cost) fields.push("cost");
-  if (runtime) fields.push("runtime");
+  const { taskActions } = useController();
+  const busy = useSnapshot((state) => state.busy);
+  const { title, detail, usage } = budgetNotice(spent);
+  const [text, setText] = useState(String(spent.allowed));
+  const [enabled, setEnabled] = useState(true);
+  const [applyError, setApplyError] = useState<string>();
+  const amount = enabled ? Number(text) : null;
+  const error = costLimitError(spent, amount);
+  const validation = text && amount !== spent.allowed ? error : undefined;
 
-  const usage = [
-    cost && `${formatCost(cost.used)} of ${formatCost(cost.allowed)} used`,
-    runtime &&
-      `${Math.round(runtime.usedMinutes)} of ${runtime.allowedMinutes} mins used`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const changeAmount = (value: string) => {
+    setApplyError(undefined);
+    setText(value);
+  };
+
+  const toggleLimit = (checked: boolean) => {
+    setApplyError(undefined);
+    setEnabled(checked);
+  };
+
+  const apply = async () => {
+    const failure = await taskActions.applyCostLimit(task, amount);
+    if (failure) setApplyError(failure);
+    else onApplied();
+  };
 
   return (
     <Notice
-      data-chat-item={`budget-limit-${taskId}`}
+      data-chat-item={`budget-limit-${task.id}`}
       tone="warning"
-      icon={cost ? "alert-triangle" : "timer-off"}
-      heading={<span role="status">{limitTitle(spent)}</span>}
-      message={limitDetail(spent)}
+      icon="alert-triangle"
+      heading={<span role="status">{title}</span>}
+      message={detail}
       metadata={usage}
     >
-      <BudgetRaiseFields
-        key={taskId}
-        fields={fields}
-        spent={spent}
-        value={value}
-        onChange={onChange}
-        onApply={onApply}
-      />
+      <div
+        className="chat-budget-field"
+        role="group"
+        aria-label="Raise cost limit"
+      >
+        <div className="chat-budget-controls">
+          <div
+            className="chat-budget-limit-input"
+            data-disabled={enabled ? undefined : ""}
+            data-invalid={validation ? "" : undefined}
+          >
+            <span aria-hidden="true">$</span>
+            <input
+              type="number"
+              min={spent.allowed}
+              step="any"
+              aria-label="Cost limit"
+              aria-invalid={validation ? true : undefined}
+              aria-describedby={
+                validation ? "chat-budget-cost-help" : undefined
+              }
+              placeholder="New limit"
+              disabled={!enabled || busy}
+              value={text}
+              onChange={(event) => changeAmount(event.target.value)}
+            />
+          </div>
+          <span className="chat-budget-switch-control">
+            <FormSwitch
+              label={enabled ? "Enabled" : "Disabled"}
+              ariaLabel="Cost limit"
+              checked={enabled}
+              disabled={busy}
+              onCheckedChange={toggleLimit}
+            />
+          </span>
+          <Button
+            variant="primary"
+            className="chat-budget-apply"
+            disabled={busy || !!error}
+            onClick={() => void apply()}
+          >
+            Apply
+          </Button>
+        </div>
+        <FormFieldError
+          className="chat-budget-error"
+          id="chat-budget-cost-help"
+          message={applyError ?? validation}
+        />
+      </div>
     </Notice>
   );
 }

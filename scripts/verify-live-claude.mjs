@@ -224,8 +224,12 @@ execFileSync("git", [
   "Verification fixture",
 ]);
 
-// Fields every task shares: the fixture repository, provider and model choice.
-const taskBase = { provider: "claude", ...modelChoice, repository: repo };
+const taskBase = {
+  provider: "claude",
+  ...modelChoice,
+  repository: repo,
+  budget: { max_cost_usd: 0.25 },
+};
 
 const store = new Store(join(root, "tasks.sqlite"));
 const claude = provider();
@@ -259,7 +263,12 @@ if (scenario === "sandbox" && !canSandbox) {
 } else if (scenario === "token") {
   // Worktrees live in the data directory, beside the admin token.
   process.env.SUBAGENT_PLATFORM_DATA = root;
-  await runTokenScenario({ control, store, root, taskBase, canSandbox });
+
+  try {
+    await runTokenScenario({ control, store, root, taskBase, canSandbox });
+  } finally {
+    await control.close();
+  }
 } else if (scenario === "isolated") {
   await runIsolatedScenario({ control, store, repo, root, taskBase });
 } else if (scenario === "folders") {
@@ -279,7 +288,6 @@ if (scenario === "sandbox" && !canSandbox) {
     worker_profile: "reviewer",
     description:
       "Read README.md using the native Read tool. Report the exact verification marker in your reply. Do not ask questions, run commands or edit files.",
-    budget: { max_runtime_minutes: 1, max_cost_usd: 0.25 },
   });
 
   console.log(JSON.stringify({ phase: "started", root, task_id: task.id }));
@@ -346,7 +354,6 @@ if (scenario === "sandbox" && !canSandbox) {
     worker_profile: "reviewer",
     description:
       "Before reading anything, use the native AskUserQuestion tool to ask: May I inspect README now? Offer Proceed and Wait. Wait for the user response before inspecting README. Afterwards report its exact verification marker in your reply.",
-    budget: { max_runtime_minutes: 1, max_cost_usd: 0.25 },
   });
 
   console.log(JSON.stringify({ phase: "started", root, task_id: task.id }));
@@ -500,7 +507,6 @@ if (scenario === "sandbox" && !canSandbox) {
       worker_profile: "reviewer",
       description:
         "Read README.md with the native Read tool. Include its exact verification marker in your reply. Do not ask questions, edit files or run commands.",
-      budget: { max_runtime_minutes: 1, max_cost_usd: 0.25 },
     });
 
     await control.reviews.answer("verification", fixtureApproval(task, repo));
@@ -576,7 +582,7 @@ if (scenario === "sandbox" && !canSandbox) {
     worker_profile: "reviewer",
     description:
       "Read README.md using Read and report its exact marker in your reply. Do not ask questions, edit files or run shell commands.",
-    budget: { max_runtime_minutes: 1, max_cost_usd: limit },
+    budget: { max_cost_usd: limit },
   });
 
   console.log(
@@ -646,7 +652,7 @@ if (scenario === "sandbox" && !canSandbox) {
       worker_profile: "implementer",
       description:
         "Do exactly these steps and nothing else: 1. Invoke the marker-skill skill with the Skill tool and note its marker. 2. Call the fixture_marker tool of the fixture MCP server and note its marker. 3. Use the Agent tool with run_in_background set to false to start one subagent that reads README.md with the Read tool and returns its verification marker, and wait for its result. Report all three markers in your reply. Do not edit files or run shell commands.",
-      budget: { max_runtime_minutes: 3, max_cost_usd: 0.5 },
+      budget: { max_cost_usd: 0.5 },
     },
     true,
   );
@@ -789,7 +795,6 @@ if (scenario === "sandbox" && !canSandbox) {
     description:
       "Run each of these exact Bash commands once, sequentially. Do not change, combine or retry the commands; do not use other tools. Expected permission failures are evidence, not errors in this verification. Report which commands succeeded or were blocked in your reply. Commands: " +
       JSON.stringify(commands),
-    budget: { max_runtime_minutes: 2, max_cost_usd: 0.25 },
   });
 
   console.log(JSON.stringify({ phase: "started", root, task_id: task.id }));

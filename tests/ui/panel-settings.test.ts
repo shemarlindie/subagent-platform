@@ -188,10 +188,10 @@ test("settings explains invalid disabled budgets and lets the user restore editi
   const toggle = screen.getByRole("switch", { name: "Cost limit" });
 
   await user.clear(amount);
-  await pasteText(user, amount, "500");
+  await pasteText(user, amount, "0.001");
   await user.click(toggle);
   await user.click(screen.getByRole("button", { name: "Save 1 change" }));
-  await screen.findByText("Enter an amount from 0.01 to 100 USD.");
+  await screen.findByText("Enter an amount of at least 0.01 USD.");
   assert.equal(amount.getAttribute("aria-invalid"), "true");
   await waitFor(() => expect(document.activeElement).toBe(toggle));
 
