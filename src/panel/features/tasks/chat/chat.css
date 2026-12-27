@@ -30,6 +30,7 @@ body[data-expanded-panel="true"]
   gap: 14px;
   min-height: 176px;
   padding: 0 var(--detail-pad, 24px) 14px;
+  container: chat / inline-size;
   overflow-anchor: none;
 }
 .chat-timeline[aria-busy="true"] {
@@ -247,11 +248,10 @@ body[data-expanded-panel="true"]
   flex-wrap: wrap;
   gap: 7px;
 }
-.wrap-up-actions button:not(.primary) {
+.wrap-up-actions .card-action:not(.primary) {
   background: var(--user-bubble-bg);
-  border-color: transparent;
 }
-.wrap-up-actions button:not(.primary):hover {
+.wrap-up-actions .card-action:not(.primary):hover {
   background: color-mix(in srgb, var(--tint) 10%, transparent);
 }
 .chat-handoff {
@@ -1047,12 +1047,9 @@ button.task-run-summary[data-popup-open] {
   flex-wrap: wrap;
   gap: 8px 12px;
   align-items: center;
-  font-size: 12px;
 }
 .chat-budget-controls .form-switch-label {
   gap: 6px;
-  font-size: 11px;
-  color: var(--muted);
 }
 .chat-budget-limit-input {
   display: flex;
@@ -1095,6 +1092,30 @@ button.task-run-summary[data-popup-open] {
 .chat-budget-error {
   margin: 4px 0 0;
   color: color-mix(in srgb, var(--danger) 80%, var(--text));
+}
+@media (pointer: coarse) {
+  .chat-budget-controls .form-switch-label,
+  .chat-budget-limit-input > input[type="number"] {
+    min-height: 44px;
+  }
+  .chat-budget-limit-input > input[type="number"] {
+    font-size: 16px;
+  }
+}
+@container chat (width <= 330px) {
+  .notice[data-prompt],
+  .question-form .stack-card {
+    padding: 9px;
+  }
+  .question-form .stack-footer {
+    margin: 8px 9px 9px;
+  }
+  .notice[data-prompt] .notice-meta {
+    font-size: 11px;
+  }
+  .chat-budget-controls {
+    column-gap: 6px;
+  }
 }
 /* In the expanded panel the conversation scrolls on its own, above the composer. */
 body[data-expanded-panel="true"]

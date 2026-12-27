@@ -75,7 +75,7 @@ export function StructuredValue({
       {fields.map(([key, item]) => (
         <div key={key}>
           <dt>{valueLabel(key)}</dt>
-          <dd>
+          <dd data-field={key}>
             {isEncodedField(value, key) ? (
               <span className="muted">
                 Encoded content · inspect raw response

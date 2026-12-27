@@ -16,12 +16,14 @@ export function ArchivedTaskNotice({ task }: { task: Task }) {
 
   return (
     <Notice
-      className="archived-task-notice"
+      className="notice-compact"
       tone="info"
       icon="archive"
       message="Archived"
       metadata={
-        <time dateTime={archivedAt}>{formatArchivedAt(archivedAt, host)}</time>
+        <time className="archived-at" dateTime={archivedAt}>
+          {formatArchivedAt(archivedAt, host)}
+        </time>
       }
       inlineAction={
         <Button

@@ -15,6 +15,7 @@
 }
 .permission-request pre {
   font-size: 12px;
+  line-height: 1.5;
   border: 0;
 }
 .permission-message {
@@ -61,8 +62,12 @@
 .permission-message-input::placeholder {
   color: var(--muted);
 }
-@container notice (max-width: 295px) {
-  .permission-request .notice-actions button {
-    flex: 1 1 auto;
+@media (pointer: coarse) {
+  .permission-message-trigger,
+  .permission-message-input {
+    min-height: 44px;
+  }
+  .permission-message-input {
+    font-size: 16px;
   }
 }

@@ -1,3 +1,6 @@
+.question-form {
+  line-height: 1.4;
+}
 /* Let the 8px mark and its gap use the step's padding without moving the row. */
 .question-form .card-step {
   padding-inline: 11px;
@@ -113,6 +116,9 @@
   margin: 10px 0 0;
 }
 @media (pointer: coarse) {
+  .question-card :is(.question-other, textarea) {
+    font-size: 16px;
+  }
   .question-form :is(button, .question-option, .question-other) {
     min-height: 44px;
   }

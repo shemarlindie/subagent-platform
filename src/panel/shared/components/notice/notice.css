@@ -4,7 +4,6 @@
   gap: 10px;
   min-width: 0;
   padding: 11px 13px;
-  container: notice / inline-size;
   font-size: var(--font-text-sm-size);
   font-weight: 400;
   color: var(--text);
@@ -15,6 +14,9 @@
 .notice[data-tone="info"] {
   --notice-icon: var(--accent);
   background: color-mix(in srgb, var(--accent) 7%, var(--notice-bg));
+}
+.notice[data-tone="info"] .card-action:not(.primary):hover {
+  background: color-mix(in srgb, var(--text) 5%, var(--bg));
 }
 .notice[data-tone="warning"] {
   --notice-icon: var(--warn);
@@ -75,21 +77,47 @@
 .notice > .form-error {
   margin: 0;
 }
+.notice-compact {
+  padding: 9px 11px;
+  border-radius: var(--border-radius-md);
+}
+.notice-compact :is(.notice-row, .notice-summary) {
+  gap: 9px;
+  line-height: 18px;
+}
+.notice-compact .notice-icon {
+  margin-block: auto;
+}
+.notice-compact .notice-copy {
+  gap: 0 9px;
+}
+.notice-compact .notice-message {
+  font-weight: var(--font-weight-medium);
+}
 /* Keep short metadata on the heading line, letting long tool names wrap. */
+.notice-compact .notice-copy,
 .notice[data-prompt] .notice-copy {
   flex-flow: row wrap;
   align-items: baseline;
+}
+.notice[data-prompt] .notice-copy {
+  column-gap: 8px;
   justify-content: space-between;
+}
+.notice[data-prompt] .notice-summary {
+  gap: 7px;
+  line-height: 1.45;
 }
 .notice[data-prompt] {
   gap: 8px;
   padding: 11px 12px;
+  line-height: 1.4;
   border-radius: var(--border-radius-md);
 }
 .notice-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
   align-items: center;
   justify-content: flex-end;
 }
