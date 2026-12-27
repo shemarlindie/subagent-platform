@@ -24,48 +24,63 @@
   margin-top: -12px;
 }
 .chat-child-trigger {
-  grid-template-columns: auto minmax(0, 1fr) fit-content(65%) auto;
-  row-gap: 2px;
+  grid-template-columns: auto minmax(0, 1fr) fit-content(32%) auto;
+  gap: 2px 10px;
 }
-.chat-child-trigger > .chat-child-name {
-  margin-inline: 10px;
-}
-.chat-child-trigger > .chevron {
-  margin-inline-start: var(--chat-status-chevron-gap);
-}
-.chat-child .chevron {
+.chat-child-trigger .chevron {
   color: var(--muted);
 }
 .chat-child-name {
   font-weight: 600;
 }
 .chat-child-latest {
-  grid-column: 1 / -1;
+  display: -webkit-box;
+  grid-column: 2 / -1;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
 }
 .chat-child-status,
-.chat-child-latest,
-.chat-child-label,
 .chat-child-empty {
   font-size: 12px;
   color: var(--muted);
 }
-.chat-child-history,
 .chat-child-empty {
-  padding: 0 14px 12px;
+  padding: 0 14px 12px 40px;
   margin: 0;
 }
 .chat-child-history {
+  padding: 0 14px 12px;
+  margin: 0;
   list-style: none;
 }
-.chat-child-history li {
+.chat-child-history > li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  padding-block-start: 8px;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 10px;
   overflow-wrap: anywhere;
 }
-.chat-child-history li:first-child {
-  padding-block-start: 0;
+.chat-child-history > li + li {
+  padding-block-start: 4px;
+}
+.chat-child-history > li + li:has(> svg) {
+  padding-block-start: 12px;
+}
+.chat-child-history > li > svg {
+  justify-self: center;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.chat-child-history > li > :last-child {
+  grid-column: 2;
+}
+.chat-child-history > li[data-outcome="failed"] > svg {
+  color: var(--danger);
+}
+.chat-child-command strong {
+  font-family: var(--font-sans);
+  color: color-mix(in srgb, var(--danger) 80%, var(--text));
 }
 .chat-child-command {
   font-family: var(--font-mono);
@@ -73,39 +88,18 @@
   white-space: pre-wrap;
 }
 
-.child-roster,
-.child-history-scroll {
-  max-height: 40vh;
+.child-roster {
+  position: relative;
+  margin-inline: var(--detail-pad, 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.child-roster {
-  padding: 0 8px 12px;
+.child-roster .chat-child + .chat-child {
+  border-top: 1px solid var(--line);
 }
-.child-roster-heading {
-  margin: 0;
-  font: inherit;
+.child-roster .chat-child-trigger {
+  padding-block: 7px;
 }
-.child-roster-trigger {
-  display: flex;
-  gap: var(--chat-status-chevron-gap);
-  align-items: center;
-  width: 100%;
-  min-height: 29px;
-  padding: 0 6px;
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 0;
-  border-radius: 4px;
-}
-.child-roster-trigger .chat-child-name {
-  font-weight: 400;
-}
-.child-roster-trigger .chat-child-status {
-  margin-inline-start: auto;
-}
-.child-roster .chat-child-history,
-.child-roster .chat-child-empty {
-  padding-inline: 6px;
+.child-roster .chat-child-latest {
+  -webkit-line-clamp: 2;
 }

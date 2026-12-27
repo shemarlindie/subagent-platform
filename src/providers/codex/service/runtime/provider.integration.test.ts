@@ -417,6 +417,7 @@ it.for([
         "tool.completed",
         {
           name: "Reasoning summary",
+          reasoning_summary: true,
           content: "First public part\n\nSecond public part",
         },
       ],

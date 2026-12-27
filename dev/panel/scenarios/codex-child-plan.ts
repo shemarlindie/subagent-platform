@@ -62,14 +62,21 @@ childPlan.add("tool.completed", {
   child_lifecycle: { ...history, kind: "completed" },
 });
 
-for (const [name, action, outcome] of [
-  ["Parser", "Reading the event contract."],
-  ["Storage", "The event index covers child lookups.", "completed"],
-  ["Reconnect", "Comparing replay order."],
-  ["Panel", "The cards fit at 360 px.", "completed"],
-  ["Keyboard", "Checking focus retention.", "interrupted"],
-  ["Fixtures", "Reading the test scenarios."],
-]) {
+for (const [name, messages, outcome] of [
+  ["Parser", ["Reading the event contract."]],
+  ["Storage", ["The event index covers child lookups."], "completed"],
+  ["Reconnect", ["Comparing replay order."]],
+  ["Panel", ["The cards fit at 360 px."], "completed"],
+  ["Keyboard", ["Checking focus retention."], "interrupted"],
+  [
+    "Fixtures",
+    [
+      "I found three fixture files.",
+      "Two cover reconnects.",
+      "Reading the test scenarios.",
+    ],
+  ],
+] as const) {
   const origin = {
     name,
     thread_id: `preview-${name}`,
@@ -83,12 +90,14 @@ for (const [name, action, outcome] of [
     child_lifecycle: { thread_id: origin.thread_id, name, kind: "started" },
   });
 
-  childPlan.add("agent.message", {
-    role: "assistant",
-    text: action,
-    ...(outcome === "completed" && { phase: "final_answer" }),
-    agent_origin: origin,
-  });
+  for (const text of messages) {
+    childPlan.add("agent.message", {
+      role: "assistant",
+      text,
+      ...(outcome === "completed" && { phase: "final_answer" }),
+      agent_origin: origin,
+    });
+  }
 
   if (outcome) {
     childPlan.add("tool.completed", {

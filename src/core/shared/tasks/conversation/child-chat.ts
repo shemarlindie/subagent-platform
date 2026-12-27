@@ -4,12 +4,13 @@ import type { Event } from "../../events/types.ts";
 import { lastEvent, toolTitle } from "../activity/activity-events.ts";
 import { activityRows } from "../activity/activity-timeline.ts";
 
-type ChildRow = {
+export type ChildRow = {
   id: number;
-  timestamp: string;
-  kind: "tool" | "message" | "result";
+  kind: "tool" | "reasoning" | "message" | "result";
   text: string;
+  /** A failed tool call need not fail the child. */
   failed?: boolean;
+  outcome?: "failed" | "interrupted";
 };
 
 /** One disclosure anchored at its first delivery, updated through event_id. */
@@ -26,6 +27,8 @@ export type ChatChild = {
   lifecycle?: "started" | "completed" | "interrupted";
   /** The current terminal marker reports an error. */
   failed?: boolean;
+  /** Index of the latest message or result in the current native turn. */
+  latest_message_index?: number;
   rows: ChildRow[];
 };
 
@@ -66,42 +69,39 @@ function childStart(events: Event[]): ChatChild["start"] {
 
 type ActivityRow = ReturnType<typeof activityRows>[number];
 
-/** The history row for a child's tool, message or reported result. */
-function childRow({ group, id, timestamp }: ActivityRow): ChildRow | undefined {
-  const first = group.events[0];
-  const tool = childTool(first);
-  const message = eventPayload(first, "agent.message");
+function toolRow({ group, id }: ActivityRow): ChildRow | undefined {
+  const finish = eventPayload(lastEvent(group.events), "tool.completed");
 
-  if (tool?.child_lifecycle) {
-    // Claude reports a child's result only in its finish marker.
-    const finish = eventPayload(lastEvent(group.events), "tool.completed");
-    const text = finish?.content;
-
-    return tool.child_lifecycle.kind !== "started" && typeof text === "string"
-      ? { id, timestamp, kind: "result", text }
+  if (finish?.reasoning_summary) {
+    return typeof finish.content === "string"
+      ? { id, kind: "reasoning", text: finish.content }
       : undefined;
   }
 
-  if (tool) {
-    const { title, summary } = toolTitle(group.events);
+  // A failed Activity row replaces the command with its error summary.
+  const { title, summary } = toolTitle(group.events);
 
-    return {
-      id,
-      timestamp,
-      kind: "tool",
-      text: [title, summary].filter(Boolean).join(" · "),
-      ...(group.state === "failed" && { failed: true }),
-    };
-  }
+  return {
+    id,
+    kind: "tool",
+    text: [title, summary].filter(Boolean).join(" · "),
+    ...(group.state === "failed" && { failed: true }),
+  };
+}
 
-  return (
-    message && {
-      id,
-      timestamp,
-      kind: message.phase === "final_answer" ? "result" : "message",
-      text: message.text,
-    }
-  );
+/** Claude's finish marker retains its own outcome even when the child resumes. */
+function finishRow(
+  { group, id }: ActivityRow,
+  kind: "completed" | "interrupted",
+) {
+  const finish = eventPayload(lastEvent(group.events), "tool.completed");
+  if (typeof finish?.content !== "string") return undefined;
+
+  const result: ChildRow = { id, kind: "result", text: finish.content };
+  if (group.state === "failed") result.outcome = "failed";
+  else if (kind === "interrupted") result.outcome = "interrupted";
+
+  return result;
 }
 
 function childItem(
@@ -111,6 +111,7 @@ function childItem(
   let name: string | undefined;
   let assignment: string | undefined;
   let outcome: Pick<ChatChild, "lifecycle" | "failed" | "ended_event_id"> = {};
+  let latestMessage: number | undefined;
   let nativeTurn: string | undefined;
   const rows: ChildRow[] = [];
 
@@ -121,37 +122,56 @@ function childItem(
     const tool = childTool(first);
     const marker = tool?.child_lifecycle;
 
-    const origin =
-      tool?.agent_origin ?? eventPayload(first, "agent.message")?.agent_origin;
-
-    // A follow-up reuses the thread. Its first action supersedes the previous
-    // turn's outcome even when the parent emits no second spawn marker.
-    if (!marker && origin) {
-      if (nativeTurn && nativeTurn !== origin.turn_id) outcome = {};
-
-      nativeTurn = origin.turn_id;
-      name ??= origin.name;
-    }
-
     if (marker) {
-      const finish = eventPayload(lastEvent(group.events), "tool.completed");
       name = marker.name ?? name;
 
-      // A failed finish's summary is its error, so only a start names the assignment.
       if (marker.kind === "started") {
         outcome = { lifecycle: "started" };
         assignment = group.summary ?? assignment;
-      } else {
-        outcome = {
-          lifecycle: marker.kind,
-          ended_event_id: id,
-          ...(finish?.error && { failed: true }),
-        };
+        continue;
       }
+
+      outcome = {
+        lifecycle: marker.kind,
+        ended_event_id: id,
+        ...(group.state === "failed" && { failed: true }),
+      };
+
+      const result = finishRow(row, marker.kind);
+
+      if (result) {
+        latestMessage = rows.length;
+        rows.push(result);
+      }
+
+      continue;
     }
 
-    const item = childRow(row);
-    if (item) rows.push(item);
+    const message = eventPayload(first, "agent.message");
+    const origin = tool?.agent_origin ?? message?.agent_origin;
+    if (!origin) continue;
+
+    // A follow-up can reuse the thread without a second launch marker.
+    if (nativeTurn && nativeTurn !== origin.turn_id) {
+      outcome = {};
+      latestMessage = undefined;
+    }
+
+    nativeTurn = origin.turn_id;
+    name ??= origin.name;
+
+    if (message) {
+      latestMessage = rows.length;
+
+      rows.push({
+        id,
+        kind: message.phase === "final_answer" ? "result" : "message",
+        text: message.text,
+      });
+    } else {
+      const action = toolRow(row);
+      if (action) rows.push(action);
+    }
   }
 
   return {
@@ -162,6 +182,7 @@ function childItem(
     name: childAgentName(thread, assignment || name),
     ...outcome,
     start: childStart(events),
+    latest_message_index: latestMessage,
     rows,
   };
 }

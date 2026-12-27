@@ -54,6 +54,7 @@ const toolCompletedPayloadSchema = toolStartedPayloadSchema.extend({
   preview: z
     .union([z.literal("text"), z.literal("markdown"), z.literal("tail")])
     .optional(),
+  reasoning_summary: z.literal(true).optional(),
   page_url: z.string().optional(),
   generated_image: z.literal(true).optional(),
   viewed_image: z.string().optional(),

@@ -7,23 +7,24 @@ import {
   task,
 } from "../../../../../core/shared/tasks/activity/activity-timeline-test-harness.ts";
 import { chatItems } from "../../../../../core/shared/tasks/conversation/chat.ts";
-import { childStatus, childTurns } from "./child-turns.ts";
+import { childSummary, childTurns } from "./child-turns.ts";
+
+function marker(
+  id: number,
+  name: string,
+  kind: "started" | "completed" | "interrupted",
+  fields?: { started_at?: string; content?: string; error?: boolean },
+) {
+  return event(id, "tool.completed", {
+    id: String(id),
+    child_lifecycle: { thread_id: name, name, kind },
+    ...fields,
+  });
+}
 
 test("a recovered launch keeps its time and leaves earlier results and parent messages in place", () => {
   const parent = { ...task("completed"), provider: "codex" };
   const launchTime = "1970-01-01T00:00:00.000Z";
-
-  const marker = (
-    id: number,
-    name: string,
-    kind: "started" | "completed",
-    started_at?: string,
-  ) =>
-    event(id, "tool.completed", {
-      id: String(id),
-      child_lifecycle: { thread_id: name, name, kind },
-      started_at,
-    });
 
   const update = (id: number, text: string) =>
     event(id, "agent.message", { role: "assistant", message_id: text, text });
@@ -65,7 +66,7 @@ test("a recovered launch keeps its time and leaves earlier results and parent me
 
   assert.deepEqual(order(), [...prefix, ...results]);
 
-  events.push(marker(7, "Amber", "started", launchTime));
+  events.push(marker(7, "Amber", "started", { started_at: launchTime }));
   const recovered = timeline();
 
   assert.deepEqual(
@@ -77,32 +78,24 @@ test("a recovered launch keeps its time and leaves earlier results and parent me
   assert.equal(start?.timestamp, launchTime);
 });
 
-test("a Claude child shows its finish marker's summary as its result, and an error as a failure", () => {
-  const parent = task("completed");
-
-  const finish = (id: number, thread: string, error: boolean) =>
-    event(id, "tool.completed", {
-      id: String(id),
-      child_lifecycle: { thread_id: thread, name: thread, kind: "completed" },
-      error,
-      content: `${thread} summary`,
-    });
-
-  const children = chatItems(parent, [
-    finish(1, "Changelog", false),
-    finish(2, "Tests", true),
+test("a Claude child's result preserves the outcome of its finish marker", () => {
+  const children = chatItems(task("completed"), [
+    marker(1, "Changelog", "completed", { content: "Ready" }),
+    marker(2, "Tests", "completed", { error: true, content: "Read failed" }),
+    marker(3, "Review", "interrupted", { content: "Stopped" }),
   ]).filter((item) => item.kind === "child");
 
   assert.deepEqual(
-    children.map((child) => [
-      child.name,
-      childStatus(child, false),
-      child.rows.map((row) => [row.kind, row.text]),
-    ]),
+    children.map((child) => {
+      const { status, preview } = childSummary(child, false);
+      const outcomes = child.rows.map((row) => row.outcome);
+
+      return [child.name, status, preview, outcomes];
+    }),
     [
-      ["Changelog", "Finished", [["result", "Changelog summary"]]],
-      // The error doesn't replace the name.
-      ["Tests", "Failed", [["result", "Tests summary"]]],
+      ["Changelog", "Finished", "Ready", [undefined]],
+      ["Tests", "Failed", "Read failed", ["failed"]],
+      ["Review", "Interrupted", "Stopped", ["interrupted"]],
     ],
   );
 });

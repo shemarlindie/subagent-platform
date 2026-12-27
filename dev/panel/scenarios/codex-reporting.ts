@@ -190,6 +190,7 @@ codexReporting.add("tool.completed", {
   id: "reasoning",
   agent_origin: usage,
   name: "Reasoning summary",
+  reasoning_summary: true,
   preview: "markdown",
   content: "**Checking the example** against the published cache policy.",
 });
