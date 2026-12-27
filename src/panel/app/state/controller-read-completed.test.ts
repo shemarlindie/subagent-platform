@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 
 import { pageReadCompleted } from "../../../../dev/panel/scenarios/task-list-tools.ts";
 import { flush, setup, task } from "./controller-test-harness.ts";
-import { filterCounts } from "./selectors.ts";
+import { filterCounts, visibleTaskList } from "./selectors.ts";
 import type { Task } from "./types.ts";
 
 const done = (n: number, title = "Review"): Task => ({
@@ -84,4 +84,14 @@ test("Done pages read completed tasks, keeps loaded pages across refreshes and s
 
   controller.setFilter("completed");
   expect(doneCount()).toBe(1);
+
+  // Wait for the first page before declaring the search empty.
+  const list = () => visibleTaskList(controller.getSnapshot());
+  const pending = { searching: true, empty: false, unloaded: 0 };
+  controller.setSearch("missing");
+  expect(list()).toMatchObject(pending);
+  vi.advanceTimersByTime(300);
+  expect(list()).toMatchObject(pending);
+  await flush();
+  expect(list()).toMatchObject({ searching: false, empty: true });
 });

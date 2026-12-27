@@ -157,6 +157,7 @@ test("All chats preserves repository and discards a delayed conversation respons
 
   controller.setFilter("attention");
   controller.setSearch("old search");
+  controller.readCompletedPaging.search();
   const gate = transport.holdNext<TaskList>("app_list_tasks");
   const oldRefresh = controller.refresh();
   await gate.started;

@@ -8,7 +8,6 @@ import {
   groupRows,
   groupSignals,
   listedTask,
-  unloadedTasks,
   type ProjectTasks,
 } from "../../../../../panel/features/tasks/list/selectors.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
@@ -35,18 +34,17 @@ const COLLAPSED_PROJECTS_KEY = "dw_collapsed_projects";
  * long group stops early and View all opens its project. A chat can also
  * filter by projects that no longer have a registration.
  */
-export function projectGroups(groups: ProjectTasks[], countsUnloaded: boolean) {
+export function projectGroups(groups: ProjectTasks[]) {
   const { state, storage } = view();
   const choices = projectChoices(state);
   const overrides = storedStrings(COLLAPSED_PROJECTS_KEY, storage);
 
-  return groups.map(({ project, tasks }) => {
+  return groups.map(({ project, tasks, unloaded }) => {
     const target = choices.get(project);
 
     const capped =
       (state.conversation || target) && !state.search && groups.length > 1;
 
-    const unloaded = countsUnloaded ? unloadedTasks(state, project) : 0;
     const open = overrides.has(project) === (project === MISSING_CHECKOUTS);
 
     const { shown, hidden } = capped

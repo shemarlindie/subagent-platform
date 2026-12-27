@@ -11,14 +11,11 @@ import { TaskGroup } from "./task-group.tsx";
 
 /**
  * Determines which rows the accordion shows and which "Select all" can reach.
- * `unloaded` counts a project's tasks the list hasn't loaded, and `loadMore`
- * loads its next page of them.
  */
 export function useProjectGroups(
   groups: ProjectTasks[],
   search: string,
   current: string | undefined,
-  unloaded: (project: string) => number,
   loadMore: (project: string) => void,
 ) {
   const capped = !search && groups.length > 1;
@@ -60,20 +57,18 @@ export function useProjectGroups(
     });
 
   return {
-    groups: groups.map(({ project, tasks }) => {
+    groups: groups.map(({ project, tasks, unloaded }) => {
       const limit = limits.get(project) ?? GROUP_ROW_LIMIT;
 
       const rows = capped
         ? groupRows(tasks, current, limit)
         : { shown: tasks, hidden: [] };
 
-      const left = unloaded(project);
-
       return {
         project,
         tasks,
         ...rows,
-        unloaded: left,
+        unloaded,
         canShowLess:
           capped &&
           limit > GROUP_ROW_LIMIT &&
@@ -84,7 +79,7 @@ export function useProjectGroups(
         showMore: () => {
           setGroupLimit(project, limit + READ_COMPLETED_PAGE_SIZE);
 
-          if (left && rows.hidden.length < READ_COMPLETED_PAGE_SIZE) {
+          if (unloaded && rows.hidden.length < READ_COMPLETED_PAGE_SIZE) {
             loadMore(project);
           }
         },

@@ -11,8 +11,11 @@ import {
   FILTER_LABELS,
   filterCounts,
   FILTERS,
+  listsReadCompleted,
   showFilter,
+  taskSearchPending,
 } from "../../../app/state/selectors.ts";
+import type { Filter } from "../../../app/state/types.ts";
 import { SkeletonShape } from "../../../shared/components/loading-skeleton/loading-skeleton.tsx";
 import { LoadingSwap } from "../../../shared/components/loading-skeleton/loading-swap.tsx";
 import { Presence } from "../../../shared/components/motion/presence.tsx";
@@ -25,15 +28,17 @@ export function TaskFilters() {
   const controller = useController();
 
   // Counts are selected as numbers, so a refresh that keeps them renders nothing.
-  const { search, loading, current, hasTasks, ...counts } = useSnapshot(
-    ["search"],
-    (state) => ({
+  const { search, loading, searching, current, hasTasks, ...counts } =
+    useSnapshot(["search"], (state) => ({
       loading: state.taskListLoading,
+      searching: taskSearchPending(state),
       current: effectiveFilter(state),
       hasTasks: state.tasks.length > 0,
       ...filterCounts(state),
-    }),
-  );
+    }));
+
+  const countLoading = (filter: Filter) =>
+    loading || (searching && listsReadCompleted(filter));
 
   const groupRef = useRef<HTMLDivElement>(null);
   // A load or scope switch passes through an empty list, so the batch that follows sets every
@@ -73,7 +78,7 @@ export function TaskFilters() {
         ref={groupRef}
         className="filters"
         aria-label="Filter tasks"
-        aria-busy={loading || undefined}
+        aria-busy={loading || searching || undefined}
         value={current}
         onValueChange={(value) => controller.setFilter(value)}
       >
@@ -87,7 +92,7 @@ export function TaskFilters() {
             <Radio.Root
               value={filter}
               data-filter={filter}
-              aria-label={`${FILTER_LABELS[filter]}, ${loading ? "loading" : counts[filter]}`}
+              aria-label={`${FILTER_LABELS[filter]}, ${countLoading(filter) ? "loading" : counts[filter]}`}
               nativeButton
               render={<button type="button" />}
               // Choosing the pill that auto-select already marked fires no change, so pin it here.
@@ -110,7 +115,7 @@ export function TaskFilters() {
                 <LoadingSwap
                   as="span"
                   className="loading-swap-inline"
-                  loading={loading}
+                  loading={countLoading(filter)}
                   busy={false}
                   skeleton={<SkeletonShape className="filter-count-skeleton" />}
                 >

@@ -17,6 +17,7 @@ import {
   FILTERS,
   listProject,
   showFilter,
+  taskSearchPending,
 } from "../../../../../panel/features/tasks/list/selectors.ts";
 import type {
   Filter,
@@ -42,8 +43,12 @@ export function scopeSubtitle() {
 }
 
 /** The pane names the attention filter after its Needs you section. */
-const filterLabel = (filter: Filter) =>
-  filter === "attention" ? "Needs you" : FILTER_LABELS[filter];
+function filterLabel(filter: Filter, count: number, searching: boolean) {
+  if (filter === "all") return "All tasks";
+  const label = filter === "attention" ? "Needs you" : FILTER_LABELS[filter];
+
+  return filter === "completed" && searching ? label : `${label} · ${count}`;
+}
 
 /** What the list says when no task matches its search and filter. */
 export function emptyText(search: string, filter: Filter) {
@@ -65,6 +70,7 @@ function FilterSelect() {
   const { controller, state } = view();
   const counts = filterCounts(state);
   const current = effectiveFilter(state);
+  const searching = taskSearchPending(state);
 
   return (
     <Select
@@ -74,10 +80,7 @@ function FilterSelect() {
         showFilter(filter, current, counts[filter]),
       ).map((filter) => ({
         value: filter,
-        label:
-          filter === "all"
-            ? "All tasks"
-            : `${filterLabel(filter)} · ${counts[filter]}`,
+        label: filterLabel(filter, counts[filter], searching),
       }))}
       onSelect={(value) => {
         const filter = FILTERS.find((filter) => filter === value);

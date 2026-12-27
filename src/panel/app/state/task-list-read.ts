@@ -28,14 +28,17 @@ export function taskListArgs(state: Snapshot, restored?: string) {
 
 export type ListArgs = ReturnType<typeof taskListArgs>;
 
-/** Whether a paged list read asked for other pages than the list holds now. */
-export const otherPages = (args: ListArgs, pages: ReadCompletedPages) =>
-  args.read_completed === "page" &&
-  JSON.stringify([
-    args.read_completed_through,
-    args.read_completed_page,
-    args.search ?? "",
-  ]) !== JSON.stringify([pages.through, pages.loading, pages.search]);
+/** Whether a list read used a different search or set of pages. */
+export function otherPages(args: ListArgs, pages: ReadCompletedPages) {
+  // A poll that skipped completed tasks can't answer a search.
+  if (args.read_completed === "none") return Boolean(pages.search);
+
+  return (
+    (args.search ?? "") !== pages.search ||
+    JSON.stringify([args.read_completed_through, args.read_completed_page]) !==
+      JSON.stringify([pages.through, pages.loading])
+  );
+}
 
 /**
  * The list's pages after a list read: a paged read sets each project's

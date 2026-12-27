@@ -174,8 +174,9 @@ test("Done and All count read completed tasks the list left out", () => {
   assert.equal(filterCounts(state({ search: "t" })).completed, 2);
 
   assert.equal(
-    filterCounts(state({ search: "t", readCompletedPages: { search: "t" } }))
-      .completed,
+    filterCounts(
+      state({ search: "t", readCompletedPages: { search: "t", through: {} } }),
+    ).completed,
     1,
   );
 });

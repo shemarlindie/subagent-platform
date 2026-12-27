@@ -630,6 +630,31 @@ test("a held wait's view older than the one applied is ignored", async () => {
   );
 });
 
+test("a poll that skipped completed tasks cannot remove a later search match", async () => {
+  const { controller, transport } = setup();
+  transport.tasks = [task("running")];
+  const finish = holdPoll(transport);
+  await controller.start();
+
+  controller.setSearch("needle");
+  controller.readCompletedPaging.search();
+
+  transport.tasks = [
+    ...transport.tasks,
+    { ...task("needle"), status: "completed" },
+  ];
+
+  await controller.refresh();
+
+  const match = transitions(controller, (tasks) =>
+    tasks.some((item) => item.id === "needle"),
+  );
+
+  finish("boot:2", "running");
+  await flush();
+  expect(match).toEqual([true]);
+});
+
 test.for(["title", "queued message"])(
   "a late list cannot undo a confirmed %s or change the next Undo",
   async (field) => {

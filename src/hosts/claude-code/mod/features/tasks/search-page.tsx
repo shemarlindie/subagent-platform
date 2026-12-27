@@ -7,7 +7,7 @@ import { ListControls, scopeSubtitle } from "./list-controls.tsx";
 import { leaveListPage } from "./list-view.ts";
 import { Pages, taskListRows, TaskRows } from "./task-list.tsx";
 
-/** Finds tasks by title, across this conversation or every conversation. */
+/** Finds tasks in this conversation or across all conversations. */
 export function SearchPage() {
   const { controller, state, local } = view();
   const rows = taskListRows();
@@ -28,7 +28,9 @@ export function SearchPage() {
         <SearchField
           id="task-search"
           placeholder="Search tasks"
+          hint="Search by title, description, or ID."
           value={state.search}
+          searching={rows?.searching}
           autoFocus
           onInput={(value) => controller.setSearch(value)}
         />

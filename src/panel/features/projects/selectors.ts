@@ -18,6 +18,20 @@ export const scopedProject = (state: ProjectScopeState) =>
     ? (state.project ?? state.repository)
     : undefined;
 
+/** Group listed tasks by project, including projects with only older tasks left to load. */
+export function groupTasksByProject(
+  tasks: Task[],
+  unloaded: Snapshot["readCompleted"],
+) {
+  const groups = Map.groupBy(tasks, projectKey);
+
+  for (const key of Object.keys(unloaded ?? {})) {
+    if (!groups.has(key)) groups.set(key, []);
+  }
+
+  return groups;
+}
+
 export function projectDisplayName(
   project: Pick<Project, "name" | "repository">,
 ) {

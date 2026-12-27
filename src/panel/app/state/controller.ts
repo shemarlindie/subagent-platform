@@ -806,12 +806,9 @@ export class Controller {
       restored,
     );
 
-    // The list controls come from the restored view while it resolves.
-    const search = restored?.search ?? this.state.search;
-
     const filter = restored
       ? availableFilter(
-          { ...this.state, ...paging, chatProject, tasks, search },
+          { ...this.state, ...paging, chatProject, tasks },
           restored.filter ?? this.state.filter,
         )
       : this.state.filter;
@@ -837,7 +834,6 @@ export class Controller {
           ? this.state.loadingTaskHistory
           : selected,
       filter,
-      search,
       tab,
     });
 
@@ -910,7 +906,7 @@ export class Controller {
       projectAccess: undefined,
       tasks: [],
       projectReviews: undefined,
-      ...this.readCompletedPaging.reset(),
+      ...this.readCompletedPaging.reset(patch.search ?? this.state.search),
       taskListLoading: true,
       newTask: rescopedNewTask(this.state, patch, scopeVersion),
       ...selectionPatch(restoredSelection),

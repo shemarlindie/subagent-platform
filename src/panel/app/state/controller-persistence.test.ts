@@ -85,6 +85,20 @@ test("browser view state seeds the first render, restores a task, and persists l
   assert.equal(saved.at(-1)?.view.search, "Changed");
 });
 
+test("clearing a restored search while its first page loads keeps it cleared", async () => {
+  const { controller, transport } = setupWithViewState({
+    view: { search: "Migrate" },
+  });
+
+  const page = transport.holdNext("app_list_tasks");
+  const started = controller.start();
+  await page.started;
+  controller.setSearch("");
+  page.resolve({ tasks: [] });
+  await started;
+  assert.equal(controller.getSnapshot().search, "");
+});
+
 test("opening the composer while a linked task still loads keeps it open in the linked project", async () => {
   const { controller, transport } = setupWithViewState({
     view: { repository: "/repo/b", selected: "b", tab: "details" },

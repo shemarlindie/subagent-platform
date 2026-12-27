@@ -15,7 +15,10 @@ import type {
   Task,
 } from "../../../app/state/types.ts";
 import { singleChatProject } from "../../projects/chat-projects.ts";
-import { scopedProject } from "../../projects/selectors.ts";
+import {
+  groupTasksByProject,
+  scopedProject,
+} from "../../projects/selectors.ts";
 import { isPinned, pinnedTasks } from "../pins/pin-order.ts";
 import { statusTone } from "./task-status.ts";
 
@@ -158,40 +161,49 @@ export function visibleTaskList(state: TaskListState) {
   );
 
   const project = listProject(state) ?? singleChatProject(state);
-  const groups = project ? [] : tasksByProject(unpinned, state, filter);
+  const paged = listsReadCompleted(filter);
+  const searching = paged && taskSearchPending(state);
+  const counts = paged && !searching ? unloadedByProject(state) : undefined;
+  const unloaded = totalUnloaded(counts, project);
+  const groups = project ? [] : tasksByProject(unpinned, counts);
 
   const tasks = [
     ...pinned,
     ...(project ? unpinned : groups.flatMap((group) => group.tasks)),
   ];
 
-  return { project, filter, pinned, unpinned, groups, tasks };
+  // Pins stay visible even when they don't match the status filter.
+  const empty =
+    !searching &&
+    !unloaded &&
+    !unpinned.length &&
+    !pinned.some((task) => matchesFilter(task, filter));
+
+  return {
+    project,
+    filter,
+    pinned,
+    unpinned,
+    groups,
+    tasks,
+    unloaded,
+    searching,
+    empty,
+  };
 }
 
 /** All listed rows in display order, including rows hidden by a collapsed group. */
 export const visibleTasks = (state: TaskListState) =>
   visibleTaskList(state).tasks;
 
-export type ProjectTasks = { project: string; tasks: Task[] };
+export type ProjectTasks = { project: string; tasks: Task[]; unloaded: number };
 
 /** Keep groups in first-task order, with unresolved history last. */
 function tasksByProject(
   tasks: Task[],
-  state: TaskListState,
-  filter: Filter,
+  counts: Snapshot["readCompleted"],
 ): ProjectTasks[] {
-  const groups = Map.groupBy(tasks, projectKey);
-
-  // Archiving a whole page can leave only older rows behind its cursor.
-  if (
-    listsReadCompleted(filter) &&
-    state.readCompleted &&
-    state.readCompletedPages.search === state.search
-  ) {
-    for (const key of Object.keys(state.readCompleted)) {
-      if (!groups.has(key) && unloadedTasks(state, key)) groups.set(key, []);
-    }
-  }
+  const groups = groupTasksByProject(tasks, counts);
 
   const missing = groups.get(MISSING_CHECKOUTS);
 
@@ -200,7 +212,11 @@ function tasksByProject(
     groups.set(MISSING_CHECKOUTS, missing);
   }
 
-  return [...groups].map(([project, tasks]) => ({ project, tasks }));
+  return [...groups].map(([project, tasks]) => ({
+    project,
+    tasks,
+    unloaded: counts?.[project] ?? 0,
+  }));
 }
 
 /** Rows a project group shows before "Show more" when several projects share the list. */
@@ -245,33 +261,39 @@ export function groupSignals(tasks: Task[]) {
 export const listsReadCompleted = (filter: Filter) =>
   filter === "completed" || filter === "all";
 
-/**
- * The read completed tasks in scope that the list hasn't loaded and the
- * search matches, in one project or all. Until the list has read with the
- * current search, it counts them all.
- */
-export function unloadedTasks(
-  state: TaskListState,
-  project = listProject(state),
+/** Completed tasks omitted in one project or across all project groups. */
+export function totalUnloaded(
+  counts: Snapshot["readCompleted"],
+  project?: string,
 ) {
-  const counts =
-    state.search && state.readCompletedPages.search === state.search
-      ? state.readCompletedMatching
-      : state.readCompleted;
-
   if (project) return counts?.[project] ?? 0;
 
-  return totalUnloaded(counts);
+  return Object.values(counts ?? {}).reduce((total, count) => total + count, 0);
 }
 
-/** Completed tasks omitted across all project groups. */
-export const totalUnloaded = (counts: Snapshot["readCompleted"]) =>
-  Object.values(counts ?? {}).reduce((total, count) => total + count, 0);
+/** Even a page with no matches returns an empty cursor map once the read finishes. */
+const hasSearchPage = ({ search, readCompletedPages }: TaskListState) =>
+  readCompletedPages.search === search &&
+  readCompletedPages.through !== undefined;
+
+/** Whether the search still needs to check older tasks in scope. */
+export const taskSearchPending = (state: TaskListState) =>
+  Boolean(
+    state.search &&
+    !hasSearchPage(state) &&
+    totalUnloaded(state.readCompleted, listProject(state)),
+  );
+
+// Keep Done available until the search tells us how many older tasks match.
+const unloadedByProject = (state: TaskListState) =>
+  state.search && hasSearchPage(state)
+    ? state.readCompletedMatching
+    : state.readCompleted;
 
 // Done and All count read completed tasks the list hasn't loaded.
 export function filterCounts(state: TaskListState) {
   const scoped = scopedTasks(state);
-  const unloaded = unloadedTasks(state);
+  const unloaded = totalUnloaded(unloadedByProject(state), listProject(state));
 
   return Object.fromEntries(
     FILTERS.map((filter) => [

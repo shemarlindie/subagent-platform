@@ -8,9 +8,7 @@ import {
 import {
   filterCounts,
   listedTask,
-  listsReadCompleted,
   matchesFilter,
-  unloadedTasks,
   visibleTaskList,
 } from "../../../../../panel/features/tasks/list/selectors.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
@@ -46,12 +44,7 @@ export function taskListRows() {
   const { local, state } = view();
   if (state.taskListLoading) return undefined;
   const list = visibleTaskList(state);
-  const { filter, pinned, unpinned, project: scope } = list;
-
-  // Until a search is read, its count still covers tasks it doesn't match.
-  const countsUnloaded =
-    listsReadCompleted(filter) &&
-    state.readCompletedPages.search === state.search;
+  const { filter, pinned, unpinned, project: scope, unloaded } = list;
 
   const choices = projectChoices(state);
 
@@ -83,12 +76,12 @@ export function taskListRows() {
             unpinned.filter((task) => !needsUser(task)),
           ),
           key: scope,
-          unloaded: countsUnloaded ? unloadedTasks(state) : 0,
+          unloaded,
         },
       ]
     : [
         section("Pinned", pinned),
-        ...projectGroups(list.groups, countsUnloaded).map((group) => ({
+        ...projectGroups(list.groups).map((group) => ({
           ...group.block,
           key: group.project,
           group,
@@ -120,17 +113,11 @@ export function taskListRows() {
 
   local.hold(key, { scopeKey, page });
 
-  // Pinned tasks list whatever the filter, so they don't answer it.
-  const empty =
-    !unpinned.length &&
-    !pinned.some((task) => matchesFilter(task, filter)) &&
-    !blocks.some((block) => block.group || block.unloaded);
-
   return {
     filter,
     tasks: list.tasks,
-    scope,
-    empty,
+    empty: list.empty,
+    searching: list.searching,
     parts: pages[page] ?? [],
     page,
     count: pages.length,

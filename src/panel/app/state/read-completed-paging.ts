@@ -37,16 +37,14 @@ export class ReadCompletedPaging {
     };
   }
 
-  /** The state a new scope starts from: the first page, under the same search. */
-  reset(): Partial<Snapshot> {
+  /** Start the new scope on the first page of its search. */
+  reset(search: string): Partial<Snapshot> {
     this.listed = undefined;
 
     return {
       readCompleted: undefined,
       readCompletedMatching: undefined,
-      readCompletedPages: {
-        search: this.context.snapshot().readCompletedPages.search,
-      },
+      readCompletedPages: { search },
     };
   }
 
