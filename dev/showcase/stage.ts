@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Locator, Page } from "@playwright/test";
 
 /** The width a demo is laid out at, in CSS pixels. */
-const LAYOUT_WIDTH = 1143;
+const LAYOUT_WIDTH = 1040;
 
 /** How much to enlarge a demo to fill its page. */
 export const layoutZoom = (page: Page) =>
@@ -15,8 +15,8 @@ export const layoutZoom = (page: Page) =>
 /** A demo at its first frame, ready to play. */
 export type Demo = {
   app: "Claude Code" | "Codex";
-  /** How many captions it shows. The title bar's line fills over them. */
-  captions: number;
+  /** Time from the opening fade to the outro, including the final reading pause. */
+  durationMs: number;
   page: Page;
   /** Has the app's background, which the demo fades out to. */
   backdrop: Locator;
@@ -57,8 +57,7 @@ function titleBar(app: Demo["app"]) {
       border-left: 1px solid #ffffff40; }
     #showcase-caption > * { grid-area: 1 / 1; white-space: nowrap; }
     #showcase-progress { position: absolute; inset: auto 0 0; height: 2px;
-      background: ${accent}; transform: scaleX(0); transform-origin: left;
-      transition: transform 500ms ease; }
+      background: ${accent}; transform: scaleX(0); transform-origin: left; }
   </style>
   <div id="showcase-bar">
     <img src="${logo}" width="24" height="24" alt=""><b>${app}</b>
@@ -66,16 +65,16 @@ function titleBar(app: Demo["app"]) {
 }
 
 const FADE_MS = 500;
-const OUTRO_MS = 3200;
+const OUTRO_MS = 3000;
 
 /**
  * The product's animated glyph, darker in light to match the name, and started
- * 3 s in so it blinks mid-outro.
+ * 3.25 s in so it blinks mid-outro.
  */
 const GLYPH = asset("../../assets/brand/brand-glyph-animated.svg")
   .toString()
   .replace("#353535", "#262626")
-  .replace("animation: blink 5s", "animation: blink 5s -3s");
+  .replace("animation: blink 5s", "animation: blink 5s -3.25s");
 
 const COVER = `<div id="showcase-cover" style="position: fixed; inset: 0;
   z-index: 103; background: light-dark(#fff, #000)"></div>`;
@@ -124,8 +123,6 @@ function pageCenter(element: Element) {
 }
 
 export class Stage {
-  private shown = 0;
-
   constructor(
     private readonly demo: Demo,
     /** A folder for stills. Stills skip the pauses a viewer needs. */
@@ -168,40 +165,32 @@ export class Stage {
     await this.close();
   }
 
-  /** Says what is happening, in the title bar, and moves its line along. */
+  /** Says what is happening in the title bar. */
   async caption(text: string) {
-    this.shown += 1;
+    await this.demo.page.evaluate((text) => {
+      const caption = document.getElementById("showcase-caption");
+      if (!caption) return;
 
-    await this.demo.page.evaluate(
-      ([text, progress]) => {
-        const caption = document.getElementById("showcase-caption");
-        const line = document.getElementById("showcase-progress");
-        if (!caption || !line) return;
+      // Rises into place like the panel's `motion-rise`, but travels further
+      // so it shows at a demo's size. The old caption fades up and out.
+      const easing = "cubic-bezier(0.2, 0, 0, 1)";
+      const previous = caption.lastElementChild;
+      const next = document.createElement("span");
+      next.textContent = text;
+      caption.append(next);
 
-        // Rises into place like the panel's `motion-rise`, but travels further
-        // so it shows at a demo's size. The old caption fades up and out.
-        const easing = "cubic-bezier(0.2, 0, 0, 1)";
-        const previous = caption.lastElementChild;
-        const next = document.createElement("span");
-        next.textContent = text;
-        caption.append(next);
+      next.animate(
+        { opacity: [0, 1], transform: ["translateY(10px)", "none"] },
+        { duration: 280, easing },
+      );
 
-        next.animate(
-          { opacity: [0, 1], transform: ["translateY(10px)", "none"] },
-          { duration: 280, easing },
-        );
-
-        previous
-          ?.animate(
-            { opacity: [1, 0], transform: ["none", "translateY(-10px)"] },
-            { duration: 180, easing },
-          )
-          .addEventListener("finish", () => previous.remove());
-
-        line.style.transform = `scaleX(${progress})`;
-      },
-      [text, this.shown / this.demo.captions] as const,
-    );
+      previous
+        ?.animate(
+          { opacity: [1, 0], transform: ["none", "translateY(-10px)"] },
+          { duration: 180, easing },
+        )
+        .addEventListener("finish", () => previous.remove());
+    }, text);
   }
 
   /** Time for the viewer to read. */
@@ -246,25 +235,48 @@ export class Stage {
 
   /** Fades the demo in. */
   private async open() {
-    await this.demo.page.evaluate((duration) => {
-      const cover = document.getElementById("showcase-cover");
+    await this.demo.page.evaluate(
+      ([duration, runtime]) => {
+        const cover = document.getElementById("showcase-cover");
 
-      cover
-        ?.animate(
-          { opacity: 0 },
-          { duration, easing: "ease", fill: "forwards" },
-        )
-        .addEventListener("finish", () => cover.remove());
-    }, FADE_MS);
+        document
+          .getElementById("showcase-progress")
+          ?.animate(
+            { transform: ["scaleX(0)", "scaleX(1)"] },
+            { duration: runtime, easing: "linear", fill: "forwards" },
+          );
+
+        cover
+          ?.animate(
+            { opacity: 0 },
+            { duration, easing: "ease", fill: "forwards" },
+          )
+          .addEventListener("finish", () => cover.remove());
+      },
+      [FADE_MS, this.demo.durationMs] as const,
+    );
 
     await this.hold(FADE_MS);
   }
 
-  /** Ends on the product's logo and name. */
+  /** Holds the last message until the line fills, then fades to the logo. */
   private async close() {
-    await this.demo.page.evaluate((html) => {
-      document.body.insertAdjacentHTML("beforeend", html);
-    }, OUTRO);
+    await this.demo.page.evaluate(
+      async ([html, stills]) => {
+        const progress = document
+          .getElementById("showcase-progress")
+          ?.getAnimations()[0];
+
+        if (!progress || progress.playState === "finished") {
+          throw new Error("Expected the progress bar to still be running");
+        }
+
+        if (stills) progress.finish();
+        await progress.finished;
+        document.body.insertAdjacentHTML("beforeend", html);
+      },
+      [OUTRO, Boolean(this.stills)] as const,
+    );
 
     await this.hold(OUTRO_MS);
     await this.still("9-outro");

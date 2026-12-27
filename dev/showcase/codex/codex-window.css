@@ -24,7 +24,7 @@ body,
   transition: grid-template-columns 450ms ease;
 }
 .window.split {
-  grid-template-columns: minmax(0, 1fr) 571px;
+  grid-template-columns: minmax(0, 1fr) var(--showcase-pane-width);
 }
 /* The panel loads behind the closed pane, at its open width, so it appears
    ready. At 640px or less it shows only the selected task, as in Codex's
@@ -40,7 +40,7 @@ body,
 }
 .side-pane iframe {
   display: block;
-  width: 571px;
+  width: var(--showcase-pane-width);
   height: 100%;
   border: 0;
 }

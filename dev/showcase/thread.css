@@ -1,3 +1,8 @@
+:root {
+  /* Keep the pane at its open width while the chat slides aside. */
+  --showcase-pane-width: 520px;
+}
+
 /* Message motion for both demo chats. A new message opens its own space, so it
    pushes the status line down as it appears. */
 .showcase-thread {
