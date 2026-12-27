@@ -144,9 +144,16 @@ test("a late child refreshes its original reply across a follow-up, including a 
       expect.objectContaining({ text: "Checking" }),
     ]);
 
-    ctx.fileChanged(edit("one.txt", "a\na\n", "", { deleted: true }), 1);
+    ctx.fileChanged(edit("one.txt", "a\na\n", ""), 1);
+    const emptied = await parent(progress.next_cursor);
 
-    expect((await parent(progress.next_cursor)).messages).toEqual([
+    expect(emptied.messages[0]?.changes?.files).toMatchObject([
+      { path: "one.txt", status: "added", additions: 0, deletions: 0 },
+    ]);
+
+    ctx.fileChanged(edit("one.txt", "", "", { deleted: true }), 1);
+
+    expect((await parent(emptied.next_cursor)).messages).toEqual([
       { ...reply, changes: undefined },
     ]);
 

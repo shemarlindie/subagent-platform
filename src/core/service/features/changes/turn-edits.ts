@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 
 import type { TurnFile } from "../../../shared/changes/turn-changes.ts";
 import type { Task } from "../../../shared/tasks/model.ts";
+import { logError } from "../../platform/logging/logger.ts";
 import type { FileEdit } from "../providers/types.ts";
 import { taskKey } from "../tasks/storage/schema.ts";
 import type { Store } from "../tasks/storage/store.ts";
@@ -15,6 +16,20 @@ type NetEdit = {
   source: FileEdit["source"];
   hunks: FileEdit["hunks"] | null;
 };
+
+/** An unreadable path must not discard the rest of a worker's edits. */
+function recordedPath(task: Task, file?: string) {
+  if (!task.workspace) return;
+  if (file === undefined) return "";
+
+  try {
+    return changePath(task.workspace, file);
+  } catch (error) {
+    logError("provider.file_edit_record_failed", error, { task_id: task.id });
+
+    return;
+  }
+}
 
 /** Null means a gap in this turn. A later patch cannot recover the missing edit. */
 function mergeHunks(
@@ -78,7 +93,7 @@ export class TurnEdits {
   }
 
   record(edit: FileEdit, turn = this.task.turn) {
-    if (edit.hunks.length) this.write(turn, edit.path, edit.source, edit);
+    this.write(turn, edit.path, edit.source, edit);
   }
 
   unrecorded(
@@ -97,8 +112,8 @@ export class TurnEdits {
   ) {
     const { task, store } = this;
     const recording = this.turns.get(turn);
-    if (!task.workspace || !recording) return;
-    const path = file === undefined ? "" : changePath(task.workspace, file);
+    if (!recording) return;
+    const path = recordedPath(task, file);
     if (path === undefined) return;
     const old = recording.files.get(path);
     if (!path && old) return;
@@ -111,8 +126,10 @@ export class TurnEdits {
       hunks: mergeHunks(old?.hunks, edit, created),
     };
 
+    // Reverting an edit must restore both the file's existence and its contents.
     const reverted =
-      net.hunks !== null && (!net.hunks.length || (created && net.deleted));
+      net.hunks !== null &&
+      (created ? net.deleted : !net.deleted && !net.hunks.length);
 
     store.recordEffect(() => {
       const { orm } = store.database;

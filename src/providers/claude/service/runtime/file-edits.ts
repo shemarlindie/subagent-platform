@@ -50,7 +50,7 @@ function add(
 ) {
   if (!filePath || !hunks) {
     result.unrecorded.push(filePath);
-  } else if (hunks.length) {
+  } else if (hunks.length || flags.created || flags.deleted) {
     result.edits.push({ path: filePath, hunks, ...flags });
   }
 }

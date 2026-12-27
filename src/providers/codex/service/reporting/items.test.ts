@@ -25,6 +25,7 @@ it("keeps patch contents out of activity and distinguishes native hunks from inc
     { path: "future", kind: { type: "unfamiliar" }, diff: "private" },
     { kind: { type: "unfamiliar" }, diff: "private" },
     { path: "delete", kind: { type: "delete" }, diff: "old\n" },
+    { path: "empty", kind: { type: "delete" }, diff: "" },
     {
       path: "update",
       kind: { type: "update" },
@@ -39,19 +40,15 @@ it("keeps patch contents out of activity and distinguishes native hunks from inc
   ];
 
   const item = { type: "fileChange", id: "item", status: "completed", changes };
-  const paths = ["add", "future", "delete", "update", "before", "missing"];
+  const paths = changes.flatMap(({ path }) => path ?? []);
   expect(nativeTool(item, new Map())?.input).toEqual({ path: "add", paths });
   record(ctx, item, false);
 
-  expect(
-    ctx.fileChanged.mock.calls.map(([edit]) => [
-      edit.path,
-      edit.hunks[0].lines,
-    ]),
-  ).toEqual([
-    ["add", ["+new"]],
-    ["delete", ["-old"]],
-    ["update", [" user line", "+worker line"]],
+  expect(ctx.fileChanged.mock.calls.map(([edit]) => edit)).toMatchObject([
+    { path: "add", created: true, hunks: [{ lines: ["+new"] }] },
+    { path: "delete", deleted: true, hunks: [{ lines: ["-old"] }] },
+    { path: "empty", deleted: true, hunks: [] },
+    { path: "update", hunks: [{ lines: [" user line", "+worker line"] }] },
   ]);
 
   expect(ctx.editUnrecorded.mock.calls).toEqual([
