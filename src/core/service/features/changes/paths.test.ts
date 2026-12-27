@@ -69,8 +69,9 @@ testDirectoryLinks(
     await linkDirectory(git, join(workspace, "metadata"));
     const path = join(real, "file.txt");
     await writeFile(path, "after");
-    assert.equal(changePath(alias, await realpath(path)), "real/file.txt");
-    assert.equal(changePath(workspace, "linked/file.txt"), "real/file.txt");
+    const target = await realpath(path);
+    assert.equal(changePath(alias, target), "real/file.txt");
+    assert.equal(await workspaceFilePath(alias, "linked/file.txt"), target);
     await rm(path);
     assert.equal(changePath(workspace, "linked/file.txt"), "real/file.txt");
 

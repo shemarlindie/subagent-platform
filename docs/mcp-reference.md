@@ -143,7 +143,8 @@ the update removes `changes`.
 
 - `files` lists net edits in workspace-relative path order. Each entry has
   `path`, `status` (added, modified or deleted), `source` (tool or command),
-  `additions`, `deletions` and `incomplete`. Exact reversions drop out.
+  `additions`, `deletions` and `incomplete`. Edits that cancel out in the
+  recorded patches drop out.
 - An incomplete file stays in the list with null counts. The turn's `additions`
   and `deletions` count only complete files.
 - `unrecorded_commands` means some command edits may be missing. When known,

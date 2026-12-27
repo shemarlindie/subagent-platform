@@ -13,34 +13,22 @@ type NetEdit = {
   created: boolean;
   deleted: boolean;
   source: FileEdit["source"];
-  incomplete: boolean;
-  hunks: FileEdit["hunks"];
+  hunks: FileEdit["hunks"] | null;
 };
 
-/** An incomplete file stays incomplete even if a later edit has a usable patch. */
-function mergeRow(
-  old: NetEdit | undefined,
-  edit?: FileEdit,
-  unrecordedSource: FileEdit["source"] = "command",
-): NetEdit {
-  const created = old?.created ?? !!edit?.created;
-  const deleted = edit ? !!edit.deleted : (old?.deleted ?? false);
+/** Null means a gap in this turn. A later patch cannot recover the missing edit. */
+function mergeHunks(
+  previous: NetEdit["hunks"] | undefined,
+  edit: FileEdit | undefined,
+  created: boolean,
+) {
+  if (!edit || previous === null) return null;
 
-  const source =
-    old?.source === "command" ? "command" : (edit?.source ?? unrecordedSource);
-
-  let hunks: FileEdit["hunks"] = [];
-  let incomplete = !edit || !!old?.incomplete;
-
-  if (edit && !incomplete) {
-    try {
-      hunks = composeHunks(old?.hunks ?? [], edit.hunks, created);
-    } catch {
-      incomplete = true;
-    }
+  try {
+    return composeHunks(previous ?? [], edit.hunks, created);
+  } catch {
+    return null;
   }
-
-  return { created, deleted, source, incomplete, hunks };
 }
 
 function status({ created, deleted }: NetEdit): TurnFile["status"] {
@@ -49,8 +37,8 @@ function status({ created, deleted }: NetEdit): TurnFile["status"] {
   return created ? "added" : "modified";
 }
 
-function counts({ hunks, incomplete }: NetEdit) {
-  if (incomplete) return { additions: null, deletions: null };
+function counts(hunks: NetEdit["hunks"]) {
+  if (!hunks) return { additions: null, deletions: null };
   let additions = 0;
   let deletions = 0;
 
@@ -114,10 +102,17 @@ export class TurnEdits {
     if (path === undefined) return;
     const old = recording.files.get(path);
     if (!path && old) return;
-    const net = mergeRow(old, edit, source);
+    const created = old?.created ?? !!edit?.created;
+
+    const net: NetEdit = {
+      created,
+      deleted: edit ? !!edit.deleted : !!old?.deleted,
+      source: old?.source === "command" ? "command" : source,
+      hunks: mergeHunks(old?.hunks, edit, created),
+    };
 
     const reverted =
-      !net.incomplete && (!net.hunks.length || (net.created && net.deleted));
+      net.hunks !== null && (!net.hunks.length || (created && net.deleted));
 
     store.recordEffect(() => {
       const { orm } = store.database;
@@ -141,7 +136,7 @@ export class TurnEdits {
           path,
           source: net.source,
           status: status(net),
-          ...counts(net),
+          ...counts(net.hunks),
           no_git: path ? null : recording.noGit,
         } as const;
 
