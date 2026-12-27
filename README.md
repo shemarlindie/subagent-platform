@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-banner-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme-banner-light.svg">
-    <img src="docs/assets/readme-banner-fallback.svg" width="381" alt="Subagent Platform for Codex and Claude Code">
+    <img src="docs/assets/readme-banner-fallback.svg" width="381" alt="Subagent Platform for Claude Code and Codex">
   </picture>
 </p>
 
@@ -84,7 +84,7 @@ Moving from Subagent Extension for Codex? Follow the
 Ask in a chat:
 
 - **Claude Code:** _"Have Codex review my uncommitted changes."_
-- **Codex:** _"Ask Claude to find out why the login test is flaky."_
+- **Codex:** _"Brainstorm with Claude on how to simplify signup."_
 
 By default, workers use your current checkout. To keep their edits separate, ask
 for a worktree. If the worker is **Waiting for project approval**, open **Needs
