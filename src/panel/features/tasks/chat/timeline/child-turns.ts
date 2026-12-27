@@ -1,7 +1,18 @@
-import { compareActivityTime } from "../../../../../core/shared/tasks/activity/activity-tail.ts";
 import type { ChatItem } from "../../../../../core/shared/tasks/conversation/chat.ts";
 import type { ChatChild } from "../../../../../core/shared/tasks/conversation/child-chat.ts";
+import { childLifecycleIcons as icons } from "../../shared/child-agent-icons.ts";
+import type { Task } from "../../types.ts";
 import { responseOutcome, type TimelineItem } from "../chat-model.ts";
+
+export function activeParentTurn(task?: Task) {
+  return task?.status === "running" || task?.status === "waiting"
+    ? task.turn
+    : undefined;
+}
+
+function ended(child: ChatChild) {
+  return child.lifecycle === "completed" || child.lifecycle === "interrupted";
+}
 
 /** Place each child at its finish marker or the end of its parent turn. */
 export function childTurns(
@@ -63,11 +74,7 @@ export function childTurns(
       );
     }
 
-    if (
-      child.turn === activeTurn &&
-      child.lifecycle !== "completed" &&
-      child.lifecycle !== "interrupted"
-    ) {
+    if (child.turn === activeTurn && !ended(child)) {
       pinned.push(child);
     } else {
       place(child, child.ended_event_id ?? Infinity);
@@ -85,49 +92,35 @@ export function childTurns(
   return { timeline, pinned };
 }
 
-export function childStatus(child: ChatChild, active: boolean) {
-  if (child.failed) return "Failed";
-  if (child.lifecycle === "completed") return "Finished";
-  if (child.lifecycle === "interrupted") return "Interrupted";
-  if (!active) return "Outcome not reported";
+/** Both panels show the latest message while active and only a result afterward. */
+export function childSummary(child: ChatChild, active: boolean) {
+  const latest = child.rows.at(child.latest_message_index ?? -1);
 
-  return child.lifecycle === "started" ? "Running" : "Activity observed";
-}
-
-/** Summarize the children still pinned above the composer. */
-export function groupStatus(agents: ChatChild[]) {
-  const counts = new Map<string, number>();
-
-  for (const child of agents) {
-    const status = childStatus(child, true).toLowerCase();
-    counts.set(status, (counts.get(status) ?? 0) + 1);
+  if (active && !ended(child)) {
+    return {
+      status: child.lifecycle === "started" ? "Running" : "Activity observed",
+      icon: icons.started,
+      preview: latest?.text,
+    };
   }
 
-  return [...counts].map(([status, n]) => `${n} ${status}`).join(" · ");
-}
+  const preview = latest?.kind === "result" ? latest.text : undefined;
 
-/** Follow the most recent native action, including after delayed replay. */
-function latestChild(agents: ChatChild[]) {
-  let latest: ChatChild | undefined;
-
-  for (const child of agents) {
-    const action = child.rows.at(-1);
-    const previous = latest?.rows.at(-1);
-
-    if (action && (!previous || compareActivityTime(action, previous) > 0)) {
-      latest = child;
-    }
+  if (child.failed) {
+    return { status: "Failed", icon: icons.interrupted, preview };
   }
 
-  return latest;
-}
+  if (child.lifecycle === "completed") {
+    return { status: "Finished", icon: icons.completed, preview };
+  }
 
-/** Keep the open child's action in view while its siblings report new work. */
-export function childPreview(agents: ChatChild[], selected?: string) {
-  const child =
-    agents.find((item) => item.id === selected) ?? latestChild(agents);
+  if (child.lifecycle === "interrupted") {
+    return { status: "Interrupted", icon: icons.interrupted, preview };
+  }
 
-  const action = child?.rows.at(-1);
-
-  return child && action && `${child.name} · ${action.text}`;
+  return {
+    status: "Outcome not reported",
+    icon: "child-agent-unknown",
+    preview,
+  } as const;
 }

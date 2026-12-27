@@ -45,6 +45,8 @@ interface ToolCompletedPayload extends ToolStartedPayload {
   error?: boolean;
   /** Show a bounded text result directly in its Activity row. */
   preview?: "text" | "markdown" | "tail";
+  /** The provider reported a reasoning summary instead of a tool call. */
+  reasoning_summary?: true;
   /** Page searched by a find-in-page action. */
   page_url?: string;
   /** An older Codex generated image, which Chat no longer shows. */

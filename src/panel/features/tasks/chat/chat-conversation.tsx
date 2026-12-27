@@ -4,7 +4,7 @@ import { useSnapshot } from "../../../app/state/controller-context.tsx";
 import { groupImages, sentRows } from "./chat-model.ts";
 import { ChatProgress } from "./chat-progress.tsx";
 import { ChatTimeline, type TimelineProps } from "./timeline/chat-timeline.tsx";
-import { childTurns } from "./timeline/child-turns.ts";
+import { activeParentTurn, childTurns } from "./timeline/child-turns.ts";
 import { useChatProgress } from "./use-chat-progress.tsx";
 
 type ChatConversationProps = TimelineProps & {
@@ -26,10 +26,7 @@ export function ChatConversation({
   const { chat } = useSnapshot(["chat"]);
   const taskChat = task && chat?.task === task.id ? chat : undefined;
 
-  const activeTurn =
-    task?.status === "running" || task?.status === "waiting"
-      ? task.turn
-      : undefined;
+  const activeTurn = activeParentTurn(task);
 
   const rows = useMemo(() => {
     if (!taskChat) return undefined;

@@ -1,48 +1,48 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  type TransitionEvent,
+} from "react";
 
-/** Restore keyboard focus when a child moves between the footer, roster and history. */
-export function useChildFocus(firstId?: string) {
-  const disclosures = useRef(new Map<string | null, HTMLElement>());
-  const firstPinned = useRef<string>(undefined);
-  const restore = useRef<string | null | undefined>(undefined);
+/** Keep keyboard focus on the same child when it moves between the footer and history. */
+export function useChildFocus(selected?: string) {
+  const disclosures = useRef(new Map<string, HTMLElement>());
+  const restore = useRef<string>(undefined);
 
-  // React replaces a disclosure when it moves between the roster and history.
-  const watchFocus = useCallback((node: HTMLElement | null) => {
-    if (!node) return;
-    const id = node.dataset.agent ?? null;
+  const watchFocus = useCallback((id: string, node: HTMLElement) => {
     disclosures.current.set(id, node);
 
     return () => {
       if (disclosures.current.get(id) === node) disclosures.current.delete(id);
-      const element = document.activeElement;
-
-      if (element instanceof HTMLElement && node.contains(element)) {
-        restore.current =
-          element.closest<HTMLElement>("[data-agent]")?.dataset.agent ?? null;
-      }
+      if (node.contains(document.activeElement)) restore.current = id;
     };
   }, []);
 
   useLayoutEffect(() => {
-    const groupChild = firstPinned.current;
-    firstPinned.current = firstId;
     const previous = restore.current;
-    if (previous === undefined) return;
+    if (!previous) return;
     restore.current = undefined;
-    if (document.activeElement !== document.body) return;
 
-    // A roster heading follows the remaining pinned child or its first history card.
-    const mounted = disclosures.current;
-
-    const target =
-      mounted.get(previous) ??
-      mounted.get(null) ??
-      mounted.get(firstId ?? groupChild ?? null);
-
-    target
-      ?.querySelector<HTMLElement>("button")
-      ?.focus({ preventScroll: true });
+    if (document.activeElement === document.body) {
+      disclosures.current
+        .get(previous)
+        ?.querySelector("button")
+        ?.focus({ preventScroll: true });
+    }
   });
 
-  return watchFocus;
+  // Reveal the chosen history once it opens, without following later updates.
+  const revealSelected = useCallback(() => {
+    if (!selected) return;
+    disclosures.current.get(selected)?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+
+  useLayoutEffect(revealSelected, [revealSelected]);
+
+  function historyTransition(event: TransitionEvent) {
+    if (event.propertyName === "height") revealSelected();
+  }
+
+  return { watchFocus, historyTransition };
 }

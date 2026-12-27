@@ -177,6 +177,7 @@ export function recordNativeItem(
       completeNativeTool(ctx, item, {
         id: item.id,
         name: "Reasoning summary",
+        reasoning_summary: true,
         preview: "markdown",
         content: replyExcerpt(summary),
       });

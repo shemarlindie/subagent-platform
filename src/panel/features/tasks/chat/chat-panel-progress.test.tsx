@@ -1,26 +1,29 @@
 // @vitest-environment jsdom
 import userEvent from "@testing-library/user-event";
-import { assert, expect, it } from "vitest";
+import { assert, expect, it, vi } from "vitest";
 
 import type { ChatChild } from "../../../../core/shared/tasks/conversation/child-chat.ts";
 import { steps } from "../../../../core/shared/tasks/plan-test-harness.ts";
 import { setup } from "./chat-panel-test-harness.ts";
 
-const child = (id: string, time: string, text: string): ChatChild => ({
+HTMLElement.prototype.scrollIntoView = vi.fn();
+
+const child = (id: string, eventId: number, text: string): ChatChild => ({
   kind: "child",
   id,
   name: id,
-  event_id: Number(time),
+  event_id: eventId,
   turn: 1,
   lifecycle: "started",
-  rows: [{ kind: "message", id: Number(time), timestamp: time, text }],
+  latest_message_index: 0,
+  rows: [{ kind: "message", id: eventId, text }],
 });
 
 const running = { turn: 1, status: "running" } as const;
 
 it("keeps focus through a plan revision and respects closing agents before they move to history", async () => {
   const user = userEvent.setup();
-  const first = child("Amber", "02", "Reading [docs](https://example.com)");
+  const first = child("Amber", 2, "Reading [docs](https://example.com)");
   const revised = { steps: steps("in_progress", "pending") };
 
   const { view, updateChat, updateTask } = setup(
@@ -30,7 +33,8 @@ it("keeps focus through a plan revision and respects closing agents before they 
   );
 
   const plan = view.getByRole("button", { name: /Plan/ });
-  await user.click(view.getByRole("button", { name: /Amber/ }));
+  const agent = view.getByRole("button", { name: /Amber/ });
+  await user.click(agent);
   expect(plan.ariaExpanded).toBe("false");
   const link = view.getByRole("link");
   link.focus();
@@ -38,16 +42,19 @@ it("keeps focus through a plan revision and respects closing agents before they 
   expect(document.activeElement).toBe(link);
   expect(plan.ariaExpanded).toBe("false");
 
-  updateChat([first, child("Blue", "03", "Checking")]);
+  updateChat([first, child("Blue", 3, "Checking")]);
 
-  const roster = view.getByRole("button", { name: /2 agents/ });
-  expect(roster.ariaExpanded).toBe("true");
+  expect(document.activeElement).toBe(link);
+  const blue = view.getByRole("button", { name: /Blue/ });
+  await user.click(blue);
+  expect(agent.ariaExpanded).toBe("false");
+  expect(blue.ariaExpanded).toBe("true");
+  expect(plan.ariaExpanded).toBe("false");
   await user.click(plan);
-  expect(roster.ariaExpanded).toBe("false");
+  expect(blue.ariaExpanded).toBe("false");
+  expect(plan.ariaExpanded).toBe("true");
 
   updateChat([first]);
-  const agent = view.getByRole("button", { name: /Amber/ });
-  expect(agent.ariaExpanded).toBe("false");
   await user.click(plan);
   expect(agent.ariaExpanded).toBe("false");
   updateTask({ status: "completed", plan: undefined });
@@ -60,7 +67,7 @@ it("keeps focus through a plan revision and respects closing agents before they 
 it("moves an open single child into history when its turn ends without a recorded outcome", async () => {
   const user = userEvent.setup();
 
-  const agent = { ...child("Amber", "02", "Reading"), lifecycle: undefined };
+  const agent = { ...child("Amber", 2, "Reading"), lifecycle: undefined };
 
   const { view, updateTask } = setup(running, [], [agent]);
   const footer = view.container.querySelector(".chat-progress-cards");
@@ -81,87 +88,68 @@ it("moves an open single child into history when its turn ends without a recorde
   expect(document.activeElement).toBe(document.body);
 });
 
-it("keeps an inspected child through grouping, later deliveries and turn completion", async () => {
+it("keeps the inspected history and focus as children finish and resume", async () => {
   const user = userEvent.setup();
-  const first = child("Amber", "02", "Reading [amber](https://example.com).");
-  const blue = child("Blue", "03", "Reading blue");
+  const first = child("Amber", 2, "Reading [amber](https://example.com).");
+  const blue = child("Blue", 3, "Reading blue");
+  const { view, updateChat, updateTask } = setup(running, [], [first, blue]);
 
-  const { view, updateTask, updateChat } = setup(running, [], [first]);
-  view.getByRole("button", { name: /Amber/ }).focus();
+  const amber = view.getByRole("button", {
+    name: /Amber.*Reading/,
+    description: "View history",
+  });
+
+  const other = view.getByRole("button", { name: /Blue.*Reading blue/ });
+  amber.focus();
   await user.keyboard("{Enter}");
   await user.tab();
+  const link = view.getByRole("link", { name: "amber" });
+  expect(document.activeElement).toBe(link);
 
-  expect(document.activeElement).toBe(
-    view.getByRole("link", { name: "amber" }),
-  );
-
-  updateChat([first, blue]);
-  const footer = view.container.querySelector(".chat-progress-cards");
-  assert.ok(footer);
-  const amber = view.getByRole("button", { name: "Amber Running" });
-  expect(footer.contains(amber)).toBe(true);
-  expect(document.activeElement).toBe(amber);
-  const group = view.getByRole("button", { name: /2 agents/ });
-  expect(group.textContent).toContain("Amber · Reading");
-
-  // An older action recovered after Blue must not win the latest preview.
   const recovered: ChatChild = {
     ...first,
     event_id: 4,
-    rows: [
-      ...first.rows,
-      { id: 4, timestamp: "02", kind: "tool", text: "Checking amber" },
-    ],
+    rows: [...first.rows, { id: 4, kind: "tool", text: "Checking amber" }],
   };
 
   updateChat([recovered, blue]);
+  expect(document.activeElement).toBe(link);
+  expect(view.getByText("Checking amber")).toBeTruthy();
+  amber.focus();
   await user.keyboard(" ");
-  expect(group.textContent).toContain("Blue · Reading blue");
+  expect(amber.textContent).toContain("Reading [amber]");
   await user.keyboard("{Enter}");
 
   const finished: ChatChild = {
     ...recovered,
+    event_id: 5,
     lifecycle: "completed",
-    rows: [
-      ...recovered.rows,
-      { id: 5, timestamp: "04", kind: "result", text: "Amber result" },
-    ],
+    latest_message_index: 2,
+    rows: [...recovered.rows, { id: 5, kind: "result", text: "Amber result" }],
   };
 
   updateChat([finished, blue]);
 
   const result = view.getByRole("button", {
-    name: /Amber.*Finished.*Amber result/,
+    name: /Amber.*Finished/,
+    description: "Hide history",
   });
 
-  expect(footer.contains(result)).toBe(false);
+  expect(view.getAllByText("Amber result")).toHaveLength(1);
   expect(document.activeElement).toBe(result);
   expect(result.ariaExpanded).toBe("true");
-  expect(footer.textContent).toContain("BlueRunning");
+
   updateChat([recovered, blue]);
 
   expect(document.activeElement).toBe(
-    view.getByRole("button", { name: "Amber Running" }),
+    view.getByRole("button", { name: /Amber.*Running/ }),
   );
 
-  updateTask({ status: "completed" });
-
-  const ended = view.getByRole("button", {
-    name: /Amber.*Outcome not reported/,
-  });
-
-  expect(document.activeElement).toBe(ended);
-
-  // When the whole roster finishes, its focused heading stays in this turn.
-  const older = { ...finished, id: "older", name: "Older", turn: 0 };
-  updateTask(running);
-  updateChat([older, recovered, blue]);
-  view.getByRole("button", { name: /2 agents/ }).focus();
-
-  updateChat([older, finished, { ...blue, lifecycle: "completed" }]);
+  other.focus();
+  updateChat([finished, { ...blue, lifecycle: "completed" }]);
   updateTask({ status: "completed" });
 
   expect(document.activeElement).toBe(
-    view.getByRole("button", { name: /^Amber.*Finished/ }),
+    view.getByRole("button", { name: /^Blue.*Finished/ }),
   );
 });

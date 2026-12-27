@@ -523,7 +523,7 @@ lines.on("line", (line) => {
         type: "reasoning",
         id: "thought",
         content: ["private reasoning fixture"],
-        summary: ["First public part", "Second public part"],
+        summary: ["First public part", "  ", "Second public part"],
       };
 
       const view = { type: "imageView", id: "view", path: "/repo/design.png" };
@@ -549,6 +549,7 @@ lines.on("line", (line) => {
         thought,
         view,
         { ...thought, id: "empty", summary: [] },
+        { ...thought, id: "blank", summary: ["  "] },
       );
 
       send({ method: "turn/completed", params: { ...target, turn } });

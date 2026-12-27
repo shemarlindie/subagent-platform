@@ -141,6 +141,16 @@ test("Chat replaces interleaved child entries in their own turn across increment
   store.event(task, "tool.completed", marker);
   store.event(task, "tool.completed", { ...shell, error: true });
 
+  const tool = { name: "Reasoning summary", agent_origin: origin };
+  store.event(task, "tool.completed", { ...tool, id: "ordinary-tool" });
+
+  store.event(task, "tool.completed", {
+    ...tool,
+    id: "summary",
+    reasoning_summary: true,
+    content: "Checking reads.",
+  });
+
   store.event(task, "agent.message", {
     role: "assistant",
     text: "First result",
@@ -157,11 +167,14 @@ test("Chat replaces interleaved child entries in their own turn across increment
     updated.rows.map((row) => [row.kind, row.failed, row.text]),
     [
       ["tool", true, "Shell · cat first"],
+      ["tool", undefined, "Reasoning summary"],
+      ["reasoning", undefined, "Checking reads."],
       ["result", undefined, "First result"],
     ],
   );
 
   assert.equal(updated.lifecycle, undefined);
+  assert.equal(updated.latest_message_index, updated.rows.length - 1);
 
   const second = incremental.items.find(
     (i) => i.kind === "child" && i.name === "Second",
@@ -211,7 +224,8 @@ test("Chat replaces interleaved child entries in their own turn across increment
   assert.equal(resumed?.kind, "child");
   assert.equal(resumed.lifecycle, undefined);
   assert.equal(resumed.ended_event_id, undefined);
-  assert.equal(resumed.rows.length, 3);
+  assert.equal(resumed.rows.length, updated.rows.length + 1);
+  assert.equal(resumed.latest_message_index, undefined);
   store.event(task, "task.started", { turn: 2 });
 
   store.event(task, "agent.message", {

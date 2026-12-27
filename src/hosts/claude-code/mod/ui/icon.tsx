@@ -3,9 +3,13 @@ import archiveAll from "../../../../../assets/icons/archive-all.svg";
 import archiveCompleted from "../../../../../assets/icons/archive-completed.svg";
 import archive from "../../../../../assets/icons/archive.svg";
 import arrowUpRight from "../../../../../assets/icons/arrow-up-right.svg";
+import brain from "../../../../../assets/icons/brain.svg";
 import checkCircleFilled from "../../../../../assets/icons/check-circle-filled.svg";
 import check from "../../../../../assets/icons/check.svg";
 import chevronDown from "../../../../../assets/icons/chevron-down.svg";
+import childAgentFinished from "../../../../../assets/icons/child-agent-finished.svg";
+import childAgentInterrupted from "../../../../../assets/icons/child-agent-interrupted.svg";
+import childAgentUnknown from "../../../../../assets/icons/child-agent-unknown.svg";
 import childAgent from "../../../../../assets/icons/child-agent.svg";
 import circleDashed from "../../../../../assets/icons/circle-dashed.svg";
 import circleProgress from "../../../../../assets/icons/circle-progress.svg";
@@ -18,6 +22,8 @@ import expandDiagonal from "../../../../../assets/icons/expand-diagonal.svg";
 import eyeOff from "../../../../../assets/icons/eye-off.svg";
 import eye from "../../../../../assets/icons/eye.svg";
 import fileCode from "../../../../../assets/icons/file-code.svg";
+import flagCheckered from "../../../../../assets/icons/flag-checkered.svg";
+import flagFailed from "../../../../../assets/icons/flag-failed.svg";
 import folder from "../../../../../assets/icons/folder-x.svg";
 import glasses from "../../../../../assets/icons/glasses.svg";
 import image from "../../../../../assets/icons/image.svg";
@@ -27,6 +33,7 @@ import moreCircle from "../../../../../assets/icons/more-circle.svg";
 import moreHorizontal from "../../../../../assets/icons/more-horizontal.svg";
 import paperPlane from "../../../../../assets/icons/paper-plane.svg";
 import paperclip from "../../../../../assets/icons/paperclip.svg";
+import pause from "../../../../../assets/icons/pause.svg";
 import pencil from "../../../../../assets/icons/pencil.svg";
 import pinOff from "../../../../../assets/icons/pin-off.svg";
 import pin from "../../../../../assets/icons/pin.svg";
@@ -35,6 +42,7 @@ import refresh from "../../../../../assets/icons/refresh.svg";
 import search from "../../../../../assets/icons/search.svg";
 import sliders from "../../../../../assets/icons/sliders.svg";
 import terminal from "../../../../../assets/icons/terminal.svg";
+import wrench from "../../../../../assets/icons/wrench.svg";
 import { Box, Svg, Text } from "./elements.ts";
 import { motion } from "./motion.ts";
 import { STATUS_COLORS } from "./status-colors.ts";
@@ -88,7 +96,10 @@ const ICONS = {
   "diff-search": { text: "±", file: diffSearch },
   code: { text: "<>", file: code },
   "quiet-constellation": { text: "◇", file: quietConstellation },
-  agent: { text: "•", file: childAgent },
+  "child-agent-finished": { text: "✓", file: childAgentFinished },
+  "child-agent-interrupted": { text: "×", file: childAgentInterrupted },
+  "child-agent-unknown": { text: "?", file: childAgentUnknown },
+  "child-agent": { text: "•", file: childAgent },
   attach: { text: "+", file: paperclip },
   send: { text: "➤", file: paperPlane },
   copy: { text: "⧉", file: copy },
@@ -97,6 +108,11 @@ const ICONS = {
   preview: { text: "⤢", file: eye },
   image: { text: "▣", file: image },
   sliders: { text: "≡", file: sliders },
+  brain: { text: "∴", file: brain },
+  wrench: { text: "⚒", file: wrench },
+  "flag-checkered": { text: "✓", file: flagCheckered },
+  "flag-failed": { text: "×", file: flagFailed },
+  pause: { text: "Ⅱ", file: pause },
   message: { text: "▭", file: message },
   diff: { text: "±", file: diff },
   "file-code": { text: "<>", file: fileCode },

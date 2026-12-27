@@ -123,7 +123,7 @@ function drawRow(
       return (
         <Box paddingX="xs" columnGap="sm" alignItems="center">
           <Box flexGrow={1} flexShrink={1}>
-            <Marked mark={<Icon name="agent" dim />}>
+            <Marked mark={<Icon name="child-agent" dim />}>
               <Text size="footnote" wrap="truncate-end">
                 <Text weight="medium">{item.name}</Text>
                 <Text dimColor>{" started"}</Text>
