@@ -83,7 +83,11 @@ test("a list fetch keeps the watched task read until Chat reads its new messages
   assert.deepEqual(actions.settle(listed), listed);
 
   actions.watch("a");
+  // The list sees a newer reply before the previous read comes back.
+  tool.mockResolvedValueOnce({ unread: false, through: 4 });
+  const earlier = actions.readThrough(task({ id: "a", unread: true }), 4);
   const settled = actions.settle(listed);
+  await earlier;
   assert.deepEqual(settled[0], task({ id: "a" }));
   assert.equal(settled[1], listed[1]);
 
@@ -94,6 +98,7 @@ test("a list fetch keeps the watched task read until Chat reads its new messages
   await actions.readThrough(settled[0], 7);
 
   assert.deepEqual(tool.mock.calls, [
+    ["app_set_task_read", { task_id: "a", read: true, through: 4 }],
     ["app_set_task_read", { task_id: "a", read: true, through: 6 }],
     ["app_set_task_read", { task_id: "a", read: true, through: 7 }],
   ]);

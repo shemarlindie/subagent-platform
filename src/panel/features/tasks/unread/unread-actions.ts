@@ -127,8 +127,8 @@ export class UnreadActions {
       const result = await call;
       if (this.sent.get(id) !== through || this.context.closed()) return;
 
-      // Chat may catch up to the list while an earlier cursor is still saving.
-      this.settled.delete(id);
+      // A newer list can move the read point while this cursor is saving.
+      if (this.settled.get(id) === settled) this.settled.delete(id);
 
       this.context.patch({
         tasks: this.context

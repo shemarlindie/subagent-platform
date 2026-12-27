@@ -108,7 +108,8 @@ test("a late child refreshes its original reply across a follow-up, including a 
       1,
     );
 
-    const late = await waiting;
+    // A poll sees the edit immediately. A wait collects edits until the next message.
+    const late = await parent(cursor);
 
     expect(late.messages).toEqual([
       {
@@ -135,9 +136,17 @@ test("a late child refreshes its original reply across a follow-up, including a 
     ).toMatchObject({ event_id: reply.event_id, message: late.messages[0] });
 
     expect(await get(reply.id)).toEqual({ message: late.messages[0] });
+    ctx.emit("agent.message", { role: "assistant", text: "Checking" });
+    const progress = await waiting;
+
+    expect(progress.messages).toEqual([
+      ...late.messages,
+      expect.objectContaining({ text: "Checking" }),
+    ]);
+
     ctx.fileChanged(edit("one.txt", "a\na\n", "", { deleted: true }), 1);
 
-    expect((await parent(late.next_cursor)).messages).toEqual([
+    expect((await parent(progress.next_cursor)).messages).toEqual([
       { ...reply, changes: undefined },
     ]);
 
