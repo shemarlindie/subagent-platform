@@ -92,7 +92,7 @@ Install [Claude Code](../README.md#install) on your `PATH` or set
 Chromium with `npx playwright install chromium`.
 
 The Claude Code dev host and graphical captures replay a pinned Claude Desktop
-build. On first use they download it from Anthropic (441 MB) and keep its
+build. On first use they download it from Anthropic (426 MB) and keep its
 renderer archive, `ion-dist.asar`, in
 `~/.cache/subagent-platform/claude-desktop/<version>/`. The download needs
 `unzip`. To replay another build, such as the installed app, set
@@ -104,7 +104,13 @@ To move to a newer build, update `BUILD` in
 zip URL that
 `https://api.anthropic.com/api/desktop/darwin/universal/zip/latest/redirect`
 redirects to, and the zip's SHA-256. Then update the names that `desktop.html`
-imports and `renderer.ts` loads until captures pass.
+imports and `renderer.ts` loads until captures pass. Include a reply with an
+external Markdown link to check that the renderer has the app context it needs.
+
+```sh
+npm run panel:capture -- --surface claude-code --task preview-conversation \
+  --click conversation --wait 'role=link[name="ripgrep"]'
+```
 
 Captures run the mod in an isolated project without model calls. Replay can show
 file links as plain text. Check file opening, focus, scrolling and shortcuts

@@ -72,6 +72,11 @@
           throw error;
         }
       };
+      const pane = {
+        id: "delegated-work",
+        title: "Delegated Work",
+        plugin: "subagent-platform",
+      };
       const listen = () => () => {};
       window["claude.web"] = { LocalSessions: { onOnEvent: listen } };
       window["claude.engineSurface"] = {
@@ -96,7 +101,6 @@
             };
           },
           uiAttach: async () => ({}),
-          uiPanes: async () => ({}),
           uiScroll: async () => ({}),
           uiFocus: async () => ({}),
           onUiScrolled: listen,
@@ -104,21 +108,29 @@
             subscribers.add(cb);
             return () => subscribers.delete(cb);
           },
-          onUiPanesChanged: listen,
+          onUiPanesChanged: (cb) => {
+            // Set focus before the renderer measures the pane.
+            cb("preview", {
+              panes: [pane],
+              shown_id: pane.id,
+              focused_id: pane.id,
+            });
+            return () => {};
+          },
         },
       };
     </script>
     <script type="module">
       // These exports belong to the pinned desktop build in renderer.ts.
-      import { cS as accountContext } from "account";
+      import { cS as accountContext, HY as ConfigurationProvider } from "app";
       import { yq as createRoot, gl as jsx } from "frame";
       import {
         NB as ComposerSlot,
         vq as Drawing,
         Iw as events,
         $O as Pane,
-        iq as roster,
       } from "pane";
+      import { wu as QueryClient, Vi as QueryClientProvider } from "query";
       import {
         Ai as createRoute,
         AL as createRouter,
@@ -126,18 +138,8 @@
         Id as RouterContext,
       } from "vendor";
 
-      const pane = {
-        id: "delegated-work",
-        title: "Delegated Work",
-        plugin: "subagent-platform",
-      };
       await document.fonts.ready;
       events.start();
-      roster.getState().setRoster("preview", {
-        panes: [pane],
-        shownId: pane.id,
-        focusedId: pane.id,
-      });
       const intl = {
         locale: "en",
         defaultLocale: "en",
@@ -148,16 +150,22 @@
         formatDate: String,
         formatTime: String,
       };
-      // The pane reads the app's router, so give it one with a single route.
+      // Markdown links read the app's router, account, configuration, and query client.
       const router = createRouter({ routeTree: createRoute({}) });
+      const client = new QueryClient();
       const mount = (selector, element) =>
         createRoot(document.querySelector(selector)).render(
           jsx(intlContext.Provider, {
             value: intl,
             children: jsx(accountContext.Provider, {
-              // Links to images read the signed-in account.
               value: { account: { uuid: "preview" } },
-              children: jsx(RouterContext, { router, children: element }),
+              children: jsx(ConfigurationProvider, {
+                config: { applicationType: "claude-dot" },
+                children: jsx(QueryClientProvider, {
+                  client,
+                  children: jsx(RouterContext, { router, children: element }),
+                }),
+              }),
             }),
           }),
         );
