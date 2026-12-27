@@ -42,7 +42,7 @@ export function Counts({ counts, widths }: CountsProps) {
 
 // The engine counts text before truncating it to the width of its column.
 const displayPart = (text: string) =>
-  text.replace(/^(.{48}).+(.{48})$/su, "$1…$2");
+  text.replace(/^(.{24}).+(.{24})$/su, "$1…$2");
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 

@@ -5,7 +5,12 @@ import { type Task } from "../../../shared/tasks/model.ts";
 import { generateTaskTitle } from "../../../shared/tasks/task-title.ts";
 import { entryAt } from "../../platform/filesystem/entry-at.ts";
 import { logEvent } from "../../platform/logging/logger.ts";
-import { gitWorktrees, listedWorktrees, worktreeMain } from "./checkout.ts";
+import {
+  gitWorktrees,
+  listedWorktrees,
+  missingCheckout,
+  worktreeMain,
+} from "./checkout.ts";
 import { git, gitState, gitWorkTreeRoot, WORKTREE_NEEDS_GIT } from "./git.ts";
 import { branchTip, workspaceDeletion } from "./workspace-deletion.ts";
 import { worktreeChanges } from "./worktree-changes.ts";
@@ -210,7 +215,7 @@ export class Workspaces {
     const { workspace, repository } = task;
     if (!workspace) throw new Error("The task has no workspace yet.");
 
-    if (task.workspace_removed) {
+    if (task.workspace_removed || (await missingCheckout(workspace))) {
       throw new Error("The task workspace was removed.");
     }
 

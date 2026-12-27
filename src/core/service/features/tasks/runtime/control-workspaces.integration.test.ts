@@ -102,6 +102,12 @@ test("a follow-up restores the missing worktree from its branch or base without 
     execFileSync("git", ["-C", repo, "worktree", "add", "--detach", other]);
     await rename(other, `${other}-moved`);
     await rm(deleted, { recursive: true });
+
+    await assert.rejects(
+      c.workspaces.workspaceForRead(store.get(paused.id, "alice")),
+      /workspace was removed/,
+    );
+
     await c.send("alice", paused.id, "Carry on", "user");
     await until(() => store.get(paused.id, "alice").status === "completed");
     const resumed = store.get(paused.id, "alice").workspace;

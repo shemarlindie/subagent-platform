@@ -24,8 +24,8 @@ import {
 
 type TurnFilesProps = { task: Task; turn: number; changes: TurnChanges };
 
-/** Bound an expanded list so other messages and controls fit in the drawing. */
-const PAGE_SIZE = 60;
+/** Up to twelve replies share one drawing, even when every list is expanded. */
+const PAGE_SIZE = 10;
 
 export function TurnFiles({ task, turn, changes }: TurnFilesProps) {
   const { local, state } = view();

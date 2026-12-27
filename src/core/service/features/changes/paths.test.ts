@@ -49,11 +49,6 @@ test("workspace file paths resolve to existing files and say why others can't op
       join(workspace, "src", "a.ts"),
     );
   }
-
-  await assert.rejects(
-    workspaceFilePath(join(root, "removed"), "a.ts"),
-    /workspace was removed/,
-  );
 });
 
 testDirectoryLinks(

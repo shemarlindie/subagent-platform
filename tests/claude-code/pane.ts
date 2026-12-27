@@ -147,16 +147,14 @@ test("long file lists stay within the drawing and copy full paths from the right
 
   const { press, waitFor, ui, reply } = await openPane($, on);
 
-  // Drawing the unabridged paths would discard the whole reply.
-  const deep = "nested/".repeat(300);
+  // Overflow drops the affected replies and their controls from the drawing.
+  const path = (turn: number, index: number) =>
+    `src/${turn}/${"nested/".repeat(300)}${index}/${"long-name-".repeat(15)}module.ts`;
 
-  const path = (folder: string, index: number) =>
-    folder + "/" + deep + index + "/module.ts";
-
-  for (const folder of ["client", "server"]) {
-    reply(folder, {
+  for (let turn = 2; turn <= 11; turn++) {
+    reply(`Turn ${turn}`, {
       files: Array.from({ length: 50 }, (_, index) => ({
-        path: path(folder, index),
+        path: path(turn, index),
         status: "modified",
         source: "tool",
         incomplete: false,
@@ -172,8 +170,15 @@ test("long file lists stay within the drawing and copy full paths from the right
   await waitFor("more-files-audit-3");
   await press("more-files-audit-2");
   await press("copy-files-audit-2-3");
-  expect(copied).toEqual([path("client", 3)]);
+  expect(copied).toEqual([path(2, 3)]);
   expect(await ui.find({ key: "copy-files-audit-3-3" })).toBeUndefined();
+
+  for (let turn = 3; turn <= 11; turn++) {
+    await press(`more-files-audit-${turn}`);
+  }
+
+  await press("copy-files-audit-11-3");
+  expect(copied.at(-1)).toBe(path(11, 3));
   await press("disclosure-files-audit-2");
 
   await waitFor("disclosure-files-audit-2", ({ label }) =>
@@ -182,7 +187,7 @@ test("long file lists stay within the drawing and copy full paths from the right
 
   expect(await ui.find({ key: "copy-files-audit-2-0" })).toBeUndefined();
   await press("copy-files-audit-3-0");
-  expect(copied.at(-1)).toBe(path("server", 0));
+  expect(copied.at(-1)).toBe(path(3, 0));
 });
 
 test("refresh invalidates removal consent when a session can no longer be verified", async ($, on) => {

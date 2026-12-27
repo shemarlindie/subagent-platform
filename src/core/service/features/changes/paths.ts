@@ -62,14 +62,7 @@ const missing = (error: unknown) =>
  * what it names.
  */
 export async function workspaceFilePath(workspace: string, path: string) {
-  let relative: string | undefined;
-
-  try {
-    relative = changePath(workspace, path);
-  } catch (error) {
-    if (!missing(error)) throw error;
-    throw new Error("The task workspace was removed.", { cause: error });
-  }
+  const relative = changePath(workspace, path);
 
   if (relative === undefined) {
     throw new Error(
