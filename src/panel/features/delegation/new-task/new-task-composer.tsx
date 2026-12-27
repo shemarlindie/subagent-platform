@@ -177,7 +177,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
       if (typeof failure === "string") {
         setPrompt(undefined);
         setError(failure);
-      } else if (failure) {
+      } else {
         setPrompt(failure);
       }
     })(event);

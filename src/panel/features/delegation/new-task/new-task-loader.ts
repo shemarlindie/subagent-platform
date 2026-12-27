@@ -2,6 +2,7 @@ import type {
   FolderDecision,
   TrustPrompt,
 } from "../../../../core/shared/projects/folder-trust.ts";
+import type { ProjectAccessRequest } from "../../../../core/shared/projects/project-access.ts";
 import { settingAt } from "../../../../core/shared/settings/setting-path.ts";
 import { withSetting } from "../../../../core/shared/settings/settings-schema.ts";
 import { titleCase } from "../../../../core/shared/text.ts";
@@ -245,7 +246,23 @@ export class NewTaskLoader {
 
     await this.context.addChatProjectForTask(values.repository);
 
-    return this.context.tool<Task | TrustPrompt>("start_task", request);
+    const result = await this.context.tool<
+      Task | TrustPrompt | ProjectAccessRequest
+    >("start_task", request);
+
+    if (!("review_project" in result)) return result;
+
+    const current = this.context.snapshot();
+
+    if (current.scopeVersion !== state.scopeVersion || current.projectAccess) {
+      throw new Error(result.message);
+    }
+
+    this.context.patch({
+      projectAccess: { repository: result.review_project, source: "start" },
+    });
+
+    return undefined;
   }
 
   /**
@@ -263,7 +280,7 @@ export class NewTaskLoader {
     if (!newTask || state.busy || this.context.closed()) return undefined;
 
     this.context.patch({ busy: true });
-    let task: Task | TrustPrompt;
+    let task: Task | TrustPrompt | undefined;
 
     try {
       task = await this.requestTask(values, provider, "newTask", decision);
@@ -280,7 +297,7 @@ export class NewTaskLoader {
       return "The project or conversation changed while the task was starting. Check the original scope before retrying.";
     }
 
-    if ("folder_trust" in task) return task;
+    if (!task || "folder_trust" in task) return task;
 
     // Chat's composer eases down from this box's height and takes over focus.
     await this.context.created(task, {

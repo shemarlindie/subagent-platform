@@ -1,4 +1,4 @@
-import { maxPathLength } from "../../../../../core/shared/filesystem/path-limit.ts";
+import { reviewableProject } from "../../../../../core/shared/projects/project-access.ts";
 import { errorMessage } from "../../../../../panel/shared/utils/error-message.ts";
 import type { LocalState } from "../../runtime/local-state.ts";
 import type { Panel } from "../../runtime/panel.ts";
@@ -19,13 +19,7 @@ export async function requestProjectReview(
   { local, host }: Panel,
   path: unknown,
 ) {
-  if (
-    typeof path !== "string" ||
-    path.length > maxPathLength ||
-    !/^(?:\/|[a-z]:[\\/]|\\\\)/i.test(path) ||
-    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(path) ||
-    path.trim() !== path
-  ) {
+  if (!reviewableProject(path)) {
     return { deny: "Use the exact, printable absolute path from start_task." };
   }
 

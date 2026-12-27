@@ -13,7 +13,10 @@ import type {
   FileDiffsState,
 } from "../../features/changes/types.ts";
 import type { PreviewFile } from "../../features/file-preview/file-format.ts";
-import type { Project } from "../../features/projects/types.ts";
+import type {
+  Project,
+  ProjectAccessState,
+} from "../../features/projects/types.ts";
 import type { Worker } from "../../features/providers/types.ts";
 import type {
   Defaults,
@@ -44,6 +47,7 @@ export type PanelData = {
     project?: unknown;
     revision?: string;
   };
+  review_project?: string;
   panel_project_candidate?: {
     repository: string;
     git?: GitState;
@@ -320,6 +324,7 @@ export type Snapshot = {
   /** A user action failure that stays visible until dismissed. */
   actionFailure?: string;
   loginRequired: boolean;
+  projectAccess?: ProjectAccessState;
   dialog?: DialogState;
   formError: string;
   scopeVersion: number;

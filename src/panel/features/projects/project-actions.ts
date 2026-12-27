@@ -1,3 +1,4 @@
+import { reviewableProject } from "../../../core/shared/projects/project-access.ts";
 import { selectedTask } from "../../app/state/selectors.ts";
 import type { Project, Snapshot, Task } from "../../app/state/types.ts";
 import type { UndoRecorder } from "../../app/state/undo-history.ts";
@@ -5,6 +6,9 @@ import { errorMessage } from "../../shared/utils/error-message.ts";
 import { renamedProject, withoutProject } from "./project-list.ts";
 import { mutateProject, type ProjectRemoval } from "./project-mutation.ts";
 import { projectUndoSteps } from "./project-undo.ts";
+import type { ProjectAccessState } from "./types.ts";
+
+type Registration = Project & { already_registered?: boolean };
 
 interface ProjectActionContext {
   snapshot(): Snapshot;
@@ -30,6 +34,7 @@ interface ProjectActionContext {
 /** Adds, renames, removes and picks projects. */
 export class ProjectActions {
   private undoSteps;
+  private pendingReview?: ProjectAccessState;
 
   constructor(private context: ProjectActionContext) {
     this.undoSteps = projectUndoSteps(context);
@@ -265,9 +270,10 @@ export class ProjectActions {
   private async registerAndList(repository: string) {
     const scope = this.state().scopeVersion;
 
-    const { repository: registered } = await this.context.tool<{
-      repository: string;
-    }>("app_register_project", { repository });
+    const { repository: registered, already_registered } =
+      await this.context.tool<Registration>("app_register_project", {
+        repository,
+      });
 
     // A shared read can predate the registration.
     this.context.invalidateListReads();
@@ -296,7 +302,10 @@ export class ProjectActions {
       });
     }
 
-    return { repository: registered, added };
+    return {
+      repository: registered,
+      added: already_registered ? undefined : added,
+    };
   }
 
   /** Add the chat project the user chose in New task before its task starts. */
@@ -314,12 +323,72 @@ export class ProjectActions {
     await this.registerAndList(repository);
   }
 
+  /** A replay must wait for a registry read started after this launch. */
+  reviewOnLaunch(repository: unknown) {
+    if (
+      this.state().projectAccess ||
+      this.pendingReview ||
+      !reviewableProject(repository)
+    ) {
+      return;
+    }
+
+    this.pendingReview = { repository, source: "launch" };
+    this.context.invalidateListReads();
+  }
+
+  cancelPendingReview() {
+    this.pendingReview = undefined;
+  }
+
+  listReceived(projects: Project[]) {
+    const review = this.state().projectAccess ?? this.pendingReview;
+    this.cancelPendingReview();
+
+    // A parent grant alone doesn't cover a plain folder inside it.
+    const approved =
+      review?.source === "launch" &&
+      projects.some((row) => row.repository === review.repository);
+
+    this.patch({
+      projects,
+      projectsLoaded: true,
+      projectAccess: approved ? undefined : review,
+    });
+  }
+
+  dismissAccess(review: ProjectAccessState) {
+    if (this.state().projectAccess === review) {
+      this.patch({ projectAccess: undefined });
+    }
+  }
+
+  /** A late response belongs only to the request the user approved. */
+  async approveAccess(review: ProjectAccessState) {
+    if (this.state().projectAccess !== review || review.saving) return;
+
+    const saving = { ...review, saving: true, error: undefined };
+    this.patch({ projectAccess: saving });
+
+    try {
+      await this.approveExact(review.repository);
+      this.dismissAccess(saving);
+    } catch (error) {
+      if (this.state().projectAccess === saving) {
+        this.patch({
+          projectAccess: { ...review, error: errorMessage(error) },
+        });
+      }
+    }
+  }
+
   /** Approve only the displayed path, keeping the current view and task defaults. */
   async approveExact(repository: string) {
     this.context.invalidateListReads();
+    let result: Registration;
 
     try {
-      await this.context.tool("app_register_project", {
+      result = await this.context.tool<Registration>("app_register_project", {
         repository,
         exact: true,
       });
@@ -333,9 +402,9 @@ export class ProjectActions {
       this.patch({ projectCandidate: undefined, projectCandidateAuto: false });
     }
 
-    this.context.undo.record(
-      this.undoSteps.addition({ repository, kind: "repository" }),
-    );
+    if (!result.already_registered) {
+      this.context.undo.record(this.undoSteps.addition(result));
+    }
 
     await this.context.refresh().catch((error) => this.context.report(error));
   }

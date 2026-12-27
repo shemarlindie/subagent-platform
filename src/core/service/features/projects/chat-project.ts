@@ -1,6 +1,10 @@
-import { realpath } from "node:fs/promises";
-import { isAbsolute } from "node:path";
+import { lstat, realpath } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 
+import {
+  reviewableProject,
+  type ProjectAccessRequest,
+} from "../../../shared/projects/project-access.ts";
 import type { Control } from "../tasks/runtime/control.ts";
 import { listedWorktrees, worktreeMain } from "../workspaces/checkout.ts";
 import { gitRepositoryRoot, gitWorkTreeRoot } from "../workspaces/git.ts";
@@ -14,9 +18,11 @@ import {
   isGitRoot,
   isPlainParent,
   registeredFolder,
+  type HostProject,
 } from "./host-project.ts";
 import {
   approvedFolder,
+  assertPlainFolderAllowed,
   parentApprovalConflict,
   projectRepository,
 } from "./projects.ts";
@@ -89,6 +95,70 @@ export async function autoRegisterChatProject(
   }
 }
 
+/**
+ * Check for a checkout marker without launching Git in an unapproved folder.
+ * This hint never selects a root. Registration still checks with Git.
+ */
+async function checkApprovalTarget(repository: string) {
+  for (let folder = repository; ; folder = dirname(folder)) {
+    const marker = await lstat(join(folder, ".git")).catch(() => undefined);
+
+    if (marker?.isFile() || marker?.isDirectory() || marker?.isSymbolicLink()) {
+      if (folder === repository) return;
+      throw new ChatSubfolderError(`Use the repository root ${folder}`);
+    }
+
+    if (folder === dirname(folder)) break;
+  }
+
+  await assertPlainFolderAllowed(repository);
+}
+
+function approvalRequest(
+  tool: "open_panel" | "open_subagent_platform",
+  repository: string,
+) {
+  const request = JSON.stringify({ review_project: repository });
+
+  return `Call ${tool} with ${request}. Wait for the user to approve and ask you to retry.`;
+}
+
+/** Describe the access a blocked Codex start needs. Throw if approval cannot help. */
+export async function chatProjectAccess(
+  c: Control,
+  directory: string | undefined,
+  repository: string,
+): Promise<ProjectAccessRequest> {
+  if (c.projects?.registeredKind(repository) === "parent") {
+    throw new ProjectTargetError(parentApprovalConflict);
+  }
+
+  await checkApprovalTarget(repository);
+  const chat = await hostProjectCandidate(c, directory).catch(() => undefined);
+
+  const action =
+    chat?.repository === repository
+      ? "In this chat's Delegated Work panel, choose Allow tasks here (+)."
+      : "Open Delegated Work in the sidebar, then choose Manage projects… → Add project from the project menu.";
+
+  const message = `Subagent Platform needs approval for ${repository}. ${action}`;
+
+  if (!reviewableProject(repository)) throw new ProjectTargetError(message);
+
+  return { review_project: repository, message };
+}
+
+export function chatApprovalError({
+  review_project,
+  message,
+}: ProjectAccessRequest) {
+  const request = approvalRequest("open_subagent_platform", review_project);
+
+  return new ProjectTargetError(
+    `${request} If the panel cannot open, give these directions. ${message}`,
+  );
+}
+
 const missingSessionProject =
   "This session's folder can't be used as a project. Open a session in an accessible project folder.";
 
@@ -112,10 +182,10 @@ async function sessionFolder(root: string, actual: string) {
 
 /** Give Claude the resolved path to show without granting access or changing targets. */
 function needsApproval(repository: string) {
-  const request = JSON.stringify({ review_project: repository });
+  const request = approvalRequest("open_panel", repository);
 
   return new ProjectTargetError(
-    `Check the project root. To request approval, call open_panel with ${request}. Wait for the user to approve and ask you to retry. Keep the same destination.`,
+    `Check the project root. ${request} Keep the same destination.`,
   );
 }
 
@@ -234,16 +304,30 @@ export async function sessionProject(
 }
 
 /** What an unapproved project needs before a task can use it. */
-function approvalStep(session: boolean, auto: boolean) {
+function approvalStep(
+  c: Control,
+  session: boolean,
+  candidate: HostProject & { auto_register: boolean },
+) {
+  if (isPlainParent(c, candidate)) return parentApprovalConflict;
+
+  const { repository, git, auto_register } = candidate;
+
   if (session) {
-    return auto
-      ? "Omit repository to start a task here and approve this project."
-      : parentApprovalConflict;
+    return "Omit repository to start a task here and approve this project.";
   }
 
-  return auto
-    ? "Starting a task for this repository from this chat adds it automatically. Otherwise ask the user to use Allow tasks here in the panel."
-    : "Ask the user to use Allow tasks here in the panel before delegating to this project.";
+  if (auto_register) {
+    return "Starting a task for this repository from this chat adds it automatically. Otherwise ask the user to use Allow tasks here in the panel.";
+  }
+
+  if (git && reviewableProject(repository)) {
+    const request = approvalRequest("open_subagent_platform", repository);
+
+    return `${request} The user can choose Allow tasks here in the panel.`;
+  }
+
+  return "Ask the user to use Allow tasks here in the panel before delegating to this project.";
 }
 
 /**
@@ -272,7 +356,7 @@ export async function currentChatProject(
     registered: !!project.repository,
     auto_register_on_task_start: auto_register,
     ...(!project.repository && {
-      next_step: approvalStep(session, auto_register),
+      next_step: approvalStep(c, session, project.candidate),
     }),
   };
 }

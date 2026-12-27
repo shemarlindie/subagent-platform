@@ -9,6 +9,7 @@ export const panelOutputSchema = z.object({
     project: z.string().optional(),
     revision: z.string().optional(),
   }),
+  review_project: z.string().optional(),
   panel_project_candidate: z
     .object({
       repository: z.string(),

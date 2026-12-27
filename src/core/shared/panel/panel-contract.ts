@@ -7,6 +7,8 @@ export interface PanelOutput {
     project?: string;
     revision?: string;
   };
+  /** A display-only approval request, independent of the chat and task defaults. */
+  review_project?: string;
   panel_project_candidate?: {
     repository: string;
     /** Absent when the folder couldn't be read. */

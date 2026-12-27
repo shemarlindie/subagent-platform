@@ -727,7 +727,7 @@ export class Controller {
         !projects.some((project) => project.repository === old.repository),
     );
 
-    this.patch({ projects, projectsLoaded: true });
+    this.projects.listReceived(projects);
 
     const reset = projectRemovalReset(
       this.state,
@@ -886,6 +886,7 @@ export class Controller {
    * once the new scope's list settles it.
    */
   private invalidateScope(patch: Partial<Snapshot>, share = false) {
+    this.projects.cancelPendingReview();
     this.selection.reset(share);
     const scopeVersion = this.state.scopeVersion + 1;
     const currentDialog = this.state.dialog;
@@ -907,6 +908,7 @@ export class Controller {
     this.patch({
       ...patch,
       scopeVersion,
+      projectAccess: undefined,
       tasks: [],
       ...this.readCompletedPaging.reset(),
       taskListLoading: true,
@@ -962,6 +964,7 @@ export class Controller {
       if (this.state.scopeKnown) this.newTasks.contextRead("ready");
     }
 
+    this.projects.reviewOnLaunch(data.review_project);
     if (refresh) this.revisions.due();
 
     return true;
