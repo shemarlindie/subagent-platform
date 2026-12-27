@@ -101,26 +101,34 @@ async function differingSettings({
     : undefined;
 }
 
+function localApprovalPause(settings: unknown) {
+  const { claude_code_settings, user_mcp } =
+    claudeSettingsSchema.parse(settings);
+
+  if (!claude_code_settings) return "settings";
+
+  return user_mcp ? undefined : "servers";
+}
+
 /** A service-local approval covers the source checkout, never the generated worktree. */
 export function claudeProjectSettings(
   clear: () => void,
 ): ProviderProjectSettings {
   return {
-    local: true,
+    localApprovalPause,
     async inspect(context) {
       const { repository, approval } = context;
 
-      const { claude_code_settings: enabled, user_mcp } =
-        claudeSettingsSchema.parse(context.settings);
-
+      const paused = localApprovalPause(context.settings);
+      const enabled = paused !== "settings";
       const settings = enabled && !!approval;
 
       return {
         source: repository,
         settings,
-        servers: settings && user_mcp && approval.servers,
+        servers: !paused && !!approval?.servers,
         settings_off: !enabled,
-        offer_servers: enabled && user_mcp,
+        offer_servers: !paused,
         review: enabled && !approval ? "allow" : undefined,
         exception: enabled ? await differingSettings(context) : undefined,
       };

@@ -6,7 +6,7 @@ import { LruCache } from "../../../platform/lru-cache.ts";
 import { approvedFolder } from "../../projects/projects.ts";
 import type { Provider } from "../../providers/types.ts";
 import type { Control } from "./control.ts";
-import { canReadProject } from "./project-check.ts";
+import { inspectProject } from "./project-check.ts";
 
 /** Only catalogs read outside a project can identify a worker before startup. */
 export class WorkerCatalogs {
@@ -136,10 +136,14 @@ export async function readWorkers(
     [...c.providers.values()].map(async (provider) => {
       const gate = provider.projectSettings;
 
-      if (
+      const project =
         gate &&
-        !(await canReadProject(c, provider, owner, folder).catch(() => false))
-      ) {
+        folder &&
+        (await inspectProject(c, provider, owner, folder).catch(
+          () => undefined,
+        ));
+
+      if (gate && (!project || project.state.review)) {
         const installation = await gate.installation?.(catalog === "refresh");
 
         const models =

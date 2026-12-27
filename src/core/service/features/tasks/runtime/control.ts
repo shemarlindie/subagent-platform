@@ -13,7 +13,6 @@ import {
   type Task,
   type TaskMessage,
 } from "../../../../shared/tasks/model.ts";
-import { now } from "../../../../shared/time.ts";
 import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
@@ -63,6 +62,7 @@ import {
   commitQueue,
   editQueuedMessage,
   holdSteer,
+  interruptQueued,
   joinsUnsent,
   moveQueuedMessage,
   queueSent,
@@ -760,15 +760,7 @@ export class Control {
       throw new Error(`Cannot interrupt a ${t.status} task`);
     }
 
-    t.status = "interrupted";
-    t.completed_at = now();
-    delete t.waiting_reason;
-
-    commitQueue(this.store, t, () => {
-      if (t.queue.length) t.queue_paused = true;
-      this.store.event(t, "task.interrupted");
-    });
-
+    interruptQueued(this.store, t);
     this.preparing.delete(id);
     this.queueWaits.ended(id, "aborted");
     this.schedule();

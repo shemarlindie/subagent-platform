@@ -34,11 +34,7 @@ export async function reviewFollowUp(c: Control, task: Task) {
   }
 }
 
-export function retryReview(
-  task: Task,
-  reason: unknown,
-  saved = false,
-): ProjectReview {
+export function retryReview(task: Task, reason: unknown): ProjectReview {
   const { provider, repository, workspace } = task;
 
   const error =
@@ -52,7 +48,7 @@ export function retryReview(
     repository,
     source: task.project_scope?.source ?? repository,
     workspace,
-    saved,
+    saved: !!task.project_review?.saved,
     error,
   };
 }
@@ -73,47 +69,39 @@ export function checkAnswer(
   }
 }
 
-function matches(task: Task, inspection: TaskInspection) {
-  const shown = task.project_review;
-  const actual = inspection.review;
-
-  return (
-    shown &&
-    actual &&
-    actual.group === shown.group &&
-    actual.kind === shown.kind &&
-    actual.workspace === shown.workspace &&
-    actual.revision === shown.revision
-  );
-}
-
-/** Save one reviewed worker decision for exactly these requests. No provider IO in SQLite. */
+/** Recheck the whole group before saving one choice or opening individual tasks. */
 export async function decideProject(
   c: Control,
   provider: Provider,
   tasks: Task[],
-  answer: ReviewAnswer,
+  { action, servers }: ReviewAnswer,
   checkCurrent: () => void,
 ) {
-  // These answers ask to recheck the start without changing any settings.
-  if (answer.action === "retry" || answer.action === "continue") return false;
+  if (action === "retry" || action === "continue") return;
 
   const inspected = await Promise.all(
     tasks.map(async (task) => {
+      const shown = task.project_review;
       const entry = await inspectTask(c, provider, task);
+      const actual = entry.review;
 
-      if (!matches(task, entry)) {
+      if (
+        !shown ||
+        !actual ||
+        actual.group !== shown.group ||
+        shown.kind !== action ||
+        actual.kind !== action ||
+        actual.workspace !== shown.workspace ||
+        actual.revision !== shown.revision
+      ) {
         throw new Error(
           "Project settings changed. Check the current choices and retry.",
         );
       }
 
-      return { task, entry };
+      return { task, entry, shown };
     }),
   );
-
-  const [first] = inspected;
-  if (!first?.entry.review) throw new Error("Choose a request to review.");
 
   const check = () => {
     checkCurrent();
@@ -122,35 +110,23 @@ export async function decideProject(
 
   check();
 
-  if (answer.action === "allow" || answer.action === "trust") {
-    const { entry, task } = first;
-    await saveDecision(c, provider, entry, task.project, answer, check);
-    c.reviews.approvalSaved(task.owner, first.entry.review);
-
-    return true;
-  }
-
-  if (answer.action === "restricted" || answer.action === "worktree") {
+  if (action === "restricted" || action === "worktree") {
     for (const { task, entry } of inspected) {
       applyScope(c, provider, task, entry.scope);
     }
+
+    return;
   }
 
-  return false;
-}
+  const [first] = inspected;
+  if (!first) throw new Error("Choose a request to review.");
+  const { task, entry, shown } = first;
+  const { key, scope } = entry;
 
-async function saveDecision(
-  c: Control,
-  provider: Provider,
-  { key, scope, trustVersion }: TaskInspection,
-  project: Task["project"],
-  answer: ReviewAnswer,
-  check: () => void,
-) {
-  if (answer.action === "allow") {
+  if (action === "allow") {
     const approvals = c.projects?.approvals;
 
-    if (!approvals || !provider.projectSettings?.local) {
+    if (!approvals || !provider.projectSettings?.localApprovalPause) {
       throw new Error("Local approval is unavailable.");
     }
 
@@ -160,16 +136,25 @@ async function saveDecision(
       approvals.allow(
         key,
         scope.identity,
-        project ?? undefined,
-        answer.servers ?? false,
+        task.project ?? undefined,
+        servers ?? false,
       );
     });
 
     c.projectSettingsChanged();
-
-    return;
+  } else {
+    await trustFolder(provider, entry, check);
   }
 
+  for (const { shown } of inspected) shown.saved = true;
+  c.reviews.approvalSaved(task.owner, shown);
+}
+
+async function trustFolder(
+  provider: Provider,
+  { key, scope, trustVersion }: TaskInspection,
+  check: () => void,
+) {
   const trust = provider.folderTrust;
 
   if (

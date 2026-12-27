@@ -6,7 +6,6 @@ import {
   manualAnswer,
 } from "../../../../shared/projects/project-review.ts";
 import { budgetRaiseSchema } from "../../../../shared/tasks/model.ts";
-import { ProjectReviewRequired } from "../../../features/tasks/runtime/manual-starts.ts";
 import { aboutInfo, openDataDirectory } from "../../service/about.ts";
 import { activeRuntime } from "../../wsl/windows-host.ts";
 import { activityTools } from "./activity-tools.ts";
@@ -89,21 +88,17 @@ export function userTools(
           return { cancelled: true };
         }
 
-        try {
-          return await startTaskFromTool(
-            context,
-            "user",
-            directory,
-            input,
-            project_answer ?? true,
-          );
-        } catch (error) {
-          if (error instanceof ProjectReviewRequired) {
-            return { project_review: error.review };
-          }
+        const task = await startTaskFromTool(
+          context,
+          "user",
+          directory,
+          input,
+          project_answer ?? true,
+        );
 
-          throw error;
-        }
+        return task.project_review
+          ? { project_review: task.project_review }
+          : task;
       },
     }),
     app_answer_project_review: tool({

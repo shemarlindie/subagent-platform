@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 
 import type {
   ProjectReview,
@@ -9,9 +10,9 @@ import type { Task } from "../../../../shared/tasks/model.ts";
 import { checkoutIdentity } from "../../projects/approvals.ts";
 import type { ProjectInspection } from "../../providers/project-settings.ts";
 import type { Provider } from "../../providers/types.ts";
-import { worktreeClaimed } from "../storage/task-rows.ts";
 import type { Control } from "./control.ts";
 import type { ProjectAccess } from "./project-guard.ts";
+import { planWorkspace } from "./task-worktree.ts";
 
 export function fingerprint(...fields: unknown[]) {
   return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
@@ -52,19 +53,16 @@ export async function inspectProject(
 
   checkPath();
   const key = { owner, provider: provider.id, repository };
-  const local = gate.local ? c.projects?.approvals : undefined;
+  const local = gate.localApprovalPause ? c.projects?.approvals : undefined;
   const approval = local?.get(key, identity);
   const defaults = c.settings.shared(owner);
   const settings = defaults.providers[provider.id];
   const policy = fingerprint(settings, defaults.approvals);
 
-  const plan = task
-    ? await c.workspaces.inspectWorktree(
-        task,
-        defaults.task.worktree_branch_prefix,
-        (branch, path) => worktreeClaimed(c.store.database.orm, branch, path),
-      )
-    : undefined;
+  const plan =
+    task?.workspace_strategy === "worktree"
+      ? await planWorkspace(c, task)
+      : undefined;
 
   const check = () => {
     checkPath();
@@ -103,19 +101,6 @@ export async function inspectProject(
     trustVersion,
     approval,
   };
-}
-
-/** Background reads cannot acquire approval or acknowledge a restricted opening. */
-export async function canReadProject(
-  c: Control,
-  provider: Provider,
-  owner: string,
-  repository?: string,
-) {
-  if (!repository) return false;
-  const { state } = await inspectProject(c, provider, owner, repository);
-
-  return !state.review;
 }
 
 /** Apply today's limits to a discovery copy, leaving any active turn untouched. */
@@ -164,13 +149,27 @@ function taskScope(
   return scope;
 }
 
-/** Bind a proposed opening to one task. Recreating a checkout also checks the commit and filters. */
+/** Discovery and execution must use the same approved provider layers. */
+export function discoverySettings(
+  c: Control,
+  provider: Provider,
+  owner: string,
+  scope?: ProjectScope,
+) {
+  const defaults = c.settings.shared(owner);
+
+  return (
+    (scope && provider.projectSettings?.discovery?.(defaults, scope)) ??
+    defaults
+  );
+}
+
+/** An opening applies only to this task and to the Git inputs used to build a missing checkout. */
 function reviewKind(
   kind: ProjectReview["kind"] | undefined,
   task: Task,
   scope: ProjectScope,
-  workspace: string | undefined,
-  moved: boolean,
+  workspace?: string,
 ) {
   if (kind !== "restricted" && kind !== "worktree") return kind;
   const { checkout, ...source } = scope;
@@ -178,59 +177,44 @@ function reviewKind(
   const previous = task.project_scope;
 
   if (
-    moved ||
-    previous?.opening !== scope.opening ||
-    (checkout && checkout !== previous.checkout)
+    previous?.opening === scope.opening &&
+    (!checkout || checkout === previous.checkout)
   ) {
-    return kind;
+    return;
   }
 
-  return undefined;
+  return kind;
 }
 
 export type TaskInspection = Awaited<ReturnType<typeof inspectTask>>;
 
-/** Recompute the decision at each boundary. An opening is valid only on its own task. */
+/** Recheck the worker, checkout and settings before each startup step. */
 export async function inspectTask(c: Control, provider: Provider, task: Task) {
   const { owner, repository } = task;
-
-  const {
-    state,
-    identity,
-    key,
-    policy,
-    grant,
-    check,
-    plan,
-    trustVersion,
-    approval,
-  } = await inspectProject(c, provider, owner, repository, task);
-
+  const project = await inspectProject(c, provider, owner, repository, task);
+  const { identity, key, state, plan, approval, check, trustVersion } = project;
   const { workspace, commit, filter: driver } = plan ?? {};
-
   const scope = taskScope(identity, state, approval?.id);
   const { source, home, trust, settings, exception } = scope;
-  const filter = !!driver && !settings;
-
-  if (commit && (filter || exception)) {
-    scope.checkout = fingerprint(commit, driver);
-  }
-
   const previous = task.project_scope;
+  const filter = !!driver && !settings;
 
   const moved =
     !!previous?.settings && settings && sourceChanged(previous, scope);
 
   const protections = !!exception || moved;
-  // Only a checkout risk binds a decision to one commit.
-  const revision = filter || protections ? commit : undefined;
+  const checkoutRisk = filter || protections;
+  const revision = checkoutRisk ? commit : undefined;
+
+  if (commit && (filter || exception)) {
+    scope.checkout = fingerprint(commit, driver);
+  }
 
   const kind = reviewKind(
-    state.review ?? (filter || protections ? "worktree" : undefined),
+    state.review ?? (checkoutRisk ? "worktree" : undefined),
     task,
     scope,
     workspace,
-    moved,
   );
 
   const review: ProjectReview | undefined = kind
@@ -239,8 +223,8 @@ export async function inspectTask(c: Control, provider: Provider, task: Task) {
         group: fingerprint(
           key,
           identity,
-          grant,
-          policy,
+          project.grant,
+          project.policy,
           approval?.version,
           state,
           revision,
@@ -265,4 +249,26 @@ export async function inspectTask(c: Control, provider: Provider, task: Task) {
     : undefined;
 
   return { key, scope, plan, check, review, trustVersion };
+}
+
+/** Sign-in can outlast the approval it started with. A new review takes precedence. */
+export async function recheckStart(
+  c: Control,
+  provider: Provider,
+  task: Task,
+  before: TaskInspection,
+) {
+  const current = await inspectTask(c, provider, task);
+
+  if (
+    !current.review &&
+    (current.plan?.workspace !== before.plan?.workspace ||
+      !isDeepStrictEqual(current.scope, before.scope))
+  ) {
+    throw new Error(
+      "The settings source or revision changed during startup. Retry this request.",
+    );
+  }
+
+  return current;
 }

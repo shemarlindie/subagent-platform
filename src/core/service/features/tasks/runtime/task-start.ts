@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 
+import type { TaskAttachment } from "../../../../shared/attachments/model.ts";
 import type { EventPayloadMap } from "../../../../shared/events/event-contract.ts";
-import type { ManualAnswer } from "../../../../shared/projects/project-review.ts";
+import type {
+  ManualAnswer,
+  ProjectReview,
+} from "../../../../shared/projects/project-review.ts";
 import { assertSelectedProviderOptions } from "../../../../shared/providers/options.ts";
 import { REQUEST_ID } from "../../../../shared/tasks/conversation/messages.ts";
 import {
@@ -18,7 +21,12 @@ import { linkedCheckout } from "../../workspaces/checkout.ts";
 import type { Control } from "./control.ts";
 import { logStartLimited } from "./execution-logging.ts";
 import { isChoice } from "./policy-check.ts";
-import { inspectTask, type TaskInspection } from "./project-check.ts";
+import {
+  discoverySettings,
+  inspectTask,
+  recheckStart,
+  type TaskInspection,
+} from "./project-check.ts";
 import {
   applyScope,
   checkAnswer,
@@ -104,107 +112,100 @@ async function requestedTask(
   } satisfies Task;
 }
 
-/** Recheck after discovery before committing any resolved options to the task. */
+interface PreparedStart {
+  check: () => void;
+  limited?: EventPayloadMap["agent.limited"];
+}
+
+/** A decision can release a single draft or a group. Every task resolves its own worker options. */
 export async function prepareStart(
   c: Control,
   provider: Provider,
-  t: Task,
-  checkCurrent: () => void,
-  saved: boolean,
-) {
-  const gate = provider.projectSettings;
+  task: Task,
+  guard: () => void,
+  answer?: ManualAnswer,
+): Promise<PreparedStart> {
+  if (answer) checkAnswer(task.project_review, answer);
+
+  const pause = (review: ProjectReview) => {
+    holdProject(task, { ...review, saved: !!task.project_review?.saved });
+
+    return { check: guard };
+  };
+
   let inspection: TaskInspection | undefined;
+  const gate = provider.projectSettings;
 
   try {
-    inspection = gate ? await inspectTask(c, provider, t) : undefined;
+    if (answer) await decideProject(c, provider, [task], answer, guard);
+
+    if (gate) inspection = await inspectTask(c, provider, task);
   } catch (error) {
-    holdProject(t, retryReview(t, error, saved));
-
-    return;
+    return pause(retryReview(task, error));
   }
 
-  if (inspection?.review) {
-    holdProject(t, { ...inspection.review, saved });
-
-    return;
-  }
+  if (inspection?.review) return pause(inspection.review);
 
   const check = () => {
-    checkCurrent();
+    guard();
     inspection?.check();
   };
 
-  check();
-  const defaults = c.settings.shared(t.owner);
-
-  const effective = inspection
-    ? gate?.discovery?.(defaults, inspection.scope)
-    : undefined;
-
-  const resolved = await resolveStart(
-    provider,
-    t,
-    effective ?? defaults,
-    check,
-  );
-
-  if (resolved && inspection) {
+  try {
     check();
-    const current = await inspectTask(c, provider, t);
 
-    if (current.review) {
-      holdProject(t, { ...current.review, saved });
+    const defaults = discoverySettings(
+      c,
+      provider,
+      task.owner,
+      inspection?.scope,
+    );
 
-      return;
+    const resolved = await resolveStart(provider, task, defaults, check);
+
+    if (resolved && inspection) {
+      check();
+      inspection = await recheckStart(c, provider, task, inspection);
+      if (inspection.review) return pause(inspection.review);
     }
 
-    if (
-      current.plan?.workspace !== inspection.plan?.workspace ||
-      !isDeepStrictEqual(current.scope, inspection.scope)
-    ) {
-      throw new Error(
-        "The settings source or revision changed during startup. Retry this request.",
-      );
+    if (resolved) {
+      Object.assign(task, resolved.options);
+      delete task.pending_start;
     }
 
-    inspection = current;
+    if (inspection) applyScope(c, provider, task, inspection.scope);
+    delete task.project_review;
+    delete task.waiting_reason;
+    task.status = "queued";
+
+    return { check, limited: resolved?.limited };
+  } catch (error) {
+    if (!task.project_review) throw error;
+
+    return pause(retryReview(task, error));
   }
-
-  if (resolved) {
-    Object.assign(t, resolved.options);
-    delete t.pending_start;
-  }
-
-  if (inspection) applyScope(c, provider, t, inspection.scope);
-  delete t.project_review;
-  delete t.waiting_reason;
-  t.status = "queued";
-
-  return { limited: resolved?.limited, check };
 }
 
-async function prepare(
+/** Initial and resumed requests publish the task and its queue event together. */
+export function saveStart(
   c: Control,
-  provider: Provider,
-  t: Task,
-  check: () => void,
-  answer?: ManualAnswer,
+  task: Task,
+  ready: PreparedStart,
+  snapshots?: TaskAttachment[],
 ) {
-  if (answer) checkAnswer(t.project_review, answer);
-  let saved = !!t.project_review?.saved;
+  c.store.transaction(() => {
+    ready.check();
+    c.store.save(task);
+    if (snapshots) c.attachments.save(task.id, snapshots);
+    if (task.status !== "queued") return;
+    c.store.event(task, "task.queued");
 
-  try {
-    if (answer) {
-      saved = (await decideProject(c, provider, [t], answer, check)) || saved;
+    if (ready.limited) {
+      c.store.event(task, "agent.limited", ready.limited);
+      logStartLimited(task, ready.limited);
     }
-
-    return await prepareStart(c, provider, t, check, saved);
-  } catch (error) {
-    if (!answer) throw error;
-    holdProject(t, retryReview(t, error, saved));
-
-    return undefined;
-  }
+  });
 }
 
 /** A manual wait saves only its confirmation token. Delegated waits keep their task ID and attachments. */
@@ -245,10 +246,12 @@ export async function startTask(
   if (!provider) throw new Error("Provider is not enabled");
 
   return guard.start(access, async (check) => {
-    const result = await prepare(c, provider, task, check, answer);
+    const result = await prepareStart(c, provider, task, check, answer);
 
     if (interaction && task.project_review) {
-      c.manualStarts.ask(task, input, host.id, task.project_review);
+      c.manualStarts.remember(task, input, host.id, task.project_review.id);
+
+      return task;
     }
 
     const attachments =
@@ -262,12 +265,7 @@ export async function startTask(
         REQUEST_ID,
       );
 
-      c.store.transaction(() => {
-        (result?.check ?? check)();
-        c.store.save(task);
-        c.attachments.save(task.id, snapshots);
-        if (result) recordQueued(c, task, result.limited);
-      });
+      saveStart(c, task, result, snapshots);
     } catch (error) {
       if (attachments.length) await c.taskData.discard(task.id);
       throw error;
@@ -275,17 +273,4 @@ export async function startTask(
 
     return task;
   });
-}
-
-export function recordQueued(
-  c: Control,
-  task: Task,
-  limited: EventPayloadMap["agent.limited"] | undefined,
-) {
-  c.store.event(task, "task.queued");
-
-  if (limited) {
-    c.store.event(task, "agent.limited", limited);
-    logStartLimited(task, limited);
-  }
 }

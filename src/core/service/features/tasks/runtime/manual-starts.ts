@@ -1,4 +1,3 @@
-import type { ProjectReview } from "../../../../shared/projects/project-review.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { LruCache } from "../../../platform/lru-cache.ts";
 import { fingerprint } from "./project-check.ts";
@@ -10,14 +9,12 @@ export class ManualStarts {
     { task: Task; draft: string; expires: number }
   >(64);
 
-  ask(task: Task, input: unknown, host: string, review: ProjectReview): never {
-    this.pending.set(review.id, {
+  remember(task: Task, input: unknown, host: string, id: string) {
+    this.pending.set(id, {
       task,
       draft: fingerprint(host, input),
       expires: Date.now() + 15 * 60_000,
     });
-
-    throw new ProjectReviewRequired(review);
   }
 
   cancel(owner: string, id: string) {
@@ -42,12 +39,5 @@ export class ManualStarts {
     this.pending.delete(id);
 
     return entry.task;
-  }
-}
-
-/** The panel keeps the draft until a task is actually saved. */
-export class ProjectReviewRequired extends Error {
-  constructor(readonly review: ProjectReview) {
-    super("Review project settings before starting.");
   }
 }

@@ -64,7 +64,7 @@ test("current repository rejects a non-HEAD revision without altering the checko
   const t = task(s.repo, s.git("rev-parse", "HEAD").trim());
 
   await assert.rejects(
-    s.c.workspaces.create(t, "agent/", () => false),
+    s.c.workspaces.plan(t, "agent/", () => false),
     /HEAD/,
   );
 

@@ -187,16 +187,22 @@ export class Workspaces {
     return { repository: actual, inheritedFrom };
   }
 
-  /**
-   * Plans the task's workspace. A worktree's folder and branch take a name
-   * from the original title and part of the task ID, or the whole ID when that name
-   * is taken in Git, on disk or by another task (`claimed`).
-   */
-  private async planCreation(
+  /** Pin the checkout and commit before approval. A recorded workspace must still belong to the project. */
+  async plan(
     t: Task,
     branchPrefix: string,
     claimed: (branch: string, workspace: string) => boolean,
-  ) {
+  ): Promise<WorkspacePlan> {
+    if (t.workspace_strategy === "worktree" && t.workspace) {
+      const { workspace, branch } = t;
+
+      if (!branch || !within(this.root, workspace) || workspace === this.root) {
+        throw new Error("The managed worktree path could not be verified.");
+      }
+
+      return inspectExisting(t.repository, workspace, branch, t.base_commit);
+    }
+
     if (t.workspace_strategy === "current_repo" && t.revision !== "HEAD") {
       throw new Error("Project folder workspace requires revision HEAD");
     }
@@ -256,80 +262,65 @@ export class Workspaces {
     };
   }
 
-  /** Verify links or pin the commit and any executable Git configuration before checkout. */
-  async inspectWorktree(
-    t: Task,
-    prefix: string,
-    claimed: (branch: string, workspace: string) => boolean,
-  ): Promise<WorkspacePlan | undefined> {
-    if (t.workspace_strategy !== "worktree") return;
-    const { repository, workspace, branch } = t;
-
-    if (!workspace) {
-      return this.planCreation(t, prefix, claimed);
-    }
-
-    if (!branch || !within(this.root, workspace) || workspace === this.root) {
-      throw new Error("The managed worktree path could not be verified.");
-    }
-
-    return inspectExisting(repository, workspace, branch, t.base_commit);
-  }
-
-  async create(
-    t: Task,
-    branchPrefix: string,
-    claimed: (branch: string, workspace: string) => boolean,
-  ) {
-    const plan = await this.planCreation(t, branchPrefix, claimed);
-    await this.materialize(t, plan);
-  }
-
-  /** Guard the last asynchronous reads before Git can invoke checkout filters. */
-  private async verifyCheckout(
-    repository: string,
-    plan: WorkspacePlan,
-    check?: () => void,
-  ) {
-    if (check && (await realpath(this.root)) !== this.root) {
-      throw new Error("The worktree root changed. Check the workspace path.");
-    }
-
-    if ((await filterVersion(repository)) !== plan.filter) {
-      throw new Error("Git filters changed. Check the worktree again.");
-    }
-
-    check?.();
-  }
-
-  /** Materialize only the workspace and commit that passed the task's final check. */
+  /** Create or restore only the reviewed checkout. Keep the original base when reusing a branch. */
   async materialize(t: Task, plan: WorkspacePlan, check?: () => void) {
-    const { commit: baseCommit, workspace, branch } = plan;
-
-    if (baseCommit) t.base_commit = baseCommit;
+    const { repository } = t;
+    const { workspace, branch, commit, filter } = plan;
 
     if (!branch) {
       t.workspace = workspace;
+      if (commit) t.base_commit = commit;
 
       return;
     }
 
-    if (!baseCommit) throw new Error(WORKTREE_NEEDS_GIT);
+    if (!commit) throw new Error(WORKTREE_NEEDS_GIT);
     await mkdir(this.root, { recursive: true, mode: 0o700 });
+    const add = ["worktree", "add"];
+    let from: "branch" | "base" | undefined;
 
-    await this.verifyCheckout(t.repository, plan, check);
+    if (t.workspace) {
+      const registrations = await gitWorktrees(repository);
+      const registered = registrations.some((row) => row.path === workspace);
 
-    await git(t.repository, [
-      "worktree",
-      "add",
-      "-b",
-      branch,
-      workspace,
-      baseCommit,
-    ]);
+      const elsewhere = registrations.some(
+        (row) => row.branch === branch && row.path !== workspace,
+      );
 
+      // Replace only the missing registration. Never remove a checkout that reappeared.
+      if (registered && !elsewhere) add.push("--force");
+      const tip = await branchTip(repository, branch);
+
+      if ((tip ?? t.base_commit) !== commit) {
+        throw new Error("The worktree revision changed. Review it again.");
+      }
+
+      from = tip ? "branch" : "base";
+    }
+
+    if (check && (await realpath(this.root)) !== this.root) {
+      throw new Error("The worktree root changed. Check the workspace path.");
+    }
+
+    if ((await filterVersion(repository)) !== filter) {
+      throw new Error("Git filters changed. Check the worktree again.");
+    }
+
+    if (await entryAt(workspace)) {
+      throw new Error(
+        "The worktree path is back in use. Check the checkout and retry.",
+      );
+    }
+
+    check?.();
+    if (from === "branch") await git(repository, [...add, workspace, branch]);
+    else await git(repository, [...add, "-b", branch, workspace, commit]);
+
+    if (!from) t.base_commit = commit;
     t.workspace = workspace;
     t.branch = branch;
+
+    return from;
   }
 
   /**
@@ -473,79 +464,5 @@ export class Workspaces {
     }
 
     return resources;
-  }
-
-  /** Whether a worktree task's worktree is gone, so its next turn recreates it. */
-  async worktreeMissing(t: Task) {
-    return (
-      t.workspace_strategy === "worktree" &&
-      !!t.workspace &&
-      !(await exists(t.workspace))
-    );
-  }
-
-  /**
-   * Recreates a removed worktree at its path: from the task's branch, or,
-   * when the branch was deleted too, as that branch again from the task's
-   * base commit. Returns which it came from.
-   */
-  async recreateWorktree(
-    t: Task,
-    reviewed?: WorkspacePlan,
-    check?: () => void,
-  ): Promise<"branch" | "base"> {
-    if (t.workspace_strategy !== "worktree" || !t.workspace || !t.branch) {
-      throw new Error("This task has no worktree to recreate.");
-    }
-
-    await mkdir(this.root, { recursive: true, mode: 0o700 });
-    const registrations = await gitWorktrees(t.repository);
-    const registered = registrations.some((row) => row.path === t.workspace);
-
-    const elsewhere = registrations.some(
-      (row) => row.branch === t.branch && row.path !== t.workspace,
-    );
-
-    if (await entryAt(t.workspace)) {
-      throw new Error(
-        "The worktree path is back in use. Check the checkout and retry.",
-      );
-    }
-
-    // Replace only this missing worktree's registration. Removing it first could
-    // delete a checkout restored during inspection, including ignored files.
-    const add = ["worktree", "add"];
-
-    if (registered && !elsewhere) add.push("--force");
-
-    const tip = await branchTip(t.repository, t.branch);
-
-    if (reviewed) {
-      if ((tip ?? t.base_commit) !== reviewed.commit) {
-        throw new Error("The worktree revision changed. Review it again.");
-      }
-
-      await this.verifyCheckout(t.repository, reviewed, check);
-    }
-
-    if (tip) {
-      await git(t.repository, [...add, t.workspace, t.branch]);
-
-      return "branch";
-    }
-
-    if (!t.base_commit) {
-      throw new Error("The task has no base commit to recreate its branch.");
-    }
-
-    await git(t.repository, [
-      ...add,
-      "-b",
-      t.branch,
-      t.workspace,
-      t.base_commit,
-    ]);
-
-    return "base";
   }
 }

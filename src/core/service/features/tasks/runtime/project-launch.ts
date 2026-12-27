@@ -2,37 +2,10 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Provider } from "../../providers/types.ts";
-import type { WorkspacePlan } from "../../workspaces/worktree-plan.ts";
 import type { Control } from "./control.ts";
 import { inspectTask } from "./project-check.ts";
 import { applyScope, holdProject, retryReview } from "./project-decision.ts";
-
-/** Save Git's result even when an interrupt arrived while checkout ran. */
-async function checkout(
-  c: Control,
-  t: Task,
-  plan: WorkspacePlan,
-  check: () => void,
-) {
-  const from = t.workspace
-    ? await c.workspaces.recreateWorktree(t, plan, check)
-    : undefined;
-
-  if (!from) await c.workspaces.materialize(t, plan, check);
-  const current = c.store.get(t.id, t.owner);
-  current.workspace = t.workspace;
-  current.branch = t.branch;
-  current.base_commit = t.base_commit;
-  delete current.workspace_removed;
-  delete current.branch_deleted;
-
-  c.store.transaction(() => {
-    c.store.save(current);
-    if (from) c.store.event(current, "task.worktree_recreated", { from });
-  });
-
-  return current;
-}
+import { checkout } from "./task-worktree.ts";
 
 /** Only a verified task can take a slot, advance its turn and begin spending its budget. */
 export async function checkQueuedProject(
@@ -58,7 +31,7 @@ export async function checkQueuedProject(
     if (!result.review && result.plan?.commit) {
       result.check();
 
-      const prepared = await checkout(c, current, result.plan, () => {
+      const { task: prepared } = await checkout(c, current, result.plan, () => {
         if (!live()) throw new Error("This start was stopped.");
         result.check();
       });

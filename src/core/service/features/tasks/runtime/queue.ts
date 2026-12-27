@@ -7,6 +7,7 @@ import {
   type Task,
   type TaskMessage,
 } from "../../../../shared/tasks/model.ts";
+import { now } from "../../../../shared/time.ts";
 import type { Store } from "../storage/store.ts";
 import { runtimeSpent } from "./budget.ts";
 import type { QueueCause } from "./queue-wait.ts";
@@ -46,6 +47,17 @@ export function commitQueue(store: Store, t: Task, change: () => void) {
     change();
     store.save(t);
     recordQueueChange(store, t, before);
+  });
+}
+
+/** Stop a queued or reviewed start, preserving later messages for an explicit resume. */
+export function interruptQueued(store: Store, task: Task) {
+  commitQueue(store, task, () => {
+    task.status = "interrupted";
+    task.completed_at = now();
+    delete task.waiting_reason;
+    if (task.queue.length) task.queue_paused = true;
+    store.event(task, "task.interrupted");
   });
 }
 

@@ -6,8 +6,6 @@ import {
   type ProjectReview,
 } from "../../../../shared/projects/project-review.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
-import { now } from "../../../../shared/time.ts";
-import type { Provider } from "../../providers/types.ts";
 import type { Control } from "./control.ts";
 import {
   checkAnswer,
@@ -16,9 +14,8 @@ import {
   retryReview,
 } from "./project-decision.ts";
 import type { ProjectGuard } from "./project-guard.ts";
-import { prepareStart, recordQueued } from "./task-start.ts";
-
-type PendingReview = { task: Task; current: () => Task };
+import { interruptQueued } from "./queue.ts";
+import { prepareStart, saveStart } from "./task-start.ts";
 
 const stale =
   "The project review changed or was already answered. Reload the current requests.";
@@ -82,11 +79,7 @@ export class ProjectReviews {
   /** Stop the reviewed start, keeping earlier turns and their session intact. */
   private interrupt(task: Task) {
     delete task.project_review;
-    delete task.waiting_reason;
     delete task.pending_start;
-    task.status = "interrupted";
-    task.completed_at = now();
-    if (task.queue.length) task.queue_paused = true;
 
     if (!task.turn) {
       task.project_cancelled = true;
@@ -99,8 +92,7 @@ export class ProjectReviews {
       }
     }
 
-    this.c.store.save(task);
-    this.c.store.event(task, "task.interrupted");
+    interruptQueued(this.c.store, task);
   }
 
   async cancel(tasks: Task[]) {
@@ -116,46 +108,39 @@ export class ProjectReviews {
     );
   }
 
-  /** Recheck the original request even after preparing the task changes its review. */
-  private pending(
-    owner: string,
-    { task_id, request_id }: GroupAnswer["requests"][number],
-  ): PendingReview {
-    const current = () => {
-      const task = this.c.store.get(task_id, owner);
+  async answer(owner: string, answer: GroupAnswer) {
+    const { c } = this;
 
-      if (task.status !== "waiting" || task.project_review?.id !== request_id) {
+    const requests = new Map(
+      answer.requests.map(({ task_id, request_id }) => [task_id, request_id]),
+    );
+
+    if (requests.size !== answer.requests.length) throw new Error(stale);
+
+    const current = (id: string) => {
+      const task = c.store.get(id, owner);
+
+      if (
+        task.status !== "waiting" ||
+        task.project_review?.id !== requests.get(id)
+      ) {
         throw new Error(stale);
       }
 
       return task;
     };
 
-    return { task: current(), current };
-  }
-
-  async answer(owner: string, answer: GroupAnswer) {
-    const { requests } = answer;
-    const ids = new Set(requests.map((r) => r.task_id));
-
-    if (
-      ids.size !== requests.length ||
-      requests.some((r) => this.answering.has(r.task_id))
-    ) {
-      throw new Error(stale);
-    }
-
-    const pending = requests.map((request) => this.pending(owner, request));
-    const tasks = pending.map(({ task }) => task);
+    const tasks = [...requests.keys()].map(current);
     const [first] = tasks;
 
     if (
       !first ||
       tasks.some(
-        (t) =>
-          t.project_review?.group !== first.project_review?.group ||
-          t.repository !== first.repository ||
-          t.provider !== first.provider,
+        (task) =>
+          this.answering.has(task.id) ||
+          task.project_review?.group !== first.project_review?.group ||
+          task.repository !== first.repository ||
+          task.provider !== first.provider,
       )
     ) {
       throw new Error(stale);
@@ -169,15 +154,20 @@ export class ProjectReviews {
       return {};
     }
 
-    const { c } = this;
     const provider = c.providers.get(first.provider);
 
     if (!provider?.projectSettings) {
       throw new Error("Project settings are unavailable for this worker.");
     }
 
-    let saved = !!first.project_review?.saved;
-    for (const id of ids) this.answering.add(id);
+    const retry = (task: Task, error: unknown) => {
+      const waiting = current(task.id);
+
+      holdProject(waiting, retryReview(task, error));
+      c.store.save(waiting);
+    };
+
+    for (const task of tasks) this.answering.add(task.id);
 
     try {
       const access = await (c.projects ?? c.workspaces).access(
@@ -191,68 +181,36 @@ export class ProjectReviews {
       }
 
       await this.guard.start(access, async (guard) => {
-        const check = () => {
+        await decideProject(c, provider, tasks, answer, () => {
           guard();
-          for (const request of pending) request.current();
-        };
+          for (const task of tasks) current(task.id);
+        });
 
-        saved =
-          (await decideProject(c, provider, tasks, answer, check)) || saved;
+        // The choice is shared. Startup can still fail independently for each task.
+        for (const task of tasks) {
+          const start = { ...task };
 
-        for (const request of pending) {
-          await this.release(request, provider, guard, saved);
+          try {
+            const result = await prepareStart(c, provider, start, () => {
+              guard();
+              start.title = current(task.id).title;
+            });
+
+            saveStart(c, start, result);
+            if (start.status === "queued") c.startQueued(start);
+          } catch (error) {
+            retry(task, error);
+          }
         }
       });
     } catch (error) {
       c.store.transaction(() => {
-        for (const request of pending) {
-          const task = request.current();
-          holdProject(task, retryReview(task, error, saved));
-          c.store.save(task);
-        }
+        for (const task of tasks) retry(task, error);
       });
     } finally {
-      for (const id of ids) this.answering.delete(id);
+      for (const task of tasks) this.answering.delete(task.id);
     }
 
     return {};
-  }
-
-  /** Once the group decision is saved, each start can succeed or fail independently. */
-  private async release(
-    { task, current }: PendingReview,
-    provider: Provider,
-    guard: () => void,
-    saved: boolean,
-  ) {
-    const { c } = this;
-
-    const live = () => {
-      guard();
-      // A user can rename this task while the provider checks sign-in.
-      task.title = current().title;
-    };
-
-    try {
-      const result = await prepareStart(c, provider, task, live, saved);
-
-      c.store.transaction(() => {
-        (result?.check ?? live)();
-        c.store.save(task);
-        if (result) recordQueued(c, task, result.limited);
-      });
-
-      if (result) c.startQueued(task);
-    } catch (error) {
-      const waiting = current();
-
-      // A failed sign-in does not undo this task's restricted or worktree opening.
-      if (!waiting.turn && task.project_scope?.opening) {
-        waiting.project_scope = task.project_scope;
-      }
-
-      holdProject(waiting, retryReview(waiting, error, saved));
-      c.store.save(waiting);
-    }
   }
 }

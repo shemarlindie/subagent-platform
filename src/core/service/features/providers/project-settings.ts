@@ -1,4 +1,7 @@
-import type { ProjectApproval } from "../../../shared/projects/project-approval.ts";
+import type {
+  ApprovalView,
+  ProjectApproval,
+} from "../../../shared/projects/project-approval.ts";
 import type {
   ProjectReview,
   ProjectScope,
@@ -30,7 +33,8 @@ export type ProjectInspection = Omit<
 
 /** Read only safe configuration here. Discovery and credential checks come after review. */
 export interface ProviderProjectSettings {
-  local?: true;
+  /** Workers with local approvals report which global switch pauses those choices. */
+  localApprovalPause?(settings: unknown): ApprovalView["paused"];
   /** A permitted model read can run outside the checkout without changing its result. */
   independentModels?(settings: SharedSettings): boolean;
   installation?(refresh: boolean): Promise<ProviderReadiness>;

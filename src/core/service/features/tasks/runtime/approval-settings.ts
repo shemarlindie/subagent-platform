@@ -5,30 +5,20 @@ import type {
 import type { Control } from "./control.ts";
 import { inspectProject } from "./project-check.ts";
 
-/** Read provider switches with the saved choices, including changes from another panel. */
-export async function projectApprovals(c: Control, owner: string) {
+/** Saved choices can be listed without touching any checkout. */
+export function projectApprovals(c: Control, owner: string): ApprovalView[] {
   const approvals = c.projects?.approvals.list(owner) ?? [];
   const settings = c.settings.shared(owner).providers;
 
-  return Promise.all(
-    approvals.map(async (approval): Promise<ApprovalView> => {
-      const { provider, repository } = approval;
-      const gate = c.providers.get(provider)?.projectSettings;
-      if (!gate?.local) return { ...approval, paused: "settings" };
+  return approvals.map((row) => {
+    const gate = c.providers.get(row.provider)?.projectSettings;
 
-      const state = await gate.inspect({
-        repository,
-        approval,
-        settings: settings[provider],
-      });
+    const paused = gate?.localApprovalPause
+      ? gate.localApprovalPause(settings[row.provider])
+      : "settings";
 
-      if (state.settings_off) return { ...approval, paused: "settings" };
-
-      return state.offer_servers
-        ? approval
-        : { ...approval, paused: "servers" };
-    }),
-  );
+    return paused ? { ...row, paused } : row;
+  });
 }
 
 /** Change one already approved checkout. Revocation also works when its path is unavailable. */
@@ -47,7 +37,7 @@ export async function changeProjectApproval(
   } else {
     const worker = c.providers.get(provider);
 
-    if (!worker?.projectSettings?.local) {
+    if (!worker?.projectSettings?.localApprovalPause) {
       throw new Error("This worker does not use local project approvals.");
     }
 

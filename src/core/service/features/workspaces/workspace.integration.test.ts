@@ -104,11 +104,10 @@ test("inspecting creation and restoration pins the revision without running a Gi
   candidate.repository = repository;
   candidate.workspace_strategy = "worktree";
 
-  const inspect = () =>
-    workspaces.inspectWorktree(candidate, "test/", () => false);
+  const inspect = () => workspaces.plan(candidate, "test/", () => false);
 
   const original = await inspect();
-  assert.ok(original?.commit);
+  assert.ok(original.commit);
 
   await git(repository, [
     "config",
@@ -118,7 +117,7 @@ test("inspecting creation and restoration pins the revision without running a Gi
 
   candidate.title = "Renamed during review";
   const reviewed = await inspect();
-  assert.ok(reviewed?.filter);
+  assert.ok(reviewed.filter);
   assert.equal(reviewed.workspace, original.workspace);
   // Git can already have checkout filters installed for this user.
   assert.notEqual(reviewed.filter, original.filter);
@@ -141,31 +140,28 @@ test("inspecting creation and restoration pins the revision without running a Gi
   await workspaces.materialize(candidate, reviewed);
   const first = await readFile(marker, "utf8");
   assert.match(first, /ran/);
-  assert.equal((await inspect())?.commit, undefined);
+  assert.equal((await inspect()).commit, undefined);
   await git(repository, ["worktree", "remove", reviewed.workspace]);
   const restore = await inspect();
-  assert.equal(restore?.commit, reviewed.commit);
-  assert.equal(restore?.filter, reviewed.filter);
+  assert.equal(restore.commit, reviewed.commit);
+  assert.equal(restore.filter, reviewed.filter);
 
   await assert.rejects(
-    workspaces.recreateWorktree(candidate, restore, revoked),
+    workspaces.materialize(candidate, restore, revoked),
     /Approval removed/,
   );
 
   assert.equal(await readFile(marker, "utf8"), first);
-  await workspaces.recreateWorktree(candidate, restore);
+  await workspaces.materialize(candidate, restore);
   assert.equal(await readFile(marker, "utf8"), first + first);
 
   // A stale plan must never delete an intervening checkout or run its filters again.
-  await assert.rejects(
-    workspaces.recreateWorktree(candidate, restore),
-    /in use/,
-  );
+  await assert.rejects(workspaces.materialize(candidate, restore), /in use/);
 
   assert.equal(await readFile(marker, "utf8"), first + first);
 
   await git(reviewed.workspace, ["switch", "-c", "other"]);
   await rm(reviewed.workspace, { recursive: true });
-  await workspaces.recreateWorktree(candidate, restore);
+  await workspaces.materialize(candidate, restore);
   assert.equal(await readFile(marker, "utf8"), first.repeat(3));
 });
