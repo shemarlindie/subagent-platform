@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import darkStyles from "../../panel/host/host-styles-dark.json";
 import lightStyles from "../../panel/host/host-styles-light.json";
 import { connectPanel } from "../../panel/host/panel-bridge.ts";
+import { PRODUCT_NAME } from "../story.ts";
 import type { StoryFeed } from "./story-feed.ts";
 import { storyAt } from "./story.ts";
 
@@ -86,7 +87,7 @@ export function StoryPanel(props: StoryPanelProps) {
   return (
     <iframe
       ref={frame}
-      title="Subagent Platform"
+      title={PRODUCT_NAME}
       style={mode === "inline" ? { height } : undefined}
     />
   );

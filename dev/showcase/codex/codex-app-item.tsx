@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { PRODUCT_NAME } from "../story.ts";
 import { CodexIcon } from "./codex-icon.tsx";
 
 /** An app Codex opens inline, then expands into the side pane. */
@@ -8,20 +9,18 @@ export type CodexEmbed = {
   app: ReactNode;
 };
 
-type CodexAppItemProps = { name: string; embed: CodexEmbed };
-
 /**
  * An app Codex opened from a tool result. While opening, Codex shows it inline
  * in a card under its row. Expanded, only the row stays.
  */
-export function CodexAppItem({ name, embed }: CodexAppItemProps) {
-  const opening = embed.panel === "loading";
-  const inline = embed.panel === "inline";
+export function CodexAppItem({ panel, app }: CodexEmbed) {
+  const opening = panel === "loading";
+  const inline = panel === "inline";
 
   const row = (
     <div className="codex-row">
       <CodexIcon name="extension" />
-      {opening ? `Opening ${name}` : `Opened ${name}`}
+      {opening ? "Opening" : "Opened"} {PRODUCT_NAME}
       {opening ? (
         <span className="codex-spinner" aria-hidden="true" />
       ) : (
@@ -36,7 +35,7 @@ export function CodexAppItem({ name, embed }: CodexAppItemProps) {
   return (
     <div className={`codex-embed${inline ? " inline" : ""}`}>
       {row}
-      <div className="codex-embed-app">{embed.app}</div>
+      <div className="codex-embed-app">{app}</div>
     </div>
   );
 }
