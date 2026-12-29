@@ -28,30 +28,41 @@ export function splitModel(value: string) {
     : { model: value };
 }
 
-/** Only complete catalogs can assign a task to a worker. */
-export function modelProvider(value: string, catalogs: ModelCatalog[]) {
-  return displayModelProvider(
-    value,
-    catalogs.filter((c) => !c.models_partial),
-  );
+function uniqueOwner(listed: ModelCatalog[], removed: ModelCatalog[]) {
+  const matches = listed.length ? listed : removed;
+
+  return matches.length === 1 ? matches[0]?.provider : undefined;
 }
 
-/** Match a saved ID for display, including the last worker that listed it. */
-export function displayModelProvider(value: string, catalogs: ModelCatalog[]) {
+/** Only complete lists can assign a worker. Retained matches still identify labels and limits. */
+export function modelMatch(value: string, catalogs: ModelCatalog[]) {
   const { provider, model } = splitModel(value);
-  if (provider || !model || model === "default") return provider;
 
-  const owners = catalogs.filter(({ models }) =>
+  if (provider || !model || model === "default") {
+    return {
+      id: model,
+      owner: provider,
+      displayOwner: provider,
+      partial: false,
+    };
+  }
+
+  const listed = catalogs.filter(({ models }) =>
     models?.some(
       (choice) => choice.value === model || choice.resolvedModel === model,
     ),
   );
 
-  if (owners.length) {
-    return owners.length === 1 ? owners[0]?.provider : undefined;
-  }
-
   const removed = catalogs.filter((c) => c.removed_models?.includes(model));
+  const complete = (c: ModelCatalog) => !c.models_partial;
+  const owner = uniqueOwner(listed.filter(complete), removed.filter(complete));
 
-  return removed.length === 1 ? removed[0]?.provider : undefined;
+  return {
+    id: model,
+    owner,
+    displayOwner: owner ?? uniqueOwner(listed, removed),
+    partial:
+      listed.some((c) => c.models_partial) ||
+      removed.some((c) => c.models_partial),
+  };
 }

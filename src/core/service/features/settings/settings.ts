@@ -7,7 +7,6 @@ import {
   type ProviderMetadata,
 } from "../../../shared/providers/metadata.ts";
 import {
-  modelProvider,
   splitModel,
   type ModelCatalog,
 } from "../../../shared/providers/model-provider.ts";
@@ -17,9 +16,8 @@ import {
 } from "../../../shared/providers/registry.ts";
 import type { SandboxSetup } from "../../../shared/providers/sandbox-setup-contract.ts";
 import {
-  profileModel,
   resolveModelDefaults,
-  taskProvider,
+  resolveTaskTarget,
 } from "../../../shared/settings/model-defaults.ts";
 import {
   modelScopes,
@@ -407,29 +405,28 @@ export class Settings {
     const profile = scalarText(args.worker_profile ?? task.worker_profile);
     const named = scalarText(args.provider);
     const model = scalarText(args.model);
-    const owns = splitModel(model).provider;
-    const target = model || profileModel(defaults, profile);
+    const selected = splitModel(model);
 
-    if (
-      !named &&
-      target &&
-      target !== "default" &&
-      !modelProvider(target, catalogs)
-    ) {
+    const route = resolveTaskTarget(
+      defaults,
+      { profile, model },
+      catalogs,
+      this.providers(),
+    );
+
+    if (!named && route.unresolved) {
       throw new Error(
-        `Name the worker provider for model ${target}. No single cached catalog identifies it.`,
+        `Name the worker provider for model ${route.target}. No single cached catalog identifies it.`,
       );
     }
 
-    if (named && owns && owns !== named) {
+    if (named && selected.provider && selected.provider !== named) {
       throw new Error(
-        `Model ${model} belongs to the ${owns} provider. Leave out provider or pass provider: ${owns}.`,
+        `Model ${model} belongs to the ${selected.provider} provider. Leave out provider or pass provider: ${selected.provider}.`,
       );
     }
 
-    const provider =
-      args.provider ??
-      taskProvider(defaults, { profile, model }, catalogs, this.providers());
+    const provider = args.provider ?? route.provider;
 
     // Task choices win. Inheritance sentinels leave the saved defaults in control.
     const saved = resolveModelDefaults(
@@ -447,7 +444,7 @@ export class Settings {
     ];
 
     return Object.assign({}, args, {
-      model: splitModel(model).model || saved.model,
+      model: selected.model || saved.model,
       reasoning_effort: reasoning ?? saved.reasoning_effort,
       // Left out, the task runs at the speed the provider's own settings choose.
       speed: speeds.find((speed) => speed && speed !== "default"),

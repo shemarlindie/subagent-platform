@@ -2,13 +2,7 @@ import {
   modelSearchKeywords,
   providerMetadata,
 } from "../providers/metadata.ts";
-import {
-  displayModelProvider,
-  modelProvider,
-  splitModel,
-  taggedModel,
-  type ModelCatalog,
-} from "../providers/model-provider.ts";
+import { taggedModel, type ModelCatalog } from "../providers/model-provider.ts";
 import {
   aboveEffortCap,
   catalogEntry,
@@ -28,7 +22,7 @@ import type { ModelScope, SettingOption } from "./document-contract.ts";
 import {
   modelScopePath,
   resolveModelDefaults,
-  taskProvider,
+  resolveTaskTarget,
 } from "./model-defaults.ts";
 import { settingAt } from "./setting-path.ts";
 
@@ -62,18 +56,22 @@ const modelOption = (
 
 /** Keep the saved ID, label and reasoning on the same worker while its list refreshes. */
 function scopeChoices(
-  catalogs: Catalog[],
-  saved: string,
-  provider: string,
-  providerScope: boolean,
+  { values, catalogs, providers }: ScopeInput,
+  scope: string,
 ) {
-  const owner =
-    modelProvider(saved, catalogs) ?? displayModelProvider(saved, catalogs);
+  const providerScope = providers.includes(scope);
 
-  const selected = providerScope ? provider : (owner ?? provider);
+  const {
+    target: saved,
+    displayOwner: owner,
+    provider: taskProvider,
+    id,
+  } = resolveTaskTarget(values, { profile: scope }, catalogs, providers);
 
+  const fallback = providerScope ? scope : taskProvider;
+  const selected = providerScope ? scope : (owner ?? fallback);
   const catalog = catalogs.find((c) => c.provider === selected);
-  const id = splitModel(saved).model;
+  const provider = catalog?.provider ?? fallback;
   const match = catalogEntry(catalog?.models ?? [], id);
 
   const choices = catalogs.flatMap(({ provider: worker, models = [] }) => {
@@ -92,8 +90,17 @@ function scopeChoices(
     });
   });
 
+  if (
+    choices.length &&
+    saved &&
+    !choices.some((option) => option.value === saved)
+  ) {
+    choices.push({ value: saved, label: id });
+  }
+
   return {
-    provider: catalog?.provider ?? provider,
+    provider,
+    providerScope,
     owner,
     id,
     choices,
@@ -102,51 +109,19 @@ function scopeChoices(
 }
 
 /**
- * A scope's model menu, led by Inherit. A provider's lists its own catalog,
- * and a profile's lists every provider's. Saved choices stay selectable even
- * when no catalog lists them, shown by their ID without a provider tag.
- */
-function modelChoices(
-  choices: SettingOption[],
-  saved: string,
-  inherits: string | undefined,
-) {
-  if (!choices.length) return undefined;
-
-  return [
-    { value: "", label: inherits ? `Inherit (${inherits})` : "Inherit" },
-    ...choices,
-    ...(saved && !choices.some((option) => option.value === saved)
-      ? [{ value: saved, label: splitModel(saved).model }]
-      : []),
-  ];
-}
-
-/**
  * One model/effort scope: its choices, and the effort levels its effective
  * model supports (undefined when unknown).
  */
-function modelScope(
-  scope: string,
-  { values, providers, catalogs }: ScopeInput,
-) {
+function modelScope(scope: string, input: ScopeInput) {
+  const { values, catalogs } = input;
   const scopePath = modelScopePath(scope);
   const modelPath = `${scopePath}.model`;
   const effortPath = `${scopePath}.reasoning_effort`;
-  const providerScope = providers.includes(scope);
-
-  const fallback = providerScope
-    ? scope
-    : taskProvider(values, { profile: scope }, catalogs, providers);
-
-  const saved = scalarText(settingAt(values, modelPath));
   const savedEffort = scalarText(settingAt(values, effortPath), "default");
 
-  const { provider, owner, id, choices, hint } = scopeChoices(
-    catalogs,
-    saved,
-    fallback,
-    providerScope,
+  const { provider, providerScope, owner, id, choices, hint } = scopeChoices(
+    input,
+    scope,
   );
 
   // The model this scope's tasks run: its own, then the scopes it inherits.
@@ -176,6 +151,7 @@ function modelScope(
     : runtimeDefault(models).model;
 
   const inheritEffort = allows(parent?.reasoning_effort) ?? preferred;
+  const inheritLabel = inheritModel ? `Inherit (${inheritModel})` : "Inherit";
 
   const label = titleCase(scope);
 
@@ -194,7 +170,9 @@ function modelScope(
     model: {
       path: modelPath,
       label: `${label} model`,
-      options: modelChoices(choices, saved, inheritModel),
+      options: choices.length
+        ? [{ value: "", label: inheritLabel }, ...choices]
+        : undefined,
       ...(limited && { footer: MODELS_LIMITED }),
       hint,
       ...(excluded && {

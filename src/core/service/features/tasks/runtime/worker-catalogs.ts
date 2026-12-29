@@ -36,8 +36,8 @@ type Entry = {
   status?: WorkerStatus;
   pending?: Promise<WorkerStatus>;
   notify?: boolean;
-  expires: number;
-  validUntil: number;
+  nextRefreshAt: number;
+  routingExpiresAt: number;
   listed: Set<string>;
 };
 
@@ -51,11 +51,11 @@ export class WorkerCatalogs {
   get(owner: string) {
     const catalogs = [];
 
-    for (const { scope, status, validUntil } of this.entries.values()) {
+    for (const { scope, status, routingExpiresAt } of this.entries.values()) {
       if (
         scope.owner === owner &&
         !scope.repository &&
-        validUntil > Date.now() &&
+        routingExpiresAt > Date.now() &&
         status?.models
       ) {
         catalogs.push({ provider: scope.provider, models: status.models });
@@ -106,8 +106,8 @@ export class WorkerCatalogs {
 
       entry = {
         scope,
-        expires: 0,
-        validUntil: 0,
+        nextRefreshAt: 0,
+        routingExpiresAt: 0,
         listed: new Set(global ? global.listed : []),
       };
     }
@@ -136,7 +136,7 @@ export class WorkerCatalogs {
     const policy =
       readPolicy && (() => readPolicy().catch(() => entry.status?.policy));
 
-    if (mode !== "refresh" && status && Date.now() < entry.expires) {
+    if (mode !== "refresh" && status && Date.now() < entry.nextRefreshAt) {
       // Policy can expire before the model list.
       if (!policy || !needsPolicy(status)) return status;
       const refresh = this.readPolicy(key, entry, status, policy);
@@ -204,11 +204,7 @@ export class WorkerCatalogs {
     entry.pending = undefined;
     const previous = entry.status;
 
-    this.retainChoices(entry, result);
-    entry.status = result;
-
-    entry.expires =
-      Date.now() + (result.readiness?.ready === false ? 30_000 : CATALOG_TTL);
+    updateCatalog(entry, result);
 
     if (entry.notify || (previous && !isDeepStrictEqual(previous, result))) {
       entry.notify = false;
@@ -217,39 +213,44 @@ export class WorkerCatalogs {
 
     return result;
   }
+}
 
-  private retainChoices(entry: Entry, result: WorkerStatus) {
-    const previous = entry.status;
+function updateCatalog(entry: Entry, result: WorkerStatus) {
+  const previous = entry.status;
+  const now = Date.now();
+  entry.status = result;
 
-    if (result.readiness?.details.problem === "signed_out") {
-      entry.validUntil = 0;
-      entry.listed.clear();
+  entry.nextRefreshAt =
+    now + (result.readiness?.ready === false ? 30_000 : CATALOG_TTL);
 
-      return;
-    }
+  if (result.readiness?.details.problem === "signed_out") {
+    entry.routingExpiresAt = 0;
+    entry.listed.clear();
 
-    if (result.readiness?.ready === false) result.policy = previous?.policy;
-
-    if (!result.models || (result.models_partial && entry.validUntil)) {
-      result.models = previous?.models;
-      result.removed_models = previous?.removed_models;
-      if (result.models) result.models_partial = true;
-
-      return;
-    }
-
-    const ids = new Set(
-      result.models.flatMap((m) =>
-        m.resolvedModel ? [m.value, m.resolvedModel] : [m.value],
-      ),
-    );
-
-    if (!result.models_partial) {
-      entry.validUntil = Date.now() + CATALOG_TTL;
-      const removed = [...entry.listed].filter((id) => !ids.has(id));
-      if (removed.length) result.removed_models = removed;
-    }
-
-    for (const id of ids) entry.listed.add(id);
+    return;
   }
+
+  if (result.readiness?.ready === false) result.policy = previous?.policy;
+
+  if (!result.models || (result.models_partial && entry.routingExpiresAt)) {
+    result.models = previous?.models;
+    result.removed_models = previous?.removed_models;
+    if (result.models) result.models_partial = true;
+
+    return;
+  }
+
+  const ids = new Set(
+    result.models.flatMap((m) =>
+      m.resolvedModel ? [m.value, m.resolvedModel] : [m.value],
+    ),
+  );
+
+  if (!result.models_partial) {
+    entry.routingExpiresAt = now + CATALOG_TTL;
+    const removed = [...entry.listed].filter((id) => !ids.has(id));
+    if (removed.length) result.removed_models = removed;
+  }
+
+  for (const id of ids) entry.listed.add(id);
 }

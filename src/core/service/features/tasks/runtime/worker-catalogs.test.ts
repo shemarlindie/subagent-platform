@@ -43,6 +43,7 @@ test("expired choices refresh once, stay out of routing and survive incomplete r
   expect(load).toHaveBeenCalledTimes(1);
   pending.resolve({ models: first, models_partial: true });
   expect(await explicit).toEqual({ models, models_partial: true });
+  expect(cache.get("alice")).toEqual([]);
   expect(changed).toHaveBeenCalledWith("alice");
 
   expect((await read({ model_discovery_error: "offline" })).models).toEqual(

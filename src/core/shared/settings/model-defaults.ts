@@ -1,8 +1,4 @@
-import {
-  modelProvider,
-  splitModel,
-  type ModelCatalog,
-} from "../providers/model-provider.ts";
+import { modelMatch, type ModelCatalog } from "../providers/model-provider.ts";
 import { roles } from "../tasks/model.ts";
 import { scalarText } from "../text.ts";
 import { settingAt } from "./setting-path.ts";
@@ -19,14 +15,8 @@ export function modelScopePath(scope: string) {
 
 type ModelDefaultsScope = { provider?: string; profile?: string };
 
-/** The profile’s saved model, with its provider tag if present. */
-export const profileModel = (values: unknown, profile: string) =>
-  scalarText(settingAt(values, `${modelScopePath(profile)}.model`));
-
-/** What decides a task's provider when the task names none. */
 type TaskTarget = {
   profile: string;
-  /** The task's own model: tagged, bare or blank. */
   model?: string;
 };
 
@@ -34,22 +24,28 @@ type TaskTarget = {
  * Use the task model’s provider. Without a model, try the profile’s provider
  * if enabled. Otherwise use the default provider.
  */
-export function taskProvider(
+export function resolveTaskTarget(
   values: unknown,
   { profile, model = "" }: TaskTarget,
   catalogs: ModelCatalog[],
   enabled: readonly string[],
 ) {
-  const owner = modelProvider(model, catalogs);
-  if (owner) return owner;
+  const target =
+    model || scalarText(settingAt(values, `${modelScopePath(profile)}.model`));
 
-  const profileOwner = model
-    ? undefined
-    : modelProvider(profileModel(values, profile), catalogs);
+  const match = modelMatch(target, catalogs);
 
-  return profileOwner && enabled.includes(profileOwner)
-    ? profileOwner
-    : scalarText(settingAt(values, "task.provider"));
+  const provider =
+    match.owner && (model || enabled.includes(match.owner))
+      ? match.owner
+      : scalarText(settingAt(values, "task.provider"));
+
+  return {
+    target,
+    provider,
+    unresolved: !!target && target !== "default" && !match.owner,
+    ...match,
+  };
 }
 
 /**
@@ -70,13 +66,10 @@ export function resolveModelDefaults(
     const effort =
       path && scalarText(settingAt(values, path + ".reasoning_effort"));
 
-    const owner = value && modelProvider(value, catalogs);
+    const { id, owner } = modelMatch(value ?? "", catalogs);
 
     return {
-      model:
-        value && (!owner || owner === provider)
-          ? splitModel(value).model
-          : undefined,
+      model: value && (!owner || owner === provider) ? id : undefined,
       effort: effort && effort !== "default" ? effort : undefined,
     };
   }
