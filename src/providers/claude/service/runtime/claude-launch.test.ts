@@ -392,37 +392,25 @@ test("an unsupported Claude CLI fails the turn and model discovery without launc
   assert.equal(held, 1);
 });
 
-test("a turn interrupted before its prompt sends nothing and holds the prompt", async () => {
+test("interrupting CLI lookup holds the prompt without launching Claude", async () => {
   const { c } = await context();
   const controller = new AbortController();
-  const sent: unknown[] = [];
-  let held = 0;
   c.signal = controller.signal;
+  const held = vi.fn();
+  c.promptHeld = held;
 
-  c.promptHeld = () => {
-    held += 1;
-  };
+  const launch = vi.fn();
 
-  const provider = new ClaudeAgentProvider((args) => {
-    controller.abort();
+  const provider = new ClaudeAgentProvider(launch, {
+    ...readyClaudeCli,
+    executable: async () => {
+      controller.abort();
 
-    // Ends once the input does, without a result.
-    return {
-      [Symbol.asyncIterator]: () => ({
-        next: async () => {
-          for await (const message of args.prompt as AsyncIterable<unknown>) {
-            sent.push(message);
-          }
+      return readyClaudeCli.executable();
+    },
+  });
 
-          return { done: true, value: undefined };
-        },
-      }),
-      close: () => {},
-      interrupt: async () => {},
-    } as unknown as Query;
-  }, readyClaudeCli);
-
-  await assert.rejects(provider.run(c, "Implement"), /without a result/);
-  assert.deepEqual(sent, []);
-  assert.equal(held, 1);
+  await assert.rejects(provider.run(c, "Implement"), { name: "AbortError" });
+  assert.equal(launch.mock.calls.length, 0);
+  assert.equal(held.mock.calls.length, 1);
 });

@@ -27,6 +27,7 @@ export async function withReadSession<T>(
   const session = launch({
     prompt,
     options: {
+      // Account checks have no approved checkout and must skip personal credential helpers.
       settingSources: [],
       ...options,
       env: claudeEnvironment(process.env),

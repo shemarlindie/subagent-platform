@@ -231,31 +231,40 @@ test("a steer the turn won't take is withdrawn as the final message ends, and no
   assert.deepEqual(ctx.taken, []);
 });
 
-test("a steer that can't be withdrawn runs after the result, and the turn ends with its reply", async () => {
-  const ctx = await context();
+test.each(["started", "cancelled"])(
+  "a late steer that Claude could not withdraw was %s after the first result",
+  async (state) => {
+    const ctx = await context();
 
-  const query = fakeQuery(
-    async function* (next) {
-      await next();
-      ctx.steer({ id: "msg_late", text: "Late" });
-      const { uuid } = await next();
-      yield endTurn;
-      yield result("First");
-      yield lifecycle(uuid, "started");
-      yield endTurn;
-      yield result("Second");
-    },
-    { cancelAsyncMessage: async () => false },
-  );
+    const query = fakeQuery(
+      async function* (next) {
+        const prompt = await next();
+        ctx.steer({ id: "msg_late", text: "Late" });
+        const { uuid } = await next();
+        yield endTurn;
+        yield result("First");
+        yield lifecycle(prompt.uuid, "completed");
+        yield lifecycle(uuid, "queued");
+        yield lifecycle(uuid, state);
+        if (state === "cancelled") assert.fail("Claude sends no second result");
+        yield endTurn;
+        yield result("Second");
+      },
+      { cancelAsyncMessage: async () => false },
+    );
 
-  const reply = await new ClaudeAgentProvider(query.launch, readyClaudeCli).run(
-    ctx.c,
-    "Prompt",
-  );
+    const output = await new ClaudeAgentProvider(
+      query.launch,
+      readyClaudeCli,
+    ).run(ctx.c, "Prompt");
 
-  assert.deepEqual(reply, { reply: "Second" });
-  assert.deepEqual(ctx.taken, ["msg_late"]);
-});
+    assert.deepEqual(output, {
+      reply: state === "started" ? "Second" : "First",
+    });
+
+    assert.deepEqual(ctx.taken, state === "started" ? ["msg_late"] : []);
+  },
+);
 
 /** The turn's reply when the CLI plays `frames`, given the prompt's uuid. */
 const replyTo = async (frames: (uuid: string) => Frame[]) => {
@@ -362,9 +371,11 @@ test("an interrupt ends the turn through the query, cancelling queued messages, 
 
   const query = fakeQuery(
     async function* (next) {
-      await next();
+      const { uuid } = await next();
+      yield lifecycle(uuid, "started");
       ctx.abort.abort();
       await interrupted;
+      yield lifecycle(uuid, "cancelled");
       yield result("", "error_during_execution");
     },
     {

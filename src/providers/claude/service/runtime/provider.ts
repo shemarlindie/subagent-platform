@@ -230,7 +230,7 @@ export class ClaudeAgentProvider implements Provider {
     );
 
     let firstEvent = true;
-    let continuing = false;
+    let output: TurnOutput | undefined;
     const session = sessionRecorder(c);
 
     try {
@@ -250,32 +250,26 @@ export class ClaudeAgentProvider implements Provider {
         if ("session_id" in m && m.session_id) await session(m.session_id);
 
         if (m.type === "command_lifecycle") {
-          input.update(m);
-          continue;
+          const tookSteer = input.update(m);
+          if (tookSteer) output = undefined;
+        } else if (m.type === "stream_event") {
+          if (recordPartial(m)) await input.withdraw(stream);
+        } else {
+          if (input.promptState === "queued" && successfulResult(m)) continue;
+          output = (await record(m)) ?? output;
         }
 
-        if (m.type === "stream_event") {
-          if (recordPartial(m)) continuing = await input.withdraw(stream);
-          continue;
-        }
-
-        if (input.promptWaiting && successfulResult(m)) continue;
-
-        const output = await record(m);
-        if (!output) continue;
-
-        if (continuing) {
-          continuing = false;
-          continue;
-        }
+        if (!output || input.waitingForSteer) continue;
 
         // Leaving the loop closes the query and fails pending measurements.
         await settle();
-
-        return output;
+        // Waiting for exit to catch session_writes_lost costs about 0.7s per turn.
+        break;
       }
 
-      throw new Error("Claude ended without a result");
+      if (!output) throw new Error("Claude ended without a result");
+
+      return output;
     } finally {
       input.close();
       stream.close();

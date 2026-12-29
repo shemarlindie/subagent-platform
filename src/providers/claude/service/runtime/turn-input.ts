@@ -38,19 +38,12 @@ export class ClaudeTurnInput {
   private ending = false;
   private fallback?: ReturnType<typeof setTimeout>;
   private interrupt?: () => void;
-  promptWaiting = false;
+  promptState?: CommandLifecycle["state"];
 
   constructor(private c: RunContext) {}
 
   start(stream: ClaudeQuery, prompt: string) {
     const { signal } = this.c;
-
-    if (signal.aborted) {
-      this.c.promptHeld();
-      this.inbox.end();
-
-      return;
-    }
 
     // Give Claude Code time to save its session before stopping the process.
     this.interrupt = () => {
@@ -91,34 +84,38 @@ export class ClaudeTurnInput {
     } satisfies SDKUserMessage);
   }
 
+  /** Reports whether Claude took a steer and owes a reply to it. */
   update({ command_uuid: uuid, state }: CommandLifecycle) {
     if (uuid === this.promptId) {
       // An interrupt before startup cancels the prompt without a result.
-      if (state === "cancelled") {
+      if (state === "cancelled" && this.promptState !== "started") {
         this.c.promptHeld();
         throw new Error("Claude cancelled the prompt before it started");
       }
 
-      this.promptWaiting = state === "queued";
+      this.promptState = state;
 
-      return;
-    }
-
-    if (state === "cancelled") {
-      this.steers.delete(uuid);
-
-      return;
+      return false;
     }
 
     const id = this.steers.get(uuid);
-    if (!id || state !== "started") return;
+    if (!id || (state !== "started" && state !== "cancelled")) return false;
     this.steers.delete(uuid);
+    if (state === "cancelled") return false;
+
     this.c.steerTaken(id);
     // A steer running as its own turn can take more.
     this.ending = false;
+
+    return true;
   }
 
-  /** A steer we can't withdraw will run after this result, so wait for its reply. */
+  /** A failed withdrawal can still cancel a steer when it reaches the queue. */
+  get waitingForSteer() {
+    return this.ending && this.steers.size > 0;
+  }
+
+  /** Withdraw steers the final message didn't take. */
   async withdraw(stream: ClaudeQuery) {
     this.ending = true;
 
@@ -127,8 +124,6 @@ export class ClaudeTurnInput {
         this.steers.delete(uuid);
       }
     }
-
-    return this.steers.size > 0;
   }
 
   close() {
