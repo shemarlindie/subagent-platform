@@ -51,6 +51,9 @@ export class DraftFollower {
   /** Chat reads started, numbered so `show` knows which began after a clear. */
   private reads = 0;
 
+  /** Views already in flight when the latest streamed text arrived. */
+  private beforeDelta = 0;
+
   /** The shown draft the service cleared, and the reads started by then. */
   private completed?: { message_id: string; reads: number };
 
@@ -64,6 +67,7 @@ export class DraftFollower {
       return;
     }
 
+    this.beforeDelta = this.reads;
     const draft = appendDraft(this.current(), update);
     if (draft) this.set(draft);
     else this.context.run(() => this.readDraft());
@@ -86,13 +90,11 @@ export class DraftFollower {
     const followed =
       snapshot.draft?.task === task.id ? snapshot.draft : undefined;
 
-    if (previous?.id !== task.id) return followed;
+    if (previous?.id !== task.id || read <= this.beforeDelta) return followed;
 
-    // The first poll can report a finished turn before its initial draft
-    // read returns. An empty poll alone may predate a newer turn.
-    const ended =
-      !this.context.streamsDrafts() &&
-      (composerMode(task) === "idle" || task.turn !== previous.turn);
+    // A reconnect can miss a clear. A fresh view also settles a turn that
+    // ended before its first full draft read returned.
+    const ended = composerMode(task) === "idle" || task.turn !== previous.turn;
 
     if (ended) this.settledThrough = this.draftReads;
     if (followed && !ended) return followed;

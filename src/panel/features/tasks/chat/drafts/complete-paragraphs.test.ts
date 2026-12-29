@@ -38,6 +38,13 @@ test("splits into parts only where the text renders the same in pieces", () => {
     "After",
   ]);
 
+  const block = "```\n- ```\n\nMore\n```";
+
+  for (const preface of ["```npm test```", "1. ```sh\n   npm test\n   ```"]) {
+    expect(completeParagraphs(`${preface}\n\nNext`)).toBe(preface);
+    expect(markdownParts(`${preface}\n\n${block}`)).toEqual([preface, block]);
+  }
+
   const code = "Example:\r\n\r\n    foo  ";
   const reply = `${code}\r\n\r\nNext`;
   expect(completeParagraphs(reply)).toBe(code);
