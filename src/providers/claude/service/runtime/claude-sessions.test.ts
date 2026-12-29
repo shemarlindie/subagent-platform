@@ -211,17 +211,32 @@ test("Claude command discovery reads the task's folder as its session would, kee
     },
   ]);
 
-  await provider.commands({ ...task, workspace: "/worktree" });
+  const worktree = { ...task, workspace: "/worktree" };
+  await provider.commands(worktree);
+
+  const enabled = {
+    ...worktree,
+    provider_options: {
+      claude: {
+        ...task.provider_options?.claude,
+        claude_policy: claudeOverrideDefaults,
+      },
+    },
+  };
+
+  await provider.commands(enabled);
 
   assert.deepEqual(
-    launches.map(({ cwd, settingSources, tools }) => [
+    launches.map(({ cwd, settingSources, tools, projectConfigRoot }) => [
       cwd,
+      projectConfigRoot,
       settingSources,
       tools,
     ]),
     [
-      ["/repo", [], []],
-      ["/worktree", [], []],
+      ["/repo", undefined, [], []],
+      ["/worktree", undefined, [], []],
+      ["/worktree", "/repo", ["user", "project", "local"], []],
     ],
   );
 });

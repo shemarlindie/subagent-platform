@@ -86,8 +86,7 @@ export class ClaudeAgentProvider implements Provider {
     independentModels: (settings: SharedSettings) => !usesSettings(settings),
     ...claudeProjectSettings(() => {
       this.discoveries.clear();
-
-      this.commandLists = new ClaudeCommands(this.launch, this.cli);
+      this.commandLists.clear();
     }),
     watchAccount: (changed: (repository?: string) => void) => {
       this.discoveries.accountChanged = changed;
