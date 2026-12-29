@@ -1,17 +1,22 @@
 import assert from "node:assert/strict";
+import fs, { openSync, readSync } from "node:fs";
 import { rm, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { test } from "vitest";
+import { test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
+import { directoryLink } from "../../../../../../tests/support/links.ts";
 import { ATTACHMENT_LIMITS } from "../../../../shared/attachments/model.ts";
 import { eventPayload } from "../../../../shared/events/payload.ts";
 import { chatItems } from "../../../../shared/tasks/conversation/chat.ts";
+import { firstReads } from "../../../platform/filesystem/regular-file-test-harness.ts";
 import { viewedImagePage } from "../../attachments/viewed-image.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { pollMessages } from "../conversation/message-poll.ts";
 import { input, setup, TestProvider, until } from "./control-test-harness.ts";
+
+vi.mock("node:fs", { spy: true });
 
 /** Runs `check` with a started task's worker context, held mid-turn. */
 async function withWorker(
@@ -166,6 +171,38 @@ test("a worker shows staged files as numbered visuals, whose published copies Ch
         ],
       ],
     );
+  }));
+
+test("only a stable staged file reaches publication", () =>
+  withWorker(async ({ ctx, store, taskId, staged, file, dir }) => {
+    const source = staged("chart.jpg");
+    const generated = join(dir, "generated.jpg");
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xff, 0xd9]);
+    await writeFile(source, jpeg);
+    await writeFile(generated, jpeg);
+    const show = () => ctx.visualShown("Chart", source);
+
+    vi.mocked(openSync).mockReturnValueOnce(fs.openSync(generated, "r"));
+    assert.throws(show, /changed while it was read/);
+
+    for (const [name, read, accepted] of firstReads(source)) {
+      const spy = vi.mocked(readSync).mockImplementationOnce(read);
+
+      if (accepted) assert.equal(show(), 1);
+      else assert.throws(show, /changed while it was read/, name);
+      const fd = spy.mock.lastCall?.[0];
+      assert.ok(fd !== undefined);
+      assert.throws(() => fs.fstatSync(fd), { code: "EBADF" });
+    }
+
+    const { staging, published } = ctx.visuals;
+    const aside = join(dir, "aside");
+    fs.renameSync(staging, aside);
+    fs.symlinkSync(aside, staging, directoryLink);
+    assert.throws(show, /file must be in/);
+    assert.deepEqual(fs.readdirSync(published), [file(0)]);
+    assert.equal(store.eventsOfTypes(taskId, ["agent.visual"]).length, 1);
+    assert.equal(ctx.fileShown("Generated", generated), 2);
   }));
 
 test("a replacement gets a new file after an earlier version's file is lost", () =>

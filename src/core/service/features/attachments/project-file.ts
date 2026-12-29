@@ -1,4 +1,3 @@
-import { constants } from "node:fs";
 import { open, realpath, stat, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -7,16 +6,10 @@ import {
   documentMime,
   isBinary,
 } from "../../../shared/attachments/file-type.ts";
+import { OPEN_FLAGS } from "../../platform/filesystem/regular-file.ts";
 import { changePath } from "../changes/paths.ts";
 
 const CHUNK_BYTES = 64 * 1024;
-
-/**
- * Where supported, refuses a final-component symlink and doesn't wait on a
- * FIFO. Windows has neither flag, which `|` reads as 0.
- */
-export const OPEN_FLAGS =
-  constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 /** UTF-8 text, keeping any byte order mark, or an error for bytes that aren't text. */
 export function decodeText(bytes: Uint8Array, name: string) {

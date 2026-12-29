@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
@@ -13,29 +13,29 @@ import {
   git,
   gitBytes,
 } from "../../../../core/service/features/workspaces/git.ts";
+import { readRegularFile } from "../../../../core/service/platform/filesystem/regular-file.ts";
 import { claudeSettingsSchema } from "../../shared/settings.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 
 const maxBytes = 1024 * 1024;
 
-async function readSource(root: string, file: string) {
-  const path = join(root, file);
-
-  const entry = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
-  });
+/** Only a missing initial entry counts as absent. Later failures stop comparison. */
+async function readSource(path: string) {
+  const entry = await lstat(path, { bigint: true }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    },
+  );
 
   if (!entry) return;
 
-  if (
-    !entry.isFile() ||
-    entry.size > maxBytes ||
-    (await realpath(path)) !== path
-  ) {
+  const text = await readRegularFile(path, entry, maxBytes, "canonical");
+
+  if (text === undefined) {
     throw new Error(`Verify the Claude settings file at ${path}.`);
   }
 
-  return readFile(path, "utf8");
+  return text;
 }
 
 /** Read the exact blob without checking it out or invoking a Git filter. */
@@ -79,16 +79,15 @@ async function differingSettings({
   const differences = [];
 
   for (const file of [".claude/settings.json", ".claude/settings.local.json"]) {
-    const source = checked(
-      await readSource(repository, file),
-      join(repository, file),
-    );
+    const sourcePath = join(repository, file);
+    const workspacePath = join(workspace, file);
+    const source = checked(await readSource(sourcePath), sourcePath);
 
     const other = checked(
       commit
         ? await atRevision(repository, commit, file)
-        : await readSource(workspace, file),
-      join(workspace, file),
+        : await readSource(workspacePath),
+      workspacePath,
     );
 
     if (Object.keys(other).length && !isDeepStrictEqual(source, other)) {

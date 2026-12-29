@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process";
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 import { maxPathLength } from "../../../shared/filesystem/path-limit.ts";
 import type { GitState } from "../../../shared/tasks/model.ts";
+import { readRegularFile } from "../../platform/filesystem/regular-file.ts";
 
 const exec = promisify(execFile);
 
@@ -122,10 +123,16 @@ export class WindowsWorktreeError extends Error {}
 
 /** Git stores one path per pointer. Ignore devices, symlinks and oversized files. */
 export async function gitPointer(path: string) {
-  const file = await lstat(path);
-  if (!file.isFile() || file.size > 4 * maxPathLength) return;
+  const entry = await lstat(path, { bigint: true });
 
-  return (await readFile(path, "utf8")).replace(/\r?\n$/, "");
+  const text = await readRegularFile(
+    path,
+    entry,
+    4 * maxPathLength,
+    "allow-parent-links",
+  );
+
+  return text?.replace(/\r?\n$/, "");
 }
 
 /** Whether the nearest `.git` is a file that points to a Windows drive. */
