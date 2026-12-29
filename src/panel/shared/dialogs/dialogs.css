@@ -29,6 +29,18 @@
   background: var(--bg);
   border-top: 1px solid var(--line);
 }
+/* Keep failures with the retry controls, even over a long form. */
+.form-footer {
+  flex-wrap: wrap;
+}
+.form-footer .form-error {
+  flex: 0 0 100%;
+  max-height: 25dvh;
+  margin: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
 .dialog-heading {
   --bleed: calc(-1 * var(--dialog-pad));
   position: sticky;
@@ -62,20 +74,4 @@
   width: 28px;
   height: 28px;
   padding: 0;
-}
-/* The option to also delete the agent task: its label and help beside a switch. */
-.delete-option {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  justify-content: space-between;
-  margin: 12px 0;
-}
-.delete-option-text {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.delete-option-text .form-note {
-  margin: 0;
 }

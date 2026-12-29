@@ -7,7 +7,8 @@ import { Button } from "../components/button/button.tsx";
 import { Presence } from "../components/motion/presence.tsx";
 
 interface FormFooterProps {
-  label: string;
+  /** Omit the submit button when the form supplies its own actions. */
+  label?: string;
   variant?: "primary" | "danger";
   disabled?: boolean;
   dismissLabel?: string;
@@ -28,17 +29,17 @@ export const FormFooter = memo(function FormFooter({
   );
 
   return (
-    <>
+    <footer className="form-footer">
       <Presence show={Boolean(formError)}>
         <div id="form-error" className="form-error error" role="alert">
           {formError}
         </div>
       </Presence>
-      <footer>
-        <Dialog.Close type="button" id="dismiss" disabled={busy}>
-          {dismissLabel}
-        </Dialog.Close>
-        {children}
+      <Dialog.Close type="button" id="dismiss" disabled={busy}>
+        {dismissLabel}
+      </Dialog.Close>
+      {children}
+      {label && (
         <Button
           id="submit"
           type="submit"
@@ -48,7 +49,7 @@ export const FormFooter = memo(function FormFooter({
         >
           {busy ? "Working…" : label}
         </Button>
-      </footer>
-    </>
+      )}
+    </footer>
   );
 });
