@@ -78,10 +78,5 @@
     "complexity": {
       "count": 2
     }
-  },
-  "src/providers/claude/service/runtime/provider.ts": {
-    "complexity": {
-      "count": 1
-    }
   }
 }

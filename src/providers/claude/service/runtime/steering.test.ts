@@ -209,6 +209,7 @@ test("a steer the turn won't take is withdrawn as the final message ends, and no
       uuid = (await next()).uuid;
       yield lifecycle(uuid, "queued");
       yield endTurn;
+      yield lifecycle(uuid, "cancelled");
       assert.equal(ctx.steer({ id: "msg_later", text: "Later" }), false);
       yield result("Done");
     },
@@ -327,6 +328,30 @@ test("an error ends the turn before the prompt starts, with its own text", async
       expected,
     );
   }
+});
+
+test("an interrupt that cancels the queued prompt holds it without waiting for a result", async () => {
+  const ctx = await context();
+  let held = 0;
+  ctx.c.promptHeld = () => held++;
+
+  const query = fakeQuery(
+    async function* (next) {
+      const { uuid } = await next();
+      yield lifecycle(uuid, "queued");
+      ctx.abort.abort();
+      yield lifecycle(uuid, "cancelled");
+      assert.fail("The query was still waiting for a result");
+    },
+    { interrupt: async () => {} },
+  );
+
+  await assert.rejects(
+    new ClaudeAgentProvider(query.launch, readyClaudeCli).run(ctx.c, "Prompt"),
+    /Claude cancelled the prompt/,
+  );
+
+  assert.equal(held, 1);
 });
 
 test("an interrupt ends the turn through the query, cancelling queued messages, without stopping the process", async () => {
