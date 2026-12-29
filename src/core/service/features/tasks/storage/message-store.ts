@@ -16,6 +16,12 @@ type Orm = Database["orm"];
 /** How a send was accepted, which a retry of it returns. */
 export type SendState = NonNullable<MessageRow["accepted_as"]>;
 
+const inState = (taskId: string, state: MessageRow["state"]) =>
+  and(
+    eq(taskMessages.task_key, taskKey(taskId)),
+    eq(taskMessages.state, state),
+  );
+
 /** The messages a task is holding, as its `queue` and `pending_steers`. */
 type Waiting = Pick<Task, "queue" | "pending_steers">;
 
@@ -78,10 +84,34 @@ const queueColumns = (m: QueuedMessage, position: number) => ({
   recorded: m.recorded === true,
 });
 
-/**
- * Writes the rows of a task's waiting messages that changed. A message leaves
- * them only through `MessageStore.deliver`, `remove` or `decide`.
- */
+type WaitingColumns = ReturnType<typeof steerColumns | typeof queueColumns>;
+
+/** Keep the original sender, attachments and receipt when a message changes state. */
+function saveMessage(
+  orm: Orm,
+  taskId: string,
+  m: TaskMessage,
+  columns:
+    WaitingColumns | { state: "delivered"; position: number; turn?: number },
+) {
+  orm
+    .insert(taskMessages)
+    .values({
+      task_key: taskKey(taskId),
+      message_id: m.id,
+      sender: m.from,
+      message: m.message,
+      attachment_titles: m.attachment_titles,
+      ...columns,
+    })
+    .onConflictDoUpdate({
+      target: [taskMessages.task_key, taskMessages.message_id],
+      set: columns,
+    })
+    .run();
+}
+
+/** Save changed waiting messages. Delivery, removal and resend decisions move them out. */
 export function saveWaiting(orm: Orm, t: Task) {
   const stored = new Map(
     orm
@@ -92,28 +122,12 @@ export function saveWaiting(orm: Orm, t: Task) {
       .map((row) => [row.message_id, row]),
   );
 
-  const save = (
-    m: TaskMessage,
-    columns: ReturnType<typeof steerColumns | typeof queueColumns>,
-  ) => {
+  const save = (m: TaskMessage, columns: WaitingColumns) => {
     const row = stored.get(m.id);
     const keys = Object.keys(columns) as (keyof typeof columns)[];
     if (row && keys.every((key) => row[key] === columns[key])) return;
 
-    orm
-      .insert(taskMessages)
-      .values({
-        task_key: taskKey(t.id),
-        message_id: m.id,
-        sender: m.from,
-        attachment_titles: m.attachment_titles,
-        ...columns,
-      })
-      .onConflictDoUpdate({
-        target: [taskMessages.task_key, taskMessages.message_id],
-        set: columns,
-      })
-      .run();
+    saveMessage(orm, t.id, m, columns);
   };
 
   for (const [position, m] of t.pending_steers.entries()) {
@@ -149,12 +163,7 @@ export class MessageStore {
     const last = this.orm
       .select({ position: max(taskMessages.position) })
       .from(taskMessages)
-      .where(
-        and(
-          eq(taskMessages.task_key, taskKey(taskId)),
-          eq(taskMessages.state, state),
-        ),
-      )
+      .where(inState(taskId, state))
       .get()?.position;
 
     return (last ?? -1) + 1;
@@ -169,27 +178,11 @@ export class MessageStore {
     let position = this.next(taskId, "delivered");
 
     for (const m of messages) {
-      const columns = {
-        state: "delivered" as const,
+      saveMessage(this.orm, taskId, m, {
+        state: "delivered",
         position: position++,
         turn,
-      };
-
-      this.orm
-        .insert(taskMessages)
-        .values({
-          task_key: taskKey(taskId),
-          message_id: m.id,
-          message: m.message,
-          sender: m.from,
-          attachment_titles: m.attachment_titles,
-          ...columns,
-        })
-        .onConflictDoUpdate({
-          target: [taskMessages.task_key, taskMessages.message_id],
-          set: columns,
-        })
-        .run();
+      });
     }
   }
 
@@ -205,11 +198,7 @@ export class MessageStore {
   }
 
   private unsentRows(taskId: string) {
-    return and(
-      eq(taskMessages.task_key, taskKey(taskId)),
-      eq(taskMessages.state, "delivered"),
-      isNull(taskMessages.turn),
-    );
+    return and(inState(taskId, "delivered"), isNull(taskMessages.turn));
   }
 
   /** Records that the session received the unsent messages in this turn. */
@@ -240,12 +229,7 @@ export class MessageStore {
     return this.orm
       .select()
       .from(taskMessages)
-      .where(
-        and(
-          eq(taskMessages.task_key, taskKey(taskId)),
-          eq(taskMessages.state, "delivered"),
-        ),
-      )
+      .where(inState(taskId, "delivered"))
       .orderBy(taskMessages.position)
       .all()
       .map((row) => ({ ...decodeMessage(row), turn: row.turn ?? undefined }));
@@ -314,12 +298,7 @@ export class MessageStore {
     const rows = this.orm
       .select()
       .from(taskMessages)
-      .where(
-        and(
-          eq(taskMessages.task_key, taskKey(taskId)),
-          eq(taskMessages.state, "removed"),
-        ),
-      )
+      .where(inState(taskId, "removed"))
       .all();
 
     return new Map(

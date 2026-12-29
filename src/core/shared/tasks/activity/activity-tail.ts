@@ -1,5 +1,6 @@
 import { eventPayload } from "../../events/payload.ts";
 import type { Event } from "../../events/types.ts";
+import { turnResults } from "../conversation/turn-results.ts";
 import { activityFailed, activityKind } from "./activity-events.ts";
 
 /** How many of a task's newest events its activity shows; older ones are tallied. */
@@ -160,16 +161,18 @@ export const TURN_CLOSING_EVENTS = [
 /** Events that begin something else, so a closing event can't follow them. */
 export const TURN_CLOSE_STOPS = ["task.started", "task.turn_ended"];
 
-const isTurnEnded = (event: Event, turn: number) =>
-  eventPayload(event, "task.turn_ended")?.turn === turn;
-
 /**
- * The index of the event that closes a turn: its closing status event, or
- * its `task.turn_ended` when none follows; -1 when the turn has not ended.
+ * Find the status that closes a turn, or its outcome if no status follows.
+ * A service restart supplies the outcome and status in one event.
  */
 export function turnCloseIndex(events: Event[], turn: number) {
-  const ended = events.findIndex((event) => isTurnEnded(event, turn));
-  if (ended === -1) return -1;
+  const { outcomes } = turnResults(events);
+
+  const ended = events.findIndex(
+    (event) => outcomes.get(event.id)?.turn === turn,
+  );
+
+  if (ended === -1 || events[ended]?.type === "task.interrupted") return ended;
 
   for (const [i, event] of events.entries()) {
     if (i <= ended) continue;

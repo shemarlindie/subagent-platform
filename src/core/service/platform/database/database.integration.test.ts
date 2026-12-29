@@ -86,34 +86,26 @@ test("a database with an unrecognized migration is refused", (t) => {
 });
 
 test("a failing migration rolls back with its ledger entry, and applies once fixed", (t) => {
-  const dir = scratch(t);
-  const path = join(dir, "service.sqlite");
-  const folder = join(dir, "migrations");
-  cpSync(migrationsFolder, folder, { recursive: true });
-  openDatabase(path, folder).close();
-  const added = join(folder, "29990101000000_add_notes");
-  mkdirSync(added);
+  const { path, folder, addMigration } = migratedCopy(t);
+  const name = "29990101000000_add_notes";
+  const create = "CREATE TABLE notes(id TEXT PRIMARY KEY);";
 
-  writeFileSync(
-    join(added, "migration.sql"),
-    "CREATE TABLE notes(id TEXT PRIMARY KEY);\n--> statement-breakpoint\nINSERT INTO missing VALUES(1);",
+  addMigration(
+    name,
+    `${create}\n--> statement-breakpoint\nINSERT INTO missing VALUES(1);`,
   );
 
   assert.throws(() => openDatabase(path, folder), /no such table: missing/);
   const failed = new DatabaseSync(path);
   assert.ok(!tables(failed).includes("notes"));
-  assert.ok(!ledger(failed).includes("29990101000000_add_notes"));
+  assert.ok(!ledger(failed).includes(name));
   failed.close();
 
-  writeFileSync(
-    join(added, "migration.sql"),
-    "CREATE TABLE notes(id TEXT PRIMARY KEY);",
-  );
-
+  writeFileSync(join(folder, name, "migration.sql"), create);
   const fixed = openDatabase(path, folder);
   t.onTestFinished(() => fixed.close());
   assert.ok(tables(fixed.client).includes("notes"));
-  assert.equal(ledger(fixed.client).at(-1), "29990101000000_add_notes");
+  assert.equal(ledger(fixed.client).at(-1), name);
 });
 
 /** A database migrated from a copy of the package's migrations, which a test can extend. */

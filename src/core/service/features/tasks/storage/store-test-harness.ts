@@ -4,8 +4,8 @@ import { startSchema, type Task } from "../../../../shared/tasks/model.ts";
 import { Store } from "./store.ts";
 
 /** Opens a fresh SQLite store and closes it after the test. */
-export function testStore(path = ":memory:") {
-  const store = new Store(path);
+export function testStore() {
+  const store = new Store(":memory:");
   onTestFinished(() => store.close());
 
   return store;

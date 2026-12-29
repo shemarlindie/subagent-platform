@@ -1,39 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
-import { expect, test, type TestContext } from "vitest";
+import { expect, test } from "vitest";
 
-import { openDatabase } from "../../../platform/database/database.ts";
-import { events, taskKey, tasks } from "./schema.ts";
+import { eventColumns } from "./event-records.ts";
+import { events, taskKey } from "./schema.ts";
+import { storageTask, testStore } from "./store-test-harness.ts";
 import { decodeEvent } from "./stored.ts";
 
-function storedEvent(
-  t: TestContext,
-  data = '{"turn":1,"future":{"nested":[1,null]}}',
-) {
-  const dir = mkdtempSync(join(tmpdir(), "stored-event-"));
-  const db = openDatabase(join(dir, "service.sqlite"));
-
-  t.onTestFinished(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  db.orm
-    .insert(tasks)
-    .values({
-      id: "task-1",
-      owner: "chat-1",
-      status: "queued",
-      created_at: "2026-10-09T00:00:00.000Z",
-      repository: "/repo",
-      created_by: "user",
-      provider: "claude",
-      body: "{}",
-    })
-    .run();
+function storedEvent(data = '{"turn":1,"future":{"nested":[1,null]}}') {
+  const store = testStore();
+  store.save(storageTask("task-1", "queued"));
+  const db = store.database;
 
   db.orm
     .insert(events)
@@ -46,20 +23,14 @@ function storedEvent(
     })
     .run();
 
-  const row = db.orm.select().from(events).get();
+  const row = db.orm.select(eventColumns).from(events).get();
   assert.ok(row);
 
   return row;
 }
 
-test("decodes event rows without changing metadata or arbitrary JSON fields", (t) => {
-  const {
-    original_response: _capture,
-    response_ref: _id,
-    chat: _chat,
-    task_key: _key,
-    ...row
-  } = storedEvent(t);
+test("decodes event rows without changing metadata or arbitrary JSON fields", () => {
+  const row = storedEvent();
 
   expect(decodeEvent(row, "task-1")).toEqual({
     ...row,
@@ -69,9 +40,8 @@ test("decodes event rows without changing metadata or arbitrary JSON fields", (t
   });
 });
 
-test("incomplete known payloads remain opaque without losing their fields", (t) => {
+test("incomplete known payloads remain opaque without losing their fields", () => {
   const row = storedEvent(
-    t,
     JSON.stringify({ turn: "two", outcome: "completed" }),
   );
 
@@ -86,19 +56,13 @@ test("incomplete known payloads remain opaque without losing their fields", (t) 
   expect(decoded.data).toEqual({ turn: "two", outcome: "completed" });
 });
 
-test("names an event with corrupt row metadata before decoding its JSON", (t) => {
-  const row = storedEvent(t, "invalid JSON");
+test("corrupt events name the row and report invalid metadata before invalid JSON", () => {
+  const row = storedEvent("invalid JSON");
+  const malformed = { ...row, type: 42 } as unknown as typeof row;
 
-  expect(() =>
-    decodeEvent(
-      { ...row, type: 42 } as unknown as typeof events.$inferSelect,
-      "task-1",
-    ),
-  ).toThrow(`Stored event ${row.id} is malformed:`);
-});
-
-test("retains the named invalid JSON error for an otherwise valid event row", (t) => {
-  const row = storedEvent(t, "invalid JSON");
+  expect(() => decodeEvent(malformed, "task-1")).toThrow(
+    `Stored event ${row.id} is malformed:`,
+  );
 
   expect(() => decodeEvent(row, "task-1")).toThrow(
     `Stored event ${row.id} is not valid JSON`,

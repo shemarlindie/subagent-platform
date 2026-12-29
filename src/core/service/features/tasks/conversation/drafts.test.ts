@@ -10,9 +10,15 @@ test("drafts grow by deltas, start over for another message and publish each cha
   const bus = new EventEmitter();
   const updates: [DraftUpdate, string][] = [];
   bus.on("draft", (update, owner) => updates.push([update, owner]));
+
+  bus.prependOnceListener("draft", () => {
+    throw new Error("Subscriber disconnected");
+  });
+
   const drafts = new Drafts(bus);
 
   drafts.append("alice", "t1", "m1", "Hel");
+  assert.equal(bus.listenerCount("draft"), 1);
   drafts.append("alice", "t1", "m1", "lo");
   assert.deepEqual(drafts.get("t1"), { message_id: "m1", text: "Hello" });
   drafts.append("bob", "t2", "m9", "Other");

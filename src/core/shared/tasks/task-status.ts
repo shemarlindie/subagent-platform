@@ -5,8 +5,10 @@ import { blockedOnUser } from "./wrap-up.ts";
 /** Status inputs shared by full task rows and compact conversation previews. */
 export type TaskStatusFields = Pick<
   PanelTask,
-  "status" | "turn" | "live_activity" | "project_review" | "project_cancelled"
+  "status" | "turn" | "live_activity"
 > & {
+  project_review?: PanelTask["project_review"] | boolean;
+  project_cancelled?: boolean;
   error?: string | null;
   error_code?: string | null;
   pending_input?: { tool: string } | null;

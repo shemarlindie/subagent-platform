@@ -2,6 +2,8 @@ import { type DatabaseSync } from "node:sqlite";
 
 import { readMigrationFiles } from "drizzle-orm/migrator";
 
+import type { Database } from "./database.ts";
+
 /** Drizzle's ledger table, so drizzle-kit and Drizzle's migrator read the same history. */
 const LEDGER = "__drizzle_migrations";
 
@@ -17,20 +19,19 @@ const LEDGER = "__drizzle_migrations";
  * on, and SQLite ignores `PRAGMA foreign_keys` inside a transaction. The
  * migrations' references are checked before the commit instead.
  */
-export function migrate(client: DatabaseSync, folder: string, path: string) {
+export function migrate(
+  { client, transaction }: Pick<Database, "client" | "transaction">,
+  folder: string,
+  path: string,
+) {
   const migrations = readMigrationFiles({ migrationsFolder: folder });
 
   if (!migrations.length) throw new Error(`No migrations found in ${folder}`);
 
-  let upgraded: boolean;
-  client.exec("BEGIN IMMEDIATE");
+  const upgraded = transaction(() => {
+    const history = ledger(client);
 
-  try {
-    const versioned = client
-      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
-      .get(LEDGER);
-
-    if (!versioned) {
+    if (!history) {
       const tables = client
         .prepare(
           "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
@@ -49,7 +50,7 @@ export function migrate(client: DatabaseSync, folder: string, path: string) {
       );
     }
 
-    const applied = new Set(ledger(client));
+    const applied = new Set(history);
 
     const known = new Set(migrations.map((m) => m.name));
     const unknown = [...applied].filter((name) => !known.has(name));
@@ -67,8 +68,6 @@ export function migrate(client: DatabaseSync, folder: string, path: string) {
     const pending = migrations.filter(
       (migration) => !applied.has(migration.name),
     );
-
-    upgraded = applied.size > 0 && pending.length > 0;
 
     for (const migration of pending) {
       for (const statement of migration.sql) {
@@ -91,23 +90,20 @@ export function migrate(client: DatabaseSync, folder: string, path: string) {
       );
     }
 
-    client.exec("COMMIT");
-  } catch (error) {
-    client.exec("ROLLBACK");
-    throw error;
-  }
+    return applied.size > 0 && pending.length > 0;
+  });
 
   // Reclaim space from dropped tables only after the upgrade commits.
   if (upgraded) client.exec("PRAGMA incremental_vacuum");
 }
 
-/** Applied migration names, oldest first. Empty before the ledger exists. */
+/** Applied migration names, oldest first. Undefined before the ledger exists. */
 export function ledger(client: DatabaseSync) {
   const exists = client
     .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
     .get(LEDGER);
 
-  if (!exists) return [];
+  if (!exists) return;
 
   return client
     .prepare(`SELECT name FROM ${LEDGER} ORDER BY id`)

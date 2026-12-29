@@ -180,9 +180,8 @@ export class Store {
 
     if (!removed.changes) throw new Error("Task not found");
     if (onDeleted) this.database.afterCommit(onDeleted);
-    this.database.client.exec("PRAGMA incremental_vacuum");
-
     this.markChanged(owner);
+    this.database.client.exec("PRAGMA incremental_vacuum");
   }
 
   /**
@@ -206,7 +205,7 @@ export class Store {
   private announce(owners: Iterable<string>) {
     for (const owner of owners) {
       this.revisions.set(owner, (this.revisions.get(owner) ?? 0) + 1);
-      this.publish("change", owner);
+      publishListeners(this.bus, "change", owner);
     }
   }
 
@@ -216,7 +215,7 @@ export class Store {
    */
   sharedChanged() {
     this.sharedRevision++;
-    this.publish("change", undefined);
+    publishListeners(this.bus, "change", undefined);
   }
 
   /**
@@ -359,15 +358,13 @@ export class Store {
     recordActivity(this.orm, t.id, e.id, type, data);
     recordTurnEnd(this.orm, t, e);
 
-    this.database.afterCommit(() => this.publish("event", e, t.owner));
+    this.database.afterCommit(() =>
+      publishListeners(this.bus, "event", e, t.owner),
+    );
+
     this.markChanged(t.owner);
 
     return e;
-  }
-
-  /** Isolate listener failures after commit so consumers can still catch up. */
-  private publish(name: "event" | "change", ...args: unknown[]) {
-    publishListeners(this.bus, name, args);
   }
 
   events(id: string, owner: string, after = 0): Event[] {

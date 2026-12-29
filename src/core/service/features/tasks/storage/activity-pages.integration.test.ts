@@ -11,7 +11,6 @@ import {
 import type { Task } from "../../../../shared/tasks/model.ts";
 import * as logging from "../../../platform/logging/logger.ts";
 import { ActivityPages } from "./activity-pages.ts";
-import type { ReadWork } from "./read-metrics.ts";
 import { storageTask, testStore } from "./store-test-harness.ts";
 import type { Store } from "./store.ts";
 
@@ -102,15 +101,7 @@ test("a poll with nothing new does not count the history again", () => {
   const first = pages.page(task, 0);
   const cursor = first.events.at(-1)?.id;
   assert.ok(cursor);
-  const log = vi.spyOn(logging, "logEvent");
-
-  const again = pages.page(task, cursor);
-
-  expect(log).toHaveBeenCalledWith(
-    "debug",
-    "storage.read",
-    expect.objectContaining({ tally_rows: 0, cache: "hit" }),
-  );
+  const again = cachedPage(pages, task, cursor);
 
   assert.deepEqual(again.dropped, first.dropped);
   assert.deepEqual(again.events, []);
@@ -144,6 +135,27 @@ test("a turn reads from the previous turn's close through its own close", () => 
   // A turn that has not ended runs to the newest event.
   assert.deepEqual(pages.turn(task, 4), windowTurnActivity(log, 4));
   assert.equal(pages.turn(task, 4).events.length, 3);
+});
+
+test("a service restart separates the interrupted turn from the next one", () => {
+  const { store, task, write } = fixture();
+  store.event(task, "task.started", { turn: 1 });
+  write(1);
+  store.event(task, "task.interrupted", { reason: "service_restart" });
+  store.event(task, "task.queued");
+  store.event(task, "task.started", { turn: 2 });
+  endTurn(store, task, 2);
+
+  const pages = new ActivityPages(store);
+  const log = everything(store, task.id);
+
+  for (const [turn, expected] of [
+    [1, log.slice(0, 3)],
+    [2, log.slice(3)],
+  ] as const) {
+    assert.deepEqual(pages.turn(task, turn).events, expected);
+    assert.deepEqual(windowTurnActivity(log, turn).events, expected);
+  }
 });
 
 /** Saves and ends a turn as the service does, with queue changes before its status. */
@@ -182,24 +194,21 @@ test("a Codex poll tallies a late event that happened before its window", () => 
   assert.equal(next.next_cursor, log.at(-1)?.id);
   assert.equal(next.dropped?.count, 51);
 
-  const measure = store.reads.measure.bind(store.reads);
-  const works: ReadWork[] = [];
+  assert.deepEqual(cachedPage(pages, task, next.next_cursor ?? 0), next);
+});
 
-  vi.spyOn(store.reads, "measure").mockImplementation((operation, run) =>
-    measure(operation, (work) => {
-      works.push(work);
+function cachedPage(pages: ActivityPages, task: Task, cursor: number) {
+  const logEvent = vi.spyOn(logging, "logEvent");
+  const page = pages.page(task, cursor);
 
-      return run(work);
-    }),
+  expect(logEvent).toHaveBeenCalledExactlyOnceWith(
+    "debug",
+    "storage.read",
+    expect.objectContaining({ tally_rows: 0, cache: "hit" }),
   );
 
-  const again = pages.page(task, next.next_cursor ?? 0);
-
-  const counted = works.map((work) => work.tally_rows);
-
-  assert.deepEqual(again, next);
-  assert.deepEqual(counted, [0]);
-});
+  return page;
+}
 
 test("a Codex poll returns a late event inside its window and tallies the one it displaces", () => {
   const { store, task, write } = fixture("codex");

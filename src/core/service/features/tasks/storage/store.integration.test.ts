@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
 
 import { expect, test, vi } from "vitest";
 
-import { testDirectory } from "../../../../../../tests/support/helpers.ts";
 import { type Event } from "../../../../shared/events/types.ts";
 import { useIncrementalVacuum } from "../../../platform/database/database.ts";
 import * as logging from "../../../platform/logging/logger.ts";
@@ -139,15 +137,9 @@ test("task list searches follow renames and deletions, ignoring case in any scri
   assert.deepEqual(matches("merge"), []);
 });
 
-test("recent events return only the task's latest 200 in chronological order after owner checks", async (t) => {
-  const dir = await testDirectory(t, "task-recent-events-");
-  const store = testStore(join(dir, "tasks.sqlite"));
-
-  const task = {
-    ...storageTask("recent", "running"),
-    worker_profile: "reviewer" as const,
-  };
-
+test("recent events return only the task's latest 200 in chronological order after owner checks", () => {
+  const store = testStore();
+  const task = storageTask("recent", "running");
   store.save(task);
   const other = { ...task, id: "other" };
   store.save(other);
@@ -226,6 +218,26 @@ test("a failed transaction leaves state and events unwritten, notifies nobody an
   assert.equal(task.updated_at, updated);
   assert.equal(store.get(task.id, task.owner).status, "queued");
   assert.deepEqual(store.events(task.id, task.owner), []);
+  assert.deepEqual(heard, []);
+});
+
+test("an automatic SQLite rollback restores the live task and preserves the write error", () => {
+  const { store, task, heard } = transactionFixture();
+
+  store.database.client.exec(`CREATE TRIGGER fail BEFORE INSERT ON events
+    BEGIN SELECT RAISE(ROLLBACK, 'write failed'); END`);
+
+  assert.throws(
+    () =>
+      store.taskTransaction(task, () => {
+        task.status = "completed";
+        store.save(task);
+        store.event(task, "task.completed");
+      }),
+    /write failed/,
+  );
+
+  assert.deepEqual(task, store.get(task.id, task.owner));
   assert.deepEqual(heard, []);
 });
 
@@ -391,7 +403,12 @@ test("writes outside a transaction, and deletions, change only their owner's rev
   assert.notEqual(store.revision("alice"), alice);
   assert.equal(store.revision("bob"), bob);
 
-  store.delete(other.id, "bob");
+  vi.spyOn(store.database.client, "exec").mockImplementationOnce(() => {
+    throw new Error("vacuum failed");
+  });
+
+  assert.throws(() => store.delete(other.id, "bob"), /vacuum failed/);
+  assert.equal(store.find(other.id, "bob"), undefined);
   assert.notEqual(store.revision("bob"), bob);
 });
 
@@ -442,6 +459,15 @@ test("stored tasks read back as saved, with open provider state, and malformed o
 
   // A list reports the bad record rather than hiding it.
   assert.throws(() => store.list("alice", {}), /Stored task untitled/);
+
+  store.database.client.exec(
+    "UPDATE tasks SET body = 'null' WHERE id = 'untitled'",
+  );
+
+  assert.throws(
+    () => store.get("untitled", "alice"),
+    /Stored task untitled is malformed/,
+  );
 });
 
 test("stored events whose data isn't a JSON object fail with their id", () => {

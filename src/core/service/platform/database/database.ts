@@ -127,7 +127,8 @@ function transactions(client: DatabaseSync) {
 
         client.exec("COMMIT");
       } catch (error) {
-        client.exec("ROLLBACK");
+        // SQLite can roll back the whole transaction itself, for example on a full disk.
+        if (client.isTransaction) client.exec("ROLLBACK");
         onRollback?.();
         throw error;
       } finally {
@@ -188,9 +189,11 @@ export function openDatabase(
     enableForeignKeyConstraints: false,
   });
 
+  const connection = { client, ...transactions(client) };
+
   try {
     useWal(client);
-    migrate(client, migrations, path);
+    migrate(connection, migrations, path);
     client.exec("PRAGMA foreign_keys=ON");
     // Gives the query planner statistics for new indexes. Running it at each
     // open covers services that stop without closing the connection.
@@ -201,9 +204,8 @@ export function openDatabase(
   }
 
   return {
-    client,
+    ...connection,
     orm: drizzle({ client: reuseStatements(client) }),
-    ...transactions(client),
     close: () => client.close(),
   };
 }

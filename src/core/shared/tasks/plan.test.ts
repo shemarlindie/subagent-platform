@@ -18,7 +18,7 @@ test("items replace the plan and list changed steps only when the contents match
     },
   );
 
-  const revised = [...steps("completed", "in_progress", "pending")];
+  const revised = steps("completed", "in_progress", "pending");
 
   assert.deepEqual(applyPlanUpdate(current, { items: revised }), {
     kind: "updated",

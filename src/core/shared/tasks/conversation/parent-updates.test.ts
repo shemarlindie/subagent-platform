@@ -2,44 +2,20 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import { decodedEvent } from "../../events/decode.ts";
-import { startSchema, type Task } from "../model.ts";
+import { conversationTask, event } from "./conversation-test-harness.ts";
 import { parentUpdate } from "./parent-updates.ts";
 
-const task: Task = {
-  ...startSchema.parse({
-    provider: "claude",
-    repository: "/repo",
-    description: "Cache prices",
-  }),
-  id: "task",
-  title: "Cache prices",
-  owner: "alice",
-  created_by: "parent",
-  status: "completed",
-  created_at: "2026-10-07T10:00:00Z",
-  updated_at: "2026-10-07T10:00:00Z",
-  pending_steers: [],
-  queue: [],
-  turn: 2,
-  runtime_ms: 0,
-};
+const task = conversationTask("Cache prices");
 
 const reply = (turn: number) =>
-  decodedEvent({
-    id: turn,
-    task_id: "task",
-    type: "agent.reply",
-    timestamp: "2026-10-07T10:00:00Z",
-    data: {
-      text: "The cache has no store yet.",
-      turn,
-      wrap_up: {
-        recap: "PriceCache has no store.",
-        ask: "Which store?",
-        actions: [{ label: "SQLite" }],
-        blocked: true,
-      },
+  event(turn, "agent.reply", {
+    text: "The cache has no store yet.",
+    turn,
+    wrap_up: {
+      recap: "PriceCache has no store.",
+      ask: "Which store?",
+      actions: [{ label: "SQLite" }],
+      blocked: true,
     },
   });
 

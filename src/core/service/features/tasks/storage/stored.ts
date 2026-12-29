@@ -36,7 +36,7 @@ const eventRowSchema = createSelectSchema(events).omit({
   chat: true,
 });
 
-const eventDataSchema = z.record(z.string(), z.unknown());
+const storedObject = z.record(z.string(), z.unknown());
 
 // Stored records are checked for the fields that ownership, scheduling and
 // the queue depend on. Other fields, such as provider state, pass through
@@ -236,11 +236,7 @@ const fields = Object.keys(fieldColumns) as (keyof typeof fieldColumns)[];
 export function decodeTask(row: StoredTask, parts: TaskParts): Task {
   const record = `task ${row.id}`;
 
-  // The task schema checks the merged task, so the body needs no check alone.
-  const task = decodeStored(z.unknown(), row.body, record) as Record<
-    string,
-    unknown
-  >;
+  const task = decodeStored(storedObject, row.body, record);
 
   // An absent field is stored as null or false.
   for (const field of fields) {
@@ -276,7 +272,7 @@ export function decodeEvent(
   const event = {
     ...stored,
     task_id: taskId,
-    data: decodeStored(eventDataSchema, stored.data, `event ${stored.id}`),
+    data: decodeStored(storedObject, stored.data, `event ${stored.id}`),
   } satisfies EventEnvelope;
 
   return decodedEvent(event);
