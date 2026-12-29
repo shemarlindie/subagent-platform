@@ -26,19 +26,16 @@ export function ChatConversation({
   const { chat } = useSnapshot(["chat"]);
   const taskChat = task && chat?.task === task.id ? chat : undefined;
 
+  const items = taskChat?.items;
   const activeTurn = activeParentTurn(task);
 
   const rows = useMemo(() => {
-    if (!taskChat) return undefined;
+    if (!items) return undefined;
 
-    const { timeline, pinned } = childTurns(
-      taskChat.items,
-      task?.turn,
-      activeTurn,
-    );
+    const { timeline, pinned } = childTurns(items, task?.turn, activeTurn);
 
     return { items: groupImages(timeline), pinned };
-  }, [taskChat, task?.turn, activeTurn]);
+  }, [items, task?.turn, activeTurn]);
 
   const { agents, plan, historyCard } = useChatProgress(
     taskId,

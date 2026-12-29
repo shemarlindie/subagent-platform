@@ -4,13 +4,13 @@ import type { ProviderCommand } from "../../../../../core/shared/providers/types
 export const commandToken = (draft: string) =>
   /^\/[^\s/]*(?=\s|$)/.exec(draft)?.[0];
 
-/** The partial command the caret is in, such as `comp` in `/com|p the plan`. */
-export function commandQuery(draft: string, caret: number) {
-  const token = commandToken(draft);
+/** Match the full name or alias before painting it as a command. */
+export function draftCommand(commands: ProviderCommand[], token: string) {
+  const typed = token.slice(1);
 
-  return token && caret > 0 && caret <= token.length
-    ? token.slice(1)
-    : undefined;
+  return commands.find(
+    ({ name, aliases }) => name === typed || aliases.includes(typed),
+  );
 }
 
 /** Commands whose name, then an alias, starts with what's typed. */

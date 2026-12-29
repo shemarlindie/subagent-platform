@@ -14,6 +14,23 @@ import {
 import type { DraftFile } from "../../../attachments/draft-file.ts";
 import { Composer } from "./composer.tsx";
 
+function fakeSendTimer() {
+  vi.useFakeTimers();
+
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+
+const timeOut = () => act(() => vi.advanceTimersByTimeAsync(30000));
+
+function acknowledge(write: ReturnType<typeof deferred<unknown>>) {
+  return act(async () => {
+    write.resolve({});
+    await flush();
+  });
+}
+
 function setup() {
   onTestFinished(cleanup);
   const { controller } = setupController();
@@ -31,7 +48,13 @@ function setup() {
   const panel = () => (
     <ControllerContext.Provider value={controller}>
       <Tooltip.Provider>
-        <Composer key={opening} task={current} budgetApplyVersion={0} />
+        <Composer
+          key={opening}
+          taskId={current.id}
+          disabled={false}
+          task={current}
+          budgetApplyVersion={0}
+        />
       </Tooltip.Provider>
     </ControllerContext.Provider>
   );
@@ -103,10 +126,7 @@ test("a slow send shows progress and blocks repeated sends until acknowledgement
     "true",
   );
 
-  await act(async () => {
-    write.resolve({});
-    await flush();
-  });
+  await acknowledge(write);
 
   expect(reload).toHaveBeenCalledOnce();
   expect(input.value).toBe("");
@@ -162,10 +182,7 @@ test.each([false, true])(
     fireEvent.click(send);
     expect(tool).toHaveBeenCalledOnce();
 
-    await act(async () => {
-      write.resolve({});
-      await flush();
-    });
+    await acknowledge(write);
 
     const expected = editAfterReopen ? "New draft after reopening" : "";
     expect(view.queryByText("Sending…")).toBeNull();
@@ -246,16 +263,16 @@ test.each(["before rejection", "after rejection"])(
   },
 );
 
+const upload = {
+  source: "upload" as const,
+  name: "Spec.pdf",
+  summary: "User attached Spec.pdf.",
+  data: btoa("%PDF-1.4"),
+};
+
 test("a message sent while a file loads goes out with it", async () => {
   const { controller, view, input, type, enter, tool, write } = setup();
   const file = { id: 1, name: "Spec.pdf", size: 8 };
-
-  const upload = {
-    source: "upload" as const,
-    name: "Spec.pdf",
-    summary: "User attached Spec.pdf.",
-    data: btoa("%PDF-1.4"),
-  };
 
   const attach = (files: DraftFile[]) =>
     act(async () => {
@@ -272,10 +289,7 @@ test("a message sent while a file loads goes out with it", async () => {
   await attach([{ ...file, upload }]);
   expect(tool.mock.lastCall?.[1]?.attachments).toEqual([upload]);
 
-  await act(async () => {
-    write.resolve({});
-    await flush();
-  });
+  await acknowledge(write);
 
   expect(input.value).toBe("");
 });
@@ -299,11 +313,7 @@ test("a file that fails to load stops the send and keeps the draft", async () =>
 });
 
 test("a timed out send reuses its ID until a same-named file replaces the attachment", async () => {
-  vi.useFakeTimers();
-
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
+  fakeSendTimer();
 
   const { controller, view, input, send, type, enter, tool, write } = setup();
 
@@ -323,8 +333,6 @@ test("a timed out send reuses its ID until a same-named file replaces the attach
     act(() =>
       controller.session.update("task", "task-1", { files: [file(id, text)] }),
     );
-
-  const timeOut = () => act(() => vi.advanceTimersByTimeAsync(30000));
 
   type("Keep this message");
   attach(1, "first");
@@ -365,10 +373,7 @@ test("a timed out send reuses its ID until a same-named file replaces the attach
   expect(send.disabled).toBe(true);
   expect(controller.getSnapshot().busy).toBe(true);
 
-  await act(async () => {
-    replacement.resolve({});
-    await flush();
-  });
+  await acknowledge(replacement);
 
   expect(input.value).toBe("");
   expect(view.queryByRole("button", { name: "Remove notes.txt" })).toBeNull();
@@ -382,13 +387,6 @@ test("a draft file opens in the host through a staged copy that the send reuses"
   (controller as unknown as { patch(patch: object): void }).patch({
     host: { ...controller.getSnapshot().host, canOpenFiles: true },
   });
-
-  const upload = {
-    source: "upload" as const,
-    name: "Spec.pdf",
-    summary: "User attached Spec.pdf.",
-    data: btoa("%PDF-1.4"),
-  };
 
   act(() =>
     controller.session.update("task", "task-1", {
@@ -428,39 +426,27 @@ test("a draft file opens in the host through a staged copy that the send reuses"
     await flush();
   });
 
-  await act(async () => {
-    write.resolve({});
-    await flush();
-  });
+  await acknowledge(write);
 
   expect(input.value).toBe("");
   expect(view.queryByRole("button", { name: "Open Spec.pdf" })).toBeNull();
 });
 
 test("a late acknowledgement clears the timed out draft and error, so the same text sends anew", async () => {
-  vi.useFakeTimers();
-
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
+  fakeSendTimer();
 
   const { view, input, type, enter, tool, write } = setup();
   type("Continue");
   await enter();
   const original = tool.mock.calls[0];
 
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(30000);
-  });
+  await timeOut();
 
   expect(view.getByRole("alert").textContent).toContain(
     "Delivery could not be confirmed",
   );
 
-  await act(async () => {
-    write.resolve({});
-    await flush();
-  });
+  await acknowledge(write);
 
   expect(input.value).toBe("");
   expect(view.queryByRole("alert")).toBeNull();
@@ -468,37 +454,25 @@ test("a late acknowledgement clears the timed out draft and error, so the same t
   tool.mockResolvedValue({});
   type("Continue");
 
-  await act(async () => {
-    await enter();
-    await flush();
-  });
+  await enter();
 
   expect(tool.mock.calls[1]?.[1]).toMatchObject({ message: "Continue" });
   expect(tool.mock.calls[1]).not.toEqual(original);
 });
 
 test("a late acknowledgement keeps a newer draft and a newer error", async () => {
-  vi.useFakeTimers();
-
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
+  fakeSendTimer();
 
   const { controller, view, input, type, enter, write } = setup();
   type("Continue");
   await enter();
 
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(30000);
-  });
+  await timeOut();
 
   type("Something else");
   controller.session.update("task", "task-1", { composerError: "Newer" });
 
-  await act(async () => {
-    write.resolve({});
-    await flush();
-  });
+  await acknowledge(write);
 
   expect(input.value).toBe("Something else");
   expect(view.getByRole("alert").textContent).toBe("Newer");

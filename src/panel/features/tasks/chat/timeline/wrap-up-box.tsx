@@ -1,10 +1,6 @@
 import type { ConversationMessage } from "../../../../../core/shared/tasks/conversation/messages.ts";
-import {
-  useController,
-  useSnapshot,
-} from "../../../../app/state/controller-context.tsx";
+import { useController } from "../../../../app/state/controller-context.tsx";
 import { findTask } from "../../../../app/state/selectors.ts";
-import type { Task } from "../../../../app/state/types.ts";
 import { Button } from "../../../../shared/components/button/button.tsx";
 
 type WrapUpBoxProps = {
@@ -22,16 +18,15 @@ type WrapUpBoxProps = {
 export function WrapUpBox({ taskId, message, answerable }: WrapUpBoxProps) {
   const controller = useController();
 
-  const task = useSnapshot((state) =>
-    taskId ? findTask(state, taskId) : undefined,
-  );
-
   const wrapUp = message.wrap_up;
   if (!taskId || !wrapUp) return null;
   const actions = answerable ? (wrapUp.actions ?? []) : [];
 
-  const reply = (label: string, current: Task) =>
+  const reply = (label: string) =>
     controller.run(async () => {
+      const current = findTask(controller.getSnapshot(), taskId);
+      if (!current) return;
+
       const failure = await controller.taskActions.sendMessage(
         current,
         label,
@@ -45,14 +40,14 @@ export function WrapUpBox({ taskId, message, answerable }: WrapUpBoxProps) {
     <section className="wrap-up" aria-label="Wrap-up">
       <p className="wrap-up-recap">{wrapUp.recap}</p>
       {wrapUp.ask && <p className="wrap-up-ask">{wrapUp.ask}</p>}
-      {task && actions.length > 0 && (
+      {actions.length > 0 && (
         <div className="wrap-up-actions">
           {actions.map(({ label }, index) => (
             <Button
               key={label}
               className="card-action"
               variant={index === 0 ? "primary" : "default"}
-              onClick={() => reply(label, task)}
+              onClick={() => reply(label)}
             >
               {label}
             </Button>

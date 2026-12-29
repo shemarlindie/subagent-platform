@@ -49,16 +49,6 @@
       "count": 1
     }
   },
-  "src/panel/features/tasks/chat/composer/composer.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/panel/features/tasks/chat/timeline/chat-timeline.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/panel/features/tasks/evidence/evidence-tabs.tsx": {
     "complexity": {
       "count": 1

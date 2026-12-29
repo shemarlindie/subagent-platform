@@ -69,12 +69,12 @@ const message = (text: string): ConversationMessage => ({
   text,
 });
 
+const content = (text: string) => (
+  <ChatMessageView message={message(text)} worker="Claude" streaming />
+);
+
 test("streamed text eases new lines into view while same-line deltas keep their height", () => {
   const { animations } = streamingMotion();
-
-  const content = (text: string) => (
-    <ChatMessageView message={message(text)} worker="Claude" streaming />
-  );
 
   const view = render(content("First"));
   expect(animations).toHaveLength(0);
@@ -126,10 +126,6 @@ test("saving a streamed message continues from its displayed height without repl
 
 test("streamed paragraphs fade in without fading the ones already shown", () => {
   const { animations } = streamingMotion();
-
-  const content = (text: string) => (
-    <ChatMessageView message={message(text)} worker="Claude" streaming />
-  );
 
   const view = render(content("First"));
   view.rerender(content("First\n\nSecond"));
