@@ -6,7 +6,7 @@ import { Button } from "../../shared/components/button/button.tsx";
 import { Icon } from "../../shared/components/icons/icons.tsx";
 import { LoadingSwap } from "../../shared/components/loading-skeleton/loading-swap.tsx";
 import { errorMessage } from "../../shared/utils/error-message.ts";
-import { readAbout } from "./about-details.ts";
+import { ABOUT_PRODUCT, readAbout } from "./about-details.ts";
 import { SettingsSearchContext } from "./search/settings-search-context.ts";
 import type { settingsSearch } from "./search/settings-search.ts";
 import { SettingsAboutContent } from "./settings-about-content.tsx";
@@ -83,8 +83,8 @@ function SettingsAbout({ providers }: { providers: string[] }) {
             <Icon name="quiet-constellation" size={28} />
           </span>
           <div>
-            <h3>Subagent Platform</h3>
-            <p className="muted">Build with Claude and Codex together.</p>
+            <h3>{ABOUT_PRODUCT.name}</h3>
+            <p className="muted">{ABOUT_PRODUCT.description}</p>
           </div>
         </div>
       )}

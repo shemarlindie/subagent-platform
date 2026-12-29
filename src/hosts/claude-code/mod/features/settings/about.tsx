@@ -3,6 +3,7 @@ import type {
   ProviderAbout,
 } from "../../../../../core/shared/about/types.ts";
 import {
+  ABOUT_PRODUCT,
   aboutDiagnostics,
   aboutSections,
   readAbout,
@@ -108,9 +109,9 @@ export function About() {
   return (
     <Box flexDirection="column" gap="lg">
       <Box flexDirection="column">
-        <Text weight="semibold">Subagent Platform</Text>
+        <Text weight="semibold">{ABOUT_PRODUCT.name}</Text>
         <Text dimColor size="footnote">
-          Build with Claude and Codex together.
+          {ABOUT_PRODUCT.description}
         </Text>
       </Box>
       {sections.map(({ title, rows }) => (
