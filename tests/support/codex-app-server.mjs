@@ -464,7 +464,7 @@ lines.on("line", (line) => {
       error: fail
         ? {
             message: missing
-              ? "The model 'fixture' does not exist."
+              ? `{"detail":"The 'fixture' model is not supported when using Codex with a ChatGPT account."}`
               : "fixture failure",
           }
         : null,

@@ -381,7 +381,7 @@ it.for([
     await expect(run).rejects.toThrow("Root history unavailable");
   } else if (prompt === "removed model") {
     await expect(run).rejects.toThrow(
-      "fixture is unavailable. Choose another model and try again. The model 'fixture' does not exist.",
+      `fixture is unavailable. Choose another model and try again. {"detail":"The 'fixture' model is not supported when using Codex with a ChatGPT account."}`,
     );
   } else if (prompt === "fail" || prompt === "child failure") {
     await expect(run).rejects.toThrow("fixture failure");

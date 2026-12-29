@@ -450,7 +450,10 @@ export class ClaudeAgentProvider implements Provider {
         if (m.type === "assistant" && !m.parent_tool_use_id) {
           missingModel =
             m.error === "model_not_found"
-              ? (c.task.model ?? m.message.model)
+              ? (c.task.model ??
+                (m.message.model === "<synthetic>"
+                  ? "The default model"
+                  : m.message.model))
               : undefined;
         }
 

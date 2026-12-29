@@ -442,17 +442,25 @@ test("the main worker's text streams as deltas, and other stream frames are left
   assert.ok(!ctx.events.some((e) => e.type === "claude.activity"));
 });
 
-test("a confirmed missing model keeps Claude's explanation", async () => {
-  await assert.rejects(
-    replyTo(() => [
+test.each([
+  ["retired", "retired"],
+  ["<synthetic>", "The default model"],
+])(
+  "a confirmed missing model keeps Claude's explanation for %s",
+  async (model, name) => {
+    await assert.rejects(
+      replyTo(() => [
+        {
+          type: "assistant",
+          error: "model_not_found",
+          parent_tool_use_id: null,
+          message: { model, content: [], usage: {} },
+        },
+        { ...result("Unavailable for this account."), is_error: true },
+      ]),
       {
-        type: "assistant",
-        error: "model_not_found",
-        parent_tool_use_id: null,
-        message: { model: "retired", content: [], usage: {} },
+        message: `${name} is unavailable. Choose another model and try again. Unavailable for this account.`,
       },
-      { ...result("Unavailable for this account."), is_error: true },
-    ]),
-    /retired is unavailable. Choose another model and try again. Unavailable for this account./,
-  );
-});
+    );
+  },
+);
