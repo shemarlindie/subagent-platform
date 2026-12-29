@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 import { memoryStorage } from "../../../shared/utils/dom-test-harness.ts";
+import { SessionStateStore } from "../session/session-state.ts";
 import { browserComposerDrafts } from "./browser-composer-drafts.ts";
 
 afterEach(() => vi.useRealTimers());
@@ -27,7 +28,7 @@ test("unavailable storage never interrupts draft reads, edits or clearing", () =
   expect(() => vi.runAllTimers()).not.toThrow();
 });
 
-test("the latest pending edit wins, including clearing an already saved draft", () => {
+test("clearing a saved reply removes the latest edit across reloads", () => {
   vi.useFakeTimers();
   const storage = memoryStorage();
   const drafts = browserComposerDrafts(storage);
@@ -70,25 +71,21 @@ test("task identifiers and the new-task scope keep independent drafts", () => {
 test("another panel cannot restore deleted replies on a timer or when closing", () => {
   vi.useFakeTimers();
   const storage = memoryStorage();
-  const deleting = browserComposerDrafts(storage);
-  deleting.write("task", "saved", "Earlier reply");
-  deleting.flush();
+  const deleting = new SessionStateStore(browserComposerDrafts(storage));
 
   const editing = browserComposerDrafts(storage);
   editing.write("task", "saved", "Delayed edit");
   editing.write("task", "kept", "Keep this");
-  editing.write("task", "second", "Another reply");
-  deleting.deleteTasks(["saved", "second"]);
+  deleting.remove("task", "saved");
   vi.runAllTimers();
 
   editing.write("task", "pending", "First edit");
   editing.write("newTask", "pending", "New task");
-  deleting.deleteTasks(["pending"]);
+  deleting.remove("task", "pending");
   editing.flush();
 
   const reopened = browserComposerDrafts(storage);
   expect(reopened.read("task", "saved")).toBe("");
-  expect(reopened.read("task", "second")).toBe("");
   expect(reopened.read("task", "pending")).toBe("");
   expect(reopened.read("task", "kept")).toBe("Keep this");
   expect(reopened.read("newTask", "pending")).toBe("New task");

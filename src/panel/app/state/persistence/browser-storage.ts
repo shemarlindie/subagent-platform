@@ -12,11 +12,15 @@ export function writeString(
   key: string,
   text?: string,
 ) {
+  if (!storage) return false;
+
   try {
-    if (text) storage?.setItem(key, text);
-    else storage?.removeItem(key);
+    if (text) storage.setItem(key, text);
+    else storage.removeItem(key);
+
+    return true;
   } catch {
-    // The value remains available for this session.
+    return false;
   }
 }
 

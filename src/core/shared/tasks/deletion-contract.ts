@@ -60,3 +60,9 @@ export type TaskDeletionPreview = {
   sessionDeletion: SessionDeletionStatus;
   confirmation?: string;
 };
+
+/** Records the service deleted before returning a result or an error. */
+export type TaskDeletionReport = {
+  /** @elementMinLength 1 */
+  deleted_task_ids: string[];
+};

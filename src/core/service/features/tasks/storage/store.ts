@@ -175,10 +175,8 @@ export class Store {
    * deletion before returning space to the file system, which can fail.
    */
   delete(id: string, owner: string, onDeleted?: () => void) {
-    const removed = this.orm
-      .delete(tasks)
-      .where(and(eq(tasks.id, id), eq(tasks.owner, owner)))
-      .run();
+    const target = and(eq(tasks.id, id), eq(tasks.owner, owner));
+    const removed = this.orm.delete(tasks).where(target).run();
 
     if (!removed.changes) throw new Error("Task not found");
     if (onDeleted) this.database.afterCommit(onDeleted);
@@ -195,7 +193,11 @@ export class Store {
   markChanged(owner: string) {
     const changed = this.changed;
 
-    if (!changed) return this.announce([owner]);
+    if (!changed) {
+      this.announce([owner]);
+
+      return;
+    }
 
     if (!changed.size) this.database.afterCommit(() => this.announce(changed));
     changed.add(owner);

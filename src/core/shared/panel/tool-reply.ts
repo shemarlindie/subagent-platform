@@ -1,4 +1,5 @@
 import { SendRejectedError } from "../tasks/conversation/send-errors.ts";
+import type { TaskDeletionReport } from "../tasks/deletion-contract.ts";
 import {
   deletedTaskIds,
   PartialDeletionError,
@@ -7,8 +8,7 @@ import {
 export type ToolFailure = {
   error: string;
   send_rejected?: true;
-  deleted_task_ids?: string[];
-};
+} & Partial<TaskDeletionReport>;
 
 export type ToolReply = { result: unknown } | ToolFailure;
 
