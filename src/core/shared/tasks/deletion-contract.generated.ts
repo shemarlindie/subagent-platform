@@ -54,5 +54,5 @@ export const taskDeletionPreviewSchema = z.strictObject({
 });
 
 export const taskDeletionReportSchema = z.object({
-  deleted_task_ids: z.array(z.string().min(1)),
+  deleted_task_ids: z.array(z.string()),
 });

@@ -177,11 +177,12 @@ export class SessionStateStore {
 
   remove<S extends SessionScope>(scope: S, id: string) {
     // Deletion can include tasks this panel never opened.
-    if (scope === "task") this.drafts?.write("task", id, "");
+    if (scope === "task" || scope === "newTask") {
+      this.drafts?.write(scope, id, "");
+    }
+
     const entry = this.entries[scope].get(id);
     if (!entry) return;
-
-    if (scope === "newTask") this.drafts?.write("newTask", id, "");
 
     // Keep subscriptions attached when a request is cleared before unmounting.
     if (entry.listeners.size) {
