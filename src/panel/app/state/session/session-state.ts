@@ -184,7 +184,7 @@ export class SessionStateStore {
     const entry = this.entries[scope].get(id);
     if (!entry) return;
 
-    // Keep subscriptions attached when a request is cleared before unmounting.
+    // Keep subscriptions attached if state clears before the component unmounts.
     if (entry.listeners.size) {
       entry.value = defaults[scope]() as SessionState<S>;
       entry.listeners.forEach((listener) => listener());

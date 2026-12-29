@@ -56,7 +56,12 @@ test("choosing a task from outside the list opens its collapsed group", async ()
   await userEvent.click(toggle("b"));
   assert.deepEqual(rows("b"), []);
 
-  update({ selected: "b0" });
+  const pinned = named("b1", "/repo/b", { pin_position: 0 });
+  update({ tasks: [...tasks, pinned], selected: "b1" });
+  update({ tasks: [...tasks, named("b1", "/repo/b")] });
+  assert.deepEqual(rows("b"), []);
+
+  update({ tasks, selected: "b0" });
   assert.deepEqual(rows("b"), ["b0"]);
 
   await userEvent.click(toggle("b"));

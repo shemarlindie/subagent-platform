@@ -129,6 +129,7 @@ export function TaskList() {
 
   const projectGroups = useProjectGroups(
     rows.groups,
+    list.tasks,
     list.search,
     current,
     (project) => controller.readCompletedPaging.showMore(project),

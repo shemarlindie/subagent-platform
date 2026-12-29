@@ -56,6 +56,8 @@ export function ProjectArchive({
   const [previous, setPrevious] = useState<Task[]>();
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [deleting, setDeleting] = useState<string[]>([]);
+  // A cancelled review can still be mounted while it animates out.
+  const [reviewId, setReviewId] = useState(0);
   const [pending, setPending] = useState(false);
 
   // Undo and partial deletion can shrink the reviewed set, never expand it.
@@ -100,6 +102,11 @@ export function ProjectArchive({
 
       if (failure) throw new TaskChangeError(failure);
     });
+
+  const reviewDeletion = () => {
+    setReviewId((id) => id + 1);
+    setDeleting(targets.map((task) => task.id));
+  };
 
   const remove = (deleteReviewed: () => Promise<void>) =>
     act(async () => {
@@ -180,7 +187,7 @@ export function ProjectArchive({
                     className="archive-delete"
                     disabled={locked}
                     data-action="delete"
-                    onClick={() => setDeleting(targets.map((task) => task.id))}
+                    onClick={reviewDeletion}
                   >
                     Delete {scope}
                   </Button>
@@ -188,6 +195,7 @@ export function ProjectArchive({
               </div>
               <Presence show={confirming}>
                 <ArchiveDeleteConfirm
+                  key={reviewId}
                   taskIds={deleting}
                   pending={disabled}
                   onCancel={() => setDeleting([])}
