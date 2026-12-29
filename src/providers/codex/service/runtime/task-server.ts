@@ -12,6 +12,8 @@ export interface LaunchSettings {
   executable: string;
   args: string[];
   env: NodeJS.ProcessEnv;
+  /** Physical home already checked for this launch, if any. */
+  discoveryHome?: string;
 }
 
 /**
@@ -19,12 +21,14 @@ export interface LaunchSettings {
  * when its input closes, so it never outlives the service.
  */
 export class TaskServer {
-  private child?: ChildProcessByStdio<Writable, Readable, null>;
-  /** Present until the server answers its first request. */
-  private pendingLaunch?: string;
+  private constructor(
+    private child: ChildProcessByStdio<Writable, Readable, null>,
+    private pendingLaunch: string | undefined,
+    private discoveryHome?: string,
+  ) {}
 
-  async start(settings: LaunchSettings, workspace: string) {
-    this.pendingLaunch = settings.env.CODEX_HOME
+  static async start(settings: LaunchSettings, workspace: string) {
+    const hint = settings.env.CODEX_HOME
       ? `Check CODEX_HOME (${settings.env.CODEX_HOME}) and the CLI configuration. Launch folder: ${workspace}.`
       : `Check the CLI configuration. Launch folder: ${workspace}.`;
 
@@ -36,10 +40,10 @@ export class TaskServer {
       stdio: ["pipe", "pipe", "ignore"],
     });
 
-    this.child = child;
-
     try {
       await once(child, "spawn");
+
+      return new TaskServer(child, hint, settings.discoveryHome);
     } catch (error) {
       if (
         ["ENOENT", "ENOTDIR"].includes(
@@ -60,11 +64,15 @@ export class TaskServer {
   /** Initializes the server. A server that exits first failed to start. */
   async connect() {
     const { child } = this;
-    if (!child) throw new Error("Codex did not start.");
 
     try {
       const client = await AppServerClient.connect(child.stdin, child.stdout);
       this.pendingLaunch = undefined;
+
+      // A symlink can move between discovery and launching this server.
+      if (this.discoveryHome && client.home !== this.discoveryHome) {
+        throw new Error("The Codex home changed during discovery. Retry.");
+      }
 
       return client;
     } catch (error) {
@@ -86,7 +94,6 @@ export class TaskServer {
    */
   async retire() {
     const { child } = this;
-    if (!child) return;
 
     if (this.pendingLaunch !== undefined) {
       child.kill("SIGKILL");
@@ -129,8 +136,7 @@ export async function withTaskServer<T>(
   launch: LaunchSettings,
   read: (client: AppServerClient) => Promise<T>,
 ) {
-  const server = new TaskServer();
-  await server.start(launch, cwd);
+  const server = await TaskServer.start(launch, cwd);
 
   try {
     return await read(await server.connect());

@@ -16,6 +16,7 @@ import type {
 } from "../../../../core/service/features/providers/types.ts";
 import { logError } from "../../../../core/service/platform/logging/logger.ts";
 import { unavailableModel } from "../../../../core/shared/providers/model-errors.ts";
+import { resolvedModel } from "../../../../core/shared/providers/policy.ts";
 import type { ProviderCommand } from "../../../../core/shared/providers/types.ts";
 import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { storedOptions } from "../../shared/settings.ts";
@@ -28,7 +29,7 @@ import { commandList } from "./commands.ts";
 import type { Submission } from "./dispatch-turn.ts";
 import { terminalOutput } from "./finish-turn.ts";
 import { promptReceived } from "./native-history.ts";
-import { runNativeTurn, type CodexTurnSettings } from "./native-turn.ts";
+import { runNativeTurn } from "./native-turn.ts";
 import { cleanTerminals } from "./retained-execution.ts";
 import { setRootArchived } from "./session-root.ts";
 import { deleteSessionTree, sessionTree } from "./session-tree.ts";
@@ -49,7 +50,11 @@ export interface CodexRuntimeOptions {
   /** Where Codex starts for reads without a task folder. A relative CODEX_HOME resolves from here. */
   serviceFolder: string;
   sessionLaunch(): Promise<LaunchSettings>;
-  settings(task: Task, retryFailed: boolean): Promise<CodexTurnSettings>;
+  settings(
+    task: Task,
+    retryFailed: boolean,
+  ): Promise<LaunchSettings & { discoveryHome: string }>;
+  taskModels: NonNullable<Provider["taskModels"]>;
   fullEvents?: boolean;
 }
 
@@ -94,7 +99,11 @@ export class CodexProvider implements Provider {
     slash_commands: true,
   };
 
-  constructor(private options: CodexRuntimeOptions) {}
+  readonly taskModels: CodexRuntimeOptions["taskModels"];
+
+  constructor(private options: CodexRuntimeOptions) {
+    this.taskModels = options.taskModels;
+  }
 
   readonly retainsExecution = true;
   readonly sessionDeletionScope = "tree";
@@ -168,8 +177,6 @@ export class CodexProvider implements Provider {
   }
 
   async commands(task: Task) {
-    // Slash commands always start a new turn.
-    task = { ...task, turn: task.turn + 1 };
     const cwd = taskFolder(task);
 
     const settings = await this.options
@@ -180,11 +187,9 @@ export class CodexProvider implements Provider {
       storedOptions.parse(task.provider_options?.codex);
 
     const discover = () =>
-      withTaskServer(cwd, settings, async (client) => {
-        client.verifyDiscoveryHome(settings.discoveryHome);
-
-        return commandList((await readWorkspaceSkills(client, task)).available);
-      });
+      withTaskServer(cwd, settings, async (client) =>
+        commandList((await readWorkspaceSkills(client, task)).available),
+      );
 
     const key = JSON.stringify([
       task.repository,
@@ -206,26 +211,33 @@ export class CodexProvider implements Provider {
       throw new Error("Missing task execution context.");
     }
 
-    const holdPrompt = (error: unknown): never => {
+    let state: ExecutionState;
+    let server: TaskServer;
+
+    try {
+      const { task } = ctx;
+      const settings = await this.options.settings(task, true);
+      let model = task.model;
+
+      if (!model || model === "default") {
+        model = resolvedModel(await this.taskModels(task));
+
+        if (!model) throw new Error("Choose a Codex model in task settings.");
+      }
+
+      state = {
+        policy: { model },
+        observed: [],
+        baseline: baseline(task),
+        promptId: ctx.execution.submissionId ?? randomUUID(),
+        dispatched: false,
+      };
+
+      server = await TaskServer.start(settings, ctx.task.workspace);
+    } catch (error) {
       ctx.promptHeld();
       throw error;
-    };
-
-    const settings = await this.options
-      .settings(ctx.task, true)
-      .catch(holdPrompt);
-
-    const server = new TaskServer();
-
-    const state: ExecutionState = {
-      policy: { model: settings.model },
-      observed: [],
-      baseline: baseline(ctx.task),
-      promptId: ctx.execution.submissionId ?? randomUUID(),
-      dispatched: false,
-    };
-
-    await server.start(settings, ctx.task.workspace).catch(holdPrompt);
+    }
 
     return this.execute(server, ctx, state, {
       text: prompt,

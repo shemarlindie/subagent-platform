@@ -178,7 +178,7 @@ it("assigns a new worktree chat to the Desktop project rooted at its repository"
   expect(start?.[1]).not.toHaveProperty("modelProvider");
 });
 
-it("runs an explicit model after readiness expires during a catalog outage", async () => {
+it("runs an explicit model and lists skills during a catalog outage after readiness expires", async () => {
   const { c, store, provider, mode, input } = await setupCodex();
   await writeFile(mode, "catalog outage");
   expect((await provider.readiness()).ready).toBe(true);
@@ -187,9 +187,13 @@ it("runs an explicit model after readiness expires during a catalog outage", asy
 
   const task = await c.start("alice", input, testHost);
 
-  expect(await finished(store, task.id)).toMatchObject({ status: "completed" });
-  const calls = await readFile(mode + ".calls", "utf8");
-  expect(calls).not.toContain("model/list");
+  const completed = await finished(store, task.id);
+  expect(completed.status, completed.error).toBe("completed");
+
+  const commands = await provider.commands({ ...completed, model: "default" });
+  expect(commands.map(({ name }) => name)).toContain("notebook");
+  expect(await readFile(mode + ".calls", "utf8")).not.toContain("model/list");
+
   // A new task can recover immediately after a cached sign-in failure.
   await writeFile(mode, "signed-out");
   expect((await provider.readiness({ refresh: true })).ready).toBe(false);
