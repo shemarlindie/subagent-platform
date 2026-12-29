@@ -7,15 +7,10 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import type { Controller } from "../../../app/state/controller.ts";
+import { stubProperty } from "../../../shared/utils/dom-test-harness.ts";
 import { FileLinkContext } from "./file-link-context.ts";
 import { linkKind } from "./link-kind.ts";
 import { MarkdownView } from "./markdown-view.tsx";
-
-Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
-  configurable: true,
-  writable: true,
-  value: true,
-});
 
 afterEach(cleanup);
 
@@ -131,21 +126,35 @@ test("fenced code copies its source text without highlight markup", async () => 
   expect(report).not.toHaveBeenCalled();
 });
 
-test("footnotes stay unique across views and jump within their own", () => {
-  const scrolled: string[] = [];
+function scrollTargets() {
+  const targets: HTMLElement[] = [];
 
-  HTMLElement.prototype.scrollIntoView = vi.fn(function (this: HTMLElement) {
-    scrolled.push(this.id);
-  });
+  stubProperty(
+    HTMLElement.prototype,
+    "scrollIntoView",
+    function (this: HTMLElement) {
+      targets.push(this);
+    },
+  );
 
-  const content = "Claim[^1].\n\n[^1]: Source.";
+  return targets;
+}
 
-  const { container } = render(
+function renderPair(content: string) {
+  return render(
     <>
       <MarkdownView content={content} />
       <MarkdownView content={content} />
     </>,
   );
+}
+
+test("footnotes stay unique across views and jump within their own", () => {
+  const scrolled = scrollTargets();
+
+  const content = "Claim[^1].\n\n[^1]: Source.";
+
+  const { container } = renderPair(content);
 
   const ids = [...container.querySelectorAll("li[id]")].map((li) => li.id);
   expect(new Set(ids).size).toBe(2);
@@ -154,25 +163,16 @@ test("footnotes stay unique across views and jump within their own", () => {
   assert.ok(reference);
   expect(reference.hasAttribute("target")).toBe(false);
   fireEvent.click(reference);
-  expect(scrolled).toEqual([ids[1]]);
+  expect(scrolled.map((target) => target.id)).toEqual([ids[1]]);
 });
 
 test("heading links jump to their heading in the same view", () => {
-  const scrolled: HTMLElement[] = [];
-
-  HTMLElement.prototype.scrollIntoView = vi.fn(function (this: HTMLElement) {
-    scrolled.push(this);
-  });
+  const scrolled = scrollTargets();
 
   const content =
     "[Go](#next-steps) [Caps](#Next-Steps)\n\n## Next steps\n\nDone.";
 
-  const { container } = render(
-    <>
-      <MarkdownView content={content} />
-      <MarkdownView content={content} />
-    </>,
-  );
+  const { container } = renderPair(content);
 
   const headings = [...container.querySelectorAll("h2")];
   expect(new Set(headings.map((heading) => heading.id)).size).toBe(2);
@@ -187,12 +187,11 @@ test("heading links jump to their heading in the same view", () => {
 });
 
 test("a malformed fragment link is harmless", () => {
-  const scrollIntoView = vi.fn();
-  HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  const scrolled = scrollTargets();
   render(<MarkdownView content="[bad](#100%)" />);
 
   expect(() => fireEvent.click(screen.getByText("bad"))).not.toThrow();
-  expect(scrollIntoView).not.toHaveBeenCalled();
+  expect(scrolled).toHaveLength(0);
 });
 
 test("HTML shows as literal text, never as elements", () => {

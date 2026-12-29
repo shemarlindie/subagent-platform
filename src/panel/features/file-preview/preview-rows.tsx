@@ -13,18 +13,17 @@ type Props<T> = {
 export function PreviewRows<T>({ rows, tableBody, children }: Props<T>) {
   const blocks: ReactNode[] = [];
   const first = tableBody ? 1 : 0;
-  // Before measurement: a source line is 11px at 1.6 line height, a table row includes padding.
-  const height = tableBody ? 27 : 17.6;
 
   for (let start = first; start < rows.length; start += 200) {
     const end = Math.min(start + 200, rows.length);
+    const count = end - start;
 
     blocks.push(
       <LazyBlock
         key={start}
         as={tableBody ? "tbody" : "div"}
         eager={start === first}
-        estimate={(end - start) * height}
+        estimate={tableBody ? count * 27 : `${count}lh`}
       >
         {() =>
           rows

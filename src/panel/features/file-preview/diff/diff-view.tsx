@@ -1,15 +1,11 @@
-import { useMemo } from "react";
-
 import { DiffFile } from "./diff-file.tsx";
-import { parseDiffFiles } from "./diff-format.ts";
+import type { ParsedDiffFile } from "./diff-format.ts";
 
 type DiffViewProps = {
-  content: string;
+  files: ParsedDiffFile[];
 };
 
-export function DiffView({ content }: DiffViewProps) {
-  const files = useMemo(() => parseDiffFiles(content), [content]);
-
+export function DiffView({ files }: DiffViewProps) {
   return (
     <div className="diff-view">
       {files.map((file, index) => (

@@ -1,6 +1,7 @@
-import { memo, useMemo } from "react";
+import { memo } from "react";
 
 import { CodeView } from "./code/code-view.tsx";
+import type { ParsedDiffFile } from "./diff/diff-format.ts";
 import { DiffView } from "./diff/diff-view.tsx";
 import {
   delimiterOf,
@@ -16,31 +17,24 @@ import { TableView } from "./table/table-view.tsx";
 type FileViewerProps = {
   file: PreviewFile;
   view: FileView;
+  diff: ParsedDiffFile[];
 };
 
 // Skip rebuilding a large view tree during urgent tab switches.
 export const FileViewer = memo(function FileViewer({
   file,
   view,
+  diff,
 }: FileViewerProps) {
-  const rows = useMemo(
-    () =>
-      view === "table" ? parseDelimited(file.content, delimiterOf(file)) : [],
-    [file, view],
-  );
-
-  const source = useMemo(
-    () => (view === "source" ? fileSource(file) : undefined),
-    [file, view],
-  );
-
   switch (view) {
     case "preview":
       return <MarkdownView content={file.content} />;
     case "diff":
-      return <DiffView content={file.content} />;
+      return <DiffView files={diff} />;
     case "table":
-      return <TableView rows={rows} />;
+      return (
+        <TableView rows={parseDelimited(file.content, delimiterOf(file))} />
+      );
     case "image":
       return (
         <div className="image-view">
@@ -48,6 +42,6 @@ export const FileViewer = memo(function FileViewer({
         </div>
       );
     case "source":
-      return source ? <CodeView {...source} /> : null;
+      return <CodeView {...fileSource(file)} />;
   }
 });
