@@ -39,6 +39,8 @@ export function startTaskArguments(
     ? "current_repo"
     : values.workspace_strategy;
 
+  // The provider is sent separately. A tagged provider default is still explicit.
+  const { model } = splitModel(values.model.trim());
   const worker = workerFor(provider, values.profile, workers);
   const { permissions, value } = taskPermission(worker, values.permission_mode);
 
@@ -62,9 +64,10 @@ export function startTaskArguments(
     description: values.description,
     provider,
     worker_profile: values.profile,
-    // The worker already follows a tagged model's provider.
-    model: splitModel(values.model).model,
-    reasoning_effort: values.reasoning_effort,
+    ...(model && { model }),
+    ...(values.reasoning_effort !== "default" && {
+      reasoning_effort: values.reasoning_effort,
+    }),
     ...(values.speed !== "default" && { speed: values.speed }),
     revision: strategy === "current_repo" ? "HEAD" : values.revision,
     workspace_strategy: strategy,

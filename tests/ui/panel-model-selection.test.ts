@@ -92,11 +92,8 @@ test("discovered model metadata offers suggestions, and an unsupported inherited
   await enterTask(user, "Check discovered metadata");
   await user.click(screen.getByRole("button", { name: "Start task" }));
 
-  // The start skips the saved High, as the model can't run it.
-  assert.equal(
-    (await startedTask(panel.transport)).args.reasoning_effort,
-    "default",
-  );
+  const { args } = await startedTask(panel.transport);
+  assert.ok(!("reasoning_effort" in args));
 });
 
 test("runtime default model metadata blocks unsupported effort and permits native default reasoning", async (t) => {
@@ -124,8 +121,8 @@ test("runtime default model metadata blocks unsupported effort and permits nativ
     "Default",
   );
 
-  assert.equal(args.model, "");
-  assert.equal(args.reasoning_effort, "default");
+  assert.ok(!("model" in args));
+  assert.ok(!("reasoning_effort" in args));
 });
 
 test("unknown model metadata keeps generic reasoning choices and accepts custom model IDs", async (t) => {
@@ -175,6 +172,7 @@ test("model selection retains unsupported effort on Claude and blocks submission
     "high",
   );
 
+  assert.ok(!("model" in args));
   assert.equal(args.reasoning_effort, "high");
 });
 
@@ -280,5 +278,5 @@ test("Start waits for the project's workers, which say whether the model's provi
   await panel.user.click(start);
   const { args } = await startedTask(panel.transport);
   assert.equal(args.provider, "fixture");
-  assert.equal(args.model, "");
+  assert.ok(!("model" in args));
 });

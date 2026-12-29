@@ -54,11 +54,11 @@ Their read progress and retry logic live in
 worker profile and follow the same
 [provider selection rules](configuration.md#provider-selection).
 
-The forms submit `model: ""` to inherit the model and
-`reasoning_effort: "default"` to inherit the reasoning level. The service
-preserves these choices through project approval. If policy blocks an inherited
-model, the service falls back to the worker’s default. If the user explicitly
-chose the same model, the service rejects the request.
+Each form omits `model` when the task inherits its model and `reasoning_effort`
+when it inherits its reasoning level. The service preserves these choices
+through project approval. If policy blocks an inherited model, the service falls
+back to the worker’s default. If the user explicitly chose the same model, the
+service rejects the request.
 
 ## Shared controls
 
