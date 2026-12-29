@@ -19,6 +19,19 @@ export async function freePort() {
   return port;
 }
 
+/** Probe once so each runner can poll with its own startup deadline. */
+export async function serviceReady(origin: string) {
+  try {
+    const response = await fetch(`${origin}/health`, {
+      signal: AbortSignal.timeout(1000),
+    });
+
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Seed a private discovery address that the packaged launcher can move if occupied. */
 export async function packagedService(data: string): Promise<Service> {
   await mkdir(data, { recursive: true, mode: 0o700 });

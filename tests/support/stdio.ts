@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -14,6 +15,9 @@ export async function proxy(
   overrides: Record<string, string> = {},
   entry = "dist/stdio.js",
 ) {
+  const path = resolve(entry);
+  assert.ok(existsSync(path), `Missing ${entry}. Run npm run build first.`);
+
   const client = new Client(
     { name: "stdio-proxy-test", version: "1" },
     { capabilities: { elicitation: { form: {} } } },
@@ -21,7 +25,7 @@ export async function proxy(
 
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [resolve(entry)],
+    args: [path],
     env: serviceEnv(service, overrides),
     stderr: "pipe",
   });

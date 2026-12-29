@@ -7,7 +7,8 @@ import { test, type TestContext } from "vitest";
 
 import { testHost } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
-import { startSchema, type Task } from "../../../shared/tasks/model.ts";
+import { testTask } from "../../../../../tests/support/task.ts";
+import type { Task } from "../../../shared/tasks/model.ts";
 import type { ReadCompletedPaging } from "../../../shared/tasks/read-completed-pages.ts";
 import { projectFixture } from "../../features/projects/projects-test-harness.ts";
 import { Control } from "../../features/tasks/runtime/control.ts";
@@ -39,25 +40,13 @@ async function fixture(t: TestContext) {
     repository: string,
     overrides: Partial<Task> = {},
   ) => {
-    const task: Task = {
-      ...startSchema.parse({
-        provider: "claude",
-        description: "Review",
-        repository,
-      }),
+    const task = testTask({
       id,
-      title: "Review",
-      owner: "alice",
+      repository,
       status: "running",
-      created_at: "2026-01-01T00:00:00.000Z",
-      updated_at: "2026-01-01T00:00:00.000Z",
-      created_by: "user",
-      pending_steers: [],
-      queue: [],
       turn: 0,
-      runtime_ms: 0,
       ...overrides,
-    };
+    });
 
     store.save(task);
 
