@@ -1,20 +1,20 @@
 import { Combobox } from "@base-ui/react/combobox";
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useAutoList } from "../motion/auto-list.ts";
 import {
   matchesLookupOption,
   visibleLookupOptions,
 } from "./lookup-matching.ts";
-import {
-  SELECT_ACTION_VALUE,
-  type SelectAction,
-  type SelectFieldProps,
-  type SelectOption,
-} from "./select-field.tsx";
+import type { SelectFieldProps, SelectOption } from "./select-field.tsx";
 import { SelectItem } from "./select-item.tsx";
 import { SelectTrigger } from "./select-trigger.tsx";
 import { useMenuOptions } from "./use-menu-options.ts";
+import {
+  SELECT_ACTION_VALUE,
+  useSelectAction,
+  type SelectAction,
+} from "./use-select-action.ts";
 
 type LookupFieldProps = SelectFieldProps & {
   value: string;
@@ -58,8 +58,7 @@ export function LookupField(props: LookupFieldProps) {
     ? [...groups, { value: SELECT_ACTION_VALUE, items: [SELECT_ACTION_VALUE] }]
     : groups;
 
-  // Like ChipSelect, the action waits for the list to close and return focus.
-  const actionChosen = useRef(false);
+  const selection = useSelectAction(props.onValueChange, action);
 
   const choose = (
     value: string | null,
@@ -74,8 +73,7 @@ export function LookupField(props: LookupFieldProps) {
       return;
     }
 
-    if (value === SELECT_ACTION_VALUE) actionChosen.current = true;
-    else props.onValueChange(value ?? "");
+    selection.onValueChange(value);
   };
 
   const rootProps = {
@@ -84,11 +82,7 @@ export function LookupField(props: LookupFieldProps) {
     disabled: props.disabled || props.loading,
     // Enter picks the first match without arrowing to it.
     autoHighlight: true,
-    onOpenChangeComplete: (open: boolean) => {
-      if (open || !actionChosen.current) return;
-      actionChosen.current = false;
-      action?.onSelect();
-    },
+    onOpenChangeComplete: selection.onOpenChangeComplete,
     itemToStringLabel: (value: string) =>
       value === SELECT_ACTION_VALUE
         ? (action?.label ?? value)

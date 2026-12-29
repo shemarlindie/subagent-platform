@@ -7,6 +7,8 @@ import {
   useState,
 } from "react";
 
+import { measureOnResize } from "../../utils/measure-on-resize.ts";
+
 export type EditableTextProps = {
   value: string;
   label: string;
@@ -67,7 +69,7 @@ export function EditableText({
     const element = measure.current;
     if (!element) return;
 
-    const update = () => {
+    return measureOnResize(element, () => {
       const lineHeight = parseFloat(getComputedStyle(element).lineHeight) || 28;
       const textHeight = element.getBoundingClientRect().height;
       const multiline = textHeight > lineHeight + 1;
@@ -78,14 +80,7 @@ export function EditableText({
           ? previous
           : { multiline, height },
       );
-    };
-
-    update();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-
-    return () => observer.disconnect();
+    });
   }, [draft, editing, value]);
 
   // Native fields can scroll the caret while the new wrapped height is being

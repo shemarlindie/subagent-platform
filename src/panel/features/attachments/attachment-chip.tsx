@@ -1,5 +1,3 @@
-import { useRef, useState, type CSSProperties } from "react";
-
 import type { MessageAttachment } from "../../../core/shared/attachments/model.ts";
 import { Icon } from "../../shared/components/icons/icons.tsx";
 import { MiddleEllipsis } from "../../shared/components/middle-ellipsis.tsx";
@@ -12,6 +10,7 @@ import {
   displayTitle,
 } from "./attachment-display.ts";
 import { attachmentIcon } from "./attachment-icon.ts";
+import { useChipTooltip } from "./use-chip-tooltip.ts";
 
 type AttachmentChipContentProps = { attachment: MessageAttachment };
 
@@ -36,15 +35,6 @@ export function AttachmentChipContent({
   );
 }
 
-/** Whether the title, or a split title's start, is cut off. */
-export function titleTruncated(chip: HTMLElement | null) {
-  const title = chip?.querySelector<HTMLElement>(".middle-ellipsis");
-
-  return [title, ...(title?.children ?? [])].some(
-    (part) => part && part.scrollWidth > part.clientWidth,
-  );
-}
-
 type AttachmentChipProps = {
   attachment: MessageAttachment;
   /** A narrow row truncates the first chip's title to this width. */
@@ -61,18 +51,10 @@ export function AttachmentChip({
   maxWidth,
   onOpen,
 }: AttachmentChipProps) {
-  const chip = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const [truncated, setTruncated] = useState(false);
+  const { chip, open, truncated, onOpenChange } =
+    useChipTooltip<HTMLButtonElement>();
+
   const [opening, run] = useSingleFlight();
-
-  const style: CSSProperties | undefined =
-    maxWidth === undefined ? undefined : { maxWidth };
-
-  const handleOpenChange = (next: boolean) => {
-    if (next) setTruncated(titleTruncated(chip.current));
-    setOpen(next);
-  };
 
   return (
     <TooltipWrapper
@@ -89,13 +71,13 @@ export function AttachmentChip({
       }
       triggerLabel={`${attachment.title}, ${attachmentSize(attachment)}. ${attachment.summary}`}
       open={open}
-      onOpenChange={handleOpenChange}
+      onOpenChange={onOpenChange}
     >
       <button
         ref={chip}
         type="button"
         className="attachment-chip"
-        style={style}
+        style={maxWidth === undefined ? undefined : { maxWidth }}
         aria-busy={opening || undefined}
         onClick={() => run(onOpen)}
       >

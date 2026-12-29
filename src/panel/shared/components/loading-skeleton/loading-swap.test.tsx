@@ -2,6 +2,7 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { MOTION } from "../motion/motion-utils.ts";
 import { LOADING_SKELETON_CONFIG } from "./loading-skeleton-config.ts";
 import { LoadingSkeleton, SkeletonShape } from "./loading-skeleton.tsx";
 import { LoadingSwap } from "./loading-swap.tsx";
@@ -12,10 +13,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function panel(loading: boolean) {
+function panel(loading: boolean, onSettled?: () => void) {
   return (
     <LoadingSwap
       loading={loading}
+      onSettled={onSettled}
       skeleton={
         <LoadingSkeleton label="Loading records">
           <SkeletonShape />
@@ -27,9 +29,9 @@ function panel(loading: boolean) {
   );
 }
 
-function advanceSkeletonDelay() {
+function advance(milliseconds: number) {
   act(() => {
-    vi.advanceTimersByTime(LOADING_SKELETON_CONFIG.delay);
+    vi.advanceTimersByTime(milliseconds);
   });
 }
 
@@ -46,15 +48,13 @@ test("skips the skeleton when a request resolves before its delay", () => {
   expect(view.queryByRole("status", { name: "Loading records" })).toBeNull();
 
   if (LOADING_SKELETON_CONFIG.delay > 1) {
-    act(() => {
-      vi.advanceTimersByTime(LOADING_SKELETON_CONFIG.delay - 1);
-    });
+    advance(LOADING_SKELETON_CONFIG.delay - 1);
 
     expect(view.queryByRole("status", { name: "Loading records" })).toBeNull();
   }
 
   view.rerender(panel(false));
-  advanceSkeletonDelay();
+  advance(LOADING_SKELETON_CONFIG.delay);
 
   expect(view.queryByRole("status", { name: "Loading records" })).toBeNull();
   expect(view.container.querySelector(".loading-swap-skeleton")).toBeNull();
@@ -65,7 +65,7 @@ test("shows the labeled skeleton after the configured delay and hands off access
   vi.useFakeTimers();
   const view = render(panel(true));
 
-  advanceSkeletonDelay();
+  advance(LOADING_SKELETON_CONFIG.delay);
 
   const root = view.container.querySelector(".loading-swap");
   const skeleton = view.container.querySelector(".loading-swap-skeleton");
@@ -84,16 +84,12 @@ test("shows the labeled skeleton after the configured delay and hands off access
   expect(skeleton?.getAttribute("aria-hidden")).toBeNull();
 
   if (LOADING_SKELETON_CONFIG.minimumVisible > 1) {
-    act(() => {
-      vi.advanceTimersByTime(LOADING_SKELETON_CONFIG.minimumVisible - 1);
-    });
+    advance(LOADING_SKELETON_CONFIG.minimumVisible - 1);
 
     expect(view.getByRole("status", { name: "Loading records" })).toBeTruthy();
   }
 
-  act(() => {
-    vi.advanceTimersByTime(1);
-  });
+  advance(1);
 
   expect(view.queryByRole("status", { name: "Loading records" })).toBeNull();
   expect(root?.getAttribute("aria-busy")).toBeNull();
@@ -109,16 +105,32 @@ test("removes the outgoing skeleton after its minimum dwell with reduced motion"
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   const view = render(panel(true));
 
-  advanceSkeletonDelay();
+  advance(LOADING_SKELETON_CONFIG.delay);
   view.rerender(panel(false));
 
-  act(() => {
-    vi.advanceTimersByTime(LOADING_SKELETON_CONFIG.minimumVisible);
-  });
+  advance(LOADING_SKELETON_CONFIG.minimumVisible);
 
-  act(() => {
-    vi.advanceTimersByTime(0);
-  });
+  advance(0);
 
   expect(view.container.querySelector(".loading-swap-skeleton")).toBeNull();
+});
+
+test("a load interrupting the fade settles once after the last handoff", () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const settled = vi.fn();
+  const view = render(panel(true, settled));
+  const { minimumVisible } = LOADING_SKELETON_CONFIG;
+  advance(LOADING_SKELETON_CONFIG.delay);
+  advance(minimumVisible);
+  view.rerender(panel(false, settled));
+  expect(view.queryByRole("status")).toBeNull();
+
+  view.rerender(panel(true, settled));
+  view.rerender(panel(false, settled));
+  expect(view.getByRole("status", { name: "Loading records" })).toBeTruthy();
+  advance(minimumVisible);
+  expect(settled).not.toHaveBeenCalled();
+  advance(MOTION.loadingCrossfade);
+  expect(settled).toHaveBeenCalledOnce();
 });

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 
+import { measureOnResize } from "../../utils/measure-on-resize.ts";
 import { canAnimate } from "../motion/motion-utils.ts";
 
 function clippedHorizontally(element: HTMLElement) {
@@ -24,7 +25,7 @@ export function useClampOverflow(
     const element = ref.current;
     if (!element || !active) return;
 
-    const measure = () => {
+    return measureOnResize(element, () => {
       if (canAnimate(element) && element.getAnimations().length > 0) return;
 
       // A single line cuts text off at its end, and a line clamp at its
@@ -43,14 +44,7 @@ export function useClampOverflow(
               ).some(clippedHorizontally)
           : element.scrollHeight > element.clientHeight + 1,
       );
-    };
-
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-
-    return () => observer.disconnect();
+    });
   }, [ref, active, content]);
 
   return overflowing;

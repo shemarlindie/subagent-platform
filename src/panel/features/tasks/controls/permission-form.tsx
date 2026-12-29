@@ -71,11 +71,7 @@ function PermissionForm({ task, request }: PermissionFormProps) {
         {formError}
       </div>
       <footer>
-        <Dialog.Close
-          type="button"
-          disabled={busy}
-          onClick={() => controller.dismiss()}
-        >
+        <Dialog.Close type="button" disabled={busy}>
           Close
         </Dialog.Close>
         <Button disabled={disabled} onClick={decide(false)}>

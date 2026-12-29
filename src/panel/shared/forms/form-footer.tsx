@@ -1,10 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { memo, type ReactNode } from "react";
 
-import {
-  useController,
-  useSnapshot,
-} from "../../app/state/controller-context.tsx";
+import { useSnapshot } from "../../app/state/controller-context.tsx";
 import { dialogStale } from "../../app/state/scope-reconciliation.ts";
 import { Button } from "../components/button/button.tsx";
 import { Presence } from "../components/motion/presence.tsx";
@@ -25,8 +22,6 @@ export const FormFooter = memo(function FormFooter({
   dismissLabel = "Cancel",
   children,
 }: FormFooterProps) {
-  const controller = useController();
-
   const { formError, busy, stale } = useSnapshot(
     ["formError", "busy"],
     (state) => ({ stale: dialogStale(state) }),
@@ -40,12 +35,7 @@ export const FormFooter = memo(function FormFooter({
         </div>
       </Presence>
       <footer>
-        <Dialog.Close
-          type="button"
-          id="dismiss"
-          disabled={busy}
-          onClick={() => controller.dismiss()}
-        >
+        <Dialog.Close type="button" id="dismiss" disabled={busy}>
           {dismissLabel}
         </Dialog.Close>
         {children}

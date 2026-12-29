@@ -1,10 +1,9 @@
 import { Presence } from "../components/motion/presence.tsx";
 
-export interface FormFieldFeedbackProps {
+export interface FieldMessageProps {
   id?: string;
   message?: string;
   className?: string;
-  kind: "error" | "hint";
 }
 
 /** Shares the accessible markup and enter/exit motion for field messages. */
@@ -13,9 +12,8 @@ export function FormFieldFeedback({
   message,
   className,
   kind,
-}: FormFieldFeedbackProps) {
+}: FieldMessageProps & { kind: "error" | "hint" }) {
   const classes = [
-    "form-field-feedback",
     kind === "error" ? "form-error form-field-error" : "form-field-hint",
     className,
   ]

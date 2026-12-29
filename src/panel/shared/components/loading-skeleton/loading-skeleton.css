@@ -37,10 +37,7 @@
   opacity: 1;
   transition: none;
 }
-.loading-swap[data-skeleton-visible="false"] > .loading-swap-skeleton {
-  pointer-events: none;
-  opacity: 0;
-}
+.loading-swap[data-skeleton-visible="false"] > .loading-swap-skeleton,
 .loading-swap[data-loading="false"] > .loading-swap-skeleton {
   pointer-events: none;
   opacity: 0;

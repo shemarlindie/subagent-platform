@@ -1,3 +1,5 @@
+import { reducedMotion } from "../components/motion/motion-utils.ts";
+
 // Scrolls only the list, never the page, so surrounding layout doesn't jump.
 // A hidden list has no layout to measure, so it is left alone.
 export function scrollChildIntoView(
@@ -22,9 +24,7 @@ export function scrollChildIntoView(
   if (target !== undefined && typeof list.scrollTo === "function") {
     list.scrollTo({
       left: Math.max(0, target),
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "auto"
-        : "smooth",
+      behavior: reducedMotion(list) ? "auto" : "smooth",
     });
   }
 }
