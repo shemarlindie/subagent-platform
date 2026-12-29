@@ -1,13 +1,11 @@
-import { send, startTask } from "./console-actions.ts";
+import { send, startTask, startTaskWithReply } from "./console-actions.ts";
 import { firstReplyTest } from "./first-reply-fixtures.ts";
-import { expect, test } from "./fixtures.ts";
+import { consoleTools, expect, test } from "./fixtures.ts";
 
 test("a send with a lost response keeps its draft and a retry delivers it once", async ({
   consolePage: page,
 }) => {
-  await startTask(page, "Confirm delivery");
-  const history = page.getByRole("region", { name: "Chat history" });
-  await expect(history).toContainText("Fixture session turn: 1.");
+  const history = await startTaskWithReply(page, "Confirm delivery");
   const composer = page.getByRole("textbox", { name: "Message", exact: true });
   const followUp = "Deliver this follow-up once";
 
@@ -68,19 +66,11 @@ firstReplyTest(
     firstReply.release();
 
     // API requests bypass the page's routes, so they see the turn finish.
-    await expect
-      .poll(async () => {
-        const response = await page.request.post("/api/tools/list_tasks", {
-          data: {},
-          headers: {
-            Origin: inProcessService.origin,
-            "X-Subagent-Platform": "1",
-          },
-        });
+    const call = consoleTools(page, inProcessService.origin);
 
-        return JSON.stringify(await response.json());
-      })
-      .toContain('"status":"completed"');
+    await expect
+      .poll(() => call("list_tasks", {}))
+      .toMatchObject([{ status: "completed" }]);
 
     await expect(history).not.toContainText("Fixture session turn: 1.");
     await page.unroute("**/api/tools/**");

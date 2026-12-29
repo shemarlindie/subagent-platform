@@ -9,7 +9,13 @@ import {
   selectWorktree,
   startTask,
 } from "./console-actions.ts";
-import { expect, requiredAttribute, test } from "./fixtures.ts";
+import {
+  consoleTools,
+  expect,
+  requiredAttribute,
+  test,
+  visibleBox,
+} from "./fixtures.ts";
 
 async function openDeleteTask(page: Page) {
   await page.getByRole("button", { name: "Task actions" }).click();
@@ -19,6 +25,43 @@ async function openDeleteTask(page: Page) {
     .click();
 
   return page.getByRole("dialog", { name: "Delete task?", exact: true });
+}
+
+/** Hold the next deletion request until the pending controls have been checked. */
+async function whileDeletionPending(
+  page: Page,
+  tool: string,
+  start: () => Promise<void>,
+  check: () => Promise<void>,
+) {
+  const url = `**/api/tools/${tool}`;
+  const release = Promise.withResolvers<void>();
+  let resumed: Promise<void> | undefined;
+
+  await page.route(
+    url,
+    (route) => {
+      resumed = release.promise.then(() => route.continue());
+
+      return resumed;
+    },
+    { times: 1 },
+  );
+
+  try {
+    await start();
+    await expect.poll(() => !!resumed).toBe(true);
+    await check();
+  } finally {
+    release.resolve();
+
+    // Removing the route while continue is pending can resume it twice.
+    try {
+      await resumed;
+    } finally {
+      await page.unroute(url);
+    }
+  }
 }
 
 const tasks = (page: Page) =>
@@ -92,11 +135,6 @@ test("delete a running task, which stops it first", async ({
   await linkInfo.press("Escape");
   await expect(linkNote).toHaveCount(0);
 
-  const previewRelease = Promise.withResolvers<void>();
-  const previewResumed = Promise.withResolvers<void>();
-  const previewRoute = "**/api/tools/app_preview_task_deletion";
-  let previewHeld = false;
-
   const resources = details.getByRole("list", {
     name: "Selected task resources",
   });
@@ -105,41 +143,27 @@ test("delete a running task, which stops it first", async ({
     .getByText(taskId, { exact: true })
     .elementHandle();
 
-  const beforeToggle = await resources.boundingBox();
+  const beforeToggle = await visibleBox(resources);
 
-  await page.route(
-    previewRoute,
-    async (route) => {
-      previewHeld = true;
+  const agentTask = confirmation.getByRole("switch", {
+    name: "Also delete the agent task",
+  });
 
-      try {
-        await previewRelease.promise;
-        await route.continue();
-      } finally {
-        previewResumed.resolve();
-      }
+  const remove = confirmation.getByRole("button", {
+    name: "Delete task",
+    exact: true,
+  });
+
+  await whileDeletionPending(
+    page,
+    "app_preview_task_deletion",
+    () => agentTask.check(),
+    async () => {
+      await expect(remove).toBeDisabled();
+      expect(await taskNode.evaluate((node) => node.isConnected)).toBe(true);
+      expect(await visibleBox(resources)).toEqual(beforeToggle);
     },
-    { times: 1 },
   );
-
-  try {
-    await confirmation
-      .getByRole("switch", { name: "Also delete the agent task" })
-      .check();
-
-    await expect.poll(() => previewHeld).toBe(true);
-
-    await expect(
-      confirmation.getByRole("button", { name: "Delete task", exact: true }),
-    ).toBeDisabled();
-
-    expect(await taskNode?.evaluate((node) => node.isConnected)).toBe(true);
-    expect(await resources.boundingBox()).toEqual(beforeToggle);
-  } finally {
-    previewRelease.resolve();
-    if (previewHeld) await previewResumed.promise;
-    await page.unroute(previewRoute);
-  }
 
   await expect(details).toContainText(
     `Session transcript: fixture:${join(linkedRoot, name)}`,
@@ -167,45 +191,18 @@ test("delete a running task, which stops it first", async ({
     ).toBeInViewport({ ratio: 1 });
   }
 
-  const release = Promise.withResolvers<void>();
-  const resumed = Promise.withResolvers<void>();
-  const deleteRoute = "**/api/tools/app_delete_tasks";
-  let requestHeld = false;
+  await whileDeletionPending(
+    page,
+    "app_delete_tasks",
+    () => remove.click(),
+    async () => {
+      await expect(agentTask).toBeDisabled();
 
-  await page.route(
-    deleteRoute,
-    async (route) => {
-      requestHeld = true;
-
-      try {
-        await release.promise;
-        await route.continue();
-      } finally {
-        resumed.resolve();
-      }
+      await expect(
+        confirmation.getByRole("button", { name: "Refresh removal list" }),
+      ).toBeDisabled();
     },
-    { times: 1 },
   );
-
-  try {
-    await confirmation
-      .getByRole("button", { name: "Delete task", exact: true })
-      .click();
-
-    await expect.poll(() => requestHeld).toBe(true);
-
-    await expect(
-      confirmation.getByRole("switch", { name: "Also delete the agent task" }),
-    ).toBeDisabled();
-
-    await expect(
-      confirmation.getByRole("button", { name: "Refresh removal list" }),
-    ).toBeDisabled();
-  } finally {
-    release.resolve();
-    if (requestHeld) await resumed.promise;
-    await page.unroute(deleteRoute);
-  }
 
   await expect(confirmation).toHaveCount(0);
   await expect(row).toHaveCount(0);
@@ -230,7 +227,7 @@ test.describe("when the session location cannot be verified", () => {
       name: /Delete local record with an unverified session/,
     });
 
-    const taskId = await row.getAttribute("data-task");
+    const taskId = await requiredAttribute(row, "data-task");
 
     await page.route(
       "**/api/tools/app_preview_task_deletion",
@@ -262,11 +259,6 @@ test.describe("when the session location cannot be verified", () => {
       details.getByRole("list", { name: "Will remain" }),
     ).toContainText("Provider session");
 
-    const headers = {
-      Origin: consoleService.origin,
-      "X-Subagent-Platform": "1",
-    };
-
     const remove = confirmation.getByRole("button", {
       name: "Delete task",
       exact: true,
@@ -275,12 +267,8 @@ test.describe("when the session location cannot be verified", () => {
     await expect(remove).toBeEnabled();
     const title = "Renamed after removal review";
 
-    const renamed = await page.request.post("/api/tools/app_rename_task", {
-      data: { task_id: taskId, title },
-      headers,
-    });
-
-    await expect(renamed).toBeOK();
+    const call = consoleTools(page, consoleService.origin);
+    await call("app_rename_task", { task_id: taskId, title });
     await remove.click();
 
     await expect(confirmation.getByRole("alert")).toContainText(

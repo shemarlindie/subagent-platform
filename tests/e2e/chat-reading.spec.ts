@@ -3,7 +3,12 @@ import { writeFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
 
 import type { Task } from "../../src/core/shared/tasks/model.ts";
-import { scrollChatUp, send, startTask } from "./console-actions.ts";
+import {
+  scrollChatUp,
+  send,
+  startTask,
+  startTaskWithReply,
+} from "./console-actions.ts";
 import { expect, test, waitForMotionToFinish } from "./fixtures.ts";
 import { streamingTest } from "./streaming-fixtures.ts";
 
@@ -328,8 +333,7 @@ test("a long conversation opens at its latest turns and loads earlier ones above
   await expect.poll(() => distanceFromEnd(history)).toBeLessThanOrEqual(2);
 
   // Hold the first earlier page until the reader is at the top, by the loader.
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
+  const held = Promise.withResolvers<void>();
   let asked = false;
 
   await page.route("**/api/tools/app_wait_for_updates", async (route) => {
@@ -339,32 +343,37 @@ test("a long conversation opens at its latest turns and loads earlier ones above
 
     if (body.view?.chat?.older && !asked) {
       asked = true;
-      await held;
+      await held.promise;
     }
 
     await route.fallback();
   });
 
-  await scrollChatUp(page, 10_000);
-  await expect.poll(() => asked).toBe(true);
-  await expect(page.getByText("Loading earlier messages…")).toBeInViewport();
+  let anchor;
 
-  const anchor = await history.evaluate((element) => {
-    const top = element.getBoundingClientRect().top;
+  try {
+    await scrollChatUp(page, 10_000);
+    await expect.poll(() => asked).toBe(true);
+    await expect(page.getByText("Loading earlier messages…")).toBeInViewport();
 
-    const paragraph = [...element.querySelectorAll("p")].find(
-      (p) => p.getBoundingClientRect().top >= top,
-    );
+    anchor = await history.evaluate((element) => {
+      const top = element.getBoundingClientRect().top;
 
-    if (!paragraph) throw new Error("No paragraph in Chat");
+      const paragraph = [...element.querySelectorAll("p")].find(
+        (p) => p.getBoundingClientRect().top >= top,
+      );
 
-    return {
-      text: paragraph.textContent,
-      offset: paragraph.getBoundingClientRect().top - top,
-    };
-  });
+      if (!paragraph) throw new Error("No paragraph in Chat");
 
-  release();
+      return {
+        text: paragraph.textContent,
+        offset: paragraph.getBoundingClientRect().top - top,
+      };
+    });
+  } finally {
+    held.resolve();
+  }
+
   await expect(history).toContainText(turnLine(5));
   await expect(history).not.toContainText(request);
 
@@ -397,9 +406,7 @@ test("activity labels reserve one line without moving the conversation", async (
   inProcessService,
 }) => {
   await page.setViewportSize({ width: 760, height: 800 });
-  await startTask(page, "Keep the conversation still");
-  const history = page.getByRole("region", { name: "Chat history" });
-  await expect(history).toContainText("Fixture session turn: 1.");
+  const history = await startTaskWithReply(page, "Keep the conversation still");
 
   // Vary only activity, keeping the real fixture conversation unchanged.
   let activity: string | undefined;

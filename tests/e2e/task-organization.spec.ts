@@ -4,7 +4,13 @@ import { join } from "node:path";
 import type { Locator } from "@playwright/test";
 
 import { startTask } from "./console-actions.ts";
-import { createRepository, expect, test } from "./fixtures.ts";
+import {
+  consoleTools,
+  createRepository,
+  expect,
+  holdArchiveFailure,
+  test,
+} from "./fixtures.ts";
 
 test("filter, search and rename tasks, keeping the choices across reload", async ({
   consolePage: page,
@@ -86,18 +92,8 @@ test("group tasks by project, keeping collapsed groups across reload, and narrow
   const other = join(consoleService.directory, "other");
   await createRepository(other);
 
-  const registration = await page.request.post(
-    "/api/tools/app_register_project",
-    {
-      data: { repository: other },
-      headers: {
-        Origin: consoleService.origin,
-        "X-Subagent-Platform": "1",
-      },
-    },
-  );
-
-  await expect(registration).toBeOK();
+  const call = consoleTools(page, consoleService.origin);
+  await call("app_register_project", { repository: other });
 
   const tasks = page.getByRole("complementary", { name: "Delegated tasks" });
   const row = (title: string) => tasks.getByRole("button", { name: title });
@@ -271,20 +267,7 @@ test("select tasks by row and undo bulk list actions as one step each", async ({
   await expect(status).toBeHidden();
   await expect(waiting).toBeFocused();
 
-  const release = Promise.withResolvers<void>();
-
-  await page.route(
-    "**/api/tools/app_set_tasks_archived",
-    async (route) => {
-      await release.promise;
-
-      await route.fulfill({
-        status: 500,
-        json: { error: "Archive unavailable." },
-      });
-    },
-    { times: 1 },
-  );
+  const refuse = await holdArchiveFailure(page);
 
   try {
     await first.click({ modifiers: ["Meta"] });
@@ -296,7 +279,7 @@ test("select tasks by row and undo bulk list actions as one step each", async ({
     await expect(status).toBeHidden();
     await list.getByRole("searchbox", { name: "Search tasks" }).fill("signup");
   } finally {
-    release.resolve();
+    refuse();
   }
 
   const failure = page

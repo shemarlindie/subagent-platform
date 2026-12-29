@@ -6,8 +6,9 @@ import {
   selectWorktree,
   send,
   startTask,
+  startTaskWithReply,
 } from "./console-actions.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect, holdArchiveFailure, test } from "./fixtures.ts";
 import { CONSOLE_TOKEN } from "./server.ts";
 
 test("sign in and explicitly register a project through the console", async ({
@@ -49,9 +50,7 @@ test("reload keeps New task open until an existing task is selected", async ({
   consolePage: page,
 }) => {
   const title = "Existing task before composing";
-  await startTask(page, title);
-  const history = page.getByRole("region", { name: "Chat history" });
-  await expect(history).toContainText("Fixture session turn: 1.");
+  const history = await startTaskWithReply(page, title);
 
   await page.getByRole("button", { name: "New task", exact: true }).click();
 
@@ -93,9 +92,7 @@ test("reload restores composer messages and successful submissions clear them", 
   consolePage: page,
 }) => {
   const title = "Task with an unsent reply";
-  await startTask(page, title);
-  const history = page.getByRole("region", { name: "Chat history" });
-  await expect(history).toContainText("Fixture session turn: 1.");
+  const history = await startTaskWithReply(page, title);
 
   const reply = page.getByRole("textbox", { name: "Message", exact: true });
   const unsentReply = "Keep this reply across refresh";
@@ -242,13 +239,11 @@ test("worktree edits stay with their replies across turns and reloads", async ({
 test("a failed turn keeps its history and accepts a successful follow-up", async ({
   consolePage: page,
 }) => {
-  await page.getByRole("button", { name: "New task", exact: true }).click();
+  await startTask(
+    page,
+    "Check failure recovery [fixture:fail stage=before-reply]",
+  );
 
-  await page
-    .getByRole("textbox", { name: "Task message" })
-    .fill("Check failure recovery [fixture:fail stage=before-reply]");
-
-  await page.getByRole("button", { name: "Start task", exact: true }).click();
   const history = page.getByRole("region", { name: "Chat history" });
   await expect(history).toContainText("Fixture failure at before-reply");
   await page.reload();
@@ -321,27 +316,14 @@ test("archive a completed task, restore it, and explicitly delete it", async ({
   await page.keyboard.press("Tab");
   await expect(archive).toBeFocused();
   // A refused archive brings the row back. Focus stays where the user left it.
-  const refuse = Promise.withResolvers<void>();
-
-  await page.route(
-    "**/api/tools/app_set_tasks_archived",
-    async (route) => {
-      await refuse.promise;
-
-      await route.fulfill({
-        status: 500,
-        json: { error: "Archive unavailable." },
-      });
-    },
-    { times: 1 },
-  );
+  const refuse = await holdArchiveFailure(page);
 
   try {
     await page.keyboard.press("Enter");
     await expect(neighbourRow).toBeFocused();
     await neighbourRow.blur();
   } finally {
-    refuse.resolve();
+    refuse();
   }
 
   await expect(page.getByRole("alert")).toContainText("Archive unavailable.");

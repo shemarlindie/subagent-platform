@@ -1,6 +1,6 @@
 import { LIVE_CONVERSATION_PERIOD_MS } from "../../dev/panel/scenarios/live-conversation.ts";
 import { installChatCycle } from "./chat-cycle-test-harness.ts";
-import { scrollChatUp, startTask } from "./console-actions.ts";
+import { scrollChatUp, startTaskWithReply } from "./console-actions.ts";
 import { expect, requiredAttribute, test, visibleBox } from "./fixtures.ts";
 
 test.use({ reducedMotion: "no-preference" });
@@ -11,9 +11,10 @@ for (const width of [1280, 420]) {
     repository,
     inProcessService,
   }) => {
-    await startTask(page, "Check cycling conversation geometry");
-    const history = page.getByRole("region", { name: "Chat history" });
-    await expect(history).toContainText("Fixture session turn: 1.");
+    const history = await startTaskWithReply(
+      page,
+      "Check cycling conversation geometry",
+    );
 
     const taskId = await requiredAttribute(
       page.getByRole("region", { name: "Selected task" }),

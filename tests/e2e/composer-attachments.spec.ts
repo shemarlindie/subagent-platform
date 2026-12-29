@@ -1,4 +1,4 @@
-import { expect, test, waitForMotionToFinish } from "./fixtures.ts";
+import { expect, test, visibleBox, waitForMotionToFinish } from "./fixtures.ts";
 
 test("choose and drop request files, then paste and preview a follow-up image", async ({
   consolePage: page,
@@ -51,11 +51,11 @@ test("choose and drop request files, then paste and preview a follow-up image", 
   await expect(options).toBeVisible();
   await waitForMotionToFinish(dialog);
 
-  const position = await previous.boundingBox();
+  const position = await visibleBox(previous);
   await previous.click();
   await expect(dialog).toHaveAccessibleName("archive.zip");
   await expect(options).toHaveCount(0);
-  expect(await previous.boundingBox()).toEqual(position);
+  expect(await visibleBox(previous)).toEqual(position);
   await page.keyboard.press("Escape");
 
   const followUp = page.getByRole("textbox", { name: "Message", exact: true });

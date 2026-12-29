@@ -8,6 +8,15 @@ export async function startTask(page: Page, message: string) {
   await page.getByRole("button", { name: "Start task", exact: true }).click();
 }
 
+/** Start a fixture task and wait for its first reply in Chat. */
+export async function startTaskWithReply(page: Page, message: string) {
+  await startTask(page, message);
+  const history = page.getByRole("region", { name: "Chat history" });
+  await expect(history).toContainText("Fixture session turn: 1.");
+
+  return history;
+}
+
 /** Sets the open new-task composer to ask for approval instead of Auto. */
 export async function askForApproval(page: Page) {
   await page.getByRole("button", { name: /^Edit .* · Auto$/ }).click();
