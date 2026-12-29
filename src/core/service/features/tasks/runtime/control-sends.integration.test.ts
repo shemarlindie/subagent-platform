@@ -5,6 +5,7 @@ import { expect, test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
+import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { Workspaces } from "../../workspaces/workspace.ts";
 import { Store } from "../storage/store.ts";
@@ -242,12 +243,21 @@ test("interrupt send receipts replay before shutdown finishes", async () => {
     const task = await c.start("owner", input(repo), testHost);
     const context = await started.promise;
 
+    for (let i = 0; i < WAITING_MESSAGE_LIMIT; i++) {
+      await c.send("owner", task.id, String(i), "user", { delivery: "queue" });
+    }
+
     const first = c.send("owner", task.id, "Next", "user", {
       delivery: "interrupt",
       request_id: "interrupt-retry",
     });
 
     await until(() => context.signal.aborted);
+
+    await assert.rejects(
+      c.send("owner", task.id, "/compact", "user", { delivery: "interrupt" }),
+      /at most 10 waiting messages/,
+    );
 
     const replay = await c.send("owner", task.id, "Next", "user", {
       delivery: "interrupt",

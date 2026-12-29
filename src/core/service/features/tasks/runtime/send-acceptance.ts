@@ -6,6 +6,7 @@ import { validateBudgets } from "./budget.ts";
 import type { Control } from "./control.ts";
 import {
   holdSteer,
+  interruptInput,
   joinsUnsent,
   queueSent,
   queueSnapshot,
@@ -66,6 +67,7 @@ export async function acceptSend(
 ): Promise<SentMessage> {
   const { id, owner } = t;
   const a = c.active.get(id);
+  const busy = c.busy(t);
   const delivery = messageDelivery(t, options);
 
   const accept: Accept = (state, write) => {
@@ -75,6 +77,7 @@ export async function acceptSend(
       () => {
         if (options.budget) t.budget = raisedBudget(t.budget, options.budget);
         write();
+        if (!busy) c.archive.unarchive(t);
         save();
         record(m.id, state);
       },
@@ -85,15 +88,13 @@ export async function acceptSend(
   };
 
   if (followUpHeld(t)) {
-    checkWaitingLimit(t, 1);
-
     return accept("queued", () => {
       validateBudgets(c.providers.get(t.provider), t);
       queueSent(c.store, t, m, "queue");
     });
   }
 
-  if (!c.busy(t)) {
+  if (!busy) {
     return sendFollowUp(c, t, m, delivery, review, accept);
   }
 
@@ -103,19 +104,30 @@ export async function acceptSend(
     );
   }
 
-  if (delivery !== "interrupt") checkWaitingLimit(t, 1);
+  const commands = c.runsCommands(t);
 
   if (
     delivery === "queue" ||
-    (!a && !joinsUnsent(c.store, t, m.message, c.runsCommands(t)))
+    (!a && !joinsUnsent(c.store, t, m.message, commands))
   ) {
     return accept("queued", () => queueSent(c.store, t, m, delivery));
   }
 
-  // An interrupt's message waits when the next turn can't start.
   let state: SentMessage["state"] = "started";
-  if (a && delivery === "steer") state = "pending_steer";
-  else if (a && !c.approved(t)) state = "queued";
+
+  if (delivery === "steer") {
+    checkWaitingLimit(t, 1);
+    if (a) state = "pending_steer";
+  } else if (a) {
+    const next = interruptInput(c.store, t, commands, c.approved(t), {
+      message: m,
+      prompted: a.prompted,
+    });
+
+    // Each shutdown can take one interrupt at capacity, even with concurrent sends.
+    checkWaitingLimit(t, next?.taken.length ? 0 : 1);
+    if (!next) state = "queued";
+  }
 
   const result = accept(state, () => {
     if (a) t.pending_steers.push(m);
@@ -158,7 +170,6 @@ function sendFollowUp(
     recordMessage(c.store, t, m, delivery);
     recordQueueChange(c.store, t, before);
     if (!review) c.store.event(t, "task.queued");
-    c.archive.unarchive(t);
   });
 
   if (!review) c.startQueued(t, "followup");

@@ -672,16 +672,26 @@ test("a busy task refuses new waiting messages past the limit, and only those", 
   await c.interrupt("alice", t.id);
   assert.equal(store.get(t.id, "alice").queue.length, WAITING_MESSAGE_LIMIT);
 
-  // Sends to an idle task and interrupts start a turn with their message.
+  c.concurrency = 0;
   const followUp = await c.send("alice", t.id, "Follow up", "user");
   assert.equal(followUp.state, "started");
-  await turns.ready(2);
 
-  const interrupt = await c.send("alice", t.id, "Now", "parent", {
-    delivery: "interrupt",
+  // The command must wait until the worker takes the pending prompt.
+  const interrupt = () =>
+    c.send("alice", t.id, "/compact", "parent", {
+      delivery: "interrupt",
+      request_id: "interrupt",
+    });
+
+  await assert.rejects(interrupt(), {
+    name: "SendRejectedError",
+    message: /at most 10 waiting messages/,
   });
 
-  assert.equal(interrupt.state, "started");
+  c.concurrency = 1;
+  c.schedule();
+  await turns.ready(2);
+  assert.equal((await interrupt()).state, "started");
 });
 
 test("archiving with stop ends the turn and discards waiting messages, without resending an uncertain steer", async () => {
