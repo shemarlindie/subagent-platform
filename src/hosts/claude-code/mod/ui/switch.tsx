@@ -16,7 +16,6 @@ type SwitchProps = {
   children?: RenderChildren;
 };
 
-/** A setting that is on or off. */
 export const Switch = ({
   id,
   label,
@@ -33,12 +32,11 @@ export const Switch = ({
       <Labeled label={label} help={help}>
         {!below && children}
         <Button
-          key={`toggle-${id}`}
+          id={`toggle-${id}`}
           label={label + (checked ? ", on" : ", off")}
           plain
-          onPress={() => {
-            if (!disabled) onChange(!checked);
-          }}
+          disabled={disabled}
+          onPress={() => onChange(!checked)}
         >
           {isTerminal() || view().surface === "desktop" ? (
             <Box paddingY="xs">

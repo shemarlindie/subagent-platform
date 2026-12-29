@@ -3,6 +3,7 @@ import { projectScopeName } from "../../../../panel/features/projects/selectors.
 import { openListPage } from "../features/tasks/list-view.ts";
 import { PendingUpdatesButton } from "../features/tasks/pending-updates-button.tsx";
 import { Heading } from "../layout/page.tsx";
+import { PANE_TITLE } from "../runtime/host.ts";
 import { IconAction } from "../ui/action.tsx";
 import { Box } from "../ui/elements.ts";
 import { view } from "../ui/view.ts";
@@ -31,7 +32,7 @@ export function Header({ canSearch }: { canSearch: boolean }) {
     <Heading
       title={
         conversation
-          ? "Delegated Work"
+          ? PANE_TITLE
           : projectScopeName(project ?? repository, projects)
       }
       subtitle={statusText()}

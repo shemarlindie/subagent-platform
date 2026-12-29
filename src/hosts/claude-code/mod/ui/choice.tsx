@@ -11,10 +11,9 @@ type ChoiceProps = {
   value: string;
   /** Disabled options stay out of the menu unless one is chosen. */
   options: readonly { value: string; label: string; disabled?: boolean }[];
-  onSelect: (value: string) => void;
+  onSelect: (value: string) => unknown;
 };
 
-/** A labeled menu of options. */
 export function Choice({
   name,
   label,

@@ -14,7 +14,7 @@ import { Box, Text } from "../../ui/elements.ts";
 import { Failure, Help } from "../../ui/feedback.tsx";
 import { Field, hasText } from "../../ui/field.tsx";
 import { Option } from "../../ui/option.tsx";
-import { isTerminal, updateSession, view } from "../../ui/view.ts";
+import { isTerminal, view } from "../../ui/view.ts";
 import { holdAnswer } from "./answered.ts";
 import { currentTarget } from "./chat-timeline.ts";
 import { QuestionSteps } from "./question-steps.tsx";
@@ -82,7 +82,7 @@ type QuestionFormProps = {
 
 /** The worker's questions, one at a time, with their answers kept until sent. */
 export function QuestionForm({ task, request, questions }: QuestionFormProps) {
-  const { controller, local, state } = view();
+  const { controller, local, state, host } = view();
   const { session } = controller;
   const count = questions.length;
   const errorKey = `question:${request.id}:error`;
@@ -102,9 +102,11 @@ export function QuestionForm({ task, request, questions }: QuestionFormProps) {
   const save = (patch: Partial<QuestionDraft>, failure?: string) => {
     local.hold(errorKey, failure);
 
-    updateSession("question", request.id, {
+    session.update("question", request.id, {
       draft: { ...current(), ...patch },
     });
+
+    host.redraw();
   };
 
   const show = (index: number) => save({ active: index });

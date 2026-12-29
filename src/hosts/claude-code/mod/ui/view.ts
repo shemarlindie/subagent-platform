@@ -1,10 +1,6 @@
 import type { ElementTable, RenderInput, RenderSurface } from "claude-code";
 
 import { connectionTrouble } from "../../../../panel/app/state/connection.ts";
-import type {
-  SessionScope,
-  SessionState,
-} from "../../../../panel/app/state/session/session-state.ts";
 import type { Snapshot } from "../../../../panel/app/state/types.ts";
 import type { LivePage } from "../runtime/local-state.ts";
 import type { Panel } from "../runtime/panel.ts";
@@ -150,15 +146,4 @@ export function completeForm<T>(draw: () => T) {
   room = before;
 
   return undefined;
-}
-
-/** Changes a task's or form's session state and draws it. */
-export function updateSession<S extends SessionScope>(
-  scope: S,
-  id: string,
-  patch: Partial<SessionState<S>>,
-) {
-  const { controller, host } = view();
-  controller.session.update(scope, id, patch);
-  host.redraw();
 }

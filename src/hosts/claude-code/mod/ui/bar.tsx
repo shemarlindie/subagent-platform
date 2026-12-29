@@ -1,10 +1,6 @@
 import { Svg } from "./elements.ts";
-import { motion } from "./motion.ts";
-import { STATUS_COLORS } from "./status-colors.ts";
-
-/** The surface gives a drawing only its text color, so tones fade that. */
-const faded = (percent: number) =>
-  `color-mix(in srgb, currentColor ${percent}%, transparent)`;
+import { PULSE } from "./motion.ts";
+import { faded, STATUS_COLORS } from "./status-colors.ts";
 
 /**
  * Claude Code's progress blue, #1757ac on a light page and #6aabf1 on a dark
@@ -13,14 +9,10 @@ const faded = (percent: number) =>
 const ACCENT =
   "oklch(from currentColor calc(0.468 + 0.259 * round(l, 1)) calc(0.15 - 0.028 * round(l, 1)) calc(257.5 - 6 * round(l, 1)))";
 
-/** An unfinished step's color, fainter than a finished one's. */
-const unfinished = (color: string) =>
-  `color-mix(in srgb, ${color} 45%, transparent)`;
-
 const TONES = {
   done: ACCENT,
-  current: unfinished(ACCENT),
-  waiting: unfinished(STATUS_COLORS.warning),
+  current: faded(45, ACCENT),
+  waiting: faded(45, STATUS_COLORS.warning),
   later: faded(14),
   warning: "#c98500",
 };
@@ -70,9 +62,7 @@ export function Bar({ parts, gaps = false, alt }: BarProps) {
     ? rects.join("")
     : `<clipPath id="track"><rect width="100%" ${ROUND}/></clipPath><g clip-path="url(#track)">${rects.join("")}</g>`;
 
-  const pulse = parts.some((part) => part.pulse)
-    ? motion("50% { opacity: .3 }", 1600, "ease-in-out")
-    : "";
+  const pulse = parts.some((part) => part.pulse) ? PULSE : "";
 
   return (
     <Svg

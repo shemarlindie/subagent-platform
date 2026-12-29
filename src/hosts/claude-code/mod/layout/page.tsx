@@ -4,8 +4,8 @@ import {
   CONNECTION,
   connectionTrouble,
 } from "../../../../panel/app/state/connection.ts";
-import { IconAction, type PressProps } from "../ui/action.tsx";
-import { Box, Text } from "../ui/elements.ts";
+import { IconAction } from "../ui/action.tsx";
+import { Box, Text, type PressProps } from "../ui/elements.ts";
 import { isTerminal, view } from "../ui/view.ts";
 import { Frame } from "./frame.tsx";
 

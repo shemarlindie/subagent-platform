@@ -24,16 +24,14 @@ export function Runtime({ active }: { active: string | null }) {
     <Box flexDirection="column" gap="xs">
       <Choice
         {...runtimeField(choice, active)}
-        onSelect={(value) =>
-          controller.run(async () => {
-            local.set(
-              CHOSEN,
-              await controller.tool<RuntimeChoice>("app_set_runtime_choice", {
-                distro: value === WINDOWS ? null : value,
-              }),
-            );
-          })
-        }
+        onSelect={async (value) => {
+          local.set(
+            CHOSEN,
+            await controller.tool<RuntimeChoice>("app_set_runtime_choice", {
+              distro: value === WINDOWS ? null : value,
+            }),
+          );
+        }}
       />
       {read.error && <Failure>{read.error}</Failure>}
     </Box>

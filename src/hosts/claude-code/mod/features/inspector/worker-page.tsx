@@ -105,9 +105,7 @@ function SpeedChoice({ task }: { task: Task }) {
       help={[next && `${status}.`, ...choices.map(({ hint }) => hint)]
         .filter(Boolean)
         .join(" ")}
-      onSelect={(picked) => {
-        controller.run(() => controller.taskActions.setSpeed(task, picked));
-      }}
+      onSelect={(picked) => controller.taskActions.setSpeed(task, picked)}
     />
   );
 }
