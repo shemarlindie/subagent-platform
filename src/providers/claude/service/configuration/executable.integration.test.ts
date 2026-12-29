@@ -152,12 +152,34 @@ test("version output is parsed strictly", () => {
   for (const output of [
     "2.1.293",
     "2.1.293-beta.1 (Claude Code)",
+    "01.2.3 (Claude Code)",
+    "9007199254740992.0.1 (Claude Code)",
     "v2.1.293 (Claude Code)",
     "Claude Code 2.1.293",
     "",
   ]) {
     assert.equal(parseClaudeVersion(output), undefined, output);
   }
+});
+
+test("the version check runs with the worker environment", async () => {
+  vi.stubEnv("SUBAGENT_PLATFORM_TOKEN", "synthetic");
+  vi.stubEnv("OPENAI_API_KEY", "synthetic");
+
+  const output = `${claudeCliSupport.minimum} (Claude Code)`;
+
+  const path =
+    process.platform === "win32"
+      ? await windowsCommand(
+          join(root, "version.exe"),
+          `if (Environment.GetEnvironmentVariable("SUBAGENT_PLATFORM_TOKEN") == null && Environment.GetEnvironmentVariable("OPENAI_API_KEY") == null) Console.WriteLine("${output}");`,
+        )
+      : await writeExecutable(
+          join(root, "version"),
+          `[ -z "$SUBAGENT_PLATFORM_TOKEN$OPENAI_API_KEY" ] && echo "${output}"`,
+        );
+
+  assert.equal((await validateClaudeCli(path)).ready, true);
 });
 
 test("validation accepts the minimum and newer releases but rejects older versions", async () => {

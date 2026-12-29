@@ -4,6 +4,7 @@ import {
   query,
   type Options,
   type Query,
+  type Settings,
 } from "@anthropic-ai/claude-agent-sdk";
 
 import { within } from "../../../../core/service/platform/timeout.ts";
@@ -16,8 +17,7 @@ import {
 /** Run a bounded control read without submitting a turn or loading tools, hooks or MCP servers. */
 export async function withReadSession<T>(
   launch: typeof query,
-  useSettings: boolean,
-  options: Options,
+  options: Omit<Options, "settings"> & { settings?: Settings },
   read: (session: Query & SettingsReader, endInput: () => void) => Promise<T>,
   partial?: (error: unknown) => T,
 ) {
@@ -27,18 +27,18 @@ export async function withReadSession<T>(
   const session = launch({
     prompt,
     options: {
-      // Match the task environment and the user's settings choice.
+      // Account checks have no approved checkout and must skip personal credential helpers.
+      settingSources: [],
+      ...options,
       env: claudeEnvironment(process.env),
       abortController,
       persistSession: false,
-      settingSources: useSettings ? ["user", "project", "local"] : [],
       // Reading must not run the user's own hooks on every refresh.
-      settings: { disableAllHooks: true },
+      settings: { ...options.settings, disableAllHooks: true },
       settingsDelivery: "initialize",
       strictMcpConfig: true,
       mcpServers: {},
       tools: [],
-      ...options,
     },
   }) as Query & SettingsReader;
 

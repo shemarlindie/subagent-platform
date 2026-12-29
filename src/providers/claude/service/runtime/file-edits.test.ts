@@ -8,8 +8,7 @@ import capturedHooks from "./file-edits-fixtures/cli-2.1.300-hooks.json";
 import captured from "./file-edits-fixtures/cli-2.1.300.json";
 import { claudeFileEdits, recordClaudeFileEdits } from "./file-edits.ts";
 
-// Synthetic responses follow the SDK output declarations and the probe shapes
-// documented in the edit-log plan. They are not captured live-run evidence.
+// Synthetic responses complement the captured CLI fixtures.
 const editedHunks = [
   {
     oldStart: 1,
@@ -77,7 +76,7 @@ const bashResponse = {
 
 afterEach(() => vi.restoreAllMocks());
 
-test("M1/M3 captured subagent Write and skipped Git diff preserve their recording outcomes", () => {
+test("captured subagent Write and skipped Git diff preserve their recording outcomes", () => {
   const [subagent, skipped] = capturedHooks.cases;
   assert.ok(subagent && skipped);
 
@@ -94,93 +93,37 @@ test("M1/M3 captured subagent Write and skipped Git diff preserve their recordin
   });
 });
 
-test("M1/M3 captured CLI 2.1.300 responses map text edits and binary omissions", () => {
+test("captured CLI 2.1.300 responses map text edits and binary omissions", () => {
   const mapped = captured.cases.map(({ tool, response }) =>
     claudeFileEdits(tool, response),
   );
 
   expect(
-    mapped.map((result) =>
-      result.edits.map((item) => ({
-        path: item.path,
-        source: item.source,
-        created: !!item.created,
-        deleted: !!item.deleted,
-      })),
-    ),
+    mapped.map(({ edits }) => edits.map(({ hunks: _, ...change }) => change)),
   ).toEqual([
-    [
-      {
-        path: "/demo/project/created.txt",
-        source: "tool",
-        created: true,
-        deleted: false,
-      },
-    ],
-    [
-      {
-        path: "/demo/project/created.txt",
-        source: "tool",
-        created: false,
-        deleted: false,
-      },
-    ],
-    [
-      {
-        path: "/demo/project/write-update.txt",
-        source: "tool",
-        created: false,
-        deleted: false,
-      },
-    ],
-    [
-      {
-        path: "/demo/project/edit-created.txt",
-        source: "tool",
-        created: true,
-        deleted: false,
-      },
-    ],
-    [
-      {
-        path: "/demo/project/large.txt",
-        source: "tool",
-        created: false,
-        deleted: false,
-      },
-    ],
-    [
-      {
-        path: "/demo/project/nb.ipynb",
-        source: "tool",
-        created: false,
-        deleted: false,
-      },
-    ],
+    [{ path: "/demo/project/created.txt", source: "tool", created: true }],
+    [{ path: "/demo/project/created.txt", source: "tool" }],
+    [{ path: "/demo/project/write-update.txt", source: "tool" }],
+    [{ path: "/demo/project/edit-created.txt", source: "tool", created: true }],
+    [{ path: "/demo/project/large.txt", source: "tool" }],
+    [{ path: "/demo/project/nb.ipynb", source: "tool" }],
     [
       {
         path: "/demo/project/command-created.txt",
         source: "command",
         created: true,
-        deleted: false,
       },
       {
         path: "/demo/project/command-delete.txt",
         source: "command",
-        created: false,
         deleted: true,
       },
-      {
-        path: "/demo/project/command.txt",
-        source: "command",
-        created: false,
-        deleted: false,
-      },
+      { path: "/demo/project/command.txt", source: "command" },
     ],
     [],
   ]);
 
-  expect(mapped.map((result) => result.unrecorded)).toEqual([
+  expect(mapped.map(({ unrecorded }) => unrecorded)).toEqual([
     [],
     [],
     [],
@@ -190,9 +133,6 @@ test("M1/M3 captured CLI 2.1.300 responses map text edits and binary omissions",
     ["/demo/project/binary.bin"],
     [],
   ]);
-
-  // Read-only git status returned no bashEditDiff, so it adds no warning.
-  expect(mapped[7]).toEqual({ edits: [], unrecorded: [] });
 
   const [edited] = mapped[2]?.edits ?? [];
   assert.ok(edited);
@@ -205,7 +145,7 @@ test("M1/M3 captured CLI 2.1.300 responses map text edits and binary omissions",
   ).toBe("one\n2\nthree\n");
 });
 
-test("M1 Write creation computes its added lines including final-newline markers", () => {
+test("Write creation computes its added lines including final-newline markers", () => {
   const result = claudeFileEdits("Write", {
     type: "create",
     filePath: "/repo/a.txt",
@@ -235,7 +175,7 @@ test("M1 Write creation computes its added lines including final-newline markers
 });
 
 test.each(["Write", "Edit"])(
-  "M1 %s preserves structured hunks and ignores Git-relative added status",
+  "%s preserves structured hunks and ignores Git-relative added status",
   (tool) => {
     const result = claudeFileEdits(tool, {
       ...(tool === "Write" ? writeUpdate : edit),
@@ -249,7 +189,7 @@ test.each(["Write", "Edit"])(
   },
 );
 
-test("M1 Edit creation uses the empty original string and does not need all file content", () => {
+test("Edit creation uses the empty original string and does not need all file content", () => {
   const [, created] = bashResponse.bashEditDiff.files;
   assert.ok(created);
 
@@ -271,7 +211,7 @@ test("M1 Edit creation uses the empty original string and does not need all file
   ).not.toHaveProperty("created");
 });
 
-test("M1 NotebookEdit computes a three-context diff of the entire notebook JSON", () => {
+test("NotebookEdit computes a three-context diff of the entire notebook JSON", () => {
   const original = JSON.stringify(
     { cells: [{ source: ["print(1)\n"], outputs: [] }], metadata: {} },
     null,
@@ -336,7 +276,7 @@ test("Write computes missing hunks and distinguishes an empty file from an uncha
   });
 });
 
-test("M1 edit tools mark an unreadable edit incomplete", () => {
+test("edit tools mark an unreadable edit incomplete", () => {
   for (const [tool, response] of [
     ["Write", { ...writeUpdate, originalFile: null, structuredPatch: [] }],
     ["Write", { ...writeUpdate, structuredPatch: "invalid" }],
@@ -350,7 +290,7 @@ test("M1 edit tools mark an unreadable edit incomplete", () => {
   }
 });
 
-test("M3 Bash names uncaptured files once and reports only additional unknown paths", () => {
+test("Bash names uncaptured files once and reports only additional unknown paths", () => {
   const response = {
     ...bashResponse,
     bashEditDiff: {
@@ -380,7 +320,7 @@ test("M3 Bash names uncaptured files once and reports only additional unknown pa
   ).toEqual({ edits: [], unrecorded: [undefined] });
 });
 
-test("M3 malformed Bash hunks keep their path and do not lose other file edits", () => {
+test("malformed Bash hunks keep their path and do not lose other file edits", () => {
   const result = claudeFileEdits("Bash", {
     bashEditDiff: {
       ...bashResponse.bashEditDiff,
@@ -395,7 +335,7 @@ test("M3 malformed Bash hunks keep their path and do not lose other file edits",
   expect(result.unrecorded).toEqual(["/repo/new.txt", "/repo/deleted.txt"]);
 });
 
-test("M4 staged and errored responses record nothing", () => {
+test("staged and errored responses record nothing", () => {
   for (const [tool, response] of [
     ["Write", { ...writeUpdate, staged: true }],
     ["Edit", { ...edit, staged: true }],

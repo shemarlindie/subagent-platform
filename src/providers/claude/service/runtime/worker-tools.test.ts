@@ -1,40 +1,23 @@
 import assert from "node:assert/strict";
 
-import type { Options, Settings } from "@anthropic-ai/claude-agent-sdk";
+import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { onTestFinished, test, vi } from "vitest";
 
-import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
 import { ReportingInputError } from "../../../../core/service/features/providers/reporting/reporting-input-error.ts";
-import type { RunContext } from "../../../../core/service/features/providers/types.ts";
 import {
   askPermission,
-  captureOptions,
   context,
-  preToolUseHook,
   setClaudeOptions,
+  toolDecision,
+  turnOptions,
 } from "./claude-test-harness.ts";
-import { ClaudeAgentProvider } from "./provider.ts";
 
 const TOOL = "mcp__subx__update_plan";
 const VISUAL_TOOL = "mcp__subx__show_visual";
 const GUIDE_TOOL = "mcp__subx__visual_guide";
 const WRAP_UP_TOOL = "mcp__subx__wrap_up";
-
-async function launch(c: RunContext) {
-  let options: Options | undefined;
-
-  const provider = new ClaudeAgentProvider(
-    captureOptions((value) => (options = value)),
-    readyClaudeCli,
-  );
-
-  await provider.run(c, "Work");
-  assert.ok(options);
-
-  return options;
-}
 
 /** A client connected to the turn's worker tool server. */
 async function workerTools(options: Options) {
@@ -69,11 +52,10 @@ test("turns load the worker tools always and allow them in every mode", async ()
     return { approved: false };
   };
 
-  const options = await launch(c);
+  const options = await turnOptions(c);
   const { mcp } = await workerTools(options);
-  const settings = options.settings as Settings;
 
-  assert.deepEqual(settings.permissions?.allow?.slice(0, 4), [
+  assert.deepEqual(options.settings.permissions?.allow?.slice(0, 4), [
     TOOL,
     VISUAL_TOOL,
     GUIDE_TOOL,
@@ -101,7 +83,7 @@ test("turns load the worker tools always and allow them in every mode", async ()
 
 test("update_plan saves the plan through the run context and answers in one line", async () => {
   const { c, events } = await context();
-  const { call } = await workerTools(await launch(c));
+  const { call } = await workerTools(await turnOptions(c));
 
   assert.deepEqual(
     await call({
@@ -139,7 +121,7 @@ test("update_plan saves the plan through the run context and answers in one line
 
 test("show_visual records the visual through the run context and names its number", async () => {
   const { c } = await context();
-  const { call } = await workerTools(await launch(c));
+  const { call } = await workerTools(await turnOptions(c));
   const visual = { title: "Signups", path: "signups.svg" };
 
   assert.deepEqual(await call({ ...visual, replaces: 1 }, "show_visual"), {
@@ -164,7 +146,7 @@ test("show_visual records the visual through the run context and names its numbe
 
 test("wrap_up hands the wrap-up to the run context and asks for the reply", async () => {
   const { c } = await context();
-  const { call } = await workerTools(await launch(c));
+  const { call } = await workerTools(await turnOptions(c));
 
   assert.deepEqual(await call({ recap: "Done.", blocked: false }, "wrap_up"), {
     text: "Wrap-up shown. Write your final reply now, in full.",
@@ -185,7 +167,7 @@ test("wrap_up hands the wrap-up to the run context and asks for the reply", asyn
 
 test("visual_guide answers with the shared rules and only the requested kinds", async () => {
   const { c } = await context();
-  const { call } = await workerTools(await launch(c));
+  const { call } = await workerTools(await turnOptions(c));
 
   const { text = "" } = await call(
     { kinds: ["mockup", "chart"] },
@@ -199,7 +181,7 @@ test("visual_guide answers with the shared rules and only the requested kinds", 
 
 test("an open plan returns to the worker after compaction, and subagents can't change it", async () => {
   const { c } = await context();
-  const options = await launch(c);
+  const options = await turnOptions(c);
   const sessionStart = options.hooks?.SessionStart?.[0]?.hooks[0];
   assert.ok(sessionStart);
   const signal = new AbortController().signal;
@@ -237,22 +219,8 @@ test("an open plan returns to the worker after compaction, and subagents can't c
   c.task.plan = plan("completed");
   assert.equal(await reminder("compact"), undefined);
 
-  const decision = async (agent_id?: string) => {
-    const output = (await preToolUseHook(options)(
-      {
-        ...base,
-        hook_event_name: "PreToolUse",
-        tool_name: TOOL,
-        tool_input: { advance: true },
-        tool_use_id: "x",
-        ...(agent_id ? { agent_id } : {}),
-      },
-      "x",
-      { signal },
-    )) as { hookSpecificOutput?: { permissionDecision?: string } };
-
-    return output.hookSpecificOutput?.permissionDecision;
-  };
+  const decision = (agent?: string) =>
+    toolDecision(options, TOOL, { advance: true }, agent);
 
   assert.equal(await decision("subagent-1"), "deny");
   assert.equal(await decision(), undefined);

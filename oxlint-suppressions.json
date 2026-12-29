@@ -58,15 +58,5 @@
     "complexity": {
       "count": 1
     }
-  },
-  "src/providers/claude/service/events/activity.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
-  "src/providers/claude/service/runtime/provider.ts": {
-    "complexity": {
-      "count": 1
-    }
   }
 }

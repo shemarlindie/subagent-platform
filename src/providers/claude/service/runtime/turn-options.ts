@@ -11,7 +11,6 @@ import {
   readOnlyRole,
   type InputPresentation,
 } from "../../../../core/shared/tasks/model.ts";
-import { type ClaudePolicy } from "../../shared/permissions.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 import { claudeEnvironment } from "../configuration/execution-environment.ts";
 import { extensionPluginOff } from "../configuration/extension-plugin.ts";
@@ -23,7 +22,10 @@ import {
   folderRules,
   writesStaging,
 } from "../configuration/file-access.ts";
-import { savedSettings } from "../configuration/saved-settings.ts";
+import {
+  savedSettings,
+  taskSettingsScope,
+} from "../configuration/saved-settings.ts";
 import { recordClaudeFileEdits } from "./file-edits.ts";
 import { isWorkerTool, workerToolNames } from "./worker-tool-names.ts";
 import {
@@ -45,20 +47,6 @@ const uncheckedPresentation: InputPresentation = {
     "Auto mode's safety check did not run for this call. Review it before allowing it.",
   approveLabel: "Approve this request once",
 };
-
-/** Which Claude Code settings a session loads, and whether their MCP servers join ours. */
-function settingsOptions(policy: ClaudePolicy) {
-  return {
-    settingSources: policy.claude_code_settings
-      ? ["user", "project", "local"]
-      : [],
-    // Strict MCP config also ignores servers outside settings files, such as
-    // `.mcp.json`, user-scope servers and plugins.
-    ...(policy.claude_code_settings && policy.user_mcp
-      ? {}
-      : { strictMcpConfig: true }),
-  } satisfies Partial<Options>;
-}
 
 /** A PreToolUse denial with its reason. */
 const denied = (reason: string): HookJSONOutput => ({
@@ -101,9 +89,7 @@ export async function claudeTurnOptions(
 
   return {
     pathToClaudeCodeExecutable: executable,
-    cwd: workspace,
-    ...(policy.claude_code_settings &&
-      source !== workspace && { projectConfigRoot: source }),
+    ...taskSettingsScope(workspace, source, policy.claude_code_settings),
     // Default is what Claude Code runs without a model, which may be set by managed policy.
     ...(c.task.model && c.task.model !== "default"
       ? { model: c.task.model }
@@ -144,7 +130,10 @@ export async function claudeTurnOptions(
         ],
       },
     },
-    ...settingsOptions(policy),
+    // Strict config also excludes servers from .mcp.json and plugins.
+    ...(!(policy.claude_code_settings && policy.user_mcp) && {
+      strictMcpConfig: true,
+    }),
     mcpServers: workerMcpServers(c),
     permissionMode: nativeMode,
     ...(nativeMode === "bypassPermissions"
