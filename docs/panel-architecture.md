@@ -50,15 +50,15 @@ their references.
 The composer (`features/delegation/new-task/`) and the Advanced task dialog
 share settings reads, task defaults, submission policy and task-start arguments.
 Their read progress and retry logic live in
-`features/delegation/delegate-reads.ts`. Both start with the default worker
-profile from settings.
+`features/delegation/delegate-reads.ts`. Both forms start with the default
+worker profile and follow the same
+[provider selection rules](configuration.md#provider-selection).
 
-Both forms use the
-[task start provider rule](configuration.md#provider-selection). A blank model
-and `default` reasoning inherit the profile’s settings. Resolve these for
-display only. The service needs the original choices to distinguish a blocked
-default from an explicit request for the same model, even after project
-approval.
+The forms submit `model: ""` to inherit the model and
+`reasoning_effort: "default"` to inherit the reasoning level. The service
+preserves these choices through project approval. If policy blocks an inherited
+model, the service falls back to the worker’s default. If the user explicitly
+chose the same model, the service rejects the request.
 
 ## Shared controls
 
