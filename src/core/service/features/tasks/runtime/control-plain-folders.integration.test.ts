@@ -105,12 +105,10 @@ test("explicit and default worktrees both require a commit", async (context) => 
   const needsCommit =
     /Worktrees need a Git repository with at least one commit/;
 
-  for (const repository of [f.plain, f.unborn]) {
-    await assert.rejects(
-      f.start(repository, { workspace_strategy: "worktree" }),
-      needsCommit,
-    );
-  }
+  await assert.rejects(
+    f.start(f.plain, { workspace_strategy: "worktree" }),
+    needsCommit,
+  );
 
   f.c.settings.update(
     "alice",
@@ -120,11 +118,8 @@ test("explicit and default worktrees both require a commit", async (context) => 
     testHost,
   );
 
+  await assert.rejects(f.start(f.unborn), needsCommit);
   await assert.rejects(f.start(f.plain, { revision: "main" }), needsCommit);
-
-  for (const repository of [f.plain, f.unborn]) {
-    await assert.rejects(f.start(repository), needsCommit);
-  }
 
   await assert.rejects(
     f.start(f.plain, { worker_profile: "reviewer" }),

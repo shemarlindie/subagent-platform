@@ -894,20 +894,35 @@ test("a project's Git state is reused briefly, then read again", async (t) => {
   assert.equal((await f.projects.listWithGit())[0]?.git, undefined);
 });
 
-test("the panel retries in the background if the first Git read fails", async (t) => {
+test("the panel retries a failed Git read in the background and keeps its last success", async (t) => {
   const { projects, repo, changed } = await fixture(t);
   await projects.register(await repo("retry"));
   changed.mockClear();
 
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+
+  const probe = vi
+    .spyOn(gitProbes, "gitState")
+    .mockRejectedValueOnce(new Error());
+
   const gitState = () => projects.currentWithGit()[0]?.git;
-  vi.spyOn(gitProbes, "gitState").mockRejectedValueOnce(new Error());
   await projects.prepareGit("panel");
   assert.equal(gitState(), undefined);
 
-  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10_000);
+  clock.mockReturnValue(Date.now() + 10_000);
   await projects.prepareGit("panel");
   assert.equal(gitState(), undefined);
   await until(() => gitState() === "no_commits");
+
+  probe.mockRejectedValueOnce(new Error());
+
+  for (const expected of [undefined, "no_commits"]) {
+    clock.mockReturnValue(Date.now() + 10_000);
+    await projects.prepareGit("panel");
+    assert.equal((await projects.listWithGit())[0]?.git, expected);
+    assert.equal(gitState(), "no_commits");
+  }
+
   expect(changed).toHaveBeenCalledExactlyOnceWith(false);
 });
 
@@ -936,14 +951,20 @@ test("chat and activity use the last Git result while one expired read refreshes
     );
 
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
-  const probe = vi.spyOn(gitProbes, "gitState");
-  const cold = await view();
-  expect(cold).toMatchObject({ view: { projects: [{ git: "no_commits" }] } });
+
+  expect(await view()).toMatchObject({
+    view: { projects: [{ git: "no_commits" }] },
+  });
+
   const revision = f.store.revision("owner");
   firstCommit(f.repository);
   await git(f.repository, ["branch", "topic"]);
   const pending = Promise.withResolvers<"ready">();
-  probe.mockImplementationOnce(() => pending.promise);
+
+  const probe = vi
+    .spyOn(gitProbes, "gitState")
+    .mockReturnValueOnce(pending.promise);
+
   clock.mockReturnValue(Date.now() + 10_000);
 
   for (const read of await Promise.all([view(), view()])) {
@@ -953,7 +974,8 @@ test("chat and activity use the last Git result while one expired read refreshes
     });
   }
 
-  await until(() => probe.mock.calls.length === 2);
+  await until(() => probe.mock.calls.length > 0);
+  expect(probe).toHaveBeenCalledOnce();
 
   const started = await f.control.start(
     "owner",
@@ -970,29 +992,12 @@ test("chat and activity use the last Git result while one expired read refreshes
   assert.equal(started.workspace_strategy, "worktree");
   assert.equal(started.revision, "topic");
   pending.resolve("ready");
-  await until(() => changed.mock.calls.length === 1);
-  expect(changed).toHaveBeenCalledWith(false);
+  await f.projects.listWithGit();
+  expect(changed).toHaveBeenCalledExactlyOnceWith(false);
 
   expect(await view()).toMatchObject({
     view: { projects: [{ git: "ready" }] },
   });
-
-  await f.projects.listWithGit();
-  const refreshed = f.store.revision("owner");
-
-  probe
-    .mockRejectedValueOnce(new Error("Git unavailable"))
-    .mockResolvedValueOnce("ready");
-
-  for (const expected of [undefined, "ready"]) {
-    clock.mockReturnValue(Date.now() + 10_000);
-    await view();
-    assert.equal((await f.projects.listWithGit())[0]?.git, expected);
-    assert.equal(f.store.revision("owner"), refreshed);
-    assert.equal(f.projects.currentWithGit()[0]?.git, "ready");
-  }
-
-  expect(probe).toHaveBeenCalledTimes(5);
 });
 
 test("registration rejects folders that are too broad or hold service data", async (t) => {
@@ -1122,22 +1127,14 @@ test("known Git state joins the projects as they are now", async (t) => {
   const added = await f.repo("added");
   await f.projects.register(added);
 
-  assert.deepEqual(
-    f.projects.currentWithGit().map(({ repository, name, kind, git }) => ({
-      repository,
-      name,
-      kind,
-      git: !!git,
-    })),
-    [
-      { repository: added, name: "added", kind: "repository", git: false },
-      { repository: kept, name: "Renamed", kind: "repository", git: true },
-      {
-        repository: reregistered,
-        name: "reregistered",
-        kind: "parent",
-        git: false,
-      },
-    ],
-  );
+  assert.deepEqual(f.projects.currentWithGit(), [
+    { repository: added, name: "added", kind: "repository" },
+    {
+      repository: kept,
+      name: "Renamed",
+      kind: "repository",
+      git: "no_commits",
+    },
+    { repository: reregistered, name: "reregistered", kind: "parent" },
+  ]);
 });

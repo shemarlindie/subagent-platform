@@ -12,12 +12,14 @@ import {
   testDirectoryLinks,
 } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
+import { until } from "../../../../../tests/support/until.ts";
 import { Control } from "../tasks/runtime/control.ts";
 import * as checkout from "../workspaces/checkout.ts";
 import { git } from "../workspaces/git.ts";
 import { autoRegisterChatProject, currentChatProject } from "./chat-project.ts";
 import { hostProjectCandidate } from "./host-project.ts";
 import { projectFixture } from "./projects-test-harness.ts";
+import { Projects } from "./projects.ts";
 
 async function fixture(t: TestContext) {
   const { dir, store, workspaces, projects, repo } = await projectFixture(t);
@@ -193,39 +195,38 @@ test("linked chat worktrees inherit only a live main approval", async (t) => {
 });
 
 test("the worktree list reflects checkout and approval changes during refresh", async (t) => {
-  const { projects, main, linked, add, dir } = await mainCheckout(t);
+  const { control, projects, main, linked, add, dir } = await mainCheckout(t);
   await projects.register(main);
   await add(linked);
   const redirected = join(dir, "redirected");
   await add(redirected);
   assert.equal((await projects.listWithGit()).length, 3);
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  const { listedWorktrees } = checkout;
   const list = vi.spyOn(checkout, "listedWorktrees");
 
   async function duringListing(change: () => Promise<unknown>) {
-    list.mockImplementationOnce(async () => {
-      const rows = await checkout.gitWorktrees(main);
-      await change();
-
-      return rows.slice(1);
-    });
-
+    const rows = await listedWorktrees(main);
+    const pending = Promise.withResolvers<typeof rows>();
+    list.mockClear().mockReturnValueOnce(pending.promise);
     clock.mockReturnValue(Date.now() + 10_000);
-    await projects.prepareGit("panel");
+    const reading = projects.prepareGit("list");
+    await until(() => list.mock.calls.length > 0);
+    await change();
+    pending.resolve(rows);
+    await reading;
 
-    return projects.listWithGit();
+    return projects.currentWithGit().map((row) => row.repository);
   }
 
   const other = join(dir, "other");
 
-  await duringListing(() => add(other));
-
   assert.deepEqual(
-    new Set(projects.currentWithGit().map((row) => row.repository)),
+    new Set(await duringListing(() => add(other))),
     new Set([main, linked, other, redirected]),
   );
 
-  await duringListing(async () => {
+  const retained = await duringListing(async () => {
     await git(main, ["worktree", "remove", linked]);
     await assert.rejects(projects.resolve(linked));
     const moved = join(dir, "moved");
@@ -235,17 +236,15 @@ test("the worktree list reflects checkout and approval changes during refresh", 
     list.mockRejectedValueOnce(new Error("Git unavailable"));
   });
 
-  assert.deepEqual(
-    projects.currentWithGit().map((row) => row.repository),
-    [main, other],
-  );
+  assert.deepEqual(retained, [main, other]);
 
   const replaced = await duringListing(async () => {
-    projects.remove(main);
-    await projects.register(main);
+    const cli = new Projects(control.store.database, control.workspaces);
+    cli.remove(main);
+    await cli.register(main);
   });
 
-  assert.equal(replaced.length, 1);
+  assert.deepEqual(replaced, [main]);
 });
 
 test("replaced or moved worktrees cannot inherit through stale Git entries", async (t) => {

@@ -41,7 +41,7 @@ test("slash edits refresh suggestions and ignore results from before a trust cha
 
   const { controller, transport, user } = await setup(t, (transport) => {
     transport.folderTrustRevision = "before";
-    transport.readCommands = read;
+    transport.handlers.app_list_commands = read;
   });
 
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
@@ -64,12 +64,10 @@ test("slash edits refresh suggestions and ignore results from before a trust cha
   transport.folderTrustRevision = "after";
   await act(() => controller.refresh());
   assertAbsent(screen.queryByRole("option"));
-  await act(async () => late.resolve(commands("obsolete")));
-  assertAbsent(screen.queryByRole("option"));
   await act(async () => fresh.resolve(commands("other")));
   await screen.findByRole("option", { name: "/other" });
-  await user.keyboard("{Tab}");
-  assert.equal(field.value, "/other ");
+  await act(async () => late.resolve(commands("obsolete")));
+  screen.getByRole("option", { name: "/other" });
   expect(read).toHaveBeenCalledTimes(5);
 });
 

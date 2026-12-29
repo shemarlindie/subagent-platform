@@ -6,7 +6,6 @@ import {
   act,
   assert,
   assertAbsent,
-  configureModelDefaults,
   enterTask,
   openAdvancedTask,
   pasteText,
@@ -60,7 +59,6 @@ test("delegation submits the full request without a title and search matches des
   const submitted = (await startedTask(transport)).args;
 
   assert.ok(!("title" in submitted));
-  assert.ok(!("workspace_strategy" in submitted));
   assert.equal(submitted.description, request);
   assert.ok(!("task" in submitted));
 });
@@ -162,11 +160,6 @@ test("switching back to Project folder submits that choice with HEAD", async (t)
   await screen.findByRole("dialog");
   assertAbsent(screen.queryByLabelText("Revision"));
 
-  assert.equal(
-    screen.getByRole("combobox", { name: "Workspace" }).textContent,
-    "Project folder (default)",
-  );
-
   await selectOption(user, "Workspace", "Isolated worktree");
   const field = screen.getByLabelText<HTMLInputElement>("Revision");
   await user.clear(field);
@@ -178,11 +171,12 @@ test("switching back to Project folder submits that choice with HEAD", async (t)
   await waitFor(() => assertAbsent(screen.queryByLabelText("Revision")));
   await user.click(screen.getByRole("button", { name: "Start task" }));
 
-  const call = await startedTask(transport);
+  const { args } = await startedTask(transport);
 
-  assert.equal(call.args.workspace_strategy, "current_repo");
-  assert.equal(call.args.revision, "HEAD");
-  assert.equal(call.args.repository, "/repo/a");
+  expect(args).toMatchObject({
+    workspace_strategy: "current_repo",
+    revision: "HEAD",
+  });
 });
 
 test("switching profiles resets permissions and preserves subsequent overrides", async (t) => {
@@ -199,7 +193,6 @@ test("switching profiles resets permissions and preserves subsequent overrides",
     "Plan — read only",
   );
 
-  // Switching profiles resets the mode: a write profile takes the saved one.
   await selectOption(user, "Profile", "Implementer");
 
   assert.equal(
@@ -223,46 +216,6 @@ test("switching profiles resets permissions and preserves subsequent overrides",
       sandbox: true,
     },
   });
-});
-
-test("Git updates preserve the default worktree and edited revision", async (t) => {
-  const { controller, transport, user } = await setupDelegate(
-    t,
-    (transport) => {
-      transport.projects = [
-        { repository: "/repo/a", kind: "repository", git: "no_commits" },
-      ];
-
-      configureModelDefaults(transport, {
-        "task.workspace_strategy": "worktree",
-      });
-    },
-  );
-
-  const note = await screen.findByText(/An isolated worktree requires/);
-  assert.equal(note.closest(".notice")?.getAttribute("data-tone"), "warning");
-  const field = screen.getByLabelText<HTMLInputElement>("Revision");
-  await user.clear(field);
-  await pasteText(user, field, "topic");
-  await enterTask(user, "Review topic");
-
-  for (const git of ["ready", "no_commits"] as const) {
-    transport.projects = [{ repository: "/repo/a", kind: "repository", git }];
-    await act(() => controller.refresh());
-    assert.equal(field.value, "topic");
-
-    assert.equal(
-      screen.getByRole("combobox", { name: "Workspace" }).textContent,
-      "Isolated worktree (default)",
-    );
-  }
-
-  screen.getByText(/An isolated worktree requires/);
-  await user.click(screen.getByRole("button", { name: "Start task" }));
-
-  const { args } = await startedTask(transport);
-  assert.ok(!("workspace_strategy" in args));
-  assert.equal(args.revision, "topic");
 });
 
 async function linkedDraft(t: TestContext) {

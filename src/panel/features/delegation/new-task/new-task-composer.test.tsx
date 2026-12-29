@@ -419,7 +419,7 @@ test("Use saved default names the fallback for a saved mode policy blocks", () =
   );
 });
 
-test("switching profiles clears model, reasoning and permission overrides", async () => {
+test("switching profiles resets model and reasoning to the new defaults", async () => {
   const composer = setup(
     {
       ...ready,
@@ -439,15 +439,7 @@ test("switching profiles clears model, reasoning and permission overrides", asyn
   await user.click(view.getByRole("button", { name: /^Edit / }));
   await pick(composer, "Model", "Opus");
   await pick(composer, "Reasoning", "High");
-  await pick(composer, "Permission mode", "Default — ask for approval");
   await pick(composer, "Profile", "Researcher");
-
-  const { draft } = composer.controller.session.get(
-    "newTask",
-    newTaskSessionId(),
-  );
-
-  assert.equal(draft.permission_mode, undefined);
   await view.findByRole("combobox", { name: "Model: GPT X" });
   await view.findByRole("combobox", { name: "Reasoning: Low" });
   await user.type(view.getByRole("textbox"), "Ship it{Enter}");
@@ -728,39 +720,21 @@ test("a restored reasoning choice above the managed limit resets to Default", as
   expect(start.mock.calls[0]?.[0].reasoning_effort).toBe("default");
 });
 
-test("a read-only profile starts in plan mode, and switching profiles resets a chosen mode", async () => {
-  const { view, user, start } = setup();
-
-  await user.click(
-    view.getByRole("combobox", { name: "Profile: Implementer" }),
-  );
-
-  await user.click(await view.findByRole("option", { name: "Reviewer" }));
-
-  assert.ok(view.getByRole("button", { name: /· Plan$/ }));
+test("switching profiles on the same worker clears a permission override", async () => {
+  const composer = setup();
+  const { view, user, start, controller } = composer;
+  await pick(composer, "Profile", "Reviewer");
+  view.getByRole("button", { name: /· Plan$/ });
   await user.click(view.getByRole("button", { name: /^Edit / }));
+  await pick(composer, "Permission mode", "Default — ask for approval");
+  await pick(composer, "Profile", "Researcher");
 
-  await user.click(
-    await view.findByRole("combobox", { name: "Permission mode: Plan" }),
-  );
-
-  await user.click(
-    await view.findByRole("option", { name: "Default — ask for approval" }),
-  );
-
-  await user.click(view.getByRole("combobox", { name: "Profile: Reviewer" }));
-
-  await user.click(await view.findByRole("option", { name: "Researcher" }));
-
-  assert.ok(view.getByRole("combobox", { name: "Permission mode: Plan" }));
-
-  await user.type(
-    view.getByRole("textbox", { name: "Task message" }),
-    "Review it{Enter}",
-  );
+  const { draft } = controller.session.get("newTask", newTaskSessionId());
+  expect(draft).not.toHaveProperty("permission_mode");
+  await user.type(view.getByRole("textbox"), "Review it{Enter}");
 
   await waitFor(() =>
-    assert.equal(start.mock.calls[0]?.[0].permission_mode, "plan"),
+    expect(start.mock.calls[0]?.[0].permission_mode).toBe("plan"),
   );
 });
 

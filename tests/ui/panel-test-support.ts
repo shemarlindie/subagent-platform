@@ -15,7 +15,6 @@ import { describe, expect, test, vi, type TestContext } from "vitest";
 
 import { composeHeldView } from "../../dev/panel/scenarios/view-tools.ts";
 import { decodeEventEnvelope } from "../../src/core/shared/events/decode.ts";
-import type { ProviderCommand } from "../../src/core/shared/providers/types.ts";
 import {
   panelSettingsDefaults,
   withSetting,
@@ -136,7 +135,7 @@ export class FakeTransport implements Transport {
   /** A view's Chat items. */
   chat: Record<string, unknown>[] = [];
   folderTrustRevision?: string;
-  readCommands?: () => Promise<{ commands: ProviderCommand[] }>;
+  handlers: Partial<Record<string, () => Promise<unknown>>> = {};
   projects: Project[] = [{ repository: "/repo/a", kind: "repository" }];
   workers = [
     {
@@ -194,6 +193,9 @@ export class FakeTransport implements Transport {
   async tool<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
     this.calls.push({ name, args });
 
+    const handler = this.handlers[name];
+    if (handler) return decodePanelToolResult<T>(name, await handler());
+
     if (name === "app_wait_for_updates") {
       // A read at once returns the view. One that waits holds as if nothing changes.
       if (!args.view || (args.after !== undefined && args.wait_ms)) {
@@ -220,10 +222,6 @@ export class FakeTransport implements Transport {
       view.folder_trust_revision = this.folderTrustRevision;
 
       return decodePanelToolResult<T>(name, { revision: "boot:1", view });
-    }
-
-    if (name === "app_list_commands" && this.readCommands) {
-      return decodePanelToolResult<T>(name, await this.readCommands());
     }
 
     if (name === "app_get_turn_activity") {
