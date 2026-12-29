@@ -128,9 +128,7 @@ export async function decideProject(
       approvals.allow(
         key,
         mainIdentity,
-        key.repository === task.repository
-          ? (task.project ?? undefined)
-          : undefined,
+        task.project ?? undefined,
         servers ?? false,
       );
     });
@@ -183,7 +181,7 @@ export function applyScope(
   if (
     t.turn &&
     (!previous ||
-      sourceChanged(previous, scope) ||
+      sourceChanged(provider, previous, scope) ||
       (previous.settings && !scope.settings) ||
       (previous.servers && !scope.servers) ||
       (previous.skills && !scope.skills) ||

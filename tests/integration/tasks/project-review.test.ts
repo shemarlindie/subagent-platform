@@ -7,7 +7,6 @@ import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { expect, test, vi } from "vitest";
 import * as z from "zod";
 
-import { checkoutIdentity } from "../../../src/core/service/features/projects/approvals.ts";
 import { Projects } from "../../../src/core/service/features/projects/projects.ts";
 import {
   eventData,
@@ -96,19 +95,36 @@ async function projectReview() {
     return other;
   }
 
-  async function completedTask() {
-    const { id } = await start();
+  async function linked(repository = join(request.repository, "..", "linked")) {
+    await git(request.repository, ["worktree", "add", "--detach", repository]);
+
+    return repository;
+  }
+
+  async function completedTask(repository = request.repository) {
+    const { id } = await start({ repository });
     await answer(group(), false);
     await until(() => get(id).status === "completed");
 
     return id;
   }
 
+  async function followUp(id: string, text: string) {
+    const { turn } = get(id);
+    const { task } = await c.send("alice", id, text, "user");
+    expect(task.project_review).toBeUndefined();
+    await until(() => get(id).turn > turn && get(id).status === "completed");
+
+    return get(id).project_scope;
+  }
+
   return {
     c,
     store,
     request,
+    followUp,
     anotherCheckout,
+    linked,
     completedTask,
     worker,
     readiness,
@@ -241,6 +257,7 @@ test("only the user's exact group can start, even with two clients and a later r
 
   assert.ok(group);
   const later = await start({ conversation_id: "another" });
+  const sibling = await start({ repository: await flow.linked() });
   expect(group.tasks.map((t) => t.task_id).sort()).toEqual([a.id, b.id].sort());
   expect(c.reviews.list("alice", "another")[0]?.tasks).toHaveLength(1);
   expect(c.reviews.list("bob")).toEqual([]);
@@ -294,6 +311,7 @@ test("only the user's exact group can start, even with two clients and a later r
   await until(() => [a, b].every((t) => get(t.id).status === "completed"));
   expect(readiness).toHaveBeenCalledTimes(2);
   expect(get(different.id).status).toBe("waiting");
+  expect(get(sibling.id).project_review?.kind).toBe("continue");
   expect(get(a.id).title).toBe("Renamed during sign-in");
 
   for (const t of [a, b]) {
@@ -501,17 +519,23 @@ test("a failed write stays blocked and sign-in retry keeps the saved server choi
 });
 
 test("changing access or settings invalidates an outstanding answer before any discovery", async () => {
-  const { c, projects, request, start, group, answer, approvals, readiness } =
-    await projectReview();
+  const flow = await projectReview();
+  const { c, projects, request, group, answer, approvals, readiness } = flow;
+  const repository = await flow.linked();
+  await projects.register(repository);
+  const { id } = await flow.start({ repository });
 
-  await start();
-  const stale = group();
-  projects.remove(request.repository, true);
-  await projects.register(request.repository);
-  await answer(stale);
-  expect(group().kind).toBe("retry");
-  await answer();
+  for (const path of [repository, request.repository]) {
+    const stale = group();
+    projects.remove(path, true);
+    await projects.register(path);
+    await answer(stale);
+    expect(flow.get(id).project_review?.kind, path).toBe("retry");
+    await answer();
+  }
+
   const settings = group();
+  expect(settings).toMatchObject({ repository, source: request.repository });
 
   c.settings.update(
     "alice",
@@ -531,13 +555,18 @@ test("changing access or settings invalidates an outstanding answer before any d
   expect(approvals()).toEqual([]);
 });
 
-test("a stale Undo leaves the replacement approval and its starting task intact", async () => {
-  const { request, projects, completedTask, ui, readiness, start, approvals } =
-    await projectReview();
-
+test("re-registering a project invalidates both the old prompt and Undo", async () => {
+  const flow = await projectReview();
+  const { request, projects, ui, readiness, start, approvals, answer } = flow;
+  const { id } = await start();
+  const review = flow.group();
   const stale = projects.remove(request.repository);
   const replacement = await projects.register(request.repository);
-  await completedTask();
+  await answer(review);
+  expect(flow.get(id).project_review?.kind).toBe("retry");
+  await answer();
+  await answer();
+  await until(() => flow.get(id).status === "completed");
   const saved = approvals();
   readiness.mockClear();
 
@@ -663,15 +692,8 @@ test("a scope change before the first session keeps the original request", async
 
 test("granting servers keeps the session and recovery after withdrawal replays only later turns", async () => {
   const flow = await projectReview();
-  const { c, store, get, worker } = flow;
-
+  const { store, get, worker, followUp } = flow;
   const id = await flow.completedTask();
-
-  const send = async (text: string) => {
-    const turn = get(id).turn;
-    await c.send("alice", id, text, "user");
-    await until(() => get(id).turn > turn && get(id).status === "completed");
-  };
 
   const [old] = flow.approvals();
   assert.ok(old);
@@ -679,12 +701,11 @@ test("granting servers keeps the session and recovery after withdrawal replays o
 
   await expect(flow.updateApproval(null, old)).rejects.toThrow(/changed/);
 
-  await send("Use the new servers");
+  await followUp(id, "Use the new servers");
   expect(eventData(store, id, "task.session_started")).toEqual([]);
   await flow.updateApproval(false);
-  await send("Use local files");
 
-  expect(get(id).project_scope).toMatchObject({
+  expect(await followUp(id, "Use local files")).toMatchObject({
     settings: true,
     servers: false,
   });
@@ -698,7 +719,7 @@ test("granting servers keeps the session and recovery after withdrawal replays o
   const task = get(id);
   delete task.session_id;
   store.save(task);
-  await send("Keep going");
+  await followUp(id, "Keep going");
   const recovered = worker.prompts.at(-1);
   expect(recovered).toContain("Use local files");
   expect(recovered).toContain("Keep going");
@@ -979,81 +1000,49 @@ test("a later delegated task inherits the unchecked server choice", async () => 
   expect(get(task.id).project_scope?.servers).toBe(false);
 });
 
-test("a worktree approval covers siblings without starting other pending reviews", async () => {
-  const {
-    start,
-    answer,
-    group,
-    request,
-    get,
-    approvals,
-    updateApproval,
-    projects,
-    anotherCheckout,
-  } = await projectReview();
-
-  const main = request.repository;
-
-  async function linked(name: string) {
-    const folder = join(main, "..", name);
-    await git(main, ["worktree", "add", "--detach", folder]);
-
-    return folder;
-  }
-
-  const repository = await linked("registered");
+test("a worktree's own MCP choice takes precedence until revoked", async () => {
+  const flow = await projectReview();
+  const { projects, start, answer, followUp } = flow;
+  const main = flow.request.repository;
+  const repository = await flow.linked();
   await projects.register(repository);
-  const first = await start({ repository });
-  expect(group()).toMatchObject({ repository, source: main });
-  const sibling = await linked("sibling");
-  const waiting = await start({ repository: sibling });
+  projects.remove(main);
+  const id = await flow.completedTask(repository);
+  const [own] = flow.approvals();
+  assert.ok(own);
+
+  await projects.register(main);
+  await start();
   await answer();
-  expect(approvals()).toMatchObject([{ repository: main, servers: true }]);
-  await until(() => get(first.id).status === "completed");
-  expect(get(first.id).workspace).toBe(repository);
-  expect(get(waiting.id).project_review?.kind).toBe("continue");
-  await answer();
-  await until(() => get(waiting.id).status === "completed");
-  await updateApproval(false);
-  const fresh = await start({ repository: await linked("fresh") });
+
+  const before = await followUp(id, "Continue");
+  expect(before).toMatchObject({ source: repository, servers: false });
+
+  await flow.updateApproval(null, own);
+  const after = await followUp(id, "Continue");
+  expect(after).toMatchObject({ source: main, servers: true });
+});
+
+test("only worktrees outside task storage inherit the main checkout's approval", async () => {
+  const flow = await projectReview();
+  const { c, linked, start, projects, get } = flow;
+  await flow.completedTask();
+
+  const repository = await linked();
+  const fresh = await start({ repository });
   await until(() => get(fresh.id).status === "completed");
 
   expect(get(fresh.id).project_scope).toMatchObject({
-    source: main,
-    servers: false,
+    source: flow.request.repository,
     settings: true,
+    servers: false,
   });
 
-  expect(
-    (await start({ repository: await anotherCheckout() })).project_review?.kind,
-  ).toBe("allow");
+  const managed = await linked(join(c.workspaces.root, "generated"));
+  await projects.register(managed);
+  const task = await start({ repository: managed });
+  expect(task.project_review).toMatchObject({ kind: "allow", source: managed });
 
-  await updateApproval(null);
+  await flow.updateApproval(null);
   expect((await start({ repository })).project_review?.kind).toBe("allow");
-});
-
-test("a legacy checkout-only grant stays narrow when main later grants servers", async () => {
-  const { start, request, get, projects, answer } = await projectReview();
-
-  const repository = join(request.repository, "..", "legacy");
-  await git(request.repository, ["worktree", "add", "--detach", repository]);
-
-  projects.approvals.allow(
-    { owner: "alice", provider: "claude", repository },
-    checkoutIdentity(repository),
-    request.repository,
-    false,
-  );
-
-  const main = await start();
-  expect(main.project_review?.kind).toBe("allow");
-  await answer();
-  const linked = await start({ repository });
-  await until(() => get(linked.id).status === "completed");
-
-  expect(get(linked.id).project_scope).toMatchObject({
-    source: repository,
-    settings: true,
-    servers: false,
-  });
 });

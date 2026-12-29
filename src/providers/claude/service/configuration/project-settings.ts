@@ -110,7 +110,7 @@ function localApprovalPause(settings: unknown) {
   return user_mcp ? undefined : "servers";
 }
 
-/** Linked checkouts share approval while Claude reads settings from the selected checkout. */
+/** Apply local approvals to Claude discovery and execution. */
 export function claudeProjectSettings(
   clear: () => void,
 ): ProviderProjectSettings {

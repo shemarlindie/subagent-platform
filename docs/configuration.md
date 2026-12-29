@@ -161,7 +161,7 @@ or sandbox access.
 
 ## Session restrictions
 
-[Manage worker access](panel-guide.md#manage-projects) for each checkout.
+[Manage worker access](panel-guide.md#manage-projects).
 
 ### Codex session restrictions
 
@@ -201,21 +201,19 @@ restricted prompt. Disabling integrations can disable protective hooks.
 
 ### Claude session restrictions
 
-**Allow and start** saves approval for the registered repository and its linked
-worktrees across chats on this service. An existing worktree approval takes
-precedence. Claude reads settings from the selected checkout. Hooks can run code
-and permission rules can decide calls automatically. Approval covers future
-edits and is separate from Claude's own workspace trust.
+**Allow and start** covers future changes across chats on this service. Linked
+worktrees inherit the registered main checkout's approval and MCP choice unless
+they have their own. Revoking a worktree's approval restores any inherited
+access. Claude's own workspace trust is separate.
 
 With **Use Claude Code settings** and **Use MCP servers** on, project MCP
 servers are checked by default. New servers and changed commands can run
-automatically. Clearing the box leaves only platform MCP tools. Personal, plugin
-and cloud servers also stay off. Approved hooks can still run.
+automatically. Clearing the box leaves only platform MCP tools. Hooks can still
+run code and permission rules can approve calls.
 
-Turning off either global switch pauses server access and preserves your choice.
-Revoking approval or losing all platform access to the checkout clears the saved
-Claude settings and MCP permissions. Active turns may keep their previous access
-until they finish or you choose **Stop now**.
+Turning off either switch pauses server access without clearing approval.
+Removing the last registration clears it. Active turns may retain access until
+they finish or you choose **Stop now**.
 
 | Setting                | Default | Effect                                                                                                       |
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |

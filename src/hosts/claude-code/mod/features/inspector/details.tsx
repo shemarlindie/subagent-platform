@@ -1,3 +1,4 @@
+import { settingsSourceLabel } from "../../../../../core/shared/projects/review-summary.ts";
 import {
   approvalTitle,
   folderTrustTitle,
@@ -61,7 +62,11 @@ export function Details({ task }: { task: Task }) {
     <Page title="Details" {...taskHeading(task)}>
       <Help>{Object.values(taskMeta(task)).join(" · ")}</Help>
       <Facts facts={rows.filter((row) => main.has(row.label))} />
-      {source && <Facts facts={[{ label: "Settings source", ...source }]} />}
+      {source && (
+        <Facts
+          facts={[{ label: settingsSourceLabel(task.provider), ...source }]}
+        />
+      )}
       {task.project_review && (
         <NavRow
           id="review-in-chat"
@@ -75,7 +80,7 @@ export function Details({ task }: { task: Task }) {
           label={approvalTitle}
           onPress={() => {
             openSettingsPage("Providers");
-            openApprovals(task.repository);
+            openApprovals(source?.value ?? task.repository);
           }}
         />
       )}

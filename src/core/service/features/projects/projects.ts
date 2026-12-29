@@ -371,13 +371,17 @@ export class Projects {
     return this.refresh().find((row) => row.path === repository)?.kind;
   }
 
-  /** Folder trust requires an individual registration at the canonical path. */
+  /** Bind a trust decision to the current registration at the canonical path. */
   assertRegisteredRepository(path: string, canonical = path) {
-    if (path !== canonical || this.registeredKind(path) !== "repository") {
+    const root = this.refresh().find((row) => row.path === path);
+
+    if (path !== canonical || root?.kind !== "repository") {
       throw new Error(
         "Choose an individually registered project in Manage projects.",
       );
     }
+
+    return root.revision ?? root.path;
   }
 
   private pruneApprovals() {

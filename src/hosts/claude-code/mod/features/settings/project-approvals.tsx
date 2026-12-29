@@ -5,6 +5,7 @@ import type {
 import {
   approvalsTitle,
   approvalTitle,
+  linkedApprovalHelp,
   revokeHelp,
   revokeSetting,
   serverHelp,
@@ -233,7 +234,11 @@ export function ProjectApprovals() {
           />
         </Box>
       )}
-      {list && path && <Empty>No saved approval for {path}.</Empty>}
+      {list && path && (
+        <Empty>
+          No saved approval for {path}. {linkedApprovalHelp}
+        </Empty>
+      )}
       {list &&
         !path &&
         checkoutRows({

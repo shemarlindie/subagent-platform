@@ -70,8 +70,11 @@ export function checkoutList(
 export const serverSetting = "Allow project MCP servers";
 export const revokeSetting = "Revoke approval";
 
+export const linkedApprovalHelp =
+  "For a linked worktree, check the main checkout’s approval.";
+
 export const revokeHelp =
-  "This removes settings and MCP access for every checkout using this approval. Linked worktrees can still inherit a separate main checkout approval. Platform access and Claude’s workspace trust stay the same.";
+  "This removes settings and MCP access for all checkouts using this approval. A worktree can still inherit access from its main checkout.";
 
 export const stopHelp =
   "These turns can still use their previous access. Stopping them cannot undo completed actions.";

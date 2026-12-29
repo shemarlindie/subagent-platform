@@ -1,4 +1,3 @@
-import { lstatSync } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { dirname, join, normalize, resolve } from "node:path";
 
@@ -80,10 +79,6 @@ export async function verifiedCommonDirectory(
   repository: string,
   commonDirs: string[],
 ) {
-  return (await verifiedLink(repository, commonDirs))?.directory;
-}
-
-async function verifiedLink(repository: string, commonDirs: string[]) {
   const file = join(repository, ".git");
   const pointer = await gitPointer(file);
   if (!pointer?.startsWith("gitdir: ")) return;
@@ -107,7 +102,7 @@ async function verifiedLink(repository: string, commonDirs: string[]) {
     resolve(admin, back) === file &&
     resolve(admin, common) === directory
   ) {
-    return { directory, admin };
+    return directory;
   }
 
   return undefined;
@@ -169,57 +164,4 @@ export async function readLinkedCheckout(
   }
 
   return {};
-}
-
-/** Verify a link even when the checkout has its own platform registration. */
-export async function approvalTarget(repository: string, roots: string[]) {
-  const file = join(repository, ".git");
-
-  const stamp = (path: string) => {
-    const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
-
-    if (!stat || (path === file && !stat.isFile())) return;
-
-    return [
-      stat.dev,
-      stat.ino,
-      stat.isDirectory() ? stat.birthtimeNs : stat.ctimeNs,
-    ].join("/");
-  };
-
-  const before = stamp(file);
-  if (!before) return;
-  const directories = roots.map((root) => join(root, ".git"));
-  const link = await verifiedLink(repository, directories);
-  if (!link) return;
-  const { admin, directory } = link;
-  const project = dirname(directory);
-
-  const paths = [
-    file,
-    join(admin, "gitdir"),
-    join(admin, "commondir"),
-    directory,
-  ];
-
-  const stamps = paths.map(stamp);
-  stamps[0] = before;
-
-  if (
-    !(await listedWorktrees(project)).some(
-      (entry) => entry.path === repository,
-    ) ||
-    (await verifiedLink(repository, [directory]))?.admin !== admin
-  ) {
-    throw new Error("The worktree link changed. Retry the request.");
-  }
-
-  return {
-    main: project,
-    check: () => {
-      if (paths.some((path, i) => stamp(path) !== stamps[i])) {
-        throw new Error("The checkout changed. Review the project again.");
-      }
-    },
-  };
 }

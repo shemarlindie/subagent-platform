@@ -1,4 +1,9 @@
+import { join } from "node:path";
+
+import type { Page } from "@playwright/test";
+
 import { fixtureProviderCapabilities } from "../../dev/service/fixture-provider-metadata.ts";
+import { git } from "../../src/core/service/features/workspaces/git.ts";
 import { claudeProjectSettings } from "../../src/providers/claude/service/configuration/project-settings.ts";
 import { claudeTaskPolicy } from "../../src/providers/claude/service/configuration/task-policy.ts";
 import { claudeDefinition } from "../../src/providers/claude/shared/definition.ts";
@@ -33,6 +38,20 @@ test.use({
   },
 });
 
+function approvalControls(page: Page) {
+  const approval = { name: "Claude project approval", exact: true };
+  const approvals = page.getByRole("dialog", approval);
+
+  return {
+    details: page.getByRole("tab", { name: "Details" }),
+    link: page.getByRole("button", approval),
+    approvals,
+    servers: approvals.getByRole("switch", {
+      name: "Allow project MCP servers",
+    }),
+  };
+}
+
 test("a delegated MCP opt-out follows the pending group between Chat and Needs you", async ({
   consolePage: page,
   consoleService,
@@ -40,10 +59,13 @@ test("a delegated MCP opt-out follows the pending group between Chat and Needs y
 }) => {
   const call = consoleTools(page, consoleService.origin);
 
+  const linked = join(consoleService.directory, "linked");
+  await git(repository, ["worktree", "add", "--detach", linked]);
+
   const start = (description: string) =>
     call("start_task", {
       description,
-      repository,
+      repository: linked,
       provider: "claude",
       workspace_strategy: "current_repo",
     });
@@ -88,6 +110,11 @@ test("a delegated MCP opt-out follows the pending group between Chat and Needs y
   expect(await call("app_list_project_approvals", {})).toMatchObject([
     { repository, servers: false },
   ]);
+
+  const { details, link, servers } = approvalControls(page);
+  await details.click();
+  await link.click();
+  await expect(servers).toBeEnabled();
 });
 
 test("a checkout keeps the saved server choice through pauses and revocation offers to stop work", async ({
@@ -147,18 +174,7 @@ test("a checkout keeps the saved server choice through pauses and revocation off
     page.getByRole("region", { name: "Chat history" }),
   ).toContainText("Platform tools only");
 
-  const details = page.getByRole("tab", { name: "Details" });
-
-  const approvals = page.getByRole("dialog", {
-    name: "Claude project approval",
-    exact: true,
-  });
-
-  const link = page.getByRole("button", {
-    name: "Claude project approval",
-    exact: true,
-  });
-
+  const { details, link, approvals, servers } = approvalControls(page);
   await details.click();
 
   await expect(
@@ -167,10 +183,6 @@ test("a checkout keeps the saved server choice through pauses and revocation off
 
   await link.click();
   await expect(approvals).toContainText(repository);
-
-  const servers = approvals.getByRole("switch", {
-    name: "Allow project MCP servers",
-  });
 
   await expect(servers).not.toBeChecked();
   await servers.click();

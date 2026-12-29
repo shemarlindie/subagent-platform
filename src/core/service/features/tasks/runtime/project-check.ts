@@ -10,7 +10,6 @@ import type { Task } from "../../../../shared/tasks/model.ts";
 import { checkoutIdentity } from "../../projects/approvals.ts";
 import type { ProjectInspection } from "../../providers/project-settings.ts";
 import type { Provider } from "../../providers/types.ts";
-import { approvalTarget } from "../../workspaces/checkout.ts";
 import type { Control } from "./control.ts";
 import type { ProjectAccess } from "./project-guard.ts";
 import { planWorkspace } from "./task-worktree.ts";
@@ -44,11 +43,12 @@ export async function inspectProject(
   const identity = checkoutIdentity(repository);
   const projects = gate.localApprovalPause ? c.projects : undefined;
 
-  const target =
-    projects && (await approvalTarget(repository, c.workspaces.exactRoots));
+  const main =
+    projects &&
+    (access.inheritedFrom ?? (await c.workspaces.approvedMain(repository)));
 
-  const main = target?.main ?? repository;
-  const mainIdentity = target ? checkoutIdentity(main) : identity;
+  const revision = main && projects.assertRegisteredRepository(main);
+  const mainIdentity = main ? checkoutIdentity(main) : identity;
   const alias = task?.checkout_alias;
 
   const checkPath = () => {
@@ -60,12 +60,12 @@ export async function inspectProject(
   };
 
   checkPath();
-  const key = { owner, provider: provider.id, repository: main };
+  const key = { owner, provider: provider.id, repository: main ?? repository };
   const local = projects?.approvals;
 
-  // Checkout-only choices from earlier versions never become sibling grants.
+  // A worktree's own approval takes precedence and never covers its siblings.
   const readApproval = () =>
-    (target && local?.get({ ...key, repository }, identity)) ??
+    (main ? local?.get({ ...key, repository }, identity) : undefined) ??
     local?.get(key, mainIdentity);
 
   const approval = readApproval();
@@ -81,13 +81,12 @@ export async function inspectProject(
   const check = () => {
     checkPath();
     access.check?.();
-    target?.check();
     const latest = c.settings.shared(owner);
 
     if (
       checkoutIdentity(repository) !== identity ||
-      (target &&
-        (projects.registeredKind(main) !== "repository" ||
+      (main &&
+        (projects.assertRegisteredRepository(main) !== revision ||
           checkoutIdentity(main) !== mainIdentity)) ||
       policy !== fingerprint(latest.providers[provider.id], latest.approvals) ||
       readApproval()?.version !== approval?.version
@@ -100,7 +99,7 @@ export async function inspectProject(
 
   const { trustVersion, ...state } = await gate.inspect({
     repository,
-    main: target?.main,
+    main,
     settings,
     approval,
     workspace: plan?.workspace,
@@ -115,7 +114,9 @@ export async function inspectProject(
     identity,
     key,
     policy,
-    grant: access.grant,
+    grant: main
+      ? fingerprint(access.grant, revision, mainIdentity)
+      : access.grant,
     check,
     plan,
     trustVersion,
@@ -143,10 +144,15 @@ export async function approvedTask(c: Control, task: Task) {
   return { provider, task: current };
 }
 
-/** Moving the settings source also invalidates any session that used it. */
-export function sourceChanged(previous: ProjectScope, scope: ProjectScope) {
+/** Local approval can move between checkouts without changing the settings files. */
+export function sourceChanged(
+  provider: Provider,
+  previous: ProjectScope,
+  scope: ProjectScope,
+) {
   return (
-    scope.source !== previous.source ||
+    (!provider.projectSettings?.localApprovalPause &&
+      scope.source !== previous.source) ||
     scope.identity !== previous.identity ||
     scope.home !== previous.home
   );
@@ -225,7 +231,9 @@ export async function inspectTask(c: Control, provider: Provider, task: Task) {
   const filter = !!driver && !settings;
 
   const moved =
-    !!previous?.settings && settings && sourceChanged(previous, scope);
+    !!previous?.settings &&
+    settings &&
+    sourceChanged(provider, previous, scope);
 
   const protections = !!exception || moved;
   const checkoutRisk = filter || protections;
@@ -247,9 +255,7 @@ export async function inspectTask(c: Control, provider: Provider, task: Task) {
         id: randomUUID(),
         group: fingerprint(
           key,
-          key.repository === repository
-            ? identity
-            : [repository, identity, project.mainIdentity],
+          identity,
           project.grant,
           project.policy,
           approval?.version,
