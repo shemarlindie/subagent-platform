@@ -11,11 +11,11 @@ import {
 import { claudeEnvironment } from "../configuration/execution-environment.ts";
 import {
   askPermission,
-  captureOptions,
   claudeOptions,
   context,
   reply,
   setClaudeOptions,
+  turnOptions,
 } from "./claude-test-harness.ts";
 import { ClaudeAgentProvider } from "./provider.ts";
 
@@ -100,58 +100,25 @@ test("Claude SDK query uses native harness, resume, a plain reply, remaining bud
 
 test("Claude forwards the selected model and effort without changing its resolved permission mode", async () => {
   const { c } = await context();
-  let options: Options | undefined;
-
-  const provider = new ClaudeAgentProvider(
-    captureOptions((value) => {
-      options = value;
-    }),
-    readyClaudeCli,
-  );
-
   c.task.model = "selected-model";
   c.task.reasoning_effort = "high";
-  await provider.run(c, "Review");
-  assert.ok(options);
+  const options = await turnOptions(c);
   assert.equal(options.model, "selected-model");
   assert.equal(options.effort, "high");
   assert.equal(options.permissionMode, "plan");
   c.task.model = "default";
   c.task.reasoning_effort = "default";
-  await provider.run(c, "Review");
-  assert.equal(Object.hasOwn(options, "model"), false);
-  assert.equal(Object.hasOwn(options, "effort"), false);
+  const defaults = await turnOptions(c);
+  assert.equal(Object.hasOwn(defaults, "model"), false);
+  assert.equal(Object.hasOwn(defaults, "effort"), false);
   delete c.task.reasoning_effort;
-  await provider.run(c, "Review");
-  assert.equal(Object.hasOwn(options, "effort"), false);
+  assert.equal(Object.hasOwn(await turnOptions(c), "effort"), false);
 });
 
-test("Claude omits its native cost ceiling only when the task explicitly disables it", async () => {
+test("Claude omits its native cost ceiling when the task disables it", async () => {
   const { c } = await context();
   c.task.budget.max_cost_usd = null;
-  let options: Options | undefined;
-
-  const provider = new ClaudeAgentProvider((args) => {
-    options = args.options;
-
-    const messages = (async function* () {
-      yield {
-        type: "result",
-        subtype: "success",
-        is_error: false,
-        session_id: "existing-session",
-        result: reply,
-        total_cost_usd: 0.1,
-        usage: {},
-      };
-    })();
-
-    return Object.assign(messages, { close: () => {} }) as unknown as Query;
-  }, readyClaudeCli);
-
-  assert.deepEqual(await provider.run(c, "Review"), { reply });
-  assert.ok(options);
-  assert.equal(Object.hasOwn(options, "maxBudgetUsd"), false);
+  assert.equal(Object.hasOwn(await turnOptions(c), "maxBudgetUsd"), false);
 });
 
 test("The Claude Agent SDK starts Claude Code as the extension, without private variables", async () => {

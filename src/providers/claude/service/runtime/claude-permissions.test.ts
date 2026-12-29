@@ -6,10 +6,6 @@ import { type Options } from "@anthropic-ai/claude-agent-sdk";
 import { expect, test, vi } from "vitest";
 
 import {
-  fakeClaudePath,
-  readyClaudeCli,
-} from "../../../../../tests/support/claude-cli.ts";
-import {
   directoryLink,
   linkedFile,
   testDirectoryLinks,
@@ -22,22 +18,16 @@ import { adminTokenRule } from "../configuration/file-access.ts";
 import { claudeTaskPolicy } from "../configuration/task-policy.ts";
 import {
   askPermission,
-  captureOptions,
   context,
-  preToolUseHook,
   setClaudeOptions,
+  toolDecision,
+  turnOptions,
 } from "./claude-test-harness.ts";
-import { ClaudeAgentProvider } from "./provider.ts";
-import { claudeTurnOptions } from "./turn-options.ts";
 
-test("M6 PostToolUse records subagent edits and returns an empty result after recorder failures", async () => {
+test("PostToolUse records subagent edits and returns an empty result after recorder failures", async () => {
   const { c, workspace } = await context();
 
-  const options = await claudeTurnOptions(
-    c,
-    fakeClaudePath,
-    new AbortController(),
-  );
+  const options = await turnOptions(c);
 
   const hook = options.hooks?.PostToolUse?.[0]?.hooks[0];
   assert.ok(hook, "PostToolUse hook is registered");
@@ -111,11 +101,7 @@ testDirectoryLinks(
       claude_policy: resolveClaudePolicy(claudeOverrideDefaults),
     });
 
-    const options = await claudeTurnOptions(
-      c,
-      fakeClaudePath,
-      new AbortController(),
-    );
+    const options = await turnOptions(c);
 
     expect(options.settings.permissions?.deny).toContain(
       `Read(/${rule(token)})`,
@@ -127,24 +113,9 @@ testDirectoryLinks(
     );
 
     expect(options.hooks?.PreToolUse?.[0]?.onFailure).toBe("block");
-    const hook = preToolUseHook(options);
 
-    const decision = async (tool: string, input: object) =>
-      (
-        (await hook(
-          {
-            hook_event_name: "PreToolUse",
-            tool_name: tool,
-            tool_input: input,
-            session_id: "x",
-            transcript_path: "x",
-            cwd: workspace,
-            tool_use_id: "x",
-          },
-          "x",
-          { signal: c.signal },
-        )) as any
-      ).hookSpecificOutput?.permissionDecision;
+    const decision = (tool: string, input: object) =>
+      toolDecision(options, tool, input);
 
     assert.equal(await decision("Read", { file_path: token }), "deny");
 
@@ -177,11 +148,7 @@ test("a task's attachments and published visuals are readable and fixed, and its
 
   await mkdir(folder, { recursive: true });
 
-  const options = await claudeTurnOptions(
-    c,
-    fakeClaudePath,
-    new AbortController(),
-  );
+  const options = await turnOptions(c);
 
   assert.deepEqual(options.additionalDirectories, [c.taskFolder]);
 
@@ -260,34 +227,14 @@ async function editDecision(options: Options, tool: string, path: string) {
   const input =
     tool === "NotebookEdit" ? { notebook_path: path } : { file_path: path };
 
-  assert.ok(options.cwd);
-
-  const output = (await preToolUseHook(options)(
-    {
-      hook_event_name: "PreToolUse",
-      tool_name: tool,
-      tool_input: input,
-      session_id: "x",
-      transcript_path: "x",
-      cwd: options.cwd,
-      tool_use_id: "x",
-    },
-    "x",
-    { signal: new AbortController().signal },
-  )) as { hookSpecificOutput?: { permissionDecision?: string } };
-
-  return output.hookSpecificOutput?.permissionDecision;
+  return toolDecision(options, tool, input);
 }
 
 test("PostToolUse flags a command in a task whose folder has no Git", async () => {
   const { c, workspace } = await context();
   c.task.no_git = true;
 
-  const options = await claudeTurnOptions(
-    c,
-    fakeClaudePath,
-    new AbortController(),
-  );
+  const options = await turnOptions(c);
 
   await options.hooks?.PostToolUse?.[0]?.hooks[0]?.(
     {
@@ -307,25 +254,13 @@ test("PostToolUse flags a command in a task whose folder has no Git", async () =
   expect(c.editUnrecorded).toHaveBeenCalledWith(undefined, "command");
 });
 
-test("write-profile shell commands require human decision and cannot use edited approval payloads", async () => {
+test("shell and MCP approvals keep the original tool input", async () => {
   const { c } = await context();
   c.task.worker_profile = "implementer";
 
-  setClaudeOptions(c.task, {
-    claude_policy: resolveClaudePolicy(claudeOverrideDefaults),
-  });
-
   setClaudeOptions(c.task, { permission_mode: "default" });
-  let options: Options | undefined;
 
-  const provider = new ClaudeAgentProvider(
-    captureOptions((value) => {
-      options = value;
-    }),
-    readyClaudeCli,
-  );
-
-  await provider.run(c, "Implement");
+  const options = await turnOptions(c);
   const command = { command: "npm test" };
 
   const denied = await askPermission(options, c.signal, "Bash", command);
@@ -338,30 +273,22 @@ test("write-profile shell commands require human decision and cannot use edited 
 
   const approved = await askPermission(options, c.signal, "Bash", command);
   assert.equal(approved.behavior, "allow");
-  assert.deepEqual((approved as any).updatedInput, command);
+  assert.deepEqual(approved.updatedInput, command);
   // MCP tools follow the same approval routing as shell commands.
   const tool = { query: "status" };
 
   const mcp = await askPermission(options, c.signal, "mcp__server__tool", tool);
   assert.equal(mcp.behavior, "allow");
-  assert.deepEqual((mcp as any).updatedInput, tool);
+  assert.deepEqual(mcp.updatedInput, tool);
 });
 
 test("permission answers mark service decisions and send calls Auto mode did not check to the user", async () => {
   const { c } = await context();
   c.task.worker_profile = "implementer";
   setClaudeOptions(c.task, { permission_mode: "auto" });
-  let options: Options | undefined;
 
-  const provider = new ClaudeAgentProvider(
-    captureOptions((value) => {
-      options = value;
-    }),
-    readyClaudeCli,
-  );
-
-  await provider.run(c, "Implement");
-  assert.equal(options?.askWhenAutoModeCannotCheck, true);
+  const options = await turnOptions(c);
+  assert.equal(options.askWhenAutoModeCannotCheck, true);
   const command = { command: "npm test" };
   const input = vi.fn();
   c.input = input;
@@ -419,19 +346,6 @@ test("Claude forwards each native permission mode and reserves bypass opt-in for
   const { c } = await context();
   c.task.worker_profile = "implementer";
 
-  setClaudeOptions(c.task, {
-    claude_policy: resolveClaudePolicy(claudeOverrideDefaults),
-  });
-
-  let options: Options | undefined;
-
-  const provider = new ClaudeAgentProvider(
-    captureOptions((value) => {
-      options = value;
-    }),
-    readyClaudeCli,
-  );
-
   for (const mode of [
     "default",
     "acceptEdits",
@@ -441,8 +355,7 @@ test("Claude forwards each native permission mode and reserves bypass opt-in for
     "bypassPermissions",
   ] as const) {
     setClaudeOptions(c.task, { permission_mode: mode });
-    await provider.run(c, "Implement");
-    assert.ok(options);
+    const options = await turnOptions(c);
     assert.equal(options.permissionMode, mode);
 
     assert.equal(
@@ -456,24 +369,11 @@ test("Claude forwards each native permission mode and reserves bypass opt-in for
 
 test("review and research omit plan exit while implementation keeps plan approvals", async () => {
   const { c } = await context();
-  let options: Options | undefined;
-
-  setClaudeOptions(c.task, {
-    permission_mode: "plan",
-    claude_policy: resolveClaudePolicy(claudeOverrideDefaults),
-  });
-
-  const provider = new ClaudeAgentProvider(
-    captureOptions((value) => {
-      options = value;
-    }),
-    readyClaudeCli,
-  );
 
   for (const profile of ["researcher", "reviewer", "implementer"] as const) {
     c.task.worker_profile = profile;
-    await provider.run(c, "Work");
-    assert.ok(options?.disallowedTools);
+    const options = await turnOptions(c);
+    assert.ok(options.disallowedTools);
     assert.deepEqual(options.tools, { type: "preset", preset: "claude_code" });
 
     const prompt = options.systemPrompt as { append: string };
@@ -491,21 +391,9 @@ test("unresolved SDK edits ask the configured decision maker and preserve the or
   const { c } = await context();
   c.task.worker_profile = "implementer";
 
-  setClaudeOptions(c.task, {
-    claude_policy: resolveClaudePolicy(claudeOverrideDefaults),
-  });
-
   setClaudeOptions(c.task, { permission_mode: "default" });
-  let options: Options | undefined;
 
-  const provider = new ClaudeAgentProvider(
-    captureOptions((value) => {
-      options = value;
-    }),
-    readyClaudeCli,
-  );
-
-  await provider.run(c, "Implement");
+  const options = await turnOptions(c);
 
   for (const tool of ["Edit", "Write"]) {
     const input = { file_path: "a.ts", content: "approved contents" };
@@ -527,7 +415,7 @@ test("unresolved SDK edits ask the configured decision maker and preserve the or
     const allowed = await askPermission(options, c.signal, tool, input);
     assert.deepEqual(requested, { name: tool, payload: input });
     assert.equal(allowed.behavior, "allow");
-    assert.deepEqual((allowed as any).updatedInput, input);
+    assert.deepEqual(allowed.updatedInput, input);
     c.input = async () => ({ approved: false });
   }
 });
@@ -545,16 +433,8 @@ test("only Claude's own question tool takes answers; other requests stay permiss
   assert.equal(claudeTaskPolicy.inputKind("AskUserQuestion"), "question");
 
   const { c } = await context();
-  let options: Options | undefined;
 
-  const provider = new ClaudeAgentProvider(
-    captureOptions((value) => {
-      options = value;
-    }),
-    readyClaudeCli,
-  );
-
-  await provider.run(c, "Ask");
+  const options = await turnOptions(c);
   const question = { questions: [{ question: "Which approach?" }] };
 
   c.input = async () => ({
@@ -571,7 +451,7 @@ test("only Claude's own question tool takes answers; other requests stay permiss
 
   assert.equal(answered.behavior, "allow");
 
-  assert.deepEqual((answered as any).updatedInput, {
+  assert.deepEqual(answered.updatedInput, {
     ...question,
     answers: { "Which approach?": "The first" },
   });
