@@ -17,7 +17,7 @@ import { useDraftFiles } from "../../attachments/use-draft-files.ts";
 import { DELEGATE_FORM_FIELDS } from "../delegate-initial-values.ts";
 import { readFailure } from "../delegate-reads.ts";
 import type { DelegateValues } from "../delegate-values.ts";
-import { composerWorker, workerReady } from "../delegation.ts";
+import { workerReady } from "../delegation.ts";
 import { SandboxWarning } from "../fields/sandbox-warning.tsx";
 import { WorkspaceNoteView } from "../fields/workspace-note-view.tsx";
 import { useAsyncDefaults, useTaskWorker } from "../use-async-defaults.ts";
@@ -85,7 +85,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
         draft: {
           ...session.get("newTask", sessionId).draft,
           [field]: form.getValues(field),
-          // A permission choice belongs to the worker that offered it.
+          // Restore the profile and model alongside a permission choice.
           ...(field === "permission_mode" && {
             profile: form.getValues("profile"),
             model: form.getValues("model"),
@@ -124,7 +124,6 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
     newTask.defaults,
     project.workers,
     savedAtMount,
-    composerWorker,
   );
 
   const { statuses, errors } = newTask;
@@ -312,11 +311,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
         )}
         <FormFieldError
           className="chat-error chat-composer-field-feedback"
-          message={
-            readiness?.ready === false
-              ? readiness.message
-              : (error ?? form.formState.errors.root?.settings?.message)
-          }
+          message={readiness?.ready === false ? readiness.message : error}
         />
       </form>
       {reviewDialog}

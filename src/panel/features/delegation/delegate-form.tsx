@@ -22,7 +22,6 @@ import {
 import { delegateReadsReady } from "./delegate-reads.ts";
 import type { DelegateValues } from "./delegate-values.ts";
 import {
-  advancedWorker,
   projectGit,
   taskProjects,
   THREAD_TASK_NOTE,
@@ -101,10 +100,9 @@ function DelegateForm({ dialog }: DelegateFormProps) {
 
   const selectedWorker = useTaskWorker(
     form,
-    defaults,
+    dialog.defaults,
     project.workers,
     persistedDraft.current,
-    advancedWorker,
   );
 
   const { info } = selectedWorker;
@@ -276,8 +274,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
         readiness={info?.readiness}
         workers={scope.workers}
         loading={
-          statuses.workers === "loading" ||
-          (statuses.settings === "loading" && !selectedWorker.provider)
+          statuses.workers === "loading" || statuses.settings === "loading"
         }
         error={errors?.workers}
         disabled={statuses.workers !== "ready" || statuses.settings !== "ready"}

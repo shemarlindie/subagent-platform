@@ -12,7 +12,7 @@ import { FormSelect } from "../../../shared/forms/form-select.tsx";
 import { providerName } from "../../providers/provider-name.ts";
 import { SpeedSwitch } from "../../speed/speed-switch.tsx";
 import { pendingPlaceholder, type DelegateValues } from "../delegate-values.ts";
-import { advancedWorker, type TaskWorker } from "../delegation.ts";
+import { taskWorker, type TaskWorker } from "../delegation.ts";
 import {
   modelDefaults,
   reasoningUnknown,
@@ -34,9 +34,8 @@ interface ModelFieldsProps {
 }
 
 /**
- * Every worker's models under its provider's name, tagged with that provider
- * as the composer and settings save them. A provider's Default is listed too,
- * as the composer lists it, while blank inherits the profile's model.
+ * Group tagged models by worker. Each worker’s Default is an explicit
+ * choice. A blank field inherits the profile’s model.
  */
 function modelGroups(workers: Worker[]) {
   return workers.flatMap(({ provider, models = [] }) => {
@@ -76,12 +75,11 @@ export const ModelFields = memo(function ModelFields({
   const loading = !settingsReady || !workersReady;
   const speed = useFormSpeed(form, resolved, loading);
 
-  // A blank model can run on another provider than the typed one, so the
-  // placeholder and help name the model blank inherits there.
+  // Clearing the model can switch workers.
   const inherited = modelDefaults(
     defaults,
     workers,
-    advancedWorker({ profile, model: "" }, defaults, workers),
+    taskWorker({ profile, model: "" }, defaults, workers),
     "",
   ).model;
 
@@ -165,7 +163,7 @@ export const ModelFields = memo(function ModelFields({
                 // Stable options preserve the draft when switching providers or correcting an effort.
                 ...reasoningLevels.map((level) => ({
                   value: level,
-                  label: supported.some((item) => item === level)
+                  label: supported.includes(level)
                     ? level
                     : `${level} (unsupported by ${provider})`,
                 })),

@@ -172,9 +172,15 @@ test("settings reject invalid values, reset sections and confirm discarding edit
   await expect(workspace).toHaveText("Project folder");
 });
 
-test("worker profiles inherit unsaved provider model defaults", async ({
+test("profiles preview provider changes and the open composer inherits them after save", async ({
   consolePage: page,
 }) => {
+  await page.getByRole("button", { name: "New task", exact: true }).click();
+
+  await expect(
+    page.getByRole("button", { name: /^Edit Default model/ }),
+  ).toBeVisible();
+
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Model defaults", exact: true }).click();
 
@@ -188,6 +194,18 @@ test("worker profiles inherit unsaved provider model defaults", async ({
   await expect(
     page.getByRole("combobox", { name: "Researcher model", exact: true }),
   ).toHaveText("Inherit (Fixture Fast)");
+
+  await page.getByRole("button", { name: "Save 1 change" }).click();
+
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
+
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+
+  await expect(
+    page.getByRole("button", { name: /^Edit Fixture Fast/ }),
+  ).toBeVisible();
 });
 
 test("advanced task options set the task's model and permission policy", async ({

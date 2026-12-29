@@ -8,8 +8,8 @@ import type {
 import { delegateReadsReady } from "./delegate-reads.ts";
 import type { DelegateValues } from "./delegate-values.ts";
 import {
-  advancedWorker,
   PROJECT_TARGET_FIELDS,
+  taskWorker,
   workerProfiles,
 } from "./delegation.ts";
 import { providerOptionDefaults } from "./provider-defaults.ts";
@@ -112,14 +112,15 @@ export function delegateInitialValues({
 }: DelegateInitialValuesInput): DelegateValues {
   const { statuses } = dialog;
   const defaults = formDefaults(dialog);
-  const settingsReady = statuses.settings === "ready";
+  // Keep current values while the composer reloads saved defaults.
+  const settingsReady = Boolean(dialog.defaults);
   const contextReady = statuses.context === "ready";
   const target = delegateTarget(dialog, scope);
   const { budget } = defaults.task;
 
   // A draft's profile and model, as the composer hands them over, decide the
   // provider whose option defaults the form starts with.
-  const { provider, info } = advancedWorker(
+  const { provider, info } = taskWorker(
     {
       profile: scalarText(draft.profile) || defaults.task.worker_profile,
       model: scalarText(draft.model),
@@ -135,6 +136,7 @@ export function delegateInitialValues({
       { provider, info: { metadata: info?.metadata } },
       defaults,
     ),
+    permission_provider: "",
     repository: target.repository ?? "",
     revision: startingRevision(
       settingsReady && contextReady,

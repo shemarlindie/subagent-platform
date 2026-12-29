@@ -3,7 +3,7 @@ import { useWatch, type UseFormReturn } from "react-hook-form";
 
 import type { Defaults, Worker } from "../../app/state/types.ts";
 import type { DelegateValues } from "./delegate-values.ts";
-import type { advancedWorker } from "./delegation.ts";
+import { taskWorker } from "./delegation.ts";
 import { providerOptionDefaults } from "./provider-defaults.ts";
 
 /**
@@ -31,13 +31,12 @@ export function useAsyncDefaults(
   });
 }
 
-/** Resolve each form's model placement, then apply worker defaults while preserving its draft. */
+/** Resolve the task worker and keep permission choices scoped to that worker. */
 export function useTaskWorker(
   form: UseFormReturn<DelegateValues>,
   defaults: Defaults | undefined,
   workers: Worker[],
   saved: Partial<DelegateValues>,
-  place: typeof advancedWorker,
 ) {
   const [profile, model] = useWatch({
     control: form.control,
@@ -45,11 +44,11 @@ export function useTaskWorker(
   });
 
   const worker = useMemo(
-    () => place({ profile, model }, defaults, workers),
-    [place, profile, model, defaults, workers],
+    () => taskWorker({ profile, model }, defaults, workers),
+    [profile, model, defaults, workers],
   );
 
-  const previousWorker = useRef(worker);
+  const previousProfile = useRef(profile);
   const { provider } = worker;
 
   const { permission_mode: mode, sandbox } = providerOptionDefaults(
@@ -58,18 +57,15 @@ export function useTaskWorker(
   );
 
   useEffect(() => {
-    // A blank worker is a placeholder until settings load, not a profile.
-    const previous = previousWorker.current;
+    if (!worker.info) return;
 
-    const changedProvider =
-      previous.provider !== "" && previous.provider !== provider;
+    // An inherited model can move to another worker while the draft is closed.
+    const previous = form.getValues("permission_provider");
+    const changedProvider = Boolean(previous && previous !== provider);
+    const switched = changedProvider || previousProfile.current !== profile;
+    previousProfile.current = profile;
 
-    const switched =
-      changedProvider ||
-      (previous.provider !== "" && previous.profile !== profile);
-
-    previousWorker.current = worker;
-    if (!provider) return;
+    if (previous !== provider) form.setValue("permission_provider", provider);
 
     const sandboxField = form.getFieldState("sandbox");
 

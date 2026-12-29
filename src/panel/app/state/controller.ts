@@ -1182,6 +1182,7 @@ export class Controller {
       if (task && selectReturned) this.selectStarted(task);
 
       afterSuccess?.();
+      if (dialog.kind === "settings") this.newTasks.reloadDefaults();
       if (closeOnSuccess && task !== false) this.closeDialog();
       // The post-submit read covers changes received while the form was busy.
       this.revisions.clearPending();

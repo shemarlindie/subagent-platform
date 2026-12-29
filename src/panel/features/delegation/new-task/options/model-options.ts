@@ -49,7 +49,7 @@ export function modelChipLabel(
     ).chipLabel;
   }
 
-  return inherited ? modelName(models, inherited) : "Default model";
+  return inherited ?? "Default model";
 }
 
 /** Every worker's models, tagged and grouped by provider. */

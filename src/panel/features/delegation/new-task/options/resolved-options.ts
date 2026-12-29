@@ -1,8 +1,5 @@
-import { splitModel } from "../../../../../core/shared/providers/model-provider.ts";
-import {
-  modelAllowed,
-  MODELS_LIMITED,
-} from "../../../../../core/shared/providers/policy.ts";
+import { taggedModel } from "../../../../../core/shared/providers/model-provider.ts";
+import { MODELS_LIMITED } from "../../../../../core/shared/providers/policy.ts";
 import type { SpeedChoice } from "../../../../../core/shared/providers/types.ts";
 import type { NewTaskState, Worker } from "../../../../app/state/types.ts";
 import type { TaskWorker } from "../../delegation.ts";
@@ -20,7 +17,7 @@ import { modelChipLabel } from "./model-options.ts";
 
 type ResolvedOptions = ReturnType<typeof resolvedOptions>;
 
-/** Why the model list, which lists every worker's models, is shorter than usual. */
+/** Explain missing models when discovery fails or policy limits the list. */
 function modelsFooter(workers: Worker[]) {
   if (workers.some((worker) => worker.model_discovery_error)) {
     return "Couldn't load every model list. Use More options to enter a model ID.";
@@ -42,32 +39,24 @@ export function resolvedOptions(
     ? modelDefaults(newTask.defaults, workers, worker, model)
     : undefined;
 
-  const { workerInfo, providerModel, runtimeModel } = resolved ?? {};
-  const models = workerInfo?.models ?? [];
-  const policy = workerInfo?.policy;
-
-  const allowed = providerModel && modelAllowed(policy, models, providerModel);
+  const models = worker.info?.models ?? [];
+  const inherited = resolved?.model;
 
   return {
     models,
-    modelExcluded: !modelAllowed(policy, models, splitModel(model).model),
-    reasoning: resolved?.providerReasoning,
+    model:
+      inherited &&
+      modelChipLabel(models, workers, taggedModel(worker.provider, inherited)),
+    reasoning: resolved?.reasoning,
     supported: resolved?.supported ?? [],
     cap: resolved?.cap,
     speeds: resolved?.speeds,
     speed: resolved?.speed,
     modelsFooter: modelsFooter(workers),
-    // The model and reasoning chips edit the profile's settings, so Default
-    // clears them and inherits the provider's, or the runtime default.
-    model: allowed ? providerModel : runtimeModel,
   };
 }
 
-/**
- * The model, reasoning and permission in effect: abbreviated for the summary
- * (`Sonnet 5.5 · H · Ask`) and in full, as the chips read them, for its label,
- * which also names a faster speed.
- */
+/** Abbreviate task options on screen and spell them out in the accessible label. */
 export function settingsSummary(
   resolved: ResolvedOptions,
   workers: Worker[],

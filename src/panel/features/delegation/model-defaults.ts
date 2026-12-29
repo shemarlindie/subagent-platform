@@ -25,15 +25,8 @@ import type { Defaults, Worker } from "../../app/state/types.ts";
 import type { TaskWorker } from "./delegation.ts";
 
 /**
- * What a worker choice inherits when its model and reasoning are left at
- * default: the profile's setting, then the provider's, then the runtime
- * default the Default entry reports, which includes managed defaults.
- * `providerModel` and `providerReasoning` skip the profile's setting. The
- * runtime model is a name, as it has no value of its own. A saved level the
- * model doesn't support is skipped. The reasoning the model that runs has by
- * default fills in next, where the model supports it. Speed resolves the same
- * way from the provider's setting. Also returns the selected model's metadata,
- * its supported effort levels and the speeds it offers.
+ * Resolve the inherited model and the reasoning and speed options for the
+ * selected model. Profile settings take precedence over provider defaults.
  */
 export function modelDefaults(
   defaults: Defaults,
@@ -44,12 +37,15 @@ export function modelDefaults(
   const policy = workerInfo?.policy;
   const saved = resolveModelDefaults(defaults, { provider, profile }, workers);
 
-  // Blank uses Default, including a model set by managed policy. The worker
-  // already follows a tagged model's provider.
-  const runs =
-    splitModel(selectedModel.trim()).model || saved.model || "default";
-
   const models = workerInfo?.models ?? [];
+
+  // Only inherited models can fall back when policy blocks them.
+  const inherited =
+    saved.model && modelAllowed(policy, models, saved.model)
+      ? saved.model
+      : undefined;
+
+  const runs = splitModel(selectedModel.trim()).model || inherited || "default";
 
   const { metadata, levels, allows, preferred, cap } = modelReasoning(
     models,
@@ -64,18 +60,22 @@ export function modelDefaults(
     providerMetadata(provider, workerInfo?.metadata)?.defaultEffortLevels ??
     reasoningLevels;
 
-  const inheritedLevel = supported.find((level) => level === preferred);
+  const inheritedLevel = allows(saved.reasoning_effort) ?? preferred;
+
+  const reasoning =
+    inheritedLevel && aboveEffortCap(inheritedLevel, cap)
+      ? cap
+      : inheritedLevel;
+
   const running = catalogEntry(models, runs);
   const speeds = speedChoices(running?.speeds);
   const speedAt = (id: unknown) => speeds.find((speed) => speed.id === id);
 
   return {
     provider,
-    model: saved.model ?? runtime.model,
-    reasoning: allows(saved.reasoning_effort) ?? inheritedLevel,
-    providerModel: saved.providerModel,
-    providerReasoning: allows(saved.providerReasoning) ?? inheritedLevel,
-    runtimeModel: runtime.model,
+    model: inherited ?? runtime.model,
+    // Show Default if the model doesn't support the cap itself.
+    reasoning: supported.find((level) => level === reasoning),
     workerInfo,
     metadata,
     supported,
@@ -104,22 +104,13 @@ export const reasoningUnknown = ({
 /** Why a reasoning choice can't be used, or true when it can. */
 export function validateReasoning(
   value: string,
-  {
-    provider,
-    reasoning,
-    metadata,
-    supported,
-    cap,
-  }: ReturnType<typeof modelDefaults>,
+  { provider, metadata, supported, cap }: ReturnType<typeof modelDefaults>,
 ) {
-  const resolved = value === "default" ? reasoning : value;
-
-  // Only a choice. Default inherits a saved effort, which Claude Code lowers.
+  if (!value || value === "default") return true;
   if (cap && aboveEffortCap(value, cap)) return effortCapReason(cap);
 
   return (
-    !resolved ||
-    supported.some((level) => level === resolved) ||
+    supported.includes(value) ||
     `Choose a reasoning option supported by ${provider}${metadata ? ` model ${metadata.value}` : ""}: ${supported.length ? supported.join(", ") : "use the worker's default"}.`
   );
 }

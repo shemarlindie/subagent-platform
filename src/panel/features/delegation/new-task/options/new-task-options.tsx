@@ -1,21 +1,17 @@
 import { useEffect, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 
-import {
-  aboveEffortCap,
-  modelName,
-} from "../../../../../core/shared/providers/policy.ts";
+import { aboveEffortCap } from "../../../../../core/shared/providers/policy.ts";
 import { useSnapshot } from "../../../../app/state/controller-context.tsx";
 import type { NewTaskState, Project } from "../../../../app/state/types.ts";
 import { useAutoList } from "../../../../shared/components/motion/auto-list.ts";
 import { scopedProject } from "../../../projects/selectors.ts";
 import type { DelegateFormState } from "../../delegate-initial-values.ts";
 import type { DelegateValues } from "../../delegate-values.ts";
-import { workerFor, type TaskWorker } from "../../delegation.ts";
+import { taskWorker, type TaskWorker } from "../../delegation.ts";
 import { useFormSpeed } from "../../use-form-speed.ts";
 import type { useProjectWorkers } from "../../use-project-workers.ts";
 import { useTaskPermission } from "../../use-task-permission.ts";
-import { profileValues } from "../new-task-values.ts";
 import { ModelChip } from "./model-chip.tsx";
 import { PermissionChip } from "./permission-chip.tsx";
 import { ProfileChip } from "./profile-chip.tsx";
@@ -33,11 +29,7 @@ type NewTaskOptionsProps = {
   worker: TaskWorker;
 };
 
-/**
- * The composer's options. The profile leads, and the model, reasoning and
- * permission mode it sets collapse into a summary that expands for editing.
- * More options sets the sandbox.
- */
+/** Keep the profile visible when the user collapses the task options. */
 export function NewTaskOptions({
   newTask,
   state,
@@ -50,7 +42,7 @@ export function NewTaskOptions({
   const scoped = Boolean(scopedProject(state));
 
   const form = useFormContext<DelegateValues>();
-  const { control, getValues, setValue } = form;
+  const { control, setValue } = form;
 
   const values = useWatch({
     control,
@@ -59,20 +51,9 @@ export function NewTaskOptions({
 
   const [profile, model, reasoning, mode] = values;
 
-  // A draft that already overrides the profile opens with its settings shown.
-  // Reasoning stays blank until settings load.
-  const [expanded, setExpanded] = useState(() => {
-    const saved = profileValues(
-      getValues("profile"),
-      newTask.defaults,
-      project.workers,
-    );
-
-    return (
-      getValues("model") !== saved.model ||
-      !["", saved.reasoning_effort].includes(getValues("reasoning_effort"))
-    );
-  });
+  const [expanded, setExpanded] = useState(() =>
+    Boolean(model || (reasoning && reasoning !== "default")),
+  );
 
   const [optionsRef] = useAutoList<HTMLDivElement>();
   const { statuses } = newTask;
@@ -88,18 +69,15 @@ export function NewTaskOptions({
 
   const resolved = resolvedOptions(newTask, project.workers, worker, model);
 
-  const { modelExcluded, cap } = resolved;
-
-  // Default returns the profile to the default provider, so it names that
-  // provider's model.
-  const defaultProvider = newTask.defaults?.task.provider ?? worker.provider;
-
-  const fallback = resolvedOptions(
-    newTask,
-    project.workers,
-    workerFor(defaultProvider, profile, project.workers),
-    "",
-  );
+  // Clearing a model may switch back to another worker.
+  const fallback = model
+    ? resolvedOptions(
+        newTask,
+        project.workers,
+        taskWorker({ profile, model: "" }, newTask.defaults, project.workers),
+        "",
+      )
+    : resolved;
 
   const speed = useFormSpeed(form, resolved, settingsLoading);
 
@@ -110,21 +88,18 @@ export function NewTaskOptions({
     newTask.defaults,
   );
 
-  const capped = aboveEffortCap(reasoning, cap);
+  // A catalog refresh can invalidate the choice even while the chips are hidden.
+  const { supported, cap } = resolved;
 
-  // A saved model policy excludes shows as what will run. Sent blank, the
-  // service falls back from it and says so in Chat.
   useEffect(() => {
-    if (!modelExcluded) return;
-    setValue("model", "");
-    setValue("reasoning_effort", "default");
-  }, [modelExcluded, setValue]);
+    if (disabled || project.pending || !reasoning || reasoning === "default") {
+      return;
+    }
 
-  // A saved level above the managed cap would be sent as a choice, which fails.
-  // Default still runs it, lowered by Claude Code.
-  useEffect(() => {
-    if (capped) setValue("reasoning_effort", "default");
-  }, [capped, setValue]);
+    if (!supported.includes(reasoning) || aboveEffortCap(reasoning, cap)) {
+      setValue("reasoning_effort", "default");
+    }
+  }, [disabled, project.pending, reasoning, supported, cap, setValue]);
 
   return (
     <div
@@ -150,7 +125,6 @@ export function NewTaskOptions({
       )}
       <ProfileChip
         workers={state.workers}
-        defaults={newTask.defaults}
         loading={loading && !profile}
         disabled={disabled}
       />
@@ -159,18 +133,16 @@ export function NewTaskOptions({
         <>
           <ModelChip
             workers={project.workers}
-            inherited={
-              fallback.model && modelName(fallback.models, fallback.model)
-            }
+            inherited={fallback.model}
             footer={resolved.modelsFooter}
             speed={speed}
             loading={settingsLoading}
             disabled={disabled}
           />
           <ReasoningChip
-            supported={resolved.supported}
+            supported={supported}
             inherited={resolved.reasoning}
-            cap={resolved.cap}
+            cap={cap}
             loading={settingsLoading}
             disabled={disabled}
           />

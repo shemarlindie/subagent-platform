@@ -47,17 +47,15 @@ their references.
 
 ### New-task composer
 
-The composer (`features/delegation/new-task/`) and the Advanced task dialog
-share settings reads, task defaults, submission policy and task-start arguments.
-Their read progress and retry logic live in
-`features/delegation/delegate-reads.ts`. Both start with the default worker
-profile from settings.
+The composer (`features/delegation/new-task/`) and Advanced task dialog share
+the default worker profile,
+[provider selection rules](configuration.md#provider-selection), and task
+submission logic. `features/delegation/delegate-reads.ts` tracks loading and
+retries for both forms.
 
-Both forms use the
-[task start provider rule](configuration.md#provider-selection). The composer
-treats its draft model as the profile default, even if saving it fails. Advanced
-treats its model as a task override and looks up the saved profile model when
-the field is blank.
+Both forms omit `model` and `reasoning_effort` when set to inherit. If policy
+blocks a model, the service rejects explicit requests and uses the worker’s
+default for inherited choices. This also applies after project approval.
 
 ## Shared controls
 
@@ -126,8 +124,6 @@ reload.
 - **Session memory:** `controller.session` (`app/state/session/`) holds per-task
   tabs, composer visibility, reading positions, question answers and new-task
   options. It lasts until the controller is replaced.
-- **Composer model and reasoning:** saved on the service as profile settings.
-  See [New-task composer](#new-task-composer).
 - **Panel settings:** display preferences such as worker icons are service
   settings under `panel`, so they import and export with the rest. Every update
   wait view carries them, and the controller keeps them in `panelSettings`. Add

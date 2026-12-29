@@ -517,20 +517,13 @@ test("save task defaults and reload the settings from the service", async ({
     "Keep a task draft while changing settings",
   );
 
-  // A reasoning choice saves the profile's default, which undo puts back.
+  // Discarding a reasoning choice leaves the saved default untouched.
   await page.getByRole("button", { name: /^Edit / }).click();
   const reasoning = page.getByRole("combobox", { name: /^Reasoning/ });
   const saved = (await reasoning.textContent()) ?? "";
   await reasoning.click();
   await page.getByRole("option", { name: "High", exact: true }).click();
   await expect(reasoning).toContainText("High");
-  await page.keyboard.press("ControlOrMeta+z");
-
-  await expect(
-    page.getByRole("dialog", { name: /^Undid: Set the Implementer profile/ }),
-  ).toBeVisible();
-
-  await expect(reasoning).toHaveText(saved);
   await page.reload();
   await page.getByRole("button", { name: /^Edit / }).click();
   await expect(reasoning).toHaveText(saved);
@@ -570,12 +563,20 @@ test.describe("when the worker lists its own Default model", () => {
       page.getByRole("button", { name: /^Edit Fixture Default · / }),
     ).toBeVisible();
 
-    await page.keyboard.press("ControlOrMeta+z");
+    await page
+      .getByRole("textbox", { name: "Task message" })
+      .fill("Use this model once");
+
+    await page.getByRole("button", { name: "Start task", exact: true }).click();
 
     await expect(
-      page.getByRole("dialog", {
-        name: "Undid: Set the Implementer profile's model to “Fixture Default”",
-      }),
+      page.getByRole("region", { name: "Chat history" }),
+    ).toContainText("Use this model once");
+
+    await page.getByRole("button", { name: "New task", exact: true }).click();
+
+    await expect(
+      page.getByRole("button", { name: /^Edit Default model/ }),
     ).toBeVisible();
   });
 });

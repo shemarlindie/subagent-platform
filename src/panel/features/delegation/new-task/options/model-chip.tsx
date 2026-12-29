@@ -1,4 +1,4 @@
-import { useFormContext } from "react-hook-form";
+import { useController, useFormContext } from "react-hook-form";
 
 import { splitModel } from "../../../../../core/shared/providers/model-provider.ts";
 import type { Worker } from "../../../../app/state/types.ts";
@@ -8,12 +8,11 @@ import { SpeedRow } from "../../../speed/speed-row.tsx";
 import type { DelegateValues } from "../../delegate-values.ts";
 import type { FormSpeed } from "../../use-form-speed.ts";
 import { modelOption, modelOptions } from "./model-options.ts";
-import { useProfileChoice } from "./use-profile-choice.ts";
 
 type ModelChipProps = {
   /** Every enabled worker, whose models the menu lists by provider. */
   workers: Worker[];
-  /** The model Default runs, by name. */
+  /** Display name of the inherited model. */
   inherited?: string;
   /** Why the list is shorter than usual. */
   footer?: string;
@@ -23,12 +22,7 @@ type ModelChipProps = {
   disabled: boolean;
 };
 
-/**
- * Chooses a discovered model from any enabled provider, tagged with that
- * provider, which the task then runs on. The ungrouped Default clears it, while
- * a provider's own Default is a model like any other. Custom model IDs and
- * aliases remain available in the Advanced task dialog.
- */
+/** Default inherits the profile’s model. A worker’s Default overrides it. */
 export function ModelChip({
   workers,
   inherited,
@@ -38,15 +32,11 @@ export function ModelChip({
   disabled,
 }: ModelChipProps) {
   const { setValue } = useFormContext<DelegateValues>();
-  const { field, choose } = useProfileChoice("model");
+  const { field } = useController<DelegateValues, "model">({ name: "model" });
   const { value } = field;
 
   const options = modelOptions(workers);
   const custom = value && !options.some((option) => option.value === value);
-
-  // The undo message names the pick as the chip does.
-  const pick = (picked: string) =>
-    choose(picked, options.find((item) => item.value === picked)?.chipLabel);
 
   // A faster speed marks the chip, whose name and tooltip say which.
   const marked = <O extends { value: string; chipLabel: string }>(option: O) =>
@@ -70,7 +60,7 @@ export function ModelChip({
       searchable
       itemsLabel="models"
       value={value}
-      onValueChange={pick}
+      onValueChange={field.onChange}
       loading={loading}
       disabled={disabled}
       footer={footer}

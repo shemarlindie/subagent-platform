@@ -332,10 +332,11 @@ test("More options preserves a pending composer draft and fills Advanced task de
       repository: "/repo/a",
       provider: "claude",
       worker_profile: "reviewer",
-      reasoning_effort: "default",
       provider_options: {
         claude: { permission_mode: "plan", approval_decider: "user" },
       },
     });
+
+    expect(submissions[0]?.args).not.toHaveProperty("reasoning_effort");
   });
 });

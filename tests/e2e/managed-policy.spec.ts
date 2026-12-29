@@ -1,6 +1,6 @@
 import type { ProviderPolicy } from "../../src/core/shared/providers/types.ts";
 import { openAdvancedTask, send, startTask } from "./console-actions.ts";
-import { expect, test } from "./fixtures.ts";
+import { consoleTools, expect, test } from "./fixtures.ts";
 
 const managedPolicy: ProviderPolicy = {
   managed: true,
@@ -35,22 +35,15 @@ test("a model that managed policy later excludes gives way to the default, and t
   // A custom model can only be saved through the service, as Settings offers
   // the worker's own models. Settings warns on the provider's row, and new
   // tasks use the profile's.
-  const saved = await page.request.post("/api/tools/update_settings", {
-    data: {
-      set: {
-        models: {
-          providers: { fixture: { model: "retired-model" } },
-          profiles: { implementer: { model: "retired-model" } },
-        },
+  await consoleTools(page, consoleService.origin)("update_settings", {
+    set: {
+      models: {
+        providers: { fixture: { model: "retired-model" } },
+        profiles: { implementer: { model: "retired-model" } },
       },
-    },
-    headers: {
-      Origin: consoleService.origin,
-      "X-Subagent-Platform": "1",
     },
   });
 
-  await expect(saved).toBeOK();
   await page.reload();
 
   const history = page.getByRole("region", { name: "Chat history" });
@@ -144,4 +137,50 @@ test("a model that managed policy later excludes gives way to the default, and t
   await expect(
     page.getByRole("tabpanel", { name: "Activity" }).getByText(limit),
   ).toBeVisible();
+});
+
+test("picking the saved model explicitly requires correction if policy changes", async ({
+  consolePage: page,
+  consoleWorker,
+  consoleService,
+}) => {
+  policy = undefined;
+  const call = consoleTools(page, consoleService.origin);
+
+  await call("update_settings", {
+    set: {
+      models: {
+        profiles: { implementer: { model: "fixture:fixture-default" } },
+      },
+    },
+  });
+
+  await page.getByRole("button", { name: "New task", exact: true }).click();
+  await page.getByRole("button", { name: /^Edit Fixture Default/ }).click();
+  const model = page.getByRole("combobox", { name: /^Model:/ });
+  await model.click();
+  await page.getByRole("option", { name: /^Fixture Default/ }).click();
+
+  // Policy changes between the catalog read and submission.
+  policy = managedPolicy;
+  consoleWorker.models = async () => [];
+
+  await page
+    .getByRole("textbox", { name: "Task message" })
+    .fill("Run this once");
+
+  const start = page.getByRole("button", { name: "Start task", exact: true });
+  await start.click();
+
+  await expect(
+    page.getByText("Managed policy doesn't allow this model."),
+  ).toBeVisible();
+
+  await model.click();
+  await page.getByRole("option", { name: /^Default/ }).click();
+  await start.click();
+
+  await expect(page.getByRole("note")).toContainText(
+    "Managed policy doesn't allow fixture-default.",
+  );
 });

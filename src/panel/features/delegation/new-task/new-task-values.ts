@@ -1,15 +1,6 @@
 import { projectKey } from "../../../../core/shared/projects/project-key.ts";
-import {
-  modelProvider,
-  splitModel,
-  taggedModel,
-} from "../../../../core/shared/providers/model-provider.ts";
-import { profileModel } from "../../../../core/shared/settings/model-defaults.ts";
-import { settingAt } from "../../../../core/shared/settings/setting-path.ts";
-import { scalarText } from "../../../../core/shared/text.ts";
-import type { NewTaskState, Worker } from "../../../app/state/types.ts";
+import type { NewTaskState } from "../../../app/state/types.ts";
 import { projectApproved, scopedProject } from "../../projects/selectors.ts";
-import type { Defaults } from "../../settings/types.ts";
 import {
   delegateInitialValues,
   type DelegateFormState,
@@ -49,40 +40,8 @@ export function newTaskProjects(state: DelegateFormState) {
   return choices;
 }
 
-/** A saved model tagged with its provider, or blank when that provider is disabled. */
-function enabledModel(model: string, workers: Worker[]) {
-  const owner = modelProvider(model, workers);
-  if (!owner) return model;
-
-  return workers.some(({ provider }) => provider === owner)
-    ? taggedModel(owner, splitModel(model).model)
-    : "";
-}
-
 /**
- * The model and reasoning a profile starts with in the composer: its saved
- * settings, which the composer's chips edit. The task runs on the model's
- * provider, and a blank model runs the default provider's.
- */
-export function profileValues(
-  profile: string,
-  defaults: Defaults | undefined,
-  workers: Worker[],
-): Pick<DelegateValues, "model" | "reasoning_effort"> {
-  return {
-    model: enabledModel(profileModel(defaults, profile), workers),
-    reasoning_effort:
-      scalarText(
-        settingAt(defaults, `models.profiles.${profile}.reasoning_effort`),
-      ) || "default",
-  };
-}
-
-/**
- * The composer's starting values: the scoped project (or the only one), the
- * default worker profile with its saved settings and the same settings defaults as
- * the Advanced task dialog. Values that depend on pending reads stay blank
- * until they load.
+ * Start with the same task defaults as Advanced and the scoped or sole checkout.
  */
 export function newTaskInitialValues(
   newTask: NewTaskState,
@@ -91,7 +50,7 @@ export function newTaskInitialValues(
 ): DelegateValues {
   const repository = state.repository ?? soleCheckout(state, projects);
 
-  const values = delegateInitialValues({
+  return delegateInitialValues({
     dialog: {
       kind: "delegate",
       ...newTask,
@@ -101,13 +60,6 @@ export function newTaskInitialValues(
     scope: state,
     draft: {},
   });
-
-  return newTask.statuses.settings === "ready" && values.profile
-    ? {
-        ...values,
-        ...profileValues(values.profile, newTask.defaults, state.workers),
-      }
-    : values;
 }
 
 /**
@@ -126,5 +78,8 @@ export const advancedDraft = (
   ...(values.reasoning_effort
     ? { reasoning_effort: values.reasoning_effort }
     : {}),
-  ...(permissionKnown ? { permission_mode: values.permission_mode } : {}),
+  ...(permissionKnown && {
+    permission_mode: values.permission_mode,
+    permission_provider: values.permission_provider,
+  }),
 });

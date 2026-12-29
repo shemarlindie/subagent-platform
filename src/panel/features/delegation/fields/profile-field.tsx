@@ -19,11 +19,7 @@ interface ProfileFieldProps {
   disabled?: boolean;
 }
 
-/**
- * Chooses the worker profile. The task runs on the provider of the model
- * field's model, and while that is blank, on the provider the profile's
- * saved model belongs to.
- */
+/** Advanced keeps model and reasoning overrides across profile changes. */
 export const ProfileField = memo(function ProfileField({
   form: { control },
   readiness,
