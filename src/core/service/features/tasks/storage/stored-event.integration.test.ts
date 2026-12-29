@@ -1,5 +1,3 @@
-import assert from "node:assert/strict";
-
 import { expect, test } from "vitest";
 
 import { eventColumns } from "./event-records.ts";
@@ -10,9 +8,8 @@ import { decodeEvent } from "./stored.ts";
 function storedEvent(data = '{"turn":1,"future":{"nested":[1,null]}}') {
   const store = testStore();
   store.save(storageTask("task-1", "queued"));
-  const db = store.database;
 
-  db.orm
+  const row = store.database.orm
     .insert(events)
     .values({
       task_key: taskKey("task-1"),
@@ -21,16 +18,14 @@ function storedEvent(data = '{"turn":1,"future":{"nested":[1,null]}}') {
       occurred_at: "2026-10-08T23:59:59.000Z",
       data,
     })
-    .run();
+    .returning(eventColumns)
+    .get();
 
-  const row = db.orm.select(eventColumns).from(events).get();
-  assert.ok(row);
-
-  return row;
+  return { store, row };
 }
 
 test("decodes event rows without changing metadata or arbitrary JSON fields", () => {
-  const row = storedEvent();
+  const { row } = storedEvent();
 
   expect(decodeEvent(row, "task-1")).toEqual({
     ...row,
@@ -41,7 +36,7 @@ test("decodes event rows without changing metadata or arbitrary JSON fields", ()
 });
 
 test("incomplete known payloads remain opaque without losing their fields", () => {
-  const row = storedEvent(
+  const { row } = storedEvent(
     JSON.stringify({ turn: "two", outcome: "completed" }),
   );
 
@@ -57,7 +52,7 @@ test("incomplete known payloads remain opaque without losing their fields", () =
 });
 
 test("corrupt events name the row and report invalid metadata before invalid JSON", () => {
-  const row = storedEvent("invalid JSON");
+  const { row } = storedEvent("invalid JSON");
   const malformed = { ...row, type: 42 } as unknown as typeof row;
 
   expect(() => decodeEvent(malformed, "task-1")).toThrow(
@@ -66,5 +61,13 @@ test("corrupt events name the row and report invalid metadata before invalid JSO
 
   expect(() => decodeEvent(row, "task-1")).toThrow(
     `Stored event ${row.id} is not valid JSON`,
+  );
+});
+
+test("stored events whose data isn't a JSON object fail with their id", () => {
+  const { store, row } = storedEvent("[1]");
+
+  expect(() => store.events("task-1", "alice")).toThrow(
+    `Stored event ${row.id} is malformed`,
   );
 });

@@ -470,21 +470,6 @@ test("stored tasks read back as saved, with open provider state, and malformed o
   );
 });
 
-test("stored events whose data isn't a JSON object fail with their id", () => {
-  const { store, task } = transactionFixture();
-
-  const { lastInsertRowid } = store.database.client
-    .prepare(
-      "INSERT INTO events(task_key,type,timestamp,data) SELECT key,?,?,? FROM tasks WHERE id=?",
-    )
-    .run("task.started", "now", "[1]", task.id);
-
-  assert.throws(
-    () => store.events(task.id, task.owner),
-    new RegExp(`Stored event ${lastInsertRowid} is malformed`),
-  );
-});
-
 test("execution storage counts committed UTF-8 JSON once and releases its counters after settlement", () => {
   const { store, task } = transactionFixture();
   const log = vi.spyOn(logging, "logEvent").mockImplementation(() => {});
