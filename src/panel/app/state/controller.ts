@@ -180,7 +180,6 @@ export class Controller {
   private persistedDialogs: PersistedDialogs;
   /** Dialog drafts and the last settings section, for forms. */
   readonly dialogs: DialogDrafts;
-  private viewStateReady = false;
   private readProjects = sharedRequest(() =>
     this.tool<Project[]>("list_projects"),
   );
@@ -287,9 +286,6 @@ export class Controller {
     this.dialogs = this.persistedDialogs = new PersistedDialogs(
       {
         ...this.stateContext,
-        changed: () => {
-          if (this.viewStateReady) this.saveViewState();
-        },
         save: () => this.saveViewState(),
         show: (dialog) => this.patch({ dialog, formError: "" }),
         openSettings: () => this.reopenSettings(),
@@ -340,13 +336,16 @@ export class Controller {
     }
 
     this.listeners.forEach((listener) => listener());
-    if (this.viewStateReady) this.saveViewState();
+    this.saveViewState();
     if (previous.busy && !this.state.busy) this.revisions.resume();
   }
 
   private saveViewState() {
+    if (!this.state.scopeKnown) return;
+
+    // A dialog can open or close before the first list validates the URL.
     this.viewState?.save({
-      view: persistView(this.state),
+      view: this.restoredView ?? persistView(this.state),
       ...this.persistedDialogs.saved(),
     });
   }
@@ -772,7 +771,6 @@ export class Controller {
 
     // Don't persist defaults until the restored project and task resolve.
     this.restoredView = undefined;
-    this.viewStateReady = Boolean(this.viewState);
 
     this.patch({
       ...selection,

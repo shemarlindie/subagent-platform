@@ -16,8 +16,6 @@ import { restoreDialog } from "./dialog-restoration.ts";
 interface PersistedDialogsContext {
   snapshot(): Snapshot;
   closed(): boolean;
-  /** Saves the view state once the first refresh has restored it. */
-  changed(): void;
   /** Saves the view state now. */
   save(): void;
   show(dialog: DialogState): void;
@@ -166,7 +164,7 @@ export class PersistedDialogs {
 
   saveSettingsSection(section: string) {
     this.settingsSection = section;
-    this.context.changed();
+    this.context.save();
   }
 
   saveDraft(kind: PersistedDialog["kind"], draft: PersistedDialogDraft) {
@@ -181,7 +179,7 @@ export class PersistedDialogs {
       draft: { ...descriptor.draft, ...draft },
     };
 
-    this.context.changed();
+    this.context.save();
   }
 
   saveField(kind: PersistedDialog["kind"], name: string, value: unknown) {

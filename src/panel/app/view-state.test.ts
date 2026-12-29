@@ -364,8 +364,22 @@ test("a panel clears only a dialog stack it saved or reopened", () => {
   owner.save({ view: {} });
   assert.deepEqual(hostUiState(frame.win).initial.dialogs, newer);
 
-  other.save({ view: {} });
+  owner.save({ view: {}, dialogs });
+  assert.deepEqual(hostUiState(frame.win).initial.dialogs, dialogs);
+  owner.save({ view: {} });
   assert.equal(hostUiState(frame.win).initial.dialogs, undefined);
+
+  other.save({
+    view: {},
+    dialogs: [{ kind: "delegate", draft: { description: "Edited" } }],
+  });
+
+  other.flush?.();
+
+  assert.equal(
+    hostUiState(frame.win).initial.dialogs?.[0]?.draft?.description,
+    "Edited",
+  );
 });
 
 test("Projects page survives reload alongside the task view and Back clears its URL choice", () => {

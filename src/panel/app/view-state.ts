@@ -190,11 +190,12 @@ function storedDialogs(storage?: Storage) {
     const dialogs = stack.dialogs ?? [];
 
     // Another panel may have replaced the stack since we opened it.
-    if (!dialogs.length && !sameStack(readDialogStack(storage), persisted)) {
+    const previous = persisted;
+    persisted = stack;
+
+    if (!dialogs.length && !sameStack(readDialogStack(storage), previous)) {
       return;
     }
-
-    persisted = stack;
 
     writeString(
       storage,
@@ -231,7 +232,7 @@ function storedDialogs(storage?: Storage) {
         );
       }
 
-      // A task update or a new draft paragraph must not restart the typing delay.
+      // Background updates must not restart the typing delay.
       if (sameStack(stack, current)) return;
       current = stack;
       dialogSave.schedule();
@@ -239,13 +240,17 @@ function storedDialogs(storage?: Storage) {
 
       if (dialogStackIdentity(stack) !== dialogStackIdentity(persisted)) {
         saveDialogs(stack);
-      } else {
-        dialogSave.schedule(() => {
-          if (sameStack(readDialogStack(storage), persisted)) {
-            saveDialogs(stack);
-          }
-        });
+
+        return;
       }
+
+      // Only a change since this edit can supersede the pending write.
+      const before = readDialogStack(storage);
+      if (sameStack(stack, before)) return;
+
+      dialogSave.schedule(() => {
+        if (sameStack(readDialogStack(storage), before)) saveDialogs(stack);
+      });
     },
     flush: dialogSave.flush,
   };
