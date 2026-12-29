@@ -40,10 +40,11 @@ export class TaskModels {
     const models = await pending;
     const entry = this.entries.get(id);
 
-    // A later turn or a trust change can retire this read while it waits.
-    if (entry?.pending !== pending) return [];
-
-    if (!isDeepStrictEqual(models, entry.models ?? [])) {
+    // Speed validation needs the result even when a newer read owns the display.
+    if (
+      entry?.pending === pending &&
+      !isDeepStrictEqual(models, entry.models ?? [])
+    ) {
       entry.models = models;
       this.changed(task.owner);
     }

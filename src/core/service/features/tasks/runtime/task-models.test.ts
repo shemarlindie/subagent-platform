@@ -33,35 +33,34 @@ test("views get a task's last-read models, and each turn's read is announced onl
   expect(load).toHaveBeenCalledTimes(5);
 });
 
-test("a late model response cannot repopulate a cleared project", async () => {
-  const pending = Promise.withResolvers<ModelChoice[]>();
-  const changed = vi.fn();
+test.each(["clear", "new turn"])(
+  "a late read after %s returns to its caller without replacing displayed models",
+  async (change) => {
+    const first = Promise.withResolvers<ModelChoice[]>();
+    const previous = [{ value: "old", description: "", displayName: "Old" }];
+    const current = [{ value: "new", description: "", displayName: "New" }];
+    const changed = vi.fn();
 
-  const models = new TaskModels(() => pending.promise, changed);
+    const load = vi
+      .fn<() => Promise<ModelChoice[]>>()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue(current);
 
-  const task = { id: "one", turn: 1 } as Task;
-  const read = models.read(task);
-  models.clear();
-  pending.resolve([{ value: "old", description: "", displayName: "Old" }]);
-  expect(await read).toEqual([]);
-  expect(changed).not.toHaveBeenCalled();
-});
+    const models = new TaskModels(load, changed);
+    const task = { id: "one", turn: 1 } as Task;
+    const late = models.read(task);
+    const next = { ...task, turn: 2 };
 
-test("an earlier turn's late read cannot replace the current models", async () => {
-  const first = Promise.withResolvers<ModelChoice[]>();
-  const current = [{ value: "new", description: "", displayName: "New" }];
-  const changed = vi.fn();
+    if (change === "clear") models.clear();
+    else await models.read(next);
 
-  const models = new TaskModels(
-    async (task) => (task.turn === 1 ? first.promise : current),
-    changed,
-  );
+    first.resolve(previous);
+    expect(await late).toEqual(previous);
 
-  const task = { id: "one", turn: 2 } as Task;
-  const late = models.read({ ...task, turn: 1 });
-  await models.read(task);
-  first.resolve([{ value: "old", description: "", displayName: "Old" }]);
-  await late;
-  expect(models.current(task)).toEqual(current);
-  expect(changed).toHaveBeenCalledTimes(1);
-});
+    expect(models.current(next)).toEqual(
+      change === "clear" ? undefined : current,
+    );
+
+    expect(changed).toHaveBeenCalledTimes(change === "clear" ? 0 : 1);
+  },
+);
