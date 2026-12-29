@@ -2,10 +2,9 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // drizzle-orm declares Apache-2.0 but omits the license file from npm.
-const apache = readFileSync(
-  new URL("./Apache-2.0.txt", import.meta.url),
-  "utf8",
-).trim();
+const apacheFile = new URL("./Apache-2.0.txt", import.meta.url);
+const apache = readFileSync(apacheFile, "utf8").trim();
+const divider = "=".repeat(72);
 
 const packageDirectory = (path) =>
   path
@@ -24,45 +23,39 @@ function licenseText(directory, license) {
   return `License: ${license ?? "unspecified"} (no license file in the package)`;
 }
 
-/**
- * Bundling drops the packages' own license files, so this collects them into
- * one notice for the bundle built from the `modules` paths. Returns the number
- * of packages it lists.
- */
+/** Write the bundle's notices and return the number of distinct package versions. */
 export function writeThirdPartyNotices(file, bundle, modules) {
-  const packages = [...new Set(modules.map(packageDirectory).filter(Boolean))];
+  const directories = new Set(modules.map(packageDirectory).filter(Boolean));
+  const notices = new Map();
 
-  const notices = packages
-    .map((directory) => {
-      const manifest = JSON.parse(
-        readFileSync(join(directory, "package.json"), "utf8"),
-      );
+  for (const directory of directories) {
+    const { name, version, license } = JSON.parse(
+      readFileSync(join(directory, "package.json"), "utf8"),
+    );
 
-      return {
-        id: `${manifest.name}@${manifest.version}`,
-        text: licenseText(directory, manifest.license),
-      };
-    })
-    .sort((a, b) => a.id.localeCompare(b.id))
-    .filter((notice, index, all) => notice.id !== all[index - 1]?.id);
+    const id = `${name}@${version}`;
+
+    if (!notices.has(id)) notices.set(id, licenseText(directory, license));
+  }
 
   const sections = [
     `Third-party software bundled into ${bundle}.\nSubagent Platform is licensed under MIT. The components below retain their own terms.`,
   ];
 
-  // Share only exact matches so package-specific notices stay intact.
-  for (const { id, text } of notices) {
-    const terms =
-      text === apache ? "See Apache-2.0 at the end of this file." : text;
+  const sorted = [...notices].sort(([a], [b]) => a.localeCompare(b));
 
-    sections.push(`${"=".repeat(72)}\n${id}\n${"=".repeat(72)}\n\n${terms}`);
+  // Share only exact matches so package-specific notices stay intact.
+  for (const [id, text] of sorted) {
+    const terms = text === apache ? "See Apache-2.0 below." : text;
+
+    sections.push(`${divider}\n${id}\n${divider}\n\n${terms}`);
   }
 
-  if (notices.some(({ text }) => text === apache)) {
-    sections.push(`Apache-2.0\n\n${apache}`);
+  if (sorted.some(([, text]) => text === apache)) {
+    sections.push(`${divider}\nShared license: Apache-2.0\n\n${apache}`);
   }
 
   writeFileSync(file, `${sections.join("\n\n")}\n`);
 
-  return notices.length;
+  return notices.size;
 }
