@@ -69,7 +69,7 @@ export function DuplicatePluginNotice() {
           <Notice
             tone="warning"
             heading="Both versions of this plugin are installed"
-            message="Make sure Subagent Platform for Codex is enabled, then uninstall Subagent Extension for Codex. Your tasks and settings carry over."
+            message="Make sure Subagent Platform is enabled, then uninstall Subagent Extension for Codex. Your tasks and settings carry over."
             actions={
               <Button variant="primary" onClick={openGuide}>
                 How to uninstall the old plugin

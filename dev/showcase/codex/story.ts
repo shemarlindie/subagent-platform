@@ -22,7 +22,7 @@ export type CodexItem =
   | { kind: "user" | "prose"; text: string }
   | { kind: "row"; icon: CodexRowIcon; text: string }
   /** An app Codex opens from a tool result, inline first. */
-  | { kind: "app"; name: string };
+  | { kind: "app" };
 
 export const PROMPT = "Brainstorm with Claude on how to simplify signup.";
 
@@ -54,7 +54,7 @@ export const chat: CodexItem[] = [
     text: "What if people could start a project as guests? I'll run that by Claude.",
   },
   { kind: "row", icon: "mcp", text: "MCP start_task on subx" },
-  { kind: "app", name: "Subagent Platform for Codex" },
+  { kind: "app" },
   { kind: "row", icon: "extension", text: "Read Claude's question" },
   {
     kind: "prose",

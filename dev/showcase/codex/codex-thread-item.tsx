@@ -26,6 +26,6 @@ export function CodexThreadItem({ item, embed }: CodexThreadItemProps) {
         </div>
       );
     case "app":
-      return <CodexAppItem name={item.name} embed={embed} />;
+      return <CodexAppItem {...embed} />;
   }
 }
