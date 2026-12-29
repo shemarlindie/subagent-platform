@@ -2,17 +2,14 @@ import { randomUUID } from "node:crypto";
 
 import {
   groupReviews,
+  projectWait,
   type GroupAnswer,
   type ProjectReview,
 } from "../../../../shared/projects/project-review.ts";
-import type { Task } from "../../../../shared/tasks/model.ts";
+import type { InputAuthority, Task } from "../../../../shared/tasks/model.ts";
+import { reviewConfirmation } from "../input/pending-response.ts";
 import type { Control } from "./control.ts";
-import {
-  checkAnswer,
-  decideProject,
-  holdProject,
-  retryReview,
-} from "./project-decision.ts";
+import { checkAnswer, decideProject, retryReview } from "./project-decision.ts";
 import type { ProjectGuard } from "./project-guard.ts";
 import { interruptQueued } from "./queue.ts";
 import { prepareStart, saveStart } from "./task-start.ts";
@@ -39,6 +36,22 @@ export class ProjectReviews {
             (!conversation || t.conversation_id === conversation),
         ),
     );
+  }
+
+  /** Pause a start outside the queue and inherit any server opt-out on its review group. */
+  hold(task: Task, review: ProjectReview) {
+    // A manual first start keeps its checkbox choice in the form.
+    if (review.offer_servers && (task.created_by === "parent" || task.turn)) {
+      const group = this.list(task.owner).find(
+        (entry) => entry.group === review.group,
+      );
+
+      if (group?.servers_off) review.servers_off = true;
+    }
+
+    task.status = "waiting";
+    task.waiting_reason = projectWait;
+    task.project_review = review;
   }
 
   /** An approval from another request changes the prompt, never the list of starts released. */
@@ -108,17 +121,23 @@ export class ProjectReviews {
     );
   }
 
-  async answer(owner: string, answer: GroupAnswer) {
-    const { c } = this;
+  parentDecides(task: Task) {
+    return (
+      task.created_by === "parent" &&
+      this.c.settings.shared(task.owner).approvals.decider === "parent_agent" &&
+      !!this.c.providers.get(task.provider)?.taskPolicy.parentMayApprove(task)
+    );
+  }
 
+  private pending(owner: string, pairs: GroupAnswer["requests"]) {
     const requests = new Map(
-      answer.requests.map(({ task_id, request_id }) => [task_id, request_id]),
+      pairs.map(({ task_id, request_id }) => [task_id, request_id]),
     );
 
-    if (requests.size !== answer.requests.length) throw new Error(stale);
+    if (requests.size !== pairs.length) throw new Error(stale);
 
     const current = (id: string) => {
-      const task = c.store.get(id, owner);
+      const task = this.c.store.get(id, owner);
 
       if (
         task.status !== "waiting" ||
@@ -134,7 +153,7 @@ export class ProjectReviews {
     const [first] = tasks;
 
     if (
-      !first ||
+      !first?.project_review ||
       tasks.some(
         (task) =>
           this.answering.has(task.id) ||
@@ -146,7 +165,76 @@ export class ProjectReviews {
       throw new Error(stale);
     }
 
-    checkAnswer(first.project_review, answer);
+    return { tasks, first, review: first.project_review, current };
+  }
+
+  /** Update only the displayed requests. Approval still goes through answer. */
+  setServers(
+    owner: string,
+    requests: GroupAnswer["requests"],
+    servers: boolean,
+  ) {
+    const { store } = this.c;
+
+    store.transaction(() => {
+      for (const task of this.pending(owner, requests).tasks) {
+        const review = task.project_review;
+        if (!review?.offer_servers) throw new Error(stale);
+
+        review.servers_off = !servers;
+        store.save(task);
+      }
+    });
+
+    return {};
+  }
+
+  async answer(
+    owner: string,
+    decision: GroupAnswer,
+    authority: InputAuthority = "user",
+  ) {
+    const { c } = this;
+
+    const { tasks, first, review, current } = this.pending(
+      owner,
+      decision.requests,
+    );
+
+    const answer = { ...decision };
+
+    if (
+      authority === "parent" &&
+      answer.action === "allow" &&
+      review.offer_servers
+    ) {
+      answer.servers ??= !tasks.some(
+        (task) => task.project_review?.servers_off,
+      );
+    }
+
+    for (const task of tasks) checkAnswer(task.project_review, answer);
+
+    if (
+      authority === "parent" &&
+      tasks.length === 1 &&
+      !this.parentDecides(first)
+    ) {
+      return reviewConfirmation(review, first.title, answer);
+    }
+
+    const authorize = () => {
+      if (
+        authority === "parent" &&
+        !tasks.every((task) => this.parentDecides(task))
+      ) {
+        throw new Error(
+          "This project review needs a user decision. Use Needs you.",
+        );
+      }
+    };
+
+    authorize();
 
     if (answer.action === "cancel") {
       await this.cancel(tasks);
@@ -163,7 +251,7 @@ export class ProjectReviews {
     const retry = (task: Task, error: unknown) => {
       const waiting = current(task.id);
 
-      holdProject(waiting, retryReview(task, error));
+      this.hold(waiting, retryReview(task, error));
       c.store.save(waiting);
     };
 
@@ -183,6 +271,7 @@ export class ProjectReviews {
       await this.guard.start(access, async (guard) => {
         await decideProject(c, provider, tasks, answer, () => {
           guard();
+          authorize();
           for (const task of tasks) current(task.id);
         });
 
@@ -193,6 +282,7 @@ export class ProjectReviews {
           try {
             const result = await prepareStart(c, provider, start, () => {
               guard();
+              authorize();
               start.title = current(task.id).title;
             });
 
@@ -204,6 +294,8 @@ export class ProjectReviews {
         }
       });
     } catch (error) {
+      authorize();
+
       c.store.transaction(() => {
         for (const task of tasks) retry(task, error);
       });

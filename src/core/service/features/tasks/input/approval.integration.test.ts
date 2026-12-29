@@ -118,12 +118,12 @@ for (const mode of ["auto_approve", "deny"] as const) {
     await callTool(
       c,
       "alice",
-      "submit_input",
+      "respond",
       {
         task_id: task.id,
         request_id: pendingInput(store, task.id).id,
-        approved: true,
-        input: { answer: "Option A" },
+        type: "question",
+        answers: { "Which approach?": "Option A" },
       },
       testHost,
     );
@@ -131,7 +131,9 @@ for (const mode of ["auto_approve", "deny"] as const) {
     await until(() => store.get(task.id, "alice").status === "completed");
 
     assert.deepEqual(JSON.parse(latestReply(store, task.id)).input, {
-      answer: "Option A",
+      command: "pwd",
+      question: "Which approach?",
+      answers: { "Which approach?": "Option A" },
     });
   });
 }

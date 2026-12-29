@@ -238,7 +238,7 @@ export class FakeTransport implements Transport {
       app_list_tasks: { tasks: this.tasks },
       get_settings: { values: this.settings },
       start_task: this.tasks[0],
-      submit_input: {},
+      respond: {},
     };
 
     assert.ok(name in values, `Unexpected tool ${name}`);

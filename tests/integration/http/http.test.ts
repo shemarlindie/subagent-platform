@@ -4,8 +4,6 @@ import { realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { beforeEach, describe, test, type TestContext } from "vitest";
 
 import { fixtureProvider } from "../../../dev/service/fixture-provider-test-helpers.ts";
@@ -25,7 +23,7 @@ import { startSchema } from "../../../src/core/shared/tasks/model.ts";
 import { now } from "../../../src/core/shared/time.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { testDirectory } from "../../support/helpers.ts";
-import { serviceEnv } from "../../support/service.ts";
+import { proxy } from "../../support/stdio.ts";
 import { until } from "../../support/until.ts";
 import {
   httpFixture,
@@ -448,33 +446,19 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     await checkGlobalCreation(client);
   });
 
-  function proxyTransport(entry: string, env: Record<string, string>) {
-    return new StdioClientTransport({
-      command: process.execPath,
-      args: [resolve("dist", entry)],
-      env: serviceEnv(
-        { data: fixture.dir },
-        {
-          SUBAGENT_PLATFORM_URL: fixture.base,
-          SUBAGENT_PLATFORM_TOKEN: "private-token",
-          ...env,
-        },
-      ),
-      stderr: "pipe",
-    });
-  }
-
   test("a Claude Code proxy hides pane tools and starts tasks in its session's project", async (t) => {
     const { dir } = fixture;
-    const claude = new Client({ name: "claude-code-test", version: "1" });
-    t.onTestFinished(() => claude.close());
 
-    await claude.connect(
-      proxyTransport("claude-code-stdio.js", {
+    const { client: claude } = await proxy(
+      t,
+      { data: dir },
+      {
+        ...fixture.proxyEnv,
         CLAUDE_PROJECT_DIR: dir,
         CLAUDE_CODE_SESSION_ID: "claude-session",
         SUBX_PANE_VERIFIER: "",
-      }),
+      },
+      "dist/claude-code-stdio.js",
     );
 
     // Without the mod's verifier, only ordinary delegation tools are present.
@@ -497,7 +481,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     );
   });
 
-  test("stdio preserves HTTP metadata, scope and task creation behavior", async () => {
+  test("stdio preserves HTTP metadata, scope and task creation behavior", async (t) => {
     const {
       tools,
       opener,
@@ -511,289 +495,281 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     const ui = await readUi();
 
-    const stdio = new Client({ name: "stdio-test", version: "1.0.0" });
+    const { client: stdio } = await proxy(
+      t,
+      { data: dir },
+      { ...fixture.proxyEnv, SUBAGENT_PLATFORM_MENTION_TEST_MODE: "0" },
+    );
 
-    try {
-      await stdio.connect(
-        proxyTransport("stdio.js", {
-          SUBAGENT_PLATFORM_MENTION_TEST_MODE: "0",
-        }),
+    assert.deepEqual(
+      stdio.getServerCapabilities()?.experimental?.["codex/sandbox-state-meta"],
+      {},
+    );
+
+    assert.equal(
+      (stdio.getServerCapabilities() as any)?.extensions?.["openai/settings"],
+      undefined,
+    );
+
+    assert.equal(
+      stdio.getServerCapabilities()?.experimental?.["openai/settings"],
+      undefined,
+    );
+
+    assert.equal(stdio.getInstructions(), codexHost.instructions);
+    const stdioTools = await stdio.listTools();
+
+    // The SDKs emit different JSON Schema draft identifiers for the same contract.
+    const schemaShape = (schema: unknown) => {
+      if (!schema) return schema;
+      const { $schema: _draft, ...shape } = schema as Record<string, unknown>;
+
+      return shape;
+    };
+
+    // Icons and task execution support differ between the two SDK servers.
+    const definitionsByName = (list: typeof tools) =>
+      Object.fromEntries(
+        list.tools.map((tool) => [
+          tool.name,
+          {
+            title: tool.title,
+            description: tool.description,
+            annotations: tool.annotations,
+            _meta: tool._meta,
+            inputSchema: schemaShape(tool.inputSchema),
+            outputSchema: schemaShape(tool.outputSchema),
+          },
+        ]),
       );
 
-      assert.deepEqual(
-        stdio.getServerCapabilities()?.experimental?.[
-          "codex/sandbox-state-meta"
-        ],
-        {},
-      );
+    // The proxy advertises the service's tool contract: names, metadata,
+    // schemas, annotations and descriptions. It also lists the Codex host's
+    // own tools, which the HTTP MCP server leaves out.
+    const { app_check_plugin_installs: hostTool, ...shared } =
+      definitionsByName(stdioTools);
 
-      assert.equal(
-        (stdio.getServerCapabilities() as any)?.extensions?.["openai/settings"],
-        undefined,
-      );
+    assert.ok(hostTool);
+    assert.deepEqual(shared, definitionsByName(tools));
 
-      assert.equal(
-        stdio.getServerCapabilities()?.experimental?.["openai/settings"],
-        undefined,
-      );
+    const settingsRead = await stdio.callTool({
+      name: "get_settings",
+      arguments: {},
+    });
 
-      assert.equal(stdio.getInstructions(), codexHost.instructions);
-      const stdioTools = await stdio.listTools();
+    assert.ok(!settingsRead.isError);
 
-      // The SDKs emit different JSON Schema draft identifiers for the same contract.
-      const schemaShape = (schema: unknown) => {
-        if (!schema) return schema;
-        const { $schema: _draft, ...shape } = schema as Record<string, unknown>;
+    assert.equal(
+      (settingsRead.structuredContent as any).values.models.providers.fixture
+        .model,
+      "",
+    );
 
-        return shape;
-      };
-
-      // Icons and task execution support differ between the two SDK servers.
-      const definitionsByName = (list: typeof tools) =>
-        Object.fromEntries(
-          list.tools.map((tool) => [
-            tool.name,
-            {
-              title: tool.title,
-              description: tool.description,
-              annotations: tool.annotations,
-              _meta: tool._meta,
-              inputSchema: schemaShape(tool.inputSchema),
-              outputSchema: schemaShape(tool.outputSchema),
-            },
-          ]),
-        );
-
-      // The proxy advertises the service's tool contract: names, metadata,
-      // schemas, annotations and descriptions. It also lists the Codex host's
-      // own tools, which the HTTP MCP server leaves out.
-      const { app_check_plugin_installs: hostTool, ...shared } =
-        definitionsByName(stdioTools);
-
-      assert.ok(hostTool);
-      assert.deepEqual(shared, definitionsByName(tools));
-
-      const settingsRead = await stdio.callTool({
-        name: "get_settings",
-        arguments: {},
-      });
-
-      assert.ok(!settingsRead.isError);
-
-      assert.equal(
-        (settingsRead.structuredContent as any).values.models.providers.fixture
-          .model,
-        "",
-      );
-
-      const nativeUpdated = await stdio.callTool({
-        name: "update_settings",
-        arguments: {
-          set: {
-            models: {
-              providers: { fixture: { model: "native-proxy-model" } },
-              profiles: { reviewer: { reasoning_effort: "high" } },
-            },
+    const nativeUpdated = await stdio.callTool({
+      name: "update_settings",
+      arguments: {
+        set: {
+          models: {
+            providers: { fixture: { model: "native-proxy-model" } },
+            profiles: { reviewer: { reasoning_effort: "high" } },
           },
         },
-      });
+      },
+    });
 
-      assert.ok(!nativeUpdated.isError);
+    assert.ok(!nativeUpdated.isError);
 
-      assert.equal(
-        (nativeUpdated.structuredContent as any).values.models.providers.fixture
-          .model,
-        "native-proxy-model",
-      );
+    assert.equal(
+      (nativeUpdated.structuredContent as any).values.models.providers.fixture
+        .model,
+      "native-proxy-model",
+    );
 
-      assert.equal(
-        (nativeUpdated.structuredContent as any).values.models.profiles.reviewer
-          .reasoning_effort,
-        "high",
-      );
+    assert.equal(
+      (nativeUpdated.structuredContent as any).values.models.profiles.reviewer
+        .reasoning_effort,
+      "high",
+    );
 
-      const nativeReadback = await stdio.callTool({
-        name: "get_settings",
-        arguments: {},
-      });
+    const nativeReadback = await stdio.callTool({
+      name: "get_settings",
+      arguments: {},
+    });
 
-      assert.equal(
-        (nativeReadback.structuredContent as any).values.models.providers
-          .fixture.model,
-        "native-proxy-model",
-      );
+    assert.equal(
+      (nativeReadback.structuredContent as any).values.models.providers.fixture
+        .model,
+      "native-proxy-model",
+    );
 
-      const proxyMentionResults = await stdio.callTool({
-        name: "app_search_mentions",
-        arguments: { query: "claude" },
-      });
+    const proxyMentionResults = await stdio.callTool({
+      name: "app_search_mentions",
+      arguments: { query: "claude" },
+    });
 
-      assert.equal(proxyMentionResults.isError, true);
+    assert.equal(proxyMentionResults.isError, true);
 
-      assert.equal(
-        (await stdio.listResources()).resources.some(
-          (resource) => resource.uri === "subagent-platform://providers/claude",
-        ),
-        false,
-      );
+    assert.equal(
+      (await stdio.listResources()).resources.some(
+        (resource) => resource.uri === "subagent-platform://providers/claude",
+      ),
+      false,
+    );
 
-      await assert.rejects(
-        stdio.readResource({
-          uri: "subagent-platform://providers/claude",
-        }),
-      );
+    await assert.rejects(
+      stdio.readResource({
+        uri: "subagent-platform://providers/claude",
+      }),
+    );
 
-      const proxyUi = await stdio.readResource({
-        uri: (opener._meta as any).ui.resourceUri,
-      });
+    const proxyUi = await stdio.readResource({
+      uri: (opener._meta as any).ui.resourceUri,
+    });
 
-      assert.deepEqual(proxyUi.contents, ui.contents);
+    assert.deepEqual(proxyUi.contents, ui.contents);
 
-      const unscopedProxyOpen = await stdio.callTool({
-        name: "open_subagent_platform",
-        arguments: {},
-      });
+    const unscopedProxyOpen = await stdio.callTool({
+      name: "open_subagent_platform",
+      arguments: {},
+    });
 
-      assert.deepEqual(panel(unscopedProxyOpen).panel_scope, {
-        conversation_id: null,
-      });
+    assert.deepEqual(panel(unscopedProxyOpen).panel_scope, {
+      conversation_id: null,
+    });
 
-      assert.equal(panel(unscopedProxyOpen).tasks, undefined);
+    assert.equal(panel(unscopedProxyOpen).tasks, undefined);
 
-      const globalProxyOpen = await stdio.callTool({
-        name: globalOpener.name,
-        arguments: {},
-        _meta: ambientMeta,
-      });
+    const globalProxyOpen = await stdio.callTool({
+      name: globalOpener.name,
+      arguments: {},
+      _meta: ambientMeta,
+    });
 
-      assert.equal(globalProxyOpen.isError, undefined);
+    assert.equal(globalProxyOpen.isError, undefined);
 
-      assert.deepEqual(panel(globalProxyOpen).panel_scope, {
-        conversation_id: null,
-      });
+    assert.deepEqual(panel(globalProxyOpen).panel_scope, {
+      conversation_id: null,
+    });
 
-      assert.equal(panel(globalProxyOpen).tasks, undefined);
+    assert.equal(panel(globalProxyOpen).tasks, undefined);
 
-      const globalProxyContext = await stdio.callTool({
-        name: "get_panel_context",
-        arguments: { conversation_id: null },
-        _meta: ambientMeta,
-      });
+    const globalProxyContext = await stdio.callTool({
+      name: "get_panel_context",
+      arguments: { conversation_id: null },
+      _meta: ambientMeta,
+    });
 
-      assert.deepEqual((panel(globalProxyContext).result as any).panel_scope, {
-        conversation_id: null,
-      });
+    assert.deepEqual((panel(globalProxyContext).result as any).panel_scope, {
+      conversation_id: null,
+    });
 
-      await checkSelectedTaskContext(stdio);
+    await checkSelectedTaskContext(stdio);
 
-      const nativeProxyOpen = await stdio.callTool({
-        name: "open_subagent_platform",
-        arguments: {},
-        _meta: { "openai/session": "conversation-a" },
-      });
+    const nativeProxyOpen = await stdio.callTool({
+      name: "open_subagent_platform",
+      arguments: {},
+      _meta: { "openai/session": "conversation-a" },
+    });
 
-      assert.deepEqual(panel(nativeProxyOpen).panel_scope, {
-        conversation_id: "conversation-a",
+    assert.deepEqual(panel(nativeProxyOpen).panel_scope, {
+      conversation_id: "conversation-a",
+      repository: dir,
+      revision: "HEAD",
+    });
+
+    const nativeProxyTasks = await stdio.callTool({
+      name: "list_tasks",
+      arguments: {},
+      _meta: { "openai/session": "conversation-a" },
+    });
+
+    assert.deepEqual(
+      (panel(nativeProxyTasks).result as { id: string }[]).map(
+        (task) => task.id,
+      ),
+      ["current-thread"],
+    );
+
+    const proxyOpen = await stdio.callTool({
+      name: "open_subagent_platform",
+      arguments: { conversation_id: "conversation-a" },
+    });
+
+    assert.deepEqual(panel(proxyOpen).panel_scope, {
+      conversation_id: "conversation-a",
+      repository: dir,
+      revision: "HEAD",
+    });
+
+    assert.equal(panel(proxyOpen).conversation_id, "conversation-a");
+
+    const proxyWorkers = await stdio.callTool({
+      name: "list_workers",
+      arguments: {},
+    });
+
+    const proxyFromDirectory = await stdio.callTool({
+      name: "open_subagent_platform",
+      arguments: { conversation_id: "proxy-first-use" },
+      _meta: {
+        "codex/sandbox-state-meta": { sandboxCwd: pathToFileURL(dir).href },
+      },
+    });
+
+    assert.deepEqual(panel(proxyFromDirectory).panel_scope, {
+      conversation_id: "proxy-first-use",
+      repository: dir,
+      revision: "HEAD",
+    });
+
+    const proxyStarted = await stdio.callTool({
+      name: "start_task",
+      arguments: {
+        description: "Review [input]",
+        provider: "fixture",
         repository: dir,
-        revision: "HEAD",
-      });
+      },
+      _meta: { "openai/session": "stdio-start", threadId: "ignored-thread" },
+    });
 
-      const nativeProxyTasks = await stdio.callTool({
-        name: "list_tasks",
-        arguments: {},
-        _meta: { "openai/session": "conversation-a" },
-      });
+    assert.equal(proxyStarted.isError, false);
 
-      assert.deepEqual(
-        (panel(nativeProxyTasks).result as { id: string }[]).map(
-          (task) => task.id,
-        ),
-        ["current-thread"],
-      );
-
-      const proxyOpen = await stdio.callTool({
-        name: "open_subagent_platform",
-        arguments: { conversation_id: "conversation-a" },
-      });
-
-      assert.deepEqual(panel(proxyOpen).panel_scope, {
-        conversation_id: "conversation-a",
+    const misnamed = await stdio.callTool({
+      name: "start_task",
+      arguments: {
+        description: "Review [input]",
+        provider: "fixture",
         repository: dir,
-        revision: "HEAD",
-      });
+        profile: "researcher",
+        budget: { max_cost: 5 },
+      },
+    });
 
-      assert.equal(panel(proxyOpen).conversation_id, "conversation-a");
+    assert.equal(misnamed.isError, true);
+    const misnamedError = JSON.stringify(misnamed.content);
+    assert.match(misnamedError, /Unrecognized key[^,]*profile/);
+    assert.match(misnamedError, /Unrecognized key[^,]*max_cost/);
 
-      const proxyWorkers = await stdio.callTool({
-        name: "list_workers",
-        arguments: {},
-      });
+    const proxyTask = panel(proxyStarted).result as {
+      id: string;
+    };
 
-      const proxyFromDirectory = await stdio.callTool({
-        name: "open_subagent_platform",
-        arguments: { conversation_id: "proxy-first-use" },
-        _meta: {
-          "codex/sandbox-state-meta": { sandboxCwd: pathToFileURL(dir).href },
-        },
-      });
+    assert.deepEqual(panel(proxyStarted).panel_scope, {
+      conversation_id: "stdio-start",
+      repository: dir,
+      revision: "HEAD",
+    });
 
-      assert.deepEqual(panel(proxyFromDirectory).panel_scope, {
-        conversation_id: "proxy-first-use",
-        repository: dir,
-        revision: "HEAD",
-      });
+    assert.deepEqual(panel(proxyStarted).panel_selection, {
+      task_id: proxyTask.id,
+      tab: "chat",
+    });
 
-      const proxyStarted = await stdio.callTool({
-        name: "start_task",
-        arguments: {
-          description: "Review [input]",
-          provider: "fixture",
-          repository: dir,
-        },
-        _meta: { "openai/session": "stdio-start", threadId: "ignored-thread" },
-      });
+    assert.deepEqual(panel(proxyStarted).tasks, [panel(proxyStarted).result]);
 
-      assert.equal(proxyStarted.isError, false);
-
-      const misnamed = await stdio.callTool({
-        name: "start_task",
-        arguments: {
-          description: "Review [input]",
-          provider: "fixture",
-          repository: dir,
-          profile: "researcher",
-          budget: { max_cost: 5 },
-        },
-      });
-
-      assert.equal(misnamed.isError, true);
-      const misnamedError = JSON.stringify(misnamed.content);
-      assert.match(misnamedError, /Unrecognized key[^,]*profile/);
-      assert.match(misnamedError, /Unrecognized key[^,]*max_cost/);
-
-      const proxyTask = panel(proxyStarted).result as {
-        id: string;
-      };
-
-      assert.deepEqual(panel(proxyStarted).panel_scope, {
-        conversation_id: "stdio-start",
-        repository: dir,
-        revision: "HEAD",
-      });
-
-      assert.deepEqual(panel(proxyStarted).panel_selection, {
-        task_id: proxyTask.id,
-        tab: "chat",
-      });
-
-      assert.deepEqual(panel(proxyStarted).tasks, [panel(proxyStarted).result]);
-
-      await checkGlobalCreation(stdio);
-      assert.equal(proxyWorkers.isError, false);
-      assert.ok(JSON.stringify(proxyWorkers.content).includes("fixture"));
-    } finally {
-      await stdio.close();
-    }
+    await checkGlobalCreation(stdio);
+    assert.equal(proxyWorkers.isError, false);
+    assert.ok(JSON.stringify(proxyWorkers.content).includes("fixture"));
   });
 });
 

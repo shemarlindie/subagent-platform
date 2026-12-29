@@ -149,7 +149,16 @@ export async function openPane($: Engine, on: On) {
         return [];
       case "app_wait_for_updates":
         return update(args as Update);
-      case "app_answer_project_review":
+
+      case "app_set_review_servers": {
+        const [review] = reviews;
+        if (!review) throw Error("Missing pending review");
+        review.servers_off = !args.servers;
+
+        return {};
+      }
+
+      case "app_respond":
         answers.push(args);
 
         return {};

@@ -13,6 +13,12 @@ import type {
   ReviewGroup,
 } from "../../../core/shared/projects/project-review.ts";
 import {
+  platformOnly,
+  serverOffer,
+  serverRisk,
+  startReview,
+} from "../../../core/shared/projects/review-summary.ts";
+import {
   useController,
   useSnapshot,
 } from "../../app/state/controller-context.tsx";
@@ -22,14 +28,7 @@ import { Notice } from "../../shared/components/notice/notice.tsx";
 import { errorMessage } from "../../shared/utils/error-message.ts";
 import { providerName } from "../providers/provider-name.ts";
 import { StructuredValue } from "../tasks/shared/structured-value.tsx";
-import {
-  platformOnly,
-  reviewAnswer,
-  reviewServers,
-  serverOffer,
-  serverRisk,
-  startReview,
-} from "./start-review.ts";
+import { reviewAnswer } from "./start-review.ts";
 
 type StartReviewProps =
   | {
@@ -76,11 +75,10 @@ function taskSummary(props: StartReviewProps, provider: string) {
 export function StartReviewCard(props: StartReviewProps) {
   const controller = useController();
 
-  const { workers, busy, connected, reviewServerOptOuts } = useSnapshot([
+  const { workers, busy, connected } = useSnapshot([
     "workers",
     "busy",
     "connected",
-    "reviewServerOptOuts",
   ]);
 
   const [error, setError] = useState<string>();
@@ -96,9 +94,7 @@ export function StartReviewCard(props: StartReviewProps) {
   const disabled = busy || !connected;
   const manual = "onAnswer" in props;
 
-  const servers = manual
-    ? props.servers
-    : reviewServers(props.review, reviewServerOptOuts);
+  const servers = manual ? props.servers : !review.servers_off;
 
   const provider = providerName(review.provider, workers);
 

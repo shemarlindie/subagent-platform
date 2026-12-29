@@ -18,9 +18,20 @@ it. A partial or failed read keeps the last complete list. Set `catalog` to
 `refresh` to wait for a new read. Pass `provider` if the model has no
 [unique match](configuration.md#provider-selection).
 
-When `start_task` or `send_message` reports `Waiting for project approval`,
-direct the user to **Needs you**. `list_messages` reports `running: false`
-during the wait. Resume polling the same task after the user decides.
+`respond` uses the `type` and IDs from `pending_response`.
+
+- For `question` and `permission`, pass `task_id` and `request_id`. Questions
+  take `answers` keyed by question text. Permissions take `approved` and an
+  optional `message`.
+- For `project_review`, pass `requests` (`task_id` and `request_id` pairs) and
+  the offered `action` or `cancel`. Omit `servers` to use the pending choice or
+  pass `servers: false` for project only when offered.
+
+When `decision_maker` is `user`, permissions require the panel. For a project
+review, the stdio proxy requests host confirmation for one decision. If the host
+can't confirm or an API client receives `confirmation_required`, use **Needs
+you**. A parent can approve a group only with delegation and consent for every
+task.
 
 Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120
@@ -175,26 +186,20 @@ model. Authenticated raw service clients are trusted administrators.
 
 Model-visible tools may read settings and change ordinary defaults.
 `get_settings` marks user-only setting groups with `userOnly: true` in its
-schema. Changing those, approving projects, raising budgets, trusting folders
-and deleting tasks need an app-only tool. See
+schema. Changing those, registering folders, raising budgets, editing folder
+trust and deleting tasks need an app-only tool. See
 [the app-only tools](../src/core/service/platform/server/tools/user-tools.ts).
 
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
 `include` or `only`. Archived tasks carry `archived_at`.
 
 If `app_start_task` returns `project_review`, no task exists yet. Resubmit the
-draft with the request ID in `project_answer`. For delegated work, send the
-displayed task and request IDs to `app_answer_project_review`. Include `servers`
-on approval if offered. `submit_input` cannot answer either review.
+draft with the request ID in `project_answer`. For existing tasks,
+`app_set_review_servers` updates the pending choice without approving.
+`app_respond` requires an explicit `servers` value on approval when offered.
 
 Before deleting tasks, show the user the resources from
 `app_preview_task_deletion`. Preview again if resources change.
-
-For permissions routed to `parent_agent`, use `submit_input` with the pending
-request ID. User-routed permissions, human-only Codex commands and Claude calls
-that Auto mode could not check require the panel's **Approve** or **Deny**
-buttons. The parent can answer questions. The service checks ownership and the
-request ID for every answer.
 
 ### Settings transfer
 

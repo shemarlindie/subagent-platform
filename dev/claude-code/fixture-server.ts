@@ -82,7 +82,7 @@ async function clockValue<T>() {
 }
 
 async function result(name: string, args: Record<string, unknown>) {
-  if (name === "app_submit_input") return {};
+  if (name === "app_respond" && args.type !== "project_review") return {};
 
   if (FIXTURE_SERVICE_TOOLS.includes(name)) {
     return fixtureServiceTool(name, args);

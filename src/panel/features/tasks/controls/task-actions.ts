@@ -25,6 +25,7 @@ import { findTask } from "../list/selectors.ts";
 import { PinActions } from "../pins/pin-actions.ts";
 import { UnreadActions } from "../unread/unread-actions.ts";
 import { boundedRequest } from "./bounded-request.ts";
+import { permissionResponse } from "./permission-response.ts";
 import {
   QueueHistory,
   withEditedMessage,
@@ -106,11 +107,11 @@ export class TaskActions {
     this.context.patch({ busy: true });
 
     try {
-      await this.context.tool("submit_input", {
+      await this.context.tool("respond", {
         task_id: task.id,
         request_id: request.id,
-        approved: true,
-        input: { ...request.input, answers },
+        type: "question",
+        answers,
       });
     } catch (error) {
       return errorMessage(error);
@@ -134,13 +135,8 @@ export class TaskActions {
     }
 
     return this.run(
-      "submit_input",
-      {
-        task_id: task.id,
-        request_id: request.id,
-        approved,
-        ...(message !== undefined && { message }),
-      },
+      "respond",
+      permissionResponse(task.id, request.id, approved, message),
       { background: true },
     );
   }

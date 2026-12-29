@@ -48,17 +48,16 @@ message takes up to 20 files totaling 50 MiB.
 
 ### Review a checkout
 
-**Needs you** shows pending starts across project filters. You can also review
-[settings access](configuration.md#session-restrictions) in Chat. Your choice
-covers only the listed tasks. If you approved the checkout elsewhere, choose
-**Continue**.
+In chat, “approve this project review” uses the current MCP checkbox choice. Say
+“project only” to keep servers off. Unless you delegated the decision, confirm
+it in the host or in **Needs you**.
 
-For a worktree, compare the paths and revision. Git filters can run before
-startup and permission rules can differ. This choice covers one task.
+**Needs you** spans all project filters. Only the listed tasks start. Check
+[settings access](configuration.md#session-restrictions) before approving. In a
+worktree, Git filters can run before startup and permission rules can differ.
 
-Closing a review leaves delegated tasks waiting. **Decline** ends the listed
-starts. **Cancel** keeps a manual draft. If startup pauses after approval, fix
-the reported problem and choose **Retry**.
+Closing a review leaves delegated tasks waiting. **Cancel** keeps a manual
+draft.
 
 ## Follow a task
 

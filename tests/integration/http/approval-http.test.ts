@@ -57,6 +57,7 @@ async function setup(t: TestContext) {
 
     return {
       task_id: id,
+      type: "permission",
       request_id: pendingInput(c.store, id, "local").id,
       approved: true,
     };
@@ -101,7 +102,7 @@ test("console cookie can configure modes and approve while generic bearer API ca
   const approval = await pending(id);
 
   for (const approved of [true, false]) {
-    const decision = await post("/api/tools/submit_input", {
+    const decision = await post("/api/tools/respond", {
       ...approval,
       approved,
     });
@@ -113,7 +114,7 @@ test("console cookie can configure modes and approve while generic bearer API ca
   assert.equal(c.store.get(id, "local").pending_input?.id, approval.request_id);
 
   assert.equal(
-    (await post("/api/tools/submit_input", approval, cookie)).status,
+    (await post("/api/tools/respond", approval, cookie)).status,
     200,
   );
 
@@ -156,13 +157,10 @@ test("authenticated admin user-tools route supports user settings, starts, and d
   const id = (await started.json()).result.id;
   const approval = await pending(id);
 
-  assert.equal(
-    (await post("/api/tools/app_submit_input", approval)).status,
-    400,
-  );
+  assert.equal((await post("/api/tools/app_respond", approval)).status, 400);
 
   assert.equal(
-    (await post("/api/user-tools/app_submit_input", approval)).status,
+    (await post("/api/user-tools/app_respond", approval)).status,
     200,
   );
 
@@ -193,7 +191,7 @@ test("MCP advertises app-only aliases and lets the parent agent answer delegated
 
   for (const name of [
     "app_start_task",
-    "app_submit_input",
+    "app_respond",
     "app_update_settings",
     "app_set_up_sandbox",
     "app_register_project",
@@ -221,7 +219,7 @@ test("MCP advertises app-only aliases and lets the parent agent answer delegated
   }
 
   assert.deepEqual(
-    (tools.find((entry) => entry.name === "submit_input")?._meta as any)?.ui
+    (tools.find((entry) => entry.name === "respond")?._meta as any)?.ui
       .visibility,
     ["model", "app"],
   );
@@ -247,7 +245,7 @@ test("MCP advertises app-only aliases and lets the parent agent answer delegated
   ).result.id;
 
   const allowed = await client.callTool({
-    name: "submit_input",
+    name: "respond",
     arguments: await pending(delegatedId),
   });
 

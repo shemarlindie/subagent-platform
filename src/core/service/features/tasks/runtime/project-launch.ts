@@ -4,7 +4,7 @@ import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Provider } from "../../providers/types.ts";
 import type { Control } from "./control.ts";
 import { inspectTask } from "./project-check.ts";
-import { applyScope, holdProject, retryReview } from "./project-decision.ts";
+import { applyScope, retryReview } from "./project-decision.ts";
 import { checkout } from "./task-worktree.ts";
 
 /** Only a verified task can take a slot, advance its turn and begin spending its budget. */
@@ -49,7 +49,7 @@ export async function checkQueuedProject(
     result.check();
 
     if (result.review) {
-      holdProject(task, result.review);
+      c.reviews.hold(task, result.review);
       c.store.save(task);
 
       return;
@@ -62,7 +62,7 @@ export async function checkQueuedProject(
     const task = live();
 
     if (task) {
-      holdProject(task, retryReview(task, error));
+      c.reviews.hold(task, retryReview(task, error));
       c.store.save(task);
     }
 

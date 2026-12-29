@@ -1,12 +1,14 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { z } from "zod";
 
 import type { WslPaths } from "../../../shared/filesystem/wsl-paths.ts";
 import {
   unwrapToolReply,
   type ToolReply,
 } from "../../../shared/panel/tool-reply.ts";
+import { groupAnswer } from "../../../shared/projects/project-review.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import { readHints, type HostAdapter } from "../host/host-adapter.ts";
 import { delegationPanel } from "../panel/panel.ts";
@@ -26,6 +28,39 @@ import {
   toolStructuredContent,
   withConversation,
 } from "./tools.ts";
+
+const confirmationRequired = z.object({
+  confirmation_required: z.object({ message: z.string(), answer: groupAnswer }),
+});
+
+/** A cancelled tool call must also dismiss its outstanding host confirmation. */
+async function confirmProject(
+  server: McpServer,
+  message: string,
+  signal: AbortSignal,
+) {
+  const result = await server.server
+    .elicitInput(
+      {
+        message,
+        requestedSchema: {
+          type: "object",
+          properties: {
+            confirm: { type: "boolean", title: "Confirm this decision" },
+          },
+          required: ["confirm"],
+        },
+      },
+      { signal, timeout: 150000 },
+    )
+    .catch(() => undefined);
+
+  return (
+    !signal.aborted &&
+    result?.action === "accept" &&
+    result.content?.confirm === true
+  );
+}
 
 /**
  * How long a proxied call may take: the folder picker waits for the user,
@@ -178,9 +213,31 @@ export async function runStdioProxy({
       toolRegistration(d, host),
       async (
         args,
-        extra: { _meta?: Record<string, unknown> },
+        extra: { _meta?: Record<string, unknown>; signal: AbortSignal },
       ): Promise<CallToolResult> => {
-        const reply = await forwardTool(tool, args, extra._meta);
+        let reply = await forwardTool(tool, args, extra._meta);
+
+        const confirmation =
+          tool === "respond" && "result" in reply
+            ? confirmationRequired.safeParse(reply.result).data
+                ?.confirmation_required
+            : undefined;
+
+        if (confirmation) {
+          if (
+            !(await confirmProject(server, confirmation.message, extra.signal))
+          ) {
+            return toolError(
+              "No confirmation received. Check the current review in Needs you.",
+            );
+          }
+
+          reply = await forwardTool(
+            "app_respond",
+            { type: "project_review", ...confirmation.answer },
+            extra._meta,
+          );
+        }
 
         if ("error" in reply) {
           return toolError(reply.error, reply.send_rejected);

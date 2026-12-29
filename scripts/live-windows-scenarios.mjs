@@ -109,8 +109,9 @@ function answering({ client, service }, task_id, expected, done) {
       requests.add(request.id);
       const approved = !!expected && requestsOnly(request, expected);
 
-      await panel(service, "app_submit_input", {
+      await panel(service, "app_respond", {
         task_id,
+        type: "permission",
         request_id: request.id,
         approved,
       });
@@ -257,11 +258,10 @@ export async function stopped(
     });
 
     if (worker.provider === "claude") {
-      await panel(
-        context.service,
-        "app_answer_project_review",
-        fixtureApproval(started, project),
-      );
+      await panel(context.service, "app_respond", {
+        type: "project_review",
+        ...fixtureApproval(started, project),
+      });
     }
 
     const { id } = started;

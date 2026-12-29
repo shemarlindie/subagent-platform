@@ -147,15 +147,7 @@ test("a worker shows staged files as numbered visuals, whose published copies Ch
 
     // The parent reads a line and the published file for each visual, which a
     // new version moves to the end.
-    const read = await pollMessages(
-      store,
-      c.drafts,
-      c.visuals,
-      "alice",
-      taskId,
-      0,
-      0,
-    );
+    const read = await pollMessages(c, "alice", taskId, 0, 0);
 
     assert.deepEqual(
       read.messages.flatMap((m) =>

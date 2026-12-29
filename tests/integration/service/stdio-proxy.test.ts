@@ -11,8 +11,6 @@ import { join, resolve } from "node:path";
 import { json } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { expect, test, vi, type TestContext } from "vitest";
 
 import {
@@ -21,42 +19,11 @@ import {
 } from "../../../src/core/service/platform/service/health-proof.ts";
 import { serviceIdentity } from "../../../src/core/service/platform/service/identity.ts";
 import { listenOnFreePort, testDirectory } from "../../support/helpers.ts";
-import {
-  freePort,
-  serviceEnv,
-  stopService,
-  type Service,
-} from "../../support/service.ts";
+import { freePort, stopService } from "../../support/service.ts";
+import { proxy } from "../../support/stdio.ts";
 
 /** A short idle grace, so the tests don't wait out the real one. */
 const idleGrace = 500;
-
-/** Runs a built proxy against `service`, without the user's overrides. */
-async function proxy(
-  t: TestContext,
-  service: Service,
-  overrides: Record<string, string> = {},
-  entry = "dist/stdio.js",
-) {
-  const client = new Client({ name: "stdio-proxy-test", version: "1" });
-
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [resolve(entry)],
-    env: serviceEnv(service, overrides),
-    stderr: "pipe",
-  });
-
-  let stderr = "";
-  transport.stderr?.on("data", (chunk: Buffer) => (stderr += chunk));
-  t.onTestFinished(() => client.close());
-  await client.connect(transport);
-
-  const { pid } = transport;
-  assert.ok(pid);
-
-  return { client, pid, stderr: () => stderr };
-}
 
 const token = "test-token";
 

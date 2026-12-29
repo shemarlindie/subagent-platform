@@ -507,11 +507,11 @@ test("undo restores removed queued messages with their identity, and never start
   expect(queued()).toEqual([before[1]]);
   await user("app_clear_queue", { task_id: t.id });
 
-  await user("app_submit_input", {
+  await user("app_respond", {
     task_id: t.id,
     request_id: pendingInput(store, t.id).id,
-    approved: true,
-    input: { answers: {} },
+    type: "question",
+    answers: {},
   });
 
   await until(() => store.get(t.id, "alice").status === "completed");
