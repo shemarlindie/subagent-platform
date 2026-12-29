@@ -41,6 +41,7 @@ import {
   tool,
   type ToolContext,
 } from "./definition.ts";
+import { responseTool, waiting } from "./response.ts";
 
 /** Only a host that supplies the session project can default the repository. */
 const startInput = (session?: true) =>
@@ -130,6 +131,7 @@ export async function sendMessage(
     state,
     status: task.status,
     ...(task.project_review && { waiting_reason: task.waiting_reason }),
+    ...waiting(c, task),
   };
 }
 
@@ -195,7 +197,7 @@ export function agentTools(context: ToolContext) {
       panel: true,
       conversation: "chat",
       description:
-        "Start a background task from the user's full request in description. If waiting_reason is Waiting for project approval, direct the user to Needs you. Keep the task ID and do not start it again. Use attachments for material the worker wouldn't find on its own. To show an existing task, open the panel with its task_id instead of starting another.",
+        "Start a background task from the user's full request in description. If waiting_reason is Waiting for project approval, check pending_response and use respond or Needs you. Keep the task ID and do not start it again. Use attachments for material the worker wouldn't find on its own. To show an existing task, open the panel with its task_id instead of starting another.",
       schema: startInput(host.sessionProject).extend({
         attachments: attachmentsSchema,
       }),
@@ -203,7 +205,7 @@ export function agentTools(context: ToolContext) {
         const start = await startTaskFromTool(context, authority, directory, a);
         if ("review_project" in start) throw chatApprovalError(start);
 
-        return start;
+        return { ...start, ...waiting(c, start) };
       },
     }),
     get_task: tool({
@@ -218,6 +220,7 @@ export function agentTools(context: ToolContext) {
 
         return {
           ...t,
+          ...waiting(c, t),
           reply: replyFrom(c.store.latestEvent(t.id, "agent.reply")) ?? null,
           ...(draft ? { draft } : {}),
         };
@@ -265,7 +268,7 @@ export function agentTools(context: ToolContext) {
       run: (a) => c.interrupt(owner, a.task_id, a.send_pending),
     }),
     send_message: tool({
-      description: `Send the worker a message. An idle task starts its next turn unless project review, a retry or uncertain delivery holds it. Resolve the hold in the panel. New turns can recreate a removed worktree. If access changes, the worker may need a fresh session without prior context. While a turn runs, delivery decides how the message arrives. A task holds at most ${WAITING_MESSAGE_LIMIT} waiting messages, queued or pending steers, so further steers and queued messages fail until one is taken or removed. Returns message_id and state: started, pending_steer or queued. Read replies with list_messages.`,
+      description: `Send the worker a message. An idle task starts its next turn unless project review, a retry or uncertain delivery holds it. Follow pending_response for project reviews. Resolve other holds in the panel. New turns can recreate a removed worktree. If access changes, the worker may need a fresh session without prior context. While a turn runs, delivery decides how the message arrives. A task holds at most ${WAITING_MESSAGE_LIMIT} waiting messages, queued or pending steers, so further steers and queued messages fail until one is taken or removed. Returns message_id and state: started, pending_steer or queued. Read replies with list_messages.`,
       schema: messageInput,
       run: (a) => sendMessage(context, authority, a),
     }),
@@ -275,29 +278,10 @@ export function agentTools(context: ToolContext) {
       schema: queuedMessage,
       run: (a) => c.removeQueued(owner, a.task_id, a.message_id, "parent"),
     }),
-    submit_input: tool({
-      description:
-        "Answer pending_input using its request_id. If required_decider is user, direct the user to the panel's Approve or Deny buttons. Otherwise, answer questions directly. Decide permissions only within the user's authorized scope and when the worker's approval_decider is parent_agent.",
-      schema: taskId.extend({
-        request_id: z.string(),
-        approved: z.boolean(),
-        input: z.record(z.string(), z.unknown()).optional(),
-        message: z.string().max(20000).optional(),
-      }),
-      run: (a) =>
-        c.input(
-          owner,
-          a.task_id,
-          a.request_id,
-          a.approved,
-          a.input,
-          a.message,
-          authority,
-        ),
-    }),
+    respond: responseTool(context),
     list_messages: tool({
       readOnly: true,
-      description: `Read a task's conversation after a cursor: the request, messages from you and the user, worker messages, each successful turn's reply (kind reply) and a line for each visual the worker showed the user in the panel (kind visual), with the path of its file, which you can read. Pass next_cursor back as after. With wait_seconds (at most ${MAX_MESSAGE_WAIT_SECONDS}), it waits for a new message, the end of the turn or an input request. A wait that times out includes draft, the message being written. Also returns status, turn, running, pending_input, queued_messages (the queued message count) and plan progress while the worker has a plan. A plan update alone doesn't end a wait. A reply or a failed or interrupted turn without a reply (kind outcome) can include changes with the turn's net files and line counts. Incomplete files have unknown counts. unrecorded_commands means command edits may be missing. Late edits return the updated entry with the same ID. ${PARENT_SUPERVISION_PROTOCOL}`,
+      description: `Read a task's conversation after a cursor: the request, messages from you and the user, worker messages, each successful turn's reply (kind reply) and a line for each visual the worker showed the user in the panel (kind visual), with the path of its file, which you can read. Pass next_cursor back as after. With wait_seconds (at most ${MAX_MESSAGE_WAIT_SECONDS}), it waits for a new message, the end of the turn or an input request. A wait that times out includes draft, the message being written. Follow pending_response when waiting. Also returns status, turn, running, pending_input, queued_messages (the queued message count) and plan progress while the worker has a plan. A plan update alone doesn't end a wait. A reply or a failed or interrupted turn without a reply (kind outcome) can include changes with the turn's net files and line counts. Incomplete files have unknown counts. unrecorded_commands means command edits may be missing. Late edits return the updated entry with the same ID. ${PARENT_SUPERVISION_PROTOCOL}`,
       schema: taskId.extend({
         after: z.number().int().nonnegative().default(0),
         wait_seconds: z
@@ -325,7 +309,7 @@ export function agentTools(context: ToolContext) {
           result.next_cursor,
         );
 
-        return result;
+        return { ...result, ...waiting(c, c.store.get(a.task_id, owner)) };
       },
     }),
     get_message: tool({

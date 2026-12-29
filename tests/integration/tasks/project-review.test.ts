@@ -16,6 +16,7 @@ import { callTool } from "../../../src/core/service/platform/server/tools.ts";
 import { projectReview as reviewSchema } from "../../../src/core/shared/projects/project-review.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
+import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { setupClaudePermissions } from "../../../src/providers/claude/service/configuration/permissions-test-harness.ts";
 import { claudeProjectSettings } from "../../../src/providers/claude/service/configuration/project-settings.ts";
 import { testHost } from "../../support/helpers.ts";
@@ -170,7 +171,7 @@ test("a project wait uses no worker and declining the first start prevents reuse
   expect(await c.commands("alice", task_id)).toEqual([]);
 
   await expect(
-    ui("app_submit_input", { ...request, approved: true }),
+    ui("app_respond", { ...request, type: "permission", approved: true }),
   ).rejects.toThrow(/Waiting/);
 
   await expect(c.send("alice", task_id, "go", "parent")).rejects.toThrow(
@@ -834,3 +835,113 @@ test("standing delegation checks every task and live settings even for cancellat
   await cancel(one);
   expect(get(two.id).status).toBe("waiting");
 });
+
+test.each([codexHost, claudeCodeHost])(
+  "$id binds project consent to one request and keeps the decision maker",
+  async (host) => {
+    const { c, start, get, ui, approvals, updateApproval } =
+      await projectReview();
+
+    const one = await start();
+    const two = await start();
+
+    const parent = (name: string, args: unknown) =>
+      callTool(c, "alice", name, args, host);
+
+    const request = waitingRequest(one);
+    const answer = { requests: [request], action: "allow", servers: false };
+    const response = { ...answer, type: "project_review" };
+
+    const wait = {
+      pending_response: {
+        ...request,
+        type: "project_review",
+        decision_maker: "user",
+        actions: ["allow", "cancel"],
+      },
+    };
+
+    for (const name of ["list_messages", "get_task"]) {
+      expect(await parent(name, { task_id: one.id })).toMatchObject(wait);
+    }
+
+    for (const invalid of [
+      answer,
+      { ...response, approved: true },
+      { ...response, user_confirmed: true },
+      { ...request, approved: true },
+      { ...request, type: "permission", approved: true },
+      { ...response, requests: [request, waitingRequest(two)] },
+    ]) {
+      await expect(parent("respond", invalid)).rejects.toThrow();
+    }
+
+    const approve = {
+      type: "project_review",
+      requests: [request],
+      action: "allow",
+    };
+
+    expect(await parent("respond", approve)).toMatchObject({
+      confirmation_required: { answer: { ...answer, servers: true } },
+    });
+
+    expect(await parent("respond", response)).toMatchObject({
+      confirmation_required: { answer },
+    });
+
+    await ui("app_set_review_servers", { requests: [request], servers: false });
+
+    expect(await parent("respond", approve)).toMatchObject({
+      confirmation_required: { answer },
+    });
+
+    expect(approvals()).toEqual([]);
+    await ui("app_answer_project_review", answer);
+    await until(() => get(one.id).status === "completed");
+
+    expect(get(one.id)).toMatchObject({
+      turn: 1,
+      provider_options: { claude: { approval_decider: "user" } },
+    });
+
+    expect(get(two.id).turn).toBe(0);
+    expect(c.settings.shared("alice").approvals.decider).toBe("user");
+    await expect(parent("respond", response)).rejects.toThrow();
+    await updateApproval(null);
+
+    c.settings.update(
+      "alice",
+      { set: { approvals: { decider: "parent_agent" } } },
+      testHost,
+    );
+
+    for (const servers of [true, false]) {
+      const delegated = await start();
+      const requests = [waitingRequest(delegated)];
+
+      if (!servers) {
+        await ui("app_set_review_servers", { requests, servers });
+
+        await expect(
+          parent("respond", {
+            type: "project_review",
+            action: "allow",
+            requests,
+            servers: true,
+          }),
+        ).rejects.toThrow(/offered/);
+      }
+
+      await parent("respond", {
+        type: "project_review",
+        action: "allow",
+        requests,
+      });
+
+      await until(() => get(delegated.id).status === "completed");
+      expect(get(delegated.id).project_scope?.servers).toBe(servers);
+      await updateApproval(null);
+    }
+  },
+);

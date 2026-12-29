@@ -337,11 +337,11 @@ test("an answered question is forgotten before the task reloads", async () => {
 
   expect(await actions.answer(question, { Pick: "A" })).toBeUndefined();
 
-  expect(context.tool).toHaveBeenCalledWith("submit_input", {
+  expect(context.tool).toHaveBeenCalledWith("respond", {
     task_id: "task-1",
     request_id: "request-1",
-    approved: true,
-    input: { questions: [], answers: { Pick: "A" } },
+    type: "question",
+    answers: { Pick: "A" },
   });
 
   expect(context.forgetQuestion).toHaveBeenCalledWith("request-1");

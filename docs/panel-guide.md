@@ -48,6 +48,12 @@ message takes up to 20 files totaling 50 MiB.
 
 ### Review a checkout
 
+You can tell the parent agent “Approve this project review” or “Allow project
+only” for a specific request. With **User** selected, confirm that one decision
+in the host. If confirmation is unavailable, use **Needs you**. Chat approvals
+use the current MCP checkbox for that request. It starts checked when offered.
+Say “project only” to keep servers off.
+
 **Needs you** shows pending starts across project filters. You can also review
 [settings access](configuration.md#session-restrictions) in Chat. Your choice
 covers only the listed tasks. If you approved the checkout elsewhere, choose

@@ -60,7 +60,7 @@ export const chat: CodexItem[] = [
     kind: "prose",
     text: "I'd save drafts locally so guests can come back tomorrow.",
   },
-  { kind: "row", icon: "mcp", text: "MCP submit_input on subx" },
+  { kind: "row", icon: "mcp", text: "MCP respond on subx" },
   { kind: "row", icon: "extension", text: "Read Claude's idea" },
   { kind: "row", icon: "mcp", text: "MCP send_message on subx" },
   { kind: "row", icon: "extension", text: "Read Claude's reply" },

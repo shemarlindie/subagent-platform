@@ -109,8 +109,9 @@ function answering({ client, service }, task_id, expected, done) {
       requests.add(request.id);
       const approved = !!expected && requestsOnly(request, expected);
 
-      await panel(service, "app_submit_input", {
+      await panel(service, "app_respond", {
         task_id,
+        type: "permission",
         request_id: request.id,
         approved,
       });

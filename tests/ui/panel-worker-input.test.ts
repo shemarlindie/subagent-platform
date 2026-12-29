@@ -30,7 +30,7 @@ function ask(transport: FakeTransport, questions: Question[]) {
 
 function submissions(transport: FakeTransport) {
   return transport.calls
-    .filter((call) => call.name === "submit_input")
+    .filter((call) => call.name === "respond")
     .map((call) => call.args);
 }
 
@@ -78,8 +78,8 @@ test("a custom answer replaces a single choice", async (t) => {
       {
         task_id: "one",
         request_id: "request",
-        approved: true,
-        input: { questions, answers: { "Which approach?": "Custom approach" } },
+        type: "question",
+        answers: { "Which approach?": "Custom approach" },
       },
     ]),
   );
@@ -96,7 +96,7 @@ test("a question without options answers in a text box and shows send failures i
       name: string,
       args: Record<string, unknown> = {},
     ): Promise<T> => {
-      if (name === "submit_input" && failures-- > 0) {
+      if (name === "respond" && failures-- > 0) {
         transport.calls.push({ name, args });
         throw new Error("Input request is stale");
       }
@@ -118,9 +118,8 @@ test("a question without options answers in a text box and shows send failures i
 
   await waitFor(() => assert.equal(submissions(transport).length, 2));
 
-  assert.deepEqual(submissions(transport)[1]?.input, {
-    questions: [{ question: "Which branch?" }],
-    answers: { "Which branch?": "main" },
+  assert.deepEqual(submissions(transport)[1]?.answers, {
+    "Which branch?": "main",
   });
 });
 
@@ -152,7 +151,7 @@ test("unsent question answers survive switching tasks and clear once sent", asyn
       name: string,
       args: Record<string, unknown> = {},
     ): Promise<T> => {
-      if (name === "submit_input") {
+      if (name === "respond") {
         const [answered] = transport.tasks;
 
         assert.ok(answered);
@@ -202,7 +201,7 @@ test("unsent question answers survive switching tasks and clear once sent", asyn
   await user.click(screen.getByRole("button", { name: "Respond" }));
 
   await waitFor(() =>
-    expect(submissions(transport)[0]?.input).toMatchObject({
+    expect(submissions(transport)[0]).toMatchObject({
       answers: {
         "Which checks?": "Tests",
         "Which scope?": SKIPPED_ANSWER,
@@ -283,6 +282,7 @@ test("inline approval focuses the optional message and sends it with the decisio
   await waitFor(() =>
     assert.deepEqual(submissions(transport)[0], {
       task_id: "one",
+      type: "permission",
       request_id: "permission",
       approved: true,
       message: "Run only the checks.",

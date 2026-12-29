@@ -20,6 +20,7 @@ import { panelViewTools } from "./panel-view-tools.ts";
 import { pendingUpdateTools } from "./pending-update-tools.ts";
 import { projectTools } from "./project-tools.ts";
 import { queueTools } from "./queue-tools.ts";
+import { responseTool } from "./response.ts";
 import { runtimeTools } from "./runtime-tools.ts";
 import { settingsTransferTools } from "./settings-transfer-tools.ts";
 import { taskLifecycleTools } from "./task-lifecycle-tools.ts";
@@ -144,20 +145,9 @@ export function userTools(
     }),
     ...panelViewTools(c, owner, host.planUsageProvider),
     ...queueTools(c, owner),
-    app_submit_input: tool({
-      ...tools.submit_input,
-      description:
-        "User interface only: submit the user decision for the exact pending request.",
-      run: (a) =>
-        c.input(
-          owner,
-          a.task_id,
-          a.request_id,
-          a.approved,
-          a.input,
-          a.message,
-          "user",
-        ),
+    app_respond: tool({
+      ...responseTool({ ...context, authority: "user" }),
+      description: "User interface only. Submit the exact pending decision.",
     }),
     app_update_settings: tool({
       ...tools.update_settings,

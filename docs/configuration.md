@@ -71,10 +71,11 @@ profiles use **Read only** in Codex and **Plan** in Claude. To change one task,
 use `provider_options.codex.permission_profile` or
 `provider_options.claude.permission_mode`.
 
-**Approval decision maker** chooses who answers permission requests, you or the
-parent agent. An agent can choose itself only when you allow it here. Some
-requests always need you: Codex commands that require a human, and Claude calls
-that Auto mode couldn't check.
+**Approval decision maker** defaults to **User**. **Parent agent** lets the
+agent answer permission requests and project reviews within your instructions.
+That can save folder trust and allow future project MCP servers. Choose **User**
+to keep project decisions with you. Codex commands that require a human and
+Claude calls that Auto mode couldn't check always need you.
 
 A worktree keeps edits apart but doesn't limit what commands can reach. With
 default settings, a Claude task that can write has your full Claude Code

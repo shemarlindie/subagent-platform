@@ -15,6 +15,7 @@ import {
 import { Field } from "../../../shared/forms/fields.tsx";
 import { usePersistedDialogForm } from "../../../shared/forms/use-persisted-dialog-form.ts";
 import { permissionInputDetails } from "./permission-input-details.tsx";
+import { permissionResponse } from "./permission-response.ts";
 
 type PermissionFormProps = {
   task: Task;
@@ -44,12 +45,10 @@ function PermissionForm({ task, request }: PermissionFormProps) {
     controller.handle(
       handleSubmit((values) =>
         controller.submit(async () => {
-          await controller.tool("submit_input", {
-            task_id: task.id,
-            request_id: request.id,
-            approved,
-            message: values.response,
-          });
+          await controller.tool(
+            "respond",
+            permissionResponse(task.id, request.id, approved, values.response),
+          );
         }),
       ),
     );

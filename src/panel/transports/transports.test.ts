@@ -644,6 +644,7 @@ test("host routes user actions through app-only aliases and preserves settings e
   assert.deepEqual(await transport.tool("start_task", taskArgs), task);
 
   const decision = {
+    type: "permission",
     task_id: "created",
     request_id: "request",
     approved: true,
@@ -654,7 +655,7 @@ test("host routes user actions through app-only aliases and preserves settings e
     structuredContent: { result: { id: "created", status: "running" } },
   });
 
-  assert.deepEqual(await transport.tool("submit_input", decision), {
+  assert.deepEqual(await transport.tool("respond", decision), {
     id: "created",
     status: "running",
   });
@@ -678,7 +679,7 @@ test("host routes user actions through app-only aliases and preserves settings e
 
   assert.deepEqual(calls, [
     { name: "app_start_task", arguments: taskArgs },
-    { name: "app_submit_input", arguments: decision },
+    { name: "app_respond", arguments: decision },
     { name: "app_update_settings", arguments: settingsArgs },
   ]);
 });

@@ -1,12 +1,14 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { z } from "zod";
 
 import type { WslPaths } from "../../../shared/filesystem/wsl-paths.ts";
 import {
   unwrapToolReply,
   type ToolReply,
 } from "../../../shared/panel/tool-reply.ts";
+import { groupAnswer } from "../../../shared/projects/project-review.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import { readHints, type HostAdapter } from "../host/host-adapter.ts";
 import { delegationPanel } from "../panel/panel.ts";
@@ -26,6 +28,11 @@ import {
   toolStructuredContent,
   withConversation,
 } from "./tools.ts";
+
+// Only the authenticated host bridge can complete a one-review confirmation.
+const confirmationRequired = z.object({
+  confirmation_required: z.object({ message: z.string(), answer: groupAnswer }),
+});
 
 /**
  * How long a proxied call may take: the folder picker waits for the user,
@@ -180,7 +187,46 @@ export async function runStdioProxy({
         args,
         extra: { _meta?: Record<string, unknown> },
       ): Promise<CallToolResult> => {
-        const reply = await forwardTool(tool, args, extra._meta);
+        let reply = await forwardTool(tool, args, extra._meta);
+
+        if (tool === "respond" && "result" in reply) {
+          const confirmation = confirmationRequired.safeParse(reply.result);
+
+          if (confirmation.success) {
+            const { message, answer } = confirmation.data.confirmation_required;
+
+            const result = await server.server
+              .elicitInput({
+                message,
+                requestedSchema: {
+                  type: "object",
+                  properties: {
+                    confirm: {
+                      type: "boolean",
+                      title: "Confirm this decision",
+                    },
+                  },
+                  required: ["confirm"],
+                },
+              })
+              .catch(() => undefined);
+
+            if (
+              result?.action !== "accept" ||
+              result.content?.confirm !== true
+            ) {
+              return toolError(
+                "No confirmation received. Check the current review in Needs you.",
+              );
+            }
+
+            reply = await forwardTool(
+              "app_answer_project_review",
+              answer,
+              extra._meta,
+            );
+          }
+        }
 
         if ("error" in reply) {
           return toolError(reply.error, reply.send_rejected);

@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { expect, test, vi, type TestContext } from "vitest";
 
 import {
@@ -38,7 +39,10 @@ async function proxy(
   overrides: Record<string, string> = {},
   entry = "dist/stdio.js",
 ) {
-  const client = new Client({ name: "stdio-proxy-test", version: "1" });
+  const client = new Client(
+    { name: "stdio-proxy-test", version: "1" },
+    { capabilities: { elicitation: { form: {} } } },
+  );
 
   const transport = new StdioClientTransport({
     command: process.execPath,
@@ -465,5 +469,73 @@ test.runIf(process.platform === "win32").for([
     expect(text).toMatch(message);
     expect(text).toContain(`delete ${JSON.stringify(file).slice(1, -1)}`);
     await assert.rejects(readFile(join(data, "service.log")));
+  },
+);
+
+test.for(["codex", "claude-code"])(
+  "%s forwards a single confirmed answer only after a host decision",
+  async (host, t) => {
+    const answer = {
+      action: "allow",
+      requests: [{ task_id: "task", request_id: "review" }],
+      servers: false,
+    };
+
+    const received: unknown[] = [];
+
+    const { client } = await proxyWithStub(
+      t,
+      (req, res) => {
+        if (req.url === "/health") return answerHealth(req, res);
+
+        if (req.url === "/api/tools/respond") {
+          return res.end(
+            JSON.stringify({
+              result: {
+                confirmation_required: {
+                  message: "Allow settings only?",
+                  answer,
+                },
+              },
+            }),
+          );
+        }
+
+        if (req.url === "/api/user-tools/app_answer_project_review") {
+          void json(req).then((body) => {
+            received.push(body);
+            res.end(JSON.stringify({ result: {} }));
+          });
+
+          return;
+        }
+
+        res.end(JSON.stringify({ result: {} }));
+      },
+      host === "claude-code" ? randomUUID() : undefined,
+    );
+
+    const names = (await client.listTools()).tools.map((tool) => tool.name);
+    expect(names).toContain("respond");
+    expect(names).not.toContain("submit_input");
+    let confirm = false;
+
+    client.setRequestHandler(ElicitRequestSchema, async (request) => {
+      expect(request.params.message).toBe("Allow settings only?");
+
+      return { action: "accept", content: { confirm } };
+    });
+
+    const respond = () =>
+      client.callTool({
+        name: "respond",
+        arguments: { type: "project_review", ...answer },
+      });
+
+    expect((await respond()).isError).toBe(true);
+    expect(received).toEqual([]);
+    confirm = true;
+    expect((await respond()).isError).toBeFalsy();
+    expect(received).toEqual([answer]);
   },
 );

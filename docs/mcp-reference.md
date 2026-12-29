@@ -18,9 +18,23 @@ it. A partial or failed read keeps the last complete list. Set `catalog` to
 `refresh` to wait for a new read. Pass `provider` if the model has no
 [unique match](configuration.md#provider-selection).
 
-When `start_task` or `send_message` reports `Waiting for project approval`,
-direct the user to **Needs you**. `list_messages` reports `running: false`
-during the wait. Resume polling the same task after the user decides.
+When `start_task`, `send_message`, `get_task` or `list_messages` reports a wait,
+read `pending_response` for the decision maker, actions and exact IDs. Keep
+polling the same task after the decision. Use `send_message` for ordinary
+messages and `respond` for pending requests.
+
+| `type`           | Required fields                                                                              | Other fields                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `question`       | `task_id`, `request_id`, `answers` keyed by question text                                    | None                                                                                             |
+| `permission`     | `task_id`, `request_id`, `approved`                                                          | Optional `message`                                                                               |
+| `project_review` | `requests` with each exact `task_id` and `request_id`, plus the offered `action` or `cancel` | Omit `servers` to use the pending checkbox. Pass `servers: false` for project only when offered. |
+
+A parent may answer a whole review group only when every listed task delegates
+project decisions and prior consent covers the effects. With **User** selected,
+the installed proxies request host confirmation for one decision. A tool call
+cannot prove who gave a chat instruction. If the host cannot confirm, use
+**Needs you**. An authenticated API client receiving `confirmation_required`
+must leave the task waiting for the user.
 
 Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120
@@ -175,8 +189,8 @@ model. Authenticated raw service clients are trusted administrators.
 
 Model-visible tools may read settings and change ordinary defaults.
 `get_settings` marks user-only setting groups with `userOnly: true` in its
-schema. Changing those, approving projects, raising budgets, trusting folders
-and deleting tasks need an app-only tool. See
+schema. Changing those, registering folders, raising budgets, editing folder
+trust and deleting tasks need an app-only tool. See
 [the app-only tools](../src/core/service/platform/server/tools/user-tools.ts).
 
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
@@ -185,16 +199,16 @@ For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
 If `app_start_task` returns `project_review`, no task exists yet. Resubmit the
 draft with the request ID in `project_answer`. For delegated work, send the
 displayed task and request IDs to `app_answer_project_review`. Include `servers`
-on approval if offered. `submit_input` cannot answer either review.
+on approval if offered. Manual starts stay in the form.
 
 Before deleting tasks, show the user the resources from
 `app_preview_task_deletion`. Preview again if resources change.
 
-For permissions routed to `parent_agent`, use `submit_input` with the pending
-request ID. User-routed permissions, human-only Codex commands and Claude calls
-that Auto mode could not check require the panel's **Approve** or **Deny**
-buttons. The parent can answer questions. The service checks ownership and the
-request ID for every answer.
+For permissions routed to `parent_agent`, use `respond` with the pending request
+ID. User-routed permissions, human-only Codex commands and Claude calls that
+Auto mode could not check require the panel's **Approve** or **Deny** buttons.
+The parent can answer questions. The service checks ownership and the request ID
+for every answer.
 
 ### Settings transfer
 
