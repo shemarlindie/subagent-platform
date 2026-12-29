@@ -85,7 +85,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/setup-node
         with:
           registry-url: https://registry.npmjs.org
@@ -166,7 +166,7 @@ jobs:
             (cd "release/${host}" && zip -qr "../../subagent-platform-${host}-plugin-${VERSION}.zip" .)
           done
 
-      - uses: actions/attest-build-provenance@v3
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: subagent-platform-*-plugin-${{ steps.version.outputs.version }}.zip
 
@@ -198,7 +198,7 @@ jobs:
     env:
       VERSION: ${{ needs.publish.outputs.version }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/setup-node
       - run: npm ci
       - run: npm install --global @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.357
