@@ -225,7 +225,7 @@ export interface Task extends Omit<Start, "attachments">, TurnState {
   base_commit?: string;
   /** The workspace had no Git work tree when the latest turn started. */
   no_git?: true;
-  /** Why a saved worktree default couldn't apply to this writing task. */
+  /** Why an older task ran in the project folder despite a worktree default. */
   workspace_fallback?: "no_git" | "no_commits";
   /** The task worktree branch. */
   branch?: string;

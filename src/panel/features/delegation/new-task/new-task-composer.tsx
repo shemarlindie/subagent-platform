@@ -76,7 +76,8 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
   // Keep the message and changed options in session memory until sent.
   useEffect(() => {
     const subscription = form.watch((_values, { name }) => {
-      if (!name) return;
+      // New task derives the revision from the current scope and workspace default.
+      if (!name || name === "revision") return;
       const field = name.split(".")[0] as keyof DelegateValues;
 
       const { session } = controller;

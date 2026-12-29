@@ -264,7 +264,9 @@ test("Git updates preserve the default worktree and edited revision", async (t) 
   assert.equal(args.revision, "topic");
 });
 
-test("browsing chat projects keeps the draft and submits the linked launch checkout and revision", async (t) => {
+test("reopening New task keeps the draft and uses the current default for the linked revision", async (t) => {
+  const saved = { "task.workspace_strategy": "current_repo" };
+
   const { controller, transport, user } = await setup(
     t,
     (transport) => {
@@ -283,9 +285,7 @@ test("browsing chat projects keeps the draft and submits the linked launch check
         project: "/repo/b",
       });
 
-      configureModelDefaults(transport, {
-        "task.workspace_strategy": "worktree",
-      });
+      configureModelDefaults(transport, saved);
     },
     { conversation: "chat", start: false },
   );
@@ -308,10 +308,13 @@ test("browsing chat projects keeps the draft and submits the linked launch check
 
   await user.click(screen.getByRole("button", { name: "New task" }));
   const message = await screen.findByRole("textbox", { name: "Task message" });
-  await screen.findByText(/An isolated worktree requires/);
   await pasteText(user, message, "Check this checkout");
+  await act(() => controller.selection.select("linked"));
+  saved["task.workspace_strategy"] = "worktree";
+  await user.click(screen.getByRole("button", { name: "New task" }));
+  await screen.findByText(/An isolated worktree requires/);
   await selectOption(user, "Project scope", /\/repo\/a$/);
-  await user.click(message);
+  await user.click(screen.getByRole("textbox", { name: "Task message" }));
   await user.keyboard("{Enter}");
   const { args } = await startedTask(transport);
   assert.equal(args.conversation_id, "chat");
