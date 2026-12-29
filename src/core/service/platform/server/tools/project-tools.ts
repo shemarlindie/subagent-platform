@@ -120,7 +120,7 @@ export function projectTools(c: Control, owner: string) {
           c.reviews.approvalSaved(owner, {
             kind: "trust",
             provider,
-            repository: result.folder_trust.repository,
+            source: result.folder_trust.repository,
             home,
           });
         }

@@ -201,10 +201,11 @@ restricted prompt. Disabling integrations can disable protective hooks.
 
 ### Claude session restrictions
 
-**Allow and start** lets Claude load user, project and local settings for this
-checkout across your chats and apps on this service. Hooks can run code and
-permission rules can decide calls automatically. Approval covers future edits
-and is separate from Claude's own workspace trust.
+**Allow and start** saves approval for the registered repository and its linked
+worktrees across chats on this service. An existing worktree approval takes
+precedence. Claude reads settings from the selected checkout. Hooks can run code
+and permission rules can decide calls automatically. Approval covers future
+edits and is separate from Claude's own workspace trust.
 
 With **Use Claude Code settings** and **Use MCP servers** on, project MCP
 servers are checked by default. New servers and changed commands can run

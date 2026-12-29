@@ -12,6 +12,8 @@ import type { Task } from "../../../shared/tasks/model.ts";
 
 export interface ProjectContext {
   repository: string;
+  /** Verified main checkout for shared local approvals. */
+  main?: string;
   settings: unknown;
   approval?: ProjectApproval;
   /** A managed worktree. A commit means Git has yet to materialize it. */

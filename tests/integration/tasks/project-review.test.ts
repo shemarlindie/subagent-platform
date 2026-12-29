@@ -7,12 +7,14 @@ import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { expect, test, vi } from "vitest";
 import * as z from "zod";
 
+import { checkoutIdentity } from "../../../src/core/service/features/projects/approvals.ts";
 import { Projects } from "../../../src/core/service/features/projects/projects.ts";
 import {
   eventData,
   PromptRecorder,
   until,
 } from "../../../src/core/service/features/tasks/runtime/control-test-harness.ts";
+import { git } from "../../../src/core/service/features/workspaces/git.ts";
 import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { callTool } from "../../../src/core/service/platform/server/tools.ts";
@@ -975,4 +977,83 @@ test("a later delegated task inherits the unchecked server choice", async () => 
 
   await until(() => get(task.id).status === "completed");
   expect(get(task.id).project_scope?.servers).toBe(false);
+});
+
+test("a worktree approval covers siblings without starting other pending reviews", async () => {
+  const {
+    start,
+    answer,
+    group,
+    request,
+    get,
+    approvals,
+    updateApproval,
+    projects,
+    anotherCheckout,
+  } = await projectReview();
+
+  const main = request.repository;
+
+  async function linked(name: string) {
+    const folder = join(main, "..", name);
+    await git(main, ["worktree", "add", "--detach", folder]);
+
+    return folder;
+  }
+
+  const repository = await linked("registered");
+  await projects.register(repository);
+  const first = await start({ repository });
+  expect(group()).toMatchObject({ repository, source: main });
+  const sibling = await linked("sibling");
+  const waiting = await start({ repository: sibling });
+  await answer();
+  expect(approvals()).toMatchObject([{ repository: main, servers: true }]);
+  await until(() => get(first.id).status === "completed");
+  expect(get(first.id).workspace).toBe(repository);
+  expect(get(waiting.id).project_review?.kind).toBe("continue");
+  await answer();
+  await until(() => get(waiting.id).status === "completed");
+  await updateApproval(false);
+  const fresh = await start({ repository: await linked("fresh") });
+  await until(() => get(fresh.id).status === "completed");
+
+  expect(get(fresh.id).project_scope).toMatchObject({
+    source: main,
+    servers: false,
+    settings: true,
+  });
+
+  expect(
+    (await start({ repository: await anotherCheckout() })).project_review?.kind,
+  ).toBe("allow");
+
+  await updateApproval(null);
+  expect((await start({ repository })).project_review?.kind).toBe("allow");
+});
+
+test("a legacy checkout-only grant stays narrow when main later grants servers", async () => {
+  const { start, request, get, projects, answer } = await projectReview();
+
+  const repository = join(request.repository, "..", "legacy");
+  await git(request.repository, ["worktree", "add", "--detach", repository]);
+
+  projects.approvals.allow(
+    { owner: "alice", provider: "claude", repository },
+    checkoutIdentity(repository),
+    request.repository,
+    false,
+  );
+
+  const main = await start();
+  expect(main.project_review?.kind).toBe("allow");
+  await answer();
+  const linked = await start({ repository });
+  await until(() => get(linked.id).status === "completed");
+
+  expect(get(linked.id).project_scope).toMatchObject({
+    source: repository,
+    settings: true,
+    servers: false,
+  });
 });

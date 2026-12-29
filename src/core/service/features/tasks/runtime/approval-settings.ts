@@ -64,8 +64,8 @@ export async function changeProjectApproval(
     : [...c.active.values()].flatMap(({ task }) =>
         task.owner === owner &&
         task.provider === provider &&
-        task.repository === repository &&
-        task.project_scope?.[withdrawn]
+        task.project_scope?.source === repository &&
+        task.project_scope[withdrawn]
           ? [{ task_id: task.id, title: task.title, turn: task.turn }]
           : [],
       );

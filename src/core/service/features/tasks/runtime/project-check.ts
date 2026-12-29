@@ -10,6 +10,7 @@ import type { Task } from "../../../../shared/tasks/model.ts";
 import { checkoutIdentity } from "../../projects/approvals.ts";
 import type { ProjectInspection } from "../../providers/project-settings.ts";
 import type { Provider } from "../../providers/types.ts";
+import { approvalTarget } from "../../workspaces/checkout.ts";
 import type { Control } from "./control.ts";
 import type { ProjectAccess } from "./project-guard.ts";
 import { planWorkspace } from "./task-worktree.ts";
@@ -41,6 +42,13 @@ export async function inspectProject(
   }
 
   const identity = checkoutIdentity(repository);
+  const projects = gate.localApprovalPause ? c.projects : undefined;
+
+  const target =
+    projects && (await approvalTarget(repository, c.workspaces.exactRoots));
+
+  const main = target?.main ?? repository;
+  const mainIdentity = target ? checkoutIdentity(main) : identity;
   const alias = task?.checkout_alias;
 
   const checkPath = () => {
@@ -52,9 +60,15 @@ export async function inspectProject(
   };
 
   checkPath();
-  const key = { owner, provider: provider.id, repository };
-  const local = gate.localApprovalPause ? c.projects?.approvals : undefined;
-  const approval = local?.get(key, identity);
+  const key = { owner, provider: provider.id, repository: main };
+  const local = projects?.approvals;
+
+  // Checkout-only choices from earlier versions never become sibling grants.
+  const readApproval = () =>
+    (target && local?.get({ ...key, repository }, identity)) ??
+    local?.get(key, mainIdentity);
+
+  const approval = readApproval();
   const defaults = c.settings.shared(owner);
   const settings = defaults.providers[provider.id];
   const policy = fingerprint(settings, defaults.approvals);
@@ -67,12 +81,16 @@ export async function inspectProject(
   const check = () => {
     checkPath();
     access.check?.();
+    target?.check();
     const latest = c.settings.shared(owner);
 
     if (
       checkoutIdentity(repository) !== identity ||
+      (target &&
+        (projects.registeredKind(main) !== "repository" ||
+          checkoutIdentity(main) !== mainIdentity)) ||
       policy !== fingerprint(latest.providers[provider.id], latest.approvals) ||
-      local?.get(key, identity)?.version !== approval?.version
+      readApproval()?.version !== approval?.version
     ) {
       throw new Error(
         "The project or worker settings changed. Review this request again.",
@@ -82,6 +100,7 @@ export async function inspectProject(
 
   const { trustVersion, ...state } = await gate.inspect({
     repository,
+    main: target?.main,
     settings,
     approval,
     workspace: plan?.workspace,
@@ -92,6 +111,7 @@ export async function inspectProject(
 
   return {
     state,
+    mainIdentity,
     identity,
     key,
     policy,
@@ -227,7 +247,9 @@ export async function inspectTask(c: Control, provider: Provider, task: Task) {
         id: randomUUID(),
         group: fingerprint(
           key,
-          identity,
+          key.repository === repository
+            ? identity
+            : [repository, identity, project.mainIdentity],
           project.grant,
           project.policy,
           approval?.version,
@@ -253,7 +275,15 @@ export async function inspectTask(c: Control, provider: Provider, task: Task) {
       }
     : undefined;
 
-  return { key, scope, plan, check, review, trustVersion };
+  return {
+    key,
+    mainIdentity: project.mainIdentity,
+    scope,
+    plan,
+    check,
+    review,
+    trustVersion,
+  };
 }
 
 /** Sign-in can outlast the approval it started with. A new review takes precedence. */

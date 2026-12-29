@@ -41,7 +41,7 @@ export const claudeSettingsSchema = z
     user_mcp: settingSwitch(
       claudeOverrideDefaults.user_mcp,
       "Use MCP servers",
-      "Allow external servers only with Claude Code settings and approval for this checkout. Otherwise only platform MCP tools are available.",
+      "Allow external servers only with Claude Code settings and project approval. Otherwise only platform MCP tools are available.",
     ),
   })
   .prefault({});

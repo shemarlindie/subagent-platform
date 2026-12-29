@@ -71,7 +71,7 @@ export const serverSetting = "Allow project MCP servers";
 export const revokeSetting = "Revoke approval";
 
 export const revokeHelp =
-  "This removes settings and MCP access for this checkout across chats on this service. The next task that needs these settings will ask again. Platform access and Claude’s workspace trust stay the same.";
+  "This removes settings and MCP access for every checkout using this approval. Linked worktrees can still inherit a separate main checkout approval. Platform access and Claude’s workspace trust stay the same.";
 
 export const stopHelp =
   "These turns can still use their previous access. Stopping them cannot undo completed actions.";
