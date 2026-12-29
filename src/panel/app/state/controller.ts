@@ -98,9 +98,6 @@ function formReadsReady(dialog: DialogState) {
   return dialog.kind !== "delegate" || delegateReadsReady(dialog);
 }
 
-/** How long a quiet panel waits before refreshing for writes the service can't announce. */
-const FALLBACK_REFRESH_MS = 30_000;
-
 /** Ends the first-read placeholders when the panel can't read tasks. */
 const READS_STOPPED = {
   taskListLoading: false,
@@ -111,6 +108,8 @@ const READS_STOPPED = {
 export class Controller {
   private state: Snapshot;
   private invalidateListReads = () => ++this.listGeneration;
+  private requestRefresh = () => this.run(() => this.refresh());
+  private closed = () => this.disposed;
   private stateContext = {
     invalidateListReads: this.invalidateListReads,
     run: (action: () => Promise<unknown>) => this.run(action),
@@ -118,7 +117,7 @@ export class Controller {
     snapshot: () => this.state,
     recordHistory: () => this.environment.undo !== false,
     refresh: () => this.refresh(),
-    closed: () => this.disposed,
+    closed: this.closed,
     hidden: () => this.environment.hidden(),
     patch: (patch: Partial<Snapshot>) => this.patch(patch),
     tool: <T>(...args: Parameters<Transport["tool"]>) => this.tool<T>(...args),
@@ -142,13 +141,13 @@ export class Controller {
 
   readonly readCompletedPaging = new ReadCompletedPaging({
     ...this.stateContext,
-    refresh: () => this.run(() => this.refresh()),
+    refresh: this.requestRefresh,
   });
 
   private revisions = new RevisionTrigger({
     ...this.stateContext,
     busy: () => this.state.busy,
-    refresh: () => this.run(() => this.refresh()),
+    refresh: this.requestRefresh,
   });
 
   private updates = new UpdateFollower({
@@ -182,7 +181,6 @@ export class Controller {
   /** Dialog drafts and the last settings section, for forms. */
   readonly dialogs: DialogDrafts;
   private viewStateReady = false;
-  private timer?: ReturnType<typeof setTimeout>;
   private readProjects = sharedRequest(() =>
     this.tool<Project[]>("list_projects"),
   );
@@ -205,7 +203,7 @@ export class Controller {
     ...this.stateContext,
     readProjects: () => this.readProjects(),
     refreshWorkers: () => this.workerReads.refresh(),
-    refresh: () => this.run(() => this.refresh()),
+    refresh: this.requestRefresh,
   };
 
   readonly sandboxSetup = new SandboxSetupActions(this.formContext);
@@ -271,8 +269,9 @@ export class Controller {
     private viewState?: UiStatePersistence,
   ) {
     this.session = new SessionStateStore(viewState?.composerDrafts);
-    this.restoredView = viewState?.initial.view ?? {};
-    const browsing = this.restoredView.browsing === true;
+    const saved = viewState?.initial;
+    this.restoredView = saved?.view ?? {};
+    this.state = initialState(this.restoredView);
 
     this.selection = new TaskSelection({
       ...this.stateContext,
@@ -296,25 +295,8 @@ export class Controller {
         openSettings: () => this.reopenSettings(),
         openDelegate: (...args) => this.newTasks.openDelegate(...args),
       },
-      viewState?.initial,
+      saved,
     );
-
-    const initial = initialState();
-    const search = this.restoredView.search ?? initial.search;
-    const restoredSelection = browsing ? undefined : this.restoredView.selected;
-
-    // Seed URL-backed controls before the first render, then validate task data on load.
-    this.state = {
-      ...initial,
-      page: this.restoredView.page ?? initial.page,
-      filter: this.restoredView.filter ?? initial.filter,
-      search,
-      readCompletedPages: { search },
-      tab: this.restoredView.tab ?? initial.tab,
-      selected: restoredSelection,
-      browsing,
-      loadingTaskHistory: restoredSelection,
-    };
 
     // A real host's saved Settings page waits until the panel knows its chat.
     if (this.persistedDialogs.reopenable()?.kind === "settings") {
@@ -419,7 +401,16 @@ export class Controller {
       await this.transport.connect({
         scope: (data) => this.applyScope(data),
         status: (connection) => this.showConnection(connection),
-        login: () => this.patch({ loginRequired: true, ...READS_STOPPED }),
+        login: () => {
+          this.views.invalidate();
+          this.transportStatus = false;
+
+          this.patch({
+            loginRequired: true,
+            connection: CONNECTION.reconnecting,
+            ...READS_STOPPED,
+          });
+        },
         host: (host) => this.patch({ host }),
         teardown: () => this.dispose(),
         timing: (...args) => this.timing.observe(...args),
@@ -427,7 +418,7 @@ export class Controller {
         revision: (value) => this.revisions.report(value),
       });
 
-      if (this.isDisposed()) return;
+      if (this.closed()) return;
 
       this.stopVisibility = this.environment.onVisibilityChange?.(() => {
         // A hidden panel stops reading, and other panels may have shown the
@@ -451,8 +442,6 @@ export class Controller {
       }
 
       await this.refresh();
-      if (this.isDisposed()) return;
-      this.transport.watch?.();
     } catch (error) {
       if (!this.state.connected) {
         this.patch({ connection: CONNECTION.failed, ...READS_STOPPED });
@@ -461,35 +450,9 @@ export class Controller {
       this.report(error);
     }
 
-    // A transient first read can recover through the event stream's fallback or a held wait.
-    if (this.isDisposed() || !this.state.connected) return;
-    if (this.transport.watch) this.schedule();
-    else this.updates.follow(this.views.revision);
-  }
-
-  /**
-   * Refreshes after a quiet spell, for writes the service doesn't announce,
-   * such as the projects CLI's. Each completed refresh restarts the wait.
-   * Without streamed changes, each update wait that runs out returns a view
-   * instead.
-   */
-  private schedule() {
-    clearTimeout(this.timer);
-    if (this.disposed || !this.transport.watch) return;
-
-    this.timer = setTimeout(
-      () => this.run(() => this.fallbackRefresh()),
-      FALLBACK_REFRESH_MS,
-    );
-  }
-
-  private async fallbackRefresh() {
-    try {
-      if (!this.environment.hidden() && !this.state.busy) {
-        await this.refresh();
-      }
-    } finally {
-      if (!this.disposed) this.schedule();
+    // A failed first read still needs a wait to recover on embedded hosts.
+    if (!this.closed() && this.state.connected && !this.transport.watch) {
+      this.updates.follow(this.views.revision);
     }
   }
 
@@ -497,19 +460,13 @@ export class Controller {
     if (this.disposed) return;
     this.disposed = true;
     this.selection.invalidate();
-    clearTimeout(this.timer);
+    this.updates.interrupt();
     this.readCompletedPaging.dispose();
     this.revisions.dispose();
     this.stopVisibility?.();
     this.timing.dispose();
     this.transport.dispose();
     this.listeners.clear();
-  }
-
-  // Calls rather than field reads: an await can dispose the controller or
-  // replace its state, but TypeScript keeps a field's narrowing across it.
-  private isDisposed() {
-    return this.disposed;
   }
 
   /** Whether disposal or a scope change made an in-flight read obsolete. */
@@ -522,13 +479,13 @@ export class Controller {
 
     this.patch({
       loginRequired: false,
+      connection: CONNECTION.connecting,
       error: "",
       taskListLoading: true,
       loadingTaskHistory: this.state.selected,
     });
 
-    await this.refresh();
-    this.transport.watch?.();
+    await this.refresh().catch(this.report);
   }
 
   async tool<T>(
@@ -621,11 +578,20 @@ export class Controller {
     return true;
   }
 
-  /** Shows how a load ended, then restarts the fallback wait. */
+  /** Keeps fallback reads alive through failures and starts streaming when a view recovers. */
   private settled(outcome: RefreshOutcome) {
+    if (this.disposed) return;
+
+    if (this.transport.watch) this.revisions.scheduleFallback();
+
     if (outcome === "applied") {
+      if (this.state.connection !== CONNECTION.connected) {
+        this.transport.watch?.();
+      }
+
       this.patch({
         ...(this.transportStatus ? {} : { connection: CONNECTION.connected }),
+        loginRequired: false,
         error: "",
       });
     } else if (outcome !== "stale") {
@@ -635,8 +601,6 @@ export class Controller {
         this.patch({ connection: CONNECTION.reconnecting });
       }
     }
-
-    if (this.started) this.schedule();
   }
 
   /**
@@ -1189,7 +1153,7 @@ export class Controller {
 
     try {
       const task = await operation();
-      if (this.isDisposed()) return false;
+      if (this.closed()) return false;
 
       if (dialog.scope !== this.state.scopeVersion) {
         throw new Error(

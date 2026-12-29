@@ -43,6 +43,7 @@ interface ViewRefreshContext {
 export class ViewRefresh {
   private refreshing = false;
   private rerun = false;
+  private generation = 0;
   private latest?: string;
 
   constructor(private context: ViewRefreshContext) {}
@@ -56,6 +57,11 @@ export class ViewRefresh {
     return this.latest;
   }
 
+  /** A newer authentication failure supersedes a view already on its way. */
+  invalidate() {
+    this.generation++;
+  }
+
   /** Applies `held`, a view an update wait returned, or reads one at once. */
   async load(held?: ViewRead): Promise<void> {
     if (!this.context.connected()) return;
@@ -67,6 +73,7 @@ export class ViewRefresh {
     }
 
     this.refreshing = true;
+    const generation = this.generation;
     let version = this.context.scope();
     let outcome: RefreshOutcome = "stale";
 
@@ -78,12 +85,12 @@ export class ViewRefresh {
 
       // Parts that no longer fit are read again at once, in the scope a
       // project change may have moved to.
-      while (await this.apply(read)) {
+      while (generation === this.generation && (await this.apply(read))) {
         version = this.context.scope();
         read = await this.read();
       }
 
-      if (this.context.stale(version)) return;
+      if (generation !== this.generation || this.context.stale(version)) return;
       outcome = "applied";
     } catch (error) {
       // A queued refresh determines the outcome after this read has failed.

@@ -216,24 +216,19 @@ for (const phase of ["connect", "read", "poll"] as const) {
     // The console's fallback refresh polls.
     if (phase === "poll") transport.streamUpdates();
 
-    if (phase === "read") {
-      transport.handler = (name) =>
-        name === "app_list_tasks"
-          ? gate.promise.then(() => ({ tasks: [] }))
-          : undefined;
-    }
+    const holdRead = (name: string) =>
+      name === "app_list_tasks"
+        ? gate.promise.then(() => ({ tasks: [] }))
+        : undefined;
+
+    if (phase === "read") transport.handler = holdRead;
 
     const starting = controller.start();
     await flush();
 
     if (phase === "poll") {
       await starting;
-
-      transport.handler = (name) =>
-        name === "app_list_tasks"
-          ? gate.promise.then(() => ({ tasks: [] }))
-          : undefined;
-
+      transport.handler = holdRead;
       vi.advanceTimersByTime(30000);
       await flush();
     }
@@ -252,23 +247,13 @@ for (const phase of ["connect", "read", "poll"] as const) {
   });
 }
 
-test("a successful queued refresh clears the earlier read's failure", async (t) => {
-  const first = deferred<unknown>();
-
-  t.onTestFinished(() => {
-    first.resolve({ tasks: [] });
-  });
-
+test("a successful queued refresh clears the earlier read's failure", async () => {
   const { controller, transport } = setup();
   transport.tasks = [task("a")];
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" ? first.promise : undefined;
-
+  const first = transport.holdNext("app_list_tasks");
   const starting = controller.start();
-  await flush();
+  await first.started;
   await controller.refresh();
-  transport.handler = undefined;
   first.reject(new Error("Temporary read failure"));
   await starting;
 
@@ -308,59 +293,57 @@ test("the fallback refresh skips hidden panels and waits for a pending refresh",
   assert.equal(transport.updateReads.length, pending + 1);
 });
 
-test("the fallback refresh reports tool failures then retries successfully", async () => {
-  const { controller, transport } = setupPolling("timeouts");
+test.for(["console", "embedded"])(
+  "%s startup recovers after the first view and its retry fail",
+  async (channel) => {
+    const { controller, transport } = setupPolling("all");
+    const streaming = channel === "console";
+    if (streaming) transport.streamUpdates();
+
+    transport.handler = (name) => {
+      if (name === "app_list_tasks") throw Error("Temporary outage");
+    };
+
+    await controller.start();
+    // Embedded waits retry immediately, the console uses its fallback timer.
+    await vi.advanceTimersByTimeAsync(streaming ? 30000 : 0);
+    assert.equal(transport.taskListReads.length, 2);
+    assert.equal(transport.watches, 0);
+
+    expect(controller.getSnapshot()).toMatchObject({
+      connection: "Reconnecting…",
+      error: "Temporary outage",
+    });
+
+    transport.handler = undefined;
+    await vi.advanceTimersByTimeAsync(streaming ? 30000 : 2000);
+    assert.equal(transport.taskListReads.length, 3);
+
+    expect(controller.getSnapshot()).toMatchObject({
+      connection: "Connected",
+      error: "",
+    });
+
+    await controller.refresh();
+    assert.equal(transport.watches, streaming ? 1 : 0);
+  },
+);
+
+test("only a fresh read can restore a console session after another tab signs in", async () => {
+  const { controller, transport } = setupPolling("all");
   transport.streamUpdates();
-  await controller.start();
-  let fails = true;
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" && fails
-      ? Promise.reject(new Error("Host temporarily unavailable"))
-      : undefined;
-
-  vi.advanceTimersByTime(30000);
-  await flush();
-  assert.equal(controller.getSnapshot().connection, "Reconnecting…");
-  assert.match(controller.getSnapshot().error, /temporarily unavailable/);
-  fails = false;
-  vi.advanceTimersByTime(30000);
-  await flush();
-
-  assert.equal(controller.getSnapshot().connection, "Connected");
-
-  assert.equal(controller.getSnapshot().error, "");
-});
-
-test("embedded startup retries through its update wait when its first read fails", async () => {
-  const { controller, transport } = setupPolling("timeouts");
-  let fails = true;
-
-  transport.handler = (name) =>
-    name === "app_list_tasks" && fails
-      ? Promise.reject(new Error("Host temporarily unavailable"))
-      : undefined;
-
-  await controller.start();
-  assert.equal(controller.getSnapshot().connection, "Reconnecting…");
-  assert.match(controller.getSnapshot().error, /temporarily unavailable/);
+  const first = transport.holdNext("app_list_tasks");
+  const starting = controller.start();
+  await first.started;
+  transport.events.login();
+  first.resolve({ tasks: [] });
+  await starting;
+  assert.equal(controller.getSnapshot().loginRequired, true);
   assert.equal(transport.watches, 0);
 
-  // The update wait's first try fails too.
-  await flush();
-  fails = false;
-
-  const previousReads = transport.taskListReads.length;
-
-  // The update wait's first retry returns the view.
-  vi.advanceTimersByTime(2000);
-  await flush();
-
-  assert.equal(transport.taskListReads.length, previousReads + 1);
-
-  assert.equal(controller.getSnapshot().connection, "Connected");
-
-  assert.equal(controller.getSnapshot().error, "");
+  await vi.advanceTimersByTimeAsync(30000);
+  assert.equal(controller.getSnapshot().loginRequired, false);
+  assert.equal(transport.watches, 1);
 });
 
 test("the panel retries missing scope when it reopens", async () => {

@@ -79,6 +79,11 @@ export class UpdateFollower {
   /** Replace a held wait or wake a paused one for an immediate read. */
   restart() {
     this.revision = undefined;
+    this.interrupt();
+  }
+
+  /** Releases the current wait or delay so the loop can stop or read again. */
+  interrupt() {
     this.held?.abort.abort();
     this.wake?.();
   }

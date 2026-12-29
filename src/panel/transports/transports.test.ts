@@ -57,6 +57,8 @@ function callbacks() {
 }
 
 class FakeStream {
+  readonly CLOSED = 2;
+  readyState = 0;
   onopen?: () => void;
   onerror?: () => void;
   change?: (event: { data: string }) => void;
@@ -183,13 +185,17 @@ test.each([undefined, true])(
   },
 );
 
-test("console SSE reports each stream's revisions, and disposal closes the stream", async () => {
+test("the console replaces only closed streams and stops on disposal", async () => {
+  const pending = Promise.withResolvers<Response>();
   const streams: FakeStream[] = [];
   const urls: string[] = [];
 
   const transport = new ConsoleTransport(
     "https://console.example",
-    fetch,
+    async (url) =>
+      typeof url === "string" && url.endsWith("/send_message")
+        ? pending.promise
+        : new Response(null, { status: 401 }),
     (url) => {
       urls.push(url);
       const stream = new FakeStream();
@@ -210,18 +216,37 @@ test("console SSE reports each stream's revisions, and disposal closes the strea
   first.onerror?.();
   assert.deepEqual(observed.statuses, ["Connected", "Reconnecting…"]);
 
-  // A new stream starts with the revision now, which the controller compares.
+  // A transient error leaves EventSource retrying on the same stream.
   transport.watch();
+  assert.equal(streams.length, 1);
+  assert.equal(first.closes, 0);
+
+  const send = transport.tool("send_message");
+
+  await assert.rejects(
+    transport.tool("get_panel_context"),
+    /Connect the console/,
+  );
+
   assert.equal(first.closes, 1);
+  transport.watch();
   const [, second] = streams;
   assert.ok(second);
   second.change?.({ data: "boot:2" });
   assert.deepEqual(observed.revisions, ["boot:1", "boot:2"]);
 
-  transport.dispose();
-  assert.equal(second.closes, 1);
+  // A late rejection still rejects the send, but it belongs to the old session.
+  pending.resolve(new Response(null, { status: 401 }));
+  await assert.rejects(send, SendRejectedError);
+  assert.equal(second.closes, 0);
+  assert.equal(observed.counts().logins, 1);
+
+  second.readyState = second.CLOSED;
   transport.watch();
-  assert.equal(streams.length, 2);
+  transport.dispose();
+  assert.equal(streams[2]?.closes, 1);
+  transport.watch();
+  assert.equal(streams.length, 3);
 });
 
 function setupHost() {
@@ -525,12 +550,8 @@ test("host forwards locale and time zone on connect and context changes", async 
   app.onhostcontextchanged();
 
   assert.deepEqual(observed.hosts.at(-1), {
+    ...observed.hosts[0],
     ...preferences,
-    displayMode: "inline",
-    canExpand: true,
-    canSend: true,
-    canShare: true,
-    canOpenFiles: false,
   });
 
   assert.equal(observed.hosts.length, 2);

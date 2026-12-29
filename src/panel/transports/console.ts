@@ -9,6 +9,8 @@ export class ConsoleTransport implements Transport {
   readonly embedded = false;
   private events?: TransportEvents;
   private stream?: EventSource;
+  /** A successful login or stream restart supersedes earlier authentication failures. */
+  private session = 0;
   private disposed = false;
   constructor(
     private origin: string,
@@ -24,6 +26,8 @@ export class ConsoleTransport implements Transport {
   private async api(path: string, body: unknown) {
     if (this.disposed) throw new Error("The console has closed.");
 
+    const session = this.session;
+
     const response = await this.request(this.origin + path, {
       credentials: "include",
       method: "POST",
@@ -37,7 +41,12 @@ export class ConsoleTransport implements Transport {
     // Authentication rejects a request before any tool runs, so a send was
     // not accepted and its retry identity can go.
     if (response.status === 401) {
-      this.events?.login();
+      if (session === this.session) {
+        this.stream?.close();
+        this.stream = undefined;
+        this.events?.login();
+      }
+
       throw new SendRejectedError("Connect the console to continue.");
     }
 
@@ -65,6 +74,7 @@ export class ConsoleTransport implements Transport {
 
   async login(token: string) {
     await this.api("/api/login", { token });
+    this.session++;
   }
 
   async saveFile(file: File) {
@@ -74,9 +84,16 @@ export class ConsoleTransport implements Transport {
   }
 
   watch() {
-    if (this.disposed) return;
-    this.stream?.close();
+    // EventSource retries transient errors itself. Replace only a terminal stream.
+    if (
+      this.disposed ||
+      (this.stream && this.stream.readyState !== this.stream.CLOSED)
+    ) {
+      return;
+    }
+
     this.stream = this.createStream(this.origin + "/api/events");
+    this.session++;
     this.stream.onopen = () => this.events?.status(CONNECTION.connected);
     this.stream.onerror = () => this.events?.status(CONNECTION.reconnecting);
 
@@ -91,6 +108,7 @@ export class ConsoleTransport implements Transport {
 
   dispose() {
     this.disposed = true;
+    this.session++;
     this.stream?.close();
   }
 }

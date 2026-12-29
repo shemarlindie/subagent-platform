@@ -1,12 +1,18 @@
 import { panelSettingsDefaults } from "../../../core/shared/settings/settings-schema.ts";
 import { DEFAULT_PAGE } from "../navigation/pages.ts";
 import { CONNECTION } from "./connection.ts";
-import type { Snapshot } from "./types.ts";
+import type { PersistedViewState, Snapshot } from "./types.ts";
 
-export function initialState(): Snapshot {
+/** Seed navigation before the first render. The first list validates the restored task. */
+export function initialState(view: PersistedViewState = {}): Snapshot {
+  const { search = "", browsing = false } = view;
+  const selected = browsing ? undefined : view.selected;
+
   return {
-    page: DEFAULT_PAGE,
-    browsing: false,
+    page: view.page ?? DEFAULT_PAGE,
+    browsing,
+    selected,
+    loadingTaskHistory: selected,
     tasks: [],
     workers: [],
     projectWorkers: {},
@@ -18,10 +24,10 @@ export function initialState(): Snapshot {
     activityCursor: 0,
     taskListLoading: true,
     revision: "HEAD",
-    filter: null,
-    search: "",
-    readCompletedPages: { search: "" },
-    tab: "chat",
+    filter: view.filter ?? null,
+    search,
+    readCompletedPages: { search },
+    tab: view.tab ?? "chat",
     connected: false,
     scopeKnown: false,
     busy: false,

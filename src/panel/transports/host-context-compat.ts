@@ -4,9 +4,7 @@ import {
 } from "@modelcontextprotocol/ext-apps";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isRecord } from "../shared/utils/is-record.ts";
 
 function filterHostContext(context: unknown) {
   if (!isRecord(context) || !isRecord(context.styles)) return context;
