@@ -13,7 +13,7 @@ const options: Intl.DateTimeFormatOptions = {
   timeZoneName: "short",
 };
 
-/** Host preferences take precedence; standalone pages use the browser's zone. */
+/** Host preferences take precedence over the browser's locale and time zone. */
 export function formatUserDateTime(
   timestamp: string,
   preferences: UserDateTimePreferences = {},
@@ -46,15 +46,41 @@ export function formatUserDate(
   });
 }
 
+const clock = {
+  day: undefined,
+  month: undefined,
+  year: undefined,
+  timeZoneName: undefined,
+};
+
 /** The local time including seconds, without a date or zone label. */
 export function formatUserTime(
   timestamp: string,
   preferences?: UserDateTimePreferences,
 ) {
+  return formatUserDateTime(timestamp, preferences, clock);
+}
+
+/** Local date and time to the minute. */
+export function formatShortDateTime(
+  timestamp: string,
+  preferences?: UserDateTimePreferences,
+) {
   return formatUserDateTime(timestamp, preferences, {
-    day: undefined,
-    month: undefined,
-    year: undefined,
+    second: undefined,
     timeZoneName: undefined,
+  });
+}
+
+/** Local time to the minute, optionally with the weekday. */
+export function formatShortTime(
+  timestamp: string,
+  preferences?: UserDateTimePreferences,
+  weekday?: "short",
+) {
+  return formatUserDateTime(timestamp, preferences, {
+    ...clock,
+    second: undefined,
+    weekday,
   });
 }

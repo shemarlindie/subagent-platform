@@ -10,7 +10,6 @@ import { task as buildTask } from "../../../app/state/controller-test-harness.ts
 import type { Event as ActivityEvent } from "../../../app/state/types.ts";
 import { expandedJsonText } from "../../../shared/components/json-tree/json-tree-test-harness.ts";
 import { getElement } from "../../../shared/utils/dom-test-harness.ts";
-import { formatUserDateTime } from "../../../shared/utils/user-date-time.ts";
 import { assertAbsent, event, parseHtml } from "./activity-ui-test-harness.ts";
 import { EVENT_TAIL_SIZE } from "./event-history.ts";
 import { EventList as GroupedEventList } from "./event-list.tsx";
@@ -362,10 +361,8 @@ test("rate-limit details show the latest update without opening Debug", (t) => {
   const stats = view.container.querySelector(".activity-group-stats");
 
   expect(stats?.textContent).toBe(
-    `5-hour window · 100% used · Resets ${formatUserDateTime(new Date(resetsAt * 1000).toISOString(), preferences, { timeZoneName: undefined, second: undefined })}`,
+    "5-hour window · 100% used · Resets Oct 3, 2026, 5:20 AM",
   );
-
-  expect(stats?.textContent).not.toMatch(/PDT|PST|GMT|UTC/);
 
   expect(view.container.querySelectorAll(".activity-group")).toHaveLength(1);
   expect(view.container.querySelector(".activity-debug-body")).toBeNull();

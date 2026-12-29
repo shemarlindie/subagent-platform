@@ -2,8 +2,9 @@ import type { ActivityRateLimitWindow } from "../../../core/shared/providers/act
 import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
 import { titleCase } from "../../../core/shared/text.ts";
 import {
+  formatShortDateTime,
+  formatShortTime,
   formatUserDate,
-  formatUserDateTime,
   type UserDateTimePreferences,
 } from "../../shared/utils/user-date-time.ts";
 
@@ -110,14 +111,11 @@ function formatPlanTime(
   now: number,
   preferences?: UserDateTimePreferences,
 ) {
-  return formatUserDateTime(new Date(time).toISOString(), preferences, {
-    year: undefined,
-    month: undefined,
-    day: undefined,
-    second: undefined,
-    timeZoneName: undefined,
-    ...(sameDay(time, now, preferences) ? {} : { weekday: "short" }),
-  });
+  return formatShortTime(
+    new Date(time).toISOString(),
+    preferences,
+    sameDay(time, now, preferences) ? undefined : "short",
+  );
 }
 
 /** What the meter says about a read at `now`, or undefined without windows. */
@@ -154,10 +152,7 @@ export function planUsageMeter(
       .join(" "),
     readStatus: stale ? "refresh failed" : `updated ${time(readAt)}`,
     lastRead: stale
-      ? formatUserDateTime(new Date(readAt).toISOString(), preferences, {
-          second: undefined,
-          timeZoneName: undefined,
-        })
+      ? formatShortDateTime(new Date(readAt).toISOString(), preferences)
       : undefined,
     warn: (window: ActivityRateLimitWindow) =>
       !stale && window.utilization >= WARNING_SHARE,

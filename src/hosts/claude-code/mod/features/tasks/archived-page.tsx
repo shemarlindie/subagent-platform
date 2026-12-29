@@ -1,7 +1,7 @@
 import { matchesSearch } from "../../../../../core/shared/tasks/task-list.ts";
-import { formatArchivedAt } from "../../../../../panel/features/tasks/archive/archived-at.ts";
 import { readArchivedTasks } from "../../../../../panel/features/tasks/archive/project-archive.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
+import { formatShortDateTime } from "../../../../../panel/shared/utils/user-date-time.ts";
 import { Page } from "../../layout/page.tsx";
 import { Action, IconAction } from "../../ui/action.tsx";
 import { Box, Text } from "../../ui/elements.ts";
@@ -30,7 +30,7 @@ function ArchivedRow({ task, reload }: { task: Task; reload: () => void }) {
         </Text>
         {task.archived_at && (
           <Text dimColor size="footnote" wrap="truncate-end">
-            {`Archived ${formatArchivedAt(task.archived_at, state.host)}`}
+            {`Archived ${formatShortDateTime(task.archived_at, state.host)}`}
           </Text>
         )}
       </Box>

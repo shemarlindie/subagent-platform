@@ -6,9 +6,9 @@ import { Checkbox } from "../../../shared/components/checkbox/checkbox.tsx";
 import { useClampOverflow } from "../../../shared/components/clamped-text/use-clamp-overflow.ts";
 import { MiddleEllipsis } from "../../../shared/components/middle-ellipsis.tsx";
 import { TooltipWrapper } from "../../../shared/components/tooltip.tsx";
+import { formatShortDateTime } from "../../../shared/utils/user-date-time.ts";
 import { CheckoutBadge } from "../../projects/checkout-badge.tsx";
 import { CheckoutDetails } from "../../projects/checkout-details.tsx";
-import { formatArchivedAt } from "./archived-at.ts";
 
 type ArchivedTaskRowProps = {
   task: Task;
@@ -32,7 +32,7 @@ export const ArchivedTaskRow = memo(function ArchivedTaskRow({
   const clipped = useClampOverflow(line, showCheckout, task);
 
   const archived = task.archived_at
-    ? formatArchivedAt(task.archived_at, host)
+    ? formatShortDateTime(task.archived_at, host)
     : undefined;
 
   return (
