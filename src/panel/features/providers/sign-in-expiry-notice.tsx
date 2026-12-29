@@ -1,31 +1,44 @@
+import { useEffect, useReducer } from "react";
+
 import { useSnapshot } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
 import { Presence } from "../../shared/components/motion/presence.tsx";
 import { Notice } from "../../shared/components/notice/notice.tsx";
-import { expiringSignIn, signInWarning } from "./sign-in-expiry.ts";
+import { useDocumentVisible } from "../../shared/utils/use-document-visible.ts";
+import { signInWarning } from "./sign-in-expiry.ts";
 import type { Worker } from "./types.ts";
 import { useSignInExpiryDismissal } from "./use-sign-in-expiry-dismissal.ts";
 
-/**
- * Says when a ready worker's stored sign-in ends and how to sign in again,
- * from 10 days before. Dismissing hides it for a day.
- */
 export function SignInExpiryNotice({ worker }: { worker: Worker }) {
   const host = useSnapshot((state) => state.host);
-  const { hidden, dismiss } = useSignInExpiryDismissal(worker.provider);
-  const signIn = expiringSignIn(worker);
+  const { hiddenUntil, dismiss } = useSignInExpiryDismissal(worker.provider);
+  const { next, notice } = signInWarning(worker, hiddenUntil, host);
+  const visible = useDocumentVisible();
+  const [, redraw] = useReducer((value: number) => value + 1, 0);
+
+  // Recheck after each wake, including sign-ins longer than the maximum timer delay.
+  useEffect(() => {
+    if (!visible || next === undefined) return;
+
+    const timer = setTimeout(
+      redraw,
+      Math.min(next - Date.now(), 2_147_483_647),
+    );
+
+    return () => clearTimeout(timer);
+  });
 
   return (
-    <Presence show={Boolean(signIn) && !hidden}>
-      {signIn && (
+    <Presence show={Boolean(notice)}>
+      {notice && (
         <div className="worker-readiness" role="status">
           <Notice
             tone="warning"
             icon="clock"
             message={
               <>
-                {signInWarning(signIn, host)} <code>{signIn.command}</code> in a
-                terminal to sign in again.
+                {notice.message} <code>{notice.command}</code> in a terminal to
+                sign in again.
               </>
             }
             inlineAction={

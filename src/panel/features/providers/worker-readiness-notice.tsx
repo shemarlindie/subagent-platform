@@ -1,6 +1,6 @@
-import { providerMetadata } from "../../../core/shared/providers/metadata.ts";
 import { useSnapshot } from "../../app/state/controller-context.tsx";
 import { Notice } from "../../shared/components/notice/notice.tsx";
+import { providerName } from "./provider-name.ts";
 import { ReadinessMessage } from "./readiness-message.tsx";
 import { SignInExpiryNotice } from "./sign-in-expiry-notice.tsx";
 
@@ -11,26 +11,20 @@ import { SignInExpiryNotice } from "./sign-in-expiry-notice.tsx";
 export function WorkerReadinessNotice() {
   const workers = useSnapshot((state) => state.workers);
 
-  const unready = workers.flatMap(({ readiness, ...worker }) =>
-    readiness?.ready === false ? [{ ...worker, readiness }] : [],
+  const unready = workers.flatMap(({ provider, readiness }) =>
+    readiness?.ready === false ? [{ provider, readiness }] : [],
   );
 
   return (
     <>
       {unready.length > 0 && (
         <div className="worker-readiness" role="alert">
-          {unready.map((worker) => (
+          {unready.map(({ provider, readiness }) => (
             <Notice
-              key={worker.provider}
+              key={provider}
               tone="error"
-              heading={
-                <>
-                  {providerMetadata(worker.provider, worker.metadata)
-                    ?.displayName ?? worker.provider}{" "}
-                  can't start tasks
-                </>
-              }
-              message={<ReadinessMessage readiness={worker.readiness} />}
+              heading={`${providerName(provider, workers)} can't start tasks`}
+              message={<ReadinessMessage readiness={readiness} />}
             />
           ))}
         </div>

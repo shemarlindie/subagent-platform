@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { hiddenUntilKey, HIDE_MS } from "./sign-in-expiry.ts";
+import { dismissUntil, hiddenUntilKey } from "./sign-in-expiry.ts";
 
 /** When a dismissal ends, or 0 when browser storage has none. */
 function storedHiddenUntil(key: string) {
@@ -21,7 +21,9 @@ export function useSignInExpiryDismissal(provider: string) {
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key === key) setHiddenUntil(storedHiddenUntil(key));
+      if (event.key === key || event.key === null) {
+        setHiddenUntil(storedHiddenUntil(key));
+      }
     };
 
     window.addEventListener("storage", sync);
@@ -30,7 +32,7 @@ export function useSignInExpiryDismissal(provider: string) {
   }, [key]);
 
   const dismiss = () => {
-    const until = Date.now() + HIDE_MS;
+    const until = dismissUntil();
     setHiddenUntil(until);
 
     try {
@@ -40,5 +42,5 @@ export function useSignInExpiryDismissal(provider: string) {
     }
   };
 
-  return { hidden: Date.now() < hiddenUntil, dismiss };
+  return { hiddenUntil, dismiss };
 }

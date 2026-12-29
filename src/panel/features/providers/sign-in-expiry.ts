@@ -5,60 +5,40 @@ import {
 } from "../../shared/utils/user-date-time.ts";
 import type { Worker } from "./types.ts";
 
-/** Claude Code starts warning this long before a sign-in ends. */
-export const SIGN_IN_WARNING_MS = 10 * 86_400_000;
-
-type SignInExpiry = {
-  /** When the sign-in ends, as an ISO 8601 instant. */
-  endsAt: string;
-  ended: boolean;
-};
-
-/**
- * Whether to warn about a sign-in ending at `expiresAt`, following Claude
- * Code's own warning. Undefined when unknown or more than 10 days away.
- */
-export function signInExpiry(
-  expiresAt: string | undefined,
-  now = Date.now(),
-): SignInExpiry | undefined {
-  if (!expiresAt) return;
-  const endsAt = Date.parse(expiresAt);
-  // An unparsable date fails this check too.
-  if (!(endsAt - now <= SIGN_IN_WARNING_MS)) return;
-
-  return { endsAt: expiresAt, ended: endsAt <= now };
-}
-
-/** A ready worker's sign-in that ends soon, and the command that renews it. */
-export function expiringSignIn(worker: Worker) {
-  const metadata = providerMetadata(worker.provider, worker.metadata);
-
-  const expiry = worker.readiness?.ready
-    ? signInExpiry(worker.readiness.credential_expires_at)
-    : undefined;
-
-  return metadata?.signInCommand && expiry
-    ? { name: metadata.displayName, command: metadata.signInCommand, expiry }
-    : undefined;
-}
+const DAY_MS = 86_400_000;
 
 export const hiddenUntilKey = (provider: string) =>
   `dw_sign_in_expiry_hidden_until:${provider}`;
 
-/** How long dismissing the warning hides it. */
-export const HIDE_MS = 86_400_000;
+/** Dismissing a warning hides it for one day. */
+export const dismissUntil = () => Date.now() + DAY_MS;
 
-/** Lead-in to the sign-in command, dated in the host's time zone. */
+/** Both panels warn ten days before expiry and redraw when the warning changes. */
 export function signInWarning(
-  { name, expiry }: NonNullable<ReturnType<typeof expiringSignIn>>,
+  { provider, metadata, readiness }: Worker,
+  hiddenUntil: number,
   host: UserDateTimePreferences,
 ) {
-  if (expiry.ended) {
-    return `${name} sign-in may have ended. If tasks are refused, run`;
-  }
+  const endsAt = readiness?.ready && readiness.credential_expires_at;
+  if (!endsAt) return {};
+  const expires = Date.parse(endsAt);
+  const info = providerMetadata(provider, metadata);
+  if (!Number.isFinite(expires) || !info?.signInCommand) return {};
 
-  const date = formatUserDate(expiry.endsAt, host);
+  const now = Date.now();
+  const show = Math.max(expires - 10 * DAY_MS, hiddenUntil);
+  if (now < show) return { next: show };
 
-  return `${name} sign-in ends by ${date}. Run`;
+  const ended = expires <= now;
+  const name = info.displayName;
+
+  return {
+    next: ended ? undefined : expires,
+    notice: {
+      command: info.signInCommand,
+      message: ended
+        ? `${name} sign-in may have ended. If tasks are refused, run`
+        : `${name} sign-in ends by ${formatUserDate(endsAt, host)}. Run`,
+    },
+  };
 }
