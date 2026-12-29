@@ -265,95 +265,110 @@ test("Git updates preserve the default worktree and edited revision", async (t) 
   assert.equal(args.revision, "topic");
 });
 
-test("reopening New task keeps the draft and applies current defaults to the linked checkout", async (t) => {
-  const { controller, transport, user } = await setup(
-    t,
-    (transport) => {
-      transport.projects.push(
-        { repository: "/repo/b", kind: "repository" },
-        {
-          repository: "/repo/linked",
+test.for(["reopen", "reload"] as const)(
+  "New task keeps edits and applies current defaults on %s",
+  async (action, t) => {
+    const { controller, transport, user } = await setup(
+      t,
+      (transport) => {
+        transport.projects.push(
+          { repository: "/repo/b", kind: "repository" },
+          {
+            repository: "/repo/linked",
+            project: "/repo/b",
+            kind: "repository",
+            git: "no_commits",
+          },
+        );
+
+        transport.tasks.push({
+          ...task("linked", "/repo/linked"),
           project: "/repo/b",
-          kind: "repository",
-          git: "no_commits",
-        },
-      );
+        });
 
-      transport.tasks.push({
-        ...task("linked", "/repo/linked"),
-        project: "/repo/b",
-      });
+        for (const worker of transport.workers) {
+          worker.profiles.push("implementer");
+        }
 
-      for (const worker of transport.workers) {
-        worker.profiles.push("implementer");
-      }
-
-      transport.settings = mergeSettings(transport.settings, {
-        task: {
-          worker_profile: "implementer",
-          budget: { max_cost_usd: { enabled: true, amount: 5 } },
-        },
-        approvals: { decider: "parent_agent" },
-        providers: {
-          claude: { permission_mode: "bypassPermissions", sandbox: true },
-        },
-      });
-    },
-    { conversation: "chat", start: false },
-  );
-
-  await act(async () => {
-    controller.applyScope(
-      {
-        panel_scope: {
-          conversation_id: "chat",
-          repository: "/repo/linked",
-          project: "/repo/b",
-          revision: "topic",
-        },
+        transport.settings = mergeSettings(transport.settings, {
+          task: {
+            worker_profile: "implementer",
+            budget: { max_cost_usd: { enabled: true, amount: 5 } },
+          },
+          approvals: { decider: "parent_agent" },
+          providers: {
+            claude: { permission_mode: "bypassPermissions", sandbox: true },
+          },
+        });
       },
-      false,
+      { conversation: "chat", start: false },
     );
 
-    await controller.start();
-  });
+    await act(async () => {
+      controller.applyScope(
+        {
+          panel_scope: {
+            conversation_id: "chat",
+            repository: "/repo/linked",
+            project: "/repo/b",
+            revision: "topic",
+          },
+        },
+        false,
+      );
 
-  await user.click(screen.getByRole("button", { name: "New task" }));
-  const message = await screen.findByRole("textbox", { name: "Task message" });
-  await pasteText(user, message, "Check this checkout");
-  await act(() => controller.selection.select("linked"));
+      await controller.start();
+    });
 
-  transport.settings = mergeSettings(transport.settings, {
-    task: {
-      worker_profile: "reviewer",
-      workspace_strategy: "worktree",
-      budget: { max_cost_usd: { amount: 1 } },
-    },
-    approvals: { decider: "user" },
-    providers: { claude: { permission_mode: "acceptEdits", sandbox: false } },
-  });
+    await user.click(screen.getByRole("button", { name: "New task" }));
 
-  await user.click(screen.getByRole("button", { name: "New task" }));
-  await screen.findByText(/An isolated worktree requires/);
-  await selectOption(user, "Project scope", /\/repo\/a$/);
-  await user.click(screen.getByRole("textbox", { name: "Task message" }));
-  await user.keyboard("{Enter}");
-  const { args } = await startedTask(transport);
-  assert.ok(!("workspace_strategy" in args));
+    const message = await screen.findByRole("textbox", {
+      name: "Task message",
+    });
 
-  expect(args).toMatchObject({
-    conversation_id: "chat",
-    repository: "/repo/linked",
-    revision: "topic",
-    description: "Check this checkout",
-    worker_profile: "reviewer",
-    budget: { max_cost_usd: 1 },
-    provider_options: {
-      claude: {
-        permission_mode: "plan",
-        approval_decider: "user",
-        sandbox: false,
+    await pasteText(user, message, "Check this checkout");
+
+    transport.settings = mergeSettings(transport.settings, {
+      task: {
+        worker_profile: "reviewer",
+        workspace_strategy: "worktree",
+        budget: { max_cost_usd: { amount: 1 } },
       },
-    },
-  });
-});
+      approvals: { decider: "user" },
+      providers: { claude: { permission_mode: "acceptEdits", sandbox: false } },
+    });
+
+    if (action === "reopen") {
+      await act(() => controller.selection.select("linked"));
+      await user.click(screen.getByRole("button", { name: "New task" }));
+    } else {
+      // Clearing the message can mark auto-filled fields dirty too.
+      await user.clear(message);
+      await pasteText(user, message, "Check this checkout");
+      await act(async () => controller.newTasks.reloadDefaults());
+    }
+
+    await screen.findByText(/An isolated worktree requires/);
+    await selectOption(user, "Project scope", /\/repo\/a$/);
+    await user.click(screen.getByRole("textbox", { name: "Task message" }));
+    await user.keyboard("{Enter}");
+    const { args } = await startedTask(transport);
+    assert.ok(!("workspace_strategy" in args));
+
+    expect(args).toMatchObject({
+      conversation_id: "chat",
+      repository: "/repo/linked",
+      revision: "topic",
+      description: "Check this checkout",
+      worker_profile: "reviewer",
+      budget: { max_cost_usd: 1 },
+      provider_options: {
+        claude: {
+          permission_mode: "plan",
+          approval_decider: "user",
+          sandbox: false,
+        },
+      },
+    });
+  },
+);

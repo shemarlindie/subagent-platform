@@ -79,7 +79,13 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     initialValues,
   );
 
-  useAsyncDefaults(form, initialValues, persistedDraft.current);
+  const edited = (key: keyof DelegateValues) => {
+    const field = form.getFieldState(key);
+
+    return key in persistedDraft.current || field.isDirty || field.isTouched;
+  };
+
+  useAsyncDefaults(form, initialValues, edited);
 
   const repository = useWatch({ control: form.control, name: "repository" });
 
@@ -101,7 +107,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     form,
     dialog.defaults,
     project.workers,
-    persistedDraft.current,
+    edited,
   );
 
   const { info } = selectedWorker;

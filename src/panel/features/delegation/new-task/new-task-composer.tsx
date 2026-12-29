@@ -71,7 +71,11 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string>();
 
-  useAsyncDefaults(form, initialValues, savedAtMount);
+  // A settings refresh needs the same edits as reopening the composer.
+  const edited = (key: keyof DelegateValues) =>
+    key in controller.session.get("newTask", sessionId).draft;
+
+  useAsyncDefaults(form, initialValues, edited);
 
   useEffect(() => {
     const { session } = controller;
@@ -123,12 +127,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
 
   const project = useProjectWorkers(repository);
 
-  const worker = useTaskWorker(
-    form,
-    newTask.defaults,
-    project.workers,
-    savedAtMount,
-  );
+  const worker = useTaskWorker(form, newTask.defaults, project.workers, edited);
 
   const { statuses, errors } = newTask;
 
@@ -190,7 +189,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
     const draft = advancedDraft(
       { ...form.getValues(), repository },
       (statuses.settings === "ready" && statuses.workers === "ready") ||
-        "permission_mode" in savedAtMount,
+        edited("permission_mode"),
     );
 
     // The files go with the draft, replacing any an earlier form left.

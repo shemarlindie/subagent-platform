@@ -13,16 +13,15 @@ import { providerOptionDefaults } from "./provider-defaults.ts";
 export function useAsyncDefaults(
   form: UseFormReturn<DelegateValues>,
   initialValues: DelegateValues,
-  saved: Partial<DelegateValues>,
+  edited: (key: keyof DelegateValues) => boolean,
 ) {
   const previous = useRef(initialValues);
 
   useEffect(() => {
     for (const key of Object.keys(initialValues) as (keyof DelegateValues)[]) {
-      if (Object.is(initialValues[key], previous.current[key])) continue;
-
-      const field = form.getFieldState(key);
-      if (key in saved || field.isDirty || field.isTouched) continue;
+      if (Object.is(initialValues[key], previous.current[key]) || edited(key)) {
+        continue;
+      }
 
       form.setValue(key, initialValues[key], { shouldDirty: false });
     }
@@ -36,7 +35,7 @@ export function useTaskWorker(
   form: UseFormReturn<DelegateValues>,
   defaults: Defaults | undefined,
   workers: Worker[],
-  saved: Partial<DelegateValues>,
+  edited: (key: keyof DelegateValues) => boolean,
 ) {
   const [profile, model] = useWatch({
     control: form.control,
@@ -67,25 +66,14 @@ export function useTaskWorker(
 
     if (previous !== provider) form.setValue("permission_provider", provider);
 
-    const sandboxField = form.getFieldState("sandbox");
-
     if (
       form.getValues("sandbox") !== sandbox &&
-      (changedProvider ||
-        (saved.sandbox === undefined &&
-          !sandboxField.isDirty &&
-          !sandboxField.isTouched))
+      (changedProvider || !edited("sandbox"))
     ) {
       form.setValue("sandbox", sandbox);
     }
 
-    const field = form.getFieldState("permission_mode");
-
-    // Drafts record what this sets too, so the saved mode isn't a choice.
-    const chosen =
-      saved.permission_mode !== undefined && saved.permission_mode !== mode;
-
-    if (!switched && (chosen || field.isDirty || field.isTouched)) return;
+    if (!switched && edited("permission_mode")) return;
 
     if (form.getValues("permission_mode") !== mode) {
       form.setValue("permission_mode", mode, { shouldDirty: false });
