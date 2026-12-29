@@ -721,13 +721,9 @@ export class Control {
         await this.taskData.discard(id);
       }
 
-      return await finish();
+      return { ...(await finish()), deleted_task_ids: ids };
     } catch (error) {
-      if (!repositories.length) throw error;
-      throw new Error(
-        `Project removal stopped. Saved approvals were not removed. Some task data may already be removed. ${error instanceof Error ? error.message : String(error)}`,
-        { cause: error },
-      );
+      throw selection.failure(error);
     } finally {
       for (const id of ids) this.deleting.delete(id);
       for (const path of repositories) this.projectGuard.endRemoval(path);

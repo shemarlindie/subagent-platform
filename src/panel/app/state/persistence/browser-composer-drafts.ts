@@ -3,7 +3,7 @@ import { deferredSave, readString, writeString } from "./browser-storage.ts";
 
 const PREFIX = "subagent-platform.composer.v1.";
 
-/** Keeps message text private to this browser, with a flush before page teardown. */
+/** Saves replies immediately so another panel can't flush them after task deletion. */
 export function browserComposerDrafts(
   storage?: Storage,
 ): ComposerDraftPersistence & {
@@ -28,8 +28,10 @@ export function browserComposerDrafts(
   return {
     read,
     write(scope, id, text) {
+      const key = keyFor(scope, id);
+      if (scope === "task") return writeString(storage, key, text);
       if (read(scope, id) === text) return;
-      pending.set(keyFor(scope, id), text);
+      pending.set(key, text);
       save.schedule(writePending);
     },
     flush: save.flush,

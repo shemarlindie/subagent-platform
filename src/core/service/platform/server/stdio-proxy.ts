@@ -5,6 +5,8 @@ import { z } from "zod";
 
 import type { WslPaths } from "../../../shared/filesystem/wsl-paths.ts";
 import {
+  toolFailure,
+  toolReplyError,
   unwrapToolReply,
   type ToolReply,
 } from "../../../shared/panel/tool-reply.ts";
@@ -180,10 +182,9 @@ export async function runStdioProxy({
       if (response.ok) return { result: body.result };
       fail(`HTTP ${response.status}`);
 
-      return {
-        error: body.error ?? "Service request failed",
-        ...(body.send_rejected === true && { send_rejected: true as const }),
-      };
+      return toolFailure(
+        toolReplyError(body.error ?? "Service request failed", body),
+      );
     } catch (error) {
       fail(error instanceof Error ? error.name : "NonError");
 
@@ -240,7 +241,7 @@ export async function runStdioProxy({
         }
 
         if ("error" in reply) {
-          return toolError(reply.error, reply.send_rejected);
+          return toolError(reply);
         }
 
         return {

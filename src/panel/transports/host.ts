@@ -6,7 +6,7 @@ import {
 import { OpenAIExtensions } from "@openai/mcp-extensions/app";
 
 import { version } from "../../../package.json";
-import { SendRejectedError } from "../../core/shared/tasks/conversation/send-errors.ts";
+import { toolReplyError } from "../../core/shared/panel/tool-reply.ts";
 import type {
   PanelData,
   SaveResult,
@@ -136,13 +136,11 @@ export class HostTransport implements Transport {
     );
 
     if (result.isError) {
-      const Failure =
-        result._meta?.send_rejected === true ? SendRejectedError : Error;
-
-      throw new Failure(
+      throw toolReplyError(
         result.content
           .map((item) => (item.type === "text" ? item.text : ""))
           .join("\n") || "The tool failed.",
+        result._meta,
       );
     }
 

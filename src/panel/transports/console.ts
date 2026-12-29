@@ -1,3 +1,4 @@
+import { toolReplyError } from "../../core/shared/panel/tool-reply.ts";
 import { SendRejectedError } from "../../core/shared/tasks/conversation/send-errors.ts";
 import { CONNECTION } from "../app/state/connection.ts";
 import type { Transport, TransportEvents } from "../app/state/types.ts";
@@ -43,8 +44,7 @@ export class ConsoleTransport implements Transport {
     const result = await response.json();
 
     if (!response.ok) {
-      const Failure = result.send_rejected === true ? SendRejectedError : Error;
-      throw new Failure(result.error ?? "Request failed");
+      throw toolReplyError(result.error ?? "Request failed", result);
     }
 
     return result;

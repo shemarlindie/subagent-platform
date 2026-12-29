@@ -4,7 +4,7 @@ import { realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { beforeEach, describe, test, type TestContext } from "vitest";
+import { beforeEach, describe, test, vi, type TestContext } from "vitest";
 
 import { fixtureProvider } from "../../../dev/service/fixture-provider-test-helpers.ts";
 import { Projects } from "../../../src/core/service/features/projects/projects.ts";
@@ -19,6 +19,7 @@ import {
   provesToken,
 } from "../../../src/core/service/platform/service/health-proof.ts";
 import { PARENT_SUPERVISION_PROTOCOL } from "../../../src/core/shared/tasks/conversation/parent-protocol.ts";
+import { taskDeletionPreviewSchema } from "../../../src/core/shared/tasks/deletion-contract.generated.ts";
 import { startSchema } from "../../../src/core/shared/tasks/model.ts";
 import { now } from "../../../src/core/shared/time.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
@@ -845,7 +846,17 @@ async function changeService(t: TestContext, prefix: string) {
     return body.result;
   };
 
-  return { c, auth, base, repository, task, userTool };
+  const prepareDeletion = async (task_ids: string[]) => {
+    for (const id of task_ids) c.store.save(task(id, "local"));
+
+    const { confirmation } = taskDeletionPreviewSchema.parse(
+      await userTool("local", "app_preview_task_deletion", { task_ids }),
+    );
+
+    return { task_ids, confirmation };
+  };
+
+  return { c, auth, base, repository, task, userTool, prepareDeletion };
 }
 
 /** An open console event stream and a reader that consumes it. */
@@ -972,18 +983,48 @@ test("SSE requires authentication, streams each owner's revision on its changes 
   );
 });
 
-test("a held update wait on the user-tools route returns the new revision when a task is deleted", async (t) => {
-  const { c, task, userTool } = await changeService(t, "ac-wait-");
-  c.store.save(task("a", "local"));
+test("the proxy reports a committed deletion even if reclaiming space fails", async (t) => {
+  const { c, prepareDeletion, base, repository, auth } = await changeService(
+    t,
+    "ac-delete-",
+  );
 
-  const { confirmation } = (await userTool(
-    "local",
-    "app_preview_task_deletion",
+  const { client } = await proxy(
+    t,
+    { data: repository },
     {
-      task_ids: ["a"],
+      SUBAGENT_PLATFORM_URL: base,
+      SUBAGENT_PLATFORM_TOKEN: auth.token,
     },
-  )) as { confirmation: string };
+  );
 
+  const deletion = await prepareDeletion(["first", "second"]);
+  const db = c.store.database.client;
+  const exec = db.exec.bind(db);
+
+  vi.spyOn(db, "exec").mockImplementation((sql) => {
+    if (sql === "PRAGMA incremental_vacuum") throw new Error("Vacuum failed");
+
+    return exec(sql);
+  });
+
+  const reply = await client.callTool({
+    name: "app_delete_tasks",
+    arguments: deletion,
+  });
+
+  assert.equal(reply.isError, true);
+  assert.deepEqual(reply._meta?.deleted_task_ids, ["first"]);
+
+  assert.deepEqual(
+    c.store.all().map((task) => task.id),
+    ["second"],
+  );
+});
+
+test("a held update wait on the user-tools route returns the new revision when a task is deleted", async (t) => {
+  const { c, prepareDeletion, userTool } = await changeService(t, "ac-wait-");
+  const deletion = await prepareDeletion(["a"]);
   const before = c.store.revision("local");
 
   const waiting = userTool("local", "app_wait_for_updates", {
@@ -999,13 +1040,10 @@ test("a held update wait on the user-tools route returns the new revision when a
 
   const deleting = Date.now();
 
-  assert.deepEqual(
-    await userTool("local", "app_delete_tasks", {
-      task_ids: ["a"],
-      confirmation,
-    }),
-    { status: "deleted" },
-  );
+  assert.deepEqual(await userTool("local", "app_delete_tasks", deletion), {
+    status: "deleted",
+    deleted_task_ids: ["a"],
+  });
 
   const { revision } = (await waiting) as { revision: string };
   // Woken by the deletion, well before its 25 s wait would end.

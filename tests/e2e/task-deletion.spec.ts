@@ -421,6 +421,19 @@ test.describe("when the agent session cannot be deleted", () => {
       page.getByRole("region", { name: "Chat history" }),
     ).toContainText("Fixture session turn: 1.");
 
+    const unsent = "Keep this until deletion succeeds";
+
+    await page
+      .getByRole("textbox", { name: "Message", exact: true })
+      .fill(unsent);
+
+    const hasDraft = () =>
+      page.evaluate(
+        (text) => Object.values(localStorage).includes(text),
+        unsent,
+      );
+
+    await expect.poll(hasDraft).toBe(true);
     const confirmation = await openDeleteTask(page);
 
     const agentTask = confirmation.getByRole("switch", {
@@ -456,6 +469,8 @@ test.describe("when the agent session cannot be deleted", () => {
     await page.reload();
     await expect(row).toBeVisible();
 
+    expect(await hasDraft()).toBe(true);
+
     // Without the agent session, deletion succeeds.
     await openDeleteTask(page);
     await expect(agentTask).not.toBeChecked();
@@ -466,5 +481,6 @@ test.describe("when the agent session cannot be deleted", () => {
 
     await expect(confirmation).toHaveCount(0);
     await expect(row).toHaveCount(0);
+    expect(await hasDraft()).toBe(false);
   });
 });
