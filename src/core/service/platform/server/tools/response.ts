@@ -34,7 +34,7 @@ export function responseTool(context: ToolContext) {
 
   return tool({
     description:
-      "Answer a pending request. For project_review, send {type, action, requests: [{task_id, request_id}]}. Use the offered action or cancel. Follow pending_response.next_step for consent and server choices. For question, send {type, task_id, request_id, answers} with answers keyed by question. For permission, send {type, task_id, request_id, approved} and optional message. Never decide a user-only permission.",
+      "Answer a pending request. For project_review, send {type, action, requests: [{task_id, request_id}]}. Use the offered action or cancel. Follow pending_response.next_step for consent and server choices. For question, send {type, task_id, request_id, answers} with answers keyed by question. For permission with decision_maker=parent_agent, send {type, task_id, request_id, approved} and optional message.",
     schema,
     run: (raw) => {
       const a = response.parse(raw);

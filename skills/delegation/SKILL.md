@@ -65,16 +65,14 @@ its first turn.
 
 ## Project reviews
 
-One user instruction can cover several tasks in a review. Answer the
-authorized `decision_maker=parent_agent` tasks together, even if other tasks
-in the review need the user. For `decision_maker=user`, confirm one decision
-in the host or use **Needs you**.
+Group the `decision_maker=parent_agent` tasks covered by the user's consent.
+For `decision_maker=user`, confirm one decision in the host or use **Needs you**.
 
-Ask only for missing details. When asking, identify the worker, checkout,
-settings source, affected tasks and lasting effects. Offer the listed action
-or **Decline**. If servers are checked, offer **Allow project and servers**
-(the default) and **Allow project only**. Explain that new or changed commands
-can run automatically. Keep unchecked servers off.
+When you need more details, identify the worker, checkout, settings source,
+affected tasks and lasting effects. Offer the listed action or **Decline**.
+If servers are checked, offer **Allow project and servers** (the default)
+and **Allow project only**. Explain that new or changed commands can run
+automatically. Keep unchecked servers off.
 
 ## Respect authority
 
