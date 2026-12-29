@@ -64,21 +64,19 @@ export function endLostTurn(
   });
 }
 
-/** The payload of a task's status event once its turn has ended. */
+/** Record the final status after advancing the queue. */
 function recordStatusEvent(store: Store, t: Task) {
   if (t.status === "queued" || t.status === "completed") {
-    return store.event(t, `task.${t.status}`);
-  }
-
-  if (t.status === "interrupted" || t.status === "failed") {
-    return store.event(t, `task.${t.status}`, {
+    store.event(t, `task.${t.status}`);
+  } else if (t.status === "interrupted" || t.status === "failed") {
+    store.event(t, `task.${t.status}`, {
       ...(t.error && { error: t.error }),
       ...(t.status === "failed" &&
         t.error_code && { error_code: t.error_code }),
     });
+  } else {
+    throw new Error(`Cannot record a turn outcome for task status ${t.status}`);
   }
-
-  throw new Error(`Cannot record a turn outcome for task status ${t.status}`);
 }
 
 export function recordTurnFailure(

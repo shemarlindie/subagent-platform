@@ -176,6 +176,24 @@ test("an interrupt with a command runs the pending steers first, then the comman
   assert.deepEqual(recorder.prompts.slice(1), ["First thought", "/compact"]);
 });
 
+test("interrupt and send keeps a command separate from a prompt the worker missed", async () => {
+  const {
+    c,
+    task: { id },
+    recorder,
+    turns,
+  } = await startHeldTask(undefined, 2);
+
+  turns.release();
+  await until(() => c.idle());
+  await c.send("alice", id, "Still unsent", "user");
+  // The provider learns at shutdown that the session never got this prompt.
+  (await turns.ready(2)).promptHeld();
+  await c.send("alice", id, "/compact", "user", { delivery: "interrupt" });
+  await until(() => c.idle());
+  assert.deepEqual(recorder.prompts.slice(2), ["Still unsent", "/compact"]);
+});
+
 test("commands sent during a turn wait at the front of the queue in the order sent", async () => {
   const { c, store, task: t } = await startHeldTask("[late]");
   await c.send("alice", t.id, "Afterwards", "user", { delivery: "queue" });
@@ -202,6 +220,14 @@ test("commands sent or steered while a task waits to start run as turns of their
 
   c.steerQueued("alice", t.id, usage.message_id);
   assert.equal(sent.state, "queued");
+  await c.interrupt("alice", t.id);
+  const resumed = c.resumeQueue("alice", t.id);
+
+  assert.deepEqual(
+    resumed.queue.map((m) => m.message),
+    ["/compact", "/usage"],
+  );
+
   c.concurrency = 1;
   c.schedule();
   await until(() => store.get(t.id, "alice").turn === 3);

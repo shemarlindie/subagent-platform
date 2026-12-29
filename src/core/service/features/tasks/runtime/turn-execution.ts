@@ -32,14 +32,19 @@ export async function runTaskTurn(
   signal.throwIfAborted();
   // The first launch verified the selected alias. Follow-ups use the canonical checkout.
   delete t.checkout_alias;
-  a.prompted = true;
 
   const ctx = runContext(c, a, provider);
   ctx.command = command;
 
+  const dispatch = (text: string) => {
+    a.prompted = true;
+
+    return provider.run(ctx, text);
+  };
+
   const run = async () => {
     try {
-      return await provider.run(ctx, prompt);
+      return await dispatch(prompt);
     } catch (error) {
       if (!(error instanceof RunError)) throw error;
 
@@ -53,8 +58,8 @@ export async function runTaskTurn(
       }
 
       delete t.retry_pending;
-      a.prompted = true;
-
+      // Consume a command that needs the lost session. Keep ordinary input until the new launch.
+      a.prompted = !!command;
       if (command) throw new RunError("command_needs_session");
 
       clearSession(t);
@@ -71,7 +76,7 @@ export async function runTaskTurn(
       await verifyLaunch(c, t, provider);
       signal.throwIfAborted();
 
-      return provider.run(ctx, fallback);
+      return dispatch(fallback);
     }
   };
 

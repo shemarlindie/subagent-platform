@@ -1140,7 +1140,7 @@ export class Control {
   }
 
   private advanceQueue(t: Task) {
-    if (advanceQueue(this.store, t, this.busy(t))) {
+    if (advanceQueue(this.store, t, this.busy(t), this.runsCommands(t))) {
       this.store.database.afterCommit(() => {
         this.queueWaits.queued(t.id, "resume");
         this.schedule();

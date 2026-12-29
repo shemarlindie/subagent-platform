@@ -4,6 +4,7 @@ import { test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { reportedSpeed } from "../../../../shared/providers/speed.ts";
+import type { InputAuthority } from "../../../../shared/tasks/model.ts";
 import { callTool } from "../../../platform/server/tools.ts";
 import type { ProviderProjectSettings } from "../../providers/project-settings.ts";
 import { RunError } from "../../providers/run-error.ts";
@@ -19,10 +20,22 @@ import {
 } from "./control-test-harness.ts";
 import { Control } from "./control.ts";
 
+class RetainedWorker extends TestProvider {
+  readonly retainsExecution = true;
+}
+
+async function completedTask() {
+  const worker = new RetainedWorker();
+  const harness = await setup(worker, 1);
+  const { c, store, repo } = harness;
+  const task = await c.start("alice", input(repo), testHost);
+  await until(() => store.get(task.id, "alice").status === "completed");
+
+  return { ...harness, task, worker };
+}
+
 test("a receipt found at turn end preserves the order of later steers", async () => {
-  const worker = Object.assign(new TestProvider(), {
-    retainsExecution: true as const,
-  });
+  const worker = new RetainedWorker();
 
   const ready = Promise.withResolvers<void>();
   const receipt = Promise.withResolvers<string>();
@@ -61,9 +74,7 @@ test("a receipt found at turn end preserves the order of later steers", async ()
 });
 
 test("a taken steer lets the next one submit in the same turn", async () => {
-  const worker = Object.assign(new TestProvider(), {
-    retainsExecution: true as const,
-  });
+  const worker = new RetainedWorker();
 
   const submitted: string[] = [];
   const ready = Promise.withResolvers<void>();
@@ -107,13 +118,13 @@ test("a taken steer lets the next one submit in the same turn", async () => {
 test.each([true, false])(
   "uncertain steer choice survives restart (resend %s)",
   async (resend) => {
-    const provider = new TestProvider();
+    const worker = new RetainedWorker();
     const gate = Promise.withResolvers<void>();
     const submissions: (string | undefined)[] = [];
     const attempts: string[] = [];
 
     const run = vi
-      .spyOn(provider, "run")
+      .spyOn(worker, "run")
       .mockImplementation(async (ctx, prompt) => {
         const { execution } = ctx;
         assert.ok(execution);
@@ -135,10 +146,6 @@ test.each([true, false])(
 
         return { reply: prompt };
       });
-
-    const worker = Object.assign(provider, {
-      retainsExecution: true as const,
-    });
 
     const { c, store, repo, db } = await setup(worker, 1);
     const task = await c.start("alice", input(repo), testHost);
@@ -180,35 +187,20 @@ test.each([true, false])(
       assert.throws(() => resumed.resumeQueue("alice", task.id), /Resolve/);
       const args = { task_id: task.id, message_id: first.message_id, resend };
 
-      await assert.rejects(
+      const resolve = (authority: InputAuthority) =>
         callTool(
           resumed,
           "alice",
           "app_resolve_steer_delivery",
           args,
           testHost,
-          "parent",
-        ),
-        /user interface/,
-      );
+          authority,
+        );
 
-      await callTool(
-        resumed,
-        "alice",
-        "app_resolve_steer_delivery",
-        args,
-        testHost,
-        "user",
-      );
-
-      await callTool(
-        resumed,
-        "alice",
-        "app_resolve_steer_delivery",
-        args,
-        testHost,
-        "user",
-      );
+      await assert.rejects(resolve("parent"), /user interface/);
+      // Replaying the decision must not deliver the message twice.
+      await resolve("user");
+      await resolve("user");
 
       await until(
         () => resumed.store.get(task.id, "alice").status === "completed",
@@ -230,62 +222,58 @@ test.each([true, false])(
 );
 
 test.each([
+  ["setup", "ordinary"],
   ["validation", "ordinary"],
   ["resume", "ordinary"],
   ["resume", "/compact"],
 ])(
   "a transient %s failure holds %s until explicit retry",
   async (stage, message) => {
-    const worker = Object.assign(new TestProvider(), {
-      retainsExecution: true as const,
-    });
-
-    const { c, store, repo } = await setup(worker, 1);
-    const task = await c.start("alice", input(repo), testHost);
-    await until(() => store.get(task.id, "alice").status === "completed");
+    const { c, store, task, worker } = await completedTask();
     const session = store.get(task.id, "alice").session_id;
 
     const busy = new RunError("session_busy", "Close the other client.");
 
-    const fault =
-      stage === "validation"
-        ? vi
-            .spyOn(worker.taskPolicy, "validateSession")
-            .mockRejectedValueOnce(busy)
-        : vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
-            ctx.promptSent();
-            ctx.promptHeld();
-            throw busy;
-          });
-
-    try {
-      await c.send("alice", task.id, message, "user");
-      await until(() => store.get(task.id, "alice").status === "failed");
-      assert.equal(store.get(task.id, "alice").session_id, session);
-      assert.ok(store.get(task.id, "alice").retry_pending);
-      await c.send("alice", task.id, "later", "parent");
-      assert.equal(store.get(task.id, "alice").queue[0]?.message, "later");
-      c.resumeQueue("alice", task.id);
-      await until(() => store.get(task.id, "alice").status === "completed");
-
-      assert.deepEqual(
-        store.messages.delivered(task.id).map((m) => m.message),
-        [message, "later"],
+    if (stage === "setup") {
+      vi.spyOn(c.visuals, "prepare").mockImplementationOnce(() => {
+        throw new Error("Cannot create staging folder");
+      });
+    } else if (stage === "validation") {
+      vi.spyOn(worker.taskPolicy, "validateSession").mockRejectedValueOnce(
+        busy,
       );
-    } finally {
-      fault.mockRestore();
+    } else {
+      vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
+        ctx.promptSent();
+        ctx.promptHeld();
+        throw busy;
+      });
     }
+
+    await c.send("alice", task.id, message, "user");
+    await until(() => store.get(task.id, "alice").status === "failed");
+
+    assert.deepEqual(
+      store.messages.unsent(task.id).map((m) => m.message),
+      [message],
+    );
+
+    assert.equal(store.get(task.id, "alice").session_id, session);
+    assert.ok(store.get(task.id, "alice").retry_pending);
+    await c.send("alice", task.id, "later", "parent");
+    assert.equal(store.get(task.id, "alice").queue[0]?.message, "later");
+    c.resumeQueue("alice", task.id);
+    await until(() => store.get(task.id, "alice").status === "completed");
+
+    assert.deepEqual(
+      store.messages.delivered(task.id).map((m) => m.message),
+      [message, "later"],
+    );
   },
 );
 
 test("rejected input waits for the next follow-up, and a command gets its own turn", async () => {
-  const worker = Object.assign(new TestProvider(), {
-    retainsExecution: true as const,
-  });
-
-  const { c, store, repo } = await setup(worker);
-  const task = await c.start("alice", input(repo), testHost);
-  await until(() => store.get(task.id, "alice").status === "completed");
+  const { c, store, task, worker } = await completedTask();
 
   const run = vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
     ctx.promptSent();
@@ -310,9 +298,7 @@ test("rejected input waits for the next follow-up, and a command gets its own tu
 });
 
 test("a command rejected at dispatch stays out of the next turn", async () => {
-  const worker = Object.assign(new TestProvider(), {
-    retainsExecution: true as const,
-  });
+  const worker = new RetainedWorker();
 
   const { c, store, repo } = await setup(worker);
   const run = vi.spyOn(worker, "run");
@@ -354,19 +340,7 @@ test("a command rejected at dispatch stays out of the next turn", async () => {
 test.each(["ordinary", "/compact"])(
   "confirmed missing native history handles %s",
   async (message) => {
-    const worker = Object.assign(new TestProvider(), {
-      retainsExecution: true as const,
-    });
-
-    const { c, store, repo } = await setup(worker);
-
-    const task = await c.start(
-      "alice",
-      input(repo, "Review the parser"),
-      testHost,
-    );
-
-    await until(() => store.get(task.id, "alice").status === "completed");
+    const { c, store, task, worker } = await completedTask();
 
     const run = vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
       ctx.promptHeld();
@@ -399,10 +373,46 @@ test.each(["ordinary", "/compact"])(
   },
 );
 
-test("a published root retains its slot and hands off the queued message exactly once", async () => {
-  const worker = Object.assign(new TestProvider(), {
-    retainsExecution: true as const,
+function projectWorker(settings = () => true) {
+  return Object.assign(new RetainedWorker(), {
+    projectSettings: {
+      async inspect({ repository }) {
+        return { source: repository, settings: settings(), servers: false };
+      },
+      apply() {},
+      clear() {},
+    } satisfies ProviderProjectSettings,
   });
+}
+
+test("a failed launch check keeps input held after a missing session", async () => {
+  const worker = projectWorker();
+  const { c, store, repo } = await setup(worker);
+  const { id } = await c.start("alice", input(repo), testHost);
+  await until(() => c.idle());
+
+  vi.spyOn(worker, "run").mockImplementationOnce(async (ctx) => {
+    ctx.promptHeld();
+
+    vi.spyOn(worker.projectSettings, "inspect").mockRejectedValueOnce(
+      new Error("Unavailable"),
+    );
+
+    throw new RunError("session_missing");
+  });
+
+  await c.send("alice", id, "Still waiting", "user");
+  await until(() => c.idle());
+  assert.equal(store.get(id, "alice").status, "failed");
+
+  assert.deepEqual(
+    store.messages.unsent(id).map((m) => m.message),
+    ["Still waiting"],
+  );
+});
+
+test("a published root retains its slot and hands off the queued message exactly once", async () => {
+  const worker = new RetainedWorker();
 
   const ready = Promise.withResolvers<void>();
   const followUp = Promise.withResolvers<void>();
@@ -481,16 +491,7 @@ test.each(["project settings change", "inspection fails"])(
     const finish = Promise.withResolvers<void>();
     let settings = true;
 
-    const worker = Object.assign(new TestProvider(), {
-      retainsExecution: true as const,
-      projectSettings: {
-        async inspect({ repository }) {
-          return { source: repository, settings, servers: false };
-        },
-        apply() {},
-        clear() {},
-      } satisfies ProviderProjectSettings,
-    });
+    const worker = projectWorker(() => settings);
 
     worker.run = async (ctx) => {
       ctx.execution?.publishRoot({ reply: "first" }, Date.now());
@@ -543,13 +544,7 @@ test.each(["project settings change", "inspection fails"])(
 test.each(["running", "published", "published with a paused queue"])(
   "a restart ends a %s turn at once",
   async (state) => {
-    const worker = Object.assign(new TestProvider(), {
-      retainsExecution: true as const,
-    });
-
-    const { c, store, repo } = await setup(worker, 1);
-    const task = await c.start("alice", input(repo), testHost);
-    await until(() => store.get(task.id, "alice").status === "completed");
+    const { c, store, task, worker } = await completedTask();
     const run = vi.spyOn(worker, "run");
     const started = Date.now() - 5000;
     const before = store.get(task.id, "alice");
