@@ -264,7 +264,7 @@ export const applyCodexScope: ProviderProjectSettings["apply"] = (
 export function codexFolderTrust(
   connect: WithClient,
 ): ProviderFolderTrust & Pick<ProviderProjectSettings, "inspect"> {
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(repository: string) => void>();
 
   const save: ProviderFolderTrust["write"] = async (
     decision,
@@ -284,7 +284,7 @@ export function codexFolderTrust(
 
       return result;
     } finally {
-      for (const changed of listeners) changed();
+      for (const changed of listeners) changed(decision.repository);
 
       logEvent(
         outcome === "verified" ? "info" : "warn",

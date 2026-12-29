@@ -5,6 +5,7 @@ import type { IconName } from "../icons/icons.tsx";
 import { LookupField } from "./lookup-field.tsx";
 import { SelectItem } from "./select-item.tsx";
 import { SelectTrigger } from "./select-trigger.tsx";
+import { useMenuOptions } from "./use-menu-options.ts";
 
 export type SelectOption = {
   value: string;
@@ -54,6 +55,7 @@ export type SelectFieldProps = {
   };
   /** Plural noun for a search's empty message, such as "projects". */
   itemsLabel?: string;
+  stableWhileOpen?: boolean;
   /** "inline" drops the border so the value reads as text, such as in a title. */
   appearance?: "inline";
   /** A line under the list, such as why it's short. */
@@ -137,6 +139,7 @@ export function SelectField(
     onValueChange: (value: string) => void;
   },
 ) {
+  const menu = useMenuOptions(props.options, props.stableWhileOpen);
   if (props.searchable) return <LookupField {...props} />;
 
   const value =
@@ -146,14 +149,15 @@ export function SelectField(
 
   return (
     <Select.Root
-      items={props.options}
+      onOpenChange={menu.onOpenChange}
+      items={menu.options}
       value={value}
       name={props.name}
       disabled={props.disabled || props.loading}
       onValueChange={(next) => props.onValueChange(next ?? "")}
     >
-      <SelectTrigger {...props} />
-      <SelectOptions options={props.options} footer={props.footer} />
+      <SelectTrigger {...props} options={menu.options} />
+      <SelectOptions options={menu.options} footer={props.footer} />
     </Select.Root>
   );
 }

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { tmpdir } from "node:os";
 
 import { type Options, type Query } from "@anthropic-ai/claude-agent-sdk";
 import { test, vi } from "vitest";
@@ -67,7 +66,7 @@ test("Claude model discovery coalesces requests, caches five minutes and submits
   assert.ok(discoveryPrompt);
   assert.equal(options.pathToClaudeCodeExecutable, fakeClaudePath);
   assert.deepEqual(options.tools, []);
-  assert.deepEqual(options.settingSources, ["user", "project", "local"]);
+  assert.deepEqual(options.settingSources, ["user"]);
   // Claude Code names the models with fast mode only to sessions that ask.
   assert.deepEqual(options.settings, { disableAllHooks: true, fastMode: true });
   assert.equal(options.persistSession, false);
@@ -102,20 +101,23 @@ test("Claude model discovery coalesces requests, caches five minutes and submits
 });
 
 test("Claude reads models per folder with settings and shares a neutral read without them", async () => {
+  const workers = "/data/workers";
   const folders: (string | undefined)[] = [];
+  let email = "first@example.com";
 
   const provider = new ClaudeAgentProvider(
     (args) => {
       folders.push(args.options?.cwd);
 
       return {
-        // Only the settings files hold a key.
+        // Only the project's settings hold a key.
         initializationResult: async () => ({
           models: [],
           account: {
+            email,
             apiProvider: "firstParty",
             tokenSource: "none",
-            ...(args.options?.settingSources?.length !== 0 && {
+            ...(args.options?.settingSources?.includes("project") && {
               apiKeySource: "ANTHROPIC_API_KEY",
             }),
           },
@@ -127,6 +129,7 @@ test("Claude reads models per folder with settings and shares a neutral read wit
     readyClaudeCli,
     false,
     async () => undefined,
+    workers,
   );
 
   const settings = settingsDefaults("claude");
@@ -146,7 +149,11 @@ test("Claude reads models per folder with settings and shares a neutral read wit
   await provider.models(noFiles, "/repo/b");
   await provider.models(settings);
 
-  assert.deepEqual(folders, ["/repo/a", tmpdir(), "/repo/b", tmpdir()]);
+  assert.deepEqual(folders, ["/repo/a", workers, "/repo/b", workers]);
+  email = "second@example.com";
+  await provider.models(settings, undefined, true);
+  await provider.models(settings, "/repo/a");
+  assert.deepEqual(folders.slice(4), [workers, "/repo/a"]);
 });
 
 test("Claude command discovery reads the task's folder as its session would, keeping Claude Code's row for a shared name", async () => {
@@ -294,7 +301,7 @@ test("Claude discovery keeps concurrent requests, results and failures separate 
 
   assert.deepEqual(
     launches.map((options) => options?.settingSources),
-    [["user", "project", "local"], []],
+    [["user"], []],
   );
 
   const loadedFailure = assert.rejects(loaded, /settings discovery failed/);

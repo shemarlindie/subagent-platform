@@ -6,9 +6,9 @@ import { CachedRead } from "../../../../core/service/features/providers/cached-r
 import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
 import { KeyedReads } from "../../../../core/service/features/providers/keyed-reads.ts";
 import { signedOutReadiness } from "../../../../core/service/features/providers/signed-out.ts";
+import { LruCache } from "../../../../core/service/platform/lru-cache.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
 import type {
-  ModelChoice,
   ProviderPolicy,
   ProviderReadiness,
 } from "../../../../core/shared/providers/types.ts";
@@ -75,8 +75,12 @@ function discoveryError(error: unknown) {
 export class CodexDiscovery {
   private cli: CodexCli;
   private accountRequest = 0;
-  private observedRequest = 0;
-  private catalogs = new KeyedReads<ModelChoice[]>(
+  private accounts = new LruCache<string, { request: number; scope: string }>(
+    32,
+  );
+
+  accountChanged?: (repository?: string) => void;
+  private catalogs = new KeyedReads<Awaited<ReturnType<typeof discoverModels>>>(
     "provider.discovery_failed",
     5 * 60_000,
   );
@@ -176,11 +180,7 @@ export class CodexDiscovery {
         progress.connected = true;
 
         // Quota reads start from the root, which may resolve a relative home differently.
-        return within(
-          this.discover(client, installation, cwd === this.root),
-          timeout,
-          8000,
-        );
+        return within(this.discover(client, installation, cwd), timeout, 8000);
       },
     );
 
@@ -212,6 +212,10 @@ export class CodexDiscovery {
   }
 
   async models(refresh = false, workspace?: string, projectConfig = true) {
+    return (await this.catalog(refresh, workspace, projectConfig)).models;
+  }
+
+  async catalog(refresh = false, workspace?: string, projectConfig = true) {
     const { path, version, home, policy } = await this.ready({}, workspace);
 
     const launch = launchSettings(path, this.env);
@@ -223,7 +227,7 @@ export class CodexDiscovery {
       path,
       version,
       home,
-      cwd,
+      workspace,
       projectConfig,
       policy?.default_model?.id,
       policy?.default_effort,
@@ -235,7 +239,7 @@ export class CodexDiscovery {
         withTaskServer(this.discoveryCwd(workspace), launch, (client) => {
           client.verifyDiscoveryHome(home);
 
-          return discoverModels(client, cwd);
+          return discoverModels(client, projectConfig ? workspace : undefined);
         }).catch((error: unknown) => {
           throw new Error(discoveryError(error), { cause: error });
         }),
@@ -260,7 +264,7 @@ export class CodexDiscovery {
   );
 
   /** Readiness reads in the quota's Codex home can also discover an account change. */
-  private async readAccount(client: AppServerClient, observe = true) {
+  private async readAccount(client: AppServerClient, cwd = this.root) {
     const request = ++this.accountRequest;
 
     const { account, requiresOpenaiAuth, userId, workspaceRouting } =
@@ -276,9 +280,7 @@ export class CodexDiscovery {
       account?.planType,
     ]);
 
-    if (observe) {
-      this.observeAccount(request, scope, account?.type !== "chatgpt");
-    }
+    this.observeAccount(request, scope, account?.type !== "chatgpt", cwd);
 
     return {
       scope,
@@ -288,10 +290,22 @@ export class CodexDiscovery {
   }
 
   /** Keep a later account or installation observation if calls return out of order. */
-  private observeAccount(request: number, scope: string, noPlan: boolean) {
-    if (request <= this.observedRequest) return;
-    this.observedRequest = request;
-    this.planUsage.followAccount(scope, noPlan);
+  private observeAccount(
+    request: number,
+    scope: string,
+    noPlan: boolean,
+    cwd = this.root,
+  ) {
+    const previous = this.accounts.get(cwd);
+    if (previous && request <= previous.request) return;
+    this.accounts.set(cwd, { request, scope });
+
+    if (previous && previous.scope !== scope) {
+      this.clearModels();
+      this.accountChanged?.(cwd === this.root ? undefined : cwd);
+    }
+
+    if (cwd === this.root) this.planUsage.followAccount(scope, noPlan);
   }
 
   async withConfigClient<T>(
@@ -304,9 +318,9 @@ export class CodexDiscovery {
   private async discover(
     client: AppServerClient,
     installation: ProviderReadiness,
-    observeAccount: boolean,
+    cwd: string,
   ): Promise<Discovery> {
-    const { signedOut } = await this.readAccount(client, observeAccount);
+    const { signedOut } = await this.readAccount(client, cwd);
 
     if (signedOut) {
       return {

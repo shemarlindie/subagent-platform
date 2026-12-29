@@ -31,6 +31,7 @@ export function ReasoningChip({
 
   return (
     <ChipSelect
+      stableWhileOpen
       id="new-task-reasoning"
       label="Reasoning"
       value={field.value}

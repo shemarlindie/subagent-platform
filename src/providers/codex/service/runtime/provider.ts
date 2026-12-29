@@ -15,6 +15,7 @@ import type {
   TurnOutput,
 } from "../../../../core/service/features/providers/types.ts";
 import { logError } from "../../../../core/service/platform/logging/logger.ts";
+import { unavailableModel } from "../../../../core/shared/providers/model-errors.ts";
 import type { ProviderCommand } from "../../../../core/shared/providers/types.ts";
 import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { storedOptions } from "../../shared/settings.ts";
@@ -50,6 +51,21 @@ export interface CodexRuntimeOptions {
   sessionLaunch(): Promise<LaunchSettings>;
   settings(task: Task, retryFailed: boolean): Promise<CodexTurnSettings>;
   fullEvents?: boolean;
+}
+
+/** Codex can wrap the account restriction in an HTTP error's detail field. */
+function rejectedModel(message: string) {
+  const unsupported =
+    /(?:^|"detail":\s*")The '([^'\s]+)' model is not supported when using Codex with a ChatGPT account\./.exec(
+      message,
+    );
+
+  return (
+    unsupported?.[1] ??
+    /^(?:The )?model [`'"]?([^\s`'"]+)[`'"]? (?:does not exist|is unavailable)\b/i.exec(
+      message,
+    )?.[1]
+  );
 }
 
 function commandReadFailed(error: unknown): never {
@@ -243,6 +259,15 @@ export class CodexProvider implements Provider {
       }
     } catch (error) {
       const code = error instanceof RunError ? error.code : undefined;
+
+      if (
+        error instanceof RunError &&
+        (code === "turn_failed" || code === "start_rejected")
+      ) {
+        const model = rejectedModel(error.message);
+        if (model) error.message = unavailableModel(model, error.message);
+      }
+
       if (!state.dispatched && code !== "start_rejected") ctx.promptHeld();
       ownershipLost = error instanceof ExecutionLost;
 

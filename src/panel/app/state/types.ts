@@ -219,6 +219,7 @@ export type Snapshot = {
   projectWorkers: Record<string, Worker[]>;
   /** Invalidates reads after changes to project access, approvals or worker settings. */
   folderTrustRevision?: string;
+  catalogRevision?: number;
   /** Pending decisions across this conversation, including filtered tasks. */
   projectReviews?: ReviewGroup[];
   /** Remember opt-outs across project switches and retries, which replace the request ID. */

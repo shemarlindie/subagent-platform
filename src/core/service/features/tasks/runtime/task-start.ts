@@ -15,6 +15,7 @@ import {
   type Task,
 } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
+import { PolicyRejectedError } from "../../../platform/logging/error-metadata.ts";
 import type { Provider } from "../../providers/types.ts";
 import type { SettingsHost } from "../../settings/settings.ts";
 import { linkedCheckout } from "../../workspaces/checkout.ts";
@@ -181,7 +182,12 @@ export async function prepareStart(
 
     return { check, limited: resolved?.limited };
   } catch (error) {
-    if (!task.project_review) throw error;
+    if (
+      !task.project_review ||
+      (answer && error instanceof PolicyRejectedError)
+    ) {
+      throw error;
+    }
 
     return pause(retryReview(task, error));
   }

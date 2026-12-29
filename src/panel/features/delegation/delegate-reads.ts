@@ -15,7 +15,7 @@ export interface DelegateReadResult {
 }
 
 export interface DelegateReadContext {
-  tool<T>(name: string): Promise<T>;
+  tool<T>(name: string, args?: Record<string, unknown>): Promise<T>;
   readProjects(): Promise<Project[]>;
   /** Reads the workers into the snapshot. */
   refreshWorkers(): Promise<void>;
@@ -51,7 +51,7 @@ export function startDelegateReads(
 
   if (statuses.settings === "loading") {
     void context
-      .tool<{ values: Defaults }>("get_settings")
+      .tool<{ values: Defaults }>("get_settings", { catalog: "omit" })
       .then(
         ({ values }) => update("settings", "ready", { defaults: values }),
         failed("settings"),

@@ -176,7 +176,11 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
 
   await writeFile(mode, "partial catalog");
   expect(await discovery.models()).toEqual(models);
-  const partial = await discovery.models(true);
+
+  const { models: partial, partial: incomplete } =
+    await discovery.catalog(true);
+
+  expect(incomplete).toBe(true);
   expect(partial.map((choice) => choice.value)).toEqual(["default", "first"]);
   const time = Date.now();
   const expiry = vi.spyOn(Date, "now").mockReturnValue(time + 299_000);
@@ -280,8 +284,13 @@ it("exposes quota only for the current ChatGPT workspace and ignores a late acco
   await discovery.read({ refresh: true }, project);
   expect(reader.current()?.windows[0]?.utilization).toBe(0.42);
 
-  // Hold the older account reply while a readiness check observes the switch.
+  const changed = vi.fn();
+  discovery.accountChanged = changed;
   await select("ready");
+  await discovery.read({ refresh: true }, project);
+  expect(changed).toHaveBeenCalledExactlyOnceWith(project);
+
+  // Hold the older account reply while a readiness check observes the switch.
   const held = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const request = AppServerClient.prototype.request;

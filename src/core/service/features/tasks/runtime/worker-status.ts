@@ -1,45 +1,11 @@
-import type { ModelCatalog } from "../../../../shared/providers/model-provider.ts";
 import type { WorkerStatus } from "../../../../shared/providers/types.ts";
 import type { SharedSettings } from "../../../../shared/settings/settings-schema.ts";
 import { roles } from "../../../../shared/tasks/model.ts";
-import { LruCache } from "../../../platform/lru-cache.ts";
 import { approvedFolder } from "../../projects/projects.ts";
 import type { Provider } from "../../providers/types.ts";
 import type { Control } from "./control.ts";
 import { inspectProject } from "./project-check.ts";
-
-/** Only catalogs read outside a project can identify a worker before startup. */
-export class WorkerCatalogs {
-  private known = new LruCache<
-    string,
-    Map<string, { expires: number; catalog: ModelCatalog }>
-  >(32);
-
-  save(owner: string, { provider, models }: ModelCatalog) {
-    const byProvider = this.known.get(owner) ?? new Map();
-
-    byProvider.set(provider, {
-      catalog: { provider, models },
-      expires: Date.now() + 5 * 60_000,
-    });
-
-    this.known.set(owner, byProvider);
-  }
-
-  clear() {
-    this.known = new LruCache(32);
-  }
-
-  get(owner: string) {
-    const entries = this.known.get(owner)?.values() ?? [];
-
-    return [...entries].flatMap(({ catalog, expires }) =>
-      Date.now() < expires ? [catalog] : [],
-    );
-  }
-}
-
-export type CatalogRead = "read" | "omit" | "refresh";
+import type { CatalogRead } from "./worker-catalogs.ts";
 
 export const worker = (p: Provider) => ({
   provider: p.id,
@@ -48,25 +14,13 @@ export const worker = (p: Provider) => ({
   profiles: [...roles],
 });
 
-/**
- * A worker with what its provider reports now: readiness, and the models and
- * policy in `repository`, an approved project folder, or outside any project.
- */
 async function workerStatus(
   provider: Provider,
   settings: SharedSettings,
-  {
-    current,
-    repository,
-    catalog,
-    independent,
-  }: {
-    current: () => boolean;
-    repository?: string;
-    catalog?: CatalogRead;
-    independent: boolean;
-  },
-): Promise<ListedWorker> {
+  repository: string | undefined,
+  catalog: CatalogRead | "omit",
+  current: () => boolean,
+): Promise<WorkerStatus> {
   const refresh = catalog === "refresh";
 
   const readiness = await provider.readiness?.(
@@ -75,110 +29,140 @@ async function workerStatus(
     settings,
   );
 
-  if (!current()) return worker(provider);
+  if (!current()) return {};
   const ready = readiness?.ready !== false;
   const metadata = ready ? provider.updateMetadata?.(refresh) : undefined;
 
-  // Built after the update, which can replace the provider metadata.
-  const known = () => ({
-    ...worker(provider),
-    ...(readiness && { readiness }),
-  });
+  const known = readiness ? { readiness } : {};
 
   // Model discovery launches the runtime, so it waits until that is ready.
   if (catalog === "omit" || !provider.models || !ready) {
     await metadata;
 
-    return known();
+    return known;
   }
 
-  const [models] = await Promise.all([
-    provider
-      .models(settings, independent ? undefined : repository, refresh)
-      .catch(() => undefined),
-    metadata,
-  ]);
+  const directory = provider.projectSettings?.independentModels?.(settings)
+    ? undefined
+    : repository;
 
-  if (!current()) return worker(provider);
+  const lookup = provider.modelCatalog
+    ? provider.modelCatalog(settings, directory, refresh)
+    : provider
+        .models(settings, directory, refresh)
+        .then((models) => ({ models, partial: false }));
 
-  const policy = await provider
-    .policy?.(settings, repository)
-    .catch(() => undefined);
+  const [result] = await Promise.all([lookup.catch(() => undefined), metadata]);
+  if (!current()) return {};
 
   return {
-    ...known(),
-    ...(models
-      ? { models }
-      : {
-          model_discovery_error:
-            "Model discovery unavailable; enter a model ID or retry later.",
-        }),
-    ...(policy && { policy }),
+    ...known,
+    ...(result
+      ? {
+          models: result.models,
+          ...(result.partial && { models_partial: true }),
+        }
+      : { model_discovery_error: "Model discovery unavailable. Retry later." }),
+  };
+}
+
+/** Re-registration and replacing a checkout retire its previous results. */
+function checkoutScope({
+  state,
+  identity,
+  grant,
+  approval,
+}: Awaited<ReturnType<typeof inspectProject>>) {
+  return {
+    source: state.source,
+    identity: JSON.stringify([identity, grant, state.home, approval?.id]),
   };
 }
 
 type ListedWorker = ReturnType<typeof worker> & WorkerStatus;
 
-/** A checkout cannot supply a catalog to a different project or trigger a fresh read before review. */
 export async function readWorkers(
   c: Control,
   owner: string,
   repository?: string,
-  catalog?: CatalogRead,
+  catalog: CatalogRead | "omit" = "read",
 ): Promise<ListedWorker[]> {
-  const folder = await approvedFolder(c, repository);
   const revision = c.folderTrustRevision;
   const current = () => c.folderTrustRevision === revision;
-
+  const folder = await approvedFolder(c, repository);
   const settings = c.settings.shared(owner);
 
-  const workers = await Promise.all(
-    [...c.providers.values()].map(async (provider) => {
-      const gate = provider.projectSettings;
+  async function read(provider: Provider): Promise<ListedWorker> {
+    const gate = provider.projectSettings;
 
-      const project =
-        gate &&
-        folder &&
-        (await inspectProject(c, provider, owner, folder).catch(
-          () => undefined,
-        ));
+    const project =
+      gate && folder
+        ? await inspectProject(c, provider, owner, folder).catch(
+            () => undefined,
+          )
+        : undefined;
 
-      if (gate && (!project || project.state.review)) {
-        const installation = await gate.installation?.(catalog === "refresh");
+    const pending = gate && (!project || project.state.review);
 
-        const models =
-          catalog !== "omit" &&
-          c.catalogs.get(owner).find((item) => item.provider === provider.id)
-            ?.models;
+    const checkout = pending ? undefined : folder;
 
-        return {
-          ...worker(provider),
-          ...(installation && { readiness: installation }),
-          ...(models && { models }),
-        };
-      }
+    const installation = await gate?.installation?.(catalog === "refresh");
+    if (!current()) return worker(provider);
 
-      if (!current()) return worker(provider);
+    const installed = JSON.stringify(installation?.details);
+    c.catalogs.installation(provider.id, installed);
 
-      const independent = !folder || !!gate?.independentModels?.(settings);
+    if (catalog === "omit" && pending) {
+      return { ...worker(provider), readiness: installation };
+    }
 
-      const status = await workerStatus(provider, settings, {
-        current,
-        repository: folder,
-        catalog,
-        independent,
+    const load = (active: () => boolean) =>
+      workerStatus(provider, settings, checkout, catalog, () => {
+        if (!active()) return false;
+        if (!project || pending) return true;
+
+        try {
+          project.check();
+
+          return true;
+        } catch {
+          return false;
+        }
       });
 
-      if (independent && status.models && current()) {
-        c.catalogs.save(owner, status);
-      }
+    const status =
+      catalog === "omit"
+        ? await load(current)
+        : await c.catalogs.read(
+            {
+              owner,
+              provider: provider.id,
+              repository: checkout,
+              ...(checkout && project && checkoutScope(project)),
+              installation: installed,
+            },
+            catalog,
+            async (active) =>
+              installation?.ready === false
+                ? { readiness: installation }
+                : load(active),
+            provider.policy?.bind(provider, settings, checkout),
+          );
 
-      return status;
-    }),
-  );
+    // A project can supply credentials. Only installation can block its review.
+    return {
+      ...worker(provider),
+      ...status,
+      ...(pending && { readiness: installation }),
+    };
+  }
 
-  // Another worker may still have been loading when this one's approval changed.
-  if (!current()) return c.workers();
+  const workers = await Promise.all([...c.providers.values()].map(read));
 
-  return workers;
+  if (current()) return workers;
+
+  // A sign-in change can retire the very read that detected it.
+  return catalog === "refresh"
+    ? readWorkers(c, owner, repository, "read")
+    : c.workers();
 }

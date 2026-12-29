@@ -75,6 +75,7 @@ const modelScopeSchema = z.object({
     label: z.string(),
     options: z.array(settingOptionSchema).optional(),
     footer: z.string().optional(),
+    hint: z.string().optional(),
     warning: z.string().optional(),
   }),
   effort: z.object({

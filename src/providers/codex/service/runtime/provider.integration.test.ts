@@ -31,6 +31,7 @@ it.for([
   "lost compact identity",
   "drop steer",
   "fail",
+  "removed model",
   "shutdown failure",
 ])("handles a native turn on %s", async (prompt, t) => {
   const root = await realpath(await testDirectory(t, "codex-runtime-"));
@@ -378,6 +379,10 @@ it.for([
 
   if (prompt === "child with missing root history") {
     await expect(run).rejects.toThrow("Root history unavailable");
+  } else if (prompt === "removed model") {
+    await expect(run).rejects.toThrow(
+      `fixture is unavailable. Choose another model and try again. {"detail":"The 'fixture' model is not supported when using Codex with a ChatGPT account."}`,
+    );
   } else if (prompt === "fail" || prompt === "child failure") {
     await expect(run).rejects.toThrow("fixture failure");
   } else {

@@ -35,9 +35,10 @@ export function providerOptionDefaults(
       settingAt(settings, permissions.sandbox.setting) === true
         ? ("on" as const)
         : ("off" as const),
-    // One shared setting answers for every provider with native permissions.
-    approval_decider: permissions?.approvalDecider
-      ? scalarText(settingAt(settings, "approvals.decider"), "user")
-      : "user",
+    // Keep the shared decider while the model’s worker is unresolved.
+    approval_decider:
+      provider && !permissions?.approvalDecider
+        ? "user"
+        : scalarText(settingAt(settings, "approvals.decider"), "user"),
   };
 }

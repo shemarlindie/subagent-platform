@@ -1,4 +1,4 @@
-import { taskProvider } from "../../../core/shared/settings/model-defaults.ts";
+import { resolveTaskTarget } from "../../../core/shared/settings/model-defaults.ts";
 import { selectedTask } from "../../app/state/selectors.ts";
 import type {
   Defaults,
@@ -60,6 +60,7 @@ export const projectGit = (state: ProjectTargetState, repository?: string) =>
   taskProjects(state).find((project) => project.repository === repository)?.git;
 
 export interface TaskWorker {
+  modelIssue?: string;
   provider: string;
   profile: string;
   info?: Worker;
@@ -86,26 +87,54 @@ export const workerProfiles = (workers: Worker[]) => [
   ...new Set(workers.flatMap((worker) => worker.profiles)),
 ];
 
-/**
- * Place a task using its draft and the project’s catalog. The provider stays
- * blank until settings load and a profile is chosen.
- */
+export type DraftOwner = { target: string; provider: string };
+
+/** A draft can remember a model’s worker before its profile and settings load. */
 export function taskWorker(
   { profile, model }: Pick<DelegateValues, "profile" | "model">,
   defaults: Defaults | undefined,
   workers: Worker[],
-) {
-  const provider =
-    defaults && profile
-      ? taskProvider(
-          defaults,
-          { profile, model: model.trim() },
-          workers,
-          workers.map((worker) => worker.provider),
-        )
-      : "";
+  previous?: DraftOwner,
+): TaskWorker & { resolved?: DraftOwner } {
+  const { target, owner, provider, partial, unresolved } = resolveTaskTarget(
+    defaults,
+    { profile, model: model.trim() },
+    workers,
+    workers.map((w) => w.provider),
+  );
 
-  return workerFor(provider, profile, workers);
+  // A partial list cannot move a resolved draft to another worker.
+  if (
+    previous?.target === target &&
+    workers.some(
+      (w) =>
+        w.provider === previous.provider && (w.models_partial || !w.models),
+    )
+  ) {
+    return {
+      ...workerFor(previous.provider, profile, workers),
+      resolved: previous,
+    };
+  }
+
+  const resolved = owner ? { target, provider: owner } : undefined;
+  if (!defaults || !profile) return { provider: "", profile, resolved };
+
+  if (unresolved && workers.length > 1) {
+    const pending = workers.some((w) => w.models_pending);
+
+    if (pending || partial) {
+      return {
+        provider: "",
+        profile,
+        modelIssue: pending
+          ? "Waiting for a worker to list this model."
+          : "Choose a listed model or enter its worker and ID, such as codex:gpt-6-luna.",
+      };
+    }
+  }
+
+  return { ...workerFor(provider, profile, workers), resolved };
 }
 
 /** A single listed checkout is a default only when there is no competing target. */

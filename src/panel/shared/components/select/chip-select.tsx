@@ -13,6 +13,7 @@ import {
   type SelectAction,
   type SelectOption,
 } from "./select-field.tsx";
+import { useMenuOptions } from "./use-menu-options.ts";
 
 type ChipOption = SelectOption & {
   /** Shorter text for the chip itself; the menu shows `label`. */
@@ -50,6 +51,7 @@ type ChipSelectProps = {
   control?: ReactNode;
   /** Plural noun for a search's empty message, such as "models". */
   itemsLabel?: string;
+  stableWhileOpen?: boolean;
 };
 
 /**
@@ -73,8 +75,10 @@ export function ChipSelect({
   iconOnly = false,
   searchable = false,
   itemsLabel,
+  stableWhileOpen,
 }: ChipSelectProps) {
-  const selected = options.find((option) => option.value === value);
+  const menu = useMenuOptions(options, stableWhileOpen);
+  const selected = menu.options.find((option) => option.value === value);
 
   // The action waits for the menu to close and return focus to the chip, so
   // a dialog it opens restores focus there.
@@ -102,21 +106,29 @@ export function ChipSelect({
     return (
       <LookupField
         {...{ id, label, options, value, onValueChange, action, footer }}
-        {...{ control, disabled, loading, itemsLabel, trigger }}
+        {...{
+          control,
+          disabled,
+          loading,
+          itemsLabel,
+          trigger,
+          stableWhileOpen,
+        }}
       />
     );
   }
 
   return (
     <Select.Root
-      items={options}
+      onOpenChange={menu.onOpenChange}
+      items={menu.options}
       value={selected ? value : null}
       disabled={disabled || loading}
       onValueChange={choose}
       onOpenChangeComplete={closed}
     >
       {trigger}
-      <SelectOptions options={options} action={action} footer={footer} />
+      <SelectOptions options={menu.options} action={action} footer={footer} />
     </Select.Root>
   );
 }

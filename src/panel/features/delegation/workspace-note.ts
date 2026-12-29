@@ -3,7 +3,7 @@ import type { DelegateValues } from "./delegate-values.ts";
 
 type WorkspaceNoteInput = {
   git?: GitState;
-  strategy: DelegateValues["workspace_strategy"];
+  strategy?: DelegateValues["workspace_strategy"];
   readOnly: boolean;
 };
 

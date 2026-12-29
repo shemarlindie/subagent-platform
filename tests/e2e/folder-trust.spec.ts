@@ -336,8 +336,8 @@ test("the open task and New task form follow a folder trust change in Manage pro
 
   await page.getByRole("button", { name: "New task", exact: true }).click();
   const options = page.getByRole("group", { name: "Task options" });
-  // A refusal blocks fresh discovery. This owner has no cached catalog.
-  await expect(options).toContainText("Default model");
+  // A refusal returns the picker to the global catalog.
+  await expect(options).toContainText("User model");
   await expect(options).not.toContainText("Project model");
   await trustFolder("Trust folder");
   await expect(options).toContainText("Project model");

@@ -26,6 +26,7 @@ export interface ModelScope {
     options?: SettingOption[];
     /** A line under the menu, such as why the list is short. */
     footer?: string;
+    hint?: string;
     /** The saved model won't apply, and why. */
     warning?: string;
   };

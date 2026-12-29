@@ -140,7 +140,7 @@ export async function decideProject(
       );
     });
 
-    c.projectSettingsChanged();
+    c.projectSettingsChanged(provider.id, task.repository, task.owner);
   } else {
     await trustFolder(provider, entry, check);
   }

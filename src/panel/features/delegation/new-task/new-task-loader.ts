@@ -43,7 +43,6 @@ interface NewTaskLoaderContext extends DelegateReadContext {
   explicitSelection(): boolean;
   closed(): boolean;
   patch(patch: Partial<Snapshot>): void;
-  tool<T>(name: string, args?: Record<string, unknown>): Promise<T>;
   addChatProjectForTask(repository: string): Promise<void>;
   /** A form's attached files, once each has loaded. */
   loadedFiles(form: "newTask" | "delegate", id: string): Promise<LoadedFile[]>;

@@ -13,11 +13,10 @@ current input schemas.
 The [server instructions](../src/core/service/platform/host/instructions.ts) and
 each tool's description explain how to delegate a task, follow it and answer it.
 
-`list_workers` caches model lists, including partial results and failures, for
-five minutes. Set `catalog` to `refresh` to retry now or `omit` for readiness
-only. Before approval, even a refresh returns only installation details and
-cached models the worker can use across projects. Pass `provider` if the model
-has no [unique match](configuration.md#provider-selection).
+After five minutes, `list_workers` returns the previous list while refreshing
+it. A partial or failed read keeps the last complete list. Set `catalog` to
+`refresh` to wait for a new read. Pass `provider` if the model has no
+[unique match](configuration.md#provider-selection).
 
 When `start_task` or `send_message` reports `Waiting for project approval`,
 direct the user to **Needs you**. `list_messages` reports `running: false`
