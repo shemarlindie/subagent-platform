@@ -14,16 +14,6 @@
       "count": 1
     }
   },
-  "src/core/shared/tasks/activity/activity-status.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/core/shared/tasks/activity/activity-timeline.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/panel/features/delegation/delegate-form.tsx": {
     "complexity": {
       "count": 1

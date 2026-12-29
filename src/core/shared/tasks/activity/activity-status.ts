@@ -1,14 +1,13 @@
 import { eventPayload } from "../../events/payload.ts";
 import type { Event } from "../../events/types.ts";
 import { activityPresentation } from "../../providers/activity/presentation.ts";
+import { fieldLabel } from "../../text.ts";
 import type { TaskView } from "../model.ts";
 import {
   activityFailed,
   activityKind,
   lastEvent,
-  sentence,
   statusTitle,
-  taskEventStates,
   thinking,
   thinkingSignal,
   type ActivityState,
@@ -27,33 +26,101 @@ const statusEvents = new Set([
   ...thinking,
 ]);
 
+type TaskStatus = Pick<TaskView, "status" | "pending_input">;
+
+type Status = { text: string; state: ActivityState };
+
 /** Authoritative task state takes precedence over a retained tail's stale progress. */
+function taskStatus(task: TaskStatus): Status | undefined {
+  if (task.status === "failed" || task.status === "completed") {
+    return { text: fieldLabel(task.status), state: task.status };
+  }
+
+  if (task.status === "interrupted") {
+    return { text: fieldLabel(task.status), state: "info" };
+  }
+
+  if (task.status === "waiting" || task.pending_input) {
+    return {
+      text: task.pending_input
+        ? `Needs input · ${task.pending_input.tool}`
+        : "Waiting",
+      state: "info",
+    };
+  }
+
+  if (task.status === "queued" || task.status === "starting") {
+    return { text: fieldLabel(task.status), state: "running" };
+  }
+
+  return undefined;
+}
+
+function eventStatus(latest: Event, running: boolean): Status {
+  const kind = activityKind(latest);
+
+  if (kind === "agent.input_required") {
+    const request = eventPayload(latest, "agent.input_required")?.request;
+
+    return {
+      text: `Needs input${request?.tool ? ` · ${request.tool}` : ""}`,
+      state: "info",
+    };
+  }
+
+  // A provider failure can arrive before the host persists its terminal task state.
+  if (kind === "task.failed" || activityFailed(latest)) {
+    return {
+      text: kind === "status" ? statusTitle(latest) : "Failed",
+      state: "failed",
+    };
+  }
+
+  if (kind === "agent.completed") {
+    return {
+      text: running ? "Finishing up" : "Turn completed",
+      state: running ? "running" : "completed",
+    };
+  }
+
+  if (
+    ["task.started", "agent.turn_started", "agent.input_submitted"].includes(
+      kind,
+    )
+  ) {
+    return { text: "Working", state: "running" };
+  }
+
+  if (kind.startsWith("task.")) {
+    return {
+      text: fieldLabel(kind.slice(5)),
+      state: kind === "task.completed" ? "completed" : "info",
+    };
+  }
+
+  const presentation = activityPresentation(latest);
+
+  if (presentation.statusState === "completed") {
+    return {
+      text: running
+        ? "Finishing up"
+        : (presentation.statusTitle ?? "Turn finished"),
+      state: running ? "info" : "completed",
+    };
+  }
+
+  return {
+    text: statusTitle(latest),
+    state: presentation.statusState ?? "running",
+  };
+}
+
 export function currentActivityStatus(
   events: Event[],
-  task?: Pick<TaskView, "status" | "pending_input">,
-): { text: string; state: ActivityState } {
-  if (task) {
-    if (task.status === "failed" || task.status === "completed") {
-      return { text: sentence(task.status), state: task.status };
-    }
-
-    if (task.status === "interrupted") {
-      return { text: sentence(task.status), state: "info" };
-    }
-
-    if (task.status === "waiting" || task.pending_input) {
-      return {
-        text: task.pending_input
-          ? `Needs input · ${task.pending_input.tool}`
-          : "Waiting",
-        state: "info",
-      };
-    }
-
-    if (task.status === "queued" || task.status === "starting") {
-      return { text: sentence(task.status), state: "running" };
-    }
-  }
+  task?: TaskStatus,
+): Status {
+  const status = task && taskStatus(task);
+  if (status) return status;
 
   const sorted = [...events].sort((a, b) => a.id - b.id);
   const groups = groupActivity(sorted);
@@ -79,63 +146,7 @@ export function currentActivityStatus(
   });
 
   if (latest && (!active || latest.id > lastEvent(active.events).id)) {
-    const kind = activityKind(latest);
-
-    if (kind === "agent.input_required") {
-      const request = eventPayload(latest, "agent.input_required")?.request;
-
-      return {
-        text: `Needs input${request?.tool ? ` · ${request.tool}` : ""}`,
-        state: "info",
-      };
-    }
-
-    // A provider failure can arrive before the host persists its terminal task state.
-    if (activityFailed(latest)) {
-      return {
-        text: kind === "status" ? statusTitle(latest) : "Failed",
-        state: "failed",
-      };
-    }
-
-    if (kind === "agent.completed") {
-      return {
-        text: task?.status === "running" ? "Finishing up" : "Turn completed",
-        state: task?.status === "running" ? "running" : "completed",
-      };
-    }
-
-    if (
-      ["task.started", "agent.turn_started", "agent.input_submitted"].includes(
-        kind,
-      )
-    ) {
-      return { text: "Working", state: "running" };
-    }
-
-    if (kind.startsWith("task.")) {
-      return {
-        text: sentence(kind.slice(5)),
-        state: taskEventStates[kind] ?? "info",
-      };
-    }
-
-    const presentation = activityPresentation(latest);
-
-    if (presentation.statusState === "completed") {
-      return {
-        text:
-          task?.status === "running"
-            ? "Finishing up"
-            : (presentation.statusTitle ?? "Turn finished"),
-        state: task ? "info" : "completed",
-      };
-    }
-
-    return {
-      text: statusTitle(latest),
-      state: presentation.statusState ?? "running",
-    };
+    return eventStatus(latest, task?.status === "running");
   }
 
   if (active) {

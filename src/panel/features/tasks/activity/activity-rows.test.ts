@@ -278,7 +278,7 @@ test("Activity user messages use literal Chat bubbles and parent messages render
           {
             message_id: "follow-up",
             from: "user",
-            message: "Follow `up`",
+            message: "Check `saveUpload` callers",
             delivery: "queue",
           },
           "bubble-instruction",
@@ -303,7 +303,7 @@ test("Activity user messages use literal Chat bubbles and parent messages render
         '.chat-message[data-from="user"] .chat-bubble',
       ),
     ].map((bubble) => bubble.textContent),
-  ).toEqual([text, "Follow `up`"]);
+  ).toEqual([text, "Check `saveUpload` callers"]);
 
   const parent = getElement(
     view.container,

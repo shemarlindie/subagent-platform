@@ -40,10 +40,11 @@ test("dropped events are tallied by kind and carried forward without mutation", 
   assert.equal(first?.messages, 1);
 
   const second = addDropped(first, [
-    event(5, "tool.started", { name: "Read" }),
+    event(5, "tool.started", { name: "constructor" }),
   ]);
 
   assert.equal(second?.count, 5);
+  assert.deepEqual(second?.tools, { Bash: 2, Edit: 1, constructor: 1 });
   assert.equal(second?.to, "2026-10-03T12:00:05.000Z");
   assert.equal(first?.count, 4, "the previous summary is not mutated");
   assert.deepEqual(first?.tools, { Bash: 2, Edit: 1 });

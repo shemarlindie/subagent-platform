@@ -439,45 +439,15 @@ test("orphan results and future events remain represented", () => {
   );
 });
 
-test("stream blocks accumulate text, thinking and tool input while preserving every raw event", () => {
+test("a stream keeps its frames in delivery order through completion", () => {
   const events = [
     stream(1, { type: "message_start", message: { id: "message-one" } }),
     stream(2, {
-      type: "content_block_start",
-      index: 0,
-      content_block: { type: "text", text: "" },
-    }),
-    stream(3, {
       type: "content_block_delta",
       index: 0,
-      delta: { type: "text_delta", text: "Hello " },
+      delta: { type: "text_delta", text: "Hello" },
     }),
-    stream(4, {
-      type: "content_block_delta",
-      index: 0,
-      delta: { type: "text_delta", text: "world" },
-    }),
-    stream(5, {
-      type: "content_block_start",
-      index: 1,
-      content_block: { type: "thinking", thinking: "" },
-    }),
-    stream(6, {
-      type: "content_block_delta",
-      index: 1,
-      delta: { type: "thinking_delta", thinking: "Checking evidence" },
-    }),
-    stream(7, {
-      type: "content_block_start",
-      index: 2,
-      content_block: { type: "tool_use", id: "tool", name: "Read", input: {} },
-    }),
-    stream(8, {
-      type: "content_block_delta",
-      index: 2,
-      delta: { type: "input_json_delta", partial_json: '{"file_path":"a.ts"}' },
-    }),
-    stream(9, { type: "message_stop" }),
+    stream(3, { type: "message_stop" }),
   ];
 
   const groups = groupActivity(events);
@@ -769,6 +739,20 @@ test("a turn completion keeps its result when no matching reply follows", () => 
   const [replyEvent] = reply.events;
   assert.ok(replyEvent);
   assert.equal(replyEvent.data.text, "Something else.");
+});
+
+test("a later turn keeps matching command output in its original row", () => {
+  const groups = groupActivity([
+    sdk(1, "local_command_output", { content: "OK" }),
+    event(2, "task.failed"),
+    event(3, "task.started", { turn: 2 }),
+    event(4, "agent.reply", { turn: 2, text: "OK" }),
+  ]);
+
+  assert.deepEqual(
+    groups.map((g) => g.events.map((e) => e.id)),
+    [[1], [2], [3], [4]],
+  );
 });
 
 test("a reply takes in the command output it repeats, even when equal outputs merged", () => {

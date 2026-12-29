@@ -25,26 +25,24 @@ test("a withdrawn input request stops masking the running tool", () => {
   );
 });
 
-for (const status of [
-  "completed",
-  "failed",
-  "interrupted",
-  "waiting",
-  "queued",
-] as const) {
-  test(`host task ${status} overrides stale running tool activity`, () => {
+test.each([
+  ["completed", "Completed", "completed"],
+  ["failed", "Failed", "failed"],
+  ["interrupted", "Interrupted", "info"],
+  ["waiting", "Waiting", "info"],
+  ["queued", "Queued", "running"],
+  ["starting", "Starting", "running"],
+] as const)(
+  "host task %s overrides stale running tool activity",
+  (status, text, state) => {
     const current = currentActivityStatus(
       [event(1, "tool.started", { id: "read", name: "Read" })],
       task(status),
     );
 
-    assert.ok(!current.text.includes("Read"));
-    if (status !== "queued") assert.notEqual(current.state, "running");
-    else assert.equal(current.text, "Queued");
-    if (status === "completed") assert.equal(current.state, "completed");
-    if (status === "failed") assert.equal(current.state, "failed");
-  });
-}
+    assert.deepEqual(current, { text, state });
+  },
+);
 
 test("current status follows the most recently updated interleaved operation", () => {
   const current = currentActivityStatus([
