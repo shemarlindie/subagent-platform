@@ -226,6 +226,8 @@ test("the worktree list reflects checkout and approval changes during refresh", 
     new Set([main, linked, other, redirected]),
   );
 
+  const added = join(dir, "added");
+
   const retained = await duringListing(async () => {
     await git(main, ["worktree", "remove", linked]);
     await assert.rejects(projects.resolve(linked));
@@ -233,10 +235,18 @@ test("the worktree list reflects checkout and approval changes during refresh", 
     await rename(redirected, moved);
     await symlink(moved, redirected, directoryLink);
     await assert.rejects(projects.resolve(redirected));
-    list.mockRejectedValueOnce(new Error("Git unavailable"));
+
+    list.mockImplementationOnce(async () => {
+      await add(added);
+      throw new Error("Git unavailable");
+    });
   });
 
   assert.deepEqual(retained, [main, other]);
+
+  assert.ok(
+    (await projects.listWithGit()).some((row) => row.repository === added),
+  );
 
   const replaced = await duringListing(async () => {
     const cli = new Projects(control.store.database, control.workspaces);

@@ -193,6 +193,7 @@ test("switching profiles resets permissions and preserves subsequent overrides",
     "Plan — read only",
   );
 
+  await selectOption(user, "Permission mode", "Accept edits");
   await selectOption(user, "Profile", "Implementer");
 
   assert.equal(

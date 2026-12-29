@@ -470,7 +470,7 @@ test("restoring a draft resets permissions if the inherited model switches worke
   const { draft } = first.controller.session.get("newTask", newTaskSessionId());
   first.view.unmount();
 
-  const { view, user, start } = setup(
+  const { view, user, start, controller } = setup(
     {
       ...ready,
       defaults: withSetting(
@@ -483,6 +483,8 @@ test("restoring a draft resets permissions if the inherited model switches worke
     draft,
   );
 
+  const restored = controller.session.get("newTask", newTaskSessionId());
+  expect(restored.draft).not.toHaveProperty("permission_mode");
   await user.type(view.getByRole("textbox"), "Check it{Enter}");
 
   expect(start.mock.calls[0]?.slice(0, 2)).toMatchObject([
