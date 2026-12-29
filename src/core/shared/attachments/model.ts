@@ -15,7 +15,6 @@ const textFormats = ["diff", "code", "markdown", "text"] as const;
 export const attachmentFormats = [...textFormats, "image", "document"] as const;
 export type AttachmentFormat = (typeof attachmentFormats)[number];
 
-/** Fallback suffix when neither the name nor the file type supplies one. */
 export const formatExtension: Record<AttachmentFormat, string> = {
   image: "",
   document: "",
