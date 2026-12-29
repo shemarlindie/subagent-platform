@@ -288,7 +288,11 @@ describe("packed artifact", () => {
   test("license notices list the packages bundled into each build", async () => {
     const notice = (file: string) => readFile(join(pkg, "dist", file), "utf8");
 
-    expect(await notice("THIRD_PARTY_LICENSES.txt")).toMatch(/^express@\d/m);
+    const service = await notice("THIRD_PARTY_LICENSES.txt");
+    expect(service).toMatch(/^express@\d/m);
+    expect(service).toMatch(/^drizzle-orm@.+\n=+\n\nSee Apache-2\.0/m);
+    const apache = await readFile("scripts/Apache-2.0.txt", "utf8");
+    expect(service.trimEnd().endsWith(apache.trim())).toBe(true);
 
     const panel = await notice("app.html.THIRD_PARTY_LICENSES.txt");
 
