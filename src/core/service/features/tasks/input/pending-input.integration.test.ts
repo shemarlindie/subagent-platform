@@ -55,7 +55,7 @@ test("a queued request aborted behind a shown one keeps the shown request's wait
   expect(input.waitedMs).toBe(10);
 
   step(20);
-  input.submit({ approved: true }, "user");
+  input.submit({ approved: true, authority: "user" });
   await expect(first).resolves.toEqual({ approved: true, authority: "user" });
   expect(input.waitedMs).toBe(30);
 
@@ -84,13 +84,13 @@ test("serialized requests add their user waits without overlap", async () => {
   expect(task.pending_input?.tool).toBe("Bash");
 
   step(5);
-  input.submit({ approved: true }, "user");
+  input.submit({ approved: true, authority: "user" });
   await first;
   // The next request is shown once the first one's slot is released.
   await settle();
   expect(task.pending_input?.tool).toBe("Bash");
   step(7);
-  input.submit({ approved: false }, "user");
+  input.submit({ approved: false, authority: "user" });
   await second;
 
   expect(input.waitedMs).toBe(12);
@@ -126,7 +126,7 @@ test("cancelling shown requests clears them and lets the next request take its t
   expect(saved.pending_input).toBeUndefined();
   expect(saved.waiting_reason).toBeUndefined();
 
-  expect(() => input.submit({ approved: true }, "user")).toThrow(
+  expect(() => input.submit({ approved: true, authority: "user" })).toThrow(
     "No active input request",
   );
 });
@@ -150,11 +150,11 @@ test("failed writes allow a request to be shown and answered again", async () =>
   expect(task.pending_input?.required_decider).toBe("user");
   events.mockImplementationOnce(fail);
 
-  expect(() => input.submit({ approved: true }, "user")).toThrow(
+  expect(() => input.submit({ approved: true, authority: "user" })).toThrow(
     "write failed",
   );
 
   expect(task.pending_input?.id).toBe(id);
-  input.submit({ approved: true }, "user");
+  input.submit({ approved: true, authority: "user" });
   await expect(pending).resolves.toEqual({ approved: true, authority: "user" });
 });

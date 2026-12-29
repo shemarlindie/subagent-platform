@@ -1183,7 +1183,7 @@ export class Control {
     const a = this.active.get(id);
     if (!a) throw new Error("No active input request");
 
-    a.input.submit({ approved, input, message }, authority);
+    a.input.submit({ approved, input, message, authority });
 
     return this.store.get(id, owner);
   }
