@@ -282,6 +282,7 @@ test("More options preserves a pending composer draft and fills Advanced task de
           claude: {
             ...defaults.providers.claude,
             permission_mode: "acceptEdits",
+            sandbox: true,
           },
         },
         models: {
@@ -318,6 +319,17 @@ test("More options preserves a pending composer draft and fills Advanced task de
     "Preserve the pending request and the Advanced edit",
   );
 
+  const sandbox = dialog.getByRole("switch", { name: "Bash sandbox" });
+  expect(sandbox.getAttribute("aria-checked")).toBe("true");
+  await user.click(sandbox);
+  expect(sandbox.getAttribute("aria-checked")).toBe("false");
+
+  transport.projects = [
+    { repository: "/repo/a", kind: "repository", git: "ready" },
+  ];
+
+  await act(() => controller.refresh());
+
   await user.click(dialog.getByRole("button", { name: "Start task" }));
 
   await waitFor(() => {
@@ -333,7 +345,11 @@ test("More options preserves a pending composer draft and fills Advanced task de
       provider: "claude",
       worker_profile: "reviewer",
       provider_options: {
-        claude: { permission_mode: "plan", approval_decider: "user" },
+        claude: {
+          permission_mode: "plan",
+          approval_decider: "user",
+          sandbox: false,
+        },
       },
     });
 

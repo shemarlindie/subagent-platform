@@ -26,12 +26,13 @@ const fallbackPermissions = (
 ) => options ?? (unresolved ? [] : [{ value: "inherit", label: "Inherit" }]);
 
 export const ApprovalField = memo(function ApprovalField({
-  form: { control, setValue },
+  form,
   worker,
   defaults,
   disabled = false,
   loading = false,
 }: ApprovalFieldProps) {
+  const { control, setValue } = form;
   const mode = useWatch({ control, name: "permission_mode" });
   const unresolved = loading && !worker.info;
 
@@ -60,7 +61,7 @@ export const ApprovalField = memo(function ApprovalField({
           </p>
         </Field>
         <SandboxField
-          control={control}
+          form={form}
           permissions={permissions}
           unresolved={unresolved}
           disabled={disabled}
