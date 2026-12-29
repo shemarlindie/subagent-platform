@@ -8,7 +8,11 @@ import {
   StructuredValue,
 } from "../shared/structured-value.tsx";
 import { MAX_VALUE_DEPTH } from "../shared/value-text.ts";
-import { record } from "./activity-utils.ts";
+
+const record = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 
 // A closed ``` fence: group 1 is the optional info string and group 2 the code.
 // Unclosed fences (still streaming) do not match and stay plain text.
@@ -126,6 +130,24 @@ export function ActivityContent({
     );
   }
 
+  if (type === "image" || type === "document") {
+    return mediaBlock(block, depth);
+  }
+
+  if (!Object.keys(block).length) {
+    return <StructuredValue value={content} depth={depth} />;
+  }
+
+  return contentBlock(block, depth, markdown);
+}
+
+function contentBlock(
+  block: Record<string, unknown>,
+  depth: number,
+  markdown: boolean,
+) {
+  const type = block.type;
+
   if (type === "text" || type === "text_delta") {
     return (
       <>
@@ -188,56 +210,6 @@ export function ActivityContent({
     );
   }
 
-  if (type === "image" || type === "document") {
-    const source = record(block.source);
-    const mediaType = scalarText(source.media_type);
-    const data = typeof source.data === "string" ? source.data : undefined;
-
-    const inlineImage =
-      type === "image" &&
-      source.type === "base64" &&
-      data !== undefined &&
-      ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(
-        mediaType,
-      );
-
-    let body: ReactNode;
-
-    if (inlineImage) {
-      body = (
-        <img
-          className="activity-image"
-          alt="Claude activity attachment"
-          src={`data:${mediaType};base64,${data}`}
-        />
-      );
-    } else if (source.type === "text") {
-      body = <ActivityContent content={source.data} depth={depth + 1} />;
-    } else if (source.type === "content") {
-      body = <ActivityContent content={source.content} depth={depth + 1} />;
-    } else {
-      body = (
-        <StructuredValue
-          value={{ source: { ...source, data: undefined } }}
-          depth={depth + 1}
-        />
-      );
-    }
-
-    return (
-      <section>
-        <p>
-          {scalarText(block.title, type === "image" ? "Image" : "Document")}
-        </p>
-        {body}
-      </section>
-    );
-  }
-
-  if (!Object.keys(block).length) {
-    return <StructuredValue value={content} depth={depth} />;
-  }
-
   // Includes search/code results, citations, tool references and future blocks.
   const { type: _, ...fields } = block;
 
@@ -245,6 +217,49 @@ export function ActivityContent({
     <section>
       {typeof type === "string" && <p className="muted">{fieldLabel(type)}</p>}
       <StructuredValue value={fields} depth={depth + 1} />
+    </section>
+  );
+}
+
+/** Only supported inline image data can become a source URL. */
+function mediaBlock(block: Record<string, unknown>, depth: number) {
+  const type = block.type;
+  const source = record(block.source);
+  const mediaType = scalarText(source.media_type);
+  const data = typeof source.data === "string" ? source.data : undefined;
+
+  const inlineImage =
+    type === "image" &&
+    source.type === "base64" &&
+    data !== undefined &&
+    ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(mediaType);
+
+  let body: ReactNode;
+
+  if (inlineImage) {
+    body = (
+      <img
+        className="activity-image"
+        alt="Claude activity attachment"
+        src={`data:${mediaType};base64,${data}`}
+      />
+    );
+  } else if (source.type === "text" || source.type === "content") {
+    const content = source.type === "text" ? source.data : source.content;
+    body = <ActivityContent content={content} depth={depth + 1} />;
+  } else {
+    body = (
+      <StructuredValue
+        value={{ source: { ...source, data: undefined } }}
+        depth={depth + 1}
+      />
+    );
+  }
+
+  return (
+    <section>
+      <p>{scalarText(block.title, type === "image" ? "Image" : "Document")}</p>
+      {body}
     </section>
   );
 }

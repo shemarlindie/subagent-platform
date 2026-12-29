@@ -15,11 +15,7 @@ import {
   turnStats,
 } from "./activity-utils.ts";
 
-/**
- * The attachments of each message a row shows. Messages with the same text
- * share a row, and each keeps its own list, since positions count within one
- * message.
- */
+/** Attachment positions start over for each message in a repeated row. */
 export function groupAttachments(
   group: ActivityGroup,
   attachments: ReadonlyMap<string, MessageAttachment[]> | undefined,
@@ -34,7 +30,7 @@ export function groupAttachments(
   return attached.length ? attached : undefined;
 }
 
-type RowOptions = {
+export type RowOptions = {
   span?: { start: number; end: number | null };
   /** The task's runtime, given only to the row that reports its completion. */
   runtimeMs?: number;
@@ -76,10 +72,7 @@ function rowBadge(group: ActivityGroup, conversational: boolean) {
 }
 
 /** What an Activity row says: its title, badge, text and headline numbers. */
-export function activityRow(
-  group: ActivityGroup,
-  { span, runtimeMs, preferences }: RowOptions,
-) {
+export function activityRow(group: ActivityGroup, options: RowOptions) {
   const conversational = group.kind === "message" || group.kind === "stream";
 
   // These results expand in place when their text exceeds the preview.
@@ -128,10 +121,10 @@ export function activityRow(
 
   const stats = completion
     ? [turnStats(completion).join(" · ")].filter(Boolean)
-    : rateLimitStats(group.events, preferences);
+    : rateLimitStats(group.events, options.preferences);
 
   return {
-    title: rowTitle(group, quietThinking, { span, runtimeMs }),
+    title: rowTitle(group, quietThinking, options),
     badge: rowBadge(group, conversational),
     users,
     /** Worker content below the heading, which a lone thinking row leaves out. */

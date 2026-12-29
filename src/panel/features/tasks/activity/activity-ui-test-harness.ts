@@ -11,7 +11,7 @@ import {
   decodeClaudeActivityContent,
 } from "../../../../providers/claude/service/events/activity.ts";
 import type { Event as ActivityEvent } from "../../../app/state/types.ts";
-import { EventDetails as EventList } from "./event-list.tsx";
+import { EventDetails } from "./event-details.tsx";
 
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
   configurable: true,
@@ -106,7 +106,7 @@ function assertAbsent(element: Element | null, message = "Unexpected element") {
 }
 
 function markup(events: ActivityEvent[]) {
-  const html = renderToStaticMarkup(createElement(EventList, { events }));
+  const html = renderToStaticMarkup(createElement(EventDetails, { events }));
 
   return parseHtml(html);
 }

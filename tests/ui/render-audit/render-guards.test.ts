@@ -42,6 +42,7 @@ test("the guarded components mount in the base state", async (t) => {
     "AppShell",
     "PageOutlet",
     "EvidenceTabs",
+    "ActivityPanel",
     "ChatPanel",
     "MessageQueue",
     "TaskRow",
@@ -112,14 +113,16 @@ test("storing a Chat message leaves the panel and other timeline rows alone", as
     expect(renders(result.renders, name, { within }), name).toEqual([]);
   }
 
-  expect(renders(result.renders, "EvidenceTabs")).not.toEqual([]);
+  expect(renders(result.renders, "ActivityPanel")).not.toEqual([]);
+  expect(renders(result.renders, "EvidenceTabs")).toEqual([]);
   expect(renders(result.renders, "ChatPanel")).toEqual([]);
 });
 
 test("appending Activity with Chat shown leaves the Chat panel alone", async (t) => {
   const result = await run(t, "Activity events append with Chat shown");
 
-  expect(renders(result.renders, "EvidenceTabs")).not.toEqual([]);
+  expect(renders(result.renders, "ActivityPanel")).not.toEqual([]);
+  expect(renders(result.renders, "EvidenceTabs")).toEqual([]);
   expect(renders(result.renders, "ChatPanel")).toEqual([]);
 });
 

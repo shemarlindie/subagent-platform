@@ -8,7 +8,6 @@ type ActivitySkeletonRow = {
   title: "wide" | "medium" | "short";
   summary?: "wide" | "short";
   body?: boolean;
-  badge?: boolean;
 };
 
 const ROWS: ActivitySkeletonRow[] = [
@@ -46,9 +45,6 @@ export function ActivitySkeleton({
                   <SkeletonShape
                     className={`activity-skeleton-title-line activity-skeleton-title-${row.title}`}
                   />
-                  {row.badge && (
-                    <SkeletonShape className="activity-skeleton-badge" />
-                  )}
                 </span>
                 <SkeletonShape className="activity-skeleton-time" />
                 <span className="activity-debug-toggle">

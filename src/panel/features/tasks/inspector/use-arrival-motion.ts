@@ -1,38 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 
 import { useController } from "../../../app/state/controller-context.tsx";
-import {
-  canAnimate,
-  MOTION,
-} from "../../../shared/components/motion/motion-utils.ts";
-
-/** Grows an element in from nothing, fading it in as it opens. */
-function reveal(element: HTMLElement) {
-  // Layout can land between pixels; rounding the endpoint makes it snap when
-  // the animation releases the element back to its natural height.
-  const height = element.getBoundingClientRect().height;
-  const style = getComputedStyle(element);
-
-  return element.animate(
-    [
-      {
-        height: "0px",
-        marginTop: "0px",
-        marginBottom: "0px",
-        opacity: 0,
-        overflow: "hidden",
-      },
-      {
-        height: `${height}px`,
-        marginTop: style.marginTop,
-        marginBottom: style.marginBottom,
-        opacity: 1,
-        overflow: "hidden",
-      },
-    ],
-    { duration: MOTION.slow, easing: MOTION.easing },
-  );
-}
+import { canAnimate } from "../../../shared/components/motion/motion-utils.ts";
+import { headerMotion, resizeComposer } from "./inspector-motion.ts";
 
 /**
  * When a task opens straight from the new-task composer, the task header and
@@ -75,25 +45,12 @@ export function useArrivalMotion(
 
     const animations = Array.from(
       element.querySelectorAll<HTMLElement>(".task-header, .evidence > .tabs"),
-      reveal,
+      (node) => headerMotion(node),
     );
 
     const box = element.querySelector<HTMLElement>(".chat-composer-box");
 
-    if (box) {
-      animations.push(
-        box.animate(
-          [
-            { height: `${from}px`, overflow: "hidden" },
-            {
-              height: `${box.getBoundingClientRect().height}px`,
-              overflow: "hidden",
-            },
-          ],
-          { duration: MOTION.slow, easing: MOTION.easing },
-        ),
-      );
-    }
+    if (box) animations.push(resizeComposer(box, from));
 
     return () => animations.forEach((animation) => animation.cancel());
   }, [session, view, taskId, composing]);

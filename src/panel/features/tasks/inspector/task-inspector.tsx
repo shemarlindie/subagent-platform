@@ -40,8 +40,9 @@ export function TaskInspector() {
   const taskViewRef = useNewTaskMotion(detailRef, Boolean(newTask), task?.id);
 
   const loading = !task && Boolean(selected) && taskListLoading;
+  const showTask = task || loading;
   // Hosts without a restored selection pick a task once the list loads.
-  const awaitingSelection = !task && !loading && taskListLoading;
+  const awaitingSelection = !showTask && taskListLoading;
 
   if (newTask) {
     return (
@@ -60,13 +61,13 @@ export function TaskInspector() {
     <section
       ref={detailRef}
       id="detail"
-      className={`detail${task || loading ? " has-task" : ""}`}
+      className={`detail${showTask ? " has-task" : ""}`}
       aria-label="Selected task"
       data-task={task?.id}
       data-stacked={stacked || undefined}
       aria-busy={loading || undefined}
     >
-      {task || loading ? (
+      {showTask ? (
         <div ref={taskViewRef} key={selected} className="task-view">
           <div ref={headerRef} className="task-header">
             <LoadingSwap
@@ -82,9 +83,7 @@ export function TaskInspector() {
                     <TaskMenu task={task} />
                   </div>
                   <ArchivedTaskNotice task={task} />
-                  {removed && (
-                    <RemovedProjectNotice key={task.id} task={task} />
-                  )}
+                  {removed && <RemovedProjectNotice task={task} />}
                 </>
               ) : null}
             </LoadingSwap>

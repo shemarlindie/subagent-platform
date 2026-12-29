@@ -20,9 +20,6 @@ import {
   type DroppedSummary,
 } from "./event-history.ts";
 import { TaskRequestActivity } from "./task-request-activity.tsx";
-import { Timeline } from "./timeline.tsx";
-
-export { EventDetails } from "./event-details.tsx";
 
 function DroppedNote({ summary }: { summary: DroppedSummary }) {
   const { headline, details } = describeDropped(summary);
@@ -41,7 +38,6 @@ interface EventListProps {
   events: Event[];
   reading?: ReadingState;
   active?: boolean;
-  runtimeMs?: number;
   /** What fell off the front of `events`, tallied by the event reader. */
   dropped?: DroppedSummary;
   /** The task's message attachments by message id. */
@@ -56,7 +52,51 @@ interface EventListProps {
   focus?: ActivityRowFocus;
 }
 
+function TrimmedNote({
+  events,
+  dropped,
+  turn,
+}: Pick<EventListProps, "events" | "dropped" | "turn">) {
+  return (
+    <p className="help activity-trimmed-note">
+      <span className="activity-trimmed-lead">
+        {turn === undefined
+          ? `Showing the most recent ${EVENT_TAIL_SIZE} events.`
+          : `Showing the last ${EVENT_TAIL_SIZE} events of turn ${turn}.`}
+      </span>
+      {dropped && dropped.task_id === events[0]?.task_id && (
+        <DroppedNote summary={dropped} />
+      )}
+    </p>
+  );
+}
+
 type ActivityRowFocus = { eventId: number; request: number };
+
+/** The turn opens at its first row, including the initial request if visible. */
+function readingFocus(
+  rows: ReturnType<typeof activityRows>,
+  focus: ActivityRowFocus,
+  turn?: number,
+  request?: Task,
+) {
+  const row =
+    turn !== undefined
+      ? rows[0]
+      : rows.find(({ group }) =>
+          group.events.some((event) => event.id === focus.eventId),
+        );
+
+  if (!row) return undefined;
+
+  return {
+    id:
+      request && row === rows[0]
+        ? `activity-${request.id}-request`
+        : row.group.id,
+    request: focus.request,
+  };
+}
 
 // Polls keep the same events array when nothing changed, so a hidden tab skips work.
 export const EventList = memo(function EventList({
@@ -65,7 +105,6 @@ export const EventList = memo(function EventList({
   reading,
   active = true,
   running = false,
-  runtimeMs,
   dropped,
   attachments,
   preferences,
@@ -86,20 +125,10 @@ export const EventList = memo(function EventList({
 
   const trimmed = events.length === EVENT_TAIL_SIZE;
 
-  const showRequest = Boolean(
-    task && !dropped && (turn === undefined || turn === 1),
-  );
+  const request =
+    !dropped && (turn === undefined || turn === 1) ? task : undefined;
 
-  const ready = events.length > 0 || showRequest;
-
-  const focusGroup =
-    focus &&
-    (turn !== undefined
-      ? rows[0]
-      : rows.find(({ group }) =>
-          group.events.some((event) => event.id === focus.eventId),
-        )
-    )?.group;
+  const ready = events.length > 0 || Boolean(request);
 
   const { viewportRef, pinned, scrollToLatest } = useReadingScroll({
     reading,
@@ -107,13 +136,7 @@ export const EventList = memo(function EventList({
     ready,
     itemAttribute: "data-activity-id",
     animateRows: true,
-    focus: focusGroup && {
-      id:
-        showRequest && task && focusGroup === rows[0]?.group
-          ? `activity-${task.id}-request`
-          : focusGroup.id,
-      request: focus.request,
-    },
+    focus: focus && readingFocus(rows, focus, turn, request),
   });
 
   return (
@@ -127,22 +150,13 @@ export const EventList = memo(function EventList({
       >
         {/* Sits where the rail fades in, since the oldest rows are the ones dropped. */}
         {trimmed && (
-          <p className="help activity-trimmed-note">
-            <span className="activity-trimmed-lead">
-              {turn === undefined
-                ? `Showing the most recent ${EVENT_TAIL_SIZE} events.`
-                : `Showing the last ${EVENT_TAIL_SIZE} events of turn ${turn}.`}
-            </span>
-            {dropped && dropped.task_id === events[0]?.task_id && (
-              <DroppedNote summary={dropped} />
-            )}
-          </p>
+          <TrimmedNote events={events} dropped={dropped} turn={turn} />
         )}
-        {rows.length || showRequest ? (
-          <Timeline trimmed={trimmed}>
-            {showRequest && task && (
+        {ready ? (
+          <div className="timeline" data-trimmed={trimmed || undefined}>
+            {request && (
               <TaskRequestActivity
-                task={task}
+                task={request}
                 attachments={attachments?.get(REQUEST_ID)}
                 last={rows.length === 0}
                 preferences={preferences}
@@ -158,7 +172,7 @@ export const EventList = memo(function EventList({
                   key={group.id}
                   group={group}
                   timestamp={timestamp}
-                  first={index === 0 && !showRequest}
+                  first={index === 0 && !request}
                   last={index === rows.length - 1}
                   span={span}
                   attachments={groupAttachments(group, attachments)}
@@ -167,14 +181,14 @@ export const EventList = memo(function EventList({
                     group.events.some(
                       (event) => event.type === "task.completed",
                     )
-                      ? runtimeMs
+                      ? task?.runtime_ms
                       : undefined
                   }
                   preferences={preferences}
                 />
               );
             })}
-          </Timeline>
+          </div>
         ) : (
           <p className="help activity-empty">No activity recorded yet.</p>
         )}

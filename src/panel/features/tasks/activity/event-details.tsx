@@ -62,7 +62,7 @@ function ResultPreview({
   const [expanded, setExpanded] = useState(false);
   const [cut, setCut] = useState(false);
   const markdown = format === "markdown";
-  const preview = responsePreview(text, format === "tail");
+  const preview = markdown ? text : responsePreview(text, format === "tail");
   const shortened = markdown ? cut : preview !== text;
 
   return (

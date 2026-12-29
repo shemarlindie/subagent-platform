@@ -454,7 +454,7 @@ export function useReadingScroll({
 
       if (event.type === "scrollend") {
         if (!glide.current?.moved) return;
-        glide.current = undefined;
+        endGlide();
       }
 
       if (!viewport || !activeRef.current || !restoredIn.current) return;
@@ -468,7 +468,7 @@ export function useReadingScroll({
 
       const follower = glide.current?.follower;
       if (follower?.holds(top, viewport)) return;
-      if (follower) endGlide();
+      if (follower) return readPosition(container);
 
       // A smooth return stays pinned while it closes in. Moving away means the
       // reader took over, so restore ordinary reading-position behavior.
@@ -476,7 +476,7 @@ export function useReadingScroll({
         const progress = glideProgress(glide.current, top);
 
         if (progress === "arrived") {
-          glide.current = undefined;
+          endGlide();
           remember(viewport, container);
 
           return;
