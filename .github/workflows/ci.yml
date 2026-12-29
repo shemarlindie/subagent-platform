@@ -77,7 +77,7 @@ jobs:
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: npx playwright test
         timeout-minutes: 15
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.browser.outcome == 'failure' }}
         with:
           name: browser-failures-${{ matrix.os }}
@@ -89,7 +89,7 @@ jobs:
         if: ${{ !cancelled() && matrix.os != 'macos-latest' && matrix.suite != 'vitest' && steps.build.outcome == 'success' }}
         run: node --import tsx scripts/test-mod.mjs
         timeout-minutes: 5
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.pane.outcome == 'failure' }}
         with:
           name: claude-pane-failures-${{ matrix.os }}
