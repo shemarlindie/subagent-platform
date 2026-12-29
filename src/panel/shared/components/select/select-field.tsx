@@ -139,7 +139,7 @@ export function SelectField(
     onValueChange: (value: string) => void;
   },
 ) {
-  const menu = useMenuOptions(props.options, !!props.stableWhileOpen);
+  const menu = useMenuOptions(props.options, props.stableWhileOpen);
   if (props.searchable) return <LookupField {...props} />;
 
   const value =

@@ -32,7 +32,7 @@ type LookupGroup = { value: string; items: string[] };
 
 /** A single selection with a separate search input in its popup. */
 export function LookupField(props: LookupFieldProps) {
-  const menu = useMenuOptions(props.options, !!props.stableWhileOpen);
+  const menu = useMenuOptions(props.options, props.stableWhileOpen);
   const [query, setQuery] = useState("");
   const optionByValue = new Map<string, SelectOption>();
   const label = props.customValue?.label(query);

@@ -114,28 +114,30 @@ export const ModelFields = memo(function ModelFields({
       </div>
       <p id="model-help" className="help">
         {resolved.removed && "No longer listed for this project. "}
-        {worker.modelIssue ??
-          `Runs on ${providerName(provider, workers)}.`}{" "}
-        Leave blank to use {inherited || "the worker's default"}.{" "}
-        {workerInfo?.model_discovery_error && !workerInfo.models?.length ? (
+        {worker.modelIssue ?? (
           <>
-            The model list is unavailable. Enter a model ID or alias.{" "}
-            <Button
-              variant="text"
-              underline
-              disabled={retrying}
-              focusableWhenDisabled
-              onClick={retry}
-            >
-              {retrying ? "Retrying…" : "Retry model list"}
-            </Button>
+            Runs on {providerName(provider, workers)}. Leave blank to use{" "}
+            {inherited || "the worker's default"}.{" "}
+            {workerInfo?.model_discovery_error && !workerInfo.models?.length ? (
+              <>
+                The model list is unavailable. Enter a model ID or alias.{" "}
+                <Button
+                  variant="text"
+                  underline
+                  disabled={retrying}
+                  focusableWhenDisabled
+                  onClick={retry}
+                >
+                  {retrying ? "Retrying…" : "Retry model list"}
+                </Button>
+              </>
+            ) : (
+              "Choose a model from the list or enter a model ID or alias."
+            )}
+            {reasoningUnknown(resolved) &&
+              " Reasoning support for this model is unknown."}
           </>
-        ) : (
-          "Choose a model from the list or enter a model ID or alias."
         )}
-        {!worker.modelIssue &&
-          reasoningUnknown(resolved) &&
-          " Reasoning support for this model is unknown."}
       </p>
       <div>
         <Field id="reasoning-effort" label="Reasoning">

@@ -2,6 +2,7 @@ import { providerAbout } from "../../../core/service/features/providers/about.ts
 import type { CheckOptions } from "../../../core/service/features/providers/cached-read.ts";
 import type { ProviderProjectSettings } from "../../../core/service/features/providers/project-settings.ts";
 import type { ProviderRegistration } from "../../../core/service/features/providers/registration.ts";
+import type { Provider } from "../../../core/service/features/providers/types.ts";
 import { setting } from "../../../core/service/platform/service/environment.ts";
 import type { ProviderMetadata } from "../../../core/shared/providers/metadata.ts";
 import type { SharedSettings } from "../../../core/shared/settings/settings-schema.ts";
@@ -74,6 +75,13 @@ export const codexRegistration = {
     const projectConfig = (settings?: SharedSettings) =>
       codexSettings.parse(settings?.providers.codex).project_config;
 
+    const modelReads: Required<Pick<Provider, "models" | "modelCatalog">> = {
+      models: (settings, repository, refresh) =>
+        discovery.models(refresh, repository, projectConfig(settings)),
+      modelCatalog: (settings, repository, refresh) =>
+        discovery.catalog(refresh, repository, projectConfig(settings)),
+    };
+
     const worker = Object.assign(provider, {
       metadata,
       async updateMetadata(refresh: boolean) {
@@ -95,8 +103,7 @@ export const codexRegistration = {
           discovery.accountChanged = changed;
         },
         independentModels: (settings) =>
-          !discovery.relativeHome &&
-          !codexSettings.parse(settings.providers.codex).project_config,
+          !discovery.relativeHome && !projectConfig(settings),
         installation: (refresh) => discovery.installation({ refresh }),
         discovery(defaults, scope) {
           const codex = {
@@ -117,16 +124,7 @@ export const codexRegistration = {
         (await discovery.read(options, repository)).readiness,
       policy: async (_settings?: SharedSettings, repository?: string) =>
         (await discovery.read({}, repository)).policy,
-      models: (
-        settings?: SharedSettings,
-        repository?: string,
-        refresh?: boolean,
-      ) => discovery.models(refresh, repository, projectConfig(settings)),
-      modelCatalog: (
-        settings?: SharedSettings,
-        repository?: string,
-        refresh?: boolean,
-      ) => discovery.catalog(refresh, repository, projectConfig(settings)),
+      ...modelReads,
       taskModels(task: Task) {
         const options = storedOptions.parse(task.provider_options?.codex);
 

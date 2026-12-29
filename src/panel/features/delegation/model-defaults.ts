@@ -25,12 +25,16 @@ import { reasoningLevels } from "../../../core/shared/tasks/reasoning.ts";
 import type { Defaults, Worker } from "../../app/state/types.ts";
 import type { TaskWorker } from "./delegation.ts";
 
-function canValidate(worker: Worker | undefined, model?: ModelChoice) {
-  return !!model && !worker?.models_partial && !worker?.model_discovery_error;
-}
-
-function noLongerListed(worker: Worker | undefined, model: string) {
-  return worker?.removed_models?.includes(model);
+function catalogState(
+  worker: Worker | undefined,
+  id: string,
+  model?: ModelChoice,
+) {
+  return {
+    removed: worker?.removed_models?.includes(id),
+    canValidate:
+      !!model && !worker?.models_partial && !worker?.model_discovery_error,
+  };
 }
 
 /**
@@ -86,8 +90,7 @@ export function modelDefaults(
     // Show Default if the model doesn't support the cap itself.
     reasoning: supported.find((level) => level === reasoning),
     workerInfo,
-    removed: noLongerListed(workerInfo, runs),
-    canValidate: canValidate(workerInfo, metadata),
+    ...catalogState(workerInfo, runs, metadata),
     metadata,
     supported,
     cap,

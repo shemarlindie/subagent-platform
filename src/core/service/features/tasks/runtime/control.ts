@@ -98,8 +98,8 @@ import {
   rootReply,
 } from "./turn-outcome.ts";
 import { countTurn } from "./turn-startup.ts";
-import { WorkerCatalogs } from "./worker-catalogs.ts";
-import { readWorkers, worker, type CatalogRead } from "./worker-status.ts";
+import { WorkerCatalogs, type CatalogRead } from "./worker-catalogs.ts";
+import { readWorkers, worker } from "./worker-status.ts";
 
 const followUpHeld = (task: Task) =>
   task.retry_pending || !!uncertainSteer(task);
@@ -219,16 +219,9 @@ export class Control {
         this.projectSettingsChanged(provider.id, repository),
       );
 
-      provider.projectSettings?.watchAccount?.((repository) => {
-        this.catalogs.invalidate({
-          provider: provider.id,
-          repository,
-        });
-
-        this.taskModels.clear();
-        this.folderTrustRevision = randomUUID();
-        store.sharedChanged();
-      });
+      provider.projectSettings?.watchAccount?.((repository) =>
+        this.invalidateDiscovery(provider.id, repository),
+      );
     }
   }
 
@@ -238,18 +231,26 @@ export class Control {
     repository?: string,
     owner?: string,
   ) {
-    this.folderTrustRevision = randomUUID();
-    this.taskModels.clear();
-
-    // Registry changes are scoped by the grant revision on each checkout.
-    if (providerId) {
-      this.catalogs.invalidate({ provider: providerId, repository, owner });
-    }
-
     for (const provider of this.providers.values()) {
       if (!providerId || provider.id === providerId) {
         provider.projectSettings?.clear();
       }
+    }
+
+    this.invalidateDiscovery(providerId, repository, owner);
+  }
+
+  private invalidateDiscovery(
+    provider?: string,
+    repository?: string,
+    owner?: string,
+  ) {
+    this.folderTrustRevision = randomUUID();
+    this.taskModels.clear();
+
+    // Registry changes are scoped by the grant revision on each checkout.
+    if (provider) {
+      this.catalogs.invalidate({ provider, repository, owner });
     }
 
     this.store.sharedChanged();
@@ -335,7 +336,7 @@ export class Control {
   async availableWorkers(
     owner: string,
     repository?: string,
-    catalog?: CatalogRead,
+    catalog?: CatalogRead | "omit",
   ) {
     return readWorkers(this, owner, repository, catalog);
   }

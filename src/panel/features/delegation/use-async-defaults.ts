@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useWatch, type UseFormReturn } from "react-hook-form";
 
 import { modelProvider } from "../../../core/shared/providers/model-provider.ts";
-import { catalogEntry } from "../../../core/shared/providers/policy.ts";
 import { profileModel } from "../../../core/shared/settings/model-defaults.ts";
 import type { Defaults, Worker } from "../../app/state/types.ts";
 import type { DelegateValues } from "./delegate-values.ts";
@@ -72,30 +71,13 @@ function useDraftWorker(
     remember(undefined);
   }
 
-  return useMemo(() => {
-    if (held) return workerFor(held, profile, workers);
-
-    if (!owner && target && target !== "default" && workers.length > 1) {
-      const pending = workers.some((w) => w.models_pending);
-
-      const partial = workers.some(
-        (w) => w.models_partial && catalogEntry(w.models ?? [], target),
-      );
-
-      if (pending || partial) {
-        return {
-          provider: "",
-          profile,
-          info: undefined,
-          modelIssue: pending
-            ? "Waiting for a worker to list this model."
-            : "Choose the model under its worker before starting.",
-        };
-      }
-    }
-
-    return taskWorker({ profile, model }, defaults, workers);
-  }, [held, owner, profile, model, target, defaults, workers]);
+  return useMemo(
+    () =>
+      held
+        ? workerFor(held, profile, workers)
+        : taskWorker({ profile, model }, defaults, workers),
+    [held, profile, model, defaults, workers],
+  );
 }
 
 /** Resolve the task worker and keep permission choices scoped to that worker. */

@@ -28,31 +28,30 @@ export function splitModel(value: string) {
     : { model: value };
 }
 
-/**
- * The provider a model belongs to: its tag, or the only catalog that lists a
- * bare ID. If a complete update confirmed its removal, retain the previous
- * worker for that choice. Service routing only receives fresh global models
- * without the panel's removal history.
- */
+/** Only complete catalogs can assign a task to a worker. */
 export function modelProvider(value: string, catalogs: ModelCatalog[]) {
+  return displayModelProvider(
+    value,
+    catalogs.filter((c) => !c.models_partial),
+  );
+}
+
+/** Match a saved ID for display, including the last worker that listed it. */
+export function displayModelProvider(value: string, catalogs: ModelCatalog[]) {
   const { provider, model } = splitModel(value);
   if (provider || !model || model === "default") return provider;
 
-  const owners = catalogs.filter(
-    ({ models, models_partial }) =>
-      !models_partial &&
-      models?.some(
-        (choice) => choice.value === model || choice.resolvedModel === model,
-      ),
+  const owners = catalogs.filter(({ models }) =>
+    models?.some(
+      (choice) => choice.value === model || choice.resolvedModel === model,
+    ),
   );
 
   if (owners.length) {
     return owners.length === 1 ? owners[0]?.provider : undefined;
   }
 
-  const removed = catalogs.filter(
-    (c) => !c.models_partial && c.removed_models?.includes(model),
-  );
+  const removed = catalogs.filter((c) => c.removed_models?.includes(model));
 
   return removed.length === 1 ? removed[0]?.provider : undefined;
 }

@@ -422,12 +422,7 @@ export class ClaudeDiscovery {
           this.account = account;
 
           models = await withSpeeds(session, initialized, () =>
-            savedSettings(
-              claude_code_settings,
-              cwd,
-              this.resolve,
-              settingSources,
-            ),
+            savedSettings(claude_code_settings, cwd, resolve),
           );
         } else {
           models = [];

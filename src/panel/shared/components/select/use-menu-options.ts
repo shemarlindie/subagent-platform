@@ -1,13 +1,17 @@
 import { useState } from "react";
 
-/** Hold only the visible choices. Validation continues to use the latest worker policy. */
-export function useMenuOptions<T>(options: T, stable = true) {
-  const [opened, setOpened] = useState<T>();
+/** Hold the first real list while open. Policy checks keep using live values. */
+export function useMenuOptions<T>(options: T, stable?: boolean) {
+  // A menu opened before its first suggestions arrive has no list to hold yet.
+  const [opened, setOpened] = useState<T | null>();
+  const snapshot = stable ? options : null;
+  if (opened === null && stable) setOpened(options);
 
   return {
     open: opened !== undefined,
     options: opened ?? options,
-    onOpenChange: (open: boolean) =>
-      setOpened(open && stable ? options : undefined),
+    onOpenChange: (open: boolean) => {
+      if (stable !== undefined) setOpened(open ? snapshot : undefined);
+    },
   };
 }

@@ -5,8 +5,7 @@ import { approvedFolder } from "../../projects/projects.ts";
 import type { Provider } from "../../providers/types.ts";
 import type { Control } from "./control.ts";
 import { inspectProject } from "./project-check.ts";
-
-export type CatalogRead = "read" | "omit" | "refresh" | "display";
+import type { CatalogRead } from "./worker-catalogs.ts";
 
 export const worker = (p: Provider) => ({
   provider: p.id,
@@ -21,15 +20,9 @@ export const worker = (p: Provider) => ({
 async function workerStatus(
   provider: Provider,
   settings: SharedSettings,
-  {
-    current,
-    repository,
-    catalog,
-  }: {
-    current: () => boolean;
-    repository?: string;
-    catalog?: CatalogRead;
-  },
+  repository: string | undefined,
+  catalog: CatalogRead | "omit",
+  current: () => boolean,
 ): Promise<WorkerStatus> {
   const refresh = catalog === "refresh";
 
@@ -65,13 +58,8 @@ async function workerStatus(
   const [result] = await Promise.all([lookup.catch(() => undefined), metadata]);
   if (!current()) return {};
 
-  const policy = await provider
-    .policy?.(settings, repository)
-    .catch(() => undefined);
-
   return {
     ...known,
-    ...(policy && { policy }),
     ...(result
       ? {
           models: result.models,
@@ -101,7 +89,7 @@ export async function readWorkers(
   c: Control,
   owner: string,
   repository?: string,
-  catalog: CatalogRead = "read",
+  catalog: CatalogRead | "omit" = "read",
 ): Promise<ListedWorker[]> {
   const revision = c.folderTrustRevision;
   const current = () => c.folderTrustRevision === revision;
@@ -127,25 +115,23 @@ export async function readWorkers(
 
     const installed = JSON.stringify(installation?.details);
     c.catalogs.installation(provider.id, installed);
-    const base = { ...worker(provider), readiness: installation };
-    if (catalog === "omit" && pending) return base;
+
+    if (catalog === "omit" && pending) {
+      return { ...worker(provider), readiness: installation };
+    }
 
     const load = (active: () => boolean) =>
-      workerStatus(provider, settings, {
-        current: () => {
-          if (!active()) return false;
-          if (!project || pending) return true;
+      workerStatus(provider, settings, checkout, catalog, () => {
+        if (!active()) return false;
+        if (!project || pending) return true;
 
-          try {
-            project.check();
+        try {
+          project.check();
 
-            return true;
-          } catch {
-            return false;
-          }
-        },
-        repository: checkout,
-        catalog,
+          return true;
+        } catch {
+          return false;
+        }
       });
 
     const status =
@@ -168,9 +154,11 @@ export async function readWorkers(
           );
 
     // A project can supply credentials. Only installation can block its review.
-    return pending
-      ? { ...status, ...base }
-      : { ...worker(provider), ...status };
+    return {
+      ...worker(provider),
+      ...status,
+      ...(pending && { readiness: installation }),
+    };
   }
 
   const workers = await Promise.all([...c.providers.values()].map(read));

@@ -374,6 +374,9 @@ test("a bare profile waits for a match and keeps that worker through a refresh a
 
   await update(expired);
   assert.equal(start.getAttribute("aria-disabled"), "true");
+  await update({ models: [], models_partial: true, removed_models: ["other"] });
+  await screen.findByText(/Choose a listed model/);
+  assert.equal(start.getAttribute("aria-disabled"), "true");
   await update({ models: [choice] });
   await screen.findByText(/Runs on Fixture/);
   await update(expired);

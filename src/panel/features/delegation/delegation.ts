@@ -1,4 +1,11 @@
-import { taskProvider } from "../../../core/shared/settings/model-defaults.ts";
+import {
+  displayModelProvider,
+  modelProvider,
+} from "../../../core/shared/providers/model-provider.ts";
+import {
+  profileModel,
+  taskProvider,
+} from "../../../core/shared/settings/model-defaults.ts";
 import { selectedTask } from "../../app/state/selectors.ts";
 import type {
   Defaults,
@@ -95,16 +102,41 @@ export function taskWorker(
   { profile, model }: Pick<DelegateValues, "profile" | "model">,
   defaults: Defaults | undefined,
   workers: Worker[],
-) {
-  const provider =
-    defaults && profile
-      ? taskProvider(
-          defaults,
-          { profile, model: model.trim() },
-          workers,
-          workers.map((worker) => worker.provider),
-        )
-      : "";
+): TaskWorker {
+  if (!defaults || !profile) return workerFor("", profile, workers);
+
+  model = model.trim();
+  const target = model || profileModel(defaults, profile);
+
+  if (
+    target &&
+    target !== "default" &&
+    workers.length > 1 &&
+    !modelProvider(target, workers)
+  ) {
+    const pending = workers.some((w) => w.models_pending);
+
+    const partial = workers.some(
+      (w) => w.models_partial && displayModelProvider(target, [w]),
+    );
+
+    if (pending || partial) {
+      return {
+        provider: "",
+        profile,
+        modelIssue: pending
+          ? "Waiting for a worker to list this model."
+          : "Choose a listed model or enter a worker and model in Advanced task, such as codex:gpt-6-luna.",
+      };
+    }
+  }
+
+  const provider = taskProvider(
+    defaults,
+    { profile, model },
+    workers,
+    workers.map((w) => w.provider),
+  );
 
   return workerFor(provider, profile, workers);
 }

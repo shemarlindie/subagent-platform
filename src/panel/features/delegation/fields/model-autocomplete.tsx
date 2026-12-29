@@ -78,18 +78,17 @@ export function ModelAutocomplete({
     },
   });
 
-  const menu = useMenuOptions(groups);
-  const suggestions = menu.options.length ? menu.options : groups;
+  const menu = useMenuOptions(groups, groups.length > 0);
 
   // An unmatched custom ID closes the menu so the rest of the form stays usable.
-  const hasMatches = suggestions.some(({ items }) =>
+  const hasMatches = menu.options.some(({ items }) =>
     items.some((model) => matches(model, field.value)),
   );
 
   return (
     <>
       <Autocomplete.Root
-        items={suggestions}
+        items={menu.options}
         value={field.value}
         onValueChange={field.onChange}
         itemToStringValue={(model: ModelChoice) => model.value}
@@ -111,7 +110,7 @@ export function ModelAutocomplete({
             fieldState.error ? "model-error" : undefined,
           )}
         />
-        {suggestions.length > 0 && (
+        {menu.options.length > 0 && (
           <Autocomplete.Portal>
             <Autocomplete.Positioner
               className="autocomplete-positioner"

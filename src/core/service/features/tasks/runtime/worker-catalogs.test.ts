@@ -5,6 +5,8 @@ import { WorkerCatalogs } from "./worker-catalogs.ts";
 
 const scope = { owner: "alice", provider: "codex" };
 
+const policy = { managed: true, blocked: [], notes: [] };
+
 const models = ["one", "two"].map((value) => ({
   value,
   displayName: value,
@@ -23,7 +25,6 @@ test("expired choices refresh once, stay out of routing and survive incomplete r
   await read({ models: first, models_partial: true });
   expect(cache.get("alice")).toEqual([]);
   const readiness = { ready: true, details: {} };
-  const policy = { managed: true, blocked: [], notes: [] };
   await read({ models, readiness, policy });
   clock.mockReturnValue(300_001);
   const pending = Promise.withResolvers<WorkerStatus>();
@@ -53,29 +54,44 @@ test("expired choices refresh once, stay out of routing and survive incomplete r
   expect(
     (await read({ model_discovery_error: "offline" })).removed_models,
   ).toEqual(["two"]);
+});
 
+test("failed policy reads keep the last limits until the worker clears them", async () => {
+  const published = Promise.withResolvers<void>();
+  const cache = new WorkerCatalogs(() => published.resolve());
+  const load = async () => ({ models });
+  await cache.read(scope, "read", load);
   const next = Promise.withResolvers<WorkerStatus["policy"]>();
 
-  const displayed = await cache.read(
-    scope,
-    "display",
-    load,
-    () => next.promise,
-  );
+  const read = () => next.promise;
+  const displayed = await cache.read(scope, "display", load, read);
 
-  expect(displayed.models).toEqual(first);
-  const published = Promise.withResolvers<void>();
-  changed.mockImplementationOnce(() => published.resolve());
+  expect(displayed.models).toEqual(models);
   next.resolve(policy);
   await published.promise;
 
-  const failed = async () => {
-    throw new Error("Policy read failed");
-  };
+  const failed = vi.fn().mockRejectedValue(new Error("Policy read failed"));
 
-  expect((await cache.read(scope, "read", load, failed)).policy).toEqual(
+  for (const mode of ["read", "refresh"] as const) {
+    expect((await cache.read(scope, mode, load, failed)).policy).toEqual(
+      policy,
+    );
+  }
+
+  const offline = async () => ({ readiness: { ready: false, details: {} } });
+
+  expect((await cache.read(scope, "refresh", offline, failed)).policy).toEqual(
     policy,
   );
+
+  const cleared = await cache.read(
+    scope,
+    "refresh",
+    load,
+    async () => undefined,
+  );
+
+  expect(cleared.policy).toBeUndefined();
 });
 
 test("revoked linked checkouts cannot republish late results or evict global choices", async () => {

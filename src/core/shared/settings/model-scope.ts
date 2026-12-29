@@ -3,6 +3,7 @@ import {
   providerMetadata,
 } from "../providers/metadata.ts";
 import {
+  displayModelProvider,
   modelProvider,
   splitModel,
   taggedModel,
@@ -59,32 +60,45 @@ const modelOption = (
   keywords: modelSearchKeywords(provider),
 });
 
-/**
- * A profile's model choices: every provider's models, tagged with their
- * provider and listed under its name. A bare saved ID stays the value of the
- * option it matches, so that option shows as selected. One that several
- * providers list, such as `default`, matches on `provider`, where it runs.
- */
-function profileChoices(catalogs: Catalog[], saved: string, provider: string) {
-  const owner = modelProvider(saved, catalogs) ?? provider;
+/** Keep the saved ID on the matching option, even when the worker refreshes its list. */
+function scopeChoices(
+  catalogs: Catalog[],
+  saved: string,
+  provider: string,
+  providerScope: boolean,
+) {
+  const owner = modelProvider(saved, catalogs);
 
-  const models = catalogs.find(({ provider }) => provider === owner)?.models;
+  const selected = providerScope
+    ? provider
+    : (owner ?? displayModelProvider(saved, catalogs) ?? provider);
 
-  const match = catalogEntry(models ?? [], splitModel(saved).model);
+  const catalog = catalogs.find((c) => c.provider === selected);
+  const id = splitModel(saved).model;
+  const match = catalogEntry(catalog?.models ?? [], id);
 
-  return catalogs.flatMap(({ provider, models = [] }) => {
-    const group =
-      providerMetadata(provider)?.displayName ?? titleCase(provider);
+  const choices = catalogs.flatMap(({ provider: worker, models = [] }) => {
+    if (providerScope && worker !== provider) return [];
 
-    return models.map((model) =>
-      modelOption(
-        model,
-        model === match ? saved : taggedModel(provider, model.value),
-        provider,
-        group,
-      ),
-    );
+    const group = providerScope
+      ? undefined
+      : (providerMetadata(worker)?.displayName ?? titleCase(worker));
+
+    return models.map((model) => {
+      const value = providerScope
+        ? model.value
+        : taggedModel(worker, model.value);
+
+      return modelOption(model, model === match ? saved : value, worker, group);
+    });
   });
+
+  return {
+    owner,
+    id,
+    choices,
+    ...(catalog?.removed_models?.includes(id) && { hint: "No longer listed." }),
+  };
 }
 
 /**
@@ -106,12 +120,6 @@ function modelChoices(
       ? [{ value: saved, label: splitModel(saved).model }]
       : []),
   ];
-}
-
-function modelListing(catalog: Catalog | undefined, model: string) {
-  return catalog?.removed_models?.includes(model)
-    ? { hint: "No longer listed." }
-    : {};
 }
 
 /**
@@ -161,16 +169,13 @@ function modelScope(
     : runtimeDefault(models).model;
 
   const inheritEffort = allows(parent?.reasoning_effort) ?? preferred;
-  const owner = modelProvider(saved, catalogs);
 
-  const savedId = splitModel(saved).model;
-  const match = catalogEntry(models, savedId);
-
-  const choices = providerScope
-    ? models.map((model) =>
-        modelOption(model, model === match ? saved : model.value, scope),
-      )
-    : profileChoices(catalogs, saved, provider);
+  const { owner, id, choices, hint } = scopeChoices(
+    catalogs,
+    saved,
+    provider,
+    providerScope,
+  );
 
   const label = titleCase(scope);
 
@@ -181,7 +186,7 @@ function modelScope(
 
   const excluded =
     (!owner || owner === provider) &&
-    !modelAllowed(catalog?.policy, models, savedId);
+    !modelAllowed(catalog?.policy, models, id);
 
   const row: ModelScope = {
     id: scope,
@@ -191,7 +196,7 @@ function modelScope(
       label: `${label} model`,
       options: modelChoices(choices, saved, inheritModel),
       ...(limited && { footer: MODELS_LIMITED }),
-      ...modelListing(catalog, savedId),
+      hint,
       ...(excluded && {
         warning:
           "Managed policy doesn't allow this model. New tasks use the default.",

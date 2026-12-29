@@ -75,7 +75,7 @@ export function ChipSelect({
   iconOnly = false,
   searchable = false,
   itemsLabel,
-  stableWhileOpen = false,
+  stableWhileOpen,
 }: ChipSelectProps) {
   const menu = useMenuOptions(options, stableWhileOpen);
   const selected = menu.options.find((option) => option.value === value);
