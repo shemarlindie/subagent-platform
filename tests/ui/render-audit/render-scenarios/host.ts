@@ -60,17 +60,8 @@ export const hostScenarios: Scenario[] = [
     label: "The service errors",
     group: "Host",
     change: async ({ controller, transport }) => {
-      const read = transport.tool.bind(transport);
-
-      transport.tool = async <T>(
-        name: string,
-        args?: Record<string, unknown>,
-      ) => {
-        if (name === "app_wait_for_updates") {
-          throw new Error("Service unavailable");
-        }
-
-        return read<T>(name, args);
+      transport.handlers.app_wait_for_updates = () => {
+        throw new Error("Service unavailable");
       };
 
       await act(() => controller.refresh().catch(controller.report));

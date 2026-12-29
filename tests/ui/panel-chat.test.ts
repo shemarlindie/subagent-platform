@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { expect } from "vitest";
 
 import { previewTurnFiles } from "../../dev/panel/scenarios/turn-files.ts";
@@ -147,7 +146,7 @@ test("turn totals include folded files and the recording note follows the visibl
 
   const more = screen.getByRole("button", { name: "Show 2 more files" });
   assertAbsent(screen.queryByRole("group", { name: /incomplete\.bin/ }));
-  assert.ok(screen.getByText(/file and command edits/));
+  screen.getByText(/file and command edits/);
   more.focus();
   await user.keyboard("{Enter}");
 
@@ -155,10 +154,10 @@ test("turn totals include folded files and the recording note follows the visibl
     screen.getByRole("group", { name: /incomplete\.bin/ }),
   );
 
-  assert.ok(screen.getByText("Not recorded"));
+  screen.getByText("Not recorded");
   assertAbsent(screen.queryByText(/file and command edits/));
   await user.click(header);
-  assert.ok(screen.getByText(/file and command edits/));
+  screen.getByText(/file and command edits/);
   await user.keyboard("{Enter}");
   await user.click(screen.getByRole("button", { name: "Show less" }));
   assertAbsent(screen.queryByRole("group", { name: /modified\.txt/ }));
@@ -189,6 +188,15 @@ test("a failure grouped with progress still shows the outcome’s file summary",
   assert.ok(row.textContent?.includes("retry.test.ts"));
 });
 
+async function openReplyDialog(
+  user: Awaited<ReturnType<typeof setup>>["user"],
+) {
+  const name = "Ask Codex about this reply";
+  await user.click(screen.getByRole("button", { name }));
+
+  return screen.findByRole("dialog", { name });
+}
+
 test("Ask Codex about an older reply prepares that reply and sends only the edited draft", async (t) => {
   const { controller, transport, user } = await setup(
     t,
@@ -214,13 +222,7 @@ test("Ask Codex about an older reply prepares that reply and sends only the edit
     { conversation: "thread-one" },
   );
 
-  await user.click(
-    screen.getByRole("button", { name: "Ask Codex about this reply" }),
-  );
-
-  const dialog = await screen.findByRole("dialog", {
-    name: "Ask Codex about this reply",
-  });
+  const dialog = await openReplyDialog(user);
 
   const field = within(dialog).getByRole<HTMLTextAreaElement>("textbox", {
     name: "Message",
@@ -264,15 +266,7 @@ test("closing a reply handoff sends nothing and hosts without message support ca
 
   const sharedBeforeClick = [...transport.shared];
 
-  await user.click(
-    screen.getByRole("button", {
-      name: "Ask Codex about this reply",
-    }),
-  );
-
-  const dialog = await screen.findByRole("dialog", {
-    name: "Ask Codex about this reply",
-  });
+  const dialog = await openReplyDialog(user);
 
   expect(
     within(dialog).queryByRole("button", {
@@ -307,17 +301,8 @@ test("a standalone reply handoff copies the edited message without sending", asy
   );
 
   const writeText = vi.spyOn(navigator.clipboard, "writeText");
-  t.onTestFinished(() => writeText.mockRestore());
 
-  await user.click(
-    screen.getByRole("button", {
-      name: "Ask Codex about this reply",
-    }),
-  );
-
-  const dialog = await screen.findByRole("dialog", {
-    name: "Ask Codex about this reply",
-  });
+  const dialog = await openReplyDialog(user);
 
   const field = within(dialog).getByRole("textbox", { name: "Message" });
   await user.clear(field);
@@ -406,14 +391,14 @@ test("View activity scrolls to a recent turn and reads an older one on its own",
   await user.click(screen.getByRole("tab", { name: "Chat" }));
   await user.click(first);
 
-  assert.ok(await screen.findByText("Showing activity for"));
+  await screen.findByText("Showing activity for");
 
-  assert.deepEqual(
-    transport.calls.find((call) => call.name === "app_get_turn_activity")?.args,
-    { task_id: "one", turn: 1 },
-  );
+  assert.deepEqual(transport.callsFor("app_get_turn_activity")[0]?.args, {
+    task_id: "one",
+    turn: 1,
+  });
 
-  assert.ok(screen.getByText("turn 1", { selector: "strong" }));
+  screen.getByText("turn 1", { selector: "strong" });
 
   assert.ok(
     screen.getByText(/Showing the last 200 events of turn 1\./),
@@ -425,7 +410,7 @@ test("View activity scrolls to a recent turn and reads an older one on its own",
   );
 
   assertAbsent(screen.queryByText(/Showing activity for/));
-  assert.ok(screen.getByText(/Showing the most recent 200 events\./));
+  screen.getByText(/Showing the most recent 200 events\./);
 });
 
 test("global mode hides Ask Codex about this reply even when the host can send", async (t) => {
@@ -435,7 +420,7 @@ test("global mode hides Ask Codex about this reply even when the host can send",
     transport.chat = [workerReply("reply", "A global reply.")];
   });
 
-  expect(screen.getByText("A global reply.")).toBeTruthy();
+  screen.getByText("A global reply.");
 
   expect(
     screen.queryByRole("button", { name: "Ask Codex about this reply" }),
@@ -443,9 +428,7 @@ test("global mode hides Ask Codex about this reply even when the host can send",
 
   await user.click(screen.getByRole("button", { name: "Task actions" }));
 
-  expect(
-    await screen.findByRole("menuitem", { name: "Bring to Codex" }),
-  ).toBeTruthy();
+  await screen.findByRole("menuitem", { name: "Bring to Codex" });
 });
 
 test("pending worker updates send only the checked ones and stay counted until Codex reads them", async (t) => {
@@ -525,7 +508,7 @@ test("pending worker updates send only the checked ones and stay counted until C
   expect(message).toContain("Which format should it support?");
 
   // Sending leaves them counted until Codex reads them.
-  assert.ok(screen.getByRole("button", { name: label }));
+  screen.getByRole("button", { name: label });
 
   assert.ok(
     !transport.calls.some((call) => call.name === "app_mark_updates_seen"),
