@@ -12,6 +12,7 @@ import {
 } from "./identity.ts";
 import { rotateStartupLog } from "./log-rotation.ts";
 import { readServiceMetadata } from "./metadata.ts";
+import { parseLoopbackOrigin } from "./network.ts";
 import { freeLoopbackPort, PortInUseError } from "./port.ts";
 import { ensureDataDirectory } from "./private-storage.ts";
 import { isProcessRunning } from "./process-info.ts";
@@ -35,17 +36,9 @@ const maxLaunches = 3;
 const startupTimeout = 15_000;
 
 function loopbackUrl(origin: string) {
-  const url = new URL(origin);
+  const url = parseLoopbackOrigin(origin);
 
-  if (
-    url.protocol !== "http:" ||
-    !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
-    url.username ||
-    url.password ||
-    url.pathname !== "/" ||
-    url.search ||
-    url.hash
-  ) {
+  if (!url) {
     throw new Error(
       "Local stdio proxy requires a plain loopback HTTP service origin",
     );
@@ -61,9 +54,6 @@ async function probe(data: string, url: URL) {
   const foreign = (cause?: unknown) =>
     new PortInUseError(Number(url.port || 80), { cause });
 
-  const dropped = (cause: unknown) =>
-    new ServiceTransitionError("The service dropped the connection", { cause });
-
   const challenge = newChallenge();
   const signal = AbortSignal.timeout(1000);
   let response: Response;
@@ -76,9 +66,7 @@ async function probe(data: string, url: URL) {
     });
   } catch (error) {
     signal.throwIfAborted();
-    const failure = connectionFailure(error);
-    if (failure === "refused") throw error;
-    if (failure === "dropped") throw dropped(error);
+    if (connectionFailure(error)) throw error;
 
     throw foreign(error);
   }
@@ -87,7 +75,9 @@ async function probe(data: string, url: URL) {
     signal.throwIfAborted();
     if (error instanceof SyntaxError) throw foreign(error);
     // An interrupted response, like a dropped socket, can come from our own service.
-    throw dropped(error);
+    throw new ServiceTransitionError("The service dropped the connection", {
+      cause: error,
+    });
   });
 
   if (health?.service !== "subagent-platform") throw foreign();
@@ -278,7 +268,9 @@ function afterFailure(
 ) {
   const failure = connectionFailure(error);
 
-  if (error instanceof ServiceTransitionError) return "wait";
+  if (failure === "dropped" || error instanceof ServiceTransitionError) {
+    return "wait";
+  }
 
   if (failure === "refused" && !target.explicit) return "launch";
   if (error instanceof PortInUseError && !target.pinned) return "relocate";
@@ -327,9 +319,10 @@ export async function connectService(): Promise<ServiceConnection> {
       const connection = await tryService(data, url, target.explicit);
       if (connection) return connection;
 
-      // A drain can outlast the startup window. Give its replacement a full one.
-      if (launches >= maxLaunches) break;
+      // A drain can outlast the startup window. Probe again in case another
+      // launcher already started the replacement.
       deadline = Date.now() + startupTimeout;
+      continue;
     } catch (error) {
       last = error;
       const action = afterFailure(error, target, first);

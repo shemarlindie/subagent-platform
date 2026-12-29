@@ -607,13 +607,15 @@ test.for(["recovery", "dropped connection"] as const)(
   async (reason, t) => {
     const dir = await data(t);
     let probes = 0;
-    let authenticated = false;
+    let authChecks = 0;
     const recovering = reason === "recovery";
 
     const origin = await fake(t, (req, res) => {
       if (req.url !== "/health") {
-        authenticated = req.headers.authorization === "Bearer recovery-token";
-        res.end("{}");
+        assert.equal(req.headers.authorization, "Bearer recovery-token");
+        authChecks++;
+        if (!recovering && authChecks === 1) req.socket.destroy();
+        else res.end("{}");
 
         return;
       }
@@ -653,8 +655,8 @@ test.for(["recovery", "dropped connection"] as const)(
     });
 
     assert.deepEqual(result, { origin, token: "recovery-token" });
-    assert.equal(probes, 3);
-    assert.equal(authenticated, true);
+    assert.equal(probes, recovering ? 3 : 4);
+    assert.equal(authChecks, recovering ? 1 : 2);
     await assert.rejects(access(join(dir, "service.log")));
   },
 );
