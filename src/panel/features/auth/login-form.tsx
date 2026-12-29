@@ -8,6 +8,7 @@ import {
 } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
 import { Field } from "../../shared/forms/fields.tsx";
+import { errorMessage } from "../../shared/utils/error-message.ts";
 
 type LoginValues = { token: string };
 
@@ -29,7 +30,7 @@ export function LoginForm() {
       await controller.login(values.token);
       reset();
     } catch (error) {
-      setError(String(error));
+      setError(errorMessage(error));
     }
   };
 
