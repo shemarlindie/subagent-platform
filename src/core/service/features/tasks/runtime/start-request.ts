@@ -3,6 +3,7 @@ import type { SharedSettings } from "../../../../shared/settings/settings-schema
 import type { Start, Task } from "../../../../shared/tasks/model.ts";
 import { generateTaskTitle } from "../../../../shared/tasks/task-title.ts";
 import { logEvent } from "../../../platform/logging/logger.ts";
+import type { TaskPreparation } from "../../providers/task-policy.ts";
 import type { Provider } from "../../providers/types.ts";
 import { validateBudgets } from "./budget.ts";
 import {
@@ -12,12 +13,8 @@ import {
 } from "./policy-check.ts";
 
 /** Validate user and agent choices without asking a worker to start. */
-export function prepareRequest(
-  provider: Provider,
-  input: Start,
-  defaults: SharedSettings,
-  authority: Task["created_by"],
-) {
+export function prepareRequest(provider: Provider, context: TaskPreparation) {
+  const { input, defaults } = context;
   const description = input.description.trim();
   if (!description) throw new Error("Task description is required");
 
@@ -35,8 +32,7 @@ export function prepareRequest(
 
   return {
     // Only a deferred start needs a safe, validated task to display before discovery.
-    ...(provider.projectSettings &&
-      provider.taskPolicy.prepareStart({ input, defaults, authority })),
+    ...(provider.projectSettings && provider.taskPolicy.prepareStart(context)),
     title: generateTaskTitle(description),
     description,
     ...(instructions && { profile_instructions: instructions }),
@@ -131,6 +127,7 @@ export async function resolveStart(
   // Policy may have replaced the saved effort, so check the one that runs.
   const options = provider.taskPolicy.prepareStart({
     input: { ...input, model, reasoning_effort: effort },
+    explicitEffort: requested.effort,
     defaults,
     authority,
   });

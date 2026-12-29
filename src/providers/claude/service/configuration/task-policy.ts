@@ -11,6 +11,7 @@ import {
   optionsForProvider,
   withProviderOptions,
 } from "../../../../core/shared/providers/options.ts";
+import { supportsClaudeEffort } from "../../shared/metadata.ts";
 import {
   exceedsPermission,
   resolveClaudePermission,
@@ -157,16 +158,19 @@ export const claudeTaskPolicy = {
       );
     }
 
-    if (
-      input.reasoning_effort &&
-      ["none", "minimal"].includes(input.reasoning_effort)
-    ) {
+    const unsupported =
+      input.reasoning_effort && !supportsClaudeEffort(input.reasoning_effort);
+
+    if (unsupported && context.explicitEffort) {
       throw new Error(
         "Claude reasoning must be low, medium, high, xhigh or max",
       );
     }
 
-    return { provider_options: claudeStartOptions(context, "claude") };
+    return {
+      provider_options: claudeStartOptions(context, "claude"),
+      ...(unsupported && { reasoning_effort: undefined }),
+    };
   },
   parentMayApprove: (task) =>
     readClaudeTaskOptions(task).approval_decider === "parent_agent",

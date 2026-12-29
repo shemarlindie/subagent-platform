@@ -9,6 +9,7 @@ import {
 
 export interface TaskPreparation {
   input: Start;
+  explicitEffort: boolean;
   defaults: SharedSettings;
   authority: InputAuthority;
 }

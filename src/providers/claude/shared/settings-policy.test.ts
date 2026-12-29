@@ -236,6 +236,7 @@ test("a default model without reasoning levels names the reasoning apart", () =>
       ...policy,
       default_model: { id: "claude-sonnet-5-5", name: "Sonnet 5.5" },
       default_effort: "high",
+      model_default_effort: { sonnet: "low" },
     },
     catalog,
   );
@@ -334,6 +335,18 @@ test("the managed default is Claude's Inherit", () => {
 });
 
 test("a model's managed reasoning shows where Inherit lands on it", () => {
+  const applied = sections(
+    {},
+    {
+      ...policy,
+      available_models: ["sonnet"],
+      model_default_effort: { "claude-sonnet-5-5": "low" },
+    },
+    runtimeCatalog("claude-sonnet-5-5", "low"),
+  );
+
+  assert.match(help(applied, "models") ?? "", /managed default reasoning, Low/);
+
   const perModel = { ...policy, model_default_effort: { haiku: "low" } };
   const claude = { model: "haiku", reasoning_effort: "high" };
 
@@ -371,6 +384,39 @@ test("a model's managed reasoning shows where Inherit lands on it", () => {
         label === "Default reasoning" &&
         detail === "Medium, and Low for haiku.",
     ),
+  );
+});
+
+test("a profile inherits the runtime model and reasoning when policy excludes the saved provider model", () => {
+  const rows = scopes(
+    sections(
+      { models: { providers: { claude: { model: "opus" } } } },
+      { ...policy, available_models: ["sonnet"] },
+      runtimeCatalog("claude-sonnet-5-5", "medium").filter(
+        (model) => model.value !== "opus",
+      ),
+    ),
+  );
+
+  assert.match(rows.claude?.model.warning ?? "", /doesn't allow/);
+
+  assert.equal(
+    rows.reviewer?.model.options?.[0]?.label,
+    "Inherit (Sonnet 5.5)",
+  );
+
+  assert.equal(rows.reviewer?.effort.options[0]?.label, "Inherit (Medium)");
+});
+
+test("only profiles offer reasoning levels for other providers when Claude's catalog is missing", () => {
+  const rows = scopes(sections({}, null, []));
+
+  assert.ok(
+    !rows.claude?.effort.options.some((option) => option.value === "minimal"),
+  );
+
+  assert.ok(
+    rows.reviewer?.effort.options.some((option) => option.value === "minimal"),
   );
 });
 

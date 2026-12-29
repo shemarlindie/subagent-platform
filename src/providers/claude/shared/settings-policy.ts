@@ -65,12 +65,17 @@ export function inheritHelp(
 ): string[] {
   const managedModel = policy?.default_model?.name;
   const model = managedModel ?? defaultModelName(models);
-  const { metadata, inherit } = modelReasoning(models, "default", policy);
+
+  const { metadata, inherit, managedDefault } = modelReasoning(
+    models,
+    "default",
+    policy,
+  );
+
   const reasons = metadata?.supportsEffort !== false;
   const effort = reasons ? inherit() : policy?.default_effort;
 
-  const managedEffort =
-    !!policy?.default_effort || effort !== metadata?.resolvedEffort;
+  const managedEffort = !!managedDefault || effort !== metadata?.resolvedEffort;
 
   if (!model && !effort) {
     return [WORKER_DEFAULTS_HELP];

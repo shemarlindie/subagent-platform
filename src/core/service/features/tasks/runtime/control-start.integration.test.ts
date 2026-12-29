@@ -245,6 +245,7 @@ test("known model effort metadata rejects invalid work before queueing while unk
     },
     {
       value: "limited-effort",
+      resolvedModel: "limited-effort-id",
       displayName: "Limited effort",
       description: "",
       supportedEffortLevels: ["low"],
@@ -261,7 +262,7 @@ test("known model effort metadata rejects invalid work before queueing while unk
 
   assert.equal(store.all().length, 0);
 
-  for (const model of ["no-effort", "limited-effort"]) {
+  for (const model of ["no-effort", "limited-effort", "limited-effort-id"]) {
     await assert.rejects(
       c.start(
         "alice",
@@ -312,59 +313,52 @@ test("known model effort metadata rejects invalid work before queueing while unk
   await until(() => store.get(unavailable.id, "alice").status === "completed");
 });
 
-test("Claude rejects unsupported direct and inherited effort before persisting or running work", async () => {
-  const provider = new TestProvider();
-  provider.id = "claude";
-  provider.taskPolicy = claudeTaskPolicy;
-  provider.metadata = claudeMetadata;
+test("Claude rejects an explicit unsupported level before review and skips a saved one without discovery", async () => {
+  const provider: Provider = new TestProvider({ models: "error" });
+
+  const inspect = vi.fn(async () => ({
+    source: "project",
+    settings: false,
+    servers: false,
+  }));
+
+  provider.projectSettings = { inspect, apply() {}, clear() {} };
   const run = vi.spyOn(provider, "run");
 
-  const { c, store, repo } = await setup(provider);
+  const { c, store, start } = await setupClaude(provider);
 
   for (const reasoning_effort of ["none", "minimal"]) {
-    await assert.rejects(
-      c.start(
-        "alice",
-        {
-          ...input(repo),
-          provider: "claude",
-          reasoning_effort,
-        },
-        testHost,
-      ),
-      /Claude reasoning/,
-    );
-
-    c.settings.update(
-      "alice",
-      {
-        set: { models: { providers: { claude: { reasoning_effort } } } },
-      },
-      testHost,
-    );
-
-    await assert.rejects(
-      c.start("alice", { ...input(repo), provider: "claude" }, testHost),
-      /Claude reasoning/,
-    );
-
-    assert.equal(store.all().length, 0);
-    assert.equal(run.mock.calls.length, 0);
+    await assert.rejects(start({ reasoning_effort }), /Claude reasoning/);
   }
 
-  const task = await c.start(
+  assert.equal(inspect.mock.calls.length, 0);
+  assert.equal(store.all().length, 0);
+  assert.equal(run.mock.calls.length, 0);
+
+  c.settings.update(
     "alice",
     {
-      ...input(repo),
-      provider: "claude",
-      reasoning_effort: "high",
+      set: {
+        models: {
+          providers: { claude: { reasoning_effort: "none" } },
+          profiles: { reviewer: { reasoning_effort: "minimal" } },
+        },
+      },
     },
     testHost,
   );
 
-  await until(() => store.get(task.id, "alice").status === "completed");
-  assert.equal(task.reasoning_effort, "high");
-  assert.equal(run.mock.calls.length, 1);
+  for (const [request, expected] of [
+    [{}, undefined],
+    [{ worker_profile: "reviewer", reasoning_effort: "default" }, undefined],
+    [{ reasoning_effort: "high" }, "high"],
+  ] as const) {
+    const task = await start(request);
+    await until(() => store.get(task.id, "alice").status === "completed");
+    assert.equal(task.reasoning_effort, expected);
+  }
+
+  assert.equal(run.mock.calls.length, 3);
 });
 
 test("task titles come from trimmed descriptions while workers receive full instructions", async () => {
@@ -613,20 +607,24 @@ const managedPolicy: ProviderPolicy = {
 };
 
 /** A provider with Claude's options and the given managed policy. */
-async function underPolicy(
+function underPolicy(
   policy: (() => Promise<ProviderPolicy | undefined>) | undefined,
   models: ModelChoice[] = [
     { value: "haiku", displayName: "Haiku", description: "" },
   ],
 ) {
   const provider: Provider = new TestProvider();
-  provider.id = "claude";
-  provider.taskPolicy = claudeTaskPolicy;
-  provider.metadata = claudeMetadata;
-
   provider.models = async () => models;
 
   if (policy) provider.policy = policy;
+
+  return setupClaude(provider);
+}
+
+async function setupClaude(provider: Provider) {
+  provider.id = "claude";
+  provider.taskPolicy = claudeTaskPolicy;
+  provider.metadata = claudeMetadata;
 
   const context = await setup(provider);
 
