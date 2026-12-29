@@ -11,17 +11,14 @@ import { contentText } from "../../../../core/shared/providers/activity/content-
 import type { ActivityContent } from "../../../../core/shared/providers/activity/types.ts";
 import { normalizedClaudeFields } from "../../shared/responses.ts";
 import { isWorkerTool } from "../runtime/worker-tool-names.ts";
-import {
-  claudeActivityContent,
-  claudeActivityPresentation,
-} from "./activity.ts";
+import { claudeActivityPresentation } from "./activity.ts";
 import {
   childLifecycleEvent,
   childOrigin,
   isAgentTool,
   type ClaudeChildren,
 } from "./child-agents.ts";
-import { record } from "./content.ts";
+import { claudeActivityContent, record } from "./content.ts";
 import { isWebSearchTool, webSearchPreview } from "./web-search.ts";
 
 const fileTools = new Set(["Read", "Write", "Edit", "NotebookEdit"]);
