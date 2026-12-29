@@ -21,48 +21,46 @@ export async function runServiceCli(options: Omit<ServeOptions, "network">) {
   }
 }
 
+/** Report expected startup conflicts without a stack trace. */
 export async function startService(options: ServeOptions) {
   try {
-    await serve(options);
+    await startOrRetry(options);
   } catch (error) {
-    if (error instanceof PortInUseError) return reportPortInUse(error);
-    if (!(error instanceof ExistingServiceError)) throw error;
-    if (await handleExistingService(error)) await retryService(options);
+    if (error instanceof PortInUseError) {
+      logEvent("error", "service.port_in_use", { port: error.port });
+      await flushLogs();
+      writeStartupOutput([{ type: "message", text: error.message }]);
+    } else if (error instanceof ExistingServiceError) {
+      writeStartupOutput([
+        {
+          type: "message",
+          text: "Another live service now owns the data directory.",
+        },
+        {
+          type: "fields",
+          fields: [
+            { label: "PID", value: String(error.pid) },
+            { label: "Lock file", value: error.lockFile },
+          ],
+        },
+      ]);
+    } else {
+      throw error;
+    }
+
+    process.exitCode = 1;
   }
 }
 
-/** Explains a taken port without a stack trace, and fails the command. */
-async function reportPortInUse(error: PortInUseError) {
-  logEvent("error", "service.port_in_use", { port: error.port });
-  await flushLogs();
-  writeStartupOutput([{ type: "message", text: error.message }]);
-  process.exitCode = 1;
-}
-
-async function retryService(options: ServeOptions) {
-  // Separate the retried service banner from the process-conflict output above.
-  process.stderr.write("\n");
-
+/** Offer to stop a verified owner once. Another process may win the retry. */
+async function startOrRetry(options: ServeOptions) {
   try {
     await serve(options);
   } catch (error) {
-    if (error instanceof PortInUseError) return reportPortInUse(error);
     if (!(error instanceof ExistingServiceError)) throw error;
+    if (!(await handleExistingService(error))) return;
 
-    writeStartupOutput([
-      {
-        type: "message",
-        text: "Another live service now owns the data directory.",
-      },
-      {
-        type: "fields",
-        fields: [
-          { label: "PID", value: String(error.pid) },
-          { label: "Lock file", value: error.lockFile },
-        ],
-      },
-    ]);
-
-    process.exitCode = 1;
+    process.stderr.write("\n");
+    await serve(options);
   }
 }

@@ -32,13 +32,13 @@ export type ServiceIdentity = {
   windowsData?: string;
 };
 
-export function serviceIdentity(env = process.env): ServiceIdentity {
+export function serviceIdentity(): ServiceIdentity {
   return {
     version: packageVersion,
     apiVersion: serviceApiVersion,
-    launcher: env[launcherEnv] === "stdio" ? "stdio" : "foreground",
+    launcher: process.env[launcherEnv] === "stdio" ? "stdio" : "foreground",
     installRoot,
-    windowsData: env[windowsDataEnv],
+    windowsData: process.env[windowsDataEnv],
   };
 }
 
