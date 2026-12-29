@@ -139,7 +139,9 @@ export class Settings {
   }
 
   shared(owner: string): SharedSettings {
-    return this.saved(owner);
+    const { hosts: _, ...shared } = this.saved(owner);
+
+    return shared;
   }
 
   /** The settings in one host, with a provider that's still enabled. */
@@ -332,10 +334,10 @@ export class Settings {
   ) {
     const { set } = settingsUpdateSchema().parse(input);
 
+    const paths = settingPaths(set);
+
     const userOnly =
-      authority === "user"
-        ? undefined
-        : settingPaths(set).find((path) => userOnlySetting(path));
+      authority === "user" ? undefined : paths.find(userOnlySetting);
 
     if (userOnly) {
       const schema = settingSchemaAt(userOnly);
@@ -353,7 +355,7 @@ export class Settings {
     }
 
     // Synchronous read/merge/write preserves omitted fields across concurrent requests.
-    const saved = settingPaths(set).reduce(
+    const saved = paths.reduce(
       (merged, path) =>
         withSetting(
           merged,

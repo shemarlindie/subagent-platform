@@ -5,7 +5,6 @@ import {
 } from "../providers/registry.ts";
 import { roles } from "../tasks/model.ts";
 import { scalarText, titleCase } from "../text.ts";
-import { settingSectionSchema } from "./document-contract.generated.ts";
 import type {
   HelpPart,
   SettingOption,
@@ -23,8 +22,6 @@ import {
 } from "./settings-schema.ts";
 import { speedRow } from "./speed-setting.ts";
 
-export const sectionSchema = settingSectionSchema;
-
 export type {
   HelpPart,
   ModelScope,
@@ -39,7 +36,7 @@ export const unsupportedEffortWarning =
   "This model doesn't support this level. New tasks use the default.";
 
 /** Help parts, with a link to a setting the panel doesn't show as plain text. */
-export const withHelp = (parts: HelpPart[], shown: unknown) =>
+const withHelp = (parts: HelpPart[], shown: unknown) =>
   parts.map((part) =>
     typeof part === "string" || settingAt(shown, part.setting) !== undefined
       ? part
