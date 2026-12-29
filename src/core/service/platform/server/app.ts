@@ -369,7 +369,8 @@ export function application(
 
     const heartbeat = setInterval(() => {
       if (!stillAuthorized(req, res)) {
-        res.end();
+        // A stalled client may never drain. Close before another update can write.
+        res.destroy();
 
         return;
       }

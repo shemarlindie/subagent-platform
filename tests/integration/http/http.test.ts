@@ -356,12 +356,28 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       revision: "HEAD",
     });
 
-    return { open, globalOpen, nativeOpen };
+    // The launch target and the chat's work can be in different projects.
+    const scopedOpen = await client.callTool({
+      name: "open_subagent_platform",
+      arguments: { conversation_id: "conversation-c", repository: dir },
+    });
+
+    assert.deepEqual(panel(scopedOpen).panel_scope, {
+      conversation_id: "conversation-c",
+      repository: dir,
+      revision: "HEAD",
+    });
+
+    assert.equal(panel(scopedOpen).conversation_id, "conversation-c");
+
+    return { open, globalOpen, nativeOpen, scopedOpen };
   }
 
   test("HTTP panel scope and opening data follow explicit and host context", async () => {
-    const { client, opener, globalOpener, dir } = fixture;
-    const { open, globalOpen, nativeOpen } = await checkPanelScope(client);
+    const { client, opener, globalOpener } = fixture;
+
+    const { open, globalOpen, nativeOpen, scopedOpen } =
+      await checkPanelScope(client);
 
     // Opening data lists the newest task and counts the read completed rest.
     const opened = (result: typeof open) => ({
@@ -391,18 +407,6 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     assert.deepEqual(opened(nativeOpen), {
       tasks: ["current-thread"],
       counted: 0,
-    });
-
-    // The launch target and the chat's work can be in different projects.
-    const scopedOpen = await client.callTool({
-      name: "open_subagent_platform",
-      arguments: { conversation_id: "conversation-c", repository: dir },
-    });
-
-    assert.deepEqual(panel(scopedOpen).panel_scope, {
-      conversation_id: "conversation-c",
-      repository: dir,
-      revision: "HEAD",
     });
 
     assert.deepEqual(opened(scopedOpen), {
@@ -622,19 +626,6 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     const { open, globalOpen } = await checkPanelScope(stdio);
     assert.equal(panel(open).tasks, undefined);
     assert.equal(panel(globalOpen).tasks, undefined);
-
-    const proxyOpen = await stdio.callTool({
-      name: "open_subagent_platform",
-      arguments: { conversation_id: "conversation-a" },
-    });
-
-    assert.deepEqual(panel(proxyOpen).panel_scope, {
-      conversation_id: "conversation-a",
-      repository: dir,
-      revision: "HEAD",
-    });
-
-    assert.equal(panel(proxyOpen).conversation_id, "conversation-a");
 
     const proxyWorkers = await stdio.callTool({
       name: "list_workers",

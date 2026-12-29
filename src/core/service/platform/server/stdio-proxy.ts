@@ -156,6 +156,8 @@ export async function runStdioProxy({
       return { error: (error as Error).message };
     }
 
+    // Writes continue after cancellation, so their failures still need logging.
+    const signal = d.readOnly ? extra?.signal : undefined;
     const started = Date.now();
 
     // Hosts record proxy stderr. Messages can hold user content, so log only the outcome.
@@ -179,7 +181,7 @@ export async function runStdioProxy({
             "X-Host": host.id,
           },
           readOnly: d.readOnly,
-          signal: d.readOnly ? extra?.signal : undefined,
+          signal,
         },
       );
 
@@ -191,7 +193,7 @@ export async function runStdioProxy({
         toolReplyError(body.error ?? "Service request failed", body),
       );
     } catch (error) {
-      if (!extra?.signal.aborted) {
+      if (!signal?.aborted) {
         fail(error instanceof Error ? error.name : "NonError");
       }
 
