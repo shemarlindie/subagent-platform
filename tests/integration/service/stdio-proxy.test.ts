@@ -18,6 +18,7 @@ import {
   healthProof,
 } from "../../../src/core/service/platform/service/health-proof.ts";
 import { serviceIdentity } from "../../../src/core/service/platform/service/identity.ts";
+import { isProcessRunning } from "../../../src/core/service/platform/service/process-info.ts";
 import { listenOnFreePort, testDirectory } from "../../support/helpers.ts";
 import { freePort, stopService } from "../../support/service.ts";
 import { proxy } from "../../support/stdio.ts";
@@ -70,23 +71,17 @@ function answerHealth(req: IncomingMessage, res: ServerResponse, ready = true) {
   );
 }
 
-function running(pid: number) {
-  try {
-    process.kill(pid, 0);
-
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Waits for an idle stop, with ten seconds for the stop itself. */
 async function waitForExit(pid: number) {
-  for (let i = 0; i < (idleGrace + 10000) / 100 && running(pid); i++) {
-    await new Promise((done) => setTimeout(done, 100));
-  }
-
-  assert.equal(running(pid), false, `process ${pid} is still running`);
+  await vi.waitFor(
+    () =>
+      assert.equal(
+        isProcessRunning(pid),
+        false,
+        `process ${pid} is still running`,
+      ),
+    { timeout: idleGrace + 10000 },
+  );
 }
 
 test("the proxy completes the MCP handshake while the service is still starting", async (t) => {
@@ -389,7 +384,11 @@ test(
     process.kill(first.pid, "SIGKILL");
     // Past the grace and the next idle check, the service would have stopped.
     await new Promise((done) => setTimeout(done, idleGrace + 500));
-    assert.ok(running(pid), "the service stopped while a proxy remained");
+
+    assert.ok(
+      isProcessRunning(pid),
+      "the service stopped while a proxy remained",
+    );
 
     // Closing the transport on an oversized frame must release presence too.
     await assert.rejects(

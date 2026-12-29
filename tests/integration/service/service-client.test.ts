@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { createServer, type RequestListener } from "node:http";
+import {
+  createServer,
+  type RequestListener,
+  type ServerResponse,
+} from "node:http";
 
 import { test, vi, type TestContext } from "vitest";
 
@@ -13,8 +17,16 @@ import { freePort } from "../../support/service.ts";
 /** A loopback service answering with `handler`, and how many requests it got. */
 async function fakeService(t: TestContext, handler: RequestListener) {
   let requests = 0;
+  const presence = Promise.withResolvers<ServerResponse>();
 
   const server = createServer((req, res) => {
+    if (req.url === "/api/service/presence") {
+      presence.resolve(res);
+      res.flushHeaders();
+
+      return;
+    }
+
     requests++;
     handler(req, res);
   });
@@ -24,6 +36,7 @@ async function fakeService(t: TestContext, handler: RequestListener) {
   return {
     connection: { origin, token: "token" },
     requests: () => requests,
+    presence: presence.promise,
   };
 }
 
@@ -57,26 +70,35 @@ test("a call to a stopped service reconnects and is sent again", async (t) => {
   const { connect, calls } = connections(stopped, live.connection);
   const client = serviceClient(connect);
 
-  const response = await client.post(
-    "tools/start_task",
-    {},
-    {
-      timeout: 5000,
-    },
-  );
+  const response = await client.post("tools/start_task", {}, { timeout: 5000 });
 
   assert.deepEqual(await response.json(), { result: "ok" });
   assert.equal(calls(), 2);
 });
 
+test("the client reuses its connection until the presence stream closes", async (t) => {
+  const live = await fakeService(t, ok);
+  const { connect, calls } = connections(live.connection);
+  const client = serviceClient(connect);
+  await client.connect();
+  await client.connect();
+  assert.equal(calls(), 1);
+
+  (await live.presence).end();
+
+  await vi.waitFor(async () => {
+    await client.connect();
+    assert.equal(calls(), 2);
+  });
+});
+
 test("a connection to a draining service reconnects as soon as it exits", async (t) => {
-  let exited = () => {};
-  const exit = new Promise<void>((resolve) => (exited = resolve));
+  const exit = Promise.withResolvers<void>();
   const old = await fakeService(t, ok);
   const live = await fakeService(t, ok);
 
   const { connect, calls } = connections(
-    { ...old.connection, draining: () => exit },
+    { ...old.connection, draining: () => exit.promise },
     live.connection,
   );
 
@@ -85,14 +107,14 @@ test("a connection to a draining service reconnects as soon as it exits", async 
   assert.equal(calls(), 1);
 
   // Without another call, the client connects again, which starts this version.
-  exited();
+  exit.resolve();
   await vi.waitFor(() => assert.equal(calls(), 2));
   await client.post("tools/list_tasks", {}, { timeout: 5000 });
   assert.equal(old.requests(), 0);
   assert.equal(live.requests(), 1);
 });
 
-test("a reset write is not sent again, but a reset read is", async (t) => {
+test("a reset write is not sent again", async (t) => {
   const exiting = await fakeService(t, reset);
   const live = await fakeService(t, ok);
 
@@ -102,25 +124,33 @@ test("a reset write is not sent again, but a reset read is", async (t) => {
     serviceClient(write.connect).post(
       "tools/start_task",
       {},
-      {
-        timeout: 5000,
-      },
+      { timeout: 5000 },
     ),
   );
 
   assert.equal(write.calls(), 1);
   assert.equal(live.requests(), 0);
+});
 
-  const read = connections(exiting.connection, live.connection);
+test("a reset read reconnects and closes the old presence stream", async (t) => {
+  const old = await fakeService(t, reset);
+  const live = await fakeService(t, ok);
+  const { connect, calls } = connections(old.connection, live.connection);
+  const client = serviceClient(connect);
+  await client.connect();
+  const previous = await old.presence;
 
-  const response = await serviceClient(read.connect).post(
+  const response = await client.post(
     "tools/list_tasks",
     {},
     { timeout: 5000, readOnly: true },
   );
 
   assert.equal(response.status, 200);
-  assert.equal(read.calls(), 2);
+  await vi.waitFor(() => assert.ok(previous.closed));
+  assert.equal((await live.presence).closed, false);
+  await client.connect();
+  assert.equal(calls(), 2);
 });
 
 test("a failed connection attempt is forgotten, and a slow one times out", async (t) => {
@@ -138,13 +168,7 @@ test("a failed connection attempt is forgotten, and a slow one times out", async
     /Service startup failed/,
   );
 
-  const response = await client.post(
-    "tools/list_tasks",
-    {},
-    {
-      timeout: 5000,
-    },
-  );
+  const response = await client.post("tools/list_tasks", {}, { timeout: 5000 });
 
   assert.equal(response.status, 200);
 

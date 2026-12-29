@@ -13,8 +13,6 @@ export type ServiceConnection = {
    * exits, when the caller should reconnect to start this version.
    */
   draining?: () => Promise<void>;
-  /** Resolves when the service stops, after which another can take its place. */
-  closed?: Promise<void>;
 };
 
 export type ServiceCall = {
@@ -51,34 +49,41 @@ export function postServiceApi(
   });
 }
 
-/**
- * Whether a failed call can be sent again on a new connection. A refused
- * connection never reached the service. A reset one may have, so only
- * read-only calls retry it.
- */
-export function retryable(error: unknown, readOnly = false) {
+/** A refused connection never reached the service. A dropped one may have. */
+export function connectionFailure(error: unknown) {
   const code = (error as { cause?: { code?: string } }).cause?.code;
 
-  return (
-    code === "ECONNREFUSED" ||
-    (readOnly && (code === "ECONNRESET" || code === "UND_ERR_SOCKET"))
-  );
+  if (code === "ECONNREFUSED") return "refused";
+  if (code === "ECONNRESET" || code === "UND_ERR_SOCKET") return "dropped";
+
+  return undefined;
 }
 
-/**
- * Holds a stream open to the service while this process runs, so the
- * service knows a client remains. Resolves when the stream ends. It is never
- * reopened here, so an idle proxy can't restart a service that stopped. The
- * next call's reconnect opens a new one.
- */
-export function holdPresence({ origin, token }: ServiceConnection) {
+/** Only read-only calls can safely retry a dropped connection. */
+export function retryable(error: unknown, readOnly = false) {
+  const failure = connectionFailure(error);
+
+  return failure === "refused" || (readOnly && failure === "dropped");
+}
+
+/** An open presence stream keeps a plugin service alive for this connection. */
+function holdPresence(
+  { origin, token }: ServiceConnection,
+  signal: AbortSignal,
+) {
   return fetch(`${origin}/api/service/presence`, {
     headers: { Authorization: `Bearer ${token}` },
     redirect: "error",
+    signal,
   })
     .then((response) => response.body?.pipeTo(new WritableStream()))
     .catch(() => {});
 }
+
+type ConnectionAttempt = {
+  pending: Promise<ServiceConnection>;
+  forget: () => void;
+};
 
 /**
  * The stdio proxy's link to the service. The connection starts on first
@@ -92,39 +97,42 @@ export function serviceClient(
   connect: () => Promise<ServiceConnection>,
   connectTimeout = 60000,
 ) {
-  let current: Promise<ServiceConnection> | undefined;
+  let current: ConnectionAttempt | undefined;
 
-  function connection() {
+  function connection(): ConnectionAttempt {
     if (current) return current;
-    const attempt = (current = connect());
+    const presence = new AbortController();
 
-    const forget = () => {
-      if (current === attempt) current = undefined;
+    const attempt: ConnectionAttempt = {
+      pending: connect(),
+      forget: () => {
+        // A concurrent call may already have replaced this connection.
+        if (current !== attempt) return;
+        current = undefined;
+        presence.abort();
+      },
     };
 
-    attempt.then(({ draining, closed }) => {
-      if (draining) void replaceAfter(draining, attempt);
-      void closed?.then(forget);
-    }, forget);
+    attempt.pending.then((service) => {
+      // Losing presence forgets the connection. Only a call or a handoff restarts it.
+      void holdPresence(service, presence.signal).then(attempt.forget);
+      if (service.draining) void replaceAfter(service.draining, attempt.forget);
+    }, attempt.forget);
+
+    current = attempt;
 
     return attempt;
   }
 
-  /**
-   * Reconnects once the draining service exits. Reconnecting through `connect`
-   * starts this version and sets up the connection fully, including the
-   * proxy's presence stream, which keeps the new service from stopping as
-   * idle. Proxies from the replaced installation can't start their own once
-   * the update removes it, so they rely on finding this one.
-   */
+  /** Start the replacement even if no call is waiting. Older proxies rely on it. */
   async function replaceAfter(
     draining: () => Promise<void>,
-    attempt: Promise<ServiceConnection>,
+    forget: () => void,
   ) {
     try {
       await draining();
-      if (current === attempt) current = undefined;
-      const { origin } = await connection();
+      forget();
+      const { origin } = await connection().pending;
       console.error(`Replaced the Subagent Platform service at ${origin}`);
     } catch (error) {
       console.error(
@@ -143,7 +151,7 @@ export function serviceClient(
     const attempt = connection();
 
     const service = await within(
-      attempt,
+      attempt.pending,
       `The Subagent Platform service did not start within ${connectTimeout / 1000} s`,
       connectTimeout,
     );
@@ -152,12 +160,11 @@ export function serviceClient(
       return await postServiceApi(service, path, body, call);
     } catch (error) {
       if (!retry || !retryable(error, call.readOnly)) throw error;
-      // Drop the stale connection, unless a concurrent call already replaced it.
-      if (current === attempt) current = undefined;
+      attempt.forget();
 
       return post(path, body, call, false);
     }
   }
 
-  return { connect: connection, post };
+  return { connect: () => connection().pending, post };
 }
