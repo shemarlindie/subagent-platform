@@ -47,16 +47,12 @@ test("returning to a task rejects chat and activity from its previous selection"
   const { controller, transport } = setup();
   transport.tasks = [task("a"), task("b")];
   await controller.start();
-  const activityRead = deferred<unknown>();
-  const chatRead = deferred<unknown>();
-  let firstSelection = true;
+  const activityRead = transport.holdNext("view.activity");
+  const timing = vi.spyOn(controller.timing, "observe");
+  const first = controller.selection.select("a");
+  await activityRead.started;
 
   transport.handler = (name, args) => {
-    if (firstSelection && args.task_id === "a") {
-      if (name === "view.activity") return activityRead.promise;
-      if (name === "view.chat") return chatRead.promise;
-    }
-
     // Each read returns what follows its cursor, as the service does.
     if (name === "view.activity") {
       return {
@@ -80,17 +76,12 @@ test("returning to a task rejects chat and activity from its previous selection"
     return undefined;
   };
 
-  const timing = vi.spyOn(controller.timing, "observe");
-  const first = controller.selection.select("a");
-  firstSelection = false;
   await controller.selection.select("b");
   await controller.selection.select("a");
 
   activityRead.resolve({
     events: [{ id: 1, task_id: "a", type: "log", timestamp: "", data: {} }],
   });
-
-  chatRead.resolve({ items: [], next_cursor: 1 });
 
   await first;
   await flush();
@@ -428,19 +419,19 @@ test.for(["stored", "never stored"] as const)(
   },
 );
 
+const note = (id: string, event_id: number) => ({
+  kind: "note",
+  id,
+  event_id,
+  timestamp: "",
+  note: "compaction",
+  text: id,
+});
+
 test("earlier Chat loads with the next view, and a view asked for before it loaded is read again", async () => {
   const { controller, transport } = setup();
   transport.tasks = [task("a")];
   await controller.start();
-
-  const note = (id: string, event_id: number) => ({
-    kind: "note",
-    id,
-    event_id,
-    timestamp: "",
-    note: "compaction",
-    text: id,
-  });
 
   const held = deferred<unknown>();
   let hold = false;
@@ -508,15 +499,6 @@ test("later Chat loads below the window, and returning to the latest replaces it
   const { controller, transport } = setup();
   transport.tasks = [task("a")];
   await controller.start();
-
-  const note = (id: string, event_id: number) => ({
-    kind: "note",
-    id,
-    event_id,
-    timestamp: "",
-    note: "compaction",
-    text: id,
-  });
 
   transport.handler = (name, args) => {
     if (name !== "view.chat") return undefined;

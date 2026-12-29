@@ -76,6 +76,7 @@ export function taskView(task: string, tab?: Tab, title?: string): UndoView {
     visible: (state) =>
       state.page === "tasks" &&
       !state.newTask &&
+      !state.browsing &&
       state.selected === task &&
       (!tab || state.tab === tab),
     name: (state) => state.tasks.find((t) => t.id === task)?.title ?? title,
@@ -131,9 +132,6 @@ export class UndoHistory {
   private notices = 0;
   /** The steps the open toast lists. */
   private streak?: Streak;
-  /** The change whose own toast is open. */
-  private announced?: { entry: UndoEntry; notice: number };
-
   constructor(private context: UndoContext) {}
 
   /**
@@ -161,7 +159,11 @@ export class UndoHistory {
     this.streak = undefined;
 
     if (entry.toast) {
-      this.announce(entry);
+      this.show({
+        text: entry.label,
+        ...listed(entry.items, "more"),
+        offer: "undo",
+      });
     } else {
       this.context.patch({ undoNotice: undefined });
     }
@@ -185,31 +187,6 @@ export class UndoHistory {
 
       return value;
     });
-  }
-
-  private announce(entry: UndoEntry) {
-    if (this.context.closed()) return;
-
-    const notice = this.show({
-      text: entry.label,
-      ...listed(entry.items, "more"),
-      offer: "undo",
-    });
-
-    this.announced = { entry, notice };
-  }
-
-  /** Drops a change that didn't happen, with its toast. */
-  private forget(entry: UndoEntry) {
-    for (const list of [this.past, this.future]) {
-      const index = list.indexOf(entry);
-      if (index >= 0) list.splice(index, 1);
-    }
-
-    if (this.announced?.entry === entry) {
-      this.dismiss(this.announced.notice);
-      this.announced = undefined;
-    }
   }
 
   /** Undoes `count` changes, newest first, stopping at a failure. */
@@ -292,7 +269,6 @@ export class UndoHistory {
 
       return !result;
     } catch (error) {
-      this.forget(entry);
       this.streak = undefined;
 
       this.show({
@@ -351,7 +327,6 @@ export class UndoHistory {
 
   private show(notice: Omit<UndoNotice, "id">) {
     const id = ++this.notices;
-    this.announced = undefined;
     this.context.patch({ undoNotice: { id, ...notice } });
 
     return id;

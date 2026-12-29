@@ -83,7 +83,6 @@ export type ViewRequest = {
   scope: number;
   list: number;
   selection: number;
-  tab: number;
 };
 
 /** A view and the revision and request it answers. */

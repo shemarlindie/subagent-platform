@@ -533,7 +533,6 @@ export class Controller {
       scope: this.state.scopeVersion,
       list: this.listGeneration,
       selection: this.selection.generation,
-      tab: this.selection.tabIntent,
     };
   }
 
@@ -728,11 +727,7 @@ export class Controller {
   }
 
   /** Publishes a task list with the user's selection intent and restored view. */
-  private acceptTaskList(
-    listed: Task[],
-    list: TaskList,
-    intent: Pick<ViewRequest, "args" | "tab" | "selection" | "draftRead">,
-  ) {
+  private acceptTaskList(listed: Task[], list: TaskList, intent: ViewRequest) {
     const taskDialog = this.state.dialog;
 
     // A busy dialog survives invalidation; only invalidate its original scope.
@@ -765,9 +760,8 @@ export class Controller {
       paging.readCompleted,
     );
 
-    const { selected, tab } = this.selection.reconcile(
+    const selection = this.selection.reconcile(
       projectTasks(tasks, chatProject),
-      intent.tab,
       restored,
     );
 
@@ -781,23 +775,18 @@ export class Controller {
     this.viewStateReady = Boolean(this.viewState);
 
     this.patch({
-      taskArrival: taskArrival?.id === selected ? undefined : taskArrival,
+      ...selection,
+      taskArrival:
+        taskArrival?.id === selection.selected ? undefined : taskArrival,
       tasks,
       ...paging,
       chatProject,
       draft: this.draftFollower.retainListed(
-        tasks.find((task) => task.id === selected),
+        tasks.find((task) => task.id === selection.selected),
         intent.draftRead,
       ),
       taskListLoading: false,
-      selected,
-      // Keep each first history read pending across polls until it succeeds.
-      loadingTaskHistory:
-        selected === this.state.selected
-          ? this.state.loadingTaskHistory
-          : selected,
       filter,
-      tab,
     });
 
     if (restored?.composing) this.newTasks.open();
@@ -966,7 +955,7 @@ export class Controller {
     const chatProject = key || null;
     if (state.busy || state.chatProject === chatProject) return;
     const tasks = projectTasks(state.tasks, chatProject);
-    this.patch({ chatProject, ...this.selection.fallback(tasks) });
+    this.patch({ chatProject, ...this.selection.reconcile(tasks) });
     await this.refresh();
   }
 

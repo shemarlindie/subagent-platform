@@ -208,7 +208,6 @@ test("a view request goes with each wait, and its view applies before the draft"
     scope: 1,
     list: 0,
     selection: 1,
-    tab: 0,
   });
 
   setTarget({ task_id: "a", message_id: "m", after_length: 3 });

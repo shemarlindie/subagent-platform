@@ -102,16 +102,8 @@ test("sharing sends the selected task identity to the host", async () => {
   transport.events.host({ ...controller.getSnapshot().host, canShare: true });
 
   await controller.selection.select("a");
-  await controller.share();
 
-  assert.deepEqual(transport.shared.slice(-2), [
-    {
-      selected_task: "a",
-      selected_item: null,
-      conversation_id: null,
-      repository: "/repo/a",
-      revision: "HEAD",
-    },
+  assert.deepEqual(transport.shared, [
     {
       selected_task: "a",
       selected_item: null,
