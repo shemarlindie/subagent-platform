@@ -956,8 +956,20 @@ test("project consent covers one request without changing the decision maker", a
 
 test("a manual task can confirm a follow-up in the host without delegating it", async () => {
   const { c, ask, submit, updateApproval, get } = await manualReview();
+
+  c.settings.update(
+    "alice",
+    { set: { approvals: { decider: "parent_agent" } } },
+    testHost,
+  );
+
   const { id } = z.object({ id: z.string() }).parse(await submit(await ask()));
   await until(() => get(id).status === "completed");
+
+  expect(get(id).provider_options?.claude).toMatchObject({
+    approval_decider: "parent_agent",
+  });
+
   await updateApproval(null);
   await c.send("alice", id, "Continue", "user");
 

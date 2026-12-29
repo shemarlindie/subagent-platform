@@ -137,7 +137,7 @@ export function reviewEffects(review: ProjectReview, servers?: boolean) {
     details.push(servers ? serverOffer + ". " + serverRisk : platformOnly);
   }
 
-  return [title, ...details].join(" ");
+  return [title, ...details].join("\n");
 }
 
 /** Bind the host prompt to the exact decision the service will accept. */

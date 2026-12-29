@@ -40,6 +40,7 @@ export class ProjectReviews {
 
   /** Keep later arrivals on the same checkbox value without releasing any starts. */
   hold(task: Task, review: ProjectReview) {
+    // A manual first start keeps its checkbox choice in the form.
     if (review.offer_servers && (task.created_by === "parent" || task.turn)) {
       const group = this.list(task.owner).find(
         (entry) => entry.group === review.group,

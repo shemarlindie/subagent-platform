@@ -19,7 +19,7 @@ it. A partial or failed read keeps the last complete list. Set `catalog` to
 [unique match](configuration.md#provider-selection).
 
 When `start_task`, `send_message`, `get_task` or `list_messages` reports a wait,
-read `pending_response` for the decision maker, actions and exact IDs. Keep
+read `pending_response` for the decision maker, actions, and exact IDs. Keep
 polling the same task after the decision. Use `send_message` for ordinary
 messages and `respond` for pending requests.
 
