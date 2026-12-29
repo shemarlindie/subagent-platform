@@ -6,12 +6,11 @@ and run `codex login`, unless your Codex settings choose a model provider that
 needs no OpenAI sign-in. It works on macOS, Linux and Windows (experimental), on
 x64 and ARM64.
 
-Codex is the default worker in Claude Code. In Codex, ask for it by name or pick
-a Codex model in the task form.
-
-If a task won't start, open **Settings → About**. It shows the CLI's path,
-version and sign-in, with an upgrade command for most installs. The service runs
-the first `codex` on its own `PATH`, which can differ from your terminal's.
+If a task won't start, open **Settings → About** for the CLI path, version,
+status and available upgrade command. Before project approval, **Ready**
+confirms installation and compatibility only. The service uses the first `codex`
+it finds in an absolute directory on its own `PATH`, which can differ from your
+terminal's.
 
 ## Windows
 

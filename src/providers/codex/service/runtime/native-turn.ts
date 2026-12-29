@@ -14,14 +14,8 @@ import { trackPatch } from "./file-approvals.ts";
 import { finishNativeTurn } from "./finish-turn.ts";
 import { nativeTurn, type NativeTurn } from "./native-history.ts";
 import { openThread } from "./open-thread.ts";
-import type { LaunchSettings } from "./task-server.ts";
 import type { ConnectedTurn, ExecutionState } from "./turn-context.ts";
 import { routeRequests } from "./turn-requests.ts";
-
-export interface CodexTurnSettings extends LaunchSettings {
-  discoveryHome: string;
-  model: string;
-}
 
 const threadSettings = z.object({
   threadSettings: z.object({ serviceTier: z.string().nullish() }),

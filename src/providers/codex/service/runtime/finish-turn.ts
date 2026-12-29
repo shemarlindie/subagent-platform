@@ -39,7 +39,7 @@ export async function finishNativeTurn(
     (state.retained !== undefined || (await ownedWork(client, threadId, true)));
 
   if (retain) {
-    state.retained ??= { rootTurns: {}, children: [] };
+    state.retained ??= { rootTurns: {}, children: new Set() };
     state.retained.rootTurns[native.id] = ctx.task.turn;
   } else {
     execution.terminal(completedAt);

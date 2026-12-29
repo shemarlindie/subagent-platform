@@ -32,8 +32,8 @@ async function installedVersion(path: string, env: NodeJS.ProcessEnv) {
 /** Resolve the native worker behind npm’s launcher or a standalone installation. */
 async function nativeExecutable(
   path: string,
-  platform = process.platform,
-  arch: string = process.arch,
+  platform: NodeJS.Platform,
+  arch: string,
 ) {
   if (!path.endsWith(join(sep, "@openai/codex/bin/codex.js"))) return path;
 

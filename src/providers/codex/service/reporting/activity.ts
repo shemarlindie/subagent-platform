@@ -88,9 +88,10 @@ export function turnActivity(
     const compaction = item.type === "contextCompaction";
     if (compaction && origin) return;
 
-    if (state.observed.includes(item.id)) return;
+    const status = state.items.get(item.id);
+    if (status === "completed") return;
     const tool = nativeTool(item, titles);
-    const start = tool && !state.started?.includes(item.id);
+    const start = tool && !status;
     if (!completed && !start) return;
     const source = sourceContext(origin, rootTurn);
 
@@ -105,7 +106,7 @@ export function turnActivity(
     }
 
     if (!completed) {
-      (state.started ??= []).push(item.id);
+      state.items.set(item.id, "started");
 
       return;
     }
@@ -113,8 +114,7 @@ export function turnActivity(
     if (compaction) compacted(item);
     else recordNativeItem(source, item, fullEvents, tool, !!origin);
 
-    state.observed.push(item.id);
-    state.started = state.started?.filter((id) => id !== item.id);
+    state.items.set(item.id, "completed");
     if (compacting?.id === item.id) compacting = undefined;
   }
 
@@ -168,7 +168,7 @@ export function turnActivity(
         typeof params.delta === "string"
       ) {
         const id = itemKey(params.itemId);
-        if (!state.observed.includes(id)) ctx.delta(id, params.delta);
+        if (state.items.get(id) !== "completed") ctx.delta(id, params.delta);
       }
     },
   };

@@ -163,7 +163,11 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
 
   expect((await readdir(root)).sort()).toEqual(beforeFailedLaunch.sort());
   expect(await calls()).not.toContain("model/list");
-  const [models] = await Promise.all([discovery.models(), discovery.models()]);
+
+  const [models] = await Promise.all([
+    discovery.models(),
+    discovery.models({ retryFailed: true }),
+  ]);
 
   const modelCalls = async () =>
     (await calls()).split("\n").filter((method) => method === "model/list")
@@ -175,10 +179,11 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   expect(models[0]?.supportedEffortLevels).toEqual(["low", "high"]);
 
   await writeFile(mode, "partial catalog");
-  expect(await discovery.models()).toEqual(models);
+  expect(await discovery.models({ retryFailed: true })).toEqual(models);
 
-  const { models: partial, partial: incomplete } =
-    await discovery.catalog(true);
+  const { models: partial, partial: incomplete } = await discovery.catalog({
+    refresh: true,
+  });
 
   expect(incomplete).toBe(true);
   expect(partial.map((choice) => choice.value)).toEqual(["default", "first"]);
@@ -192,7 +197,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   expiry.mockReturnValue(time + 600_000);
   await expect(discovery.models()).rejects.toThrow(/connection/);
   expect(await modelCalls()).toBe(5);
-  expect(await discovery.models(true)).toEqual(models);
+  expect(await discovery.models({ refresh: true })).toEqual(models);
   expiry.mockRestore();
 
   const project = join(root, "other-project");
@@ -200,7 +205,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   await writeFile(mode, "partial catalog");
 
   expect(
-    (await discovery.models(false, project)).map((choice) => [
+    (await discovery.models({}, project)).map((choice) => [
       choice.value,
       choice.resolvedModel,
       choice.resolvedEffort,
@@ -223,7 +228,7 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
   });
 
   // Codex's own default offers Fast, and the managed model isn't known to.
-  expect((await discovery.models(false, project))[0]).toEqual({
+  expect((await discovery.models({}, project))[0]).toEqual({
     value: "default",
     displayName: "Default",
     resolvedModel: "managed-model",

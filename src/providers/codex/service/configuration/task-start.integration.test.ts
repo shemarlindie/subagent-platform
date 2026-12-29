@@ -178,7 +178,7 @@ it("assigns a new worktree chat to the Desktop project rooted at its repository"
   expect(start?.[1]).not.toHaveProperty("modelProvider");
 });
 
-it("runs an explicit model after readiness expires during a catalog outage", async () => {
+it("runs an explicit model and lists skills during a catalog outage after readiness expires", async () => {
   const { c, store, provider, mode, input } = await setupCodex();
   await writeFile(mode, "catalog outage");
   expect((await provider.readiness()).ready).toBe(true);
@@ -187,9 +187,13 @@ it("runs an explicit model after readiness expires during a catalog outage", asy
 
   const task = await c.start("alice", input, testHost);
 
-  expect(await finished(store, task.id)).toMatchObject({ status: "completed" });
-  const calls = await readFile(mode + ".calls", "utf8");
-  expect(calls).not.toContain("model/list");
+  const completed = await finished(store, task.id);
+  expect(completed.status, completed.error).toBe("completed");
+
+  const commands = await provider.commands({ ...completed, model: "default" });
+  expect(commands.map(({ name }) => name)).toContain("notebook");
+  expect(await readFile(mode + ".calls", "utf8")).not.toContain("model/list");
+
   // A new task can recover immediately after a cached sign-in failure.
   await writeFile(mode, "signed-out");
   expect((await provider.readiness({ refresh: true })).ready).toBe(false);
@@ -205,6 +209,27 @@ it("runs an explicit model after readiness expires during a catalog outage", asy
     status: "completed",
     provider_options: { codex: { effective: { model: "first" } } },
   });
+});
+
+it("retries a failed default model lookup when the user retries the turn", async () => {
+  const { c, store, mode, input } = await setupCodex();
+  await writeFile(mode, "catalog outage");
+
+  const { id } = await c.start(
+    "alice",
+    { ...input, model: "default" },
+    testHost,
+  );
+
+  expect(await finished(store, id)).toMatchObject({
+    status: "failed",
+    retry_pending: true,
+  });
+
+  await writeFile(mode, "ready");
+  c.resumeQueue("alice", id);
+  const next = await finished(store, id, 2);
+  expect(next.status, next.error).toBe("completed");
 });
 
 it("uses the task's saved researcher instructions across resume", async () => {
@@ -365,7 +390,7 @@ it("runs a task at the speed it asks for, then at the one picked for its next tu
   settings(true);
   models.mockRejectedValue(new Error("Offline"));
   await expect(c.setSpeed("alice", id, "fast")).rejects.toThrow("Offline");
-  expect(models).toHaveBeenLastCalledWith(false, workspace, true);
+  expect(models).toHaveBeenLastCalledWith(undefined, workspace, true);
 
   await expect(
     c.start("alice", { ...input, speed: "fast" }, testHost),

@@ -156,8 +156,12 @@ export class CodexDiscovery {
   }
 
   /** Task and catalog reads need the signed-in installation and its verified home. */
-  async ready(options: CheckOptions = {}, workspace?: string) {
-    const { readiness, home, policy } = await this.read(options, workspace);
+  async ready(workspace?: string, retryFailed = false) {
+    const { readiness, home, policy } = await this.read(
+      { retryFailed },
+      workspace,
+    );
+
     const { executable: path, version } = readiness.details;
     if (!readiness.ready || !path || !home) throw new Error(readiness.message);
 
@@ -179,7 +183,6 @@ export class CodexDiscovery {
       (client) => {
         progress.connected = true;
 
-        // Quota reads start from the root, which may resolve a relative home differently.
         return within(this.discover(client, installation, cwd), timeout, 8000);
       },
     );
@@ -211,17 +214,20 @@ export class CodexDiscovery {
     }
   }
 
-  async models(refresh = false, workspace?: string, projectConfig = true) {
-    return (await this.catalog(refresh, workspace, projectConfig)).models;
+  async models(
+    options: CheckOptions = {},
+    workspace?: string,
+    projectConfig = true,
+  ) {
+    return (await this.catalog(options, workspace, projectConfig)).models;
   }
 
-  async catalog(refresh = false, workspace?: string, projectConfig = true) {
-    const { path, version, home, policy } = await this.ready({}, workspace);
-
-    const launch = launchSettings(path, this.env);
-
-    const cwd = workspace ?? this.root;
-    launch.args.push(...projectTrust(cwd, cwd, projectConfig));
+  async catalog(
+    options: CheckOptions,
+    workspace?: string,
+    projectConfig = true,
+  ) {
+    const { path, version, home, policy } = await this.ready(workspace);
 
     const key = JSON.stringify([
       path,
@@ -235,15 +241,19 @@ export class CodexDiscovery {
 
     return this.catalogs.get(
       key,
-      () =>
-        withTaskServer(this.discoveryCwd(workspace), launch, (client) => {
-          client.verifyDiscoveryHome(home);
+      () => {
+        const cwd = workspace ?? this.root;
+        const launch = launchSettings(path, this.env);
+        launch.discoveryHome = home;
+        launch.args.push(...projectTrust(cwd, cwd, projectConfig));
 
-          return discoverModels(client, projectConfig ? workspace : undefined);
-        }).catch((error: unknown) => {
+        return withTaskServer(this.discoveryCwd(workspace), launch, (client) =>
+          discoverModels(client, projectConfig ? workspace : undefined),
+        ).catch((error: unknown) => {
           throw new Error(discoveryError(error), { cause: error });
-        }),
-      refresh,
+        });
+      },
+      options,
     );
   }
 

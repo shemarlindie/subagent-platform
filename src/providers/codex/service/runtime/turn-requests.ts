@@ -13,6 +13,9 @@ export function routeRequests(
   identified: Promise<string>,
   reporting: ReturnType<typeof nativeReporting>,
 ) {
+  // Share the wait so each request doesn't leave a listener until the server exits.
+  const owner = client.untilDisconnect(identified).catch(() => undefined);
+
   client.onRequest = async (method, params, signal) => {
     const { threadId, turnId } = params;
 
@@ -24,10 +27,7 @@ export function routeRequests(
       return { action: "decline", content: null };
     }
 
-    const rootTurn = await Promise.race([
-      identified,
-      client.disconnected.then(() => undefined),
-    ]);
+    const rootTurn = await owner;
 
     if (!rootTurn || typeof turnId !== "string") {
       throw new Error("Unexpected turn request.");

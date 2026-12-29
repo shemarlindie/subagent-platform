@@ -6,7 +6,7 @@ import type { Provider } from "../../../core/service/features/providers/types.ts
 import { setting } from "../../../core/service/platform/service/environment.ts";
 import type { ProviderMetadata } from "../../../core/shared/providers/metadata.ts";
 import type { SharedSettings } from "../../../core/shared/settings/settings-schema.ts";
-import { taskFolder, type Task } from "../../../core/shared/tasks/model.ts";
+import { taskFolder } from "../../../core/shared/tasks/model.ts";
 import { codexDefinition } from "../shared/definition.ts";
 import { codexSettings, storedOptions } from "../shared/settings.ts";
 import { CodexDiscovery } from "./configuration/discovery.ts";
@@ -40,33 +40,27 @@ export const codexRegistration = {
       sessionLaunch: () => discovery.localLaunch(),
       async settings(task, retryFailed) {
         const cwd = taskFolder(task);
-        const { path, home } = await discovery.ready({ retryFailed }, cwd);
+        const { path, home } = await discovery.ready(cwd, retryFailed);
 
         if (task.project_scope?.home && task.project_scope.home !== home) {
           throw new Error("The Codex home changed. Review the project again.");
         }
 
-        const options = storedOptions.parse(task.provider_options?.codex);
+        const { project_config, integrations } = storedOptions.parse(
+          task.provider_options?.codex,
+        );
 
-        const launch = launchSettings(path, process.env, options.integrations);
+        const launch = launchSettings(path, process.env, integrations);
+        launch.args.push(...projectTrust(task.repository, cwd, project_config));
 
-        const projectConfig = options.project_config;
-        launch.args.push(...projectTrust(task.repository, cwd, projectConfig));
+        return { ...launch, discoveryHome: home };
+      },
+      taskModels(task, options) {
+        const { project_config } = storedOptions.parse(
+          task.provider_options?.codex,
+        );
 
-        const model =
-          task.model && task.model !== "default"
-            ? task.model
-            : (await discovery.models(false, cwd, projectConfig)).find(
-                (choice) => choice.value === "default",
-              )?.resolvedModel;
-
-        if (!model) throw new Error("Choose a Codex model in task settings.");
-
-        return {
-          ...launch,
-          discoveryHome: home,
-          model,
-        };
+        return discovery.models(options, taskFolder(task), project_config);
       },
     });
 
@@ -77,9 +71,9 @@ export const codexRegistration = {
 
     const modelReads: Required<Pick<Provider, "models" | "modelCatalog">> = {
       models: (settings, repository, refresh) =>
-        discovery.models(refresh, repository, projectConfig(settings)),
+        discovery.models({ refresh }, repository, projectConfig(settings)),
       modelCatalog: (settings, repository, refresh) =>
-        discovery.catalog(refresh, repository, projectConfig(settings)),
+        discovery.catalog({ refresh }, repository, projectConfig(settings)),
     };
 
     const worker = Object.assign(provider, {
@@ -123,17 +117,8 @@ export const codexRegistration = {
       readiness: async (options?: CheckOptions, repository?: string) =>
         (await discovery.read(options, repository)).readiness,
       policy: async (_settings?: SharedSettings, repository?: string) =>
-        (await discovery.ready({}, repository)).policy,
+        (await discovery.ready(repository)).policy,
       ...modelReads,
-      taskModels(task: Task) {
-        const options = storedOptions.parse(task.provider_options?.codex);
-
-        return discovery.models(
-          false,
-          taskFolder(task),
-          options.project_config,
-        );
-      },
       about: async (refresh: boolean) => {
         const readiness = await discovery.installation({ refresh });
 

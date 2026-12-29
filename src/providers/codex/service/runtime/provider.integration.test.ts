@@ -14,6 +14,7 @@ import { AppServerClient } from "./app-server-client.ts";
 import { CodexProvider, type CodexRuntimeOptions } from "./provider.ts";
 
 it.for([
+  "changed home",
   "activity history",
   "drop reply",
   "drop start",
@@ -71,14 +72,24 @@ it.for([
 
   const settings = vi.fn<CodexRuntimeOptions["settings"]>(async () => ({
     ...launch,
-    discoveryHome: launch.env.CODEX_HOME,
-    model: "fixture",
+    discoveryHome:
+      prompt === "changed home"
+        ? join(root, "previous")
+        : launch.env.CODEX_HOME,
   }));
 
   const provider = new CodexProvider({
     serviceFolder: root,
     sessionLaunch: async () => launch,
     settings,
+    taskModels: async () => [
+      {
+        value: "default",
+        displayName: "Default",
+        description: "",
+        resolvedModel: "fixture",
+      },
+    ],
   });
 
   const execution = {
@@ -172,6 +183,14 @@ it.for([
     });
 
     return id;
+  }
+
+  if (prompt === "changed home") {
+    await expect(provider.run(ctx, prompt)).rejects.toThrow(/home changed/);
+    expect(ctx.promptHeld).toHaveBeenCalledOnce();
+    expect(ctx.task.session_id).toBeUndefined();
+
+    return;
   }
 
   if (prompt === "archived resume") {

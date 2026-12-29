@@ -89,8 +89,7 @@ export async function awaitRetirement(
         promptId: next.submissionId,
         dispatched: false,
         retained,
-        observed: state.observed,
-        started: state.started,
+        items: state.items,
         patches: state.patches,
         missingHistory: state.missingHistory,
       };
