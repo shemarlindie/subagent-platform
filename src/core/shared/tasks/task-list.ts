@@ -180,7 +180,7 @@ export function panelTask(
     ...task,
     ...panelOnlyOmissions,
     ...(task.status === "running"
-      ? { live_activity: currentActivityStatus(events, task) }
+      ? { live_activity: currentActivityStatus(events) }
       : {}),
     ...(excerpt ? { reply: excerpt } : {}),
     ...(draft ? { draft } : {}),

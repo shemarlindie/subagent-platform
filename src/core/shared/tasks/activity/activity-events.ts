@@ -95,15 +95,6 @@ const quiet = new Set([
   "task.queued",
 ]);
 
-export const boundaries = new Set([
-  "task.turn_ended",
-  "task.completed",
-  "task.failed",
-  "task.interrupted",
-  "agent.completed",
-  "task.started",
-]);
-
 /** A new list counts its steps, and an update says how far it has got. */
 function planSummaryText({ steps, changed }: AgentPlanPayload) {
   if (!steps.length) return "Plan cleared";

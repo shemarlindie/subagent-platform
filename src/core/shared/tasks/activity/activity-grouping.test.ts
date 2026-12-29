@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { currentActivityStatus } from "./activity-status.ts";
-import { event, sdk, stream, task } from "./activity-timeline-test-harness.ts";
+import { event, sdk, stream } from "./activity-timeline-test-harness.ts";
 import { activityRows, groupActivity } from "./activity-timeline.ts";
 
 test("recovered Codex tools use their native start even when only the result remains", () => {
@@ -397,6 +397,42 @@ test("thinking, retries and ordinary statuses keep separate rows while failures 
   assert.equal(groups.at(-1)?.events[0].id, 5);
 });
 
+test("a child tool can finish after its root turn, until the task ends", () => {
+  const tool = {
+    id: "child:1:tests",
+    name: "Bash",
+    agent_origin: {
+      thread_id: "child",
+      parent_thread_id: "root",
+      turn_id: "1",
+    },
+  };
+
+  const started = event(1, "tool.started", tool);
+
+  const events = [
+    started,
+    event(2, "agent.completed"),
+    event(3, "task.turn_ended", {
+      turn: 1,
+      outcome: "completed",
+      runtime_ms: 10,
+      cost_usd: null,
+    }),
+    event(4, "task.started", { turn: 2 }),
+  ];
+
+  const finished = event(5, "tool.completed", { ...tool, service_turn: 1 });
+  const [row] = groupActivity([...events, finished]);
+  assert.deepEqual(row?.events, [started, finished]);
+  assert.equal(row?.state, "completed");
+
+  assert.equal(
+    groupActivity([...events, event(5, "task.interrupted")])[0]?.state,
+    "info",
+  );
+});
+
 test("turn boundaries isolate repeated tool IDs in later turns", () => {
   for (const boundary of [
     "agent.completed",
@@ -670,7 +706,7 @@ test("failed context compaction exposes its exact error and failed current state
   assert.equal(group.state, "failed");
   assert.equal(group.title, "Context compaction failed");
   assert.equal(group.summary, "Context could not be compacted");
-  const current = currentActivityStatus(events, task("running"));
+  const current = currentActivityStatus(events);
   assert.equal(current.state, "failed");
 });
 

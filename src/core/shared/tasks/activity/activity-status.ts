@@ -1,8 +1,6 @@
-import { eventPayload } from "../../events/payload.ts";
 import type { Event } from "../../events/types.ts";
 import { activityPresentation } from "../../providers/activity/presentation.ts";
 import { fieldLabel } from "../../text.ts";
-import type { TaskView } from "../model.ts";
 import {
   activityFailed,
   activityKind,
@@ -19,54 +17,16 @@ const statusEvents = new Set([
   "task.completed",
   "task.interrupted",
   "agent.completed",
-  "agent.input_required",
   "agent.input_submitted",
   "task.started",
   "agent.turn_started",
   ...thinking,
 ]);
 
-type TaskStatus = Pick<TaskView, "status" | "pending_input">;
-
 type Status = { text: string; state: ActivityState };
 
-/** Authoritative task state takes precedence over a retained tail's stale progress. */
-function taskStatus(task: TaskStatus): Status | undefined {
-  if (task.status === "failed" || task.status === "completed") {
-    return { text: fieldLabel(task.status), state: task.status };
-  }
-
-  if (task.status === "interrupted") {
-    return { text: fieldLabel(task.status), state: "info" };
-  }
-
-  if (task.status === "waiting" || task.pending_input) {
-    return {
-      text: task.pending_input
-        ? `Needs input · ${task.pending_input.tool}`
-        : "Waiting",
-      state: "info",
-    };
-  }
-
-  if (task.status === "queued" || task.status === "starting") {
-    return { text: fieldLabel(task.status), state: "running" };
-  }
-
-  return undefined;
-}
-
-function eventStatus(latest: Event, running: boolean): Status {
+function eventStatus(latest: Event): Status {
   const kind = activityKind(latest);
-
-  if (kind === "agent.input_required") {
-    const request = eventPayload(latest, "agent.input_required")?.request;
-
-    return {
-      text: `Needs input${request?.tool ? ` · ${request.tool}` : ""}`,
-      state: "info",
-    };
-  }
 
   // A provider failure can arrive before the host persists its terminal task state.
   if (kind === "task.failed" || activityFailed(latest)) {
@@ -77,10 +37,7 @@ function eventStatus(latest: Event, running: boolean): Status {
   }
 
   if (kind === "agent.completed") {
-    return {
-      text: running ? "Finishing up" : "Turn completed",
-      state: running ? "running" : "completed",
-    };
+    return { text: "Finishing up", state: "running" };
   }
 
   if (
@@ -101,12 +58,7 @@ function eventStatus(latest: Event, running: boolean): Status {
   const presentation = activityPresentation(latest);
 
   if (presentation.statusState === "completed") {
-    return {
-      text: running
-        ? "Finishing up"
-        : (presentation.statusTitle ?? "Turn finished"),
-      state: running ? "info" : "completed",
-    };
+    return { text: "Finishing up", state: "info" };
   }
 
   return {
@@ -115,14 +67,9 @@ function eventStatus(latest: Event, running: boolean): Status {
   };
 }
 
-export function currentActivityStatus(
-  events: Event[],
-  task?: TaskStatus,
-): Status {
-  const status = task && taskStatus(task);
-  if (status) return status;
-
-  const sorted = [...events].sort((a, b) => a.id - b.id);
+/** Live activity for a running task. The task itself owns waiting and terminal states. */
+export function currentActivityStatus(events: Event[]): Status {
+  const sorted = events.toSorted((a, b) => a.id - b.id);
   const groups = groupActivity(sorted);
 
   const active = groups
@@ -132,8 +79,8 @@ export function currentActivityStatus(
 
   const latest = sorted.findLast((e) => {
     const kind = activityKind(e);
-    // With a task snapshot, only its pending request can still need an answer.
-    if (task && kind === "agent.input_required") return false;
+    // Withdrawn requests can remain in the tail without a matching submission.
+    if (kind === "agent.input_required") return false;
     // Routine thinking updates must not hide live work or an earlier status change.
     if (active && thinkingSignal(e)) return false;
 
@@ -146,7 +93,7 @@ export function currentActivityStatus(
   });
 
   if (latest && (!active || latest.id > lastEvent(active.events).id)) {
-    return eventStatus(latest, task?.status === "running");
+    return eventStatus(latest);
   }
 
   if (active) {
@@ -161,6 +108,6 @@ export function currentActivityStatus(
 
   return {
     text: events.length ? "Working" : "Waiting for worker activity",
-    state: task ? "running" : "info",
+    state: "running",
   };
 }

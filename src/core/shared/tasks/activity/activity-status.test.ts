@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { currentActivityStatus } from "./activity-status.ts";
-import { event, sdk, task } from "./activity-timeline-test-harness.ts";
+import { event, sdk } from "./activity-timeline-test-harness.ts";
 
 test("a withdrawn input request stops masking the running tool", () => {
   const events = [
@@ -14,35 +14,8 @@ test("a withdrawn input request stops masking the running tool", () => {
     event(3, "agent.thinking_tokens", { tokens: 10 }),
   ];
 
-  assert.deepEqual(currentActivityStatus(events), {
-    text: "Needs input · Read",
-    state: "info",
-  });
-
-  assert.equal(
-    currentActivityStatus(events, task("running")).text,
-    "Running Read",
-  );
+  assert.equal(currentActivityStatus(events).text, "Running Read");
 });
-
-test.each([
-  ["completed", "Completed", "completed"],
-  ["failed", "Failed", "failed"],
-  ["interrupted", "Interrupted", "info"],
-  ["waiting", "Waiting", "info"],
-  ["queued", "Queued", "running"],
-  ["starting", "Starting", "running"],
-] as const)(
-  "host task %s overrides stale running tool activity",
-  (status, text, state) => {
-    const current = currentActivityStatus(
-      [event(1, "tool.started", { id: "read", name: "Read" })],
-      task(status),
-    );
-
-    assert.deepEqual(current, { text, state });
-  },
-);
 
 test("current status follows the most recently updated interleaved operation", () => {
   const current = currentActivityStatus([
@@ -88,27 +61,24 @@ test("submitted input clears a stale current input request", () => {
   assert.equal(current.state, "running");
 });
 
-test("SDK idle sessions report a finished turn or host finishing state", () => {
-  const events = [sdk(1, "session_state_changed", { state: "idle" })];
-  const finished = currentActivityStatus(events);
-  assert.equal(finished.state, "completed");
-  assert.equal(finished.text, "Turn finished");
-  const finishing = currentActivityStatus(events, task("running"));
-  assert.equal(finishing.text, "Finishing up");
-  assert.equal(finishing.state, "info");
+test("an idle SDK session still needs the host to finish the turn", () => {
+  assert.deepEqual(
+    currentActivityStatus([sdk(1, "session_state_changed", { state: "idle" })]),
+    {
+      text: "Finishing up",
+      state: "info",
+    },
+  );
 });
 
 test("failed SDK result takes precedence over a still-running host task", () => {
-  const current = currentActivityStatus(
-    [
-      event(1, "agent.completed", {
-        subtype: "error_max_turns",
-        is_error: true,
-        errors: ["Turn limit reached"],
-      }),
-    ],
-    task("running"),
-  );
+  const current = currentActivityStatus([
+    event(1, "agent.completed", {
+      subtype: "error_max_turns",
+      is_error: true,
+      errors: ["Turn limit reached"],
+    }),
+  ]);
 
   assert.equal(current.text, "Failed");
   assert.equal(current.state, "failed");

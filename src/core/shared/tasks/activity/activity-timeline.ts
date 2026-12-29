@@ -1,11 +1,9 @@
 import { eventPayload } from "../../events/payload.ts";
 import type { Event } from "../../events/types.ts";
 import type { ActivityPresentation } from "../../providers/activity/types.ts";
-import { fieldLabel } from "../../text.ts";
 import {
   activityFailed,
   activityKind,
-  boundaries,
   childLabel,
   eventRowTitle,
   eventSummary,
@@ -19,7 +17,14 @@ import {
   type ActivityGroup,
   type ActivityGroupState,
 } from "./activity-events.ts";
-import { compareActivityTime } from "./activity-tail.ts";
+import { compareActivityTime, TURN_CLOSING_EVENTS } from "./activity-tail.ts";
+
+const boundaries = new Set([
+  ...TURN_CLOSING_EVENTS,
+  "task.turn_ended",
+  "agent.completed",
+  "task.started",
+]);
 
 /**
  * Startup, ordinary Claude status changes and Claude's info lines keep their
@@ -215,10 +220,13 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
     // Command output can precede agent.completed. Its reply follows that event.
     if (kind !== "agent.completed") commandOutputs.delete(task);
     completedTurns.delete(task);
+    const workerEnded = TURN_CLOSING_EVENTS.includes(kind);
 
     for (const map of [operations, streams, messages]) {
       for (const [id, group] of map) {
         if (group.events[0].task_id !== task) continue;
+        // A child's tool may finish after a follow-up starts on the same worker.
+        if (group.childAgent && !workerEnded) continue;
         if (group.state === "running") group.state = "info";
         map.delete(id);
       }
@@ -341,6 +349,7 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
     previous?: ActivityGroup,
   ) {
     const summary = eventSummary(e, failed);
+    const title = eventRowTitle(e, key, failed);
 
     if (
       !failed &&
@@ -351,19 +360,14 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
 
       previous.title = thinkingSignal(e)
         ? "Thinking…"
-        : `${e.presentation?.title ?? fieldLabel(key)} · ${previous.events.length} events`;
+        : `${title} · ${previous.events.length} events`;
 
       return previous;
     }
 
     const state = e.presentation?.warning ? "warning" : "info";
 
-    const group = add(
-      e,
-      "event",
-      eventRowTitle(e, key, failed),
-      failed ? "failed" : state,
-    );
+    const group = add(e, "event", title, failed ? "failed" : state);
 
     group.summary = summary;
 

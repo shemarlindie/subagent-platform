@@ -97,9 +97,12 @@ test("grouped event counts update without closing debug or remounting raw inspec
 
   const events = [1, 2, 3, 4].map((index) =>
     event(
-      "workspace.indexed",
-      { message: "Indexed the workspace", index },
-      `count-indexed-${index}`,
+      "task.queue_changed",
+      {
+        queue: [{ message_id: String(index), from: "user", message: "Review" }],
+        paused: true,
+      },
+      `queue-change-${index}`,
     ),
   );
 
@@ -111,7 +114,7 @@ test("grouped event counts update without closing debug or remounting raw inspec
   );
 
   const debug = view.getByRole("button", {
-    name: "Debug activity: Workspace indexed · 2 events",
+    name: "Debug activity: Queue changed · 2 events",
   });
 
   fireEvent.click(debug);
@@ -135,7 +138,7 @@ test("grouped event counts update without closing debug or remounting raw inspec
 
     expect(
       view.getByRole("button", {
-        name: `Debug activity: Workspace indexed · ${count} events`,
+        name: `Debug activity: Queue changed · ${count} events`,
       }),
     ).toBe(debug);
 
