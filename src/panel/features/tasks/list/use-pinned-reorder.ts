@@ -2,8 +2,6 @@ import { useController } from "../../../app/state/controller-context.tsx";
 import type { Task } from "../../../app/state/types.ts";
 import { useRowReorder } from "../shared/use-row-reorder.ts";
 
-export type { RowReorder } from "../shared/use-row-reorder.ts";
-
 export function usePinnedReorder(tasks: Task[], enabled: boolean) {
   const controller = useController();
 
