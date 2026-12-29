@@ -110,14 +110,14 @@ test("Claude reads models per folder with settings and shares a neutral read wit
       folders.push(args.options?.cwd);
 
       return {
-        // Only the settings files hold a key.
+        // Only the project's settings hold a key.
         initializationResult: async () => ({
           models: [],
           account: {
             email,
             apiProvider: "firstParty",
             tokenSource: "none",
-            ...(args.options?.settingSources?.length !== 0 && {
+            ...(args.options?.settingSources?.includes("project") && {
               apiKeySource: "ANTHROPIC_API_KEY",
             }),
           },

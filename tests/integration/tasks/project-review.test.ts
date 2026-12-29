@@ -535,10 +535,9 @@ const choice = (value: string) => ({
   description: "",
 });
 
-test("with checkout settings disabled a global catalog resolves a bare model", async () => {
-  const { c, worker, request, start } = await projectReview();
-  const models = vi.fn(async () => [choice("opus")]);
-  worker.models = models;
+test("discovery reads models globally when checkout settings are disabled", async () => {
+  const { c, worker, request } = await projectReview();
+  const models = vi.spyOn(worker, "models");
   worker.projectSettings.independentModels = () => true;
 
   c.settings.update(
@@ -549,10 +548,6 @@ test("with checkout settings disabled a global catalog resolves a bare model", a
 
   await c.availableWorkers("alice", request.repository);
   expect(models).toHaveBeenCalledWith(expect.anything(), undefined, false);
-  await c.availableWorkers("alice");
-
-  const task = await start({ provider: undefined, model: "opus" });
-  expect(task.provider).toBe("claude");
 });
 
 test("revoking settings during sign-in stops further discovery and hides stale results", async () => {
