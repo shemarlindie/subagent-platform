@@ -161,7 +161,7 @@ test("project folder selection hides the revision and submits HEAD with the chec
 
   assert.match(
     screen.getByRole("combobox", { name: "Workspace" }).textContent ?? "",
-    /Project folder/,
+    /Default \(project folder\)/,
   );
 
   await selectOption(user, "Workspace", "Isolated worktree");
@@ -240,7 +240,7 @@ function writingWorker(
   };
 }
 
-test("the composer warns about a lost worktree default and starts in place", async (t) => {
+test("the composer warns about fallback and leaves the worktree default to startup", async (t) => {
   const { transport, user } = await setup(t, (transport) => {
     transport.projects = [
       { repository: "/repo/a", name: "plain", kind: "repository", git: "none" },
@@ -255,9 +255,7 @@ test("the composer warns about a lost worktree default and starts in place", asy
 
   await user.click(screen.getByRole("button", { name: "New task" }));
 
-  const note = await screen.findByText(
-    /Your default is a worktree, but this folder has no Git/,
-  );
+  const note = await screen.findByText(/If this folder still has no Git/);
 
   assert.equal(note.closest(".notice")?.getAttribute("data-tone"), "warning");
 
@@ -270,60 +268,50 @@ test("the composer warns about a lost worktree default and starts in place", asy
   await user.keyboard("{Enter}");
 
   const { args } = await startedTask(transport);
-  assert.equal(args.workspace_strategy, "current_repo");
+  assert.ok(!("workspace_strategy" in args));
   assert.equal(args.revision, "HEAD");
 });
 
-test("a project with no commit has one workspace, and a ready project restores the default", async (t) => {
-  const { transport, user } = await setupDelegate(t, (transport) => {
-    transport.projects = [
-      { repository: "/repo/a", name: "plain", kind: "repository", git: "none" },
-      {
-        repository: "/repo/b",
-        name: "ready",
-        kind: "repository",
-        git: "ready",
-      },
-    ];
+test("Advanced keeps an explicit worktree and edited revision across Git updates", async (t) => {
+  const { controller, transport, user } = await setupDelegate(
+    t,
+    (transport) => {
+      transport.projects = [
+        { repository: "/repo/a", kind: "repository", git: "no_commits" },
+      ];
 
-    configureModelDefaults(transport, {
-      "task.workspace_strategy": "worktree",
-    });
+      configureModelDefaults(transport, {
+        "task.workspace_strategy": "worktree",
+      });
 
-    writingWorker(transport);
-  });
-
-  await screen.findByRole("dialog");
-
-  const workspace = () =>
-    screen.getByRole("combobox", { name: "Workspace" }).textContent;
-
-  await selectOption(user, "Project", /plain/);
-
-  await waitFor(() =>
-    assert.equal(workspace(), "Project folder (edits apply directly)"),
+      writingWorker(transport);
+    },
   );
 
-  assertAbsent(screen.queryByLabelText("Revision"));
-  screen.getByText(/Your default is a worktree, but this folder has no Git/);
+  await screen.findByText(/If this repository still has no commits/);
+  await selectOption(user, "Workspace", "Isolated worktree");
+  const field = screen.getByLabelText<HTMLInputElement>("Revision");
+  await user.clear(field);
+  await pasteText(user, field, "topic");
+  await enterTask(user, "Review topic");
 
-  await selectOption(user, "Project", /ready/);
-  await waitFor(() => assert.equal(workspace(), "Isolated worktree"));
-  screen.getByLabelText("Revision");
-  assertAbsent(screen.queryByText(/Your default is a worktree/));
+  for (const git of ["ready", "no_commits"] as const) {
+    transport.projects = [{ repository: "/repo/a", kind: "repository", git }];
+    await act(() => controller.refresh());
+    assert.equal(field.value, "topic");
 
-  await selectOption(user, "Project", /plain/);
+    assert.equal(
+      screen.getByRole("combobox", { name: "Workspace" }).textContent,
+      "Isolated worktree",
+    );
+  }
 
-  await waitFor(() =>
-    assert.equal(workspace(), "Project folder (edits apply directly)"),
-  );
-
-  await enterTask(user, "Tidy this folder");
+  screen.getByText(/An isolated worktree requires/);
   await user.click(screen.getByRole("button", { name: "Start task" }));
 
   const { args } = await startedTask(transport);
-  assert.equal(args.workspace_strategy, "current_repo");
-  assert.equal(args.revision, "HEAD");
+  assert.equal(args.workspace_strategy, "worktree");
+  assert.equal(args.revision, "topic");
 });
 
 test("browsing chat projects keeps the draft and submits the linked launch checkout and revision", async (t) => {
@@ -332,7 +320,12 @@ test("browsing chat projects keeps the draft and submits the linked launch check
     (transport) => {
       transport.projects.push(
         { repository: "/repo/b", kind: "repository" },
-        { repository: "/repo/linked", project: "/repo/b", kind: "repository" },
+        {
+          repository: "/repo/linked",
+          project: "/repo/b",
+          kind: "repository",
+          git: "no_commits",
+        },
       );
 
       transport.tasks.push({
@@ -373,5 +366,6 @@ test("browsing chat projects keeps the draft and submits the linked launch check
   assert.equal(args.conversation_id, "chat");
   assert.equal(args.repository, "/repo/linked");
   assert.equal(args.revision, "topic");
+  assert.ok(!("workspace_strategy" in args));
   assert.equal(args.description, "Check this checkout");
 });

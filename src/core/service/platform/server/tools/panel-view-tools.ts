@@ -124,7 +124,7 @@ export function panelViewTools(
    * so it matches the revision.
    */
   const readView = async (parts: z.output<typeof view>) => {
-    const known = (await c.projects?.listWithGit()) ?? [];
+    await c.projects?.prepareGit("panel");
     const { chat, activity, pending } = parts;
     // A linked checkout can disappear from the project list while its task stays open.
     const repository = chat && c.store.find(chat.task_id, owner)?.repository;
@@ -159,7 +159,7 @@ export function panelViewTools(
           auto_register_chat: settings.projects.auto_register_chat,
           ...(wsl && { wsl }),
           ...(planUsage && { plan_usage: planUsage }),
-          projects: c.projects?.withKnownGit(known) ?? [],
+          projects: c.projects?.currentWithGit() ?? [],
           folder_trust_revision: c.folderTrustRevision,
           project_reviews: c.reviews.list(owner, parts.list.conversation_id),
           list: list.run(parts.list),

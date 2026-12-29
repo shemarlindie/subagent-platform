@@ -3,27 +3,36 @@ import type { GitState } from "../../../core/shared/tasks/model.ts";
 type WorkspaceNoteInput = {
   git?: GitState;
   savedStrategy?: string;
+  choice?: string;
   readOnly: boolean;
 };
 
-/**
- * What a writing task should know before it edits a project with no commit. It
- * warns when the user's worktree default can't apply, since isolation is lost.
- */
+/** Git is a hint. Only startup knows whether a worktree is available. */
 export function workspaceNote({
   git,
   savedStrategy,
+  choice,
   readOnly,
 }: WorkspaceNoteInput) {
-  if (readOnly || (git !== "none" && git !== "no_commits")) return undefined;
+  if (git !== "none" && git !== "no_commits") return undefined;
 
-  if (savedStrategy === "worktree") {
+  if (choice === "worktree") {
+    return {
+      warning: true,
+      message:
+        "An isolated worktree requires a Git repository with at least one commit. We’ll check again at startup.",
+    };
+  }
+
+  if (readOnly) return undefined;
+
+  if (!choice && savedStrategy === "worktree") {
     return {
       warning: true,
       message:
         git === "none"
-          ? "Your default is a worktree, but this folder has no Git. This task will edit the folder directly, and edits can't be undone with Git."
-          : "Your default is a worktree, but this repository has no commits. This task will edit the folder directly.",
+          ? "If this folder still has no Git at startup, tasks using the default at HEAD edit it directly. Git can’t undo those edits."
+          : "If this repository still has no commits at startup, tasks using the default at HEAD edit the project folder directly.",
     };
   }
 
@@ -32,6 +41,6 @@ export function workspaceNote({
     message:
       git === "none"
         ? "This folder has no Git. Edits apply directly and can't be undone with Git."
-        : "No commits yet, so this task edits the folder directly.",
+        : "No commits yet. Edits apply directly.",
   };
 }

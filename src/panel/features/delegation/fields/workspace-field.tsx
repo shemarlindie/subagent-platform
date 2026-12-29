@@ -9,15 +9,14 @@ interface WorkspaceFieldProps {
   form: UseFormReturn<DelegateValues>;
   settingsReady?: boolean;
   settingsLoading?: boolean;
-  /** The project has no commit, so this is the only valid choice. */
-  inPlace?: boolean;
+  savedStrategy: string;
 }
 
 export const WorkspaceField = memo(function WorkspaceField({
   form: { control },
   settingsReady = true,
   settingsLoading = false,
-  inPlace = false,
+  savedStrategy,
 }: WorkspaceFieldProps) {
   const value = useWatch({ control, name: "workspace_strategy" });
   const unresolved = !settingsReady && !value;
@@ -35,22 +34,24 @@ export const WorkspaceField = memo(function WorkspaceField({
         placeholder={
           unresolved ? pendingPlaceholder(settingsLoading) : undefined
         }
-        options={
-          inPlace
+        options={[
+          ...(settingsReady
             ? [
                 {
-                  value: "current_repo",
-                  label: "Project folder (edits apply directly)",
+                  value: "",
+                  label:
+                    savedStrategy === "worktree"
+                      ? "Default (worktree)"
+                      : "Default (project folder)",
                 },
               ]
-            : [
-                { value: "worktree", label: "Isolated worktree" },
-                {
-                  value: "current_repo",
-                  label: "Project folder (uncommitted changes)",
-                },
-              ]
-        }
+            : []),
+          { value: "worktree", label: "Isolated worktree" },
+          {
+            value: "current_repo",
+            label: "Project folder (uncommitted changes)",
+          },
+        ]}
       />
     </Field>
   );

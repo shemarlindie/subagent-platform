@@ -15,6 +15,7 @@ export type DelegateValues = {
   /** A speed ID, or `default`. */
   speed: string;
   revision: string;
+  /** An empty choice inherits the saved strategy at startup. */
   workspace_strategy: "" | "worktree" | "current_repo";
   costMode: string;
   cost: number | "";

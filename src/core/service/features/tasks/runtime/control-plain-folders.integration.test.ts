@@ -143,7 +143,7 @@ test("a saved worktree default falls back, and only a writing task reports it", 
 
   assert.equal((await f.start(f.unborn)).workspace_fallback, "no_commits");
 
-  // The panel sends the strategy it shows, and the same conditions apply.
+  // Explicitly choosing the folder still reports the loss of isolation.
   assert.equal(
     (await f.start(f.plain, { workspace_strategy: "current_repo" }))
       .workspace_fallback,

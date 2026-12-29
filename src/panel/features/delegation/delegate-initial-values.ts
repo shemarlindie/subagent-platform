@@ -143,7 +143,7 @@ export function delegateInitialValues({
       strategy,
       target.revision,
     ),
-    workspace_strategy: strategy,
+    workspace_strategy: "",
     description: "",
     model: "",
     profile: startingProfile(

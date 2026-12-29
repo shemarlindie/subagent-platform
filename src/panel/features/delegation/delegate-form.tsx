@@ -12,7 +12,6 @@ import { Presence } from "../../shared/components/motion/presence.tsx";
 import { defineDialog } from "../../shared/dialogs/dialog-definition.ts";
 import { FormFooter } from "../../shared/forms/form-footer.tsx";
 import { usePersistedDialogForm } from "../../shared/forms/use-persisted-dialog-form.ts";
-import { runsInPlace } from "../projects/selectors.ts";
 import {
   DELEGATE_FORM_FIELDS,
   delegateInitialValues,
@@ -153,10 +152,13 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     }
   }, [repository, form, resolvedRepository, resolvedRevision]);
 
-  const strategy = useWatch({
+  const choice = useWatch({
     control: form.control,
     name: "workspace_strategy",
   });
+
+  const savedStrategy = defaults.task.workspace_strategy;
+  const strategy = choice || dialog.defaults?.task.workspace_strategy;
 
   useEffect(() => {
     if (strategy === "current_repo") form.setValue("revision", "HEAD");
@@ -181,26 +183,10 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     [controller, form],
   );
 
-  // A project with no commit has one valid workspace. Leaving it restores the
-  // saved default, the value the form would have started with.
   const git = projectGit(scope, repository);
-  const inPlace = runsInPlace(git);
-  const savedStrategy = defaults.task.workspace_strategy;
-  const wasInPlace = useRef(false);
-
-  useEffect(() => {
-    // Async defaults can fill the saved value after this project is chosen.
-    if (inPlace && strategy !== "current_repo") {
-      form.setValue("workspace_strategy", "current_repo");
-    } else if (!inPlace && wasInPlace.current) {
-      form.setValue("workspace_strategy", savedStrategy);
-    }
-
-    wasInPlace.current = inPlace;
-  }, [inPlace, strategy, savedStrategy, form]);
 
   // The project folder runs on its checkout, so only a worktree takes a revision.
-  const revisionShown = !inPlace && strategy !== "current_repo";
+  const revisionShown = strategy !== "current_repo";
 
   return (
     <form noValidate onSubmit={submit}>
@@ -244,7 +230,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
             form={form}
             settingsReady={statuses.settings === "ready"}
             settingsLoading={statuses.settings === "loading"}
-            inPlace={inPlace}
+            savedStrategy={savedStrategy}
           />
         </div>
         {revisionShown && (
@@ -266,6 +252,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
         note={workspaceNote({
           git,
           savedStrategy,
+          choice,
           readOnly: readOnlyRole(selectedWorker.profile),
         })}
       />

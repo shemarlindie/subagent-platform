@@ -41,7 +41,9 @@ Click the project or branch in **New task** to switch checkouts. Filtering a
 Codex chat by project doesn't change where the task runs.
 
 **More options…** opens **Advanced task**, where you can set the workspace,
-permissions and the cost limit for one task without changing your defaults.
+permissions and the cost limit for one task without changing your defaults. If
+the checkout has no commits at startup, a default worktree at `HEAD` falls back
+to the project folder. Choose **Isolated worktree** to require isolation.
 
 To attach files, drop or paste them on the message or choose **Attach files**. A
 message takes up to 20 files totaling 50 MiB.

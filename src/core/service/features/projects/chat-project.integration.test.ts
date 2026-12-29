@@ -3,13 +3,14 @@ import { copyFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { test, type TestContext } from "vitest";
+import { test, vi, type TestContext } from "vitest";
 
 import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
 import { testHost } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import { Control } from "../tasks/runtime/control.ts";
+import * as checkout from "../workspaces/checkout.ts";
 import { git } from "../workspaces/git.ts";
 import { autoRegisterChatProject, currentChatProject } from "./chat-project.ts";
 import { hostProjectCandidate } from "./host-project.ts";
@@ -177,7 +178,7 @@ test("linked chat worktrees inherit only a live main approval", async (t) => {
   const access = await projects.access(linked);
   projects.remove(main);
   assert.throws(access.check, /outside allowed roots/);
-  assert.deepEqual(projects.withKnownGit(known), []);
+  assert.deepEqual(projects.currentWithGit(), []);
   await assert.rejects(projects.resolve(linked), /outside allowed roots/);
 
   await projects.register(main);
@@ -186,6 +187,50 @@ test("linked chat worktrees inherit only a live main approval", async (t) => {
   projects.remove(main);
   assert.equal(await projects.resolve(linked), linked);
   await assert.rejects(projects.resolve(main), /outside allowed roots/);
+});
+
+test("a late worktree listing cannot restore a removed checkout or a replaced approval", async (t) => {
+  const { projects, main, linked, add } = await mainCheckout(t);
+  await projects.register(main);
+  await add(linked);
+  const initial = await projects.listWithGit();
+  assert.equal(initial[1]?.repository, linked);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  const list = vi.spyOn(checkout, "listedWorktrees");
+
+  for (const removeRoot of [false, true]) {
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+
+    list.mockImplementationOnce(async () => {
+      const rows = await checkout.gitWorktrees(main);
+      started.resolve();
+      await resume.promise;
+
+      return rows.slice(1);
+    });
+
+    clock.mockReturnValue(Date.now() + 10_000);
+    await projects.prepareGit("panel");
+    await started.promise;
+    const settled = projects.listWithGit();
+
+    if (removeRoot) {
+      projects.remove(main);
+      await projects.register(main);
+    } else {
+      await git(main, ["worktree", "remove", linked]);
+      await assert.rejects(projects.resolve(linked));
+    }
+
+    resume.resolve();
+    assert.equal((await settled).length, 1);
+
+    if (!removeRoot) {
+      await add(linked);
+      assert.equal((await projects.listWithGit()).length, 2);
+    }
+  }
 });
 
 test("replaced or moved worktrees cannot inherit through stale Git entries", async (t) => {
