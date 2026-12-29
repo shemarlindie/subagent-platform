@@ -1,12 +1,9 @@
 import { z } from "zod";
 
 import { groupAnswer } from "../../../../shared/projects/project-review.ts";
-import { reviewEffects } from "../../../../shared/projects/review-summary.ts";
-import type { Task } from "../../../../shared/tasks/model.ts";
-import type { Control } from "../../../features/tasks/runtime/control.ts";
-import { taskId, tool, type ToolContext } from "./definition.ts";
+import { tool, type ToolContext } from "./definition.ts";
 
-const pair = taskId.extend({ request_id: z.string().min(1) });
+const pair = groupAnswer.shape.requests.element;
 
 const question = pair.extend({
   type: z.literal("question"),
@@ -22,7 +19,7 @@ const permission = pair.extend({
 const project = groupAnswer.extend({ type: z.literal("project_review") });
 const response = z.discriminatedUnion("type", [question, permission, project]);
 
-// MCP tools need an object at the root. Each branch below accepts only its own fields.
+// MCP tools need an object at the root. The union restricts each type to its own fields.
 const schema = z.strictObject({
   type: z.enum(["question", "permission", "project_review"]),
   ...pair.partial().shape,
@@ -31,44 +28,6 @@ const schema = z.strictObject({
   message: permission.shape.message,
   ...groupAnswer.partial().shape,
 });
-
-/** Report live routing without changing a task's stored decision maker. */
-export function waiting(c: Control, task: Task) {
-  const { project_review: review, pending_input: input } = task;
-
-  if (review) {
-    const delegated = c.reviews.parentDecides(task);
-
-    return {
-      project_review: review,
-      pending_response: {
-        type: "project_review",
-        task_id: task.id,
-        request_id: review.id,
-        decision_maker: delegated ? "parent_agent" : "user",
-        actions: [review.kind, "cancel"],
-        effects: reviewEffects(review, !review.servers_off),
-        next_step: delegated
-          ? "Use respond only within prior consent. Otherwise ask the user."
-          : "Ask the user. For one exact decision use respond with host confirmation, or open Needs you.",
-      },
-    };
-  }
-
-  if (!input) return {};
-  const parent = c.parentMayAnswer(task);
-
-  return {
-    pending_response: {
-      type: input.kind,
-      task_id: task.id,
-      request_id: input.id,
-      decision_maker: parent ? "parent_agent" : "user",
-      actions: input.kind === "question" ? ["answer"] : ["approve", "deny"],
-      next_step: parent ? "Use respond." : "Use the panel.",
-    },
-  };
-}
 
 export function responseTool(context: ToolContext) {
   const { c, owner, authority } = context;

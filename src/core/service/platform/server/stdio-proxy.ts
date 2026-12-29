@@ -29,10 +29,38 @@ import {
   withConversation,
 } from "./tools.ts";
 
-// Only the authenticated host bridge can complete a one-review confirmation.
 const confirmationRequired = z.object({
   confirmation_required: z.object({ message: z.string(), answer: groupAnswer }),
 });
+
+/** A cancelled tool call must also dismiss its outstanding host confirmation. */
+async function confirmProject(
+  server: McpServer,
+  message: string,
+  signal: AbortSignal,
+) {
+  const result = await server.server
+    .elicitInput(
+      {
+        message,
+        requestedSchema: {
+          type: "object",
+          properties: {
+            confirm: { type: "boolean", title: "Confirm this decision" },
+          },
+          required: ["confirm"],
+        },
+      },
+      { signal, timeout: 150000 },
+    )
+    .catch(() => undefined);
+
+  return (
+    !signal.aborted &&
+    result?.action === "accept" &&
+    result.content?.confirm === true
+  );
+}
 
 /**
  * How long a proxied call may take: the folder picker waits for the user,
@@ -185,50 +213,30 @@ export async function runStdioProxy({
       toolRegistration(d, host),
       async (
         args,
-        extra: { _meta?: Record<string, unknown> },
+        extra: { _meta?: Record<string, unknown>; signal: AbortSignal },
       ): Promise<CallToolResult> => {
         let reply = await forwardTool(tool, args, extra._meta);
 
-        if (tool === "respond" && "result" in reply) {
-          const confirmation = confirmationRequired.safeParse(reply.result);
+        const confirmation =
+          tool === "respond" && "result" in reply
+            ? confirmationRequired.safeParse(reply.result).data
+                ?.confirmation_required
+            : undefined;
 
-          if (confirmation.success) {
-            const { message, answer } = confirmation.data.confirmation_required;
-
-            const result = await server.server
-              .elicitInput(
-                {
-                  message,
-                  requestedSchema: {
-                    type: "object",
-                    properties: {
-                      confirm: {
-                        type: "boolean",
-                        title: "Confirm this decision",
-                      },
-                    },
-                    required: ["confirm"],
-                  },
-                },
-                { timeout: 150000 },
-              )
-              .catch(() => undefined);
-
-            if (
-              result?.action !== "accept" ||
-              result.content?.confirm !== true
-            ) {
-              return toolError(
-                "No confirmation received. Check the current review in Needs you.",
-              );
-            }
-
-            reply = await forwardTool(
-              "app_answer_project_review",
-              answer,
-              extra._meta,
+        if (confirmation) {
+          if (
+            !(await confirmProject(server, confirmation.message, extra.signal))
+          ) {
+            return toolError(
+              "No confirmation received. Check the current review in Needs you.",
             );
           }
+
+          reply = await forwardTool(
+            "app_respond",
+            { type: "project_review", ...confirmation.answer },
+            extra._meta,
+          );
         }
 
         if ("error" in reply) {

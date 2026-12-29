@@ -111,12 +111,6 @@ export function userTools(
       run: ({ requests, servers }) =>
         c.reviews.setServers(owner, requests, servers),
     }),
-    app_answer_project_review: tool({
-      description:
-        "User interface only. Decide the listed requests for one worker and checkout.",
-      schema: groupAnswer,
-      run: (answer) => c.reviews.answer(owner, answer),
-    }),
     app_send_message: tool({
       ...tools.send_message,
       schema: tools.send_message.schema.extend({

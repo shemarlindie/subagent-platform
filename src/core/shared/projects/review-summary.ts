@@ -1,4 +1,4 @@
-import type { GroupAnswer, ProjectReview } from "./project-review.ts";
+import type { ProjectReview } from "./project-review.ts";
 
 export const serverOffer = "Also allow current and future project MCP servers";
 
@@ -122,47 +122,4 @@ export function startReview(review: ProjectReview) {
   if (review.revision) paths.push(["Revision", review.revision]);
 
   return { title, primary, paths, details };
-}
-
-/** Use the same choices and warnings the user sees in the panel. */
-export function reviewEffects(review: ProjectReview, servers?: boolean) {
-  const { title, details, paths } = startReview(review);
-  if (review.error) details.push(JSON.stringify(review.error));
-
-  for (const [label, value] of paths) {
-    details.push(label + ": " + JSON.stringify(value));
-  }
-
-  if (review.offer_servers) {
-    details.push(servers ? serverOffer + ". " + serverRisk : platformOnly);
-  }
-
-  return [title, ...details].join("\n");
-}
-
-/** Bind the host prompt to the exact decision the service will accept. */
-export function reviewConfirmation(
-  review: ProjectReview,
-  title: string,
-  answer: GroupAnswer,
-) {
-  const message = [
-    answer.action === "cancel"
-      ? "Cancel this start?"
-      : reviewEffects(review, answer.servers),
-    "Worker: " + review.provider,
-    "Repository: " + JSON.stringify(review.repository),
-    ...(review.workspace && review.workspace !== review.repository
-      ? ["Checkout: " + JSON.stringify(review.workspace)]
-      : []),
-    "Task: " + answer.requests[0]?.task_id + " (" + JSON.stringify(title) + ")",
-    "Request: " + review.id,
-    "Action: " + answer.action,
-  ].join("\n");
-
-  return {
-    confirmation_required: { message, answer },
-    next_step:
-      "Confirm this exact decision in the host or use Needs you. The task is still waiting.",
-  };
 }

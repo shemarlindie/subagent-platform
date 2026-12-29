@@ -14,7 +14,10 @@ import {
 } from "../../../src/core/service/features/tasks/runtime/control-test-harness.ts";
 import { callTool } from "../../../src/core/service/platform/server/tools.ts";
 import { projectReview as reviewSchema } from "../../../src/core/shared/projects/project-review.ts";
-import type { Task } from "../../../src/core/shared/tasks/model.ts";
+import type {
+  ApprovalDecider,
+  Task,
+} from "../../../src/core/shared/tasks/model.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { setupClaudePermissions } from "../../../src/providers/claude/service/configuration/permissions-test-harness.ts";
 import { claudeProjectSettings } from "../../../src/providers/claude/service/configuration/project-settings.ts";
@@ -45,6 +48,12 @@ async function projectReview() {
 
   const ui = (name: string, args: unknown) =>
     callTool(c, "alice", name, args, testHost, "user");
+
+  const parent = (name: string, args: unknown) =>
+    callTool(c, "alice", name, args, testHost);
+
+  const select = (decider: ApprovalDecider) =>
+    c.settings.update("alice", { set: { approvals: { decider } } }, testHost);
 
   const updateApproval = (servers: boolean | null, saved = approvals()[0]) => {
     assert.ok(saved);
@@ -98,6 +107,8 @@ async function projectReview() {
     projects,
     approvals,
     updateApproval,
+    parent,
+    select,
     ui,
     start,
     get,
@@ -178,7 +189,11 @@ test("a project wait uses no worker and declining the first start prevents reuse
   );
 
   const cancel = () =>
-    ui("app_answer_project_review", { action: "cancel", requests: [request] });
+    ui("app_respond", {
+      type: "project_review",
+      action: "cancel",
+      requests: [request],
+    });
 
   await cancel();
   await expect(cancel()).rejects.toThrow(/changed/);
@@ -222,9 +237,15 @@ test("only the user's exact group can start, even with two clients and a later r
   expect(c.reviews.list("alice", "another")[0]?.tasks).toHaveLength(1);
   expect(c.reviews.list("bob")).toEqual([]);
 
+  const tool = "app_respond";
   const requests = [waitingRequest(a), waitingRequest(b)];
-  const args = { requests, action: "allow", servers: true };
-  const tool = "app_answer_project_review";
+
+  const args = {
+    type: "project_review",
+    requests,
+    action: "allow",
+    servers: true,
+  };
 
   await expect(callTool(c, "alice", tool, args, testHost)).rejects.toThrow(
     /user interface/,
@@ -234,7 +255,9 @@ test("only the user's exact group can start, even with two clients and a later r
     callTool(c, "bob", tool, args, testHost, "user"),
   ).rejects.toThrow();
 
-  await expect(ui(tool, { requests, action: "allow" })).rejects.toThrow();
+  await expect(
+    ui(tool, { type: "project_review", requests, action: "allow" }),
+  ).rejects.toThrow();
 
   await expect(
     ui(tool, { ...args, requests: [...requests, ...requests] }),
@@ -802,10 +825,7 @@ test("a cold form receives each global list independently and follows one approv
 });
 
 test("standing delegation checks every task and live settings even for cancellation", async () => {
-  const { c, start, get } = await projectReview();
-
-  const select = (decider: string) =>
-    c.settings.update("alice", { set: { approvals: { decider } } }, testHost);
+  const { c, start, get, select } = await projectReview();
 
   select("parent_agent");
   const one = await start();
@@ -836,18 +856,18 @@ test("standing delegation checks every task and live settings even for cancellat
 });
 
 test("project consent covers one request without changing the decision maker", async () => {
-  const { c, start, get, ui, approvals, updateApproval } =
-    await projectReview();
-
+  const { c, start, get, ui, parent, approvals } = await projectReview();
   const one = await start();
   const two = await start();
-
-  const parent = (name: string, args: unknown) =>
-    callTool(c, "alice", name, args, testHost);
-
   const request = waitingRequest(one);
-  const answer = { requests: [request], action: "allow", servers: false };
-  const response = { ...answer, type: "project_review" };
+
+  const approve = {
+    type: "project_review",
+    requests: [request],
+    action: "allow",
+  };
+
+  const response = { ...approve, servers: false };
 
   const wait = {
     pending_response: {
@@ -863,38 +883,33 @@ test("project consent covers one request without changing the decision maker", a
   }
 
   for (const invalid of [
-    answer,
+    { requests: [request], action: "allow" },
     { ...response, approved: true },
     { ...response, user_confirmed: true },
     { ...request, approved: true },
-    { ...request, type: "permission", approved: true },
     { ...response, requests: [request, waitingRequest(two)] },
   ]) {
     await expect(parent("respond", invalid)).rejects.toThrow();
   }
 
-  const approve = {
-    type: "project_review",
-    requests: [request],
-    action: "allow",
-  };
-
-  expect(await parent("respond", approve)).toMatchObject({
-    confirmation_required: { answer: { ...answer, servers: true } },
+  const confirmation = (servers: boolean) => ({
+    confirmation_required: {
+      answer: { action: "allow", requests: [request], servers },
+    },
   });
 
-  expect(await parent("respond", response)).toMatchObject({
-    confirmation_required: { answer },
-  });
+  expect(await parent("respond", approve)).toMatchObject(confirmation(true));
+  expect(await parent("respond", response)).toMatchObject(confirmation(false));
 
   await ui("app_set_review_servers", { requests: [request], servers: false });
+  expect(await parent("respond", approve)).toMatchObject(confirmation(false));
 
-  expect(await parent("respond", approve)).toMatchObject({
-    confirmation_required: { answer },
-  });
+  await expect(
+    ui("app_respond", { ...response, servers: true }),
+  ).rejects.toThrow(/offered/);
 
   expect(approvals()).toEqual([]);
-  await ui("app_answer_project_review", answer);
+  await ui("app_respond", response);
   await until(() => get(one.id).status === "completed");
 
   expect(get(one.id)).toMatchObject({
@@ -905,63 +920,53 @@ test("project consent covers one request without changing the decision maker", a
   expect(get(two.id).turn).toBe(0);
   expect(c.settings.shared("alice").approvals.decider).toBe("user");
   await expect(parent("respond", response)).rejects.toThrow();
-  await updateApproval(null);
+});
 
-  c.settings.update(
-    "alice",
-    { set: { approvals: { decider: "parent_agent" } } },
-    testHost,
-  );
-
-  for (const servers of [true, false]) {
-    let delegated = await start();
+test.for([true, false])(
+  "a delegated start uses the pending server choice (%s)",
+  async (servers) => {
+    const { select, start, get, ui, parent } = await projectReview();
+    select("parent_agent");
 
     if (!servers) {
+      const first = await start();
+
       await ui("app_set_review_servers", {
-        requests: [waitingRequest(delegated)],
+        requests: [waitingRequest(first)],
         servers,
       });
+    }
 
-      // A later task joins the unchecked card but can be approved on its own.
-      delegated = await start();
-      const requests = [waitingRequest(delegated)];
+    // A later task joins the unchecked card but can be approved on its own.
+    const task = await start();
 
-      expect(await parent("get_task", { task_id: delegated.id })).toMatchObject(
-        {
-          project_review: { servers_off: true },
-        },
-      );
+    const response = {
+      type: "project_review",
+      action: "allow",
+      requests: [waitingRequest(task)],
+    };
+
+    if (!servers) {
+      expect(await parent("get_task", { task_id: task.id })).toMatchObject({
+        project_review: { servers_off: true },
+      });
 
       await expect(
-        parent("respond", {
-          type: "project_review",
-          action: "allow",
-          requests,
-          servers: true,
-        }),
+        parent("respond", { ...response, servers: true }),
       ).rejects.toThrow(/offered/);
     }
 
-    await parent("respond", {
-      type: "project_review",
-      action: "allow",
-      requests: [waitingRequest(delegated)],
-    });
-
-    await until(() => get(delegated.id).status === "completed");
-    expect(get(delegated.id).project_scope?.servers).toBe(servers);
-    await updateApproval(null);
-  }
-});
+    await parent("respond", response);
+    await until(() => get(task.id).status === "completed");
+    expect(get(task.id).project_scope?.servers).toBe(servers);
+  },
+);
 
 test("a manual task can confirm a follow-up in the host without delegating it", async () => {
-  const { c, ask, submit, updateApproval, get } = await manualReview();
+  const { c, ask, submit, updateApproval, get, parent, select } =
+    await manualReview();
 
-  c.settings.update(
-    "alice",
-    { set: { approvals: { decider: "parent_agent" } } },
-    testHost,
-  );
+  select("parent_agent");
 
   const { id } = z.object({ id: z.string() }).parse(await submit(await ask()));
   await until(() => get(id).status === "completed");
@@ -980,13 +985,7 @@ test("a manual task can confirm a follow-up in the host without delegating it", 
   };
 
   expect(
-    await callTool(
-      c,
-      "alice",
-      "respond",
-      { type: "project_review", ...answer },
-      testHost,
-    ),
+    await parent("respond", { type: "project_review", ...answer }),
   ).toMatchObject({ confirmation_required: { answer } });
 
   expect(get(id).turn).toBe(1);

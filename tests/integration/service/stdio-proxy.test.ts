@@ -475,12 +475,18 @@ test.runIf(process.platform === "win32").for([
 test.for(["codex", "claude-code"])(
   "%s forwards a single confirmed answer only after a host decision",
   async (host, t) => {
-    const answer = {
+    const choice = {
       action: "allow",
       requests: [{ task_id: "task", request_id: "review" }],
-      servers: false,
     };
 
+    const call = {
+      name: "respond",
+      arguments: { type: "project_review", ...choice },
+    };
+
+    const answer = { ...choice, servers: false };
+    const confirmation_required = { message: "Allow settings only?", answer };
     const received: unknown[] = [];
 
     const { client } = await proxyWithStub(
@@ -489,19 +495,10 @@ test.for(["codex", "claude-code"])(
         if (req.url === "/health") return answerHealth(req, res);
 
         if (req.url === "/api/tools/respond") {
-          return res.end(
-            JSON.stringify({
-              result: {
-                confirmation_required: {
-                  message: "Allow settings only?",
-                  answer,
-                },
-              },
-            }),
-          );
+          return res.end(JSON.stringify({ result: { confirmation_required } }));
         }
 
-        if (req.url === "/api/user-tools/app_answer_project_review") {
+        if (req.url === "/api/user-tools/app_respond") {
           void json(req).then((body) => {
             received.push(body);
             res.end(JSON.stringify({ result: {} }));
@@ -518,6 +515,19 @@ test.for(["codex", "claude-code"])(
     const names = (await client.listTools()).tools.map((tool) => tool.name);
     expect(names).toContain("respond");
     expect(names).not.toContain("submit_input");
+
+    const stop = new AbortController();
+
+    client.setRequestHandler(ElicitRequestSchema, async () => {
+      stop.abort("Cancelled while confirming");
+
+      return { action: "accept", content: { confirm: true } };
+    });
+
+    await expect(
+      client.callTool(call, undefined, { signal: stop.signal }),
+    ).rejects.toThrow(/Cancelled while confirming/);
+
     let confirm = false;
 
     client.setRequestHandler(ElicitRequestSchema, async (request) => {
@@ -526,16 +536,10 @@ test.for(["codex", "claude-code"])(
       return { action: "accept", content: { confirm } };
     });
 
-    const respond = () =>
-      client.callTool({
-        name: "respond",
-        arguments: { type: "project_review", ...answer },
-      });
-
-    expect((await respond()).isError).toBe(true);
+    expect((await client.callTool(call)).isError).toBe(true);
     expect(received).toEqual([]);
     confirm = true;
-    expect((await respond()).isError).toBeFalsy();
-    expect(received).toEqual([answer]);
+    expect((await client.callTool(call)).isError).toBeFalsy();
+    expect(received).toEqual([{ type: "project_review", ...answer }]);
   },
 );

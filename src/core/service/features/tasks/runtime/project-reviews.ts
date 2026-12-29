@@ -6,8 +6,8 @@ import {
   type GroupAnswer,
   type ProjectReview,
 } from "../../../../shared/projects/project-review.ts";
-import { reviewConfirmation } from "../../../../shared/projects/review-summary.ts";
 import type { InputAuthority, Task } from "../../../../shared/tasks/model.ts";
+import { reviewConfirmation } from "../input/pending-response.ts";
 import type { Control } from "./control.ts";
 import { checkAnswer, decideProject, retryReview } from "./project-decision.ts";
 import type { ProjectGuard } from "./project-guard.ts";
@@ -123,11 +123,9 @@ export class ProjectReviews {
 
   /** Both the live setting and this task must delegate the decision. */
   parentDecides(task: Task) {
-    const { approvals } = this.c.settings.shared(task.owner);
-
     return (
       task.created_by === "parent" &&
-      approvals.decider === "parent_agent" &&
+      this.c.settings.shared(task.owner).approvals.decider === "parent_agent" &&
       !!this.c.providers.get(task.provider)?.taskPolicy.parentMayApprove(task)
     );
   }
@@ -231,7 +229,7 @@ export class ProjectReviews {
     const authorize = () => {
       if (
         authority === "parent" &&
-        tasks.some((task) => !this.parentDecides(task))
+        !tasks.every((task) => this.parentDecides(task))
       ) {
         throw new Error(
           "This project review needs a user decision. Use Needs you.",

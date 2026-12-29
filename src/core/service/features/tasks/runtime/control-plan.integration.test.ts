@@ -41,15 +41,7 @@ test("the worker's plan is saved on the task, goes stale on a steer, ends into h
 
   setTimeout(() => context.planUpdated(steps("completed", "in_progress")), 50);
 
-  const read = await pollMessages(
-    store,
-    c.drafts,
-    c.visuals,
-    "alice",
-    task.id,
-    cursor,
-    1,
-  );
+  const read = await pollMessages(c, "alice", task.id, cursor, 1);
 
   assert.ok(Date.now() - started >= 900, "The plan update ended the wait");
   assert.deepEqual(read.messages, []);

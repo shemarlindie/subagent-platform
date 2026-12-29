@@ -258,11 +258,10 @@ export async function stopped(
     });
 
     if (worker.provider === "claude") {
-      await panel(
-        context.service,
-        "app_answer_project_review",
-        fixtureApproval(started, project),
-      );
+      await panel(context.service, "app_respond", {
+        type: "project_review",
+        ...fixtureApproval(started, project),
+      });
     }
 
     const { id } = started;

@@ -11,8 +11,9 @@ import { planSummary } from "../../../../shared/tasks/plan.ts";
 import { wslPaths } from "../../../platform/wsl/windows-host.ts";
 import { attachTurnChanges } from "../../changes/turn-files.ts";
 import type { Visuals } from "../../visuals/visuals.ts";
+import { pendingResponse } from "../input/pending-response.ts";
+import type { Control } from "../runtime/control.ts";
 import type { Store } from "../storage/store.ts";
-import type { Drafts } from "./drafts.ts";
 
 /** The longest a parent's message read may wait. */
 export const MAX_MESSAGE_WAIT_SECONDS = 50;
@@ -36,14 +37,13 @@ const WAKE = new Set([
  * or input is needed, or when the wait runs out.
  */
 export async function pollMessages(
-  store: Store,
-  drafts: Drafts,
-  visuals: Visuals,
+  c: Control,
   owner: string,
   id: string,
   after: number,
   waitSeconds: number,
 ) {
+  const { store, visuals, drafts } = c;
   const read = () => readMessages(store, visuals, owner, id, after);
   let result = read();
 
@@ -92,6 +92,7 @@ export async function pollMessages(
     running: !task.project_review && busyStatuses.includes(task.status),
     ...(task.waiting_reason && { waiting_reason: task.waiting_reason }),
     pending_input: task.pending_input ?? null,
+    ...pendingResponse(c, task),
     queued_messages: task.queue.length,
     ...(task.plan ? { plan: planSummary(task.plan) } : {}),
     ...(draft ? { draft } : {}),

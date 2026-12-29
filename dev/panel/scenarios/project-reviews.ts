@@ -106,22 +106,32 @@ function folderTrust(repository: string): FolderTrust {
   return { repository, effective, version: effective ?? "unset" };
 }
 
-function setReviewServers(args: Record<string, unknown>) {
-  const { requests, servers } = args as Pick<
-    GroupAnswer,
-    "requests" | "servers"
-  >;
+type ReviewUpdate =
+  GroupAnswer | { requests: GroupAnswer["requests"]; servers: boolean };
+
+function updateReview(update: ReviewUpdate) {
+  const { requests, servers } = update;
 
   for (const { task_id, request_id } of requests) {
-    const review = reviewTasks.find(
-      (task) => task.id === task_id,
-    )?.project_review;
+    const task = reviewTasks.find((row) => row.id === task_id);
 
-    if (!review || review.id !== request_id) {
-      throw new Error("Review changed.");
+    if (task?.project_review?.id !== request_id) {
+      throw new Error("This request was already answered.");
     }
 
-    review.servers_off = !servers;
+    if (!("action" in update)) {
+      task.project_review.servers_off = !servers;
+      continue;
+    }
+
+    const { action } = update;
+    delete task.project_review;
+    delete task.waiting_reason;
+    task.status = action === "cancel" ? "interrupted" : "queued";
+    if (action === "cancel") task.project_cancelled = true;
+    if (action === "trust") trust.set(task.repository, "trusted");
+
+    if (action === "allow") approve(task.repository, !!servers);
   }
 
   return {};
@@ -140,28 +150,11 @@ export function previewReview(name: string, args: Record<string, unknown>) {
     return { folder_trust: folderTrust(repository) };
   }
 
-  if (name === "app_set_review_servers") return setReviewServers(args);
-
-  if (name === "app_answer_project_review") {
-    const { action, requests, servers } = args as GroupAnswer;
-
-    for (const { task_id } of requests) {
-      const task = reviewTasks.find((row) => row.id === task_id);
-
-      if (!task?.project_review) {
-        throw new Error("This request was already answered.");
-      }
-
-      delete task.project_review;
-      delete task.waiting_reason;
-      task.status = action === "cancel" ? "interrupted" : "queued";
-      if (action === "cancel") task.project_cancelled = true;
-      if (action === "trust") trust.set(task.repository, "trusted");
-
-      if (action === "allow") approve(task.repository, !!servers);
-    }
-
-    return {};
+  if (
+    name === "app_set_review_servers" ||
+    (name === "app_respond" && args.type === "project_review")
+  ) {
+    return updateReview(args as ReviewUpdate);
   }
 
   if (name === "app_list_project_approvals") return [...approvals.values()];

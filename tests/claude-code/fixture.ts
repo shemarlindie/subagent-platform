@@ -158,7 +158,7 @@ export async function openPane($: Engine, on: On) {
         return {};
       }
 
-      case "app_answer_project_review":
+      case "app_respond":
         answers.push(args);
 
         return {};

@@ -65,6 +65,7 @@ test("Needs you submits the listed starts with the chosen server access", async 
 
   expect(answers).toEqual([
     {
+      type: "project_review",
       action: "allow",
       servers: false,
       requests: [

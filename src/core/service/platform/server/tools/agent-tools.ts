@@ -27,6 +27,7 @@ import {
   pollMessages,
   readMessages,
 } from "../../../features/tasks/conversation/message-poll.ts";
+import { pendingResponse } from "../../../features/tasks/input/pending-response.ts";
 import type { SendOptions } from "../../../features/tasks/runtime/send-requests.ts";
 import { RepositoryNotApproved } from "../../../features/workspaces/workspace.ts";
 import {
@@ -41,7 +42,7 @@ import {
   tool,
   type ToolContext,
 } from "./definition.ts";
-import { responseTool, waiting } from "./response.ts";
+import { responseTool } from "./response.ts";
 
 /** Only a host that supplies the session project can default the repository. */
 const startInput = (session?: true) =>
@@ -131,7 +132,7 @@ export async function sendMessage(
     state,
     status: task.status,
     ...(task.project_review && { waiting_reason: task.waiting_reason }),
-    ...waiting(c, task),
+    ...pendingResponse(c, task),
   };
 }
 
@@ -205,7 +206,7 @@ export function agentTools(context: ToolContext) {
         const start = await startTaskFromTool(context, authority, directory, a);
         if ("review_project" in start) throw chatApprovalError(start);
 
-        return { ...start, ...waiting(c, start) };
+        return { ...start, ...pendingResponse(c, start) };
       },
     }),
     get_task: tool({
@@ -220,7 +221,7 @@ export function agentTools(context: ToolContext) {
 
         return {
           ...t,
-          ...waiting(c, t),
+          ...pendingResponse(c, t),
           reply: replyFrom(c.store.latestEvent(t.id, "agent.reply")) ?? null,
           ...(draft ? { draft } : {}),
         };
@@ -292,9 +293,7 @@ export function agentTools(context: ToolContext) {
       }),
       run: async (a) => {
         const result = await pollMessages(
-          c.store,
-          c.drafts,
-          c.visuals,
+          c,
           owner,
           a.task_id,
           a.after,
@@ -309,7 +308,7 @@ export function agentTools(context: ToolContext) {
           result.next_cursor,
         );
 
-        return { ...result, ...waiting(c, c.store.get(a.task_id, owner)) };
+        return result;
       },
     }),
     get_message: tool({

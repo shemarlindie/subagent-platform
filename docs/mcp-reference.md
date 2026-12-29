@@ -18,16 +18,18 @@ it. A partial or failed read keeps the last complete list. Set `catalog` to
 `refresh` to wait for a new read. Pass `provider` if the model has no
 [unique match](configuration.md#provider-selection).
 
-When `start_task`, `send_message`, `get_task` or `list_messages` reports a wait,
-read `pending_response` for the decision maker, actions, and exact IDs. Keep
-polling the same task after the decision. Use `send_message` for ordinary
-messages and `respond` for pending requests.
+When `start_task`, `send_message`, `get_task` or `list_messages` returns
+`pending_response`, check who can answer and which actions are available. Pass
+the matching `type` and IDs to `respond`, then poll the same task.
 
 | `type`           | Required fields                                                                              | Other fields                                                                                     |
 | ---------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `question`       | `task_id`, `request_id`, `answers` keyed by question text                                    | None                                                                                             |
 | `permission`     | `task_id`, `request_id`, `approved`                                                          | Optional `message`                                                                               |
 | `project_review` | `requests` with each exact `task_id` and `request_id`, plus the offered `action` or `cancel` | Omit `servers` to use the pending checkbox. Pass `servers: false` for project only when offered. |
+
+The parent can answer questions and permissions routed to `parent_agent`.
+User-only permissions require **Approve** or **Deny** in the panel.
 
 A parent may answer a whole review group only when every listed task delegates
 project decisions and prior consent covers the effects. With **User** selected,
@@ -197,18 +199,13 @@ For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
 `include` or `only`. Archived tasks carry `archived_at`.
 
 If `app_start_task` returns `project_review`, no task exists yet. Resubmit the
-draft with the request ID in `project_answer`. For delegated work, send the
-displayed task and request IDs to `app_answer_project_review`. Include `servers`
-on approval if offered. Manual starts stay in the form.
+draft with the request ID in `project_answer`. For existing tasks, the panel
+uses `app_respond` with the same fields as `respond`. Include `servers` on
+approval when offered. Use `app_set_review_servers` to change the pending choice
+alone.
 
 Before deleting tasks, show the user the resources from
 `app_preview_task_deletion`. Preview again if resources change.
-
-For permissions routed to `parent_agent`, use `respond` with the pending request
-ID. User-routed permissions, human-only Codex commands and Claude calls that
-Auto mode could not check require the panel's **Approve** or **Deny** buttons.
-The parent can answer questions. The service checks ownership and the request ID
-for every answer.
 
 ### Settings transfer
 
