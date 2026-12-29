@@ -65,16 +65,15 @@ its first turn.
 
 ## Project reviews
 
-Use prior consent only when every listed task delegates the decision and the
-user's instructions cover its effects. When `decision_maker` is `user`, use host
-confirmation for one exact decision without changing settings. Ask only for
-missing scope. Leave unresolved reviews in **Needs you**.
+Act on prior consent only when every listed task delegates the decision.
+For `decision_maker=user`, ask only for missing scope. Confirm one exact decision
+in the host or leave it in **Needs you**.
 
-When asking, explain the worker, checkout, settings source, affected tasks and
-lasting effects. Settings and hooks can run code at startup. Offer the listed
-action or **Decline**. If MCP servers are checked, offer **Allow project and
-servers** (the default) or **Allow project only**. New or changed server
-commands can run automatically. Keep unchecked servers off.
+When asking, identify the worker, checkout, settings source, affected tasks and
+lasting effects. Offer the listed action or **Decline**. If servers are checked,
+offer **Allow project and servers** (the default) and **Allow project only**.
+Explain that new or changed commands can run automatically. Keep unchecked
+servers off.
 
 ## Respect authority
 

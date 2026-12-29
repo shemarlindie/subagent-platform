@@ -121,7 +121,6 @@ export class ProjectReviews {
     );
   }
 
-  /** Both the live setting and this task must delegate the decision. */
   parentDecides(task: Task) {
     return (
       task.created_by === "parent" &&
@@ -130,7 +129,6 @@ export class ProjectReviews {
     );
   }
 
-  /** Validate an exact group once for either a checkbox update or a decision. */
   private pending(owner: string, pairs: GroupAnswer["requests"]) {
     const requests = new Map(
       pairs.map(({ task_id, request_id }) => [task_id, request_id]),
@@ -205,7 +203,6 @@ export class ProjectReviews {
 
     const answer = { ...decision };
 
-    // Apply the agent's answer to the checkbox already on this pending request.
     if (
       authority === "parent" &&
       answer.action === "allow" &&

@@ -71,11 +71,10 @@ profiles use **Read only** in Codex and **Plan** in Claude. To change one task,
 use `provider_options.codex.permission_profile` or
 `provider_options.claude.permission_mode`.
 
-**Approval decision maker** defaults to **User**. **Parent agent** lets the
-agent answer permission requests and, for tasks it started, project reviews
-within your instructions. That can save folder trust and allow future project
-MCP servers. Codex commands that require a human and Claude calls that Auto mode
-couldn't check always need you.
+**Parent agent** can answer permission requests. For tasks it starts, it can
+also save folder trust and allow future project MCP servers. The default
+**Approval decision maker** is **User**. Human-only Codex commands and Claude
+calls that Auto mode couldn't check still need you.
 
 A worktree keeps edits apart but doesn't limit what commands can reach. With
 default settings, a Claude task that can write has your full Claude Code
@@ -108,8 +107,8 @@ Each app saves its own default provider and profile models. If you turn off the
 default provider, new tasks use the first one that's on.
 
 Agents can read settings with `get_settings` and change `task` and `models`
-defaults with `update_settings`. Only you can change permissions, approvals,
-projects, custom instructions and provider settings.
+defaults with `update_settings`. Only you can change permission and approval
+defaults, projects, custom instructions and provider settings.
 
 ### Provider selection
 

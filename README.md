@@ -87,9 +87,8 @@ Ask in a chat:
 - **Codex:** _"Brainstorm with Claude on how to simplify signup."_
 
 By default, workers use your current checkout. To keep their edits separate, ask
-for a worktree. If the worker is **Waiting for project approval**, tell the
-parent agent what to approve or
-[review the checkout](docs/panel-guide.md#review-a-checkout) in **Needs you**.
+for a worktree. [Review a checkout](docs/panel-guide.md#review-a-checkout) in
+chat or **Needs you**.
 
 To open the Delegated Work panel:
 

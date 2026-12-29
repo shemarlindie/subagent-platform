@@ -1,4 +1,3 @@
-/** The chat card and the permission dialog answer the same pending request. */
 export function permissionResponse(
   task_id: string,
   request_id: string,

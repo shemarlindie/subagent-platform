@@ -8,7 +8,6 @@ export const serverRisk =
 export const platformOnly =
   "Only the platform’s MCP tools will be available. Personal, plugin and cloud MCP servers stay off.";
 
-/** Keep the action, heading, and scope of consent together for both hosts. */
 export function reviewDecision({
   kind,
   settings_off,

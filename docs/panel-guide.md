@@ -48,22 +48,16 @@ message takes up to 20 files totaling 50 MiB.
 
 ### Review a checkout
 
-Tell the parent agent “Approve this project review” to use the current MCP
-checkbox choice, or say “project only” to keep servers off. When the decision is
-yours, confirm that request in the host or use **Needs you**. Tasks you start
-yourself always need your confirmation for project reviews.
+In chat, “approve this project review” uses the current MCP checkbox choice. Say
+“project only” to keep servers off. For tasks you started yourself, confirm each
+project review in the host or in **Needs you**.
 
-**Needs you** shows pending starts across project filters. You can also review
-[settings access](configuration.md#session-restrictions) in Chat. Your choice
-covers only the listed tasks. If you approved the checkout elsewhere, choose
-**Continue**.
+**Needs you** spans all project filters. Only the listed tasks start. Check
+[settings access](configuration.md#session-restrictions) before approving. In a
+worktree, Git filters can run before startup and permission rules can differ.
 
-For a worktree, compare the paths and revision. Git filters can run before
-startup and permission rules can differ. This choice covers one task.
-
-Closing a review leaves delegated tasks waiting. **Decline** ends the listed
-starts. **Cancel** keeps a manual draft. If startup pauses after approval, fix
-the reported problem and choose **Retry**.
+Closing a review leaves delegated tasks waiting. **Cancel** keeps a manual
+draft.
 
 ## Follow a task
 
