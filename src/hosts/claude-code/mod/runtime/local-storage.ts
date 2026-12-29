@@ -1,22 +1,28 @@
-import type { Host } from "./host.ts";
+import { parsePersistedDialogs } from "../../../../panel/app/state/persistence/dialog-persistence.ts";
+import {
+  DIALOG_STORAGE_KEY,
+  hostUiState,
+  readDialogStack,
+  type DialogStore,
+  type SavedDialogStack,
+} from "../../../../panel/app/view-state.ts";
+import { isRecord } from "../../../../panel/shared/utils/is-record.ts";
+import type { HostStorage } from "./host.ts";
 
 const PREFIX = "panel:";
-const SAVE_DELAY_MS = 250;
+const DIALOG = PREFIX + DIALOG_STORAGE_KEY;
 
-/**
- * The panel's browser storage over the mod's own store, which lasts across
- * sessions. Reads come from memory, and changes save together after a pause.
- * Each item has its own store key, so a session that saves one leaves the
- * items other sessions saved alone.
- */
-export async function localStorageOver(
-  host: Pick<Host, "storedKeys" | "load" | "save" | "forget" | "log">,
-): Promise<Storage> {
+/** Read from memory and write only the keys this session changes, in order. */
+export async function paneStorage(host: HostStorage) {
   const values = new Map<string, string>();
 
+  const report = (error: unknown) =>
+    host.log(`Panel storage unavailable: ${String(error)}`);
+
   await Promise.all(
-    (await host.storedKeys()).map(async (key) => {
-      const value = key.startsWith(PREFIX) && (await host.load(key));
+    (await host.storedKeys().catch(() => [])).map(async (key) => {
+      if (!key.startsWith(PREFIX) || key === DIALOG) return;
+      const value = await host.load(key).catch(report);
 
       if (typeof value === "string") {
         values.set(key.slice(PREFIX.length), value);
@@ -24,33 +30,13 @@ export async function localStorageOver(
     }),
   );
 
-  const changed = new Set<string>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending = Promise.resolve();
 
-  const write = () => {
-    for (const key of changed) {
-      const value = values.get(key);
-
-      const written =
-        value === undefined
-          ? host.forget(PREFIX + key)
-          : host.save(PREFIX + key, value);
-
-      written.catch((error: unknown) =>
-        host.log(`Could not save panel state: ${String(error)}`),
-      );
-    }
-
-    changed.clear();
+  const enqueue = (write: () => Promise<void>) => {
+    pending = pending.then(write).catch(report);
   };
 
-  const save = (key: string) => {
-    changed.add(key);
-    clearTimeout(timer);
-    timer = setTimeout(write, SAVE_DELAY_MS);
-  };
-
-  return {
+  const storage: Storage = {
     get length() {
       return values.size;
     },
@@ -58,15 +44,72 @@ export async function localStorageOver(
     getItem: (key) => values.get(key) ?? null,
     setItem(key, value) {
       values.set(key, value);
-      save(key);
+      enqueue(() => host.save(PREFIX + key, value));
     },
     removeItem(key) {
-      if (values.delete(key)) save(key);
+      if (values.delete(key)) enqueue(() => host.forget(PREFIX + key));
     },
     clear() {
-      const keys = [...values.keys()];
-      values.clear();
-      keys.forEach(save);
+      for (const key of values.keys()) storage.removeItem(key);
+    },
+  };
+
+  const saved = await host.readVersioned(DIALOG).catch(report);
+  let version = saved?.version;
+  let current: SavedDialogStack = {};
+
+  // Earlier panes saved the chat digest separately from the JSON draft.
+  if (typeof saved?.value === "string") {
+    values.set(DIALOG_STORAGE_KEY, saved.value);
+    const legacy = readDialogStack(storage);
+    if (legacy.dialogChat) current = legacy;
+  } else if (
+    isRecord(saved?.value) &&
+    typeof saved.value.dialogChat === "string"
+  ) {
+    const dialogs = parsePersistedDialogs(saved.value.dialogs);
+
+    if (dialogs.length) {
+      current = { dialogs, dialogChat: saved.value.dialogChat };
+    }
+  }
+
+  const store: DialogStore = {
+    read: () => current,
+    write(stack, change) {
+      current = stack;
+      // Take the opening version now, before a slow write can delay this one.
+      const before = version;
+
+      const opening =
+        change === "open" && host.readVersioned(DIALOG).catch(report);
+
+      enqueue(async () => {
+        // A successful write from this pane can have advanced its version.
+        if (opening && (version === before || version === undefined)) {
+          version = (await opening)?.version;
+        }
+
+        if (version === undefined) return;
+        const result = await host.writeVersioned(DIALOG, stack, version);
+        version = result.isSet ? result.version : undefined;
+      });
+    },
+  };
+
+  const viewState = hostUiState(
+    { localStorage: storage, sessionStorage: storage },
+    store,
+  );
+
+  return {
+    storage,
+    viewState,
+    /** Queue the last edits before waiting for the host to finish writing. */
+    flush: () => {
+      viewState.flush?.();
+
+      return pending;
     },
   };
 }

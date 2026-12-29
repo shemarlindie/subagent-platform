@@ -5,7 +5,6 @@ import {
 import { Controller } from "../../../../panel/app/state/controller.ts";
 import { selectedTask } from "../../../../panel/app/state/selectors.ts";
 import type { Snapshot } from "../../../../panel/app/state/types.ts";
-import { hostUiState } from "../../../../panel/app/view-state.ts";
 import { canOpenTask, taskPage } from "../features/inspector/navigation.ts";
 import {
   closeProjectReview,
@@ -15,7 +14,7 @@ import { refreshOnReset } from "../features/providers/plan-resets.ts";
 import { editingList } from "../features/tasks/list-view.ts";
 import type { Host } from "./host.ts";
 import { LocalState } from "./local-state.ts";
-import { localStorageOver } from "./local-storage.ts";
+import { paneStorage } from "./local-storage.ts";
 import { Previews } from "./previews.ts";
 import { RequestFile } from "./request-file.ts";
 import { ModTransport } from "./transport.ts";
@@ -27,6 +26,8 @@ export type Panel = {
   local: LocalState;
   requestFile: RequestFile;
   storage: Storage;
+  /** Flush drafts and remove the request copy before exit or a session switch. */
+  endSession: () => Promise<void>;
 
   previews?: Previews;
   /** Follows the attached Desktop session. Omit the ID on last detach. */
@@ -64,7 +65,7 @@ function backgroundUpdate(
 
 /** Starts the panel's controller over the plugin's MCP server. */
 export async function createPanel(host: Host): Promise<Panel> {
-  const storage = await localStorageOver(host);
+  const { storage, viewState, flush } = await paneStorage(host);
 
   const transport = new ModTransport(host);
   const visibility = new Set<() => void>();
@@ -82,7 +83,7 @@ export async function createPanel(host: Host): Promise<Panel> {
         return () => visibility.delete(listener);
       },
     },
-    hostUiState({ localStorage: storage, sessionStorage: storage }),
+    viewState,
   );
 
   const local = new LocalState(host.redraw, (to) =>
@@ -214,6 +215,9 @@ export async function createPanel(host: Host): Promise<Panel> {
     local,
     requestFile,
     storage,
+    async endSession() {
+      await Promise.all([flush(), requestFile.clear()]);
+    },
 
     showSession(id) {
       closeProjectReview(local);

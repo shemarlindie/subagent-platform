@@ -1,34 +1,74 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
-import { localStorageOver } from "./local-storage.ts";
+import { paneStorage } from "./local-storage.ts";
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
-
-test("sessions open at once keep each other's saved items", async () => {
+function sharedStore() {
   const store = new Map<string, unknown>();
+  let version = 0;
 
-  const host = {
+  return {
     storedKeys: () => Promise.resolve([...store.keys()]),
     load: (key: string) => Promise.resolve(store.get(key)),
     save: async (key: string, value: unknown) => void store.set(key, value),
     forget: async (key: string) => void store.delete(key),
     log: () => {},
+    readVersioned: async (key: string) => ({ value: store.get(key), version }),
+    async writeVersioned(key: string, value: unknown, expected: number) {
+      if (expected !== version) return { isSet: false, version };
+      store.set(key, value);
+
+      return { isSet: true, version: ++version };
+    },
   };
+}
 
-  const first = await localStorageOver(host);
-  first.setItem("sent", "Draft");
-  await vi.runAllTimersAsync();
-  const second = await localStorageOver(host);
+test("sessions open at once keep each other's saved items", async () => {
+  const host = sharedStore();
+  const first = await paneStorage(host);
+  first.storage.setItem("sent", "Draft");
+  await first.flush();
+  const second = await paneStorage(host);
 
-  first.setItem("a", "From the first");
-  first.removeItem("sent");
-  await vi.runAllTimersAsync();
-  second.setItem("b", "From the second");
-  await vi.runAllTimersAsync();
+  first.storage.setItem("a", "From the first");
+  first.storage.removeItem("sent");
+  await first.flush();
+  second.storage.setItem("b", "From the second");
+  await second.flush();
 
-  const reopened = await localStorageOver(host);
-  expect(reopened.getItem("a")).toBe("From the first");
-  expect(reopened.getItem("b")).toBe("From the second");
-  expect(reopened.getItem("sent")).toBeNull();
+  const { storage } = await paneStorage(host);
+  expect(storage.getItem("a")).toBe("From the first");
+  expect(storage.getItem("b")).toBe("From the second");
+  expect(storage.getItem("sent")).toBeNull();
+});
+
+test("a delayed edit and close cannot replace another chat's Settings draft", async () => {
+  const host = sharedStore();
+  const first = await paneStorage(host);
+  const second = await paneStorage(host);
+  const dialog = { kind: "settings" } as const;
+  const open = { view: {}, dialogs: [dialog] };
+  first.viewState.save({ ...open, dialogChat: "a" });
+  await first.flush();
+
+  first.viewState.save({
+    view: {},
+    dialogChat: "a",
+    dialogs: [{ ...dialog, draft: { prefix: "old/" } }],
+  });
+
+  second.viewState.save({ ...open, dialogChat: "b" });
+  await second.flush();
+  await first.flush();
+  first.viewState.save({ view: {} });
+  await first.flush();
+
+  expect((await paneStorage(host)).viewState.initial).toEqual({
+    ...open,
+    dialogChat: "b",
+  });
+
+  const edited = { ...dialog, draft: { prefix: "branch/" } };
+  second.viewState.save({ view: {}, dialogChat: "b", dialogs: [edited] });
+  await second.flush();
+  expect((await paneStorage(host)).viewState.initial.dialogs).toEqual([edited]);
 });

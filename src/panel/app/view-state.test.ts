@@ -382,6 +382,27 @@ test("a panel clears only a dialog stack it saved or reopened", () => {
   );
 });
 
+test("returning to a restored form only updates its own stack", () => {
+  const { win } = page("codex-sandbox://mcp-app.example/panel.html");
+  const settings = { kind: "settings" } as const;
+  const form = { view: {}, dialogs: [settings], dialogChat: "a" };
+
+  const nested = {
+    ...form,
+    dialogs: [settings, { kind: "delete" as const, taskId: "task-1" }],
+  };
+
+  const owner = hostUiState(win);
+  owner.save(nested);
+  hostUiState(win).save({ ...form, dialogChat: "b" });
+  owner.save(form);
+  assert.equal(hostUiState(win).initial.dialogChat, "b");
+
+  owner.save(nested);
+  owner.save(form);
+  assert.deepEqual(hostUiState(win).initial, form);
+});
+
 test("Projects page survives reload alongside the task view and Back clears its URL choice", () => {
   const browser = page(
     "https://example.test/panel?dw_page=projects&dw_task=one&dw_search=Review",
