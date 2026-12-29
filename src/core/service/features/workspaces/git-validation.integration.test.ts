@@ -6,20 +6,14 @@ import {
   type ExecFileOptions,
 } from "node:child_process";
 import { once } from "node:events";
-import {
-  mkdir,
-  open,
-  readFile,
-  realpath,
-  utimes,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, open, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, test, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { windowsCommand } from "../../../../../tests/support/windows-command.ts";
+import { firstReads } from "../../platform/filesystem/regular-file-test-harness.ts";
 import {
   gitPointer,
   gitRepositoryRoot,
@@ -218,31 +212,20 @@ test("Git pointers must stay within 16 KiB and match the file that was opened", 
   assert.equal(await gitPointer(path), undefined);
   await writeFile(path, target + "\r\n");
 
-  for (const scenario of ["short read", "growth", "early EOF", "edit"]) {
+  for (const [name, read, accepted] of firstReads(path)) {
     const file = await open(path, "r");
     t.onTestFinished(() => file.close());
-    const read = file.read.bind(file);
 
     vi.spyOn(file, "read").mockImplementationOnce(async (options) => {
-      const part = await read(
-        scenario === "short read" ? { ...options, length: 1 } : options,
-      );
+      const buffer = options?.buffer;
+      assert.ok(buffer);
 
-      if (scenario === "edit") await utimes(path, 0, 0);
-      if (scenario === "early EOF") part.bytesRead = 0;
-      if (scenario === "growth") part.bytesRead = part.buffer.byteLength;
-
-      return part;
+      return { buffer, bytesRead: read(file.fd, buffer) };
     });
 
     vi.mocked(open).mockResolvedValueOnce(file);
 
-    assert.equal(
-      await gitPointer(path),
-      scenario === "short read" ? target : undefined,
-      scenario,
-    );
-
+    assert.equal(await gitPointer(path), accepted ? target : undefined, name);
     assert.equal(file.fd, -1);
   }
 });

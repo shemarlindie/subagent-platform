@@ -1,13 +1,6 @@
 import assert from "node:assert/strict";
 import fs, { openSync, readSync } from "node:fs";
-import {
-  readdir,
-  rename,
-  rm,
-  symlink,
-  truncate,
-  writeFile,
-} from "node:fs/promises";
+import { rm, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { test, vi } from "vitest";
@@ -17,16 +10,13 @@ import { directoryLink } from "../../../../../../tests/support/links.ts";
 import { ATTACHMENT_LIMITS } from "../../../../shared/attachments/model.ts";
 import { eventPayload } from "../../../../shared/events/payload.ts";
 import { chatItems } from "../../../../shared/tasks/conversation/chat.ts";
+import { firstReads } from "../../../platform/filesystem/regular-file-test-harness.ts";
 import { viewedImagePage } from "../../attachments/viewed-image.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { pollMessages } from "../conversation/message-poll.ts";
 import { input, setup, TestProvider, until } from "./control-test-harness.ts";
 
-vi.mock("node:fs", async (original) => {
-  const fs = await original<typeof import("node:fs")>();
-
-  return { ...fs, readSync: vi.fn(fs.readSync), openSync: vi.fn(fs.openSync) };
-});
+vi.mock("node:fs", { spy: true });
 
 /** Runs `check` with a started task's worker context, held mid-turn. */
 async function withWorker(
@@ -192,35 +182,25 @@ test("only a stable staged file reaches publication", () =>
     await writeFile(generated, jpeg);
     const show = () => ctx.visualShown("Chart", source);
 
-    vi.mocked(openSync).mockImplementationOnce(() =>
-      fs.openSync(generated, "r"),
-    );
-
+    vi.mocked(openSync).mockReturnValueOnce(fs.openSync(generated, "r"));
     assert.throws(show, /changed while it was read/);
 
-    // A file can grow or shrink and return to its original size before the final stat.
-    for (const scenario of ["short read", "growth", "early EOF", "edit"]) {
-      let held = -1;
+    for (const [name, read, accepted] of firstReads(source)) {
+      const spy = vi.mocked(readSync).mockImplementationOnce(read);
 
-      vi.mocked(readSync).mockImplementationOnce((fd, buffer) => {
-        held = fd;
-        if (scenario === "early EOF") return 0;
-        const length = scenario === "short read" ? 1 : buffer.byteLength;
-        const count = fs.readSync(fd, buffer, { length });
-        if (scenario === "edit") fs.utimesSync(source, 0, 0);
-
-        return scenario === "growth" ? buffer.byteLength : count;
-      });
-
-      if (scenario === "short read") assert.equal(show(), 1);
-      else assert.throws(show, /changed while it was read/, scenario);
-      assert.throws(() => fs.fstatSync(held), { code: "EBADF" });
+      if (accepted) assert.equal(show(), 1);
+      else assert.throws(show, /changed while it was read/, name);
+      const fd = spy.mock.lastCall?.[0];
+      assert.ok(fd !== undefined);
+      assert.throws(() => fs.fstatSync(fd), { code: "EBADF" });
     }
 
-    await rename(ctx.visuals.staging, join(dir, "aside"));
-    await symlink(join(dir, "aside"), ctx.visuals.staging, directoryLink);
+    const { staging, published } = ctx.visuals;
+    const aside = join(dir, "aside");
+    fs.renameSync(staging, aside);
+    fs.symlinkSync(aside, staging, directoryLink);
     assert.throws(show, /file must be in/);
-    assert.deepEqual(await readdir(ctx.visuals.published), [file(0)]);
+    assert.deepEqual(fs.readdirSync(published), [file(0)]);
     assert.equal(store.eventsOfTypes(taskId, ["agent.visual"]).length, 1);
     assert.equal(ctx.fileShown("Generated", generated), 2);
   }));
