@@ -83,7 +83,6 @@ export type ViewRequest = {
   scope: number;
   list: number;
   selection: number;
-  tab: number;
 };
 
 /** A view and the revision and request it answers. */
@@ -94,9 +93,9 @@ export type ViewRead = {
 };
 
 /** The view arguments for the panel's list, selected task and chat. */
-export function viewArgs(state: Snapshot, restored?: string): ViewArgs {
+export function viewArgs(state: Snapshot): ViewArgs {
   return {
-    list: taskListArgs(state, restored),
+    list: taskListArgs(state),
     ...detailReads(state),
     ...(state.conversation
       ? { pending: { conversation_id: state.conversation } }

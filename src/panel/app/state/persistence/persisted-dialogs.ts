@@ -16,8 +16,6 @@ import { restoreDialog } from "./dialog-restoration.ts";
 interface PersistedDialogsContext {
   snapshot(): Snapshot;
   closed(): boolean;
-  /** Saves the view state once the first refresh has restored it. */
-  changed(): void;
   /** Saves the view state now. */
   save(): void;
   show(dialog: DialogState): void;
@@ -74,34 +72,23 @@ export class PersistedDialogs {
     private context: PersistedDialogsContext,
     saved: SavedDialogs = {},
   ) {
-    this.dialogs = saved.dialogs ?? [];
+    this.dialogs = saved.dialogs?.slice() ?? [];
     if (this.dialogs.length) this.savedChat = saved.dialogChat;
 
     this.settingsSection = saved.lastSettingsSection;
   }
 
-  latest() {
-    return this.dialogs.at(-1);
-  }
-
-  /** The latest saved dialog, once the panel knows it belongs to this chat. */
-  reopenable() {
-    return this.checkSavedChat() ? this.latest() : undefined;
-  }
-
-  /**
-   * Ignores a reloaded stack that another chat's panel saved, which stays
-   * saved for that panel. Returns false until the panel knows its chat.
-   */
-  private checkSavedChat() {
-    if (this.savedChat === undefined) return true;
+  /** Check the saved chat before opening or restoring a dialog. */
+  confirmScope() {
+    if (this.savedChat === undefined) return;
     const { conversation, scopeKnown } = this.context.snapshot();
-    if (!scopeKnown) return false;
-
+    if (!scopeKnown) return;
     if (this.savedChat !== chatDigest(conversation)) this.dialogs = [];
     this.savedChat = undefined;
+  }
 
-    return true;
+  reopenable() {
+    return this.savedChat === undefined ? this.dialogs.at(-1) : undefined;
   }
 
   /** What the view state saves for dialogs. */
@@ -112,7 +99,7 @@ export class PersistedDialogs {
       ...(this.settingsSection
         ? { lastSettingsSection: this.settingsSection }
         : {}),
-      ...(this.dialogs.length
+      ...(this.reopenable()
         ? { dialogs: [...this.dialogs], dialogChat: chatDigest(conversation) }
         : {}),
     };
@@ -130,8 +117,10 @@ export class PersistedDialogs {
       return;
     }
 
+    this.confirmScope();
     const descriptor = persistDialog(dialog);
-    const latest = this.latest();
+    const latest = this.reopenable();
+    this.savedChat = undefined;
 
     // The same opening may learn its repository after the draft was seeded.
     const sameDelegate =
@@ -151,6 +140,7 @@ export class PersistedDialogs {
 
   seed(dialog: DialogState, draft: PersistedDialogDraft) {
     if (canPersistDialog(dialog)) {
+      this.savedChat = undefined;
       this.dialogs = [{ ...persistDialog(dialog), draft }];
     }
   }
@@ -165,7 +155,7 @@ export class PersistedDialogs {
   }
 
   draft(kind: PersistedDialog["kind"]) {
-    const dialog = this.latest();
+    const dialog = this.reopenable();
 
     return dialog?.kind === kind ? dialog.draft : undefined;
   }
@@ -176,13 +166,13 @@ export class PersistedDialogs {
 
   saveSettingsSection(section: string) {
     this.settingsSection = section;
-    this.context.changed();
+    this.context.save();
   }
 
   saveDraft(kind: PersistedDialog["kind"], draft: PersistedDialogDraft) {
     const activeDialog = this.context.snapshot().dialog;
     if (activeDialog?.kind !== kind || this.context.closed()) return;
-    const descriptor = this.latest() ?? persistDialog(activeDialog);
+    const descriptor = this.reopenable() ?? persistDialog(activeDialog);
     if (descriptor.kind !== kind) return;
     if (!this.dialogs.length) this.dialogs.push(descriptor);
 
@@ -191,7 +181,7 @@ export class PersistedDialogs {
       draft: { ...descriptor.draft, ...draft },
     };
 
-    this.context.changed();
+    this.context.save();
   }
 
   saveField(kind: PersistedDialog["kind"], name: string, value: unknown) {
@@ -200,8 +190,7 @@ export class PersistedDialogs {
 
   /** Reopens the latest saved dialog when none is open. */
   restore(tasks: Task[], scope: number) {
-    if (!this.checkSavedChat()) return;
-    let saved = this.latest();
+    let saved = this.reopenable();
 
     while (
       saved &&
@@ -236,7 +225,7 @@ export class PersistedDialogs {
 
       this.dialogs.pop();
       this.context.save();
-      saved = this.latest();
+      saved = this.reopenable();
     }
   }
 }

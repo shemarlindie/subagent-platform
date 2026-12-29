@@ -128,6 +128,6 @@ export function openingTasks(
     chatProject,
     ...(tasks &&
       !restored?.selected &&
-      selection.fallback(projectTasks(tasks, chatProject))),
+      selection.reconcile(projectTasks(tasks, chatProject))),
   };
 }

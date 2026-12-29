@@ -3,6 +3,7 @@ import type {
   ObservePanelTiming,
   PanelLoadOperation,
 } from "../../core/shared/tasks/panel-timing.ts";
+import { isRecord } from "../shared/utils/is-record.ts";
 
 /**
  * Revalidates event pages at the browser boundary, including a returned
@@ -53,8 +54,4 @@ function decodePage(
       outcome,
     });
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
 }

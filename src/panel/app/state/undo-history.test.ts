@@ -122,11 +122,18 @@ test("a step names its task only while the task is out of view", async () => {
   await history.undo();
   expect(state().undoNotice?.text).toBe("Undid: Moved a queued message");
 
-  show({ tab: "activity" });
+  show({ browsing: true });
   await history.redo();
 
   expect(state().undoNotice?.text).toBe(
     "Redid: Moved a queued message · Rename the flags",
+  );
+
+  show({ tab: "activity", browsing: false });
+  await history.undo();
+
+  expect(state().undoNotice?.text).toBe(
+    "Undid: Moved a queued message · Rename the flags",
   );
 });
 

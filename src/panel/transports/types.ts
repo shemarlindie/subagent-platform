@@ -46,7 +46,7 @@ export interface Transport {
     args?: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<T>;
-  /** Subscribes to revision and draft events. Other transports use update waits. */
+  /** Starts or resumes streaming after a successful view. Other transports use update waits. */
   watch?(): void;
   dispose(): void;
   /** Sends a user message to the host chat, which may queue it during an active turn. */

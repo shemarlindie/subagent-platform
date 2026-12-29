@@ -7,6 +7,8 @@ interface RevisionContext {
 
 /** How long changes gather before the refresh they trigger. */
 const THROTTLE_MS = 100;
+/** How long to wait for writes the stream cannot announce, such as CLI project changes. */
+const FALLBACK_MS = 30_000;
 
 /**
  * Turns the service revisions a transport streams into refreshes. A new
@@ -17,6 +19,7 @@ const THROTTLE_MS = 100;
 export class RevisionTrigger {
   private last?: string;
   private timer?: ReturnType<typeof setTimeout>;
+  private fallback?: ReturnType<typeof setTimeout>;
   private pending = false;
   constructor(private context: RevisionContext) {}
 
@@ -52,7 +55,18 @@ export class RevisionTrigger {
     this.context.refresh();
   }
 
+  /** Each completed view restarts the quiet period on streaming transports. */
+  scheduleFallback() {
+    clearTimeout(this.fallback);
+
+    this.fallback = setTimeout(() => {
+      if (this.context.hidden() || this.context.busy()) this.scheduleFallback();
+      else this.context.refresh();
+    }, FALLBACK_MS);
+  }
+
   dispose() {
+    clearTimeout(this.fallback);
     clearTimeout(this.timer);
   }
 }

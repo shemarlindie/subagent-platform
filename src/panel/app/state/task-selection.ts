@@ -27,9 +27,8 @@ export class TaskSelection {
   private selectionGeneration = 0;
   /** Whether the user or host chose the selected task. */
   private explicitSelection = false;
-  /** Protects user task and tab choices from late task-list results. */
-  private tabIntentRevision = 0;
-  private tabIntentRevisionAtSelection = 0;
+  /** A tab the user chose takes precedence over repeated links to the same task. */
+  private tabChanged = false;
   /** Whether a task-list read changed the selection the host last saw. */
   private reconcileShare = false;
 
@@ -41,11 +40,6 @@ export class TaskSelection {
 
   get explicit() {
     return this.explicitSelection && !this.state().browsing;
-  }
-
-  /** The tab intent revision, which view requests carry to keep a user's tab. */
-  get tabIntent() {
-    return this.tabIntentRevision;
   }
 
   private state() {
@@ -90,7 +84,7 @@ export class TaskSelection {
   }
 
   setTab(tab: Tab) {
-    if (tab !== this.state().tab) this.tabIntentRevision++;
+    if (tab !== this.state().tab) this.tabChanged = true;
     this.context.patch({ tab });
     this.context.tabShown();
   }
@@ -98,9 +92,7 @@ export class TaskSelection {
   /** Clears the selection. `browsing` keeps the list from choosing one again. */
   leave(browsing: boolean) {
     this.context.forgetRestoredTask();
-    this.explicitSelection = false;
-    ++this.selectionGeneration;
-    this.tabIntentRevision++;
+    this.reset();
 
     const state = this.state();
     // Keep the row marked when opening the composer from the narrow list.
@@ -130,85 +122,36 @@ export class TaskSelection {
   reset(share = false) {
     this.invalidate();
     this.explicitSelection = false;
+    if (this.state().selected) this.tabChanged = false;
     if (share) this.reconcileShare = true;
   }
 
   /** Shares a selection a task-list read changed, so the host sees the same task as the panel. */
-  async shareIfDue() {
+  shareIfDue() {
     if (!this.reconcileShare) return;
-    await this.context.share();
     this.reconcileShare = false;
+    this.context.run(() => this.context.share());
   }
 
-  /**
-   * The selection and tab after a task-list read: a URL-restored task or
-   * browsing state first, then the current task while the list still has it,
-   * then the default task. A tab the user changed since this selection or read
-   * began is kept.
-   */
-  reconcile(
-    tasks: Task[],
-    tabIntentRevisionAtReadStart: number,
-    restored: PersistedViewState | undefined,
-  ) {
-    let selected = this.state().selected;
-
-    const preserveCurrentTab =
-      this.tabIntentRevision !== this.tabIntentRevisionAtSelection ||
-      this.tabIntentRevision !== tabIntentRevisionAtReadStart;
-
-    if (selected && !tasks.some((task) => task.id === selected)) {
-      selected = undefined;
-      this.reset(true);
-
-      this.context.patch({
-        events: [],
-        activityFocus: undefined,
-        chat: undefined,
-        draft: undefined,
-      });
-    }
-
-    let tab = this.state().tab;
-
-    const restoredTask = restored?.selected
-      ? tasks.find((task) => task.id === restored.selected)
-      : undefined;
-
-    if (restoredTask) {
-      selected = restoredTask.id;
-      this.explicitSelection = true;
-
-      if (!preserveCurrentTab) {
-        tab = restored?.tab ?? this.tabOf(selected);
-      }
-    } else if (restored?.browsing) {
-      selected = undefined;
-      this.explicitSelection = false;
-    }
-
-    if (!selected) {
-      selected = this.defaultSelection(tasks);
-
-      if (selected && !preserveCurrentTab) {
-        tab = this.tabOf(selected);
-      }
-    }
-
-    return { selected, tab };
-  }
-
-  /** Keep the current task on open or filter change if it is still in the list. */
-  fallback(tasks: Task[]): Partial<Snapshot> {
+  /** Keep a listed task and its current tab, otherwise open the default on its own tab. */
+  reconcile(tasks: Task[], restored?: PersistedViewState) {
     const { selected: current, browsing } = this.state();
-    if (current && tasks.some((task) => task.id === current)) return {};
 
-    const selected = this.defaultSelection(tasks);
-    if (!current && !selected) return {};
+    if (current && tasks.some((task) => task.id === current)) {
+      if (current === restored?.selected) this.explicitSelection = true;
+
+      return { selected: current };
+    }
+
+    const selected = defaultSelection(tasks, this.state(), this.context.wide());
+    if (!current && !selected) return { selected };
     if (current) this.reset(true);
 
     return {
-      ...selectionPatch(selected, selected ? this.tabOf(selected) : undefined),
+      ...selectionPatch(
+        selected,
+        selected && !this.tabChanged ? this.tabOf(selected) : undefined,
+      ),
       browsing,
       previousTask: undefined,
     };
@@ -221,9 +164,7 @@ export class TaskSelection {
   chooseFromHost(taskId: string, requestedTab?: string) {
     const state = this.state();
 
-    const preserveCurrentTab =
-      taskId === state.selected &&
-      this.tabIntentRevision !== this.tabIntentRevisionAtSelection;
+    const preserveCurrentTab = taskId === state.selected && this.tabChanged;
 
     let tab: Tab;
 
@@ -244,25 +185,13 @@ export class TaskSelection {
     return { ...selectionPatch(taskId), tab };
   }
 
-  /**
-   * Records a task the user or host chose, so late task-list reads keep it.
-   * `newTabIntent` also starts tab tracking afresh for this selection.
-   */
-  private choose(newTabIntent = true) {
+  private choose(resetTab = true) {
     ++this.selectionGeneration;
     this.explicitSelection = true;
-    this.tabIntentRevision++;
-
-    if (newTabIntent) {
-      this.tabIntentRevisionAtSelection = this.tabIntentRevision;
-    }
+    if (resetTab) this.tabChanged = false;
   }
 
   private tabOf(id: string) {
     return this.context.session.get("task", id).tab;
-  }
-
-  private defaultSelection(tasks: Task[]) {
-    return defaultSelection(tasks, this.state(), this.context.wide());
   }
 }

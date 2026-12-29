@@ -196,7 +196,6 @@ export type OpenDialogRequest = Unscoped<
   | PendingUpdatesDialog
 >;
 
-/** Form edits are JSON-safe values keyed by each form's field names. */
 /**
  * The "New" divider's position for the open task after the user marks it: the
  * read point just before the message they marked unread from, or no `through`

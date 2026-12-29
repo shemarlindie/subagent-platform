@@ -164,6 +164,7 @@ test("debounces dialog draft writes, flushes pending drafts, and closes immediat
   assert.equal(new URL(browser.href).searchParams.get("dw_dlg_delegate"), "1");
 
   vi.advanceTimersByTime(249);
+  uiState.save({ view: { selected: "next" }, dialogs: [updated] });
   assert.deepEqual(stored(), [initial]);
 
   vi.advanceTimersByTime(1);
@@ -203,6 +204,7 @@ test("debounces search URL updates, resets while typing, and flushes on leave", 
   uiState.save({ view: { search: "Migrate", filter: "active" } });
 
   vi.advanceTimersByTime(249);
+  uiState.save({ view: { search: "Migrate", filter: "all" } });
   assert.equal(new URL(browser.href).searchParams.has("dw_search"), false);
 
   vi.advanceTimersByTime(1);
@@ -345,8 +347,39 @@ test("a panel clears only a dialog stack it saved or reopened", () => {
   hostUiState(frame.win).save({ view: {} });
   assert.deepEqual(hostUiState(frame.win).initial.dialogs, dialogs);
 
+  const other = hostUiState(frame.win);
+
+  const newer = [
+    { kind: "delegate" as const, draft: { description: "Unsent" } },
+  ];
+
+  owner.save({
+    view: {},
+    dialogs: [{ kind: "settings", draft: { model: "old" } }],
+  });
+
+  other.save({ view: {}, dialogs: newer });
+  owner.flush?.();
+  assert.deepEqual(hostUiState(frame.win).initial.dialogs, newer);
+  owner.save({ view: {} });
+  assert.deepEqual(hostUiState(frame.win).initial.dialogs, newer);
+
+  owner.save({ view: {}, dialogs });
+  assert.deepEqual(hostUiState(frame.win).initial.dialogs, dialogs);
   owner.save({ view: {} });
   assert.equal(hostUiState(frame.win).initial.dialogs, undefined);
+
+  other.save({
+    view: {},
+    dialogs: [{ kind: "delegate", draft: { description: "Edited" } }],
+  });
+
+  other.flush?.();
+
+  assert.equal(
+    hostUiState(frame.win).initial.dialogs?.[0]?.draft?.description,
+    "Edited",
+  );
 });
 
 test("Projects page survives reload alongside the task view and Back clears its URL choice", () => {

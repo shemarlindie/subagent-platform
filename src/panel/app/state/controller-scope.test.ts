@@ -102,16 +102,8 @@ test("sharing sends the selected task identity to the host", async () => {
   transport.events.host({ ...controller.getSnapshot().host, canShare: true });
 
   await controller.selection.select("a");
-  await controller.share();
 
-  assert.deepEqual(transport.shared.slice(-2), [
-    {
-      selected_task: "a",
-      selected_item: null,
-      conversation_id: null,
-      repository: "/repo/a",
-      revision: "HEAD",
-    },
+  assert.deepEqual(transport.shared, [
     {
       selected_task: "a",
       selected_item: null,
@@ -120,6 +112,36 @@ test("sharing sends the selected task identity to the host", async () => {
       revision: "HEAD",
     },
   ]);
+});
+
+test("a slow host still receives later selections and a failed share leaves the panel connected", async () => {
+  const { controller, transport } = setup(true);
+  transport.tasks = [task("a", "/a", "chat"), task("b", "/b", "chat")];
+  transport.context = { panel_scope: { conversation_id: "chat" } };
+  await controller.start();
+  transport.events.host({ ...controller.getSnapshot().host, canShare: true });
+  const first = deferred<void>();
+
+  transport.share = async (data) => {
+    transport.shared.push(data);
+    if (data.selected_task === "b") await first.promise;
+  };
+
+  await controller.showProject("/b");
+  await controller.showProject("/a");
+  first.reject(new Error("Share failed"));
+  await flush();
+
+  assert.deepEqual(
+    transport.shared.map((item) => item.selected_task),
+    ["b", "a"],
+  );
+
+  expect(controller.getSnapshot()).toMatchObject({
+    selected: "a",
+    connection: "Connected",
+    error: "Share failed",
+  });
 });
 
 test("All chats preserves repository and discards a delayed conversation response", async () => {

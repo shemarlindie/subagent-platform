@@ -19,6 +19,7 @@ import type {
   PersistedDialog,
   PersistedDialogDraft,
 } from "../../app/state/types.ts";
+import { isRecord } from "../utils/is-record.ts";
 
 function matchesShape(value: unknown, example: unknown): boolean {
   if (Array.isArray(example)) return Array.isArray(value);
@@ -31,11 +32,7 @@ function matchesShape(value: unknown, example: unknown): boolean {
   if (typeof example === "boolean") return typeof value === "boolean";
   if (typeof example === "string") return typeof value === "string";
 
-  if (example && typeof example === "object") {
-    return value !== null && typeof value === "object" && !Array.isArray(value);
-  }
-
-  return false;
+  return isRecord(example) && isRecord(value);
 }
 
 function restoredValues<T extends FieldValues>(

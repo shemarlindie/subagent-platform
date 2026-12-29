@@ -377,32 +377,46 @@ test("a refresh that changes nothing notifies no subscriber and saves no view st
   assert.ok(notifications > 0);
 });
 
-// Settings reopens at startup, before a real host's panel knows its chat.
 test("a reloaded Settings page reopens only in the chat it was opened in", async () => {
-  const stack = {
-    view: {},
-    dialogs: [{ kind: "settings" as const }],
-    dialogChat: chatDigest("chat-a"),
-  };
+  const draft = { "task-worktree_branch_prefix": "draft/" };
 
-  async function reload(conversation: string) {
-    const { controller, transport, saved } = setupWithViewState(stack);
-    transport.context = { panel_scope: { conversation_id: conversation } };
+  async function reload(owner?: string, open = false) {
+    const { controller, transport, saved } = setupWithViewState({
+      view: {},
+      dialogs: [{ kind: "settings", draft }],
+      dialogChat: chatDigest(owner),
+    });
 
+    const first = transport.holdNext("app_list_tasks");
     const pages = [controller.getSnapshot().page];
     controller.subscribe(() => pages.push(controller.getSnapshot().page));
-    await controller.start();
+    const start = controller.start();
+    await first.started;
+    // The host can send its chat while the panel is still reading all chats.
+    transport.events.scope({ panel_scope: { conversation_id: "chat-a" } });
+    if (open) await controller.settings();
+    first.resolve({ tasks: [] });
+    await start;
     await flush();
 
-    return { dialog: controller.getSnapshot().dialog, pages, saved };
+    return {
+      dialog: controller.getSnapshot().dialog,
+      pages,
+      saved,
+      draft: controller.dialogs.draft("settings"),
+    };
   }
 
   const same = await reload("chat-a");
   assert.equal(same.dialog?.kind, "settings");
   assert.equal(same.pages.at(-1), "settings");
+  assert.deepEqual((await reload("chat-a", true)).draft, draft);
+  assert.equal((await reload("chat-b", true)).draft, undefined);
 
-  const other = await reload("chat-b");
-  assert.equal(other.dialog, undefined);
-  assert.ok(!other.pages.includes("settings"));
-  assert.equal(other.saved.at(-1)?.dialogs, undefined);
+  for (const owner of ["chat-b", undefined]) {
+    const other = await reload(owner);
+    assert.equal(other.dialog, undefined);
+    assert.ok(!other.pages.includes("settings"));
+    assert.ok(other.saved.every((state) => !state.dialogs));
+  }
 });

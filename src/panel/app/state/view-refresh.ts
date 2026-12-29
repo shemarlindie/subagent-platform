@@ -43,6 +43,7 @@ interface ViewRefreshContext {
 export class ViewRefresh {
   private refreshing = false;
   private rerun = false;
+  private generation = 0;
   private latest?: string;
 
   constructor(private context: ViewRefreshContext) {}
@@ -56,6 +57,11 @@ export class ViewRefresh {
     return this.latest;
   }
 
+  /** A newer authentication failure supersedes a view already on its way. */
+  invalidate() {
+    this.generation++;
+  }
+
   /** Applies `held`, a view an update wait returned, or reads one at once. */
   async load(held?: ViewRead): Promise<void> {
     if (!this.context.connected()) return;
@@ -67,6 +73,7 @@ export class ViewRefresh {
     }
 
     this.refreshing = true;
+    const generation = this.generation;
     let version = this.context.scope();
     let outcome: RefreshOutcome = "stale";
 
@@ -78,12 +85,15 @@ export class ViewRefresh {
 
       // Parts that no longer fit are read again at once, in the scope a
       // project change may have moved to.
-      while (await this.apply(read)) {
+      while (generation === this.generation) {
+        const result = await this.apply(read);
+        if (result === "dropped") return;
+        if (result === "done") break;
         version = this.context.scope();
         read = await this.read();
       }
 
-      if (this.context.stale(version)) return;
+      if (generation !== this.generation || this.context.stale(version)) return;
       outcome = "applied";
     } catch (error) {
       // A queued refresh determines the outcome after this read has failed.
@@ -110,15 +120,14 @@ export class ViewRefresh {
     return { revision, view, request };
   }
 
-  /** Applies a view, resolving to true when parts are to be read again at once. */
-  private async apply(read: ViewRead) {
+  private async apply(read: ViewRead): Promise<ApplyResult> {
     this.context.timing.deliver(read.view);
 
     // A held wait and an immediate read can return out of order.
     if (olderRevision(read.revision, this.latest)) {
       this.countDrop();
 
-      return false;
+      return "dropped";
     }
 
     const result = await this.context.apply(read);
@@ -130,7 +139,7 @@ export class ViewRefresh {
     if (result === "dropped") this.rerun = true;
     else this.latest = read.revision;
 
-    return result === "again" || result === "partial";
+    return result;
   }
 
   private countDrop() {

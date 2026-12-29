@@ -1,5 +1,6 @@
 import * as z from "zod";
 
+import { isRecord } from "../../../shared/utils/is-record.ts";
 import type { DialogState } from "../types.ts";
 
 export const persistedDialogIds = [
@@ -106,9 +107,7 @@ export function parsePersistedDialog(
   if (dialog.kind === "remove-project") return dialog;
   const draft = (value as { draft?: unknown }).draft;
 
-  return draft && typeof draft === "object" && !Array.isArray(draft)
-    ? { ...dialog, draft: draft as PersistedDialogDraft }
-    : dialog;
+  return isRecord(draft) ? { ...dialog, draft } : dialog;
 }
 
 /** Keeps the saved dialog stack oldest-to-newest and rejects malformed entries. */
