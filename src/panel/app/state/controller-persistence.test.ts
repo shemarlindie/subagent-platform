@@ -378,10 +378,12 @@ test("a refresh that changes nothing notifies no subscriber and saves no view st
 });
 
 test("a reloaded Settings page reopens only in the chat it was opened in", async () => {
-  async function reload(owner?: string) {
+  const draft = { "task-worktree_branch_prefix": "draft/" };
+
+  async function reload(owner?: string, open = false) {
     const { controller, transport, saved } = setupWithViewState({
       view: {},
-      dialogs: [{ kind: "settings" }],
+      dialogs: [{ kind: "settings", draft }],
       dialogChat: chatDigest(owner),
     });
 
@@ -392,16 +394,24 @@ test("a reloaded Settings page reopens only in the chat it was opened in", async
     await first.started;
     // The host can send its chat while the panel is still reading all chats.
     transport.events.scope({ panel_scope: { conversation_id: "chat-a" } });
+    if (open) await controller.settings();
     first.resolve({ tasks: [] });
     await start;
     await flush();
 
-    return { dialog: controller.getSnapshot().dialog, pages, saved };
+    return {
+      dialog: controller.getSnapshot().dialog,
+      pages,
+      saved,
+      draft: controller.dialogs.draft("settings"),
+    };
   }
 
   const same = await reload("chat-a");
   assert.equal(same.dialog?.kind, "settings");
   assert.equal(same.pages.at(-1), "settings");
+  assert.deepEqual((await reload("chat-a", true)).draft, draft);
+  assert.equal((await reload("chat-b", true)).draft, undefined);
 
   for (const owner of ["chat-b", undefined]) {
     const other = await reload(owner);

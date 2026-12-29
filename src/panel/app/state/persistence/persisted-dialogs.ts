@@ -78,7 +78,7 @@ export class PersistedDialogs {
     this.settingsSection = saved.lastSettingsSection;
   }
 
-  /** Opening data or the first accepted list confirms the chat for saved drafts. */
+  /** Check the saved chat before opening or restoring a dialog. */
   confirmScope() {
     if (this.savedChat === undefined) return;
     const { conversation, scopeKnown } = this.context.snapshot();
@@ -117,6 +117,7 @@ export class PersistedDialogs {
       return;
     }
 
+    this.confirmScope();
     const descriptor = persistDialog(dialog);
     const latest = this.reopenable();
     this.savedChat = undefined;
