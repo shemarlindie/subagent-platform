@@ -13,6 +13,8 @@ export const settingsSourceLabel = (provider: string) =>
 
 export function reviewDecision({
   kind,
+  repository,
+  source,
   settings_off,
   offer_servers,
   saved,
@@ -23,7 +25,9 @@ export function reviewDecision({
         title: "Allow Claude project settings?",
         primary: "Allow and start",
         details: [
-          "Settings can run code at startup. Approval covers future changes and the registered repository’s linked worktrees.",
+          source !== repository
+            ? "Settings can run code at startup. Approval covers the main checkout, all its linked worktrees, and future changes."
+            : "Settings can run code at startup. Approval covers future changes and the registered repository’s linked worktrees.",
           ...(!offer_servers
             ? [
                 "Use MCP servers is off. Approved hooks can still run.",
