@@ -46,3 +46,22 @@ test("a late model response cannot repopulate a cleared project", async () => {
   expect(await read).toEqual([]);
   expect(changed).not.toHaveBeenCalled();
 });
+
+test("an earlier turn's late read cannot replace the current models", async () => {
+  const first = Promise.withResolvers<ModelChoice[]>();
+  const current = [{ value: "new", description: "", displayName: "New" }];
+  const changed = vi.fn();
+
+  const models = new TaskModels(
+    async (task) => (task.turn === 1 ? first.promise : current),
+    changed,
+  );
+
+  const task = { id: "one", turn: 2 } as Task;
+  const late = models.read({ ...task, turn: 1 });
+  await models.read(task);
+  first.resolve([{ value: "old", description: "", displayName: "Old" }]);
+  await late;
+  expect(models.current(task)).toEqual(current);
+  expect(changed).toHaveBeenCalledTimes(1);
+});
