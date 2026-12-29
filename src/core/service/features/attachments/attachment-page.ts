@@ -12,7 +12,7 @@ import {
   type FilePage,
   type MessageAttachment,
 } from "../../../shared/attachments/model.ts";
-import { OPEN_FLAGS } from "./project-file.ts";
+import { OPEN_FLAGS } from "../../platform/filesystem/regular-file.ts";
 
 function decodeFileCursor(cursor: string) {
   const [, revision, offset] = /^([0-9a-f]{64}):(\d+)$/.exec(cursor) ?? [];
