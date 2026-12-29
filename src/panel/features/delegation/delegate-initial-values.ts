@@ -136,6 +136,7 @@ export function delegateInitialValues({
       { provider, info: { metadata: info?.metadata } },
       defaults,
     ),
+    permission_provider: "",
     repository: target.repository ?? "",
     revision: startingRevision(
       settingsReady && contextReady,

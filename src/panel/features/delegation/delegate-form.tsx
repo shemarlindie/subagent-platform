@@ -100,7 +100,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
 
   const selectedWorker = useTaskWorker(
     form,
-    defaults,
+    dialog.defaults,
     project.workers,
     persistedDraft.current,
   );

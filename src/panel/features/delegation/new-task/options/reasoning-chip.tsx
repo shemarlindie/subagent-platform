@@ -17,10 +17,7 @@ type ReasoningChipProps = {
   disabled: boolean;
 };
 
-/**
- * Chooses reasoning the selected model supports. Switching to a
- * model without the chosen level returns it to the default.
- */
+/** Offers the model’s reasoning levels and shows the inherited level. */
 export function ReasoningChip({
   supported,
   inherited,

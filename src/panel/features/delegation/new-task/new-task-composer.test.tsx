@@ -462,6 +462,34 @@ const claudeAndCodex = [
   models: [{ value, displayName, description: "" }],
 }));
 
+test("a restored draft uses the new worker’s permissions when its inherited model changes provider", async () => {
+  const first = setup(ready, { workers: claudeAndCodex });
+  await first.user.click(first.view.getByRole("button", { name: /^Edit / }));
+  await pick(first, "Permission mode", "Auto — Claude Code decides");
+  const { draft } = first.controller.session.get("newTask", newTaskSessionId());
+  first.view.unmount();
+
+  const { view, user, start } = setup(
+    {
+      ...ready,
+      defaults: withSetting(
+        readyDefaults,
+        "models.profiles.implementer.model",
+        "codex:gpt-x",
+      ),
+    },
+    { workers: claudeAndCodex },
+    draft,
+  );
+
+  await user.type(view.getByRole("textbox"), "Check it{Enter}");
+
+  expect(start.mock.calls[0]?.slice(0, 2)).toMatchObject([
+    { permission_mode: "ask" },
+    "codex",
+  ]);
+});
+
 test("typing on a closed model chip picks a model", async () => {
   const { view, user } = setup(ready, { workers: claudeAndCodex });
 
@@ -683,7 +711,7 @@ test("a saved level the model doesn't support reads as Default", async () => {
   );
 });
 
-test("a saved level above the managed cap goes out as Default", async () => {
+test("a restored level above the cap resets to Default and shows the capped saved level", async () => {
   const { view, user, start } = setup(
     {
       ...ready,
@@ -708,7 +736,10 @@ test("a saved level above the managed cap goes out as Default", async () => {
         },
       ],
     },
+    { reasoning_effort: "high" },
   );
+
+  await view.findByRole("combobox", { name: "Reasoning: Medium" });
 
   await user.type(
     view.getByRole("textbox", { name: "Task message" }),
@@ -807,6 +838,7 @@ test("More options hands Advanced the profile and the tagged model that place th
     expect(delegate.mock.calls[0]?.[0]).toMatchObject({
       profile: "implementer",
       model: "codex:gpt-x",
+      permission_provider: "codex",
     }),
   );
 });

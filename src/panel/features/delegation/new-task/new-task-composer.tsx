@@ -85,7 +85,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
         draft: {
           ...session.get("newTask", sessionId).draft,
           [field]: form.getValues(field),
-          // A permission choice belongs to the worker that offered it.
+          // Restore the profile and model alongside a permission choice.
           ...(field === "permission_mode" && {
             profile: form.getValues("profile"),
             model: form.getValues("model"),

@@ -78,6 +78,7 @@ export function rescopedNewTask(
  */
 export class NewTaskLoader {
   private request = 0;
+
   constructor(private context: NewTaskLoaderContext) {}
 
   /** Shows the composer in place of the selected task and starts its reads. */

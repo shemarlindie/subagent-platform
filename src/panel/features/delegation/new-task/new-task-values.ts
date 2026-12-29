@@ -78,5 +78,8 @@ export const advancedDraft = (
   ...(values.reasoning_effort
     ? { reasoning_effort: values.reasoning_effort }
     : {}),
-  ...(permissionKnown ? { permission_mode: values.permission_mode } : {}),
+  ...(permissionKnown && {
+    permission_mode: values.permission_mode,
+    permission_provider: values.permission_provider,
+  }),
 });
