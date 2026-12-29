@@ -1087,9 +1087,7 @@ export class Control {
 
     const tasks = await Promise.allSettled(
       [...this.active.values()].map(({ task, abort, done }) =>
-        abort.signal.aborted || !busyStatuses.includes(task.status)
-          ? done
-          : this.interruptTask(task),
+        abort.signal.aborted ? done : this.interruptTask(task),
       ),
     );
 

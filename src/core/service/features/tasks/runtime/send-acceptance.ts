@@ -67,7 +67,6 @@ export async function acceptSend(
 ): Promise<SentMessage> {
   const { id, owner } = t;
   const a = c.active.get(id);
-  const busy = c.busy(t);
   const delivery = messageDelivery(t, options);
 
   const accept: Accept = (state, write) => {
@@ -77,7 +76,7 @@ export async function acceptSend(
       () => {
         if (options.budget) t.budget = raisedBudget(t.budget, options.budget);
         write();
-        if (!busy) c.archive.unarchive(t);
+        c.archive.unarchive(t);
         save();
         record(m.id, state);
       },
@@ -94,7 +93,7 @@ export async function acceptSend(
     });
   }
 
-  if (!busy) {
+  if (!c.busy(t)) {
     return sendFollowUp(c, t, m, delivery, review, accept);
   }
 
