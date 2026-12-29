@@ -1,10 +1,10 @@
-import { useEffect } from "react";
+import { useController } from "react-hook-form";
 
 import { withEffortCap } from "../../../../../core/shared/providers/policy.ts";
 import { titleCase } from "../../../../../core/shared/text.ts";
 import { ChipSelect } from "../../../../shared/components/select/chip-select.tsx";
+import type { DelegateValues } from "../../delegate-values.ts";
 import { reasoningChipLabel } from "../../setting-labels.ts";
-import { useProfileChoice } from "./use-profile-choice.ts";
 
 type ReasoningChipProps = {
   /** Effort levels the selected model supports. */
@@ -28,22 +28,16 @@ export function ReasoningChip({
   loading,
   disabled,
 }: ReasoningChipProps) {
-  const { field, choose } = useProfileChoice("reasoning_effort");
-  const { value, onChange } = field;
-
-  const unsupported =
-    !loading && value && value !== "default" && !supported.includes(value);
-
-  useEffect(() => {
-    if (unsupported) onChange("default");
-  }, [unsupported, onChange]);
+  const { field } = useController<DelegateValues, "reasoning_effort">({
+    name: "reasoning_effort",
+  });
 
   return (
     <ChipSelect
       id="new-task-reasoning"
       label="Reasoning"
-      value={value}
-      onValueChange={choose}
+      value={field.value}
+      onValueChange={field.onChange}
       loading={loading}
       disabled={disabled || supported.length === 0}
       tooltip={

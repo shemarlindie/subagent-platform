@@ -34,7 +34,9 @@ that shouldn't edit files, and **implementer** is for changes. See
 
 Choose **New task**, then pick a model and reasoning level under the message.
 The model also picks the worker, so choosing a Codex model runs the task on
-Codex. Your choice becomes the default for that profile.
+Codex. Both choices apply only to this task. Choose **Default** to inherit the
+profile’s settings again. Change profile defaults in **Settings → Worker
+profiles**.
 
 Click the project or branch in **New task** to switch checkouts. Filtering a
 Codex chat by project doesn't change where the task runs.

@@ -24,12 +24,10 @@ export const profileModel = (values: unknown, profile: string) =>
   scalarText(settingAt(values, `${modelScopePath(profile)}.model`));
 
 /** What decides a task's provider when the task names none. */
-export type TaskTarget = {
+type TaskTarget = {
   profile: string;
   /** The task's own model: tagged, bare or blank. */
   model?: string;
-  /** Stands in for the profile's saved model while a change to it saves. */
-  profileModel?: string;
 };
 
 /**
@@ -40,7 +38,7 @@ export type TaskTarget = {
  */
 export function taskProvider(
   values: unknown,
-  { profile, model = "", profileModel: saved }: TaskTarget,
+  { profile, model = "" }: TaskTarget,
   catalogs: ModelCatalog[],
   enabled: readonly string[],
 ) {
@@ -49,7 +47,7 @@ export function taskProvider(
 
   const profileOwner = model
     ? undefined
-    : modelProvider(saved ?? profileModel(values, profile), catalogs);
+    : modelProvider(profileModel(values, profile), catalogs);
 
   return profileOwner && enabled.includes(profileOwner)
     ? profileOwner
@@ -91,7 +89,5 @@ export function resolveModelDefaults(
   return {
     model: override.model ?? defaults.model,
     reasoning_effort: override.effort ?? defaults.effort,
-    providerModel: defaults.model,
-    providerReasoning: defaults.effort,
   };
 }

@@ -12,7 +12,7 @@ import { FormSelect } from "../../../shared/forms/form-select.tsx";
 import { providerName } from "../../providers/provider-name.ts";
 import { SpeedSwitch } from "../../speed/speed-switch.tsx";
 import { pendingPlaceholder, type DelegateValues } from "../delegate-values.ts";
-import { advancedWorker, type TaskWorker } from "../delegation.ts";
+import { taskWorker, type TaskWorker } from "../delegation.ts";
 import {
   modelDefaults,
   reasoningUnknown,
@@ -34,9 +34,8 @@ interface ModelFieldsProps {
 }
 
 /**
- * Every worker's models under its provider's name, tagged with that provider
- * as the composer and settings save them. A provider's Default is listed too,
- * as the composer lists it, while blank inherits the profile's model.
+ * Group tagged models by worker. Each worker’s Default is an explicit
+ * choice. A blank field inherits the profile’s model.
  */
 function modelGroups(workers: Worker[]) {
   return workers.flatMap(({ provider, models = [] }) => {
@@ -81,7 +80,7 @@ export const ModelFields = memo(function ModelFields({
   const inherited = modelDefaults(
     defaults,
     workers,
-    advancedWorker({ profile, model: "" }, defaults, workers),
+    taskWorker({ profile, model: "" }, defaults, workers),
     "",
   ).model;
 

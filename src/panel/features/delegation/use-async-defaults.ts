@@ -3,7 +3,7 @@ import { useWatch, type UseFormReturn } from "react-hook-form";
 
 import type { Defaults, Worker } from "../../app/state/types.ts";
 import type { DelegateValues } from "./delegate-values.ts";
-import type { advancedWorker } from "./delegation.ts";
+import { taskWorker } from "./delegation.ts";
 import { providerOptionDefaults } from "./provider-defaults.ts";
 
 /**
@@ -37,7 +37,6 @@ export function useTaskWorker(
   defaults: Defaults | undefined,
   workers: Worker[],
   saved: Partial<DelegateValues>,
-  place: typeof advancedWorker,
 ) {
   const [profile, model] = useWatch({
     control: form.control,
@@ -45,8 +44,8 @@ export function useTaskWorker(
   });
 
   const worker = useMemo(
-    () => place({ profile, model }, defaults, workers),
-    [place, profile, model, defaults, workers],
+    () => taskWorker({ profile, model }, defaults, workers),
+    [profile, model, defaults, workers],
   );
 
   const previousWorker = useRef(worker);

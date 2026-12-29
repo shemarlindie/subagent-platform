@@ -22,7 +22,6 @@ import {
 import { delegateReadsReady } from "./delegate-reads.ts";
 import type { DelegateValues } from "./delegate-values.ts";
 import {
-  advancedWorker,
   projectGit,
   taskProjects,
   THREAD_TASK_NOTE,
@@ -104,7 +103,6 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     defaults,
     project.workers,
     persistedDraft.current,
-    advancedWorker,
   );
 
   const { info } = selectedWorker;

@@ -3,9 +3,6 @@ import type {
   ManualAnswer,
   ProjectReview,
 } from "../../../../core/shared/projects/project-review.ts";
-import { settingAt } from "../../../../core/shared/settings/setting-path.ts";
-import { withSetting } from "../../../../core/shared/settings/settings-schema.ts";
-import { titleCase } from "../../../../core/shared/text.ts";
 import type { TaskSessionState } from "../../../app/state/session/session-state.ts";
 import type {
   DelegateDialog,
@@ -22,7 +19,6 @@ import {
   uploadArguments,
   type LoadedFile,
 } from "../../attachments/draft-file.ts";
-import type { Defaults } from "../../settings/types.ts";
 import {
   applyDelegateRead,
   delegateReadsReady,
@@ -82,14 +78,6 @@ export function rescopedNewTask(
  */
 export class NewTaskLoader {
   private request = 0;
-  /** The settings the composer last loaded, kept once it closes. */
-  private loadedDefaults?: Defaults;
-  /** Profile settings saved since a load that may not include them. */
-  private savedSettings = new Map<string, unknown>();
-  private savesRunning = 0;
-  /** Whether the current settings read includes every profile save. */
-  private readIncludesSaves = false;
-
   constructor(private context: NewTaskLoaderContext) {}
 
   /** Shows the composer in place of the selected task and starts its reads. */
@@ -130,6 +118,20 @@ export class NewTaskLoader {
     if (draft) this.context.seedDraft(dialog, draft);
     this.context.patch({ dialog, formError: "" });
     this.load(dialog);
+  }
+
+  /** Refresh the retained composer after Settings saves or imports defaults. */
+  reloadDefaults() {
+    const { newTask } = this.context.snapshot();
+    if (!newTask) return;
+
+    const next = {
+      ...applyDelegateRead(newTask, "settings", "loading"),
+      request: ++this.request,
+    };
+
+    this.context.patch({ newTask: next });
+    this.load(next);
   }
 
   /** Retry the failed dependencies on the form that issued the request. */
@@ -195,11 +197,6 @@ export class NewTaskLoader {
 
       this.context.patch({ ...result?.snapshot, dialog: form });
     } else {
-      if (result?.defaults) {
-        this.loadedDefaults = result.defaults;
-        if (this.readIncludesSaves) this.savedSettings.clear();
-      }
-
       this.context.patch({ ...result?.snapshot, newTask: form });
     }
   }
@@ -360,77 +357,7 @@ export class NewTaskLoader {
     return undefined;
   }
 
-  /**
-   * Saves a model or reasoning choice as the profile's default setting, so
-   * choosing the profile again starts with it. Returns an error message.
-   */
-  async saveProfileSetting(
-    profile: string,
-    field: "model" | "reasoning_effort",
-    value: string,
-  ): Promise<string | undefined> {
-    if (!profile) return undefined;
-
-    const path = `models.profiles.${profile}.${field}`;
-
-    // Keeps the composer's loaded defaults in step, while it stays open.
-    const setDefault = (next: unknown, replacing: unknown) => {
-      const newTask = this.context.snapshot().newTask;
-
-      if (
-        !newTask?.defaults ||
-        settingAt(newTask.defaults, path) !== replacing
-      ) {
-        return;
-      }
-
-      const defaults = withSetting(newTask.defaults, path, next);
-      this.context.patch({ newTask: { ...newTask, defaults } });
-    };
-
-    const previous = settingAt(this.context.snapshot().newTask?.defaults, path);
-    setDefault(value, previous);
-    this.savesRunning++;
-
-    try {
-      await this.context.tool("update_settings", {
-        set: withSetting({}, path, value),
-      });
-    } catch (error) {
-      // Restore the loaded default unless a later choice replaced it.
-      setDefault(previous, value);
-
-      return `The ${titleCase(profile)} profile's default could not be saved: ${errorMessage(error)}`;
-    } finally {
-      this.savesRunning--;
-    }
-
-    this.savedSettings.set(path, value);
-    this.readIncludesSaves = false;
-
-    return undefined;
-  }
-
-  /**
-   * The defaults as saved, which undo of a profile choice returns to: the
-   * last loaded ones with each profile save confirmed since. They outlast the
-   * composer.
-   */
-  savedDefaults() {
-    let defaults = this.loadedDefaults;
-
-    for (const [path, value] of this.savedSettings) {
-      defaults = defaults && withSetting(defaults, path, value);
-    }
-
-    return defaults;
-  }
-
   private load(form: NewTaskState | DelegateDialog) {
-    // A read that starts while no profile save runs includes every save so
-    // far. One that starts during a save can miss it.
-    if (!("kind" in form)) this.readIncludesSaves = !this.savesRunning;
-
     startDelegateReads(this.context, form.statuses, (...update) =>
       this.update(form.request, ...update),
     );

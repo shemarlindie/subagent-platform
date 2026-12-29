@@ -28,8 +28,7 @@ import type { TaskWorker } from "./delegation.ts";
  * What a worker choice inherits when its model and reasoning are left at
  * default: the profile's setting, then the provider's, then the runtime
  * default the Default entry reports, which includes managed defaults.
- * `providerModel` and `providerReasoning` skip the profile's setting. The
- * runtime model is a name, as it has no value of its own. A saved level the
+ * The runtime model is a name, as it has no value of its own. A saved level the
  * model doesn't support is skipped. The reasoning the model that runs has by
  * default fills in next, where the model supports it. Speed resolves the same
  * way from the provider's setting. Also returns the selected model's metadata,
@@ -44,12 +43,16 @@ export function modelDefaults(
   const policy = workerInfo?.policy;
   const saved = resolveModelDefaults(defaults, { provider, profile }, workers);
 
-  // Blank uses Default, including a model set by managed policy. The worker
-  // already follows a tagged model's provider.
-  const runs =
-    splitModel(selectedModel.trim()).model || saved.model || "default";
-
   const models = workerInfo?.models ?? [];
+
+  // Policy can replace an inherited model with the worker default. Keep an
+  // explicit choice intact so the user can correct a rejected request.
+  const inherited =
+    saved.model && modelAllowed(policy, models, saved.model)
+      ? saved.model
+      : undefined;
+
+  const runs = splitModel(selectedModel.trim()).model || inherited || "default";
 
   const { metadata, levels, allows, preferred, cap } = modelReasoning(
     models,
@@ -71,11 +74,8 @@ export function modelDefaults(
 
   return {
     provider,
-    model: saved.model ?? runtime.model,
+    model: inherited ?? runtime.model,
     reasoning: allows(saved.reasoning_effort) ?? inheritedLevel,
-    providerModel: saved.providerModel,
-    providerReasoning: allows(saved.providerReasoning) ?? inheritedLevel,
-    runtimeModel: runtime.model,
     workerInfo,
     metadata,
     supported,

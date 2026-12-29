@@ -54,10 +54,11 @@ Their read progress and retry logic live in
 profile from settings.
 
 Both forms use the
-[task start provider rule](configuration.md#provider-selection). The composer
-treats its draft model as the profile default, even if saving it fails. Advanced
-treats its model as a task override and looks up the saved profile model when
-the field is blank.
+[task start provider rule](configuration.md#provider-selection). A blank model
+and `default` reasoning inherit the profile’s settings. Resolve these for
+display only. The service needs the original choices to distinguish a blocked
+default from an explicit request for the same model, even after project
+approval.
 
 ## Shared controls
 
@@ -126,8 +127,6 @@ reload.
 - **Session memory:** `controller.session` (`app/state/session/`) holds per-task
   tabs, composer visibility, reading positions, question answers and new-task
   options. It lasts until the controller is replaced.
-- **Composer model and reasoning:** saved on the service as profile settings.
-  See [New-task composer](#new-task-composer).
 - **Panel settings:** display preferences such as worker icons are service
   settings under `panel`, so they import and export with the rest. Every update
   wait view carries them, and the controller keeps them in `panelSettings`. Add

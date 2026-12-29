@@ -1,7 +1,4 @@
-import {
-  taskProvider,
-  type TaskTarget,
-} from "../../../core/shared/settings/model-defaults.ts";
+import { taskProvider } from "../../../core/shared/settings/model-defaults.ts";
 import { selectedTask } from "../../app/state/selectors.ts";
 import type {
   Defaults,
@@ -93,45 +90,23 @@ export const workerProfiles = (workers: Worker[]) => [
  * Place a task using its draft and the project’s catalog. The provider stays
  * blank until settings load and a profile is chosen.
  */
-function taskWorker(
+export function taskWorker(
+  { profile, model }: Pick<DelegateValues, "profile" | "model">,
   defaults: Defaults | undefined,
   workers: Worker[],
-  target: TaskTarget,
 ) {
   const provider =
-    defaults && target.profile
+    defaults && profile
       ? taskProvider(
           defaults,
-          target,
+          { profile, model: model.trim() },
           workers,
           workers.map((worker) => worker.provider),
         )
       : "";
 
-  return workerFor(provider, target.profile, workers);
+  return workerFor(provider, profile, workers);
 }
-
-type DraftTarget = Pick<DelegateValues, "profile" | "model">;
-
-/**
- * The worker an Advanced dialog draft runs on. Its model is the task's own,
- * so a blank one inherits the profile's saved model.
- */
-export const advancedWorker = (
-  { profile, model }: DraftTarget,
-  defaults: Defaults | undefined,
-  workers: Worker[],
-) => taskWorker(defaults, workers, { profile, model: model.trim() });
-
-/**
- * The worker a composer draft runs on. Its chips edit the profile's model,
- * so the draft's model stands in for the saved one, saved or not.
- */
-export const composerWorker = (
-  { profile, model }: DraftTarget,
-  defaults: Defaults | undefined,
-  workers: Worker[],
-) => taskWorker(defaults, workers, { profile, profileModel: model });
 
 /** A single listed checkout is a default only when there is no competing target. */
 export function soleCheckout(state: ProjectTargetState, choices: Project[]) {

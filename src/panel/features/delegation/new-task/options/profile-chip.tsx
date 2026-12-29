@@ -6,15 +6,12 @@ import {
 import { titleCase } from "../../../../../core/shared/text.ts";
 import type { Worker } from "../../../../app/state/types.ts";
 import { ChipSelect } from "../../../../shared/components/select/chip-select.tsx";
-import type { Defaults } from "../../../settings/types.ts";
 import { workerProfileIconName } from "../../../tasks/list/worker-profile-icons.ts";
 import type { DelegateValues } from "../../delegate-values.ts";
 import { workerProfiles } from "../../delegation.ts";
-import { profileValues } from "../new-task-values.ts";
 
 type ProfileChipProps = {
   workers: Worker[];
-  defaults?: Defaults;
   loading: boolean;
   disabled: boolean;
 };
@@ -25,12 +22,7 @@ type ProfileChipProps = {
  * provider of its saved model, and `useTaskWorker` returns the
  * permission mode to its default.
  */
-export function ProfileChip({
-  workers,
-  defaults,
-  loading,
-  disabled,
-}: ProfileChipProps) {
+export function ProfileChip({ workers, loading, disabled }: ProfileChipProps) {
   const { setValue } = useFormContext<DelegateValues>();
 
   const { field } = useFieldController<DelegateValues, "profile">({
@@ -38,11 +30,9 @@ export function ProfileChip({
   });
 
   const choose = (profile: string) => {
-    const values = profileValues(profile, defaults, workers);
-
     field.onChange(profile);
-    setValue("model", values.model);
-    setValue("reasoning_effort", values.reasoning_effort);
+    setValue("model", "");
+    setValue("reasoning_effort", "default");
   };
 
   return (

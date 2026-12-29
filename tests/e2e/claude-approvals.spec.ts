@@ -33,6 +33,41 @@ test.use({
   },
 });
 
+test("a profile model blocked after approval falls back with a Chat notice", async ({
+  consolePage: page,
+  consoleWorker,
+  consoleService,
+}) => {
+  await consoleTools(page, consoleService.origin)("update_settings", {
+    set: { models: { profiles: { implementer: { model: "claude:opus" } } } },
+  });
+
+  await startTask(page, "Check the release");
+
+  const prompt = page.getByRole("dialog", {
+    name: "Allow Claude project settings?",
+  });
+
+  await prompt.getByRole("checkbox").uncheck();
+
+  consoleWorker.policy = async () => ({
+    managed: true,
+    blocked: [],
+    available_models: ["haiku"],
+    notes: [],
+  });
+
+  await prompt.getByRole("button", { name: "Allow and start" }).click();
+
+  await expect(page.getByRole("note")).toContainText(
+    "Managed policy doesn't allow opus.",
+  );
+
+  await expect(
+    page.getByRole("region", { name: "Chat history" }),
+  ).toContainText("Platform tools only");
+});
+
 test("a delegated MCP opt-out follows the pending group between Chat and Needs you", async ({
   consolePage: page,
   consoleService,

@@ -1,8 +1,5 @@
-import { splitModel } from "../../../../../core/shared/providers/model-provider.ts";
-import {
-  modelAllowed,
-  MODELS_LIMITED,
-} from "../../../../../core/shared/providers/policy.ts";
+import { taggedModel } from "../../../../../core/shared/providers/model-provider.ts";
+import { MODELS_LIMITED } from "../../../../../core/shared/providers/policy.ts";
 import type { SpeedChoice } from "../../../../../core/shared/providers/types.ts";
 import type { NewTaskState, Worker } from "../../../../app/state/types.ts";
 import type { TaskWorker } from "../../delegation.ts";
@@ -42,24 +39,20 @@ export function resolvedOptions(
     ? modelDefaults(newTask.defaults, workers, worker, model)
     : undefined;
 
-  const { workerInfo, providerModel, runtimeModel } = resolved ?? {};
-  const models = workerInfo?.models ?? [];
-  const policy = workerInfo?.policy;
-
-  const allowed = providerModel && modelAllowed(policy, models, providerModel);
+  const models = worker.info?.models ?? [];
+  const inherited = resolved?.model;
 
   return {
     models,
-    modelExcluded: !modelAllowed(policy, models, splitModel(model).model),
-    reasoning: resolved?.providerReasoning,
+    model:
+      inherited &&
+      modelChipLabel(models, workers, taggedModel(worker.provider, inherited)),
+    reasoning: resolved?.reasoning,
     supported: resolved?.supported ?? [],
     cap: resolved?.cap,
     speeds: resolved?.speeds,
     speed: resolved?.speed,
     modelsFooter: modelsFooter(workers),
-    // The model and reasoning chips edit the profile's settings, so Default
-    // clears them and inherits the provider's, or the runtime default.
-    model: allowed ? providerModel : runtimeModel,
   };
 }
 
