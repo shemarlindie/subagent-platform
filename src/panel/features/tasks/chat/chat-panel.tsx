@@ -40,11 +40,7 @@ function chatEnd(state: Snapshot) {
   };
 }
 
-/**
- * The task as a conversation, with the composer always at the bottom.
- * Memoized because `EvidenceTabs` renders for every Activity, changes or host
- * update, which the Chat footer doesn't show.
- */
+/** The task as a conversation, with the composer always at the bottom. */
 export const ChatPanel = memo(function ChatPanel({
   task,
   taskId,

@@ -28,7 +28,7 @@ import {
 import { EventDetails } from "./event-details.tsx";
 import { EventList as GroupedEventList } from "./event-list.tsx";
 
-test("opening event data shows the recorded JSON and preserves disclosure through refresh", async (t) => {
+test("the newest event keeps its JSON disclosure through refresh", async (t) => {
   t.onTestFinished(cleanup);
 
   const raw = {
@@ -46,13 +46,7 @@ test("opening event data shows the recorded JSON and preserves disclosure throug
     "details.activity-raw",
   ) as HTMLDetailsElement;
 
-  assert.equal(details.open, false);
-  assertAbsent(details.querySelector(".json-tree"));
-
-  await act(async () => {
-    details.open = true;
-    details.dispatchEvent(new Event("toggle"));
-  });
+  assert.equal(details.open, true);
 
   await waitFor(() =>
     assert.deepEqual(
@@ -102,11 +96,6 @@ test("unknown events expose their entire data when no raw response exists", asyn
   const details = view.container.querySelector(
     "details.activity-raw",
   ) as HTMLDetailsElement;
-
-  await act(async () => {
-    details.open = true;
-    details.dispatchEvent(new Event("toggle"));
-  });
 
   await waitFor(() => assert.deepEqual(expandedJson(details), data));
 });
@@ -167,6 +156,9 @@ test("grouped tool activity retains individual raw inspections while progress re
   ).at(-1) as HTMLDetailsElement;
 
   assert.ok(raw, "Grouped events retain per-response raw details");
+  assert.equal(raw.open, false);
+  assertAbsent(raw.querySelector(".json-tree"));
+  assert.ok(!view.container.textContent?.includes("start-wire"));
 
   await act(async () => {
     raw.open = true;
@@ -725,7 +717,6 @@ test("original response details release results on close and ignore replies for 
       details.dispatchEvent(new Event("toggle"));
     });
 
-  await toggle(true);
   await waitFor(() => expect(pending).toHaveLength(1));
   expect(view.getByText("Loading original response…")).toBeTruthy();
   await toggle(false);

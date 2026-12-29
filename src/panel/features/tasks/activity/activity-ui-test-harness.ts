@@ -108,7 +108,11 @@ function assertAbsent(element: Element | null, message = "Unexpected element") {
 function markup(events: ActivityEvent[]) {
   const html = renderToStaticMarkup(createElement(EventDetails, { events }));
 
-  return parseHtml(html);
+  const doc = parseHtml(html);
+  // Text assertions check the readable body, which may repeat values in Debug.
+  doc.querySelector(".activity-raw .json-tree")?.remove();
+
+  return doc;
 }
 
 type ScrollSize = { scrollHeight: number; clientHeight: number };

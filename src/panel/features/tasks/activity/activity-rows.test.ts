@@ -438,6 +438,28 @@ test("rate-limit rows omit windows without valid utilization", (t) => {
   expect(view.container.querySelector(".activity-group-stats")).toBeNull();
 });
 
+test("only the latest completion shows the accumulated runtime", (t) => {
+  t.onTestFinished(cleanup);
+  const task = { ...buildTask("task"), turn: 2, runtime_ms: 540000 };
+  const first = event("task.completed", {}, "first-finish");
+  const second = event("task.completed", {}, "second-finish");
+
+  const view = render(
+    createElement(GroupedEventList, { task, events: [first, second] }),
+  );
+
+  const titles = () =>
+    view.getAllByText(/^Task completed/).map((row) => row.textContent);
+
+  expect(titles()).toEqual(["Task completed", "Task completed after 9m 00s"]);
+
+  view.rerender(
+    createElement(GroupedEventList, { task, turn: 1, events: [first] }),
+  );
+
+  expect(titles()).toEqual(["Task completed"]);
+});
+
 test("a turn completion shows stats and keeps its result in raw JSON", (t) => {
   t.onTestFinished(cleanup);
   const result = "Done. ".repeat(30);

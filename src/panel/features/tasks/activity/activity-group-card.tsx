@@ -207,11 +207,7 @@ function GroupCard({
                 </button>
               </TooltipWrapper>
             </div>
-            <EventDetails
-              events={group.events}
-              rawOnly={showsOwnText}
-              expandNewestRaw
-            />
+            <EventDetails events={group.events} rawOnly={showsOwnText} />
           </div>
         )}
       </Collapsible.Panel>

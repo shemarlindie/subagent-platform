@@ -50,7 +50,6 @@
 .activity-skeleton-viewport {
   /* The first status row adds 7px above its heading. */
   padding-top: 6px;
-  overscroll-behavior: contain;
   scrollbar-width: none;
 }
 .activity-skeleton-viewport::-webkit-scrollbar {

@@ -21,16 +21,15 @@ import {
   responsePreview,
 } from "./activity-utils.ts";
 import { eventFields } from "./event-fields.ts";
-import { EVENT_TAIL_SIZE } from "./event-history.ts";
 import { OriginalResponseDetails } from "./original-response-details.tsx";
 
 interface EventDataProps {
   event: Event;
-  defaultOpen?: boolean;
+  defaultOpen: boolean;
 }
 
 function EventData({ event, defaultOpen }: EventDataProps) {
-  const [open, setOpen] = useState(defaultOpen ?? false);
+  const [open, setOpen] = useState(defaultOpen);
 
   return (
     <details
@@ -186,16 +185,11 @@ export function EventBody({ event }: { event: Event }) {
 interface EventDetailsProps {
   events: Event[];
   rawOnly?: boolean;
-  /** Opens the newest entry present at mount. Later arrivals start closed. */
-  expandNewestRaw?: boolean;
 }
 
 /** `rawOnly` hides content already shown by the group. */
-export function EventDetails({
-  events,
-  rawOnly,
-  expandNewestRaw = rawOnly,
-}: EventDetailsProps) {
+export function EventDetails({ events, rawOnly }: EventDetailsProps) {
+  // Later arrivals start closed so they leave the current inspection in place.
   const [initialNewestId] = useState(() => events.at(-1)?.id);
 
   const toolNames = new Map(
@@ -208,11 +202,6 @@ export function EventDetails({
 
   return (
     <>
-      {events.length === EVENT_TAIL_SIZE && (
-        <p className="help">
-          Showing the most recent {EVENT_TAIL_SIZE} events.
-        </p>
-      )}
       {[...events].reverse().map((event) => {
         const id = eventPayload(event, "tool.completed")?.id;
         const failed = activityFailed(event);
@@ -237,7 +226,7 @@ export function EventDetails({
               )}
               <EventData
                 event={event}
-                defaultOpen={expandNewestRaw && event.id === initialNewestId}
+                defaultOpen={event.id === initialNewestId}
               />
             </div>
           </article>

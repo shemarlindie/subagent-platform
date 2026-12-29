@@ -1,6 +1,7 @@
 import { memo, useContext } from "react";
 
 import type { MessageAttachment } from "../../../../core/shared/attachments/model.ts";
+import { TURN_CLOSING_EVENTS } from "../../../../core/shared/tasks/activity/activity-tail.ts";
 import {
   activityRows,
   thinkingSpan,
@@ -98,6 +99,18 @@ function readingFocus(
   };
 }
 
+/** A later turn can add runtime even if it ends without completing the task. */
+function runtimeCompletion(events: Event[], turn?: number, task?: Task) {
+  if (turn !== undefined && turn !== task?.turn) return;
+
+  const end = events.findLast(
+    ({ type }) =>
+      type === "task.turn_ended" || TURN_CLOSING_EVENTS.includes(type),
+  );
+
+  return end?.type === "task.completed" ? end : undefined;
+}
+
 // Polls keep the same events array when nothing changed, so a hidden tab skips work.
 export const EventList = memo(function EventList({
   task,
@@ -123,6 +136,7 @@ export const EventList = memo(function EventList({
     { rows: events.length, groups: rows.length },
   );
 
+  const completion = runtimeCompletion(events, turn, task);
   const trimmed = events.length === EVENT_TAIL_SIZE;
 
   const request =
@@ -178,9 +192,7 @@ export const EventList = memo(function EventList({
                   attachments={groupAttachments(group, attachments)}
                   thinking={running && span?.end === null}
                   runtimeMs={
-                    group.events.some(
-                      (event) => event.type === "task.completed",
-                    )
+                    group.events[0] === completion
                       ? task?.runtime_ms
                       : undefined
                   }

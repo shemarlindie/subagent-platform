@@ -19,27 +19,6 @@ import {
 } from "./activity-ui-test-harness.ts";
 import { EventList as GroupedEventList } from "./event-list.tsx";
 
-test("raw-only activity data stays behind its collapsed inspector", () => {
-  const raw = {
-    type: "system",
-    subtype: "init",
-    extra_details: {
-      item_count: 0,
-      enabled: false,
-      description: "Readable detail",
-    },
-    uuid: "raw-only-id",
-  };
-
-  const doc = markup([event("claude.activity", { ...raw, raw_response: raw })]);
-
-  const disclosure = doc.querySelector("details.activity-raw");
-
-  assert.equal(disclosure?.hasAttribute("open"), false);
-  assertAbsent(disclosure?.querySelector(".json-tree") ?? null);
-  assert.ok(!doc.body.textContent?.includes("raw-only-id"));
-});
-
 test("mixed content, tool inputs and tool results are readable and HTML stays literal", () => {
   const malicious = "<script>window.injected = true</script>";
 

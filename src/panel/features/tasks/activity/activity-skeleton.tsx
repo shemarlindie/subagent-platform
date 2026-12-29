@@ -17,7 +17,7 @@ const ROWS: ActivitySkeletonRow[] = [
   { kind: "message", title: "medium", body: true },
   { kind: "tool", title: "wide", summary: "short" },
   { kind: "message", title: "wide", body: true },
-] as const;
+];
 
 /** Mirrors grouped activity rows while the selected task's events are read. */
 export function ActivitySkeleton({
