@@ -841,20 +841,18 @@ test("tasks and interrupted continuations stay bound to the chosen project", asy
 });
 
 test("registering, renaming and removing a project each report a change", async (t) => {
-  const { store, workspaces, repo } = await fixture(t);
-  let changes = 0;
-  const projects = new Projects(store.database, workspaces, () => changes++);
+  const { projects, repo, changed } = await fixture(t);
   const repository = await repo("changes");
 
   await projects.register(repository);
   projects.rename(repository, "Renamed");
   projects.remove(repository);
-  assert.equal(changes, 3);
+  expect(changed).toHaveBeenCalledTimes(3);
 
   // Nothing changes when a rename fails or the list is only read.
   assert.throws(() => projects.rename(repository, "Gone"), /no longer/);
   projects.list();
-  assert.equal(changes, 3);
+  expect(changed).toHaveBeenCalledTimes(3);
 });
 
 test("a plain folder registers at its exact root and lists without Git", async (t) => {
@@ -889,7 +887,6 @@ test("a project's Git state is reused briefly, then read again", async (t) => {
 
   const start = Date.now();
   const clock = vi.spyOn(Date, "now").mockReturnValue(start + 11_000);
-  t.onTestFinished(() => clock.mockRestore());
   assert.equal((await f.projects.listWithGit())[0]?.git, "no_commits");
 
   await rm(folder, { recursive: true });
@@ -897,24 +894,20 @@ test("a project's Git state is reused briefly, then read again", async (t) => {
   assert.equal((await f.projects.listWithGit())[0]?.git, undefined);
 });
 
-test("a failed first probe retries in the background and publishes the first Git result", async (t) => {
-  const { store, workspaces, repo } = await fixture(t);
-  const changed = vi.fn();
-  const projects = new Projects(store.database, workspaces, changed);
+test("the panel retries in the background if the first Git read fails", async (t) => {
+  const { projects, repo, changed } = await fixture(t);
   await projects.register(await repo("retry"));
   changed.mockClear();
 
-  vi.spyOn(gitProbes, "gitState").mockRejectedValueOnce(
-    new Error("Unavailable"),
-  );
+  const gitState = () => projects.currentWithGit()[0]?.git;
+  vi.spyOn(gitProbes, "gitState").mockRejectedValueOnce(new Error());
+  await projects.prepareGit("panel");
+  assert.equal(gitState(), undefined);
 
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10_000);
   await projects.prepareGit("panel");
-  assert.equal(projects.currentWithGit()[0]?.git, undefined);
-  const clock = vi.spyOn(Date, "now");
-  clock.mockReturnValue(Date.now() + 10_000);
-  await projects.prepareGit("panel");
-  assert.equal(projects.currentWithGit()[0]?.git, undefined);
-  assert.equal((await projects.listWithGit())[0]?.git, "no_commits");
+  assert.equal(gitState(), undefined);
+  await until(() => gitState() === "no_commits");
   expect(changed).toHaveBeenCalledExactlyOnceWith(false);
 });
 
@@ -922,8 +915,11 @@ test("chat and activity use the last Git result while one expired read refreshes
   const f = await removalFixture(t);
   const task = await f.task();
   const { id: task_id } = task;
-  const changed = vi.fn(() => f.store.sharedChanged());
-  f.control.projects = new Projects(f.store.database, f.workspaces, changed);
+
+  const changed = f.changed
+    .mockClear()
+    .mockImplementation(() => f.store.sharedChanged());
+
   // The selected task's model read also publishes a revision.
   await f.control.taskModels.read(task);
 
@@ -981,7 +977,7 @@ test("chat and activity use the last Git result while one expired read refreshes
     view: { projects: [{ git: "ready" }] },
   });
 
-  await f.control.projects.listWithGit();
+  await f.projects.listWithGit();
   const refreshed = f.store.revision("owner");
 
   probe
@@ -991,9 +987,9 @@ test("chat and activity use the last Git result while one expired read refreshes
   for (const expected of [undefined, "ready"]) {
     clock.mockReturnValue(Date.now() + 10_000);
     await view();
-    assert.equal((await f.control.projects.listWithGit())[0]?.git, expected);
+    assert.equal((await f.projects.listWithGit())[0]?.git, expected);
     assert.equal(f.store.revision("owner"), refreshed);
-    assert.equal(f.control.projects.currentWithGit()[0]?.git, "ready");
+    assert.equal(f.projects.currentWithGit()[0]?.git, "ready");
   }
 
   expect(probe).toHaveBeenCalledTimes(5);

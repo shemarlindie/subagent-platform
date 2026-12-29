@@ -9,13 +9,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import { type Database } from "../../platform/database/database.ts";
 import { dataDirectory } from "../../platform/service/environment.ts";
 import { windowsFolderProblem } from "../../platform/wsl/windows-folders.ts";
-import {
-  listedWorktrees,
-  missingCheckout,
-  readLinkedCheckout,
-  worktreeMain,
-} from "../workspaces/checkout.ts";
-import { gitState, gitWorkTreeRoot } from "../workspaces/git.ts";
+import { missingCheckout, worktreeMain } from "../workspaces/checkout.ts";
+import { gitWorkTreeRoot } from "../workspaces/git.ts";
 import {
   accessibleRealpath,
   ProjectTargetError,
@@ -26,7 +21,6 @@ import {
 import { ProjectApprovals } from "./approvals.ts";
 import {
   ProjectGit,
-  type CheckoutState,
   type GitReadMode,
   type ProjectTarget,
 } from "./project-git.ts";
@@ -84,20 +78,11 @@ export async function approvedFolder(
     : undefined;
 }
 
-async function checkoutState(repository: string): Promise<CheckoutState> {
-  if (await missingCheckout(repository)) return { missing: true };
-  const git = await gitState(repository);
-
-  return git === "none"
-    ? { git }
-    : { git, ...(await readLinkedCheckout(repository)) };
-}
-
 /** Saved approvals and the Git checkouts they cover. Task arguments never grant access. */
 export class Projects {
   readonly approvals: ProjectApprovals;
   private gitStates = new ProjectGit(
-    (repository, linked) => this.readGit(repository, linked),
+    (main, path) => this.linkedCheckoutAllowed(main, path),
     () => this.onChange(false),
   );
 
@@ -210,14 +195,10 @@ export class Projects {
   }
 
   /** Start reads before assembling the synchronous view. */
-  async prepareGit(mode: GitReadMode) {
-    const roots = this.refresh();
+  prepareGit(mode: GitReadMode) {
+    this.refresh();
 
-    await Promise.all(
-      roots
-        .filter((row) => row.kind === "repository")
-        .map((row) => this.gitStates.prepare(row.path, mode)),
-    );
+    return this.gitStates.prepare(mode);
   }
 
   /** Join the latest display state to live approvals at the view's revision. */
@@ -243,37 +224,17 @@ export class Projects {
     return [...rows, ...inherited];
   }
 
-  private async readGit(repository: string, linked: boolean) {
-    const state = await checkoutState(repository);
-    const worktrees: ProjectTarget[] = [];
+  private async linkedCheckoutAllowed(main: string, path: string) {
+    if (within(this.workspaces.root, path)) return false;
 
-    if (linked && state.git && state.git !== "none" && !state.project) {
-      const links = await listedWorktrees(repository);
+    try {
+      if ((await realpath(path)) !== path) return false;
+      await assertPlainFolderAllowed(path);
 
-      for (const { path, branch, hasCommit } of links) {
-        if (within(this.workspaces.root, path)) continue;
-
-        try {
-          if ((await realpath(path)) !== path) continue;
-          await assertPlainFolderAllowed(path);
-          if (!(await worktreeMain(path, [repository]))) continue;
-        } catch {
-          continue;
-        }
-
-        worktrees.push({
-          repository: path,
-          project: repository,
-          ...(branch && { checkout_branch: branch }),
-          name: basename(path),
-          kind: "repository",
-          inherited: true,
-          git: hasCommit ? "ready" : "no_commits",
-        });
-      }
+      return Boolean(await worktreeMain(path, [main]));
+    } catch {
+      return false;
     }
-
-    return { state, worktrees };
   }
 
   private registered(wanted: Set<string>) {

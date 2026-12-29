@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { TestContext } from "vitest";
+import { vi, type TestContext } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { Store } from "../tasks/storage/store.ts";
@@ -15,7 +15,8 @@ export async function projectFixture(t: TestContext) {
   const db = join(dir, "registry.sqlite");
   const store = new Store(db);
   const workspaces = new Workspaces(join(dir, "worktrees"), []);
-  const projects = new Projects(store.database, workspaces);
+  const changed = vi.fn<(accessChanged: boolean) => void>();
+  const projects = new Projects(store.database, workspaces, changed);
 
   t.onTestFinished(() => {
     if (store.database.client.isOpen) store.close();
@@ -29,5 +30,5 @@ export async function projectFixture(t: TestContext) {
     return path;
   }
 
-  return { dir, db, store, workspaces, projects, repo };
+  return { dir, db, store, workspaces, projects, repo, changed };
 }

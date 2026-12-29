@@ -1,13 +1,17 @@
+import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import type { GitState } from "../../../shared/tasks/model.ts";
 import {
-  worktreeMain,
+  listedWorktrees,
+  missingCheckout,
+  readLinkedCheckout,
   worktreesChangedAt,
   type LinkedCheckout,
 } from "../workspaces/checkout.ts";
+import { gitState } from "../workspaces/git.ts";
 
-export type CheckoutState = LinkedCheckout & {
+type CheckoutState = LinkedCheckout & {
   git?: GitState;
   missing?: true;
 };
@@ -34,22 +38,13 @@ type Entry = {
 
 const GIT_STATE_REUSE_MS = 10_000;
 
-/** Keep only live links if the listing failed or kept changing. */
-async function remainingWorktrees(
-  repository: string,
-  previous: ProjectTarget[],
-) {
-  const worktrees: ProjectTarget[] = [];
+async function checkoutState(repository: string): Promise<CheckoutState> {
+  if (await missingCheckout(repository)) return { missing: true };
+  const git = await gitState(repository);
 
-  for (const row of previous) {
-    const main = await worktreeMain(row.repository, [repository]).catch(
-      () => undefined,
-    );
-
-    if (main) worktrees.push(row);
-  }
-
-  return worktrees;
+  return git === "none"
+    ? { git }
+    : { git, ...(await readLinkedCheckout(repository)) };
 }
 
 /** Git display reads belong to a registration, including worktrees it supplies. */
@@ -57,25 +52,20 @@ export class ProjectGit {
   private entries = new Map<string, Entry>();
 
   constructor(
-    private read: (repository: string, linked: boolean) => Promise<Display>,
+    private allowed: (main: string, path: string) => Promise<boolean>,
     private changed: () => void,
   ) {}
 
   reconcile(roots: { path: string; kind: string; revision: string | null }[]) {
-    const registered = new Set<string>();
+    const entries = new Map<string, Entry>();
 
     for (const { path, kind, revision } of roots) {
       if (kind !== "repository") continue;
-      registered.add(path);
-
-      if (this.entries.get(path)?.revision !== revision) {
-        this.entries.set(path, { revision });
-      }
+      const entry = this.entries.get(path);
+      entries.set(path, entry?.revision === revision ? entry : { revision });
     }
 
-    for (const path of this.entries.keys()) {
-      if (!registered.has(path)) this.entries.delete(path);
-    }
+    this.entries = entries;
   }
 
   current(repository: string, mode: GitReadMode) {
@@ -87,15 +77,55 @@ export class ProjectGit {
   }
 
   /** A warm panel view need not wait even for the directory stat. */
-  async prepare(repository: string, mode: GitReadMode) {
-    const entry = this.entries.get(repository);
-    if (!entry) return;
+  async prepare(mode: GitReadMode) {
+    const waiting = [];
 
-    entry.pending ??= this.refresh(repository, entry).finally(() => {
-      entry.pending = undefined;
-    });
+    for (const [repository, entry] of this.entries) {
+      entry.pending ??= this.refresh(repository, entry).finally(() => {
+        entry.pending = undefined;
+      });
 
-    if (mode === "list" || !entry.result) await entry.pending;
+      if (mode === "list" || !entry.result) waiting.push(entry.pending);
+    }
+
+    await Promise.all(waiting);
+  }
+
+  private async read(repository: string, linked: boolean): Promise<Display> {
+    const state = await checkoutState(repository);
+    const worktrees: ProjectTarget[] = [];
+
+    if (linked && state.git && state.git !== "none" && !state.project) {
+      const links = await listedWorktrees(repository);
+
+      for (const { path, branch, hasCommit } of links) {
+        if (!(await this.allowed(repository, path))) continue;
+
+        worktrees.push({
+          repository: path,
+          project: repository,
+          ...(branch && { checkout_branch: branch }),
+          name: basename(path),
+          kind: "repository",
+          inherited: true,
+          git: hasCommit ? "ready" : "no_commits",
+        });
+      }
+    }
+
+    return { state, worktrees };
+  }
+
+  /** A failed listing can keep earlier links only while they still point back. */
+  private async retained(repository: string, previous?: Display) {
+    if (!previous?.worktrees.length) return previous;
+    const worktrees: ProjectTarget[] = [];
+
+    for (const row of previous.worktrees) {
+      if (await this.allowed(repository, row.repository)) worktrees.push(row);
+    }
+
+    return { state: previous.state, worktrees };
   }
 
   private async refresh(
@@ -121,27 +151,17 @@ export class ProjectGit {
     );
 
     const latest = await worktreesChangedAt(repository);
-    if (this.entries.get(repository) !== entry) return;
 
     // A concurrent worktree start can change the listing. Read it once more
     // before the panel treats a missing checkout as a removed project.
     const moved = latest !== changedAt;
     if (value && moved && retry) return this.refresh(repository, entry, false);
 
-    const fresh = !moved && value;
+    const fresh = moved ? undefined : value;
+    const next = fresh ?? (await this.retained(repository, previous));
+    if (this.entries.get(repository) !== entry) return;
 
-    if (fresh) {
-      entry.value = fresh;
-    } else if (previous && latest !== entry.changedAt) {
-      const worktrees = await remainingWorktrees(
-        repository,
-        previous.worktrees,
-      );
-
-      if (this.entries.get(repository) !== entry) return;
-      entry.value = { state: previous.state, worktrees };
-    }
-
+    entry.value = next;
     const cold = !entry.result;
     entry.result = fresh ? "ready" : "failed";
     entry.changedAt = latest;

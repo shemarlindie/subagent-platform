@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -7,7 +7,10 @@ import { test, vi, type TestContext } from "vitest";
 
 import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
 import { testHost } from "../../../../../tests/support/helpers.ts";
-import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
+import {
+  directoryLink,
+  testDirectoryLinks,
+} from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import { Control } from "../tasks/runtime/control.ts";
 import * as checkout from "../workspaces/checkout.ts";
@@ -189,16 +192,17 @@ test("linked chat worktrees inherit only a live main approval", async (t) => {
   await assert.rejects(projects.resolve(main), /outside allowed roots/);
 });
 
-test("a late worktree listing keeps valid links and drops removed checkouts and replaced approvals", async (t) => {
+test("the worktree list reflects checkout and approval changes during refresh", async (t) => {
   const { projects, main, linked, add, dir } = await mainCheckout(t);
   await projects.register(main);
   await add(linked);
-  const initial = await projects.listWithGit();
-  assert.equal(initial[1]?.repository, linked);
+  const redirected = join(dir, "redirected");
+  await add(redirected);
+  assert.equal((await projects.listWithGit()).length, 3);
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
   const list = vi.spyOn(checkout, "listedWorktrees");
 
-  async function duringListing(change: () => Promise<void>) {
+  async function duringListing(change: () => Promise<unknown>) {
     list.mockImplementationOnce(async () => {
       const rows = await checkout.gitWorktrees(main);
       await change();
@@ -214,20 +218,20 @@ test("a late worktree listing keeps valid links and drops removed checkouts and 
 
   const other = join(dir, "other");
 
-  const added = await duringListing(async () => {
-    await add(other);
-  });
-
-  assert.equal(added.length, 3);
+  await duringListing(() => add(other));
 
   assert.deepEqual(
     new Set(projects.currentWithGit().map((row) => row.repository)),
-    new Set([main, linked, other]),
+    new Set([main, linked, other, redirected]),
   );
 
   await duringListing(async () => {
     await git(main, ["worktree", "remove", linked]);
     await assert.rejects(projects.resolve(linked));
+    const moved = join(dir, "moved");
+    await rename(redirected, moved);
+    await symlink(moved, redirected, directoryLink);
+    await assert.rejects(projects.resolve(redirected));
     list.mockRejectedValueOnce(new Error("Git unavailable"));
   });
 
