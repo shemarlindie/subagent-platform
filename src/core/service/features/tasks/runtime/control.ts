@@ -48,7 +48,7 @@ import { executionOwner } from "./execution-owner.ts";
 import { ManualStarts } from "./manual-starts.ts";
 import { speedRejection } from "./policy-check.ts";
 import { approvedTask } from "./project-check.ts";
-import { holdProject, reviewFollowUp } from "./project-decision.ts";
+import { reviewFollowUp } from "./project-decision.ts";
 import { ProjectGuard } from "./project-guard.ts";
 import { checkQueuedProject } from "./project-launch.ts";
 import { ProjectReviews } from "./project-reviews.ts";
@@ -957,7 +957,7 @@ export class Control {
       else this.store.messages.deliver(t.id, [m]);
       delete t.queue_paused;
       requeue(t);
-      if (review) holdProject(t, review);
+      if (review) this.reviews.hold(t, review);
       this.store.save(t);
       recordMessage(this.store, t, m, delivery);
       recordQueueChange(this.store, t, before);

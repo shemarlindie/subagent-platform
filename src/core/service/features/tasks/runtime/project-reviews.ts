@@ -2,18 +2,14 @@ import { randomUUID } from "node:crypto";
 
 import {
   groupReviews,
+  projectWait,
   type GroupAnswer,
   type ProjectReview,
 } from "../../../../shared/projects/project-review.ts";
 import { reviewConfirmation } from "../../../../shared/projects/review-summary.ts";
 import type { InputAuthority, Task } from "../../../../shared/tasks/model.ts";
 import type { Control } from "./control.ts";
-import {
-  checkAnswer,
-  decideProject,
-  holdProject,
-  retryReview,
-} from "./project-decision.ts";
+import { checkAnswer, decideProject, retryReview } from "./project-decision.ts";
 import type { ProjectGuard } from "./project-guard.ts";
 import { interruptQueued } from "./queue.ts";
 import { prepareStart, saveStart } from "./task-start.ts";
@@ -40,6 +36,21 @@ export class ProjectReviews {
             (!conversation || t.conversation_id === conversation),
         ),
     );
+  }
+
+  /** Keep later arrivals on the same checkbox value without releasing any starts. */
+  hold(task: Task, review: ProjectReview) {
+    if (review.offer_servers && (task.created_by === "parent" || task.turn)) {
+      const group = this.list(task.owner).find(
+        (entry) => entry.group === review.group,
+      );
+
+      if (group?.servers_off) review.servers_off = true;
+    }
+
+    task.status = "waiting";
+    task.waiting_reason = projectWait;
+    task.project_review = review;
   }
 
   /** An approval from another request changes the prompt, never the list of starts released. */
@@ -211,7 +222,6 @@ export class ProjectReviews {
     if (
       authority === "parent" &&
       tasks.length === 1 &&
-      first.created_by === "parent" &&
       !this.parentDecides(first)
     ) {
       return reviewConfirmation(review, first.title, answer);
@@ -245,7 +255,7 @@ export class ProjectReviews {
     const retry = (task: Task, error: unknown) => {
       const waiting = current(task.id);
 
-      holdProject(waiting, retryReview(task, error));
+      this.hold(waiting, retryReview(task, error));
       c.store.save(waiting);
     };
 

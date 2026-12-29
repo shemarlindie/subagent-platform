@@ -62,5 +62,5 @@ export function pendingUpdatesMessage(tasks: PendingTaskUpdates[]) {
     ].join("\n");
   });
 
-  return `Delegated tasks have updates you haven't seen:\n\n${sections.join("\n")}\n\nRead each task's updates with list_messages using its task_id and after, following next_cursor. Check its state with get_task, and answer a waiting question or permission request with respond. Inspect the evidence before deciding next steps.`;
+  return `Delegated tasks have updates you haven't seen:\n\n${sections.join("\n")}\n\nRead each task's updates with list_messages using its task_id and after, following next_cursor. Check its state with get_task and follow pending_response before using respond. Inspect the evidence before deciding next steps.`;
 }

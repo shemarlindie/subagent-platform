@@ -33,7 +33,6 @@ import {
   applyScope,
   checkAnswer,
   decideProject,
-  holdProject,
   retryReview,
 } from "./project-decision.ts";
 import type { ProjectGuard } from "./project-guard.ts";
@@ -125,7 +124,7 @@ export async function prepareStart(
   if (answer) checkAnswer(task.project_review, answer);
 
   const pause = (review: ProjectReview) => {
-    holdProject(task, { ...review, saved: !!task.project_review?.saved });
+    c.reviews.hold(task, { ...review, saved: !!task.project_review?.saved });
 
     return { check: guard };
   };

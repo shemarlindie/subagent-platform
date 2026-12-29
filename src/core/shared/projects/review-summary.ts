@@ -126,7 +126,12 @@ export function startReview(review: ProjectReview) {
 
 /** Use the same choices and warnings the user sees in the panel. */
 export function reviewEffects(review: ProjectReview, servers?: boolean) {
-  const { title, details } = startReview(review);
+  const { title, details, paths } = startReview(review);
+  if (review.error) details.push(JSON.stringify(review.error));
+
+  for (const [label, value] of paths) {
+    details.push(label + ": " + JSON.stringify(value));
+  }
 
   if (review.offer_servers) {
     details.push(servers ? serverOffer + ". " + serverRisk : platformOnly);
@@ -147,9 +152,9 @@ export function reviewConfirmation(
       : reviewEffects(review, answer.servers),
     "Worker: " + review.provider,
     "Repository: " + JSON.stringify(review.repository),
-    "Settings source: " + JSON.stringify(review.source),
-    "Checkout: " + JSON.stringify(review.workspace ?? review.repository),
-    ...(review.home ? ["Codex home: " + JSON.stringify(review.home)] : []),
+    ...(review.workspace && review.workspace !== review.repository
+      ? ["Checkout: " + JSON.stringify(review.workspace)]
+      : []),
     "Task: " + answer.requests[0]?.task_id + " (" + JSON.stringify(title) + ")",
     "Request: " + review.id,
     "Action: " + answer.action,

@@ -196,19 +196,22 @@ export async function runStdioProxy({
             const { message, answer } = confirmation.data.confirmation_required;
 
             const result = await server.server
-              .elicitInput({
-                message,
-                requestedSchema: {
-                  type: "object",
-                  properties: {
-                    confirm: {
-                      type: "boolean",
-                      title: "Confirm this decision",
+              .elicitInput(
+                {
+                  message,
+                  requestedSchema: {
+                    type: "object",
+                    properties: {
+                      confirm: {
+                        type: "boolean",
+                        title: "Confirm this decision",
+                      },
                     },
+                    required: ["confirm"],
                   },
-                  required: ["confirm"],
                 },
-              })
+                { timeout: 150000 },
+              )
               .catch(() => undefined);
 
             if (
