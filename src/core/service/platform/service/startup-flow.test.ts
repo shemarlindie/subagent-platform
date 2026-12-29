@@ -8,6 +8,7 @@ import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import type { AppHostAdapter } from "../host/host-adapter.ts";
 import { ExistingServiceError } from "./lease.ts";
 import type { ProcessInfo } from "./process-info.ts";
+import type { ServeOptions } from "./serve.ts";
 import { startService } from "./startup.ts";
 
 const mocks = vi.hoisted(() => ({
@@ -22,7 +23,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("./serve.ts", () => ({ serve: mocks.serve }));
 
 // serve is mocked, so the host is only passed through.
-const host = {} as AppHostAdapter;
+const options: ServeOptions = {
+  hosts: [{} as AppHostAdapter],
+  registrations: [],
+};
 
 vi.mock("./process-info.ts", () => ({
   inspectProcess: mocks.inspectProcess,
@@ -94,7 +98,7 @@ async function setup(t: TestContext, answer?: string) {
   mocks.isSameProcess.mockReturnValue(true);
   mocks.createInterface.mockReturnValue(readline);
 
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  const kill = vi.spyOn(process, "kill").mockReturnValue(true);
 
   const stderrWrite = vi
     .spyOn(process.stderr, "write")
@@ -102,7 +106,10 @@ async function setup(t: TestContext, answer?: string) {
 
   setTerminalInput(t);
 
-  return { readline, stderrWrite };
+  const output = () =>
+    stderrWrite.mock.calls.map(([chunk]) => String(chunk)).join("");
+
+  return { readline, output, kill };
 }
 
 beforeEach(() => {
@@ -112,16 +119,11 @@ beforeEach(() => {
 test.runIf(process.platform === "win32")(
   "Windows leaves a verified service running and shows how to stop it",
   async (t) => {
-    const { readline, stderrWrite } = await setup(t, "yes");
-    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
-    await startService({ hosts: [host], registrations: [] });
+    const { readline, output, kill } = await setup(t, "yes");
+    await startService(options);
 
-    const output = stderrWrite.mock.calls
-      .map(([chunk]) => String(chunk))
-      .join("");
-
-    assert.match(output, /This service owns the lock/);
-    assert.ok(output.includes("Stop-Process -Id " + owner.pid));
+    assert.match(output(), /This service owns the lock/);
+    assert.ok(output().includes("Stop-Process -Id " + owner.pid));
     assert.equal(readline.question.mock.calls.length, 0);
     assert.equal(kill.mock.calls.length, 0);
     assert.equal(process.exitCode, 1);
@@ -133,10 +135,9 @@ const signalTest = test.skipIf(process.platform === "win32");
 signalTest(
   "does not signal the verified owner unless the user confirms",
   async (t) => {
-    const { readline } = await setup(t, "n");
-    const kill = vi.spyOn(process, "kill");
+    const { readline, kill } = await setup(t, "n");
 
-    await startService({ hosts: [host], registrations: [] });
+    await startService(options);
 
     assert.equal(
       readline.question.mock.calls[0]?.[0],
@@ -152,18 +153,18 @@ signalTest(
 signalTest(
   "sends SIGTERM only after confirmation and retries startup",
   async (t) => {
-    const { readline, stderrWrite } = await setup(t, "yes");
-    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+    const { readline, output, kill } = await setup(t, "yes");
 
-    await startService({ hosts: [host], registrations: [], network: true });
+    await startService({ ...options, network: true });
 
-    const expected = { hosts: [host], registrations: [], network: true };
+    const expected = { ...options, network: true };
+
     assert.deepEqual(mocks.serve.mock.calls, [[expected], [expected]]);
     assert.deepEqual(kill.mock.calls, [[owner.pid, "SIGTERM"]]);
     assert.equal(readline.close.mock.calls.length, 1);
 
     assert.match(
-      stderrWrite.mock.calls.map(([chunk]) => String(chunk)).join(""),
+      output(),
       new RegExp(`Process ${owner.pid} stopped; retrying startup\\.\\n\\n`),
     );
   },
@@ -172,7 +173,7 @@ signalTest(
 signalTest(
   "does not signal if process identity changes after confirmation",
   async (t) => {
-    const { readline } = await setup(t, "yes");
+    const { readline, kill } = await setup(t, "yes");
 
     mocks.inspectProcess
       .mockReset()
@@ -180,9 +181,8 @@ signalTest(
       .mockReturnValueOnce({ ...owner, startedAt: "different-process" });
 
     mocks.isSameProcess.mockReturnValue(false);
-    const kill = vi.spyOn(process, "kill");
 
-    await startService({ hosts: [host], registrations: [] });
+    await startService(options);
 
     assert.equal(readline.question.mock.calls.length, 1);
     assert.equal(kill.mock.calls.length, 0);
@@ -194,10 +194,9 @@ signalTest(
 signalTest(
   "an interrupted prompt exits as interrupted without signaling",
   async (t) => {
-    await setup(t);
-    const kill = vi.spyOn(process, "kill");
+    const { kill } = await setup(t);
 
-    await startService({ hosts: [host], registrations: [] });
+    await startService(options);
 
     assert.equal(kill.mock.calls.length, 0);
     assert.equal(mocks.serve.mock.calls.length, 1);
@@ -208,17 +207,15 @@ signalTest(
 signalTest(
   "offers SIGKILL when the owner outlives SIGTERM, then retries",
   async (t) => {
-    const { readline } = await setup(t, "y");
+    const { readline, kill } = await setup(t, "y");
     let running = true;
     mocks.isProcessRunning.mockImplementation(() => running);
 
-    const kill = vi
-      .spyOn(process, "kill")
-      .mockImplementation((_pid, signal) => {
-        if (signal === "SIGKILL") running = false;
+    kill.mockImplementation((_pid, signal) => {
+      if (signal === "SIGKILL") running = false;
 
-        return true;
-      });
+      return true;
+    });
 
     vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
 
@@ -226,7 +223,7 @@ signalTest(
       vi.useRealTimers();
     });
 
-    const started = startService({ hosts: [host], registrations: [] });
+    const started = startService(options);
     // SIGTERM's wait for the process to stop runs out.
     await vi.advanceTimersByTimeAsync(6000);
     await started;

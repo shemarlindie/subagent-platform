@@ -1,4 +1,5 @@
-import { chmodSync, renameSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { chmodSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { Projects } from "../../features/projects/projects.ts";
@@ -25,6 +26,7 @@ import { Auth } from "../server/auth.ts";
 import { dataDirectory, setting } from "./environment.ts";
 import { serviceIdentity } from "./identity.ts";
 import { lease } from "./lease.ts";
+import { publishService } from "./metadata.ts";
 import { networkOrigins } from "./network.ts";
 import { PortInUseError } from "./port.ts";
 import { ensureDataDirectory } from "./private-storage.ts";
@@ -87,11 +89,13 @@ export async function serve({
 
   configureTimingLog(join(data, "timing.jsonl"));
 
+  const identity = serviceIdentity();
+
   logEvent("info", "service.starting", {
     node_version: process.version,
-    version: serviceIdentity().version,
-    api_version: serviceIdentity().apiVersion,
-    launcher: serviceIdentity().launcher,
+    version: identity.version,
+    api_version: identity.apiVersion,
+    launcher: identity.launcher,
     network,
   });
 
@@ -104,21 +108,12 @@ export async function serve({
     logEvent("warn", "service.process_identity_unavailable");
   }
 
-  const serviceFile = join(data, "service.json");
-  const temporaryServiceFile = `${serviceFile}.${process.pid}.tmp`;
-
-  writeFileSync(
-    temporaryServiceFile,
-    JSON.stringify({
-      origin,
-      pid: process.pid,
-      ...serviceIdentity(),
-      ...processIdentity,
-    }),
-    { mode: 0o600 },
-  );
-
-  renameSync(temporaryServiceFile, serviceFile);
+  publishService(data, {
+    origin,
+    pid: process.pid,
+    ...identity,
+    ...processIdentity,
+  });
 
   const token = adminToken(data);
 
@@ -128,8 +123,9 @@ export async function serve({
     process.env.CLAUDE_CODE_OAUTH_TOKEN,
   ]);
 
-  await backUpBeforeMigrating(databasePath(data));
-  const store = new Store(databasePath(data));
+  const database = databasePath(data);
+  await backUpBeforeMigrating(database);
+  const store = new Store(database);
   useIncrementalVacuum(store.database);
 
   const workers = join(data, "workers");
@@ -162,25 +158,15 @@ export async function serve({
 
   const auth = new Auth(token);
 
-  const app = application(
-    c,
-    auth,
-    hosts,
-    origin,
-    packagePath("dist/app.html"),
-    packagePath("dist/app.html"),
-    lanOrigins,
-  );
+  const panel = packagePath("dist/app.html");
+  const app = application(c, auth, hosts, origin, panel, panel, lanOrigins);
 
   // Reserve the listener before recovery can change durable tasks or launch workers.
   app.locals.ready = false;
   const server = app.listen(port, network ? "0.0.0.0" : "127.0.0.1");
 
   try {
-    await new Promise<void>((resolve, reject) => {
-      server.once("listening", resolve);
-      server.once("error", reject);
-    });
+    await once(server, "listening");
   } catch (error) {
     c.store.close();
 
@@ -229,7 +215,7 @@ export async function serve({
     provider_count: providers.size,
   });
 
-  void maintainBackups(databasePath(data));
+  void maintainBackups(database);
   const stopMetrics = startRuntimeMetrics(() => c.active.size);
 
   const prune = setInterval(() => auth.prune(), 60000);
@@ -238,24 +224,18 @@ export async function serve({
   let clients = 0;
   // Updated as calls and clients end too, so a call between checks counts.
   let lastUse = performance.now();
-  const use = () => (lastUse = performance.now());
 
   server.on("request", (req, res) => {
-    if (req.method !== "GET") {
-      calls++;
+    const call = req.method !== "GET";
+    if (call) calls++;
+    else if (clientStreams.includes(req.url?.split("?")[0] ?? "")) clients++;
+    else return;
 
-      res.once("close", () => {
-        calls--;
-        use();
-      });
-    } else if (clientStreams.includes(req.url?.split("?")[0] ?? "")) {
-      clients++;
-
-      res.once("close", () => {
-        clients--;
-        use();
-      });
-    }
+    res.once("close", () => {
+      if (call) calls--;
+      else clients--;
+      lastUse = performance.now();
+    });
   });
 
   let closing: Promise<void> | undefined;
@@ -275,8 +255,7 @@ export async function serve({
       clearInterval(idleStop);
       server.close();
       server.closeIdleConnections();
-      // Answer calls already received, so a proxy sees a reset only for
-      // calls the service never read.
+      // Give in-flight calls time to answer before interrupting the workers.
       const deadline = Date.now() + callDrainLimit;
 
       while (calls && Date.now() < deadline) {
@@ -314,12 +293,14 @@ export async function serve({
     return c.active.size;
   };
 
-  // A service the plugin started exits once Codex and the console have gone
-  // and its tasks have finished. Others run until they're stopped.
-  if (serviceIdentity().launcher === "stdio") {
+  // Only plugin services exit when all clients and tasks are gone.
+  if (identity.launcher === "stdio") {
     idleStop = setInterval(() => {
-      if (clients || calls || draining || !c.idle()) use();
-      else if (performance.now() - lastUse >= idleGrace) void close("idle");
+      if (clients || calls || draining || !c.idle()) {
+        lastUse = performance.now();
+      } else if (performance.now() - lastUse >= idleGrace) {
+        void close("idle");
+      }
     }, idleCheck);
   }
 

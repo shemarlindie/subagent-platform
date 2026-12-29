@@ -12,6 +12,7 @@ import {
   newChallenge,
   provesToken,
 } from "../src/core/service/platform/service/health-proof.ts";
+import { parseLoopbackOrigin } from "../src/core/service/platform/service/network.ts";
 import { postServiceApi } from "../src/core/service/platform/service/service-client.ts";
 
 // Match the plugin's shell environment, ignoring the checkout's .env.
@@ -29,21 +30,9 @@ async function pluginService() {
     });
   }
 
-  let url;
+  const url = parseLoopbackOrigin(metadata?.origin);
 
-  try {
-    url = new URL(metadata.origin);
-  } catch {}
-
-  if (
-    url?.protocol !== "http:" ||
-    !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
-    url.username ||
-    url.password ||
-    url.pathname !== "/" ||
-    url.search ||
-    url.hash
-  ) {
+  if (!url) {
     throw new Error("service.json doesn't name a plain loopback HTTP origin.");
   }
 

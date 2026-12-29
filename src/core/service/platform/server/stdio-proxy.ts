@@ -17,7 +17,6 @@ import { delegationPanel } from "../panel/panel.ts";
 import { connectService } from "../service/launcher.ts";
 import { packagePath, packageVersion } from "../service/runtime.ts";
 import {
-  holdPresence,
   serviceClient,
   type ServiceConnection,
 } from "../service/service-client.ts";
@@ -121,11 +120,7 @@ export async function runStdioProxy({
   paths,
   connect = connectService,
 }: StdioProxyOptions) {
-  const service = serviceClient(async () => {
-    const connection = await connect();
-
-    return { ...connection, closed: holdPresence(connection) };
-  });
+  const service = serviceClient(connect);
 
   // Definitions supply schemas only; the proxy forwards calls to the service.
   const tools = definitions({} as Control, "local", host);
