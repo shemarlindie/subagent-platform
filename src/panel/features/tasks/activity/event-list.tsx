@@ -1,7 +1,6 @@
 import { memo, useContext } from "react";
 
 import type { MessageAttachment } from "../../../../core/shared/attachments/model.ts";
-import { TURN_CLOSING_EVENTS } from "../../../../core/shared/tasks/activity/activity-tail.ts";
 import {
   activityRows,
   thinkingSpan,
@@ -104,8 +103,7 @@ function runtimeCompletion(events: Event[], turn?: number, task?: Task) {
   if (turn !== undefined && turn !== task?.turn) return;
 
   const end = events.findLast(
-    ({ type }) =>
-      type === "task.turn_ended" || TURN_CLOSING_EVENTS.includes(type),
+    ({ type }) => type === "task.turn_ended" || type === "task.completed",
   );
 
   return end?.type === "task.completed" ? end : undefined;

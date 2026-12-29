@@ -1,6 +1,5 @@
 import type { Event } from "../../events/types.ts";
 import { activityPresentation } from "../../providers/activity/presentation.ts";
-import { fieldLabel } from "../../text.ts";
 import {
   activityFailed,
   activityKind,
@@ -10,17 +9,15 @@ import {
   thinkingSignal,
   type ActivityState,
 } from "./activity-events.ts";
+import { TURN_CLOSING_EVENTS } from "./activity-tail.ts";
 import { groupActivity } from "./activity-timeline.ts";
 
-const statusEvents = new Set([
-  "task.failed",
-  "task.completed",
-  "task.interrupted",
-  "agent.completed",
+// The task can resume while its event tail still ends at the previous turn.
+const working = new Set([
+  ...TURN_CLOSING_EVENTS,
   "agent.input_submitted",
   "task.started",
   "agent.turn_started",
-  ...thinking,
 ]);
 
 type Status = { text: string; state: ActivityState };
@@ -28,8 +25,10 @@ type Status = { text: string; state: ActivityState };
 function eventStatus(latest: Event): Status {
   const kind = activityKind(latest);
 
+  if (working.has(kind)) return { text: "Working", state: "running" };
+
   // A provider failure can arrive before the host persists its terminal task state.
-  if (kind === "task.failed" || activityFailed(latest)) {
+  if (activityFailed(latest)) {
     return {
       text: kind === "status" ? statusTitle(latest) : "Failed",
       state: "failed",
@@ -38,21 +37,6 @@ function eventStatus(latest: Event): Status {
 
   if (kind === "agent.completed") {
     return { text: "Finishing up", state: "running" };
-  }
-
-  if (
-    ["task.started", "agent.turn_started", "agent.input_submitted"].includes(
-      kind,
-    )
-  ) {
-    return { text: "Working", state: "running" };
-  }
-
-  if (kind.startsWith("task.")) {
-    return {
-      text: fieldLabel(kind.slice(5)),
-      state: kind === "task.completed" ? "completed" : "info",
-    };
   }
 
   const presentation = activityPresentation(latest);
@@ -87,7 +71,9 @@ export function currentActivityStatus(events: Event[]): Status {
     const presentation = activityPresentation(e);
 
     return (
-      statusEvents.has(kind) ||
+      working.has(kind) ||
+      kind === "agent.completed" ||
+      thinking.has(kind) ||
       (presentation.liveStatus ?? !!presentation.statusTitle)
     );
   });

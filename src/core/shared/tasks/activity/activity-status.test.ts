@@ -33,15 +33,17 @@ test("current status follows the most recently updated interleaved operation", (
   assert.match(current.text, /Running Read/);
 });
 
-test("continuation clears a stale terminal current status", () => {
-  const current = currentActivityStatus([
+test("a running task can resume before its event tail catches up", () => {
+  const events = [
     event(1, "tool.started", { id: "old", name: "Read" }),
-    event(2, "agent.completed"),
-    event(3, "task.started", { turn: 2 }),
-  ]);
+    event(2, "agent.completed", { is_error: true }),
+    event(3, "task.failed"),
+  ];
 
-  assert.equal(current.text, "Working");
-  assert.equal(current.state, "running");
+  const working = { text: "Working", state: "running" };
+  assert.deepEqual(currentActivityStatus(events), working);
+  events.push(event(4, "task.started", { turn: 2 }));
+  assert.deepEqual(currentActivityStatus(events), working);
 });
 
 test("submitted input clears a stale current input request", () => {
