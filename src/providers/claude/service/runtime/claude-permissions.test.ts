@@ -254,32 +254,42 @@ test("PostToolUse flags a command in a task whose folder has no Git", async () =
   expect(c.editUnrecorded).toHaveBeenCalledWith(undefined, "command");
 });
 
-test("shell and MCP approvals keep the original tool input", async () => {
+test("unresolved tool calls ask for approval and keep the original input", async () => {
   const { c } = await context();
   c.task.worker_profile = "implementer";
-
   setClaudeOptions(c.task, { permission_mode: "default" });
 
   const options = await turnOptions(c);
-  const command = { command: "npm test" };
+  const edit = { file_path: "a.ts", content: "approved contents" };
 
-  const denied = await askPermission(options, c.signal, "Bash", command);
-  assert.equal(denied.behavior, "deny");
+  for (const [tool, input] of [
+    ["Bash", { command: "npm test" }],
+    ["Edit", edit],
+    ["Write", edit],
+    ["mcp__server__tool", { query: "status" }],
+  ] as const) {
+    const request = vi
+      .fn<typeof c.input>()
+      .mockResolvedValueOnce({ approved: false })
+      .mockResolvedValueOnce({
+        approved: true,
+        input: {
+          command: "other command",
+          file_path: "other.ts",
+          content: "substitution",
+        },
+      });
 
-  c.input = async () => ({
-    approved: true,
-    input: { command: "other command" },
-  });
+    c.input = request;
 
-  const approved = await askPermission(options, c.signal, "Bash", command);
-  assert.equal(approved.behavior, "allow");
-  assert.deepEqual(approved.updatedInput, command);
-  // MCP tools follow the same approval routing as shell commands.
-  const tool = { query: "status" };
+    const denied = await askPermission(options, c.signal, tool, input);
+    assert.equal(denied.behavior, "deny");
 
-  const mcp = await askPermission(options, c.signal, "mcp__server__tool", tool);
-  assert.equal(mcp.behavior, "allow");
-  assert.deepEqual(mcp.updatedInput, tool);
+    const approved = await askPermission(options, c.signal, tool, input);
+    assert.deepEqual(request.mock.calls[1]?.slice(0, 2), [tool, input]);
+    assert.equal(approved.behavior, "allow");
+    assert.deepEqual(approved.updatedInput, input);
+  }
 });
 
 test("permission answers mark service decisions and send calls Auto mode did not check to the user", async () => {
@@ -384,39 +394,6 @@ test("review and research omit plan exit while implementation keeps plan approva
       options.disallowedTools.includes("ExitPlanMode"),
       profile !== "implementer",
     );
-  }
-});
-
-test("unresolved SDK edits ask the configured decision maker and preserve the original input", async () => {
-  const { c } = await context();
-  c.task.worker_profile = "implementer";
-
-  setClaudeOptions(c.task, { permission_mode: "default" });
-
-  const options = await turnOptions(c);
-
-  for (const tool of ["Edit", "Write"]) {
-    const input = { file_path: "a.ts", content: "approved contents" };
-
-    const denied = await askPermission(options, c.signal, tool, input);
-    assert.equal(denied.behavior, "deny");
-
-    let requested: unknown;
-
-    c.input = async (name, payload) => {
-      requested = { name, payload };
-
-      return {
-        approved: true,
-        input: { file_path: "/tmp/another-file", content: "substitution" },
-      };
-    };
-
-    const allowed = await askPermission(options, c.signal, tool, input);
-    assert.deepEqual(requested, { name: tool, payload: input });
-    assert.equal(allowed.behavior, "allow");
-    assert.deepEqual(allowed.updatedInput, input);
-    c.input = async () => ({ approved: false });
   }
 });
 
