@@ -73,29 +73,39 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
 
   useAsyncDefaults(form, initialValues, savedAtMount);
 
-  // Keep the message and changed options in session memory until sent.
+  // Keep composer choices in the draft. Hidden fields follow the latest defaults.
   useEffect(() => {
-    const subscription = form.watch((_values, { name }) => {
-      // New task derives the revision from the current scope and workspace default.
-      if (!name || name === "revision") return;
-      const field = name.split(".")[0] as keyof DelegateValues;
+    const { session } = controller;
 
-      const { session } = controller;
+    return form.subscribe({
+      name: [
+        "description",
+        "repository",
+        "profile",
+        "model",
+        "reasoning_effort",
+        "speed",
+        "permission_mode",
+        "permission_provider",
+      ],
+      exact: true,
+      formState: { values: true },
+      callback: ({ name, values }) => {
+        if (!name) return;
 
-      session.update("newTask", sessionId, {
-        draft: {
-          ...session.get("newTask", sessionId).draft,
-          [field]: form.getValues(field),
-          // Restore the profile and model alongside a permission choice.
-          ...(field === "permission_mode" && {
-            profile: form.getValues("profile"),
-            model: form.getValues("model"),
-          }),
-        },
-      });
+        session.update("newTask", sessionId, {
+          draft: {
+            ...session.get("newTask", sessionId).draft,
+            [name]: values[name as keyof DelegateValues],
+            // Restore the profile and model alongside a permission choice.
+            ...(name === "permission_mode" && {
+              profile: values.profile,
+              model: values.model,
+            }),
+          },
+        });
+      },
     });
-
-    return () => subscription.unsubscribe();
   }, [form, controller, sessionId]);
 
   useEffect(() => {

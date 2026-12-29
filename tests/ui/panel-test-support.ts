@@ -556,7 +556,7 @@ export function setupInspector(
 /** Serves saved settings with the given values, keyed by dotted path. */
 export function configureModelDefaults(
   transport: FakeTransport,
-  saved: Record<string, string>,
+  saved: Record<string, unknown>,
   models?: {
     value: string;
     displayName: string;

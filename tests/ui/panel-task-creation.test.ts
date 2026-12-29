@@ -264,8 +264,14 @@ test("Git updates preserve the default worktree and edited revision", async (t) 
   assert.equal(args.revision, "topic");
 });
 
-test("reopening New task keeps the draft and uses the current default for the linked revision", async (t) => {
-  const saved = { "task.workspace_strategy": "current_repo" };
+test("reopening New task keeps the draft and applies current defaults to the linked checkout", async (t) => {
+  const saved = {
+    "task.workspace_strategy": "current_repo",
+    "task.budget.max_cost_usd.enabled": true,
+    "task.budget.max_cost_usd.amount": 5,
+    "approvals.decider": "parent_agent",
+    "providers.claude.sandbox": true,
+  };
 
   const { controller, transport, user } = await setup(
     t,
@@ -311,6 +317,9 @@ test("reopening New task keeps the draft and uses the current default for the li
   await pasteText(user, message, "Check this checkout");
   await act(() => controller.selection.select("linked"));
   saved["task.workspace_strategy"] = "worktree";
+  saved["task.budget.max_cost_usd.amount"] = 1;
+  saved["approvals.decider"] = "user";
+  saved["providers.claude.sandbox"] = false;
   await user.click(screen.getByRole("button", { name: "New task" }));
   await screen.findByText(/An isolated worktree requires/);
   await selectOption(user, "Project scope", /\/repo\/a$/);
@@ -322,4 +331,9 @@ test("reopening New task keeps the draft and uses the current default for the li
   assert.equal(args.revision, "topic");
   assert.ok(!("workspace_strategy" in args));
   assert.equal(args.description, "Check this checkout");
+
+  expect(args).toMatchObject({
+    budget: { max_cost_usd: 1 },
+    provider_options: { claude: { approval_decider: "user", sandbox: false } },
+  });
 });
