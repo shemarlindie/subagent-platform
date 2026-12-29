@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useWatch } from "react-hook-form";
 
+import { chooseModel } from "../../../core/shared/providers/model-errors.ts";
 import { readOnlyRole } from "../../../core/shared/tasks/model.ts";
 import {
   useController,
@@ -12,6 +13,7 @@ import { Presence } from "../../shared/components/motion/presence.tsx";
 import { defineDialog } from "../../shared/dialogs/dialog-definition.ts";
 import { FormFooter } from "../../shared/forms/form-footer.tsx";
 import { usePersistedDialogForm } from "../../shared/forms/use-persisted-dialog-form.ts";
+import { errorMessage } from "../../shared/utils/error-message.ts";
 import { runsInPlace } from "../projects/selectors.ts";
 import {
   DELEGATE_FORM_FIELDS,
@@ -120,13 +122,21 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     focusId: "submit",
     async send(values, decision, setPrompt) {
       const finished = await controller.submit(async () => {
-        const result = await controller.newTasks.requestTask(
-          values,
-          selectedWorker.provider,
-          "delegate",
-          decision,
-          project.workers,
-        );
+        const result = await controller.newTasks
+          .requestTask(
+            values,
+            selectedWorker.provider,
+            "delegate",
+            decision,
+            project.workers,
+          )
+          .catch((error: unknown) => {
+            const message = errorMessage(error);
+            if (!message.includes(chooseModel)) throw error;
+            form.setError("model", { message });
+
+            return undefined;
+          });
 
         if (!result || "review" in result) {
           setPrompt(result);
@@ -280,6 +290,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
         disabled={statuses.workers !== "ready" || statuses.settings !== "ready"}
       />
       <ModelFields
+        key={project.access}
         retryCatalog={retryCatalog}
         form={form}
         worker={selectedWorker}

@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
+import { vi } from "vitest";
+
+import type { WorkerStatus } from "../../src/core/shared/providers/types.ts";
 import {
+  act,
   assert,
+  assertAbsent,
   configureModelDefaults,
   enterTask,
   pasteText,
   screen,
   selectOption,
+  setup,
   setupDelegate,
   startedTask,
   test,
@@ -238,8 +244,7 @@ test("model selection updates role and provider defaults while preserving explic
 });
 
 test("Start waits for the project's workers, which say whether the model's provider is enabled", async (t) => {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
+  const held = Promise.withResolvers<void>();
 
   const panel = await setupDelegate(t, (transport) => {
     configureModelDefaults(transport, {
@@ -253,7 +258,7 @@ test("Start waits for the project's workers, which say whether the model's provi
       name: string,
       args: Record<string, unknown> = {},
     ) => {
-      if (name === "list_workers" && args.repository) await held;
+      if (name === "list_workers" && args.repository) await held.promise;
 
       return tool.call(transport, name, args) as Promise<T>;
     };
@@ -269,7 +274,7 @@ test("Start waits for the project's workers, which say whether the model's provi
   assert.equal(start.getAttribute("aria-disabled"), "true");
 
   // Once they load, the blank model runs on the provider of the profile's.
-  release();
+  held.resolve();
 
   await waitFor(() =>
     assert.equal(start.getAttribute("aria-disabled"), "false"),
@@ -279,4 +284,131 @@ test("Start waits for the project's workers, which say whether the model's provi
   const { args } = await startedTask(panel.transport);
   assert.equal(args.provider, "fixture");
   assert.ok(!("model" in args));
+});
+
+for (const advanced of [false, true]) {
+  test(`a confirmed rejection leaves the ${advanced ? "Advanced task" : "composer"} draft editable`, async (t) => {
+    const message =
+      "retired is unavailable. Choose another model and try again. Account limit.";
+
+    const { user, controller } = await (advanced ? setupDelegate : setup)(t);
+
+    vi.spyOn(controller.newTasks, "requestTask").mockRejectedValue(
+      new Error(message),
+    );
+
+    if (!advanced) {
+      await user.click(screen.getByRole("button", { name: "New task" }));
+    }
+
+    const name = advanced ? "Description" : "Task message";
+
+    const draft = await screen.findByRole("textbox", { name });
+    await pasteText(user, draft, "Keep my draft");
+    await user.click(screen.getByRole("button", { name: "Start task" }));
+    const error = await screen.findByText(message);
+    const retained = screen.getByRole<HTMLTextAreaElement>("textbox", { name });
+    assert.equal(retained.value, "Keep my draft");
+    if (advanced) assert.equal(error.id, "model-error");
+  });
+}
+
+function catalogUpdates({ controller, transport }: Panel, id: string) {
+  return async (status: WorkerStatus) => {
+    transport.workers = transport.workers.map(
+      ({ provider, profiles, capabilities }) => ({
+        provider,
+        profiles,
+        capabilities,
+        ...(provider === id && status),
+      }),
+    );
+
+    await act(() => controller.projectWorkerReads.load("/repo/a", true));
+  };
+}
+
+test("a bare profile waits for a match and keeps that worker through a refresh and removal", async (t) => {
+  const choice = { value: "other", displayName: "Other", description: "" };
+
+  const panel = await setupDelegate(t, (transport) => {
+    configureModelDefaults(transport, {
+      "models.profiles.reviewer.model": "other",
+    });
+
+    transport.workers = transport.workers.map((w) => ({
+      ...w,
+      models_pending: true,
+    }));
+  });
+
+  const { user, transport } = panel;
+  const update = catalogUpdates(panel, "fixture");
+
+  await screen.findByText(/Waiting for a worker to list/);
+  await enterTask(user, "Keep the worker");
+
+  const start = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Start task",
+  });
+
+  assert.equal(start.getAttribute("aria-disabled"), "true");
+
+  const expired = {
+    models: [choice],
+    models_pending: true,
+    models_partial: true,
+  };
+
+  await update(expired);
+  assert.equal(start.getAttribute("aria-disabled"), "true");
+  await update({ models: [], models_partial: true, removed_models: ["other"] });
+  await screen.findByText(/Choose a listed model/);
+  assert.equal(start.getAttribute("aria-disabled"), "true");
+  await update({ models: [choice] });
+  await screen.findByText(/Runs on Fixture/);
+  await update(expired);
+  assert.notEqual(start.getAttribute("aria-disabled"), "true");
+  await update({ models: [], removed_models: ["other"] });
+  await screen.findByText(/No longer listed for this project.*Runs on Fixture/);
+  await user.click(start);
+  assert.equal((await startedTask(transport)).args.provider, "fixture");
+});
+
+test("a partial refresh and then a removal preserve the submitted choices", async (t) => {
+  const fast = {
+    value: "retired",
+    displayName: "Old",
+    description: "",
+    speeds: [{ id: "fast", name: "Fast", description: "" }],
+    supportedEffortLevels: ["high"],
+  };
+
+  const panel = await setupDelegate(t, (transport) => {
+    transport.workers = transport.workers.map((w) => ({
+      ...w,
+      models: [fast],
+    }));
+  });
+
+  const { user, transport } = panel;
+  const refresh = catalogUpdates(panel, "claude");
+  await screen.findByRole("dialog");
+  const model = screen.getByLabelText<HTMLInputElement>("Model");
+  await pasteText(user, model, "claude:retired");
+  await user.keyboard("{Escape}");
+  await selectOption(user, "Reasoning", "high");
+  await user.click(screen.getByLabelText("Fast"));
+  await enterTask(user, "Retain choices");
+
+  await refresh({ models_partial: true, models: [] });
+  assertAbsent(screen.queryByText(/No longer listed/));
+  await refresh({ models: [], removed_models: ["retired"] });
+  await screen.findByText(/No longer listed for this project/);
+  assert.equal(model.value, "claude:retired");
+  await user.click(screen.getByRole("button", { name: "Start task" }));
+  const { args } = await startedTask(transport);
+  assert.equal(args.model, "retired");
+  assert.equal(args.speed, "fast");
+  assert.equal(args.reasoning_effort, "high");
 });

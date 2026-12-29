@@ -121,8 +121,8 @@ A task uses the first provider that one of these names:
 4. The default provider.
 
 Tag a model with its provider, such as `codex:gpt-5.5`. The tag must match
-`provider` if you supply both. Without either, a task or profile model must
-match exactly one cached catalog that the worker can use across projects.
+`provider` if you supply both. Without either, a bare model ID must match
+exactly one fresh global catalog.
 
 ### Model and reasoning inheritance
 
@@ -138,8 +138,8 @@ A blank model or `default` reasoning inherits from the next row, and then from
 the worker's own default. If a saved reasoning level isn't supported by the
 model, the task uses the default. An explicit one is an error.
 
-Claude models come from the installed CLI and the project's settings. You can
-enter an ID that isn't listed, though its reasoning support may be unknown.
+The model list in Settings is global. Task forms use a project's settings only
+after approval. Unlisted IDs can still run.
 
 ### Speed
 

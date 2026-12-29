@@ -96,10 +96,21 @@ export function NewTaskOptions({
       return;
     }
 
-    if (!supported.includes(reasoning) || aboveEffortCap(reasoning, cap)) {
+    if (
+      (resolved.canValidate && !supported.includes(reasoning)) ||
+      aboveEffortCap(reasoning, cap)
+    ) {
       setValue("reasoning_effort", "default");
     }
-  }, [disabled, project.pending, reasoning, supported, cap, setValue]);
+  }, [
+    disabled,
+    project.pending,
+    reasoning,
+    supported,
+    cap,
+    setValue,
+    resolved.canValidate,
+  ]);
 
   return (
     <div
@@ -132,6 +143,7 @@ export function NewTaskOptions({
       {expanded && (
         <>
           <ModelChip
+            key={project.access}
             workers={project.workers}
             inherited={fallback.model}
             footer={resolved.modelsFooter}
@@ -139,7 +151,11 @@ export function NewTaskOptions({
             loading={settingsLoading}
             disabled={disabled}
           />
+          {resolved.removed && (
+            <span className="help">No longer listed for this project.</span>
+          )}
           <ReasoningChip
+            key={`reasoning-${project.access}`}
             supported={supported}
             inherited={resolved.reasoning}
             cap={cap}

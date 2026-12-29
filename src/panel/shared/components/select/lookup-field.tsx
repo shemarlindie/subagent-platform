@@ -14,6 +14,7 @@ import {
 } from "./select-field.tsx";
 import { SelectItem } from "./select-item.tsx";
 import { SelectTrigger } from "./select-trigger.tsx";
+import { useMenuOptions } from "./use-menu-options.ts";
 
 type LookupFieldProps = SelectFieldProps & {
   value: string;
@@ -31,20 +32,21 @@ type LookupGroup = { value: string; items: string[] };
 
 /** A single selection with a separate search input in its popup. */
 export function LookupField(props: LookupFieldProps) {
+  const menu = useMenuOptions(props.options, props.stableWhileOpen);
   const [query, setQuery] = useState("");
   const optionByValue = new Map<string, SelectOption>();
   const label = props.customValue?.label(query);
 
   // Put an exact value first for Enter. A saved option replaces its temporary label.
   if (label) optionByValue.set(query, { value: query, label });
-  for (const option of props.options) optionByValue.set(option.value, option);
+  for (const option of menu.options) optionByValue.set(option.value, option);
 
   const [listRef] = useAutoList<HTMLDivElement>();
-  const expandable = props.options.some((option) => option.disclosure);
+  const expandable = menu.options.some((option) => option.disclosure);
   const { action } = props;
   const itemsLabel = props.itemsLabel ?? "options";
 
-  const emptyMessage = props.options.length
+  const emptyMessage = menu.options.length
     ? `No matching ${itemsLabel}`
     : `No ${itemsLabel} available`;
 
@@ -104,9 +106,12 @@ export function LookupField(props: LookupFieldProps) {
       {...rootProps}
       value={props.value === "" && !optionByValue.has("") ? null : props.value}
       onValueChange={choose}
+      onOpenChange={menu.onOpenChange}
       onInputValueChange={setQuery}
     >
-      {props.trigger ?? <SelectTrigger {...props} searchable />}
+      {props.trigger ?? (
+        <SelectTrigger {...props} options={menu.options} searchable />
+      )}
       <Combobox.Portal>
         <Combobox.Positioner
           className="select-positioner"

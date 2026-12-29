@@ -289,10 +289,10 @@ test("only the user's exact group can start, even with two clients and a later r
   await until(() => get(later.id).status === "completed");
 });
 
-async function manualReview() {
+async function manualReview(fields = {}) {
   const flow = await projectReview();
   const { c, request } = flow;
-  const draft = { ...request, conversation_id: "draft" };
+  const draft = { ...request, ...fields, conversation_id: "draft" };
   const directory = pathToFileURL(request.repository).href;
 
   const start = (fields = {}) =>
@@ -319,6 +319,40 @@ async function manualReview() {
 
   return { ...flow, ask, submit };
 }
+
+test("after approval only an explicit blocked model returns the user to the draft", async () => {
+  const { c, worker, ask, submit, store, start } = await manualReview({
+    model: "opus",
+  });
+
+  const answer = await ask();
+
+  worker.policy = async () => ({
+    managed: true,
+    blocked: [],
+    notes: [],
+    available_models: ["haiku"],
+  });
+
+  await expect(submit(answer)).rejects.toThrow(
+    /Managed policy.*Choose another model/,
+  );
+
+  expect(store.all()).toHaveLength(0);
+
+  c.settings.update(
+    "alice",
+    { set: { models: { providers: { claude: { model: "opus" } } } } },
+    testHost,
+  );
+
+  const inherited = await start();
+  expect(inherited.model).toBeUndefined();
+
+  expect(eventData(store, inherited.id, "agent.limited")).toContainEqual(
+    expect.objectContaining({ setting: "model", requested: "opus" }),
+  );
+});
 
 test("a manual confirmation expires and cannot change the draft or create a task on cancel", async () => {
   const { ask, submit, store, readiness, approvals } = await manualReview();
@@ -495,20 +529,16 @@ test("a stale Undo leaves the replacement approval and its starting task intact"
   expect(approvals()).toEqual([]);
 });
 
-test("a settings-free catalog resolves a bare model without consulting an unapproved checkout", async () => {
-  const { c, worker, request, start, readiness } = await projectReview();
+const choice = (value: string) => ({
+  value,
+  displayName: value,
+  description: "",
+});
 
-  const models = vi.fn(async () => [
-    { value: "opus", displayName: "Opus", description: "" },
-  ]);
-
-  worker.models = models;
+test("discovery reads models globally when checkout settings are disabled", async () => {
+  const { c, worker, request } = await projectReview();
+  const models = vi.spyOn(worker, "models");
   worker.projectSettings.independentModels = () => true;
-
-  const bare = () => start({ provider: undefined, model: "opus" });
-  await c.availableWorkers("alice", request.repository);
-  await expect(bare()).rejects.toThrow("Name the worker provider");
-  expect(readiness).not.toHaveBeenCalled();
 
   c.settings.update(
     "alice",
@@ -518,8 +548,6 @@ test("a settings-free catalog resolves a bare model without consulting an unappr
 
   await c.availableWorkers("alice", request.repository);
   expect(models).toHaveBeenCalledWith(expect.anything(), undefined, false);
-  await c.availableWorkers("alice");
-  expect((await bare()).provider).toBe("claude");
 });
 
 test("revoking settings during sign-in stops further discovery and hides stale results", async () => {
@@ -672,4 +700,103 @@ test("cancelling a follow-up after revocation discards its input and preserves t
   await flow.answer();
   await until(() => get(id).status === "completed");
   expect(flow.worker.prompts[1]).toBe("New instruction");
+});
+
+test("cold global discovery cannot block review or replace an approved checkout", async () => {
+  const { c, worker, request, ask, submit, updateApproval, readiness, ui } =
+    await manualReview();
+
+  const global = Promise.withResolvers<void>();
+
+  worker.projectSettings.installation = async () => ({
+    ready: true,
+    details: {},
+  });
+
+  const signIn = vi.fn(() => global.promise);
+
+  readiness.mockImplementation(async (_?: unknown, repository?: string) => {
+    if (!repository) await signIn();
+
+    return { ready: !!repository, details: {} };
+  });
+
+  worker.models = async () => [choice("local")];
+
+  const read = () => c.availableWorkers("alice", request.repository, "display");
+  expect((await read())[0]?.readiness?.ready).toBe(true);
+  expect(signIn).toHaveBeenCalledOnce();
+
+  expect(await ui("get_settings", { catalog: "omit" })).toHaveProperty(
+    "values",
+  );
+
+  expect(await submit(await ask())).toMatchObject({ status: "queued" });
+  const [approved] = await c.availableWorkers("alice", request.repository);
+  expect(approved?.models).toEqual([choice("local")]);
+  global.resolve();
+  await c.availableWorkers("alice");
+  expect((await read())[0]?.models).toEqual(approved?.models);
+  await updateApproval(null);
+  const [revoked] = await read();
+  expect(revoked?.models).toBeUndefined();
+  expect(revoked?.readiness?.ready).toBe(true);
+  expect(signIn).toHaveBeenCalledOnce();
+});
+
+test("a cold form receives each global list independently and follows one approval", async () => {
+  const { c, worker, request, ask, submit, updateApproval, ui, start } =
+    await manualReview();
+
+  const slow = Promise.withResolvers<ReturnType<typeof choice>[]>();
+  const models = vi.fn(() => slow.promise);
+
+  c.providers.set(
+    "codex",
+    Object.assign(new PromptRecorder(), {
+      id: "codex",
+      models,
+      projectSettings: claudeProjectSettings(() => {}),
+    }),
+  );
+
+  worker.models = async (_?: unknown, repository?: string) => [
+    choice(repository ? "claude-project" : "claude-global"),
+  ];
+
+  const lists = async () =>
+    (await c.availableWorkers("alice", request.repository, "display")).map(
+      (w) => w.models?.[0]?.value,
+    );
+
+  await lists();
+  await until(() => c.catalogs.revision > 0);
+  expect(await lists()).toEqual(["claude-global", undefined]);
+  expect(await submit(await ask())).toMatchObject({ status: "queued" });
+  await lists();
+  await until(() => c.catalogs.revision > 1);
+  expect(await lists()).toEqual(["claude-project", undefined]);
+  slow.resolve([choice("codex-global")]);
+  await until(() => c.catalogs.revision > 2);
+  expect(await lists()).toEqual(["claude-project", "codex-global"]);
+  await updateApproval(null);
+  expect(await lists()).toEqual(["claude-global", "codex-global"]);
+
+  const task = await start({ provider: undefined, model: "claude-global" });
+  expect(task.provider).toBe("claude");
+
+  expect(await ui("get_settings", {})).toMatchObject({
+    section_input: {
+      catalogs: [
+        { provider: "claude", models: [choice("claude-global")] },
+        { provider: "codex", models: [choice("codex-global")] },
+      ],
+    },
+  });
+
+  expect(models).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    undefined,
+    false,
+  );
 });

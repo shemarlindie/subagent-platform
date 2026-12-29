@@ -55,6 +55,7 @@ export function ModelChip({
 
   return (
     <ChipSelect
+      stableWhileOpen={options.length > 0}
       id="new-task-model"
       label="Model"
       searchable

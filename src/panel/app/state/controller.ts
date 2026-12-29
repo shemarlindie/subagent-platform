@@ -17,7 +17,10 @@ import { ProjectActions } from "../../features/projects/project-actions.ts";
 import { WorkerApprovals } from "../../features/projects/worker-approvals.ts";
 import { SandboxSetupActions } from "../../features/providers/sandbox-setup-actions.ts";
 import { WorkerReads } from "../../features/providers/worker-reads.ts";
-import { PanelSettingsActions } from "../../features/settings/panel-settings-actions.ts";
+import {
+  PanelSettingsActions,
+  reloadSettings,
+} from "../../features/settings/panel-settings-actions.ts";
 import { DraftFollower } from "../../features/tasks/chat/drafts/draft-follower.ts";
 import { handoffMessage } from "../../features/tasks/controls/handoff-message.ts";
 import { TaskActions } from "../../features/tasks/controls/task-actions.ts";
@@ -207,6 +210,7 @@ export class Controller {
   readonly sandboxSetup = new SandboxSetupActions(this.formContext);
   readonly newTasks = new NewTaskLoader({
     ...this.formContext,
+    refreshWorkers: () => this.workerReads.loadForDraft(),
     seedDraft: (dialog, draft) => this.persistedDialogs.seed(dialog, draft),
     explicitSelection: () => this.selection.explicit,
     addChatProjectForTask: (repository) =>
@@ -640,7 +644,16 @@ export class Controller {
 
     const patch = viewSettings(view);
     patch.panelSettings = this.panelSettings.settle(patch.panelSettings);
-    this.patch(patch);
+
+    const accessChanged =
+      patch.folderTrustRevision !== this.state.folderTrustRevision;
+
+    const refreshModels = patch.catalogRevision !== this.state.catalogRevision;
+    this.patch(accessChanged ? { ...patch, projectWorkers: {} } : patch);
+
+    if (refreshModels || accessChanged) {
+      void reloadSettings(this.stateContext).catch(() => undefined);
+    }
 
     const removedProjects = this.reconcileProjects(view.projects);
 

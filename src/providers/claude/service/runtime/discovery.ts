@@ -46,7 +46,8 @@ import { withReadSession } from "./session-reads.ts";
 
 type Discovered = {
   models: ModelChoice[];
-  policy?: ProviderPolicy;
+  /** A failed read is distinct from a successful read without limits. */
+  policy: ProviderPolicy | undefined | null;
   /** Set only when the catalog was read. */
   signedOut?: boolean;
 };
@@ -319,6 +320,7 @@ async function readPolicy(
 
 /** Read models and policy in a turnless session with the task's settings and folder. */
 export class ClaudeDiscovery {
+  private account?: string;
   private catalog = new CachedRead<Discovered>({
     failureEvent: "provider.discovery_failed",
     // Signing in elsewhere shows soon, and a start or recheck reads it at once.
@@ -326,7 +328,7 @@ export class ClaudeDiscovery {
     retryable: ({ signedOut }) => !!signedOut,
   });
 
-  private settingsPolicy = new CachedRead<ProviderPolicy | undefined>({
+  private settingsPolicy = new CachedRead<Discovered>({
     failureEvent: "provider.policy_read_failed",
   });
 
@@ -339,6 +341,8 @@ export class ClaudeDiscovery {
     > = claudeOverrideDefaults,
     private resolve: typeof resolveSettings = resolveSettings,
     private cwd?: string,
+    private workers = tmpdir(),
+    private accountChanged?: () => void,
   ) {}
 
   async models(refresh = false) {
@@ -368,11 +372,15 @@ export class ClaudeDiscovery {
     const current = this.catalog.current();
 
     const readSettings = () =>
-      this.settingsPolicy.get(async () => (await this.discover(false)).policy);
+      this.settingsPolicy.get(() => this.discover(false));
 
-    return current
-      ? current.then((result) => result.policy, readSettings)
-      : readSettings();
+    const { policy } = await (current?.catch(readSettings) ?? readSettings());
+
+    if (policy === null) {
+      throw new Error("Claude Code could not read policy settings.");
+    }
+
+    return policy;
   }
 
   private async discover(includeModels: boolean) {
@@ -381,7 +389,16 @@ export class ClaudeDiscovery {
 
     // Outside any project unless one is given, as a folder's own settings
     // apply only to tasks there.
-    const cwd = this.cwd ?? tmpdir();
+    const cwd = this.cwd ?? this.workers;
+    const settingSources: ("user" | "project" | "local")[] = [];
+
+    if (claude_code_settings) {
+      settingSources.push("user");
+      if (this.cwd) settingSources.push("project", "local");
+    }
+
+    // Keep the SDK's separate Fast mode and policy reads in the identical scope.
+    const resolve = () => this.resolve({ cwd, settingSources });
 
     let models: ModelChoice[] | undefined;
     let signedOut: boolean | undefined;
@@ -392,6 +409,7 @@ export class ClaudeDiscovery {
       {
         pathToClaudeCodeExecutable: this.executable,
         cwd,
+        settingSources,
         // Hooks stay off, as in other reads.
         settings: { disableAllHooks: true, fastMode: true },
         permissionMode: "default",
@@ -404,9 +422,12 @@ export class ClaudeDiscovery {
         if (includeModels) {
           const initialized = await session.initializationResult();
           signedOut = isSignedOut(initialized.account);
+          const account = JSON.stringify(initialized.account);
+          if (this.account && this.account !== account) this.accountChanged?.();
+          this.account = account;
 
           models = await withSpeeds(session, initialized, () =>
-            savedSettings(claude_code_settings, cwd, this.resolve),
+            savedSettings(claude_code_settings, cwd, resolve),
           );
         } else {
           models = [];
@@ -415,14 +436,14 @@ export class ClaudeDiscovery {
         const { settings, efforts, policy } = await readPolicy(
           session,
           models,
-          this.resolve,
+          resolve,
           !!this.cwd,
           started,
         );
 
         return {
           models: withResolvedDefaults(models, settings, efforts),
-          policy,
+          policy: settings ? policy : null,
           signedOut,
         };
       },
@@ -431,7 +452,11 @@ export class ClaudeDiscovery {
         if (!models) throw error;
         logError("provider.policy_read_failed", error);
 
-        return { models: withResolvedDefaults(models, undefined), signedOut };
+        return {
+          models: withResolvedDefaults(models, undefined),
+          policy: null,
+          signedOut,
+        };
       },
     );
   }

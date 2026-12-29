@@ -5,10 +5,12 @@ import { ClaudeAgentProvider } from "./runtime/provider.ts";
 
 export const claudeRegistration = {
   id: claudeDefinition.id,
-  create: () =>
+  create: (_store, workers) =>
     new ClaudeAgentProvider(
       undefined,
       undefined,
       setting("FULL_EVENTS") === "1",
+      undefined,
+      workers,
     ),
 } satisfies ProviderRegistration;

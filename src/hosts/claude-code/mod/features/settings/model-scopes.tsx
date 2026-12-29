@@ -11,6 +11,7 @@ import { Failure, Help, Warning } from "../../ui/feedback.tsx";
 import { Field } from "../../ui/field.tsx";
 import { Labeled } from "../../ui/labeled.tsx";
 import { Section } from "../../ui/section.tsx";
+import { view } from "../../ui/view.ts";
 import { helpText } from "./setting-row.tsx";
 import type { SettingsForm } from "./settings-form.ts";
 
@@ -57,9 +58,31 @@ function Instructions({
   );
 }
 
+/** Native Select reports a pick, but no open or dismiss event. Keep the displayed
+ * lists until a pick or navigation, while warnings use the current policy. */
+function menuChoices(scope: ModelScope) {
+  const { local, state } = view();
+  const access = state.folderTrustRevision;
+  const key = "page:model-menu:" + scope.id;
+
+  const next = {
+    access,
+    models: scope.model.options,
+    efforts: scope.effort.options,
+  };
+
+  const held = local.get<typeof next>(key);
+
+  if (held?.models && held.access === access) return held;
+  local.hold(key, next);
+
+  return next;
+}
+
 /** One scope's model and reasoning defaults. */
 function ScopeRow({ scope, match, form }: ScopeMatch & { form: SettingsForm }) {
   const { model, effort } = scope;
+  const { models, efforts } = menuChoices(scope);
   const modelName = fieldName(model.path);
   const effortName = fieldName(effort.path);
   const value = form.form[modelName] ?? "";
@@ -73,13 +96,13 @@ function ScopeRow({ scope, match, form }: ScopeMatch & { form: SettingsForm }) {
 
   return (
     <Section title={scope.label}>
-      {model.options ? (
+      {models ? (
         <Choice
           name={model.label}
           label="Model"
           help={model.footer}
           value={value}
-          options={model.options.map(({ group, label, ...option }) => ({
+          options={models.map(({ group, label, ...option }) => ({
             ...option,
             label: group ? `${group} · ${label}` : label,
           }))}
@@ -100,9 +123,10 @@ function ScopeRow({ scope, match, form }: ScopeMatch & { form: SettingsForm }) {
         name={effort.label}
         label="Reasoning"
         value={form.form[effortName] ?? "default"}
-        options={effort.options}
+        options={efforts}
         onSelect={(next) => form.set(effortName, next)}
       />
+      {model.hint && !model.warning && <Help>{model.hint}</Help>}
       {match?.explanation && <Help>{match.explanation}</Help>}
       {warnings.map((warning) => warning && <Warning>{warning}</Warning>)}
       {error && <Failure>{error}</Failure>}

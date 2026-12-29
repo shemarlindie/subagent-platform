@@ -47,6 +47,7 @@ export function ModelTable({
   loading = false,
 }: ModelTableProps) {
   const selectProps = {
+    stableWhileOpen: true,
     control,
     loading,
     placeholder: loading ? "Loading…" : undefined,
@@ -185,6 +186,7 @@ export function ModelTable({
                 {scope.model.warning}
               </p>
             )}
+            <ListingHint model={scope.model} />
             {effortWarning && (
               <p id={effortWarningId} className="help warn">
                 {effortWarning}
@@ -240,4 +242,10 @@ export function ModelTable({
       })}
     </div>
   );
+}
+
+function ListingHint({ model }: { model: ModelScope["model"] }) {
+  return model.hint && !model.warning ? (
+    <p className="help">{model.hint}</p>
+  ) : null;
 }

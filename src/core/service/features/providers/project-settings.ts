@@ -37,6 +37,8 @@ export interface ProviderProjectSettings {
   localApprovalPause?(settings: unknown): ApprovalView["paused"];
   /** A permitted model read can run outside the checkout without changing its result. */
   independentModels?(settings: SharedSettings): boolean;
+  /** Account observations invalidate display data without exposing identifiers. */
+  watchAccount?(changed: (repository?: string) => void): void;
   installation?(refresh: boolean): Promise<ProviderReadiness>;
   inspect(context: ProjectContext): Promise<ProjectInspection>;
   apply(task: Task, scope: ProjectScope): void;

@@ -38,6 +38,12 @@ export const ApprovalField = memo(function ApprovalField({
   const { permissions, options, requiredLabel, help, blocked } =
     useTaskPermission(worker, mode, setValue, defaults);
 
+  const placeholder = worker.modelIssue ? "Choose a model first" : undefined;
+
+  const guidance = worker.modelIssue
+    ? "Permission options depend on the worker."
+    : help;
+
   return (
     <>
       <div className="permission-row">
@@ -51,11 +57,11 @@ export const ApprovalField = memo(function ApprovalField({
             disabled={disabled || !permissions || Boolean(requiredLabel)}
             loading={loading}
             loadingLabel="Loading permission options"
-            placeholder={unresolved ? "Loading…" : undefined}
+            placeholder={unresolved ? "Loading…" : placeholder}
             options={fallbackPermissions(options, unresolved)}
           />
           <p id="permission-mode-help" className="help">
-            {unresolved ? "Loading permission options." : help}
+            {unresolved ? "Loading permission options." : guidance}
             {blocked && <span className="help warn"> {blocked}</span>}
           </p>
         </Field>

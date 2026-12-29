@@ -19,7 +19,11 @@ type ResolvedOptions = ReturnType<typeof resolvedOptions>;
 
 /** Explain missing models when discovery fails or policy limits the list. */
 function modelsFooter(workers: Worker[]) {
-  if (workers.some((worker) => worker.model_discovery_error)) {
+  if (
+    workers.some(
+      (worker) => worker.model_discovery_error && !worker.models?.length,
+    )
+  ) {
     return "Couldn't load every model list. Use More options to enter a model ID.";
   }
 
@@ -46,11 +50,17 @@ export function resolvedOptions(
     models,
     model:
       inherited &&
-      modelChipLabel(models, workers, taggedModel(worker.provider, inherited)),
+      modelChipLabel(
+        models,
+        workers,
+        worker.provider ? taggedModel(worker.provider, inherited) : inherited,
+      ),
     reasoning: resolved?.reasoning,
     supported: resolved?.supported ?? [],
     cap: resolved?.cap,
     speeds: resolved?.speeds,
+    canValidate: resolved?.canValidate,
+    removed: resolved?.removed,
     speed: resolved?.speed,
     modelsFooter: modelsFooter(workers),
   };

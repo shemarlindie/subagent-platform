@@ -23,15 +23,24 @@ export function useProjectWorkers(repository: string | undefined) {
   const loaded = useSnapshot((state) => state.projectWorkers[scope]);
 
   // A change to any of these calls for a reread and drops pending reads.
-  const { projects, workers, folderTrustRevision } = useSnapshot([
-    "projects",
-    "workers",
-    "folderTrustRevision",
-  ]);
+  const { projects, workers, folderTrustRevision, catalogRevision } =
+    useSnapshot([
+      "projects",
+      "workers",
+      "folderTrustRevision",
+      "catalogRevision",
+    ]);
 
   useEffect(() => {
     void controller.projectWorkerReads.load(scope);
-  }, [controller, scope, projects, workers, folderTrustRevision]);
+  }, [
+    controller,
+    scope,
+    projects,
+    workers,
+    folderTrustRevision,
+    catalogRevision,
+  ]);
 
   const unready = !!loaded?.some((worker) => worker.readiness?.ready === false);
 
@@ -47,6 +56,7 @@ export function useProjectWorkers(repository: string | undefined) {
   }, [controller, scope, unready, visible]);
 
   return {
+    access: folderTrustRevision,
     workers: loaded ?? (repository ? NO_WORKERS : workers),
     pending: !loaded,
   };

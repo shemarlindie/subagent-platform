@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useWatch, type UseFormReturn } from "react-hook-form";
 
 import type { Defaults, Worker } from "../../app/state/types.ts";
 import type { DelegateValues } from "./delegate-values.ts";
-import { taskWorker } from "./delegation.ts";
+import { taskWorker, type DraftOwner } from "./delegation.ts";
 import { providerOptionDefaults } from "./provider-defaults.ts";
 
 /**
@@ -31,6 +31,40 @@ export function useAsyncDefaults(
   });
 }
 
+function useDraftWorker(
+  profile: string,
+  model: string,
+  repository: string,
+  defaults: Defaults | undefined,
+  workers: Worker[],
+) {
+  const [last, remember] = useState<{
+    repository: string;
+    resolved: DraftOwner;
+  }>();
+
+  const previous = last?.repository === repository ? last.resolved : undefined;
+
+  const worker = useMemo(
+    () => taskWorker({ profile, model }, defaults, workers, previous),
+    [profile, model, defaults, workers, previous],
+  );
+
+  const { resolved } = worker;
+
+  if (
+    resolved &&
+    (previous?.target !== resolved.target ||
+      previous.provider !== resolved.provider)
+  ) {
+    remember({ repository, resolved });
+  } else if (last && !resolved && workers.length) {
+    remember(undefined);
+  }
+
+  return worker;
+}
+
 /** Resolve the task worker and keep permission choices scoped to that worker. */
 export function useTaskWorker(
   form: UseFormReturn<DelegateValues>,
@@ -38,15 +72,12 @@ export function useTaskWorker(
   workers: Worker[],
   saved: Partial<DelegateValues>,
 ) {
-  const [profile, model] = useWatch({
+  const [profile, model, repository] = useWatch({
     control: form.control,
-    name: ["profile", "model"],
+    name: ["profile", "model", "repository"],
   });
 
-  const worker = useMemo(
-    () => taskWorker({ profile, model }, defaults, workers),
-    [profile, model, defaults, workers],
-  );
+  const worker = useDraftWorker(profile, model, repository, defaults, workers);
 
   const previousProfile = useRef(profile);
   const { provider } = worker;

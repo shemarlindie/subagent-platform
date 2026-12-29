@@ -490,7 +490,7 @@ describe("packed artifact", () => {
     });
 
     try {
-      assert.equal((await claudeWorker(client)).models, undefined);
+      const global = await claudeWorker(client);
       const worker = await claudeWorker(client, repository);
 
       if (!worker.readiness.ready && process.env.GITHUB_ACTIONS !== "true") {
@@ -500,6 +500,12 @@ describe("packed artifact", () => {
       }
 
       assert.ok(worker.readiness.ready, worker.readiness.message);
+
+      assert.ok(
+        global.models?.some((model) => model.value === "default"),
+        global.model_discovery_error,
+      );
+
       assert.equal(worker.model_discovery_error, undefined);
       assert.ok(worker.models?.some((model) => model.value === "default"));
     } finally {

@@ -98,12 +98,8 @@ import {
   rootReply,
 } from "./turn-outcome.ts";
 import { countTurn } from "./turn-startup.ts";
-import {
-  readWorkers,
-  worker,
-  WorkerCatalogs,
-  type CatalogRead,
-} from "./worker-status.ts";
+import { WorkerCatalogs, type CatalogRead } from "./worker-catalogs.ts";
+import { readWorkers, worker } from "./worker-status.ts";
 
 const followUpHeld = (task: Task) =>
   task.retry_pending || !!uncertainSteer(task);
@@ -150,7 +146,10 @@ export class Control {
   /** The panel's activity pages, with each task's tally of older events. */
   activity: ActivityPages;
   taskModels: TaskModels;
-  readonly catalogs = new WorkerCatalogs();
+  readonly catalogs = new WorkerCatalogs((owner) =>
+    this.store.markChanged(owner),
+  );
+
   /** Invalidates panel reads when trust or worker settings change and after a service restart. */
   folderTrustRevision = randomUUID();
   projects?: Projects;
@@ -180,7 +179,10 @@ export class Control {
       () => [...providers.keys()],
       (id) => providerMetadata(id, providers.get(id)?.metadata),
       (owner, providersChanged) => {
-        if (providersChanged) this.projectSettingsChanged();
+        for (const id of providersChanged) {
+          this.projectSettingsChanged(id, undefined, owner);
+        }
+
         store.markChanged(owner);
       },
     );
@@ -213,18 +215,42 @@ export class Control {
     for (const provider of providers.values()) {
       provider.planUsage?.watch(() => store.sharedChanged());
 
-      provider.folderTrust?.watch(() => this.projectSettingsChanged());
+      provider.folderTrust?.watch((repository) =>
+        this.projectSettingsChanged(provider.id, repository),
+      );
+
+      provider.projectSettings?.watchAccount?.((repository) =>
+        this.invalidateDiscovery(provider.id, repository),
+      );
     }
   }
 
   /** Do not publish an old model or command list after a settings or trust change. */
-  projectSettingsChanged() {
+  projectSettingsChanged(
+    providerId?: string,
+    repository?: string,
+    owner?: string,
+  ) {
+    for (const provider of this.providers.values()) {
+      if (!providerId || provider.id === providerId) {
+        provider.projectSettings?.clear();
+      }
+    }
+
+    this.invalidateDiscovery(providerId, repository, owner);
+  }
+
+  private invalidateDiscovery(
+    provider?: string,
+    repository?: string,
+    owner?: string,
+  ) {
     this.folderTrustRevision = randomUUID();
     this.taskModels.clear();
-    this.catalogs.clear();
 
-    for (const provider of this.providers.values()) {
-      provider.projectSettings?.clear();
+    // Registry changes are scoped by the grant revision on each checkout.
+    if (provider) {
+      this.catalogs.invalidate({ provider, repository, owner });
     }
 
     this.store.sharedChanged();
@@ -303,14 +329,10 @@ export class Control {
     return [...this.providers.values()].map(worker);
   }
 
-  /**
-   * Before approval only report static capabilities, the installed version and
-   * any known project-independent models. Even a personal helper can run code.
-   */
   async availableWorkers(
     owner: string,
     repository?: string,
-    catalog?: CatalogRead,
+    catalog?: CatalogRead | "omit",
   ) {
     return readWorkers(this, owner, repository, catalog);
   }

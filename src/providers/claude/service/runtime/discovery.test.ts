@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { tmpdir } from "node:os";
 
 import type { query, resolveSettings } from "@anthropic-ai/claude-agent-sdk";
 import { onTestFinished, test, vi } from "vitest";
@@ -210,27 +209,6 @@ test("Bypass is blocked as root, unless Claude Code is sandboxed", async () => {
   assert.equal(await discovery({}).policy(), undefined);
 });
 
-test("discovery runs outside any project", async () => {
-  let options: { cwd?: string } = {};
-
-  const launch = (args: { options: typeof options }) => {
-    options = args.options;
-
-    return {
-      initializationResult: async () => ({ models }),
-      close: () => {},
-    };
-  };
-
-  await new ClaudeDiscovery(
-    launch as unknown as typeof query,
-    fakeClaudePath,
-    claudeOverrideDefaults,
-  ).models();
-
-  assert.equal(options.cwd, tmpdir());
-});
-
 test("a session that ends during the policy read keeps its models until a catalog retry", async () => {
   let reads = 0;
 
@@ -264,10 +242,10 @@ test("a session that ends during the policy read keeps its models until a catalo
   clock.mockReturnValue(started);
 
   assert.deepEqual(await reader.models(), models);
-  assert.equal(await reader.policy(), undefined);
+  await assert.rejects(reader.policy(), /could not read policy settings/);
 
   clock.mockReturnValue(started + 299_999);
-  assert.equal(await reader.policy(), undefined);
+  await assert.rejects(reader.policy(), /could not read policy settings/);
   await reader.models(true);
   assert.equal((await reader.policy())?.managed, true);
 });

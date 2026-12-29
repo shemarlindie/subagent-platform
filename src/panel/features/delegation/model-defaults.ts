@@ -1,4 +1,5 @@
 import { providerMetadata } from "../../../core/shared/providers/metadata.ts";
+import { blockedModel } from "../../../core/shared/providers/model-errors.ts";
 import { splitModel } from "../../../core/shared/providers/model-provider.ts";
 import {
   aboveEffortCap,
@@ -23,6 +24,18 @@ import {
 import { reasoningLevels } from "../../../core/shared/tasks/reasoning.ts";
 import type { Defaults, Worker } from "../../app/state/types.ts";
 import type { TaskWorker } from "./delegation.ts";
+
+function catalogState(
+  worker: Worker | undefined,
+  id: string,
+  model?: ModelChoice,
+) {
+  return {
+    removed: worker?.removed_models?.includes(id),
+    canValidate:
+      !!model && !worker?.models_partial && !worker?.model_discovery_error,
+  };
+}
 
 /**
  * Resolve the inherited model and the reasoning and speed options for the
@@ -77,6 +90,7 @@ export function modelDefaults(
     // Show Default if the model doesn't support the cap itself.
     reasoning: supported.find((level) => level === reasoning),
     workerInfo,
+    ...catalogState(workerInfo, runs, metadata),
     metadata,
     supported,
     cap,
@@ -124,7 +138,6 @@ export function validateModel(
   if (!modelIdFits(value)) return MODEL_ID_TOO_LONG;
 
   return (
-    modelAllowed(policy, models, splitModel(value.trim()).model) ||
-    "Managed policy doesn't allow this model."
+    modelAllowed(policy, models, splitModel(value.trim()).model) || blockedModel
   );
 }
