@@ -23,7 +23,7 @@ export function reviewDecision({
         title: "Allow Claude project settings?",
         primary: "Allow and start",
         details: [
-          "Settings can run code at startup. Approval covers future changes and the registered repository’s linked worktrees. Claude’s own trust stays separate.",
+          "Settings can run code at startup. Approval covers future changes and the registered repository’s linked worktrees.",
           ...(!offer_servers
             ? [
                 "Use MCP servers is off. Approved hooks can still run.",
@@ -109,9 +109,7 @@ export function startReview(review: ProjectReview) {
       );
     }
 
-    details.push(
-      "Continue only for this task. This does not grant trust to the worktree.",
-    );
+    details.push("This decision applies only to this task.");
   }
 
   const paths: [string, string][] = [];

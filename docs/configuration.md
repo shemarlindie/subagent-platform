@@ -14,8 +14,8 @@ On Windows, **Runtime** chooses between Windows and a [WSL2 distro](wsl.md).
 **Claude Code** defaults to the Git checkout you opened, or the folder itself
 without Git. Starting a task there approves it. To work in another project, name
 it in the same chat. If it needs approval, check the path in **Delegated Work**,
-choose **Allow tasks**, then ask Claude to retry. Claude's **Add folder** and
-workspace trust don't grant Subagent Platform access.
+choose **Allow tasks**, then ask Claude to retry. Claude's **Add folder**
+doesn't grant Subagent Platform access.
 
 In **Codex**, starting a task approves the chat's Git repository when
 **Automatically add chat projects** is on. If a task needs approval, review the
@@ -201,10 +201,11 @@ restricted prompt. Disabling integrations can disable protective hooks.
 
 ### Claude session restrictions
 
-**Allow and start** covers future changes across chats on this service. Linked
-worktrees inherit the registered main checkout's approval and MCP choice unless
-they have their own. Revoking a worktree's approval restores any inherited
-access. Claude's own workspace trust is separate.
+**Allow and start** lets Claude load user, project and local settings for this
+project. Approval applies across chats on this service and covers future
+changes. Linked worktrees inherit the registered main checkout's approval and
+MCP choice unless they have their own. Revoking a worktree's approval restores
+any inherited access.
 
 With **Use Claude Code settings** and **Use MCP servers** on, project MCP
 servers are checked by default. New servers and changed commands can run
