@@ -636,6 +636,7 @@ async function setupClaude(provider: Provider) {
         {
           ...input(context.repo),
           provider: "claude",
+          workspace_strategy: "current_repo",
           // A write profile, so tasks start in the saved mode.
           worker_profile: "implementer",
           ...extra,
