@@ -197,8 +197,7 @@ async function question(readline: Interface, prompt: string) {
 
   try {
     return await readline.question(
-      // Only a terminal reports its width.
-      formatStartupPrompt(prompt, stdout.isTTY ? stdout.columns : 100),
+      formatStartupPrompt(prompt, stdout.columns),
       { signal: controller.signal },
     );
   } catch (error) {
