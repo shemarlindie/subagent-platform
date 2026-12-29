@@ -67,9 +67,12 @@ export function modelDefaults(
     providerMetadata(provider, workerInfo?.metadata)?.defaultEffortLevels ??
     reasoningLevels;
 
+  const inheritedLevel = allows(saved.reasoning_effort) ?? preferred;
+
   const reasoning =
-    allows(saved.reasoning_effort) ??
-    supported.find((level) => level === preferred);
+    inheritedLevel && aboveEffortCap(inheritedLevel, cap)
+      ? cap
+      : inheritedLevel;
 
   const running = catalogEntry(models, runs);
   const speeds = speedChoices(running?.speeds);
@@ -78,7 +81,8 @@ export function modelDefaults(
   return {
     provider,
     model: inherited ?? runtime.model,
-    reasoning: reasoning && aboveEffortCap(reasoning, cap) ? cap : reasoning,
+    // A model can skip the capped level. Leave the actual choice to the worker.
+    reasoning: supported.find((level) => level === reasoning),
     workerInfo,
     metadata,
     supported,

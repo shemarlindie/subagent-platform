@@ -274,8 +274,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
         readiness={info?.readiness}
         workers={scope.workers}
         loading={
-          statuses.workers === "loading" ||
-          (statuses.settings === "loading" && !selectedWorker.provider)
+          statuses.workers === "loading" || statuses.settings === "loading"
         }
         error={errors?.workers}
         disabled={statuses.workers !== "ready" || statuses.settings !== "ready"}

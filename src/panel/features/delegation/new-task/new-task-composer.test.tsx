@@ -711,44 +711,58 @@ test("a saved level the model doesn't support reads as Default", async () => {
   );
 });
 
-test("a restored level above the cap resets to Default and shows the capped saved level", async () => {
-  const { view, user, start } = setup(
-    {
-      ...ready,
-      defaults: withSetting(
-        readyDefaults,
-        "models.profiles.implementer.reasoning_effort",
-        "high",
-      ),
-    },
-    {
-      workers: [
-        {
-          provider: "claude",
-          profiles: [...roles],
-          capabilities: {},
-          policy: {
-            managed: true,
-            blocked: [],
-            max_effort: "medium",
-            notes: [],
+test.each([
+  { cap: "medium", label: "Medium" },
+  { cap: "xhigh", label: "Default" },
+])(
+  "a restored level above $cap resets and shows $label",
+  async ({ cap, label }) => {
+    const { view, user, start } = setup(
+      {
+        ...ready,
+        defaults: withSetting(
+          readyDefaults,
+          "models.profiles.implementer.reasoning_effort",
+          "max",
+        ),
+      },
+      {
+        workers: [
+          {
+            provider: "claude",
+            profiles: [...roles],
+            capabilities: {},
+            models: [
+              {
+                value: "default",
+                displayName: "Default",
+                description: "",
+                supportedEffortLevels: ["low", "medium", "high", "max"],
+              },
+            ],
+            policy: {
+              managed: true,
+              blocked: [],
+              max_effort: cap,
+              notes: [],
+            },
           },
-        },
-      ],
-    },
-    { reasoning_effort: "high" },
-  );
+        ],
+      },
+      { reasoning_effort: "max" },
+    );
 
-  await view.findByRole("combobox", { name: "Reasoning: Medium" });
+    await view.findByRole("combobox", { name: "Reasoning: " + label });
 
-  await user.type(
-    view.getByRole("textbox", { name: "Task message" }),
-    "Ship it{Enter}",
-  );
+    await user.type(
+      view.getByRole("textbox", { name: "Task message" }),
+      "Ship it{Enter}",
+    );
 
-  await waitFor(() => assert.equal(start.mock.calls.length, 1));
-  expect(start.mock.calls[0]?.[0].reasoning_effort).toBe("default");
-});
+    await waitFor(() => assert.equal(start.mock.calls.length, 1));
+    expect(start.mock.calls[0]?.[0].reasoning_effort).toBe("default");
+  },
+);
 
 test("a read-only profile starts in plan mode, and switching profiles resets a chosen mode", async () => {
   const { view, user, start } = setup();
