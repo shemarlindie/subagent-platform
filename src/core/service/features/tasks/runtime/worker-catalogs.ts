@@ -37,7 +37,6 @@ type Entry = {
   pending?: Promise<WorkerStatus>;
   notify?: boolean;
   expires: number;
-  /** The last complete list can outlive its routing eligibility. */
   validUntil: number;
   listed: Set<string>;
 };
@@ -85,7 +84,6 @@ export class WorkerCatalogs {
     }
   }
 
-  /** An installation change affects every owner and checkout for this worker. */
   installation(provider: string, installation?: string) {
     for (const [key, { scope }] of this.entries) {
       if (scope.provider === provider && scope.installation !== installation) {
@@ -139,8 +137,7 @@ export class WorkerCatalogs {
       readPolicy && (() => readPolicy().catch(() => entry.status?.policy));
 
     if (mode !== "refresh" && status && Date.now() < entry.expires) {
-      // Provider policy can expire sooner than the model list. A panel
-      // receives changes through its revision without waiting on another worker.
+      // Policy can expire before the model list.
       if (!policy || !needsPolicy(status)) return status;
       const refresh = this.readPolicy(key, entry, status, policy);
 

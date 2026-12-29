@@ -14,9 +14,6 @@ export const worker = (p: Provider) => ({
   profiles: [...roles],
 });
 
-/**
- * Read readiness and suggestions under the same credential and settings boundary.
- */
 async function workerStatus(
   provider: Provider,
   settings: SharedSettings,
@@ -84,7 +81,6 @@ function checkoutScope({
 
 type ListedWorker = ReturnType<typeof worker> & WorkerStatus;
 
-/** Check approval before choosing the directory, credentials and settings for discovery. */
 export async function readWorkers(
   c: Control,
   owner: string,

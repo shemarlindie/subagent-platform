@@ -13,13 +13,10 @@ current input schemas.
 The [server instructions](../src/core/service/platform/host/instructions.ts) and
 each tool's description explain how to delegate a task, follow it and answer it.
 
-Before approval, `list_workers` checks installation and lists global models.
-After approval it uses the checkout’s allowed settings. After five minutes the
-next read returns the previous list while updating it. A partial or failed read
-keeps the last complete list for that scope. Set `catalog` to `refresh` to wait
-for a new read, `omit` for readiness alone or `display` for available
-suggestions without waiting for model discovery. Pass `provider` if the model
-has no [unique match](configuration.md#provider-selection).
+After five minutes, `list_workers` returns the previous list while refreshing
+it. A partial or failed read keeps the last complete list. Set `catalog` to
+`refresh` to wait for a new read. Pass `provider` if the model has no
+[unique match](configuration.md#provider-selection).
 
 When `start_task` or `send_message` reports `Waiting for project approval`,
 direct the user to **Needs you**. `list_messages` reports `running: false`

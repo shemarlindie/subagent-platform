@@ -329,10 +329,6 @@ export class Control {
     return [...this.providers.values()].map(worker);
   }
 
-  /**
-   * Before approval, discovery uses only global settings. A project can supply
-   * credentials, so only an installation failure blocks review.
-   */
   async availableWorkers(
     owner: string,
     repository?: string,

@@ -33,7 +33,6 @@ export function useAsyncDefaults(
   });
 }
 
-/** A worker already identified for this draft survives a refresh of its list. */
 function useDraftWorker(
   profile: string,
   model: string,

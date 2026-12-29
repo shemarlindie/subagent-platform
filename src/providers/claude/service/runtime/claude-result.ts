@@ -21,7 +21,6 @@ export function claudeResult(result: SDKResultMessage, missingModel?: string) {
     );
   }
 
-  // Its text is the error here, such as an invalid API key.
   if (result.is_error) {
     throw new Error(
       result.result || "Claude reported an error with no message",

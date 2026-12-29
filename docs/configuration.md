@@ -121,8 +121,8 @@ A task uses the first provider that one of these names:
 4. The default provider.
 
 Tag a model with its provider, such as `codex:gpt-5.5`. The tag must match
-`provider` if you supply both. Without either, a task or profile model must
-match exactly one cached catalog that the worker can use across projects.
+`provider` if you supply both. Without either, a bare model ID must match
+exactly one fresh global catalog.
 
 ### Model and reasoning inheritance
 
@@ -138,9 +138,8 @@ A blank model or `default` reasoning inherits from the next row, and then from
 the worker's own default. If a saved reasoning level isn't supported by the
 model, the task uses the default. An explicit one is an error.
 
-Settings and tasks awaiting approval use global model lists. After approval,
-task forms use the checkout’s allowed settings. If a model disappears from the
-list, you can still try it. Advanced task also accepts an ID or alias.
+The model list in Settings is global. Task forms use a project's settings only
+after approval. Unlisted IDs can still run.
 
 ### Speed
 
