@@ -28,7 +28,7 @@ interface SearchExpansion {
 
 interface ModelTableProps extends SettingsControls {
   scopes: { scope: ModelScope; match?: SettingsSearchMatch }[];
-  loading?: boolean;
+  loading: boolean;
 }
 
 function warningId(field: string, warning?: string) {
@@ -44,7 +44,7 @@ export function ModelTable({
   scopes,
   control,
   register,
-  loading = false,
+  loading,
 }: ModelTableProps) {
   const selectProps = {
     stableWhileOpen: true,

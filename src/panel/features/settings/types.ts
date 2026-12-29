@@ -15,11 +15,7 @@ export type Defaults = Omit<SettingsValues, "models"> & {
   };
 };
 
-/**
- * `get_settings` as the dialog reads it: current values, the defaults a
- * reset restores, the sections and rows, and their builder's inputs. The JSON
- * `schema` is for agents; the dialog ignores it.
- */
+/** The panel reads the sections from `get_settings`. Agents use its JSON schema. */
 export type SettingsDocument = {
   values: Defaults;
   defaults: Defaults;

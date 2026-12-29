@@ -86,7 +86,7 @@ export function Help({ id, parts }: { id: string; parts?: HelpPart[] }) {
 
 interface SettingRowProps extends SettingsControls {
   row: Exclude<SettingRow, { kind: "models" }>;
-  loading?: boolean;
+  loading: boolean;
   searchNoteId?: string;
 }
 
@@ -133,7 +133,7 @@ export function SettingRowView({
   row,
   control,
   register,
-  loading = false,
+  loading,
   searchNoteId,
 }: SettingRowProps) {
   const { form } = useContext(SettingsContext);

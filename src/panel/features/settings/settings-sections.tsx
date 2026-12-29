@@ -22,7 +22,7 @@ interface SettingsSectionsProps {
   sections: SettingsSectionView[];
   value: string;
   loading: boolean;
-  searching?: boolean;
+  searching: boolean;
   onValueChange: (section: string) => void;
 }
 
@@ -69,7 +69,7 @@ export function SettingsSections({
   sections,
   value,
   loading,
-  searching = false,
+  searching,
   onValueChange,
 }: SettingsSectionsProps) {
   const collapsed = useNarrowPanel();

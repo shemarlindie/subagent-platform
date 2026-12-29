@@ -109,6 +109,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     draft: persistedDraft.current,
   });
 
+  // Pass the form as a prop so context updates do not rerender every memoized field.
   const form = usePersistedDialogForm<DelegateValues>(
     "delegate",
     initialValues,

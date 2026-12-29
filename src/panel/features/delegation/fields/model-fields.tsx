@@ -95,7 +95,6 @@ export const ModelFields = memo(function ModelFields({
                   ? resolved.inherited.value || "Worker default"
                   : pendingPlaceholder(settingsLoading)
               }
-              describedBy="model-help"
               disabled={disabled}
             />
           </AsyncControl>

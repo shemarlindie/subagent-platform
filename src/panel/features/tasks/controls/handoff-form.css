@@ -1,0 +1,14 @@
+#dialog.dialog:has(.handoff-form) {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 40px);
+}
+.handoff-form {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.handoff-form textarea {
+  flex: 1 1 auto;
+}

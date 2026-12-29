@@ -215,20 +215,6 @@
   flex: none;
   font-size: 11px;
 }
-#dialog.dialog:has(.handoff-form) {
-  display: flex;
-  flex-direction: column;
-  height: calc(100dvh - 40px);
-}
-.handoff-form {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  min-height: 0;
-}
-.handoff-form textarea {
-  flex: 1 1 auto;
-}
 /* Asks before closing with unsaved edits. */
 .settings-discard-anchor {
   display: flow-root;
@@ -393,46 +379,14 @@ input[type="number"]::-webkit-inner-spin-button {
     margin-top: 6px;
   }
 }
-.model-id {
-  font:
-    11px ui-monospace,
-    monospace;
-  color: var(--muted);
-}
-
-.project-path-entry {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.project-path-entry input {
-  flex: 1;
-  min-width: 0;
-}
-.project-path-entry button {
-  flex-shrink: 0;
-}
-
-.project-selection {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.project-selection-control {
-  flex: 1;
-  min-width: 0;
-}
-.project-selection > button {
-  flex-shrink: 0;
-}
-
 .search-box.settings-search {
   margin: 0;
 }
 .settings-search-toolbar {
   position: sticky;
-  top: 0;
+  top: var(--settings-heading-height, 54px);
   z-index: 1;
+  padding-top: 12px;
   /* A margin keeps the gap transparent, so content scrolls up to the field. */
   margin-bottom: 16px;
   background: var(--bg);
@@ -490,9 +444,4 @@ input[type="number"]::-webkit-inner-spin-button {
   color: inherit;
   background: color-mix(in srgb, var(--accent) 20%, transparent);
   border-radius: 2px;
-}
-
-.settings-page .settings-search-toolbar {
-  top: var(--settings-heading-height, 54px);
-  padding-top: 12px;
 }
