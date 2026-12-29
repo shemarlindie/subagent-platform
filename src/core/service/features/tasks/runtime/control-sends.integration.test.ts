@@ -16,6 +16,7 @@ import {
   until,
 } from "./control-test-harness.ts";
 import { Control } from "./control.ts";
+import { startHeldTask } from "./turn-checkpoints-test-harness.ts";
 
 test("refused commands and their aliases fail on send and queued-message edit, and suggestions leave them out", async () => {
   const provider = new TestProvider();
@@ -170,6 +171,14 @@ async function delayedValidation() {
   };
 }
 
+function failReceipts(store: Store) {
+  store.database.client.exec(
+    "CREATE TRIGGER fail_send BEFORE UPDATE OF request_id ON task_messages BEGIN SELECT RAISE(ABORT, 'receipt failed'); END",
+  );
+
+  return () => store.database.client.exec("DROP TRIGGER fail_send");
+}
+
 test("send retries coalesce before repository validation and rollback receipts", async () => {
   const { c, store, task, release, validations } = await delayedValidation();
 
@@ -196,26 +205,22 @@ test("send retries coalesce before repository validation and rollback receipts",
   assert.equal(results[0].message_id, results[1].message_id);
   assert.equal(store.messages.delivered(task.id).length, 1);
 
-  store.database.client.exec(
-    "CREATE TRIGGER fail_send BEFORE UPDATE OF request_id ON task_messages BEGIN SELECT RAISE(ABORT, 'receipt failed'); END",
-  );
-
-  await assert.rejects(
+  const retry = () =>
     c.send("owner", task.id, "Rollback", "user", {
       delivery: "queue",
       request_id: "rollback",
-    }),
-    { name: "SendRejectedError", message: "receipt failed" },
-  );
+    });
 
-  assert.equal(store.get(task.id, "owner").queue.length, 0);
-  store.database.client.exec("DROP TRIGGER fail_send");
+  const restore = failReceipts(store);
 
-  await c.send("owner", task.id, "Rollback", "user", {
-    delivery: "queue",
-    request_id: "rollback",
+  await assert.rejects(retry(), {
+    name: "SendRejectedError",
+    message: "receipt failed",
   });
 
+  assert.equal(store.get(task.id, "owner").queue.length, 0);
+  restore();
+  await retry();
   assert.equal(store.get(task.id, "owner").queue.length, 1);
 });
 
@@ -294,97 +299,47 @@ test("different requests recheck task state after delayed validation", async () 
 test.each(["queue", "steer"] as const)(
   "failed %s receipt restores the active task before retry",
   async (delivery) => {
-    const started = Promise.withResolvers<void>();
-    const finish = Promise.withResolvers<void>();
-    const provider = new TestProvider();
+    const { c, store, task } = await startHeldTask();
 
-    provider.run = async () => {
-      started.resolve();
-      await finish.promise;
-
-      return { reply: "Done" };
-    };
-
-    const { c, repo, store } = await setup(provider);
-
-    try {
-      const task = await c.start("owner", input(repo), testHost);
-      await started.promise;
-
-      store.database.client.exec(
-        "CREATE TRIGGER fail_send BEFORE UPDATE OF request_id ON task_messages BEGIN SELECT RAISE(ABORT, 'receipt failed'); END",
-      );
-
-      await assert.rejects(
-        c.send("owner", task.id, "Once", "user", {
-          delivery,
-          request_id: "active-rollback",
-        }),
-        /receipt failed/,
-      );
-
-      assert.equal(c.active.get(task.id)?.task.queue.length, 0);
-      assert.equal(c.active.get(task.id)?.task.pending_steers.length, 0);
-      store.database.client.exec("DROP TRIGGER fail_send");
-
-      await c.send("owner", task.id, "Once", "user", {
+    const send = () =>
+      c.send("alice", task.id, "Once", "user", {
         delivery,
         request_id: "active-rollback",
       });
 
-      const active = c.active.get(task.id)?.task;
-      assert.ok(active);
-      assert.equal(active.queue.length + active.pending_steers.length, 1);
-    } finally {
-      finish.resolve();
-      await c.close();
-    }
+    const restore = failReceipts(store);
+    await assert.rejects(send(), /receipt failed/);
+    assert.equal(c.active.get(task.id)?.task.queue.length, 0);
+    assert.equal(c.active.get(task.id)?.task.pending_steers.length, 0);
+    restore();
+    await send();
+
+    const active = c.active.get(task.id)?.task;
+    assert.ok(active);
+    assert.equal(active.queue.length + active.pending_steers.length, 1);
   },
 );
 
 test("accepted interrupt sends retain uncertain delivery if stopping fails", async () => {
-  const started = Promise.withResolvers<void>();
-  const finish = Promise.withResolvers<void>();
-  const provider = new TestProvider();
+  const { c, store, task } = await startHeldTask();
+  const failure = new Error("Shutdown failed");
 
-  provider.run = async () => {
-    started.resolve();
-    await finish.promise;
+  vi.spyOn(c, "interrupt").mockRejectedValueOnce(failure);
 
-    return { reply: "Done" };
-  };
+  const options = { delivery: "interrupt", request_id: "accepted" } as const;
 
-  const { c, repo, store } = await setup(provider);
-  const interrupt = c.interrupt;
+  await expect(c.send("alice", task.id, "Next", "user", options)).rejects.toBe(
+    failure,
+  );
 
-  try {
-    const task = await c.start("owner", input(repo), testHost);
-    await started.promise;
-    const failure = new Error("Shutdown failed");
+  expect(failure).not.toBeInstanceOf(SendRejectedError);
+  const replay = await c.send("alice", task.id, "Next", "user", options);
+  expect(replay.state).toBe("started");
+  expect(store.get(task.id, "alice").pending_steers).toHaveLength(1);
 
-    c.interrupt = async () => {
-      throw failure;
-    };
-
-    const options = { delivery: "interrupt", request_id: "accepted" } as const;
-
-    await expect(
-      c.send("owner", task.id, "Next", "user", options),
-    ).rejects.toBe(failure);
-
-    expect(failure).not.toBeInstanceOf(SendRejectedError);
-    const replay = await c.send("owner", task.id, "Next", "user", options);
-    expect(replay.state).toBe("started");
-    expect(store.get(task.id, "owner").pending_steers).toHaveLength(1);
-
-    expect(store.get(task.id, "owner").pending_steers[0]?.id).toBe(
-      replay.message_id,
-    );
-  } finally {
-    c.interrupt = interrupt;
-    finish.resolve();
-    await c.close();
-  }
+  expect(store.get(task.id, "alice").pending_steers[0]?.id).toBe(
+    replay.message_id,
+  );
 });
 
 test("drain finishes running turns and leaves queued tasks for the next service", async () => {

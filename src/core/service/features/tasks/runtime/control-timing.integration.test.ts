@@ -3,7 +3,6 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
-import type { RunContext } from "../../providers/types.ts";
 import {
   input,
   pendingInput,
@@ -13,25 +12,7 @@ import {
 } from "./control-test-harness.ts";
 import { captureTiming } from "./timing-test-harness.ts";
 import { sendRef } from "./timing.ts";
-
-/** Holds "Hold" turns until released or interrupted. */
-class Held extends TestProvider {
-  release?: () => void;
-
-  override async run(c: RunContext, prompt: string) {
-    if (c.task.description === "Hold") {
-      await new Promise<void>((resolve, reject) => {
-        this.release = resolve;
-
-        c.signal.addEventListener("abort", () =>
-          reject(new Error("interrupted")),
-        );
-      });
-    }
-
-    return super.run(c, prompt);
-  }
-}
+import { TurnCheckpoints } from "./turn-checkpoints-test-harness.ts";
 
 const turnPhases = [
   "queue_wait",
@@ -132,16 +113,17 @@ test("a provider run reports the time it waited for the user", async () => {
 
 test("queue waits end once when a waiting task is interrupted or deleted", async () => {
   const timing = await captureTiming();
-  const provider = new Held();
+  const turns = new TurnCheckpoints(1);
+  const provider = new TestProvider({ beforeReply: turns.beforeReply });
   const { c, store, repo } = await setup(provider, 1);
   const held = await c.start("alice", input(repo, "Hold"), testHost);
-  await until(() => !!provider.release);
+  await turns.ready();
   const interrupted = await c.start("alice", input(repo), testHost);
   const deleted = await c.start("alice", input(repo), testHost);
 
   await c.interrupt("alice", interrupted.id);
   await c.delete("alice", deleted.id);
-  provider.release?.();
+  turns.release();
   await until(() => store.get(held.id, "alice").status === "completed");
   await c.close();
 

@@ -3,12 +3,8 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 
 import { providerMetadata } from "../../../../shared/providers/metadata.ts";
-import {
-  idleBudgetUpdate,
-  raisedBudget,
-} from "../../../../shared/tasks/budget.ts";
+import { idleBudgetUpdate } from "../../../../shared/tasks/budget.ts";
 import { slashCommand } from "../../../../shared/tasks/conversation/commands.ts";
-import { checkWaitingLimit } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import {
   busyStatuses,
   type BudgetRaise,
@@ -58,23 +54,15 @@ import {
   clearQueuedMessages,
   commitQueue,
   editQueuedMessage,
-  holdSteer,
   interruptQueued,
-  joinsUnsent,
   moveQueuedMessage,
-  queueSent,
-  queueSnapshot,
-  recordMessage,
-  recordQueueChange,
-  requeue,
   restoreQueuedMessages,
   steerQueuedMessage,
   type QueuePlacement,
 } from "./queue.ts";
-import { commitSend } from "./send-acceptance.ts";
+import { acceptSend, followUpHeld } from "./send-acceptance.ts";
 import { refuseAttachedCommand, sendAttached } from "./send-attachments.ts";
 import {
-  messageDelivery,
   SendRequests,
   type RecordSend,
   type SendOptions,
@@ -100,9 +88,6 @@ import {
 import { countTurn } from "./turn-startup.ts";
 import { WorkerCatalogs, type CatalogRead } from "./worker-catalogs.ts";
 import { readWorkers, worker } from "./worker-status.ts";
-
-const followUpHeld = (task: Task) =>
-  task.retry_pending || !!uncertainSteer(task);
 
 export class Control {
   /** Which tasks the user archived from the panel's lists. */
@@ -345,8 +330,8 @@ export class Control {
     return t;
   }
 
-  startQueued(t: Task) {
-    this.queueWaits.queued(t.id, "start");
+  startQueued(t: Task, cause: "start" | "followup" | "resume" = "start") {
+    this.queueWaits.queued(t.id, cause);
     this.schedule();
   }
 
@@ -476,12 +461,12 @@ export class Control {
     }
   }
 
-  private busy(task: Task) {
+  busy(task: Task) {
     return this.active.has(task.id) || busyStatuses.includes(task.status);
   }
 
   /** Whether the task's provider runs a message's slash command. */
-  private runsCommands(t: Task) {
+  runsCommands(t: Task) {
     return !!this.providers.get(t.provider)?.capabilities.slash_commands;
   }
 
@@ -786,14 +771,7 @@ export class Control {
     return task;
   }
 
-  /**
-   * Sends a message to a task. On an idle task every delivery starts the
-   * next turn. While a turn runs, a steer goes into it at
-   * the next tool boundary, a queued message waits for a turn of its own,
-   * and an interrupt stops the turn and starts the next one with it and any
-   * pending steers. A worker waiting for input can't be steered. `budget`
-   * raises the task's budget first.
-   */
+  /** Validate one send per request ID, including its attachment snapshots. */
   async send(
     owner: string,
     id: string,
@@ -855,109 +833,7 @@ export class Control {
       }
     }
 
-    const a = this.active.get(id);
-    const delivery = messageDelivery(t, options);
-
-    const accept = (
-      state: SentMessage["state"],
-      write: () => void,
-    ): SentMessage => {
-      commitSend(
-        this.store,
-        t,
-        () => {
-          if (options.budget) t.budget = raisedBudget(t.budget, options.budget);
-          write();
-          save();
-          record(m.id, state);
-        },
-        options.request_id,
-      );
-
-      return { task: t, message_id: m.id, state };
-    };
-
-    if (followUpHeld(t)) {
-      checkWaitingLimit(t, 1);
-
-      return accept("queued", () => {
-        validateBudgets(this.providers.get(t.provider), t);
-        queueSent(this.store, t, m, "queue");
-      });
-    }
-
-    if (!this.busy(t)) {
-      return this.sendFollowUp(t, m, delivery, review, accept);
-    }
-
-    if (t.pending_input && delivery === "steer") {
-      throw new Error(
-        "The worker is waiting for input, so it can't be steered. Answer its request, or queue the message.",
-      );
-    }
-
-    if (delivery !== "interrupt") checkWaitingLimit(t, 1);
-
-    if (
-      delivery === "queue" ||
-      (!a && !joinsUnsent(this.store, t, m.message, this.runsCommands(t)))
-    ) {
-      return accept("queued", () => queueSent(this.store, t, m, delivery));
-    }
-
-    // An interrupt's message waits when the next turn can't start.
-    const interrupted = this.approved(t) ? "started" : "queued";
-    const running = delivery === "interrupt" ? interrupted : "pending_steer";
-
-    const result = accept(a ? running : "started", () => {
-      if (a) t.pending_steers.push(m);
-      else this.store.messages.deliver(t.id, [m]);
-      recordMessage(this.store, t, m, delivery);
-      this.store.save(t);
-    });
-
-    if (a && delivery === "interrupt") {
-      result.task = await this.interrupt(owner, id, true);
-    } else if (a && !a.deliver(m)) {
-      result.state = "queued";
-      record(m.id, result.state);
-    }
-
-    return result;
-  }
-
-  /** Keep a follow-up out of the runnable queue when its worker needs a decision. */
-  private sendFollowUp(
-    t: Task,
-    m: TaskMessage,
-    delivery: ReturnType<typeof messageDelivery>,
-    review: Task["project_review"],
-    accept: (state: SentMessage["state"], write: () => void) => SentMessage,
-  ) {
-    const held = !joinsUnsent(this.store, t, m.message, this.runsCommands(t));
-
-    const sent = accept(held || review ? "queued" : "started", () => {
-      validateBudgets(this.providers.get(t.provider), t);
-      if (held) checkWaitingLimit(t, 1);
-      const before = queueSnapshot(t);
-      if (held) holdSteer(t, m);
-      else this.store.messages.deliver(t.id, [m]);
-      delete t.queue_paused;
-      requeue(t);
-      if (review) this.reviews.hold(t, review);
-      this.store.save(t);
-      recordMessage(this.store, t, m, delivery);
-      recordQueueChange(this.store, t, before);
-      if (!review) this.store.event(t, "task.queued");
-      this.archive.unarchive(t);
-    });
-
-    if (!review) {
-      this.queueWaits.queued(t.id, "followup");
-      this.schedule();
-    }
-
-    return sent;
+    return acceptSend(this, t, m, { save, options, record, review });
   }
 
   /** Sends a queued message into the busy task without changing its identity. */
@@ -1141,10 +1017,7 @@ export class Control {
 
   private advanceQueue(t: Task) {
     if (advanceQueue(this.store, t, this.busy(t), this.runsCommands(t))) {
-      this.store.database.afterCommit(() => {
-        this.queueWaits.queued(t.id, "resume");
-        this.schedule();
-      });
+      this.store.database.afterCommit(() => this.startQueued(t, "resume"));
     }
   }
 

@@ -9,11 +9,12 @@ export async function startHeldTask(
 ) {
   const turns = new TurnCheckpoints(1, ...laterTurns);
   const recorder = new PromptRecorder({ beforeReply: turns.beforeReply });
-  const { c, store, repo } = await setup(recorder);
+  const harness = await setup(recorder);
+  const { c, repo } = harness;
   const task = await c.start("alice", input(repo, description), testHost);
   const context = await turns.ready();
 
-  return { c, store, task, context, recorder, turns };
+  return { ...harness, task, context, recorder, turns };
 }
 
 /** Holds named turns until the test releases them or task control interrupts. */
