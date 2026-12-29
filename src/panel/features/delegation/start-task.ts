@@ -21,7 +21,7 @@ export interface StartDecision extends StartPrompt {
   answer: ReviewAnswer;
 }
 
-/** Omit inherited workspace choices so startup can apply the default's fallback. */
+/** Send only explicit workspace, model, reasoning and speed choices. */
 export function startTaskArguments(
   values: DelegateValues,
   provider: string,

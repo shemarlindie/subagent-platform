@@ -25,10 +25,7 @@ export async function openAdvancedTask(page: Page, description: string) {
 /** Selects an isolated worktree in the open Advanced task form. */
 export async function selectWorktree(page: Page) {
   await page.getByRole("combobox", { name: "Workspace", exact: true }).click();
-
-  await page
-    .getByRole("option", { name: "Isolated worktree", exact: true })
-    .click();
+  await page.getByRole("option", { name: /worktree/i }).click();
 }
 
 /** Sends a message from the open task's composer with Enter. */

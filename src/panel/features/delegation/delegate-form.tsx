@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { useWatch } from "react-hook-form";
+import { useController as useFieldController, useWatch } from "react-hook-form";
 
 import { readOnlyRole } from "../../../core/shared/tasks/model.ts";
 import {
@@ -140,29 +140,26 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     },
   });
 
-  // Project changes reset only project-bound defaults, preserving the task draft.
-  useEffect(() => {
-    if (repository !== previous.current) {
-      form.setValue(
-        "revision",
-        repository === resolvedRepository ? resolvedRevision : "HEAD",
-      );
-
-      previous.current = repository;
-    }
-  }, [repository, form, resolvedRepository, resolvedRevision]);
-
-  const choice = useWatch({
+  const { field: workspace } = useFieldController({
     control: form.control,
     name: "workspace_strategy",
   });
 
-  const savedStrategy = defaults.task.workspace_strategy;
-  const strategy = choice || dialog.defaults?.task.workspace_strategy;
+  const savedStrategy = dialog.defaults?.task.workspace_strategy ?? "";
+  const strategy = workspace.value || savedStrategy;
 
   useEffect(() => {
-    if (strategy === "current_repo") form.setValue("revision", "HEAD");
-  }, [strategy, repository, form]);
+    if (strategy === "current_repo") {
+      form.setValue("revision", "HEAD");
+    } else if (repository !== previous.current) {
+      form.setValue(
+        "revision",
+        repository === resolvedRepository ? resolvedRevision : "HEAD",
+      );
+    }
+
+    previous.current = repository;
+  }, [strategy, repository, form, resolvedRepository, resolvedRevision]);
 
   // Fields are memoized, so this form's renders reach only the fields whose
   // props change. They take the form as a prop, since the form context would
@@ -185,7 +182,6 @@ function DelegateForm({ dialog }: DelegateFormProps) {
 
   const git = projectGit(scope, repository);
 
-  // The project folder runs on its checkout, so only a worktree takes a revision.
   const revisionShown = strategy !== "current_repo";
 
   return (
@@ -227,9 +223,9 @@ function DelegateForm({ dialog }: DelegateFormProps) {
       <div className={revisionShown ? "two task-workspace-fields" : undefined}>
         <div>
           <WorkspaceField
-            form={form}
-            settingsReady={statuses.settings === "ready"}
-            settingsLoading={statuses.settings === "loading"}
+            field={workspace}
+            value={strategy}
+            status={statuses.settings}
             savedStrategy={savedStrategy}
           />
         </div>
@@ -251,8 +247,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
       <WorkspaceNoteView
         note={workspaceNote({
           git,
-          savedStrategy,
-          choice,
+          strategy,
           readOnly: readOnlyRole(selectedWorker.profile),
         })}
       />

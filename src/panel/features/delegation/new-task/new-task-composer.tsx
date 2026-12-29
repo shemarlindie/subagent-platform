@@ -284,7 +284,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
             <WorkspaceNoteView
               note={workspaceNote({
                 git: checkout?.git,
-                savedStrategy: newTask.defaults?.task.workspace_strategy,
+                strategy: newTask.defaults?.task.workspace_strategy ?? "",
                 readOnly: readOnlyRole(worker.profile),
               })}
             />

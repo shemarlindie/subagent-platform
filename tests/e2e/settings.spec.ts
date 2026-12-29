@@ -119,7 +119,7 @@ test("settings reject invalid values, reset sections and confirm discarding edit
     page
       .getByRole("dialog")
       .getByRole("combobox", { name: "Workspace", exact: true }),
-  ).toHaveText("Default (worktree)");
+  ).toHaveText("Isolated worktree (default)");
 
   await page.keyboard.press("Escape");
 

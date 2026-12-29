@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { expect } from "vitest";
+
 import {
   act,
   assert,
@@ -57,6 +59,7 @@ test("delegation submits the full request without a title and search matches des
   const submitted = (await startedTask(transport)).args;
 
   assert.ok(!("title" in submitted));
+  assert.ok(!("workspace_strategy" in submitted));
   assert.equal(submitted.description, request);
   assert.ok(!("task" in submitted));
 });
@@ -153,15 +156,14 @@ test("a task needs a positive amount when the cost limit is enabled", async (t) 
   });
 });
 
-test("project folder selection hides the revision and submits HEAD with the checkout strategy", async (t) => {
+test("switching back to Project folder submits that choice with HEAD", async (t) => {
   const { transport, user } = await setupDelegate(t);
   await screen.findByRole("dialog");
-  const revision = () => screen.queryByLabelText<HTMLInputElement>("Revision");
-  assert.equal(revision(), null);
+  assertAbsent(screen.queryByLabelText("Revision"));
 
-  assert.match(
-    screen.getByRole("combobox", { name: "Workspace" }).textContent ?? "",
-    /Default \(project folder\)/,
+  assert.equal(
+    screen.getByRole("combobox", { name: "Workspace" }).textContent,
+    "Project folder (default)",
   );
 
   await selectOption(user, "Workspace", "Isolated worktree");
@@ -170,9 +172,9 @@ test("project folder selection hides the revision and submits HEAD with the chec
   await pasteText(user, field, "feature-branch");
   await enterTask(user, "Review my uncommitted edits");
 
-  await selectOption(user, "Workspace", "Project folder (uncommitted changes)");
+  await selectOption(user, "Workspace", /^Project folder \(default\)/);
 
-  await waitFor(() => assert.equal(revision(), null));
+  await waitFor(() => assertAbsent(screen.queryByLabelText("Revision")));
   await user.click(screen.getByRole("button", { name: "Start task" }));
 
   const call = await startedTask(transport);
@@ -182,10 +184,10 @@ test("project folder selection hides the revision and submits HEAD with the chec
   assert.equal(call.args.repository, "/repo/a");
 });
 
-test("delegation starts a read-only profile in plan mode, keeps a chosen mode and separately selects the approval decision maker and sandbox", async (t) => {
-  const { user, transport } = await setupDelegate(t, (transport) =>
-    writingWorker(transport, ["reviewer", "implementer"]),
-  );
+test("switching profiles resets permissions and preserves subsequent overrides", async (t) => {
+  const { user, transport } = await setupDelegate(t, (transport) => {
+    for (const worker of transport.workers) worker.profiles.push("implementer");
+  });
 
   await screen.findByRole("dialog");
 
@@ -211,68 +213,18 @@ test("delegation starts a read-only profile in plan mode, keeps a chosen mode an
   await enterTask(user, "Review authentication with parent approvals");
   await user.click(screen.getByRole("button", { name: "Start task" }));
 
-  const { claude } = ((await startedTask(transport)).args as any)
-    .provider_options;
-
-  assert.equal(claude.approval_decider, "parent_agent");
-  assert.equal(claude.permission_mode, "acceptEdits");
-  assert.equal(claude.sandbox, true);
-});
-
-/** Serves a profile that can write, since read-only tasks lose no isolation. */
-function writingWorker(
-  transport: Parameters<typeof configureModelDefaults>[0],
-  profiles = ["implementer"],
-) {
-  const { tool } = transport;
-
-  transport.tool = async <T>(name: string, args = {}) => {
-    const result = await tool.call(transport, name, args);
-
-    return (
-      name === "list_workers"
-        ? (result as { profiles: string[] }[]).map((worker) => ({
-            ...worker,
-            profiles,
-          }))
-        : result
-    ) as T;
-  };
-}
-
-test("the composer warns about fallback and leaves the worktree default to startup", async (t) => {
-  const { transport, user } = await setup(t, (transport) => {
-    transport.projects = [
-      { repository: "/repo/a", name: "plain", kind: "repository", git: "none" },
-    ];
-
-    configureModelDefaults(transport, {
-      "task.workspace_strategy": "worktree",
-    });
-
-    writingWorker(transport);
-  });
-
-  await user.click(screen.getByRole("button", { name: "New task" }));
-
-  const note = await screen.findByText(/If this folder still has no Git/);
-
-  assert.equal(note.closest(".notice")?.getAttribute("data-tone"), "warning");
-
-  await pasteText(
-    user,
-    await screen.findByRole("textbox", { name: "Task message" }),
-    "Tidy this folder",
-  );
-
-  await user.keyboard("{Enter}");
-
   const { args } = await startedTask(transport);
-  assert.ok(!("workspace_strategy" in args));
-  assert.equal(args.revision, "HEAD");
+
+  expect(args.provider_options).toMatchObject({
+    claude: {
+      approval_decider: "parent_agent",
+      permission_mode: "acceptEdits",
+      sandbox: true,
+    },
+  });
 });
 
-test("Advanced keeps an explicit worktree and edited revision across Git updates", async (t) => {
+test("Git updates preserve the default worktree and edited revision", async (t) => {
   const { controller, transport, user } = await setupDelegate(
     t,
     (transport) => {
@@ -283,13 +235,11 @@ test("Advanced keeps an explicit worktree and edited revision across Git updates
       configureModelDefaults(transport, {
         "task.workspace_strategy": "worktree",
       });
-
-      writingWorker(transport);
     },
   );
 
-  await screen.findByText(/If this repository still has no commits/);
-  await selectOption(user, "Workspace", "Isolated worktree");
+  const note = await screen.findByText(/An isolated worktree requires/);
+  assert.equal(note.closest(".notice")?.getAttribute("data-tone"), "warning");
   const field = screen.getByLabelText<HTMLInputElement>("Revision");
   await user.clear(field);
   await pasteText(user, field, "topic");
@@ -302,7 +252,7 @@ test("Advanced keeps an explicit worktree and edited revision across Git updates
 
     assert.equal(
       screen.getByRole("combobox", { name: "Workspace" }).textContent,
-      "Isolated worktree",
+      "Isolated worktree (default)",
     );
   }
 
@@ -310,7 +260,7 @@ test("Advanced keeps an explicit worktree and edited revision across Git updates
   await user.click(screen.getByRole("button", { name: "Start task" }));
 
   const { args } = await startedTask(transport);
-  assert.equal(args.workspace_strategy, "worktree");
+  assert.ok(!("workspace_strategy" in args));
   assert.equal(args.revision, "topic");
 });
 
@@ -358,6 +308,7 @@ test("browsing chat projects keeps the draft and submits the linked launch check
 
   await user.click(screen.getByRole("button", { name: "New task" }));
   const message = await screen.findByRole("textbox", { name: "Task message" });
+  await screen.findByText(/An isolated worktree requires/);
   await pasteText(user, message, "Check this checkout");
   await selectOption(user, "Project scope", /\/repo\/a$/);
   await user.click(message);

@@ -182,7 +182,7 @@ export function agentTools(context: ToolContext) {
       panel: true,
       conversation: "chat",
       description:
-        "Start a background task from the user's full request in description. If waiting_reason is Waiting for project approval, direct the user to Needs you. Keep the task ID and do not start it again. Use attachments for material the worker wouldn't find on its own. If the result has workspace_fallback, tell the user the task runs directly in the project folder without an isolated worktree. To show an existing task, open the panel with its task_id instead of starting another.",
+        "Start a background task from the user's full request in description. If waiting_reason is Waiting for project approval, direct the user to Needs you. Keep the task ID and do not start it again. Use attachments for material the worker wouldn't find on its own. To show an existing task, open the panel with its task_id instead of starting another.",
       schema: startInput(host.sessionProject).extend({
         attachments: attachmentsSchema,
       }),

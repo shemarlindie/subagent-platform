@@ -156,7 +156,7 @@ export const sharedSettingsSchema = once(() =>
         .meta({
           title: "Workspace",
           description:
-            "A project with no Git commit always uses the project folder, because worktrees need a commit.",
+            "An isolated worktree requires a Git repository with at least one commit.",
         })
         .default("current_repo"),
       // Git checks the whole name when a worktree is created.

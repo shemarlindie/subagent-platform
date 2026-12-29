@@ -1,40 +1,25 @@
 import type { GitState } from "../../../core/shared/tasks/model.ts";
+import type { DelegateValues } from "./delegate-values.ts";
 
 type WorkspaceNoteInput = {
   git?: GitState;
-  savedStrategy?: string;
-  choice?: string;
+  strategy: DelegateValues["workspace_strategy"];
   readOnly: boolean;
 };
 
 /** Git is a hint. Only startup knows whether a worktree is available. */
-export function workspaceNote({
-  git,
-  savedStrategy,
-  choice,
-  readOnly,
-}: WorkspaceNoteInput) {
+export function workspaceNote({ git, strategy, readOnly }: WorkspaceNoteInput) {
   if (git !== "none" && git !== "no_commits") return undefined;
 
-  if (choice === "worktree") {
+  if (strategy === "worktree") {
     return {
       warning: true,
       message:
-        "An isolated worktree requires a Git repository with at least one commit. We’ll check again at startup.",
+        "An isolated worktree requires a Git commit. To work here directly, choose Project folder in Advanced task.",
     };
   }
 
-  if (readOnly) return undefined;
-
-  if (!choice && savedStrategy === "worktree") {
-    return {
-      warning: true,
-      message:
-        git === "none"
-          ? "If this folder still has no Git at startup, this task may edit it directly. Git can’t undo those edits."
-          : "If this repository still has no commits at startup, this task may edit the project folder directly.",
-    };
-  }
+  if (readOnly || !strategy) return undefined;
 
   return {
     warning: false,

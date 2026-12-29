@@ -129,8 +129,6 @@ export function delegateInitialValues({
     scope.workers,
   );
 
-  const strategy = settingsReady ? defaults.task.workspace_strategy : "";
-
   return {
     ...providerOptionDefaults(
       { provider, info: { metadata: info?.metadata } },
@@ -140,7 +138,7 @@ export function delegateInitialValues({
     repository: target.repository ?? "",
     revision: startingRevision(
       settingsReady && contextReady,
-      strategy,
+      defaults.task.workspace_strategy,
       target.revision,
     ),
     workspace_strategy: "",

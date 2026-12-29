@@ -53,9 +53,13 @@ the default worker profile,
 submission logic. `features/delegation/delegate-reads.ts` tracks loading and
 retries for both forms.
 
-Both forms omit `model` and `reasoning_effort` when set to inherit. If policy
-blocks a model, the service rejects explicit requests and uses the worker’s
-default for inherited choices. This also applies after project approval.
+Both forms omit inherited `model`, `reasoning_effort`, and `workspace_strategy`
+values. Advanced task shows the saved workspace as selected. Switching back to
+it after choosing another workspace counts as an explicit choice.
+
+If policy blocks a model, the service rejects explicit requests and uses the
+worker’s default for inherited choices. This also applies after project
+approval.
 
 ## Shared controls
 
