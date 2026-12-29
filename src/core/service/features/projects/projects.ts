@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { realpathSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute } from "node:path";
@@ -319,41 +318,21 @@ export class Projects {
     return { repository, name: trimmed };
   }
 
-  /**
-   * Registry identity is used directly so missing directories can still be
-   * removed. Another spelling of a saved root, such as a symlink, removes the
-   * root it resolves to, so a removal never leaves the approval in place.
-   * Exact removal keeps a changed symlink from redirecting a reviewed saved key.
-   * An absent root is a no-op unless Undo or Redo supplied a revision.
-   * A stale revision fails without changing the current approval.
-   */
-  remove(repository: string, exact = false, expectedRevision?: string) {
+  /** Remove only the saved key, even for missing or redirected folders. Undo and Redo require the original grant. */
+  remove(repository: string, expectedRevision?: string) {
     const revision = expectedRevision
       ? eq(projectRoots.revision, expectedRevision)
       : undefined;
 
-    const remove = (path: string) =>
-      this.database.orm
+    const removed = this.database.transaction(() => {
+      const row = this.database.orm
         .delete(projectRoots)
-        .where(and(eq(projectRoots.path, path), revision))
+        .where(and(eq(projectRoots.path, repository), revision))
         .returning({ grant_revision: projectRoots.revision })
         .get();
 
-    const removed = this.database.transaction(() => {
-      let row = remove(repository);
-
       if (!row && expectedRevision) {
         throw new Error("The project approval changed.");
-      }
-
-      if (!row && !exact) {
-        let path;
-
-        try {
-          path = realpathSync(repository);
-        } catch {}
-
-        if (path) row = remove(path);
       }
 
       this.pruneApprovals();

@@ -570,11 +570,7 @@ export class Control {
     );
   }
 
-  /**
-   * Deletes idle tasks, their records, managed worktrees and branches.
-   * Set `deleteAgentTask` to also remove their provider sessions, which
-   * requires the confirmation from a current deletion preview.
-   */
+  /** Stop and delete the selected tasks. Session deletion needs a current preview. */
   async delete(
     owner: string,
     ids: string | string[],
@@ -607,6 +603,16 @@ export class Control {
     ).preview();
   }
 
+  private removableProjects(paths: string[]) {
+    if (!this.projects) {
+      throw new Error("Project management is unavailable in this service.");
+    }
+
+    this.projectGuard.checkAvailable(paths);
+
+    return this.projects;
+  }
+
   /** By default, remove only approvals for folders that are still missing. */
   removeMissingProjects(
     owner: string,
@@ -614,15 +620,7 @@ export class Control {
     confirmation?: string,
     deleteAgentTasks = false,
   ) {
-    const { projects, projectGuard } = this;
-
-    if (!projects) {
-      throw new Error("Project management is unavailable in this service.");
-    }
-
-    if (paths.some((path) => projectGuard.isRemoving(path))) {
-      throw new Error("Project task data is being removed");
-    }
+    const projects = this.removableProjects(paths);
 
     if (confirmation) {
       const selection = new DeletionSelection(
@@ -638,11 +636,8 @@ export class Control {
     }
 
     return projects.removeMissing(paths, false, (repositories) => {
-      if (repositories.some((path) => projectGuard.isRemoving(path))) {
-        throw new Error("Project task data is being removed");
-      }
-
-      for (const path of repositories) projectGuard.stopStarts(path);
+      this.projectGuard.checkAvailable(repositories);
+      for (const path of repositories) this.projectGuard.stopStarts(path);
     });
   }
 
@@ -652,15 +647,7 @@ export class Control {
     repository: string,
     options: ProjectRemoval = {},
   ) {
-    const { projects, projectGuard } = this;
-
-    if (!projects) {
-      throw new Error("Project management is unavailable in this service.");
-    }
-
-    if (projectGuard.isRemoving(repository)) {
-      throw new Error("Project task data is being removed");
-    }
+    const projects = this.removableProjects([repository]);
 
     if (options.delete_tasks) {
       const selection = new DeletionSelection(
@@ -672,12 +659,12 @@ export class Control {
       );
 
       return this.discardSelection(selection, options.confirmation, () =>
-        projects.remove(repository, true),
+        projects.remove(repository),
       );
     }
 
-    const removed = projects.remove(repository, true, options.grant_revision);
-    projectGuard.stopStarts(repository);
+    const removed = projects.remove(repository, options.grant_revision);
+    this.projectGuard.stopStarts(repository);
 
     return removed;
   }
