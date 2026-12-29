@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect } from "vitest";
 
+import { mergeSettings } from "../../src/core/shared/settings/settings-schema.ts";
 import {
   act,
   assert,
@@ -265,14 +266,6 @@ test("Git updates preserve the default worktree and edited revision", async (t) 
 });
 
 test("reopening New task keeps the draft and applies current defaults to the linked checkout", async (t) => {
-  const saved = {
-    "task.workspace_strategy": "current_repo",
-    "task.budget.max_cost_usd.enabled": true,
-    "task.budget.max_cost_usd.amount": 5,
-    "approvals.decider": "parent_agent",
-    "providers.claude.sandbox": true,
-  };
-
   const { controller, transport, user } = await setup(
     t,
     (transport) => {
@@ -291,7 +284,20 @@ test("reopening New task keeps the draft and applies current defaults to the lin
         project: "/repo/b",
       });
 
-      configureModelDefaults(transport, saved);
+      for (const worker of transport.workers) {
+        worker.profiles.push("implementer");
+      }
+
+      transport.settings = mergeSettings(transport.settings, {
+        task: {
+          worker_profile: "implementer",
+          budget: { max_cost_usd: { enabled: true, amount: 5 } },
+        },
+        approvals: { decider: "parent_agent" },
+        providers: {
+          claude: { permission_mode: "bypassPermissions", sandbox: true },
+        },
+      });
     },
     { conversation: "chat", start: false },
   );
@@ -316,24 +322,38 @@ test("reopening New task keeps the draft and applies current defaults to the lin
   const message = await screen.findByRole("textbox", { name: "Task message" });
   await pasteText(user, message, "Check this checkout");
   await act(() => controller.selection.select("linked"));
-  saved["task.workspace_strategy"] = "worktree";
-  saved["task.budget.max_cost_usd.amount"] = 1;
-  saved["approvals.decider"] = "user";
-  saved["providers.claude.sandbox"] = false;
+
+  transport.settings = mergeSettings(transport.settings, {
+    task: {
+      worker_profile: "reviewer",
+      workspace_strategy: "worktree",
+      budget: { max_cost_usd: { amount: 1 } },
+    },
+    approvals: { decider: "user" },
+    providers: { claude: { permission_mode: "acceptEdits", sandbox: false } },
+  });
+
   await user.click(screen.getByRole("button", { name: "New task" }));
   await screen.findByText(/An isolated worktree requires/);
   await selectOption(user, "Project scope", /\/repo\/a$/);
   await user.click(screen.getByRole("textbox", { name: "Task message" }));
   await user.keyboard("{Enter}");
   const { args } = await startedTask(transport);
-  assert.equal(args.conversation_id, "chat");
-  assert.equal(args.repository, "/repo/linked");
-  assert.equal(args.revision, "topic");
   assert.ok(!("workspace_strategy" in args));
-  assert.equal(args.description, "Check this checkout");
 
   expect(args).toMatchObject({
+    conversation_id: "chat",
+    repository: "/repo/linked",
+    revision: "topic",
+    description: "Check this checkout",
+    worker_profile: "reviewer",
     budget: { max_cost_usd: 1 },
-    provider_options: { claude: { approval_decider: "user", sandbox: false } },
+    provider_options: {
+      claude: {
+        permission_mode: "plan",
+        approval_decider: "user",
+        sandbox: false,
+      },
+    },
   });
 });

@@ -73,34 +73,27 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
 
   useAsyncDefaults(form, initialValues, savedAtMount);
 
-  // Keep composer choices in the draft. Hidden fields follow the latest defaults.
   useEffect(() => {
     const { session } = controller;
 
     return form.subscribe({
-      name: [
-        "description",
-        "repository",
-        "profile",
-        "model",
-        "reasoning_effort",
-        "speed",
-        "permission_mode",
-        "permission_provider",
-      ],
-      exact: true,
       formState: { values: true },
-      callback: ({ name, values }) => {
+      callback: ({ name, type, values }) => {
         if (!name) return;
+        const { draft } = session.get("newTask", sessionId);
+
+        // A form reset can update an existing choice. Loading defaults never makes one.
+        if (type !== "change" && !(name in draft)) return;
 
         session.update("newTask", sessionId, {
           draft: {
-            ...session.get("newTask", sessionId).draft,
+            ...draft,
             [name]: values[name as keyof DelegateValues],
-            // Restore the profile and model alongside a permission choice.
+            // A permission choice belongs to its worker.
             ...(name === "permission_mode" && {
               profile: values.profile,
               model: values.model,
+              permission_provider: values.permission_provider,
             }),
           },
         });

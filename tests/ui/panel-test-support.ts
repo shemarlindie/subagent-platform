@@ -130,6 +130,7 @@ export class FakeTransport implements Transport {
   watch?: () => void;
   events!: TransportEvents;
   tasks = [task()];
+  settings = defaults;
   /** The events a view's Activity windows and tallies. */
   taskEvents: Record<string, unknown>[] = [];
   /** A view's Chat items. */
@@ -237,7 +238,7 @@ export class FakeTransport implements Transport {
       list_projects: this.projects,
       list_workers: this.workers,
       app_list_tasks: { tasks: this.tasks },
-      get_settings: { values: defaults },
+      get_settings: { values: this.settings },
       start_task: this.tasks[0],
       submit_input: {},
     };
@@ -556,7 +557,7 @@ export function setupInspector(
 /** Serves saved settings with the given values, keyed by dotted path. */
 export function configureModelDefaults(
   transport: FakeTransport,
-  saved: Record<string, unknown>,
+  saved: Record<string, string>,
   models?: {
     value: string;
     displayName: string;
