@@ -35,7 +35,7 @@ jobs:
     # The matrix value stays macos-latest so check names don't change.
     runs-on: ${{ matrix.os == 'macos-latest' && vars.MACOS_RUNNER || matrix.os }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-node
@@ -77,7 +77,7 @@ jobs:
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: npx playwright test
         timeout-minutes: 15
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.browser.outcome == 'failure' }}
         with:
           name: browser-failures-${{ matrix.os }}
@@ -89,7 +89,7 @@ jobs:
         if: ${{ !cancelled() && matrix.os != 'macos-latest' && matrix.suite != 'vitest' && steps.build.outcome == 'success' }}
         run: node --import tsx scripts/test-mod.mjs
         timeout-minutes: 5
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.pane.outcome == 'failure' }}
         with:
           name: claude-pane-failures-${{ matrix.os }}
@@ -106,7 +106,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
