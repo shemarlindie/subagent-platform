@@ -90,7 +90,7 @@ export async function paneStorage(host: HostStorage) {
         enqueue(async () => {
           // A successful write from this pane can have advanced its version.
           if (claim && (version === before || version === undefined)) {
-            version = (await claim)?.version;
+            version = (await claim)?.version ?? version;
           }
 
           if (version === undefined) return;
