@@ -60,6 +60,14 @@ export function pendingResponse(c: Control, task: Task) {
   if (review) {
     const delegated = c.reviews.parentDecides(task);
 
+    const decision = delegated
+      ? "Within prior user consent, call respond directly. Otherwise ask the user."
+      : "For one exact decision, call respond to request user confirmation in the host or open Needs you.";
+
+    const servers = review.offer_servers
+      ? "Omit servers to keep the checkbox choice. For project only, use action=allow with servers=false."
+      : "Omit servers for this review.";
+
     return {
       project_review: review,
       pending_response: {
@@ -69,9 +77,7 @@ export function pendingResponse(c: Control, task: Task) {
         decision_maker: delegated ? "parent_agent" : "user",
         actions: [review.kind, "cancel"],
         effects: reviewEffects(review, !review.servers_off),
-        next_step: delegated
-          ? "Use respond only within prior consent. Otherwise ask the user."
-          : "Ask the user. For one exact decision use respond with host confirmation, or open Needs you.",
+        next_step: decision + " " + servers,
       },
     };
   }

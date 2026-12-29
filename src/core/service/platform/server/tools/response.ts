@@ -34,7 +34,7 @@ export function responseTool(context: ToolContext) {
 
   return tool({
     description:
-      "Answer one live request. For question use task_id, request_id and answers keyed by question. For permission use task_id, request_id, approved and optional message. For project_review use requests (exact task_id and request_id pairs) and the offered action or cancel. Omit servers to use the pending checkbox. For project only, pass servers=false when offered. Only use standing delegation within prior consent. For a project review with decision_maker=user, use host confirmation for one exact decision. Never decide a user-only permission.",
+      "Answer a pending request. For project_review, send {type, action, requests: [{task_id, request_id}]}. Use the offered action or cancel. Follow pending_response.next_step for consent and server choices. For question, send {type, task_id, request_id, answers} with answers keyed by question. For permission with decision_maker=parent_agent, send {type, task_id, request_id, approved} and optional message.",
     schema,
     run: (raw) => {
       const a = response.parse(raw);

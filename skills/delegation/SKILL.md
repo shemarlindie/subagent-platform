@@ -65,15 +65,15 @@ its first turn.
 
 ## Project reviews
 
-Act on prior consent only when every listed task delegates the decision.
-For `decision_maker=user`, ask only for missing scope. Confirm one exact decision
-in the host or leave it in **Needs you**.
+For authorized `decision_maker=parent_agent` tasks, call `respond` once per
+distinct `project_review.group` value.
+For `decision_maker=user`, confirm one decision in the host or use **Needs you**.
 
-When asking, identify the worker, checkout, settings source, affected tasks, and
-lasting effects. Offer the listed action or **Decline**. If servers are checked,
-offer **Allow project and servers** (the default) and **Allow project only**.
-Explain that new or changed commands can run automatically. Keep unchecked
-servers off.
+When asking the user, identify the worker, checkout, settings source,
+affected tasks and lasting effects. Offer the listed action or **Decline**.
+If servers are checked, offer **Allow project and servers** (the default)
+and **Allow project only**. Explain that new or changed commands can run
+automatically. Keep unchecked servers off.
 
 ## Respect authority
 
