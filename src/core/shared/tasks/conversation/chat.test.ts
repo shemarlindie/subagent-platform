@@ -2,32 +2,11 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import { decodedEvent } from "../../events/decode.ts";
-import { startSchema, type Task } from "../model.ts";
-import { CHAT_EVENTS, chatItems } from "./chat.ts";
+import { chatItems, isChatEvent } from "./chat.ts";
+import { conversationTask, event } from "./conversation-test-harness.ts";
 import { READ_EVENTS } from "./unread.ts";
 
-const task: Task = {
-  ...startSchema.parse({
-    provider: "claude",
-    repository: "/repo",
-    description: "Move the helpers",
-  }),
-  id: "task",
-  title: "Move the helpers",
-  owner: "alice",
-  created_by: "user",
-  status: "failed",
-  created_at: "",
-  updated_at: "",
-  pending_steers: [],
-  queue: [],
-  turn: 2,
-  runtime_ms: 0,
-};
-
-const event = (id: number, type: string, data: Record<string, unknown> = {}) =>
-  decodedEvent({ id, task_id: "task", type, timestamp: "", data });
+const task = conversationTask("Move the helpers");
 
 test("Chat shows a compaction failure between replies without ending the turn", () => {
   const items = chatItems(task, [
@@ -159,7 +138,7 @@ test("a compaction's note replaces its command's output, and other command outpu
 });
 
 test("Chat reads every event that leaves a task unread, and an input request adds no item", () => {
-  for (const type of READ_EVENTS) assert.ok(CHAT_EVENTS.includes(type), type);
+  for (const type of READ_EVENTS) assert.ok(isChatEvent(type, {}), type);
 
   const items = chatItems(task, [
     event(1, "agent.reply", { text: "Need a decision", turn: 2 }),

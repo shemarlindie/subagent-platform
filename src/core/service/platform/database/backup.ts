@@ -55,14 +55,15 @@ export async function backUpBeforeMigrating(
   const client = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS });
 
   try {
-    const applied = ledger(client);
+    const applied = ledger(client) ?? [];
     const latest = applied.at(-1);
+    if (!latest) return;
 
     const pending = readMigrationFiles({ migrationsFolder: folder }).some(
       (migration) => !applied.includes(migration.name),
     );
 
-    if (!latest || !pending) return;
+    if (!pending) return;
 
     const directory = backupsFolder(path);
     mkdirSync(directory, { recursive: true, mode: 0o700 });

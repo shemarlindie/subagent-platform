@@ -54,6 +54,7 @@ const taskWorktreeRecreatedPayloadSchema = z.object({
 
 const taskInterruptedPayloadSchema = z.object({
   reason: z.literal("service_restart").optional(),
+  turn: z.number().optional(),
   error: z.string().optional(),
 });
 

@@ -1,6 +1,7 @@
 import type { EventEmitter } from "node:events";
 
 import type { Draft } from "../../../../shared/tasks/conversation/drafts.ts";
+import { publishListeners } from "../storage/publish-listeners.ts";
 
 /** The draft a reader has: its message, and how much of its text. */
 type KnownDraft = { message_id?: string; length: number };
@@ -44,7 +45,8 @@ export class Drafts {
     const offset = draft.text.length;
     draft.text += text;
 
-    this.bus.emit(
+    publishListeners(
+      this.bus,
       "draft",
       { task_id: taskId, message_id: messageId, offset, text },
       owner,
@@ -57,7 +59,8 @@ export class Drafts {
     if (!draft || (messageId && draft.message_id !== messageId)) return;
     this.drafts.delete(taskId);
 
-    this.bus.emit(
+    publishListeners(
+      this.bus,
       "draft",
       { task_id: taskId, message_id: draft.message_id, cleared: true },
       draft.owner,

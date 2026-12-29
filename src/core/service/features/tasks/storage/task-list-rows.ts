@@ -65,8 +65,11 @@ export function registerTaskSearch(database: Database) {
   );
 }
 
-const bodyText = (field: string) =>
-  sql<string>`json_extract(${tasks.body}, ${`$.${field}`})`;
+const bodyField = (field: string) =>
+  sql`json_extract(${tasks.body}, ${`$.${field}`})`;
+
+const hasField = (field: string) =>
+  isNotNull(bodyField(field)).mapWith(Boolean);
 
 /** Whether the full-text index can match a search. */
 const indexed = (search: string) => [...search].length >= INDEXED_SEARCH_LENGTH;
@@ -79,7 +82,7 @@ const indexed = (search: string) => [...search].length >= INDEXED_SEARCH_LENGTH;
 const searchMatch = (search: string) =>
   indexed(search)
     ? sql<number>`(+${tasks.key} in temp.task_search_hits)`
-    : sql<number>`${sql.raw(SEARCH_FUNCTION)}(${tasks.id}, ${bodyText("title")}, ${bodyText("description")}, ${bodyText("worker_profile")}, ${tasks.repository}, ${bodyText("checkout_branch")}, ${search})`;
+    : sql<number>`${sql.raw(SEARCH_FUNCTION)}(${tasks.id}, ${bodyField("title")}, ${bodyField("description")}, ${bodyField("worker_profile")}, ${tasks.repository}, ${bodyField("checkout_branch")}, ${search})`;
 
 /**
  * Replaces the search hits with the keys of the tasks whose searched text
@@ -258,7 +261,7 @@ export function taskListRows(
   }
 
   return {
-    ids: [...ids, ...keep],
+    ids: [...ids.union(keep)],
     read_completed: nonZero(counts),
     ...(paging && { read_completed_through: through }),
     ...(search && { read_completed_matching: nonZero(matching) }),
@@ -279,7 +282,9 @@ export function previewRows(
   return orm
     .select({
       id: tasks.id,
-      title: bodyText("title"),
+      title: bodyField("title").mapWith(String),
+      project_review: hasField("project_review"),
+      project_cancelled: hasField("project_cancelled"),
       status: sql<PanelTask["status"]>`${tasks.status}`,
       turn: tasks.current_turn,
       blocked: tasks.turn_blocked_on_owner,

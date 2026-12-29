@@ -3,6 +3,7 @@ import { and, eq, gt, lte, sql, type SQL } from "drizzle-orm";
 import {
   TURN_CLOSE_STOPS,
   TURN_CLOSING_EVENTS,
+  turnCloseIndex,
   type ActivityPage,
   type TurnActivityPage,
 } from "../../../../shared/tasks/activity/activity-tail.ts";
@@ -117,13 +118,18 @@ export class ActivityPages {
     };
   }
 
-  /**
-   * The id of the event that closes a turn, as `turnCloseIndex` finds it:
-   * its closing status event, or its `task.turn_ended` when none follows.
-   */
+  /** Use the indexed turn end when present. A restart closes a turn without one. */
   private turnClose(taskId: string, turn: number) {
     const ended = this.store.turnEnded(taskId, turn);
-    if (ended === undefined) return undefined;
+
+    if (ended === undefined) {
+      // Separate type lookups use events_task_type instead of scanning all activity in ID order.
+      const markers = ["task.started", "task.turn_ended", "task.interrupted"]
+        .flatMap((type) => this.store.eventsOfTypes(taskId, [type]))
+        .sort((a, b) => a.id - b.id);
+
+      return markers[turnCloseIndex(markers, turn)]?.id;
+    }
 
     const next = this.store.nextEventOfType(taskId, ended, [
       ...TURN_CLOSING_EVENTS,

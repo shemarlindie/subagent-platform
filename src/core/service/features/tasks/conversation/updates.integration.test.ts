@@ -7,6 +7,7 @@ import { ArchiveStore } from "../storage/archive-store.ts";
 import { storageTask, testStore } from "../storage/store-test-harness.ts";
 import type { Store } from "../storage/store.ts";
 import { Drafts } from "./drafts.ts";
+import { conversationPreviews } from "./task-previews.ts";
 import { UpdateWaits, waitForUpdates, type UpdateRequest } from "./updates.ts";
 
 /** Holds update waits that last until a change or a replacement ends them. */
@@ -126,6 +127,37 @@ test("previews span projects but exclude archived tasks and other chats", async 
     read.previews?.tasks.map((t) => t.id),
     ["second", task.id],
   );
+});
+
+test("previews keep project approval and cancellation status outside the visible page", () => {
+  const store = testStore();
+
+  const task = {
+    ...storageTask("task", "waiting"),
+    turn: 0,
+    conversation_id: "chat",
+  };
+
+  const preview = () => conversationPreviews(store, task.owner, task)?.tasks[0];
+
+  store.save({
+    ...task,
+    project_review: {
+      id: "review",
+      group: "group",
+      kind: "allow",
+      provider: task.provider,
+      repository: task.repository,
+      source: task.repository,
+    },
+  });
+
+  const waiting = preview();
+  assert.equal(waiting?.kind, "input");
+  assert.equal(waiting.label, "Waiting for project approval");
+
+  store.save({ ...task, status: "interrupted", project_cancelled: true });
+  assert.equal(preview()?.label, "Start cancelled");
 });
 
 test("the view and previews include a write that lands while the view waits for projects", async () => {

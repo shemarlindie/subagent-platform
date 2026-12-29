@@ -21,7 +21,7 @@ export type { TurnOutcome } from "./turn-results.ts";
  * no item, since Chat shows the pending request from the task, but reading
  * them moves Chat's cursor past every `READ_EVENTS` event it has shown.
  */
-export const CHAT_EVENTS = [
+const CHAT_EVENTS = [
   "agent.compacted",
   ...MESSAGE_EVENTS,
   "task.failed",

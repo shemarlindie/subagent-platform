@@ -60,7 +60,11 @@ export function endLostTurn(
     if (t.queue.length) t.queue_paused = true;
 
     endPlan(store, t);
-    store.event(t, "task.interrupted", { reason: "service_restart" });
+
+    store.event(t, "task.interrupted", {
+      reason: "service_restart",
+      turn: t.turn,
+    });
   });
 }
 
