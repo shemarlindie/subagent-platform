@@ -18,6 +18,73 @@ import {
   within,
 } from "./panel-test-support.ts";
 
+test("slash edits refresh expired suggestions and discard replies from an earlier trust decision", async (t) => {
+  const commands = (name: string) => ({
+    commands: [
+      { name, aliases: [], description: "", argument_hint: "", builtin: false },
+    ],
+  });
+
+  const next = Promise.withResolvers<ReturnType<typeof commands>>();
+  const late = Promise.withResolvers<ReturnType<typeof commands>>();
+  const fresh = Promise.withResolvers<ReturnType<typeof commands>>();
+
+  const read = vi
+    .fn<() => Promise<ReturnType<typeof commands>>>()
+    .mockResolvedValueOnce(commands("one"))
+    .mockRejectedValueOnce(new Error("Unavailable"))
+    .mockReturnValueOnce(next.promise)
+    .mockReturnValueOnce(late.promise)
+    .mockReturnValueOnce(fresh.promise);
+
+  let trust = "before";
+
+  const { controller, user } = await setup(t, (transport) => {
+    const tool = transport.tool.bind(transport);
+
+    transport.tool = async <T>(name: string, args = {}) => {
+      if (name === "app_list_commands") return (await read()) as T;
+      const result = await tool<T>(name, args);
+
+      if (name === "app_wait_for_updates") {
+        const { view } = result as {
+          view?: { folder_trust_revision?: string };
+        };
+
+        if (view) view.folder_trust_revision = trust;
+      }
+
+      return result;
+    };
+  });
+
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  const field = screen.getByLabelText("Message");
+  await pasteText(user, field, "/");
+  await screen.findByRole("option", { name: "/one" });
+  await user.clear(field);
+  clock.mockReturnValue(Date.now() + 300_000);
+  await pasteText(user, field, "/");
+  screen.getByRole("option", { name: "/one" });
+  await user.keyboard("on");
+  expect(read).toHaveBeenCalledTimes(3);
+  screen.getByRole("option", { name: "/one" });
+  await act(async () => next.resolve(commands("only")));
+  await screen.findByRole("option", { name: "/only" });
+
+  clock.mockReturnValue(Date.now() + 300_000);
+  await user.keyboard("{Backspace}");
+  screen.getByRole("option", { name: "/only" });
+  trust = "after";
+  await act(() => controller.refresh());
+  assertAbsent(screen.queryByRole("option"));
+  await act(async () => late.resolve(commands("obsolete")));
+  assertAbsent(screen.queryByRole("option"));
+  await act(async () => fresh.resolve(commands("other")));
+  await screen.findByRole("option", { name: "/other" });
+  expect(read).toHaveBeenCalledTimes(5);
+});
+
 test("handoff sends only after explicit submit and uses the edited message", async (t) => {
   const { controller, transport, user } = await setup(t);
 

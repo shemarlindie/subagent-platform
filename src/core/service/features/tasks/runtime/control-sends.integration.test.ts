@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
@@ -18,8 +18,27 @@ import {
 import { Control } from "./control.ts";
 
 test("refused commands and their aliases fail on send and queued-message edit, and suggestions leave them out", async () => {
-  const { c, repo } = await setup();
+  const provider = new TestProvider();
+  const { c, repo } = await setup(provider);
   const t = await c.start("alice", input(repo, "[late]"), testHost);
+
+  // A former suggestion is now an alias of a refused built-in.
+  vi.spyOn(provider, "commands").mockResolvedValueOnce([
+    {
+      name: "reset",
+      aliases: [],
+      builtin: false,
+      description: "",
+      argument_hint: "",
+    },
+  ]);
+
+  assert.equal((await c.commands("alice", t.id))[0]?.name, "reset");
+
+  await assert.rejects(
+    c.send("alice", t.id, "/reset", "user"),
+    /^Error: \/reset can't run in a task/,
+  );
 
   const queued = await c.send("alice", t.id, "Later", "user", {
     delivery: "queue",

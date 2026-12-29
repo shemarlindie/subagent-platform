@@ -12,6 +12,7 @@ import {
 
 import type { ProviderCommand } from "../../../../../core/shared/providers/types.ts";
 import { useSessionState } from "../../../../app/state/session/use-session-state.ts";
+import type { Task } from "../../../../app/state/types.ts";
 import { CommandHighlight, draftCommand } from "./command-highlight.tsx";
 import {
   commandQuery,
@@ -19,11 +20,12 @@ import {
   fullText,
   matchingCommands,
 } from "./command-match.ts";
+import { useTaskCommands } from "./use-task-commands.ts";
 
 type CommandMenuProps = {
   /** What the menu opens above. */
   anchor: RefObject<HTMLElement | null>;
-  commands: ProviderCommand[];
+  task?: Task;
   /** The task session that holds the draft. */
   sessionId: string;
   /** Keys the textarea gets while the menu is closed. */
@@ -38,7 +40,7 @@ type CommandMenuProps = {
  */
 export function CommandMenu({
   anchor,
-  commands,
+  task,
   sessionId,
   onKeyDown,
   textarea,
@@ -60,6 +62,7 @@ export function CommandMenu({
     caret?.draft === draft ? caret.at : draft.length,
   );
 
+  const commands = useTaskCommands(task, sessionId, draft);
   const items = query === undefined ? [] : matchingCommands(commands, query);
   // Escape hides the menu until the draft is edited or set to another one.
   const [dismissed, setDismissed] = useState<string>();

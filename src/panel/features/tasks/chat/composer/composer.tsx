@@ -33,7 +33,6 @@ import { CommandMenu } from "./command-menu.tsx";
 import { composerLabels, expandLabel, sendBlock } from "./composer-labels.ts";
 import { sendDraft, stopTurn } from "./send-draft.ts";
 import { TaskRunSettings } from "./task-run-settings.tsx";
-import { useTaskCommands } from "./use-task-commands.ts";
 
 type ComposerProps = {
   task?: Task;
@@ -102,7 +101,6 @@ export function Composer({
   );
 
   const attachments = useDraftFiles("task", sessionTaskId, disabled);
-  const commands = useTaskCommands(task, sessionTaskId);
 
   const [error] = useSessionState(
     "task",
@@ -311,7 +309,7 @@ export function Composer({
             >
               <CommandMenu
                 anchor={box}
-                commands={commands}
+                task={blocked ? undefined : task}
                 sessionId={sessionTaskId}
                 onKeyDown={keys}
                 textarea={{

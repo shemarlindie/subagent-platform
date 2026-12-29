@@ -1,56 +1,95 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 
 import type { ProviderCommand } from "../../../../../core/shared/providers/types.ts";
-import type { Task } from "../../../../../core/shared/tasks/model.ts";
+import { taskFolder } from "../../../../../core/shared/tasks/model.ts";
 import {
   useController,
   useSnapshot,
 } from "../../../../app/state/controller-context.tsx";
 import { useSessionState } from "../../../../app/state/session/use-session-state.ts";
+import type { Task } from "../../../../app/state/types.ts";
+import { projectRemoved } from "../../../projects/selectors.ts";
+import { commandToken } from "./command-match.ts";
 
-/**
- * The task's slash commands, read when the draft in `sessionId` first starts a
- * command and kept for the task while the composer stays mounted. Until they
- * arrive, or if the read fails, there are none and the composer works as usual.
- */
+/** Match provider discovery's reuse window. Only edits to a slash draft trigger a refresh. */
+const COMMAND_REUSE_MS = 5 * 60_000;
+
 export function useTaskCommands(
-  task: Pick<Task, "id"> | undefined,
+  task: Task | undefined,
   sessionId: string,
+  draft: string,
 ) {
-  const taskId = task?.id;
   const controller = useController();
 
-  const [typing] = useSessionState("task", sessionId, (state) =>
-    state.composerDraft.startsWith("/"),
+  const { revision, removed } = useSnapshot((state) => ({
+    revision: state.folderTrustRevision,
+    removed: projectRemoved(state, task),
+  }));
+
+  const [read, update] = useSessionState(
+    "task",
+    sessionId,
+    (state) => state.commandRead,
   );
 
-  const [read, setRead] = useState<{
-    key: string;
-    commands: ProviderCommand[];
-  }>();
+  const key =
+    task && !task.project_review && !removed
+      ? JSON.stringify([
+          task.id,
+          task.provider,
+          task.repository,
+          taskFolder(task),
+          task.project_scope,
+          task.provider_options,
+          revision,
+        ])
+      : undefined;
 
-  const revision = useSnapshot((state) => state.folderTrustRevision);
-  const key = JSON.stringify([taskId, revision]);
-  const requested = useRef<string>(undefined);
+  const token = commandToken(draft);
 
   useEffect(() => {
-    if (!taskId || !typing || requested.current === key) return;
-    requested.current = key;
+    const current = () => controller.session.get("task", sessionId).commandRead;
+    const cached = current();
+    const last = cached?.key === key ? cached : undefined;
+
+    if (!key || !token) {
+      if (cached && !last) update({ commandRead: undefined });
+
+      return;
+    }
+
+    if (last?.pending || (last?.expires && Date.now() < last.expires)) return;
+
+    const pending = {
+      key,
+      commands: last?.commands ?? [],
+      pending: true as const,
+    };
+
+    update({ commandRead: pending });
 
     controller
       .tool<{ commands: ProviderCommand[] }>("app_list_commands", {
-        task_id: taskId,
+        task_id: sessionId,
       })
       .then(
         ({ commands }) => {
-          if (requested.current === key) setRead({ key, commands });
+          if (current() === pending) {
+            update({
+              commandRead: {
+                key,
+                commands,
+                expires: Date.now() + COMMAND_REUSE_MS,
+              },
+            });
+          }
         },
         () => {
-          // A later command tries again.
-          if (requested.current === key) requested.current = undefined;
+          // A failed refresh keeps the last list eligible for the next interaction.
+          if (current() === pending) update({ commandRead: last });
         },
       );
-  }, [controller, key, taskId, typing]);
+  }, [controller, key, sessionId, token, update]);
 
   return read && read.key === key ? read.commands : [];
 }
