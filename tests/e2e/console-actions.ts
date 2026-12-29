@@ -1,5 +1,5 @@
 // Console steps the browser flows share, driven through the visible UI.
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Starts a task from the new-task composer. */
 export async function startTask(page: Page, message: string) {
@@ -43,6 +43,13 @@ export async function send(page: Page, message: string) {
   await composer.fill(message);
   await composer.press("Enter");
 }
+
+/** How far Chat's scroll position is from its end, in pixels. */
+export const distanceFromEnd = (history: Locator) =>
+  history.evaluate(
+    (element) =>
+      element.scrollHeight - element.scrollTop - element.clientHeight,
+  );
 
 /**
  * Scrolls Chat up with the mouse wheel and waits for the scroll to settle.

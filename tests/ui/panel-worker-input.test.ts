@@ -28,9 +28,7 @@ function ask(transport: FakeTransport, questions: Question[]) {
 }
 
 function submissions(transport: FakeTransport) {
-  return transport.calls
-    .filter((call) => call.name === "respond")
-    .map((call) => call.args);
+  return transport.callsFor("respond").map((call) => call.args);
 }
 
 test("a custom answer replaces a single choice", async (t) => {

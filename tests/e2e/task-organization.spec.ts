@@ -1,4 +1,3 @@
-import assert from "node:assert/strict";
 import { join } from "node:path";
 
 import type { Locator } from "@playwright/test";
@@ -10,6 +9,7 @@ import {
   expect,
   holdArchiveFailure,
   test,
+  visibleBox,
 } from "./fixtures.ts";
 
 test("filter, search and rename tasks, keeping the choices across reload", async ({
@@ -202,8 +202,7 @@ test("select tasks by row and undo bulk list actions as one step each", async ({
   await first.click({ modifiers: ["Shift"] });
   await expect(status).toHaveText("3 selected");
   // Clicking blank space below the rows clears the selection.
-  const area = await list.locator("#task-list").boundingBox();
-  assert.ok(area);
+  const area = await visibleBox(list.locator("#task-list"));
   await page.mouse.click(area.x + 20, area.y + area.height - 10);
   await expect(status).toBeHidden();
 
@@ -330,8 +329,7 @@ test("pin tasks above any filter, reorder them and hide them by archiving", asyn
   await expect(row(/^Review signup/)).toBeFocused();
 
   const signup = pinned.locator("[data-task-row]").last();
-  const box = await signup.boundingBox();
-  assert.ok(box);
+  const box = await visibleBox(signup);
 
   await pinned
     .locator("[data-task-row]")

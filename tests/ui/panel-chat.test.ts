@@ -383,10 +383,7 @@ test("View activity scrolls to a recent turn and reads an older one on its own",
   assert.equal(controller.getSnapshot().tab, "activity");
   assertAbsent(screen.queryByText(/Showing activity for/));
 
-  assert.equal(
-    transport.calls.some((call) => call.name === "app_get_turn_activity"),
-    false,
-  );
+  expect(transport.callsFor("app_get_turn_activity")).toHaveLength(0);
 
   await user.click(screen.getByRole("tab", { name: "Chat" }));
   await user.click(first);
@@ -510,7 +507,5 @@ test("pending worker updates send only the checked ones and stay counted until C
   // Sending leaves them counted until Codex reads them.
   screen.getByRole("button", { name: label });
 
-  assert.ok(
-    !transport.calls.some((call) => call.name === "app_mark_updates_seen"),
-  );
+  expect(transport.callsFor("app_mark_updates_seen")).toHaveLength(0);
 });

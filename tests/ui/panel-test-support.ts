@@ -296,12 +296,11 @@ export async function setup(
     wide: () => options.wide ?? true,
   });
 
-  const restorePanelGeometry = mockPanelGeometry();
+  mockPanelGeometry();
 
   t.onTestFinished(() => {
     cleanup();
     controller.dispose();
-    restorePanelGeometry();
   });
 
   if (options.scoped || options.conversation) {
@@ -382,24 +381,23 @@ function TaskListHarness() {
 }
 
 function mockPanelGeometry() {
-  const offsetWidth = vi
-    .spyOn(HTMLElement.prototype, "offsetWidth", "get")
-    .mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
+    function (this: HTMLElement) {
       if (this.id === "task-rail-panel") return 245;
       if (this.id === "task-inspector-panel") return 755;
 
       return this.hasAttribute("data-separator") ? 4 : 0;
-    });
+    },
+  );
 
-  const clientWidth = vi
-    .spyOn(HTMLElement.prototype, "clientWidth", "get")
-    .mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
+    function (this: HTMLElement) {
       return this.hasAttribute("data-group") ? 1004 : this.offsetWidth;
-    });
+    },
+  );
 
-  const getBoundingClientRect = vi
-    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-    .mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
       if (this.hasAttribute("data-group")) return new DOMRect(0, 0, 1004, 600);
       if (this.id === "task-rail-panel") return new DOMRect(0, 0, 245, 600);
 
@@ -412,13 +410,8 @@ function mockPanelGeometry() {
       }
 
       return new DOMRect(0, 0, 0, 0);
-    });
-
-  return () => {
-    offsetWidth.mockRestore();
-    clientWidth.mockRestore();
-    getBoundingClientRect.mockRestore();
-  };
+    },
+  );
 }
 
 export async function selectOption(

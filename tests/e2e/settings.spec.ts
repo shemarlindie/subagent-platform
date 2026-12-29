@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import type { Page } from "@playwright/test";
 
+import { openAdvancedTask } from "./console-actions.ts";
 import { expect, test, waitForMotionToFinish } from "./fixtures.ts";
 
 test("About loads diagnostics on demand and rechecks the CLI", async ({
@@ -153,6 +154,9 @@ test("settings reject invalid values, reset sections and confirm discarding edit
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(prefix).toHaveValue("browser/");
 
+  await page.reload();
+  await expect(prefix).toHaveValue("browser/");
+
   // Reset restores the section's defaults, which saving keeps.
   await page
     .getByRole("button", { name: "Reset to defaults", exact: true })
@@ -213,13 +217,8 @@ test("profiles preview provider changes and the open composer inherits them afte
 test("advanced task options set the task's model and permission policy", async ({
   consolePage: page,
 }) => {
-  await page.getByRole("button", { name: "More ways to start a task" }).click();
-  await page.getByRole("menuitem", { name: /Advanced task/ }).click();
+  await openAdvancedTask(page, "Ask nothing [fixture:permission tool=Bash]");
   const dialog = page.getByRole("dialog");
-
-  await dialog
-    .getByLabel("Description", { exact: true })
-    .fill("Ask nothing [fixture:permission tool=Bash]");
 
   const model = dialog.getByRole("combobox", { name: "Model", exact: true });
   await model.click();
@@ -306,15 +305,13 @@ test("custom instructions save under a worker profile and stay with the tasks it
   ).toBeVisible();
 
   await page.getByRole("textbox", { name: "Task message" }).press("Escape");
-  await page.getByRole("button", { name: "More ways to start a task" }).click();
-  await page.getByRole("menuitem", { name: /Advanced task/ }).click();
+  await openAdvancedTask(page, "Review");
   const dialog = page.getByRole("dialog");
 
   await expect(
     dialog.getByRole("combobox", { name: "Profile", exact: true }),
   ).toHaveText("Reviewer");
 
-  await dialog.getByLabel("Description", { exact: true }).fill("Review");
   await dialog.getByRole("button", { name: "Start task", exact: true }).click();
 
   await page.getByRole("tab", { name: "Details" }).click();

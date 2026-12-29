@@ -988,7 +988,9 @@ test("the panel appends its call durations to the timing log", async () => {
 
   assert.deepEqual(recorded, { recorded: 4 });
 
-  expect(await timing.records("transport")).toEqual([
+  const records = await timing.records();
+
+  expect(records.filter(({ phase }) => phase === "transport")).toEqual([
     expect.objectContaining({
       operation: "app_send_message",
       duration_ms: 12.5,
@@ -1006,11 +1008,6 @@ test("the panel appends its call durations to the timing log", async () => {
   const text = await readFile(timing.path, "utf8");
   expect(text).not.toContain(requestId);
   expect(text).not.toContain("upload");
-
-  const records = text
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line) as Record<string, unknown>);
 
   expect(records).toContainEqual(expect.objectContaining(aggregate));
 

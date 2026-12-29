@@ -4,6 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { Task } from "../../src/core/shared/tasks/model.ts";
 import {
+  distanceFromEnd,
   scrollChatUp,
   send,
   startTask,
@@ -13,13 +14,6 @@ import { expect, test, waitForMotionToFinish } from "./fixtures.ts";
 import { streamingTest } from "./streaming-fixtures.ts";
 
 test.use({ reducedMotion: "no-preference" });
-
-/** How far Chat's scroll position is from its end, in pixels. */
-const distanceFromEnd = (history: Locator) =>
-  history.evaluate(
-    (element) =>
-      element.scrollHeight - element.scrollTop - element.clientHeight,
-  );
 
 /**
  * The paragraph nearest the middle of Chat, by its index, with its offset from
@@ -510,13 +504,7 @@ streamingTest(
   async ({ consolePage: page, replyStream }) => {
     await page.setViewportSize({ width: 1280, height: 640 });
     await recordChatScroll(page);
-    await page.getByRole("button", { name: "New task", exact: true }).click();
-
-    await page
-      .getByRole("textbox", { name: "Task message" })
-      .fill("Fill the chat [fixture:reply lines=30]");
-
-    await page.getByRole("button", { name: "Start task", exact: true }).click();
+    await startTask(page, "Fill the chat [fixture:reply lines=30]");
     const history = page.getByRole("region", { name: "Chat history" });
     await expect(history).toContainText("Fixture reply line 30.");
     const streaming = history.locator("[aria-busy=true]");

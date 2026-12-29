@@ -104,7 +104,7 @@ test("show that the service is updating while it finishes a running turn", async
   await expect(history).toContainText("Fixture worker running turn 1");
 
   // A newer plugin's proxy asks the service to hand over.
-  await fetch(`${processService.origin}/api/service/drain`, {
+  const response = await fetch(`${processService.origin}/api/service/drain`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${CONSOLE_TOKEN}`,
@@ -114,5 +114,6 @@ test("show that the service is updating while it finishes a running turn", async
     body: "{}",
   });
 
+  expect(response.status).toBe(202);
   await expect(page.getByRole("button", { name: "Updating…" })).toBeVisible();
 });

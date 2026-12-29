@@ -452,30 +452,9 @@ test("archive a completed task, restore it, and explicitly delete it", async ({
   ).toHaveCount(0);
 });
 
-test("save task defaults and reload the settings from the service", async ({
+test("saving settings keeps the task draft and reloading drops unsaved reasoning", async ({
   consolePage: page,
 }) => {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-
-  const prefix = page.getByRole("textbox", {
-    name: "Worktree branch prefix",
-    exact: true,
-  });
-
-  await expect(prefix).toHaveValue("agent/");
-  await prefix.fill("browser/");
-
-  await page
-    .getByRole("button", { name: "Save 1 change", exact: true })
-    .click();
-
-  await expect(
-    page.getByRole("button", { name: "Save", exact: true }),
-  ).toBeDisabled();
-
-  await page.reload();
-  await expect(prefix).toHaveValue("browser/");
-  await page.getByRole("button", { name: "Tasks", exact: true }).click();
   await page.getByRole("button", { name: "New task", exact: true }).click();
 
   await page
@@ -483,7 +462,10 @@ test("save task defaults and reload the settings from the service", async ({
     .fill("Keep a task draft while changing settings");
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await prefix.fill("agent/");
+
+  await page
+    .getByRole("textbox", { name: "Worktree branch prefix", exact: true })
+    .fill("browser/");
 
   await page
     .getByRole("button", { name: "Save 1 change", exact: true })

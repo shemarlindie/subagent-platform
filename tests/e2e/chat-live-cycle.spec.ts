@@ -1,6 +1,10 @@
 import { LIVE_CONVERSATION_PERIOD_MS } from "../../dev/panel/scenarios/live-conversation.ts";
 import { installChatCycle } from "./chat-cycle-test-harness.ts";
-import { scrollChatUp, startTaskWithReply } from "./console-actions.ts";
+import {
+  distanceFromEnd,
+  scrollChatUp,
+  startTaskWithReply,
+} from "./console-actions.ts";
 import { expect, requiredAttribute, test, visibleBox } from "./fixtures.ts";
 
 test.use({ reducedMotion: "no-preference" });
@@ -81,18 +85,11 @@ for (const width of [1280, 420]) {
           .toBe(false);
 
         await expect
-          .poll(() =>
-            history.evaluate(
-              (element) =>
-                element.scrollHeight - element.scrollTop - element.clientHeight,
-            ),
-          )
+          .poll(() => distanceFromEnd(history))
           .toBeLessThanOrEqual(1);
 
-        const before = await message.boundingBox();
-        expect(before).not.toBeNull();
+        const before = await visibleBox(message);
         const streamed = await message.elementHandle();
-        expect(streamed).not.toBeNull();
         cycle.refresh(storedAt);
         await expect(message).toHaveCount(1);
         await expect(message).not.toHaveAttribute("aria-busy", "true");
@@ -110,7 +107,7 @@ for (const width of [1280, 420]) {
           .poll(
             async () => {
               const after = await message.boundingBox();
-              if (!after || !before) return Infinity;
+              if (!after) return Infinity;
 
               return Math.max(
                 ...(["x", "y", "width", "height"] as const).map((key) =>
@@ -138,14 +135,7 @@ for (const width of [1280, 420]) {
 
     await expect(working).toHaveText("Thinking…");
 
-    await expect
-      .poll(() =>
-        history.evaluate(
-          (element) =>
-            element.scrollHeight - element.scrollTop - element.clientHeight,
-        ),
-      )
-      .toBeLessThanOrEqual(1);
+    await expect.poll(() => distanceFromEnd(history)).toBeLessThanOrEqual(1);
 
     await scrollChatUp(page, 250);
 

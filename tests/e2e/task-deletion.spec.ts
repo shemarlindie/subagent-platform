@@ -7,7 +7,7 @@ import {
   openAdvancedTask,
   openManageProjects,
   selectWorktree,
-  startTask,
+  startTaskWithReply,
 } from "./console-actions.ts";
 import {
   consoleTools,
@@ -217,11 +217,10 @@ test.describe("when the session location cannot be verified", () => {
     consolePage: page,
     consoleService,
   }) => {
-    await startTask(page, "Delete local record with an unverified session");
-
-    await expect(
-      page.getByRole("region", { name: "Chat history" }),
-    ).toContainText("Fixture session turn: 1.");
+    await startTaskWithReply(
+      page,
+      "Delete local record with an unverified session",
+    );
 
     const row = tasks(page).getByRole("button", {
       name: /Delete local record with an unverified session/,
@@ -403,11 +402,7 @@ test.describe("when the agent session cannot be deleted", () => {
   test("the task stays for retry and can still be deleted locally", async ({
     consolePage: page,
   }) => {
-    await startTask(page, "Keep after a failed session deletion");
-
-    await expect(
-      page.getByRole("region", { name: "Chat history" }),
-    ).toContainText("Fixture session turn: 1.");
+    await startTaskWithReply(page, "Keep after a failed session deletion");
 
     const unsent = "Keep this until deletion succeeds";
 
