@@ -15,12 +15,16 @@ interface ProjectWorkerReadsContext {
  * such as Claude becoming ready, call for a reread. Earlier results stay until
  * it lands, so forms stay usable.
  */
-type ReadBasis = Pick<Snapshot, "projects" | "workers" | "folderTrustRevision">;
+type ReadBasis = Pick<
+  Snapshot,
+  "projects" | "workers" | "folderTrustRevision" | "catalogRevision"
+>;
 
 const current = (basis: ReadBasis, state: Snapshot) =>
   basis.projects === state.projects &&
   basis.workers === state.workers &&
-  basis.folderTrustRevision === state.folderTrustRevision;
+  basis.folderTrustRevision === state.folderTrustRevision &&
+  basis.catalogRevision === state.catalogRevision;
 
 /**
  * Reads workers as tasks in a project folder would find them, when a new-task
@@ -48,13 +52,21 @@ export class ProjectWorkerReads {
     }
 
     const { projects, workers: global, folderTrustRevision } = state;
-    const basis = { projects, workers: global, folderTrustRevision, refresh };
+
+    const basis = {
+      projects,
+      workers: global,
+      folderTrustRevision,
+      catalogRevision: state.catalogRevision,
+      refresh,
+    };
+
     pending.set(repository, basis);
 
     const workers = await context
       .tool<Worker[]>("list_workers", {
         ...(repository && { repository }),
-        ...(refresh && { catalog: "refresh" }),
+        catalog: refresh ? "refresh" : "display",
       })
       .catch(() => undefined);
 

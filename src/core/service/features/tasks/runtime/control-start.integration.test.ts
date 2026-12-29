@@ -49,9 +49,9 @@ test("worker discovery exposes SDK metadata and falls back when discovery fails"
     throw new Error("unavailable");
   };
 
-  const [fallback] = await c.availableWorkers("alice");
+  const [fallback] = await c.availableWorkers("alice", undefined, "refresh");
   assert.ok(fallback);
-  assert.equal(fallback.models, undefined);
+  assert.deepEqual(fallback.models, models);
 
   assert.match(
     fallback.model_discovery_error ?? "",
@@ -219,7 +219,8 @@ test("an unready provider blocks task starts and model discovery but stays liste
   provider.readiness = async () => ({ ready: true, details: {} });
 
   assert.equal(
-    ((await c.availableWorkers("alice"))[0] as any).readiness.ready,
+    ((await c.availableWorkers("alice", undefined, "refresh"))[0] as any)
+      .readiness.ready,
     true,
   );
 
@@ -874,7 +875,7 @@ test("bare models use only a unique cached catalog outside the project", async (
   await c.availableWorkers("alice");
   // A failed refresh keeps the last valid catalog until it expires.
   vi.spyOn(claude, "models").mockRejectedValueOnce(new Error("Offline"));
-  await c.availableWorkers("alice");
+  await c.availableWorkers("alice", undefined, "refresh");
   check.mockClear();
   const task = await start();
   assert.equal(task.provider, "claude");
@@ -882,7 +883,7 @@ test("bare models use only a unique cached catalog outside the project", async (
   assert.equal(check.mock.calls.length, 1);
 
   other.models = async () => [choice];
-  await c.availableWorkers("alice");
+  await c.availableWorkers("alice", undefined, "refresh");
   check.mockClear();
   await assert.rejects(start(), /Name the worker provider/);
 

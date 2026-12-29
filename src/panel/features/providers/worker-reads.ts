@@ -58,6 +58,17 @@ export class WorkerReads {
     );
   }
 
+  /** A draft needs the installed workers even if another project's credential check is pending. */
+  async loadForDraft() {
+    const workers = await this.context.tool<Worker[]>("list_workers", {
+      catalog: "omit",
+    });
+
+    if (!this.context.closed() && !this.context.snapshot().workersLoaded) {
+      this.context.patch({ workers, workersLoaded: true });
+    }
+  }
+
   /**
    * Shows the workers without model catalogs, sharing a read already under way.
    * A recheck, such as after signing in, makes the service check unready ones
@@ -110,6 +121,8 @@ export class WorkerReads {
           models: _models,
           policy: _policy,
           model_discovery_error: _error,
+          models_partial: _partial,
+          removed_models: _removed,
           ...worker
         }) => worker,
       ),

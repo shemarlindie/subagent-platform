@@ -55,7 +55,7 @@ export async function changeProjectApproval(
     });
   }
 
-  c.projectSettingsChanged();
+  c.projectSettingsChanged(provider, repository, owner);
 
   const withdrawn = servers === null ? "settings" : "servers";
 

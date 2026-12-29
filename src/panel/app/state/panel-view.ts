@@ -40,6 +40,7 @@ export type PanelView = {
   projects: Project[];
   /** Invalidates reads after changes to project access, approvals or worker settings. */
   folder_trust_revision?: string;
+  catalog_revision?: number;
   project_reviews?: ReviewGroup[];
   list: TaskList;
   chat?: ChatRead;
@@ -60,6 +61,7 @@ export function viewSettings(view: PanelView) {
     planUsage: view.plan_usage,
     wsl: view.wsl,
     folderTrustRevision: view.folder_trust_revision,
+    catalogRevision: view.catalog_revision,
   };
 }
 

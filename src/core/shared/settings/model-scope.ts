@@ -33,6 +33,8 @@ import { settingAt } from "./setting-path.ts";
 type Catalog = {
   provider: string;
   models?: ModelChoice[];
+  models_partial?: boolean;
+  removed_models?: string[];
   policy?: ProviderPolicy;
 };
 
@@ -69,13 +71,11 @@ const modelOption = (
  * providers list, such as `default`, matches on `provider`, where it runs.
  */
 function profileChoices(catalogs: Catalog[], saved: string, provider: string) {
-  const owner = splitModel(saved).provider
-    ? undefined
-    : (modelProvider(saved, catalogs) ?? provider);
+  const owner = modelProvider(saved, catalogs) ?? provider;
 
   const models = catalogs.find(({ provider }) => provider === owner)?.models;
 
-  const match = catalogEntry(models ?? [], saved);
+  const match = catalogEntry(models ?? [], splitModel(saved).model);
 
   return catalogs.flatMap(({ provider, models = [] }) => {
     const group =
@@ -111,6 +111,12 @@ function modelChoices(
       ? [{ value: saved, label: splitModel(saved).model }]
       : []),
   ];
+}
+
+function modelListing(catalog: Catalog | undefined, model: string) {
+  return catalog?.removed_models?.includes(model)
+    ? { hint: "No longer listed." }
+    : {};
 }
 
 /**
@@ -162,8 +168,13 @@ function modelScope(
   const inheritEffort = allows(parent?.reasoning_effort) ?? preferred;
   const owner = modelProvider(saved, catalogs);
 
+  const savedId = splitModel(saved).model;
+  const match = catalogEntry(models, savedId);
+
   const choices = providerScope
-    ? models.map((model) => modelOption(model, model.value, scope))
+    ? models.map((model) =>
+        modelOption(model, model === match ? saved : model.value, scope),
+      )
     : profileChoices(catalogs, saved, provider);
 
   const label = titleCase(scope);
@@ -175,7 +186,7 @@ function modelScope(
 
   const excluded =
     (!owner || owner === provider) &&
-    !modelAllowed(catalog?.policy, models, splitModel(saved).model);
+    !modelAllowed(catalog?.policy, models, savedId);
 
   const row: ModelScope = {
     id: scope,
@@ -185,6 +196,7 @@ function modelScope(
       label: `${label} model`,
       options: modelChoices(choices, saved, inheritModel),
       ...(limited && { footer: MODELS_LIMITED }),
+      ...modelListing(catalog, savedId),
       ...(excluded && {
         warning:
           "Managed policy doesn't allow this model. New tasks use the default.",

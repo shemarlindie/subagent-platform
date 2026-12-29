@@ -2,7 +2,11 @@ import { providerDefinitions } from "./registry.ts";
 import type { ModelChoice } from "./types.ts";
 
 /** A provider's model list, as `list_workers` reports it. */
-export type ModelCatalog = { provider: string; models?: ModelChoice[] };
+export type ModelCatalog = {
+  provider: string;
+  models?: ModelChoice[];
+  models_partial?: boolean;
+};
 
 /** A model saved with the provider that runs it, such as `codex:gpt-5.5`. */
 export const taggedModel = (provider: string, model: string) =>
@@ -33,10 +37,12 @@ export function modelProvider(value: string, catalogs: ModelCatalog[]) {
   const { provider, model } = splitModel(value);
   if (provider || !model || model === "default") return provider;
 
-  const owners = catalogs.filter(({ models }) =>
-    models?.some(
-      (choice) => choice.value === model || choice.resolvedModel === model,
-    ),
+  const owners = catalogs.filter(
+    ({ models, models_partial }) =>
+      !models_partial &&
+      models?.some(
+        (choice) => choice.value === model || choice.resolvedModel === model,
+      ),
   );
 
   return owners.length === 1 ? owners[0]?.provider : undefined;

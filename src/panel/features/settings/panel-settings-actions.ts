@@ -28,11 +28,18 @@ type PendingSetting = {
  * with, so a setting changed elsewhere doesn't look like the user's edit.
  */
 export async function reloadSettings(context: SettingsContext) {
-  const { dialog } = context.snapshot();
+  const { dialog, catalogRevision, folderTrustRevision } = context.snapshot();
   if (dialog?.kind !== "settings" || !dialog.settings) return;
   const settings = await context.tool<SettingsDocument>("get_settings");
 
-  if (!context.closed() && context.snapshot().dialog === dialog) {
+  const state = context.snapshot();
+
+  if (
+    !context.closed() &&
+    state.dialog === dialog &&
+    state.catalogRevision === catalogRevision &&
+    state.folderTrustRevision === folderTrustRevision
+  ) {
     const { values } = dialog.settings;
     context.patch({ dialog: { ...dialog, settings: { ...settings, values } } });
   }
@@ -49,6 +56,7 @@ export class PanelSettingsActions {
   async open() {
     const { context } = this;
     const request = ++this.request;
+    const { catalogRevision, folderTrustRevision } = context.snapshot();
 
     const dialog: SettingsPageDialog = {
       kind: "settings",
@@ -88,6 +96,13 @@ export class PanelSettingsActions {
         dialog: { ...dialog, ...result, scope: state.scopeVersion },
         ...(result.status === "ready" && { formError: "" }),
       });
+
+      if (
+        catalogRevision !== state.catalogRevision ||
+        folderTrustRevision !== state.folderTrustRevision
+      ) {
+        await reloadSettings(context).catch(() => undefined);
+      }
     }
   }
 

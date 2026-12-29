@@ -165,10 +165,14 @@ export function agentTools(context: ToolContext) {
       readOnly: true,
       description:
         "Read the user's delegation defaults. The schema marks user-only groups with userOnly: true.",
-      schema: z.strictObject({}),
+      schema: z.strictObject({ catalog: z.literal("omit").optional() }),
       outputSchema: settingsReadOutputSchema,
-      run: async () =>
-        c.settings.read(owner, host, await c.availableWorkers(owner)),
+      run: async ({ catalog }) =>
+        c.settings.read(
+          owner,
+          host,
+          catalog === "omit" ? [] : await c.availableWorkers(owner),
+        ),
     }),
     update_settings: tool({
       description:
@@ -233,14 +237,14 @@ export function agentTools(context: ToolContext) {
     list_workers: tool({
       readOnly: true,
       description:
-        "List installed providers, profiles and capabilities. Pass the task's repository for project models, sign-in and managed limits. Before approval only installation details and cached models are available. When readiness.ready is false, report readiness.message to the user instead of retrying. An explicitly requested blocked choice fails. A blocked saved permission can have a fallback. The worker enforces policy when it runs.",
+        "List installed providers, profiles and capabilities. Pass the task's repository for project models, sign-in and managed limits. Before approval, model choices come from global settings and readiness checks only the installation. When readiness.ready is false, report readiness.message to the user instead of retrying. An explicitly requested blocked choice fails. A blocked saved permission can have a fallback. The worker enforces policy when it runs.",
       schema: z.strictObject({
         repository: z.string().optional(),
         catalog: z
-          .enum(["read", "omit", "refresh"])
+          .enum(["read", "omit", "refresh", "display"])
           .optional()
           .describe(
-            "Use omit for readiness without models or policy, or refresh to retry model discovery now.",
+            "Use omit for readiness alone, display for immediately available suggestions, or refresh to wait for a new read.",
           ),
       }),
       run: (a) => c.availableWorkers(owner, a.repository, a.catalog),

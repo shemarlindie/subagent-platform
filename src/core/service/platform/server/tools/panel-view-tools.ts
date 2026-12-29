@@ -161,6 +161,7 @@ export function panelViewTools(
           ...(planUsage && { plan_usage: planUsage }),
           projects: c.projects?.withKnownGit(known) ?? [],
           folder_trust_revision: c.folderTrustRevision,
+          catalog_revision: c.catalogs.revision,
           project_reviews: c.reviews.list(owner, parts.list.conversation_id),
           list: list.run(parts.list),
           ...(chat &&

@@ -68,6 +68,10 @@ export type WorkerStatus = {
   readiness?: ProviderReadiness;
   models?: ModelChoice[];
   policy?: ProviderPolicy;
+  /** Suggestions only. Absence cannot confirm a removal. */
+  models_partial?: boolean;
+  /** Previously listed IDs missing from a complete read of this scope. */
+  removed_models?: string[];
   model_discovery_error?: string;
 };
 

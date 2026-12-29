@@ -121,7 +121,7 @@ export class Settings {
       provider: string,
     ) => ProviderMetadata | undefined = providerMetadata,
     /** Tells the owner's panels to read their view again. */
-    private changed: (owner: string, providers: boolean) => void = () => {},
+    private changed: (owner: string, providers: string[]) => void = () => {},
   ) {
     // Settings cover providers with presentation metadata. A service without
     // any still needs a valid provider default; tasks can still choose other
@@ -243,7 +243,13 @@ export class Settings {
 
     catalogs = catalogs
       .filter((catalog) => providers.includes(catalog.provider))
-      .map(({ provider, models, policy }) => ({ provider, models, policy }));
+      .map(({ provider, models, policy, models_partial, removed_models }) => ({
+        provider,
+        models,
+        policy,
+        models_partial,
+        removed_models,
+      }));
 
     // Agents update through this schema, so it lists what an update accepts.
     const schema = z.toJSONSchema(settingsPatchSchema()) as JsonSchema;
@@ -367,7 +373,7 @@ export class Settings {
       .onConflictDoUpdate({ target: userSettings.owner, set: { body } })
       .run();
 
-    this.changed(owner, !!set.providers);
+    this.changed(owner, Object.keys(set.providers ?? {}));
 
     return {
       values: this.shown(this.inHost(saved, host)),
