@@ -3,7 +3,7 @@ import type * as z from "zod";
 import type { PolicyGroup, SettingRow } from "../settings/document-contract.ts";
 import type { TaskView } from "../tasks/model.ts";
 import type { ProviderMetadata } from "./metadata.ts";
-import type { ProviderPolicy } from "./types.ts";
+import type { ModelChoice, ProviderPolicy } from "./types.ts";
 
 /** How a provider's managed policy changes the settings document. */
 interface ProviderSettingsPolicy {
@@ -18,7 +18,7 @@ interface ProviderSettingsPolicy {
   /** What Inherit lands on after provider and profile settings. */
   inheritHelp: (
     policy: ProviderPolicy | undefined,
-    runtime: { model?: string; effort?: string; modelReasons?: boolean },
+    models: ModelChoice[],
   ) => string[];
 }
 

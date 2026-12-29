@@ -4,10 +4,10 @@ import { splitModel } from "../../../core/shared/providers/model-provider.ts";
 import {
   aboveEffortCap,
   catalogEntry,
+  defaultModelName,
   effortCapReason,
   modelAllowed,
   modelReasoning,
-  runtimeDefault,
 } from "../../../core/shared/providers/policy.ts";
 import { speedChoices } from "../../../core/shared/providers/speed.ts";
 import type {
@@ -60,25 +60,18 @@ export function modelDefaults(
 
   const runs = splitModel(selectedModel.trim()).model || inherited || "default";
 
-  const { metadata, levels, allows, preferred, cap } = modelReasoning(
+  const { metadata, levels, inherit, cap } = modelReasoning(
     models,
     runs,
     policy,
   );
-
-  const runtime = runtimeDefault(models);
 
   const supported =
     levels ??
     providerMetadata(provider, workerInfo?.metadata)?.defaultEffortLevels ??
     reasoningLevels;
 
-  const inheritedLevel = allows(saved.reasoning_effort) ?? preferred;
-
-  const reasoning =
-    inheritedLevel && aboveEffortCap(inheritedLevel, cap)
-      ? cap
-      : inheritedLevel;
+  const reasoning = inherit(saved.reasoning_effort);
 
   const running = catalogEntry(models, runs);
   const speeds = speedChoices(running?.speeds);
@@ -86,7 +79,7 @@ export function modelDefaults(
 
   return {
     provider,
-    model: inherited ?? runtime.model,
+    model: inherited ?? defaultModelName(models),
     // Show Default if the model doesn't support the cap itself.
     reasoning: supported.find((level) => level === reasoning),
     workerInfo,

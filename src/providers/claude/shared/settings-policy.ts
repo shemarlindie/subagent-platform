@@ -1,10 +1,15 @@
 import {
   blockedReason,
+  defaultModelName,
+  modelReasoning,
   policyFacts,
   withBlockedOptions,
   WORKER_DEFAULTS_HELP,
 } from "../../../core/shared/providers/policy.ts";
-import type { ProviderPolicy } from "../../../core/shared/providers/types.ts";
+import type {
+  ModelChoice,
+  ProviderPolicy,
+} from "../../../core/shared/providers/types.ts";
 import type { SettingRow } from "../../../core/shared/settings/document-contract.ts";
 import { settingAt } from "../../../core/shared/settings/setting-path.ts";
 import { titleCase } from "../../../core/shared/text.ts";
@@ -56,20 +61,23 @@ const defaultLabel = (managed: boolean) =>
  */
 export function inheritHelp(
   policy: ProviderPolicy | undefined,
-  runtime: { model?: string; effort?: string; modelReasons?: boolean },
+  models: ModelChoice[],
 ): string[] {
   const managedModel = policy?.default_model?.name;
-  const managedEffort = policy?.default_effort;
-  const model = managedModel ?? runtime.model;
-  const effort = managedEffort ?? runtime.effort;
+  const model = managedModel ?? defaultModelName(models);
+  const { metadata, inherit } = modelReasoning(models, "default", policy);
+  const reasons = metadata?.supportsEffort !== false;
+  const effort = reasons ? inherit() : policy?.default_effort;
+
+  const managedEffort =
+    !!policy?.default_effort || effort !== metadata?.resolvedEffort;
 
   if (!model && !effort) {
     return [WORKER_DEFAULTS_HELP];
   }
 
   // A default model without reasoning levels doesn't run the reasoning.
-  const together =
-    runtime.modelReasons !== false && !managedModel === !managedEffort;
+  const together = reasons && !!managedModel === managedEffort;
 
   if (model && effort && together) {
     return [
@@ -82,7 +90,7 @@ export function inheritHelp(
     : "the worker's own model";
 
   const effortPart = effort
-    ? `${defaultLabel(!!managedEffort)} reasoning, ${titleCase(effort)}`
+    ? `${defaultLabel(managedEffort)} reasoning, ${titleCase(effort)}`
     : "the worker's own reasoning";
 
   return [`${modelPart}, and ${effortPart}.`];

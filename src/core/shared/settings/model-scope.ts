@@ -6,11 +6,12 @@ import { taggedModel, type ModelCatalog } from "../providers/model-provider.ts";
 import {
   aboveEffortCap,
   catalogEntry,
+  defaultModelName,
+  effortCapReason,
   modelAllowed,
   modelName,
   modelReasoning,
   MODELS_LIMITED,
-  runtimeDefault,
   withEffortCap,
 } from "../providers/policy.ts";
 import type { SandboxSetup } from "../providers/sandbox-setup-contract.ts";
@@ -135,7 +136,7 @@ function modelScope(scope: string, input: ScopeInput) {
 
   const models = catalog?.models ?? [];
 
-  const { levels, preferred, allows, cap } = modelReasoning(
+  const { levels, inherit, cap } = modelReasoning(
     models,
     effectiveModel,
     catalog?.policy,
@@ -148,9 +149,9 @@ function modelScope(scope: string, input: ScopeInput) {
 
   const inheritModel = parent?.model
     ? modelName(models, parent.model)
-    : runtimeDefault(models).model;
+    : defaultModelName(models);
 
-  const inheritEffort = allows(parent?.reasoning_effort) ?? preferred;
+  const inheritEffort = inherit(parent?.reasoning_effort);
   const inheritLabel = inheritModel ? `Inherit (${inheritModel})` : "Inherit";
 
   const label = titleCase(scope);
@@ -233,7 +234,10 @@ function effortScope(
     ...(!unsupported &&
       cap &&
       aboveEffortCap(savedEffort, cap) && {
-        warning: `Managed policy doesn't allow this level. New tasks use ${titleCase(cap)}.`,
+        warning:
+          levels && !levels.includes(cap)
+            ? effortCapReason(cap)
+            : `Managed policy doesn't allow this level. New tasks use ${titleCase(cap)}.`,
       }),
     unsupported,
   };

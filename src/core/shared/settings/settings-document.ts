@@ -1,4 +1,4 @@
-import { runtimeDefault, WORKER_DEFAULTS_HELP } from "../providers/policy.ts";
+import { WORKER_DEFAULTS_HELP } from "../providers/policy.ts";
 import {
   providerDefinitions,
   providerSettingsFor,
@@ -96,7 +96,7 @@ export function settingsSections(
     .find(({ id }) => id === taskProvider)
     ?.settings?.policy.inheritHelp(
       taskCatalog?.policy,
-      runtimeDefault(taskCatalog?.models ?? []),
+      taskCatalog?.models ?? [],
     ) ?? [WORKER_DEFAULTS_HELP];
 
   const defaultsHelp = withHelp(

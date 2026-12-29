@@ -377,10 +377,11 @@ test("a model's managed reasoning shows where Inherit lands on it", () => {
 test("the managed reasoning cap locks higher levels and warns on a saved one above it", () => {
   const capped = { ...policy, max_effort: "high" };
 
-  const all = sections(
-    { models: { providers: { claude: { reasoning_effort: "xhigh" } } } },
-    capped,
-  );
+  const saved = {
+    models: { providers: { claude: { reasoning_effort: "xhigh" } } },
+  };
+
+  const all = sections(saved, capped);
 
   const claude = scopes(all).claude;
 
@@ -395,6 +396,39 @@ test("the managed reasoning cap locks higher levels and warns on a saved one abo
     claude?.effort.warning,
     "Managed policy doesn't allow this level. New tasks use High.",
   );
+
+  assert.equal(
+    scopes(all).reviewer?.effort.options[0]?.label,
+    "Inherit (High)",
+  );
+
+  const runtime = sections(
+    {},
+    capped,
+    runtimeCatalog("claude-opus-5-5", "xhigh"),
+  );
+
+  assert.match(help(runtime, "models") ?? "", /reasoning, High/);
+
+  // The policy cap is missing from the model's supported levels.
+  const limited = sections(saved, capped, [
+    {
+      value: "default",
+      displayName: "Default",
+      description: "",
+      resolvedEffort: "xhigh",
+      supportedEffortLevels: ["medium", "xhigh"],
+    },
+  ]);
+
+  assert.equal(scopes(limited).claude?.effort.options[0]?.label, "Inherit");
+
+  assert.equal(
+    scopes(limited).claude?.effort.warning,
+    "Managed policy limits reasoning to High.",
+  );
+
+  assert.doesNotMatch(help(limited, "models") ?? "", /Xhigh|High/);
 
   assert.ok(
     all
