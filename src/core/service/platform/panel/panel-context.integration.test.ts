@@ -240,7 +240,7 @@ test("a chat list keeps linked and omitted projects and rejects included tasks f
 
   for (const mode of ["none", "page", "all"] as const) {
     const list = panelTaskList(f.c, "alice", filters, mode, {
-      search: "absent",
+      search: "absent://task",
     });
 
     assert.deepEqual(
