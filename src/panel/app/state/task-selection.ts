@@ -127,10 +127,10 @@ export class TaskSelection {
   }
 
   /** Shares a selection a task-list read changed, so the host sees the same task as the panel. */
-  async shareIfDue() {
+  shareIfDue() {
     if (!this.reconcileShare) return;
-    await this.context.share();
     this.reconcileShare = false;
+    this.context.run(() => this.context.share());
   }
 
   /** Keep a listed task and its current tab, otherwise open the default on its own tab. */

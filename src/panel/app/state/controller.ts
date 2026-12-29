@@ -528,7 +528,7 @@ export class Controller {
   /** The view arguments for the panel now, with the counters that guard them. */
   private viewRequest(): ViewRequest {
     return {
-      args: viewArgs(this.state, this.restoredView?.selected),
+      args: viewArgs(this.state),
       draftRead: this.draftFollower.reading(),
       scope: this.state.scopeVersion,
       list: this.listGeneration,
@@ -593,6 +593,8 @@ export class Controller {
         loginRequired: false,
         error: "",
       });
+
+      this.selection.shareIfDue();
     } else if (outcome !== "stale") {
       this.newTasks.contextRead("error", outcome.error);
 
@@ -669,8 +671,6 @@ export class Controller {
     });
 
     if (merged === "rejected") return "done";
-
-    await this.selection.shareIfDue();
 
     this.persistedDialogs.restore(tasks, version);
     if (merged === "stale") return this.stale(version) ? "dropped" : "partial";

@@ -2,19 +2,17 @@ import { scopedProject, showsReadCompleted } from "./selectors.ts";
 import type { Snapshot, Task } from "./types.ts";
 
 /**
- * The `app_list_tasks` arguments for the panel's list. It leaves archived
- * tasks out, except the open one and one a restored URL opens. Under Done,
- * All and search, it pages read completed tasks.
+ * Include the selected task even if archived. Page read completed tasks
+ * under Done, All and search.
  */
-export function taskListArgs(state: Snapshot, restored?: string) {
+export function taskListArgs(state: Snapshot) {
   const project = scopedProject(state);
-  const include = new Set([state.selected, restored]);
   const { search, through, loading } = state.readCompletedPages;
 
   return {
     conversation_id: state.conversation ?? null,
     ...(project ? { project } : {}),
-    include: [...include].filter(Boolean),
+    include: state.selected ? [state.selected] : [],
     ...(showsReadCompleted(state)
       ? {
           read_completed: "page" as const,
