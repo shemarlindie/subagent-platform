@@ -52,13 +52,17 @@ export function writeThirdPartyNotices(file, bundle, modules) {
 
   const sorted = [...notices].sort(([a], [b]) => a.localeCompare(b));
 
-  for (const [id, text] of sorted) {
-    const terms = text === apache ? "See Apache-2.0 below." : text;
+  let includeApache = false;
 
+  for (const [id, text] of sorted) {
+    const isApache = text === apache;
+    const terms = isApache ? "See Apache-2.0 below." : text;
+
+    includeApache ||= isApache;
     sections.push(`${divider}\n${id}\n${divider}\n\n${terms}`);
   }
 
-  if (sorted.some(([, text]) => text === apache)) {
+  if (includeApache) {
     sections.push(`${divider}\nShared license: Apache-2.0\n\n${apache}`);
   }
 
