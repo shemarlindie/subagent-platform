@@ -15,6 +15,7 @@ import { describe, expect, test, vi, type TestContext } from "vitest";
 
 import { composeHeldView } from "../../dev/panel/scenarios/view-tools.ts";
 import { decodeEventEnvelope } from "../../src/core/shared/events/decode.ts";
+import type { ProviderCommand } from "../../src/core/shared/providers/types.ts";
 import {
   panelSettingsDefaults,
   withSetting,
@@ -133,6 +134,8 @@ export class FakeTransport implements Transport {
   taskEvents: Record<string, unknown>[] = [];
   /** A view's Chat items. */
   chat: Record<string, unknown>[] = [];
+  folderTrustRevision?: string;
+  readCommands?: () => Promise<{ commands: ProviderCommand[] }>;
   projects: Project[] = [{ repository: "/repo/a", kind: "repository" }];
   workers = [
     {
@@ -213,7 +216,13 @@ export class FakeTransport implements Transport {
         );
       });
 
+      view.folder_trust_revision = this.folderTrustRevision;
+
       return decodePanelToolResult<T>(name, { revision: "boot:1", view });
+    }
+
+    if (name === "app_list_commands" && this.readCommands) {
+      return decodePanelToolResult<T>(name, await this.readCommands());
     }
 
     if (name === "app_get_turn_activity") {

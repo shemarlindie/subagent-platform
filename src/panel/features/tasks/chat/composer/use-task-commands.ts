@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 
 import type { ProviderCommand } from "../../../../../core/shared/providers/types.ts";
 import { taskFolder } from "../../../../../core/shared/tasks/model.ts";
@@ -33,18 +33,20 @@ export function useTaskCommands(
     (state) => state.commandRead,
   );
 
-  const key =
-    task && !task.project_review && !removed
-      ? JSON.stringify([
-          task.id,
-          task.provider,
-          task.repository,
-          taskFolder(task),
-          task.project_scope,
-          task.provider_options,
-          revision,
-        ])
-      : undefined;
+  const key = useMemo(
+    () =>
+      task && !task.project_review && !removed
+        ? JSON.stringify([
+            task.provider,
+            task.repository,
+            taskFolder(task),
+            task.project_scope,
+            task.provider_options,
+            revision,
+          ])
+        : undefined,
+    [task, revision, removed],
+  );
 
   const token = commandToken(draft);
 
@@ -59,36 +61,25 @@ export function useTaskCommands(
       return;
     }
 
-    if (last?.pending || (last?.expires && Date.now() < last.expires)) return;
+    if (last && (last.expires === undefined || Date.now() < last.expires)) {
+      return;
+    }
 
-    const pending = {
-      key,
-      commands: last?.commands ?? [],
-      pending: true as const,
-    };
-
+    const pending = { key, commands: last?.commands ?? [] };
     update({ commandRead: pending });
+
+    const finish = (commandRead: typeof read) => {
+      if (current() === pending) update({ commandRead });
+    };
 
     controller
       .tool<{ commands: ProviderCommand[] }>("app_list_commands", {
         task_id: sessionId,
       })
       .then(
-        ({ commands }) => {
-          if (current() === pending) {
-            update({
-              commandRead: {
-                key,
-                commands,
-                expires: Date.now() + COMMAND_REUSE_MS,
-              },
-            });
-          }
-        },
-        () => {
-          // A failed refresh keeps the last list eligible for the next interaction.
-          if (current() === pending) update({ commandRead: last });
-        },
+        ({ commands }) =>
+          finish({ key, commands, expires: Date.now() + COMMAND_REUSE_MS }),
+        () => finish(last),
       );
   }, [controller, key, sessionId, token, update]);
 

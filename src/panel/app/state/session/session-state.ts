@@ -13,7 +13,7 @@ export type TaskSessionState = FilesDraft & {
   commandRead?: {
     key: string;
     commands: ProviderCommand[];
-    pending?: true;
+    /** Absent while a read is pending. */
     expires?: number;
   };
   /** Keeps pending send feedback visible if Chat remounts during the request. */
