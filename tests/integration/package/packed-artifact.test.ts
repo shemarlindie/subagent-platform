@@ -20,6 +20,7 @@ import { promisify } from "node:util";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import apache from "spdx-license-list/licenses/Apache-2.0.json" with { type: "json" };
 import {
   afterAll,
   beforeAll,
@@ -290,8 +291,7 @@ describe("packed artifact", () => {
     expect(service).toMatch(/^express@\d/m);
     expect(service).toMatch(/^drizzle-orm@.+\n=+\n\nSee Apache-2\.0/m);
 
-    const apache = await readFile("scripts/Apache-2.0.txt", "utf8");
-    const appendix = `Shared license: Apache-2.0\n\n${apache.trim()}`;
+    const appendix = `Shared license: Apache-2.0\n\n${apache.licenseText.trim()}`;
 
     expect(service.trimEnd().endsWith(appendix)).toBe(true);
 

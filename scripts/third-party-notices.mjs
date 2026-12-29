@@ -1,9 +1,11 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// drizzle-orm declares Apache-2.0 but omits the license file from npm.
-const apacheFile = new URL("./Apache-2.0.txt", import.meta.url);
-const apache = readFileSync(apacheFile, "utf8").trim();
+import apacheLicense from "spdx-license-list/licenses/Apache-2.0.json" with { type: "json" };
+
+const apache = apacheLicense.licenseText.trim();
+const normalizeWhitespace = (text) => text.replace(/\s+/g, " ");
+const normalizedApache = normalizeWhitespace(apache);
 const divider = "=".repeat(72);
 
 const packageDirectory = (path) =>
@@ -11,13 +13,19 @@ const packageDirectory = (path) =>
     .replaceAll("\\", "/")
     .match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1];
 
-/** Preserve the published text when a package includes it. */
+/** Share the SPDX text only when the package adds no terms or attribution. */
 function licenseText(directory, license) {
   const file = readdirSync(directory).find((name) =>
     /^(licen[cs]e|copying)/i.test(name),
   );
 
-  if (file) return readFileSync(join(directory, file), "utf8").trim();
+  if (file) {
+    const text = readFileSync(join(directory, file), "utf8").trim();
+
+    return normalizeWhitespace(text) === normalizedApache ? apache : text;
+  }
+
+  // drizzle-orm declares Apache-2.0 but omits the license file from npm.
   if (license === "Apache-2.0") return apache;
 
   return `License: ${license ?? "unspecified"} (no license file in the package)`;
@@ -44,7 +52,6 @@ export function writeThirdPartyNotices(file, bundle, modules) {
 
   const sorted = [...notices].sort(([a], [b]) => a.localeCompare(b));
 
-  // Share only exact matches so package-specific notices stay intact.
   for (const [id, text] of sorted) {
     const terms = text === apache ? "See Apache-2.0 below." : text;
 
