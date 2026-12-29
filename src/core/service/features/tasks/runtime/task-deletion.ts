@@ -5,6 +5,7 @@ import type {
   TaskDeletionPreview,
   TaskDeletionTarget,
 } from "../../../../shared/tasks/deletion-contract.ts";
+import { PartialDeletionError } from "../../../../shared/tasks/deletion-error.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { withPendingWork } from "../../../../shared/tasks/pending-work.ts";
 import { pathSymlinks } from "../../../platform/filesystem/path-symlinks.ts";
@@ -24,6 +25,7 @@ export interface ProjectRemoval {
 
 /** The owned tasks and resources that one deletion request may review or remove. */
 export class DeletionSelection {
+  private deleted: string[] = [];
   private versions = new Map<string, { workspace: string; session?: string }>();
 
   constructor(
@@ -132,7 +134,22 @@ export class DeletionSelection {
       typeof this.scope === "string",
     );
 
-    c.store.delete(task.id, task.owner);
+    c.store.delete(id, task.owner, () => this.deleted.push(id));
+  }
+
+  /** Keep the original failure and identify only records already removed. */
+  failure(error: unknown) {
+    const project = this.repositories.length > 0;
+    if (!project && !this.deleted.length) return error;
+    const reason = error instanceof Error ? error.message : String(error);
+
+    const message = project
+      ? `Project removal stopped. Saved approvals were not removed. Some task data may already be removed. ${reason}`
+      : reason;
+
+    return this.deleted.length
+      ? new PartialDeletionError(message, this.deleted, { cause: error })
+      : new Error(message, { cause: error });
   }
 
   /** Checks a task that has a recorded provider session. */

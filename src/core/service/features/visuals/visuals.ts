@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import {
-  readFileSync,
+  closeSync,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readSync,
   realpathSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
@@ -19,6 +22,10 @@ import {
   visualExtensions,
   type VisualPage,
 } from "../../../shared/tasks/visual.ts";
+import {
+  OPEN_FLAGS,
+  sameFile,
+} from "../../platform/filesystem/regular-file.ts";
 import { logEvent } from "../../platform/logging/logger.ts";
 import { filePage } from "../attachments/attachment-page.ts";
 import { ReportingInputError } from "../providers/reporting/reporting-input-error.ts";
@@ -60,6 +67,52 @@ function fileStem(source: string) {
 /** Whether the bytes are what their type says: a whole image, or UTF-8 text. */
 const validContent = (bytes: Buffer, type: VisualType, name: string) =>
   fileMime(bytes, name) === (isImageVisual(type) ? type : undefined);
+
+/** Reads a bounded visual and rejects detected changes. */
+function readVisual(path: string) {
+  const entry = lstatSync(path, { bigint: true });
+
+  if (!entry.isFile()) {
+    throw new ReportingInputError(`${basename(path)} isn't a file.`);
+  }
+
+  if (entry.size > MAX_BYTES) {
+    throw new ReportingInputError(
+      `The file is over the ${MAX_BYTES / 1024 / 1024} MB limit.`,
+    );
+  }
+
+  const changed = () =>
+    new ReportingInputError(`${basename(path)} changed while it was read.`);
+
+  const fd = openSync(path, OPEN_FLAGS);
+
+  try {
+    const matches = () =>
+      realPath(path) === path &&
+      sameFile(entry, fstatSync(fd, { bigint: true })) &&
+      sameFile(entry, lstatSync(path, { bigint: true }));
+
+    if (!matches()) throw changed();
+
+    // One extra byte detects growth even if the file shrinks before the final check.
+    const size = Number(entry.size);
+    const bytes = Buffer.alloc(size + 1);
+    let offset = 0;
+
+    while (offset < bytes.length) {
+      const count = readSync(fd, bytes, { offset });
+      if (!count) break;
+      offset += count;
+    }
+
+    if (offset !== size || !matches()) throw changed();
+
+    return bytes.subarray(0, size);
+  } finally {
+    closeSync(fd);
+  }
+}
 
 // The task data subfolders that hold the worker's files and shown copies.
 const STAGING = ["visuals", "staging"];
@@ -105,10 +158,7 @@ export class Visuals {
     return join(this.folders(taskId).published, file);
   }
 
-  /**
-   * Shows the file at `path` in the task's staging folder, where a relative
-   * path resolves. See `show`.
-   */
+  /** Shows a worker file. Relative paths start in the task's staging folder. */
   showStaged(t: Task, title: string, path: string, replaces?: number) {
     const { staging } = this.folders(t.id);
     const requested = resolve(staging, path);
@@ -119,22 +169,31 @@ export class Visuals {
       );
 
     if (untrustedNetworkPath(requested, [staging])) throw outside();
-    const root = realPath(staging);
+    if (realPath(staging) !== staging) throw outside();
     const source = realPath(requested);
     if (!source) throw new ReportingInputError(`There is no file at ${path}.`);
-    if (!root || !within(root, source)) throw outside();
+    if (!within(staging, source)) throw outside();
 
-    return this.show(t, title, source, replaces);
+    return this.publish(t, title, source, source, replaces);
+  }
+
+  /** A provider can supply a generated image from outside staging. */
+  show(t: Task, title: string, source: string) {
+    return this.publish(t, title, realpathSync(source), source);
   }
 
   /**
-   * Shows an HTML, SVG, PNG or JPEG file in Chat and returns the visual's
-   * number. It copies the file to `visuals/published` and records it. With
-   * `replaces`, the new version takes that visual's place and number. Throws
-   * for another type, a file over the attachment limit or a number the task
-   * hasn't shown.
+   * Copies and records the file at the resolved `path`. The `source` supplies
+   * the name and type even when a provider passes a link. Replacements keep
+   * their visual number.
    */
-  show(t: Task, title: string, source: string, replaces?: number) {
+  private publish(
+    t: Task,
+    title: string,
+    path: string,
+    source: string,
+    replaces?: number,
+  ) {
     const shownBefore = t.visuals ?? 0;
 
     if (
@@ -156,19 +215,7 @@ export class Visuals {
       );
     }
 
-    const info = statSync(source);
-
-    if (!info.isFile()) {
-      throw new ReportingInputError(`${basename(source)} isn't a file.`);
-    }
-
-    if (info.size > MAX_BYTES) {
-      throw new ReportingInputError(
-        `The file is over the ${MAX_BYTES / 1024 / 1024} MB limit.`,
-      );
-    }
-
-    const bytes = readFileSync(source);
+    const bytes = readVisual(path);
 
     if (!validContent(bytes, type, source)) {
       throw new ReportingInputError(

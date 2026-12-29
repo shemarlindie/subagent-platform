@@ -52,3 +52,7 @@ export const taskDeletionPreviewSchema = z.strictObject({
   sessionDeletion: sessionDeletionStatusSchema,
   confirmation: z.string().optional(),
 });
+
+export const taskDeletionReportSchema = z.object({
+  deleted_task_ids: z.array(z.string()),
+});

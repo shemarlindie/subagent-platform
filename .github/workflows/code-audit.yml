@@ -21,12 +21,13 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+          persist-credentials: false
       # The PR head may lack this action. Load it from the workflow commit.
       - uses: $/.github/actions/setup-node
       - run: npm ci
       - id: scan
         run: npm run audit:code -- --base "${{ github.event.pull_request.base.sha }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: code-audit
@@ -60,7 +61,7 @@ jobs:
             404) echo "No comment writer on the base commit. Skipping comment." ;;
             *) echo "Cannot fetch comment writer (HTTP $status)." >&2; exit 1 ;;
           esac
-      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+      - uses: actions/github-script@v9
         if: steps.writer.outputs.ready == 'true'
         continue-on-error: true
         env:

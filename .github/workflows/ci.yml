@@ -36,6 +36,8 @@ jobs:
     runs-on: ${{ matrix.os == 'macos-latest' && vars.MACOS_RUNNER || matrix.os }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-node
       - name: Verify native Windows ARM64 runtime
         if: matrix.os == 'windows-11-arm'
@@ -75,7 +77,7 @@ jobs:
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: npx playwright test
         timeout-minutes: 15
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.browser.outcome == 'failure' }}
         with:
           name: browser-failures-${{ matrix.os }}
@@ -87,7 +89,7 @@ jobs:
         if: ${{ !cancelled() && matrix.os != 'macos-latest' && matrix.suite != 'vitest' && steps.build.outcome == 'success' }}
         run: node --import tsx scripts/test-mod.mjs
         timeout-minutes: 5
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.pane.outcome == 'failure' }}
         with:
           name: claude-pane-failures-${{ matrix.os }}
@@ -107,6 +109,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
       - env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}

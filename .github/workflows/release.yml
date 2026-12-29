@@ -86,6 +86,8 @@ jobs:
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-node
         with:
           registry-url: https://registry.npmjs.org
@@ -199,6 +201,8 @@ jobs:
       VERSION: ${{ needs.publish.outputs.version }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-node
       - run: npm ci
       - run: npm install --global @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.357

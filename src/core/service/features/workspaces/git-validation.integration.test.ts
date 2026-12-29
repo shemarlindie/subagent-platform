@@ -6,15 +6,23 @@ import {
   type ExecFileOptions,
 } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, test, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { windowsCommand } from "../../../../../tests/support/windows-command.ts";
-import { gitRepositoryRoot, gitState, gitWorkTreeRoot } from "./git.ts";
+import { firstReads } from "../../platform/filesystem/regular-file-test-harness.ts";
+import {
+  gitPointer,
+  gitRepositoryRoot,
+  gitState,
+  gitWorkTreeRoot,
+} from "./git.ts";
 import { Workspaces } from "./workspace.ts";
+
+vi.mock("node:fs/promises", { spy: true });
 
 const deadline = vi.hoisted(() => ({
   expireWhenReady: false,
@@ -193,4 +201,31 @@ test("only Git's own answer classifies a folder as having no work tree", async (
     gitWorkTreeRoot(directory),
     /Git repository validation did not finish within 5 seconds/,
   );
+});
+
+test("Git pointers must stay within 16 KiB and match the file that was opened", async (t) => {
+  const path = join(directory, ".git");
+  await assert.rejects(gitPointer(path), { code: "ENOENT" });
+  assert.equal(await gitPointer(directory), undefined);
+  const target = "gitdir: ".padEnd(16 * 1024 - 2, "x");
+  await writeFile(path, target + "x\r\n");
+  assert.equal(await gitPointer(path), undefined);
+  await writeFile(path, target + "\r\n");
+
+  for (const [name, read, accepted] of firstReads(path)) {
+    const file = await open(path, "r");
+    t.onTestFinished(() => file.close());
+
+    vi.spyOn(file, "read").mockImplementationOnce(async (options) => {
+      const buffer = options?.buffer;
+      assert.ok(buffer);
+
+      return { buffer, bytesRead: read(file.fd, buffer) };
+    });
+
+    vi.mocked(open).mockResolvedValueOnce(file);
+
+    assert.equal(await gitPointer(path), accepted ? target : undefined, name);
+    assert.equal(file.fd, -1);
+  }
 });

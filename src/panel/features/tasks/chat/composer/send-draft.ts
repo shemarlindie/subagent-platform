@@ -38,19 +38,24 @@ export async function sendDraft(
 
   let failure: string | undefined;
 
-  // The composer stays editable while sending. Only clear the draft that
-  // was acknowledged, including when the composer has since closed or the
-  // acknowledgement arrives after the send timed out.
+  // The composer stays editable even if acknowledgement arrives after a timeout.
   const delivered = () => {
     const now = session.get("task", task.id);
 
-    session.update("task", task.id, {
-      ...(now.composerDraft === text &&
-      draftFileIds(now.files) === draftFileIds(files)
-        ? { composerDraft: "", files: undefined, fileErrors: undefined }
-        : {}),
-      ...(now.composerError === failure ? { composerError: undefined } : {}),
-    });
+    const unchanged =
+      now.composerDraft === text &&
+      draftFileIds(now.files) === draftFileIds(files);
+
+    const patch = {
+      ...(unchanged && {
+        composerDraft: "",
+        files: undefined,
+        fileErrors: undefined,
+      }),
+      ...(now.composerError === failure && { composerError: undefined }),
+    };
+
+    session.update("task", task.id, patch, text);
   };
 
   try {

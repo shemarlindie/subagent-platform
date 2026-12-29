@@ -1,4 +1,5 @@
 import { acceptsHostDirectory } from "../../../shared/panel/panel-contract.ts";
+import type { ToolFailure } from "../../../shared/panel/tool-reply.ts";
 import type { InputAuthority, Task } from "../../../shared/tasks/model.ts";
 import { privateTaskFields } from "../../../shared/tasks/task-list.ts";
 import type { Control } from "../../features/tasks/runtime/control.ts";
@@ -99,11 +100,14 @@ export function withoutPrivateTaskState(result: unknown) {
   return result;
 }
 
-/** Report a tool failure to the host, including a proven rejection when a send can be retried. */
-export function toolError(text: string, sendRejected = false) {
+/** Keep structured failure details in MCP metadata, separate from the displayed message. */
+export function toolError(failure: string | ToolFailure) {
+  const { error: text, ...meta } =
+    typeof failure === "string" ? { error: failure } : failure;
+
   return {
     isError: true,
-    ...(sendRejected && { _meta: { send_rejected: true } }),
+    ...(Object.keys(meta).length && { _meta: meta }),
     content: [{ type: "text" as const, text }],
   };
 }
