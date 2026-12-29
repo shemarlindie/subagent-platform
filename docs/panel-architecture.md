@@ -49,7 +49,7 @@ their references.
 
 The composer (`features/delegation/new-task/`) and Advanced task dialog share
 the default worker profile,
-[provider selection rules](configuration.md#provider-selection) and task
+[provider selection rules](configuration.md#provider-selection), and task
 submission logic. `features/delegation/delegate-reads.ts` tracks loading and
 retries for both forms.
 

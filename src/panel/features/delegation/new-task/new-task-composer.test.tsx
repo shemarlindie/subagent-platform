@@ -794,7 +794,7 @@ test("Default restores the profile’s worker and permissions", async () => {
   ]);
 });
 
-test("Advanced receives the draft’s profile, tagged model and permission provider", async () => {
+test("Advanced receives the draft’s profile, tagged model, and permission provider", async () => {
   const composer = setup(ready, { workers: claudeAndCodex });
   const { controller, view, user } = composer;
   const delegate = vi.spyOn(controller, "delegate").mockResolvedValue();
