@@ -1,15 +1,44 @@
 import { SendRejectedError } from "../tasks/conversation/send-errors.ts";
+import {
+  deletedTaskIds,
+  PartialDeletionError,
+} from "../tasks/deletion-error.ts";
 
-/** A service tool reply. Only confirmed send rejections carry a retry marker. */
-export type ToolReply =
-  { result: unknown } | { error: string; send_rejected?: true };
+export type ToolFailure = {
+  error: string;
+  send_rejected?: true;
+  deleted_task_ids?: string[];
+};
+
+export type ToolReply = { result: unknown } | ToolFailure;
+
+/** Keep only failure details the service can confirm. */
+export function toolFailure(error: unknown): ToolFailure {
+  return {
+    error: error instanceof Error ? error.message : String(error),
+    ...(error instanceof SendRejectedError && { send_rejected: true }),
+    ...(error instanceof PartialDeletionError && {
+      deleted_task_ids: error.deletedTaskIds,
+    }),
+  };
+}
+
+/** Restore the same failure from HTTP replies and MCP error metadata. */
+export function toolReplyError(
+  message: string,
+  metadata?: Record<string, unknown>,
+) {
+  if (metadata?.send_rejected === true) return new SendRejectedError(message);
+  const ids = deletedTaskIds(metadata);
+
+  return ids.length
+    ? new PartialDeletionError(message, ids)
+    : new Error(message);
+}
 
 /** Returns a tool's result or throws the service's error with its retry semantics. */
 export function unwrapToolReply<T>(reply: ToolReply): T {
-  if ("error" in reply) {
-    const Failure = reply.send_rejected === true ? SendRejectedError : Error;
-    throw new Failure(reply.error);
-  }
+  if ("error" in reply) throw toolReplyError(reply.error, reply);
 
   return reply.result as T;
 }

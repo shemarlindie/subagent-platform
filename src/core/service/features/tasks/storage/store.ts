@@ -171,17 +171,17 @@ export class Store {
   }
 
   /**
-   * Deletes a task. Its events and pending forms
-   * reference it and are deleted with it, and the service's database returns
-   * their space to the file system.
+   * Deletes a task with its events and pending forms. Report the committed
+   * deletion before returning space to the file system, which can fail.
    */
-  delete(id: string, owner: string) {
+  delete(id: string, owner: string, onDeleted?: () => void) {
     const removed = this.orm
       .delete(tasks)
       .where(and(eq(tasks.id, id), eq(tasks.owner, owner)))
       .run();
 
     if (!removed.changes) throw new Error("Task not found");
+    if (onDeleted) this.database.afterCommit(onDeleted);
     this.database.client.exec("PRAGMA incremental_vacuum");
 
     this.markChanged(owner);
@@ -195,11 +195,7 @@ export class Store {
   markChanged(owner: string) {
     const changed = this.changed;
 
-    if (!changed) {
-      this.announce([owner]);
-
-      return;
-    }
+    if (!changed) return this.announce([owner]);
 
     if (!changed.size) this.database.afterCommit(() => this.announce(changed));
     changed.add(owner);

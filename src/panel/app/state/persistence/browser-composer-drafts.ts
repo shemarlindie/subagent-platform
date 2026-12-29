@@ -32,6 +32,11 @@ export function browserComposerDrafts(
       pending.set(keyFor(scope, id), text);
       save.schedule(writePending);
     },
+    deleteTask(id) {
+      const key = keyFor("task", id);
+      pending.delete(key);
+      writeString(storage, key);
+    },
     flush: save.flush,
   };
 }

@@ -142,7 +142,11 @@ test("a missing folder batch requires the reviewed folders and keeps unverifiabl
   await assert.rejects(remove(), /Review missing folders again/);
   assert.equal(f.store.all().length, 2);
   await rm(second, { recursive: true });
-  await remove();
+
+  expect(await remove()).toMatchObject({
+    deleted_task_ids: expect.arrayContaining([saved.id, other.id]),
+  });
+
   assert.equal(f.projects.list().length, 0);
   assert.equal(f.store.all().length, 0);
   assert.equal(await realpath(workspace), workspace);
@@ -245,23 +249,35 @@ test("removing project task data deletes its tasks, history and approval", async
 
 test("failed project cleanup keeps approval and remaining tasks and reports partial deletion", async (t) => {
   const f = await removalFixture(t);
-  const kept = await f.task();
   await f.task();
+  await f.task();
+  const [first, kept] = f.store.all();
+  assert.ok(first && kept);
 
-  vi.spyOn(f.workspaces, "discard").mockImplementation(async (task) => {
-    if (task.id === kept.id) throw new Error("Worktree cleanup failed");
+  const remove = () =>
+    f.control.removeProject("owner", f.repository, { delete_tasks: true });
+
+  const failure = new Error("Worktree cleanup failed");
+
+  vi.spyOn(f.workspaces, "discard")
+    .mockRejectedValueOnce(failure)
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(failure);
+
+  await expect(remove()).rejects.not.toHaveProperty("deletedTaskIds");
+  assert.equal(f.store.all().length, 2);
+
+  await expect(remove()).rejects.toMatchObject({
+    message: expect.stringMatching(
+      /Saved approvals were not removed.*Some task data may already be removed.*Worktree cleanup failed/,
+    ),
+    deletedTaskIds: [first.id],
   });
-
-  await assert.rejects(
-    f.control.removeProject("owner", f.repository, { delete_tasks: true }),
-    /Saved approvals were not removed.*Some task data may already be removed.*Worktree cleanup failed/,
-  );
 
   assert.equal(f.store.get(kept.id, "owner").id, kept.id);
   assert.equal(await f.projects.resolve(f.repository), f.repository);
   f.control.rename("owner", kept.id, "Retry cleanup");
-  vi.mocked(f.workspaces.discard).mockResolvedValue(undefined);
-  await f.control.removeProject("owner", f.repository, { delete_tasks: true });
+  expect(await remove()).toMatchObject({ deleted_task_ids: [kept.id] });
   assert.deepEqual(f.store.all(), []);
   assert.deepEqual(f.projects.list(), []);
 });

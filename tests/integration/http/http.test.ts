@@ -4,7 +4,7 @@ import { realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { beforeEach, describe, test, type TestContext } from "vitest";
+import { beforeEach, describe, test, vi, type TestContext } from "vitest";
 
 import { fixtureProvider } from "../../../dev/service/fixture-provider-test-helpers.ts";
 import { Projects } from "../../../src/core/service/features/projects/projects.ts";
@@ -972,6 +972,53 @@ test("SSE requires authentication, streams each owner's revision on its changes 
   );
 });
 
+test("the proxy reports a committed deletion even if reclaiming space fails", async (t) => {
+  const { c, task, userTool, base, repository, auth } = await changeService(
+    t,
+    "ac-delete-",
+  );
+
+  const { client } = await proxy(
+    t,
+    { data: repository },
+    {
+      SUBAGENT_PLATFORM_URL: base,
+      SUBAGENT_PLATFORM_TOKEN: auth.token,
+    },
+  );
+
+  const task_ids = ["first", "second"];
+  for (const id of task_ids) c.store.save(task(id, "local"));
+
+  const { confirmation } = (await userTool(
+    "local",
+    "app_preview_task_deletion",
+    { task_ids },
+  )) as { confirmation: string };
+
+  const db = c.store.database.client;
+  const exec = db.exec.bind(db);
+
+  vi.spyOn(db, "exec").mockImplementation((sql) => {
+    if (sql === "PRAGMA incremental_vacuum") throw new Error("Vacuum failed");
+
+    return exec(sql);
+  });
+
+  const reply = await client.callTool({
+    name: "app_delete_tasks",
+    arguments: { task_ids, confirmation },
+  });
+
+  assert.equal(reply.isError, true);
+  assert.deepEqual(reply._meta?.deleted_task_ids, ["first"]);
+
+  assert.deepEqual(
+    c.store.all().map((task) => task.id),
+    ["second"],
+  );
+});
+
 test("a held update wait on the user-tools route returns the new revision when a task is deleted", async (t) => {
   const { c, task, userTool } = await changeService(t, "ac-wait-");
   c.store.save(task("a", "local"));
@@ -1004,7 +1051,7 @@ test("a held update wait on the user-tools route returns the new revision when a
       task_ids: ["a"],
       confirmation,
     }),
-    { status: "deleted" },
+    { status: "deleted", deleted_task_ids: ["a"] },
   );
 
   const { revision } = (await waiting) as { revision: string };

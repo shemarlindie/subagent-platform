@@ -60,6 +60,7 @@ export type SessionScope = keyof SessionStates;
 export type SessionState<S extends SessionScope> = SessionStates[S];
 
 export interface ComposerDraftPersistence {
+  deleteTask(id: string): void;
   read(scope: "task" | "newTask", id: string): string;
   write(scope: "task" | "newTask", id: string, text: string): void;
 }
@@ -181,10 +182,12 @@ export class SessionStateStore {
   }
 
   remove<S extends SessionScope>(scope: S, id: string) {
-    if (!this.entries[scope].has(id)) return;
-    const entry = this.entry(scope, id);
+    // Deletion can include tasks this panel never opened.
+    if (scope === "task") this.drafts?.deleteTask(id);
+    const entry = this.entries[scope].get(id);
+    if (!entry) return;
 
-    this.saveDraft(scope, id, defaults[scope]() as SessionState<S>);
+    if (scope === "newTask") this.drafts?.write("newTask", id, "");
 
     // Keep subscriptions attached when a request is cleared before unmounting.
     if (entry.listeners.size) {

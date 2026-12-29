@@ -9,6 +9,7 @@ import {
   type ToolReply,
 } from "../../../shared/panel/tool-reply.ts";
 import { groupAnswer } from "../../../shared/projects/project-review.ts";
+import { deletedTaskIds } from "../../../shared/tasks/deletion-error.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import { readHints, type HostAdapter } from "../host/host-adapter.ts";
 import { delegationPanel } from "../panel/panel.ts";
@@ -179,10 +180,12 @@ export async function runStdioProxy({
       const body = await response.json();
       if (response.ok) return { result: body.result };
       fail(`HTTP ${response.status}`);
+      const deleted = deletedTaskIds(body);
 
       return {
         error: body.error ?? "Service request failed",
         ...(body.send_rejected === true && { send_rejected: true as const }),
+        ...(deleted.length && { deleted_task_ids: deleted }),
       };
     } catch (error) {
       fail(error instanceof Error ? error.name : "NonError");
@@ -240,7 +243,7 @@ export async function runStdioProxy({
         }
 
         if ("error" in reply) {
-          return toolError(reply.error, reply.send_rejected);
+          return toolError(reply);
         }
 
         return {

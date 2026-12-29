@@ -532,7 +532,7 @@ test("deletion removes task data, managed Git resources and selected sessions", 
     const preview = await c.taskDeletionPreview("alice", [t.id], true);
 
     const deleted = await c.delete("alice", t.id, true, preview.confirmation);
-    assert.deepEqual(deleted, { status: "deleted" });
+    assert.deepEqual(deleted, { status: "deleted", deleted_task_ids: [t.id] });
 
     assert.deepEqual(sessions, [t.id]);
     assert.throws(() => store.get(t.id, "alice"), /Task not found/);
