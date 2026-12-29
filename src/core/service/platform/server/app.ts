@@ -43,11 +43,9 @@ export function application(
   hosts: HostAdapters,
   origin: string,
   htmlPath: string,
-  nativeHtmlPath = htmlPath,
   additionalOrigins: string[] = [],
 ) {
   preloadPanelHtml(htmlPath);
-  preloadPanelHtml(nativeHtmlPath);
   const app = express();
   const logAuthRejection = authRejectionLogger();
   const allowed = new Set([origin, ...additionalOrigins]);
@@ -113,12 +111,6 @@ export function application(
     return allowed.has(pageOrigin) ? pageOrigin : origin;
   };
 
-  const cookie = (res: express.Response, key: string, sessionOrigin: string) =>
-    res.setHeader(
-      "Set-Cookie",
-      `ac_session=${key}; HttpOnly; Path=/; Max-Age=3600; SameSite=${sessionOrigin.startsWith("https:") ? "None; Secure" : "Strict"}`,
-    );
-
   // Folders stay in service.json: /health may be reachable from the network.
   const { version, apiVersion, launcher, windowsData } = serviceIdentity();
 
@@ -182,18 +174,18 @@ export function application(
 
     // Origin passed the allowlist above; an HTTP LAN login needs an HTTP cookie
     // even when the canonical console origin is configured for HTTPS.
-    cookie(
-      res,
-      auth.session(auth.owner),
-      req.headers.origin ?? consoleOrigin(req),
+    const sessionOrigin = req.headers.origin ?? consoleOrigin(req);
+
+    res.setHeader(
+      "Set-Cookie",
+      `ac_session=${auth.session(auth.owner)}; HttpOnly; Path=/; Max-Age=3600; SameSite=${sessionOrigin.startsWith("https:") ? "None; Secure" : "Strict"}`,
     );
 
     res.json({ ok: true });
   });
 
   app.post("/api/logout", (req, res) => {
-    const key = (req.headers.cookie ?? "").match(/ac_session=([^;]+)/)?.[1];
-    if (key) auth.sessions.delete(key);
+    auth.logout(req.headers.cookie);
 
     res.setHeader(
       "Set-Cookie",
@@ -203,40 +195,38 @@ export function application(
     res.json({ ok: true });
   });
 
-  const bearer = (req: express.Request) =>
-    auth.matches((req.headers.authorization ?? "").replace(/^Bearer /, ""))
-      ? auth.owner
-      : undefined;
+  const hasBearer = (req: express.Request) =>
+    auth.matches((req.headers.authorization ?? "").replace(/^Bearer /, ""));
+
+  const stillAuthorized = (req: express.Request, res: express.Response) =>
+    res.locals.bearer || auth.ownerFor(req.headers.cookie) === res.locals.owner;
+
+  const unauthorized = (req: express.Request, res: express.Response) => {
+    logAuthRejection(req);
+    res.status(401).json({ error: "Authentication required" });
+  };
 
   const handler = createMcpHandler(() =>
-    mcp(c, auth.owner, hosts[0], htmlPath, nativeHtmlPath),
+    mcp(c, auth.owner, hosts[0], htmlPath),
   );
 
   const nodeHandler = toNodeHandler(handler);
   app.locals.closeMcp = () => handler.close();
 
   app.use("/mcp", (req, res, next) => {
-    if (!bearer(req)) {
-      logAuthRejection(req);
-      res.status(401).json({ error: "Authentication required" });
-
-      return;
-    }
+    if (!hasBearer(req)) return unauthorized(req, res);
 
     next();
   });
 
   app.use("/api", (req, res, next) => {
-    const owner = bearer(req) ?? auth.ownerFor(req.headers.cookie);
+    const bearer = hasBearer(req);
+    const owner = bearer ? auth.owner : auth.ownerFor(req.headers.cookie);
 
-    if (!owner) {
-      logAuthRejection(req);
-      res.status(401).json({ error: "Authentication required" });
-
-      return;
-    }
+    if (!owner) return unauthorized(req, res);
 
     res.locals.owner = owner;
+    res.locals.bearer = bearer;
 
     if (req.method === "POST" && req.headers["x-subagent-platform"] !== "1") {
       logAuthRejection(req, "csrf_header_missing");
@@ -279,7 +269,7 @@ export function application(
 
   // Only an administrator token may hand the service over. Console sessions can't.
   app.post("/api/service/drain", (req, res) => {
-    if (!bearer(req)) {
+    if (!res.locals.bearer) {
       logAuthRejection(req, "admin_bearer_required");
       res.status(403).json({ error: "Administrator token required" });
 
@@ -297,19 +287,22 @@ export function application(
 
   // A stdio proxy holds this open while it runs, so an idle plugin service
   // knows a client remains.
-  app.get("/api/service/presence", (req, res) => {
+  app.get("/api/service/presence", (_req, res) => {
     res.setHeader("Content-Type", "text/event-stream");
     res.flushHeaders();
     // Fetch aborts a response body that stays silent for five minutes.
     const heartbeat = setInterval(() => res.write(": heartbeat\n\n"), 15000);
-    req.on("close", () => clearInterval(heartbeat));
+    res.once("close", () => clearInterval(heartbeat));
   });
 
   app.post(["/api/tools/:name", "/api/user-tools/:name"], async (req, res) => {
+    // The console session can expire or end while an upload is in progress.
+    if (!stillAuthorized(req, res)) return unauthorized(req, res);
+
     // A proxy can reach a service in WSL that works for other apps, since
     // earlier releases don't check it before they connect.
     if (
-      bearer(req) &&
+      res.locals.bearer &&
       req.headers[windowsDataHeader] !==
         (windowsData && encodeURIComponent(windowsData))
     ) {
@@ -323,17 +316,21 @@ export function application(
       // app-only tool visibility; console users authenticate with a session cookie.
       const userRoute = req.path.startsWith("/api/user-tools/");
 
+      const disconnected = new AbortController();
+      res.once("close", () => disconnected.abort());
+
       const result = await callTool(
         c,
         res.locals.owner,
         String(req.params.name),
         req.body,
         requestHost(hosts, req.headers["x-host"]),
-        userRoute || (!bearer(req) && auth.ownerFor(req.headers.cookie))
-          ? "user"
-          : "parent",
-        bearer(req) ? hostDirectory(req.headers) : undefined,
-        userRoute,
+        userRoute || !res.locals.bearer ? "user" : "parent",
+        {
+          directory: res.locals.bearer ? hostDirectory(req.headers) : undefined,
+          signal: disconnected.signal,
+          userRoute,
+        },
       );
 
       res.json({ result });
@@ -371,7 +368,7 @@ export function application(
     }
 
     const heartbeat = setInterval(() => {
-      if (!bearer(req) && !auth.ownerFor(req.headers.cookie)) {
+      if (!stillAuthorized(req, res)) {
         res.end();
 
         return;
@@ -380,7 +377,7 @@ export function application(
       res.write(": heartbeat\n\n");
     }, 15000);
 
-    req.on("close", () => {
+    res.once("close", () => {
       clearInterval(heartbeat);
       c.store.bus.off("change", sendChange);
       c.store.bus.off("draft", sendDraft);

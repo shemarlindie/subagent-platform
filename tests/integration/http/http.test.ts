@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { realpath } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { beforeEach, describe, test, vi, type TestContext } from "vitest";
@@ -11,7 +11,6 @@ import { Projects } from "../../../src/core/service/features/projects/projects.t
 import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
 import { Store } from "../../../src/core/service/features/tasks/storage/store.ts";
 import { Workspaces } from "../../../src/core/service/features/workspaces/workspace.ts";
-import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import {
   challengeHeader,
@@ -28,9 +27,9 @@ import { proxy } from "../../support/stdio.ts";
 import { until } from "../../support/until.ts";
 import {
   httpFixture,
-  listenOnLoopback,
   mcpResponseJson,
   panel,
+  serveBuiltPanel,
   sessionCookie,
 } from "./http-test-harness.ts";
 
@@ -66,16 +65,15 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       403,
     );
 
-    assert.equal(
-      (
-        await post(
-          "/api/tools/list_tasks",
-          {},
-          { Cookie: cookie, "X-Subagent-Platform": "1" },
-        )
-      ).status,
-      200,
-    );
+    const headers = {
+      Cookie: `other_ac_session=other; ${cookie}`,
+      "X-Subagent-Platform": "1",
+    };
+
+    const list = () => post("/api/tools/list_tasks", {}, headers);
+    assert.equal((await list()).status, 200);
+    assert.equal((await post("/api/logout", {}, headers)).status, 200);
+    assert.equal((await list()).status, 401);
   });
 
   test("health proves the admin token for a valid challenge only", async () => {
@@ -273,15 +271,9 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     );
   });
 
-  test("panel scope follows explicit and host context", async () => {
-    const {
-      client,
-      opener,
-      globalOpener,
-      ambientMeta,
-      checkSelectedTaskContext,
-      dir,
-    } = fixture;
+  async function checkPanelScope(client: typeof fixture.client) {
+    const { dir, globalOpener, ambientMeta, checkSelectedTaskContext } =
+      fixture;
 
     const open = await client.callTool({
       name: "open_subagent_platform",
@@ -291,29 +283,6 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     assert.deepEqual(panel(open).panel_scope, {
       conversation_id: null,
     });
-
-    // Opening data lists the newest task and counts the read completed rest.
-    const opened = (result: typeof open) => ({
-      tasks: (panel(result).tasks as { id: string }[]).map((task) => task.id),
-      counted: Object.values(
-        panel(result).read_completed as Record<string, number>,
-      ).reduce((total, count) => total + count, 0),
-    });
-
-    assert.deepEqual(opened(open), { tasks: ["unscoped"], counted: 3 });
-
-    assert.deepEqual(globalOpener._meta?.ui, {
-      resourceUri: (opener._meta as any).ui.resourceUri,
-      visibility: ["app"],
-    });
-
-    assert.deepEqual(globalOpener._meta?.["openai/ui"], {
-      entrypoints: [{ type: "global" }],
-    });
-
-    assert.deepEqual(globalOpener.inputSchema.properties, {});
-    assert.equal(globalOpener.inputSchema.additionalProperties, false);
-    assert.deepEqual(globalOpener.outputSchema, opener.outputSchema);
 
     const globalOpen = await client.callTool({
       name: globalOpener.name,
@@ -327,40 +296,17 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       conversation_id: null,
     });
 
-    assert.deepEqual(opened(globalOpen), { tasks: ["unscoped"], counted: 3 });
-
     const globalContext = await client.callTool({
       name: "get_panel_context",
       arguments: { conversation_id: null },
       _meta: ambientMeta,
     });
 
-    assert.deepEqual((panel(globalContext).result as any).panel_scope, {
-      conversation_id: null,
+    assert.deepEqual(panel(globalContext).result, {
+      panel_scope: { conversation_id: null },
     });
 
     await checkSelectedTaskContext(client);
-
-    // The launch target and the chat's work can be in different projects.
-    const scopedOpen = await client.callTool({
-      name: "open_subagent_platform",
-      arguments: { conversation_id: "conversation-c", repository: dir },
-    });
-
-    assert.deepEqual(panel(scopedOpen).panel_scope, {
-      conversation_id: "conversation-c",
-      repository: dir,
-      revision: "HEAD",
-    });
-
-    assert.deepEqual(opened(scopedOpen), {
-      tasks: ["other-project"],
-      counted: 0,
-    });
-
-    assert.equal(scopedOpen._meta?.conversation_id, "conversation-c");
-    assert.equal(open._meta?.bootstrap, undefined);
-    assert.equal(open._meta?.origin, undefined);
 
     const nativeOpen = await client.callTool({
       name: "open_subagent_platform",
@@ -372,11 +318,6 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       conversation_id: "conversation-a",
       repository: dir,
       revision: "HEAD",
-    });
-
-    assert.deepEqual(opened(nativeOpen), {
-      tasks: ["current-thread"],
-      counted: 0,
     });
 
     const nativeTasks = await client.callTool({
@@ -414,6 +355,64 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       repository: dir,
       revision: "HEAD",
     });
+
+    return { open, globalOpen, nativeOpen };
+  }
+
+  test("HTTP panel scope and opening data follow explicit and host context", async () => {
+    const { client, opener, globalOpener, dir } = fixture;
+    const { open, globalOpen, nativeOpen } = await checkPanelScope(client);
+
+    // Opening data lists the newest task and counts the read completed rest.
+    const opened = (result: typeof open) => ({
+      tasks: (panel(result).tasks as { id: string }[]).map((task) => task.id),
+      counted: Object.values(
+        panel(result).read_completed as Record<string, number>,
+      ).reduce((total, count) => total + count, 0),
+    });
+
+    assert.deepEqual(opened(open), { tasks: ["unscoped"], counted: 3 });
+
+    assert.deepEqual(globalOpener._meta?.ui, {
+      resourceUri: (opener._meta as any).ui.resourceUri,
+      visibility: ["app"],
+    });
+
+    assert.deepEqual(globalOpener._meta?.["openai/ui"], {
+      entrypoints: [{ type: "global" }],
+    });
+
+    assert.deepEqual(globalOpener.inputSchema.properties, {});
+    assert.equal(globalOpener.inputSchema.additionalProperties, false);
+    assert.deepEqual(globalOpener.outputSchema, opener.outputSchema);
+
+    assert.deepEqual(opened(globalOpen), { tasks: ["unscoped"], counted: 3 });
+
+    assert.deepEqual(opened(nativeOpen), {
+      tasks: ["current-thread"],
+      counted: 0,
+    });
+
+    // The launch target and the chat's work can be in different projects.
+    const scopedOpen = await client.callTool({
+      name: "open_subagent_platform",
+      arguments: { conversation_id: "conversation-c", repository: dir },
+    });
+
+    assert.deepEqual(panel(scopedOpen).panel_scope, {
+      conversation_id: "conversation-c",
+      repository: dir,
+      revision: "HEAD",
+    });
+
+    assert.deepEqual(opened(scopedOpen), {
+      tasks: ["other-project"],
+      counted: 0,
+    });
+
+    assert.equal(scopedOpen._meta?.conversation_id, "conversation-c");
+    assert.equal(open._meta?.bootstrap, undefined);
+    assert.equal(open._meta?.origin, undefined);
   });
 
   test("task start returns its panel selection and global scope", async () => {
@@ -483,16 +482,7 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
   });
 
   test("stdio preserves HTTP metadata, scope and task creation behavior", async (t) => {
-    const {
-      tools,
-      opener,
-      readUi,
-      globalOpener,
-      ambientMeta,
-      checkSelectedTaskContext,
-      checkGlobalCreation,
-      dir,
-    } = fixture;
+    const { tools, opener, readUi, checkGlobalCreation, dir } = fixture;
 
     const ui = await readUi();
 
@@ -629,67 +619,9 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
 
     assert.deepEqual(proxyUi.contents, ui.contents);
 
-    const unscopedProxyOpen = await stdio.callTool({
-      name: "open_subagent_platform",
-      arguments: {},
-    });
-
-    assert.deepEqual(panel(unscopedProxyOpen).panel_scope, {
-      conversation_id: null,
-    });
-
-    assert.equal(panel(unscopedProxyOpen).tasks, undefined);
-
-    const globalProxyOpen = await stdio.callTool({
-      name: globalOpener.name,
-      arguments: {},
-      _meta: ambientMeta,
-    });
-
-    assert.equal(globalProxyOpen.isError, undefined);
-
-    assert.deepEqual(panel(globalProxyOpen).panel_scope, {
-      conversation_id: null,
-    });
-
-    assert.equal(panel(globalProxyOpen).tasks, undefined);
-
-    const globalProxyContext = await stdio.callTool({
-      name: "get_panel_context",
-      arguments: { conversation_id: null },
-      _meta: ambientMeta,
-    });
-
-    assert.deepEqual((panel(globalProxyContext).result as any).panel_scope, {
-      conversation_id: null,
-    });
-
-    await checkSelectedTaskContext(stdio);
-
-    const nativeProxyOpen = await stdio.callTool({
-      name: "open_subagent_platform",
-      arguments: {},
-      _meta: { "openai/session": "conversation-a" },
-    });
-
-    assert.deepEqual(panel(nativeProxyOpen).panel_scope, {
-      conversation_id: "conversation-a",
-      repository: dir,
-      revision: "HEAD",
-    });
-
-    const nativeProxyTasks = await stdio.callTool({
-      name: "list_tasks",
-      arguments: {},
-      _meta: { "openai/session": "conversation-a" },
-    });
-
-    assert.deepEqual(
-      (panel(nativeProxyTasks).result as { id: string }[]).map(
-        (task) => task.id,
-      ),
-      ["current-thread"],
-    );
+    const { open, globalOpen } = await checkPanelScope(stdio);
+    assert.equal(panel(open).tasks, undefined);
+    assert.equal(panel(globalOpen).tasks, undefined);
 
     const proxyOpen = await stdio.callTool({
       name: "open_subagent_platform",
@@ -707,20 +639,6 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
     const proxyWorkers = await stdio.callTool({
       name: "list_workers",
       arguments: {},
-    });
-
-    const proxyFromDirectory = await stdio.callTool({
-      name: "open_subagent_platform",
-      arguments: { conversation_id: "proxy-first-use" },
-      _meta: {
-        "codex/sandbox-state-meta": { sandboxCwd: pathToFileURL(dir).href },
-      },
-    });
-
-    assert.deepEqual(panel(proxyFromDirectory).panel_scope, {
-      conversation_id: "proxy-first-use",
-      repository: dir,
-      revision: "HEAD",
     });
 
     const proxyStarted = await stdio.callTool({
@@ -794,15 +712,7 @@ async function changeService(t: TestContext, prefix: string) {
 
   const auth = new Auth("token");
 
-  const app = application(
-    c,
-    auth,
-    [codexHost],
-    "http://127.0.0.1:17317",
-    resolve("dist/app.html"),
-  );
-
-  const base = await listenOnLoopback(t, app);
+  const base = await serveBuiltPanel(t, c, auth);
 
   const task = (id: string, owner: string) => ({
     ...startSchema.parse({
@@ -856,7 +766,29 @@ async function changeService(t: TestContext, prefix: string) {
     return { task_ids, confirmation };
   };
 
-  return { c, auth, base, repository, task, userTool, prepareDeletion };
+  const connectProxy = async () => {
+    const { client } = await proxy(
+      t,
+      { data: repository },
+      {
+        SUBAGENT_PLATFORM_URL: base,
+        SUBAGENT_PLATFORM_TOKEN: auth.token,
+      },
+    );
+
+    return client;
+  };
+
+  return {
+    c,
+    auth,
+    base,
+    repository,
+    task,
+    userTool,
+    prepareDeletion,
+    connectProxy,
+  };
 }
 
 /** An open console event stream and a reader that consumes it. */
@@ -983,21 +915,61 @@ test("SSE requires authentication, streams each owner's revision on its changes 
   );
 });
 
+test("cancelling a proxy poll leaves later replies pending and other waits active", async (t) => {
+  const { c, task, connectProxy, userTool } = await changeService(
+    t,
+    "ac-poll-",
+  );
+
+  const client = await connectProxy();
+  const current = { ...task("a", "local"), conversation_id: "chat" };
+  c.store.save(current);
+  const { id: after } = c.store.eventOpaque(current, "test.started");
+
+  const waiting = userTool("local", "app_wait_for_updates", {
+    after: c.store.revision("local"),
+    wait_ms: 25000,
+  });
+
+  waiting.catch(() => {});
+  const stop = new AbortController();
+
+  // Fractional seconds can give the proxy a non-integer millisecond deadline.
+  const reading = client.callTool(
+    {
+      name: "list_messages",
+      arguments: { task_id: current.id, after, wait_seconds: 20.1234 },
+    },
+    undefined,
+    { signal: stop.signal },
+  );
+
+  await until(() => c.store.bus.listenerCount("change") === 2);
+  stop.abort();
+  await assert.rejects(reading);
+  await until(() => c.store.bus.listenerCount("event") === 0);
+  assert.equal(c.store.bus.listenerCount("change"), 1);
+
+  const reply = c.store.event(current, "agent.reply", {
+    text: "Late",
+    turn: 1,
+  });
+
+  assert.deepEqual(await waiting, { revision: c.store.revision("local") });
+
+  assert.deepEqual(
+    c.pendingUpdates.pending("local", "chat").map((e) => e.id),
+    [reply.id],
+  );
+});
+
 test("the proxy reports a committed deletion even if reclaiming space fails", async (t) => {
-  const { c, prepareDeletion, base, repository, auth } = await changeService(
+  const { c, prepareDeletion, connectProxy } = await changeService(
     t,
     "ac-delete-",
   );
 
-  const { client } = await proxy(
-    t,
-    { data: repository },
-    {
-      SUBAGENT_PLATFORM_URL: base,
-      SUBAGENT_PLATFORM_TOKEN: auth.token,
-    },
-  );
-
+  const client = await connectProxy();
   const deletion = await prepareDeletion(["first", "second"]);
   const db = c.store.database.client;
   const exec = db.exec.bind(db);
@@ -1063,15 +1035,7 @@ test("MCP 2.0 serves tools/resources without webhook capabilities on the authent
 
   t.onTestFinished(() => c.close());
 
-  const app = application(
-    c,
-    new Auth("token"),
-    [codexHost],
-    "http://127.0.0.1:17317",
-    resolve("dist/app.html"),
-  );
-
-  const base = await listenOnLoopback(t, app);
+  const base = await serveBuiltPanel(t, c, new Auth("token"));
 
   const rpc = async (
     method: string,

@@ -63,6 +63,12 @@ export const messageInput = taskId.extend({
   attachments: attachmentsSchema,
 });
 
+/** Request metadata supplied by the transport, separate from tool arguments. */
+export interface ToolRequest {
+  directory?: string;
+  signal?: AbortSignal;
+}
+
 /**
  * A tool whose handler receives its schema's parsed output. `run` uses method
  * syntax so any tool widens to `AnyTool` for name-based dispatch.
@@ -84,7 +90,7 @@ type Tool<S extends z.ZodType, R> = {
    * the host directory for `panel`. See withConversation.
    */
   conversation?: ConversationHints;
-  run(args: z.output<S>, hostDirectory?: string): R;
+  run(args: z.output<S>, request: ToolRequest): R;
 };
 
 export type ConversationHints = "chat" | "panel";

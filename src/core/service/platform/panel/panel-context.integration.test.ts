@@ -12,26 +12,7 @@ import type { ReadCompletedPaging } from "../../../shared/tasks/read-completed-p
 import { projectFixture } from "../../features/projects/projects-test-harness.ts";
 import { Control } from "../../features/tasks/runtime/control.ts";
 import { definitions, withConversation } from "../server/tools.ts";
-import type { AnyTool } from "../server/tools/definition.ts";
-import {
-  panelTaskList,
-  panelTasks,
-  resolvePanelContext,
-  taskPanelContext,
-} from "./panel-context.ts";
-
-/** The host hints a tool declares. The panel entrypoint always takes panel hints. */
-function hints(name: string) {
-  const tools: Record<string, AnyTool> = definitions(
-    {} as Control,
-    "alice",
-    testHost,
-  );
-
-  return name === "open_subagent_platform"
-    ? "panel"
-    : tools[name]?.conversation;
-}
+import { panelTaskList, resolvePanelContext } from "./panel-context.ts";
 
 async function fixture(t: TestContext) {
   const {
@@ -335,7 +316,14 @@ testDirectoryLinks(
 
     assert.deepEqual(
       await resolvePanelContext(f.c, "alice", { task_id: "selected" }),
-      taskPanelContext(selected),
+      {
+        panel_scope: {
+          conversation_id: "chat-a",
+          repository: a,
+          revision: "feature",
+        },
+        panel_selection: { task_id: "selected", tab: "chat" },
+      },
     );
 
     selected.status = "completed";
@@ -452,6 +440,11 @@ testDirectoryLinks(
 );
 
 test("host correlation honors explicit values and isolates supported tools", () => {
+  const tools = definitions({} as Control, "alice", testHost);
+
+  const hints = (name: string) =>
+    name === "open_subagent_platform" ? "panel" : tools[name]?.conversation;
+
   const host = { conversation: "session", directory: "file:///project" };
 
   for (const name of [
@@ -494,6 +487,11 @@ test("host correlation honors explicit values and isolates supported tools", () 
   );
 
   for (const name of ["open_subagent_platform", "get_panel_context"]) {
+    assert.deepEqual(
+      withConversation(hints(name), { task_id: "owned" }, host),
+      { task_id: "owned" },
+    );
+
     for (const conversation_id of [null, "another-chat"]) {
       assert.deepEqual(
         withConversation(hints(name), { conversation_id }, host),
@@ -552,67 +550,6 @@ test("an unregistered chat Git root is an add-project candidate without granting
   await assert.rejects(f.projects.resolve(repository), /outside allowed roots/);
 });
 
-test("explicit task panels ignore ambient chat and directory but reject explicit conflicts", async (t) => {
-  const f = await fixture(t);
-  const repository = await f.repo("task-repo");
-
-  const host = {
-    conversation: "ambient-chat",
-    directory: "file:///unrelated-project",
-  };
-
-  for (const selected of [
-    f.seed("task-owner-without-conversation-id", repository),
-    f.seed("another-chat", repository, { conversation_id: "task-chat" }),
-  ]) {
-    for (const name of ["open_subagent_platform", "get_panel_context"]) {
-      const args = withConversation(
-        hints(name),
-        { task_id: selected.id },
-        host,
-      );
-
-      assert.deepEqual(args, { task_id: selected.id });
-
-      assert.deepEqual(
-        await resolvePanelContext(f.c, "alice", args),
-        taskPanelContext(selected),
-      );
-
-      await assert.rejects(
-        resolvePanelContext(
-          f.c,
-          "alice",
-          withConversation(
-            hints(name),
-            {
-              task_id: selected.id,
-              conversation_id: "explicit-conflict",
-            },
-            host,
-          ),
-        ),
-        /different conversation/,
-      );
-    }
-  }
-});
-
-test("the panel's opening tasks carry their read state", async (t) => {
-  const f = await fixture(t);
-
-  const task = f.seed("task_read", await f.repo("repo"), {
-    status: "completed",
-  });
-
-  f.c.store.event(task, "agent.reply", { text: "Done", turn: 1 });
-
-  // A reload opens the panel from these tasks, before its list read returns.
-  const [opened] = panelTasks(f.c, "alice", {});
-  assert.equal(opened?.unread, true);
-  assert.equal(opened?.read_through, 0);
-});
-
 test("the task list leaves out read completed tasks unless asked, keeping included, pinned, blocked and newest ones", async (t) => {
   const f = await fixture(t);
   const a = await f.repo("a");
@@ -663,6 +600,10 @@ test("the task list leaves out read completed tasks unless asked, keeping includ
 
   const ids = (mode: "none" | "all") => {
     const list = panelTaskList(f.c, "alice", { include: ["included"] }, mode);
+
+    const unread = list.tasks.find((task) => task.id === "unread");
+    assert.equal(unread?.unread, true);
+    assert.equal(unread?.read_through, 0);
 
     return { ...list, tasks: list.tasks.map((task) => task.id) };
   };

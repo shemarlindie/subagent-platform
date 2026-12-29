@@ -159,7 +159,7 @@ export async function serve({
   const auth = new Auth(token);
 
   const panel = packagePath("dist/app.html");
-  const app = application(c, auth, hosts, origin, panel, panel, lanOrigins);
+  const app = application(c, auth, hosts, origin, panel, lanOrigins);
 
   // Reserve the listener before recovery can change durable tasks or launch workers.
   app.locals.ready = false;

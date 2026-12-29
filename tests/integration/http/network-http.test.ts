@@ -45,7 +45,6 @@ test.for([
       [codexHost],
       origin,
       html,
-      html,
       network ? [lanOrigin] : [],
     );
 

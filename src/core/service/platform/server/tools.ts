@@ -11,6 +11,7 @@ import type {
   AnyTool,
   ConversationHints,
   ToolContext,
+  ToolRequest,
 } from "./tools/definition.ts";
 import { userTools } from "./tools/user-tools.ts";
 
@@ -134,8 +135,7 @@ export async function callTool(
   args: unknown,
   host: ToolContext["host"],
   authority: InputAuthority = "parent",
-  hostDirectory?: string,
-  userRoute = false,
+  request: ToolRequest & { userRoute?: boolean } = {},
 ) {
   const tools = definitions(c, owner, host, authority);
   const d = Object.hasOwn(tools, name) ? tools[name] : undefined;
@@ -143,7 +143,9 @@ export async function callTool(
   return observeTool(
     d ? name : "unknown",
     async () => {
-      if (userRoute && !d?.userOnly) throw new Error("Unknown user tool");
+      if (request.userRoute && !d?.userOnly) {
+        throw new Error("Unknown user tool");
+      }
 
       if (d?.userOnly && authority !== "user") {
         throw new Error("User tools require a user interface");
@@ -152,9 +154,10 @@ export async function callTool(
       if (!d) throw new Error("Unknown tool");
 
       return withoutPrivateTaskState(
-        await d.run(d.schema.parse(args ?? {}), hostDirectory),
+        await d.run(d.schema.parse(args ?? {}), request),
       );
     },
     d?.readOnly === true,
+    request.signal,
   );
 }
