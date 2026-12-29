@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
@@ -13,6 +13,7 @@ import {
   git,
   gitBytes,
 } from "../../../../core/service/features/workspaces/git.ts";
+import { readRegularFile } from "../../../../core/service/platform/filesystem/regular-file.ts";
 import { claudeSettingsSchema } from "../../shared/settings.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 
@@ -21,21 +22,21 @@ const maxBytes = 1024 * 1024;
 async function readSource(root: string, file: string) {
   const path = join(root, file);
 
-  const entry = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
-  });
+  const entry = await lstat(path, { bigint: true }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    },
+  );
 
   if (!entry) return;
 
-  if (
-    !entry.isFile() ||
-    entry.size > maxBytes ||
-    (await realpath(path)) !== path
-  ) {
+  const text = await readRegularFile(path, entry, maxBytes, "canonical");
+
+  if (text === undefined) {
     throw new Error(`Verify the Claude settings file at ${path}.`);
   }
 
-  return readFile(path, "utf8");
+  return text;
 }
 
 /** Read the exact blob without checking it out or invoking a Git filter. */
