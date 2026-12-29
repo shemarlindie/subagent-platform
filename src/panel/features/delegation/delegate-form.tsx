@@ -150,7 +150,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
         }
 
         return result;
-      }, true);
+      });
 
       if (!finished) setPrompt(undefined);
     },

@@ -23,10 +23,10 @@ export function saveSettings(
       if (Object.keys(set).length) {
         await controller.tool("update_settings", { set });
       }
+
+      return false;
     },
-    false,
     () => saved({ opened: settings.values, values: submitted }),
-    false,
   );
 }
 
@@ -45,7 +45,6 @@ export function importSettings(
         { document },
       ));
     },
-    false,
     () =>
       imported(
         ignored.length
