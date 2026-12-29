@@ -20,8 +20,10 @@ an unreadable transcript, fail the turn and keep your message for another try.
 A Codex worker's child agents can keep running after it replies. Their results
 don't wake it, so ask it to check on them.
 
-A worktree that was removed is created again from its branch, or from the
-original commit if the branch is gone.
+The service recreates a removed worktree from its branch, or from the original
+commit if the branch is gone. It stops if Git still lists the task branch
+elsewhere, or the missing worktree has another branch, a detached HEAD or staged
+changes. Restore the folder and check your work before retrying.
 
 ## Reconnect after a restart
 

@@ -5,6 +5,7 @@ import {
   mkdir,
   readFile,
   realpath,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -46,6 +47,40 @@ testDirectoryLinks(
     await git(outer, ["show-ref", "--verify", `refs/heads/${saved.branch}`]);
   },
 );
+
+test("cleanup keeps a moved worktree's registration and deletes only an unused branch", async (t) => {
+  const dir = await realpath(await testDirectory(t, "missing-worktree-"));
+  const repository = join(dir, "repo");
+  await copyCommittedRepository(repository);
+  const workspaces = new Workspaces(join(dir, "trees"), [repository]);
+  const saved = task();
+  saved.workspace_strategy = "worktree";
+  saved.repository = repository;
+  const plan = await workspaces.plan(saved, "test/", () => false);
+  await workspaces.materialize(saved, plan);
+  const moved = join(dir, "moved");
+  await writeFile(join(plan.workspace, "file"), "staged");
+  await git(plan.workspace, ["add", "file"]);
+  await rename(plan.workspace, moved);
+
+  assert.equal(await workspaces.removeCleanWorktree(saved), true);
+  saved.workspace_removed = true;
+  const restore = await workspaces.plan(saved, "test/", () => false);
+  await assert.rejects(workspaces.materialize(saved, restore), /staged/);
+  const review = await workspaces.deletion(saved);
+  assert.equal(review.retained?.branch, saved.branch);
+  await workspaces.discard(saved, review.version);
+  assert.equal(await git(moved, ["show", ":file"]), "staged");
+
+  await rename(moved, plan.workspace);
+  await git(repository, ["worktree", "remove", "--force", plan.workspace]);
+  assert.equal(await workspaces.removeCleanWorktree(saved), true);
+  await assert.rejects(workspaces.discard(saved, review.version), /changed/);
+  const current = await workspaces.deletion(saved);
+  assert.equal(current.branch, saved.branch);
+  await workspaces.discard(saved, current.version);
+  assert.equal((await workspaces.deletion(saved)).branch, undefined);
+});
 
 test("git runs no hook or fsmonitor from repository config", async (t) => {
   const dir = await testDirectory(t, "workspace-git-");
@@ -158,7 +193,17 @@ test("inspecting creation and restoration pins the revision without running a Gi
 
   assert.equal(await readFile(marker, "utf8"), first + first);
 
-  await git(reviewed.workspace, ["switch", "-c", "other"]);
+  const moved = join(dir, "moved");
+
+  for (const args of [["-c", "other"], ["--detach"]]) {
+    await git(reviewed.workspace, ["switch", ...args]);
+    await rename(reviewed.workspace, moved);
+    await assert.rejects(workspaces.materialize(candidate, restore), /branch/);
+    await rename(moved, reviewed.workspace);
+  }
+
+  assert.ok(candidate.branch);
+  await git(reviewed.workspace, ["switch", candidate.branch]);
   await rm(reviewed.workspace, { recursive: true });
   await workspaces.materialize(candidate, restore);
   assert.equal(await readFile(marker, "utf8"), first.repeat(3));

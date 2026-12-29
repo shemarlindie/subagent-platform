@@ -167,9 +167,10 @@ Code and **Projects → View archived tasks** in Codex.
 
 ### Delete tasks
 
-**Delete task** removes the task's history and recorded edits, its local branch,
-and its worktree with any uncommitted changes. Project files and remote branches
-stay.
+**Delete task** removes the task's history and recorded edits. Review the local
+branches and worktrees marked for deletion, including any uncommitted changes.
+**Will remain** lists resources the service keeps, such as a branch still in use
+after a worktree moved. Project files and remote branches stay.
 
 **Also delete the agent task** removes the worker's own session too. For Codex,
 that includes its child sessions and generated images. Review the list before

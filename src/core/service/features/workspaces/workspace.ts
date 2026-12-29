@@ -8,18 +8,14 @@ import {
   isMissingPathError,
 } from "../../platform/filesystem/entry-at.ts";
 import { logEvent } from "../../platform/logging/logger.ts";
-import {
-  gitWorktrees,
-  listedWorktrees,
-  missingCheckout,
-  worktreeMain,
-} from "./checkout.ts";
+import { listedWorktrees, missingCheckout, worktreeMain } from "./checkout.ts";
 import { git, gitState, gitWorkTreeRoot, WORKTREE_NEEDS_GIT } from "./git.ts";
 import { branchTip, workspaceDeletion } from "./workspace-deletion.ts";
 import { worktreeChanges } from "./worktree-changes.ts";
 import {
   filterVersion,
   inspectExisting,
+  replaceableRegistration,
   verifyWorktree,
   type WorkspacePlan,
 } from "./worktree-plan.ts";
@@ -330,19 +326,14 @@ export class Workspaces {
     let from: "branch" | "base" | undefined;
 
     if (t.workspace) {
-      const registrations = await gitWorktrees(repository);
-      const registered = registrations.some((row) => row.path === workspace);
-
-      const elsewhere = registrations.some(
-        (row) => row.branch === branch && row.path !== workspace,
-      );
-
-      // Replace only the missing registration. Never remove a checkout that reappeared.
-      if (registered && !elsewhere) add.push("--force");
       const tip = await branchTip(repository, branch);
 
       if ((tip ?? t.base_commit) !== commit) {
         throw new Error("The worktree revision changed. Review it again.");
+      }
+
+      if (await replaceableRegistration(repository, workspace, branch)) {
+        add.push("--force");
       }
 
       from = tip ? "branch" : "base";
@@ -375,11 +366,13 @@ export class Workspaces {
 
   /** Archive cleanup keeps the branch and leaves dirty worktrees in place. */
   async removeCleanWorktree(task: Task) {
-    const { worktree } = await workspaceDeletion(task, this.root);
+    const { worktree, retained } = await workspaceDeletion(task, this.root);
 
-    if (!worktree) {
+    if (retained?.worktree) {
       throw new Error("Cannot verify the archived worktree for removal.");
     }
+
+    if (!worktree) return true;
 
     const dirty = await git(worktree, [
       "status",

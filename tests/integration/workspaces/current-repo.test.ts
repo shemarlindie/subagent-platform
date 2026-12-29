@@ -7,7 +7,10 @@ import { test, type TestContext } from "vitest";
 
 import { task } from "../../../dev/service/fixture-provider-test-helpers.ts";
 import { readMessages } from "../../../src/core/service/features/tasks/conversation/message-poll.ts";
-import { startSchema } from "../../../src/core/shared/tasks/model.ts";
+import {
+  startSchema,
+  type Start,
+} from "../../../src/core/shared/tasks/model.ts";
 import { testHost } from "../../support/helpers.ts";
 import { git, workspaceFixture } from "./workspace-test-harness.ts";
 
@@ -16,7 +19,14 @@ async function setup(context: TestContext) {
     "tracked.txt": "committed content\n",
   });
 
-  return { ...fixture, git: git.bind(null, fixture.repo) };
+  const start = (description: string, options: Partial<Start> = {}) =>
+    fixture.c.start(
+      "alice",
+      { repository: fixture.repo, title: description, description, ...options },
+      testHost,
+    );
+
+  return { ...fixture, start, git: git.bind(null, fixture.repo) };
 }
 
 async function dirty(repo: string, git: (...args: string[]) => string) {
@@ -72,17 +82,10 @@ test("current repository review prompts leave out the working tree diff", async 
 
   const before = s.git("status", "--porcelain");
 
-  const started = await s.c.start(
-    "alice",
-    {
-      repository: s.repo,
-      title: "Review my uncommitted edits",
-      description: "Review my uncommitted edits",
-      provider: "fixture",
-      workspace_strategy: "current_repo",
-    },
-    testHost,
-  );
+  const started = await s.start("Review my uncommitted edits", {
+    provider: "fixture",
+    workspace_strategy: "current_repo",
+  });
 
   const completed = await s.done(started.id);
   assert.equal(completed.status, "completed", completed.error);
@@ -131,17 +134,7 @@ test("current repository settings persist, are owner-scoped, and allow task over
   );
 
   assert.equal(
-    (
-      await s.c.start(
-        "alice",
-        {
-          repository: s.repo,
-          title: "Review defaults",
-          description: "Review defaults",
-        },
-        testHost,
-      )
-    ).workspace_strategy,
+    (await s.start("Review defaults")).workspace_strategy,
     "current_repo",
   );
 
@@ -163,26 +156,11 @@ test("current repository settings persist, are owner-scoped, and allow task over
     "current_repo",
   );
 
-  const inherited = await s.c.start(
-    "alice",
-    {
-      repository: s.repo,
-      title: "Review",
-      description: "Review",
-    },
-    testHost,
-  );
+  const inherited = await s.start("Review");
 
-  const overridden = await s.c.start(
-    "alice",
-    {
-      repository: s.repo,
-      title: "Implement",
-      description: "Implement",
-      workspace_strategy: "current_repo",
-    },
-    testHost,
-  );
+  const overridden = await s.start("Implement", {
+    workspace_strategy: "current_repo",
+  });
 
   assert.equal(inherited.workspace_strategy, "worktree");
   assert.equal(overridden.workspace_strategy, "current_repo");
@@ -251,18 +229,11 @@ test("current repository write profiles edit the checkout while preserving unrel
     };
   };
 
-  const started = await s.c.start(
-    "alice",
-    {
-      repository: s.repo,
-      title: "Update implementation.ts",
-      description: "Update implementation.ts",
-      provider: "fixture",
-      worker_profile: "implementer",
-      workspace_strategy: "current_repo",
-    },
-    testHost,
-  );
+  const started = await s.start("Update implementation.ts", {
+    provider: "fixture",
+    worker_profile: "implementer",
+    workspace_strategy: "current_repo",
+  });
 
   const completed = await s.done(started.id);
   assert.equal(completed.status, "completed", completed.error);

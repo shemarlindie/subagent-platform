@@ -7,7 +7,7 @@ import type { RetainedWorktree } from "../../../shared/tasks/deletion-contract.t
 import type { Task } from "../../../shared/tasks/model.ts";
 import { entryAt } from "../../platform/filesystem/entry-at.ts";
 import { pathSymlinks } from "../../platform/filesystem/path-symlinks.ts";
-import { commonDirectory, missingCheckout } from "./checkout.ts";
+import { commonDirectory, gitWorktrees, missingCheckout } from "./checkout.ts";
 import { git, gitRepositoryRoot, gitWorkTreeRoot } from "./git.ts";
 
 type WorkspaceDeletion = {
@@ -39,10 +39,10 @@ export async function workspaceDeletion(
     !task.branch ||
     dirname(resolve(task.workspace)) !== root
   ) {
-    return retain(task, await missingCheckout(repository));
+    return keepUnverified(task, await missingCheckout(repository));
   }
 
-  if (!(await isCheckoutRoot(repository))) return retain(task, true);
+  if (!(await isCheckoutRoot(repository))) return keepUnverified(task, true);
 
   const expectedPath = resolve(task.workspace);
 
@@ -59,30 +59,12 @@ export async function workspaceDeletion(
       );
     }
 
-    const actual = await realpath(task.workspace);
-
-    if (
-      actual !== join(await realpath(root), basename(expectedPath)) ||
-      (await gitRepositoryRoot(actual)) !== actual
-    ) {
-      throw new Error("The task's worktree location changed.");
-    }
-
-    const [branch, common] = await Promise.all([
-      git(actual, ["symbolic-ref", "--quiet", "HEAD"]),
-      commonDirectory(actual),
-    ]);
-
-    if (
-      branch.trim() !== `refs/heads/${task.branch}` ||
-      common !== repositoryCommon
-    ) {
-      throw new Error(
-        "The worktree now belongs to a different branch or repository.",
-      );
-    }
-
-    worktree = actual;
+    worktree = await ownedWorktree(
+      root,
+      task.workspace,
+      task.branch,
+      repositoryCommon,
+    );
   }
 
   const tip = await branchTip(repository, task.branch);
@@ -92,6 +74,16 @@ export async function workspaceDeletion(
     throw new Error(
       "The task's deleted branch was recreated. It will be kept.",
     );
+  }
+
+  // A missing folder may have moved. Removing its Git registration would
+  // break the moved checkout and discard its index, even without --force.
+  if (
+    tip &&
+    !worktree &&
+    (await gitWorktrees(repository)).some((row) => row.branch === task.branch)
+  ) {
+    return keep({ branch: task.branch });
   }
 
   return {
@@ -120,6 +112,39 @@ export async function workspaceDeletion(
   };
 }
 
+/** Verify both the managed folder and the checkout Git associates with it. */
+async function ownedWorktree(
+  root: string,
+  workspace: string,
+  expectedBranch: string,
+  repositoryCommon: string,
+) {
+  const actual = await realpath(workspace);
+
+  if (
+    actual !== join(await realpath(root), basename(resolve(workspace))) ||
+    (await gitRepositoryRoot(actual)) !== actual
+  ) {
+    throw new Error("The task's worktree location changed.");
+  }
+
+  const [branch, common] = await Promise.all([
+    git(actual, ["symbolic-ref", "--quiet", "HEAD"]),
+    commonDirectory(actual),
+  ]);
+
+  if (
+    branch.trim() !== `refs/heads/${expectedBranch}` ||
+    common !== repositoryCommon
+  ) {
+    throw new Error(
+      "The worktree now belongs to a different branch or repository.",
+    );
+  }
+
+  return actual;
+}
+
 /** Git can discover another repository through a redirect or an enclosing checkout. */
 async function isCheckoutRoot(repository: string) {
   return (
@@ -130,13 +155,15 @@ async function isCheckoutRoot(repository: string) {
 }
 
 /** Keep the recorded resources without changing Git. */
-function retain(task: Task, missing: boolean) {
-  const retained: RetainedWorktree = {
+function keepUnverified(task: Task, missing: boolean) {
+  return keep({
     ...(missing && { missingCheckout: true }),
     ...(!task.workspace_removed ? { worktree: task.workspace } : {}),
     ...(!task.branch_deleted ? { branch: task.branch } : {}),
-  };
+  });
+}
 
+function keep(retained: RetainedWorktree) {
   return { retained, version: JSON.stringify(retained) };
 }
 
