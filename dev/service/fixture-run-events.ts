@@ -3,10 +3,8 @@ import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { RunContext } from "../../src/core/service/features/providers/types.ts";
 import type { EventPayloadMap } from "../../src/core/shared/events/event-contract.ts";
 import type { ActivityContent } from "../../src/core/shared/providers/activity/types.ts";
-import {
-  claudeActivityPresentation,
-  decodeClaudeActivityContent,
-} from "../../src/providers/claude/service/events/activity.ts";
+import { claudeActivityPresentation } from "../../src/providers/claude/service/events/activity.ts";
+import { decodeClaudeActivityContent } from "../../src/providers/claude/service/events/content.ts";
 import {
   applyFixtureFieldOverrides,
   fixtureActivityPayload,

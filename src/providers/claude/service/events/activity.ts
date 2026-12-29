@@ -15,8 +15,6 @@ import {
   sessionWritesLostSummary,
 } from "./system-notices.ts";
 
-export { decodeClaudeActivityContent } from "./content.ts";
-
 const string = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 type ActivityEvent = { type: string; data: object; rawResponse?: SDKMessage };
