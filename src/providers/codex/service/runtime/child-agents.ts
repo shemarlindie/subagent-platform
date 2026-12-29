@@ -163,11 +163,7 @@ export function childAgents(
 
     sources.set(id, source);
     if (thread.name) titles.set(id, thread.name);
-    const retained = state.retained;
-
-    if (retained && !retained.children.includes(id)) {
-      retained.children.push(id);
-    }
+    state.retained?.children.add(id);
 
     return (await listTurns(client, id))
       .filter((turn) => trackTurn(id, turn))

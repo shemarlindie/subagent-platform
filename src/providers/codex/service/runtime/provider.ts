@@ -227,7 +227,7 @@ export class CodexProvider implements Provider {
 
       state = {
         policy: { model },
-        observed: [],
+        items: new Map(),
         baseline: baseline(task),
         promptId: ctx.execution.submissionId ?? randomUUID(),
         dispatched: false,
