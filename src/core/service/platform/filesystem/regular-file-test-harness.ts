@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { promises as fs } from "node:fs";
 import {
   appendFile,
   open,
@@ -10,24 +9,25 @@ import {
 
 import { vi } from "vitest";
 
-/** Edit after a real short read. The suite spies on node:fs/promises. */
-export async function checkChangedReads(
+/** Use the suite’s open spy to force a short first read with and without an edit. */
+export async function checkShortReads(
   path: string,
   content: string,
-  rejected: () => Promise<void>,
+  check: (changed: boolean) => Promise<void>,
 ) {
   for (const edit of [
+    undefined,
     () => appendFile(path, " "),
     () => truncate(path, Buffer.byteLength(content) - 1),
     () => utimes(path, 0, 0),
   ]) {
     await writeFile(path, content);
-    const file = await fs.open(path, "r");
+    const file = await open(path, "r");
     const read = file.read.bind(file);
 
     vi.spyOn(file, "read").mockImplementationOnce(async (options) => {
       const part = await read({ ...options, length: 1 });
-      await edit();
+      await edit?.();
 
       return part;
     });
@@ -35,7 +35,7 @@ export async function checkChangedReads(
     vi.mocked(open).mockResolvedValueOnce(file);
 
     try {
-      await rejected();
+      await check(!!edit);
       assert.equal(file.fd, -1);
     } finally {
       await file.close();

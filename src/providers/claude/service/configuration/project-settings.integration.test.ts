@@ -7,7 +7,7 @@ import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { directoryLink } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import { git } from "../../../../core/service/features/workspaces/git.ts";
-import { checkChangedReads } from "../../../../core/service/platform/filesystem/regular-file-test-harness.ts";
+import { checkShortReads } from "../../../../core/service/platform/filesystem/regular-file-test-harness.ts";
 import { claudeProjectSettings } from "./project-settings.ts";
 
 vi.mock("node:fs/promises", { spy: true });
@@ -68,10 +68,6 @@ it("a changed settings file cannot count as a match even when its JSON still agr
   await mkdir(join(workspace, ".claude"), { recursive: true });
   await writeFile(path, json);
   expect((await inspect(context)).exception).toBeTruthy();
-  await writeFile(join(repository, file), json);
-  await writeFile(path, json.padEnd(1024 * 1024));
-  expect((await inspect(context)).exception).toBeUndefined();
-  await writeFile(path, json.padEnd(1024 * 1024 + 1));
 
   const rejected = async () => {
     await expect(inspect(context)).rejects.toThrow(
@@ -79,9 +75,17 @@ it("a changed settings file cannot count as a match even when its JSON still agr
     );
   };
 
+  const source = join(repository, file);
+
+  await writeFile(path, json.padEnd(1024 * 1024));
+
+  await checkShortReads(source, json + " ", async (changed) => {
+    if (changed) return rejected();
+    expect((await inspect(context)).exception).toBeUndefined();
+  });
+
+  await writeFile(path, json.padEnd(1024 * 1024 + 1));
   await rejected();
-  await writeFile(path, json);
-  await checkChangedReads(join(repository, file), json + " ", rejected);
 
   const settings = join(workspace, ".claude");
   await rename(settings, join(workspace, "aside"));

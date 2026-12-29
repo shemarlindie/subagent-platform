@@ -19,9 +19,8 @@ import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 
 const maxBytes = 1024 * 1024;
 
-async function readSource(root: string, file: string) {
-  const path = join(root, file);
-
+/** Only a missing initial entry counts as absent. Later failures stop comparison. */
+async function readSource(path: string) {
   const entry = await lstat(path, { bigint: true }).catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw error;
@@ -80,16 +79,15 @@ async function differingSettings({
   const differences = [];
 
   for (const file of [".claude/settings.json", ".claude/settings.local.json"]) {
-    const source = checked(
-      await readSource(repository, file),
-      join(repository, file),
-    );
+    const sourcePath = join(repository, file);
+    const workspacePath = join(workspace, file);
+    const source = checked(await readSource(sourcePath), sourcePath);
 
     const other = checked(
       commit
         ? await atRevision(repository, commit, file)
-        : await readSource(workspace, file),
-      join(workspace, file),
+        : await readSource(workspacePath),
+      workspacePath,
     );
 
     if (Object.keys(other).length && !isDeepStrictEqual(source, other)) {

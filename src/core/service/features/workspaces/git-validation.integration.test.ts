@@ -13,7 +13,7 @@ import { afterEach, beforeEach, test, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { windowsCommand } from "../../../../../tests/support/windows-command.ts";
-import { checkChangedReads } from "../../platform/filesystem/regular-file-test-harness.ts";
+import { checkShortReads } from "../../platform/filesystem/regular-file-test-harness.ts";
 import {
   gitPointer,
   gitRepositoryRoot,
@@ -208,12 +208,11 @@ test("Git pointers must be regular files within 16 KiB throughout the read", asy
   await assert.rejects(gitPointer(path), { code: "ENOENT" });
   assert.equal(await gitPointer(directory), undefined);
   const target = "gitdir: ".padEnd(16 * 1024 - 2, "x");
-  await writeFile(path, target + "\r\n");
-  assert.equal(await gitPointer(path), target);
+
+  await checkShortReads(path, target + "\r\n", async (changed) => {
+    assert.equal(await gitPointer(path), changed ? undefined : target);
+  });
+
   await writeFile(path, target + "x\r\n");
   assert.equal(await gitPointer(path), undefined);
-
-  await checkChangedReads(path, "gitdir: worktrees/task\n", async () => {
-    assert.equal(await gitPointer(path), undefined);
-  });
 });

@@ -68,7 +68,7 @@ function fileStem(source: string) {
 const validContent = (bytes: Buffer, type: VisualType, name: string) =>
   fileMime(bytes, name) === (isImageVisual(type) ? type : undefined);
 
-/** Read the resolved file once, before validating or publishing any bytes. */
+/** Reads a bounded visual and rejects detected changes. */
 function readVisual(path: string) {
   const entry = lstatSync(path, { bigint: true });
 
@@ -88,31 +88,25 @@ function readVisual(path: string) {
   const fd = openSync(path, OPEN_FLAGS);
 
   try {
-    const verify = () => {
-      if (
-        realPath(path) !== path ||
-        !sameFile(entry, fstatSync(fd, { bigint: true })) ||
-        !sameFile(entry, lstatSync(path, { bigint: true }))
-      ) {
-        throw changed();
-      }
-    };
+    const matches = () =>
+      realPath(path) === path &&
+      sameFile(entry, fstatSync(fd, { bigint: true })) &&
+      sameFile(entry, lstatSync(path, { bigint: true }));
 
-    verify();
-    // Allow short reads and reserve one byte to detect growth, even at the limit.
+    if (!matches()) throw changed();
+
+    // One extra byte detects growth even if the file shrinks before the final check.
     const size = Number(entry.size);
     const bytes = Buffer.alloc(size + 1);
     let offset = 0;
 
-    while (offset <= size) {
-      const count = readSync(fd, bytes, offset, bytes.length - offset, null);
+    while (offset < bytes.length) {
+      const count = readSync(fd, bytes, { offset });
       if (!count) break;
       offset += count;
     }
 
-    if (offset !== size) throw changed();
-
-    verify();
+    if (offset !== size || !matches()) throw changed();
 
     return bytes.subarray(0, size);
   } finally {
@@ -164,10 +158,7 @@ export class Visuals {
     return join(this.folders(taskId).published, file);
   }
 
-  /**
-   * Shows the file at `path` in the task's staging folder, where a relative
-   * path resolves.
-   */
+  /** Shows a worker file. Relative paths start in the task's staging folder. */
   showStaged(t: Task, title: string, path: string, replaces?: number) {
     const { staging } = this.folders(t.id);
     const requested = resolve(staging, path);
@@ -192,11 +183,9 @@ export class Visuals {
   }
 
   /**
-   * Shows an HTML, SVG, PNG or JPEG file in Chat and returns the visual's
-   * number. Reads the resolved `path` and uses `source` for the name and type.
-   * With `replaces`, the new version takes that visual's place and number.
-   * Rejects unsupported types, oversized files, detected changes during the
-   * read and numbers the task hasn't shown.
+   * Copies and records the file at the resolved `path`. The `source` supplies
+   * the name and type even when a provider passes a link. Replacements keep
+   * their visual number.
    */
   private publish(
     t: Task,

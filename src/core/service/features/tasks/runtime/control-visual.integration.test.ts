@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
+import { openSync, readSync } from "node:fs";
 import {
-  appendFileSync,
-  fstatSync,
-  openSync,
-  readSync,
-  truncateSync,
-  utimesSync,
-} from "node:fs";
-import {
+  appendFile,
   readdir,
   rename,
   rm,
@@ -195,15 +189,19 @@ test("only a stable staged file at or below the limit reaches publication", () =
   withWorker(async ({ ctx, store, taskId, staged, file, dir }) => {
     const path = staged("photo.jpg");
     const limit = 50 * 1024 * 1024;
-    const jpeg = Buffer.alloc(limit);
-    jpeg.set([0xff, 0xd8, 0xff]);
-    jpeg.set([0xff, 0xd9], limit - 2);
-    await writeFile(path, jpeg);
+    const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
+    await writeFile(path, Buffer.from([0xff, 0xd8, 0xff]));
+    await truncate(path, limit - 2);
+    await appendFile(path, Buffer.from([0xff, 0xd9]));
+
+    vi.mocked(readSync).mockImplementationOnce((fd, buffer) =>
+      fs.readSync(fd, buffer, { length: 1 }),
+    );
+
     assert.equal(ctx.visualShown("Photo", path), 1);
     const published = ctx.visuals.published;
     assert.equal((await stat(join(published, file(0)))).size, limit);
 
-    const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
     const source = staged("chart.svg");
     const outside = join(dir, "other.svg");
     await writeFile(source, "chart");
@@ -213,22 +211,22 @@ test("only a stable staged file at or below the limit reaches publication", () =
     assert.throws(show, /changed while it was read/);
 
     for (const edit of [
-      () => appendFileSync(source, "!"),
-      () => truncateSync(source, 1),
-      () => utimesSync(source, 0, 0),
+      () => fs.appendFileSync(source, "!"),
+      () => fs.truncateSync(source, 1),
+      () => fs.utimesSync(source, 0, 0),
     ]) {
       let held = -1;
 
       vi.mocked(readSync).mockImplementationOnce((fd, buffer) => {
         held = fd;
-        const count = fs.readSync(fd, buffer, 0, 1, null);
+        const count = fs.readSync(fd, buffer, { length: 1 });
         edit();
 
         return count;
       });
 
       assert.throws(show, /changed while it was read/);
-      assert.throws(() => fstatSync(held), { code: "EBADF" });
+      assert.throws(() => fs.fstatSync(held), { code: "EBADF" });
     }
 
     await rename(ctx.visuals.staging, join(dir, "aside"));

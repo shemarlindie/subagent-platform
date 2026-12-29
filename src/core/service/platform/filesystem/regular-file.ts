@@ -49,22 +49,15 @@ export async function readRegularFile(
     const bytes = Buffer.alloc(size + 1);
     let offset = 0;
 
-    while (offset <= size) {
-      const { bytesRead } = await file.read({
-        buffer: bytes,
-        offset,
-        length: bytes.length - offset,
-      });
-
+    while (offset < bytes.length) {
+      const { bytesRead } = await file.read({ buffer: bytes, offset });
       if (!bytesRead) break;
       offset += bytesRead;
     }
 
-    if (offset === size && (await matches())) {
-      return bytes.toString("utf8", 0, size);
-    }
+    if (offset !== size || !(await matches())) return;
 
-    return undefined;
+    return bytes.toString("utf8", 0, size);
   } finally {
     await file.close();
   }
