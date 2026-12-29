@@ -1,9 +1,10 @@
-import type { Delivery } from "../../../../../core/shared/tasks/model.ts";
 import type { Controller } from "../../../../app/state/controller.ts";
 import type { Task } from "../../../../app/state/types.ts";
 import { errorMessage } from "../../../../shared/utils/error-message.ts";
 import { draftFileIds } from "../../../attachments/draft-file.ts";
 import { loadedFiles } from "../../../attachments/loaded-files.ts";
+
+export type ComposerDelivery = "steer" | "queue";
 
 /**
  * Sends the task's composer draft and files, once the files load, and records
@@ -13,8 +14,8 @@ import { loadedFiles } from "../../../attachments/loaded-files.ts";
 export async function sendDraft(
   controller: Controller,
   task: Task,
-  delivery: Delivery,
-  onStart?: () => void,
+  delivery: ComposerDelivery,
+  onStart: () => void,
 ) {
   const { session } = controller;
 
@@ -28,11 +29,10 @@ export async function sendDraft(
 
   if (!message || composerSending || controller.getSnapshot().busy) return;
 
-  onStart?.();
+  onStart();
 
   session.update("task", task.id, {
     composerSending: true,
-    composerStopping: delivery === "interrupt",
     composerError: undefined,
   });
 
@@ -73,7 +73,6 @@ export async function sendDraft(
   session.update("task", task.id, {
     composerError: failure,
     composerSending: undefined,
-    composerStopping: undefined,
   });
 }
 

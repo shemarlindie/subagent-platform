@@ -116,23 +116,14 @@ test("on an idle task, Enter sends the message, which starts the next turn", asy
   type("Next, add tests");
   fireEvent.keyDown(composer, { key: "Enter" });
 
-  await waitFor(() =>
-    expect(sent(tool)).toEqual([
-      [
-        "app_send_message",
-        {
-          task_id: "task-1",
-          message: "Next, add tests",
-          delivery: "steer",
-          request_id: expect.any(String),
-        },
-      ],
-    ]),
-  );
+  await waitFor(() => expect(composer.value).toBe(""));
 
-  await waitFor(() =>
-    assert.equal((composer as HTMLTextAreaElement).value, ""),
-  );
+  expect(tool).toHaveBeenCalledExactlyOnceWith("app_send_message", {
+    task_id: "task-1",
+    message: "Next, add tests",
+    delivery: "steer",
+    request_id: expect.any(String),
+  });
 
   // Shift+Enter is a new line, and Tab and Esc keep their usual roles.
   type("Two");
@@ -143,7 +134,7 @@ test("on an idle task, Enter sends the message, which starts the next turn", asy
   assert.ok(view.getByRole("button", { name: "Send" }));
 });
 
-test("while the worker waits for input, Enter and Ctrl+Enter only queue", async () => {
+test("Ctrl+Enter queues while the worker waits for input", async () => {
   const { tool, type, view } = setup({
     status: "waiting",
     pending_input: { id: "r", tool: "Bash", kind: "permission", input: {} },
@@ -300,7 +291,8 @@ test("Stop moves continuously between expanded and collapsed composer layouts an
 });
 
 test("composer visibility is remembered separately for each task", () => {
-  const { view, type, updateTask } = setup();
+  const chat = setup();
+  const { view, type, updateTask } = chat;
   type("First task draft");
   fireEvent.click(view.getByRole("button", { name: "Hide composer" }));
 
@@ -313,11 +305,7 @@ test("composer visibility is remembered separately for each task", () => {
 
   fireEvent.click(view.getByRole("button", { name: "Show composer (draft)" }));
 
-  assert.equal(
-    (view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement)
-      .value,
-    "First task draft",
-  );
+  assert.equal(chat.composer.value, "First task draft");
 });
 
 test("an empty question starts with the composer collapsed and offers fallback review", () => {
@@ -346,7 +334,8 @@ test("permission requests auto-hide the composer and restore its draft afterward
     input: {},
   };
 
-  const { view, type, updateTask } = setup({ status: "running" });
+  const chat = setup({ status: "running" });
+  const { view, type, updateTask } = chat;
   type("Saved draft");
   updateTask({ status: "waiting", pending_input: pending });
   expect(view.queryByRole("textbox", { name: "Message" })).toBeNull();
@@ -354,10 +343,7 @@ test("permission requests auto-hide the composer and restore its draft afterward
 
   fireEvent.click(view.getByRole("button", { name: "Show composer (draft)" }));
 
-  expect(
-    (view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement)
-      .value,
-  ).toBe("Saved draft");
+  expect(chat.composer.value).toBe("Saved draft");
 
   updateTask({
     status: "waiting",
@@ -367,10 +353,7 @@ test("permission requests auto-hide the composer and restore its draft afterward
   expect(view.queryByRole("textbox", { name: "Message" })).toBeNull();
   updateTask({ status: "running", pending_input: undefined });
 
-  expect(
-    (view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement)
-      .value,
-  ).toBe("Saved draft");
+  expect(chat.composer.value).toBe("Saved draft");
 });
 
 test("question toggles preserve the ordinary composer's hidden preference", () => {
@@ -410,7 +393,8 @@ test.each([false, true])(
 test("questions collapse the composer while preserving its draft and Stop action", async () => {
   const focus = vi.spyOn(HTMLElement.prototype, "focus");
   onTestFinished(() => focus.mockRestore());
-  const { tool, view, type, updateTask } = setup({ status: "running" });
+  const chat = setup({ status: "running" });
+  const { tool, view, type, updateTask } = chat;
   type("Keep this draft");
   updateTask({ status: "waiting", pending_input: questionInput("request") });
 
@@ -468,11 +452,7 @@ test("questions collapse the composer while preserving its draft and Stop action
 
   updateTask({ status: "running", pending_input: undefined });
 
-  assert.equal(
-    (view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement)
-      .value,
-    "After the answer",
-  );
+  assert.equal(chat.composer.value, "After the answer");
 
   assert.ok(view.getByRole("button", { name: "Steer" }));
   assert.ok(view.getByRole("button", { name: "Hide composer" }));

@@ -38,15 +38,15 @@ export type ChatRead = ChatWindow & {
  * follow.
  */
 function mergeItems(shown: ChatItem[], read: ChatRead) {
-  const items = [...(read.earlier ?? []), ...shown, ...(read.later ?? [])];
+  if (!read.earlier && !read.later && !read.items.length) return shown;
 
-  for (const item of read.items) {
-    const index = items.findIndex((existing) => existing.id === item.id);
-    if (index >= 0) items[index] = item;
-    else items.push(item);
+  const items = new Map<string, ChatItem>();
+
+  for (const page of [read.earlier, shown, read.later, read.items]) {
+    for (const item of page ?? []) items.set(item.id, item);
   }
 
-  return items;
+  return [...items.values()];
 }
 
 /** Adds a read to the Chat already shown. */

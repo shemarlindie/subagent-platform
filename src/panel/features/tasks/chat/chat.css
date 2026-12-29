@@ -427,9 +427,6 @@ body[data-expanded-panel="true"]
   bottom: calc(100% + 8px);
   z-index: 1;
 }
-.chat-footer > .chat-queue {
-  padding-inline: var(--detail-pad, 24px);
-}
 /* Pinned progress cards and their history entries share disclosure controls. */
 .plan-card,
 .chat-history .chat-child,

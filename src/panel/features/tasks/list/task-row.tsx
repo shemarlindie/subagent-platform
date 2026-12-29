@@ -17,10 +17,10 @@ import { Presence } from "../../../shared/components/motion/presence.tsx";
 import { CheckoutLabel } from "../../projects/checkout-label.tsx";
 import { checkoutLabel } from "../../projects/selectors.ts";
 import { isPinned } from "../pins/pin-order.ts";
+import type { RowReorder } from "../shared/use-row-reorder.ts";
 import { attentionLine } from "./attention-line.ts";
 import { TaskStatusIcon } from "./task-status-icon.tsx";
 import { statusTone } from "./task-status.ts";
-import type { RowReorder } from "./use-pinned-reorder.ts";
 import type { TaskRowClick } from "./use-task-selection.ts";
 import { taskWorkerIconName } from "./worker-profile-icons.ts";
 

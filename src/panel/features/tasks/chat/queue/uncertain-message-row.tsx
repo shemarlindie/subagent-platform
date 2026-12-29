@@ -14,7 +14,7 @@ export function UncertainMessageRow({
 }: UncertainMessageRowProps) {
   return (
     <div className="chat-queue-delivery">
-      <QueueMessageText text={text} />
+      <QueueMessageText message={text} />
       <span className="chat-queue-warning">
         Codex may already have received this message
       </span>

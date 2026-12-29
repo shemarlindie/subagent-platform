@@ -1,12 +1,12 @@
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
 } from "react";
 
-import type { Delivery } from "../../../../../core/shared/tasks/model.ts";
 import {
   useController,
   useSnapshot,
@@ -31,17 +31,50 @@ import { providerName } from "../../../providers/provider-name.ts";
 import { composerMode, spentBudget } from "../chat-model.ts";
 import { CommandMenu } from "./command-menu.tsx";
 import { composerLabels, expandLabel, sendBlock } from "./composer-labels.ts";
-import { sendDraft, stopTurn } from "./send-draft.ts";
+import { sendDraft, stopTurn, type ComposerDelivery } from "./send-draft.ts";
 import { TaskRunSettings } from "./task-run-settings.tsx";
 
 type ComposerProps = {
   task?: Task;
-  taskId?: string;
+  taskId: string;
   budgetApplyVersion: number;
-  disabled?: boolean;
+  disabled: boolean;
   onSend?: () => void;
   onCollapse?: () => void;
 };
+
+/** Subscribe only to the parts of the draft the surrounding controls show. */
+function useDraftStatus(taskId: string) {
+  const [hasMessage, updateSession] = useSessionState("task", taskId, (state) =>
+    Boolean(state.composerDraft.trim()),
+  );
+
+  const [error] = useSessionState(
+    "task",
+    taskId,
+    (state) => state.composerError,
+  );
+
+  const [sending] = useSessionState(
+    "task",
+    taskId,
+    (state) => state.composerSending,
+  );
+
+  const [stopping] = useSessionState(
+    "task",
+    taskId,
+    (state) => state.composerStopping,
+  );
+
+  const sendingFeedback = sending ? "Sending…" : undefined;
+
+  const pendingFeedback = stopping
+    ? "Stopping the current turn…"
+    : sendingFeedback;
+
+  return { hasMessage, updateSession, error, sending, pendingFeedback };
+}
 
 /**
  * Sends the user's messages: Enter sends, or steers while a turn runs.
@@ -53,82 +86,59 @@ export function Composer({
   task,
   taskId,
   budgetApplyVersion,
-  disabled = false,
+  disabled,
   onSend,
   onCollapse,
 }: ComposerProps) {
   const controller = useController();
 
-  const { busy, workers, conversation } = useSnapshot([
-    "busy",
-    "workers",
-    "conversation",
-  ]);
-
-  const blocked = useSnapshot((state) => task && sendBlock(state, task));
-
-  const provider = task ? providerName(task.provider, workers) : "agent";
-  const sessionTaskId = task?.id ?? taskId ?? "loading";
-  const mode = task ? composerMode(task) : "idle";
-
-  const { hint, sendTooltip, continueLabel } = composerLabels(mode, task);
-  const inputRequest = task?.pending_input?.id;
-  const [expandedRequest, setExpandedRequest] = useState<string>();
-
-  const [manuallyCollapsed, updateComposerSession] = useSessionState(
-    "task",
-    sessionTaskId,
-    (state) => state.composerCollapsed,
+  const { busy, conversation, blocked, provider } = useSnapshot(
+    ["busy", "conversation"],
+    (state) => ({
+      blocked: task && sendBlock(state, task),
+      provider: task ? providerName(task.provider, state.workers) : "agent",
+    }),
   );
 
-  const spent = task ? spentBudget(task) : undefined;
+  const mode = task ? composerMode(task) : "idle";
+  const spent = task && spentBudget(task);
+  const { hint, sendTooltip, continueLabel } = composerLabels(mode, task);
+  const inputRequest = task?.pending_input?.id;
+
+  const { hasMessage, updateSession, error, sending, pendingFeedback } =
+    useDraftStatus(taskId);
+
+  const feedback =
+    blocked?.hint ?? pendingFeedback ?? (spent ? undefined : hint);
+
+  const [expandedRequest, setExpandedRequest] = useState<string>();
+
+  const [manuallyCollapsed] = useSessionState(
+    "task",
+    taskId,
+    (s) => s.composerCollapsed,
+  );
 
   const collapsed = inputRequest
     ? expandedRequest !== inputRequest
     : (manuallyCollapsed ?? Boolean(conversation));
 
+  const focusAfterToggle = useRef(false);
+
+  const toggle = (hide: boolean) => {
+    focusAfterToggle.current = true;
+    // Reopening applies only to this request, preserving the ordinary preference.
+    if (inputRequest) setExpandedRequest(hide ? undefined : inputRequest);
+    else updateSession({ composerCollapsed: hide });
+  };
+
+  const attachments = useDraftFiles("task", taskId, disabled);
   const container = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const showComposer = useRef<HTMLButtonElement>(null);
-  const focusAfterToggle = useRef<"input" | "toggle" | undefined>(undefined);
-
-  // Only facts about the draft, so typing renders `CommandMenu` alone.
-  const [hasMessage, updateSession] = useSessionState(
-    "task",
-    sessionTaskId,
-    (state) => Boolean(state.composerDraft.trim()),
-  );
-
-  const attachments = useDraftFiles("task", sessionTaskId, disabled);
-
-  const [error] = useSessionState(
-    "task",
-    sessionTaskId,
-    (state) => state.composerError,
-  );
-
-  const [sending] = useSessionState(
-    "task",
-    sessionTaskId,
-    (state) => state.composerSending,
-  );
-
-  const [stopping] = useSessionState(
-    "task",
-    sessionTaskId,
-    (state) => state.composerStopping,
-  );
-
-  const sendingFeedback = sending ? "Sending…" : undefined;
-
-  const pendingFeedback = stopping
-    ? "Stopping the current turn…"
-    : sendingFeedback;
-
   const [showContinuePrompt, setShowContinuePrompt] = useState(false);
   const previousBudgetApply = useRef(budgetApplyVersion);
-  const feedback = spent ? undefined : hint;
 
   // Animate one footprint so switching layouts never reserves both heights.
   useAnimatedHeight(container, collapsed);
@@ -144,13 +154,10 @@ export function Composer({
   }, [collapsed, onCollapse]);
 
   useEffect(() => {
-    if (!collapsed && focusAfterToggle.current === "input") {
-      focusAfterToggle.current = undefined;
-      input.current?.focus({ preventScroll: true });
-    } else if (collapsed && focusAfterToggle.current === "toggle") {
-      focusAfterToggle.current = undefined;
-      showComposer.current?.focus({ preventScroll: true });
-    }
+    if (!focusAfterToggle.current) return;
+    focusAfterToggle.current = false;
+    const ref = collapsed ? showComposer : input;
+    ref.current?.focus({ preventScroll: true });
   }, [collapsed]);
 
   // A task started from the new-task composer keeps typing focus here once
@@ -160,57 +167,29 @@ export function Composer({
     const { session } = controller;
 
     if (disabled || collapsed) return;
-    if (!session.get("task", sessionTaskId).composerFocus) return;
+    if (!session.get("task", taskId).composerFocus) return;
 
-    session.update("task", sessionTaskId, { composerFocus: undefined });
+    session.update("task", taskId, { composerFocus: undefined });
     const focused = document.activeElement;
     if (focused && focused !== document.body) return;
     input.current?.focus({ preventScroll: true });
-  }, [controller, collapsed, disabled, sessionTaskId]);
+  }, [controller, collapsed, disabled, taskId]);
 
-  const toggle = (hide: boolean) => {
-    if (disabled) return;
-
-    focusAfterToggle.current = hide ? "toggle" : "input";
-    // Reopening applies only to this request, preserving the ordinary preference.
-    if (inputRequest) setExpandedRequest(hide ? undefined : inputRequest);
-    else updateComposerSession({ composerCollapsed: hide });
-  };
-
-  useEffect(() => {
-    if (disabled) {
-      previousBudgetApply.current = budgetApplyVersion;
-
-      return;
-    }
-
-    if (previousBudgetApply.current === budgetApplyVersion || spent) {
-      return;
-    }
-
-    previousBudgetApply.current = budgetApplyVersion;
+  const promptToContinue = useEffectEvent(() => {
     if (!hasMessage) updateSession({ composerDraft: "Continue" });
     setShowContinuePrompt(true);
+    if (collapsed) toggle(false);
+    else input.current?.focus({ preventScroll: true });
+  });
 
-    if (collapsed) {
-      focusAfterToggle.current = "input";
-      if (inputRequest) setExpandedRequest(inputRequest);
-      else updateComposerSession({ composerCollapsed: false });
-    } else {
-      input.current?.focus({ preventScroll: true });
-    }
-  }, [
-    budgetApplyVersion,
-    collapsed,
-    disabled,
-    hasMessage,
-    inputRequest,
-    spent,
-    updateComposerSession,
-    updateSession,
-  ]);
+  useEffect(() => {
+    if (previousBudgetApply.current === budgetApplyVersion) return;
+    if (!disabled && spent) return;
+    previousBudgetApply.current = budgetApplyVersion;
+    if (!disabled) promptToContinue();
+  }, [budgetApplyVersion, disabled, spent]);
 
-  const send = async (delivery: Delivery) => {
+  const send = async (delivery: ComposerDelivery) => {
     if (disabled || !task || spent || blocked) return;
 
     await sendDraft(controller, task, delivery, () => {
@@ -254,40 +233,83 @@ export function Composer({
     />
   );
 
+  function collapsedRow() {
+    return (
+      <div className="chat-composer-toggle-row motion-swap">
+        <Button
+          ref={showComposer}
+          variant="text"
+          className="chat-composer-expand"
+          aria-expanded={false}
+          aria-controls="chat-composer-body"
+          disabled={disabled}
+          onClick={() => toggle(false)}
+        >
+          <Icon name="chevron-down" size={11} />
+          <span>
+            {blocked
+              ? blocked.expandLabel
+              : expandLabel(spent, hasMessage || attachments.files.length > 0)}
+          </span>
+        </Button>
+        {task && <TaskRunSettings task={task} />}
+        {mode !== "idle" && stopButton}
+        {pendingFeedback && <span role="status">{pendingFeedback}</span>}
+      </div>
+    );
+  }
+
+  function primaryAction() {
+    const showSend =
+      sending || mode === "idle" || (mode === "busy" && hasMessage && !blocked);
+
+    if (!showSend) return stopButton;
+
+    return (
+      <TooltipWrapper
+        {...(showContinuePrompt
+          ? {
+              label: "Press ENTER to continue",
+              triggerLabel: continueLabel,
+              open: true,
+              onOpenChange: setShowContinuePrompt,
+              popupClassName: "chat-continue-tooltip",
+              arrow: true,
+              sideOffset: 14,
+            }
+          : { label: sendTooltip })}
+      >
+        <Button
+          variant="primary"
+          className="chat-icon-button"
+          data-action="send"
+          aria-label={sending ? "Sending…" : continueLabel}
+          disabled={
+            disabled ||
+            busy ||
+            sending ||
+            !hasMessage ||
+            Boolean(blocked) ||
+            Boolean(spent)
+          }
+          onClick={() => controller.run(() => send("steer"))}
+        >
+          {sending ? <LoadingSpinner /> : <Icon name="enter" size={12} />}
+        </Button>
+      </TooltipWrapper>
+    );
+  }
+
   return (
     <div
       ref={container}
       id="chat-composer-body"
       className="chat-composer"
-      data-mode={mode}
       data-loading={disabled || undefined}
       aria-busy={disabled || sending || undefined}
     >
       {collapsed ? (
-        <div className="chat-composer-toggle-row motion-swap">
-          <Button
-            ref={showComposer}
-            variant="text"
-            className="chat-composer-expand"
-            aria-expanded={false}
-            aria-controls="chat-composer-body"
-            disabled={disabled}
-            onClick={() => toggle(false)}
-          >
-            <Icon name="chevron-down" size={11} />
-            <span>
-              {blocked
-                ? blocked.expandLabel
-                : expandLabel(
-                    spent,
-                    hasMessage || attachments.files.length > 0,
-                  )}
-            </span>
-          </Button>
-          {task && <TaskRunSettings task={task} />}
-          {mode !== "idle" && stopButton}
-          {pendingFeedback && <span role="status">{pendingFeedback}</span>}
-        </div>
+        collapsedRow()
       ) : (
         <div className="chat-composer-body motion-swap">
           <DraftAttachments attachments={attachments} disabled={disabled} />
@@ -310,7 +332,7 @@ export function Composer({
               <CommandMenu
                 anchor={box}
                 task={blocked ? undefined : task}
-                sessionId={sessionTaskId}
+                sessionId={taskId}
                 onKeyDown={keys}
                 textarea={{
                   ref: input,
@@ -318,7 +340,7 @@ export function Composer({
                   "aria-label": "Message",
                   disabled,
                   "aria-describedby": descriptionIds(
-                    spent && !blocked ? undefined : "chat-composer-hint",
+                    feedback ? "chat-composer-hint" : undefined,
                     error ? "chat-composer-error" : undefined,
                   ),
                   rows: 1,
@@ -331,63 +353,13 @@ export function Composer({
                   disabled={disabled}
                   onFiles={attachments.add}
                 />
-                {/* While a turn runs, an empty composer's button stops it. */}
-                {sending ||
-                mode === "idle" ||
-                (mode === "busy" && hasMessage && !blocked) ? (
-                  <TooltipWrapper
-                    label={
-                      showContinuePrompt
-                        ? "Press ENTER to continue"
-                        : sendTooltip
-                    }
-                    triggerLabel={
-                      showContinuePrompt ? continueLabel : undefined
-                    }
-                    open={showContinuePrompt ? true : undefined}
-                    onOpenChange={
-                      showContinuePrompt ? setShowContinuePrompt : undefined
-                    }
-                    popupClassName={
-                      showContinuePrompt ? "chat-continue-tooltip" : undefined
-                    }
-                    arrow={showContinuePrompt}
-                    sideOffset={showContinuePrompt ? 14 : undefined}
-                  >
-                    <Button
-                      variant="primary"
-                      className="chat-icon-button"
-                      data-action="send"
-                      aria-label={sending ? "Sending…" : continueLabel}
-                      disabled={
-                        disabled ||
-                        busy ||
-                        sending ||
-                        !hasMessage ||
-                        Boolean(blocked) ||
-                        Boolean(spent)
-                      }
-                      onClick={() => controller.run(() => send("steer"))}
-                    >
-                      {sending ? (
-                        <LoadingSpinner />
-                      ) : (
-                        <Icon name="enter" size={12} />
-                      )}
-                    </Button>
-                  </TooltipWrapper>
-                ) : (
-                  stopButton
-                )}
+                {primaryAction()}
               </div>
             </div>
           </div>
           <div className="chat-composer-meta chat-composer-field-feedback">
             <div role="status">
-              <FormFieldHint
-                id="chat-composer-hint"
-                message={blocked?.hint ?? pendingFeedback ?? feedback}
-              />
+              <FormFieldHint id="chat-composer-hint" message={feedback} />
             </div>
             {task && <TaskRunSettings task={task} />}
           </div>

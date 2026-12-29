@@ -11,7 +11,7 @@ import { initialState } from "../../../../app/state/initial-state.ts";
 import type { Snapshot } from "../../../../app/state/types.ts";
 import { DraftFollower } from "./draft-follower.ts";
 
-function fixture() {
+function fixture(streamsDrafts = false) {
   let state: Snapshot = {
     ...initialState(),
     tasks: [task("a")],
@@ -28,7 +28,7 @@ function fixture() {
   const follower = new DraftFollower({
     snapshot: () => state,
     hidden: () => false,
-    streamsDrafts: () => false,
+    streamsDrafts: () => streamsDrafts,
     retarget: () => {},
     patch: (patch) => {
       patches++;
@@ -45,13 +45,20 @@ function fixture() {
     },
   });
 
+  const set = (patch: Partial<Snapshot>) => (state = { ...state, ...patch });
+
   return {
     follower,
     reads,
     refreshes: () => refreshes,
     patches: () => patches,
     state: () => state,
-    set: (patch: Partial<Snapshot>) => (state = { ...state, ...patch }),
+    set,
+    showInterrupted(view: number) {
+      const ended = { ...task("a"), status: "interrupted" as const };
+      set({ tasks: [ended], draft: follower.retainListed(ended, view) });
+      follower.show(view);
+    },
     holdReads: (held: Promise<unknown>) => {
       answer = held;
     },
@@ -88,6 +95,16 @@ test("a draft patches the snapshot only when its complete paragraphs change", ()
   assert.equal(patches(), 2);
   assert.equal(state().draft?.text, "Hello");
   assert.equal(follower.target()?.after_length, 9);
+
+  follower.apply({
+    task_id: "a",
+    message_id: "n",
+    offset: 0,
+    text: "Next\n\n",
+  });
+
+  follower.apply({ task_id: "a", message_id: "m", cleared: true });
+  assert.equal(state().draft?.text, "Next");
 });
 
 test("showing reads a draft only for a new target", () => {
@@ -114,6 +131,54 @@ test("a draft read that returns after a wait's newer draft keeps the newer one",
   read.resolve({ draft: null });
   await flush();
   assert.equal(state().draft?.text, "Hello");
+});
+
+test("a clear during gap recovery keeps an interrupted draft from returning", async () => {
+  const { follower, state, holdReads } = fixture();
+  const read = deferred<unknown>();
+  holdReads(read.promise);
+
+  follower.apply({ task_id: "a", message_id: "m", offset: 5, text: "!" });
+  follower.apply({ task_id: "a", message_id: "m", cleared: true });
+  read.resolve({ draft: { message_id: "m", text: "Incomplete\n\n!" } });
+  await flush();
+
+  assert.equal(state().draft, undefined);
+});
+
+test.each(["before", "after"])(
+  "an interrupted turn drops its first draft read when it resolves %s the final view",
+  async (when) => {
+    const { follower, state, showInterrupted, holdReads } = fixture();
+    const read = deferred<unknown>();
+    holdReads(read.promise);
+    follower.show();
+    const target = follower.target();
+    assert.ok(target);
+    const view = follower.reading();
+
+    const finish = async () => {
+      read.resolve({ draft: { message_id: "m", text: "Partial\n\n" } });
+      await flush();
+    };
+
+    if (when === "before") await finish();
+
+    showInterrupted(view);
+    follower.receive(target, { draft: null, running: false });
+    if (when === "after") await finish();
+    assert.equal(state().draft, undefined);
+  },
+);
+
+test("after a missed clear, only a fresh view may end a streamed draft", () => {
+  const { follower, state, showInterrupted } = fixture(true);
+  const older = follower.reading();
+  follower.apply({ task_id: "a", message_id: "m", offset: 0, text: "Hi\n\n" });
+  showInterrupted(older);
+  assert.equal(state().draft?.text, "Hi");
+  showInterrupted(follower.reading());
+  assert.equal(state().draft, undefined);
 });
 
 test("a wait that returns after a newer draft read keeps the newer one", async () => {
@@ -145,6 +210,7 @@ test.each([
     const first = deferred<unknown>();
     holdReads(first.promise);
     follower.apply({ task_id: "a", message_id: "m", offset: 5, text: "x" });
+    assert.equal(follower.target()?.after_length, 1);
     const second = deferred<unknown>();
     holdReads(second.promise);
     follower.apply({ task_id: "a", message_id: "m", offset: 6, text: "y" });

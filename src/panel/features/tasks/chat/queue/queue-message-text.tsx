@@ -1,13 +1,14 @@
-import { useRef, type ReactNode } from "react";
+import { memo, useRef } from "react";
 
+import { slashCommand } from "../../../../../core/shared/tasks/conversation/commands.ts";
+import type { QueuedMessage } from "../../../../../core/shared/tasks/model.ts";
 import { useClampOverflow } from "../../../../shared/components/clamped-text/use-clamp-overflow.ts";
 import { TooltipWrapper } from "../../../../shared/components/tooltip.tsx";
+import { CommandText } from "../../shared/command-text.tsx";
 
 type QueueMessageTextProps = {
-  /** The whole message, which the tooltip shows. */
-  text: string;
-  /** What the row shows, `text` by default. */
-  children?: ReactNode;
+  message: string | QueuedMessage;
+  front?: boolean;
   className?: string;
 };
 
@@ -16,13 +17,36 @@ type QueueMessageTextProps = {
  * clamped message shows all of it in a tooltip, outside the queue's height
  * limit.
  */
-export function QueueMessageText({
-  text,
-  children = text,
+export const QueueMessageText = memo(function QueueMessageText({
+  message,
+  front,
   className,
 }: QueueMessageTextProps) {
+  const text = typeof message === "string" ? message : message.message;
+
+  const content =
+    typeof message === "string" ? (
+      text
+    ) : (
+      <>
+        {message.from === "parent" && (
+          <span className="chat-queue-sender">Parent agent · </span>
+        )}
+        {front && message.recorded && slashCommand(text) && (
+          <span className="chat-queue-note">Runs next · </span>
+        )}
+        <CommandText text={text} />
+        {message.attachment_titles?.length ? (
+          <small className="chat-queue-note">
+            {" "}
+            · {message.attachment_titles.join(", ")}
+          </small>
+        ) : null}
+      </>
+    );
+
   const ref = useRef<HTMLParagraphElement>(null);
-  const overflowing = useClampOverflow(ref, true, children);
+  const overflowing = useClampOverflow(ref, true, content);
 
   return (
     <TooltipWrapper
@@ -37,8 +61,8 @@ export function QueueMessageText({
         className={["chat-queue-text", className].filter(Boolean).join(" ")}
         tabIndex={overflowing ? 0 : undefined}
       >
-        {children}
+        {content}
       </p>
     </TooltipWrapper>
   );
-}
+});

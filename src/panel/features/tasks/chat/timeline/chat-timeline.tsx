@@ -2,7 +2,6 @@ import {
   Fragment,
   useLayoutEffect,
   useMemo,
-  useRef,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -47,7 +46,7 @@ export type TimelineProps = {
   onRendered: () => void;
   onBudgetApplied: () => void;
   /** Where the "New" divider sits; it follows the newest read event. */
-  newMessages?: NewMessages;
+  newMessages: NewMessages;
 };
 
 type ChatTimelineProps = TimelineProps & {
@@ -56,21 +55,11 @@ type ChatTimelineProps = TimelineProps & {
   historyCard: (child: ChatChild, arriving: boolean) => ReactNode;
 };
 
-/**
- * The conversation: messages, answers to questions, turn outcomes and notes,
- * then any input the worker is waiting for. It follows new messages while the
- * reader is at the end.
- */
-export function ChatTimeline({
+/** The visible history, including any streamed reply at the latest edge. */
+function useVisibleRows({
   task,
   taskChat,
   items,
-  historyCard,
-  viewportRef,
-  positionRestored,
-  onContentChange,
-  onRendered,
-  onBudgetApplied,
   newMessages,
 }: ChatTimelineProps) {
   const { workers, draft } = useSnapshot(["workers", "draft"]);
@@ -93,7 +82,7 @@ export function ChatTimeline({
     ? undefined
     : items?.findLast((item) => item.kind === "images");
 
-  const newFrom = newMessages?.from;
+  const newFrom = newMessages.from;
 
   const newIndex =
     items && newFrom !== undefined
@@ -103,39 +92,122 @@ export function ChatTimeline({
   const newId = newIndex === undefined ? undefined : items?.[newIndex]?.id;
   const { leaving, left } = useLeavingDivider(newId);
 
+  return {
+    worker,
+    draftItem,
+    visibleItems,
+    latestImages,
+    newer,
+    divider: { newId, leaving, left },
+  };
+}
+
+/**
+ * The conversation: messages, answers to questions, turn outcomes and notes,
+ * then any input the worker is waiting for. It follows new messages while the
+ * reader is at the end.
+ */
+export function ChatTimeline(props: ChatTimelineProps) {
+  const {
+    task,
+    taskChat,
+    items,
+    historyCard,
+    viewportRef,
+    positionRestored,
+    onContentChange,
+    onRendered,
+    onBudgetApplied,
+    newMessages,
+  } = props;
+
+  const { worker, draftItem, visibleItems, latestImages, newer, divider } =
+    useVisibleRows(props);
+
   const spent = task ? spentBudget(task) : undefined;
 
-  // The latest turn's wrap-up takes answers until the next message is sent,
-  // and not while a spent budget needs raising first.
-  const answerableTurn =
-    task && composerMode(task) === "idle" && !task.queue.length && !spent
-      ? task.turn
-      : undefined;
+  const loading = !items || !positionRestored;
 
-  const loading = !task || !items || !positionRestored;
-
-  const { historyRef, pendingRef, animateArrivals } = useHistoryMotion(
+  const { historyRef, pendingRef, arrivingAt } = useHistoryMotion(
     task?.id,
     loading,
+    visibleItems,
     onContentChange,
   );
 
-  // Rows an earlier page adds above the first row shown before don't arrive.
-  const firstShown = useRef<string>(undefined);
-  const first = visibleItems?.[0]?.id;
-
-  const shownFrom = firstShown.current
-    ? Math.max(
-        0,
-        visibleItems?.findIndex((item) => item.id === firstShown.current) ?? 0,
-      )
-    : 0;
-
-  useLayoutEffect(() => {
-    firstShown.current = first;
-  }, [first]);
-
   useLayoutEffect(onRendered);
+
+  function history(task: Task) {
+    if (!visibleItems) return null;
+
+    if (!visibleItems.length) {
+      return <p className="help chat-empty">No messages yet.</p>;
+    }
+
+    return visibleItems.map((item, index) => {
+      const arriving = arrivingAt(index);
+      let row: ReactNode;
+
+      if (item.kind === "message") {
+        row = (
+          <ChatMessageView
+            taskId={task.id}
+            message={item.message}
+            worker={worker}
+            outcome={responseOutcome(item, visibleItems[index + 1])}
+            streaming={item.id === draftItem?.id}
+            arriving={arriving}
+            answerable={
+              Boolean(item.message.wrap_up) &&
+              item.message.turn === task.turn &&
+              composerMode(task) === "idle" &&
+              !task.queue.length &&
+              !spent
+            }
+          />
+        );
+      } else if (item.kind === "outcome") {
+        row = responseOutcome(visibleItems[index - 1], item) ? null : (
+          <TurnOutcomeRow outcome={item} />
+        );
+      } else if (item.kind === "answers") {
+        row = <QuestionAnswersRow item={item} arriving={arriving} />;
+      } else if (item.kind === "plan") {
+        row = <PlanHistoryRow item={item} arriving={arriving} />;
+      } else if (item.kind === "visual") {
+        row = (
+          <ChatVisualRow taskId={task.id} item={item} arriving={arriving} />
+        );
+      } else if (item.kind === "images") {
+        row = (
+          <ViewedImagesRow
+            taskId={task.id}
+            group={item}
+            latest={item === latestImages}
+            arriving={arriving}
+          />
+        );
+      } else if (item.kind === "child") {
+        row = historyCard(item, arriving);
+      } else if (item.kind === "child-start") {
+        row = <ChildStartLine item={item} />;
+      } else {
+        row = <ChatNoteRow note={item} />;
+      }
+
+      return (
+        <Fragment key={item.id}>
+          {item.id === divider.newId && (
+            <NewMessagesDivider key="new" animate={newMessages.reveal} />
+          )}
+          {item.id === divider.leaving && (
+            <NewMessagesDivider key="leaving" leaving onLeft={divider.left} />
+          )}
+          {row}
+        </Fragment>
+      );
+    });
+  }
 
   const loadingSwapClass = visibleItems?.length
     ? "chat-loading-swap chat-loading-swap-has-history"
@@ -163,88 +235,11 @@ export function ChatTimeline({
               <ChatPageLoader
                 edge="older"
                 viewportRef={viewportRef}
-                edgeItem={first}
+                edgeItem={visibleItems?.[0]?.id}
               />
             )}
             <WorkspaceFallbackNotice task={task} />
-            {visibleItems?.length
-              ? visibleItems.map((item, index) => {
-                  const arriving = animateArrivals && index >= shownFrom;
-                  let row: ReactNode;
-
-                  if (item.kind === "message") {
-                    row = (
-                      <ChatMessageView
-                        taskId={task.id}
-                        message={item.message}
-                        worker={worker}
-                        outcome={responseOutcome(item, visibleItems[index + 1])}
-                        streaming={item.id === draftItem?.id}
-                        arriving={arriving}
-                        answerable={
-                          Boolean(item.message.wrap_up) &&
-                          item.message.turn === answerableTurn
-                        }
-                      />
-                    );
-                  } else if (item.kind === "outcome") {
-                    row = responseOutcome(
-                      visibleItems[index - 1],
-                      item,
-                    ) ? null : (
-                      <TurnOutcomeRow outcome={item} />
-                    );
-                  } else if (item.kind === "answers") {
-                    row = (
-                      <QuestionAnswersRow item={item} arriving={arriving} />
-                    );
-                  } else if (item.kind === "plan") {
-                    row = <PlanHistoryRow item={item} arriving={arriving} />;
-                  } else if (item.kind === "visual") {
-                    row = (
-                      <ChatVisualRow
-                        taskId={task.id}
-                        item={item}
-                        arriving={arriving}
-                      />
-                    );
-                  } else if (item.kind === "images") {
-                    row = (
-                      <ViewedImagesRow
-                        taskId={task.id}
-                        group={item}
-                        latest={item === latestImages}
-                        arriving={arriving}
-                      />
-                    );
-                  } else if (item.kind === "child") {
-                    row = historyCard(item, arriving);
-                  } else if (item.kind === "child-start") {
-                    row = <ChildStartLine item={item} />;
-                  } else {
-                    row = <ChatNoteRow note={item} />;
-                  }
-
-                  return (
-                    <Fragment key={item.id}>
-                      {item.id === newId && (
-                        <NewMessagesDivider
-                          key="new"
-                          animate={newMessages?.reveal}
-                        />
-                      )}
-                      {item.id === leaving && (
-                        <NewMessagesDivider
-                          key="leaving"
-                          leaving
-                          onLeft={left}
-                        />
-                      )}
-                      {row}
-                    </Fragment>
-                  );
-                })
-              : items && <p className="help chat-empty">No messages yet.</p>}
+            {history(task)}
             {newer && (
               <ChatPageLoader
                 edge="newer"

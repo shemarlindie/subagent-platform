@@ -1,4 +1,4 @@
-import { memo, useState, type DragEvent } from "react";
+import { memo, useState } from "react";
 
 import {
   useController,
@@ -10,6 +10,7 @@ import { Button } from "../../../../shared/components/button/button.tsx";
 import { useAutoList } from "../../../../shared/components/motion/auto-list.ts";
 import { Presence } from "../../../../shared/components/motion/presence.tsx";
 import { projectRemoved } from "../../../projects/selectors.ts";
+import { useRowReorder } from "../../shared/use-row-reorder.ts";
 import { QueueMessageText } from "./queue-message-text.tsx";
 import { QueuedMessageRow, type QueueAction } from "./queued-message-row.tsx";
 import { UncertainMessageRow } from "./uncertain-message-row.tsx";
@@ -24,21 +25,6 @@ type MessageQueueProps = {
   /** Whether the task is running a turn that queued messages can steer. */
   steerable: boolean;
 };
-
-/** The queued message being dragged and the insertion point it's over. */
-type QueueDrag = { id: string; over?: number };
-
-/** Where a dragged message would land relative to the row at `index`. */
-function dropEdge(
-  over: number | undefined,
-  index: number,
-  count: number,
-): "before" | "after" | undefined {
-  if (over === index) return "before";
-  if (over === index + 1 && index === count - 1) return "after";
-
-  return undefined;
-}
 
 /**
  * Messages not sent yet, above the composer: steers the running turn takes
@@ -63,7 +49,6 @@ export const MessageQueue = memo(function MessageQueue({
   );
 
   const [error, setError] = useState<string>();
-  const [drag, setDrag] = useState<QueueDrag>();
   // Steers the worker already has lead the queue and stay there.
   const first = queue.filter((message) => message.recorded).length;
   const uncertain = queue.find((message) => message.submission === "uncertain");
@@ -74,16 +59,22 @@ export const MessageQueue = memo(function MessageQueue({
 
   /** Runs `action` on the task as it is now, and resolves whether it worked. */
   const act = async (action: QueueAction) => {
-    const task = findTask(controller.getSnapshot(), taskId);
-    const error = task && (await action(task));
+    const state = controller.getSnapshot();
+    const task = findTask(state, taskId);
+    if (state.busy || !task) return false;
+    const error = await action(task);
 
     setError(error);
 
-    return Boolean(task) && !error;
+    return !error;
   };
 
-  const move = (messageId: string, index: number) =>
-    act((task) => controller.taskActions.moveQueued(task, messageId, index));
+  const reorder = useRowReorder(
+    queue,
+    (message, index) =>
+      act((task) => controller.taskActions.moveQueued(task, message.id, index)),
+    first,
+  );
 
   const interrupt = () =>
     act((task) => controller.taskActions.interruptTask(task, true));
@@ -97,40 +88,6 @@ export const MessageQueue = memo(function MessageQueue({
         controller.taskActions.resolveDelivery(task, messageId, resend),
       ),
     );
-
-  const drop = () => {
-    if (!drag || drag.over === undefined) return setDrag(undefined);
-
-    const from = queue.findIndex((message) => message.id === drag.id);
-    // The insertion point counts the dragged row, which leaves its place.
-    const to = Math.max(drag.over > from ? drag.over - 1 : drag.over, first);
-
-    setDrag(undefined);
-    if (from >= 0 && to !== from) controller.run(() => move(drag.id, to));
-  };
-
-  const moveRow = (messageId: string, index: number, offset: number) => {
-    const to = index + offset;
-
-    return to >= first && to < queue.length
-      ? move(messageId, to)
-      : Promise.resolve(false);
-  };
-
-  const dragOverRow = (index: number, after: boolean) => {
-    const over = Math.max(index + (after ? 1 : 0), first);
-
-    if (drag && drag.over !== over) setDrag({ ...drag, over });
-  };
-
-  const dragOverQueue = (event: DragEvent<HTMLUListElement>) => {
-    if (drag) event.preventDefault();
-  };
-
-  const dropOnQueue = (event: DragEvent<HTMLUListElement>) => {
-    event.preventDefault();
-    drop();
-  };
 
   return (
     <Presence show={pending.length > 0 || queue.length > 0 || Boolean(retry)}>
@@ -162,7 +119,7 @@ export const MessageQueue = memo(function MessageQueue({
               {pending.map((item) => (
                 <li key={item.id}>
                   <div className="chat-queue-item" data-message={item.id}>
-                    <QueueMessageText text={item.message} />
+                    <QueueMessageText message={item.message} />
                   </div>
                 </li>
               ))}
@@ -201,12 +158,7 @@ export const MessageQueue = memo(function MessageQueue({
               )}
             </div>
             <div className="chat-queue-scroll">
-              <ul
-                className="scroll-fade"
-                ref={queueList}
-                onDragOver={dragOverQueue}
-                onDrop={dropOnQueue}
-              >
+              <ul className="scroll-fade" ref={queueList} {...reorder.group}>
                 {queue.map((message, index) => {
                   const key = message.id;
 
@@ -226,16 +178,14 @@ export const MessageQueue = memo(function MessageQueue({
                         <QueuedMessageRow
                           message={message}
                           front={index === 0}
+                          busy={busy}
                           steerable={steerable && !uncertain}
                           act={act}
-                          reorderable={reorderable}
-                          movable={reorderable && !message.recorded}
-                          dragging={drag?.id === key}
-                          dropAt={dropEdge(drag?.over, index, queue.length)}
-                          onMove={(offset) => moveRow(key, index, offset)}
-                          onDragStart={() => setDrag({ id: key })}
-                          onDragOver={(after) => dragOverRow(index, after)}
-                          onDragEnd={() => setDrag(undefined)}
+                          reorder={
+                            reorderable
+                              ? reorder.row(message, index, message.message)
+                              : undefined
+                          }
                         />
                       )}
                     </li>

@@ -34,7 +34,13 @@ function setup(persistence?: UiStatePersistence) {
   const panel = () => (
     <ControllerContext.Provider value={controller}>
       <Tooltip.Provider>
-        <Composer key={opening} task={current} budgetApplyVersion={0} />
+        <Composer
+          key={opening}
+          taskId={current.id}
+          disabled={false}
+          task={current}
+          budgetApplyVersion={0}
+        />
       </Tooltip.Provider>
     </ControllerContext.Provider>
   );
@@ -266,16 +272,16 @@ test.each(["before rejection", "after rejection"])(
   },
 );
 
+const upload = {
+  source: "upload" as const,
+  name: "Spec.pdf",
+  summary: "User attached Spec.pdf.",
+  data: btoa("%PDF-1.4"),
+};
+
 test("a message sent while a file loads goes out with it", async () => {
   const { controller, view, input, type, enter, tool, acknowledge } = setup();
   const file = { id: 1, name: "Spec.pdf", size: 8 };
-
-  const upload = {
-    source: "upload" as const,
-    name: "Spec.pdf",
-    summary: "User attached Spec.pdf.",
-    data: btoa("%PDF-1.4"),
-  };
 
   const attach = (files: DraftFile[]) =>
     act(async () => {
@@ -405,13 +411,6 @@ test("a draft file opens in the host through a staged copy that the send reuses"
     host: { ...controller.getSnapshot().host, canOpenFiles: true },
   });
 
-  const upload = {
-    source: "upload" as const,
-    name: "Spec.pdf",
-    summary: "User attached Spec.pdf.",
-    data: btoa("%PDF-1.4"),
-  };
-
   act(() =>
     controller.session.update("task", "task-1", {
       files: [
@@ -478,10 +477,7 @@ test("a late acknowledgement clears the timed out draft and error, so the same t
   tool.mockResolvedValue({});
   type("Continue");
 
-  await act(async () => {
-    await enter();
-    await flush();
-  });
+  await enter();
 
   expect(tool.mock.calls[1]?.[1]).toMatchObject({ message: "Continue" });
   expect(tool.mock.calls[1]).not.toEqual(original);

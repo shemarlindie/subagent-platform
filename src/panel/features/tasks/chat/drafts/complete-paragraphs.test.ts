@@ -24,7 +24,7 @@ test("closes a fence only with a bare matching marker as long as the opening", (
 });
 
 test("splits into parts only where the text renders the same in pieces", () => {
-  expect(markdownParts("One\n\n\nTwo")).toEqual(["One", "Two"]);
+  expect(markdownParts("\n\nOne\n\n\nTwo")).toEqual(["One", "Two"]);
 
   // Lists and indented content can belong to the block before a blank line.
   expect(markdownParts("Steps:\n\n1. A\n\n   more\n\n- B\n\nAfter")).toEqual([
@@ -38,7 +38,21 @@ test("splits into parts only where the text renders the same in pieces", () => {
     "After",
   ]);
 
-  // A definition applies to the whole text.
+  const block = "```\n- ```\n\nMore\n```";
+
+  for (const preface of ["```npm test```", "1. ```sh\n   npm test\n   ```"]) {
+    expect(completeParagraphs(`${preface}\n\nNext`)).toBe(preface);
+    expect(markdownParts(`${preface}\n\n${block}`)).toEqual([preface, block]);
+  }
+
+  const code = "Example:\r\n\r\n    foo  ";
+  const reply = `${code}\r\n\r\nNext`;
+  expect(completeParagraphs(reply)).toBe(code);
+  expect(markdownParts(reply)).toEqual([code, "Next"]);
+
+  const headings = "# Notes\n\n# Notes\n\n[More](#notes-1)";
+  expect(markdownParts(headings)).toEqual([headings]);
+
   expect(markdownParts("See[^1]\n\nMore\n\n[^1]: Note")).toEqual([
     "See[^1]\n\nMore\n\n[^1]: Note",
   ]);

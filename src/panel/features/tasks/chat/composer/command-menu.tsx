@@ -11,15 +11,11 @@ import {
 } from "react";
 
 import type { ProviderCommand } from "../../../../../core/shared/providers/types.ts";
+import { findCommand } from "../../../../../core/shared/tasks/conversation/commands.ts";
 import { useSessionState } from "../../../../app/state/session/use-session-state.ts";
 import type { Task } from "../../../../app/state/types.ts";
-import { CommandHighlight, draftCommand } from "./command-highlight.tsx";
-import {
-  commandQuery,
-  commandToken,
-  fullText,
-  matchingCommands,
-} from "./command-match.ts";
+import { CommandHighlight } from "./command-highlight.tsx";
+import { commandToken, fullText, matchingCommands } from "./command-match.ts";
 import { useTaskCommands } from "./use-task-commands.ts";
 
 type CommandMenuProps = {
@@ -57,18 +53,21 @@ export function CommandMenu({
   // draft's end, where code that sets the draft leaves it.
   const [caret, setCaret] = useState<{ draft: string; at: number }>();
 
-  const query = commandQuery(
-    draft,
-    caret?.draft === draft ? caret.at : draft.length,
-  );
+  const token = commandToken(draft);
+  const query = token?.slice(1) ?? "";
+  const at = caret?.draft === draft ? caret.at : draft.length;
+  const commands = useTaskCommands(task, sessionId, token);
 
-  const commands = useTaskCommands(task, sessionId, draft);
-  const items = query === undefined ? [] : matchingCommands(commands, query);
+  const items =
+    token && at > 0 && at <= token.length
+      ? matchingCommands(commands, query)
+      : [];
+
   // Escape hides the menu until the draft is edited or set to another one.
   const [dismissed, setDismissed] = useState<string>();
   const [highlighted, setHighlighted] = useState<ProviderCommand>();
   const open = items.length > 0 && dismissed !== draft;
-  const typed = draftCommand(commands, draft);
+  const typed = token && findCommand(commands, query);
   const field = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const caretAfterCompletion = useRef<number>(undefined);
@@ -76,7 +75,7 @@ export function CommandMenu({
 
   // Completing keeps the text after the command and puts the caret before it.
   const complete = (name: string) => {
-    const rest = draft.slice(commandToken(draft)?.length).replace(/^ /, "");
+    const rest = draft.slice(token?.length).replace(/^ /, "");
     const next = `/${name} ${rest}`;
     const at = name.length + 2;
     caretAfterCompletion.current = at;
@@ -145,7 +144,12 @@ export function CommandMenu({
     >
       <div className="command-field" ref={field} data-command={typed && ""}>
         {typed && (
-          <CommandHighlight ref={backdrop} command={typed} draft={draft} />
+          <CommandHighlight
+            ref={backdrop}
+            command={typed}
+            name={token}
+            rest={draft.slice(token.length)}
+          />
         )}
         <Autocomplete.Input
           render={<textarea {...textarea} />}

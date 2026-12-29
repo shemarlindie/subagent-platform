@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import assert from "node:assert/strict";
 
-import { fireEvent, waitFor } from "@testing-library/react";
+import { act, fireEvent, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
 import { getElement } from "../../../shared/utils/dom-test-harness.ts";
@@ -11,7 +11,6 @@ test("a running task can steer an existing queued message, keeping its composer 
   const { tool, view, type, composer } = setup({
     status: "running",
     queue: [
-      { id: "msg_q", message: "Queued", from: "parent", delivery: "queue" },
       {
         id: "msg_l",
         message: "Left over",
@@ -19,6 +18,7 @@ test("a running task can steer an existing queued message, keeping its composer 
         delivery: "steer",
         recorded: true,
       },
+      { id: "msg_q", message: "Queued", from: "parent", delivery: "queue" },
     ],
   });
 
@@ -41,13 +41,36 @@ test("a running task can steer an existing queued message, keeping its composer 
     ]),
   );
 
-  expect((composer as HTMLTextAreaElement).value).toBe("An unsent draft");
+  expect(composer.value).toBe("An unsent draft");
 
   fireEvent.click(
     getElement<HTMLButtonElement>(row, 'button[aria-label="Edit"]'),
   );
 
   expect(row.querySelector('button[aria-label="Steer"]')).toBeNull();
+});
+
+test("saving a queued message keeps edits typed while the save is pending", async () => {
+  const { tool, view } = setup({
+    queue: [{ id: "a", message: "First", from: "user", delivery: "queue" }],
+  });
+
+  const save = Promise.withResolvers<unknown>();
+  tool.mockReturnValueOnce(save.promise);
+  fireEvent.click(view.getByRole("button", { name: "Edit" }));
+  const input = view.getByRole("textbox", { name: "Queued message" });
+  fireEvent.change(input, { target: { value: "Second" } });
+  fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(tool).toHaveBeenCalledOnce());
+
+  fireEvent.change(input, { target: { value: "Third" } });
+  await act(async () => save.resolve({}));
+
+  expect(view.getByRole("textbox", { name: "Queued message" })).toHaveProperty(
+    "value",
+    "Third",
+  );
 });
 
 test("queued messages reorder by dragging or Alt+arrows, behind a left-over steer", async () => {

@@ -12,12 +12,6 @@ import { ControllerContext } from "../../../../app/state/controller-context.tsx"
 import type { Controller } from "../../../../app/state/controller.ts";
 import { VisualFrame } from "./visual-frame.tsx";
 
-Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
-  configurable: true,
-  writable: true,
-  value: true,
-});
-
 afterEach(cleanup);
 
 test("the frame runs scripts alone, takes its own window's size, and shows the links it asks for as the panel's own", () => {

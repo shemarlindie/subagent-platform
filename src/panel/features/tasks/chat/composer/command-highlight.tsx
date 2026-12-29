@@ -2,21 +2,11 @@ import type { RefObject } from "react";
 
 import type { ProviderCommand } from "../../../../../core/shared/providers/types.ts";
 
-/** The command a draft starts with, by name or alias, if the task has it. */
-export function draftCommand(commands: ProviderCommand[], draft: string) {
-  const typed = /^\/(\S+)(?=\s|$)/.exec(draft)?.[1];
-
-  return typed === undefined
-    ? undefined
-    : commands.find(
-        ({ name, aliases }) => name === typed || aliases.includes(typed),
-      );
-}
-
 type CommandHighlightProps = {
   ref: RefObject<HTMLDivElement | null>;
   command: ProviderCommand;
-  draft: string;
+  name: string;
+  rest: string;
 };
 
 /**
@@ -26,11 +16,9 @@ type CommandHighlightProps = {
 export function CommandHighlight({
   ref,
   command,
-  draft,
+  name,
+  rest,
 }: CommandHighlightProps) {
-  const name = /^\S*/.exec(draft)?.[0] ?? "";
-  const rest = draft.slice(name.length);
-
   return (
     <div ref={ref} className="command-highlight" aria-hidden="true">
       <span className="command-highlight-name">{name}</span>
