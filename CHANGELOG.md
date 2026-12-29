@@ -3,6 +3,27 @@
 Each release's notes come from its section here. The release workflow fails
 without one. Write for users: what changed, and anything to do by hand.
 
+## 0.19.0
+
+### Breaking changes
+
+- **Isolated worktree** now requires a commit even when set as the default.
+  Choose **Project folder** to work without one (#461).
+- Reconnect MCP clients. Replace `submit_input` with `respond` using the `type`
+  and IDs from `pending_response` (#463).
+
+### Project approvals
+
+- Approve projects in chat. With **Parent agent** approval, the parent can save
+  folder trust and allow future MCP servers for tasks it started (#463, #464).
+
+### Fixes
+
+- **New task** no longer changes model or reasoning defaults (#460).
+- Model choices appear before project approval and survive failed refreshes
+  (#462).
+- Git refreshes no longer delay Chat or Activity (#461).
+
 ## 0.18.0
 
 ### Breaking changes
