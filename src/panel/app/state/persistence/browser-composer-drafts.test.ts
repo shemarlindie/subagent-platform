@@ -66,3 +66,30 @@ test("task identifiers and the new-task scope keep independent drafts", () => {
   expect(restored.read("task", "two")).toBe("Second task reply");
   expect(restored.read("newTask", "one")).toBe("New task request");
 });
+
+test("another panel cannot restore deleted replies on a timer or when closing", () => {
+  vi.useFakeTimers();
+  const storage = memoryStorage();
+  const deleting = browserComposerDrafts(storage);
+  deleting.write("task", "saved", "Earlier reply");
+  deleting.flush();
+
+  const editing = browserComposerDrafts(storage);
+  editing.write("task", "saved", "Delayed edit");
+  editing.write("task", "kept", "Keep this");
+  editing.write("task", "second", "Another reply");
+  deleting.deleteTasks(["saved", "second"]);
+  vi.runAllTimers();
+
+  editing.write("task", "pending", "First edit");
+  editing.write("newTask", "pending", "New task");
+  deleting.deleteTasks(["pending"]);
+  editing.flush();
+
+  const reopened = browserComposerDrafts(storage);
+  expect(reopened.read("task", "saved")).toBe("");
+  expect(reopened.read("task", "second")).toBe("");
+  expect(reopened.read("task", "pending")).toBe("");
+  expect(reopened.read("task", "kept")).toBe("Keep this");
+  expect(reopened.read("newTask", "pending")).toBe("New task");
+});

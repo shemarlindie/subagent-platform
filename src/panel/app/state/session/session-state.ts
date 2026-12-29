@@ -60,7 +60,7 @@ export type SessionScope = keyof SessionStates;
 export type SessionState<S extends SessionScope> = SessionStates[S];
 
 export interface ComposerDraftPersistence {
-  deleteTask(id: string): void;
+  deleteTasks(ids: string[]): void;
   read(scope: "task" | "newTask", id: string): string;
   write(scope: "task" | "newTask", id: string, text: string): void;
 }
@@ -181,9 +181,14 @@ export class SessionStateStore {
     return () => entry.listeners.delete(listener);
   }
 
+  /** Deletion can include tasks this panel never opened. */
+  deleteTasks(ids: string[]) {
+    if (!ids.length) return;
+    this.drafts?.deleteTasks(ids);
+    for (const id of ids) this.remove("task", id);
+  }
+
   remove<S extends SessionScope>(scope: S, id: string) {
-    // Deletion can include tasks this panel never opened.
-    if (scope === "task") this.drafts?.deleteTask(id);
     const entry = this.entries[scope].get(id);
     if (!entry) return;
 

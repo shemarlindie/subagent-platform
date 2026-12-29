@@ -25,7 +25,7 @@ export async function reconcileDeletion<T>(
     if (error instanceof PartialDeletionError) ids = error.deletedTaskIds;
     throw error;
   } finally {
-    for (const id of ids) session.remove("task", id);
+    session.deleteTasks(ids);
   }
 }
 
