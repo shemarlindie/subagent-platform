@@ -800,3 +800,32 @@ test("a cold form receives each global list independently and follows one approv
     false,
   );
 });
+
+test("standing delegation checks every task and live settings even for cancellation", async () => {
+  const { c, start, get } = await projectReview();
+
+  const select = (decider: string) =>
+    c.settings.update("alice", { set: { approvals: { decider } } }, testHost);
+
+  select("parent_agent");
+  const one = await start();
+
+  const two = await start({
+    provider_options: { claude: { approval_decider: "user" } },
+  });
+
+  const cancel = (...tasks: Task[]) =>
+    c.reviews.answer(
+      "alice",
+      { action: "cancel", requests: tasks.map(waitingRequest) },
+      "parent",
+    );
+
+  await expect(cancel(one, two)).rejects.toThrow(/user decision/);
+  expect(get(one.id).status).toBe("waiting");
+  select("user");
+  await expect(cancel(one)).rejects.toThrow(/user decision/);
+  select("parent_agent");
+  await cancel(one);
+  expect(get(two.id).status).toBe("waiting");
+});

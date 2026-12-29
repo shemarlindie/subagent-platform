@@ -5,7 +5,7 @@ import {
   type GroupAnswer,
   type ProjectReview,
 } from "../../../../shared/projects/project-review.ts";
-import type { Task } from "../../../../shared/tasks/model.ts";
+import type { InputAuthority, Task } from "../../../../shared/tasks/model.ts";
 import type { Control } from "./control.ts";
 import {
   checkAnswer,
@@ -108,7 +108,22 @@ export class ProjectReviews {
     );
   }
 
-  async answer(owner: string, answer: GroupAnswer) {
+  /** Both the live setting and this task must delegate the decision. */
+  parentDecides(task: Task) {
+    const { approvals } = this.c.settings.shared(task.owner);
+
+    return (
+      task.created_by === "parent" &&
+      approvals.decider === "parent_agent" &&
+      !!this.c.providers.get(task.provider)?.taskPolicy.parentMayApprove(task)
+    );
+  }
+
+  async answer(
+    owner: string,
+    answer: GroupAnswer,
+    authority: InputAuthority = "user",
+  ) {
     const { c } = this;
 
     const requests = new Map(
@@ -146,7 +161,20 @@ export class ProjectReviews {
       throw new Error(stale);
     }
 
-    checkAnswer(first.project_review, answer);
+    for (const task of tasks) checkAnswer(task.project_review, answer);
+
+    const authorize = () => {
+      if (
+        authority === "parent" &&
+        tasks.some((task) => !this.parentDecides(task))
+      ) {
+        throw new Error(
+          "This project review needs a user decision. Use Needs you.",
+        );
+      }
+    };
+
+    authorize();
 
     if (answer.action === "cancel") {
       await this.cancel(tasks);
@@ -183,6 +211,7 @@ export class ProjectReviews {
       await this.guard.start(access, async (guard) => {
         await decideProject(c, provider, tasks, answer, () => {
           guard();
+          authorize();
           for (const task of tasks) current(task.id);
         });
 
@@ -193,6 +222,7 @@ export class ProjectReviews {
           try {
             const result = await prepareStart(c, provider, start, () => {
               guard();
+              authorize();
               start.title = current(task.id).title;
             });
 
@@ -204,6 +234,8 @@ export class ProjectReviews {
         }
       });
     } catch (error) {
+      authorize();
+
       c.store.transaction(() => {
         for (const task of tasks) retry(task, error);
       });
