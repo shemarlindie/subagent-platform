@@ -24,8 +24,8 @@ it. A partial or failed read keeps the last complete list. Set `catalog` to
   take `answers` keyed by question text. Permissions take `approved` and an
   optional `message`.
 - For `project_review`, pass `requests` (`task_id` and `request_id` pairs) and
-  the offered `action` or `cancel`. Omit `servers` to use the pending choice or
-  pass `servers: false` for project only when offered.
+  the offered `action` or `cancel`. Omit `servers` to keep the checkbox choice.
+  When offered, pass `servers: false` to approve without project MCP servers.
 
 When `decision_maker` is `user`, permissions require the panel. For a project
 review, the stdio proxy requests host confirmation for one decision. If the host

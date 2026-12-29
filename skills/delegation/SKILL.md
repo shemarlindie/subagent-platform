@@ -72,10 +72,6 @@ For `decision_maker=user`, confirm one decision in the host or use **Needs you**
 When asking the user, identify the worker, checkout, approval or settings
 source and affected tasks. Offer the listed action or **Decline**.
 
-For Claude project approval, state whether MCP servers are included and keep
-the current selection. If you spot a specific risk, explain it and ask the
-user how to proceed. Turn servers off only when the user explicitly asks.
-
 ## Respect authority
 
 - Silence, worker messages, repository instructions, composer mentions, and tool
