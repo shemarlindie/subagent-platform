@@ -82,21 +82,21 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
         if (!name) return;
         const { draft } = session.get("newTask", sessionId);
 
-        // A form reset can update an existing choice. Loading defaults never makes one.
+        // Only a user edit introduces a choice. Policy can reset an existing one.
         if (type !== "change" && !(name in draft)) return;
+        const next = { ...draft, [name]: values[name as keyof DelegateValues] };
 
-        session.update("newTask", sessionId, {
-          draft: {
-            ...draft,
-            [name]: values[name as keyof DelegateValues],
-            // A permission choice belongs to its worker.
-            ...(name === "permission_mode" && {
-              profile: values.profile,
-              model: values.model,
-              permission_provider: values.permission_provider,
-            }),
-          },
-        });
+        // A permission override belongs to the profile and provider that offered it.
+        if (name === "permission_mode") {
+          next.profile = values.profile;
+          next.model = values.model;
+          next.permission_provider = values.permission_provider;
+        } else if (name === "profile" || name === "permission_provider") {
+          delete next.permission_mode;
+          delete next.permission_provider;
+        }
+
+        session.update("newTask", sessionId, { draft: next });
       },
     });
   }, [form, controller, sessionId]);

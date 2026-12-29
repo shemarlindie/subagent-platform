@@ -419,7 +419,7 @@ test("Use saved default names the fallback for a saved mode policy blocks", () =
   );
 });
 
-test("switching profiles resets model and reasoning to the new defaults", async () => {
+test("switching profiles clears model, reasoning and permission overrides", async () => {
   const composer = setup(
     {
       ...ready,
@@ -439,7 +439,15 @@ test("switching profiles resets model and reasoning to the new defaults", async 
   await user.click(view.getByRole("button", { name: /^Edit / }));
   await pick(composer, "Model", "Opus");
   await pick(composer, "Reasoning", "High");
+  await pick(composer, "Permission mode", "Default — ask for approval");
   await pick(composer, "Profile", "Researcher");
+
+  const { draft } = composer.controller.session.get(
+    "newTask",
+    newTaskSessionId(),
+  );
+
+  assert.equal(draft.permission_mode, undefined);
   await view.findByRole("combobox", { name: "Model: GPT X" });
   await view.findByRole("combobox", { name: "Reasoning: Low" });
   await user.type(view.getByRole("textbox"), "Ship it{Enter}");
