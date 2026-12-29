@@ -316,6 +316,10 @@ export async function httpFixture(t: TestContext) {
     dir,
     c,
     base,
+    proxyEnv: {
+      SUBAGENT_PLATFORM_URL: base,
+      SUBAGENT_PLATFORM_TOKEN: auth.token,
+    },
     post,
     client,
     tools,
