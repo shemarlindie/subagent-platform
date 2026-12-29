@@ -34,6 +34,7 @@ test("expired choices refresh once, stay out of routing and survive incomplete r
   expect(await cache.read(scope, "display", load)).toMatchObject({
     models,
     readiness,
+    models_pending: true,
     policy,
   });
 
@@ -67,7 +68,14 @@ test("expired choices refresh once, stay out of routing and survive incomplete r
   changed.mockImplementationOnce(() => published.resolve());
   next.resolve(policy);
   await published.promise;
-  expect((await cache.read(scope, "display", load)).policy).toEqual(policy);
+
+  const failed = async () => {
+    throw new Error("Policy read failed");
+  };
+
+  expect((await cache.read(scope, "read", load, failed)).policy).toEqual(
+    policy,
+  );
 });
 
 test("revoked linked checkouts cannot republish late results or evict global choices", async () => {

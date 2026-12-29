@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { WorkerStatus } from "../../src/core/shared/providers/types.ts";
 import {
   act,
   assert,
@@ -324,37 +325,62 @@ for (const advanced of [false, true]) {
   });
 }
 
-test("refreshing a bare profile model keeps the worker already chosen for the draft", async (t) => {
-  const { controller, user, transport } = await setupDelegate(
-    t,
-    (transport) => {
-      configureModelDefaults(transport, {
-        "models.profiles.reviewer.model": "other",
-      });
+function catalogUpdates({ controller, transport }: Panel, id: string) {
+  return async (status: WorkerStatus) => {
+    transport.workers = transport.workers.map(
+      ({ provider, profiles, capabilities }) => ({
+        provider,
+        profiles,
+        capabilities,
+        ...(provider === id && status),
+      }),
+    );
 
-      transport.workers = transport.workers.map((w) =>
-        w.provider === "fixture"
-          ? {
-              ...w,
-              models: [
-                { value: "other", displayName: "Other", description: "" },
-              ],
-            }
-          : w,
-      );
-    },
-  );
+    await act(() => controller.projectWorkerReads.load("/repo/a", true));
+  };
+}
 
-  await screen.findByText(/Runs on Fixture/);
+test("a bare profile waits for a match and keeps that worker through a refresh and removal", async (t) => {
+  const choice = { value: "other", displayName: "Other", description: "" };
+
+  const panel = await setupDelegate(t, (transport) => {
+    configureModelDefaults(transport, {
+      "models.profiles.reviewer.model": "other",
+    });
+
+    transport.workers = transport.workers.map((w) => ({
+      ...w,
+      models_pending: true,
+    }));
+  });
+
+  const { user, transport } = panel;
+  const update = catalogUpdates(panel, "fixture");
+
+  await screen.findByText(/Waiting for a worker to list/);
   await enterTask(user, "Keep the worker");
 
-  transport.workers = transport.workers.map((w) => ({
-    ...w,
-    models_partial: true,
-  }));
+  const start = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Start task",
+  });
 
-  await act(() => controller.projectWorkerReads.load("/repo/a", true));
-  await user.click(screen.getByRole("button", { name: "Start task" }));
+  assert.equal(start.getAttribute("aria-disabled"), "true");
+
+  const expired = {
+    models: [choice],
+    models_pending: true,
+    models_partial: true,
+  };
+
+  await update(expired);
+  assert.equal(start.getAttribute("aria-disabled"), "true");
+  await update({ models: [choice] });
+  await screen.findByText(/Runs on Fixture/);
+  await update(expired);
+  assert.notEqual(start.getAttribute("aria-disabled"), "true");
+  await update({ models: [], removed_models: ["other"] });
+  await screen.findByText(/No longer listed for this project.*Runs on Fixture/);
+  await user.click(start);
   assert.equal((await startedTask(transport)).args.provider, "fixture");
 });
 
@@ -367,16 +393,15 @@ test("a partial refresh and then a removal preserve the submitted choices", asyn
     supportedEffortLevels: ["high"],
   };
 
-  const { controller, user, transport } = await setupDelegate(
-    t,
-    (transport) => {
-      transport.workers = transport.workers.map((w) => ({
-        ...w,
-        models: [fast],
-      }));
-    },
-  );
+  const panel = await setupDelegate(t, (transport) => {
+    transport.workers = transport.workers.map((w) => ({
+      ...w,
+      models: [fast],
+    }));
+  });
 
+  const { user, transport } = panel;
+  const refresh = catalogUpdates(panel, "claude");
   await screen.findByRole("dialog");
   const model = screen.getByLabelText<HTMLInputElement>("Model");
   await pasteText(user, model, "claude:retired");
@@ -385,17 +410,9 @@ test("a partial refresh and then a removal preserve the submitted choices", asyn
   await user.click(screen.getByLabelText("Fast"));
   await enterTask(user, "Retain choices");
 
-  const refresh = async (status: object) => {
-    transport.workers = transport.workers.map((w) =>
-      w.provider === "claude" ? { ...w, ...status } : w,
-    );
-
-    await act(() => controller.projectWorkerReads.load("/repo/a", true));
-  };
-
   await refresh({ models_partial: true, models: [] });
   assertAbsent(screen.queryByText(/No longer listed/));
-  await refresh({ models_partial: false, removed_models: ["retired"] });
+  await refresh({ models: [], removed_models: ["retired"] });
   await screen.findByText(/No longer listed for this project/);
   assert.equal(model.value, "claude:retired");
   await user.click(screen.getByRole("button", { name: "Start task" }));

@@ -68,6 +68,8 @@ export type WorkerStatus = {
   readiness?: ProviderReadiness;
   models?: ModelChoice[];
   policy?: ProviderPolicy;
+  /** A display read will publish a new list when discovery settles. */
+  models_pending?: boolean;
   /** Suggestions only. Absence cannot confirm a removal. */
   models_partial?: boolean;
   /** Previously listed IDs missing from a complete read of this scope. */

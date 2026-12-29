@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useWatch, type UseFormReturn } from "react-hook-form";
 
 import { modelProvider } from "../../../core/shared/providers/model-provider.ts";
+import { catalogEntry } from "../../../core/shared/providers/policy.ts";
 import { profileModel } from "../../../core/shared/settings/model-defaults.ts";
 import type { Defaults, Worker } from "../../app/state/types.ts";
 import type { DelegateValues } from "./delegate-values.ts";
@@ -33,18 +34,14 @@ export function useAsyncDefaults(
   });
 }
 
-/** Resolve the task worker and keep permission choices scoped to that worker. */
-export function useTaskWorker(
-  form: UseFormReturn<DelegateValues>,
+/** A worker already identified for this draft survives a refresh of its list. */
+function useDraftWorker(
+  profile: string,
+  model: string,
+  repository: string,
   defaults: Defaults | undefined,
   workers: Worker[],
-  saved: Partial<DelegateValues>,
 ) {
-  const [profile, model, repository] = useWatch({
-    control: form.control,
-    name: ["profile", "model", "repository"],
-  });
-
   const target = model.trim() || profileModel(defaults, profile);
 
   const [resolved, remember] = useState<{
@@ -67,14 +64,6 @@ export function useTaskWorker(
 
   const held = keep ? resolved.provider : undefined;
 
-  const worker = useMemo(
-    () =>
-      held
-        ? workerFor(held, profile, workers)
-        : taskWorker({ profile, model }, defaults, workers),
-    [held, profile, model, defaults, workers],
-  );
-
   const owner = held ?? modelProvider(target, workers);
 
   if (owner && (!same || owner !== resolved.provider)) {
@@ -82,6 +71,46 @@ export function useTaskWorker(
   } else if (resolved && !owner && workers.length) {
     remember(undefined);
   }
+
+  return useMemo(() => {
+    if (held) return workerFor(held, profile, workers);
+
+    if (!owner && target && target !== "default" && workers.length > 1) {
+      const pending = workers.some((w) => w.models_pending);
+
+      const partial = workers.some(
+        (w) => w.models_partial && catalogEntry(w.models ?? [], target),
+      );
+
+      if (pending || partial) {
+        return {
+          provider: "",
+          profile,
+          info: undefined,
+          modelIssue: pending
+            ? "Waiting for a worker to list this model."
+            : "Choose the model under its worker before starting.",
+        };
+      }
+    }
+
+    return taskWorker({ profile, model }, defaults, workers);
+  }, [held, owner, profile, model, target, defaults, workers]);
+}
+
+/** Resolve the task worker and keep permission choices scoped to that worker. */
+export function useTaskWorker(
+  form: UseFormReturn<DelegateValues>,
+  defaults: Defaults | undefined,
+  workers: Worker[],
+  saved: Partial<DelegateValues>,
+) {
+  const [profile, model, repository] = useWatch({
+    control: form.control,
+    name: ["profile", "model", "repository"],
+  });
+
+  const worker = useDraftWorker(profile, model, repository, defaults, workers);
 
   const previousProfile = useRef(profile);
   const { provider } = worker;

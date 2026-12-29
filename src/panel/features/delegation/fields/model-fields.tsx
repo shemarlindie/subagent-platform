@@ -114,8 +114,9 @@ export const ModelFields = memo(function ModelFields({
       </div>
       <p id="model-help" className="help">
         {resolved.removed && "No longer listed for this project. "}
-        Runs on {providerName(provider, workers)}. Leave blank to use{" "}
-        {inherited || "the worker's default"}.{" "}
+        {worker.modelIssue ??
+          `Runs on ${providerName(provider, workers)}.`}{" "}
+        Leave blank to use {inherited || "the worker's default"}.{" "}
         {workerInfo?.model_discovery_error && !workerInfo.models?.length ? (
           <>
             The model list is unavailable. Enter a model ID or alias.{" "}
@@ -132,7 +133,8 @@ export const ModelFields = memo(function ModelFields({
         ) : (
           "Choose a model from the list or enter a model ID or alias."
         )}
-        {reasoningUnknown(resolved) &&
+        {!worker.modelIssue &&
+          reasoningUnknown(resolved) &&
           " Reasoning support for this model is unknown."}
       </p>
       <div>

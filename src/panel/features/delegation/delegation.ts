@@ -60,6 +60,7 @@ export const projectGit = (state: ProjectTargetState, repository?: string) =>
   taskProjects(state).find((project) => project.repository === repository)?.git;
 
 export interface TaskWorker {
+  modelIssue?: string;
   provider: string;
   profile: string;
   info?: Worker;

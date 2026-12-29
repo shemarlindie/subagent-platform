@@ -6,6 +6,7 @@ import {
   modelProvider,
   splitModel,
   taggedModel,
+  type ModelCatalog,
 } from "../providers/model-provider.ts";
 import {
   aboveEffortCap,
@@ -30,13 +31,7 @@ import {
 } from "./model-defaults.ts";
 import { settingAt } from "./setting-path.ts";
 
-type Catalog = {
-  provider: string;
-  models?: ModelChoice[];
-  models_partial?: boolean;
-  removed_models?: string[];
-  policy?: ProviderPolicy;
-};
+type Catalog = ModelCatalog & { policy?: ProviderPolicy };
 
 export interface ScopeInput {
   values: unknown;

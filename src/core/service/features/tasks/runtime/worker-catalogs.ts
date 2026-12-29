@@ -149,9 +149,11 @@ export class WorkerCatalogs {
     entry.pending ??= this.refresh(key, entry, load);
     if (!background) return entry.pending;
 
-    return status?.models
-      ? { ...status, models_partial: true }
-      : (status ?? {});
+    return {
+      ...status,
+      ...(status?.models && { models_partial: true }),
+      ...(mode === "display" && { models_pending: true }),
+    };
   }
 
   private async readPolicy(
@@ -160,7 +162,7 @@ export class WorkerCatalogs {
     status: WorkerStatus,
     read: () => Promise<WorkerStatus["policy"]>,
   ) {
-    const policy = await read().catch(() => undefined);
+    const policy = await read().catch(() => status.policy);
     if (this.entries.get(key) !== entry) return {};
 
     if (entry.status === status && !isDeepStrictEqual(policy, status.policy)) {

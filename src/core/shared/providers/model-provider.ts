@@ -6,6 +6,7 @@ export type ModelCatalog = {
   provider: string;
   models?: ModelChoice[];
   models_partial?: boolean;
+  removed_models?: string[];
 };
 
 /** A model saved with the provider that runs it, such as `codex:gpt-5.5`. */
@@ -29,9 +30,9 @@ export function splitModel(value: string) {
 
 /**
  * The provider a model belongs to: its tag, or the only catalog that lists a
- * bare ID. A bare ID that no catalog or several catalogs list belongs to
- * none, and so does bare `default`, which every provider has even when its
- * catalog is unavailable.
+ * bare ID. If a complete update confirmed its removal, retain the previous
+ * worker for that choice. Service routing only receives fresh global models
+ * without the panel's removal history.
  */
 export function modelProvider(value: string, catalogs: ModelCatalog[]) {
   const { provider, model } = splitModel(value);
@@ -45,5 +46,13 @@ export function modelProvider(value: string, catalogs: ModelCatalog[]) {
       ),
   );
 
-  return owners.length === 1 ? owners[0]?.provider : undefined;
+  if (owners.length) {
+    return owners.length === 1 ? owners[0]?.provider : undefined;
+  }
+
+  const removed = catalogs.filter(
+    (c) => !c.models_partial && c.removed_models?.includes(model),
+  );
+
+  return removed.length === 1 ? removed[0]?.provider : undefined;
 }

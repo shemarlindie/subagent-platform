@@ -50,7 +50,11 @@ export function resolvedOptions(
     models,
     model:
       inherited &&
-      modelChipLabel(models, workers, taggedModel(worker.provider, inherited)),
+      modelChipLabel(
+        models,
+        workers,
+        worker.provider ? taggedModel(worker.provider, inherited) : inherited,
+      ),
     reasoning: resolved?.reasoning,
     supported: resolved?.supported ?? [],
     cap: resolved?.cap,
