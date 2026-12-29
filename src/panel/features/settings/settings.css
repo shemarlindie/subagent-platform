@@ -26,7 +26,6 @@
   flex: none;
   flex-direction: column;
   width: 100%;
-  container-type: inline-size;
 }
 .settings-form-body {
   display: flex;
@@ -114,6 +113,7 @@
 }
 .settings-section-tab-content {
   min-width: 0;
+  container-type: inline-size;
 }
 /* Narrow tabs show a group as one tab, with this switch to pick its section. */
 .settings-group-switch {
@@ -333,7 +333,7 @@ input[type="number"]::-webkit-inner-spin-button {
 /* Model scopes share one header and note instead of repeating per field. */
 .model-table {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.1fr);
   gap: 6px 8px;
   align-items: center;
   padding: 8px 0 12px;
@@ -381,7 +381,7 @@ input[type="number"]::-webkit-inner-spin-button {
   color: var(--muted);
 }
 
-@container (max-width: 380px) {
+@container (max-width: 460px) {
   .model-table {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }

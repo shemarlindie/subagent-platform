@@ -23,11 +23,31 @@ export function useActiveTabInView<T extends string>(
   useEffect(() => {
     const list = listRef.current;
 
-    const active = Array.from(
-      list?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [],
-    ).find((tab) => tab.id === activeTabId);
+    if (!list) return;
+    const tabs = list.querySelectorAll<HTMLElement>('[role="tab"]');
+    const active = Array.from(tabs).find((tab) => tab.id === activeTabId);
+    if (!active) return;
 
-    if (list && active) scrollChildIntoView(list, active, TAB_EDGE_GAP);
+    const reveal = () => scrollChildIntoView(list, active, TAB_EDGE_GAP);
+    reveal();
+
+    if (
+      typeof ResizeObserver === "undefined" ||
+      list.dataset.orientation === "vertical"
+    ) {
+      return;
+    }
+
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+
+    // A badge on an earlier tab can push the selected tab out of view.
+    for (const tab of tabs) {
+      observer.observe(tab);
+      if (tab === active) break;
+    }
+
+    return () => observer.disconnect();
   }, [activeTabId, layoutKey]);
 
   return listRef;

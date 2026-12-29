@@ -267,6 +267,8 @@ test("custom instructions save under a worker profile and stay with the tasks it
 
   await page.getByRole("tab", { name: "Worker profiles", exact: true }).click();
 
+  await page.setViewportSize({ width: 360, height: 720 });
+
   // Each profile's name opens its custom instructions under its models.
   const open = page.getByRole("button", {
     name: "Reviewer custom instructions",
@@ -283,6 +285,10 @@ test("custom instructions save under a worker profile and stay with the tasks it
 
   await reviewer.fill(text);
 
+  await expect(
+    page.getByRole("tab", { name: "Worker profiles, 1 changed" }),
+  ).toBeInViewport({ ratio: 1 });
+
   await page
     .getByRole("button", { name: "Save 2 changes", exact: true })
     .click();
@@ -295,6 +301,7 @@ test("custom instructions save under a worker profile and stay with the tasks it
   await expect(open).toHaveAttribute("aria-expanded", "false");
   await open.click();
   await expect(reviewer).toHaveValue(text);
+  await page.setViewportSize({ width: 1000, height: 720 });
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
 
   await page.getByRole("button", { name: "New task", exact: true }).click();
