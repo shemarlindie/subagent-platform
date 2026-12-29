@@ -20,6 +20,7 @@ import type { DelegateValues } from "../delegate-values.ts";
 import { workerReady } from "../delegation.ts";
 import { SandboxWarning } from "../fields/sandbox-warning.tsx";
 import { WorkspaceNoteView } from "../fields/workspace-note-view.tsx";
+import { validateModel } from "../model-defaults.ts";
 import { useAsyncDefaults, useTaskWorker } from "../use-async-defaults.ts";
 import { useProjectWorkers } from "../use-project-workers.ts";
 import { useTaskSubmit } from "../use-task-submit.tsx";
@@ -146,6 +147,18 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
     canSubmit,
     focusId: "new-task-message",
     async send(values, decision, setPrompt) {
+      const allowed = validateModel(
+        values.model,
+        worker.info?.models ?? [],
+        worker.info?.policy,
+      );
+
+      if (!decision && allowed !== true) {
+        setError(allowed);
+
+        return;
+      }
+
       setError(undefined);
 
       const failure = await controller.newTasks.start(

@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import {
+  act,
   assert,
+  assertAbsent,
   configureModelDefaults,
   enterTask,
   pasteText,
   screen,
   selectOption,
+  setup,
   setupDelegate,
   startedTask,
   test,
@@ -279,4 +282,91 @@ test("Start waits for the project's workers, which say whether the model's provi
   const { args } = await startedTask(panel.transport);
   assert.equal(args.provider, "fixture");
   assert.ok(!("model" in args));
+});
+
+for (const advanced of [false, true]) {
+  test(`a confirmed rejection leaves the ${advanced ? "Advanced task" : "composer"} draft editable`, async (t) => {
+    const message =
+      "retired is unavailable. Choose another model and try again. Account limit.";
+
+    const { user } = await (advanced ? setupDelegate : setup)(
+      t,
+      (transport) => {
+        const original = transport.tool.bind(transport);
+
+        transport.tool = async <T>(name: string, args = {}) => {
+          if (name === "start_task") throw new Error(message);
+
+          return original<T>(name, args);
+        };
+      },
+    );
+
+    if (!advanced) {
+      await user.click(screen.getByRole("button", { name: "New task" }));
+    }
+
+    const draft = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: advanced ? "Description" : "Task message",
+    });
+
+    await pasteText(user, draft, "Keep my draft");
+    await user.click(screen.getByRole("button", { name: "Start task" }));
+    await screen.findByText(message);
+    assert.equal(draft.value, "Keep my draft");
+
+    if (advanced) {
+      assert.equal(
+        document.getElementById("model-error")?.textContent,
+        message,
+      );
+    }
+  });
+}
+
+test("a partial refresh and then a removal preserve the submitted choices", async (t) => {
+  const fast = {
+    value: "retired",
+    displayName: "Old",
+    description: "",
+    speeds: [{ id: "fast", name: "Fast", description: "" }],
+    supportedEffortLevels: ["high"],
+  };
+
+  const { controller, user, transport } = await setupDelegate(
+    t,
+    (transport) => {
+      transport.workers = transport.workers.map((w) => ({
+        ...w,
+        models: [fast],
+      }));
+    },
+  );
+
+  await screen.findByRole("dialog");
+  const model = screen.getByLabelText<HTMLInputElement>("Model");
+  await pasteText(user, model, "claude:retired");
+  await user.keyboard("{Escape}");
+  await selectOption(user, "Reasoning", "high");
+  await user.click(screen.getByLabelText("Fast"));
+  await enterTask(user, "Retain choices");
+
+  const refresh = async (status: object) => {
+    transport.workers = transport.workers.map((w) =>
+      w.provider === "claude" ? { ...w, ...status } : w,
+    );
+
+    await act(() => controller.projectWorkerReads.load("/repo/a", true));
+  };
+
+  await refresh({ models_partial: true, models: [] });
+  assertAbsent(screen.queryByText(/No longer listed/));
+  await refresh({ models_partial: false, removed_models: ["retired"] });
+  await screen.findByText(/No longer listed for this project/);
+  assert.equal(model.value, "claude:retired");
+  await user.click(screen.getByRole("button", { name: "Start task" }));
+  const { args } = await startedTask(transport);
+  assert.equal(args.model, "retired");
+  assert.equal(args.speed, "fast");
+  assert.equal(args.reasoning_effort, "high");
 });

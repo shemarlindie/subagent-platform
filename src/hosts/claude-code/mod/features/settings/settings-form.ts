@@ -124,6 +124,7 @@ export function settingsForm() {
   const defaults = sectionsForm(sections, settings.defaults);
 
   const apply = (entries: Values) => {
+    local.forget("page:model-menu:");
     controller.dialogs.saveDraft("settings", entries);
     host.redraw();
   };

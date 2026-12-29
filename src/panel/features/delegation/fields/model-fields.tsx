@@ -113,6 +113,7 @@ export const ModelFields = memo(function ModelFields({
         </Field>
       </div>
       <p id="model-help" className="help">
+        {resolved.removed && "No longer listed for this project. "}
         Runs on {providerName(provider, workers)}. Leave blank to use{" "}
         {inherited || "the worker's default"}.{" "}
         {workerInfo?.model_discovery_error ? (
@@ -138,6 +139,7 @@ export const ModelFields = memo(function ModelFields({
         <Field id="reasoning-effort" label="Reasoning">
           <FormSelect
             control={control}
+            stableWhileOpen
             name="reasoning_effort"
             id="reasoning-effort"
             label="Reasoning"

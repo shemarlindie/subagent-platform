@@ -15,6 +15,7 @@ import type {
   TurnOutput,
 } from "../../../../core/service/features/providers/types.ts";
 import { logError } from "../../../../core/service/platform/logging/logger.ts";
+import { unavailableModel } from "../../../../core/shared/providers/model-errors.ts";
 import type { ProviderCommand } from "../../../../core/shared/providers/types.ts";
 import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { storedOptions } from "../../shared/settings.ts";
@@ -243,6 +244,21 @@ export class CodexProvider implements Provider {
       }
     } catch (error) {
       const code = error instanceof RunError ? error.code : undefined;
+
+      if (
+        error instanceof RunError &&
+        (code === "turn_failed" || code === "start_rejected")
+      ) {
+        const rejected =
+          /^(?:The )?model [`'"]?([^\s`'"]+)[`'"]? (?:does not exist|is not supported when using Codex|is unavailable)\b/i.exec(
+            error.message,
+          );
+
+        if (rejected?.[1]) {
+          error.message = unavailableModel(rejected[1], error.message);
+        }
+      }
+
       if (!state.dispatched && code !== "start_rejected") ctx.promptHeld();
       ownershipLost = error instanceof ExecutionLost;
 

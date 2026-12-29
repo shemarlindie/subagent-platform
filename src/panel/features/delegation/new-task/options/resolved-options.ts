@@ -51,6 +51,8 @@ export function resolvedOptions(
     supported: resolved?.supported ?? [],
     cap: resolved?.cap,
     speeds: resolved?.speeds,
+    canValidate: resolved?.canValidate,
+    removed: resolved?.removed,
     speed: resolved?.speed,
     modelsFooter: modelsFooter(workers),
   };

@@ -12,7 +12,6 @@ import {
 
 import { providerAbout } from "../../../../core/service/features/providers/about.ts";
 import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
-import { RunError } from "../../../../core/service/features/providers/run-error.ts";
 import { signedOutReadiness } from "../../../../core/service/features/providers/signed-out.ts";
 import {
   type Provider,
@@ -38,6 +37,7 @@ import {
   claudeMessageNormalizer,
   type ClaudeMeasurements,
 } from "../events/normalize.ts";
+import { claudeResult } from "./claude-result.ts";
 import { ClaudeCommands } from "./command-discovery.ts";
 import { contextUsageRecorder } from "./context-usage.ts";
 import { ClaudeDiscoveries } from "./discoveries.ts";
@@ -317,6 +317,7 @@ export class ClaudeAgentProvider implements Provider {
     let localOutput: string | undefined;
     // The main worker's message being streamed.
     let streaming: string | undefined;
+    let missingModel: string | undefined;
     // A steer the CLI runs as its own turn starts again, in whatever mode
     // the first one left, so only the first start says what the task got.
     let started = false;
@@ -446,6 +447,13 @@ export class ClaudeAgentProvider implements Provider {
           if (usage) measured = { context_tokens_after: usage.total_tokens };
         }
 
+        if (m.type === "assistant" && !m.parent_tool_use_id) {
+          missingModel =
+            m.error === "model_not_found"
+              ? (c.task.model ?? m.message.model)
+              : undefined;
+        }
+
         localOutput = normalize(c, m, measured) ?? localOutput;
         this.planUsage.fromMessage(m);
 
@@ -489,27 +497,13 @@ export class ClaudeAgentProvider implements Provider {
           throw new Error(refusal.errors.join("; "));
         }
 
-        if (m.subtype !== "success") {
-          throw new RunError(
-            m.subtype === "error_max_budget_usd"
-              ? "cost_budget_exhausted"
-              : m.subtype,
-            m.errors.join("; "),
-          );
-        }
-
-        // Its text is the error here, such as an invalid API key.
-        if (m.is_error) {
-          throw new Error(
-            m.result || "Claude reported an error with no message",
-          );
-        }
+        const reply = claudeResult(m, missingModel);
 
         // A command such as /compact gives its output and an empty result.
         output =
-          !m.result && localOutput !== undefined
+          !reply && localOutput !== undefined
             ? { reply: localOutput, commandOutput: true }
-            : { reply: m.result || "" };
+            : { reply };
 
         localOutput = undefined;
 

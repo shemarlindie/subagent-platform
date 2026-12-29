@@ -1,4 +1,5 @@
 import type { EventPayloadMap } from "../../../../shared/events/event-contract.ts";
+import { blockedModel } from "../../../../shared/providers/model-errors.ts";
 import { optionsForProvider } from "../../../../shared/providers/options.ts";
 import {
   aboveEffortCap,
@@ -21,8 +22,6 @@ import { labelFromKey, withFinalPeriod } from "../../../../shared/text.ts";
 import { PolicyRejectedError } from "../../../platform/logging/error-metadata.ts";
 import { logEvent } from "../../../platform/logging/logger.ts";
 import type { Provider } from "../../providers/types.ts";
-
-const MODEL_NOT_ALLOWED = "Managed policy doesn't allow this model.";
 
 const modelLimit = (model: string): EventPayloadMap["agent.limited"] => ({
   setting: "model",
@@ -140,7 +139,7 @@ export async function checkStartPolicy(
   const excluded = !!model && !modelAllowed(policy, models, model);
 
   if (excluded && requested.model) {
-    throw reject("model", model, MODEL_NOT_ALLOWED);
+    throw reject("model", model, blockedModel);
   }
 
   const fitted = excluded

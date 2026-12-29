@@ -316,6 +316,8 @@ export function SettingsPage() {
   const entry = entries?.find(({ id }) => id === open);
 
   if (!form || !entry) {
+    local.forget("page:model-menu:");
+
     return (
       <Home
         entries={entries}

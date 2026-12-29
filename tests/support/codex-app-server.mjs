@@ -452,13 +452,22 @@ lines.on("line", (line) => {
 
     starts++;
     if (params.input[0].text === "shutdown failure") exitCode = 2;
-    const fail = ["fail", "child failure"].includes(params.input[0].text);
+    const missing = params.input[0].text === "removed model";
+
+    const fail =
+      missing || ["fail", "child failure"].includes(params.input[0].text);
 
     const turn = {
       id: randomUUID(),
       status: fail ? "failed" : "completed",
       completedAt: Date.now() / 1000,
-      error: fail ? { message: "fixture failure" } : null,
+      error: fail
+        ? {
+            message: missing
+              ? "The model 'fixture' does not exist."
+              : "fixture failure",
+          }
+        : null,
     };
 
     thread.turns.push(turn);

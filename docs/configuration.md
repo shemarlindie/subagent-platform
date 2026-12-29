@@ -138,8 +138,9 @@ A blank model or `default` reasoning inherits from the next row, and then from
 the worker's own default. If a saved reasoning level isn't supported by the
 model, the task uses the default. An explicit one is an error.
 
-Claude models come from the installed CLI and the project's settings. You can
-enter an ID that isn't listed, though its reasoning support may be unknown.
+Settings and tasks awaiting approval use global model lists. After approval,
+task forms use the checkout’s allowed settings. If a model disappears from the
+list, you can still try it. Advanced task also accepts an ID or alias.
 
 ### Speed
 

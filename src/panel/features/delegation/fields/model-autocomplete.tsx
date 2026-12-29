@@ -1,5 +1,4 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { useState } from "react";
 import { useController, type Control } from "react-hook-form";
 
 import { modelSearchKeywords } from "../../../../core/shared/providers/metadata.ts";
@@ -9,6 +8,7 @@ import type {
   ProviderPolicy,
 } from "../../../../core/shared/providers/types.ts";
 import { matchesSearch } from "../../../shared/components/select/lookup-matching.ts";
+import { useMenuOptions } from "../../../shared/components/select/use-menu-options.ts";
 import { FormFieldError } from "../../../shared/forms/form-field-error.tsx";
 import { descriptionIds } from "../../../shared/utils/description-ids.ts";
 import type { DelegateValues } from "../delegate-values.ts";
@@ -78,23 +78,24 @@ export function ModelAutocomplete({
     },
   });
 
-  const [open, setOpen] = useState(false);
+  const menu = useMenuOptions(groups);
+  const suggestions = menu.options.length ? menu.options : groups;
 
   // An unmatched custom ID closes the menu so the rest of the form stays usable.
-  const hasMatches = groups.some(({ items }) =>
+  const hasMatches = suggestions.some(({ items }) =>
     items.some((model) => matches(model, field.value)),
   );
 
   return (
     <>
       <Autocomplete.Root
-        items={groups}
+        items={suggestions}
         value={field.value}
         onValueChange={field.onChange}
         itemToStringValue={(model: ModelChoice) => model.value}
         filter={matches}
-        open={open && hasMatches}
-        onOpenChange={setOpen}
+        open={menu.open && hasMatches}
+        onOpenChange={menu.onOpenChange}
         openOnInputClick
       >
         <Autocomplete.Input
@@ -110,7 +111,7 @@ export function ModelAutocomplete({
             fieldState.error ? "model-error" : undefined,
           )}
         />
-        {groups.length > 0 && (
+        {suggestions.length > 0 && (
           <Autocomplete.Portal>
             <Autocomplete.Positioner
               className="autocomplete-positioner"

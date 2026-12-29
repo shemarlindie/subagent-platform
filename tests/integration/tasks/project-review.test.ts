@@ -289,10 +289,10 @@ test("only the user's exact group can start, even with two clients and a later r
   await until(() => get(later.id).status === "completed");
 });
 
-async function manualReview() {
+async function manualReview(fields = {}) {
   const flow = await projectReview();
   const { c, request } = flow;
-  const draft = { ...request, conversation_id: "draft" };
+  const draft = { ...request, ...fields, conversation_id: "draft" };
   const directory = pathToFileURL(request.repository).href;
 
   const start = (fields = {}) =>
@@ -319,6 +319,40 @@ async function manualReview() {
 
   return { ...flow, ask, submit };
 }
+
+test("after approval only an explicit blocked model returns the user to the draft", async () => {
+  const { c, worker, ask, submit, store, start } = await manualReview({
+    model: "opus",
+  });
+
+  const answer = await ask();
+
+  worker.policy = async () => ({
+    managed: true,
+    blocked: [],
+    notes: [],
+    available_models: ["haiku"],
+  });
+
+  await expect(submit(answer)).rejects.toThrow(
+    /Managed policy.*Choose another model/,
+  );
+
+  expect(store.all()).toHaveLength(0);
+
+  c.settings.update(
+    "alice",
+    { set: { models: { providers: { claude: { model: "opus" } } } } },
+    testHost,
+  );
+
+  const inherited = await start();
+  expect(inherited.model).toBeUndefined();
+
+  expect(eventData(store, inherited.id, "agent.limited")).toContainEqual(
+    expect.objectContaining({ setting: "model", requested: "opus" }),
+  );
+});
 
 test("a manual confirmation expires and cannot change the draft or create a task on cancel", async () => {
   const { ask, submit, store, readiness, approvals } = await manualReview();

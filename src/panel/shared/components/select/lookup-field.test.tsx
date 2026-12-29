@@ -235,3 +235,32 @@ test("refreshing lookup options preserves the search and selected value", async 
 
   expect(props.onValueChange).not.toHaveBeenCalled();
 });
+
+test("a model picker applies refreshed suggestions when the menu closes", async () => {
+  const user = userEvent.setup({ delay: null });
+  const change = vi.fn();
+
+  const field = (items: typeof options) => (
+    <LookupField
+      id="model"
+      label="Model"
+      value={alpha.value}
+      options={items}
+      stableWhileOpen
+      onValueChange={change}
+    />
+  );
+
+  const { rerender } = render(field(options));
+  const trigger = screen.getByRole("combobox", { name: "Model" });
+  await user.click(trigger);
+  await screen.findByRole("option", { name: /Beta project/ });
+  rerender(field([alpha]));
+  expect(screen.getAllByRole("option")).toHaveLength(3);
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+  trigger.focus();
+  await user.keyboard("{Enter}");
+  expect(await screen.findAllByRole("option")).toHaveLength(1);
+  expect(change).not.toHaveBeenCalled();
+});

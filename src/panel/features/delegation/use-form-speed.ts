@@ -8,6 +8,7 @@ import type { DelegateValues } from "./delegate-values.ts";
 export type FormSpeed = ReturnType<typeof useFormSpeed>;
 
 type OfferedSpeeds = {
+  canValidate?: boolean;
   /** Standard and the faster speeds, or nothing when it's the only one. */
   speeds?: SpeedChoice[] | undefined;
   /** What a task that picks none starts at. */
@@ -32,7 +33,10 @@ export function useFormSpeed(
   const choice = choices.find(({ id }) => id === picked);
 
   const missing =
-    !loading && !choice && !["default", STANDARD_SPEED].includes(picked);
+    !loading &&
+    offered.canValidate &&
+    !choice &&
+    !["default", STANDARD_SPEED].includes(picked);
 
   useEffect(() => {
     if (missing) setValue("speed", "default");
