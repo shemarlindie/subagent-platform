@@ -8,8 +8,13 @@ export const serverRisk =
 export const platformOnly =
   "Only the platform’s MCP tools will be available. Personal, plugin and cloud MCP servers stay off.";
 
+export const settingsSourceLabel = (provider: string) =>
+  provider === "claude" ? "Approval source" : "Settings source";
+
 export function reviewDecision({
   kind,
+  repository,
+  source,
   settings_off,
   offer_servers,
   saved,
@@ -20,7 +25,9 @@ export function reviewDecision({
         title: "Allow Claude project settings?",
         primary: "Allow and start",
         details: [
-          "These settings can run code at startup. Approval covers future changes for your Claude workers on this service. Claude’s own trust stays separate.",
+          source !== repository
+            ? "Settings can run code at startup. Approval covers the main checkout, all its linked worktrees, and future changes."
+            : "Settings can run code at startup. Approval covers future changes and the registered repository’s linked worktrees.",
           ...(!offer_servers
             ? [
                 "Use MCP servers is off. Approved hooks can still run.",
@@ -106,15 +113,13 @@ export function startReview(review: ProjectReview) {
       );
     }
 
-    details.push(
-      "Continue only for this task. This does not grant trust to the worktree.",
-    );
+    details.push("This decision applies only to this task.");
   }
 
   const paths: [string, string][] = [];
 
   if (review.source !== review.repository) {
-    paths.push(["Settings source", review.source]);
+    paths.push([settingsSourceLabel(review.provider), review.source]);
   }
 
   if (review.home) paths.push(["Codex home", review.home]);

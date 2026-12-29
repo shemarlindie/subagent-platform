@@ -110,7 +110,7 @@ function localApprovalPause(settings: unknown) {
   return user_mcp ? undefined : "servers";
 }
 
-/** A service-local approval covers the source checkout, never the generated worktree. */
+/** Apply local approvals to Claude discovery and execution. */
 export function claudeProjectSettings(
   clear: () => void,
 ): ProviderProjectSettings {
@@ -124,7 +124,7 @@ export function claudeProjectSettings(
       const settings = enabled && !!approval;
 
       return {
-        source: repository,
+        source: approval?.repository ?? context.main ?? repository,
         settings,
         servers: !paused && !!approval?.servers,
         settings_off: !enabled,

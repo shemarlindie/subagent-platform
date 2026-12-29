@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { settingsSourceLabel } from "../../../../core/shared/projects/review-summary.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { ClampedText } from "../../../shared/components/clamped-text/clamped-text.tsx";
 import { LoadingSwap } from "../../../shared/components/loading-skeleton/loading-swap.tsx";
@@ -55,7 +56,9 @@ export function TaskDetails({ task, preferences }: TaskDetailsProps) {
     text && {
       ...text,
       ...((task.project_review || task.project_scope) && {
-        "Settings source": <TaskSettingsSource key={task.id} task={task} />,
+        [settingsSourceLabel(task.provider)]: (
+          <TaskSettingsSource key={task.id} task={task} />
+        ),
       }),
       Created: (
         <TaskDate timestamp={task.created_at} preferences={preferences}>

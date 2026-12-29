@@ -41,6 +41,14 @@ export async function inspectProject(
   }
 
   const identity = checkoutIdentity(repository);
+  const projects = gate.localApprovalPause ? c.projects : undefined;
+
+  const main =
+    projects &&
+    (access.inheritedFrom ?? (await c.workspaces.approvedMain(repository)));
+
+  const revision = main && projects.assertRegisteredRepository(main);
+  const mainIdentity = main ? checkoutIdentity(main) : identity;
   const alias = task?.checkout_alias;
 
   const checkPath = () => {
@@ -52,9 +60,15 @@ export async function inspectProject(
   };
 
   checkPath();
-  const key = { owner, provider: provider.id, repository };
-  const local = gate.localApprovalPause ? c.projects?.approvals : undefined;
-  const approval = local?.get(key, identity);
+  const key = { owner, provider: provider.id, repository: main ?? repository };
+  const local = projects?.approvals;
+
+  // A worktree's own approval takes precedence and never covers its siblings.
+  const readApproval = () =>
+    (main ? local?.get({ ...key, repository }, identity) : undefined) ??
+    local?.get(key, mainIdentity);
+
+  const approval = readApproval();
   const defaults = c.settings.shared(owner);
   const settings = defaults.providers[provider.id];
   const policy = fingerprint(settings, defaults.approvals);
@@ -71,8 +85,11 @@ export async function inspectProject(
 
     if (
       checkoutIdentity(repository) !== identity ||
+      (main &&
+        (projects.assertRegisteredRepository(main) !== revision ||
+          checkoutIdentity(main) !== mainIdentity)) ||
       policy !== fingerprint(latest.providers[provider.id], latest.approvals) ||
-      local?.get(key, identity)?.version !== approval?.version
+      readApproval()?.version !== approval?.version
     ) {
       throw new Error(
         "The project or worker settings changed. Review this request again.",
@@ -82,6 +99,7 @@ export async function inspectProject(
 
   const { trustVersion, ...state } = await gate.inspect({
     repository,
+    main,
     settings,
     approval,
     workspace: plan?.workspace,
@@ -92,10 +110,13 @@ export async function inspectProject(
 
   return {
     state,
+    mainIdentity,
     identity,
     key,
     policy,
-    grant: access.grant,
+    grant: main
+      ? fingerprint(access.grant, revision, mainIdentity)
+      : access.grant,
     check,
     plan,
     trustVersion,
@@ -123,10 +144,15 @@ export async function approvedTask(c: Control, task: Task) {
   return { provider, task: current };
 }
 
-/** Moving the settings source also invalidates any session that used it. */
-export function sourceChanged(previous: ProjectScope, scope: ProjectScope) {
+/** Local approval can move between checkouts without changing the settings files. */
+export function sourceChanged(
+  provider: Provider,
+  previous: ProjectScope,
+  scope: ProjectScope,
+) {
   return (
-    scope.source !== previous.source ||
+    (!provider.projectSettings?.localApprovalPause &&
+      scope.source !== previous.source) ||
     scope.identity !== previous.identity ||
     scope.home !== previous.home
   );
@@ -205,7 +231,9 @@ export async function inspectTask(c: Control, provider: Provider, task: Task) {
   const filter = !!driver && !settings;
 
   const moved =
-    !!previous?.settings && settings && sourceChanged(previous, scope);
+    !!previous?.settings &&
+    settings &&
+    sourceChanged(provider, previous, scope);
 
   const protections = !!exception || moved;
   const checkoutRisk = filter || protections;
@@ -253,7 +281,15 @@ export async function inspectTask(c: Control, provider: Provider, task: Task) {
       }
     : undefined;
 
-  return { key, scope, plan, check, review, trustVersion };
+  return {
+    key,
+    mainIdentity: project.mainIdentity,
+    scope,
+    plan,
+    check,
+    review,
+    trustVersion,
+  };
 }
 
 /** Sign-in can outlast the approval it started with. A new review takes precedence. */

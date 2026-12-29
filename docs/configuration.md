@@ -14,8 +14,8 @@ On Windows, **Runtime** chooses between Windows and a [WSL2 distro](wsl.md).
 **Claude Code** defaults to the Git checkout you opened, or the folder itself
 without Git. Starting a task there approves it. To work in another project, name
 it in the same chat. If it needs approval, check the path in **Delegated Work**,
-choose **Allow tasks**, then ask Claude to retry. Claude's **Add folder** and
-workspace trust don't grant Subagent Platform access.
+choose **Allow tasks**, then ask Claude to retry. Claude's **Add folder**
+doesn't grant Subagent Platform access.
 
 In **Codex**, starting a task approves the chat's Git repository when
 **Automatically add chat projects** is on. If a task needs approval, review the
@@ -161,7 +161,7 @@ or sandbox access.
 
 ## Session restrictions
 
-[Manage worker access](panel-guide.md#manage-projects) for each checkout.
+[Manage worker access](panel-guide.md#manage-projects).
 
 ### Codex session restrictions
 
@@ -202,19 +202,19 @@ restricted prompt. Disabling integrations can disable protective hooks.
 ### Claude session restrictions
 
 **Allow and start** lets Claude load user, project and local settings for this
-checkout across your chats and apps on this service. Hooks can run code and
-permission rules can decide calls automatically. Approval covers future edits
-and is separate from Claude's own workspace trust.
+project. Approval applies across chats on this service and covers future
+changes. Linked worktrees inherit the registered main checkout's approval and
+MCP choice unless they have their own. Revoking a worktree's approval restores
+any inherited access.
 
 With **Use Claude Code settings** and **Use MCP servers** on, project MCP
 servers are checked by default. New servers and changed commands can run
-automatically. Clearing the box leaves only platform MCP tools. Personal, plugin
-and cloud servers also stay off. Approved hooks can still run.
+automatically. Clearing the box leaves only platform MCP tools. Hooks can still
+run code and permission rules can approve calls.
 
-Turning off either global switch pauses server access and preserves your choice.
-Revoking approval or losing all platform access to the checkout clears the saved
-Claude settings and MCP permissions. Active turns may keep their previous access
-until they finish or you choose **Stop now**.
+Turning off either switch pauses server access without clearing approval.
+Removing the last registration clears it. Active turns may retain access until
+they finish or you choose **Stop now**.
 
 | Setting                | Default | Effect                                                                                                       |
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |

@@ -156,6 +156,16 @@ export class Workspaces {
     return (await this.access(path)).repository;
   }
 
+  /** Only a registered main checkout can cover a linked checkout outside task storage. */
+  async approvedMain(repository: string, roots = this.exactRoots) {
+    if (!roots.length || within(this.root, repository)) return;
+    const main = await worktreeMain(repository, roots).catch(() => undefined);
+    if (!main) return;
+    const linked = await listedWorktrees(main);
+
+    return linked.some((row) => row.path === repository) ? main : undefined;
+  }
+
   /** Return the grant used for this check so callers can recheck it at commit. */
   async access(path: string) {
     const actual = await accessibleRealpath(path);
@@ -175,18 +185,11 @@ export class Workspaces {
     let inheritedFrom: string | undefined;
 
     if (!registered && !belowParent) {
-      const main =
-        exact.length && !within(this.root, actual)
-          ? await worktreeMain(actual, exact).catch(() => undefined)
-          : undefined;
+      inheritedFrom = await this.approvedMain(actual, exact).catch(
+        () => undefined,
+      );
 
-      const linked = main ? await listedWorktrees(main).catch(() => []) : [];
-
-      if (!linked.some((entry) => entry.path === actual)) {
-        throw new RepositoryNotApproved(actual);
-      }
-
-      inheritedFrom = main;
+      if (!inheritedFrom) throw new RepositoryNotApproved(actual);
     }
 
     // Only an exact approved root may run without Git.

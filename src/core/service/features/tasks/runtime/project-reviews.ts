@@ -57,7 +57,7 @@ export class ProjectReviews {
   /** An approval from another request changes the prompt, never the list of starts released. */
   approvalSaved(
     owner: string,
-    saved: Pick<ProjectReview, "kind" | "provider" | "repository" | "home">,
+    saved: Pick<ProjectReview, "kind" | "provider" | "source" | "home">,
   ) {
     this.c.store.transaction(() => {
       for (const task of this.c.store.withStatus(["waiting"])) {
@@ -67,7 +67,7 @@ export class ProjectReviews {
           !review ||
           task.owner !== owner ||
           review.provider !== saved.provider ||
-          review.repository !== saved.repository ||
+          review.source !== saved.source ||
           review.home !== saved.home ||
           review.kind !== saved.kind ||
           this.answering.has(task.id)

@@ -36,12 +36,12 @@ export const claudeSettingsSchema = z
     claude_code_settings: settingSwitch(
       claudeOverrideDefaults.claude_code_settings,
       "Use Claude Code settings",
-      "Load user, project and local settings after you approve each checkout. Turning this off skips those settings, including your deny rules, hooks and sandbox settings.",
+      "Load user, project and local settings after approval. Turning this off skips deny rules, hooks and sandbox settings.",
     ),
     user_mcp: settingSwitch(
       claudeOverrideDefaults.user_mcp,
       "Use MCP servers",
-      "Allow external servers only with Claude Code settings and approval for this checkout. Otherwise only platform MCP tools are available.",
+      "External servers require Claude Code settings and project approval. Platform MCP tools remain available.",
     ),
   })
   .prefault({});

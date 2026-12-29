@@ -69,11 +69,8 @@ For authorized `decision_maker=parent_agent` tasks, call `respond` once per
 distinct `project_review.group` value.
 For `decision_maker=user`, confirm one decision in the host or use **Needs you**.
 
-When asking the user, identify the worker, checkout, settings source,
-affected tasks and lasting effects. Offer the listed action or **Decline**.
-If servers are checked, offer **Allow project and servers** (the default)
-and **Allow project only**. Explain that new or changed commands can run
-automatically. Keep unchecked servers off.
+When asking the user, identify the worker, checkout, approval or settings
+source and affected tasks. Offer the listed action or **Decline**.
 
 ## Respect authority
 

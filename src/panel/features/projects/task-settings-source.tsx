@@ -14,14 +14,17 @@ import { registeredRepository } from "./selectors.ts";
 
 export function TaskSettingsSource({ task }: { task: Task }) {
   const controller = useController();
-  const { trigger, open, dialog } = useProjectSettingsDialog(task.repository);
   const codex = task.provider === "codex";
+  const source = settingsSource(task);
+
+  const { trigger, open, dialog } = useProjectSettingsDialog(
+    codex ? task.repository : source?.value,
+  );
 
   const registered = useSnapshot(
     (state) => codex && registeredRepository(state.projects, task.repository),
   );
 
-  const source = settingsSource(task);
   if (!source) return null;
 
   const approval = codex ? folderTrustTitle : approvalTitle;

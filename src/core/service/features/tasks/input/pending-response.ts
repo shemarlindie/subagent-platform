@@ -65,7 +65,7 @@ export function pendingResponse(c: Control, task: Task) {
       : "For one exact decision, call respond to request user confirmation in the host or open Needs you.";
 
     const servers = review.offer_servers
-      ? "Omit servers to keep the checkbox choice. For project only, use action=allow with servers=false."
+      ? "Project MCP servers are optional and controlled together. Approval preserves the current selection. Use servers=false only if the user explicitly opts out."
       : "Omit servers for this review.";
 
     return {

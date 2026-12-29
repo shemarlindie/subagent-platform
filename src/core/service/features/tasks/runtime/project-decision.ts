@@ -113,7 +113,7 @@ export async function decideProject(
   const [first] = inspected;
   if (!first) throw new Error("Choose a request to review.");
   const { task, entry, shown } = first;
-  const { key, scope } = entry;
+  const { key, mainIdentity } = entry;
 
   if (action === "allow") {
     const approvals = c.projects?.approvals;
@@ -127,13 +127,13 @@ export async function decideProject(
 
       approvals.allow(
         key,
-        scope.identity,
+        mainIdentity,
         task.project ?? undefined,
         servers ?? false,
       );
     });
 
-    c.projectSettingsChanged(provider.id, task.repository, task.owner);
+    c.projectSettingsChanged(provider.id, key.repository, task.owner);
   } else {
     await trustFolder(provider, entry, check);
   }
@@ -181,7 +181,7 @@ export function applyScope(
   if (
     t.turn &&
     (!previous ||
-      sourceChanged(previous, scope) ||
+      sourceChanged(provider, previous, scope) ||
       (previous.settings && !scope.settings) ||
       (previous.servers && !scope.servers) ||
       (previous.skills && !scope.skills) ||

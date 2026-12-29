@@ -8,6 +8,7 @@ import { ApprovalCheckout } from "./approval-checkout.tsx";
 import { ApprovalFeedback } from "./approval-feedback.tsx";
 import {
   approvalTitle,
+  linkedApprovalHelp,
   revokeHelp,
   revokeSetting,
 } from "./approval-settings.ts";
@@ -145,7 +146,8 @@ export function ApprovalSettingsDialog({
         {list && !selected && (
           <p className="form-note empty-state">
             No saved approval for{" "}
-            <code className="managed-project-path">{repository}</code>
+            <code className="managed-project-path">{repository}</code>.{" "}
+            {linkedApprovalHelp}
           </p>
         )}
         {selected && (

@@ -49,8 +49,8 @@ message takes up to 20 files totaling 50 MiB.
 ### Review a checkout
 
 In chat, “approve this project review” uses the current MCP checkbox choice. Say
-“project only” to keep servers off. Unless you delegated the decision, confirm
-it in the host or in **Needs you**.
+“approve without project MCP servers” to keep them off. Unless you delegated the
+decision, confirm it in the host or in **Needs you**.
 
 **Needs you** spans all project filters. Only the listed tasks start. Check
 [settings access](configuration.md#session-restrictions) before approving. In a
@@ -194,7 +194,7 @@ stopped.
 
 Open **Settings → Providers** in either app. **Codex folder trust** lists
 registered folders. **Claude project approvals** lets you change MCP access or
-revoke approval for saved checkouts, including linked worktrees.
+revoke a saved approval. Worktrees with their own approval appear separately.
 
 For one checkout, open the task’s **Details**. In Codex you can also choose
 **Manage projects…** from the project menu in the **Delegated Work** sidebar.
