@@ -3,6 +3,14 @@
 Each release's notes come from its section here. The release workflow fails
 without one. Write for users: what changed, and anything to do by hand.
 
+## 0.19.1
+
+### Fixes
+
+- Claude now shares project approval and your MCP server choice across the main
+  checkout and its linked worktrees. Worktrees with their own approval keep it
+  (#466).
+
 ## 0.19.0
 
 ### Breaking changes
