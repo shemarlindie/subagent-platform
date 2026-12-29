@@ -217,7 +217,7 @@ test("a failed transaction leaves state and events unwritten, notifies nobody an
       store.transaction(() => {
         task.status = "running";
         store.save(task);
-        store.event(task, "task.started");
+        store.event(task, "task.started", { turn: 1 });
         throw new Error("write failed");
       }),
     /write failed/,
@@ -235,7 +235,7 @@ test("transactions reject nesting and asynchronous callbacks", () => {
   assert.throws(
     () =>
       store.transaction(() => {
-        store.event(task, "task.started");
+        store.event(task, "task.started", { turn: 1 });
         store.transaction(() => {});
       }),
     /already open/,
@@ -244,7 +244,7 @@ test("transactions reject nesting and asynchronous callbacks", () => {
   assert.throws(
     () =>
       store.transaction(async () => {
-        store.event(task, "task.started");
+        store.event(task, "task.started", { turn: 1 });
       }),
     /must be synchronous/,
   );
@@ -253,7 +253,7 @@ test("transactions reject nesting and asynchronous callbacks", () => {
   assert.deepEqual(heard, []);
 
   // The store is usable again after both.
-  store.transaction(() => store.event(task, "task.started"));
+  store.transaction(() => store.event(task, "task.started", { turn: 1 }));
   assert.deepEqual(heard, ["task.started"]);
 });
 
@@ -274,7 +274,7 @@ test("parent updates stay pending until their request ends", () => {
   };
 
   const reply = store.event(task, "agent.reply", { text: "Done", turn: 1 });
-  store.event(task, "task.started");
+  store.event(task, "task.started", { turn: 2 });
 
   const asked = store.transaction(() => {
     task.pending_input = request;
@@ -324,8 +324,8 @@ test("a failed write outside a transaction commits nothing and leaves the store 
     throw new Error("database is locked");
   });
 
-  assert.throws(() => store.event(task, "task.started"), /locked/);
-  store.transaction(() => store.event(task, "task.started"));
+  assert.throws(() => store.event(task, "task.started", { turn: 1 }), /locked/);
+  store.transaction(() => store.event(task, "task.started", { turn: 1 }));
   assert.deepEqual(heard, ["agent.input_required", "task.started"]);
 });
 
@@ -338,7 +338,7 @@ test("a failing listener neither undoes the commit nor stops other listeners", (
 
   store.transaction(() => {
     store.save(task);
-    store.event(task, "task.started");
+    store.event(task, "task.started", { turn: 1 });
   });
 
   store.event(task, "task.completed");
@@ -355,7 +355,7 @@ test("a transaction announces one change per owner after it commits, and a rollb
 
   store.transaction(() => {
     store.save(task);
-    store.event(task, "task.started");
+    store.event(task, "task.started", { turn: 1 });
     store.save(other);
     store.event(task, "task.queue_changed", { queue: [], paused: false });
     assert.deepEqual(changes, []);
@@ -387,7 +387,7 @@ test("writes outside a transaction, and deletions, change only their owner's rev
   const alice = store.revision("alice");
   const bob = store.revision("bob");
 
-  store.event(task, "task.started");
+  store.event(task, "task.started", { turn: 1 });
   assert.notEqual(store.revision("alice"), alice);
   assert.equal(store.revision("bob"), bob);
 
@@ -462,7 +462,7 @@ test("stored events whose data isn't a JSON object fail with their id", () => {
 test("execution storage counts committed UTF-8 JSON once and releases its counters after settlement", () => {
   const { store, task } = transactionFixture();
   const log = vi.spyOn(logging, "logEvent").mockImplementation(() => {});
-  const before = store.event(task, "task.started").id;
+  const before = store.event(task, "task.started", { turn: 1 }).id;
   const other = { ...task, id: "unrelated" };
   store.save(other);
   const finish = store.beginEventStorage(task.id, 1);
@@ -487,7 +487,7 @@ test("execution storage counts committed UTF-8 JSON once and releases its counte
       raw_response: undefined,
     });
 
-    store.event(other, "task.started");
+    store.event(other, "task.started", { turn: 1 });
   });
 
   expect(() =>
@@ -537,7 +537,7 @@ test("execution storage counts committed UTF-8 JSON once and releases its counte
   ).toHaveLength(1);
 
   const next = store.beginEventStorage(task.id, 2);
-  store.event(task, "task.started");
+  store.event(task, "task.started", { turn: 2 });
   next("interrupted");
 
   expect(log).toHaveBeenLastCalledWith("info", "task.event_storage", {
@@ -545,7 +545,7 @@ test("execution storage counts committed UTF-8 JSON once and releases its counte
     turn: 2,
     status: "interrupted",
     event_count: 1,
-    json_bytes: 2,
+    json_bytes: Buffer.byteLength(JSON.stringify({ turn: 2 })),
     original_response_event_count: 0,
   });
 });
@@ -558,7 +558,7 @@ test("a failed storage summary cannot change settlement or leave its counters ac
   });
 
   const finish = store.beginEventStorage(task.id, 1);
-  store.event(task, "task.started");
+  store.event(task, "task.started", { turn: 1 });
   expect(() => finish("failed")).not.toThrow();
   log.mockReset();
   store.event(task, "task.completed");

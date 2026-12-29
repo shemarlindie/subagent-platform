@@ -12,5 +12,3 @@ export interface Event extends EventEnvelope {
 export type ChildAgentOrigin = NonNullable<
   EventPayloadMap["agent.message"]["agent_origin"]
 >;
-
-export type DecodedEvent = Event;

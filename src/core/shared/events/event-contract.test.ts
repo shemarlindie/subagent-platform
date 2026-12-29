@@ -19,10 +19,18 @@ function emissionTypes(emit: RunContext["emit"]) {
   emit("task.started", { reason: "service_restart" });
 }
 
-function storeTypes(store: Store, task: Task) {
+function storeTypes(
+  store: Store,
+  task: Task,
+  type: "task.started" | "task.queued",
+) {
   store.event(task, "agent.reply", { text: "Done", turn: 1 });
   store.eventOpaque(task, "claude.activity", { type: "system" });
 
+  // @ts-expect-error a turn start needs its turn number
+  store.event(task, "task.started");
+  // @ts-expect-error every possible event must accept an empty payload
+  store.event(task, type);
   // @ts-expect-error known event names reject mismatched payload fields
   store.event(task, "agent.reply", { cost_usd: 0.4 });
 }

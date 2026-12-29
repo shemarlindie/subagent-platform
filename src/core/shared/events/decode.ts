@@ -5,7 +5,7 @@ import {
 } from "./event-contract.generated.ts";
 import type { EventEnvelope } from "./event-contract.ts";
 import type { EventType, EventView } from "./event-types.ts";
-import type { DecodedEvent, Event } from "./types.ts";
+import type { Event } from "./types.ts";
 
 /**
  * Validate the fields understood by this build and retain the original event
@@ -35,7 +35,7 @@ export function decodeEventView(type: string, data: unknown): EventView {
   } as EventView;
 }
 
-export function decodedEvent(event: EventEnvelope | Event): DecodedEvent {
+export function decodedEvent(event: EventEnvelope | Event): Event {
   const parsedPresentation = activityPresentationSchema.safeParse(
     event.data.activity,
   );
@@ -55,7 +55,7 @@ export function decodedEvent(event: EventEnvelope | Event): DecodedEvent {
 }
 
 /** Validates an event received over the panel transport and builds its view. */
-export function decodeEventEnvelope(input: unknown): DecodedEvent {
+export function decodeEventEnvelope(input: unknown): Event {
   const parsed = eventEnvelopeSchema.safeParse(input);
 
   if (!parsed.success) {
