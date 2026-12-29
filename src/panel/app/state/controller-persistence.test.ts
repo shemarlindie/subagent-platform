@@ -377,7 +377,6 @@ test("a refresh that changes nothing notifies no subscriber and saves no view st
   assert.ok(notifications > 0);
 });
 
-// Settings reopens at startup, before a real host's panel knows its chat.
 test("a reloaded Settings page reopens only in the chat it was opened in", async () => {
   const stack = {
     view: {},
@@ -404,5 +403,5 @@ test("a reloaded Settings page reopens only in the chat it was opened in", async
   const other = await reload("chat-b");
   assert.equal(other.dialog, undefined);
   assert.ok(!other.pages.includes("settings"));
-  assert.equal(other.saved.at(-1)?.dialogs, undefined);
+  assert.ok(other.saved.every((state) => !state.dialogs));
 });

@@ -19,6 +19,11 @@ import {
   canAnimate,
   MOTION,
 } from "../shared/components/motion/motion-utils.ts";
+import {
+  pageStorage,
+  readString,
+  writeString,
+} from "./state/persistence/browser-storage.ts";
 
 const DEFAULT_WIDTH = 300;
 const MIN_RAIL_WIDTH = 220;
@@ -29,40 +34,15 @@ const COLLAPSED_KEY = "dw_task_list_collapsed";
 const PANEL_STYLE = { overflow: "hidden" } as const;
 
 function storedWidth() {
-  try {
-    const width = Number(localStorage.getItem(STORAGE_KEY));
+  const width = Number(readString(pageStorage(), STORAGE_KEY));
 
-    return Number.isFinite(width) && width >= MIN_RAIL_WIDTH
-      ? Math.min(width, MAX_RAIL_WIDTH)
-      : DEFAULT_WIDTH;
-  } catch {
-    return DEFAULT_WIDTH;
-  }
+  return Number.isFinite(width) && width >= MIN_RAIL_WIDTH
+    ? Math.min(width, MAX_RAIL_WIDTH)
+    : DEFAULT_WIDTH;
 }
 
 function saveWidth(width: number) {
-  try {
-    localStorage.setItem(STORAGE_KEY, String(width));
-  } catch {
-    // Resizing remains available when browser storage is unavailable.
-  }
-}
-
-function storedCollapsed() {
-  try {
-    return localStorage.getItem(COLLAPSED_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function saveCollapsed(collapsed: boolean) {
-  try {
-    if (collapsed) localStorage.setItem(COLLAPSED_KEY, "true");
-    else localStorage.removeItem(COLLAPSED_KEY);
-  } catch {
-    // Collapsing remains available when browser storage is unavailable.
-  }
+  writeString(pageStorage(), STORAGE_KEY, String(width));
 }
 
 /** Responsive layout and desktop list state, shared by the layout and header. */
@@ -84,7 +64,11 @@ export function useTaskRail() {
 
   const panelElementRef = useRef<HTMLDivElement>(null);
   const motionTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const [collapsed, setCollapsedState] = useState(storedCollapsed);
+
+  const [collapsed, setCollapsedState] = useState(
+    () => readString(pageStorage(), COLLAPSED_KEY) === "true",
+  );
+
   // The list's width while the toggle eases it open or closed.
   const [motionWidth, setMotionWidth] = useState<number>();
 
@@ -92,7 +76,7 @@ export function useTaskRail() {
 
   function setCollapsed(value: boolean) {
     setCollapsedState(value);
-    saveCollapsed(value);
+    writeString(pageStorage(), COLLAPSED_KEY, value ? "true" : undefined);
   }
 
   function toggle() {

@@ -2,8 +2,10 @@ import { DEFAULT_PAGE, parsePage } from "./navigation/pages.ts";
 import { browserComposerDrafts } from "./state/persistence/browser-composer-drafts.ts";
 import {
   deferredSave,
+  pageStorage,
   readString,
   writeString,
+  type StorageWindow,
 } from "./state/persistence/browser-storage.ts";
 import {
   parsePersistedDialogs,
@@ -132,21 +134,6 @@ function replaceUrl(win: Window, url: URL) {
   }
 }
 
-/** Where a page keeps its storage. The Claude Code mod supplies its own. */
-type StorageWindow = Pick<Window, "localStorage" | "sessionStorage">;
-
-function pageStorage(win: StorageWindow): Storage | undefined {
-  try {
-    return win.localStorage;
-  } catch {
-    try {
-      return win.sessionStorage;
-    } catch {
-      return undefined;
-    }
-  }
-}
-
 function readDialogs(storage?: Storage): PersistedDialog[] {
   if (!storage) return [];
 
@@ -171,6 +158,13 @@ function readDialogStack(storage?: Storage): SavedDialogStack {
   };
 }
 
+function sameStack(a: SavedDialogStack, b: SavedDialogStack) {
+  return (
+    a.dialogChat === b.dialogChat &&
+    JSON.stringify(a.dialogs ?? []) === JSON.stringify(b.dialogs ?? [])
+  );
+}
+
 function dialogStackIdentity({ dialogs = [], dialogChat }: SavedDialogStack) {
   return JSON.stringify({
     dialogChat,
@@ -190,11 +184,17 @@ function storedDialogs(storage?: Storage) {
     readString(storage, SETTINGS_SECTION_STORAGE_KEY),
   );
   const dialogSave = deferredSave();
-  let owned = false;
+  let current: SavedDialogStack = {};
 
   const saveDialogs = (stack: SavedDialogStack) => {
-    persisted = stack;
     const dialogs = stack.dialogs ?? [];
+
+    // Another panel may have replaced the stack since we opened it.
+    if (!dialogs.length && !sameStack(readDialogStack(storage), persisted)) {
+      return;
+    }
+
+    persisted = stack;
 
     writeString(
       storage,
@@ -231,18 +231,20 @@ function storedDialogs(storage?: Storage) {
         );
       }
 
-      if (stack.dialogs?.length) owned = true;
-      else if (!owned) return;
+      // A task update or a new draft paragraph must not restart the typing delay.
+      if (sameStack(stack, current)) return;
+      current = stack;
+      dialogSave.schedule();
+      if (sameStack(stack, persisted)) return;
 
       if (dialogStackIdentity(stack) !== dialogStackIdentity(persisted)) {
-        dialogSave.schedule();
         saveDialogs(stack);
       } else {
-        const changed =
-          JSON.stringify(stack.dialogs) !==
-          JSON.stringify(persisted.dialogs ?? []);
-
-        dialogSave.schedule(changed ? () => saveDialogs(stack) : undefined);
+        dialogSave.schedule(() => {
+          if (sameStack(readDialogStack(storage), persisted)) {
+            saveDialogs(stack);
+          }
+        });
       }
     },
     flush: dialogSave.flush,
@@ -257,6 +259,8 @@ export function browserUiState(win: Window = window): UiStatePersistence {
   const searchSave = deferredSave();
   let persistedSearch =
     new URL(win.location.href).searchParams.get(keys.search) ?? "";
+
+  let currentSearch = persistedSearch;
 
   const saveSearch = (search: string) => {
     const url = new URL(win.location.href);
@@ -295,9 +299,13 @@ export function browserUiState(win: Window = window): UiStatePersistence {
       const search = state.view.search ?? "";
 
       // Filtering stays live; only the URL write waits for typing to pause.
-      searchSave.schedule(
-        search !== persistedSearch ? () => saveSearch(search) : undefined,
-      );
+      if (search !== currentSearch) {
+        currentSearch = search;
+
+        searchSave.schedule(
+          search !== persistedSearch ? () => saveSearch(search) : undefined,
+        );
+      }
 
       const url = write(
         new URL(win.location.href),

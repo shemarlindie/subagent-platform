@@ -1,3 +1,18 @@
+/** Where a page keeps its storage. The Claude Code mod supplies its own. */
+export type StorageWindow = Pick<Window, "localStorage" | "sessionStorage">;
+
+export function pageStorage(win: StorageWindow = window): Storage | undefined {
+  try {
+    return win.localStorage;
+  } catch {
+    try {
+      return win.sessionStorage;
+    } catch {
+      return undefined;
+    }
+  }
+}
+
 /** Browser storage can be full or disabled. In-memory panel state still works. */
 export function readString(storage: Storage | undefined, key: string) {
   try {
