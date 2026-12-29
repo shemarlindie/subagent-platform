@@ -59,7 +59,12 @@ const row = (task: Task) =>
   createElement(
     ControllerContext.Provider,
     { value: {} as Controller },
-    createElement(TaskRow, { task, current: false }),
+    createElement(TaskRow, {
+      task,
+      current: false,
+      onActivate: vi.fn(),
+      keepFocus: vi.fn(),
+    }),
   );
 
 test("task list icons describe the running task's latest activity", (t) => {

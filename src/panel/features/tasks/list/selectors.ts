@@ -235,11 +235,13 @@ export function groupRows(
   selected?: string,
   limit = GROUP_ROW_LIMIT,
 ) {
-  const shown = tasks.filter(
-    (task, index) => index < limit || task.id === selected,
-  );
+  const shown: Task[] = [];
+  const hidden: Task[] = [];
 
-  const hidden = tasks.filter((task) => !shown.includes(task));
+  tasks.forEach((task, index) => {
+    if (index < limit || task.id === selected) shown.push(task);
+    else hidden.push(task);
+  });
 
   return hidden.length > 1 ? { shown, hidden } : { shown: tasks, hidden: [] };
 }

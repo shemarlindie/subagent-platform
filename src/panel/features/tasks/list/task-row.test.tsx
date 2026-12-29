@@ -1,32 +1,17 @@
 // @vitest-environment jsdom
 import assert from "node:assert/strict";
 
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { onTestFinished, test, vi } from "vitest";
+import { test, vi } from "vitest";
 
 import { steps } from "../../../../core/shared/tasks/plan-test-harness.ts";
-import { ControllerContext } from "../../../app/state/controller-context.tsx";
-import {
-  setup as setupController,
-  task,
-} from "../../../app/state/controller-test-harness.ts";
+import { task } from "../../../app/state/controller-test-harness.ts";
 import type { Task } from "../../../app/state/types.ts";
-import { TaskRow } from "./task-row.tsx";
+import { renderTaskList } from "./task-list-test-harness.ts";
 
-function renderRow(row: Task) {
-  onTestFinished(cleanup);
-
-  const { controller } = setupController();
-
-  const view = render(
-    <ControllerContext.Provider value={controller}>
-      <TaskRow task={row} current={false} />
-    </ControllerContext.Provider>,
-  );
-
-  return { controller, view };
-}
+const renderRow = (row: Task) =>
+  renderTaskList({ tasks: [row], filter: "all" });
 
 function openRowMenu(row: Task) {
   const { controller, view } = renderRow(row);

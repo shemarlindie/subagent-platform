@@ -1,15 +1,17 @@
-import { expect, onTestFinished, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import { deferred, flush } from "../../../app/state/controller-test-harness.ts";
 import { boundedRequest } from "./bounded-request.ts";
 
-test("a stalled send reports uncertain delivery without cancelling its write", async () => {
+beforeEach(() => {
   vi.useFakeTimers();
 
-  onTestFinished(() => {
+  return () => {
     vi.useRealTimers();
-  });
+  };
+});
 
+test("a stalled send reports uncertain delivery without cancelling its write", async () => {
   const write = deferred<string>();
   const settled = vi.fn();
 
@@ -17,14 +19,13 @@ test("a stalled send reports uncertain delivery without cancelling its write", a
     () => write.promise,
     "Delivery could not be confirmed",
     settled,
-    25,
   );
 
   const failure = expect(request).rejects.toThrow(
     "Delivery could not be confirmed",
   );
 
-  await vi.advanceTimersByTimeAsync(25);
+  await vi.advanceTimersToNextTimerAsync();
   await failure;
   expect(settled).not.toHaveBeenCalled();
 
@@ -40,12 +41,6 @@ test("a stalled send reports uncertain delivery without cancelling its write", a
 });
 
 test("a failing observer keeps the call's own response and error", async () => {
-  vi.useFakeTimers();
-
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
   const response = { accepted: true };
   const failure = new Error("Rejected");
 

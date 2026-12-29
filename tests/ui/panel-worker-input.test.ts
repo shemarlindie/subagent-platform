@@ -86,23 +86,11 @@ test("a custom answer replaces a single choice", async (t) => {
 });
 
 test("a question without options answers in a text box and shows send failures inline", async (t) => {
-  const { transport, user } = await setupInspector(t, (transport) => {
+  const reply = Promise.withResolvers<void>();
+
+  const { controller, transport, user } = await setup(t, (transport) => {
     ask(transport, [{ question: "Which branch?" }]);
-
-    const original = transport.tool.bind(transport);
-    let failures = 1;
-
-    transport.tool = async <T>(
-      name: string,
-      args: Record<string, unknown> = {},
-    ): Promise<T> => {
-      if (name === "respond" && failures-- > 0) {
-        transport.calls.push({ name, args });
-        throw new Error("Input request is stale");
-      }
-
-      return original<T>(name, args);
-    };
+    transport.handlers.respond = () => reply.promise;
   });
 
   await pasteText(
@@ -112,13 +100,28 @@ test("a question without options answers in a text box and shows send failures i
   );
 
   await user.click(screen.getByRole("button", { name: "Respond" }));
-  // The failure stays beside the answer, which is kept for a retry.
+  // Leaving during a failed send must keep the draft for a retry.
+  act(() => controller.selection.back());
+
+  await waitFor(() =>
+    assertAbsent(screen.queryByRole("button", { name: "Respond" })),
+  );
+
+  await act(async () => reply.reject(new Error("Offline")));
+  await act(() => controller.selection.select("one"));
+
+  transport.handlers.respond = async () => {
+    throw new Error("Input request is stale");
+  };
+
+  await user.click(await screen.findByRole("button", { name: "Respond" }));
   await screen.findByText("Input request is stale");
+  delete transport.handlers.respond;
   await user.click(screen.getByRole("button", { name: "Respond" }));
 
-  await waitFor(() => assert.equal(submissions(transport).length, 2));
+  await waitFor(() => assert.equal(submissions(transport).length, 3));
 
-  assert.deepEqual(submissions(transport)[1]?.answers, {
+  assert.deepEqual(submissions(transport)[2]?.answers, {
     "Which branch?": "main",
   });
 });

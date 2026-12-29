@@ -45,6 +45,7 @@ test("the guarded components mount in the base state", async (t) => {
     "ActivityPanel",
     "ChatPanel",
     "MessageQueue",
+    "TaskList",
     "TaskRow",
     "TaskFilters",
     "ChatTimeline",
@@ -145,6 +146,12 @@ test("unread and host changes leave the shell's pages alone", async (t) => {
   ]) {
     expect(renders(host.renders, name), name).toEqual([]);
   }
+});
+
+test("a connection warning updates the header without rendering the task list", async (t) => {
+  const { renders: changes } = await run(t, "The service disconnects");
+  expect(renders(changes, "HeaderStatus")).not.toEqual([]);
+  expect(renders(changes, "TaskList")).toEqual([]);
 });
 
 test("the selected task's runtime updates one Activity card and no Chat message or queue", async (t) => {

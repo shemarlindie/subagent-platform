@@ -1,5 +1,9 @@
 import type { Snapshot, Task } from "../../../app/state/types.ts";
-import { quote, type UndoRecorder } from "../../../app/state/undo-history.ts";
+import {
+  quote,
+  type UndoEntry,
+  type UndoRecorder,
+} from "../../../app/state/undo-history.ts";
 import { chunks } from "../../../shared/utils/chunks.ts";
 import { errorMessage } from "../../../shared/utils/error-message.ts";
 
@@ -36,19 +40,54 @@ export function currentTasks(targets: Task[], listed: Task[]) {
   return targets.map((task) => current.get(task.id) ?? task);
 }
 
-/** Undo names a single task or shows the count with a list of titles. */
-export function taskBatchSummary(tasks: Pick<Task, "title">[]) {
-  const title = tasks.length === 1 && tasks[0]?.title;
+type BatchStep<T> = (tasks: T[]) => Promise<{
+  changed: T[];
+  skipped?: string[];
+  failure?: TaskBatchFailure;
+}>;
+
+/** Keep only confirmed changes in the label and targets after every undo or redo. */
+export function taskBatchEntry<T extends Pick<Task, "title">>(
+  tasks: T[],
+  label: (target: string) => string,
+  undo: BatchStep<T>,
+  redo: BatchStep<T>,
+  toast = true,
+): UndoEntry | undefined {
+  if (!tasks.length) return;
+
+  const replay = async (step: BatchStep<T>) => {
+    const { changed, skipped, failure } = await step(tasks);
+    const warning = taskBatchWarning(skipped?.length ?? 0, failure);
+
+    if (!changed.length) {
+      if (failure && !skipped?.length) throw failure.error;
+      throw new Error(warning || "No tasks could be changed.");
+    }
+
+    tasks = changed;
+
+    return warning ? { warning } : undefined;
+  };
 
   return {
-    target: title ? quote(title) : `${tasks.length} tasks`,
-    items: tasks.length > 1 ? tasks.map((task) => task.title) : undefined,
+    get label() {
+      const title = tasks.length === 1 && tasks[0]?.title;
+
+      return label(title ? quote(title) : `${tasks.length} tasks`);
+    },
+    get items() {
+      return tasks.length > 1 ? tasks.map((task) => task.title) : undefined;
+    },
+    toast,
+    undo: () => replay(undo),
+    redo: () => replay(redo),
   };
 }
 
 /** A failed follow-up read must not turn a saved change into a failed Undo step. */
 export function refreshTasks(context: TaskBatchContext) {
-  void context.refresh().catch((error) => context.report(error));
+  return context.refresh().catch((error) => context.report(error));
 }
 
 /** Describes targets that could not be changed. */

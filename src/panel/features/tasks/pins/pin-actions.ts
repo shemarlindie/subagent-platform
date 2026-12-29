@@ -3,13 +3,17 @@ import type { Task } from "../../../app/state/types.ts";
 import {
   currentTasks,
   settleTaskBatches,
-  taskBatchSummary,
-  taskBatchWarning,
+  taskBatchEntry,
   TaskChangeError,
   type TaskBatchContext,
   type TaskBatchFailure,
 } from "../controls/task-batches.ts";
-import { pinOrder, restorePins, withPinChanges } from "./pin-order.ts";
+import {
+  isPinned,
+  pinOrder,
+  restorePins,
+  withPinChanges,
+} from "./pin-order.ts";
 
 type PinOutcome = PinResult & { failure?: TaskBatchFailure };
 
@@ -62,12 +66,17 @@ export class PinActions {
   }
 
   /** Moves a pinned task just before the pinned task `before`, or last. */
-  move(task: Task, before?: string) {
-    return this.change("Moved", false, (listed) => ({
-      tasks: [listed.find((t) => t.id === task.id) ?? task],
-      redo: [{ task_id: task.id, pinned: true, before }],
-      undo: restorePins(pinOrder(listed), [task.id]),
-    }));
+  move(id: string, before?: string) {
+    return this.change("Moved", false, (listed) => {
+      // An earlier pin may have rolled back while the move was queued.
+      const tasks = listed.filter((task) => task.id === id && isPinned(task));
+
+      return {
+        tasks,
+        redo: tasks.map(({ id }) => ({ task_id: id, pinned: true, before })),
+        undo: restorePins(pinOrder(listed), [id]),
+      };
+    });
   }
 
   /** Runs the change in order and records only the tasks the service changed. */
@@ -88,37 +97,39 @@ export class PinActions {
 
         return { planned, result };
       },
-      ({ planned, result }) => {
-        if (!result.task_ids.length) return undefined;
-
+      ({ planned: { tasks, undo, redo }, result }) => {
         const changed = new Set(result.task_ids);
-        const tasks = planned.tasks.filter((task) => changed.has(task.id));
-        const undo = planned.undo.filter((pin) => changed.has(pin.task_id));
-        const redo = planned.redo.filter((pin) => changed.has(pin.task_id));
-        const { target, items } = taskBatchSummary(tasks);
 
-        return {
-          label: `${verb} ${target}`,
-          items,
-          toast,
-          undo: () => this.replay(undo),
-          redo: () => this.replay(redo),
+        const confirmed = tasks
+          .filter((task) => changed.has(task.id))
+          .map(({ id, title }) => ({ id, title }));
+
+        const replay = async (tasks: typeof confirmed, pins: TaskPin[]) => {
+          const ids = new Set(tasks.map((task) => task.id));
+
+          const result = await this.apply(
+            pins.filter((pin) => ids.has(pin.task_id)),
+          );
+
+          const saved = new Set(result.task_ids);
+
+          return {
+            ...result,
+            changed: tasks.filter((task) => saved.has(task.id)),
+          };
         };
+
+        return taskBatchEntry(
+          confirmed,
+          (target) => `${verb} ${target}`,
+          (tasks) => replay(tasks, undo),
+          (tasks) => replay(tasks, redo),
+          toast,
+        );
       },
     );
 
     return result;
-  }
-
-  private async replay(pins: TaskPin[]) {
-    const result = await this.apply(pins);
-    const warning = taskBatchWarning(result.skipped.length, result.failure);
-
-    if (!result.task_ids.length) {
-      throw new Error(warning || "No tasks could be changed.");
-    }
-
-    return warning ? { warning } : undefined;
   }
 
   /** Shows the pins at once, then rolls back only changes the service didn't apply. */

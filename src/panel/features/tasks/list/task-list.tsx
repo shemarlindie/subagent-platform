@@ -74,7 +74,7 @@ export function TaskList() {
   const {
     projects,
     connected,
-    connection,
+    hostRequired,
     conversation,
     taskListLoading,
     composing,
@@ -84,13 +84,16 @@ export function TaskList() {
     [
       "projects",
       "connected",
-      "connection",
       "conversation",
       "taskListLoading",
       "scopeVersion",
       "panelSettings",
     ],
-    (state) => ({ composing: Boolean(state.newTask) }),
+    (state) => ({
+      composing: Boolean(state.newTask),
+      hostRequired:
+        !state.connected && state.connection === CONNECTION.hostRequired,
+    }),
   );
 
   const rows = visibleTaskList(list);
@@ -267,7 +270,7 @@ export function TaskList() {
     if (!connected) {
       return (
         <p className="help">
-          {connection === CONNECTION.hostRequired
+          {hostRequired
             ? "Ask Codex to call open_subagent_platform. To preview the panel during development, run npm run dev:ui."
             : "Waiting for the host connection."}
         </p>

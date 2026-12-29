@@ -31,12 +31,12 @@ export function useProjectGroups(
   useEffect(() => {
     if (revealed.current === current) return;
 
-    revealed.current = current;
-
     const group = groups.find(({ tasks }) =>
       tasks.some((task) => task.id === current),
     );
 
+    // A host selection can arrive before its row.
+    revealed.current = group ? current : undefined;
     if (group) setGroupOpen(group.project, true);
   }, [current, groups, setGroupOpen]);
 

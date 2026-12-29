@@ -3,22 +3,22 @@ import { fieldLabel } from "../../../../core/shared/text.ts";
 // Keep prose blocks and structured metadata within the same nesting budget.
 export const MAX_VALUE_DEPTH = 6;
 
-const fieldLabels: Record<string, string> = {
-  pre_tokens: "Tokens before compaction",
-  post_tokens: "Summary tokens",
-  context_tokens_after: "Tokens after compaction",
-  total_cost_usd: "Total cost",
-  cost_usd: "Cost",
-  duration_ms: "Duration",
-  duration_api_ms: "API duration",
-  retry_delay_ms: "Retry delay",
-  elapsed_time_seconds: "Elapsed time",
-  resetsAt: "Resets at",
-  overageResetsAt: "Overage resets at",
-  num_turns: "Turns",
-  max_retries: "Maximum retries",
-  file_path: "File path",
-};
+const fieldLabels = new Map([
+  ["pre_tokens", "Tokens before compaction"],
+  ["post_tokens", "Summary tokens"],
+  ["context_tokens_after", "Tokens after compaction"],
+  ["total_cost_usd", "Total cost"],
+  ["cost_usd", "Cost"],
+  ["duration_ms", "Duration"],
+  ["duration_api_ms", "API duration"],
+  ["retry_delay_ms", "Retry delay"],
+  ["elapsed_time_seconds", "Elapsed time"],
+  ["resetsAt", "Resets at"],
+  ["overageResetsAt", "Overage resets at"],
+  ["num_turns", "Turns"],
+  ["max_retries", "Maximum retries"],
+  ["file_path", "File path"],
+]);
 
 /** Fields whose text keeps its line breaks, as code or command output. */
 const CODE_FIELDS = new Set([
@@ -43,7 +43,9 @@ const KEY_FIELDS = new Set([
   "stop_reason",
 ]);
 
-export const valueLabel = (key: string) => fieldLabels[key] ?? fieldLabel(key);
+export const valueLabel = (key: string) =>
+  fieldLabels.get(key) ?? fieldLabel(key);
+
 export const isCodeField = (name: string) => CODE_FIELDS.has(name);
 
 /** Whether a field holds encoded data, which reads as noise. */

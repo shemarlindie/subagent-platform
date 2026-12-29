@@ -11,6 +11,14 @@ import { undoRecorder } from "../../../app/state/undo-test-harness.ts";
 import { TaskActions } from "./task-actions.ts";
 import { TimingReporter } from "./timing-reporter.ts";
 
+function useFakeTimers() {
+  vi.useFakeTimers();
+
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+
 function setup(
   tool: (
     name: string,
@@ -76,7 +84,7 @@ test("a failed task action returns its message without reloading", async () => {
   expect(context.refresh).not.toHaveBeenCalled();
 });
 
-test("a task action waits for the last one to finish", async () => {
+test("a busy task refuses a message and ignores repeated answers", async () => {
   const { actions, context, setBusy } = setup();
   setBusy(true);
 
@@ -84,6 +92,7 @@ test("a task action waits for the last one to finish", async () => {
     "Wait for the last action.",
   );
 
+  expect(await actions.answer(question, { Pick: "A" })).toBeUndefined();
   expect(context.tool).not.toHaveBeenCalled();
 });
 
@@ -112,12 +121,7 @@ test("sending acknowledges the write before a slow refresh finishes", async () =
 });
 
 test("a send's duration goes to the service timing log in the background", async () => {
-  vi.useFakeTimers();
-
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
+  useFakeTimers();
   const { actions, context } = setup();
   await actions.sendMessage(task("task-1"), "Hi", "queue");
   expect(context.tool).toHaveBeenCalledOnce();
@@ -206,12 +210,7 @@ test("request IDs distinguish task and message", async () => {
 });
 
 test("a send timeout releases busy and a late acknowledgement leaves the retry busy", async () => {
-  vi.useFakeTimers();
-
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
+  useFakeTimers();
   const original = deferred<void>();
   const retry = deferred<void>();
   const { actions, context, busyChanges } = setup(() => original.promise);
@@ -235,12 +234,7 @@ test("a send timeout releases busy and a late acknowledgement leaves the retry b
 });
 
 test("the call outcome after a timeout ends the retry identity once", async () => {
-  vi.useFakeTimers();
-
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
+  useFakeTimers();
   const late = deferred<void>();
   const delivered = vi.fn();
   const { actions, context } = setup(() => late.promise);
@@ -266,12 +260,7 @@ test("the call outcome after a timeout ends the retry identity once", async () =
 });
 
 test("a stalled interrupt asks the user to check whether shutdown finished", async () => {
-  vi.useFakeTimers();
-
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
+  useFakeTimers();
   const { actions, busyChanges } = setup(() => new Promise(() => {}));
   const stopping = actions.interruptTask(task("task-1"));
 
@@ -324,18 +313,6 @@ test("accepted answers and decisions confirm while the next view is loading", as
 
   void actions.answer(question, { Pick: "A" }).then(confirmed);
   await flush();
-  void actions.decidePermission(permission, true).then(confirmed);
-  await flush();
-
-  expect(context.refresh).toHaveBeenCalledTimes(2);
-  expect(confirmed.mock.calls).toEqual([[undefined], [undefined]]);
-  refresh.resolve();
-});
-
-test("an answered question is forgotten before the task reloads", async () => {
-  const { actions, context } = setup();
-
-  expect(await actions.answer(question, { Pick: "A" })).toBeUndefined();
 
   expect(context.tool).toHaveBeenCalledWith("respond", {
     task_id: "task-1",
@@ -345,19 +322,37 @@ test("an answered question is forgotten before the task reloads", async () => {
   });
 
   expect(context.forgetQuestion).toHaveBeenCalledWith("request-1");
+  expect(context.forgetQuestion).toHaveBeenCalledBefore(context.refresh);
 
-  const [forgotten] = context.forgetQuestion.mock.invocationCallOrder;
-  const [refreshed] = context.refresh.mock.invocationCallOrder;
-  assert(forgotten !== undefined && refreshed !== undefined);
-  expect(forgotten).toBeLessThan(refreshed);
+  void actions.decidePermission(permission, true).then(confirmed);
+  await flush();
+
+  expect(context.refresh).toHaveBeenCalledTimes(2);
+  expect(confirmed.mock.calls).toEqual([[undefined], [undefined]]);
+  refresh.resolve();
 });
 
-test("an answer sent while busy does nothing", async () => {
-  const { actions, context, setBusy } = setup();
-  setBusy(true);
+test("redo only unpins tasks that undo could pin again", async () => {
+  const { actions, context, entries } = setup();
+  const a = { ...task("a"), title: "First", pin_position: 0 };
+  const b = { ...task("b"), pin_position: 1 };
+  context.patch({ tasks: [a, b] });
 
-  expect(await actions.answer(question, { Pick: "A" })).toBeUndefined();
-  expect(context.tool).not.toHaveBeenCalled();
+  context.tool
+    .mockResolvedValueOnce({ task_ids: ["a", "b"], skipped: [] })
+    .mockResolvedValueOnce({ task_ids: ["a"], skipped: ["b"] })
+    .mockResolvedValueOnce({ task_ids: ["a"], skipped: [] });
+
+  await actions.pins.setPinned([a, b], false);
+  const [entry] = entries;
+  assert.ok(entry);
+  expect(await entry.undo()).toEqual({ warning: "1 skipped." });
+  expect(entry.label).toBe("Unpinned “First”");
+  await entry.redo();
+
+  expect(context.tool).toHaveBeenLastCalledWith("app_set_task_pins", {
+    pins: [{ task_id: "a", pinned: false }],
+  });
 });
 
 const queued = (...ids: string[]): Task => ({

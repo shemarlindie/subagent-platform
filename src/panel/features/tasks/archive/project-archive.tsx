@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import {
   useController,
@@ -12,6 +12,8 @@ import { LoadingSpinner } from "../../../shared/components/loading-spinner/loadi
 import { Presence } from "../../../shared/components/motion/presence.tsx";
 import { BackButton } from "../../../shared/components/navigation/back-button.tsx";
 import { PageFrame } from "../../../shared/components/navigation/page-frame.tsx";
+import { Notice } from "../../../shared/components/notice/notice.tsx";
+import { useProjectRead } from "../../projects/use-project-read.ts";
 import { TaskChangeError } from "../controls/task-batches.ts";
 import { ArchiveDeleteConfirm } from "./archive-delete-confirm.tsx";
 import { ArchivedTaskRow } from "./archived-task-row.tsx";
@@ -42,37 +44,27 @@ export function ProjectArchive({
     "connected",
   ]);
 
-  const [tasks, setTasks] = useState<Task[]>();
+  const {
+    value,
+    lastValue: tasks,
+    error,
+    reload,
+  } = useProjectRead(JSON.stringify([repository, undoRevision]), () =>
+    readArchivedTasks(controller, { repository }),
+  );
+
+  const [previous, setPrevious] = useState<Task[]>();
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
-  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
-  const [revision, setRevision] = useState(0);
 
-  // Undo may refresh the archive before the read after Unarchive finishes.
-  useEffect(() => {
-    let current = true;
-
-    readArchivedTasks(controller, { repository }).then(
-      (archived) => {
-        if (!current) return;
-        setTasks(archived);
-
-        setChecked(
-          (ids) =>
-            new Set(
-              archived.filter((task) => ids.has(task.id)).map((t) => t.id),
-            ),
-        );
-      },
-      (error: unknown) => {
-        if (current) controller.report(error);
-      },
-    );
-
-    return () => {
-      current = false;
-    };
-  }, [controller, repository, revision, undoRevision]);
+  // Undo and partial deletion can shrink the reviewed set, never expand it.
+  if (tasks && tasks !== previous) {
+    setPrevious(tasks);
+    const ids = new Set(tasks.map((task) => task.id));
+    setChecked(new Set([...checked].filter((id) => ids.has(id))));
+    setDeleting(deleting.filter((id) => ids.has(id)));
+  }
 
   const listed = tasks ?? [];
 
@@ -81,7 +73,10 @@ export function ProjectArchive({
     : listed;
 
   const scope = checked.size ? "selected" : "all";
-  const disabled = pending || busy || !connected;
+
+  const disabled = pending || busy || !connected || !value;
+  const confirming = deleting.length > 0;
+  const locked = disabled || confirming;
 
   // Runs a change, then reads the archive again for what the service did.
   const act = (action: () => Promise<unknown>) =>
@@ -92,7 +87,7 @@ export function ProjectArchive({
         await action();
       } finally {
         setPending(false);
-        setRevision((value) => value + 1);
+        reload();
       }
     });
 
@@ -109,7 +104,7 @@ export function ProjectArchive({
   const remove = (deleteReviewed: () => Promise<void>) =>
     act(async () => {
       await deleteReviewed();
-      setConfirming(false);
+      setDeleting([]);
       await controller.refresh();
     });
 
@@ -141,7 +136,18 @@ export function ProjectArchive({
               : "These tasks are outside your saved projects."}
           </p>
         )}
-        <LoadingSwap loading={!tasks} skeleton={<LoadingSpinner />}>
+        {error !== undefined && (
+          <Notice
+            tone="error"
+            role="alert"
+            message={error}
+            inlineAction={<Button onClick={() => reload()}>Retry</Button>}
+          />
+        )}
+        <LoadingSwap
+          loading={!tasks && error === undefined}
+          skeleton={<LoadingSpinner />}
+        >
           {listed.length ? (
             <>
               <div className="project-archive-toolbar">
@@ -151,7 +157,7 @@ export function ProjectArchive({
                     indeterminate={
                       checked.size > 0 && checked.size < listed.length
                     }
-                    disabled={disabled}
+                    disabled={locked}
                     onCheckedChange={(value) =>
                       setChecked(
                         new Set(value ? listed.map((task) => task.id) : []),
@@ -164,7 +170,7 @@ export function ProjectArchive({
                 </label>
                 <div className="project-archive-actions">
                   <Button
-                    disabled={disabled || confirming}
+                    disabled={locked}
                     data-action="unarchive"
                     onClick={unarchive}
                   >
@@ -172,9 +178,9 @@ export function ProjectArchive({
                   </Button>
                   <Button
                     className="archive-delete"
-                    disabled={disabled || confirming}
+                    disabled={locked}
                     data-action="delete"
-                    onClick={() => setConfirming(true)}
+                    onClick={() => setDeleting(targets.map((task) => task.id))}
                   >
                     Delete {scope}
                   </Button>
@@ -182,9 +188,9 @@ export function ProjectArchive({
               </div>
               <Presence show={confirming}>
                 <ArchiveDeleteConfirm
-                  taskIds={targets.map((task) => task.id)}
+                  taskIds={deleting}
                   pending={disabled}
-                  onCancel={() => setConfirming(false)}
+                  onCancel={() => setDeleting([])}
                   onConfirm={remove}
                 />
               </Presence>
@@ -197,18 +203,20 @@ export function ProjectArchive({
                       task.repository !== repository || !!task.checkout_branch
                     }
                     checked={checked.has(task.id)}
-                    disabled={disabled || confirming}
+                    disabled={locked}
                     onCheck={check}
                   />
                 ))}
               </ul>
             </>
           ) : (
-            <p className="help empty-state">
-              {repository
-                ? "Tasks you archive in this project and its worktrees appear here."
-                : "No archived tasks outside your saved projects."}
-            </p>
+            tasks && (
+              <p className="help empty-state">
+                {repository
+                  ? "Tasks you archive in this project and its worktrees appear here."
+                  : "No archived tasks outside your saved projects."}
+              </p>
+            )
           )}
         </LoadingSwap>
       </div>
