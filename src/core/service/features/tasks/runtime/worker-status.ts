@@ -65,8 +65,13 @@ async function workerStatus(
   const [result] = await Promise.all([lookup.catch(() => undefined), metadata]);
   if (!current()) return {};
 
+  const policy = await provider
+    .policy?.(settings, repository)
+    .catch(() => undefined);
+
   return {
     ...known,
+    ...(policy && { policy }),
     ...(result
       ? {
           models: result.models,
@@ -74,19 +79,6 @@ async function workerStatus(
         }
       : { model_discovery_error: "Model discovery unavailable. Retry later." }),
   };
-}
-
-/** A display cache hit must not extend the lifetime of a provider's policy. */
-async function currentPolicy(
-  provider: Provider,
-  settings: SharedSettings,
-  checkout: string | undefined,
-  status: WorkerStatus,
-) {
-  if (!status.models && !status.model_discovery_error) return;
-  if (status.models_partial && !status.readiness) return;
-
-  return provider.policy?.(settings, checkout).catch(() => undefined);
 }
 
 /** Re-registration and replacing a checkout retire its previous results. */
@@ -172,21 +164,21 @@ export async function readWorkers(
               installation?.ready === false
                 ? { readiness: installation }
                 : load(active),
+            provider.policy?.bind(provider, settings, checkout),
           );
 
-    const policy = current()
-      ? await currentPolicy(provider, settings, checkout, status)
-      : undefined;
-
     // A project can supply credentials. Only installation can block its review.
-    const listed = pending
+    return pending
       ? { ...status, ...base }
       : { ...worker(provider), ...status };
-
-    return policy ? { ...listed, policy } : listed;
   }
 
   const workers = await Promise.all([...c.providers.values()].map(read));
 
-  return current() ? workers : c.workers();
+  if (current()) return workers;
+
+  // A sign-in change can retire the very read that detected it.
+  return catalog === "refresh"
+    ? readWorkers(c, owner, repository, "read")
+    : c.workers();
 }

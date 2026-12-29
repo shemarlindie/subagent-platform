@@ -116,7 +116,7 @@ export const ModelFields = memo(function ModelFields({
         {resolved.removed && "No longer listed for this project. "}
         Runs on {providerName(provider, workers)}. Leave blank to use{" "}
         {inherited || "the worker's default"}.{" "}
-        {workerInfo?.model_discovery_error ? (
+        {workerInfo?.model_discovery_error && !workerInfo.models?.length ? (
           <>
             The model list is unavailable. Enter a model ID or alias.{" "}
             <Button

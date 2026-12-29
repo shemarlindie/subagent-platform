@@ -165,13 +165,22 @@ export function agentTools(context: ToolContext) {
       readOnly: true,
       description:
         "Read the user's delegation defaults. The schema marks user-only groups with userOnly: true.",
-      schema: z.strictObject({ catalog: z.literal("omit").optional() }),
+      schema: z.strictObject({
+        catalog: z
+          .enum(["omit", "display"])
+          .optional()
+          .describe(
+            "Omit model discovery for saved values alone or use display for available suggestions while lists load.",
+          ),
+      }),
       outputSchema: settingsReadOutputSchema,
       run: async ({ catalog }) =>
         c.settings.read(
           owner,
           host,
-          catalog === "omit" ? [] : await c.availableWorkers(owner),
+          catalog === "omit"
+            ? []
+            : await c.availableWorkers(owner, undefined, catalog),
         ),
     }),
     update_settings: tool({

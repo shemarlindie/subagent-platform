@@ -86,8 +86,7 @@ export class WorkerCatalogs {
     }
   }
 
-  async read(scope: Scope, mode: CatalogRead, load: Load) {
-    const key = JSON.stringify([scope.owner, scope.provider, scope.repository]);
+  private entry(key: string, scope: Scope) {
     let entry = this.entries.get(key);
 
     if (
@@ -106,19 +105,43 @@ export class WorkerCatalogs {
         expires: 0,
         listed: new Set(global ? global.listed : []),
       };
-
-      this.entries.set(key, entry);
-
-      if (this.entries.size > 64) {
-        const oldest = this.entries.keys().next().value;
-        if (oldest) this.entries.delete(oldest);
-      }
     }
 
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+
+    if (this.entries.size > 64) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest) this.entries.delete(oldest);
+    }
+
+    return entry;
+  }
+
+  async read(
+    scope: Scope,
+    mode: CatalogRead,
+    load: Load,
+    policy?: () => Promise<WorkerStatus["policy"]>,
+  ) {
+    const key = JSON.stringify([scope.owner, scope.provider, scope.repository]);
+    const entry = this.entry(key, scope);
     const { status } = entry;
 
     if (mode !== "refresh" && status && Date.now() < entry.expires) {
-      return status;
+      // Provider policy can expire sooner than the model list. A panel
+      // receives changes through its revision without waiting on another worker.
+      if (
+        !policy ||
+        status.readiness?.ready === false ||
+        (!status.models && !status.model_discovery_error)
+      ) {
+        return status;
+      }
+
+      const refresh = this.readPolicy(key, entry, status, policy);
+
+      return mode === "display" ? status : refresh;
     }
 
     const background = mode !== "refresh" && (!!status || mode === "display");
@@ -127,8 +150,30 @@ export class WorkerCatalogs {
     if (!background) return entry.pending;
 
     return status?.models
-      ? { models: status.models, models_partial: true }
-      : {};
+      ? { ...status, models_partial: true }
+      : (status ?? {});
+  }
+
+  private async readPolicy(
+    key: string,
+    entry: Entry,
+    status: WorkerStatus,
+    read: () => Promise<WorkerStatus["policy"]>,
+  ) {
+    const policy = await read().catch(() => undefined);
+    if (this.entries.get(key) !== entry) return {};
+
+    if (entry.status === status && !isDeepStrictEqual(policy, status.policy)) {
+      entry.status = { ...status, policy };
+      this.publish(entry);
+    }
+
+    return entry.status ?? {};
+  }
+
+  private publish(entry: Entry) {
+    this.revision++;
+    this.changed(entry.scope.owner);
   }
 
   private async refresh(key: string, entry: Entry, load: Load) {
@@ -140,6 +185,23 @@ export class WorkerCatalogs {
 
     if (this.entries.get(key) !== entry) return {};
     entry.pending = undefined;
+    const previous = entry.status;
+
+    this.updateModels(entry, result);
+    entry.status = result;
+
+    entry.expires =
+      Date.now() + (result.readiness?.ready === false ? 30_000 : 5 * 60_000);
+
+    if (entry.notify || (previous && !isDeepStrictEqual(previous, result))) {
+      entry.notify = false;
+      this.publish(entry);
+    }
+
+    return result;
+  }
+
+  private updateModels(entry: Entry, result: WorkerStatus) {
     const previous = entry.status;
 
     if (result.readiness?.details.problem === "signed_out") {
@@ -159,25 +221,19 @@ export class WorkerCatalogs {
       if (removed.length) result.removed_models = removed;
     } else {
       result.models = entry.complete ?? result.models ?? previous?.models;
-      if (result.models) result.models_partial = true;
+
+      if (result.models) {
+        result.models_partial = true;
+
+        if (previous?.removed_models) {
+          result.removed_models = previous.removed_models;
+        }
+      }
     }
 
     for (const model of result.models ?? []) {
       entry.listed.add(model.value);
       if (model.resolvedModel) entry.listed.add(model.resolvedModel);
     }
-
-    entry.status = result;
-
-    entry.expires =
-      Date.now() + (result.readiness?.ready === false ? 30_000 : 5 * 60_000);
-
-    if (entry.notify || (previous && !isDeepStrictEqual(previous, result))) {
-      entry.notify = false;
-      this.revision++;
-      this.changed(entry.scope.owner);
-    }
-
-    return result;
   }
 }

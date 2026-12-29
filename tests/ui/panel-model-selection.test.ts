@@ -324,6 +324,40 @@ for (const advanced of [false, true]) {
   });
 }
 
+test("refreshing a bare profile model keeps the worker already chosen for the draft", async (t) => {
+  const { controller, user, transport } = await setupDelegate(
+    t,
+    (transport) => {
+      configureModelDefaults(transport, {
+        "models.profiles.reviewer.model": "other",
+      });
+
+      transport.workers = transport.workers.map((w) =>
+        w.provider === "fixture"
+          ? {
+              ...w,
+              models: [
+                { value: "other", displayName: "Other", description: "" },
+              ],
+            }
+          : w,
+      );
+    },
+  );
+
+  await screen.findByText(/Runs on Fixture/);
+  await enterTask(user, "Keep the worker");
+
+  transport.workers = transport.workers.map((w) => ({
+    ...w,
+    models_partial: true,
+  }));
+
+  await act(() => controller.projectWorkerReads.load("/repo/a", true));
+  await user.click(screen.getByRole("button", { name: "Start task" }));
+  assert.equal((await startedTask(transport)).args.provider, "fixture");
+});
+
 test("a partial refresh and then a removal preserve the submitted choices", async (t) => {
   const fast = {
     value: "retired",

@@ -10,13 +10,18 @@ export async function savedSettings(
   useSettings: boolean,
   cwd: string,
   resolve = resolveSettings,
+  settingSources: ("user" | "project" | "local")[] = [
+    "user",
+    "project",
+    "local",
+  ],
 ): Promise<Settings> {
   if (!useSettings) return {};
 
   try {
     const { effective } = await resolve({
       cwd,
-      settingSources: ["user", "project", "local"],
+      settingSources,
     });
 
     return effective;

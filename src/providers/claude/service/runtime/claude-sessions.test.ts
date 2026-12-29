@@ -103,6 +103,7 @@ test("Claude model discovery coalesces requests, caches five minutes and submits
 
 test("Claude reads models per folder with settings and shares a neutral read without them", async () => {
   const folders: (string | undefined)[] = [];
+  let email = "first@example.com";
 
   const provider = new ClaudeAgentProvider(
     (args) => {
@@ -113,6 +114,7 @@ test("Claude reads models per folder with settings and shares a neutral read wit
         initializationResult: async () => ({
           models: [],
           account: {
+            email,
             apiProvider: "firstParty",
             tokenSource: "none",
             ...(args.options?.settingSources?.length !== 0 && {
@@ -147,6 +149,10 @@ test("Claude reads models per folder with settings and shares a neutral read wit
   await provider.models(settings);
 
   assert.deepEqual(folders, ["/repo/a", tmpdir(), "/repo/b", tmpdir()]);
+  email = "second@example.com";
+  await provider.models(settings, undefined, true);
+  await provider.models(settings, "/repo/a");
+  assert.deepEqual(folders.slice(4), [tmpdir(), "/repo/a"]);
 });
 
 test("Claude command discovery reads the task's folder as its session would, keeping Claude Code's row for a shared name", async () => {

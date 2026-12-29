@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useWatch, type UseFormReturn } from "react-hook-form";
 
+import { modelProvider } from "../../../core/shared/providers/model-provider.ts";
+import { profileModel } from "../../../core/shared/settings/model-defaults.ts";
 import type { Defaults, Worker } from "../../app/state/types.ts";
 import type { DelegateValues } from "./delegate-values.ts";
-import { taskWorker } from "./delegation.ts";
+import { taskWorker, workerFor } from "./delegation.ts";
 import { providerOptionDefaults } from "./provider-defaults.ts";
 
 /**
@@ -38,15 +40,48 @@ export function useTaskWorker(
   workers: Worker[],
   saved: Partial<DelegateValues>,
 ) {
-  const [profile, model] = useWatch({
+  const [profile, model, repository] = useWatch({
     control: form.control,
-    name: ["profile", "model"],
+    name: ["profile", "model", "repository"],
   });
 
+  const target = model.trim() || profileModel(defaults, profile);
+
+  const [resolved, remember] = useState<{
+    target: string;
+    provider: string;
+    repository: string;
+  }>();
+
+  // An incomplete list can't assign a bare ID to a worker or move an
+  // already resolved draft away from its worker.
+  const same =
+    target === resolved?.target && repository === resolved.repository;
+
+  const keep =
+    same &&
+    workers.some(
+      (w) =>
+        w.provider === resolved.provider && (w.models_partial || !w.models),
+    );
+
+  const held = keep ? resolved.provider : undefined;
+
   const worker = useMemo(
-    () => taskWorker({ profile, model }, defaults, workers),
-    [profile, model, defaults, workers],
+    () =>
+      held
+        ? workerFor(held, profile, workers)
+        : taskWorker({ profile, model }, defaults, workers),
+    [held, profile, model, defaults, workers],
   );
+
+  const owner = held ?? modelProvider(target, workers);
+
+  if (owner && (!same || owner !== resolved.provider)) {
+    remember({ target, provider: owner, repository });
+  } else if (resolved && !owner && workers.length) {
+    remember(undefined);
+  }
 
   const previousProfile = useRef(profile);
   const { provider } = worker;

@@ -19,7 +19,11 @@ type ResolvedOptions = ReturnType<typeof resolvedOptions>;
 
 /** Explain missing models when discovery fails or policy limits the list. */
 function modelsFooter(workers: Worker[]) {
-  if (workers.some((worker) => worker.model_discovery_error)) {
+  if (
+    workers.some(
+      (worker) => worker.model_discovery_error && !worker.models?.length,
+    )
+  ) {
     return "Couldn't load every model list. Use More options to enter a model ID.";
   }
 

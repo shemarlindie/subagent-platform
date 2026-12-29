@@ -393,8 +393,7 @@ export class ClaudeDiscovery {
     }
 
     // Keep the SDK's separate Fast mode and policy reads in the identical scope.
-    const resolve: typeof resolveSettings = () =>
-      this.resolve({ cwd, settingSources });
+    const resolve = () => this.resolve({ cwd, settingSources });
 
     let models: ModelChoice[] | undefined;
     let signedOut: boolean | undefined;
@@ -423,7 +422,12 @@ export class ClaudeDiscovery {
           this.account = account;
 
           models = await withSpeeds(session, initialized, () =>
-            savedSettings(claude_code_settings, cwd, resolve),
+            savedSettings(
+              claude_code_settings,
+              cwd,
+              this.resolve,
+              settingSources,
+            ),
           );
         } else {
           models = [];

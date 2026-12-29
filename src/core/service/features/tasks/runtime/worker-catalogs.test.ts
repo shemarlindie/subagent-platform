@@ -22,13 +22,21 @@ test("expired choices refresh once, stay out of routing and survive incomplete r
   const first = models.slice(0, 1);
   await read({ models: first, models_partial: true });
   expect(cache.get("alice")).toEqual([]);
-  await read({ models });
+  const readiness = { ready: true, details: {} };
+  const policy = { managed: true, blocked: [], notes: [] };
+  await read({ models, readiness, policy });
   clock.mockReturnValue(300_001);
   const pending = Promise.withResolvers<WorkerStatus>();
   const load = vi.fn(() => pending.promise);
   expect((await cache.read(scope, "read", load)).models).toEqual(models);
   expect(cache.get("alice")).toEqual([]);
-  expect((await cache.read(scope, "display", load)).models).toEqual(models);
+
+  expect(await cache.read(scope, "display", load)).toMatchObject({
+    models,
+    readiness,
+    policy,
+  });
+
   const explicit = cache.read(scope, "refresh", load);
   expect(load).toHaveBeenCalledTimes(1);
   pending.resolve({ models: first, models_partial: true });
@@ -40,6 +48,26 @@ test("expired choices refresh once, stay out of routing and survive incomplete r
   );
 
   expect((await read({ models: first })).removed_models).toEqual(["two"]);
+
+  expect(
+    (await read({ model_discovery_error: "offline" })).removed_models,
+  ).toEqual(["two"]);
+
+  const next = Promise.withResolvers<WorkerStatus["policy"]>();
+
+  const displayed = await cache.read(
+    scope,
+    "display",
+    load,
+    () => next.promise,
+  );
+
+  expect(displayed.models).toEqual(first);
+  const published = Promise.withResolvers<void>();
+  changed.mockImplementationOnce(() => published.resolve());
+  next.resolve(policy);
+  await published.promise;
+  expect((await cache.read(scope, "display", load)).policy).toEqual(policy);
 });
 
 test("revoked linked checkouts cannot republish late results or evict global choices", async () => {

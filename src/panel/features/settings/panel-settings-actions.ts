@@ -23,6 +23,9 @@ type PendingSetting = {
   last: Promise<void>;
 };
 
+const readSettings = (context: SettingsContext) =>
+  context.tool<SettingsDocument>("get_settings", { catalog: "display" });
+
 /**
  * Rereads an open Settings page's warnings. The page keeps the values it opened
  * with, so a setting changed elsewhere doesn't look like the user's edit.
@@ -30,7 +33,8 @@ type PendingSetting = {
 export async function reloadSettings(context: SettingsContext) {
   const { dialog, catalogRevision, folderTrustRevision } = context.snapshot();
   if (dialog?.kind !== "settings" || !dialog.settings) return;
-  const settings = await context.tool<SettingsDocument>("get_settings");
+
+  const settings = await readSettings(context);
 
   const state = context.snapshot();
 
@@ -69,7 +73,7 @@ export class PanelSettingsActions {
     let result: Pick<SettingsPageDialog, "status" | "settings" | "error">;
 
     try {
-      const settings = await context.tool<SettingsDocument>("get_settings");
+      const settings = await readSettings(context);
 
       if (!Array.isArray(settings.sections)) {
         throw new Error(

@@ -37,25 +37,29 @@ export class ClaudeDiscoveries {
     if (!useSettings) repository = undefined;
     const key = JSON.stringify([path, version, repository, useSettings]);
 
-    let discovery = this.discoveries.get(key);
+    const cached = this.discoveries.get(key);
+    if (cached) return cached;
 
-    if (!discovery) {
-      discovery = new ClaudeDiscovery(
-        this.launch,
-        path,
-        { claude_code_settings: useSettings },
-        undefined,
-        repository,
-        this.workers,
-        () => {
-          if (this.discoveries.get(key) === discovery) {
-            this.accountChanged?.(repository);
+    const discovery = new ClaudeDiscovery(
+      this.launch,
+      path,
+      { claude_code_settings: useSettings },
+      undefined,
+      repository,
+      this.workers,
+      () => {
+        if (this.discoveries.get(key) === discovery) {
+          if (!repository) {
+            this.clear();
+            this.discoveries.set(key, discovery);
           }
-        },
-      );
 
-      this.discoveries.set(key, discovery);
-    }
+          this.accountChanged?.(repository);
+        }
+      },
+    );
+
+    this.discoveries.set(key, discovery);
 
     return discovery;
   }
