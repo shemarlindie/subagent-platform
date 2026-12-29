@@ -1,10 +1,27 @@
 import assert from "node:assert/strict";
-import { rm, truncate, writeFile } from "node:fs/promises";
+import {
+  appendFileSync,
+  fstatSync,
+  openSync,
+  readSync,
+  truncateSync,
+  utimesSync,
+} from "node:fs";
+import {
+  readdir,
+  rename,
+  rm,
+  stat,
+  symlink,
+  truncate,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 
-import { test } from "vitest";
+import { test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
+import { directoryLink } from "../../../../../../tests/support/links.ts";
 import { ATTACHMENT_LIMITS } from "../../../../shared/attachments/model.ts";
 import { eventPayload } from "../../../../shared/events/payload.ts";
 import { chatItems } from "../../../../shared/tasks/conversation/chat.ts";
@@ -12,6 +29,12 @@ import { viewedImagePage } from "../../attachments/viewed-image.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { pollMessages } from "../conversation/message-poll.ts";
 import { input, setup, TestProvider, until } from "./control-test-harness.ts";
+
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof import("node:fs")>();
+
+  return { ...fs, readSync: vi.fn(fs.readSync), openSync: vi.fn(fs.openSync) };
+});
 
 /** Runs `check` with a started task's worker context, held mid-turn. */
 async function withWorker(
@@ -166,6 +189,56 @@ test("a worker shows staged files as numbered visuals, whose published copies Ch
         ],
       ],
     );
+  }));
+
+test("only a stable staged file at or below the limit reaches publication", () =>
+  withWorker(async ({ ctx, store, taskId, staged, file, dir }) => {
+    const path = staged("photo.jpg");
+    const limit = 50 * 1024 * 1024;
+    const jpeg = Buffer.alloc(limit);
+    jpeg.set([0xff, 0xd8, 0xff]);
+    jpeg.set([0xff, 0xd9], limit - 2);
+    await writeFile(path, jpeg);
+    assert.equal(ctx.visualShown("Photo", path), 1);
+    const published = ctx.visuals.published;
+    assert.equal((await stat(join(published, file(0)))).size, limit);
+
+    const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const source = staged("chart.svg");
+    const outside = join(dir, "other.svg");
+    await writeFile(source, "chart");
+    await writeFile(outside, "other");
+    vi.mocked(openSync).mockImplementationOnce(() => fs.openSync(outside, "r"));
+    const show = () => ctx.visualShown("Chart", source);
+    assert.throws(show, /changed while it was read/);
+
+    for (const edit of [
+      () => appendFileSync(source, "!"),
+      () => truncateSync(source, 1),
+      () => utimesSync(source, 0, 0),
+    ]) {
+      let held = -1;
+
+      vi.mocked(readSync).mockImplementationOnce((fd, buffer) => {
+        held = fd;
+        const count = fs.readSync(fd, buffer, 0, 1, null);
+        edit();
+
+        return count;
+      });
+
+      assert.throws(show, /changed while it was read/);
+      assert.throws(() => fstatSync(held), { code: "EBADF" });
+    }
+
+    await rename(ctx.visuals.staging, join(dir, "aside"));
+    await symlink(join(dir, "aside"), ctx.visuals.staging, directoryLink);
+    assert.throws(show, /file must be in/);
+    assert.deepEqual(await readdir(published), [file(0)]);
+    assert.equal(store.eventsOfTypes(taskId, ["agent.visual"]).length, 1);
+    const generated = join(dir, "generated.jpg");
+    await writeFile(generated, Buffer.from([0xff, 0xd8, 0xff, 0xff, 0xd9]));
+    assert.equal(ctx.fileShown("Generated", generated), 2);
   }));
 
 test("a replacement gets a new file after an earlier version's file is lost", () =>
