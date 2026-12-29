@@ -7,7 +7,6 @@ import { browserComposerDrafts } from "./browser-composer-drafts.ts";
 afterEach(() => vi.useRealTimers());
 
 test("unavailable storage never interrupts draft reads, edits or clearing", () => {
-  vi.useFakeTimers();
   const storage = memoryStorage();
 
   const unavailable = () => {
@@ -18,34 +17,36 @@ test("unavailable storage never interrupts draft reads, edits or clearing", () =
   vi.spyOn(storage, "setItem").mockImplementation(unavailable);
   vi.spyOn(storage, "removeItem").mockImplementation(unavailable);
   const drafts = browserComposerDrafts(storage);
+  const session = new SessionStateStore(drafts);
 
-  expect(drafts.read("task", "one")).toBe("");
-  expect(() => drafts.write("task", "one", "Unsent message")).not.toThrow();
-  expect(drafts.read("task", "one")).toBe("Unsent message");
+  expect(session.get("task", "one").composerDraft).toBe("");
+  session.update("task", "one", { composerDraft: "Unsent message" });
+  expect(session.get("task", "one").composerDraft).toBe("Unsent message");
+  session.remove("task", "one");
+  expect(session.get("task", "one").composerDraft).toBe("");
+
+  drafts.write("newTask", "one", "Unsent request");
   expect(() => drafts.flush()).not.toThrow();
-  drafts.write("task", "one", "Another edit");
-  expect(() => drafts.write("task", "one", "")).not.toThrow();
-  expect(() => vi.runAllTimers()).not.toThrow();
 });
 
-test("clearing a saved reply removes the latest edit across reloads", () => {
+test("the latest pending edit wins, including clearing an already saved draft", () => {
   vi.useFakeTimers();
   const storage = memoryStorage();
   const drafts = browserComposerDrafts(storage);
-  drafts.write("task", "one", "First edit");
-  drafts.write("task", "one", "Latest edit");
-  expect(drafts.read("task", "one")).toBe("Latest edit");
+  drafts.write("newTask", "one", "First edit");
+  drafts.write("newTask", "one", "Latest edit");
+  expect(drafts.read("newTask", "one")).toBe("Latest edit");
   vi.runAllTimers();
 
-  expect(browserComposerDrafts(storage).read("task", "one")).toBe(
+  expect(browserComposerDrafts(storage).read("newTask", "one")).toBe(
     "Latest edit",
   );
 
-  drafts.write("task", "one", "Pending edit");
-  drafts.write("task", "one", "");
-  expect(drafts.read("task", "one")).toBe("");
+  drafts.write("newTask", "one", "Pending edit");
+  drafts.write("newTask", "one", "");
+  expect(drafts.read("newTask", "one")).toBe("");
   drafts.flush();
-  expect(browserComposerDrafts(storage).read("task", "one")).toBe("");
+  expect(browserComposerDrafts(storage).read("newTask", "one")).toBe("");
   expect(storage.length).toBe(0);
   vi.runAllTimers();
   expect(storage.length).toBe(0);

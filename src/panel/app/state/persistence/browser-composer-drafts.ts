@@ -10,25 +10,17 @@ export function browserComposerDrafts(
   flush(): void;
 } {
   const pending = new Map<string, string>();
-  const unsaved = new Map<string, string>();
   const save = deferredSave();
   const keyFor = (scope: string, id: string) => `${PREFIX}${scope}.${id}`;
 
   const read = (scope: "task" | "newTask", id: string) => {
     const key = keyFor(scope, id);
 
-    return (
-      pending.get(key) ?? unsaved.get(key) ?? readString(storage, key) ?? ""
-    );
+    return pending.get(key) ?? readString(storage, key) ?? "";
   };
 
-  function persist(key: string, text: string) {
-    if (writeString(storage, key, text) || !text) unsaved.delete(key);
-    else unsaved.set(key, text);
-  }
-
   const writePending = () => {
-    for (const [key, text] of pending) persist(key, text);
+    for (const [key, text] of pending) writeString(storage, key, text);
 
     pending.clear();
   };
@@ -37,7 +29,7 @@ export function browserComposerDrafts(
     read,
     write(scope, id, text) {
       const key = keyFor(scope, id);
-      if (scope === "task") return persist(key, text);
+      if (scope === "task") return writeString(storage, key, text);
       if (read(scope, id) === text) return;
       pending.set(key, text);
       save.schedule(writePending);
