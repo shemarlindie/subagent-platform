@@ -11,6 +11,7 @@ import { defineDialog } from "../../shared/dialogs/dialog-definition.ts";
 import { Field } from "../../shared/forms/fields.tsx";
 import { FormFooter } from "../../shared/forms/form-footer.tsx";
 import { usePersistedDialogField } from "../../shared/forms/use-persisted-dialog-form.ts";
+import { errorMessage } from "../../shared/utils/error-message.ts";
 
 interface ProjectFormProps {
   dialog: ProjectDialog;
@@ -23,7 +24,7 @@ function ProjectForm({ dialog }: ProjectFormProps) {
   const [repository, setRepository] = usePersistedDialogField(
     dialog.kind,
     "repository",
-    ("repository" in dialog ? dialog.repository : undefined) ?? "",
+    dialog.repository ?? "",
   );
 
   const [browsing, setBrowsing] = useState(false);
@@ -55,7 +56,7 @@ function ProjectForm({ dialog }: ProjectFormProps) {
       }
     } catch (error) {
       if (generation === request.current && active()) {
-        setError(error instanceof Error ? error.message : String(error));
+        setError(errorMessage(error));
       }
     } finally {
       if (generation === request.current && active()) setBrowsing(false);
