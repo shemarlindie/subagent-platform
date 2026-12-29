@@ -11,9 +11,6 @@ import { join, resolve } from "node:path";
 import { json } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { expect, test, vi, type TestContext } from "vitest";
 
 import {
@@ -22,45 +19,11 @@ import {
 } from "../../../src/core/service/platform/service/health-proof.ts";
 import { serviceIdentity } from "../../../src/core/service/platform/service/identity.ts";
 import { listenOnFreePort, testDirectory } from "../../support/helpers.ts";
-import {
-  freePort,
-  serviceEnv,
-  stopService,
-  type Service,
-} from "../../support/service.ts";
+import { freePort, stopService } from "../../support/service.ts";
+import { proxy } from "../../support/stdio.ts";
 
 /** A short idle grace, so the tests don't wait out the real one. */
 const idleGrace = 500;
-
-/** Runs a built proxy against `service`, without the user's overrides. */
-async function proxy(
-  t: TestContext,
-  service: Service,
-  overrides: Record<string, string> = {},
-  entry = "dist/stdio.js",
-) {
-  const client = new Client(
-    { name: "stdio-proxy-test", version: "1" },
-    { capabilities: { elicitation: { form: {} } } },
-  );
-
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [resolve(entry)],
-    env: serviceEnv(service, overrides),
-    stderr: "pipe",
-  });
-
-  let stderr = "";
-  transport.stderr?.on("data", (chunk: Buffer) => (stderr += chunk));
-  t.onTestFinished(() => client.close());
-  await client.connect(transport);
-
-  const { pid } = transport;
-  assert.ok(pid);
-
-  return { client, pid, stderr: () => stderr };
-}
 
 const token = "test-token";
 
@@ -469,73 +432,5 @@ test.runIf(process.platform === "win32").for([
     expect(text).toMatch(message);
     expect(text).toContain(`delete ${JSON.stringify(file).slice(1, -1)}`);
     await assert.rejects(readFile(join(data, "service.log")));
-  },
-);
-
-test.for(["codex", "claude-code"])(
-  "%s forwards a single confirmed answer only after a host decision",
-  async (host, t) => {
-    const choice = {
-      action: "allow",
-      requests: [{ task_id: "task", request_id: "review" }],
-    };
-
-    const call = {
-      name: "respond",
-      arguments: { type: "project_review", ...choice },
-    };
-
-    const answer = { ...choice, servers: false };
-    const confirmation_required = { message: "Allow settings only?", answer };
-    const received: unknown[] = [];
-
-    const { client } = await proxyWithStub(
-      t,
-      (req, res) => {
-        if (req.url === "/health") return answerHealth(req, res);
-
-        if (req.url === "/api/tools/respond") {
-          return res.end(JSON.stringify({ result: { confirmation_required } }));
-        }
-
-        if (req.url === "/api/user-tools/app_respond") {
-          void json(req).then((body) => {
-            received.push(body);
-            res.end(JSON.stringify({ result: {} }));
-          });
-
-          return;
-        }
-
-        res.end(JSON.stringify({ result: {} }));
-      },
-      host === "claude-code" ? randomUUID() : undefined,
-    );
-
-    const stop = new AbortController();
-
-    client.setRequestHandler(ElicitRequestSchema, async () => {
-      stop.abort("Cancelled while confirming");
-
-      return { action: "accept", content: { confirm: true } };
-    });
-
-    await expect(
-      client.callTool(call, undefined, { signal: stop.signal }),
-    ).rejects.toThrow(/Cancelled while confirming/);
-
-    let confirm = false;
-
-    client.setRequestHandler(ElicitRequestSchema, async (request) => {
-      expect(request.params.message).toBe("Allow settings only?");
-
-      return { action: "accept", content: { confirm } };
-    });
-
-    expect((await client.callTool(call)).isError).toBe(true);
-    expect(received).toEqual([]);
-    confirm = true;
-    expect((await client.callTool(call)).isError).toBeFalsy();
-    expect(received).toEqual([{ type: "project_review", ...answer }]);
   },
 );
