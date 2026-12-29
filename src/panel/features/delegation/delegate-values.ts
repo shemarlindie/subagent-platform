@@ -15,6 +15,7 @@ export type DelegateValues = {
   /** A speed ID, or `default`. */
   speed: string;
   revision: string;
+  /** An empty value follows the saved workspace until the user makes a choice. */
   workspace_strategy: "" | "worktree" | "current_repo";
   costMode: string;
   cost: number | "";

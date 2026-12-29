@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+import { expect, type TestContext } from "vitest";
+
+import { mergeSettings } from "../../src/core/shared/settings/settings-schema.ts";
 import {
   act,
   assert,
   assertAbsent,
-  configureModelDefaults,
   enterTask,
   openAdvancedTask,
   pasteText,
@@ -153,16 +155,10 @@ test("a task needs a positive amount when the cost limit is enabled", async (t) 
   });
 });
 
-test("project folder selection hides the revision and submits HEAD with the checkout strategy", async (t) => {
+test("switching back to Project folder submits that choice with HEAD", async (t) => {
   const { transport, user } = await setupDelegate(t);
   await screen.findByRole("dialog");
-  const revision = () => screen.queryByLabelText<HTMLInputElement>("Revision");
-  assert.equal(revision(), null);
-
-  assert.match(
-    screen.getByRole("combobox", { name: "Workspace" }).textContent ?? "",
-    /Project folder/,
-  );
+  assertAbsent(screen.queryByLabelText("Revision"));
 
   await selectOption(user, "Workspace", "Isolated worktree");
   const field = screen.getByLabelText<HTMLInputElement>("Revision");
@@ -170,22 +166,23 @@ test("project folder selection hides the revision and submits HEAD with the chec
   await pasteText(user, field, "feature-branch");
   await enterTask(user, "Review my uncommitted edits");
 
-  await selectOption(user, "Workspace", "Project folder (uncommitted changes)");
+  await selectOption(user, "Workspace", /^Project folder \(default\)/);
 
-  await waitFor(() => assert.equal(revision(), null));
+  await waitFor(() => assertAbsent(screen.queryByLabelText("Revision")));
   await user.click(screen.getByRole("button", { name: "Start task" }));
 
-  const call = await startedTask(transport);
+  const { args } = await startedTask(transport);
 
-  assert.equal(call.args.workspace_strategy, "current_repo");
-  assert.equal(call.args.revision, "HEAD");
-  assert.equal(call.args.repository, "/repo/a");
+  expect(args).toMatchObject({
+    workspace_strategy: "current_repo",
+    revision: "HEAD",
+  });
 });
 
-test("delegation starts a read-only profile in plan mode, keeps a chosen mode and separately selects the approval decision maker and sandbox", async (t) => {
-  const { user, transport } = await setupDelegate(t, (transport) =>
-    writingWorker(transport, ["reviewer", "implementer"]),
-  );
+test("switching profiles resets permissions and preserves subsequent overrides", async (t) => {
+  const { user, transport } = await setupDelegate(t, (transport) => {
+    for (const worker of transport.workers) worker.profiles.push("implementer");
+  });
 
   await screen.findByRole("dialog");
 
@@ -196,7 +193,7 @@ test("delegation starts a read-only profile in plan mode, keeps a chosen mode an
     "Plan — read only",
   );
 
-  // Switching profiles resets the mode: a write profile takes the saved one.
+  await selectOption(user, "Permission mode", "Accept edits");
   await selectOption(user, "Profile", "Implementer");
 
   assert.equal(
@@ -211,128 +208,29 @@ test("delegation starts a read-only profile in plan mode, keeps a chosen mode an
   await enterTask(user, "Review authentication with parent approvals");
   await user.click(screen.getByRole("button", { name: "Start task" }));
 
-  const { claude } = ((await startedTask(transport)).args as any)
-    .provider_options;
-
-  assert.equal(claude.approval_decider, "parent_agent");
-  assert.equal(claude.permission_mode, "acceptEdits");
-  assert.equal(claude.sandbox, true);
-});
-
-/** Serves a profile that can write, since read-only tasks lose no isolation. */
-function writingWorker(
-  transport: Parameters<typeof configureModelDefaults>[0],
-  profiles = ["implementer"],
-) {
-  const { tool } = transport;
-
-  transport.tool = async <T>(name: string, args = {}) => {
-    const result = await tool.call(transport, name, args);
-
-    return (
-      name === "list_workers"
-        ? (result as { profiles: string[] }[]).map((worker) => ({
-            ...worker,
-            profiles,
-          }))
-        : result
-    ) as T;
-  };
-}
-
-test("the composer warns about a lost worktree default and starts in place", async (t) => {
-  const { transport, user } = await setup(t, (transport) => {
-    transport.projects = [
-      { repository: "/repo/a", name: "plain", kind: "repository", git: "none" },
-    ];
-
-    configureModelDefaults(transport, {
-      "task.workspace_strategy": "worktree",
-    });
-
-    writingWorker(transport);
-  });
-
-  await user.click(screen.getByRole("button", { name: "New task" }));
-
-  const note = await screen.findByText(
-    /Your default is a worktree, but this folder has no Git/,
-  );
-
-  assert.equal(note.closest(".notice")?.getAttribute("data-tone"), "warning");
-
-  await pasteText(
-    user,
-    await screen.findByRole("textbox", { name: "Task message" }),
-    "Tidy this folder",
-  );
-
-  await user.keyboard("{Enter}");
-
   const { args } = await startedTask(transport);
-  assert.equal(args.workspace_strategy, "current_repo");
-  assert.equal(args.revision, "HEAD");
-});
 
-test("a project with no commit has one workspace, and a ready project restores the default", async (t) => {
-  const { transport, user } = await setupDelegate(t, (transport) => {
-    transport.projects = [
-      { repository: "/repo/a", name: "plain", kind: "repository", git: "none" },
-      {
-        repository: "/repo/b",
-        name: "ready",
-        kind: "repository",
-        git: "ready",
-      },
-    ];
-
-    configureModelDefaults(transport, {
-      "task.workspace_strategy": "worktree",
-    });
-
-    writingWorker(transport);
+  expect(args.provider_options).toMatchObject({
+    claude: {
+      approval_decider: "parent_agent",
+      permission_mode: "acceptEdits",
+      sandbox: true,
+    },
   });
-
-  await screen.findByRole("dialog");
-
-  const workspace = () =>
-    screen.getByRole("combobox", { name: "Workspace" }).textContent;
-
-  await selectOption(user, "Project", /plain/);
-
-  await waitFor(() =>
-    assert.equal(workspace(), "Project folder (edits apply directly)"),
-  );
-
-  assertAbsent(screen.queryByLabelText("Revision"));
-  screen.getByText(/Your default is a worktree, but this folder has no Git/);
-
-  await selectOption(user, "Project", /ready/);
-  await waitFor(() => assert.equal(workspace(), "Isolated worktree"));
-  screen.getByLabelText("Revision");
-  assertAbsent(screen.queryByText(/Your default is a worktree/));
-
-  await selectOption(user, "Project", /plain/);
-
-  await waitFor(() =>
-    assert.equal(workspace(), "Project folder (edits apply directly)"),
-  );
-
-  await enterTask(user, "Tidy this folder");
-  await user.click(screen.getByRole("button", { name: "Start task" }));
-
-  const { args } = await startedTask(transport);
-  assert.equal(args.workspace_strategy, "current_repo");
-  assert.equal(args.revision, "HEAD");
 });
 
-test("browsing chat projects keeps the draft and submits the linked launch checkout and revision", async (t) => {
+async function linkedDraft(t: TestContext) {
   const { controller, transport, user } = await setup(
     t,
     (transport) => {
       transport.projects.push(
         { repository: "/repo/b", kind: "repository" },
-        { repository: "/repo/linked", project: "/repo/b", kind: "repository" },
+        {
+          repository: "/repo/linked",
+          project: "/repo/b",
+          kind: "repository",
+          git: "no_commits",
+        },
       );
 
       transport.tasks.push({
@@ -340,8 +238,28 @@ test("browsing chat projects keeps the draft and submits the linked launch check
         project: "/repo/b",
       });
 
-      configureModelDefaults(transport, {
-        "task.workspace_strategy": "worktree",
+      for (const worker of transport.workers) {
+        worker.profiles.push("implementer");
+      }
+
+      const codex = {
+        provider: "codex",
+        profiles: ["implementer", "reviewer"],
+        capabilities: { cost_budget: false },
+        models: [{ value: "gpt-x", displayName: "GPT X", description: "" }],
+      };
+
+      transport.workers.push(codex);
+
+      transport.settings = mergeSettings(transport.settings, {
+        task: {
+          worker_profile: "implementer",
+          budget: { max_cost_usd: { enabled: true, amount: 5 } },
+        },
+        approvals: { decider: "parent_agent" },
+        providers: {
+          claude: { permission_mode: "bypassPermissions", sandbox: true },
+        },
       });
     },
     { conversation: "chat", start: false },
@@ -364,14 +282,92 @@ test("browsing chat projects keeps the draft and submits the linked launch check
   });
 
   await user.click(screen.getByRole("button", { name: "New task" }));
+
   const message = await screen.findByRole("textbox", { name: "Task message" });
   await pasteText(user, message, "Check this checkout");
-  await selectOption(user, "Project scope", /\/repo\/a$/);
-  await user.click(message);
-  await user.keyboard("{Enter}");
+
+  return { controller, transport, user, message };
+}
+
+test.for(["reopen", "reload"] as const)(
+  "New task keeps edits and applies current defaults on %s",
+  async (action, t) => {
+    const { controller, transport, user, message } = await linkedDraft(t);
+
+    transport.settings = mergeSettings(transport.settings, {
+      task: {
+        worker_profile: "reviewer",
+        workspace_strategy: "worktree",
+        budget: { max_cost_usd: { amount: 1 } },
+      },
+      approvals: { decider: "user" },
+      providers: { claude: { permission_mode: "acceptEdits", sandbox: false } },
+    });
+
+    if (action === "reopen") {
+      await act(() => controller.selection.select("linked"));
+      await user.click(screen.getByRole("button", { name: "New task" }));
+    } else {
+      // Clearing the message can mark auto-filled fields dirty too.
+      await user.clear(message);
+      await pasteText(user, message, "Check this checkout");
+      await act(async () => controller.newTasks.reloadDefaults());
+    }
+
+    await screen.findByText(/An isolated worktree requires/);
+    await selectOption(user, "Project scope", /\/repo\/a$/);
+    await user.click(screen.getByRole("textbox", { name: "Task message" }));
+    await user.keyboard("{Enter}");
+    const { args } = await startedTask(transport);
+    assert.ok(!("workspace_strategy" in args));
+
+    expect(args).toMatchObject({
+      conversation_id: "chat",
+      repository: "/repo/linked",
+      revision: "topic",
+      description: "Check this checkout",
+      worker_profile: "reviewer",
+      budget: { max_cost_usd: 1 },
+      provider_options: {
+        claude: {
+          permission_mode: "plan",
+          approval_decider: "user",
+          sandbox: false,
+        },
+      },
+    });
+  },
+);
+
+test("More options keeps the chosen checkout and model while applying current defaults", async (t) => {
+  const { transport, user } = await linkedDraft(t);
+
+  await user.click(screen.getByRole("combobox", { name: /^Project:/ }));
+  await user.click(await screen.findByRole("option", { name: /\/repo\/b$/ }));
+  await user.click(screen.getByRole("button", { name: /^Edit / }));
+  await user.click(screen.getByRole("combobox", { name: /^Model:/ }));
+  await user.click(await screen.findByRole("option", { name: /GPT X/ }));
+  await screen.findByRole("combobox", { name: "Permission mode: Ask" });
+
+  transport.settings = mergeSettings(transport.settings, {
+    task: {
+      worker_profile: "reviewer",
+      workspace_strategy: "worktree",
+      budget: { max_cost_usd: { enabled: false } },
+    },
+  });
+
+  await user.click(screen.getByRole("button", { name: "More options…" }));
+  await user.click(await screen.findByRole("button", { name: "Start task" }));
+
   const { args } = await startedTask(transport);
-  assert.equal(args.conversation_id, "chat");
-  assert.equal(args.repository, "/repo/linked");
-  assert.equal(args.revision, "topic");
-  assert.equal(args.description, "Check this checkout");
+
+  expect(args).toMatchObject({
+    repository: "/repo/b",
+    revision: "HEAD",
+    worker_profile: "reviewer",
+    provider: "codex",
+    model: "gpt-x",
+    provider_options: { codex: { permission_profile: "read-only" } },
+  });
 });

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { expect } from "vitest";
 
+import { mergeSettings } from "../../src/core/shared/settings/settings-schema.ts";
 import {
   defaults,
   deferred,
 } from "../../src/panel/app/state/controller-test-harness.ts";
-import { type Defaults } from "../../src/panel/app/state/types.ts";
 import {
   act,
   assert,
@@ -16,6 +16,7 @@ import {
   selectOption,
   setup,
   setupDelegate,
+  startedTask,
   task,
   test,
   waitFor,
@@ -235,108 +236,87 @@ for (const input of ["mouse", "keyboard"] as const) {
   });
 }
 
-test("More options preserves a pending composer draft and fills Advanced task defaults before submission", async (t) => {
-  const settings = deferred<{ values: Defaults }>();
+test("Advanced task keeps edits across late settings and Git updates", async (t) => {
+  const settings = deferred<{ values: typeof defaults }>();
 
   const { controller, transport, user } = await setup(t, (transport) => {
-    const original = transport.tool.bind(transport);
+    transport.handlers.get_settings = () => settings.promise;
 
-    transport.tool = async <T>(name: string, args = {}): Promise<T> => {
-      if (name === "get_settings") {
-        transport.calls.push({ name, args });
-
-        return (await settings.promise) as T;
-      }
-
-      return original<T>(name, args);
-    };
+    transport.projects = [
+      { repository: "/repo/a", kind: "repository", git: "no_commits" },
+    ];
   });
 
   await user.click(screen.getByRole("button", { name: "New task" }));
-  const message = await screen.findByRole("textbox", { name: "Task message" });
-  await pasteText(user, message, "Preserve the pending request");
-  expect(controller.getSnapshot().newTask?.statuses.settings).toBe("loading");
-  await user.click(screen.getByRole("button", { name: "More options…" }));
 
-  const dialog = within(await screen.findByRole("dialog"));
-
-  const description = dialog.getByRole<HTMLTextAreaElement>("textbox", {
-    name: "Description",
-  });
-
-  expect(description.value).toBe("Preserve the pending request");
-  await pasteText(user, description, " and the Advanced edit");
-
-  expect(
-    dialog
-      .getByRole("button", { name: "Start task" })
-      .getAttribute("aria-disabled"),
-  ).toBe("true");
-
-  await act(async () => {
-    settings.resolve({
-      values: {
-        ...defaults,
-        providers: {
-          ...defaults.providers,
-          claude: {
-            ...defaults.providers.claude,
-            permission_mode: "acceptEdits",
-          },
-        },
-        models: {
-          ...defaults.models,
-          providers: {
-            ...defaults.models.providers,
-            claude: {
-              model: defaults.models.providers.claude?.model ?? "",
-              reasoning_effort: "high",
-              speed: "default",
-            },
-          },
-        },
-      },
-    });
-  });
-
-  await waitFor(() => {
-    expect(
-      dialog.getByRole("combobox", { name: "Profile" }).textContent?.trim(),
-    ).toBe("Reviewer");
-
-    expect(
-      dialog.getByRole("combobox", { name: "Reasoning" }).textContent,
-    ).toBe("Default (high)");
-
-    // A read-only profile starts in plan mode, whatever the saved mode.
-    expect(
-      dialog.getByRole("combobox", { name: "Permission mode" }).textContent,
-    ).toBe("Plan — read only");
-  });
-
-  expect(description.value).toBe(
-    "Preserve the pending request and the Advanced edit",
+  await pasteText(
+    user,
+    await screen.findByRole("textbox", { name: "Task message" }),
+    "Review",
   );
 
-  await user.click(dialog.getByRole("button", { name: "Start task" }));
+  await user.click(screen.getByRole("button", { name: "More options…" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const start = dialog.getByRole("button", { name: "Start task" });
+  expect(start.getAttribute("aria-disabled")).toBe("true");
+  await pasteText(user, dialog.getByLabelText("Description"), " topic");
 
-  await waitFor(() => {
-    const submissions = transport.calls.filter(
-      (call) => call.name === "start_task",
+  await act(async () =>
+    settings.resolve({
+      values: mergeSettings(defaults, {
+        task: { workspace_strategy: "worktree" },
+        providers: {
+          claude: { permission_mode: "acceptEdits", sandbox: true },
+        },
+        models: { providers: { claude: { reasoning_effort: "high" } } },
+      }),
+    }),
+  );
+
+  expect(dialog.getByRole("combobox", { name: "Reasoning" }).textContent).toBe(
+    "Default (high)",
+  );
+
+  const revision = dialog.getByLabelText<HTMLInputElement>("Revision");
+  await user.clear(revision);
+  await pasteText(user, revision, "topic");
+
+  const sandbox = dialog.getByRole("switch", {
+    name: "Bash sandbox",
+    checked: true,
+  });
+
+  await user.click(sandbox);
+
+  for (const git of ["ready", "no_commits"] as const) {
+    transport.projects = [{ repository: "/repo/a", kind: "repository", git }];
+    await act(() => controller.refresh());
+
+    expect(dialog.getByLabelText<HTMLInputElement>("Revision").value).toBe(
+      "topic",
     );
+  }
 
-    expect(submissions).toHaveLength(1);
+  const warning = dialog.getByText(/An isolated worktree requires/);
+  expect(warning.closest(".notice")?.getAttribute("data-tone")).toBe("warning");
+  await user.click(start);
 
-    expect(submissions[0]?.args).toMatchObject({
-      description: "Preserve the pending request and the Advanced edit",
-      repository: "/repo/a",
-      provider: "claude",
-      worker_profile: "reviewer",
-      provider_options: {
-        claude: { permission_mode: "plan", approval_decider: "user" },
+  const { args } = await startedTask(transport);
+  expect(args).not.toHaveProperty("workspace_strategy");
+  expect(args).not.toHaveProperty("reasoning_effort");
+
+  expect(args).toMatchObject({
+    description: "Review topic",
+    repository: "/repo/a",
+    revision: "topic",
+    provider: "claude",
+    worker_profile: "reviewer",
+    provider_options: {
+      claude: {
+        permission_mode: "plan",
+        approval_decider: "user",
+        sandbox: false,
       },
-    });
-
-    expect(submissions[0]?.args).not.toHaveProperty("reasoning_effort");
+    },
   });
 });

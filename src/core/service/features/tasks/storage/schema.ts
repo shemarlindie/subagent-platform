@@ -245,7 +245,7 @@ export const taskWorkspaces = sqliteTable(
     base_commit: text(),
     /** The workspace had no Git work tree when the latest turn started. */
     no_git: integer({ mode: "boolean" }).notNull().default(false),
-    /** Why a saved worktree default couldn't apply. */
+    /** Why an older task ran in the project folder despite a worktree default. */
     fallback: text({ enum: ["no_git", "no_commits"] }),
     removed_at: text(),
     branch_deleted_at: text(),

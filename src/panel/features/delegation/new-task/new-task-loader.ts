@@ -29,7 +29,7 @@ import {
   type DelegateReadResult,
 } from "../delegate-reads.ts";
 import type { DelegateValues } from "../delegate-values.ts";
-import { delegationTarget, projectGit } from "../delegation.ts";
+import { delegationTarget } from "../delegation.ts";
 import {
   startTaskArguments,
   type StartDecision,
@@ -261,13 +261,7 @@ export class NewTaskLoader {
     );
 
     const request = {
-      ...startTaskArguments(
-        values,
-        provider,
-        choices,
-        state.conversation,
-        projectGit(state, values.repository),
-      ),
+      ...startTaskArguments(values, provider, choices, state.conversation),
       ...uploadArguments(files),
     };
 

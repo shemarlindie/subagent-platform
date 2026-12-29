@@ -134,10 +134,6 @@ export function projectScopeName(key: string | undefined, projects: Project[]) {
   return projectGroupName(key, main);
 }
 
-/** Whether a project's tasks must run in place, because worktrees need a commit. */
-export const runsInPlace = (git?: GitState) =>
-  git === "none" || git === "no_commits";
-
 /** The short tag for a project without a commit. */
 export function gitTag(git?: GitState) {
   if (git === "none") return "No Git";

@@ -18,6 +18,59 @@ import {
   within,
 } from "./panel-test-support.ts";
 
+test("slash edits refresh suggestions and ignore results from before a trust change", async (t) => {
+  const commands = (name: string) => ({
+    commands: [
+      { name, aliases: [], description: "", argument_hint: "", builtin: false },
+    ],
+  });
+
+  type CommandList = ReturnType<typeof commands>;
+
+  const next = Promise.withResolvers<CommandList>();
+  const late = Promise.withResolvers<CommandList>();
+  const fresh = Promise.withResolvers<CommandList>();
+
+  const read = vi
+    .fn<() => Promise<CommandList>>()
+    .mockResolvedValueOnce(commands("one"))
+    .mockRejectedValueOnce(new Error("Unavailable"))
+    .mockReturnValueOnce(next.promise)
+    .mockReturnValueOnce(late.promise)
+    .mockReturnValueOnce(fresh.promise);
+
+  const { controller, transport, user } = await setup(t, (transport) => {
+    transport.folderTrustRevision = "before";
+    transport.handlers.app_list_commands = read;
+  });
+
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+  await pasteText(user, field, "/");
+  await screen.findByRole("option", { name: "/one" });
+  await user.clear(field);
+  clock.mockReturnValue(Date.now() + 300_000);
+  await pasteText(user, field, "/");
+  screen.getByRole("option", { name: "/one" });
+  await user.keyboard("on");
+  expect(read).toHaveBeenCalledTimes(3);
+  screen.getByRole("option", { name: "/one" });
+  await act(async () => next.resolve(commands("only")));
+  await screen.findByRole("option", { name: "/only" });
+
+  clock.mockReturnValue(Date.now() + 300_000);
+  await user.keyboard("{Backspace}");
+  screen.getByRole("option", { name: "/only" });
+  transport.folderTrustRevision = "after";
+  await act(() => controller.refresh());
+  assertAbsent(screen.queryByRole("option"));
+  await act(async () => fresh.resolve(commands("other")));
+  await screen.findByRole("option", { name: "/other" });
+  await act(async () => late.resolve(commands("obsolete")));
+  screen.getByRole("option", { name: "/other" });
+  expect(read).toHaveBeenCalledTimes(5);
+});
+
 test("handoff sends only after explicit submit and uses the edited message", async (t) => {
   const { controller, transport, user } = await setup(t);
 

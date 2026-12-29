@@ -116,41 +116,51 @@ export async function listedWorktrees(main: string) {
   return first?.path === main ? linked : [];
 }
 
+export type LinkedCheckout = { project?: string; checkout_branch?: string };
+
 /** Display identity only. A failed probe leaves a task under its own folder. */
 export async function linkedCheckout(
   repository: string,
-): Promise<{ project?: string; checkout_branch?: string }> {
-  try {
-    // Linked checkouts use a .git file. Avoid a Git process for ordinary roots.
-    if (!(await stat(join(repository, ".git"))).isFile()) return {};
-    const entries = await gitWorktrees(repository);
-    const first = entries[0];
-    if (!first) return {};
-    const project = await realpath(first.path);
-    if (project === repository) return {};
+): Promise<LinkedCheckout> {
+  return readLinkedCheckout(repository).catch(() => ({}));
+}
 
-    // Git may have recorded a checkout through a symlink.
-    let current = entries.find((entry) => entry.path === repository);
+/** Propagate probe failures when a display read can keep the previous identity. */
+export async function readLinkedCheckout(
+  repository: string,
+): Promise<LinkedCheckout> {
+  // Linked checkouts use a .git file. Avoid a Git process for ordinary roots.
+  const metadata = await stat(join(repository, ".git")).catch(
+    (error: NodeJS.ErrnoException) => {
+      // A registered folder can acquire Git through its parent.
+      if (error.code !== "ENOENT") throw error;
+    },
+  );
 
-    if (!current) {
-      for (const entry of entries) {
-        if (
-          (await realpath(entry.path).catch(() => undefined)) === repository
-        ) {
-          current = entry;
-          break;
-        }
+  if (!metadata?.isFile()) return {};
+  const entries = await gitWorktrees(repository);
+  const first = entries[0];
+  if (!first) return {};
+  const project = await realpath(first.path);
+  if (project === repository) return {};
+
+  // Git may have recorded a checkout through a symlink.
+  let current = entries.find((entry) => entry.path === repository);
+
+  if (!current) {
+    for (const entry of entries) {
+      if ((await realpath(entry.path).catch(() => undefined)) === repository) {
+        current = entry;
+        break;
       }
     }
+  }
 
-    if (current) {
-      return {
-        project,
-        ...(current.branch && { checkout_branch: current.branch }),
-      };
-    }
-  } catch {
-    // Plain folders and unreadable Git metadata have no verified link.
+  if (current) {
+    return {
+      project,
+      ...(current.branch && { checkout_branch: current.branch }),
+    };
   }
 
   return {};

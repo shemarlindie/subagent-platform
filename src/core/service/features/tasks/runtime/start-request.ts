@@ -1,14 +1,9 @@
 import type { ModelChoice } from "../../../../shared/providers/types.ts";
 import type { SharedSettings } from "../../../../shared/settings/settings-schema.ts";
-import {
-  readOnlyRole,
-  type Start,
-  type Task,
-} from "../../../../shared/tasks/model.ts";
+import type { Start, Task } from "../../../../shared/tasks/model.ts";
 import { generateTaskTitle } from "../../../../shared/tasks/task-title.ts";
 import { logEvent } from "../../../platform/logging/logger.ts";
 import type { Provider } from "../../providers/types.ts";
-import { gitState, WORKTREE_NEEDS_GIT } from "../../workspaces/git.ts";
 import { validateBudgets } from "./budget.ts";
 import {
   checkStartPolicy,
@@ -156,36 +151,4 @@ export async function resolveStart(
   }
 
   return { options: req, limited };
-}
-
-/**
- * Fits a start request to its project's Git state. An explicit worktree or
- * revision fails at once. A saved worktree default falls back to the project
- * folder, and a writing task records that it lost the isolation.
- */
-export async function resolveProjectWorkspace(
-  repository: string,
-  req: Pick<Start, "revision" | "workspace_strategy" | "worker_profile">,
-  defaults: SharedSettings,
-  worktreeRequested: boolean,
-): Promise<Pick<Task, "workspace_strategy" | "workspace_fallback">> {
-  const savedWorktree = defaults.task.workspace_strategy === "worktree";
-
-  if (req.workspace_strategy === "current_repo" && !savedWorktree) {
-    return { workspace_strategy: req.workspace_strategy };
-  }
-
-  const state = await gitState(repository);
-  if (state === "ready") return { workspace_strategy: req.workspace_strategy };
-
-  if (worktreeRequested || req.revision !== "HEAD") {
-    throw new Error(WORKTREE_NEEDS_GIT);
-  }
-
-  return {
-    workspace_strategy: "current_repo",
-    ...(!readOnlyRole(req.worker_profile)
-      ? { workspace_fallback: state === "none" ? "no_git" : "no_commits" }
-      : {}),
-  };
 }

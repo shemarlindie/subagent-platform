@@ -1,4 +1,4 @@
-import { useController, useFormContext } from "react-hook-form";
+import { useController } from "react-hook-form";
 
 import { splitModel } from "../../../../../core/shared/providers/model-provider.ts";
 import type { Worker } from "../../../../app/state/types.ts";
@@ -31,7 +31,10 @@ export function ModelChip({
   loading,
   disabled,
 }: ModelChipProps) {
-  const { setValue } = useFormContext<DelegateValues>();
+  const { field: speedField } = useController<DelegateValues, "speed">({
+    name: "speed",
+  });
+
   const { field } = useController<DelegateValues, "model">({ name: "model" });
   const { value } = field;
 
@@ -71,7 +74,7 @@ export function ModelChip({
             choices={speed.choices}
             value={speed.current.id}
             status={speed.current.name}
-            onValueChange={(next) => setValue("speed", next)}
+            onValueChange={speedField.onChange}
           />
         )
       }

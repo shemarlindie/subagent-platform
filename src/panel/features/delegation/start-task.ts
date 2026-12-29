@@ -3,10 +3,8 @@ import type {
   ReviewAnswer,
 } from "../../../core/shared/projects/project-review.ts";
 import { splitModel } from "../../../core/shared/providers/model-provider.ts";
-import type { GitState } from "../../../core/shared/tasks/model.ts";
 import type { Worker } from "../../app/state/types.ts";
 import type { uploadArguments } from "../attachments/draft-file.ts";
-import { runsInPlace } from "../projects/selectors.ts";
 import type { DelegateValues } from "./delegate-values.ts";
 import { workerFor } from "./delegation.ts";
 import { taskPermission } from "./task-permission.ts";
@@ -23,17 +21,14 @@ export interface StartDecision extends StartPrompt {
   answer: ReviewAnswer;
 }
 
-/** Build either form’s start request. Projects without commits run in place. */
+/** Send only explicit workspace, model, reasoning and speed choices. */
 export function startTaskArguments(
   values: DelegateValues,
   provider: string,
   workers: Worker[],
   conversation: string | undefined,
-  git?: GitState,
 ) {
-  const strategy = runsInPlace(git)
-    ? "current_repo"
-    : values.workspace_strategy;
+  const strategy = values.workspace_strategy;
 
   // A tagged choice such as claude:default is explicit.
   const { model } = splitModel(values.model.trim());
@@ -66,7 +61,7 @@ export function startTaskArguments(
     }),
     ...(values.speed !== "default" && { speed: values.speed }),
     revision: strategy === "current_repo" ? "HEAD" : values.revision,
-    workspace_strategy: strategy,
+    ...(strategy && { workspace_strategy: strategy }),
     conversation_id: conversation ?? null,
     budget: {
       max_cost_usd: values.costMode === "none" ? null : Number(values.cost),

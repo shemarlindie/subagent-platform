@@ -38,9 +38,8 @@ export function ProjectGitIcon({ git, folder, name }: ProjectGitIconProps) {
             {git === "none" ? (
               <>
                 <p>
-                  No Git repository. Tasks edit this folder directly, with no
-                  worktrees or Git undo. Edits made by commands may not be
-                  recorded.
+                  No Git repository. Worktrees and Git undo are unavailable.
+                  Edits made by commands may not be recorded.
                 </p>
                 <CommandLine
                   label="Set up Git"
@@ -49,8 +48,7 @@ export function ProjectGitIcon({ git, folder, name }: ProjectGitIconProps) {
               </>
             ) : (
               <p>
-                No commits yet. Worktrees need a commit, so tasks edit this
-                repository directly.
+                No commits yet. Create a commit to use an isolated worktree.
               </p>
             )}
           </Popover.Popup>

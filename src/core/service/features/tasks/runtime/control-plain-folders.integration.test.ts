@@ -99,35 +99,16 @@ test("a task runs in place in a repository with no commits", async (context) => 
   assert.equal(t.no_git, undefined);
 });
 
-test("an explicit worktree or revision fails at once without commits", async (context) => {
+test("explicit and default worktrees both require a commit", async (context) => {
   const f = await folders(context);
 
-  for (const repository of [f.plain, f.unborn]) {
-    await assert.rejects(
-      f.start(repository, { workspace_strategy: "worktree" }),
-      /Worktrees need a Git repository with at least one commit/,
-    );
-  }
-
-  f.c.settings.update(
-    "alice",
-    {
-      set: { task: { workspace_strategy: "worktree" } },
-    },
-    testHost,
-  );
+  const needsCommit =
+    /Worktrees need a Git repository with at least one commit/;
 
   await assert.rejects(
-    f.start(f.plain, { revision: "main" }),
-    /Worktrees need a Git repository with at least one commit/,
+    f.start(f.plain, { workspace_strategy: "worktree" }),
+    needsCommit,
   );
-});
-
-test("a saved worktree default falls back, and only a writing task reports it", async (context) => {
-  const f = await folders(context);
-
-  // A current_repo default loses nothing.
-  assert.equal((await f.start(f.plain)).workspace_fallback, undefined);
 
   f.c.settings.update(
     "alice",
@@ -137,26 +118,18 @@ test("a saved worktree default falls back, and only a writing task reports it", 
     testHost,
   );
 
-  const plain = await f.start(f.plain);
-  assert.equal(plain.workspace_strategy, "current_repo");
-  assert.equal(plain.workspace_fallback, "no_git");
+  await assert.rejects(f.start(f.unborn), needsCommit);
+  await assert.rejects(f.start(f.plain, { revision: "main" }), needsCommit);
 
-  assert.equal((await f.start(f.unborn)).workspace_fallback, "no_commits");
-
-  // The panel sends the strategy it shows, and the same conditions apply.
-  assert.equal(
-    (await f.start(f.plain, { workspace_strategy: "current_repo" }))
-      .workspace_fallback,
-    "no_git",
+  await assert.rejects(
+    f.start(f.plain, { worker_profile: "reviewer" }),
+    needsCommit,
   );
 
-  const reviewer = await f.start(f.plain, { worker_profile: "reviewer" });
-  assert.equal(reviewer.workspace_strategy, "current_repo");
-  assert.equal(reviewer.workspace_fallback, undefined);
-
-  const ready = await f.start(f.repo);
-  assert.equal(ready.workspace_strategy, "worktree");
-  assert.equal(ready.workspace_fallback, undefined);
+  const direct = await f.start(f.plain, { workspace_strategy: "current_repo" });
+  assert.equal(direct.workspace_strategy, "current_repo");
+  assert.equal(direct.workspace_fallback, undefined);
+  assert.equal((await f.start(f.repo)).workspace_strategy, "worktree");
 });
 
 test("git init between turns clears no_git and the next turn still runs", async (context) => {

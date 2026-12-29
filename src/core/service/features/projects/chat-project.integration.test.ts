@@ -1,19 +1,25 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { test, type TestContext } from "vitest";
+import { test, vi, type TestContext } from "vitest";
 
 import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
 import { testHost } from "../../../../../tests/support/helpers.ts";
-import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
+import {
+  directoryLink,
+  testDirectoryLinks,
+} from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
+import { until } from "../../../../../tests/support/until.ts";
 import { Control } from "../tasks/runtime/control.ts";
+import * as checkout from "../workspaces/checkout.ts";
 import { git } from "../workspaces/git.ts";
 import { autoRegisterChatProject, currentChatProject } from "./chat-project.ts";
 import { hostProjectCandidate } from "./host-project.ts";
 import { projectFixture } from "./projects-test-harness.ts";
+import { Projects } from "./projects.ts";
 
 async function fixture(t: TestContext) {
   const { dir, store, workspaces, projects, repo } = await projectFixture(t);
@@ -177,7 +183,7 @@ test("linked chat worktrees inherit only a live main approval", async (t) => {
   const access = await projects.access(linked);
   projects.remove(main);
   assert.throws(access.check, /outside allowed roots/);
-  assert.deepEqual(projects.withKnownGit(known), []);
+  assert.deepEqual(projects.currentWithGit(), []);
   await assert.rejects(projects.resolve(linked), /outside allowed roots/);
 
   await projects.register(main);
@@ -186,6 +192,69 @@ test("linked chat worktrees inherit only a live main approval", async (t) => {
   projects.remove(main);
   assert.equal(await projects.resolve(linked), linked);
   await assert.rejects(projects.resolve(main), /outside allowed roots/);
+});
+
+test("the worktree list reflects checkout and approval changes during refresh", async (t) => {
+  const { control, projects, main, linked, add, dir } = await mainCheckout(t);
+  await projects.register(main);
+  await add(linked);
+  const redirected = join(dir, "redirected");
+  await add(redirected);
+  assert.equal((await projects.listWithGit()).length, 3);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  const { listedWorktrees } = checkout;
+  const list = vi.spyOn(checkout, "listedWorktrees");
+
+  async function duringListing(change: () => Promise<unknown>) {
+    const rows = await listedWorktrees(main);
+    const pending = Promise.withResolvers<typeof rows>();
+    list.mockClear().mockReturnValueOnce(pending.promise);
+    clock.mockReturnValue(Date.now() + 10_000);
+    const reading = projects.prepareGit("list");
+    await until(() => list.mock.calls.length > 0);
+    await change();
+    pending.resolve(rows);
+    await reading;
+
+    return projects.currentWithGit().map((row) => row.repository);
+  }
+
+  const other = join(dir, "other");
+
+  assert.deepEqual(
+    new Set(await duringListing(() => add(other))),
+    new Set([main, linked, other, redirected]),
+  );
+
+  const added = join(dir, "added");
+
+  const retained = await duringListing(async () => {
+    await git(main, ["worktree", "remove", linked]);
+    await assert.rejects(projects.resolve(linked));
+    const moved = join(dir, "moved");
+    await rename(redirected, moved);
+    await symlink(moved, redirected, directoryLink);
+    await assert.rejects(projects.resolve(redirected));
+
+    list.mockImplementationOnce(async () => {
+      await add(added);
+      throw new Error("Git unavailable");
+    });
+  });
+
+  assert.deepEqual(retained, [main, other]);
+
+  assert.ok(
+    (await projects.listWithGit()).some((row) => row.repository === added),
+  );
+
+  const replaced = await duringListing(async () => {
+    const cli = new Projects(control.store.database, control.workspaces);
+    cli.remove(main);
+    await cli.register(main);
+  });
+
+  assert.deepEqual(replaced, [main]);
 });
 
 test("replaced or moved worktrees cannot inherit through stale Git entries", async (t) => {

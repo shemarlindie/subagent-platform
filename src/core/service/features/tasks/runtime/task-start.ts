@@ -19,6 +19,7 @@ import { PolicyRejectedError } from "../../../platform/logging/error-metadata.ts
 import type { Provider } from "../../providers/types.ts";
 import type { SettingsHost } from "../../settings/settings.ts";
 import { linkedCheckout } from "../../workspaces/checkout.ts";
+import { gitState, WORKTREE_NEEDS_GIT } from "../../workspaces/git.ts";
 import type { Control } from "./control.ts";
 import { logStartLimited } from "./execution-logging.ts";
 import { isChoice } from "./policy-check.ts";
@@ -36,11 +37,7 @@ import {
   retryReview,
 } from "./project-decision.ts";
 import type { ProjectGuard } from "./project-guard.ts";
-import {
-  prepareRequest,
-  resolveProjectWorkspace,
-  resolveStart,
-} from "./start-request.ts";
+import { prepareRequest, resolveStart } from "./start-request.ts";
 
 export type StartArguments = [
   owner: string,
@@ -75,17 +72,16 @@ async function requestedTask(
   const defaults = c.settings.shared(owner);
   const options = prepareRequest(provider, parsed, defaults, authority);
 
-  const workspace = await resolveProjectWorkspace(
-    repository,
-    parsed,
-    defaults,
-    asked.workspace_strategy === "worktree",
-  );
+  if (
+    parsed.workspace_strategy === "worktree" &&
+    (await gitState(repository)) !== "ready"
+  ) {
+    throw new Error(WORKTREE_NEEDS_GIT);
+  }
 
   return {
     ...parsed,
     ...options,
-    ...workspace,
     ...(await linkedCheckout(repository)),
     repository,
     id: `task_${randomUUID()}`,

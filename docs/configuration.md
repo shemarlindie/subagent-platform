@@ -30,9 +30,8 @@ Add a Git repository at its root. Its linked worktrees are approved with it. A
 repository nested inside an approved one needs its own approval before you can
 start a task there.
 
-Worktrees need a Git repository with a commit. In other folders, a saved
-worktree default falls back to the project folder. Without Git, edits that
-commands make aren't recorded. See
+If your default is **Isolated worktree**, choose **Project folder** for projects
+without commits. Without Git, edits that commands make aren't recorded. See
 [Recording limits](mcp-reference.md#recording-limits).
 
 You can't approve these folders without Git: the filesystem root, your home

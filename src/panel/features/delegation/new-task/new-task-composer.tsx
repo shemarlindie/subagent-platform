@@ -26,7 +26,6 @@ import { useProjectWorkers } from "../use-project-workers.ts";
 import { useTaskSubmit } from "../use-task-submit.tsx";
 import { workspaceNote } from "../workspace-note.ts";
 import {
-  advancedDraft,
   newTaskInitialValues,
   newTaskProjects,
   newTaskSessionId,
@@ -55,47 +54,50 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
     useSnapshot((state) => state.conversation),
   );
 
-  // Read once: the draft saved on each keystroke must not render the composer.
-  const [savedAtMount] = useState(
-    () => controller.session.get("newTask", sessionId).draft,
-  );
+  const currentDraft = () => controller.session.get("newTask", sessionId).draft;
 
   const attachments = useDraftFiles("newTask", sessionId, busy);
   const choices = newTaskProjects(scope);
   const initialValues = newTaskInitialValues(newTask, scope, choices);
 
   const form = useForm<DelegateValues>({
-    defaultValues: { ...initialValues, ...savedAtMount },
+    defaultValues: { ...initialValues, ...currentDraft() },
   });
 
   const input = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string>();
 
-  useAsyncDefaults(form, initialValues, savedAtMount);
+  const edited = (key: keyof DelegateValues) => key in currentDraft();
 
-  // Keep the message and changed options in session memory until sent.
+  useAsyncDefaults(form, initialValues, edited);
+
   useEffect(() => {
-    const subscription = form.watch((_values, { name }) => {
-      if (!name) return;
-      const field = name.split(".")[0] as keyof DelegateValues;
+    const { session } = controller;
 
-      const { session } = controller;
+    return form.subscribe({
+      formState: { values: true },
+      callback: ({ name, type, values }) => {
+        if (!name) return;
+        const { draft } = session.get("newTask", sessionId);
 
-      session.update("newTask", sessionId, {
-        draft: {
-          ...session.get("newTask", sessionId).draft,
-          [field]: form.getValues(field),
-          // Restore the profile and model alongside a permission choice.
-          ...(field === "permission_mode" && {
-            profile: form.getValues("profile"),
-            model: form.getValues("model"),
-          }),
-        },
-      });
+        // Only a user edit introduces a choice. Policy can reset an existing one.
+        if (type !== "change" && !(name in draft)) return;
+        const next = { ...draft, [name]: values[name as keyof DelegateValues] };
+
+        // A permission override belongs to the profile and provider that offered it.
+        if (name === "permission_mode") {
+          next.profile = values.profile;
+          next.model = values.model;
+          next.permission_provider = values.permission_provider;
+        } else if (name === "profile" || name === "permission_provider") {
+          delete next.permission_mode;
+          delete next.permission_provider;
+        }
+
+        session.update("newTask", sessionId, { draft: next });
+      },
     });
-
-    return () => subscription.unsubscribe();
   }, [form, controller, sessionId]);
 
   useEffect(() => {
@@ -118,14 +120,15 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
   const checkout = choices.find((row) => row.repository === chosenRepository);
   const repository = checkout ? checkout.repository : "";
 
+  // Another checkout starts from its own HEAD in either form.
+  const target = checkout && {
+    repository,
+    ...(repository !== scope.repository && { revision: "HEAD" }),
+  };
+
   const project = useProjectWorkers(repository);
 
-  const worker = useTaskWorker(
-    form,
-    newTask.defaults,
-    project.workers,
-    savedAtMount,
-  );
+  const worker = useTaskWorker(form, newTask.defaults, project.workers, edited);
 
   const { statuses, errors } = newTask;
 
@@ -164,10 +167,8 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
       const failure = await controller.newTasks.start(
         {
           ...values,
-          repository,
+          ...target,
           description: values.description.trim(),
-          // Another project's checkout starts from its own HEAD.
-          revision: repository === scope.repository ? values.revision : "HEAD",
         },
         worker.provider,
         box.current?.offsetHeight,
@@ -196,19 +197,13 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
   };
 
   const advanced = () => {
-    const draft = advancedDraft(
-      { ...form.getValues(), repository },
-      (statuses.settings === "ready" && statuses.workers === "ready") ||
-        "permission_mode" in savedAtMount,
-    );
-
     // The files go with the draft, replacing any an earlier form left.
     controller.session.update("delegate", sessionId, {
       files: attachments.files,
       fileErrors: undefined,
     });
 
-    controller.run(() => controller.delegate(draft));
+    controller.run(() => controller.delegate({ ...currentDraft(), ...target }));
   };
 
   const { ref: messageRef, ...messageField } = form.register("description");
@@ -297,7 +292,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
             <WorkspaceNoteView
               note={workspaceNote({
                 git: checkout?.git,
-                savedStrategy: newTask.defaults?.task.workspace_strategy,
+                strategy: newTask.defaults?.task.workspace_strategy,
                 readOnly: readOnlyRole(worker.profile),
               })}
             />

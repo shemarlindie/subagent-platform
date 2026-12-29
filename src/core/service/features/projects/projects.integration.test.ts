@@ -14,6 +14,7 @@ import { taskDeletionPreviewSchema } from "../../../shared/tasks/deletion-contra
 import { callTool } from "../../platform/server/tools.ts";
 import { Control } from "../tasks/runtime/control.ts";
 import { Store } from "../tasks/storage/store.ts";
+import * as gitProbes from "../workspaces/git.ts";
 import { git } from "../workspaces/git.ts";
 import { Workspaces } from "../workspaces/workspace.ts";
 import { projectFixture as fixture } from "./projects-test-harness.ts";
@@ -596,10 +597,7 @@ test("removing a listed child preserves its explicit parent grant", async (t) =>
   assert.equal(await f.projects.resolve(repository), repository);
 });
 
-test("removing approval preserves task history and files but blocks new tasks and continuation", async (t) => {
-  const f = await fixture(t);
-  const repository = await f.repo("repo");
-
+function firstCommit(repository: string) {
   execFileSync("git", [
     "-C",
     repository,
@@ -612,6 +610,13 @@ test("removing approval preserves task history and files but blocks new tasks an
     "-qm",
     "initial",
   ]);
+}
+
+test("removing approval preserves task history and files but blocks new tasks and continuation", async (t) => {
+  const f = await fixture(t);
+  const repository = await f.repo("repo");
+
+  firstCommit(repository);
 
   const file = join(repository, "keep.txt");
   await writeFile(file, "User file");
@@ -759,19 +764,7 @@ test("tasks and interrupted continuations stay bound to the chosen project", asy
   const b = await f.repo("b");
 
   for (const repo of [a, b]) {
-    execFileSync("git", [
-      "-C",
-      repo,
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.invalid",
-      "commit",
-      "--allow-empty",
-      "-qm",
-      "initial",
-    ]);
-
+    firstCommit(repo);
     await f.projects.register(repo);
   }
 
@@ -848,20 +841,18 @@ test("tasks and interrupted continuations stay bound to the chosen project", asy
 });
 
 test("registering, renaming and removing a project each report a change", async (t) => {
-  const { store, workspaces, repo } = await fixture(t);
-  let changes = 0;
-  const projects = new Projects(store.database, workspaces, () => changes++);
+  const { projects, repo, changed } = await fixture(t);
   const repository = await repo("changes");
 
   await projects.register(repository);
   projects.rename(repository, "Renamed");
   projects.remove(repository);
-  assert.equal(changes, 3);
+  expect(changed).toHaveBeenCalledTimes(3);
 
   // Nothing changes when a rename fails or the list is only read.
   assert.throws(() => projects.rename(repository, "Gone"), /no longer/);
   projects.list();
-  assert.equal(changes, 3);
+  expect(changed).toHaveBeenCalledTimes(3);
 });
 
 test("a plain folder registers at its exact root and lists without Git", async (t) => {
@@ -890,17 +881,123 @@ test("a project's Git state is reused briefly, then read again", async (t) => {
   await f.projects.register(folder);
   assert.equal((await f.projects.listWithGit())[0]?.git, "none");
 
-  execFileSync("git", ["init", "-q", folder]);
+  // A previously registered folder may gain Git through a parent.
+  execFileSync("git", ["init", "-q", f.dir]);
   assert.equal((await f.projects.listWithGit())[0]?.git, "none");
 
   const start = Date.now();
   const clock = vi.spyOn(Date, "now").mockReturnValue(start + 11_000);
-  t.onTestFinished(() => clock.mockRestore());
   assert.equal((await f.projects.listWithGit())[0]?.git, "no_commits");
 
   await rm(folder, { recursive: true });
   clock.mockReturnValue(start + 22_000);
   assert.equal((await f.projects.listWithGit())[0]?.git, undefined);
+});
+
+test("the panel retries a failed Git read in the background and keeps its last success", async (t) => {
+  const { projects, repo, changed } = await fixture(t);
+  await projects.register(await repo("retry"));
+  changed.mockClear();
+
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+
+  const probe = vi
+    .spyOn(gitProbes, "gitState")
+    .mockRejectedValueOnce(new Error());
+
+  const gitState = () => projects.currentWithGit()[0]?.git;
+  await projects.prepareGit("panel");
+  assert.equal(gitState(), undefined);
+
+  clock.mockReturnValue(Date.now() + 10_000);
+  await projects.prepareGit("panel");
+  assert.equal(gitState(), undefined);
+  await until(() => gitState() === "no_commits");
+
+  probe.mockRejectedValueOnce(new Error());
+
+  for (const expected of [undefined, "no_commits"]) {
+    clock.mockReturnValue(Date.now() + 10_000);
+    await projects.prepareGit("panel");
+    assert.equal((await projects.listWithGit())[0]?.git, expected);
+    assert.equal(gitState(), "no_commits");
+  }
+
+  expect(changed).toHaveBeenCalledExactlyOnceWith(false);
+});
+
+test("chat and activity use the last Git result while one expired read refreshes", async (t) => {
+  const f = await removalFixture(t);
+  const task = await f.task();
+  const { id: task_id } = task;
+
+  const changed = f.changed
+    .mockClear()
+    .mockImplementation(() => f.store.sharedChanged());
+
+  // The selected task's model read also publishes a revision.
+  await f.control.taskModels.read(task);
+
+  const view = () =>
+    callTool(
+      f.control,
+      "owner",
+      "app_wait_for_updates",
+      {
+        view: { list: {}, chat: { task_id }, activity: { task_id } },
+      },
+      testHost,
+      "user",
+    );
+
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+
+  expect(await view()).toMatchObject({
+    view: { projects: [{ git: "no_commits" }] },
+  });
+
+  const revision = f.store.revision("owner");
+  firstCommit(f.repository);
+  await git(f.repository, ["branch", "topic"]);
+  const pending = Promise.withResolvers<"ready">();
+
+  const probe = vi
+    .spyOn(gitProbes, "gitState")
+    .mockReturnValueOnce(pending.promise);
+
+  clock.mockReturnValue(Date.now() + 10_000);
+
+  for (const read of await Promise.all([view(), view()])) {
+    expect(read).toMatchObject({
+      revision,
+      view: { projects: [{ git: "no_commits" }], chat: {}, activity: {} },
+    });
+  }
+
+  await until(() => probe.mock.calls.length > 0);
+  expect(probe).toHaveBeenCalledOnce();
+
+  const started = await f.control.start(
+    "owner",
+    {
+      provider: f.provider.id,
+      repository: f.repository,
+      description: "Review topic",
+      workspace_strategy: "worktree",
+      revision: "topic",
+    },
+    testHost,
+  );
+
+  assert.equal(started.workspace_strategy, "worktree");
+  assert.equal(started.revision, "topic");
+  pending.resolve("ready");
+  await f.projects.listWithGit();
+  expect(changed).toHaveBeenCalledExactlyOnceWith(false);
+
+  expect(await view()).toMatchObject({
+    view: { projects: [{ git: "ready" }] },
+  });
 });
 
 test("registration rejects folders that are too broad or hold service data", async (t) => {
@@ -1030,22 +1127,14 @@ test("known Git state joins the projects as they are now", async (t) => {
   const added = await f.repo("added");
   await f.projects.register(added);
 
-  assert.deepEqual(
-    f.projects.withKnownGit(known).map(({ repository, name, kind, git }) => ({
-      repository,
-      name,
-      kind,
-      git: !!git,
-    })),
-    [
-      { repository: added, name: "added", kind: "repository", git: false },
-      { repository: kept, name: "Renamed", kind: "repository", git: true },
-      {
-        repository: reregistered,
-        name: "reregistered",
-        kind: "parent",
-        git: false,
-      },
-    ],
-  );
+  assert.deepEqual(f.projects.currentWithGit(), [
+    { repository: added, name: "added", kind: "repository" },
+    {
+      repository: kept,
+      name: "Renamed",
+      kind: "repository",
+      git: "no_commits",
+    },
+    { repository: reregistered, name: "reregistered", kind: "parent" },
+  ]);
 });

@@ -1,56 +1,57 @@
 import { memo } from "react";
-import { useWatch, type UseFormReturn } from "react-hook-form";
+import type { ControllerRenderProps } from "react-hook-form";
 
+import type { DialogReadStatus } from "../../../app/state/types.ts";
+import { SelectField } from "../../../shared/components/select/select-field.tsx";
 import { Field } from "../../../shared/forms/fields.tsx";
-import { FormSelect } from "../../../shared/forms/form-select.tsx";
 import { pendingPlaceholder, type DelegateValues } from "../delegate-values.ts";
 
 interface WorkspaceFieldProps {
-  form: UseFormReturn<DelegateValues>;
-  settingsReady?: boolean;
-  settingsLoading?: boolean;
-  /** The project has no commit, so this is the only valid choice. */
-  inPlace?: boolean;
+  field: ControllerRenderProps<DelegateValues, "workspace_strategy">;
+  value: DelegateValues["workspace_strategy"];
+  status: DialogReadStatus;
+  savedStrategy: DelegateValues["workspace_strategy"];
 }
 
 export const WorkspaceField = memo(function WorkspaceField({
-  form: { control },
-  settingsReady = true,
-  settingsLoading = false,
-  inPlace = false,
+  field,
+  value,
+  status,
+  savedStrategy,
 }: WorkspaceFieldProps) {
-  const value = useWatch({ control, name: "workspace_strategy" });
-  const unresolved = !settingsReady && !value;
+  const loading = status === "loading";
 
   return (
     <Field id="workspace-strategy" label="Workspace">
-      <FormSelect
-        control={control}
-        name="workspace_strategy"
+      <SelectField
+        name={field.name}
+        triggerRef={field.ref}
+        onBlur={field.onBlur}
+        value={value}
+        onValueChange={field.onChange}
         id="workspace-strategy"
         label="Workspace"
-        disabled={!settingsReady}
-        loading={settingsLoading && unresolved}
+        disabled={status !== "ready"}
+        loading={loading && !value}
         loadingLabel="Loading workspace default"
-        placeholder={
-          unresolved ? pendingPlaceholder(settingsLoading) : undefined
-        }
-        options={
-          inPlace
-            ? [
-                {
-                  value: "current_repo",
-                  label: "Project folder (edits apply directly)",
-                },
-              ]
-            : [
-                { value: "worktree", label: "Isolated worktree" },
-                {
-                  value: "current_repo",
-                  label: "Project folder (uncommitted changes)",
-                },
-              ]
-        }
+        placeholder={!value ? pendingPlaceholder(loading) : undefined}
+        options={[
+          {
+            value: "current_repo",
+            label:
+              savedStrategy === "current_repo"
+                ? "Project folder (default)"
+                : "Project folder",
+            description: "Includes uncommitted changes.",
+          },
+          {
+            value: "worktree",
+            label:
+              savedStrategy === "worktree"
+                ? "Isolated worktree (default)"
+                : "Isolated worktree",
+          },
+        ]}
       />
     </Field>
   );

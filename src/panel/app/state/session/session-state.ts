@@ -1,3 +1,4 @@
+import type { ProviderCommand } from "../../../../core/shared/providers/types.ts";
 import type { DraftFile } from "../../../features/attachments/draft-file.ts";
 import type { DelegateValues } from "../../../features/delegation/delegate-values.ts";
 import type { ReadingState } from "../../../features/tasks/evidence/reading-state.ts";
@@ -8,6 +9,13 @@ type FilesDraft = { files?: DraftFile[]; fileErrors?: string[] };
 export type TaskSessionState = FilesDraft & {
   tab: Tab;
   composerDraft: string;
+  /** The latest suggestions and any refresh shared across composer mounts. */
+  commandRead?: {
+    key: string;
+    commands: ProviderCommand[];
+    /** Absent while a read is pending. */
+    expires?: number;
+  };
   /** Keeps pending send feedback visible if Chat remounts during the request. */
   composerSending?: boolean;
   /** Shows interrupt feedback until the stop request settles or times out. */

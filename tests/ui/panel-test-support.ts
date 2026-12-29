@@ -129,10 +129,13 @@ export class FakeTransport implements Transport {
   watch?: () => void;
   events!: TransportEvents;
   tasks = [task()];
+  settings = defaults;
   /** The events a view's Activity windows and tallies. */
   taskEvents: Record<string, unknown>[] = [];
   /** A view's Chat items. */
   chat: Record<string, unknown>[] = [];
+  folderTrustRevision?: string;
+  handlers: Partial<Record<string, () => Promise<unknown>>> = {};
   projects: Project[] = [{ repository: "/repo/a", kind: "repository" }];
   workers = [
     {
@@ -190,6 +193,9 @@ export class FakeTransport implements Transport {
   async tool<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
     this.calls.push({ name, args });
 
+    const handler = this.handlers[name];
+    if (handler) return decodePanelToolResult<T>(name, await handler());
+
     if (name === "app_wait_for_updates") {
       // A read at once returns the view. One that waits holds as if nothing changes.
       if (!args.view || (args.after !== undefined && args.wait_ms)) {
@@ -213,6 +219,8 @@ export class FakeTransport implements Transport {
         );
       });
 
+      view.folder_trust_revision = this.folderTrustRevision;
+
       return decodePanelToolResult<T>(name, { revision: "boot:1", view });
     }
 
@@ -228,7 +236,7 @@ export class FakeTransport implements Transport {
       list_projects: this.projects,
       list_workers: this.workers,
       app_list_tasks: { tasks: this.tasks },
-      get_settings: { values: defaults },
+      get_settings: { values: this.settings },
       start_task: this.tasks[0],
       submit_input: {},
     };
