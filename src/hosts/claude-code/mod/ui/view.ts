@@ -116,6 +116,10 @@ export const isRoomy = () => contentColumns() >= ROOMY_COLUMNS;
 /** Whether the surface draws text alone, in whole character cells. */
 export const isTerminal = () => view().surface === "terminal";
 
+/** VS Code and mobile replace button content such as icons with its label. */
+export const drawsButtonCards = () =>
+  isTerminal() || view().surface === "desktop";
+
 /** Separate sections by a full row where smaller gaps round to zero. */
 export const sectionGap = () => (isTerminal() ? "md" : "sm");
 

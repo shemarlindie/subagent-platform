@@ -3,7 +3,7 @@ import type { RenderChildren } from "claude-code";
 import { Box, Button, Text } from "./elements.ts";
 import { Icon } from "./icon.tsx";
 import { Labeled } from "./labeled.tsx";
-import { isRoomy, isTerminal, view } from "./view.ts";
+import { drawsButtonCards, isRoomy } from "./view.ts";
 
 type SwitchProps = {
   id: string;
@@ -38,7 +38,7 @@ export const Switch = ({
           disabled={disabled}
           onPress={() => onChange(!checked)}
         >
-          {isTerminal() || view().surface === "desktop" ? (
+          {drawsButtonCards() ? (
             <Box paddingY="xs">
               <Icon
                 name={checked ? "switch-on" : "switch-off"}

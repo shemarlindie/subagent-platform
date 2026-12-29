@@ -6,7 +6,7 @@ import {
 } from "../../../../panel/app/state/connection.ts";
 import { IconAction } from "../ui/action.tsx";
 import { Box, Text, type PressProps } from "../ui/elements.ts";
-import { isTerminal, view } from "../ui/view.ts";
+import { drawsButtonCards, isTerminal, view } from "../ui/view.ts";
 import { Frame } from "./frame.tsx";
 
 type HeadingProps = {
@@ -16,9 +16,10 @@ type HeadingProps = {
   actions?: RenderChildren;
 };
 
-/** Give the title the remaining width so long text never squeezes a button. */
+/** Let full button labels wrap onto another line when they compete with the title. */
 export const Heading = ({ title, subtitle, back, actions }: HeadingProps) => {
   const { connection } = view().state;
+  const wrap = !drawsButtonCards();
 
   const warning = connectionTrouble(connection);
 
@@ -27,11 +28,15 @@ export const Heading = ({ title, subtitle, back, actions }: HeadingProps) => {
   }
 
   return (
-    <Box columnGap={isTerminal() ? 1 : 0.4} alignItems="center">
+    <Box
+      columnGap={isTerminal() ? 1 : 0.4}
+      alignItems="center"
+      {...(wrap && { flexWrap: "wrap", rowGap: "xs" })}
+    >
       {back && <IconAction {...back} icon="back" />}
       <Box
         flexDirection="column"
-        width={0}
+        {...(wrap ? { flexShrink: 1 } : { width: 0 })}
         flexGrow={1}
         paddingRight={actions ? "xs" : 0}
       >

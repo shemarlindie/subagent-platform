@@ -6,7 +6,7 @@ import { Heading } from "../layout/page.tsx";
 import { PANE_TITLE } from "../runtime/host.ts";
 import { IconAction } from "../ui/action.tsx";
 import { Box } from "../ui/elements.ts";
-import { view } from "../ui/view.ts";
+import { drawsButtonCards, view } from "../ui/view.ts";
 
 /** What the list covers, or the service's status when it needs attention. */
 function statusText() {
@@ -47,7 +47,12 @@ export function Header({ canSearch }: { canSearch: boolean }) {
             }
       }
       actions={
-        <Box columnGap="xs" alignItems="center" flexShrink={0}>
+        <Box
+          gap="xs"
+          alignItems="center"
+          flexWrap="wrap"
+          flexShrink={drawsButtonCards() ? 0 : 1}
+        >
           {conversation && <PendingUpdatesButton />}
           {canSearch && (
             <IconAction
