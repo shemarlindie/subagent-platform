@@ -428,6 +428,7 @@ export class Controller {
         else this.revisions.resume();
       });
 
+      this.persistedDialogs.confirmScope();
       this.patch({ connected: true, loginRequired: false });
       const savedDialog = this.persistedDialogs.reopenable();
 
@@ -771,6 +772,7 @@ export class Controller {
 
     // Don't persist defaults until the restored project and task resolve.
     this.restoredView = undefined;
+    this.persistedDialogs.confirmScope();
 
     this.patch({
       ...selection,

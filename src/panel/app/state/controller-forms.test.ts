@@ -7,6 +7,7 @@ import {
   defaults,
   deferred,
   flush,
+  holdList,
   setup,
   task,
 } from "./controller-test-harness.ts";
@@ -262,13 +263,25 @@ test("a removed task invalidates a busy dialog once and cannot select its late r
   const gate = deferred<Task>();
   const submitting = controller.submit(() => gate.promise, true);
   const version = controller.getSnapshot().scopeVersion;
+  controller.setSearch("missing");
   transport.tasks = [task("remaining", "/repo/b")];
-  await controller.refresh();
-  await flush();
+  const removed = await holdList(controller, transport);
+  const rerun = transport.holdNext("app_list_tasks");
+  const refresh = removed();
+  await rerun.started;
+  // Clearing the search invalidates the first read for the replacement.
+  controller.setSearch("");
+  rerun.resolve({ tasks: transport.tasks });
+  await refresh;
   await controller.refresh();
   assert.equal(controller.getSnapshot().scopeVersion, version + 1);
   assert.equal(controller.getSnapshot().selected, "remaining");
-  assert.equal(transport.shared.at(-1)?.selected_task, "remaining");
+
+  assert.deepEqual(
+    transport.shared.map((item) => item.selected_task),
+    ["remaining"],
+  );
+
   gate.resolve(original);
   await submitting;
   assert.equal(controller.getSnapshot().selected, "remaining");

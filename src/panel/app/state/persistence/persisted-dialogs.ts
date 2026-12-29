@@ -78,16 +78,17 @@ export class PersistedDialogs {
     this.settingsSection = saved.lastSettingsSection;
   }
 
-  /** Never expose or save another chat's drafts while resolving the opening scope. */
-  reopenable() {
-    if (this.savedChat !== undefined) {
-      const { conversation, scopeKnown } = this.context.snapshot();
-      if (!scopeKnown) return;
-      if (this.savedChat !== chatDigest(conversation)) this.dialogs = [];
-      this.savedChat = undefined;
-    }
+  /** Opening data or the first accepted list confirms the chat for saved drafts. */
+  confirmScope() {
+    if (this.savedChat === undefined) return;
+    const { conversation, scopeKnown } = this.context.snapshot();
+    if (!scopeKnown) return;
+    if (this.savedChat !== chatDigest(conversation)) this.dialogs = [];
+    this.savedChat = undefined;
+  }
 
-    return this.dialogs.at(-1);
+  reopenable() {
+    return this.savedChat === undefined ? this.dialogs.at(-1) : undefined;
   }
 
   /** What the view state saves for dialogs. */

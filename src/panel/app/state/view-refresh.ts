@@ -85,7 +85,10 @@ export class ViewRefresh {
 
       // Parts that no longer fit are read again at once, in the scope a
       // project change may have moved to.
-      while (generation === this.generation && (await this.apply(read))) {
+      while (generation === this.generation) {
+        const result = await this.apply(read);
+        if (result === "dropped") return;
+        if (result === "done") break;
         version = this.context.scope();
         read = await this.read();
       }
@@ -117,15 +120,14 @@ export class ViewRefresh {
     return { revision, view, request };
   }
 
-  /** Applies a view, resolving to true when parts are to be read again at once. */
-  private async apply(read: ViewRead) {
+  private async apply(read: ViewRead): Promise<ApplyResult> {
     this.context.timing.deliver(read.view);
 
     // A held wait and an immediate read can return out of order.
     if (olderRevision(read.revision, this.latest)) {
       this.countDrop();
 
-      return false;
+      return "dropped";
     }
 
     const result = await this.context.apply(read);
@@ -137,7 +139,7 @@ export class ViewRefresh {
     if (result === "dropped") this.rerun = true;
     else this.latest = read.revision;
 
-    return result === "again" || result === "partial";
+    return result;
   }
 
   private countDrop() {

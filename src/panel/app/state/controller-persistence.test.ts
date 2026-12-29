@@ -378,19 +378,22 @@ test("a refresh that changes nothing notifies no subscriber and saves no view st
 });
 
 test("a reloaded Settings page reopens only in the chat it was opened in", async () => {
-  const stack = {
-    view: {},
-    dialogs: [{ kind: "settings" as const }],
-    dialogChat: chatDigest("chat-a"),
-  };
+  async function reload(owner?: string) {
+    const { controller, transport, saved } = setupWithViewState({
+      view: {},
+      dialogs: [{ kind: "settings" }],
+      dialogChat: chatDigest(owner),
+    });
 
-  async function reload(conversation: string) {
-    const { controller, transport, saved } = setupWithViewState(stack);
-    transport.context = { panel_scope: { conversation_id: conversation } };
-
+    const first = transport.holdNext("app_list_tasks");
     const pages = [controller.getSnapshot().page];
     controller.subscribe(() => pages.push(controller.getSnapshot().page));
-    await controller.start();
+    const start = controller.start();
+    await first.started;
+    // The host can send its chat while the panel is still reading all chats.
+    transport.events.scope({ panel_scope: { conversation_id: "chat-a" } });
+    first.resolve({ tasks: [] });
+    await start;
     await flush();
 
     return { dialog: controller.getSnapshot().dialog, pages, saved };
@@ -400,8 +403,10 @@ test("a reloaded Settings page reopens only in the chat it was opened in", async
   assert.equal(same.dialog?.kind, "settings");
   assert.equal(same.pages.at(-1), "settings");
 
-  const other = await reload("chat-b");
-  assert.equal(other.dialog, undefined);
-  assert.ok(!other.pages.includes("settings"));
-  assert.ok(other.saved.every((state) => !state.dialogs));
+  for (const owner of ["chat-b", undefined]) {
+    const other = await reload(owner);
+    assert.equal(other.dialog, undefined);
+    assert.ok(!other.pages.includes("settings"));
+    assert.ok(other.saved.every((state) => !state.dialogs));
+  }
 });
