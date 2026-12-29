@@ -265,6 +265,11 @@ test("provider option defaults read the provider's permission and sandbox settin
     },
   );
 
+  assert.equal(
+    providerOptionDefaults({ provider: "" }, settings).approval_decider,
+    "parent_agent",
+  );
+
   // Providers without approval delegation keep the user as decider, and
   // those without a sandbox leave it off.
   assert.deepEqual(

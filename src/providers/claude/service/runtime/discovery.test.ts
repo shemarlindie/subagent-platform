@@ -267,10 +267,10 @@ test("a session that ends during the policy read keeps its models until a catalo
   clock.mockReturnValue(started);
 
   assert.deepEqual(await reader.models(), models);
-  assert.equal(await reader.policy(), undefined);
+  await assert.rejects(reader.policy(), /could not read policy settings/);
 
   clock.mockReturnValue(started + 299_999);
-  assert.equal(await reader.policy(), undefined);
+  await assert.rejects(reader.policy(), /could not read policy settings/);
   await reader.models(true);
   assert.equal((await reader.policy())?.managed, true);
 });

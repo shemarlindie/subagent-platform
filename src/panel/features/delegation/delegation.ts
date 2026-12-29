@@ -126,7 +126,7 @@ export function taskWorker(
         profile,
         modelIssue: pending
           ? "Waiting for a worker to list this model."
-          : "Choose a listed model or enter a worker and model in Advanced task, such as codex:gpt-6-luna.",
+          : "Choose a listed model or enter its worker and ID, such as codex:gpt-6-luna.",
       };
     }
   }

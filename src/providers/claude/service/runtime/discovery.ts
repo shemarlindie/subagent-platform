@@ -46,7 +46,8 @@ import { withReadSession } from "./session-reads.ts";
 
 type Discovered = {
   models: ModelChoice[];
-  policy?: ProviderPolicy;
+  /** A failed read is distinct from a successful read without limits. */
+  policy: ProviderPolicy | undefined | null;
   /** Set only when the catalog was read. */
   signedOut?: boolean;
 };
@@ -327,7 +328,7 @@ export class ClaudeDiscovery {
     retryable: ({ signedOut }) => !!signedOut,
   });
 
-  private settingsPolicy = new CachedRead<ProviderPolicy | undefined>({
+  private settingsPolicy = new CachedRead<Discovered>({
     failureEvent: "provider.policy_read_failed",
   });
 
@@ -371,11 +372,15 @@ export class ClaudeDiscovery {
     const current = this.catalog.current();
 
     const readSettings = () =>
-      this.settingsPolicy.get(async () => (await this.discover(false)).policy);
+      this.settingsPolicy.get(() => this.discover(false));
 
-    return current
-      ? current.then((result) => result.policy, readSettings)
-      : readSettings();
+    const { policy } = await (current?.catch(readSettings) ?? readSettings());
+
+    if (policy === null) {
+      throw new Error("Claude Code could not read policy settings.");
+    }
+
+    return policy;
   }
 
   private async discover(includeModels: boolean) {
@@ -438,7 +443,7 @@ export class ClaudeDiscovery {
 
         return {
           models: withResolvedDefaults(models, settings, efforts),
-          policy,
+          policy: settings ? policy : null,
           signedOut,
         };
       },
@@ -447,7 +452,11 @@ export class ClaudeDiscovery {
         if (!models) throw error;
         logError("provider.policy_read_failed", error);
 
-        return { models: withResolvedDefaults(models, undefined), signedOut };
+        return {
+          models: withResolvedDefaults(models, undefined),
+          policy: null,
+          signedOut,
+        };
       },
     );
   }

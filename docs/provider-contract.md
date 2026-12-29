@@ -261,7 +261,6 @@ method. Beyond their signatures:
 
 - Task control rejects budgets that `capabilities` doesn't support before the
   task runs.
-- An absent `policy` means the limits are unknown.
 - `sessionDeletionStatus` is required for session deletion. It lists the
   verified resources and their version, and `deleteSession` rejects a changed
   version.

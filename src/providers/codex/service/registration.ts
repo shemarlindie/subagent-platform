@@ -123,7 +123,7 @@ export const codexRegistration = {
       readiness: async (options?: CheckOptions, repository?: string) =>
         (await discovery.read(options, repository)).readiness,
       policy: async (_settings?: SharedSettings, repository?: string) =>
-        (await discovery.read({}, repository)).policy,
+        (await discovery.ready({}, repository)).policy,
       ...modelReads,
       taskModels(task: Task) {
         const options = storedOptions.parse(task.provider_options?.codex);

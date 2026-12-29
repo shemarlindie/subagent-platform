@@ -60,18 +60,17 @@ const modelOption = (
   keywords: modelSearchKeywords(provider),
 });
 
-/** Keep the saved ID on the matching option, even when the worker refreshes its list. */
+/** Keep the saved ID, label and reasoning on the same worker while its list refreshes. */
 function scopeChoices(
   catalogs: Catalog[],
   saved: string,
   provider: string,
   providerScope: boolean,
 ) {
-  const owner = modelProvider(saved, catalogs);
+  const owner =
+    modelProvider(saved, catalogs) ?? displayModelProvider(saved, catalogs);
 
-  const selected = providerScope
-    ? provider
-    : (owner ?? displayModelProvider(saved, catalogs) ?? provider);
+  const selected = providerScope ? provider : (owner ?? provider);
 
   const catalog = catalogs.find((c) => c.provider === selected);
   const id = splitModel(saved).model;
@@ -94,6 +93,7 @@ function scopeChoices(
   });
 
   return {
+    provider: catalog?.provider ?? provider,
     owner,
     id,
     choices,
@@ -135,12 +135,19 @@ function modelScope(
   const effortPath = `${scopePath}.reasoning_effort`;
   const providerScope = providers.includes(scope);
 
-  const provider = providerScope
+  const fallback = providerScope
     ? scope
     : taskProvider(values, { profile: scope }, catalogs, providers);
 
   const saved = scalarText(settingAt(values, modelPath));
   const savedEffort = scalarText(settingAt(values, effortPath), "default");
+
+  const { provider, owner, id, choices, hint } = scopeChoices(
+    catalogs,
+    saved,
+    fallback,
+    providerScope,
+  );
 
   // The model this scope's tasks run: its own, then the scopes it inherits.
   const chain = { provider, profile: providerScope ? undefined : scope };
@@ -169,13 +176,6 @@ function modelScope(
     : runtimeDefault(models).model;
 
   const inheritEffort = allows(parent?.reasoning_effort) ?? preferred;
-
-  const { owner, id, choices, hint } = scopeChoices(
-    catalogs,
-    saved,
-    provider,
-    providerScope,
-  );
 
   const label = titleCase(scope);
 

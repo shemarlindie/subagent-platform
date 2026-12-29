@@ -223,7 +223,7 @@ export interface Provider {
   modelCatalog?: ModelRead<{ models: ModelChoice[]; partial: boolean }>;
   /** The models a task's next turn is offered, under the settings the task started with. */
   taskModels?(task: Task): Promise<ModelChoice[]>;
-  /** What managed policy limits for new tasks. Nothing means nothing known. */
+  /** Return undefined for no reported limits. Reject a failed read so it cannot clear known limits. */
   policy?(
     settings?: SharedSettings,
     repository?: string,
