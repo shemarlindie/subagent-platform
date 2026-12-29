@@ -9,7 +9,7 @@ import {
 } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
 import type { Store } from "../storage/store.ts";
-import type { QueueCause } from "./queue-wait.ts";
+import type { QueueCause, QueueWaits } from "./queue-wait.ts";
 import { uncertainSteer } from "./steer-delivery.ts";
 
 /** The queue as `task.queue_changed` records it. */
@@ -62,18 +62,36 @@ export function interruptQueued(store: Store, task: Task) {
   });
 }
 
-/** Send pending text together, or one command. An incompatible prompt runs first. */
-function interruptInput(store: Store, t: Task, commands: boolean) {
-  const { text, held = [] } = Object.groupBy(t.pending_steers, (m) =>
+/** Preview the next turn at admission and choose its input again after shutdown. */
+export function interruptInput(
+  store: Store,
+  t: Task,
+  commands: boolean,
+  approved: boolean,
+  incoming?: { message: TaskMessage; prompted: boolean },
+) {
+  if (!approved || t.pending_steers.some((m) => m.submission === "attempted")) {
+    return;
+  }
+
+  const pending = incoming
+    ? [...t.pending_steers, incoming.message]
+    : t.pending_steers;
+
+  const { text, held = [] } = Object.groupBy(pending, (m) =>
     commands && slashCommand(m.message) ? "held" : "text",
   );
 
   const taken = text ?? held.splice(0, 1);
   const first = taken[0];
-  if (!first || !joinsUnsent(store, t, first.message, commands)) return;
+  if (!first) return;
 
-  t.pending_steers = held;
-  store.messages.deliver(t.id, taken);
+  // The running worker normally takes its prompt. An incompatible unsent prompt runs first.
+  if (!incoming?.prompted && !joinsUnsent(store, t, first.message, commands)) {
+    return { taken: [], held: pending };
+  }
+
+  return { taken, held };
 }
 
 /** Return unconsumed steers to the queue. Unconfirmed delivery pauses it. */
@@ -118,6 +136,8 @@ export function queueSent(
   m: TaskMessage,
   delivery: QueuedMessage["delivery"],
 ) {
+  checkWaitingLimit(t, 1);
+
   commitQueue(store, t, () => {
     if (delivery === "queue") {
       t.queue.push({ ...m, delivery });
@@ -195,23 +215,28 @@ export function advanceQueue(
 export function advanceAfterTurn(
   store: Store,
   t: Task,
-  sendPending: boolean | undefined,
+  sendPending: boolean,
   runsCommands: boolean,
   approved: boolean,
-  queued: (cause: QueueCause) => void,
+  waits: QueueWaits,
 ) {
   const before = queueSnapshot(t);
 
-  const sendNow =
-    sendPending &&
-    approved &&
-    t.pending_steers.length &&
-    !t.pending_steers.some((m) => m.submission === "attempted");
+  const queued = (cause: QueueCause) =>
+    store.database.afterCommit(() => waits.queued(t.id, cause));
 
-  if (sendNow) interruptInput(store, t, runsCommands);
+  const input = sendPending
+    ? interruptInput(store, t, runsCommands, approved)
+    : undefined;
+
+  if (input?.taken.length) {
+    t.pending_steers = input.held;
+    store.messages.deliver(t.id, input.taken);
+  }
+
   finishSteers(t);
 
-  if (sendNow) {
+  if (input) {
     requeue(t);
     queued("interrupt_send");
   } else if (t.status !== "completed" || !approved) {

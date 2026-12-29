@@ -328,7 +328,7 @@
         "eslint/max-lines": [
           "error",
           {
-            "max": 846,
+            "max": 845,
             "skipBlankLines": true,
             "skipComments": true
           }

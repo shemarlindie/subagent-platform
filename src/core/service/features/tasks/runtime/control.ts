@@ -98,6 +98,8 @@ export class Control {
   pendingUpdates: PendingUpdateStore;
   active = new Map<string, ActiveTurn>();
   private deleting = new Set<string>();
+  /** An accepted deletion can outlive the request that started it. */
+  private pendingDeletions = new Set<Promise<void>>();
   worktreeChanges = new TaskChanges();
   /** Pending provider archive changes, in request order for each task. */
   sessionArchiving = new TaskChanges();
@@ -276,10 +278,7 @@ export class Control {
         t,
         this.runsCommands(t),
         this.approved(t),
-        (cause) =>
-          this.store.database.afterCommit(() =>
-            this.queueWaits.queued(t.id, cause),
-          ),
+        this.queueWaits,
       );
     }
 
@@ -304,6 +303,7 @@ export class Control {
   /** Stored project reviews can wait across restarts without a running worker. */
   idle() {
     return (
+      !this.pendingDeletions.size &&
       !this.preparing.size &&
       !this.active.size &&
       !this.store.withStatus(busyStatuses).some((t) => !t.project_review)
@@ -446,10 +446,7 @@ export class Control {
           costBefore,
           worker,
           this.approved(t),
-          (cause) =>
-            this.store.database.afterCommit(() =>
-              this.queueWaits.queued(t.id, cause),
-            ),
+          this.queueWaits,
         );
       } finally {
         // Release even if recording the outcome fails. Settle metrics before the next turn.
@@ -665,6 +662,8 @@ export class Control {
     finish: () => T,
   ) {
     const ids = selection.hold(this.deleting, confirmation);
+    const done = Promise.withResolvers<void>();
+    this.pendingDeletions.add(done.promise);
     const { repositories, owner } = selection;
     for (const path of repositories) this.projectGuard.beginRemoval(path);
 
@@ -689,7 +688,6 @@ export class Control {
 
       for (const id of ids) {
         await selection.discard(id);
-        this.queueWaits.ended(id, "aborted");
         await this.taskData.discard(id);
       }
 
@@ -703,6 +701,8 @@ export class Control {
     } finally {
       for (const id of ids) this.deleting.delete(id);
       for (const path of repositories) this.projectGuard.endRemoval(path);
+      this.pendingDeletions.delete(done.promise);
+      done.resolve();
       this.schedule();
     }
   }
@@ -1086,16 +1086,15 @@ export class Control {
     clearInterval(this.archiveCleanupTimer);
 
     const tasks = await Promise.allSettled(
-      [...this.active].map(([id, active]) => {
-        const t = this.store.find(id, active.task.owner);
-
-        return !t || ["completed", "failed"].includes(t.status)
-          ? active.done
-          : this.interrupt(t.owner, id);
-      }),
+      [...this.active.values()].map(({ task, abort, done }) =>
+        abort.signal.aborted || !busyStatuses.includes(task.status)
+          ? done
+          : this.interruptTask(task),
+      ),
     );
 
     await this.sessionArchiving.settle();
+    await Promise.all(this.pendingDeletions);
 
     const providers = await Promise.allSettled(
       [...this.providers.values()].map(async (provider) => provider.close?.()),
