@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
+  lstat,
   mkdir,
   readdir,
-  readFile,
   rm,
   stat,
   utimes,
@@ -17,6 +17,7 @@ import {
   type StagedFile,
   type StagedUploadInput,
 } from "../../../shared/attachments/model.ts";
+import { readRegularBytes } from "../../platform/filesystem/regular-file.ts";
 import { logError, logEvent } from "../../platform/logging/logger.ts";
 
 /** Content hashes, the only folder names the sweep removes. */
@@ -77,9 +78,18 @@ export class StagedFiles {
 
   /** A staged copy's bytes, which must still match its hash. */
   async read({ staged, name }: StagedUploadInput) {
-    const bytes = await readFile(join(this.root, staged, name)).catch(
-      () => undefined,
-    );
+    const path = join(this.root, staged, name);
+
+    const bytes = await lstat(path, { bigint: true })
+      .then((entry) =>
+        readRegularBytes(
+          path,
+          entry,
+          ATTACHMENT_LIMITS.messageBytes,
+          "allow-parent-links",
+        ),
+      )
+      .catch(() => undefined);
 
     if (!bytes || sha256(bytes) !== staged) {
       throw new AttachmentError(

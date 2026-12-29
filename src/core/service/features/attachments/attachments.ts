@@ -14,6 +14,7 @@ import {
 } from "../../../shared/attachments/file-type.ts";
 import {
   ATTACHMENT_LIMITS,
+  formatExtension,
   type AttachmentFormat,
   type AttachmentInput,
   type StagedUploadInput,
@@ -45,15 +46,6 @@ function fileFormat(path: string): AttachmentFormat {
 
   return TEXT.has(extension) ? "text" : "code";
 }
-
-const formatExtension: Record<AttachmentFormat, string> = {
-  image: "",
-  document: "",
-  diff: ".diff",
-  code: ".txt",
-  markdown: ".md",
-  text: ".txt",
-};
 
 /** Extensions Claude Code's Read tool opens as images, PDFs or notebooks. */
 const NOT_TEXT = new Set([

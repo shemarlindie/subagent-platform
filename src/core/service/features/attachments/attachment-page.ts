@@ -12,9 +12,14 @@ import {
   type FilePage,
   type MessageAttachment,
 } from "../../../shared/attachments/model.ts";
-import { OPEN_FLAGS } from "../../platform/filesystem/regular-file.ts";
+import {
+  OPEN_FLAGS,
+  readUpTo,
+  sameFile,
+} from "../../platform/filesystem/regular-file.ts";
 
-function decodeFileCursor(cursor: string) {
+function decodeFileCursor(cursor?: string) {
+  if (!cursor) return { offset: 0 };
   const [, revision, offset] = /^([0-9a-f]{64}):(\d+)$/.exec(cursor) ?? [];
 
   if (!revision || !offset) throw new Error("Invalid file cursor");
@@ -25,7 +30,9 @@ function decodeFileCursor(cursor: string) {
 /** One version of a stored file, recognized without reading its content. */
 const revisionOf = (info: BigIntStats) =>
   createHash("sha256")
-    .update(`${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}`)
+    .update(
+      `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`,
+    )
     .digest("hex");
 
 /** Validate the whole first read. Follow-up pages read only their requested range. */
@@ -84,6 +91,7 @@ type ExpectedFile = {
   /** Binary files page as base64 with their MIME type, and others as UTF-8 text. */
   binary: boolean;
   mime_type?: string;
+  checkSize?(bytes: number): void;
   /** Checks the whole file, which the first page reads. */
   valid(content: Buffer): boolean;
 };
@@ -100,7 +108,7 @@ export async function filePage(
   cursor?: string,
 ): Promise<FilePage> {
   const unavailable = { state: "unavailable" } as const;
-  const page = cursor ? decodeFileCursor(cursor) : undefined;
+  const { revision: previous, offset } = decodeFileCursor(cursor);
   let file: FileHandle;
 
   try {
@@ -111,19 +119,19 @@ export async function filePage(
 
   try {
     const info = await file.stat({ bigint: true });
+    const size = Number(info.size);
+    expected.checkSize?.(size);
 
     if (!info.isFile() || info.size > ATTACHMENT_LIMITS.messageBytes) {
       return unavailable;
     }
 
-    const size = Number(info.size);
     const revision = revisionOf(info);
 
-    if (page && page.revision !== revision) {
+    if (previous && previous !== revision) {
       throw new Error("The file changed while it was read");
     }
 
-    const offset = page?.offset ?? 0;
     if (offset > size) throw new Error("Invalid file cursor");
     const { binary } = expected;
 
@@ -134,19 +142,17 @@ export async function filePage(
 
     const length = Math.min(pageSize, size - offset);
     // Read one extra byte on the first page to detect growth since stat.
-    const buffer = Buffer.alloc(page ? length : size + 1);
-    const { bytesRead } = await file.read(buffer, 0, buffer.length, offset);
+    const buffer = await readUpTo(file, previous ? length : size + 1, offset);
 
     if (
-      !page &&
-      (bytesRead !== size || !expected.valid(buffer.subarray(0, size)))
+      buffer.length !== (previous ? length : size) ||
+      !sameFile(info, await file.stat({ bigint: true }))
     ) {
-      return unavailable;
-    }
-
-    if (bytesRead < length) {
+      if (!previous) return unavailable;
       throw new Error("The file changed while it was read");
     }
+
+    if (!previous && !expected.valid(buffer)) return unavailable;
 
     const { content, consumed } = encodePage(
       buffer.subarray(0, length),

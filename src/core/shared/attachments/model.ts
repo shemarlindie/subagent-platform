@@ -15,6 +15,16 @@ const textFormats = ["diff", "code", "markdown", "text"] as const;
 export const attachmentFormats = [...textFormats, "image", "document"] as const;
 export type AttachmentFormat = (typeof attachmentFormats)[number];
 
+/** Fallback suffix when neither the name nor the file type supplies one. */
+export const formatExtension: Record<AttachmentFormat, string> = {
+  image: "",
+  document: "",
+  diff: ".diff",
+  code: ".txt",
+  markdown: ".md",
+  text: ".txt",
+};
+
 /** Whether an attachment is stored as bytes: an image or a document. */
 export const isBinaryFormat = (format: AttachmentFormat) =>
   format === "image" || format === "document";

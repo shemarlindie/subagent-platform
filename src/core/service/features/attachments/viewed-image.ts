@@ -1,4 +1,4 @@
-import { realpath, stat } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 
 import { AttachmentError } from "../../../shared/attachments/attachment-error.ts";
 import { fileMime } from "../../../shared/attachments/file-type.ts";
@@ -28,18 +28,18 @@ export async function viewedImagePage(
 
   const source = await realpath(path).catch(() => undefined);
   if (!source) return { state: "unavailable" };
-  const { size } = await stat(source);
-
-  if (size > MAX_BYTES) {
-    throw new AttachmentError(
-      `Too large to show (${Math.round(size / MB)} MB)`,
-    );
-  }
 
   const page = await filePage(
     source,
     {
       binary: true,
+      checkSize(size) {
+        if (size > MAX_BYTES) {
+          throw new AttachmentError(
+            `Too large to show (${Math.round(size / MB)} MB)`,
+          );
+        }
+      },
       valid: (content) =>
         fileMime(content, source)?.startsWith("image/") ?? false,
     },

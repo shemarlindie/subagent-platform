@@ -32,14 +32,15 @@ import {
 import { configureLogging, flushLogs } from "../../platform/logging/logger.ts";
 import { callTool } from "../../platform/server/tools.ts";
 import { Projects } from "../projects/projects.ts";
-import type { RunContext } from "../providers/types.ts";
 import { SessionPrompts } from "../tasks/conversation/session-prompts.ts";
 import {
+  eventData,
   input,
   PromptRecorder,
   setup,
   until,
 } from "../tasks/runtime/control-test-harness.ts";
+import { startHeldTask } from "../tasks/runtime/turn-checkpoints-test-harness.ts";
 import { uncommittedDiff } from "./diff.ts";
 
 const git = (repo: string, ...args: string[]) =>
@@ -547,7 +548,6 @@ test("attachments stay out of the task body, go with the task, and legacy contex
 test("failed starts and overlapping project removal leave no folder", async () => {
   const { c, store, repo, dir } = await setup();
   const root = join(dir, "tasks");
-  c.workspaces.allowedRoots = [];
   c.projects = new Projects(store.database, c.workspaces);
   // A parent approval stays after the project's removal.
   await c.projects.register(dirname(repo), "parent");
@@ -572,24 +572,22 @@ test("failed starts and overlapping project removal leave no folder", async () =
 
   // A removal that starts and finishes while the snapshot is written.
   const prepare = c.attachments.prepare.bind(c.attachments);
-  let release = () => {};
-  let written = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  const prepared = new Promise<void>((resolve) => (written = resolve));
+  const held = Promise.withResolvers<void>();
+  const prepared = Promise.withResolvers<void>();
 
   c.attachments.prepare = async (...args) => {
     const rows = await prepare(...args);
-    written();
-    await held;
+    prepared.resolve();
+    await held.promise;
 
     return rows;
   };
 
   const start = c.start("alice", { ...input(repo), attachments }, testHost);
-  await prepared;
+  await prepared.promise;
   assert.equal((await taskFolders(root)).length, 1);
   await c.removeProject("alice", repository, { delete_tasks: true });
-  release();
+  held.resolve();
   await assert.rejects(start, /being deleted/);
   assert.deepEqual(store.all(), []);
   assert.deepEqual(await taskFolders(root), []);
@@ -755,36 +753,11 @@ test("follow-up attachments number within their message, come from the project f
 });
 
 test("steers and queued messages need an approved project and carry their snapshots into a task that started without attachments", async () => {
-  const provider = new PromptRecorder();
-  const run = provider.run.bind(provider);
-  let context: RunContext | undefined;
-  let finish!: () => void;
-  const finished = new Promise<void>((resolve) => (finish = resolve));
-  const delivered: string[] = [];
-
-  provider.run = async (ctx, prompt) => {
-    if (!context) {
-      context = ctx;
-
-      ctx.acceptSteers((steer) => {
-        delivered.push(steer.text);
-
-        return true;
-      });
-
-      await finished;
-    }
-
-    return run(ctx, prompt);
-  };
-
-  const { c, store, repo } = await setup(provider);
+  const { c, store, repo, task: t, context, turns } = await startHeldTask();
   await writeFile(join(repo, "notes.md"), "before\n");
-  const t = await c.start("alice", input(repo), testHost);
-  await until(() => !!context);
   const folder = c.attachments.folder(t.id);
 
-  assert.equal(context?.attachments, folder);
+  assert.equal(context.attachments, folder);
   await assert.rejects(access(folder), { code: "ENOENT" });
 
   const note = (text: string) => ({
@@ -799,15 +772,8 @@ test("steers and queued messages need an approved project and carry their snapsh
   assert.ok(first);
   assert.equal(await readFile(join(folder, first.file), "utf8"), "A");
 
-  assert.ok(
-    delivered.includes(
-      `First\n\nAttached: [Note](<${join(folder, first.file)}>). A.`,
-    ),
-  );
-
   // Approval is checked before the project is read, so a missing file fails on
   // approval first, and again as the send saves.
-  c.workspaces.allowedRoots = [];
   c.projects = new Projects(store.database, c.workspaces);
 
   await assert.rejects(
@@ -845,9 +811,17 @@ test("steers and queued messages need an approved project and carry their snapsh
 
   c.restoreQueued("alice", t.id, [{ message_id: queued.message_id, index: 0 }]);
 
-  finish();
+  turns.release();
   await until(() => store.get(t.id, "alice").turn === 2);
   await until(() => store.get(t.id, "alice").status === "completed");
+  const reply = eventData(store, t.id, "agent.reply")[0];
+
+  assert.ok(
+    String(reply?.text).includes(
+      `Also took: First\n\nAttached: [Note](<${join(folder, first.file)}>). A.`,
+    ),
+  );
+
   const [snapshot] = c.attachments.list(t.id, queued.message_id);
   assert.ok(snapshot);
   assert.equal(await readFile(join(folder, snapshot.file), "utf8"), "before\n");
