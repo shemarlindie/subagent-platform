@@ -1,8 +1,8 @@
-import { realpath } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { join, parse, resolve, sep } from "node:path";
 
 import type { PathSymlink } from "../../../shared/filesystem/path-contract.ts";
-import { entryAt } from "./entry-at.ts";
+import { isMissingPathError } from "./entry-at.ts";
 
 /** Identifies links in the original path, including parents of missing files. */
 export async function pathSymlinks(path: string): Promise<PathSymlink[]> {
@@ -13,11 +13,15 @@ export async function pathSymlinks(path: string): Promise<PathSymlink[]> {
 
   for (const part of absolute.slice(root.length).split(sep)) {
     current = join(current, part);
-    const entry = await entryAt(current);
-    if (!entry) break;
 
-    if (entry.isSymbolicLink()) {
-      links.push({ path: current, target: await realpath(current) });
+    try {
+      if ((await lstat(current)).isSymbolicLink()) {
+        links.push({ path: current, target: await realpath(current) });
+      }
+    } catch (error) {
+      // Only resolved links can lead to resources in the deletion preview.
+      if (isMissingPathError(error)) break;
+      throw error;
     }
   }
 

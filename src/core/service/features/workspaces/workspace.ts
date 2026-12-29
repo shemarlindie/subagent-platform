@@ -3,7 +3,10 @@ import { isAbsolute, join, relative, sep } from "node:path";
 
 import { type Task } from "../../../shared/tasks/model.ts";
 import { generateTaskTitle } from "../../../shared/tasks/task-title.ts";
-import { entryAt } from "../../platform/filesystem/entry-at.ts";
+import {
+  entryAt,
+  isMissingPathError,
+} from "../../platform/filesystem/entry-at.ts";
 import { logEvent } from "../../platform/logging/logger.ts";
 import {
   gitWorktrees,
@@ -131,8 +134,7 @@ const realRoots = (roots: string[]) =>
         const code = (error as NodeJS.ErrnoException).code;
 
         if (
-          code === "ENOENT" ||
-          code === "ENOTDIR" ||
+          isMissingPathError(error) ||
           code === "EPERM" ||
           code === "EACCES"
         ) {

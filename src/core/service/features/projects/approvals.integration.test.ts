@@ -4,12 +4,11 @@ import { join } from "node:path";
 
 import { test } from "vitest";
 
-import { Store } from "../tasks/storage/store.ts";
-import { checkoutIdentity, ProjectApprovals } from "./approvals.ts";
+import { checkoutIdentity } from "./approvals.ts";
 import { projectFixture } from "./projects-test-harness.ts";
 
 test("a checkout's server choice survives restart only for its owner and while access remains", async (t) => {
-  const { dir, repo, db, projects } = await projectFixture(t);
+  const { dir, repo, reopen, projects } = await projectFixture(t);
   const repository = await repo("source");
   const key = { owner: "one", provider: "claude", repository };
   const identity = checkoutIdentity(repository);
@@ -30,17 +29,11 @@ test("a checkout's server choice survives restart only for its owner and while a
     /changed/,
   );
 
-  const other = new Store(db);
-
-  try {
-    const reopened = new ProjectApprovals(other.database);
-    const choice = reopened.get(key, identity);
-    assert.equal(choice?.servers, false);
-    reopened.change(key, choice.version, true);
-    assert.throws(() => approvals.change(key, choice.version, null), /changed/);
-  } finally {
-    other.close();
-  }
+  const reopened = reopen().approvals;
+  const choice = reopened.get(key, identity);
+  assert.equal(choice?.servers, false);
+  reopened.change(key, choice.version, true);
+  assert.throws(() => approvals.change(key, choice.version, null), /changed/);
 
   projects.remove(repository);
   assert.equal(approvals.get(key, identity)?.servers, true);

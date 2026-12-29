@@ -2,15 +2,28 @@ import { createHash } from "node:crypto";
 import { lstat, realpath } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 
+import type { PathSymlink } from "../../../shared/filesystem/path-contract.ts";
 import type { RetainedWorktree } from "../../../shared/tasks/deletion-contract.ts";
 import type { Task } from "../../../shared/tasks/model.ts";
 import { entryAt } from "../../platform/filesystem/entry-at.ts";
 import { pathSymlinks } from "../../platform/filesystem/path-symlinks.ts";
 import { commonDirectory, missingCheckout } from "./checkout.ts";
-import { git, gitRepositoryRoot } from "./git.ts";
+import { git, gitRepositoryRoot, gitWorkTreeRoot } from "./git.ts";
+
+type WorkspaceDeletion = {
+  version: string;
+  worktree?: string;
+  worktreeSymlinks?: PathSymlink[];
+  branch?: string;
+  branchTip?: string;
+  retained?: RetainedWorktree;
+};
 
 /** Verifies the task still owns the worktree and branch selected for removal. */
-export async function workspaceDeletion(task: Task, managedRoot: string) {
+export async function workspaceDeletion(
+  task: Task,
+  managedRoot: string,
+): Promise<WorkspaceDeletion> {
   if (
     task.workspace_strategy !== "worktree" ||
     (!task.workspace && !task.branch)
@@ -18,26 +31,22 @@ export async function workspaceDeletion(task: Task, managedRoot: string) {
     return { version: "none" };
   }
 
+  const { repository } = task;
   const root = resolve(managedRoot);
 
-  // A missing checkout cannot prove ownership of its recorded Git resources.
-  const missing = await missingCheckout(task.repository);
-
   if (
-    missing ||
     !task.workspace ||
     !task.branch ||
     dirname(resolve(task.workspace)) !== root
   ) {
-    const retained = retainedWorktree(task, missing);
-
-    return { retained, version: JSON.stringify(retained) };
+    return retain(task, await missingCheckout(repository));
   }
+
+  if (!(await isCheckoutRoot(repository))) return retain(task, true);
 
   const expectedPath = resolve(task.workspace);
 
   const entry = await entryAt(task.workspace);
-  const repository = await realpath(task.repository);
   const repositoryIdentity = await lstat(repository);
   const repositoryCommon = await commonDirectory(repository);
   const commonIdentity = await lstat(repositoryCommon);
@@ -76,7 +85,7 @@ export async function workspaceDeletion(task: Task, managedRoot: string) {
     worktree = actual;
   }
 
-  const tip = await branchTip(task.repository, task.branch);
+  const tip = await branchTip(repository, task.branch);
   const worktreeSymlinks = await pathSymlinks(task.workspace);
 
   if (tip && task.branch_deleted) {
@@ -111,13 +120,24 @@ export async function workspaceDeletion(task: Task, managedRoot: string) {
   };
 }
 
-/** Keep the recorded resources without touching Git. */
-function retainedWorktree(task: Task, missing: boolean): RetainedWorktree {
-  return {
+/** Git can discover another repository through a redirect or an enclosing checkout. */
+async function isCheckoutRoot(repository: string) {
+  return (
+    !(await missingCheckout(repository)) &&
+    (await realpath(repository)) === repository &&
+    (await gitWorkTreeRoot(repository)) === repository
+  );
+}
+
+/** Keep the recorded resources without changing Git. */
+function retain(task: Task, missing: boolean) {
+  const retained: RetainedWorktree = {
     ...(missing && { missingCheckout: true }),
     ...(!task.workspace_removed ? { worktree: task.workspace } : {}),
     ...(!task.branch_deleted ? { branch: task.branch } : {}),
   };
+
+  return { retained, version: JSON.stringify(retained) };
 }
 
 export async function branchTip(repository: string, branch: string) {

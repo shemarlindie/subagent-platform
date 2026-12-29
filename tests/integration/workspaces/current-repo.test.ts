@@ -5,11 +5,9 @@ import { join } from "node:path";
 import { structuredPatch } from "diff";
 import { test, type TestContext } from "vitest";
 
+import { task } from "../../../dev/service/fixture-provider-test-helpers.ts";
 import { readMessages } from "../../../src/core/service/features/tasks/conversation/message-poll.ts";
-import {
-  startSchema,
-  type Task,
-} from "../../../src/core/shared/tasks/model.ts";
+import { startSchema } from "../../../src/core/shared/tasks/model.ts";
 import { testHost } from "../../support/helpers.ts";
 import { git, workspaceFixture } from "./workspace-test-harness.ts";
 
@@ -19,30 +17,6 @@ async function setup(context: TestContext) {
   });
 
   return { ...fixture, git: git.bind(null, fixture.repo) };
-}
-
-function task(repository: string, revision: string): Task {
-  return {
-    ...startSchema.parse({
-      repository,
-      revision,
-      provider: "fixture",
-      title: "Review edits",
-      description: "Review edits",
-      workspace_strategy: "current_repo",
-    }),
-    id: "test-task",
-    title: "Review edits",
-    owner: "alice",
-    status: "queued",
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    created_by: "user",
-    pending_steers: [],
-    queue: [],
-    turn: 0,
-    runtime_ms: 0,
-  };
 }
 
 async function dirty(repo: string, git: (...args: string[]) => string) {
@@ -62,7 +36,10 @@ test("current repository rejects a non-HEAD revision without altering the checko
 
   await dirty(s.repo, s.git);
   const before = s.git("status", "--porcelain");
-  const t = task(s.repo, s.git("rev-parse", "HEAD").trim());
+  const t = task();
+  t.repository = s.repo;
+  t.workspace_strategy = "current_repo";
+  t.revision = s.git("rev-parse", "HEAD").trim();
 
   await assert.rejects(
     s.c.workspaces.plan(t, "agent/", () => false),

@@ -19,10 +19,11 @@ import { git } from "../workspaces/git.ts";
 import { autoRegisterChatProject, currentChatProject } from "./chat-project.ts";
 import { hostProjectCandidate } from "./host-project.ts";
 import { projectFixture } from "./projects-test-harness.ts";
-import { Projects } from "./projects.ts";
 
 async function fixture(t: TestContext) {
-  const { dir, store, workspaces, projects, repo } = await projectFixture(t);
+  const { dir, store, workspaces, projects, repo, reopen } =
+    await projectFixture(t);
+
   const control = new Control(store, workspaces, new Map());
   control.projects = projects;
   t.onTestFinished(() => control.close());
@@ -35,7 +36,7 @@ async function fixture(t: TestContext) {
       repository,
     );
 
-  return { dir, control, projects, repo, registerChat };
+  return { dir, control, projects, repo, registerChat, reopen };
 }
 
 const hostDirectory = (directory: string) => pathToFileURL(directory).href;
@@ -119,6 +120,28 @@ testDirectoryLinks(
   },
 );
 
+testDirectoryLinks(
+  "a redirect during automatic registration cannot approve a different checkout",
+  async (linkDirectory, t) => {
+    const f = await fixture(t);
+    const root = await f.repo("root");
+    const other = await f.repo("other");
+    const alias = join(f.dir, "alias");
+    await linkDirectory(other, alias);
+    const register = f.projects.register.bind(f.projects);
+
+    vi.spyOn(f.projects, "register").mockImplementationOnce(async (...args) => {
+      await rename(root, join(f.dir, "moved"));
+      await rename(alias, root);
+
+      return register(...args);
+    });
+
+    await f.registerChat(root);
+    assert.deepEqual(f.projects.list(), []);
+  },
+);
+
 test("invalid or absent host directories never grant access despite opt-in", async (t) => {
   const f = await fixture(t);
   const repository = await f.repo("project");
@@ -195,7 +218,7 @@ test("linked chat worktrees inherit only a live main approval", async (t) => {
 });
 
 test("the worktree list reflects checkout and approval changes during refresh", async (t) => {
-  const { control, projects, main, linked, add, dir } = await mainCheckout(t);
+  const { reopen, projects, main, linked, add, dir } = await mainCheckout(t);
   await projects.register(main);
   await add(linked);
   const redirected = join(dir, "redirected");
@@ -249,7 +272,7 @@ test("the worktree list reflects checkout and approval changes during refresh", 
   );
 
   const replaced = await duringListing(async () => {
-    const cli = new Projects(control.store.database, control.workspaces);
+    const cli = reopen();
     cli.remove(main);
     await cli.register(main);
   });

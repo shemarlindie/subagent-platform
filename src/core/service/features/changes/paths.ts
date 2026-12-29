@@ -2,13 +2,8 @@ import { realpathSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
+import { isMissingPathError } from "../../platform/filesystem/entry-at.ts";
 import { untrustedNetworkPath, within } from "../workspaces/workspace.ts";
-
-function missing(error: unknown) {
-  const { code } = error as NodeJS.ErrnoException;
-
-  return code === "ENOENT" || code === "ENOTDIR";
-}
 
 /**
  * Resolve missing targets through their nearest existing parent, including
@@ -19,7 +14,7 @@ function canonical(path: string): string {
   try {
     return realpathSync.native(path);
   } catch (error) {
-    if (!missing(error)) throw error;
+    if (!isMissingPathError(error)) throw error;
     const parent = dirname(path);
     if (parent === path) throw error;
 
@@ -60,7 +55,10 @@ export async function workspaceFilePath(workspace: string, path: string) {
   const { absolute, relative } = file;
 
   const info = await stat(absolute).catch((error: unknown) => {
-    if (missing(error)) throw new Error(`${relative} doesn't exist.`);
+    if (isMissingPathError(error)) {
+      throw new Error(`${relative} doesn't exist.`);
+    }
+
     throw error;
   });
 

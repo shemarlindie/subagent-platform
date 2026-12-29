@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
+import { isMissingPathError } from "../../platform/filesystem/entry-at.ts";
 import { git } from "./git.ts";
 
 /** A deleted path can have a parent that was replaced by a file. */
@@ -9,8 +10,7 @@ async function worktreeEntry(path: string) {
   try {
     return await lstat(path, { bigint: true });
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+    if (!isMissingPathError(error)) throw error;
 
     return undefined;
   }

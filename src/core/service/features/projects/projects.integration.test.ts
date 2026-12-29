@@ -3,9 +3,9 @@ import { execFileSync } from "node:child_process";
 import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { expect, test, vi } from "vitest";
+import { expect, test, vi, type TestContext } from "vitest";
 
-import { FixtureProvider } from "../../../../../dev/service/fixture-provider.ts";
+import { fixtureProvider } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
 import { testHost } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
@@ -16,12 +16,9 @@ import {
 } from "../../../shared/tasks/deletion-contract.generated.ts";
 import { callTool } from "../../platform/server/tools.ts";
 import { Control } from "../tasks/runtime/control.ts";
-import { Store } from "../tasks/storage/store.ts";
 import * as gitProbes from "../workspaces/git.ts";
 import { git } from "../workspaces/git.ts";
-import { Workspaces } from "../workspaces/workspace.ts";
 import { projectFixture as fixture } from "./projects-test-harness.ts";
-import { Projects } from "./projects.ts";
 
 // Worker threads don't pass a stubbed HOME to the native homedir().
 vi.mock("node:os", async (importOriginal) => {
@@ -33,11 +30,9 @@ vi.mock("node:os", async (importOriginal) => {
   };
 });
 
-async function removalFixture(t: import("vitest").TestContext) {
+async function projectControl(t: TestContext) {
   const f = await fixture(t);
-  const repository = await f.repo("repo");
-  await f.projects.register(repository);
-  const provider = new FixtureProvider();
+  const provider = fixtureProvider();
 
   const control = new Control(
     f.store,
@@ -46,8 +41,17 @@ async function removalFixture(t: import("vitest").TestContext) {
   );
 
   control.projects = f.projects;
-  control.stopped = true;
   t.onTestFinished(() => control.close());
+
+  return { ...f, control, provider };
+}
+
+async function removalFixture(t: TestContext) {
+  const f = await projectControl(t);
+  const repository = await f.repo("repo");
+  await f.projects.register(repository);
+  const { control, provider } = f;
+  control.stopped = true;
 
   const task = (path = repository) =>
     control.start(
@@ -60,7 +64,7 @@ async function removalFixture(t: import("vitest").TestContext) {
       testHost,
     );
 
-  return { ...f, control, provider, repository, task };
+  return { ...f, repository, task };
 }
 
 test("removing missing approvals skips restored folders and parent grants", async (t) => {
@@ -88,7 +92,7 @@ test("removing missing approvals skips restored folders and parent grants", asyn
 
 test("a missing folder batch requires the reviewed folders and keeps unverifiable Git resources", async (t) => {
   const f = await removalFixture(t);
-  const second = await f.repo("second");
+  const second = await f.repo("parent/second");
   await f.projects.register(second);
   const paths = [f.repository, second];
   const saved = await f.task();
@@ -105,6 +109,9 @@ test("a missing folder batch requires the reviewed folders and keeps unverifiabl
   const other = await f.task(second);
 
   for (const path of paths) await rm(path, { recursive: true });
+  const parent = join(f.dir, "parent");
+  await rm(parent, { recursive: true });
+  await writeFile(parent, "no longer a directory");
 
   const preview = taskDeletionPreviewSchema.parse(
     await callTool(
@@ -141,7 +148,8 @@ test("a missing folder batch requires the reviewed folders and keeps unverifiabl
       "user",
     );
 
-  await f.repo("second");
+  await rm(parent);
+  await f.repo("parent/second");
   await assert.rejects(remove(), /Review missing folders again/);
   assert.equal(f.store.all().length, 2);
   await rm(second, { recursive: true });
@@ -288,21 +296,13 @@ test("project removal locks new tasks and every batch member during cleanup", as
   const f = await removalFixture(t);
   const first = await f.task();
   const second = await f.task();
-  let release!: () => void;
-  let entered!: () => void;
-
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  const started = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
+  const gate = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
 
   vi.spyOn(f.workspaces, "discard")
     .mockImplementationOnce(async () => {
-      entered();
-      await gate;
+      started.resolve();
+      await gate.promise;
     })
     .mockResolvedValue(undefined);
 
@@ -310,7 +310,7 @@ test("project removal locks new tasks and every batch member during cleanup", as
     delete_tasks: true,
   });
 
-  await started;
+  await started.promise;
 
   try {
     await assert.rejects(f.task(), /being (?:removed|deleted)/);
@@ -339,7 +339,7 @@ test("project removal locks new tasks and every batch member during cleanup", as
 
     assert.equal(f.store.all().length, 2);
   } finally {
-    release();
+    gate.resolve();
     await removal;
   }
 
@@ -348,10 +348,9 @@ test("project removal locks new tasks and every batch member during cleanup", as
 });
 
 test("project registration requires user authority and grants live persistent access only after submission", async (t) => {
-  const f = await fixture(t);
+  const f = await projectControl(t);
   const repository = await f.repo("new-project");
-  const control = new Control(f.store, f.workspaces, new Map());
-  control.projects = f.projects;
+  const { control } = f;
   const tool = "app_register_project";
 
   await assert.rejects(
@@ -408,18 +407,7 @@ test("project registration requires user authority and grants live persistent ac
   assert.equal(await f.projects.resolve(repository), repository);
   await callTool(control, "owner", tool, { repository }, testHost, "user");
   assert.equal(f.projects.list().length, 1);
-  const reopened = new Store(f.db);
-
-  try {
-    const registry = new Projects(
-      reopened.database,
-      new Workspaces(join(f.dir, "reopened-worktrees"), []),
-    );
-
-    assert.equal(await registry.resolve(repository), repository);
-  } finally {
-    reopened.close();
-  }
+  assert.equal(await f.reopen().resolve(repository), repository);
 });
 
 test("registration persists and a running registry sees CLI database updates", async (t) => {
@@ -431,18 +419,7 @@ test("registration persists and a running registry sees CLI database updates", a
   await f.projects.register(a);
   assert.equal(await f.projects.resolve(a), a);
   await assert.rejects(f.projects.resolve(b), /outside allowed roots/);
-  const cliStore = new Store(f.db);
-
-  try {
-    const cli = new Projects(
-      cliStore.database,
-      new Workspaces(join(f.dir, "unused"), []),
-    );
-
-    await cli.register(b);
-  } finally {
-    cliStore.close();
-  }
+  await f.reopen().register(b);
 
   assert.equal(await f.projects.resolve(b), b);
 
@@ -512,28 +489,19 @@ test("project names are trimmed, persisted, and retained by repeated registratio
     ["My project"],
   );
 
-  const reopened = new Store(f.db);
+  const registry = f.reopen();
 
-  try {
-    const registry = new Projects(
-      reopened.database,
-      new Workspaces(join(f.dir, "reopened-worktrees"), []),
-    );
+  assert.deepEqual(
+    registry.list().map((project) => project.name),
+    ["My project"],
+  );
 
-    assert.deepEqual(
-      registry.list().map((project) => project.name),
-      ["My project"],
-    );
+  registry.rename(repository, "x".repeat(200));
 
-    registry.rename(repository, "x".repeat(200));
-
-    assert.deepEqual(
-      f.projects.list().map((project) => project.name),
-      ["x".repeat(200)],
-    );
-  } finally {
-    reopened.close();
-  }
+  assert.deepEqual(
+    f.projects.list().map((project) => project.name),
+    ["x".repeat(200)],
+  );
 });
 
 test("project rename rejects invalid names and unregistered roots without changing approval", async (t) => {
@@ -543,10 +511,10 @@ test("project rename rejects invalid names and unregistered roots without changi
   await f.projects.register(repository);
 
   for (const name of ["", " \n\t ", "x".repeat(201)]) {
-    await assert.rejects(async () => f.projects.rename(repository, name));
+    assert.throws(() => f.projects.rename(repository, name));
   }
 
-  await assert.rejects(async () => f.projects.rename(missing, "Missing"));
+  assert.throws(() => f.projects.rename(missing, "Missing"));
 
   assert.deepEqual(
     f.projects.list().map((project) => project.name),
@@ -607,7 +575,8 @@ function firstCommit(repository: string) {
 }
 
 test("removing approval preserves task history and files but blocks new tasks and continuation", async (t) => {
-  const f = await fixture(t);
+  const f = await projectControl(t);
+  const { control } = f;
   const repository = await f.repo("repo");
 
   firstCommit(repository);
@@ -615,60 +584,47 @@ test("removing approval preserves task history and files but blocks new tasks an
   const file = join(repository, "keep.txt");
   await writeFile(file, "User file");
   await f.projects.register(repository);
-  const provider = new FixtureProvider();
 
-  const control = new Control(
-    f.store,
-    f.workspaces,
-    new Map([[provider.id, provider]]),
+  const task = await control.start(
+    "owner",
+    {
+      provider: "fixture",
+      description: "Review [input]",
+      repository,
+    },
+    testHost,
   );
 
-  control.projects = f.projects;
+  await until(() => !!f.store.get(task.id, "owner").pending_input);
+  const waiting = f.store.get(task.id, "owner");
+  await control.removeProject("owner", repository);
+  assert.ok(control.active.has(task.id));
+  assert.deepEqual(f.store.get(task.id, "owner"), waiting);
+  assert.equal(await realpath(file), file);
 
-  try {
-    const task = await control.start(
+  await control.interrupt("owner", task.id);
+  const stopped = f.store.get(task.id, "owner");
+
+  await assert.rejects(
+    control.start(
       "owner",
       {
         provider: "fixture",
-        description: "Review [input]",
+        description: "Another task",
         repository,
       },
       testHost,
-    );
+    ),
+    /outside allowed roots/,
+  );
 
-    await until(() => !!f.store.get(task.id, "owner").pending_input);
-    const waiting = f.store.get(task.id, "owner");
-    await control.removeProject("owner", repository);
-    assert.ok(control.active.has(task.id));
-    assert.deepEqual(f.store.get(task.id, "owner"), waiting);
-    assert.equal(await realpath(file), file);
+  await assert.rejects(
+    control.send("owner", task.id, "Continue", "user"),
+    /outside allowed roots/,
+  );
 
-    await control.interrupt("owner", task.id);
-    const stopped = f.store.get(task.id, "owner");
-
-    await assert.rejects(
-      control.start(
-        "owner",
-        {
-          provider: "fixture",
-          description: "Another task",
-          repository,
-        },
-        testHost,
-      ),
-      /outside allowed roots/,
-    );
-
-    await assert.rejects(
-      control.send("owner", task.id, "Continue", "user"),
-      /outside allowed roots/,
-    );
-
-    assert.equal(f.store.all().length, 1);
-    assert.deepEqual(f.store.get(task.id, "owner"), stopped);
-  } finally {
-    await control.close();
-  }
+  assert.equal(f.store.all().length, 1);
+  assert.deepEqual(f.store.get(task.id, "owner"), stopped);
 });
 
 for (const missing of ["deleted", "parent replaced with file"] as const) {
@@ -752,7 +708,8 @@ test("repository approval does not grant access to independent nested repositori
 });
 
 test("tasks and interrupted continuations stay bound to the chosen project", async (t) => {
-  const f = await fixture(t);
+  const f = await projectControl(t);
+  const { control } = f;
 
   const a = await f.repo("a");
   const b = await f.repo("b");
@@ -762,76 +719,62 @@ test("tasks and interrupted continuations stay bound to the chosen project", asy
     await f.projects.register(repo);
   }
 
-  const provider = new FixtureProvider();
-
-  const control = new Control(
-    f.store,
-    f.workspaces,
-    new Map([[provider.id, provider]]),
-  );
-
-  control.projects = f.projects;
-
-  try {
-    await assert.rejects(
-      control.start(
-        "owner",
-        {
-          provider: "fixture",
-          title: "relative",
-          description: "relative",
-          repository: "relative/project",
-        },
-        testHost,
-      ),
-      /absolute repository path/,
-    );
-
-    assert.equal(f.store.all().length, 0);
-
-    const task = await control.start(
+  await assert.rejects(
+    control.start(
       "owner",
       {
         provider: "fixture",
-        title: "Review [input]",
-        description: "Review [input]",
-        repository: b,
+        title: "relative",
+        description: "relative",
+        repository: "relative/project",
       },
       testHost,
-    );
+    ),
+    /absolute repository path/,
+  );
 
-    await until(() => f.store.get(task.id, "owner").status === "waiting");
-    const started = f.store.get(task.id, "owner");
-    assert.equal(started.repository, b);
-    assert.equal(started.workspace, b);
+  assert.equal(f.store.all().length, 0);
 
-    assert.equal(
-      (
-        await git(started.workspace, [
-          "rev-parse",
-          "--path-format=absolute",
-          "--git-common-dir",
-        ])
-      ).trim(),
-      join(b, ".git").replaceAll("\\", "/"),
-    );
+  const task = await control.start(
+    "owner",
+    {
+      provider: "fixture",
+      title: "Review [input]",
+      description: "Review [input]",
+      repository: b,
+    },
+    testHost,
+  );
 
-    await control.interrupt("owner", task.id);
+  await until(() => f.store.get(task.id, "owner").status === "waiting");
+  const started = f.store.get(task.id, "owner");
+  assert.equal(started.repository, b);
+  assert.equal(started.workspace, b);
 
-    const { task: resumed } = await control.send(
-      "owner",
-      task.id,
-      "Continue [input]",
-      "user",
-    );
+  assert.equal(
+    (
+      await git(started.workspace, [
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-common-dir",
+      ])
+    ).trim(),
+    join(b, ".git").replaceAll("\\", "/"),
+  );
 
-    assert.equal(resumed.repository, b);
-    assert.equal(resumed.workspace, started.workspace);
-    await until(() => f.store.get(task.id, "owner").status === "waiting");
-    assert.equal(f.store.get(task.id, "owner").repository, b);
-  } finally {
-    await control.close();
-  }
+  await control.interrupt("owner", task.id);
+
+  const { task: resumed } = await control.send(
+    "owner",
+    task.id,
+    "Continue [input]",
+    "user",
+  );
+
+  assert.equal(resumed.repository, b);
+  assert.equal(resumed.workspace, started.workspace);
+  await until(() => f.store.get(task.id, "owner").status === "waiting");
+  assert.equal(f.store.get(task.id, "owner").repository, b);
 });
 
 test("registering, renaming and removing a project each report a change", async (t) => {
@@ -1038,18 +981,8 @@ test("registration rejects folders that are too broad or hold service data", asy
 test.skipIf(process.getuid?.() === 0)(
   "a folder the service can't read is not added, starts no task and takes no new turn",
   async (t) => {
-    const f = await fixture(t);
-    const provider = new FixtureProvider({ turnDelayMs: 0, replyPaceMs: 0 });
-
-    const control = new Control(
-      f.store,
-      f.workspaces,
-      new Map([[provider.id, provider]]),
-    );
-
-    control.projects = f.projects;
-    t.onTestFinished(() => control.close());
-
+    const f = await projectControl(t);
+    const { control, provider } = f;
     const blocked = join(f.dir, "blocked");
     const allowed = join(f.dir, "allowed");
     await mkdir(blocked);

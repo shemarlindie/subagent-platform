@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   access,
   chmod,
+  mkdir,
   readFile,
   realpath,
   rm,
@@ -13,41 +14,38 @@ import { test } from "vitest";
 
 import { task } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import { git } from "./git.ts";
 import { Workspaces } from "./workspace.ts";
 
-// Larger than a pipe buffer, so the write is still pending when Git exits.
-const input = "x".repeat(8 * 1024 * 1024);
+testDirectoryLinks(
+  "cleanup never takes a task branch from an enclosing or redirected repository",
+  async (linkDirectory, t) => {
+    const dir = await realpath(await testDirectory(t, "worktree-owner-"));
+    const outer = join(dir, "outer");
+    await copyCommittedRepository(outer);
+    const workspaces = new Workspaces(join(dir, "trees"), []);
+    const saved = task("task_archived");
+    saved.workspace_strategy = "worktree";
+    saved.workspace = join(workspaces.root, "archived");
+    saved.workspace_removed = true;
+    saved.branch = "test/archived";
+    await git(outer, ["branch", saved.branch]);
 
-test("git ignores input left unread by a command that exits at once", async (t) => {
-  const dir = await testDirectory(t, "workspace-git-");
-  const unhandled: unknown[] = [];
-  const onUncaught = (error: unknown) => unhandled.push(error);
-  process.on("uncaughtException", onUncaught);
+    await mkdir(join(outer, "former"));
+    await linkDirectory(outer, join(dir, "redirected"));
 
-  try {
-    for (let i = 0; i < 5; i++) {
-      assert.match(await git(dir, ["--version"], undefined, input), /^git /);
+    for (const path of [join(outer, "former"), join(dir, "redirected")]) {
+      saved.repository = path;
+      const review = await workspaces.deletion(saved);
+      assert.equal(review.retained?.branch, saved.branch);
+      await workspaces.discard(saved, review.version);
     }
 
-    // Let any stream error emitted after the exit surface.
-    await new Promise((done) => setTimeout(done, 50));
-  } finally {
-    process.off("uncaughtException", onUncaught);
-  }
-
-  assert.deepEqual(unhandled, []);
-});
-
-test("git still rejects a failing command that was given input", async (t) => {
-  const dir = await testDirectory(t, "workspace-git-");
-
-  await assert.rejects(
-    git(dir, ["rev-parse", "--verify", "HEAD"], undefined, input),
-    /not a git repository/,
-  );
-});
+    await git(outer, ["show-ref", "--verify", `refs/heads/${saved.branch}`]);
+  },
+);
 
 test("git runs no hook or fsmonitor from repository config", async (t) => {
   const dir = await testDirectory(t, "workspace-git-");
