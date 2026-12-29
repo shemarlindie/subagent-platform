@@ -1,22 +1,19 @@
 import { Dialog } from "@base-ui/react/dialog";
 import {
   useRef,
-  useState,
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
 
 import type { ChatViewedImage } from "../../../../../core/shared/tasks/conversation/chat.ts";
-import { useController } from "../../../../app/state/controller-context.tsx";
 import { buttonClass } from "../../../../shared/components/button/button.tsx";
 import { IconButton } from "../../../../shared/components/button/icon-button.tsx";
 import { Icon } from "../../../../shared/components/icons/icons.tsx";
 import { LoadingSpinner } from "../../../../shared/components/loading-spinner/loading-spinner.tsx";
 import { StepNav } from "../../../../shared/components/step-nav/step-nav.tsx";
-import { errorMessage } from "../../../../shared/utils/error-message.ts";
 import { fileName } from "../../../file-preview/file-format.ts";
-import { saveProblem } from "../visual/visual-export.ts";
+import { useVisualSave } from "../visual/use-visual-save.ts";
 import { ImageUnavailable } from "./image-unavailable.tsx";
 import { ImageZoomControls } from "./image-zoom-controls.tsx";
 import { useImageZoom } from "./use-image-zoom.ts";
@@ -40,10 +37,9 @@ export function ImageGallery({
   onStep,
   onClose,
 }: ImageGalleryProps) {
-  const controller = useController();
   const popup = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const [note, setNote] = useState<string>();
+  const { note, save } = useVisualSave(current.id);
 
   const read = useViewedImage(taskId, current, reads);
   const { error, loaded } = read ?? {};
@@ -51,18 +47,13 @@ export function ImageGallery({
   const name = fileName(current.path);
   const index = images.findIndex(({ id }) => id === current.id);
 
-  function show(image: ChatViewedImage) {
-    setNote(undefined);
-    onStep(image);
-  }
-
   function keyDown(event: KeyboardEvent) {
     const { key, altKey, ctrlKey, metaKey } = event;
     if (altKey || ctrlKey || metaKey) return;
 
     const offset = { ArrowLeft: -1, ArrowRight: 1 }[key];
     const next = offset && images.at((index + offset) % images.length);
-    if (next && next !== current) show(next);
+    if (next && next !== current) onStep(next);
 
     const { smaller, larger, fit } = zoom;
     const percent = { "-": smaller, "+": larger, "=": larger, 0: fit }[key];
@@ -72,17 +63,6 @@ export function ImageGallery({
   /** Closes on a click beside the image, as on a backdrop. */
   function closeOutside(event: MouseEvent) {
     if (event.target === event.currentTarget) onClose();
-  }
-
-  async function download() {
-    if (!loaded) return;
-    setNote(undefined);
-
-    try {
-      setNote(await saveProblem(controller.transport, loaded.file));
-    } catch (error) {
-      setNote(errorMessage(error));
-    }
   }
 
   return (
@@ -138,7 +118,7 @@ export function ImageGallery({
           iconSize={12}
           index={index}
           items={images}
-          onStep={show}
+          onStep={onStep}
         />
         <ImageZoomControls zoom={zoom} onZoom={zoomTo} />
         <IconButton
@@ -148,7 +128,7 @@ export function ImageGallery({
           size={12}
           disabled={!loaded}
           focusableWhenDisabled
-          onClick={() => void download()}
+          onClick={() => loaded && void save(() => loaded.file)}
         />
         <Dialog.Close
           className={buttonClass("ghost", { className: "toolbar-icon-button" })}

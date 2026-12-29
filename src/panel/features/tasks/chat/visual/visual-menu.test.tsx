@@ -163,10 +163,14 @@ test("an image visual saves with its own bytes and format, and opens", async () 
 });
 
 test("a save that finishes after a later one leaves the later outcome in place", async () => {
-  const pending: ((result: SaveResult) => void)[] = [];
+  const first = Promise.withResolvers<SaveResult>();
+  const second = Promise.withResolvers<SaveResult>();
 
   const { rerender, user } = renderMenu(
-    () => new Promise<SaveResult>((resolve) => pending.push(resolve)),
+    vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise),
   );
 
   const save = async () => {
@@ -180,8 +184,8 @@ test("a save that finishes after a later one leaves the later outcome in place",
   await save();
   rerender(version("<svg><text>Feb</text></svg>"));
   await save();
-  await act(async () => pending[1]?.("unsupported"));
-  await act(async () => pending[0]?.("unsupported"));
+  await act(async () => second.resolve("unsupported"));
+  await act(async () => first.reject(new Error("Older save failed")));
 
   expect(screen.getByRole("alert").textContent).toBe(
     "This host can't save files.",
