@@ -441,9 +441,7 @@
   padding: 10px 12px;
   margin: 8px 0;
   overflow: auto;
-  font:
-    12px/1.5 ui-monospace,
-    monospace;
+  font: 12px/1.5 var(--font-mono);
   white-space: pre;
   background: var(--code-bg);
   border: 1px solid var(--line);

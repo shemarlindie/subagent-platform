@@ -63,6 +63,10 @@
 }
 
 /* Code with a line-number gutter; wrapping is controlled by the preview. */
+.code-view,
+.diff-table {
+  --code-column: minmax(0, 1fr);
+}
 .code-view {
   padding: 8px 0;
   margin: 0;
@@ -72,7 +76,7 @@
 }
 .code-line {
   display: grid;
-  grid-template-columns: var(--line-number-width) minmax(0, 1fr);
+  grid-template-columns: var(--line-gutter) var(--code-column);
   gap: 12px;
   padding-right: 12px;
 }
@@ -102,6 +106,7 @@
   visibility: hidden;
 }
 .file-preview[data-wrap-lines="false"] :is(.code-view, .diff-table) {
+  --code-column: minmax(max-content, 1fr);
   overflow-x: auto;
 }
 .file-preview[data-wrap-lines="false"] :is(.code-view, .diff-table) > div {
@@ -112,12 +117,6 @@
   :is(.code-line code, .diff-row code, .diff-hunk, .diff-note) {
   overflow-wrap: normal;
   white-space: pre;
-}
-.file-preview[data-wrap-lines="false"] .code-line {
-  grid-template-columns: var(--line-number-width) minmax(max-content, 1fr);
-}
-.file-preview[data-wrap-lines="false"] .diff-row {
-  grid-template-columns: 4ch 4ch 1.5ch minmax(max-content, 1fr);
 }
 .file-preview-note {
   margin: 0 0 8px;
@@ -190,13 +189,13 @@
 }
 /* Aligned with the code column: two line numbers, the sign and their gaps. */
 .diff-note {
-  padding: 0 12px 0 calc(9.5ch + 24px);
+  padding: 0 12px 0 calc(2 * var(--line-gutter) + 1.5ch + 24px);
   font-style: italic;
   color: var(--muted);
 }
 .diff-row {
   display: grid;
-  grid-template-columns: 4ch 4ch 1.5ch minmax(0, 1fr);
+  grid-template-columns: repeat(2, var(--line-gutter)) 1.5ch var(--code-column);
   gap: 8px;
   padding-right: 12px;
 }
@@ -471,11 +470,11 @@
 
 /* Syntax colors, after GitHub's light and dark themes. */
 .hljs {
-  --hl-keyword: #cf222e;
-  --hl-title: #8250df;
+  --hl-keyword: #c2212c;
+  --hl-title: #7044cf;
   --hl-string: #0a3069;
   --hl-number: #0550ae;
-  --hl-comment: #6e7781;
+  --hl-comment: #59636e;
   --hl-tag: #116329;
   --hl-attr: #0550ae;
   --hl-meta: #953800;
@@ -485,7 +484,7 @@
   --hl-title: #d2a8ff;
   --hl-string: #a5d6ff;
   --hl-number: #79c0ff;
-  --hl-comment: #8b949e;
+  --hl-comment: #959ea8;
   --hl-tag: #7ee787;
   --hl-attr: #79c0ff;
   --hl-meta: #ffa657;

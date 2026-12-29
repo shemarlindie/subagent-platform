@@ -9,7 +9,7 @@ import {
 import { useAnimatedHeight } from "../../../shared/components/motion/use-animated-height.ts";
 import { pathLanguage } from "../file-format.ts";
 import { highlightLine } from "../highlight.ts";
-import { PreviewRows } from "../preview-rows.tsx";
+import { lineNumberStyle, PreviewRows } from "../preview-rows.tsx";
 import { Progress } from "../progress.tsx";
 import {
   diffPath,
@@ -83,8 +83,14 @@ type DiffRowsProps = {
 function DiffRows({ file, language }: DiffRowsProps) {
   const rows = useMemo(() => diffRows(file), [file]);
 
+  const last = file.chunks.at(-1);
+
+  const lastLine = last
+    ? Math.max(last.oldStart + last.oldLines, last.newStart + last.newLines) - 1
+    : 0;
+
   return (
-    <div className="diff-table hljs">
+    <div className="diff-table hljs" style={lineNumberStyle(lastLine)}>
       {rows.length === 0 && (
         <p className="help diff-empty">No content changes</p>
       )}

@@ -110,11 +110,11 @@
 }
 .dialog pre {
   max-height: 45vh;
-  overflow: auto;
-  font:
-    11px/1.6 ui-monospace,
-    monospace;
-  white-space: pre-wrap;
+}
+.form-error {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--warn);
 }
 .form-error:empty {
   display: none;

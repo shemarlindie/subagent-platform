@@ -1,6 +1,13 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { LazyBlock } from "../../shared/components/lazy-block/lazy-block.tsx";
+
+/** Reserve at least four digits and keep every row's gutter aligned. */
+export function lineNumberStyle(lastLine: number) {
+  const digits = Math.max(4, String(lastLine).length);
+
+  return { "--line-gutter": `${digits}ch` } as CSSProperties;
+}
 
 type Props<T> = {
   rows: T[];
