@@ -132,8 +132,11 @@ export async function serve({
   const store = new Store(databasePath(data));
   useIncrementalVacuum(store.database);
 
+  const workers = join(data, "workers");
+  ensureDataDirectory(workers);
+
   const providers = new Map(
-    registrations.map(({ id, create }) => [id, create(store, data)]),
+    registrations.map(({ id, create }) => [id, create(store, workers)]),
   );
 
   const concurrency = Number(setting("CONCURRENCY") ?? 3);

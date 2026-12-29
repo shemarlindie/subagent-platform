@@ -10,11 +10,18 @@ import { ClaudeDiscovery } from "./discovery.ts";
  * session loads.
  */
 export class ClaudeDiscoveries {
+  accountChanged?: (repository?: string) => void;
+
+  clear() {
+    this.discoveries = new LruCache(32);
+  }
+
   private discoveries = new LruCache<string, ClaudeDiscovery>(32);
 
   constructor(
     private launch: typeof query,
     private cli: Pick<ClaudeCli, "status">,
+    private workers?: string,
   ) {}
 
   /** Throws the installation's message when Claude Code can't run. */
@@ -39,6 +46,12 @@ export class ClaudeDiscoveries {
         { claude_code_settings: useSettings },
         undefined,
         repository,
+        this.workers,
+        () => {
+          if (this.discoveries.get(key) === discovery) {
+            this.accountChanged?.(repository);
+          }
+        },
       );
 
       this.discoveries.set(key, discovery);

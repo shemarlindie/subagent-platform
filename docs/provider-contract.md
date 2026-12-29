@@ -13,8 +13,8 @@ when those roles enforce the mode. A provider that can report its sign-in sets
 `signInCommand`, the command that signs in again. See [Sign-in](#sign-in).
 
 Implement `Provider` in the provider's `service` folder. Its
-`ProviderRegistration.create(store, data)` constructs the worker at startup. A
-worker can expose `about(refresh)` to report its CLI readiness, recommended
+`ProviderRegistration.create(store, workers)` constructs the worker at startup.
+A worker can expose `about(refresh)` to report its CLI readiness, recommended
 version and upgrade instructions under `providers.<id>` in About. Wire the
 definition and registration into the
 [composition roots](architecture.md#import-rules).
@@ -41,9 +41,9 @@ discovery, command suggestions and execution. Clear caches when it changes.
   new task or a recheck finds a new sign-in.
 - Set `credential_expires_at` when the CLI reports when the sign-in ends.
 
-Claude reads its account from the SDK session that lists models, and only in a
-project, which can supply its own key. `claude auth status` misses those keys,
-so it supplies only the end date.
+Claude reads its account from the SDK session that lists models, and checks
+sign-in for the approved project, which can supply its own key.
+`claude auth status` misses those keys, so it supplies only the end date.
 
 ## A turn
 

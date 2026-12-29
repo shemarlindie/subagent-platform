@@ -1,6 +1,3 @@
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
-
 import { providerAbout } from "../../../core/service/features/providers/about.ts";
 import type { CheckOptions } from "../../../core/service/features/providers/cached-read.ts";
 import type { ProviderProjectSettings } from "../../../core/service/features/providers/project-settings.ts";
@@ -26,9 +23,7 @@ import { CodexProvider } from "./runtime/provider.ts";
 
 export const codexRegistration = {
   id: codexDefinition.id,
-  create(_store, data) {
-    const serviceFolder = join(data, "codex-workers");
-    mkdirSync(serviceFolder, { recursive: true, mode: 0o700 });
+  create(_store, serviceFolder) {
     const discovery = new CodexDiscovery(serviceFolder);
     const sandbox = new CodexSandboxCheck(serviceFolder, discovery);
 
@@ -76,6 +71,9 @@ export const codexRegistration = {
 
     const metadata: ProviderMetadata = codexDefinition.metadata;
 
+    const projectConfig = (settings?: SharedSettings) =>
+      codexSettings.parse(settings?.providers.codex).project_config;
+
     const worker = Object.assign(provider, {
       metadata,
       async updateMetadata(refresh: boolean) {
@@ -93,6 +91,9 @@ export const codexRegistration = {
       folderTrust,
       projectSettings: {
         inspect: folderTrust.inspect,
+        watchAccount(changed) {
+          discovery.accountChanged = changed;
+        },
         independentModels: (settings) =>
           !discovery.relativeHome &&
           !codexSettings.parse(settings.providers.codex).project_config,
@@ -120,12 +121,12 @@ export const codexRegistration = {
         settings?: SharedSettings,
         repository?: string,
         refresh?: boolean,
-      ) =>
-        discovery.models(
-          refresh,
-          repository,
-          codexSettings.parse(settings?.providers.codex).project_config,
-        ),
+      ) => discovery.models(refresh, repository, projectConfig(settings)),
+      modelCatalog: (
+        settings?: SharedSettings,
+        repository?: string,
+        refresh?: boolean,
+      ) => discovery.catalog(refresh, repository, projectConfig(settings)),
       taskModels(task: Task) {
         const options = storedOptions.parse(task.provider_options?.codex);
 

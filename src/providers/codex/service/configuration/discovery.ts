@@ -8,7 +8,6 @@ import { KeyedReads } from "../../../../core/service/features/providers/keyed-re
 import { signedOutReadiness } from "../../../../core/service/features/providers/signed-out.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
 import type {
-  ModelChoice,
   ProviderPolicy,
   ProviderReadiness,
 } from "../../../../core/shared/providers/types.ts";
@@ -76,7 +75,9 @@ export class CodexDiscovery {
   private cli: CodexCli;
   private accountRequest = 0;
   private observedRequest = 0;
-  private catalogs = new KeyedReads<ModelChoice[]>(
+  private account?: string;
+  accountChanged?: () => void;
+  private catalogs = new KeyedReads<Awaited<ReturnType<typeof discoverModels>>>(
     "provider.discovery_failed",
     5 * 60_000,
   );
@@ -212,6 +213,10 @@ export class CodexDiscovery {
   }
 
   async models(refresh = false, workspace?: string, projectConfig = true) {
+    return (await this.catalog(refresh, workspace, projectConfig)).models;
+  }
+
+  async catalog(refresh = false, workspace?: string, projectConfig = true) {
     const { path, version, home, policy } = await this.ready({}, workspace);
 
     const launch = launchSettings(path, this.env);
@@ -223,7 +228,7 @@ export class CodexDiscovery {
       path,
       version,
       home,
-      cwd,
+      workspace,
       projectConfig,
       policy?.default_model?.id,
       policy?.default_effort,
@@ -235,7 +240,7 @@ export class CodexDiscovery {
         withTaskServer(this.discoveryCwd(workspace), launch, (client) => {
           client.verifyDiscoveryHome(home);
 
-          return discoverModels(client, cwd);
+          return discoverModels(client, projectConfig ? workspace : undefined);
         }).catch((error: unknown) => {
           throw new Error(discoveryError(error), { cause: error });
         }),
@@ -291,6 +296,14 @@ export class CodexDiscovery {
   private observeAccount(request: number, scope: string, noPlan: boolean) {
     if (request <= this.observedRequest) return;
     this.observedRequest = request;
+    const previous = this.account;
+    this.account = scope;
+
+    if (previous !== undefined && previous !== scope) {
+      this.clearModels();
+      this.accountChanged?.();
+    }
+
     this.planUsage.followAccount(scope, noPlan);
   }
 

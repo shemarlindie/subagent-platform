@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { tmpdir } from "node:os";
 
 import type { query, resolveSettings } from "@anthropic-ai/claude-agent-sdk";
 import { onTestFinished, test, vi } from "vitest";
@@ -211,7 +210,7 @@ test("Bypass is blocked as root, unless Claude Code is sandboxed", async () => {
 });
 
 test("discovery runs outside any project", async () => {
-  let options: { cwd?: string } = {};
+  let options: { cwd?: string; settingSources?: string[] } = {};
 
   const launch = (args: { options: typeof options }) => {
     options = args.options;
@@ -226,9 +225,13 @@ test("discovery runs outside any project", async () => {
     launch as unknown as typeof query,
     fakeClaudePath,
     claudeOverrideDefaults,
+    undefined,
+    undefined,
+    "/data/workers",
   ).models();
 
-  assert.equal(options.cwd, tmpdir());
+  assert.equal(options.cwd, "/data/workers");
+  assert.deepEqual(options.settingSources, ["user"]);
 });
 
 test("a session that ends during the policy read keeps its models until a catalog retry", async () => {

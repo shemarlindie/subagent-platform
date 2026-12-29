@@ -319,6 +319,7 @@ async function readPolicy(
 
 /** Read models and policy in a turnless session with the task's settings and folder. */
 export class ClaudeDiscovery {
+  private account?: string;
   private catalog = new CachedRead<Discovered>({
     failureEvent: "provider.discovery_failed",
     // Signing in elsewhere shows soon, and a start or recheck reads it at once.
@@ -339,6 +340,8 @@ export class ClaudeDiscovery {
     > = claudeOverrideDefaults,
     private resolve: typeof resolveSettings = resolveSettings,
     private cwd?: string,
+    private workers = tmpdir(),
+    private accountChanged?: () => void,
   ) {}
 
   async models(refresh = false) {
@@ -381,7 +384,17 @@ export class ClaudeDiscovery {
 
     // Outside any project unless one is given, as a folder's own settings
     // apply only to tasks there.
-    const cwd = this.cwd ?? tmpdir();
+    const cwd = this.cwd ?? this.workers;
+    const settingSources: ("user" | "project" | "local")[] = [];
+
+    if (claude_code_settings) {
+      settingSources.push("user");
+      if (this.cwd) settingSources.push("project", "local");
+    }
+
+    // Keep the SDK's separate Fast mode and policy reads in the identical scope.
+    const resolve: typeof resolveSettings = () =>
+      this.resolve({ cwd, settingSources });
 
     let models: ModelChoice[] | undefined;
     let signedOut: boolean | undefined;
@@ -392,6 +405,7 @@ export class ClaudeDiscovery {
       {
         pathToClaudeCodeExecutable: this.executable,
         cwd,
+        settingSources,
         // Hooks stay off, as in other reads.
         settings: { disableAllHooks: true, fastMode: true },
         permissionMode: "default",
@@ -404,9 +418,12 @@ export class ClaudeDiscovery {
         if (includeModels) {
           const initialized = await session.initializationResult();
           signedOut = isSignedOut(initialized.account);
+          const account = JSON.stringify(initialized.account);
+          if (this.account && this.account !== account) this.accountChanged?.();
+          this.account = account;
 
           models = await withSpeeds(session, initialized, () =>
-            savedSettings(claude_code_settings, cwd, this.resolve),
+            savedSettings(claude_code_settings, cwd, resolve),
           );
         } else {
           models = [];
@@ -415,7 +432,7 @@ export class ClaudeDiscovery {
         const { settings, efforts, policy } = await readPolicy(
           session,
           models,
-          this.resolve,
+          resolve,
           !!this.cwd,
           started,
         );

@@ -176,7 +176,11 @@ it("isolates discovery failures and refreshes the installed CLI and paginated ca
 
   await writeFile(mode, "partial catalog");
   expect(await discovery.models()).toEqual(models);
-  const partial = await discovery.models(true);
+
+  const { models: partial, partial: incomplete } =
+    await discovery.catalog(true);
+
+  expect(incomplete).toBe(true);
   expect(partial.map((choice) => choice.value)).toEqual(["default", "first"]);
   const time = Date.now();
   const expiry = vi.spyOn(Date, "now").mockReturnValue(time + 299_000);

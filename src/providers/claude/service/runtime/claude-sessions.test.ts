@@ -67,7 +67,7 @@ test("Claude model discovery coalesces requests, caches five minutes and submits
   assert.ok(discoveryPrompt);
   assert.equal(options.pathToClaudeCodeExecutable, fakeClaudePath);
   assert.deepEqual(options.tools, []);
-  assert.deepEqual(options.settingSources, ["user", "project", "local"]);
+  assert.deepEqual(options.settingSources, ["user"]);
   // Claude Code names the models with fast mode only to sessions that ask.
   assert.deepEqual(options.settings, { disableAllHooks: true, fastMode: true });
   assert.equal(options.persistSession, false);
@@ -294,7 +294,7 @@ test("Claude discovery keeps concurrent requests, results and failures separate 
 
   assert.deepEqual(
     launches.map((options) => options?.settingSources),
-    [["user", "project", "local"], []],
+    [["user"], []],
   );
 
   const loadedFailure = assert.rejects(loaded, /settings discovery failed/);

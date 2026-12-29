@@ -111,14 +111,16 @@ function defaultChoice(
   ];
 }
 
-export async function discoverModels(client: AppServerClient, cwd: string) {
+export async function discoverModels(client: AppServerClient, cwd?: string) {
+  let partial = false;
   const models: CatalogModel[] = [];
   const defaults: ThreadDefaults = { features: [] };
 
   async function readPages() {
     const [{ config }, managed] = await Promise.all([
       client
-        .request("config/read", { cwd })
+        // A cwd opts into project layers, even inside the service data folder.
+        .request("config/read", cwd ? { cwd } : {})
         .then((result) => configRead.parse(result)),
       readRequirements(client),
     ]);
@@ -154,6 +156,7 @@ export async function discoverModels(client: AppServerClient, cwd: string) {
     await within(readPages(), "Codex model discovery timed out.", 8000);
   } catch (error) {
     if (!models.length) throw error;
+    partial = true;
     logError("provider.partial_model_catalog", error);
   }
 
@@ -163,10 +166,13 @@ export async function discoverModels(client: AppServerClient, cwd: string) {
     );
   }
 
-  return [
-    ...defaultChoice(models, defaults),
-    ...models
-      .filter(({ hidden }) => !hidden)
-      .map((model) => modelChoice(model, defaults)),
-  ];
+  return {
+    partial,
+    models: [
+      ...defaultChoice(models, defaults),
+      ...models
+        .filter(({ hidden }) => !hidden)
+        .map((model) => modelChoice(model, defaults)),
+    ],
+  };
 }

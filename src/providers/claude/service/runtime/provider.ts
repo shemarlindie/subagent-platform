@@ -85,9 +85,13 @@ export class ClaudeAgentProvider implements Provider {
   projectSettings = {
     independentModels: (settings: SharedSettings) => !usesSettings(settings),
     ...claudeProjectSettings(() => {
-      this.discoveries = new ClaudeDiscoveries(this.launch, this.cli);
+      this.discoveries.clear();
+
       this.commandLists = new ClaudeCommands(this.launch, this.cli);
     }),
+    watchAccount: (changed: (repository?: string) => void) => {
+      this.discoveries.accountChanged = changed;
+    },
     installation: (refresh: boolean) => this.cli.status({ refresh }),
   };
 
@@ -104,8 +108,9 @@ export class ClaudeAgentProvider implements Provider {
     private cli: Pick<ClaudeCli, "status" | "executable"> = new ClaudeCli(),
     private fullEvents = false,
     private signInEnd = cachedSignInEnd(),
+    workers?: string,
   ) {
-    this.discoveries = new ClaudeDiscoveries(launch, cli);
+    this.discoveries = new ClaudeDiscoveries(launch, cli, workers);
     this.commandLists = new ClaudeCommands(launch, cli);
     this.planUsage = new ClaudePlanUsage(launch, cli);
     this.sandbox = new ClaudeSandboxCheck(launch, cli);

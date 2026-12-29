@@ -13,5 +13,5 @@ export interface ProviderFolderTrust {
     expectedHome?: string,
   ): Promise<TrustPrompt & { home: string }>;
   /** Notifies after each attempt to save trust, as a failed one can still apply. */
-  watch(listener: () => void): void;
+  watch(listener: (repository: string) => void): void;
 }

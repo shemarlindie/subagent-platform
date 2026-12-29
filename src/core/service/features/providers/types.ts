@@ -188,6 +188,12 @@ export interface ProviderSandboxSetup {
   wait(ms: number): Promise<SandboxSetupStatus>;
 }
 
+type ModelRead<T> = (
+  settings?: SharedSettings,
+  repository?: string,
+  refresh?: boolean,
+) => Promise<T>;
+
 export interface Provider {
   id: string;
   capabilities: Capabilities;
@@ -212,11 +218,9 @@ export interface Provider {
    * The models a session offers. `repository` is an approved project folder
    * whose own settings apply. Without one, settings outside any project do.
    */
-  models?(
-    settings?: SharedSettings,
-    repository?: string,
-    refresh?: boolean,
-  ): Promise<ModelChoice[]>;
+  models?: ModelRead<ModelChoice[]>;
+  /** Paginated providers can return suggestions even if a page failed. */
+  modelCatalog?: ModelRead<{ models: ModelChoice[]; partial: boolean }>;
   /** The models a task's next turn is offered, under the settings the task started with. */
   taskModels?(task: Task): Promise<ModelChoice[]>;
   /** What managed policy limits for new tasks. Nothing means nothing known. */
