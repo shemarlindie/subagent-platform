@@ -19,7 +19,7 @@ import {
   configLayer,
   integrationConfig,
   isParentPlugin,
-  parentServers,
+  parentServer,
 } from "./integrations.ts";
 import { folderDecisionSource } from "./project-trust.ts";
 
@@ -114,11 +114,7 @@ async function personalStartup(
     }
 
     for (const [name, value] of Object.entries(mcp_servers ?? {})) {
-      if (
-        !parentServers.includes(name) &&
-        value.enabled !== false &&
-        !value.url
-      ) {
+      if (name !== parentServer && value.enabled !== false && !value.url) {
         return true;
       }
     }

@@ -320,7 +320,14 @@ the same values.
 | `PORT`                            | `17317`                                | Service listener port, on loopback by default.                                                                                            |
 | `SUBAGENT_PLATFORM_ORIGIN`        | `http://127.0.0.1:<PORT>`              | Standalone origin and CORS allowlist.                                                                                                     |
 
-The plugins and a checkout share the default data directory.
+The plugins and a checkout share the default data directory. Of the settings
+above, Codex forwards only `SUBAGENT_PLATFORM_DATA` to the plugin. To change the
+directory, set it in `$CODEX_HOME/.env` (normally `~/.codex/.env`) with the path
+in single quotes and restart Codex. Keep secrets out of that file because Codex
+workers can read it.
+
+To move your data or keep using the old Codex plugin's folder, see the
+[migration guide](../MIGRATING.md).
 
 ### Service address
 
@@ -348,13 +355,3 @@ only a new NTFS directory, so restrict an existing one yourself.
 The plugin checks that it reached the real service before it sends the token.
 The [panel dev host](development.md#panel-dev-host) doesn't, so don't run it on
 a computer you share.
-
-### Legacy names
-
-Subagent Extension for Codex used other names:
-
-- The service ignores variables that start with `SUBAGENT_EXTENSION_FOR_CODEX_`.
-  [Rename them](../MIGRATING.md).
-- The service keeps using `~/.local/share/subagent-extension-for-codex` when
-  `~/.local/share/subagent-platform` doesn't exist.
-  [How to migrate your data folder](../MIGRATING.md#migrate-your-data-folder).

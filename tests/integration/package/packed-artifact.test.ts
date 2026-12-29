@@ -205,6 +205,7 @@ describe("packed artifact", () => {
     expect(top.sort()).toEqual(
       [
         ".agents",
+        ".codex-plugin",
         "LICENSE",
         "README.md",
         "assets",
