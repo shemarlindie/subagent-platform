@@ -3,11 +3,11 @@ import { blockedModel } from "../../../core/shared/providers/model-errors.ts";
 import { splitModel } from "../../../core/shared/providers/model-provider.ts";
 import {
   aboveEffortCap,
-  catalogEntry,
+  defaultModelName,
   effortCapReason,
+  inheritedModel,
   modelAllowed,
   modelReasoning,
-  runtimeDefault,
 } from "../../../core/shared/providers/policy.ts";
 import { speedChoices } from "../../../core/shared/providers/speed.ts";
 import type {
@@ -21,7 +21,6 @@ import {
   MODEL_ID_TOO_LONG,
   modelIdFits,
 } from "../../../core/shared/tasks/model.ts";
-import { reasoningLevels } from "../../../core/shared/tasks/reasoning.ts";
 import type { Defaults, Worker } from "../../app/state/types.ts";
 import type { TaskWorker } from "./delegation.ts";
 
@@ -52,43 +51,24 @@ export function modelDefaults(
 
   const models = workerInfo?.models ?? [];
 
-  // Only inherited models can fall back when policy blocks them.
-  const inherited =
-    saved.model && modelAllowed(policy, models, saved.model)
-      ? saved.model
-      : undefined;
+  const inherited = inheritedModel(policy, models, saved.model);
 
   const runs = splitModel(selectedModel.trim()).model || inherited || "default";
 
-  const { metadata, levels, allows, preferred, cap } = modelReasoning(
+  const { metadata, supported, inherit, cap } = modelReasoning(
     models,
     runs,
     policy,
+    providerMetadata(provider, workerInfo?.metadata)?.defaultEffortLevels,
   );
 
-  const runtime = runtimeDefault(models);
-
-  const supported =
-    levels ??
-    providerMetadata(provider, workerInfo?.metadata)?.defaultEffortLevels ??
-    reasoningLevels;
-
-  const inheritedLevel = allows(saved.reasoning_effort) ?? preferred;
-
-  const reasoning =
-    inheritedLevel && aboveEffortCap(inheritedLevel, cap)
-      ? cap
-      : inheritedLevel;
-
-  const running = catalogEntry(models, runs);
-  const speeds = speedChoices(running?.speeds);
+  const speeds = speedChoices(metadata?.speeds);
   const speedAt = (id: unknown) => speeds.find((speed) => speed.id === id);
 
   return {
     provider,
-    model: inherited ?? runtime.model,
-    // Show Default if the model doesn't support the cap itself.
-    reasoning: supported.find((level) => level === reasoning),
+    model: inherited ?? defaultModelName(models),
+    reasoning: inherit(saved.reasoning_effort),
     workerInfo,
     ...catalogState(workerInfo, runs, metadata),
     metadata,
@@ -97,7 +77,7 @@ export function modelDefaults(
     speeds,
     speed:
       speedAt(settingAt(defaults, speedPath(provider))) ??
-      speedAt(running?.resolvedSpeed) ??
+      speedAt(metadata?.resolvedSpeed) ??
       speeds[0],
   };
 }

@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 import { sandboxSetupSchema } from "../../../shared/providers/sandbox-setup-contract.generated.ts";
-import { sectionSchema } from "../../../shared/settings/settings-document.ts";
+import { settingSectionSchema } from "../../../shared/settings/document-contract.generated.ts";
 import {
   settingPaths,
   settingsPatchSchema,
@@ -24,7 +24,7 @@ export const settingsReadOutputSchema = z.object({
   // What each shown setting resets to.
   defaults: valuesSchema,
   // What the settings dialog shows, section by section.
-  sections: z.array(sectionSchema),
+  sections: z.array(settingSectionSchema),
   // What the dialog rebuilds sections from as the user edits values.
   section_input: z.object({
     providers: z.array(z.string()),

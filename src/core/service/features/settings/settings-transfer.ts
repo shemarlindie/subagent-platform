@@ -106,7 +106,9 @@ export function importSettings(
   for (const path of settingPaths(exported)) {
     const value = settingAt(exported, path);
 
+    // A literal dotted key has no nested value. Parsing undefined could reset a saved default.
     const valid =
+      value !== undefined &&
       settingSchemaAt(path)?.safeParse(value).success === true &&
       (path !== "task.provider" ||
         settings.providers().includes(scalarText(value)));
@@ -115,7 +117,7 @@ export function importSettings(
     else ignored.push(path);
   }
 
-  if (!settingPaths(set).length) {
+  if (!Object.keys(set).length) {
     throw new Error("No valid settings to import.");
   }
 

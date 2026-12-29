@@ -87,18 +87,13 @@ interface BudgetSettingRow extends SettingRowBase {
   min: number;
 }
 
-export interface ModelsSettingRow {
-  kind: "models";
-  scopes: ModelScope[];
-}
-
 /** @discriminator kind */
 export type SettingRow =
   | SelectSettingRow
   | SwitchSettingRow
   | TextSettingRow
   | BudgetSettingRow
-  | ModelsSettingRow;
+  | { kind: "models"; scopes: ModelScope[] };
 
 /** Read-only policy details reported by one provider. */
 export interface PolicyGroup {

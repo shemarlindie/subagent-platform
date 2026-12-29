@@ -1,5 +1,7 @@
-import type { ProviderTaskPolicy } from "../../src/core/service/features/providers/task-policy.ts";
-import { executionTaskPolicy } from "../../src/core/service/features/providers/task-policy.ts";
+import {
+  executionTaskPolicy,
+  type ProviderTaskPolicy,
+} from "../../src/core/service/features/providers/task-policy.ts";
 import { optionsForProvider } from "../../src/core/shared/providers/options.ts";
 import type { Task } from "../../src/core/shared/tasks/model.ts";
 import {
@@ -32,8 +34,6 @@ export const fixtureTaskPolicy: ProviderTaskPolicy = {
   },
   commandRefusal: claudeTaskPolicy.commandRefusal,
   decideInput(task, tool) {
-    if (tool === "AskUserQuestion") return undefined;
-
     const mode = readFixtureTaskOptions(task).permission_mode;
 
     // Plan mode asks before edits, as Claude Code does.

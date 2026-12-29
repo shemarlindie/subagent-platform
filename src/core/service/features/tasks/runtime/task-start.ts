@@ -69,7 +69,14 @@ async function requestedTask(
   const provider = c.providers.get(parsed.provider);
   if (!provider) throw new Error("Provider is not enabled");
   const defaults = c.settings.shared(owner);
-  const options = prepareRequest(provider, parsed, defaults, authority);
+  const explicitEffort = isChoice(asked.reasoning_effort);
+
+  const options = prepareRequest(provider, {
+    input: parsed,
+    explicitEffort,
+    defaults,
+    authority,
+  });
 
   if (
     parsed.workspace_strategy === "worktree" &&
@@ -91,7 +98,7 @@ async function requestedTask(
       options: parsed.provider_options,
       approval_mode: parsed.approval_mode,
       model: !!asked.model,
-      effort: isChoice(asked.reasoning_effort),
+      effort: explicitEffort,
       speed: isChoice(asked.speed),
     },
     checkout_alias:
