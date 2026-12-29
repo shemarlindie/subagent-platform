@@ -31,8 +31,8 @@ export function workspaceNote({
       warning: true,
       message:
         git === "none"
-          ? "If this folder still has no Git at startup, tasks using the default at HEAD edit it directly. Git can’t undo those edits."
-          : "If this repository still has no commits at startup, tasks using the default at HEAD edit the project folder directly.",
+          ? "If this folder still has no Git at startup, this task may edit it directly. Git can’t undo those edits."
+          : "If this repository still has no commits at startup, this task may edit the project folder directly.",
     };
   }
 

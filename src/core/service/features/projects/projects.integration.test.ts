@@ -883,7 +883,8 @@ test("a project's Git state is reused briefly, then read again", async (t) => {
   await f.projects.register(folder);
   assert.equal((await f.projects.listWithGit())[0]?.git, "none");
 
-  execFileSync("git", ["init", "-q", folder]);
+  // A previously registered folder may gain Git through a parent.
+  execFileSync("git", ["init", "-q", f.dir]);
   assert.equal((await f.projects.listWithGit())[0]?.git, "none");
 
   const start = Date.now();
@@ -894,6 +895,27 @@ test("a project's Git state is reused briefly, then read again", async (t) => {
   await rm(folder, { recursive: true });
   clock.mockReturnValue(start + 22_000);
   assert.equal((await f.projects.listWithGit())[0]?.git, undefined);
+});
+
+test("a failed first probe retries in the background and publishes the first Git result", async (t) => {
+  const { store, workspaces, repo } = await fixture(t);
+  const changed = vi.fn();
+  const projects = new Projects(store.database, workspaces, changed);
+  await projects.register(await repo("retry"));
+  changed.mockClear();
+
+  vi.spyOn(gitProbes, "gitState").mockRejectedValueOnce(
+    new Error("Unavailable"),
+  );
+
+  await projects.prepareGit("panel");
+  assert.equal(projects.currentWithGit()[0]?.git, undefined);
+  const clock = vi.spyOn(Date, "now");
+  clock.mockReturnValue(Date.now() + 10_000);
+  await projects.prepareGit("panel");
+  assert.equal(projects.currentWithGit()[0]?.git, undefined);
+  assert.equal((await projects.listWithGit())[0]?.git, "no_commits");
+  expect(changed).toHaveBeenCalledExactlyOnceWith(false);
 });
 
 test("chat and activity use the last Git result while one expired read refreshes", async (t) => {

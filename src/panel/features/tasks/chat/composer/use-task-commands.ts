@@ -11,9 +11,10 @@ import type { Task } from "../../../../app/state/types.ts";
 import { projectRemoved } from "../../../projects/selectors.ts";
 import { commandToken } from "./command-match.ts";
 
-/** Match provider discovery's reuse window. Only edits to a slash draft trigger a refresh. */
+// Match the reuse window for provider command discovery.
 const COMMAND_REUSE_MS = 5 * 60_000;
 
+/** Refresh expired suggestions on slash edits. Keep the last list while waiting or after a failure. */
 export function useTaskCommands(
   task: Task | undefined,
   sessionId: string,

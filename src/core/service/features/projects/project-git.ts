@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { GitState } from "../../../shared/tasks/model.ts";
 import {
+  worktreeMain,
   worktreesChangedAt,
   type LinkedCheckout,
 } from "../workspaces/checkout.ts";
@@ -27,11 +28,29 @@ type Entry = {
   value?: Display;
   changedAt?: number;
   expires?: number;
-  failed?: boolean;
+  result?: "ready" | "failed";
   pending?: Promise<void>;
 };
 
 const GIT_STATE_REUSE_MS = 10_000;
+
+/** Keep only live links if the listing failed or kept changing. */
+async function remainingWorktrees(
+  repository: string,
+  previous: ProjectTarget[],
+) {
+  const worktrees: ProjectTarget[] = [];
+
+  for (const row of previous) {
+    const main = await worktreeMain(row.repository, [repository]).catch(
+      () => undefined,
+    );
+
+    if (main) worktrees.push(row);
+  }
+
+  return worktrees;
+}
 
 /** Git display reads belong to a registration, including worktrees it supplies. */
 export class ProjectGit {
@@ -62,7 +81,9 @@ export class ProjectGit {
   current(repository: string, mode: GitReadMode) {
     const entry = this.entries.get(repository);
 
-    return mode === "list" && entry?.failed ? undefined : entry?.value;
+    return mode === "list" && entry?.result === "failed"
+      ? undefined
+      : entry?.value;
   }
 
   /** A warm panel view need not wait even for the directory stat. */
@@ -74,10 +95,14 @@ export class ProjectGit {
       entry.pending = undefined;
     });
 
-    if (mode === "list" || !entry.value) await entry.pending;
+    if (mode === "list" || !entry.result) await entry.pending;
   }
 
-  private async refresh(repository: string, entry: Entry) {
+  private async refresh(
+    repository: string,
+    entry: Entry,
+    retry = true,
+  ): Promise<void> {
     const changedAt = await worktreesChangedAt(repository);
     if (this.entries.get(repository) !== entry) return;
 
@@ -98,18 +123,29 @@ export class ProjectGit {
     const latest = await worktreesChangedAt(repository);
     if (this.entries.get(repository) !== entry) return;
 
-    // Never revive links from an obsolete listing, even if Git failed.
+    // A concurrent worktree start can change the listing. Read it once more
+    // before the panel treats a missing checkout as a removed project.
     const moved = latest !== changedAt;
+    if (value && moved && retry) return this.refresh(repository, entry, false);
 
-    if (value && !moved) {
-      entry.value = value;
+    const fresh = !moved && value;
+
+    if (fresh) {
+      entry.value = fresh;
     } else if (previous && latest !== entry.changedAt) {
-      entry.value = { state: previous.state, worktrees: [] };
+      const worktrees = await remainingWorktrees(
+        repository,
+        previous.worktrees,
+      );
+
+      if (this.entries.get(repository) !== entry) return;
+      entry.value = { state: previous.state, worktrees };
     }
 
-    entry.failed = !value || moved;
+    const cold = !entry.result;
+    entry.result = fresh ? "ready" : "failed";
     entry.changedAt = latest;
     entry.expires = moved ? undefined : Date.now() + GIT_STATE_REUSE_MS;
-    if (previous && !isDeepStrictEqual(previous, entry.value)) this.changed();
+    if (!cold && !isDeepStrictEqual(previous, entry.value)) this.changed();
   }
 }

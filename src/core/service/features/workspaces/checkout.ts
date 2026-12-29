@@ -130,7 +130,14 @@ export async function readLinkedCheckout(
   repository: string,
 ): Promise<LinkedCheckout> {
   // Linked checkouts use a .git file. Avoid a Git process for ordinary roots.
-  if (!(await stat(join(repository, ".git"))).isFile()) return {};
+  const metadata = await stat(join(repository, ".git")).catch(
+    (error: NodeJS.ErrnoException) => {
+      // A registered folder can acquire Git through its parent.
+      if (error.code !== "ENOENT") throw error;
+    },
+  );
+
+  if (!metadata?.isFile()) return {};
   const entries = await gitWorktrees(repository);
   const first = entries[0];
   if (!first) return {};

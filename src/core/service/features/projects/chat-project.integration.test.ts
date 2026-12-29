@@ -189,8 +189,8 @@ test("linked chat worktrees inherit only a live main approval", async (t) => {
   await assert.rejects(projects.resolve(main), /outside allowed roots/);
 });
 
-test("a late worktree listing cannot restore a removed checkout or a replaced approval", async (t) => {
-  const { projects, main, linked, add } = await mainCheckout(t);
+test("a late worktree listing keeps valid links and drops removed checkouts and replaced approvals", async (t) => {
+  const { projects, main, linked, add, dir } = await mainCheckout(t);
   await projects.register(main);
   await add(linked);
   const initial = await projects.listWithGit();
@@ -198,39 +198,50 @@ test("a late worktree listing cannot restore a removed checkout or a replaced ap
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
   const list = vi.spyOn(checkout, "listedWorktrees");
 
-  for (const removeRoot of [false, true]) {
-    const started = Promise.withResolvers<void>();
-    const resume = Promise.withResolvers<void>();
-
+  async function duringListing(change: () => Promise<void>) {
     list.mockImplementationOnce(async () => {
       const rows = await checkout.gitWorktrees(main);
-      started.resolve();
-      await resume.promise;
+      await change();
 
       return rows.slice(1);
     });
 
     clock.mockReturnValue(Date.now() + 10_000);
     await projects.prepareGit("panel");
-    await started.promise;
-    const settled = projects.listWithGit();
 
-    if (removeRoot) {
-      projects.remove(main);
-      await projects.register(main);
-    } else {
-      await git(main, ["worktree", "remove", linked]);
-      await assert.rejects(projects.resolve(linked));
-    }
-
-    resume.resolve();
-    assert.equal((await settled).length, 1);
-
-    if (!removeRoot) {
-      await add(linked);
-      assert.equal((await projects.listWithGit()).length, 2);
-    }
+    return projects.listWithGit();
   }
+
+  const other = join(dir, "other");
+
+  const added = await duringListing(async () => {
+    await add(other);
+  });
+
+  assert.equal(added.length, 3);
+
+  assert.deepEqual(
+    new Set(projects.currentWithGit().map((row) => row.repository)),
+    new Set([main, linked, other]),
+  );
+
+  await duringListing(async () => {
+    await git(main, ["worktree", "remove", linked]);
+    await assert.rejects(projects.resolve(linked));
+    list.mockRejectedValueOnce(new Error("Git unavailable"));
+  });
+
+  assert.deepEqual(
+    projects.currentWithGit().map((row) => row.repository),
+    [main, other],
+  );
+
+  const replaced = await duringListing(async () => {
+    projects.remove(main);
+    await projects.register(main);
+  });
+
+  assert.equal(replaced.length, 1);
 });
 
 test("replaced or moved worktrees cannot inherit through stale Git entries", async (t) => {
