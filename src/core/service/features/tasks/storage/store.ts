@@ -17,7 +17,7 @@ import {
 import type { EventPayloadMap } from "../../../../shared/events/event-contract.ts";
 import type {
   EventType,
-  HasNoPayload,
+  OptionalPayloadEvent,
 } from "../../../../shared/events/event-types.ts";
 import type { Event } from "../../../../shared/events/types.ts";
 import { type ReadState } from "../../../../shared/tasks/conversation/unread.ts";
@@ -315,7 +315,7 @@ export class Store {
   event<K extends EventType, D extends EventPayloadMap[K] = EventPayloadMap[K]>(
     t: Task,
     type: K,
-    ...args: HasNoPayload<EventPayloadMap[K]> extends true
+    ...args: [K] extends [OptionalPayloadEvent]
       ? [data?: D, occurredAt?: string]
       : [data: D, occurredAt?: string]
   ): Event {

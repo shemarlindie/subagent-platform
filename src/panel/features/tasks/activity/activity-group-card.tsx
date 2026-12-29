@@ -17,14 +17,13 @@ import { TooltipWrapper } from "../../../shared/components/tooltip.tsx";
 import { animateScrollIntoView } from "../../../shared/utils/animate-scroll-into-view.ts";
 import { reuseUnchanged } from "../../../shared/utils/reuse-unchanged.ts";
 import { useNow } from "../../../shared/utils/use-now.ts";
-import type { UserDateTimePreferences } from "../../../shared/utils/user-date-time.ts";
 import { formatDuration } from "../list/duration.ts";
 import { PlanSteps } from "../plan/plan-steps.tsx";
 import { childLifecycleIcons } from "../shared/child-agent-icons.ts";
 import { MessageText } from "../shared/message-text.tsx";
 import { ActivityAttachments } from "./activity-attachments.tsx";
 import { ActivityContent } from "./activity-content.tsx";
-import { activityRow } from "./activity-row.ts";
+import { activityRow, type RowOptions } from "./activity-row.ts";
 import { ActivitySummary } from "./activity-summary.tsx";
 import { ActivityTime } from "./activity-time.tsx";
 import { EventBody, EventDetails } from "./event-details.tsx";
@@ -41,19 +40,15 @@ function ThinkingClock({ start }: { start: number }) {
   );
 }
 
-interface ActivityGroupCardProps {
+interface ActivityGroupCardProps extends RowOptions {
   group: ActivityGroup;
   timestamp: string;
   first: boolean;
   last: boolean;
-  span?: { start: number; end: number | null };
   /** The attachments of each message the row shows. */
   attachments?: MessageAttachment[][];
   /** The row's thinking is still going, so it shows a running clock. */
   thinking: boolean;
-  /** The task's runtime, given only to the row that reports its completion. */
-  runtimeMs?: number;
-  preferences?: UserDateTimePreferences;
 }
 
 function GroupCard({
@@ -67,9 +62,8 @@ function GroupCard({
   runtimeMs,
   preferences,
 }: ActivityGroupCardProps) {
-  const [debugOpen, setDebugOpen] = useState(false);
-  // Avoid hidden content work until inspection; retain it afterward to keep disclosures open.
-  const [debugMounted, setDebugMounted] = useState(false);
+  // Mount on first use, then preserve each raw disclosure when the panel closes.
+  const [debugOpen, setDebugOpen] = useState<boolean>();
   const debugId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLDivElement>(null);
@@ -119,33 +113,13 @@ function GroupCard({
 
   useEffect(() => () => cancelReveal.current?.(), []);
 
-  const {
-    title,
-    badge,
-    users,
-    content,
-    startedResponse,
-    preview,
-    summary,
-    parentMessage,
-    responseSummary,
-    stats,
-    plan,
-    quietThinking,
-    showsOwnText,
-  } = activityRow(group, { span, runtimeMs, preferences });
+  const row = activityRow(group, { span, runtimeMs, preferences });
+  const { title, badge, quietThinking, showsOwnText } = row;
 
   return (
     <Collapsible.Root
-      render={
-        <TimelineItem
-          render={<article />}
-          status={group.state}
-          first={first}
-          last={last}
-        />
-      }
-      open={debugOpen}
+      render={<TimelineItem status={group.state} first={first} last={last} />}
+      open={debugOpen === true}
       onOpenChange={handleDebugOpenChange}
       data-activity-id={group.id}
       data-child-work={group.childLifecycle ? undefined : group.childAgent}
@@ -193,12 +167,76 @@ function GroupCard({
             ref={toggleRef}
             className="activity-debug-toggle"
             aria-controls={debugId}
-            onClick={() => setDebugMounted(true)}
           >
             <Icon name="bug" size={12} />
           </Collapsible.Trigger>
         </TooltipWrapper>
       </div>
+      <GroupContent group={group} row={row} attachments={attachments} />
+      {/* Always mounted so the toggle's aria-controls resolves while closed. */}
+      <Collapsible.Panel
+        keepMounted
+        ref={panelRef}
+        id={debugId}
+        className="activity-debug-panel collapse-panel"
+        onTransitionEnd={handlePanelTransitionEnd}
+      >
+        {debugOpen !== undefined && (
+          <div className="activity-debug-body">
+            <div className="activity-debug-head">
+              <p className="activity-debug-caption">
+                Debug details · {group.events.length}{" "}
+                {group.events.length === 1 ? "event" : "events"}
+              </p>
+              <ActivityTime
+                timestamp={timestamp}
+                preferences={preferences}
+                format="chat"
+              />
+              <TooltipWrapper
+                label="Collapse"
+                triggerLabel={`Collapse debug activity: ${title}`}
+              >
+                <button
+                  type="button"
+                  className="activity-debug-collapse"
+                  aria-controls={debugId}
+                  onClick={collapseDebug}
+                >
+                  <Icon name="chevron-down" size={12} />
+                </button>
+              </TooltipWrapper>
+            </div>
+            <EventDetails events={group.events} rawOnly={showsOwnText} />
+          </div>
+        )}
+      </Collapsible.Panel>
+    </Collapsible.Root>
+  );
+}
+
+type GroupContentProps = Pick<
+  ActivityGroupCardProps,
+  "group" | "attachments"
+> & {
+  row: ReturnType<typeof activityRow>;
+};
+
+function GroupContent({ group, row, attachments }: GroupContentProps) {
+  const {
+    users,
+    content,
+    startedResponse,
+    preview,
+    summary,
+    parentMessage,
+    responseSummary,
+    stats,
+    plan,
+  } = row;
+
+  return (
+    <>
       {users.map((message) => (
         <div key={message.id} className="chat-message" data-from="user">
           <MessageText className="chat-bubble" text={message.text} />
@@ -258,49 +296,7 @@ function GroupCard({
           ))}
         </div>
       )}
-      {/* Always mounted so the toggle's aria-controls resolves while closed. */}
-      <Collapsible.Panel
-        keepMounted
-        ref={panelRef}
-        id={debugId}
-        className="activity-debug-panel collapse-panel"
-        onTransitionEnd={handlePanelTransitionEnd}
-      >
-        {debugMounted && (
-          <div className="activity-debug-body">
-            <div className="activity-debug-head">
-              <p className="activity-debug-caption">
-                Debug details · {group.events.length}{" "}
-                {group.events.length === 1 ? "event" : "events"}
-              </p>
-              <ActivityTime
-                timestamp={timestamp}
-                preferences={preferences}
-                format="chat"
-              />
-              <TooltipWrapper
-                label="Collapse"
-                triggerLabel={`Collapse debug activity: ${title}`}
-              >
-                <button
-                  type="button"
-                  className="activity-debug-collapse"
-                  aria-controls={debugId}
-                  onClick={collapseDebug}
-                >
-                  <Icon name="chevron-down" size={12} />
-                </button>
-              </TooltipWrapper>
-            </div>
-            <EventDetails
-              events={group.events}
-              rawOnly={showsOwnText}
-              expandNewestRaw
-            />
-          </div>
-        )}
-      </Collapsible.Panel>
-    </Collapsible.Root>
+    </>
   );
 }
 

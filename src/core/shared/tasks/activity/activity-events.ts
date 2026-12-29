@@ -6,7 +6,7 @@ import { eventPayload } from "../../events/payload.ts";
 import type { ChildAgentOrigin, Event } from "../../events/types.ts";
 import { contentText } from "../../providers/activity/content-text.ts";
 import { activityPresentation } from "../../providers/activity/presentation.ts";
-import { scalarText } from "../../text.ts";
+import { fieldLabel } from "../../text.ts";
 import { compactionTitle } from "../compaction.ts";
 import { slashCommand } from "../conversation/commands.ts";
 import { failureMessage } from "../failure.ts";
@@ -34,17 +34,6 @@ export type ActivityGroup = {
 /** The newest of a group's events. */
 export const lastEvent = (events: ActivityGroup["events"]) =>
   events.at(-1) ?? events[0];
-
-const words = (v: unknown) =>
-  scalarText(v)
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/[_.]/g, " ");
-
-export const sentence = (v: unknown) => {
-  const text = words(v);
-
-  return text.charAt(0).toUpperCase() + text.slice(1);
-};
 
 export const string = (v: unknown) => (typeof v === "string" ? v : undefined);
 
@@ -106,15 +95,6 @@ const quiet = new Set([
   "task.queued",
 ]);
 
-export const boundaries = new Set([
-  "task.turn_ended",
-  "task.completed",
-  "task.failed",
-  "task.interrupted",
-  "agent.completed",
-  "task.started",
-]);
-
 /** A new list counts its steps, and an update says how far it has got. */
 function planSummaryText({ steps, changed }: AgentPlanPayload) {
   if (!steps.length) return "Plan cleared";
@@ -125,7 +105,7 @@ function planSummaryText({ steps, changed }: AgentPlanPayload) {
 }
 
 /** Summaries for service events whose fields don't read as one. */
-export function serviceSummary(e: Event) {
+function serviceSummary(e: Event) {
   const turnEnded = eventPayload(e, "task.turn_ended");
 
   if (turnEnded) {
@@ -179,12 +159,6 @@ const eventTitles: Partial<Record<string, string>> = {
   "task.message_removed": "Queued message removed",
 };
 
-/** States of task outcome events; other task events are informational. */
-export const taskEventStates: Record<string, ActivityState> = {
-  "task.failed": "failed",
-  "task.completed": "completed",
-};
-
 export const thinking = new Set([
   "thinking_tokens",
   "thinking.tokens",
@@ -199,13 +173,11 @@ export function statusTitle(e: Event) {
   if (presentation.statusTitle) return presentation.statusTitle;
   if (thinkingSignal(e)) return "Thinking…";
 
-  return (
-    {
-      "task.queued": "Queued",
-      "task.started": "Task started",
-      "agent.started": "Agent connected",
-    }[e.type] ?? "Working"
-  );
+  if (e.type === "task.queued") return "Queued";
+  if (e.type === "task.started") return "Task started";
+  if (e.type === "agent.started") return "Agent connected";
+
+  return "Working";
 }
 
 export function thinkingSignal(e: Event): boolean {
@@ -290,32 +262,49 @@ export function failureSummary(event: Event) {
   );
 }
 
-/** State of a service event row: failed, warning or plain. */
-export function eventRowState(e: Event): ActivityGroupState {
-  if (activityFailed(e)) return "failed";
-
-  return activityPresentation(e).warning ? "warning" : "info";
-}
-
-/** Title of a service event row: a failure's title, else its presentation's, else its name. */
-export function eventRowTitle(
-  e: Event,
-  key: string,
-  presentationTitle: string | undefined,
-) {
-  if (!activityFailed(e)) {
+export function eventRowTitle(e: Event, key: string, failed: boolean) {
+  if (!failed) {
     const instruction = eventPayload(e, "task.instruction");
     if (instruction && slashCommand(instruction.message)) return "Command";
 
     return (
-      presentationTitle ??
+      e.presentation?.title ??
       compactionTitle(e) ??
-      eventTitles[key] ??
-      (thinkingSignal(e) ? "Thinking…" : sentence(key))
+      (Object.hasOwn(eventTitles, key) ? eventTitles[key] : undefined) ??
+      (thinkingSignal(e) ? "Thinking…" : fieldLabel(key))
     );
   }
 
   if (key === "status") return statusTitle(e);
 
-  return sentence(key === "agent.completed" ? "Agent failed" : key);
+  return fieldLabel(key === "agent.completed" ? "Agent failed" : key);
+}
+
+function opaqueSummary(d: Record<string, unknown>) {
+  return (
+    string(
+      d.text ?? d.summary ?? d.description ?? d.message ?? d.error ?? d.result,
+    ) ?? (Array.isArray(d.errors) ? d.errors.map(String).join("; ") : undefined)
+  );
+}
+
+/** Replies, compactions and thinking already have their own previews. */
+export function eventSummary(e: Event, failed: boolean) {
+  if (
+    replyText(e) !== undefined ||
+    compactionSummary(e) !== undefined ||
+    thinkingSignal(e)
+  ) {
+    return undefined;
+  }
+
+  return (
+    e.presentation?.summary ??
+    (failed ? failureSummary(e) : undefined) ??
+    serviceSummary(e) ??
+    eventPayload(e, "agent.completed")?.result ??
+    eventPayload(e, "task.instruction")?.message ??
+    contentText(eventPayload(e, "tool.completed")?.content) ??
+    (e.view.kind === "opaque" ? opaqueSummary(e.view.data) : undefined)
+  );
 }

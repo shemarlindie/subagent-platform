@@ -2,11 +2,12 @@ import type { EventPayloadMap } from "./event-contract.ts";
 
 export type EventType = keyof EventPayloadMap;
 
-type RequiredKeys<T> = {
-  [K in keyof T]-?: Pick<T, K> extends Partial<Pick<T, K>> ? never : K;
-}[keyof T];
-
-export type HasNoPayload<T> = [RequiredKeys<T>] extends [never] ? true : false;
+/** Events the store can record with an empty object. */
+export type OptionalPayloadEvent = {
+  [K in EventType]: Record<string, never> extends EventPayloadMap[K]
+    ? K
+    : never;
+}[EventType];
 
 export type EventEmitter = <K extends EventType, D extends EventPayloadMap[K]>(
   type: K,

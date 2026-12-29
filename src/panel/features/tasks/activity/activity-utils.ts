@@ -16,11 +16,6 @@ import {
 } from "../../../shared/utils/user-date-time.ts";
 import { formatDuration } from "../list/duration.ts";
 
-export const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
 const isText = (
   block: ActivityContent,
 ): block is string | { type: "text"; text: string } =>
@@ -137,25 +132,6 @@ export function activityMessages(events: ActivityGroup["events"]) {
   };
 }
 
-export function formatActivityTime(
-  timestamp: string,
-  preferences: UserDateTimePreferences = {},
-) {
-  const options: Intl.DateTimeFormatOptions = {
-    hour: "numeric",
-    minute: "2-digit",
-  };
-
-  try {
-    return new Date(timestamp).toLocaleTimeString(preferences.locale, {
-      ...options,
-      timeZone: preferences.timeZone,
-    });
-  } catch {
-    return new Date(timestamp).toLocaleTimeString(undefined, options);
-  }
-}
-
 export function eventTitle(event: Event, failed: boolean, toolName?: string) {
   const presentation = activityPresentation(event);
   if (presentation.title) return presentation.title;
@@ -195,20 +171,19 @@ function streamContent(events: Event[]) {
     if (!update) continue;
     const { index, block: initial, append } = update;
     if (!Number.isSafeInteger(index) || index < 0) continue;
-    if (initial) blocks.set(index, { ...initial });
+    if (initial) blocks.set(index, initial);
 
     if (append) {
+      const previous = blocks.get(index);
+
       switch (append.field) {
         case "text": {
-          const previous = blocks.get(index);
           const text = previous?.type === "text" ? previous.text : "";
           blocks.set(index, { type: "text", text: text + append.text });
           break;
         }
 
         case "thinking": {
-          const previous = blocks.get(index);
-
           const thinking =
             previous?.type === "thinking" ? previous.thinking : "";
 
@@ -221,8 +196,6 @@ function streamContent(events: Event[]) {
         }
 
         case "partial_json": {
-          const previous = blocks.get(index);
-
           const partialJson =
             previous?.type === "input_json_delta" ? previous.partial_json : "";
 
@@ -276,35 +249,29 @@ export function responsePreview(text: string, fromEnd = false) {
     : `${chars.slice(0, RESPONSE_PREVIEW_LENGTH).join("").trimEnd()}...`;
 }
 
-const tokenCount = (value: unknown) =>
-  typeof value === "number" && Number.isFinite(value) ? value : 0;
-
 /** Headline numbers of a completed turn, readable without opening its debug view. */
 export function turnStats(event: Event) {
   const data = eventPayload(event, "agent.completed");
   const usage = data?.usage;
   const stats: string[] = [];
 
-  if (
-    typeof data?.duration_ms === "number" &&
-    Number.isFinite(data.duration_ms)
-  ) {
+  if (data?.duration_ms !== undefined) {
     stats.push(formatDuration(data.duration_ms));
   }
 
   const input =
-    tokenCount(usage?.input_tokens) +
-    tokenCount(usage?.cache_creation_input_tokens) +
-    tokenCount(usage?.cache_read_input_tokens);
+    (usage?.input_tokens ?? 0) +
+    (usage?.cache_creation_input_tokens ?? 0) +
+    (usage?.cache_read_input_tokens ?? 0);
 
-  const output = tokenCount(usage?.output_tokens);
+  const output = usage?.output_tokens ?? 0;
 
   if (input || output) {
     stats.push(`${formatCount(input)} in · ${formatCount(output)} out tokens`);
   }
 
   // Providers report the session's cumulative cost, not this turn's.
-  if (typeof data?.cost_usd === "number" && Number.isFinite(data.cost_usd)) {
+  if (data?.cost_usd !== undefined) {
     stats.push(
       `${new Intl.NumberFormat(undefined, {
         style: "currency",

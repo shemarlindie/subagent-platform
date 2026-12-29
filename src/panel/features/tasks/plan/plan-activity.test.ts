@@ -27,6 +27,14 @@ test("Activity shows a new plan in full and an update with only its changed step
             },
             "update",
           ),
+          event(
+            "agent.plan",
+            {
+              steps: steps("completed", "pending", "in_progress"),
+              changed: [1, 2],
+            },
+            "switch",
+          ),
         ],
       }),
     ),
@@ -57,6 +65,14 @@ test("Activity shows a new plan in full and an update with only its changed step
       steps: [
         ["Done", "Step 1"],
         ["In progress", "Step 2"],
+      ],
+    },
+    {
+      title: "Plan",
+      summary: "1 of 3",
+      steps: [
+        ["Pending", "Step 2"],
+        ["In progress", "Step 3"],
       ],
     },
   ]);

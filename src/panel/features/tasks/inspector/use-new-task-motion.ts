@@ -1,9 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 
-import {
-  canAnimate,
-  MOTION,
-} from "../../../shared/components/motion/motion-utils.ts";
+import { canAnimate } from "../../../shared/components/motion/motion-utils.ts";
+import { headerMotion, resizeComposer } from "./inspector-motion.ts";
 
 type LeavingTask = {
   header?: HTMLElement;
@@ -62,7 +60,6 @@ export function useNewTaskMotion(
 
     const animations: Animation[] = [];
     const copies: HTMLElement[] = [];
-    const timing = { duration: MOTION.slow, easing: MOTION.easing };
 
     const collapse = (
       copy: HTMLElement | undefined,
@@ -71,28 +68,7 @@ export function useNewTaskMotion(
       if (!copy || !parent) return;
       parent.prepend(copy);
       copies.push(copy);
-      const style = getComputedStyle(copy);
-
-      const animation = copy.animate(
-        [
-          {
-            height: copy.style.height,
-            marginTop: style.marginTop,
-            marginBottom: style.marginBottom,
-            opacity: 1,
-            overflow: "hidden",
-          },
-          {
-            height: "0px",
-            marginTop: "0px",
-            marginBottom: "0px",
-            opacity: 0,
-            overflow: "hidden",
-          },
-        ],
-        { ...timing, fill: "forwards" },
-      );
-
+      const animation = headerMotion(copy, true);
       animation.onfinish = () => copy.remove();
       animations.push(animation);
     };
@@ -102,18 +78,7 @@ export function useNewTaskMotion(
     const box = view.querySelector<HTMLElement>(".chat-composer-box");
 
     if (box && from.composerHeight !== undefined) {
-      animations.push(
-        box.animate(
-          [
-            { height: `${from.composerHeight}px`, overflow: "hidden" },
-            {
-              height: `${box.getBoundingClientRect().height}px`,
-              overflow: "hidden",
-            },
-          ],
-          timing,
-        ),
-      );
+      animations.push(resizeComposer(box, from.composerHeight));
     }
 
     return () => {

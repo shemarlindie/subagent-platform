@@ -1,4 +1,3 @@
-/* Activity uses the same readable content and inspectors in both hosts. */
 .activity-timeline .chat-message:is([data-from="user"], [data-from="parent"]) {
   align-items: flex-start;
   margin-top: 8px;
@@ -51,7 +50,6 @@
 .activity-skeleton-viewport {
   /* The first status row adds 7px above its heading. */
   padding-top: 6px;
-  overscroll-behavior: contain;
   scrollbar-width: none;
 }
 .activity-skeleton-viewport::-webkit-scrollbar {
@@ -73,13 +71,6 @@
 }
 .activity-skeleton-title-short {
   width: 58px;
-}
-.activity-skeleton-badge {
-  display: inline-block;
-  width: 32px;
-  height: 7px;
-  margin-left: 8px;
-  vertical-align: middle;
 }
 .activity-skeleton-time {
   flex: none;
@@ -127,7 +118,7 @@
   right: 20px;
   bottom: 16px;
 }
-/* Timeline: the rail runs between the first and last markers rather than past them. */
+/* The rail connects the first and last markers. */
 .timeline-item {
   /* Rail to content, and item top to marker centre. */
   --timeline-gutter: 12px;
@@ -486,7 +477,7 @@
 .activity-group-heading .activity-debug-toggle {
   width: 28px;
   height: 28px;
-  opacity: 0.5;
+  opacity: 0.75;
 }
 .activity-debug-toggle:hover,
 .activity-debug-toggle:focus-visible,
@@ -527,11 +518,6 @@
 .activity-debug-collapse:focus-visible {
   color: var(--text);
   background: var(--surface);
-}
-@media (hover: none) {
-  .activity-group-heading .activity-debug-toggle {
-    opacity: 0.75;
-  }
 }
 /* A strip flush under the tab bar and as wide as it, while Activity shows one turn. */
 .activity-turn-banner {

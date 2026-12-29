@@ -71,8 +71,10 @@ export function addDropped(
 
   const firstTime = (codex && first.occurred_at) || first.timestamp;
 
+  const tools = new Map(Object.entries(previous?.tools ?? {}));
+
   const summary: DroppedSummary = previous
-    ? { ...previous, tools: { ...previous.tools } }
+    ? { ...previous }
     : {
         task_id: first.task_id,
         count: 0,
@@ -108,7 +110,7 @@ export function addDropped(
 
       const name = started.name ?? "Tool";
 
-      summary.tools[name] = (summary.tools[name] ?? 0) + 1;
+      tools.set(name, (tools.get(name) ?? 0) + 1);
     }
 
     const message = eventPayload(event, "agent.message");
@@ -118,6 +120,8 @@ export function addDropped(
     if (activityFailed(event)) summary.failures++;
     if (activityKind(event) === "api_retry") summary.retries++;
   }
+
+  summary.tools = Object.fromEntries(tools);
 
   return summary;
 }

@@ -34,9 +34,7 @@ export function conversationPreviews(
         row.blocked === null ? undefined : { turn: row.blocked, blocked: true },
       live_activity:
         row.status === "running" && !row.pending_input
-          ? currentActivityStatus(store.recentEvents(row.id, owner), {
-              status: row.status,
-            })
+          ? currentActivityStatus(store.recentEvents(row.id, owner))
           : undefined,
     });
   });

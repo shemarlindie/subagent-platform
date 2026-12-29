@@ -25,7 +25,6 @@ export function TaskRequestActivity({
 
   return (
     <TimelineItem
-      render={<article />}
       first
       last={last}
       className="activity-group activity-request"

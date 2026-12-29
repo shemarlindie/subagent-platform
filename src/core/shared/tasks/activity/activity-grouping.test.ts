@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { currentActivityStatus } from "./activity-status.ts";
-import { event, sdk, stream, task } from "./activity-timeline-test-harness.ts";
+import { event, sdk, stream } from "./activity-timeline-test-harness.ts";
 import { activityRows, groupActivity } from "./activity-timeline.ts";
 
 test("recovered Codex tools use their native start even when only the result remains", () => {
@@ -397,6 +397,42 @@ test("thinking, retries and ordinary statuses keep separate rows while failures 
   assert.equal(groups.at(-1)?.events[0].id, 5);
 });
 
+test("a child tool can finish after its root turn, until the task ends", () => {
+  const tool = {
+    id: "child:1:tests",
+    name: "Bash",
+    agent_origin: {
+      thread_id: "child",
+      parent_thread_id: "root",
+      turn_id: "1",
+    },
+  };
+
+  const started = event(1, "tool.started", tool);
+
+  const events = [
+    started,
+    event(2, "agent.completed"),
+    event(3, "task.turn_ended", {
+      turn: 1,
+      outcome: "completed",
+      runtime_ms: 10,
+      cost_usd: null,
+    }),
+    event(4, "task.started", { turn: 2 }),
+  ];
+
+  const finished = event(5, "tool.completed", { ...tool, service_turn: 1 });
+  const [row] = groupActivity([...events, finished]);
+  assert.deepEqual(row?.events, [started, finished]);
+  assert.equal(row?.state, "completed");
+
+  assert.equal(
+    groupActivity([...events, event(5, "task.interrupted")])[0]?.state,
+    "info",
+  );
+});
+
 test("turn boundaries isolate repeated tool IDs in later turns", () => {
   for (const boundary of [
     "agent.completed",
@@ -439,45 +475,15 @@ test("orphan results and future events remain represented", () => {
   );
 });
 
-test("stream blocks accumulate text, thinking and tool input while preserving every raw event", () => {
+test("a stream keeps its frames in delivery order through completion", () => {
   const events = [
     stream(1, { type: "message_start", message: { id: "message-one" } }),
     stream(2, {
-      type: "content_block_start",
-      index: 0,
-      content_block: { type: "text", text: "" },
-    }),
-    stream(3, {
       type: "content_block_delta",
       index: 0,
-      delta: { type: "text_delta", text: "Hello " },
+      delta: { type: "text_delta", text: "Hello" },
     }),
-    stream(4, {
-      type: "content_block_delta",
-      index: 0,
-      delta: { type: "text_delta", text: "world" },
-    }),
-    stream(5, {
-      type: "content_block_start",
-      index: 1,
-      content_block: { type: "thinking", thinking: "" },
-    }),
-    stream(6, {
-      type: "content_block_delta",
-      index: 1,
-      delta: { type: "thinking_delta", thinking: "Checking evidence" },
-    }),
-    stream(7, {
-      type: "content_block_start",
-      index: 2,
-      content_block: { type: "tool_use", id: "tool", name: "Read", input: {} },
-    }),
-    stream(8, {
-      type: "content_block_delta",
-      index: 2,
-      delta: { type: "input_json_delta", partial_json: '{"file_path":"a.ts"}' },
-    }),
-    stream(9, { type: "message_stop" }),
+    stream(3, { type: "message_stop" }),
   ];
 
   const groups = groupActivity(events);
@@ -700,7 +706,7 @@ test("failed context compaction exposes its exact error and failed current state
   assert.equal(group.state, "failed");
   assert.equal(group.title, "Context compaction failed");
   assert.equal(group.summary, "Context could not be compacted");
-  const current = currentActivityStatus(events, task("running"));
+  const current = currentActivityStatus(events);
   assert.equal(current.state, "failed");
 });
 
@@ -769,6 +775,20 @@ test("a turn completion keeps its result when no matching reply follows", () => 
   const [replyEvent] = reply.events;
   assert.ok(replyEvent);
   assert.equal(replyEvent.data.text, "Something else.");
+});
+
+test("a later turn keeps matching command output in its original row", () => {
+  const groups = groupActivity([
+    sdk(1, "local_command_output", { content: "OK" }),
+    event(2, "task.failed"),
+    event(3, "task.started", { turn: 2 }),
+    event(4, "agent.reply", { turn: 2, text: "OK" }),
+  ]);
+
+  assert.deepEqual(
+    groups.map((g) => g.events.map((e) => e.id)),
+    [[1], [2], [3], [4]],
+  );
 });
 
 test("a reply takes in the command output it repeats, even when equal outputs merged", () => {

@@ -89,7 +89,7 @@ export function chatStatus(task: Task | undefined, events: Snapshot["events"]) {
   if (task.status !== "running") return rowStatus(task);
 
   const activity = events.length
-    ? currentActivityStatus(events, task)
+    ? currentActivityStatus(events)
     : task.live_activity;
 
   if (!activity) return rowStatus(task);

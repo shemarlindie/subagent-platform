@@ -25,12 +25,10 @@ import {
   parseHtml,
   tooltipText,
 } from "./activity-ui-test-harness.ts";
-import {
-  EventDetails as EventList,
-  EventList as GroupedEventList,
-} from "./event-list.tsx";
+import { EventDetails } from "./event-details.tsx";
+import { EventList as GroupedEventList } from "./event-list.tsx";
 
-test("opening event data shows the recorded JSON and preserves disclosure through refresh", async (t) => {
+test("the newest event keeps its JSON disclosure through refresh", async (t) => {
   t.onTestFinished(cleanup);
 
   const raw = {
@@ -42,19 +40,13 @@ test("opening event data shows the recorded JSON and preserves disclosure throug
   };
 
   const activity = event("agent.message", { text: "Hello", raw_response: raw });
-  const view = render(createElement(EventList, { events: [activity] }));
+  const view = render(createElement(EventDetails, { events: [activity] }));
 
   const details = view.container.querySelector(
     "details.activity-raw",
   ) as HTMLDetailsElement;
 
-  assert.equal(details.open, false);
-  assertAbsent(details.querySelector(".json-tree"));
-
-  await act(async () => {
-    details.open = true;
-    details.dispatchEvent(new Event("toggle"));
-  });
+  assert.equal(details.open, true);
 
   await waitFor(() =>
     assert.deepEqual(
@@ -66,7 +58,7 @@ test("opening event data shows the recorded JSON and preserves disclosure throug
   const message = view.getByRole("button", { name: "message" });
   fireEvent.click(message);
 
-  view.rerender(createElement(EventList, { events: [{ ...activity }] }));
+  view.rerender(createElement(EventDetails, { events: [{ ...activity }] }));
   expect(view.container.querySelector("details.activity-raw")).toBe(details);
   assert.equal(details.open, true);
 
@@ -96,17 +88,14 @@ test("unknown events expose their entire data when no raw response exists", asyn
   };
 
   const view = render(
-    createElement(EventList, { events: [event("vendor.future_event", data)] }),
+    createElement(EventDetails, {
+      events: [event("vendor.future_event", data)],
+    }),
   );
 
   const details = view.container.querySelector(
     "details.activity-raw",
   ) as HTMLDetailsElement;
-
-  await act(async () => {
-    details.open = true;
-    details.dispatchEvent(new Event("toggle"));
-  });
 
   await waitFor(() => assert.deepEqual(expandedJson(details), data));
 });
@@ -167,6 +156,9 @@ test("grouped tool activity retains individual raw inspections while progress re
   ).at(-1) as HTMLDetailsElement;
 
   assert.ok(raw, "Grouped events retain per-response raw details");
+  assert.equal(raw.open, false);
+  assertAbsent(raw.querySelector(".json-tree"));
+  assert.ok(!view.container.textContent?.includes("start-wire"));
 
   await act(async () => {
     raw.open = true;
@@ -279,11 +271,8 @@ test("grouped streams accumulate readable blocks and preserve every frame for in
     ),
   );
 
-  const html = renderToStaticMarkup(
-    createElement(GroupedEventList, { events }),
-  );
-
-  const doc = parseHtml(html);
+  const live = render(createElement(GroupedEventList, { events }));
+  const doc = live.container;
   assert.equal(doc.querySelectorAll(".activity-group").length, 1);
   const content = doc.querySelector(".activity-stream > .activity-body");
   assert.match(content?.textContent ?? "", /Hello world/);
@@ -291,13 +280,8 @@ test("grouped streams accumulate readable blocks and preserve every frame for in
   assert.match(content?.textContent ?? "", /\{"file_path":"a.ts"\}/);
   assert.equal(doc.querySelectorAll("details.activity-raw").length, 0);
 
-  // Static markup has no tooltip, so count the frames on a live render.
-  const live = render(createElement(GroupedEventList, { events }));
-
   assert.equal(
-    await tooltipText(
-      getElement(live.container, "button.activity-debug-toggle"),
-    ),
+    await tooltipText(getElement(doc, "button.activity-debug-toggle")),
     "Inspect 10 raw responses",
   );
 
@@ -716,7 +700,9 @@ test("original response details release results on close and ignore replies for 
     createElement(
       ControllerContext.Provider,
       { value: controller },
-      createElement(EventList, { events: [{ ...activity, task_id: taskId }] }),
+      createElement(EventDetails, {
+        events: [{ ...activity, task_id: taskId }],
+      }),
     );
 
   const view = render(element("a"));
@@ -731,7 +717,6 @@ test("original response details release results on close and ignore replies for 
       details.dispatchEvent(new Event("toggle"));
     });
 
-  await toggle(true);
   await waitFor(() => expect(pending).toHaveLength(1));
   expect(view.getByText("Loading original response…")).toBeTruthy();
   await toggle(false);

@@ -8,7 +8,6 @@ type ActivitySkeletonRow = {
   title: "wide" | "medium" | "short";
   summary?: "wide" | "short";
   body?: boolean;
-  badge?: boolean;
 };
 
 const ROWS: ActivitySkeletonRow[] = [
@@ -18,7 +17,7 @@ const ROWS: ActivitySkeletonRow[] = [
   { kind: "message", title: "medium", body: true },
   { kind: "tool", title: "wide", summary: "short" },
   { kind: "message", title: "wide", body: true },
-] as const;
+];
 
 /** Mirrors grouped activity rows while the selected task's events are read. */
 export function ActivitySkeleton({
@@ -46,9 +45,6 @@ export function ActivitySkeleton({
                   <SkeletonShape
                     className={`activity-skeleton-title-line activity-skeleton-title-${row.title}`}
                   />
-                  {row.badge && (
-                    <SkeletonShape className="activity-skeleton-badge" />
-                  )}
                 </span>
                 <SkeletonShape className="activity-skeleton-time" />
                 <span className="activity-debug-toggle">

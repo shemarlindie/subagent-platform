@@ -1,21 +1,15 @@
 import { eventPayload } from "../../events/payload.ts";
 import type { Event } from "../../events/types.ts";
-import { contentText } from "../../providers/activity/content-text.ts";
-import { activityPresentation } from "../../providers/activity/presentation.ts";
+import type { ActivityPresentation } from "../../providers/activity/types.ts";
 import {
   activityFailed,
   activityKind,
-  boundaries,
   childLabel,
-  compactionSummary,
-  eventRowState,
   eventRowTitle,
+  eventSummary,
   failureSummary,
   isQuiet,
   lastEvent,
-  replyText,
-  sentence,
-  serviceSummary,
   statusTitle,
   string,
   thinkingSignal,
@@ -23,7 +17,14 @@ import {
   type ActivityGroup,
   type ActivityGroupState,
 } from "./activity-events.ts";
-import { compareActivityTime } from "./activity-tail.ts";
+import { compareActivityTime, TURN_CLOSING_EVENTS } from "./activity-tail.ts";
+
+const boundaries = new Set([
+  ...TURN_CLOSING_EVENTS,
+  "task.turn_ended",
+  "agent.completed",
+  "task.started",
+]);
 
 /**
  * Startup, ordinary Claude status changes and Claude's info lines keep their
@@ -33,14 +34,87 @@ function ownsStatusRow(e: Event) {
   const kind = activityKind(e);
 
   return (
+    boundaries.has(kind) ||
     kind === "agent.started" ||
     kind === "informational" ||
     (kind === "status" && !thinkingSignal(e))
   );
 }
 
-function onlyThinkingSignals(group: ActivityGroup) {
-  return group.events.every(thinkingSignal);
+function updateOperation(group: ActivityGroup, e: Event, failed: boolean) {
+  const operation = e.presentation?.operation;
+  const previousSummary = group.summary;
+  if (group.kind === "tool") Object.assign(group, toolTitle(group.events));
+  else group.summary = operation?.summary ?? group.summary;
+
+  if (failed) {
+    group.state = "failed";
+
+    group.summary =
+      e.presentation?.summary ?? failureSummary(e) ?? "Operation failed";
+  } else if (group.state === "failed") {
+    // Late progress must not erase a failure.
+    group.summary = previousSummary;
+  } else if (operation?.stopped) {
+    group.state = "info";
+    const reason = operation.summary;
+
+    const cancelled =
+      e.view.kind === "opaque" && e.view.data.outcome === "cancelled";
+
+    group.summary = [cancelled ? "Cancelled" : "Stopped", reason]
+      .filter(Boolean)
+      .join(" · ");
+  } else if (e.type === "tool.completed" || operation?.completed) {
+    group.state = "completed";
+  }
+}
+
+function toolId(e: Event) {
+  if (e.type.startsWith("tool.")) {
+    return (
+      eventPayload(e, "tool.started")?.id ??
+      eventPayload(e, "tool.completed")?.id ??
+      (e.view.kind === "opaque" ? string(e.view.data.id) : undefined)
+    );
+  }
+
+  const operation = e.presentation?.operation;
+
+  return operation?.kind === "tool"
+    ? operation.id.replace(/^tool:/, "")
+    : undefined;
+}
+
+// These rows have content or actions of their own, even when summaries match.
+const separate = new Set([
+  ...boundaries,
+  "assistant",
+  "user",
+  "agent.input_required",
+  "agent.input_submitted",
+  "agent.plan",
+]);
+
+function repeats(
+  previous: ActivityGroup,
+  e: Event,
+  key: string,
+  summary?: string,
+) {
+  const first = previous.events[0];
+
+  return (
+    !separate.has(key) &&
+    previous.state !== "failed" &&
+    first.task_id === e.task_id &&
+    activityKind(first) === key &&
+    first.presentation?.title === e.presentation?.title &&
+    eventPayload(first, "task.instruction")?.from ===
+      eventPayload(e, "task.instruction")?.from &&
+    (thinkingSignal(e) ||
+      (summary !== undefined && previous.summary === summary))
+  );
 }
 
 /**
@@ -135,9 +209,6 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
     return group;
   };
 
-  let adjacentStatus: ActivityGroup | undefined;
-  let adjacentRow: ActivityGroup | undefined;
-
   // Merge inspectable events in delivery order and keep the destination row in place.
   function absorb(destination: ActivityGroup, source: ActivityGroup) {
     groups.splice(groups.indexOf(source), 1);
@@ -145,276 +216,203 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
     destination.events.sort((a, b) => a.id - b.id);
   }
 
-  for (const e of [...events].sort((a, b) => a.id - b.id)) {
-    const previousRow = adjacentRow;
-    // Even an event absorbed into a tool or message interrupts consecutive updates.
-    adjacentRow = undefined;
+  function closeTurn(task: string, kind: string) {
+    // Command output can precede agent.completed. Its reply follows that event.
+    if (kind !== "agent.completed") commandOutputs.delete(task);
+    completedTurns.delete(task);
+    const workerEnded = TURN_CLOSING_EVENTS.includes(kind);
 
-    const key = activityKind(e);
-    const failed = activityFailed(e);
-    const quiet = isQuiet(e);
-    const d = e.view.kind === "known" ? {} : e.view.data;
-    const toolStarted = eventPayload(e, "tool.started");
-    const toolCompleted = eventPayload(e, "tool.completed");
+    for (const map of [operations, streams, messages]) {
+      for (const [id, group] of map) {
+        if (group.events[0].task_id !== task) continue;
+        // A child's tool may finish after a follow-up starts on the same worker.
+        if (group.childAgent && !workerEnded) continue;
+        if (group.state === "running") group.state = "info";
+        map.delete(id);
+      }
+    }
+  }
 
+  function operationRow(e: Event, failed: boolean) {
+    const operation = e.presentation?.operation;
+    const tool = toolId(e);
+    if (!tool && !operation) return false;
+
+    const id = tool
+      ? `tool:${e.task_id}:${tool}`
+      : `${e.task_id}:${operation?.id}`;
+
+    let group = operations.get(id);
+
+    if (!group || e.type === "tool.started" || operation?.started) {
+      group = add(
+        e,
+        tool ? "tool" : "operation",
+        operation?.title ?? "Tool",
+        "running",
+      );
+
+      operations.set(id, group);
+    } else {
+      group.events.push(e);
+    }
+
+    updateOperation(group, e, failed);
+
+    return true;
+  }
+
+  function streamRow(
+    e: Event,
+    stream: NonNullable<ActivityPresentation["stream"]>,
+  ) {
+    const parent = `${e.task_id}:${stream.id}`;
+    let group = streams.get(parent);
+
+    if (!group || stream.started) {
+      group = add(e, "stream", "Responding", "running");
+      streams.set(parent, group);
+
+      if (stream.messageId) {
+        messages.set(`${e.task_id}:${stream.messageId}`, group);
+      }
+    } else {
+      group.events.push(e);
+    }
+
+    if (stream.completed) {
+      group.state = "completed";
+      streams.delete(parent);
+    }
+  }
+
+  function messageRow(e: Event, previous?: ActivityGroup) {
     const message =
       eventPayload(e, "agent.message") ?? eventPayload(e, "agent.content");
 
-    const reply = eventPayload(e, "agent.reply");
+    const childAgent = childLabel(message?.agent_origin);
+    const author = message?.role === "user" ? "You" : "Assistant";
+    const title = childAgent ? "Message" : author;
+    const nativeId = e.presentation?.messageId;
+    const id = nativeId ? `${e.task_id}:${nativeId}` : undefined;
+    let group = id && messages.get(id);
 
-    if (!quiet || failed) adjacentStatus = undefined;
-
-    if (boundaries.has(key)) {
-      for (const map of [operations, streams, messages]) {
-        for (const [id, group] of map) {
-          if (group.events[0].task_id !== e.task_id) continue;
-          if (group.state === "running") group.state = "info";
-          map.delete(id);
-        }
-      }
+    if (group) {
+      group.events.push(e);
+      group.kind = "message";
+      group.state = "completed";
+      group.title = title;
+    } else {
+      group = add(e, "message", title, "completed");
+      if (id) messages.set(id, group);
     }
 
-    const presentation = activityPresentation(e);
-    const operation = presentation.operation;
+    group.childAgent ??= childAgent;
 
-    let toolId: string | undefined;
-
-    if (e.type.startsWith("tool.")) {
-      toolId = toolStarted?.id ?? toolCompleted?.id ?? string(d.id);
-    } else if (operation?.kind === "tool") {
-      toolId = operation.id.replace(/^tool:/, "");
-    }
-
-    let operationId: string | undefined;
-    if (toolId) operationId = `tool:${e.task_id}:${toolId}`;
-    else if (operation) operationId = `${e.task_id}:${operation.id}`;
-
-    if (operationId) {
-      let group = operations.get(operationId);
-
-      if (!group || e.type === "tool.started" || operation?.started) {
-        group = add(
-          e,
-          toolId ? "tool" : "operation",
-          toolId ? "Tool" : (operation?.title ?? "Operation"),
-          "running",
-        );
-
-        operations.set(operationId, group);
-      } else {
-        group.events.push(e);
-      }
-
-      const previousSummary = group.summary;
-      if (toolId) Object.assign(group, toolTitle(group.events));
-      else group.summary = operation?.summary ?? group.summary;
-
-      const complete = e.type === "tool.completed" || operation?.completed;
-      const stopped = operation?.stopped;
-
-      if (failed) {
-        group.state = "failed";
-
-        group.summary =
-          presentation.summary ?? failureSummary(e) ?? "Operation failed";
-      } else if (group.state === "failed") {
-        // Delayed progress must not erase the failure that already ended this operation.
-        group.summary = previousSummary;
-      } else if (stopped) {
-        group.state = "info";
-        const reason = operation.summary;
-        group.summary = `${d.outcome === "cancelled" ? "Cancelled" : "Stopped"}${reason ? ` · ${reason}` : ""}`;
-      } else if (complete) {
-        group.state = "completed";
-      }
-
-      continue;
-    }
-
-    if (presentation.stream) {
-      const stream = presentation.stream;
-      const parent = `${e.task_id}:${stream.id}`;
-
-      let group = streams.get(parent);
-
-      if (!group || stream.started) {
-        group = add(e, "stream", "Responding", "running");
-        streams.set(parent, group);
-        const id = stream.messageId;
-        if (id) messages.set(`${e.task_id}:${id}`, group);
-      } else {
-        group.events.push(e);
-      }
-
-      if (stream.completed) {
-        group.state = "completed";
-        streams.delete(parent);
-      }
-
-      continue;
-    }
-
-    if ((e.type === "agent.message" || e.type === "agent.content") && !failed) {
-      const nativeId = presentation.messageId;
-
-      const childAgent = childLabel(message?.agent_origin);
-      const author = message?.role === "user" ? "You" : "Assistant";
-      const title = childAgent ? "Message" : author;
-
-      const id = nativeId ? `${e.task_id}:${nativeId}` : undefined;
-      const existing = id ? messages.get(id) : undefined;
-      let group: ActivityGroup;
-
-      if (existing) {
-        group = existing;
-        existing.events.push(e);
-        existing.kind = "message";
-        existing.state = "completed";
-        existing.title = title;
-      } else {
-        group = add(e, "message", title, "completed");
-
-        if (id) messages.set(id, group);
-      }
-
-      group.childAgent ??= childAgent;
-
-      // A thinking marker immediately before an assistant message is
-      // redundant when that message already contains its own thinking disclosure.
-      // Keep the marker in the message's debug events so it remains inspectable.
-      if (
-        message?.role !== "user" &&
-        presentation.hasThinking &&
-        previousRow?.events[0].task_id === e.task_id &&
-        onlyThinkingSignals(previousRow)
-      ) {
-        absorb(group, previousRow);
-      }
-
-      continue;
-    }
-
-    if (reply) {
-      const completed = completedTurns.get(e.task_id);
-      completedTurns.delete(e.task_id);
-
-      // Keep repeated result text on the reply row, not the completion row.
-      if (completed && completed.summary === reply.text) {
-        completed.summary = undefined;
-      }
-    }
-
-    if (quiet && !failed) {
-      const joinable = !ownsStatusRow(e) && !boundaries.has(key);
-      const first = adjacentStatus?.events[0];
-
-      // Every event in a joined status row shares its first event's kind of update.
-      if (
-        joinable &&
-        first &&
-        adjacentStatus &&
-        first.task_id === e.task_id &&
-        thinkingSignal(e) === thinkingSignal(first) &&
-        (key === "rate_limit_event") ===
-          (activityKind(first) === "rate_limit_event")
-      ) {
-        adjacentStatus.events.push(e);
-        adjacentStatus.title = statusTitle(e);
-        adjacentRow = adjacentStatus;
-      } else {
-        adjacentRow = add(e, "status", statusTitle(e));
-        adjacentStatus = joinable ? adjacentRow : undefined;
-      }
-
-      continue;
-    }
-
-    const group = add(
-      e,
-      "event",
-      eventRowTitle(e, key, presentation.title),
-      eventRowState(e),
-    );
-
-    group.summary =
-      presentation.summary ??
-      (failed ? failureSummary(e) : undefined) ??
-      serviceSummary(e) ??
-      eventPayload(e, "agent.completed")?.result ??
-      eventPayload(e, "task.instruction")?.message ??
-      (toolCompleted ? contentText(toolCompleted.content) : undefined) ??
-      string(
-        d.text ??
-          d.summary ??
-          d.description ??
-          d.message ??
-          d.error ??
-          d.result,
-      ) ??
-      (Array.isArray(d.errors) ? d.errors.map(String).join("; ") : undefined);
-
-    // Replies and compaction summaries carry their own text, so no summary repeats it.
+    // Keep the preceding marker inspectable inside the message's own thinking disclosure.
     if (
-      replyText(e) !== undefined ||
-      compactionSummary(e) !== undefined ||
-      thinkingSignal(e)
+      message?.role !== "user" &&
+      e.presentation?.hasThinking &&
+      previous?.events[0].task_id === e.task_id &&
+      previous.events.every(thinkingSignal)
     ) {
-      group.summary = undefined;
+      absorb(group, previous);
     }
+  }
+
+  function statusRow(e: Event, previous?: ActivityGroup) {
+    const first = previous?.events[0];
+
+    if (
+      previous?.kind === "status" &&
+      first &&
+      first.task_id === e.task_id &&
+      !ownsStatusRow(first) &&
+      !ownsStatusRow(e) &&
+      thinkingSignal(e) === thinkingSignal(first) &&
+      (activityKind(e) === "rate_limit_event") ===
+        (activityKind(first) === "rate_limit_event")
+    ) {
+      previous.events.push(e);
+      previous.title = statusTitle(e);
+
+      return previous;
+    }
+
+    return add(e, "status", statusTitle(e));
+  }
+
+  function eventRow(
+    e: Event,
+    key: string,
+    failed: boolean,
+    previous?: ActivityGroup,
+  ) {
+    const summary = eventSummary(e, failed);
+    const title = eventRowTitle(e, key, failed);
+
+    if (
+      !failed &&
+      previous?.kind === "event" &&
+      repeats(previous, e, key, summary)
+    ) {
+      previous.events.push(e);
+
+      previous.title = thinkingSignal(e)
+        ? "Thinking…"
+        : `${title} · ${previous.events.length} events`;
+
+      return previous;
+    }
+
+    const state = e.presentation?.warning ? "warning" : "info";
+
+    const group = add(e, "event", title, failed ? "failed" : state);
+
+    group.summary = summary;
 
     if (e.type === "agent.completed" && !failed) {
       completedTurns.set(e.task_id, group);
-    } else if (boundaries.has(key)) {
-      completedTurns.delete(e.task_id);
     }
 
-    // A reply that repeats a command's output takes in its row.
+    if (key === "local_command_output") commandOutputs.set(e.task_id, group);
+
+    const reply = eventPayload(e, "agent.reply");
+
     if (reply) {
+      const completed = completedTurns.get(e.task_id);
       const output = commandOutputs.get(e.task_id);
+      completedTurns.delete(e.task_id);
       commandOutputs.delete(e.task_id);
-
-      if (output?.summary?.trim() === reply.text.trim()) {
-        absorb(group, output);
-      }
+      if (completed?.summary === reply.text) completed.summary = undefined;
+      if (output?.summary?.trim() === reply.text.trim()) absorb(group, output);
     }
 
-    // Generic updates need matching readable summaries; SDK messages and actionable
-    // transitions retain their own rows. Every raw event remains inspectable.
-    if (
+    return group;
+  }
+
+  let adjacent: ActivityGroup | undefined;
+
+  for (const e of events.toSorted((a, b) => a.id - b.id)) {
+    const key = activityKind(e);
+    const failed = activityFailed(e);
+    const previous = adjacent;
+    // Even an update to a previous operation interrupts consecutive rows.
+    adjacent = undefined;
+    if (boundaries.has(key)) closeTurn(e.task_id, key);
+    if (operationRow(e, failed)) continue;
+
+    if (e.presentation?.stream) {
+      streamRow(e, e.presentation.stream);
+    } else if (
       !failed &&
-      !boundaries.has(key) &&
-      key !== "assistant" &&
-      key !== "user" &&
-      key !== "agent.input_required" &&
-      key !== "agent.input_submitted"
+      (e.type === "agent.message" || e.type === "agent.content")
     ) {
-      if (
-        previousRow?.kind === "event" &&
-        previousRow.events[0].task_id === e.task_id &&
-        activityKind(previousRow.events[0]) === key &&
-        activityPresentation(previousRow.events[0]).title ===
-          presentation.title &&
-        (thinkingSignal(e) ||
-          (group.summary !== undefined &&
-            previousRow.summary === group.summary))
-      ) {
-        groups.pop();
-        previousRow.events.push(e);
-        const count = previousRow.events.length;
-
-        previousRow.title = thinkingSignal(e)
-          ? "Thinking…"
-          : `${presentation.title ?? sentence(key)} · ${count} events`;
-
-        adjacentRow = previousRow;
-      } else {
-        adjacentRow = group;
-      }
-    }
-
-    // The row the output ended up in, which may have taken in an equal one.
-    if (key === "local_command_output") {
-      commandOutputs.set(e.task_id, adjacentRow ?? group);
+      messageRow(e, previous);
+    } else if (!failed && isQuiet(e)) {
+      adjacent = statusRow(e, previous);
+    } else {
+      adjacent = eventRow(e, key, failed, previous);
     }
   }
 

@@ -278,7 +278,7 @@ test("Activity user messages use literal Chat bubbles and parent messages render
           {
             message_id: "follow-up",
             from: "user",
-            message: "Follow `up`",
+            message: "Check `saveUpload` callers",
             delivery: "queue",
           },
           "bubble-instruction",
@@ -303,7 +303,7 @@ test("Activity user messages use literal Chat bubbles and parent messages render
         '.chat-message[data-from="user"] .chat-bubble',
       ),
     ].map((bubble) => bubble.textContent),
-  ).toEqual([text, "Follow `up`"]);
+  ).toEqual([text, "Check `saveUpload` callers"]);
 
   const parent = getElement(
     view.container,
@@ -436,6 +436,45 @@ test("rate-limit rows omit windows without valid utilization", (t) => {
   );
 
   expect(view.container.querySelector(".activity-group-stats")).toBeNull();
+});
+
+test("only the latest completion shows the accumulated runtime", (t) => {
+  t.onTestFinished(cleanup);
+
+  const task = {
+    ...buildTask("task"),
+    turn: 2,
+    status: "completed" as const,
+    runtime_ms: 540_000,
+  };
+
+  const first = event("task.completed", {}, "first-finish");
+  const queued = event("task.queued", {}, "follow-up");
+  const second = event("task.completed", {}, "second-finish");
+
+  const view = render(
+    createElement(GroupedEventList, {
+      task: { ...task, turn: 1, status: "queued", runtime_ms: 180_000 },
+      events: [first, queued],
+    }),
+  );
+
+  const titles = () =>
+    view.getAllByText(/^Task completed/).map((row) => row.textContent);
+
+  expect(titles()).toEqual(["Task completed after 3m 00s"]);
+
+  view.rerender(
+    createElement(GroupedEventList, { task, events: [first, queued, second] }),
+  );
+
+  expect(titles()).toEqual(["Task completed", "Task completed after 9m 00s"]);
+
+  view.rerender(
+    createElement(GroupedEventList, { task, turn: 1, events: [first] }),
+  );
+
+  expect(titles()).toEqual(["Task completed"]);
 });
 
 test("a turn completion shows stats and keeps its result in raw JSON", (t) => {

@@ -1,78 +1,47 @@
-import { mergeProps } from "@base-ui/react/merge-props";
-import { useRender } from "@base-ui/react/use-render";
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ComponentProps } from "react";
 
-export type TimelineStatus =
-  "running" | "completed" | "failed" | "warning" | "info";
+import type { ActivityGroupState } from "../../../../core/shared/tasks/activity/activity-events.ts";
 
-type TimelineState = { trimmed: boolean };
+const ItemStatus = createContext<ActivityGroupState>("info");
 
-type TimelineItemState = {
-  status: TimelineStatus;
+type TimelineItemProps = ComponentProps<"article"> & {
+  status?: ActivityGroupState;
   first: boolean;
   last: boolean;
 };
 
-// Lets a dot match its item's status without repeating the prop.
-const ItemStatus = createContext<TimelineStatus>("info");
-
-type TimelineProps = useRender.ComponentProps<"div", TimelineState> & {
-  /** Older items were dropped, so the rail fades out past the last marker. */
-  trimmed?: boolean;
-};
-
-/**
- * A vertical rail that runs between the first and last item markers.
- * State becomes data attributes (`data-trimmed`, `data-first`, `data-status`) for styling.
- */
-export function Timeline({
-  render,
-  ref,
-  trimmed = false,
-  ...props
-}: TimelineProps) {
-  return useRender({
-    render,
-    ref,
-    state: { trimmed },
-    props: mergeProps<"div">({ className: "timeline" }, props),
-  });
-}
-
-/** One entry; `first` and `last` stop the rail at this item's marker. */
+/** The first and last markers bound the rail. */
 export function TimelineItem({
-  render,
-  ref,
+  className,
   status = "info",
-  first = false,
-  last = false,
+  first,
+  last,
   ...props
-}: useRender.ComponentProps<"div", TimelineItemState> &
-  Partial<TimelineItemState>) {
-  const element = useRender({
-    render,
-    ref,
-    state: { status, first, last },
-    props: mergeProps<"div">({ className: "timeline-item" }, props),
-  });
-
-  return <ItemStatus.Provider value={status}>{element}</ItemStatus.Provider>;
+}: TimelineItemProps) {
+  return (
+    <ItemStatus value={status}>
+      <article
+        {...props}
+        className={className ? `timeline-item ${className}` : "timeline-item"}
+        data-status={status}
+        data-first={first || undefined}
+        data-last={last || undefined}
+      />
+    </ItemStatus>
+  );
 }
 
-/** The item's marker; place it at the start of the item's first line. */
 export function TimelineDot({
-  render,
-  ref,
-  ...props
-}: useRender.ComponentProps<"span", { status: TimelineStatus }>) {
-  return useRender({
-    render,
-    ref,
-    defaultTagName: "span",
-    state: { status: useContext(ItemStatus) },
-    props: mergeProps<"span">(
-      { className: "timeline-dot", "aria-hidden": true },
-      props,
-    ),
-  });
+  className,
+  children,
+}: Pick<ComponentProps<"span">, "className" | "children">) {
+  return (
+    <span
+      className={className ? `timeline-dot ${className}` : "timeline-dot"}
+      aria-hidden
+      data-status={useContext(ItemStatus)}
+    >
+      {children}
+    </span>
+  );
 }

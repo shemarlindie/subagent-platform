@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  test,
+  vi,
+  type TestContext,
+} from "vitest";
 
 import type { ReadingState } from "./reading-state.ts";
 import { useReadingScroll } from "./use-reading-scroll.ts";
@@ -428,7 +435,7 @@ test("scroll to latest uses the shared inspector scroller", () => {
 });
 
 /** Runs animation frames on fake timers. `advance` plays `ms` of them. */
-function useFrames(t: { onTestFinished(fn: () => void): void }) {
+function fakeFrames(t: TestContext) {
   vi.useFakeTimers({
     toFake: [
       "setTimeout",
@@ -458,7 +465,7 @@ function allowGlides(viewport: HTMLElement) {
 }
 
 test("a smooth return stays pinned until the reader takes over", (t) => {
-  const advance = useFrames(t);
+  const advance = fakeFrames(t);
   const reading: ReadingState = {};
   const view = render(createElement(Chat, { reading, items }));
   const viewport = view.getByTestId("chat");
@@ -491,7 +498,7 @@ test("a smooth return stays pinned until the reader takes over", (t) => {
 });
 
 test("new content finishes a smooth return at the live edge", (t) => {
-  useFrames(t);
+  fakeFrames(t);
   const reading: ReadingState = {};
   const view = render(createElement(Chat, { reading, items }));
   const viewport = view.getByTestId("chat");
@@ -511,13 +518,19 @@ test("new content finishes a smooth return at the live edge", (t) => {
   ).toBeNull();
 });
 
-test("following smoothly glides to new replies and keeps its speed through a retarget", (t) => {
-  const advance = useFrames(t);
+function followingChat(t: TestContext) {
+  const advance = fakeFrames(t);
   const reading: ReadingState = {};
   const props = { reading, follow: true };
   const view = render(createElement(Chat, { ...props, items }));
   const viewport = view.getByTestId("chat");
   allowGlides(viewport);
+
+  return { advance, props, view, viewport };
+}
+
+test("following smoothly glides to new replies and keeps its speed through a retarget", (t) => {
+  const { advance, props, view, viewport } = followingChat(t);
 
   assert.equal(viewport.scrollTop, 400, "The first layout jumps");
   view.rerender(createElement(Chat, { ...props, items: [...items, "g"] }));
@@ -564,12 +577,7 @@ test("following smoothly glides to new replies and keeps its speed through a ret
 });
 
 test("a reader scroll toward the end during a glide keeps their position", (t) => {
-  const advance = useFrames(t);
-  const reading: ReadingState = {};
-  const props = { reading, follow: true };
-  const view = render(createElement(Chat, { ...props, items }));
-  const viewport = view.getByTestId("chat");
-  allowGlides(viewport);
+  const { advance, props, view, viewport } = followingChat(t);
   const more = [...items, "g", "h", "i"];
   view.rerender(createElement(Chat, { ...props, items: more }));
   advance(50);
@@ -588,12 +596,7 @@ test("a reader scroll toward the end during a glide keeps their position", (t) =
 });
 
 test("a shrinking row's clamp during a glide keeps following", (t) => {
-  const advance = useFrames(t);
-  const reading: ReadingState = {};
-  const props = { reading, follow: true };
-  const view = render(createElement(Chat, { ...props, items }));
-  const viewport = view.getByTestId("chat");
-  allowGlides(viewport);
+  const { advance, props, view, viewport } = followingChat(t);
   view.rerender(createElement(Chat, { ...props, items: [...items, "g"] }));
   advance(100);
   const gliding = viewport.scrollTop;
@@ -615,12 +618,7 @@ test("a shrinking row's clamp during a glide keeps following", (t) => {
 test.for(["wheel", "keyboard"] as const)(
   "%s reading intent releases following before a content resize",
   (gesture, t) => {
-    const advance = useFrames(t);
-    const reading: ReadingState = {};
-    const props = { reading, follow: true };
-    const view = render(createElement(Chat, { ...props, items }));
-    const viewport = view.getByTestId("chat");
-    allowGlides(viewport);
+    const { advance, props, view, viewport } = followingChat(t);
     view.rerender(createElement(Chat, { ...props, items: [...items, "g"] }));
 
     const button = () =>
@@ -652,12 +650,7 @@ test.for(["wheel", "keyboard"] as const)(
 );
 
 test("an upward scroll still near the end does not resume following", (t) => {
-  const advance = useFrames(t);
-  const reading: ReadingState = {};
-  const props = { reading, follow: true };
-  const view = render(createElement(Chat, { ...props, items }));
-  const viewport = view.getByTestId("chat");
-  allowGlides(viewport);
+  const { advance, props, view, viewport } = followingChat(t);
 
   const button = () =>
     view.queryByRole("button", { name: "Scroll to latest message" });

@@ -9,47 +9,12 @@
       "count": 1
     }
   },
-  "src/core/shared/tasks/activity/activity-status.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/core/shared/tasks/activity/activity-timeline.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/panel/features/delegation/delegate-form.tsx": {
     "complexity": {
       "count": 1
     }
   },
   "src/panel/features/delegation/fields/model-fields.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/panel/features/tasks/activity/activity-content.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/panel/features/tasks/activity/activity-group-card.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/panel/features/tasks/activity/event-list.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/panel/features/tasks/evidence/evidence-tabs.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/panel/features/tasks/inspector/task-inspector.tsx": {
     "complexity": {
       "count": 1
     }
