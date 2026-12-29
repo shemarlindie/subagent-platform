@@ -1,14 +1,15 @@
+import type { SharedSettings } from "../../../shared/settings/settings-schema.ts";
 import {
   approvalRank,
+  type ApprovalDecider,
   type InputAuthority,
   type Start,
   type Task,
 } from "../../../shared/tasks/model.ts";
-import type { Settings } from "../settings/settings.ts";
 
-interface TaskPreparation {
+export interface TaskPreparation {
   input: Start;
-  defaults: ReturnType<Settings["shared"]>;
+  defaults: SharedSettings;
   authority: InputAuthority;
 }
 
@@ -22,7 +23,7 @@ export interface ProviderTaskPolicy {
       "provider_options" | "approval_mode" | "model" | "reasoning_effort"
     >
   >;
-  /** Undefined asks the configured decision-maker; questions always bypass automatic decisions. */
+  /** Called only for permissions. Undefined asks the configured decision maker. */
   decideInput(task: Task, tool: string): boolean | undefined;
   parentMayApprove(task: Task): boolean;
   inputKind(tool: string): "question" | "permission";
@@ -40,9 +41,34 @@ export interface ProviderTaskPolicy {
   ): string | undefined;
 }
 
+function inputKind(tool: string) {
+  return tool === "AskUserQuestion" ? "question" : "permission";
+}
+
+/** Native workers forward requests their own permission checks left open. */
+export const nativeInputPolicy = { inputKind, decideInput: () => undefined };
+
+/** A parent can take over approvals only when the user has allowed it. */
+export function approvalDecider(
+  { authority, defaults }: TaskPreparation,
+  requested: ApprovalDecider | undefined,
+) {
+  const saved = defaults.approvals.decider;
+
+  if (
+    authority !== "user" &&
+    requested === "parent_agent" &&
+    saved !== requested
+  ) {
+    throw new Error("Parent approval requires user authorization in settings.");
+  }
+
+  return requested ?? saved;
+}
+
 /** Whole-execution approval policy for providers without native per-tool permission handling. */
 export const executionTaskPolicy: ProviderTaskPolicy = {
-  inputKind: (tool) => (tool === "AskUserQuestion" ? "question" : "permission"),
+  inputKind,
   prepareStart({ input, defaults, authority }) {
     if (Object.keys(input.provider_options?.[input.provider] ?? {}).length) {
       throw new Error("Provider does not accept task options");
@@ -60,8 +86,7 @@ export const executionTaskPolicy: ProviderTaskPolicy = {
 
     return { approval_mode };
   },
-  decideInput(task, tool) {
-    if (tool === "AskUserQuestion") return undefined;
+  decideInput(task) {
     if (task.approval_mode === "auto_approve") return true;
     if (task.approval_mode === "deny") return false;
 
