@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect } from "vitest";
+import { expect, type TestContext } from "vitest";
 
 import { mergeSettings } from "../../src/core/shared/settings/settings-schema.ts";
 import {
@@ -265,68 +265,80 @@ test("Git updates preserve the default worktree and edited revision", async (t) 
   assert.equal(args.revision, "topic");
 });
 
+async function linkedDraft(t: TestContext) {
+  const { controller, transport, user } = await setup(
+    t,
+    (transport) => {
+      transport.projects.push(
+        { repository: "/repo/b", kind: "repository" },
+        {
+          repository: "/repo/linked",
+          project: "/repo/b",
+          kind: "repository",
+          git: "no_commits",
+        },
+      );
+
+      transport.tasks.push({
+        ...task("linked", "/repo/linked"),
+        project: "/repo/b",
+      });
+
+      for (const worker of transport.workers) {
+        worker.profiles.push("implementer");
+      }
+
+      const codex = {
+        provider: "codex",
+        profiles: ["implementer", "reviewer"],
+        capabilities: { cost_budget: false },
+        models: [{ value: "gpt-x", displayName: "GPT X", description: "" }],
+      };
+
+      transport.workers.push(codex);
+
+      transport.settings = mergeSettings(transport.settings, {
+        task: {
+          worker_profile: "implementer",
+          budget: { max_cost_usd: { enabled: true, amount: 5 } },
+        },
+        approvals: { decider: "parent_agent" },
+        providers: {
+          claude: { permission_mode: "bypassPermissions", sandbox: true },
+        },
+      });
+    },
+    { conversation: "chat", start: false },
+  );
+
+  await act(async () => {
+    controller.applyScope(
+      {
+        panel_scope: {
+          conversation_id: "chat",
+          repository: "/repo/linked",
+          project: "/repo/b",
+          revision: "topic",
+        },
+      },
+      false,
+    );
+
+    await controller.start();
+  });
+
+  await user.click(screen.getByRole("button", { name: "New task" }));
+
+  const message = await screen.findByRole("textbox", { name: "Task message" });
+  await pasteText(user, message, "Check this checkout");
+
+  return { controller, transport, user, message };
+}
+
 test.for(["reopen", "reload"] as const)(
   "New task keeps edits and applies current defaults on %s",
   async (action, t) => {
-    const { controller, transport, user } = await setup(
-      t,
-      (transport) => {
-        transport.projects.push(
-          { repository: "/repo/b", kind: "repository" },
-          {
-            repository: "/repo/linked",
-            project: "/repo/b",
-            kind: "repository",
-            git: "no_commits",
-          },
-        );
-
-        transport.tasks.push({
-          ...task("linked", "/repo/linked"),
-          project: "/repo/b",
-        });
-
-        for (const worker of transport.workers) {
-          worker.profiles.push("implementer");
-        }
-
-        transport.settings = mergeSettings(transport.settings, {
-          task: {
-            worker_profile: "implementer",
-            budget: { max_cost_usd: { enabled: true, amount: 5 } },
-          },
-          approvals: { decider: "parent_agent" },
-          providers: {
-            claude: { permission_mode: "bypassPermissions", sandbox: true },
-          },
-        });
-      },
-      { conversation: "chat", start: false },
-    );
-
-    await act(async () => {
-      controller.applyScope(
-        {
-          panel_scope: {
-            conversation_id: "chat",
-            repository: "/repo/linked",
-            project: "/repo/b",
-            revision: "topic",
-          },
-        },
-        false,
-      );
-
-      await controller.start();
-    });
-
-    await user.click(screen.getByRole("button", { name: "New task" }));
-
-    const message = await screen.findByRole("textbox", {
-      name: "Task message",
-    });
-
-    await pasteText(user, message, "Check this checkout");
+    const { controller, transport, user, message } = await linkedDraft(t);
 
     transport.settings = mergeSettings(transport.settings, {
       task: {
@@ -372,3 +384,36 @@ test.for(["reopen", "reload"] as const)(
     });
   },
 );
+
+test("More options keeps the chosen checkout and model while applying current defaults", async (t) => {
+  const { transport, user } = await linkedDraft(t);
+
+  await user.click(screen.getByRole("combobox", { name: /^Project:/ }));
+  await user.click(await screen.findByRole("option", { name: /\/repo\/b$/ }));
+  await user.click(screen.getByRole("button", { name: /^Edit / }));
+  await user.click(screen.getByRole("combobox", { name: /^Model:/ }));
+  await user.click(await screen.findByRole("option", { name: /GPT X/ }));
+  await screen.findByRole("combobox", { name: "Permission mode: Ask" });
+
+  transport.settings = mergeSettings(transport.settings, {
+    task: {
+      worker_profile: "reviewer",
+      workspace_strategy: "worktree",
+      budget: { max_cost_usd: { enabled: false } },
+    },
+  });
+
+  await user.click(screen.getByRole("button", { name: "More options…" }));
+  await user.click(await screen.findByRole("button", { name: "Start task" }));
+
+  const { args } = await startedTask(transport);
+
+  expect(args).toMatchObject({
+    repository: "/repo/b",
+    revision: "HEAD",
+    worker_profile: "reviewer",
+    provider: "codex",
+    model: "gpt-x",
+    provider_options: { codex: { permission_profile: "read-only" } },
+  });
+});

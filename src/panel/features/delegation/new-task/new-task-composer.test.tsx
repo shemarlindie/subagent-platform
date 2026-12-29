@@ -802,24 +802,6 @@ test("Default restores the profile’s worker and permissions", async () => {
   ]);
 });
 
-test("Advanced receives the draft’s profile, tagged model, and permission provider", async () => {
-  const composer = setup(ready, { workers: claudeAndCodex });
-  const { controller, view, user } = composer;
-  const delegate = vi.spyOn(controller, "delegate").mockResolvedValue();
-
-  await user.click(view.getByRole("button", { name: /^Edit / }));
-  await pick(composer, "Model", "GPT X");
-  await user.click(view.getByRole("button", { name: "More options…" }));
-
-  await waitFor(() =>
-    expect(delegate.mock.calls[0]?.[0]).toMatchObject({
-      profile: "implementer",
-      model: "codex:gpt-x",
-      permission_provider: "codex",
-    }),
-  );
-});
-
 test("Escape in an empty composer returns to the task list", async () => {
   const { view, user, back } = setup();
 
