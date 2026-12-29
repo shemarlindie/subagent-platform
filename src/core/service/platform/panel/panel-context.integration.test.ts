@@ -702,7 +702,7 @@ test("paged task lists take read completed tasks by cursor, ties included, and s
   // they were made in orders them. The list runs newest first.
   const done = Array.from({ length: 30 }, (_, i) => {
     const id = `done_${String(i).padStart(2, "0")}`;
-    const text = id === "done_03" ? "Fix the needle" : "Review";
+    const text = id === "done_03" ? "Fix needle://task" : "Review://batch";
 
     // One page spans both the main checkout and a linked checkout.
     f.seed(id, i % 2 ? a : join(f.dir, "linked"), {
@@ -744,11 +744,11 @@ test("paged task lists take read completed tasks by cursor, ties included, and s
   });
 
   // A search finds a task past the first page, and counts what it leaves out.
-  const needle = read({ search: "NEEDLE" });
+  const needle = read({ search: "NEEDLE://TASK" });
   assert.deepEqual(needle.tasks, ["running", "done_03"]);
   assert.deepEqual(needle.read_completed, { [a]: 29 });
 
-  const review = read({ search: "review" });
+  const review = read({ search: "review://batch" });
   assert.equal(review.tasks.length, 26);
   assert.deepEqual(review.read_completed, { [a]: 5 });
   assert.deepEqual(review.read_completed_matching, { [a]: 4 });
