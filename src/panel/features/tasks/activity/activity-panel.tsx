@@ -8,6 +8,7 @@ import {
 import { useSessionState } from "../../../app/state/session/use-session-state.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { LoadingSwap } from "../../../shared/components/loading-skeleton/loading-swap.tsx";
+import type { UserDateTimePreferences } from "../../../shared/utils/user-date-time.ts";
 import { messageAttachments } from "../chat/chat-state.ts";
 import { ActivitySkeleton } from "./activity-skeleton.tsx";
 import {
@@ -18,10 +19,18 @@ import {
 import { EventList } from "./event-list.tsx";
 import { TurnActivityBanner } from "./turn-activity-banner.tsx";
 
-type ActivityPanelProps = { task?: Task; taskId: string };
+type ActivityPanelProps = {
+  task?: Task;
+  taskId: string;
+  preferences: UserDateTimePreferences;
+};
 
 /** Keep the latest list mounted and inactive while a separate turn loads. */
-export function ActivityPanel({ task, taskId }: ActivityPanelProps) {
+export function ActivityPanel({
+  task,
+  taskId,
+  preferences,
+}: ActivityPanelProps) {
   const controller = useController();
 
   const {
@@ -31,7 +40,6 @@ export function ActivityPanel({ task, taskId }: ActivityPanelProps) {
     droppedEvents,
     loadingTaskHistory,
     chat,
-    host,
   } = useSnapshot([
     "tab",
     "activityFocus",
@@ -39,7 +47,6 @@ export function ActivityPanel({ task, taskId }: ActivityPanelProps) {
     "droppedEvents",
     "loadingTaskHistory",
     "chat",
-    "host",
   ]);
 
   // Chat reads messages with their attachments, which Activity lists too.
@@ -106,7 +113,7 @@ export function ActivityPanel({ task, taskId }: ActivityPanelProps) {
               reading={turn === undefined ? reading : undefined}
               {...view}
               attachments={attachments}
-              preferences={host}
+              preferences={preferences}
               active={tab === "activity" && !loadingTurn}
               running={
                 !range && task.status === "running" && !task.pending_input

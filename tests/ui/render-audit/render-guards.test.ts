@@ -136,7 +136,15 @@ test("unread and host changes leave the shell's pages alone", async (t) => {
   const host = await run(t, "The host's state changes");
 
   expect(renders(host.renders, "AppShell")).toHaveLength(1);
-  expect(renders(host.renders, "PageOutlet")).toEqual([]);
+
+  for (const name of [
+    "PageOutlet",
+    "EvidenceTabs",
+    "ActivityPanel",
+    "GroupCard",
+  ]) {
+    expect(renders(host.renders, name), name).toEqual([]);
+  }
 });
 
 test("the selected task's runtime updates one Activity card and no Chat message or queue", async (t) => {

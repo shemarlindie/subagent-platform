@@ -4,7 +4,7 @@ import {
   useController,
   useSnapshot,
 } from "../../../app/state/controller-context.tsx";
-import type { Tab, Task } from "../../../app/state/types.ts";
+import type { Snapshot, Tab, Task } from "../../../app/state/types.ts";
 import { TabList } from "../../../shared/components/tabs/tab-list.tsx";
 import { useActiveTabInView } from "../../../shared/components/tabs/use-active-tab-in-view.ts";
 import {
@@ -20,6 +20,10 @@ import {
 } from "../shared/use-task-file-opener.ts";
 import { canOpenTaskFiles } from "../task-workspace.ts";
 
+function dateTimePreferences({ host }: Snapshot) {
+  return { locale: host.locale, timeZone: host.timeZone };
+}
+
 type EvidenceTabsProps = { task?: Task; taskId: string };
 
 /** Keeps one tab shell mounted while only its header or content changes with data. */
@@ -30,12 +34,12 @@ export function EvidenceTabs({ task, taskId }: EvidenceTabsProps) {
   const openWorkspaceFile = useTaskFileOpener(taskId);
   const openCitation = useHostFileOpener();
 
-  const { tab, host, loadingTaskHistory } = useSnapshot([
+  const { tab, loadingTaskHistory } = useSnapshot([
     "tab",
-    "host",
     "loadingTaskHistory",
   ]);
 
+  const preferences = useSnapshot(dateTimePreferences);
   const available = useSnapshot((state) => canOpenTaskFiles(state, task));
   const openFile = available ? openWorkspaceFile : undefined;
 
@@ -69,13 +73,17 @@ export function EvidenceTabs({ task, taskId }: EvidenceTabsProps) {
           >
             <ChatPanel task={task} taskId={taskId} />
           </Tabs.Panel>
-          <ActivityPanel task={task} taskId={taskId} />
+          <ActivityPanel
+            task={task}
+            taskId={taskId}
+            preferences={preferences}
+          />
         </FileLinkContext>
         <Tabs.Panel
           value="details"
           aria-busy={(!task && tab === "details") || undefined}
         >
-          <TaskDetails task={task} preferences={host} />
+          <TaskDetails task={task} preferences={preferences} />
         </Tabs.Panel>
       </Tabs.Root>
     </FileCitationContext>
