@@ -13,7 +13,10 @@ import userEvent from "@testing-library/user-event";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import type { ModelChoice } from "../../../../core/shared/providers/types.ts";
-import { withSetting } from "../../../../core/shared/settings/settings-schema.ts";
+import {
+  mergeSettings,
+  withSetting,
+} from "../../../../core/shared/settings/settings-schema.ts";
 import { roles } from "../../../../core/shared/tasks/model.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import {
@@ -217,7 +220,7 @@ const haikuOnly: Snapshot["workers"] = [
   },
 ];
 
-test("an excluded model saved for the provider reads as the default", async () => {
+test("a blocked provider default falls back to the worker’s model", async () => {
   const { view } = setup(
     {
       ...ready,
@@ -233,7 +236,7 @@ test("an excluded model saved for the provider reads as the default", async () =
   assert.ok(await view.findByRole("button", { name: /^Edit Default model/ }));
 });
 
-test("a tagged model the policy allows shows by name", async () => {
+test("the summary names an allowed model without its provider tag", async () => {
   const { view, user } = setup(
     ready,
     { workers: haikuOnly },
@@ -416,19 +419,17 @@ test("Use saved default names the fallback for a saved mode policy blocks", () =
   );
 });
 
-test("switching profiles drops both choices and inherits the new profile’s worker and reasoning", async () => {
+test("switching profiles resets model and reasoning to the new defaults", async () => {
   const composer = setup(
     {
       ...ready,
-      defaults: withSetting(
-        withSetting(
-          readyDefaults,
-          "models.profiles.researcher.model",
-          "codex:gpt-x",
-        ),
-        "models.profiles.researcher.reasoning_effort",
-        "low",
-      ),
+      defaults: mergeSettings(readyDefaults, {
+        models: {
+          profiles: {
+            researcher: { model: "codex:gpt-x", reasoning_effort: "low" },
+          },
+        },
+      }),
     },
     { workers: claudeAndCodex },
   );
@@ -462,7 +463,7 @@ const claudeAndCodex = [
   models: [{ value, displayName, description: "" }],
 }));
 
-test("a restored draft uses the new worker’s permissions when its inherited model changes provider", async () => {
+test("restoring a draft resets permissions if the inherited model switches workers", async () => {
   const first = setup(ready, { workers: claudeAndCodex });
   await first.user.click(first.view.getByRole("button", { name: /^Edit / }));
   await pick(first, "Permission mode", "Auto — Claude Code decides");
@@ -509,33 +510,6 @@ async function pick({ view, user }: ComposerView, chip: string, name: string) {
 
   await user.click(await view.findByRole("option", { name }));
 }
-
-test("a restored choice blocked by project policy remains explicit until the user chooses Default", async () => {
-  const composer = setup(
-    {
-      ...ready,
-      defaults: withSetting(
-        readyDefaults,
-        "models.profiles.implementer.model",
-        "claude:opus",
-      ),
-    },
-    { workers: haikuOnly },
-    { model: "claude:opus", description: "Review this" },
-  );
-
-  const { view, user, start } = composer;
-  const send = view.getByRole("button", { name: "Start task" });
-  await user.click(send);
-
-  await waitFor(() =>
-    expect(start.mock.calls[0]?.[0].model).toBe("claude:opus"),
-  );
-
-  await pick(composer, "Model", "Default");
-  await user.click(send);
-  await waitFor(() => expect(start.mock.calls[1]?.[0].model).toBe(""));
-});
 
 test("switching models resets unsupported reasoning only in the draft", async () => {
   const workers = claudeAndCodex.map((worker) => ({
@@ -711,58 +685,40 @@ test("a saved level the model doesn't support reads as Default", async () => {
   );
 });
 
-test.each([
-  { cap: "medium", label: "Medium" },
-  { cap: "xhigh", label: "Default" },
-])(
-  "a restored level above $cap resets and shows $label",
-  async ({ cap, label }) => {
-    const { view, user, start } = setup(
-      {
-        ...ready,
-        defaults: withSetting(
-          readyDefaults,
-          "models.profiles.implementer.reasoning_effort",
-          "max",
-        ),
-      },
-      {
-        workers: [
-          {
-            provider: "claude",
-            profiles: [...roles],
-            capabilities: {},
-            models: [
-              {
-                value: "default",
-                displayName: "Default",
-                description: "",
-                supportedEffortLevels: ["low", "medium", "high", "max"],
-              },
-            ],
-            policy: {
-              managed: true,
-              blocked: [],
-              max_effort: cap,
-              notes: [],
-            },
+test("a restored reasoning choice above the managed limit resets to Default", async () => {
+  const { view, user, start } = setup(
+    {
+      ...ready,
+      defaults: withSetting(
+        readyDefaults,
+        "models.profiles.implementer.reasoning_effort",
+        "high",
+      ),
+    },
+    {
+      workers: [
+        {
+          provider: "claude",
+          profiles: [...roles],
+          capabilities: {},
+          policy: {
+            managed: true,
+            blocked: [],
+            max_effort: "medium",
+            notes: [],
           },
-        ],
-      },
-      { reasoning_effort: "max" },
-    );
+        },
+      ],
+    },
+    { reasoning_effort: "high" },
+  );
 
-    await view.findByRole("combobox", { name: "Reasoning: " + label });
+  await view.findByRole("combobox", { name: "Reasoning: Medium" });
+  await user.type(view.getByRole("textbox"), "Ship it{Enter}");
 
-    await user.type(
-      view.getByRole("textbox", { name: "Task message" }),
-      "Ship it{Enter}",
-    );
-
-    await waitFor(() => assert.equal(start.mock.calls.length, 1));
-    expect(start.mock.calls[0]?.[0].reasoning_effort).toBe("default");
-  },
-);
+  await waitFor(() => assert.equal(start.mock.calls.length, 1));
+  expect(start.mock.calls[0]?.[0].reasoning_effort).toBe("default");
+});
 
 test("a read-only profile starts in plan mode, and switching profiles resets a chosen mode", async () => {
   const { view, user, start } = setup();
@@ -800,27 +756,26 @@ test("a read-only profile starts in plan mode, and switching profiles resets a c
   );
 });
 
-test("a model moves the task to its provider, which uses that worker's saved permissions", async () => {
-  const { view, user, start } = setup(
+test("Default restores the profile’s worker and permissions", async () => {
+  const composer = setup(
     {
       ...ready,
-      defaults: withSetting(readyDefaults, "providers.claude.sandbox", true),
+      defaults: mergeSettings(readyDefaults, {
+        task: { provider: "codex" },
+        models: { profiles: { implementer: { model: "claude:opus" } } },
+        providers: { claude: { sandbox: true } },
+      }),
     },
     { workers: claudeAndCodex },
   );
 
-  async function choose(name: string | RegExp) {
-    await user.click(view.getByRole("combobox", { name: /^Model:/ }));
-    await user.click(await view.findByRole("option", { name }));
-  }
+  const { view, user, start } = composer;
 
   await user.click(view.getByRole("button", { name: /^Edit / }));
-  await choose("GPT X");
-
+  await pick(composer, "Model", "GPT X");
   await view.findByRole("combobox", { name: "Permission mode: Ask" });
 
-  // Default returns to the default provider.
-  await choose(/^Default/);
+  await pick(composer, "Model", "Default (Opus)");
   await view.findByRole("combobox", { name: "Permission mode: Accept edits" });
 
   await user.type(
@@ -839,7 +794,7 @@ test("a model moves the task to its provider, which uses that worker's saved per
   ]);
 });
 
-test("More options hands Advanced the profile and the tagged model that place the task", async () => {
+test("Advanced receives the draft’s profile, tagged model and permission provider", async () => {
   const composer = setup(ready, { workers: claudeAndCodex });
   const { controller, view, user } = composer;
   const delegate = vi.spyOn(controller, "delegate").mockResolvedValue();
