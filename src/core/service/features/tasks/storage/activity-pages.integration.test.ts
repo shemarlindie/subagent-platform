@@ -142,16 +142,21 @@ test("a service restart separates the interrupted turn from the next one", () =>
   store.event(task, "task.started", { turn: 1 });
   write(1);
   store.event(task, "task.interrupted", { reason: "service_restart" });
+  // A restart during startup has no task.started. Older services also omitted its number.
   store.event(task, "task.queued");
-  store.event(task, "task.started", { turn: 2 });
-  endTurn(store, task, 2);
+  store.event(task, "task.interrupted", { reason: "service_restart" });
+  store.event(task, "task.queued");
+  store.event(task, "task.interrupted", { reason: "service_restart", turn: 3 });
+  store.event(task, "task.queued");
 
   const pages = new ActivityPages(store);
   const log = everything(store, task.id);
 
   for (const [turn, expected] of [
     [1, log.slice(0, 3)],
-    [2, log.slice(3)],
+    [2, log.slice(3, 5)],
+    [3, log.slice(5, 7)],
+    [4, log.slice(7)],
   ] as const) {
     assert.deepEqual(pages.turn(task, turn).events, expected);
     assert.deepEqual(windowTurnActivity(log, turn).events, expected);

@@ -124,7 +124,7 @@ export class ActivityPages {
 
     if (ended === undefined) {
       // Separate type lookups use events_task_type instead of scanning all activity in ID order.
-      const markers = ["task.started", "task.interrupted"]
+      const markers = ["task.started", "task.turn_ended", "task.interrupted"]
         .flatMap((type) => this.store.eventsOfTypes(taskId, [type]))
         .sort((a, b) => a.id - b.id);
 

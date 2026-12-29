@@ -36,11 +36,13 @@ export function turnResults(events: Event[]) {
       end = view.data;
     } else if (
       view.type === "task.interrupted" &&
-      view.data.reason === "service_restart" &&
-      active !== undefined
+      view.data.reason === "service_restart"
     ) {
+      const turn = view.data.turn ?? active;
+      if (turn === undefined) continue;
+
       end = {
-        turn: active,
+        turn,
         outcome: "interrupted" as const,
         runtime_ms: null,
         cost_usd: null,

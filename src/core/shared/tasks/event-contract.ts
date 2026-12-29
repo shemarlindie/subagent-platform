@@ -37,6 +37,8 @@ interface TaskWorktreeRecreatedPayload {
 
 interface TaskInterruptedPayload {
   reason?: "service_restart";
+  /** A restart can interrupt startup before task.started. Older events omit the turn. */
+  turn?: number;
   error?: string;
 }
 

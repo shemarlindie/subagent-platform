@@ -168,9 +168,28 @@ export const TURN_CLOSE_STOPS = ["task.started", "task.turn_ended"];
 export function turnCloseIndex(events: Event[], turn: number) {
   const { outcomes } = turnResults(events);
 
-  const ended = events.findIndex(
-    (event) => outcomes.get(event.id)?.turn === turn,
-  );
+  // Older restarts during startup lack both a start and a number.
+  // Count back from the next numbered turn, even across repeated restarts.
+  let next: number | undefined;
+
+  const ended = events.findLastIndex((event) => {
+    const outcome = outcomes.get(event.id);
+
+    if (outcome) {
+      next = outcome.turn;
+    } else if (
+      next !== undefined &&
+      eventPayload(event, "task.interrupted")?.reason === "service_restart"
+    ) {
+      next--;
+    } else {
+      next = eventPayload(event, "task.started")?.turn ?? next;
+
+      return false;
+    }
+
+    return next === turn;
+  });
 
   if (ended === -1 || events[ended]?.type === "task.interrupted") return ended;
 
