@@ -138,11 +138,11 @@ export class CodexProvider implements Provider {
 
   async sessionDeletionStatus(task: Task) {
     try {
-      const result = await this.withSession(task, (client) =>
+      const { tree, version } = await this.withSession(task, (client) =>
         sessionTree(client, task),
       );
 
-      return { available: true, ...result };
+      return { available: true, tree, version };
     } catch (error) {
       if (error instanceof z.ZodError) {
         logError("provider.session_tree_unverified", error, {
