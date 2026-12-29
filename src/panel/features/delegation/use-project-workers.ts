@@ -13,13 +13,11 @@ const NO_WORKERS: Worker[] = [];
 /** How soon a fix, such as signing in, shows in a form that needs one. */
 const UNREADY_REREAD_MS = 10_000;
 
-/** Model choices and policy for a form's approved folder or the global scope. */
-export function useProjectWorkers(repository: string | undefined) {
+/** Read a folder's workers, or the global catalog for an empty scope. */
+export function useProjectWorkers(scope: string) {
   const controller = useController();
   const visible = useDocumentVisible();
 
-  // The empty scope is the catalog outside any project.
-  const scope = repository ?? "";
   const loaded = useSnapshot((state) => state.projectWorkers[scope]);
 
   // A change to any of these calls for a reread and drops pending reads.
@@ -57,7 +55,7 @@ export function useProjectWorkers(repository: string | undefined) {
 
   return {
     access: folderTrustRevision,
-    workers: loaded ?? (repository ? NO_WORKERS : workers),
+    workers: loaded ?? (scope ? NO_WORKERS : workers),
     pending: !loaded,
   };
 }

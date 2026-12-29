@@ -7,8 +7,9 @@ import type { NewTaskState, Project } from "../../../../app/state/types.ts";
 import { useAutoList } from "../../../../shared/components/motion/auto-list.ts";
 import { scopedProject } from "../../../projects/selectors.ts";
 import type { DelegateFormState } from "../../delegate-initial-values.ts";
+import { fieldState } from "../../delegate-reads.ts";
 import type { DelegateValues } from "../../delegate-values.ts";
-import { taskWorker, type TaskWorker } from "../../delegation.ts";
+import type { TaskWorker } from "../../delegation.ts";
 import { useFormSpeed } from "../../use-form-speed.ts";
 import type { useProjectWorkers } from "../../use-project-workers.ts";
 import { useTaskPermission } from "../../use-task-permission.ts";
@@ -58,26 +59,17 @@ export function NewTaskOptions({
   const [optionsRef] = useAutoList<HTMLDivElement>();
   const { statuses } = newTask;
 
-  const loading =
-    statuses.workers === "loading" || statuses.settings === "loading";
+  const { loading, disabled: unavailable } = fieldState(
+    statuses.settings,
+    statuses.workers,
+  );
 
   // The model, reasoning and mode chips wait for the project's read.
   const settingsLoading = loading || project.pending;
 
-  const disabled =
-    busy || statuses.settings !== "ready" || statuses.workers !== "ready";
+  const disabled = busy || unavailable;
 
   const resolved = resolvedOptions(newTask, project.workers, worker, model);
-
-  // Clearing a model may switch back to another worker.
-  const fallback = model
-    ? resolvedOptions(
-        newTask,
-        project.workers,
-        taskWorker({ profile, model: "" }, newTask.defaults, project.workers),
-        "",
-      )
-    : resolved;
 
   const speed = useFormSpeed(form, resolved, settingsLoading);
 
@@ -145,7 +137,7 @@ export function NewTaskOptions({
           <ModelChip
             key={project.access}
             workers={project.workers}
-            inherited={fallback.model}
+            inherited={resolved.model}
             footer={resolved.modelsFooter}
             speed={speed}
             loading={settingsLoading}
@@ -177,7 +169,7 @@ export function NewTaskOptions({
         controls={[
           "new-task-model",
           "new-task-reasoning",
-          (permission.options || loading) && "new-task-permission",
+          (permission.options || settingsLoading) && "new-task-permission",
         ]
           .filter(Boolean)
           .join(" ")}

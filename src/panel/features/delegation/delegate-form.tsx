@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef } from "react";
-import { useController as useFieldController, useWatch } from "react-hook-form";
+import {
+  useController as useFieldController,
+  useWatch,
+  type UseFormReturn,
+} from "react-hook-form";
 
 import { chooseModel } from "../../../core/shared/providers/model-errors.ts";
 import { readOnlyRole } from "../../../core/shared/tasks/model.ts";
@@ -19,15 +23,11 @@ import {
   delegateInitialValues,
   delegateTarget,
   formDefaults,
+  type DelegateScope,
 } from "./delegate-initial-values.ts";
-import { delegateReadsReady } from "./delegate-reads.ts";
+import { delegateReadsReady, fieldState } from "./delegate-reads.ts";
 import type { DelegateValues } from "./delegate-values.ts";
-import {
-  projectGit,
-  taskProjects,
-  THREAD_TASK_NOTE,
-  workerReady,
-} from "./delegation.ts";
+import { taskProjects, THREAD_TASK_NOTE, workerReady } from "./delegation.ts";
 import { ApprovalField } from "./fields/approval-field.tsx";
 import { BudgetFields } from "./fields/budget-fields.tsx";
 import { DescriptionField } from "./fields/description-field.tsx";
@@ -42,6 +42,42 @@ import { useAsyncDefaults, useTaskWorker } from "./use-async-defaults.ts";
 import { useProjectWorkers } from "./use-project-workers.ts";
 import { useTaskSubmit } from "./use-task-submit.tsx";
 import { workspaceNote } from "./workspace-note.ts";
+
+/** A checkout change resets the revision. Returning to the original target restores its revision. */
+function useWorkspace(
+  form: UseFormReturn<DelegateValues>,
+  dialog: DelegateDialog,
+  scope: DelegateScope,
+  repository: string,
+) {
+  const previous = useRef(repository);
+
+  const { repository: resolvedRepository, revision: resolvedRevision } =
+    delegateTarget(dialog, scope);
+
+  const { field: workspace } = useFieldController({
+    control: form.control,
+    name: "workspace_strategy",
+  });
+
+  const savedStrategy = dialog.defaults?.task.workspace_strategy ?? "";
+  const strategy = workspace.value || savedStrategy;
+
+  useEffect(() => {
+    if (strategy === "current_repo") {
+      form.setValue("revision", "HEAD");
+    } else if (repository !== previous.current) {
+      form.setValue(
+        "revision",
+        repository === resolvedRepository ? resolvedRevision : "HEAD",
+      );
+    }
+
+    previous.current = repository;
+  }, [strategy, repository, form, resolvedRepository, resolvedRevision]);
+
+  return { workspace, strategy, savedStrategy } as const;
+}
 
 interface DelegateFormProps {
   dialog: DelegateDialog;
@@ -67,9 +103,6 @@ function DelegateForm({ dialog }: DelegateFormProps) {
 
   const persistedDraft = useRef(controller.dialogs.draft("delegate") ?? {});
 
-  const { repository: resolvedRepository, revision: resolvedRevision } =
-    delegateTarget(dialog, scope);
-
   const initialValues = delegateInitialValues({
     dialog,
     scope,
@@ -91,19 +124,15 @@ function DelegateForm({ dialog }: DelegateFormProps) {
 
   const repository = useWatch({ control: form.control, name: "repository" });
 
-  const previous = useRef(repository);
+  const projects = taskProjects(scope);
 
   // Only listed projects and the panel's own folder supply models and policy.
   const listed =
     repository === scope.repository ||
     scope.projects.some((project) => project.repository === repository);
 
-  const project = useProjectWorkers(listed ? repository : undefined);
-
-  const retryCatalog = useCallback(
-    () => controller.projectWorkerReads.load(listed ? repository : "", true),
-    [controller, listed, repository],
-  );
+  const catalog = listed ? repository : "";
+  const project = useProjectWorkers(catalog);
 
   const selectedWorker = useTaskWorker(
     form,
@@ -156,30 +185,13 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     },
   });
 
-  const { field: workspace } = useFieldController({
-    control: form.control,
-    name: "workspace_strategy",
-  });
+  const { workspace, strategy, savedStrategy } = useWorkspace(
+    form,
+    dialog,
+    scope,
+    repository,
+  );
 
-  const savedStrategy = dialog.defaults?.task.workspace_strategy ?? "";
-  const strategy = workspace.value || savedStrategy;
-
-  useEffect(() => {
-    if (strategy === "current_repo") {
-      form.setValue("revision", "HEAD");
-    } else if (repository !== previous.current) {
-      form.setValue(
-        "revision",
-        repository === resolvedRepository ? resolvedRevision : "HEAD",
-      );
-    }
-
-    previous.current = repository;
-  }, [strategy, repository, form, resolvedRepository, resolvedRevision]);
-
-  // Fields are memoized, so this form's renders reach only the fields whose
-  // props change. They take the form as a prop, since the form context would
-  // render them on every form state change, such as the form becoming ready.
   const browse = useCallback(
     () =>
       controller.run(async () => {
@@ -196,7 +208,8 @@ function DelegateForm({ dialog }: DelegateFormProps) {
     [controller, form],
   );
 
-  const git = projectGit(scope, repository);
+  const git = projects.find((row) => row.repository === repository)?.git;
+  const options = fieldState(statuses.settings, statuses.workers);
 
   const revisionShown = strategy !== "current_repo";
 
@@ -219,16 +232,12 @@ function DelegateForm({ dialog }: DelegateFormProps) {
       </Presence>
       <ProjectField
         form={form}
-        projects={taskProjects(scope)}
+        projects={projects}
         loading={statuses.projects === "loading"}
         contextLoading={statuses.context === "loading"}
         error={errors?.projects}
         contextError={errors?.context}
-        disabled={
-          busy ||
-          statuses.projects !== "ready" ||
-          statuses.context === "loading"
-        }
+        disabled={busy || statuses.projects !== "ready"}
         browseDisabled={busy || loading}
         onBrowse={browse}
         allowParent={scope.projects.some(
@@ -249,13 +258,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
           <div>
             <RevisionField
               form={form}
-              disabled={
-                statuses.context !== "ready" || statuses.settings !== "ready"
-              }
-              loading={
-                statuses.context === "loading" ||
-                statuses.settings === "loading"
-              }
+              {...fieldState(statuses.settings, statuses.context)}
             />
           </div>
         )}
@@ -271,41 +274,32 @@ function DelegateForm({ dialog }: DelegateFormProps) {
         form={form}
         readiness={info?.readiness}
         workers={scope.workers}
-        loading={
-          statuses.workers === "loading" || statuses.settings === "loading"
-        }
         error={errors?.workers}
-        disabled={statuses.workers !== "ready" || statuses.settings !== "ready"}
+        {...options}
       />
       <ModelFields
         key={project.access}
-        retryCatalog={retryCatalog}
+        catalog={catalog}
         form={form}
         worker={selectedWorker}
         defaults={defaults}
         workers={project.workers}
-        settingsReady={statuses.settings === "ready"}
-        workersReady={statuses.workers === "ready"}
-        settingsLoading={statuses.settings === "loading"}
+        settings={statuses.settings}
+        disabled={options.disabled}
         workersLoading={statuses.workers === "loading" || project.pending}
       />
       <ApprovalField
         form={form}
         worker={selectedWorker}
         defaults={defaults}
-        disabled={statuses.workers !== "ready" || statuses.settings !== "ready"}
-        loading={
-          statuses.workers === "loading" ||
-          statuses.settings === "loading" ||
-          project.pending
-        }
+        disabled={options.disabled}
+        loading={options.loading || project.pending}
       />
       <BudgetFields
         form={form}
         provider={info}
-        settingsReady={statuses.settings === "ready"}
-        workersReady={statuses.workers === "ready"}
-        settingsLoading={statuses.settings === "loading"}
+        settings={statuses.settings}
+        workers={statuses.workers}
       />
       {reviewDialog}
       <FormFooter label="Start task" disabled={!canSubmit} />

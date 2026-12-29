@@ -102,16 +102,16 @@ test("discovered model metadata offers suggestions, and an unsupported inherited
   assert.ok(!("reasoning_effort" in args));
 });
 
+const noEffortDefault = {
+  value: "default",
+  displayName: "Runtime default",
+  description: "",
+  supportsEffort: false,
+};
+
 test("runtime default model metadata blocks unsupported effort and permits native default reasoning", async (t) => {
   const panel = await setupDelegate(t, (transport) =>
-    configureModelDefaults(transport, {}, [
-      {
-        value: "default",
-        displayName: "Runtime default",
-        description: "",
-        supportsEffort: false,
-      },
-    ]),
+    configureModelDefaults(transport, {}, [noEffortDefault]),
   );
 
   const { user } = panel;
@@ -411,4 +411,46 @@ test("a partial refresh and then a removal preserve the submitted choices", asyn
   assert.equal(args.model, "retired");
   assert.equal(args.speed, "fast");
   assert.equal(args.reasoning_effort, "high");
+});
+
+test("confirming a project review keeps the submitted effort across catalog changes", async (t) => {
+  const panel = await setupDelegate(t);
+  const { transport, user } = panel;
+  const repository = "/repo/a";
+
+  transport.handlers.start_task = async () => ({
+    project_review: {
+      id: "ask",
+      group: "group",
+      kind: "allow",
+      provider: "claude",
+      repository,
+      source: repository,
+      offer_servers: true,
+    },
+  });
+
+  await enterTask(user, "Review this");
+  await selectOption(user, "Reasoning", "high");
+  await user.click(screen.getByRole("button", { name: "Start task" }));
+  const { args } = await startedTask(transport);
+  assert.equal(args.reasoning_effort, "high");
+  const answer = await screen.findByRole("button", { name: "Allow and start" });
+
+  await user.click(screen.getByRole("checkbox", { name: /Also allow/ }));
+  const update = catalogUpdates(panel, "claude");
+
+  await update({ models: [noEffortDefault] });
+  await user.click(answer);
+
+  await waitFor(() => {
+    const confirmed = transport.calls.find(
+      (call) => call.name === "start_task" && call.args.project_answer,
+    );
+
+    assert.deepEqual(confirmed?.args, {
+      ...args,
+      project_answer: { action: "allow", request_id: "ask", servers: false },
+    });
+  });
 });

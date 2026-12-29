@@ -29,6 +29,8 @@ import { ProjectWorkerReads } from "../project-worker-reads.ts";
 import { newTaskSessionId } from "./new-task-values.ts";
 import { NewTaskView } from "./new-task-view.tsx";
 
+const claude = { provider: "claude", profiles: [...roles], capabilities: {} };
+
 const readyDefaults = withSetting(
   defaults,
   "providers.claude.permission_mode",
@@ -60,9 +62,7 @@ function setup(
     controller.session.update("newTask", newTaskSessionId(), { draft });
   }
 
-  const workers = overrides.workers ?? [
-    { provider: "claude", profiles: [...roles], capabilities: {} },
-  ];
+  const workers = overrides.workers ?? [claude];
 
   const state: Snapshot = {
     ...controller.getSnapshot(),
@@ -111,9 +111,7 @@ test("opening the composer or choosing a project reads its latest workers", asyn
   const load = vi.spyOn(ProjectWorkerReads.prototype, "load");
   onTestFinished(() => load.mockRestore());
 
-  const workers = [
-    { provider: "claude", profiles: [...roles], capabilities: {} },
-  ];
+  const workers = [claude];
 
   // Both projects' workers are already shown.
   const { view, user } = setup(
@@ -206,9 +204,7 @@ test("Shift+Enter adds a line instead of sending", async () => {
 
 const haikuOnly: Snapshot["workers"] = [
   {
-    provider: "claude",
-    profiles: [...roles],
-    capabilities: {},
+    ...claude,
     models: [{ value: "haiku", displayName: "Haiku", description: "" }],
     policy: {
       managed: true,
@@ -250,29 +246,25 @@ test("the summary names an allowed model without its provider tag", async () => 
   assert.ok(view.getByRole("button", { name: /^Edit Haiku · / }));
 });
 
+function blockedMode(value: string): Snapshot["workers"] {
+  return [
+    {
+      ...claude,
+      policy: {
+        managed: true,
+        blocked: [
+          { value, fallback: "default", reason: "Disabled by managed policy" },
+        ],
+        notes: [],
+      },
+    },
+  ];
+}
+
 test("a draft's blocked mode shows and sends as the fallback", async () => {
   const { view, user, start } = setup(
     ready,
-    {
-      workers: [
-        {
-          provider: "claude",
-          profiles: [...roles],
-          capabilities: {},
-          policy: {
-            managed: true,
-            blocked: [
-              {
-                value: "auto",
-                fallback: "default",
-                reason: "Disabled by managed policy",
-              },
-            ],
-            notes: [],
-          },
-        },
-      ],
-    },
+    { workers: blockedMode("auto") },
     { profile: "implementer", permission_mode: "auto" },
   );
 
@@ -389,26 +381,7 @@ test("the inherited permission names its saved mode and keeps its worker in the 
 test("Use saved default names the fallback for a saved mode policy blocks", () => {
   const { view } = setup(
     ready,
-    {
-      workers: [
-        {
-          provider: "claude",
-          profiles: [...roles],
-          capabilities: {},
-          policy: {
-            managed: true,
-            blocked: [
-              {
-                value: "acceptEdits",
-                fallback: "default",
-                reason: "Turned off",
-              },
-            ],
-            notes: [],
-          },
-        },
-      ],
-    },
+    { workers: blockedMode("acceptEdits") },
     { profile: "implementer", permission_mode: "inherit" },
   );
 
@@ -576,9 +549,7 @@ test.for([
       {
         workers: [
           {
-            provider: "claude",
-            profiles: [...roles],
-            capabilities: {},
+            ...claude,
             models: [
               {
                 value: "default",
@@ -615,9 +586,7 @@ test("the composer inherits the managed runtime defaults", async () => {
   const { view } = setup(ready, {
     workers: [
       {
-        provider: "claude",
-        profiles: [...roles],
-        capabilities: {},
+        ...claude,
         models: [
           {
             value: "default",
@@ -666,9 +635,7 @@ test("a saved level the model doesn't support reads as Default", async () => {
     {
       workers: [
         {
-          provider: "claude",
-          profiles: [...roles],
-          capabilities: {},
+          ...claude,
           models: [
             {
               value: "default",
@@ -700,9 +667,7 @@ test("a restored reasoning choice above the managed limit resets to Default", as
     {
       workers: [
         {
-          provider: "claude",
-          profiles: [...roles],
-          capabilities: {},
+          ...claude,
           policy: {
             managed: true,
             blocked: [],

@@ -4,7 +4,12 @@ import { useWatch, type UseFormReturn } from "react-hook-form";
 import { taggedModel } from "../../../../core/shared/providers/model-provider.ts";
 import { withEffortCap } from "../../../../core/shared/providers/policy.ts";
 import { reasoningLevels } from "../../../../core/shared/tasks/reasoning.ts";
-import type { Defaults, Worker } from "../../../app/state/types.ts";
+import { useController } from "../../../app/state/controller-context.tsx";
+import type {
+  Defaults,
+  DialogReadStatus,
+  Worker,
+} from "../../../app/state/types.ts";
 import { Button } from "../../../shared/components/button/button.tsx";
 import { AsyncControl } from "../../../shared/forms/async-control.tsx";
 import { Field } from "../../../shared/forms/fields.tsx";
@@ -12,7 +17,7 @@ import { FormSelect } from "../../../shared/forms/form-select.tsx";
 import { providerName } from "../../providers/provider-name.ts";
 import { SpeedSwitch } from "../../speed/speed-switch.tsx";
 import { pendingPlaceholder, type DelegateValues } from "../delegate-values.ts";
-import { taskWorker, type TaskWorker } from "../delegation.ts";
+import type { TaskWorker } from "../delegation.ts";
 import {
   modelDefaults,
   reasoningUnknown,
@@ -26,11 +31,10 @@ interface ModelFieldsProps {
   worker: TaskWorker;
   defaults: Defaults;
   workers: Worker[];
-  retryCatalog: () => Promise<void>;
-  settingsReady?: boolean;
-  workersReady?: boolean;
-  settingsLoading?: boolean;
-  workersLoading?: boolean;
+  catalog: string;
+  settings: DialogReadStatus;
+  disabled: boolean;
+  workersLoading: boolean;
 }
 
 /**
@@ -55,38 +59,23 @@ export const ModelFields = memo(function ModelFields({
   worker,
   defaults,
   workers,
-  retryCatalog,
-  settingsReady = true,
-  workersReady = true,
-  settingsLoading = false,
-  workersLoading = false,
+  catalog,
+  settings,
+  disabled,
+  workersLoading,
 }: ModelFieldsProps) {
   const { control } = form;
-  const [retrying, setRetrying] = useState(false);
+  const settingsLoading = settings === "loading";
 
-  const [profile, selectedModel, selectedEffort] = useWatch({
+  const [selectedModel, selectedEffort] = useWatch({
     control,
-    name: ["profile", "model", "reasoning_effort"],
+    name: ["model", "reasoning_effort"],
   });
 
   const resolved = modelDefaults(defaults, workers, worker, selectedModel);
 
   const { provider, reasoning, workerInfo, supported } = resolved;
-  const loading = !settingsReady || !workersReady;
-  const speed = useFormSpeed(form, resolved, loading);
-
-  // Clearing the model can switch workers.
-  const inherited = modelDefaults(
-    defaults,
-    workers,
-    taskWorker({ profile, model: "" }, defaults, workers),
-    "",
-  ).model;
-
-  function retry() {
-    setRetrying(true);
-    void retryCatalog().finally(() => setRetrying(false));
-  }
+  const speed = useFormSpeed(form, resolved, disabled);
 
   return (
     <div className="two task-model-fields">
@@ -102,41 +91,24 @@ export const ModelFields = memo(function ModelFields({
               models={workerInfo?.models ?? []}
               policy={workerInfo?.policy}
               placeholder={
-                settingsReady
-                  ? inherited || "Worker default"
+                settings === "ready"
+                  ? resolved.inherited.value || "Worker default"
                   : pendingPlaceholder(settingsLoading)
               }
               describedBy="model-help"
-              disabled={loading}
+              disabled={disabled}
             />
           </AsyncControl>
         </Field>
       </div>
       <p id="model-help" className="help">
-        {resolved.removed && "No longer listed for this project. "}
         {worker.modelIssue ?? (
-          <>
-            Runs on {providerName(provider, workers)}. Leave blank to use{" "}
-            {inherited || "the worker's default"}.{" "}
-            {workerInfo?.model_discovery_error && !workerInfo.models?.length ? (
-              <>
-                The model list is unavailable. Enter a model ID or alias.{" "}
-                <Button
-                  variant="text"
-                  underline
-                  disabled={retrying}
-                  focusableWhenDisabled
-                  onClick={retry}
-                >
-                  {retrying ? "Retrying…" : "Retry model list"}
-                </Button>
-              </>
-            ) : (
-              "Choose a model from the list or enter a model ID or alias."
-            )}
-            {reasoningUnknown(resolved) &&
-              " Reasoning support for this model is unknown."}
-          </>
+          <ModelHelp
+            key={catalog}
+            resolved={resolved}
+            workers={workers}
+            catalog={catalog}
+          />
         )}
       </p>
       <div>
@@ -147,7 +119,7 @@ export const ModelFields = memo(function ModelFields({
             name="reasoning_effort"
             id="reasoning-effort"
             label="Reasoning"
-            disabled={loading}
+            disabled={disabled}
             loading={
               workersLoading ||
               (settingsLoading &&
@@ -155,7 +127,7 @@ export const ModelFields = memo(function ModelFields({
             }
             loadingLabel="Loading reasoning options"
             placeholder={
-              !settingsReady && !selectedEffort
+              settings !== "ready" && !selectedEffort
                 ? pendingPlaceholder(settingsLoading)
                 : undefined
             }
@@ -192,3 +164,53 @@ export const ModelFields = memo(function ModelFields({
     </div>
   );
 });
+
+function ModelHelp({
+  resolved,
+  workers,
+  catalog,
+}: Pick<ModelFieldsProps, "workers" | "catalog"> & {
+  resolved: ReturnType<typeof modelDefaults>;
+}) {
+  const controller = useController();
+  const [retrying, setRetrying] = useState(false);
+  const { provider, workerInfo, inherited, removed } = resolved;
+
+  if (!provider) {
+    return "The profile and model determine which worker runs the task.";
+  }
+
+  function retry() {
+    setRetrying(true);
+
+    void controller.projectWorkerReads
+      .load(catalog, true)
+      .finally(() => setRetrying(false));
+  }
+
+  return (
+    <>
+      {removed && "No longer listed for this project. "}
+      Runs on {providerName(provider, workers)}. Leave blank to use{" "}
+      {inherited.value || "the worker's default"}.{" "}
+      {workerInfo?.model_discovery_error && !workerInfo.models?.length ? (
+        <>
+          The model list is unavailable. Enter a model ID or alias.{" "}
+          <Button
+            variant="text"
+            underline
+            disabled={retrying}
+            focusableWhenDisabled
+            onClick={retry}
+          >
+            {retrying ? "Retrying…" : "Retry model list"}
+          </Button>
+        </>
+      ) : (
+        "Choose a model from the list or enter a model ID or alias."
+      )}
+      {reasoningUnknown(resolved) &&
+        " Reasoning support for this model is unknown."}
+    </>
+  );
+}
