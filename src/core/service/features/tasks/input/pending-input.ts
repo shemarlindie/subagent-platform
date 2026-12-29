@@ -13,7 +13,9 @@ import {
 import { decideRequest } from "../storage/input-requests.ts";
 import type { Store } from "../storage/store.ts";
 
-type InputResponse = Awaited<ReturnType<RunContext["input"]>>;
+type InputDecision = Awaited<ReturnType<RunContext["input"]>> & {
+  authority: InputAuthority;
+};
 
 /** Release the input shown to the user. */
 export function clearPendingInput(task: Task) {
@@ -41,10 +43,7 @@ async function waitForInputSlot(previous: Promise<void>, signal: AbortSignal) {
 /** Serializes a turn's pending requests and resumes the worker when answered. */
 export class PendingInput {
   private tail = Promise.resolve();
-  private resolveInput?: (
-    response: InputResponse,
-    authority: InputAuthority,
-  ) => void;
+  private resolveInput?: (decision: InputDecision) => void;
 
   /** Finished user waits; serialization keeps them from overlapping. */
   private waited = 0;
@@ -69,12 +68,12 @@ export class PendingInput {
   ) {}
 
   /** Records who decided the request, with a question's answers, and resumes the worker. */
-  submit(response: InputResponse, authority: InputAuthority) {
+  submit(decision: InputDecision) {
     if (!this.resolveInput) {
       throw new Error("No active input request");
     }
 
-    this.resolveInput(response, authority);
+    this.resolveInput(decision);
   }
 
   request: RunContext["input"] = async (
@@ -154,18 +153,18 @@ export class PendingInput {
 
       shown = this.waitingSince = performance.now();
 
-      const response = await new Promise<InputResponse | undefined>(
+      const response = await new Promise<InputDecision | undefined>(
         (resolve) => {
           const onAbort = () => {
             this.resolveInput = undefined;
             resolve(undefined);
           };
 
-          this.resolveInput = (response, authority) => {
-            this.saveDecision(response, authority);
+          this.resolveInput = (decision) => {
+            this.saveDecision(decision);
             inputSignal.removeEventListener("abort", onAbort);
             this.resolveInput = undefined;
-            resolve({ ...response, authority });
+            resolve(decision);
           };
 
           if (inputSignal.aborted) onAbort();
@@ -192,14 +191,14 @@ export class PendingInput {
     }
   };
 
-  private saveDecision(response: InputResponse, authority: InputAuthority) {
+  private saveDecision({ approved, input, authority }: InputDecision) {
     const t = this.task;
     const request = t.pending_input;
     if (!request) throw new Error("No active input request");
 
     const answers =
-      request.kind === "question" && response.approved
-        ? questionAnswers.safeParse(response.input?.answers).data
+      request.kind === "question" && approved
+        ? questionAnswers.safeParse(input?.answers).data
         : undefined;
 
     this.store.taskTransaction(t, () => {
@@ -207,7 +206,7 @@ export class PendingInput {
       decideRequest(
         this.store.database.orm,
         request.id,
-        response.approved,
+        approved,
         authority,
         answers,
       );
@@ -218,13 +217,13 @@ export class PendingInput {
 
       this.store.event(t, "agent.input_decision", {
         request_id: request.id,
-        approved: response.approved,
+        approved,
         authority,
         ...(answers && { answers }),
       });
 
       this.store.event(t, "agent.input_submitted", {
-        approved: response.approved,
+        approved,
       });
     });
   }

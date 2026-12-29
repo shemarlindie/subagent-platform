@@ -8,7 +8,7 @@ import type { Provider, TurnOutput } from "../../providers/types.ts";
 import { clearPendingInput } from "../input/pending-input.ts";
 import type { Store } from "../storage/store.ts";
 import type { ActiveTurn } from "./active-turn.ts";
-import type { QueueCause } from "./queue-wait.ts";
+import type { QueueWaits } from "./queue-wait.ts";
 import { advanceAfterTurn, commitQueue, finishSteers } from "./queue.ts";
 import { endPlan } from "./task-plan.ts";
 
@@ -23,7 +23,7 @@ export function endLostTurn(
   t: Task,
   runsCommands: boolean,
   approved: boolean,
-  queued: (cause: QueueCause) => void,
+  waits: QueueWaits,
 ) {
   const finished = t.root_finished_at;
   clearPendingInput(t);
@@ -44,7 +44,7 @@ export function endLostTurn(
 
     store.transaction(() => {
       endPlan(store, t);
-      advanceAfterTurn(store, t, false, runsCommands, approved, queued);
+      advanceAfterTurn(store, t, false, runsCommands, approved, waits);
       store.save(t);
       recordStatusEvent(store, t);
     });
@@ -64,21 +64,19 @@ export function endLostTurn(
   });
 }
 
-/** The payload of a task's status event once its turn has ended. */
+/** Record the final status after advancing the queue. */
 function recordStatusEvent(store: Store, t: Task) {
   if (t.status === "queued" || t.status === "completed") {
-    return store.event(t, `task.${t.status}`);
-  }
-
-  if (t.status === "interrupted" || t.status === "failed") {
-    return store.event(t, `task.${t.status}`, {
+    store.event(t, `task.${t.status}`);
+  } else if (t.status === "interrupted" || t.status === "failed") {
+    store.event(t, `task.${t.status}`, {
       ...(t.error && { error: t.error }),
       ...(t.status === "failed" &&
         t.error_code && { error_code: t.error_code }),
     });
+  } else {
+    throw new Error(`Cannot record a turn outcome for task status ${t.status}`);
   }
-
-  throw new Error(`Cannot record a turn outcome for task status ${t.status}`);
 }
 
 export function recordTurnFailure(
@@ -99,7 +97,6 @@ export function recordTurnFailure(
   }
 
   logError("task.execution_failed", error, { turn: t.turn });
-  if (t.status === "interrupted") return;
   t.status = "failed";
 
   t.error ??=
@@ -130,7 +127,7 @@ export function recordFinishedTurn(
   costBefore: number,
   provider: Provider | undefined,
   approved: boolean,
-  queued: (cause: QueueCause) => void,
+  waits: QueueWaits,
 ) {
   const t = a.task;
 
@@ -164,7 +161,7 @@ export function recordFinishedTurn(
       a.interrupt === "send",
       !!provider?.capabilities.slash_commands,
       approved,
-      queued,
+      waits,
     );
 
     store.save(t);

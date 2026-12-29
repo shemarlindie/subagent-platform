@@ -5,24 +5,21 @@ import { join } from "node:path";
 
 import { test, vi } from "vitest";
 
-import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { directoryLink } from "../../../../../../tests/support/links.ts";
 import { ATTACHMENT_LIMITS } from "../../../../shared/attachments/model.ts";
 import { eventPayload } from "../../../../shared/events/payload.ts";
 import { chatItems } from "../../../../shared/tasks/conversation/chat.ts";
 import { firstReads } from "../../../platform/filesystem/regular-file-test-harness.ts";
 import { viewedImagePage } from "../../attachments/viewed-image.ts";
-import type { RunContext } from "../../providers/types.ts";
 import { pollMessages } from "../conversation/message-poll.ts";
-import { input, setup, TestProvider, until } from "./control-test-harness.ts";
+import { startHeldTask } from "./turn-checkpoints-test-harness.ts";
 
 vi.mock("node:fs", { spy: true });
 
 /** Runs `check` with a started task's worker context, held mid-turn. */
 async function withWorker(
   check: (
-    run: Awaited<ReturnType<typeof setup>> & {
-      ctx: RunContext;
+    run: Awaited<ReturnType<typeof startHeldTask>> & {
       taskId: string;
       staged: (name: string) => string;
       /** The published file the task's nth `agent.visual` event recorded. */
@@ -30,50 +27,27 @@ async function withWorker(
     },
   ) => Promise<void>,
 ) {
-  const provider = new TestProvider();
-  const run = provider.run.bind(provider);
-  let context: RunContext | undefined;
-  const gate = Promise.withResolvers<void>();
+  const harness = await startHeldTask();
+  const { store, task, context: ctx } = harness;
 
-  provider.run = async (ctx, prompt) => {
-    context = ctx;
-    await gate.promise;
+  await check({
+    ...harness,
+    taskId: task.id,
+    staged: (name) => join(ctx.visuals.staging, name),
+    file: (index) => {
+      const event = store.eventsOfTypes(task.id, ["agent.visual"])[index];
+      const data = event && eventPayload(event, "agent.visual");
+      assert.ok(data && "file" in data, `No visual file ${index}.`);
 
-    return run(ctx, prompt);
-  };
-
-  const harness = await setup(provider);
-  const { c, store, repo } = harness;
-
-  try {
-    const task = await c.start("alice", input(repo), testHost);
-    await until(() => !!context);
-    assert.ok(context);
-    const ctx = context;
-
-    await check({
-      ...harness,
-      ctx,
-      taskId: task.id,
-      staged: (name) => join(ctx.visuals.staging, name),
-      file: (index) => {
-        const event = store.eventsOfTypes(task.id, ["agent.visual"])[index];
-        const data = event && eventPayload(event, "agent.visual");
-        assert.ok(data && "file" in data, `No visual file ${index}.`);
-
-        return data.file;
-      },
-    });
-  } finally {
-    gate.resolve();
-    await c.close();
-  }
+      return data.file;
+    },
+  });
 }
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 test("a worker shows staged files as numbered visuals, whose published copies Chat and the parent read and a later staged edit leaves alone", () =>
-  withWorker(async ({ c, store, repo, ctx, taskId, staged, file }) => {
+  withWorker(async ({ c, store, repo, context: ctx, taskId, staged, file }) => {
     await writeFile(staged("chart.svg"), "<svg>1</svg>");
     await writeFile(staged("cards.html"), "<div></div>");
     assert.equal(ctx.visualShown("Chart", "chart.svg"), 1);
@@ -174,7 +148,7 @@ test("a worker shows staged files as numbered visuals, whose published copies Ch
   }));
 
 test("only a stable staged file reaches publication", () =>
-  withWorker(async ({ ctx, store, taskId, staged, file, dir }) => {
+  withWorker(async ({ context: ctx, store, taskId, staged, file, dir }) => {
     const source = staged("chart.jpg");
     const generated = join(dir, "generated.jpg");
     const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xff, 0xd9]);
@@ -206,7 +180,7 @@ test("only a stable staged file reaches publication", () =>
   }));
 
 test("a replacement gets a new file after an earlier version's file is lost", () =>
-  withWorker(async ({ c, ctx, taskId, staged, file }) => {
+  withWorker(async ({ c, context: ctx, taskId, staged, file }) => {
     await writeFile(staged("chart.svg"), "<svg>1</svg>");
     ctx.visualShown("Chart", "chart.svg");
     await writeFile(staged("chart.svg"), "<svg>2</svg>");
@@ -225,7 +199,7 @@ test("a replacement gets a new file after an earlier version's file is lost", ()
   }));
 
 test("a viewed image reads from anywhere on disk, but only by a path the worker viewed", () =>
-  withWorker(async ({ store, ctx, dir, taskId }) => {
+  withWorker(async ({ store, context: ctx, dir, taskId }) => {
     const viewed = join(dir, "viewed.png");
     const other = join(dir, "other.png");
 

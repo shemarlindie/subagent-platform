@@ -9,7 +9,8 @@ import {
 } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
 import type { Store } from "../storage/store.ts";
-import type { QueueCause } from "./queue-wait.ts";
+import type { QueueCause, QueueWaits } from "./queue-wait.ts";
+import { uncertainSteer } from "./steer-delivery.ts";
 
 /** The queue as `task.queue_changed` records it. */
 export function queueSnapshot(t: Task) {
@@ -61,27 +62,42 @@ export function interruptQueued(store: Store, task: Task) {
   });
 }
 
-/**
- * Move unconsumed steers to the front of the queue. Interrupt-and-send takes text
- * messages now, or one command if there is no text. Unconfirmed delivery pauses both.
- */
-export function finishSteers(t: Task, sendNow = false, commands = false) {
-  let held = t.pending_steers;
-  let taken: TaskMessage[] = [];
-
-  if (held.some((message) => message.submission === "attempted")) {
-    t.queue_paused = true;
-  } else if (sendNow) {
-    const groups = Object.groupBy(held, (message) =>
-      commands && slashCommand(message.message) ? "commands" : "text",
-    );
-
-    held = groups.commands ?? [];
-    taken = groups.text ?? held.splice(0, 1);
+/** Preview the next turn at admission and choose its input again after shutdown. */
+export function interruptInput(
+  store: Store,
+  t: Task,
+  commands: boolean,
+  approved: boolean,
+  incoming?: { message: TaskMessage; prompted: boolean },
+) {
+  if (!approved || t.pending_steers.some((m) => m.submission === "attempted")) {
+    return;
   }
 
+  const pending = incoming
+    ? [...t.pending_steers, incoming.message]
+    : t.pending_steers;
+
+  const { text, held = [] } = Object.groupBy(pending, (m) =>
+    commands && slashCommand(m.message) ? "held" : "text",
+  );
+
+  const taken = text ?? held.splice(0, 1);
+  const first = taken[0];
+  if (!first) return;
+
+  // The running worker normally takes its prompt. An incompatible unsent prompt runs first.
+  if (!incoming?.prompted && !joinsUnsent(store, t, first.message, commands)) {
+    return { taken: [], held: pending };
+  }
+
+  return { taken, held };
+}
+
+/** Return unconsumed steers to the queue. Unconfirmed delivery pauses it. */
+export function finishSteers(t: Task) {
   t.queue.unshift(
-    ...held.map((message): QueuedMessage => ({
+    ...t.pending_steers.map((message): QueuedMessage => ({
       ...message,
       submission: message.submission === "attempted" ? "uncertain" : undefined,
       delivery: "steer",
@@ -91,7 +107,7 @@ export function finishSteers(t: Task, sendNow = false, commands = false) {
 
   t.pending_steers = [];
 
-  return taken;
+  if (uncertainSteer(t)) t.queue_paused = true;
 }
 
 /**
@@ -120,6 +136,8 @@ export function queueSent(
   m: TaskMessage,
   delivery: QueuedMessage["delivery"],
 ) {
+  checkWaitingLimit(t, 1);
+
   commitQueue(store, t, () => {
     if (delivery === "queue") {
       t.queue.push({ ...m, delivery });
@@ -163,14 +181,24 @@ export function requeue(t: Task) {
 }
 
 /** Advances a paused queue in the transaction that authorized its change. */
-export function advanceQueue(store: Store, t: Task, busy: boolean) {
+export function advanceQueue(
+  store: Store,
+  t: Task,
+  busy: boolean,
+  commands: boolean,
+) {
   delete t.queue_paused;
 
+  if (busy) return false;
+  const next = t.queue[0];
+  if (!next && !t.retry_pending) return false;
+
   if (
-    !t.retry_pending ||
-    (t.error_code === "execution_lost" && t.queue.length)
+    next &&
+    (!t.retry_pending || t.error_code === "execution_lost") &&
+    joinsUnsent(store, t, next.message, commands)
   ) {
-    if (busy || !deliverNext(store, t)) return false;
+    deliverNext(store, t);
   }
 
   delete t.retry_pending;
@@ -187,18 +215,28 @@ export function advanceQueue(store: Store, t: Task, busy: boolean) {
 export function advanceAfterTurn(
   store: Store,
   t: Task,
-  sendPending: boolean | undefined,
+  sendPending: boolean,
   runsCommands: boolean,
   approved: boolean,
-  queued: (cause: QueueCause) => void,
+  waits: QueueWaits,
 ) {
   const before = queueSnapshot(t);
 
-  const sendNow = sendPending && approved;
-  const taken = finishSteers(t, sendNow, runsCommands);
+  const queued = (cause: QueueCause) =>
+    store.database.afterCommit(() => waits.queued(t.id, cause));
 
-  if (taken.length) {
-    store.messages.deliver(t.id, taken);
+  const input = sendPending
+    ? interruptInput(store, t, runsCommands, approved)
+    : undefined;
+
+  if (input?.taken.length) {
+    t.pending_steers = input.held;
+    store.messages.deliver(t.id, input.taken);
+  }
+
+  finishSteers(t);
+
+  if (input) {
     requeue(t);
     queued("interrupt_send");
   } else if (t.status !== "completed" || !approved) {
@@ -370,15 +408,14 @@ export type QueuePlacement = { message_id: string; index: number };
  * Puts removed queued messages back at their places, with the identity,
  * text, sender and steer state they had when removed. Other messages stay as
  * they are. Restoring never starts a turn: a task that isn't busy keeps its
- * queue paused. Writes `record` adds commit with the queue. Returns whether the
- * queue changed.
+ * queue paused. Restore the archive state in the same transaction.
  */
 export function restoreQueuedMessages(
   store: Store,
   t: Task,
   placements: readonly QueuePlacement[],
   busy: boolean,
-  record?: () => void,
+  unarchive: () => void,
 ) {
   const removed = store.messages.removed(t.id);
 
@@ -386,7 +423,7 @@ export function restoreQueuedMessages(
     .filter((p) => removed.has(p.message_id))
     .toSorted((a, b) => a.index - b.index);
 
-  if (!restoring.length) return false;
+  if (!restoring.length) return;
 
   checkWaitingLimit(t, restoring.length);
 
@@ -406,8 +443,6 @@ export function restoreQueuedMessages(
     }
 
     if (!busy) t.queue_paused = true;
-    record?.();
+    unarchive();
   });
-
-  return true;
 }

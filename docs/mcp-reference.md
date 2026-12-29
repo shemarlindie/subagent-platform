@@ -115,9 +115,9 @@ with a user request or follow-up.
 
 ### Waiting message limit
 
-A task holds at most 10 waiting messages, counting queued messages and pending
-steers. Further steers and queued sends fail. Interrupts and sends to an idle
-task still work.
+A task accepts up to 10 waiting messages, counting queued messages and pending
+steers. At the limit, you can still interrupt or send to an idle task when the
+next turn can take the message.
 
 ### Retrying message sends
 

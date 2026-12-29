@@ -481,7 +481,7 @@ testDirectoryLinks(
 );
 
 testDirectoryLinks(
-  "registered repository aliases are canonicalized before persistence",
+  "registration resolves aliases and removal only accepts the saved path",
   async (linkDirectory, t) => {
     const f = await fixture(t);
     const repository = await f.repo("repo");
@@ -494,6 +494,9 @@ testDirectoryLinks(
       f.projects.list().map((project) => project.repository),
       [repository],
     );
+
+    f.projects.remove(alias);
+    assert.equal(await f.projects.resolve(repository), repository);
   },
 );
 
@@ -572,33 +575,6 @@ test("project removal is idempotent even after its directory disappears", async 
   assert.equal(await f.projects.resolve(retained), retained);
   assert.deepEqual(f.workspaces.allowedRoots, [retained]);
 });
-
-testDirectoryLinks(
-  "saved-root removal resolves aliases only when exact matching is disabled",
-  async (linkDirectory, t) => {
-    const f = await fixture(t);
-    const repository = await f.repo("linked/repo");
-    await f.projects.register(repository);
-    const alias = join(f.dir, "alias");
-    await linkDirectory(repository, alias);
-    f.projects.remove(alias, true);
-
-    assert.deepEqual(
-      f.projects.list().map((project) => project.repository),
-      [repository],
-    );
-
-    assert.equal(await f.projects.resolve(repository), repository);
-    f.projects.remove(alias);
-
-    assert.deepEqual(f.projects.list(), []);
-
-    await assert.rejects(
-      f.projects.resolve(repository),
-      /outside allowed roots/,
-    );
-  },
-);
 
 test("removing a listed child preserves its explicit parent grant", async (t) => {
   const f = await fixture(t);
