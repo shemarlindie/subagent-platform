@@ -16,11 +16,12 @@ const DIALOG = PREFIX + DIALOG_STORAGE_KEY;
 export async function paneStorage(host: HostStorage) {
   const values = new Map<string, string>();
 
-  const report = (error: unknown) =>
+  const report = (error: unknown) => {
     host.log(`Panel storage unavailable: ${String(error)}`);
+  };
 
   await Promise.all(
-    (await host.storedKeys().catch(() => [])).map(async (key) => {
+    ((await host.storedKeys().catch(report)) ?? []).map(async (key) => {
       if (!key.startsWith(PREFIX) || key === DIALOG) return;
       const value = await host.load(key).catch(report);
 
@@ -76,24 +77,27 @@ export async function paneStorage(host: HostStorage) {
 
   const store: DialogStore = {
     read: () => current,
-    write(stack, change) {
-      current = stack;
-      // Take the opening version now, before a slow write can delay this one.
+    prepare(stack, change) {
+      // A fresh edit can reclaim the slot. Closing only releases our own stack.
       const before = version;
 
-      const opening =
-        change === "open" && host.readVersioned(DIALOG).catch(report);
+      const claim =
+        change !== "close" && host.readVersioned(DIALOG).catch(report);
 
-      enqueue(async () => {
-        // A successful write from this pane can have advanced its version.
-        if (opening && (version === before || version === undefined)) {
-          version = (await opening)?.version;
-        }
+      return () => {
+        current = stack;
 
-        if (version === undefined) return;
-        const result = await host.writeVersioned(DIALOG, stack, version);
-        version = result.isSet ? result.version : undefined;
-      });
+        enqueue(async () => {
+          // A successful write from this pane can have advanced its version.
+          if (claim && (version === before || version === undefined)) {
+            version = (await claim)?.version;
+          }
+
+          if (version === undefined) return;
+          const result = await host.writeVersioned(DIALOG, stack, version);
+          version = result.isSet ? result.version : undefined;
+        });
+      };
     },
   };
 

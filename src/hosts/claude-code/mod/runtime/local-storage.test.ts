@@ -45,30 +45,33 @@ test("a delayed edit and close cannot replace another chat's Settings draft", as
   const host = sharedStore();
   const first = await paneStorage(host);
   const second = await paneStorage(host);
+  const reload = async () => (await paneStorage(host)).viewState.initial;
   const dialog = { kind: "settings" } as const;
-  const open = { view: {}, dialogs: [dialog] };
-  first.viewState.save({ ...open, dialogChat: "a" });
+  const a = { view: {}, dialogs: [dialog], dialogChat: "a" };
+  const b = { ...a, dialogChat: "b" };
+  const edited = (prefix: string) => [{ ...dialog, draft: { prefix } }];
+  first.viewState.save(a);
   await first.flush();
-
-  first.viewState.save({
-    view: {},
-    dialogChat: "a",
-    dialogs: [{ ...dialog, draft: { prefix: "old/" } }],
-  });
-
-  second.viewState.save({ ...open, dialogChat: "b" });
+  first.viewState.save({ ...a, dialogs: edited("old/") });
+  second.viewState.save(b);
   await second.flush();
   await first.flush();
   first.viewState.save({ view: {} });
   await first.flush();
 
-  expect((await paneStorage(host)).viewState.initial).toEqual({
-    ...open,
-    dialogChat: "b",
-  });
+  expect(await reload()).toEqual(b);
 
-  const edited = { ...dialog, draft: { prefix: "branch/" } };
-  second.viewState.save({ view: {}, dialogChat: "b", dialogs: [edited] });
-  await second.flush();
-  expect((await paneStorage(host)).viewState.initial.dialogs).toEqual([edited]);
+  async function editSecond(prefix: string) {
+    const next = { ...b, dialogs: edited(prefix) };
+    second.viewState.save(next);
+    await second.flush();
+    expect(await reload()).toEqual(next);
+  }
+
+  await editSecond("branch/");
+  first.viewState.save(a);
+  first.viewState.save({ view: {} });
+  await first.flush();
+  expect(await reload()).toEqual({ view: {} });
+  await editSecond("latest/");
 });

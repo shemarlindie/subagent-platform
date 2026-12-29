@@ -151,10 +151,10 @@ export type SavedDialogStack = Pick<PersistedUiState, "dialogs" | "dialogChat">;
 
 type DialogChange = "open" | "edit" | "close";
 
-/** Opening takes ownership. Edits and closes belong to the last stack this panel saved or restored. */
+/** Capture ownership at the time of the edit, even if its write waits for typing to pause. */
 export type DialogStore = {
   read(): SavedDialogStack;
-  write(stack: SavedDialogStack, change: DialogChange): void;
+  prepare(stack: SavedDialogStack, change: DialogChange): () => void;
 };
 
 export function readDialogStack(storage?: Storage): SavedDialogStack {
@@ -170,7 +170,7 @@ export function readDialogStack(storage?: Storage): SavedDialogStack {
 function browserDialogs(storage?: Storage): DialogStore {
   return {
     read: () => readDialogStack(storage),
-    write(stack) {
+    prepare: (stack) => () => {
       const dialogs = stack.dialogs ?? [];
 
       writeString(
@@ -259,11 +259,10 @@ function storedDialogs(storage?: Storage, store = browserDialogs(storage)) {
       if (sameStack(stack, persisted)) return;
 
       const change = dialogChange(persisted, stack);
+      const write = store.prepare(stack, change);
 
       if (change !== "edit") {
-        if (change === "open" || sameStack(store.read(), persisted)) {
-          store.write(stack, change);
-        }
+        if (change === "open" || sameStack(store.read(), persisted)) write();
 
         persisted = stack;
 
@@ -277,7 +276,7 @@ function storedDialogs(storage?: Storage, store = browserDialogs(storage)) {
       dialogSave.schedule(() => {
         if (!sameStack(store.read(), before)) return;
         persisted = stack;
-        store.write(stack, change);
+        write();
       });
     },
     flush: dialogSave.flush,
