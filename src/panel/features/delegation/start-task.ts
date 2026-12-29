@@ -23,11 +23,7 @@ export interface StartDecision extends StartPrompt {
   answer: ReviewAnswer;
 }
 
-/**
- * The `start_task` arguments for a new task's form values and the
- * provider its form placed it on. A project with no commit
- * runs in place, whatever worktree default the form started from.
- */
+/** Build either form’s start request. Projects without commits run in place. */
 export function startTaskArguments(
   values: DelegateValues,
   provider: string,
@@ -39,7 +35,7 @@ export function startTaskArguments(
     ? "current_repo"
     : values.workspace_strategy;
 
-  // The provider is sent separately. A tagged provider default is still explicit.
+  // A tagged choice such as claude:default is explicit.
   const { model } = splitModel(values.model.trim());
   const worker = workerFor(provider, values.profile, workers);
   const { permissions, value } = taskPermission(worker, values.permission_mode);

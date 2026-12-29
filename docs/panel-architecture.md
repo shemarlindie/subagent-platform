@@ -47,18 +47,15 @@ their references.
 
 ### New-task composer
 
-The composer (`features/delegation/new-task/`) and the Advanced task dialog
-share settings reads, task defaults, submission policy and task-start arguments.
-Their read progress and retry logic live in
-`features/delegation/delegate-reads.ts`. Both forms start with the default
-worker profile and follow the same
-[provider selection rules](configuration.md#provider-selection).
+The composer (`features/delegation/new-task/`) and Advanced task dialog share
+the default worker profile,
+[provider selection rules](configuration.md#provider-selection) and task
+submission logic. `features/delegation/delegate-reads.ts` tracks loading and
+retries for both forms.
 
-Each form omits `model` when the task inherits its model and `reasoning_effort`
-when it inherits its reasoning level. The service preserves these choices
-through project approval. If policy blocks an inherited model, the service falls
-back to the worker’s default. If the user explicitly chose the same model, the
-service rejects the request.
+Both forms omit `model` and `reasoning_effort` when set to inherit. If policy
+blocks a model, the service rejects explicit requests and uses the worker’s
+default for inherited choices. This also applies after project approval.
 
 ## Shared controls
 

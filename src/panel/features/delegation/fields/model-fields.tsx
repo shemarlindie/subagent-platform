@@ -75,8 +75,7 @@ export const ModelFields = memo(function ModelFields({
   const loading = !settingsReady || !workersReady;
   const speed = useFormSpeed(form, resolved, loading);
 
-  // A blank model can run on another provider than the typed one, so the
-  // placeholder and help name the model blank inherits there.
+  // Clearing the model can switch workers.
   const inherited = modelDefaults(
     defaults,
     workers,
@@ -164,7 +163,7 @@ export const ModelFields = memo(function ModelFields({
                 // Stable options preserve the draft when switching providers or correcting an effort.
                 ...reasoningLevels.map((level) => ({
                   value: level,
-                  label: supported.some((item) => item === level)
+                  label: supported.includes(level)
                     ? level
                     : `${level} (unsupported by ${provider})`,
                 })),

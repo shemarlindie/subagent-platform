@@ -17,7 +17,7 @@ import { modelChipLabel } from "./model-options.ts";
 
 type ResolvedOptions = ReturnType<typeof resolvedOptions>;
 
-/** Why the model list, which lists every worker's models, is shorter than usual. */
+/** Explain missing models when discovery fails or policy limits the list. */
 function modelsFooter(workers: Worker[]) {
   if (workers.some((worker) => worker.model_discovery_error)) {
     return "Couldn't load every model list. Use More options to enter a model ID.";
@@ -56,11 +56,7 @@ export function resolvedOptions(
   };
 }
 
-/**
- * The model, reasoning and permission in effect: abbreviated for the summary
- * (`Sonnet 5.5 · H · Ask`) and in full, as the chips read them, for its label,
- * which also names a faster speed.
- */
+/** Abbreviate task options on screen and spell them out in the accessible label. */
 export function settingsSummary(
   resolved: ResolvedOptions,
   workers: Worker[],

@@ -73,8 +73,8 @@ export function rescopedNewTask(
 }
 
 /**
- * Owns the composer and Advanced form reads, retries, and task starts. Each opening or retry gets a request number, so a
- * late read for an older one is dropped.
+ * Load defaults and start tasks for both forms. Request IDs prevent stale
+ * responses from overwriting newer data.
  */
 export class NewTaskLoader {
   private request = 0;

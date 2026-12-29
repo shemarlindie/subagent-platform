@@ -29,11 +29,7 @@ type NewTaskOptionsProps = {
   worker: TaskWorker;
 };
 
-/**
- * The composer's options. The profile leads, and the model, reasoning and
- * permission mode it sets collapse into a summary that expands for editing.
- * More options sets the sandbox.
- */
+/** Keep the profile visible when the user collapses the task options. */
 export function NewTaskOptions({
   newTask,
   state,

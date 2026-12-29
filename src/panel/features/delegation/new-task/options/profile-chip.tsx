@@ -16,12 +16,7 @@ type ProfileChipProps = {
   disabled: boolean;
 };
 
-/**
- * Chooses the worker profile. A profile works as a preset: choosing one
- * returns model and reasoning to its saved settings, so the task runs on the
- * provider of its saved model, and `useTaskWorker` returns the
- * permission mode to its default.
- */
+/** Switching profiles clears the draft’s model and reasoning overrides. */
 export function ProfileChip({ workers, loading, disabled }: ProfileChipProps) {
   const { setValue } = useFormContext<DelegateValues>();
 

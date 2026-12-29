@@ -19,7 +19,7 @@ export function modelScopePath(scope: string) {
 
 type ModelDefaultsScope = { provider?: string; profile?: string };
 
-/** A worker profile's saved model, as saved: tagged, bare or blank. */
+/** The profile’s saved model, with its provider tag if present. */
 export const profileModel = (values: unknown, profile: string) =>
   scalarText(settingAt(values, `${modelScopePath(profile)}.model`));
 
@@ -31,10 +31,8 @@ type TaskTarget = {
 };
 
 /**
- * The provider a task runs on when it names none: the one its model belongs
- * to, then, without a model, the enabled one its profile's saved model
- * belongs to, then the default. Starts and the panel both place tasks with
- * it. `catalogs` identify a bare model ID.
+ * Use the task model’s provider. Without a model, try the profile’s provider
+ * if enabled. Otherwise use the default provider.
  */
 export function taskProvider(
   values: unknown,
