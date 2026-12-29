@@ -20,6 +20,7 @@ import { promisify } from "node:util";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import apache from "spdx-license-list/licenses/Apache-2.0.json" with { type: "json" };
 import {
   afterAll,
   beforeAll,
@@ -245,8 +246,6 @@ describe("packed artifact", () => {
       "dist/projects-cli.js",
       "dist/start-service.js",
       "dist/app.html",
-      "dist/THIRD_PARTY_LICENSES.txt",
-      "dist/app.html.THIRD_PARTY_LICENSES.txt",
       "assets/brand/brand-glyph-dark.svg",
       "mcp.json",
     ]) {
@@ -288,7 +287,13 @@ describe("packed artifact", () => {
   test("license notices list the packages bundled into each build", async () => {
     const notice = (file: string) => readFile(join(pkg, "dist", file), "utf8");
 
-    expect(await notice("THIRD_PARTY_LICENSES.txt")).toMatch(/^express@\d/m);
+    const service = await notice("THIRD_PARTY_LICENSES.txt");
+    expect(service).toMatch(/^express@\d/m);
+    expect(service).toMatch(/^drizzle-orm@.+\n=+\n\nSee Apache-2\.0/m);
+
+    const appendix = `Shared license: Apache-2.0\n\n${apache.licenseText.trim()}`;
+
+    expect(service.trimEnd().endsWith(appendix)).toBe(true);
 
     const panel = await notice("app.html.THIRD_PARTY_LICENSES.txt");
 

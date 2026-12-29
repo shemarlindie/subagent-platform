@@ -1,13 +1,9 @@
-import { randomUUID, type UUID } from "node:crypto";
-import { PassThrough } from "node:stream";
-
 import {
   archiveSession,
   query,
   unarchiveSession,
-  type Query,
   type SDKMessage,
-  type SDKUserMessage,
+  type SDKPartialAssistantMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 
 import { providerAbout } from "../../../../core/service/features/providers/about.ts";
@@ -22,14 +18,12 @@ import * as logger from "../../../../core/service/platform/logging/logger.ts";
 import type { ProviderMetadata } from "../../../../core/shared/providers/metadata.ts";
 import { type ProviderReadiness } from "../../../../core/shared/providers/types.ts";
 import type { SharedSettings } from "../../../../core/shared/settings/settings-schema.ts";
-import { slashCommand } from "../../../../core/shared/tasks/conversation/commands.ts";
 import type { Task } from "../../../../core/shared/tasks/model.ts";
 import { claudeCapabilities, claudeMetadata } from "../../shared/metadata.ts";
 import { claudeSettingsSchema } from "../../shared/settings.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 import { ClaudeCli, claudeCliSupport } from "../configuration/executable.ts";
 import { claudeProjectSettings } from "../configuration/project-settings.ts";
-import type { SettingsReader } from "../configuration/session-settings.ts";
 import { cachedSignInEnd } from "../configuration/sign-in.ts";
 import { claudeTaskPolicy } from "../configuration/task-policy.ts";
 import { claudeUpgradeInfo } from "../configuration/upgrade.ts";
@@ -50,31 +44,14 @@ import {
   claudeSessionDeletionStatus,
   deleteClaudeSession,
   sessionPaths,
+  sessionRecorder,
 } from "./session-cleanup.ts";
+import {
+  ClaudeTurnInput,
+  type ClaudeFrame,
+  type ClaudeQuery,
+} from "./turn-input.ts";
 import { claudeTurnOptions } from "./turn-options.ts";
-
-/**
- * The installed SDK's Query declaration omits controls supported by the CLI
- * runtime: an interrupt that also cancels queued messages, withdrawing one
- * queued message, and reading the session's settings.
- */
-type SteerableQuery = Omit<Query, "interrupt"> & {
-  interrupt(options?: { cancelQueued?: boolean }): Promise<unknown>;
-  cancelAsyncMessage(uuid: string): Promise<boolean>;
-} & SettingsReader;
-
-/**
- * A frame the CLI sends that the SDK doesn't declare: where a message sent
- * while a turn runs has got to. `started` means the turn took it.
- */
-type CommandLifecycle = {
-  type: "command_lifecycle";
-  command_uuid: string;
-  state: "queued" | "started" | "completed" | "cancelled";
-};
-
-/** How long an interrupt may take before the process is stopped instead. */
-const INTERRUPT_GRACE_MS = 10_000;
 
 const usesSettings = (settings?: SharedSettings) =>
   claudeSettingsSchema.parse(settings?.providers.claude).claude_code_settings;
@@ -86,8 +63,7 @@ export class ClaudeAgentProvider implements Provider {
     independentModels: (settings: SharedSettings) => !usesSettings(settings),
     ...claudeProjectSettings(() => {
       this.discoveries.clear();
-
-      this.commandLists = new ClaudeCommands(this.launch, this.cli);
+      this.commandLists.clear();
     }),
     watchAccount: (changed: (repository?: string) => void) => {
       this.discoveries.accountChanged = changed;
@@ -227,133 +203,42 @@ export class ClaudeAgentProvider implements Provider {
   }
 
   async run(c: RunContext, prompt: string): Promise<TurnOutput> {
-    // Stops the process: only when an interrupt doesn't end the turn.
-    const abortController = new AbortController();
-
-    // Streaming input mode, so steers can follow the prompt while it runs.
-    const inbox = new PassThrough({ objectMode: true });
-
-    const send = (text: string, uuid: UUID, priority?: "next") => {
-      inbox.write({
-        type: "user",
-        message: { role: "user", content: text },
-        session_id: "",
-        parent_tool_use_id: null,
-        uuid,
-        ...(priority && { priority }),
-      } satisfies SDKUserMessage);
-    };
-
-    const promptId = randomUUID();
-
-    const normalize = claudeMessageNormalizer(this.fullEvents);
+    const input = new ClaudeTurnInput(c);
     const launched = performance.now();
-    let firstEvent = true;
-    let firstText = true;
-    let options: Awaited<ReturnType<typeof claudeTurnOptions>>;
-    let stream: SteerableQuery;
+    let stream: ClaudeQuery;
 
     try {
-      options = await claudeTurnOptions(
+      const options = await claudeTurnOptions(
         c,
         await this.cli.executable({ retryFailed: true }),
-        abortController,
+        input.abortController,
       );
 
-      stream = this.launch({ prompt: inbox, options }) as SteerableQuery;
+      c.signal.throwIfAborted();
+      stream = this.launch({ prompt: input.inbox, options }) as ClaudeQuery;
     } catch (error) {
-      // Claude never got the prompt, so the next turn sends it again.
       c.promptHeld();
       throw error;
     }
 
-    const contextUsage = contextUsageRecorder(c, stream);
+    const { record, recordPartial, settle } = turnMessages(
+      c,
+      stream,
+      this.planUsage,
+      this.fullEvents,
+      launched,
+    );
 
-    // Steers sent into the turn and not yet taken, by the uuid they went with.
-    const steers = new Map<string, string>();
-    // The final message is ending, so the turn takes no more steers.
-    let ending = false;
-    // A steer couldn't be withdrawn, so the CLI runs it after this result.
-    // Widened because a callback sets it, which TypeScript can't see.
-    let continuing = false as boolean;
-    let fallback: ReturnType<typeof setTimeout> | undefined;
-    // The CLI has queued the prompt and not started it.
-    let promptWaiting = false;
-
-    const interrupt = () => {
-      // Interrupting ends the turn with an interrupted result and keeps the
-      // session; stopping the process is the fallback.
-      fallback = setTimeout(() => abortController.abort(), INTERRUPT_GRACE_MS);
-
-      Promise.resolve()
-        .then(() => stream.interrupt({ cancelQueued: true }))
-        .catch((error: unknown) => {
-          logger.logError("provider.interrupt_fallback", error);
-          abortController.abort();
-        });
-    };
-
-    c.signal.addEventListener("abort", interrupt, { once: true });
-    if (c.signal.aborted) interrupt();
-
-    // The CLI runs a steer the turn ends without taking as a turn of its
-    // own, so each one is withdrawn as the final message ends; one already
-    // on its way runs, and this turn waits for it.
-    const withdraw = async () => {
-      ending = true;
-
-      for (const uuid of steers.keys()) {
-        const withdrawn = await stream
-          .cancelAsyncMessage(uuid)
-          .catch(() => false);
-
-        if (withdrawn) steers.delete(uuid);
-        else continuing = true;
-      }
-    };
-
+    let firstEvent = true;
     let output: TurnOutput | undefined;
-    // What a command that ran in Claude Code printed, since its result.
-    let localOutput: string | undefined;
-    // The main worker's message being streamed.
-    let streaming: string | undefined;
-    let missingModel: string | undefined;
-    // A steer the CLI runs as its own turn starts again, in whatever mode
-    // the first one left, so only the first start says what the task got.
-    let started = false;
-    // The session last reported and its transcript, once found.
-    let sessionId: string | undefined;
-    let sessionRef: string | undefined;
+    const session = sessionRecorder(c);
 
     try {
-      // With no prompt sent, ending the input ends the session before any
-      // model call, and whatever the CLI still has to say arrives below.
-      if (c.signal.aborted) {
-        c.promptHeld();
-        inbox.end();
-      } else {
-        send(prompt, promptId);
-        c.promptSent();
+      input.start(stream, prompt);
 
-        c.acceptSteers((steer) => {
-          // The CLI would hold a command until the turn ends, then run it
-          // as a turn of its own, so it waits for its own turn instead.
-          if (ending || c.signal.aborted || slashCommand(steer.text)) {
-            return false;
-          }
+      const messages: AsyncIterable<ClaudeFrame> = stream;
 
-          const uuid = randomUUID();
-          steers.set(uuid, steer.id);
-
-          send(steer.text, uuid, "next");
-
-          return true;
-        });
-      }
-
-      for await (const m of stream as AsyncIterable<
-        SDKMessage | CommandLifecycle
-      >) {
+      for await (const m of messages) {
         if (firstEvent) {
           firstEvent = false;
 
@@ -362,165 +247,23 @@ export class ClaudeAgentProvider implements Provider {
           });
         }
 
-        // A new session's transcript may not exist for its first messages,
-        // so the lookup repeats until it finds one.
-        if (
-          "session_id" in m &&
-          m.session_id &&
-          (m.session_id !== sessionId || !sessionRef)
-        ) {
-          sessionId = m.session_id;
-          sessionRef = await this.sessionPath(sessionId);
-
-          c.session(sessionId, sessionRef);
-        }
+        if ("session_id" in m && m.session_id) await session(m.session_id);
 
         if (m.type === "command_lifecycle") {
-          const { command_uuid, state } = m;
-          if (command_uuid === promptId) promptWaiting = state === "queued";
-          const id = steers.get(command_uuid);
-
-          if (id && state === "started") {
-            steers.delete(command_uuid);
-            c.steerTaken(id);
-            // A steer the CLI runs as its own turn can take more.
-            ending = false;
-          }
-
-          continue;
+          const tookSteer = input.update(m);
+          if (tookSteer) output = undefined;
+        } else if (m.type === "stream_event") {
+          if (recordPartial(m)) await input.withdraw(stream);
+        } else {
+          if (input.promptState === "queued" && successfulResult(m)) continue;
+          output = (await record(m)) ?? output;
         }
 
-        if (m.type === "stream_event") {
-          // The main worker's text streams as deltas; other frames are
-          // left out, and the finished message follows.
-          if (m.parent_tool_use_id !== null) continue;
-          const { event } = m;
+        if (!output || input.waitingForSteer) continue;
 
-          if (event.type === "message_start") {
-            streaming = event.message.id;
-            recordPromptCache(c, "message_start", event.message.usage);
-          } else if (
-            event.type === "content_block_delta" &&
-            event.delta.type === "text_delta" &&
-            streaming
-          ) {
-            if (firstText && event.delta.text) {
-              firstText = false;
-
-              logger.logEvent("info", "provider.first_text", {
-                duration_ms: performance.now() - launched,
-              });
-            }
-
-            c.delta(streaming, event.delta.text);
-          } else if (event.type === "message_delta") {
-            contextUsage.measure();
-            const stop = event.delta.stop_reason;
-
-            if (stop && stop !== "tool_use" && stop !== "pause_turn") {
-              await withdraw();
-            }
-          }
-
-          continue;
-        }
-
-        // Resuming after a turn that left a background command, the CLI reports
-        // it stopped and gives a result before it starts the prompt. An error
-        // still ends the turn, as the prompt may never start.
-        if (
-          promptWaiting &&
-          m.type === "result" &&
-          m.subtype === "success" &&
-          !m.is_error
-        ) {
-          continue;
-        }
-
-        // Compaction's own request emits no stream events. Its note shows the
-        // context size after it, as the context usage meter does.
-        let measured: ClaudeMeasurements | undefined;
-
-        if (m.type === "system" && m.subtype === "compact_boundary") {
-          recordPromptCache(c, "compact_boundary");
-          const usage = await contextUsage.measureNow();
-          if (usage) measured = { context_tokens_after: usage.total_tokens };
-        }
-
-        if (m.type === "assistant" && !m.parent_tool_use_id) {
-          missingModel =
-            m.error === "model_not_found"
-              ? (c.task.model ??
-                (m.message.model === "<synthetic>"
-                  ? "The default model"
-                  : m.message.model))
-              : undefined;
-        }
-
-        localOutput = normalize(c, m, measured) ?? localOutput;
-        this.planUsage.fromMessage(m);
-
-        recordFastMode(c, m);
-
-        if (m.type === "system" && m.subtype === "init" && !started) {
-          started = true;
-          await recordEffectiveSettings(c, m, stream);
-        }
-
-        if (m.type !== "result") continue;
-
-        const refusal =
-          "startup_failure_reason" in m && m.startup_failure_reason
-            ? m
-            : undefined;
-
-        logger.logEvent("info", "provider.result", {
-          subtype: m.subtype,
-          is_error: m.is_error,
-          duration_ms: performance.now() - launched,
-          api_duration_ms: m.duration_api_ms,
-          input_tokens: m.usage.input_tokens,
-          output_tokens: m.usage.output_tokens,
-          cache_read_tokens: m.usage.cache_read_input_tokens,
-          cache_creation_tokens: m.usage.cache_creation_input_tokens,
-          cost_usd: m.total_cost_usd,
-          turn_count: m.num_turns,
-          credential_expires_at: m.credential_expires_at,
-        });
-
-        // Claude Code refused to start, and its own text names the fix.
-        if (refusal) {
-          logger.logEvent("warn", "provider.startup_refused", {
-            reason: refusal.startup_failure_reason,
-          });
-
-          // The refused session never took the prompt, so the next turn sends it.
-          c.promptHeld();
-
-          throw new Error(refusal.errors.join("; "));
-        }
-
-        const reply = claudeResult(m, missingModel);
-
-        // A command such as /compact gives its output and an empty result.
-        output =
-          !reply && localOutput !== undefined
-            ? { reply: localOutput, commandOutput: true }
-            : { reply };
-
-        localOutput = undefined;
-
-        if (continuing) {
-          continuing = false;
-          continue;
-        }
-
-        // Leaving the loop closes the query, which fails a measurement still
-        // running.
-        await contextUsage.settle();
-
-        // Closing here drops session_writes_lost, which the CLI sends as it
-        // exits. Waiting for the exit would add about 0.7s to every turn.
+        // Leaving the loop closes the query and fails pending measurements.
+        await settle();
+        // Waiting for exit to catch session_writes_lost costs about 0.7s per turn.
         break;
       }
 
@@ -528,16 +271,108 @@ export class ClaudeAgentProvider implements Provider {
 
       return output;
     } finally {
-      clearTimeout(fallback);
-      c.signal.removeEventListener("abort", interrupt);
-      inbox.end();
+      input.close();
       stream.close();
-      // The turn's requests count against the plan.
       this.planUsage.refresh();
     }
   }
+}
 
-  async sessionPath(id: string) {
-    return (await sessionPaths(id))[0];
+/** A stopped background command can report success before the resumed prompt starts. */
+const successfulResult = (m: SDKMessage) =>
+  m.type === "result" && m.subtype === "success" && !m.is_error;
+
+/** Report one query's drafts, completed messages and session measurements. */
+function turnMessages(
+  c: RunContext,
+  stream: ClaudeQuery,
+  planUsage: ClaudePlanUsage,
+  fullEvents: boolean,
+  launched: number,
+) {
+  const contextUsage = contextUsageRecorder(c, stream);
+  const normalize = claudeMessageNormalizer(fullEvents);
+  let started = false;
+  let localOutput: string | undefined;
+  let missingModel: string | undefined;
+  let messageId: string | undefined;
+  let firstText = true;
+
+  /** Stream only the main worker's drafts and report when steering ends. */
+  function recordPartial({
+    event,
+    parent_tool_use_id,
+  }: SDKPartialAssistantMessage) {
+    if (parent_tool_use_id !== null) return false;
+
+    if (event.type === "message_delta") {
+      contextUsage.measure();
+      const stop = event.delta.stop_reason;
+
+      return !!stop && stop !== "tool_use" && stop !== "pause_turn";
+    }
+
+    if (event.type === "message_start") {
+      messageId = event.message.id;
+      recordPromptCache(c, "message_start", event.message.usage);
+    } else if (
+      event.type === "content_block_delta" &&
+      event.delta.type === "text_delta" &&
+      messageId
+    ) {
+      if (firstText && event.delta.text) {
+        firstText = false;
+
+        logger.logEvent("info", "provider.first_text", {
+          duration_ms: performance.now() - launched,
+        });
+      }
+
+      c.delta(messageId, event.delta.text);
+    }
+
+    return false;
   }
+
+  async function record(m: SDKMessage): Promise<TurnOutput | undefined> {
+    let measured: ClaudeMeasurements | undefined;
+
+    if (m.type === "system" && m.subtype === "compact_boundary") {
+      recordPromptCache(c, "compact_boundary");
+      const usage = await contextUsage.measureNow();
+      if (usage) measured = { context_tokens_after: usage.total_tokens };
+    }
+
+    if (m.type === "assistant" && !m.parent_tool_use_id) {
+      missingModel =
+        m.error === "model_not_found"
+          ? (c.task.model ??
+            (m.message.model === "<synthetic>"
+              ? "The default model"
+              : m.message.model))
+          : undefined;
+    }
+
+    localOutput = normalize(c, m, measured) ?? localOutput;
+    planUsage.fromMessage(m);
+    recordFastMode(c, m);
+
+    // A later init follows a steer and can reflect a mid-turn mode change.
+    if (m.type === "system" && m.subtype === "init" && !started) {
+      started = true;
+      await recordEffectiveSettings(c, m, stream);
+    }
+
+    if (m.type !== "result") return;
+    const reply = claudeResult(c, m, launched, missingModel);
+    const printed = localOutput;
+    localOutput = undefined;
+
+    // A command such as /compact prints its output and gives an empty result.
+    return !reply && printed !== undefined
+      ? { reply: printed, commandOutput: true }
+      : { reply };
+  }
+
+  return { recordPartial, record, settle: contextUsage.settle };
 }

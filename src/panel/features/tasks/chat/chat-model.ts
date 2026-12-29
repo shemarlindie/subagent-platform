@@ -59,6 +59,8 @@ export function groupImages(items: TimelineItem[]) {
 
 /** Pending steers and queued messages stay outside history until sent. */
 export function sentRows(task: Task, rows: ChatRow[]) {
+  if (!task.pending_steers.length && !task.queue.length) return rows;
+
   const waiting = new Set(
     [...task.pending_steers, ...task.queue].map((message) => message.id),
   );

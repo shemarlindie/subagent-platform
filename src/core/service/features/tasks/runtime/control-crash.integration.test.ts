@@ -111,6 +111,7 @@ test.each(["empty", "interrupt and send"])(
       }
 
       await resumed.send("alice", t.id, "last", "parent");
+      assert.ok(resumed.store.find(t.id, "alice", "exclude"));
       assert.equal(run.mock.calls.length, 1);
       // The explicit retry starts the saved queue in order.
       resumed.resumeQueue("alice", t.id);

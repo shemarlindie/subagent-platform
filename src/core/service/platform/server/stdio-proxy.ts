@@ -5,6 +5,8 @@ import { z } from "zod";
 
 import type { WslPaths } from "../../../shared/filesystem/wsl-paths.ts";
 import {
+  toolFailure,
+  toolReplyError,
   unwrapToolReply,
   type ToolReply,
 } from "../../../shared/panel/tool-reply.ts";
@@ -15,7 +17,6 @@ import { delegationPanel } from "../panel/panel.ts";
 import { connectService } from "../service/launcher.ts";
 import { packagePath, packageVersion } from "../service/runtime.ts";
 import {
-  holdPresence,
   serviceClient,
   type ServiceConnection,
 } from "../service/service-client.ts";
@@ -119,11 +120,7 @@ export async function runStdioProxy({
   paths,
   connect = connectService,
 }: StdioProxyOptions) {
-  const service = serviceClient(async () => {
-    const connection = await connect();
-
-    return { ...connection, closed: holdPresence(connection) };
-  });
+  const service = serviceClient(connect);
 
   // Definitions supply schemas only; the proxy forwards calls to the service.
   const tools = definitions({} as Control, "local", host);
@@ -180,10 +177,9 @@ export async function runStdioProxy({
       if (response.ok) return { result: body.result };
       fail(`HTTP ${response.status}`);
 
-      return {
-        error: body.error ?? "Service request failed",
-        ...(body.send_rejected === true && { send_rejected: true as const }),
-      };
+      return toolFailure(
+        toolReplyError(body.error ?? "Service request failed", body),
+      );
     } catch (error) {
       fail(error instanceof Error ? error.name : "NonError");
 
@@ -240,7 +236,7 @@ export async function runStdioProxy({
         }
 
         if ("error" in reply) {
-          return toolError(reply.error, reply.send_rejected);
+          return toolError(reply);
         }
 
         return {

@@ -6,10 +6,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, vi } from "vitest";
 
 import { decodedEvent } from "../../../../core/shared/events/decode.ts";
-import {
-  claudeActivityPresentation,
-  decodeClaudeActivityContent,
-} from "../../../../providers/claude/service/events/activity.ts";
+import { claudeActivityPresentation } from "../../../../providers/claude/service/events/activity.ts";
+import { decodeClaudeActivityContent } from "../../../../providers/claude/service/events/content.ts";
 import type { Event as ActivityEvent } from "../../../app/state/types.ts";
 import { EventDetails } from "./event-details.tsx";
 

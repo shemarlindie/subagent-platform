@@ -26,6 +26,7 @@ import { useListMotion } from "../../../shared/components/motion/use-list-motion
 import { animateScrollIntoView } from "../../../shared/utils/animate-scroll-into-view.ts";
 import { NewTaskRow } from "../../delegation/new-task/new-task-row.tsx";
 import { projectGroupName } from "../../projects/selectors.ts";
+import type { RowReorder } from "../shared/use-row-reorder.ts";
 import { PinnedGroup } from "./pinned-group.tsx";
 import { ProjectGroups, useProjectGroups } from "./project-groups.tsx";
 import { keepRowFocus, visibleRow } from "./row-focus.ts";
@@ -35,7 +36,6 @@ import { TaskListScrollbar } from "./task-list-scrollbar.tsx";
 import { TaskListSkeleton } from "./task-list-skeleton.tsx";
 import { TaskRow } from "./task-row.tsx";
 import { TaskSelectionMenu } from "./task-selection-menu.tsx";
-import type { RowReorder } from "./use-pinned-reorder.ts";
 import { useTaskSelection } from "./use-task-selection.ts";
 import {
   useFocusedRow,

@@ -1,7 +1,10 @@
 import { useContext } from "react";
 
 import type { AboutInfo } from "../../../core/shared/about/types.ts";
-import { useSnapshot } from "../../app/state/controller-context.tsx";
+import {
+  useController,
+  useSnapshot,
+} from "../../app/state/controller-context.tsx";
 import { CopyButton } from "../../shared/components/copy-button/copy-button.tsx";
 import { ReadinessMessage } from "../providers/readiness-message.tsx";
 import { aboutDiagnostics, aboutSections } from "./about-details.ts";
@@ -28,12 +31,16 @@ export function SettingsAboutContent({
   error,
   onRecheck,
 }: SettingsAboutContentProps) {
+  const { embedded } = useController().transport;
   const { host, workers } = useSnapshot(["host", "workers"]);
   const search = useContext(SettingsSearchContext);
   const sections = aboutSections(info, workers, host);
 
   // Diagnostics always copy every row, whatever search shows.
-  const diagnostics = aboutDiagnostics("Subagent Platform for Codex", sections);
+  const diagnostics = aboutDiagnostics(
+    embedded ? "Codex" : "Standalone console",
+    sections,
+  );
 
   const visibleSections = sections
     .map(({ title, rows }) => ({

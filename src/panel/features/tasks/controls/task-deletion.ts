@@ -1,9 +1,33 @@
 import { taskDeletionPreviewSchema } from "../../../../core/shared/tasks/deletion-contract.generated.ts";
 import type { TaskDeletionPreview } from "../../../../core/shared/tasks/deletion-contract.ts";
+import {
+  deletedTaskIds,
+  PartialDeletionError,
+} from "../../../../core/shared/tasks/deletion-error.ts";
 import { pendingWork } from "../../../../core/shared/tasks/pending-work.ts";
 import type { Controller } from "../../../app/state/controller.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { sessionAlreadyRemoved } from "./session-already-removed.ts";
+
+/** Apply confirmed deletions even if project cleanup fails or the dialog has closed. */
+export async function reconcileDeletion<T>(
+  session: Controller["session"],
+  request: Promise<T>,
+) {
+  let ids: string[] = [];
+
+  try {
+    const result = await request;
+    ids = deletedTaskIds(result);
+
+    return result;
+  } catch (error) {
+    if (error instanceof PartialDeletionError) ids = error.deletedTaskIds;
+    throw error;
+  } finally {
+    for (const id of ids) session.remove("task", id);
+  }
+}
 
 /** Tasks by ID, or every task of a project. */
 export type DeletionSelection =

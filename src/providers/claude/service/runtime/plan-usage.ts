@@ -313,8 +313,6 @@ export class ClaudePlanUsage implements PlanUsageReader {
   private async read() {
     const usage = await withReadSession(
       this.launch,
-      // The account meter has no approved checkout. Never run a personal credential helper.
-      false,
       {
         pathToClaudeCodeExecutable: await this.cli.executable(),
         cwd: tmpdir(),

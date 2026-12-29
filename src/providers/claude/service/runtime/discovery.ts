@@ -17,6 +17,11 @@ import {
   logEvent,
 } from "../../../../core/service/platform/logging/logger.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
+import { once } from "../../../../core/shared/once.ts";
+import {
+  catalogEntry,
+  modelName,
+} from "../../../../core/shared/providers/policy.ts";
 import type {
   ModelChoice,
   ProviderPolicy,
@@ -32,7 +37,10 @@ import {
   creditsCoverFastMode,
   savesFastMode,
 } from "../configuration/fast-mode.ts";
-import { savedSettings } from "../configuration/saved-settings.ts";
+import {
+  savedSettings,
+  settingSources,
+} from "../configuration/saved-settings.ts";
 import {
   policySettings,
   readSessionSettings,
@@ -103,13 +111,6 @@ async function policySource(
 /** The model ID a catalog entry runs. */
 const modelId = ({ value, resolvedModel }: ModelChoice) =>
   resolvedModel ?? value;
-
-/** The catalog's entry for a model ID, other than Default. */
-const catalogEntry = (models: ModelChoice[], model: string) =>
-  models.find(
-    ({ value, resolvedModel }) =>
-      value !== "default" && resolvedModel === model,
-  );
 
 /** Each model's own reasoning default or cap, by model name, when policy sets any. */
 function byModel(policy: Settings, setting: "effortLevel" | "maxEffortLevel") {
@@ -224,8 +225,7 @@ async function policyFrom(
       policy.model && applied
         ? {
             id: applied.model,
-            name:
-              catalogEntry(models, applied.model)?.displayName ?? applied.model,
+            name: modelName(models, applied.model),
           }
         : undefined,
     default_effort: policy.effortLevel || undefined,
@@ -390,28 +390,20 @@ export class ClaudeDiscovery {
     // Outside any project unless one is given, as a folder's own settings
     // apply only to tasks there.
     const cwd = this.cwd ?? this.workers;
-    const settingSources: ("user" | "project" | "local")[] = [];
-
-    if (claude_code_settings) {
-      settingSources.push("user");
-      if (this.cwd) settingSources.push("project", "local");
-    }
-
-    // Keep the SDK's separate Fast mode and policy reads in the identical scope.
-    const resolve = () => this.resolve({ cwd, settingSources });
+    const sources = settingSources(claude_code_settings, this.cwd);
+    // Fast mode and policy origin need the same snapshot.
+    const resolve = once(() => this.resolve({ cwd, settingSources: sources }));
 
     let models: ModelChoice[] | undefined;
     let signedOut: boolean | undefined;
 
     return withReadSession<Discovered>(
       this.launch,
-      claude_code_settings,
       {
         pathToClaudeCodeExecutable: this.executable,
         cwd,
-        settingSources,
-        // Hooks stay off, as in other reads.
-        settings: { disableAllHooks: true, fastMode: true },
+        settingSources: sources,
+        settings: { fastMode: true },
         permissionMode: "default",
         canUseTool: async () => ({
           behavior: "deny",

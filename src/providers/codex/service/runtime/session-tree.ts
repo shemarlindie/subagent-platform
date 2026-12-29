@@ -227,7 +227,7 @@ export async function sessionTree(client: SessionClient, task: Task) {
   const archived = join(client.home, "archived_sessions", basename(ref));
   if (error && ((await entryAt(ref)) || (await entryAt(archived)))) throw error;
 
-  let children = await descendants(client, root.id);
+  const children = await descendants(client, root.id);
   let absent: true | undefined;
 
   if (error) {
@@ -254,17 +254,24 @@ export async function sessionTree(client: SessionClient, task: Task) {
 
   if (absent) {
     await confirmAbsence(client, [root, ...missing]);
-    children = missing;
   } else if (missing.length) {
     await confirmAbsence(client, missing, error ? undefined : root.id);
   }
 
+  // Keep confirmed children for image cleanup across retries. A change in
+  // which sessions still need native deletion requires a fresh confirmation.
+  const reviewed = [
+    ...children,
+    ...missing.map((row) => ({ ...row, absent: true })),
+  ];
+
   return {
-    tree: { root: root.id, children: children.map((row) => row.id), absent },
+    present,
+    tree: { root: root.id, children: reviewed.map((row) => row.id), absent },
     version: JSON.stringify({
       root,
       ref,
-      children,
+      children: reviewed,
       rootRolloutMissing: error && !absent ? true : undefined,
       absent,
     }),
@@ -280,7 +287,7 @@ export async function deleteSessionTree(
   task: Task,
   expected?: string,
 ) {
-  const { tree, version } = await sessionTree(client, task);
+  const { tree, version, present } = await sessionTree(client, task);
 
   if (version !== expected) {
     throw new Error(
@@ -291,7 +298,7 @@ export async function deleteSessionTree(
   const threads = [tree.root, ...tree.children];
 
   if (!tree.absent) {
-    const remaining = new Set(threads);
+    const remaining = new Set([tree.root, ...present]);
     const removed = Promise.withResolvers<void>();
 
     client.onNotification = (method, params) => {

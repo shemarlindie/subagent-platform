@@ -14,7 +14,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-import { test, vi } from "vitest";
+import { test, vi, type TestContext } from "vitest";
 
 import { isServiceVariable } from "../../../src/core/service/platform/service/environment.ts";
 import {
@@ -27,7 +27,12 @@ import { wslExecutableEnv } from "../../../src/core/service/platform/service/ser
 import { windowsDataEnv } from "../../../src/core/service/platform/wsl/windows-folders.ts";
 import { writeExecutable } from "../../../src/providers/cli-test-harness.ts";
 import { serveTestServer, testDirectory } from "../../support/helpers.ts";
-import { freePort, stopService } from "../../support/service.ts";
+import {
+  freePort,
+  serviceEnv,
+  stopService,
+  type Service,
+} from "../../support/service.ts";
 
 const exec = promisify(execFile);
 
@@ -41,15 +46,7 @@ const tsx = import.meta.resolve("tsx");
 /** The API version this build speaks. */
 const { apiVersion } = serviceIdentity();
 
-async function connectProcess(env: NodeJS.ProcessEnv) {
-  const clean = { ...process.env };
-
-  for (const key of Object.keys(clean)) {
-    if (isServiceVariable(key) || key === "PORT") {
-      delete clean[key];
-    }
-  }
-
+function connectProcess(service: Service, overrides?: Record<string, string>) {
   return exec(
     process.execPath,
     [
@@ -59,7 +56,7 @@ async function connectProcess(env: NodeJS.ProcessEnv) {
       "-e",
       `import { connectService } from ${JSON.stringify(launcher)}; console.log(JSON.stringify(await connectService()));`,
     ],
-    { env: { ...clean, ...env }, timeout: 20000 },
+    { env: serviceEnv(service, overrides), timeout: 20000 },
   );
 }
 
@@ -88,24 +85,19 @@ function health(
   });
 }
 
-const data = (t: import("vitest").TestContext) =>
-  testDirectory(t, "launcher-test-");
+const data = (t: TestContext) => testDirectory(t, "launcher-test-");
 
-function fake(t: import("vitest").TestContext, handler: RequestListener) {
+function fake(t: TestContext, handler: RequestListener) {
   return serveTestServer(t, createServer(handler));
 }
 
 /** Stops the service a test's launcher started in `dir`, even when the test fails. */
-function stopOnFinish(t: import("vitest").TestContext, dir: string) {
+function stopOnFinish(t: TestContext, dir: string) {
   t.onTestFinished(() => stopService({ data: dir }).catch(() => {}));
 }
 
 /** Pauses a spawned service before it acquires the lease so launch races are repeatable. */
-async function pausedConnect(
-  t: import("vitest").TestContext,
-  dir: string,
-  name: string,
-) {
+async function pausedConnect(t: TestContext, dir: string, name: string) {
   const started = join(dir, `${name}-started.json`);
   const release = join(dir, `${name}-release`);
   const preload = join(dir, `${name}-preload.mjs`);
@@ -128,10 +120,12 @@ if (process.argv[1]?.endsWith("main.js") && process.env.PORT) {
     } catch {}
   });
 
-  const connection = connectProcess({
-    SUBAGENT_PLATFORM_DATA: dir,
-    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(preload).href}`,
-  });
+  const connection = connectProcess(
+    { data: dir },
+    {
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(preload).href}`,
+    },
+  );
 
   // Retain the rejection for the caller without leaving it unhandled during setup.
   void connection.catch(() => {});
@@ -155,8 +149,8 @@ if (process.argv[1]?.endsWith("main.js") && process.env.PORT) {
 
 /** A fake service with the given identity that records drain requests. */
 async function identified(
-  t: import("vitest").TestContext,
-  { running = 0, ...identity }: Record<string, unknown>,
+  t: TestContext,
+  { running = 0, starting = false, ...identity }: Record<string, unknown>,
   onDrain: (server: Server) => void = () => {},
 ) {
   const drains: string[] = [];
@@ -165,13 +159,17 @@ async function identified(
     res.setHeader("Content-Type", "application/json");
 
     if (req.url === "/health") {
+      res.statusCode = starting ? 503 : 200;
+
       res.end(
         health(req, "handoff-token", {
           service: "subagent-platform",
-          status: "ok",
+          status: starting ? "starting" : "ok",
           ...identity,
         }),
       );
+
+      starting = false;
 
       return;
     }
@@ -216,9 +214,9 @@ async function fakeWsl(
 
 /** A data directory whose service.json describes a service at `origin`. */
 async function serviceData(
-  t: import("vitest").TestContext,
+  t: TestContext,
   origin: string,
-  installRoot: string,
+  installRoot = resolve("."),
 ) {
   const dir = await data(t);
 
@@ -242,22 +240,20 @@ test("launcher uses a service it didn't start whatever its version, and never dr
   const dir = await serviceData(t, origin, "/removed/install");
   const result = await connect({ SUBAGENT_PLATFORM_DATA: dir });
 
-  assert.deepEqual(result, {
-    origin,
-    token: "handoff-token",
-  });
+  assert.deepEqual(result, { origin, token: "handoff-token" });
 
   assert.deepEqual(drains, []);
 });
 
-test("launcher refuses an incompatible service it didn't start", async (t) => {
+test("launcher refuses an incompatible foreground service even after recovery", async (t) => {
   const { origin, drains } = await identified(t, {
+    starting: true,
     version: "9.0.0",
     apiVersion: 99,
     launcher: "foreground",
   });
 
-  const dir = await serviceData(t, origin, resolve("."));
+  const dir = await serviceData(t, origin);
 
   await assert.rejects(
     connect({ SUBAGENT_PLATFORM_DATA: dir }),
@@ -276,7 +272,7 @@ test("launcher keeps using an older plugin service on the same API while it drai
     running: 1,
   });
 
-  const dir = await serviceData(t, origin, resolve("."));
+  const dir = await serviceData(t, origin);
   const metadata = join(dir, "service.json");
   await writeFile(metadata, JSON.stringify({ origin, pid: 1 }));
 
@@ -284,10 +280,7 @@ test("launcher keeps using an older plugin service on the same API while it drai
     SUBAGENT_PLATFORM_DATA: dir,
   });
 
-  assert.deepEqual(result, {
-    origin,
-    token: "handoff-token",
-  });
+  assert.deepEqual(result, { origin, token: "handoff-token" });
 
   assert.deepEqual(drains, ["Bearer handoff-token"]);
   assert.ok(draining);
@@ -462,7 +455,7 @@ test("a service in WSL is refused by apps it doesn't run for", async (t) => {
     launcher: "stdio",
   });
 
-  const dir = await serviceData(t, origin, resolve("."));
+  const dir = await serviceData(t, origin);
 
   await assert.rejects(
     connect({ SUBAGENT_PLATFORM_DATA: dir, [windowsDataEnv]: "/mnt/c/data" }),
@@ -506,7 +499,7 @@ test("launcher follows newly published metadata when a relocating service holds 
     launcher: "foreground",
   });
 
-  const dir = await serviceData(t, origin, resolve("."));
+  const dir = await serviceData(t, origin);
 
   const unrelated = await fake(t, (_req, res) => {
     // The winning service publishes its new origin after this proxy read the old one.
@@ -533,12 +526,7 @@ test("launcher never relocates or spawns when the health response body times out
   const dir = await data(t);
   stopOnFinish(t, dir);
 
-  const server = createServer((_req, res) => {
-    res.setHeader("Content-Type", "application/json");
-    res.flushHeaders();
-  });
-
-  const origin = await serveTestServer(t, server);
+  const origin = await fake(t, (_req, res) => res.flushHeaders());
   await writeFile(join(dir, "service.json"), JSON.stringify({ origin }));
 
   await assert.rejects(
@@ -614,84 +602,64 @@ test(
   },
 );
 
-test("launcher waits for an existing service to finish recovery without spawning", async (t) => {
-  const dir = await data(t);
-  let probes = 0;
-  let authenticated = false;
+test.for(["recovery", "dropped connection"] as const)(
+  "launcher waits through %s without spawning",
+  async (reason, t) => {
+    const dir = await data(t);
+    let probes = 0;
+    let authChecks = 0;
+    const recovering = reason === "recovery";
 
-  const origin = await fake(t, (req, res) => {
-    res.setHeader("Content-Type", "application/json");
+    const origin = await fake(t, (req, res) => {
+      if (req.url !== "/health") {
+        assert.equal(req.headers.authorization, "Bearer recovery-token");
+        authChecks++;
+        if (!recovering && authChecks === 1) req.socket.destroy();
+        else res.end("{}");
 
-    if (req.url === "/health") {
+        return;
+      }
+
       probes++;
+
+      if (!recovering && probes < 3) {
+        // A stopping service can close the socket before or during its response.
+        if (probes === 1) {
+          res.writeHead(200, { "Content-Length": 100, Connection: "close" });
+          res.end("{");
+        } else {
+          req.socket.destroy();
+        }
+
+        return;
+      }
+
       res.statusCode = probes < 3 ? 503 : 200;
 
       res.end(
         health(req, "recovery-token", {
           service: "subagent-platform",
-          status: probes < 3 ? "starting" : "ready",
+          status: probes < 3 ? "starting" : "ok",
           apiVersion,
         }),
       );
-    } else {
-      authenticated = req.headers.authorization === "Bearer recovery-token";
-      res.end("{}");
-    }
-  });
+    });
 
-  await writeFile(join(dir, "service.json"), JSON.stringify({ origin }));
-  // A trailing newline in the token file is not part of the token.
-  await writeFile(join(dir, "admin-token"), "recovery-token\n");
+    await writeFile(join(dir, "service.json"), JSON.stringify({ origin }));
+    // A trailing newline in the token file is not part of the token.
+    await writeFile(join(dir, "admin-token"), "recovery-token\n");
 
-  assert.deepEqual(await connect({ SUBAGENT_PLATFORM_DATA: dir }), {
-    origin,
-    token: "recovery-token",
-  });
-
-  assert.equal(probes, 3);
-  assert.equal(authenticated, true);
-  await assert.rejects(access(join(dir, "service.log")));
-});
-
-test("launcher waits through dropped connections without spawning", async (t) => {
-  const dir = await data(t);
-  let probes = 0;
-
-  const origin = await fake(t, (req, res) => {
-    if (req.url === "/health" && ++probes < 3) {
-      // A stopping service can reset connections while its socket closes.
-      req.socket.destroy();
-
-      return;
-    }
-
-    res.setHeader("Content-Type", "application/json");
-
-    res.end(
-      req.url === "/health"
-        ? health(req, "dropped-token", {
-            service: "subagent-platform",
-            status: "ok",
-            apiVersion,
-          })
-        : "{}",
-    );
-  });
-
-  await writeFile(join(dir, "service.json"), JSON.stringify({ origin }));
-  await writeFile(join(dir, "admin-token"), "dropped-token");
-
-  assert.deepEqual(
-    await connect({
+    const result = await connect({
       SUBAGENT_PLATFORM_DATA: dir,
-      PORT: new URL(origin).port,
-    }),
-    { origin, token: "dropped-token" },
-  );
+      PORT: recovering ? undefined : new URL(origin).port,
+    });
 
-  assert.equal(probes, 3);
-  await assert.rejects(access(join(dir, "service.log")));
-});
+    assert.deepEqual(result, { origin, token: "recovery-token" });
+    assert.equal(probes, recovering ? 3 : 4);
+    assert.equal(authChecks, recovering ? 1 : 2);
+    await assert.rejects(access(join(dir, "service.log")));
+  },
+);
 
 test("launcher rejects remote and credential-bearing service URLs", async (t) => {
   const dir = await data(t);
@@ -722,15 +690,12 @@ test(
     const port = await freePort();
     stopOnFinish(t, dir);
 
-    const env = {
-      SUBAGENT_PLATFORM_DATA: dir,
-      PORT: String(port),
-    };
+    const service = { data: dir, port };
 
     const results = await Promise.all([
-      connectProcess(env),
-      connectProcess(env),
-      connectProcess(env),
+      connectProcess(service),
+      connectProcess(service),
+      connectProcess(service),
     ]);
 
     const connections = results.map((r) => JSON.parse(r.stdout));
@@ -744,7 +709,7 @@ test(
     const pid = Number(await readFile(join(dir, "service.pid"), "utf8"));
     assert.equal(metadata.pid, pid);
     assert.equal(metadata.origin, connections[0].origin);
-    const repeated = JSON.parse((await connectProcess(env)).stdout);
+    const repeated = JSON.parse((await connectProcess(service)).stdout);
     assert.deepEqual(repeated, connections[0]);
 
     assert.equal(

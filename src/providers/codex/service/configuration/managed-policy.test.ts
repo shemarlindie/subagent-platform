@@ -175,23 +175,26 @@ it("requires the native profile and one-time approvals to fit the managed limits
   expect(JSON.stringify(summary)).not.toContain("private");
 });
 
+function settingsRows(
+  codex: Record<string, unknown>,
+  policy: ReturnType<typeof policySummary>,
+) {
+  return settingsSections({
+    values: { providers: { codex } },
+    providers: ["codex"],
+    catalogs: [{ provider: "codex", policy }],
+  }).flatMap(({ rows }) => rows);
+}
+
 it("explains what happens to the selected Codex permission profile", () => {
   const policy = policySummary({ allowedSandboxModes: ["read-only"] });
 
   function warning(permission_profile: string) {
-    const sections = settingsSections({
-      values: { providers: { codex: { permission_profile } } },
-      providers: ["codex"],
-      catalogs: [{ provider: "codex", policy }],
-    });
-
-    const row = sections
-      .flatMap(({ rows }) => rows)
-      .find(
-        (row) =>
-          row.kind === "select" &&
-          row.path === "providers.codex.permission_profile",
-      );
+    const row = settingsRows({ permission_profile }, policy).find(
+      (row) =>
+        row.kind === "select" &&
+        row.path === "providers.codex.permission_profile",
+    );
 
     if (row?.kind !== "select") {
       throw new Error("Missing Codex permission profile");
@@ -216,18 +219,10 @@ it("shows the managed child-agent value independently of the saved preference", 
   ) {
     const policy = policySummary({ featureRequirements });
 
-    const sections = settingsSections({
-      values: { providers: { codex: { subagents } } },
-      providers: ["codex"],
-      catalogs: [{ provider: "codex", policy }],
-    });
-
-    const row = sections
-      .flatMap(({ rows }) => rows)
-      .find(
-        (row) =>
-          row.kind === "switch" && row.path === "providers.codex.subagents",
-      );
+    const row = settingsRows({ subagents }, policy).find(
+      (row) =>
+        row.kind === "switch" && row.path === "providers.codex.subagents",
+    );
 
     if (row?.kind !== "switch") {
       throw new Error("Missing Allow subagents switch");

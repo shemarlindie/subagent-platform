@@ -25,13 +25,14 @@ export class ProjectGuard {
     run: (check: () => void) => Promise<T>,
   ) {
     const paths = inheritedFrom ? [repository, inheritedFrom] : [repository];
-    const start = { paths, stopped: false };
+    this.checkAvailable(paths);
+    const start: ProjectStart = { paths, stopped: false };
     this.starting.add(start);
 
     const check = () => {
       checkApproval?.();
 
-      if (start.stopped || paths.some((path) => this.removing.has(path))) {
+      if (start.stopped) {
         throw new Error("Project task data is being deleted");
       }
     };
@@ -45,8 +46,10 @@ export class ProjectGuard {
     }
   }
 
-  isRemoving(repository: string) {
-    return this.removing.has(repository);
+  checkAvailable(paths: string[]) {
+    if (paths.some((path) => this.removing.has(path))) {
+      throw new Error("Project task data is being removed");
+    }
   }
 
   /** Stops the project's starts in progress from saving their tasks. */

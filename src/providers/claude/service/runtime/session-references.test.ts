@@ -1,15 +1,33 @@
-import { expect, test, vi } from "vitest";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { expect, test } from "vitest";
 
 import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
 import { context } from "./claude-test-harness.ts";
 import { ClaudeAgentProvider } from "./provider.ts";
 
-test("session references refresh as the session ID changes", async () => {
-  const { c, sessions } = await context();
+test("Claude records a late transcript and skips ambiguous copies as session IDs change", async () => {
+  const { c, sessions, data } = await context();
+  const project = join(data, "claude", "projects", "project");
+  const other = join(data, "claude", "projects", "other");
+  await mkdir(project, { recursive: true });
+  await mkdir(other);
+  const first = join(project, "session-a.jsonl");
+  await writeFile(join(project, "session-b.jsonl"), "");
+  const third = join(project, "session-c.jsonl");
+  await writeFile(third, "");
+  await writeFile(join(other, "session-b.jsonl"), "copy");
+
+  c.task.session_id = "session-b";
+  c.task.session_state_ref = join(project, "session-b.jsonl");
 
   const launch = (() =>
     Object.assign(
       (async function* () {
+        // A resumed ID keeps the transcript the service already verified.
+        yield { type: "system", subtype: "status", session_id: "session-b" };
+
         yield {
           type: "stream_event",
           session_id: "session-a",
@@ -17,7 +35,14 @@ test("session references refresh as the session ID changes", async () => {
           event: { type: "message_start", message: { id: "message-1" } },
         };
 
-        for (const session_id of ["session-a", "session-a", "session-b"]) {
+        await writeFile(first, "");
+
+        for (const session_id of [
+          "session-a",
+          "session-a",
+          "session-b",
+          "session-c",
+        ]) {
           yield {
             type: "stream_event",
             session_id,
@@ -31,7 +56,7 @@ test("session references refresh as the session ID changes", async () => {
 
         yield {
           type: "result",
-          session_id: "session-b",
+          session_id: "session-c",
           subtype: "success",
           is_error: false,
           result: "Reply",
@@ -43,25 +68,15 @@ test("session references refresh as the session ID changes", async () => {
 
   const provider = new ClaudeAgentProvider(launch, readyClaudeCli);
 
-  const sessionPath = vi
-    .spyOn(provider, "sessionPath")
-    .mockImplementation(async (id) => `session-path/${id}`)
-    .mockResolvedValueOnce(undefined);
-
   expect(await provider.run(c, "Prompt")).toEqual({
     reply: "Reply",
   });
 
-  // Looks up each ID until its transcript is found, then stops.
-  expect(sessionPath.mock.calls).toEqual([
-    ["session-a"],
-    ["session-a"],
-    ["session-b"],
-  ]);
-
+  // Don't guess which copy belongs to the task.
   expect(sessions).toEqual([
     { id: "session-a", ref: undefined },
-    { id: "session-a", ref: "session-path/session-a" },
-    { id: "session-b", ref: "session-path/session-b" },
+    { id: "session-a", ref: first },
+    { id: "session-b", ref: undefined },
+    { id: "session-c", ref: third },
   ]);
 });

@@ -22,16 +22,12 @@ import { claudeMessageNormalizer, fileContentOmitted } from "./normalize.ts";
 function recorder() {
   const events: { type: string; data: Record<string, unknown> }[] = [];
 
-  const context = {
-    emit: (type: string, data: Record<string, unknown>) => {
-      const { activity: _, ...payload } = data;
-      events.push({ type, data: payload });
-    },
-    emitOpaque: (type: string, data: Record<string, unknown>) => {
-      const { activity: _, ...payload } = data;
-      events.push({ type, data: payload });
-    },
-  } as unknown as RunContext;
+  const emit = (type: string, data: Record<string, unknown>) => {
+    const { activity: _, ...payload } = data;
+    events.push({ type, data: payload });
+  };
+
+  const context = { emit, emitOpaque: emit } as unknown as RunContext;
 
   const normalizeMessage = claudeMessageNormalizer();
 
@@ -110,17 +106,6 @@ function userMessage(
     ...overrides,
   };
 }
-
-function resultMessage(
-  subtype: "success",
-): Extract<SDKResultMessage, { subtype: "success" }>;
-function resultMessage(
-  subtype: Exclude<SDKResultMessage["subtype"], "success">,
-): Extract<
-  SDKResultMessage,
-  { subtype: Exclude<SDKResultMessage["subtype"], "success"> }
->;
-function resultMessage(subtype: SDKResultMessage["subtype"]): SDKResultMessage;
 
 function resultMessage(subtype: SDKResultMessage["subtype"]): SDKResultMessage {
   const failed = subtype !== "success";
@@ -206,7 +191,8 @@ test("Claude rate-limit activity uses the current typed SDK metadata", () => {
   ]);
 });
 
-test("hook heartbeats share one status row and never open a tool row or live status", () => {
+/** Decode the activity rows emitted by one sequence of SDK messages. */
+function activityRecorder() {
   const data: Record<string, unknown>[] = [];
   const normalize = claudeMessageNormalizer();
 
@@ -214,9 +200,27 @@ test("hook heartbeats share one status row and never open a tool row or live sta
     emitOpaque: (_: string, d: Record<string, unknown>) => data.push(d),
   } as unknown as RunContext;
 
+  return {
+    emit: (message: SDKMessage) => normalize(context, message),
+    events: () =>
+      data.map((d, id) =>
+        decodedEvent({
+          id,
+          task_id: "task",
+          type: "claude.activity",
+          timestamp: "",
+          data: d,
+        }),
+      ),
+  };
+}
+
+test("hook heartbeats share one status row and never open a tool row or live status", () => {
+  const activity = activityRecorder();
+
   // Each beat has a new id, and a hook outside a tool call names no tool.
   for (const beat of [0, 1]) {
-    normalize(context, {
+    activity.emit({
       type: "tool_progress",
       tool_use_id: `hook-Stop-session-heartbeat-${beat}`,
       tool_name: "Stop",
@@ -228,15 +232,7 @@ test("hook heartbeats share one status row and never open a tool row or live sta
     });
   }
 
-  const events = data.map((d, id) =>
-    decodedEvent({
-      id,
-      task_id: "task",
-      type: "claude.activity",
-      timestamp: "",
-      data: d,
-    }),
-  );
+  const events = activity.events();
 
   assert.deepEqual(
     groupActivity(events).map(({ kind, title, state }) => ({
@@ -252,12 +248,7 @@ test("hook heartbeats share one status row and never open a tool row or live sta
 });
 
 test("informational and lost-write messages get titled rows, warnings and separate quiet info", () => {
-  const data: Record<string, unknown>[] = [];
-  const normalize = claudeMessageNormalizer();
-
-  const context = {
-    emitOpaque: (_: string, d: Record<string, unknown>) => data.push(d),
-  } as unknown as RunContext;
+  const activity = activityRecorder();
 
   const base = {
     uuid: "00000000-0000-4000-8000-000000000020",
@@ -268,7 +259,7 @@ test("informational and lost-write messages get titled rows, warnings and separa
     level: "info" | "notice" | "warning",
     content: string,
   ) =>
-    normalize(context, {
+    activity.emit({
       type: "system",
       subtype: "informational",
       level,
@@ -281,7 +272,7 @@ test("informational and lost-write messages get titled rows, warnings and separa
   informational("info", "Connected 2 MCP servers.");
   informational("notice", "Plan mode is active.");
 
-  normalize(context, {
+  activity.emit({
     type: "system",
     subtype: "session_writes_lost",
     error_code: "ENOSPC",
@@ -289,15 +280,7 @@ test("informational and lost-write messages get titled rows, warnings and separa
     ...base,
   });
 
-  const events = data.map((d, id) =>
-    decodedEvent({
-      id,
-      task_id: "task",
-      type: "claude.activity",
-      timestamp: "",
-      data: d,
-    }),
-  );
+  const events = activity.events();
 
   assert.deepEqual(
     groupActivity(events).map(({ kind, title, summary, state }) => ({
@@ -358,30 +341,17 @@ test("Claude preserves the activity kind and normalized fields of an unknown mes
 });
 
 test("Activity reads a summary from the payload when the presentation would repeat it", () => {
-  const data: Record<string, unknown>[] = [];
+  const activity = activityRecorder();
 
-  claudeMessageNormalizer()(
-    {
-      emitOpaque: (_: string, d: Record<string, unknown>) => data.push(d),
-    } as unknown as RunContext,
-    {
-      type: "tool_use_summary",
-      summary: "Read 2 files",
-      preceding_tool_use_ids: [],
-      uuid: "00000000-0000-4000-8000-000000000008",
-      session_id: "sdk-session",
-    },
-  );
+  activity.emit({
+    type: "tool_use_summary",
+    summary: "Read 2 files",
+    preceding_tool_use_ids: [],
+    uuid: "00000000-0000-4000-8000-000000000008",
+    session_id: "sdk-session",
+  });
 
-  const [event] = data.map((d, id) =>
-    decodedEvent({
-      id,
-      task_id: "task",
-      type: "claude.activity",
-      timestamp: "",
-      data: d,
-    }),
-  );
+  const [event] = activity.events();
 
   assert.ok(event);
   assert.equal(event.presentation?.summary, undefined);

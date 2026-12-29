@@ -12,7 +12,7 @@
   "extensions": {
     "com.openai": {
       "interface": {
-        "displayName": "Subagent Platform for Codex",
+        "displayName": "Subagent Platform",
         "shortDescription": "Build with Claude and Codex",
         "websiteURL": "https://github.com/shemarlindie/subagent-platform",
         "brandColor": "#3a7ca5",

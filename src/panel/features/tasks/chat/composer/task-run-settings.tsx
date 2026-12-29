@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, memo } from "react";
 
 import { STANDARD_SPEED } from "../../../../../core/shared/providers/speed.ts";
 import { titleCase, withFinalPeriod } from "../../../../../core/shared/text.ts";
@@ -17,7 +17,9 @@ import { TaskSettingsPopover } from "./task-settings-popover.tsx";
 type TaskRunSettingsProps = { task: Task };
 
 /** Show the task settings beside the composer and explain overrides in the popover. */
-export function TaskRunSettings({ task }: TaskRunSettingsProps) {
+export const TaskRunSettings = memo(function TaskRunSettings({
+  task,
+}: TaskRunSettingsProps) {
   const workers = useSnapshot((state) => state.workers);
 
   const chat = useSnapshot((state) =>
@@ -120,4 +122,4 @@ export function TaskRunSettings({ task }: TaskRunSettingsProps) {
       </li>
     </ul>
   );
-}
+});

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
+import { Store } from "../storage/store.ts";
 import {
   ARCHIVE_CLEANUP_DELAY_MS,
   cleanArchivedTasks,
@@ -532,7 +533,7 @@ test("deletion removes task data, managed Git resources and selected sessions", 
     const preview = await c.taskDeletionPreview("alice", [t.id], true);
 
     const deleted = await c.delete("alice", t.id, true, preview.confirmation);
-    assert.deepEqual(deleted, { status: "deleted" });
+    assert.deepEqual(deleted, { status: "deleted", deleted_task_ids: [t.id] });
 
     assert.deepEqual(sessions, [t.id]);
     assert.throws(() => store.get(t.id, "alice"), /Task not found/);
@@ -603,50 +604,43 @@ test("tasks without a recorded session leave session deletion available for the 
   }
 });
 
-test("deletion locks execution and duplicate cleanup until it finishes", async () => {
+test("deletion reserves a running task and finishes before shutdown", async () => {
   const provider = new TestProvider();
-  const { c, store, repo } = await setup(provider);
-  let release!: () => void;
+  const { c, store, repo, db } = await setup(provider);
+  const { id } = await c.start("alice", input(repo, "[input]"), testHost);
+  await until(() => !!store.get(id, "alice").pending_input);
+  const preview = await c.taskDeletionPreview("alice", [id], true);
 
-  const pending = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const remove = vi
+    .spyOn(provider, "deleteSession")
+    .mockImplementationOnce(async () => {
+      assert.equal(c.idle(), false);
 
-  let deleting = false;
+      await assert.rejects(
+        c.send("alice", id, "Resume", "user"),
+        /being deleted/,
+      );
 
-  provider.deleteSession = async () => {
-    deleting = true;
-    await pending;
-  };
+      await assert.rejects(
+        c.send("alice", id, "Resume", "user", { delivery: "queue" }),
+        /being deleted/,
+      );
+
+      await assert.rejects(c.interrupt("alice", id), /being deleted/);
+      await assert.rejects(c.delete("alice", id), /being deleted/);
+    });
+
+  // Shutdown can begin before the deletion reaches the running worker.
+  const deletion = c.delete("alice", id, true, preview.confirmation);
+  await Promise.all([deletion, c.close()]);
+  assert.equal(remove.mock.calls.length, 1);
+
+  const reopened = new Store(db);
 
   try {
-    const task = await c.start("alice", input(repo, "[input]"), testHost);
-    await until(() => !!store.get(task.id, "alice").pending_input);
-    await c.interrupt("alice", task.id);
-    const preview = await c.taskDeletionPreview("alice", [task.id], true);
-    const deletion = c.delete("alice", task.id, true, preview.confirmation);
-    await until(() => deleting);
-
-    await assert.rejects(
-      c.send("alice", task.id, "Resume", "user"),
-      /being deleted/,
-    );
-
-    await assert.rejects(
-      c.send("alice", task.id, "Resume", "user", { delivery: "queue" }),
-      /being deleted/,
-    );
-
-    await assert.rejects(c.interrupt("alice", task.id), /being deleted/);
-
-    await assert.rejects(c.delete("alice", task.id), /being deleted/);
-
-    release();
-    await deletion;
-    assert.throws(() => store.get(task.id, "alice"), /not found/);
+    assert.throws(() => reopened.get(id, "alice"), /not found/);
   } finally {
-    release?.();
-    await c.close();
+    reopened.close();
   }
 });
 

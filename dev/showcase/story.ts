@@ -1,9 +1,10 @@
-// What both demos' tasks share.
+// What both demos share.
 import type { Draft } from "../../src/core/shared/tasks/conversation/drafts.ts";
 import type { Task } from "../../src/core/shared/tasks/model.ts";
 import type { PreviewData } from "../panel/scenarios/live-preview.ts";
 import type { Timeline } from "../panel/scenarios/timeline.ts";
 
+export const PRODUCT_NAME = "Subagent Platform";
 export const STORY_REPOSITORY = "/demo/acme-api";
 
 /** Where a task is, and how much of its reply has streamed, from 0 to 1. */

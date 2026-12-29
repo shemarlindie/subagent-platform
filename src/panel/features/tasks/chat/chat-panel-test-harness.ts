@@ -125,7 +125,8 @@ function setup(
     updateTask(patch);
   };
 
-  const getComposer = () => view.getByRole("textbox", { name: "Message" });
+  const getComposer = () =>
+    view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
 
   const type = (text: string) =>
     fireEvent.change(getComposer(), { target: { value: text } });

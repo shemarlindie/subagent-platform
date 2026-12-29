@@ -527,7 +527,7 @@ test("changing access or settings invalidates an outstanding answer before any d
 
   for (const path of [repository, request.repository]) {
     const stale = group();
-    projects.remove(path, true);
+    projects.remove(path);
     await projects.register(path);
     await answer(stale);
     expect(flow.get(id).project_review?.kind, path).toBe("retry");
@@ -551,7 +551,7 @@ test("changing access or settings invalidates an outstanding answer before any d
   expect(group().offer_servers).toBe(false);
   await answer();
   expect(approvals()[0]?.servers).toBe(false);
-  projects.remove(request.repository, true);
+  projects.remove(request.repository);
   expect(approvals()).toEqual([]);
 });
 

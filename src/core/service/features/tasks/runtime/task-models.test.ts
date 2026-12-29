@@ -33,16 +33,34 @@ test("views get a task's last-read models, and each turn's read is announced onl
   expect(load).toHaveBeenCalledTimes(5);
 });
 
-test("a late model response cannot repopulate a cleared project", async () => {
-  const pending = Promise.withResolvers<ModelChoice[]>();
-  const changed = vi.fn();
+test.each(["clear", "new turn"])(
+  "a late read after %s returns to its caller without replacing displayed models",
+  async (change) => {
+    const first = Promise.withResolvers<ModelChoice[]>();
+    const previous = [{ value: "old", description: "", displayName: "Old" }];
+    const current = [{ value: "new", description: "", displayName: "New" }];
+    const changed = vi.fn();
 
-  const models = new TaskModels(() => pending.promise, changed);
+    const load = vi
+      .fn<() => Promise<ModelChoice[]>>()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue(current);
 
-  const task = { id: "one", turn: 1 } as Task;
-  const read = models.read(task);
-  models.clear();
-  pending.resolve([{ value: "old", description: "", displayName: "Old" }]);
-  expect(await read).toEqual([]);
-  expect(changed).not.toHaveBeenCalled();
-});
+    const models = new TaskModels(load, changed);
+    const task = { id: "one", turn: 1 } as Task;
+    const late = models.read(task);
+    const next = { ...task, turn: 2 };
+
+    if (change === "clear") models.clear();
+    else await models.read(next);
+
+    first.resolve(previous);
+    expect(await late).toEqual(previous);
+
+    expect(models.current(next)).toEqual(
+      change === "clear" ? undefined : current,
+    );
+
+    expect(changed).toHaveBeenCalledTimes(change === "clear" ? 0 : 1);
+  },
+);

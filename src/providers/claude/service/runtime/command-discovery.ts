@@ -6,6 +6,7 @@ import type { ProviderCommand } from "../../../../core/shared/providers/types.ts
 import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { readClaudeTaskOptions } from "../../shared/task-options.ts";
 import type { ClaudeCli } from "../configuration/executable.ts";
+import { taskSettingsScope } from "../configuration/saved-settings.ts";
 import { withReadSession } from "./session-reads.ts";
 
 /**
@@ -43,37 +44,25 @@ export class ClaudeCommands {
     private cli: Pick<ClaudeCli, "executable">,
   ) {}
 
+  clear() {
+    this.reads.clear();
+  }
+
   list(task: Task) {
     const cwd = taskFolder(task);
     const { claude_code_settings } = readClaudeTaskOptions(task).claude_policy;
 
-    const root =
-      claude_code_settings && task.repository !== cwd
-        ? task.repository
-        : undefined;
+    const scope = taskSettingsScope(cwd, task.repository, claude_code_settings);
 
-    const key = JSON.stringify([cwd, root, claude_code_settings]);
-
-    return this.reads.get(key, () =>
-      this.discover(cwd, claude_code_settings, root),
-    );
+    return this.reads.get(JSON.stringify(scope), () => this.discover(scope));
   }
 
-  private async discover(
-    cwd: string,
-    useSettings: boolean,
-    projectConfigRoot?: string,
-  ) {
+  private async discover(scope: ReturnType<typeof taskSettingsScope>) {
     const started = performance.now();
 
     const found = await withReadSession(
       this.launch,
-      useSettings,
-      {
-        pathToClaudeCodeExecutable: await this.cli.executable(),
-        cwd,
-        ...(projectConfigRoot && { projectConfigRoot }),
-      },
+      { pathToClaudeCodeExecutable: await this.cli.executable(), ...scope },
       (session) => session.supportedCommands(),
     );
 

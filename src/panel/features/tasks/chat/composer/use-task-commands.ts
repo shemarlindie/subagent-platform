@@ -9,7 +9,6 @@ import {
 import { useSessionState } from "../../../../app/state/session/use-session-state.ts";
 import type { Task } from "../../../../app/state/types.ts";
 import { projectRemoved } from "../../../projects/selectors.ts";
-import { commandToken } from "./command-match.ts";
 
 // Match the reuse window for provider command discovery.
 const COMMAND_REUSE_MS = 5 * 60_000;
@@ -18,7 +17,7 @@ const COMMAND_REUSE_MS = 5 * 60_000;
 export function useTaskCommands(
   task: Task | undefined,
   sessionId: string,
-  draft: string,
+  token: string | undefined,
 ) {
   const controller = useController();
 
@@ -47,8 +46,6 @@ export function useTaskCommands(
         : undefined,
     [task, revision, removed],
   );
-
-  const token = commandToken(draft);
 
   useEffect(() => {
     const current = () => controller.session.get("task", sessionId).commandRead;

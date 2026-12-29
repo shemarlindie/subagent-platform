@@ -28,8 +28,8 @@ because the project can supply credentials. If prompted, sign in and choose
 ## Which `claude` runs
 
 The service uses `SUBAGENT_PLATFORM_CLAUDE_PATH` when it's set. Otherwise, it
-runs the first `claude` on its own `PATH`, skipping relative entries. Shell
-aliases and a `PATH` set in `.zshrc` don't apply, so it can differ from the one
-in your terminal.
+runs the first `claude` on its own `PATH`, skipping relative entries. The
+service doesn't start a shell to look it up, so aliases don't apply and its
+`PATH` can differ from your terminal's.
 
 Restart the service after changing its environment.

@@ -21,16 +21,6 @@ export class JsonlWriter {
     private readonly path: string,
     options: JsonlOptions = {},
   ) {
-    for (const value of [
-      options.maxBytes,
-      options.backups,
-      options.maxPendingBytes,
-    ]) {
-      if (value !== undefined && (!Number.isSafeInteger(value) || value < 1)) {
-        throw new Error("Log writer limits must be positive integers");
-      }
-    }
-
     this.maxBytes = options.maxBytes ?? 5_000_000;
     this.backups = options.backups ?? 3;
     this.maxPendingBytes = options.maxPendingBytes ?? 1_000_000;

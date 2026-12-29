@@ -821,7 +821,7 @@ test("steers and queued messages need an approved project and carry their snapsh
   const prepare = c.attachments.prepare.bind(c.attachments);
 
   c.attachments.prepare = (...args) => {
-    c.projects?.remove(repository, true);
+    c.projects?.remove(repository);
 
     return prepare(...args);
   };

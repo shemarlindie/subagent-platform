@@ -51,48 +51,25 @@ test("requires an exact recorded start time and command line", async (t) => {
     startedAt: "boot-id:1234",
   };
 
-  await writeFile(
-    join(directory, "service.json"),
-    JSON.stringify({
-      pid: owner.pid,
-      startedAt: owner.startedAt,
-      commandLine: owner.commandLine,
-    }),
-  );
+  const metadata = join(directory, "service.json");
+  const lock = join(directory, "service.pid");
+  await writeFile(metadata, JSON.stringify(owner));
 
-  assert.equal(isExtensionService(owner, join(directory, "service.pid")), true);
+  assert.equal(isExtensionService(owner, lock), true);
 
-  assert.equal(
-    isExtensionService(
-      { ...owner, commandLine: "node another-process.js" },
-      join(directory, "service.pid"),
-    ),
-    false,
-  );
+  for (const changed of [
+    { commandLine: "node another-process.js" },
+    { startedAt: "boot-id:5678" },
+    { name: "vim" },
+  ]) {
+    assert.equal(isExtensionService({ ...owner, ...changed }, lock), false);
+  }
 
-  assert.equal(
-    isExtensionService(
-      { ...owner, startedAt: "boot-id:5678" },
-      join(directory, "service.pid"),
-    ),
-    false,
-  );
-
-  assert.equal(
-    isExtensionService(
-      { ...owner, name: "vim" },
-      join(directory, "service.pid"),
-    ),
-    false,
-  );
-
-  await writeFile(
-    join(directory, "service.json"),
-    JSON.stringify({ pid: owner.pid, commandLine: owner.commandLine }),
-  );
-
-  assert.equal(
-    isExtensionService(owner, join(directory, "service.pid")),
-    false,
-  );
+  for (const incomplete of [
+    null,
+    { pid: owner.pid, commandLine: owner.commandLine },
+  ]) {
+    await writeFile(metadata, JSON.stringify(incomplete));
+    assert.equal(isExtensionService(owner, lock), false);
+  }
 });

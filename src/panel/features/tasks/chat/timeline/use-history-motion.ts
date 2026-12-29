@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
+import type { ChatRow } from "../chat-model.ts";
+
 /**
  * Lets messages that arrive after a task's Chat has shown ease in, and reports
  * every intermediate history height so the reading scroll can follow it.
@@ -7,16 +9,24 @@ import { useLayoutEffect, useRef } from "react";
 export function useHistoryMotion(
   taskId: string | undefined,
   loading: boolean,
+  items: ChatRow[] | undefined,
   onContentChange: () => void,
 ) {
-  const shownTask = useRef<string | undefined>(undefined);
+  const shown = useRef(false);
   const historyRef = useRef<HTMLDivElement>(null);
   const pendingRef = useRef<HTMLDivElement>(null);
-  const animateArrivals = !loading && shownTask.current === taskId;
+  const firstShown = useRef<string>(undefined);
+
+  // Earlier pages are prepended without an entrance animation.
+  const start =
+    items?.findIndex((item) => item.id === firstShown.current) ?? -1;
+
+  const animate = !loading && shown.current;
 
   useLayoutEffect(() => {
-    if (!loading) shownTask.current = taskId;
-  }, [loading, taskId]);
+    if (!loading) shown.current = true;
+    firstShown.current = items?.[0]?.id;
+  }, [items, loading]);
 
   useLayoutEffect(() => {
     const history = historyRef.current;
@@ -32,5 +42,9 @@ export function useHistoryMotion(
     return () => observer.disconnect();
   }, [onContentChange, taskId]);
 
-  return { historyRef, pendingRef, animateArrivals };
+  return {
+    historyRef,
+    pendingRef,
+    arrivingAt: (index: number) => animate && index >= start,
+  };
 }

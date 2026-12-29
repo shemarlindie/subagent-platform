@@ -4,11 +4,14 @@ import { McpUiHostStylesSchema } from "@modelcontextprotocol/ext-apps";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { SendRejectedError } from "../../core/shared/tasks/conversation/send-errors.ts";
+import { Controller } from "../app/state/controller.ts";
 import type {
   HostState,
   Transport,
   TransportEvents,
 } from "../app/state/types.ts";
+import { hostUiState } from "../app/view-state.ts";
+import { memoryStorage } from "../shared/utils/dom-test-harness.ts";
 import { ConsoleTransport } from "./console.ts";
 import { filterUnsupportedHostStyleVariables } from "./host-context-compat.ts";
 import { HostTransport } from "./host.ts";
@@ -750,3 +753,42 @@ for (const channel of ["console", "host"] as const) {
     );
   });
 }
+
+test("failed cleanup clears only confirmed drafts, including unopened tasks", async () => {
+  const { transport, respond } = setupHost();
+
+  const storage = memoryStorage();
+  const host = { localStorage: storage, sessionStorage: storage };
+  const state = hostUiState(host);
+  const drafts = state.composerDrafts;
+  drafts?.write("task", "unopened", "Unsent");
+  drafts?.write("task", "kept", "Keep");
+
+  const controller = new Controller(transport, undefined, state);
+
+  onTestFinished(() => controller.dispose());
+  controller.session.update("task", "open", { composerDraft: "Pending" });
+
+  const remove = () =>
+    controller.tool("app_delete_tasks", {
+      task_ids: ["open", "unopened", "kept"],
+    });
+
+  const failure = {
+    isError: true,
+    content: [{ type: "text", text: "Cleanup failed" }],
+  };
+
+  respond(failure);
+  await expect(remove()).rejects.toThrow("Cleanup failed");
+  expect(controller.session.get("task", "open").composerDraft).toBe("Pending");
+  expect(drafts?.read("task", "unopened")).toBe("Unsent");
+
+  respond({ ...failure, _meta: { deleted_task_ids: ["open", "unopened"] } });
+  await expect(remove()).rejects.toThrow("Cleanup failed");
+  expect(controller.session.get("task", "open").composerDraft).toBe("");
+  const restored = hostUiState(host).composerDrafts;
+  expect(restored?.read("task", "open")).toBe("");
+  expect(restored?.read("task", "unopened")).toBe("");
+  expect(restored?.read("task", "kept")).toBe("Keep");
+});

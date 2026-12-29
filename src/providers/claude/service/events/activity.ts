@@ -15,32 +15,13 @@ import {
   sessionWritesLostSummary,
 } from "./system-notices.ts";
 
-export {
-  claudeActivityContent,
-  decodeClaudeActivityContent,
-} from "./content.ts";
-
 const string = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 type ActivityEvent = { type: string; data: object; rawResponse?: SDKMessage };
 
-const activityKind = (e: ActivityEvent) => {
-  const data = object(e.data);
+type Fields = Record<string, unknown>;
 
-  return e.type === "claude.activity"
-    ? String(data.subtype ?? data.type)
-    : e.type;
-};
-
-// A long-running hook sends tool_progress heartbeats with a new `hook-` id each
-// time and no hook_id, so they cannot join a tool or hook operation.
-const isHookHeartbeat = (e: ActivityEvent) =>
-  activityKind(e) === "tool_progress" &&
-  !!string(object(e.data).tool_use_id)?.startsWith("hook-");
-
-function activityFailed(e: ActivityEvent) {
-  const d = object(e.data);
-
+function activityFailed(type: string, key: string, d: Fields) {
   return (
     d.error === true ||
     d.is_error === true ||
@@ -48,13 +29,9 @@ function activityFailed(e: ActivityEvent) {
     d.compact_result === "failed" ||
     d.status === "failed" ||
     object(d.patch).status === "failed" ||
-    ["task.failed", "permission_denied", "mirror_error"].includes(
-      activityKind(e),
-    ) ||
-    (typeof d.error === "string" &&
-      !!d.error &&
-      activityKind(e) !== "api_retry") ||
-    (e.type === "agent.completed" &&
+    ["task.failed", "permission_denied", "mirror_error"].includes(key) ||
+    (typeof d.error === "string" && !!d.error && key !== "api_retry") ||
+    (type === "agent.completed" &&
       typeof d.subtype === "string" &&
       d.subtype !== "success")
   );
@@ -113,49 +90,26 @@ function compactionTitle(raw: SDKMessage | undefined, after: unknown) {
   return `${title} · ${before} tokens → ${formatCount(metadata.post_tokens)} summary`;
 }
 
-function statusTitle(e: ActivityEvent) {
-  const key = activityKind(e);
-  const d = object(e.data);
-
+function statusTitle(key: string, d: Fields) {
   if (thinking.has(key)) return "Thinking…";
   if (key === "informational") return scalarText(d.content);
-  if (isHookHeartbeat(e)) return `Running ${scalarText(d.tool_name)} hook`;
+  if (key === "tool_progress") return `Running ${scalarText(d.tool_name)} hook`;
 
   if (key === "status") {
     if (d.compact_result === "failed") return "Context compaction failed";
     if (d.compact_result === "success") return "Compaction finished";
     if (d.status === "compacting") return "Compacting context";
     if (d.status === "requesting") return "Requesting";
-
-    return "Working";
   }
 
   if (key === "api_retry") {
     return `Retrying request${typeof d.attempt === "number" ? ` · attempt ${d.attempt}` : ""}`;
   }
 
-  if (key === "compact_boundary") {
-    return compactionTitle(e.rawResponse, object(e.data).context_tokens_after);
-  }
-
   if (key === "auth_status") {
     return d.isAuthenticating
       ? "Connecting to Claude"
       : "Authentication updated";
-  }
-
-  if (key === "session_state_changed") {
-    if (d.state === "requires_action") return "Needs input";
-    if (d.state === "idle") return "Turn finished";
-
-    return "Working";
-  }
-
-  if (key === "rate_limit_event") {
-    return decodeClaudeRateLimitWindowInfo(d.rate_limit_info)?.status ===
-      "rejected"
-      ? "Waiting for rate limit reset"
-      : "Rate limit updated";
   }
 
   if (key === "files_persisted") return "Files saved";
@@ -168,7 +122,45 @@ function statusTitle(e: ActivityEvent) {
   return "Working";
 }
 
-function hasThinkingContent(e: ActivityEvent) {
+/** Keep the live status text and state together for events that report both. */
+function activityStatus(
+  key: string,
+  d: Fields,
+  raw: SDKMessage | undefined,
+  title: string | undefined,
+): ActivityPresentation {
+  if (key === "compact_boundary") return { statusTitle: title };
+
+  if (key === "session_state_changed") {
+    if (d.state === "requires_action") {
+      return { statusTitle: "Needs input", statusState: "info" };
+    }
+
+    if (d.state === "idle") {
+      return { statusTitle: "Turn finished", statusState: "completed" };
+    }
+  }
+
+  if (key === "rate_limit_event") {
+    const info =
+      raw?.type === "rate_limit_event"
+        ? raw.rate_limit_info
+        : decodeClaudeRateLimitWindowInfo(d.rate_limit_info);
+
+    const windows = info && claudeRateLimitWindows(info);
+
+    return {
+      ...(info?.status === "rejected"
+        ? { statusTitle: "Waiting for rate limit reset", statusState: "info" }
+        : { statusTitle: "Rate limit updated" }),
+      ...(windows?.length ? { rateLimitWindows: windows } : {}),
+    };
+  }
+
+  return { statusTitle: statusTitle(key, d) };
+}
+
+function hasThinkingContent(d: Fields, raw: SDKMessage | undefined) {
   const hasThinkingBlock = (value: unknown): boolean => {
     if (Array.isArray(value)) return value.some(hasThinkingBlock);
     const block = object(value);
@@ -180,19 +172,12 @@ function hasThinkingContent(e: ActivityEvent) {
     );
   };
 
-  const nativeMessage = object(e.rawResponse);
+  const rawMessage = object(object(raw).message ?? d.message);
 
-  const rawMessage = object(nativeMessage.message ?? object(e.data).message);
-
-  return (
-    hasThinkingBlock(object(e.data).content) ||
-    hasThinkingBlock(rawMessage.content)
-  );
+  return hasThinkingBlock(d.content) || hasThinkingBlock(rawMessage.content);
 }
 
-function failureSummary(event: ActivityEvent) {
-  const d = object(event.data);
-
+function failureSummary(d: Fields) {
   const textOutput = contentText(d.content);
 
   return [
@@ -211,22 +196,27 @@ function failureSummary(event: ActivityEvent) {
 }
 
 /** Labels an SDK activity event, or a transcript content row. */
-function activityTitle(e: ActivityEvent, key: string) {
+function activityTitle(
+  type: string,
+  key: string,
+  d: Fields,
+  raw: SDKMessage | undefined,
+) {
   if (key === "compact_boundary") {
-    return compactionTitle(e.rawResponse, object(e.data).context_tokens_after);
+    return compactionTitle(raw, d.context_tokens_after);
   }
 
-  if (key === "informational") return informationalTitle(e.rawResponse);
+  if (key === "informational") return informationalTitle(raw);
 
-  if (e.type === "claude.activity") {
+  if (type === "claude.activity") {
     return (
       sdkTitles[key] ??
       key.charAt(0).toUpperCase() + key.slice(1).replace(/[_.]/g, " ")
     );
   }
 
-  if (e.type === "agent.content") {
-    return object(e.data).role === "user" ? "User content" : "Claude content";
+  if (type === "agent.content") {
+    return d.role === "user" ? "User content" : "Claude content";
   }
 
   return undefined;
@@ -264,148 +254,150 @@ function operationFor(
   return undefined;
 }
 
-/** Claude SDK details are translated at the provider boundary. */
-export function claudeActivityPresentation(
-  e: ActivityEvent,
-): ActivityPresentation {
-  const d = object(e.data);
-  const key = activityKind(e);
+function activityOperation(key: string, d: Fields, hookHeartbeat: boolean) {
+  const operation = operationFor(key, d, hookHeartbeat);
+  if (!operation) return;
+  const patch = object(d.patch);
+  const status = String(d.status ?? patch.status);
 
-  const rateLimitInfo =
-    e.rawResponse?.type === "rate_limit_event"
-      ? e.rawResponse.rate_limit_info
-      : decodeClaudeRateLimitWindowInfo(d.rate_limit_info);
+  return {
+    ...operation,
+    summary: string(d.description ?? d.summary ?? patch.description),
+    started: key === "hook_started" || key === "task_started",
+    completed:
+      key === "hook_response" ||
+      key === "task_notification" ||
+      ["completed", "stopped"].includes(status),
+    stopped:
+      d.outcome === "cancelled" || ["stopped", "killed"].includes(status),
+  };
+}
 
-  const hookHeartbeat = isHookHeartbeat(e);
-  const level = informational(e.rawResponse)?.level;
-
-  // Claude Code shows info-level lines only in its transcript view.
-  const isQuiet =
-    quiet.has(key) ||
-    hookHeartbeat ||
-    level === "info" ||
-    // Worker tool blocks that full events keep, hidden as their tool rows are.
-    (e.type === "claude.activity" && toolBlocksOnly(e.rawResponse));
-
-  const failed = activityFailed(e);
-  const summaryIsResponse = e.type === "claude.activity" && d.type === "result";
-
-  const payloadSummary = string(
+function activitySummary(
+  key: string,
+  d: Fields,
+  raw: SDKMessage | undefined,
+  failed: boolean,
+  response: boolean,
+) {
+  const payload = string(
     d.text ?? d.summary ?? d.description ?? d.message ?? d.error ?? d.result,
   );
 
   const summary =
-    (failed ? failureSummary(e) : undefined) ??
+    (failed ? failureSummary(d) : undefined) ??
     string(d.compact_error) ??
-    payloadSummary ??
+    payload ??
     (["local_command_output", "informational"].includes(key)
       ? string(d.content)
       : undefined) ??
     (key === "session_writes_lost"
-      ? sessionWritesLostSummary(e.rawResponse)
+      ? sessionWritesLostSummary(raw)
       : undefined) ??
     (Array.isArray(d.errors) ? d.errors.map(String).join("; ") : undefined);
+
+  // Activity falls back to the payload, so leave out a summary that repeats it.
+  if (response) return { summary, summaryIsResponse: true };
+
+  return failed || summary !== payload ? { summary } : {};
+}
+
+const isMessageRole = (value: unknown) =>
+  value === "assistant" || value === "user";
+
+/** Identify a message and keep the transcript body when it has no separate rows. */
+function messageFields(
+  activity: boolean,
+  d: Fields,
+  raw: SDKMessage | undefined,
+): ActivityPresentation {
+  const fields: ActivityPresentation = {
+    messageId: string(
+      (raw?.type === "assistant" ? raw.message.id : undefined) ??
+        raw?.uuid ??
+        d.message_id,
+    ),
+    hasThinking: hasThinkingContent(d, raw),
+  };
+
+  if (!activity || !isMessageRole(d.type)) return fields;
+
+  const native =
+    raw?.type === "assistant" || raw?.type === "user" ? raw : undefined;
+
+  const message = object(d.message);
+  const role = native?.type ?? message.role;
+
+  const content = contentBlocks(
+    native ? native.message.content : (message.content ?? d.content),
+  );
+
+  fields.body = {
+    role: isMessageRole(role) ? role : d.type,
+    ...(content && { content }),
+    ...(typeof d.error === "boolean" || typeof d.error === "string"
+      ? { error: d.error }
+      : {}),
+  };
+
+  return fields;
+}
+
+/** Claude SDK details are translated at the provider boundary. */
+export function claudeActivityPresentation({
+  type,
+  data,
+  rawResponse: raw,
+}: ActivityEvent): ActivityPresentation {
+  const d = object(data);
+  const activity = type === "claude.activity";
+  const key = activity ? String(d.subtype ?? d.type) : type;
+  const level = informational(raw)?.level;
+
+  // A hook heartbeat gets a new ID each time and cannot join an operation.
+  const heartbeat =
+    key === "tool_progress" && !!string(d.tool_use_id)?.startsWith("hook-");
+
+  const isQuiet =
+    quiet.has(key) ||
+    heartbeat ||
+    level === "info" ||
+    (activity && toolBlocksOnly(raw));
+
+  const failed = activityFailed(type, key, d);
+  const title = activityTitle(type, key, d, raw);
+  const isThinking = thinking.has(key);
 
   const presentation: ActivityPresentation = {
     kind: key,
     quiet: isQuiet,
     failed,
-    // Activity falls back to the payload, so a summary that repeats it is left out.
-    ...(failed || summaryIsResponse || summary !== payloadSummary
-      ? { summary }
-      : {}),
-    ...(summaryIsResponse ? { summaryIsResponse: true } : {}),
-    thinking: thinking.has(key),
+    title,
+    thinking: isThinking,
     liveStatus:
+      isThinking ||
       [
         "status",
         "api_retry",
         "session_state_changed",
         "rate_limit_event",
-      ].includes(key) || thinking.has(key),
-    statusTitle: isQuiet || thinking.has(key) ? statusTitle(e) : undefined,
-    title: activityTitle(e, key),
-    messageId: string(
-      (e.rawResponse?.type === "assistant"
-        ? e.rawResponse.message.id
-        : undefined) ??
-        e.rawResponse?.uuid ??
-        d.message_id,
-    ),
-    hasThinking: hasThinkingContent(e),
+      ].includes(key),
+    ...activitySummary(key, d, raw, failed, activity && d.type === "result"),
+    ...(isQuiet || isThinking
+      ? activityStatus(key, d, raw, title)
+      : { statusTitle: undefined }),
+    ...messageFields(activity, d, raw),
   };
 
   if (key === "session_writes_lost" || level === "warning") {
     presentation.warning = true;
   }
 
-  if (key === "session_state_changed") {
-    if (d.state === "requires_action") presentation.statusState = "info";
-    if (d.state === "idle") presentation.statusState = "completed";
-  }
-
-  if (key === "rate_limit_event" && rateLimitInfo) {
-    const windows = claudeRateLimitWindows(rateLimitInfo);
-    if (windows.length) presentation.rateLimitWindows = windows;
-    if (rateLimitInfo.status === "rejected") presentation.statusState = "info";
-  }
-
-  const operation = operationFor(key, d, hookHeartbeat);
-
-  if (operation) {
-    const patch = object(d.patch);
-    const status = String(d.status ?? patch.status);
-
-    presentation.operation = {
-      ...operation,
-      summary: string(d.description ?? d.summary ?? patch.description),
-      started: key === "hook_started" || key === "task_started",
-      completed:
-        key === "hook_response" ||
-        key === "task_notification" ||
-        ["completed", "stopped"].includes(status),
-      stopped:
-        d.outcome === "cancelled" || ["stopped", "killed"].includes(status),
-    };
-  }
+  const operation = activityOperation(key, d, heartbeat);
+  if (operation) presentation.operation = operation;
 
   if (key === "stream_event") {
-    presentation.stream = claudeStreamPresentation(d, e.rawResponse);
-  }
-
-  if (
-    e.type === "claude.activity" &&
-    (d.type === "assistant" || d.type === "user")
-  ) {
-    let role: "assistant" | "user" = d.type;
-    let contentValue: unknown;
-    const native = e.rawResponse;
-
-    if (native?.type === "assistant" || native?.type === "user") {
-      role = native.type;
-      contentValue = native.message.content;
-    } else {
-      const message = object(d.message);
-
-      if (message.role === "assistant" || message.role === "user") {
-        role = message.role;
-      }
-
-      contentValue = message.content ?? d.content;
-    }
-
-    const content = contentBlocks(contentValue);
-
-    const error =
-      typeof d.error === "boolean" || typeof d.error === "string"
-        ? d.error
-        : undefined;
-
-    presentation.body = {
-      role,
-      ...(content ? { content } : {}),
-      ...(error !== undefined ? { error } : {}),
-    };
+    presentation.stream = claudeStreamPresentation(d, raw);
   }
 
   return presentation;

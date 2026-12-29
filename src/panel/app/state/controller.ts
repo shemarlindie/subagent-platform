@@ -25,6 +25,7 @@ import { DraftFollower } from "../../features/tasks/chat/drafts/draft-follower.t
 import { handoffMessage } from "../../features/tasks/controls/handoff-message.ts";
 import { TaskActions } from "../../features/tasks/controls/task-actions.ts";
 import { TaskChangeError } from "../../features/tasks/controls/task-batches.ts";
+import { reconcileDeletion } from "../../features/tasks/controls/task-deletion.ts";
 import { TimingReporter } from "../../features/tasks/controls/timing-reporter.ts";
 import { PendingUpdateTracker } from "../../features/tasks/pending-updates/pending-update-tracker.ts";
 import { TaskDetailLoader } from "../../features/tasks/task-detail-loader.ts";
@@ -537,9 +538,13 @@ export class Controller {
   ) {
     if (this.disposed) throw new Error("The panel has closed.");
 
-    return this.timing.fetch(panelLoadOperation(name), () =>
+    const request = this.timing.fetch(panelLoadOperation(name), () =>
       this.transport.tool<T>(name, args, signal),
     );
+
+    return name === "app_delete_tasks" || args.delete_tasks === true
+      ? reconcileDeletion(this.session, request)
+      : request;
   }
 
   followPreviews = (feed?: PreviewFeed) => this.updates.followPreviews(feed);

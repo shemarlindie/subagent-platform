@@ -83,7 +83,7 @@ export async function fileIdentity(path: string) {
 export async function versionOutput(
   path: string,
   timeout: number,
-  env?: NodeJS.ProcessEnv,
+  env: NodeJS.ProcessEnv,
 ) {
   const { stdout } = await execute(path, ["--version"], {
     env,

@@ -8,11 +8,10 @@ import { Icon } from "../../../../shared/components/icons/icons.tsx";
 import { MenuPopup } from "../../../../shared/components/menu-popup.tsx";
 import { TooltipWrapper } from "../../../../shared/components/tooltip.tsx";
 import { copyText } from "../../../../shared/utils/copy-text.ts";
-import { errorMessage } from "../../../../shared/utils/error-message.ts";
 import { writeClipboardText } from "../../../../shared/utils/write-clipboard.ts";
 import type { OpenFileLink } from "../../../file-preview/markdown/file-link-context.ts";
+import { useVisualSave } from "./use-visual-save.ts";
 import {
-  saveProblem,
   visualPageFile,
   visualPngFile,
   visualRasterFile,
@@ -30,9 +29,6 @@ type VisualMenuProps = {
   /** Opens a file in the host's viewer, when the host can. */
   openFile?: OpenFileLink;
 };
-
-/** A note about one version of the visual. */
-type VersionNote = { file: string; text: string };
 
 /** What the menu can make from a version: its code, a drawn PNG or an image. */
 type Prepared = { text?: true; image?: VisualImage; raster?: RasterImage };
@@ -57,29 +53,12 @@ export function VisualMenu({ item, openFile }: VisualMenuProps) {
   const [open, setOpen] = useState(false);
   // The version the menu showed last, so its items stay while it closes.
   const [shown, setShown] = useState<ShownVisual>();
-  const [note, setNote] = useState<VersionNote>();
+  const { note, save, startAction } = useVisualSave(item.file);
   // A new version must not inherit the previous one's checkmark or note.
   const [copiedFile, setCopiedFile] = useState<string>();
   const copied = copiedFile === item.file;
   const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // Only the latest action shows its outcome, whichever finishes last.
-  const latestAction = useRef(0);
-
-  useEffect(
-    () => () => {
-      latestAction.current++;
-      clearTimeout(resetTimer.current);
-    },
-    [],
-  );
-
-  /** Starts an action and returns whether it's still the latest. */
-  function startAction() {
-    const action = ++latestAction.current;
-    setNote(undefined);
-
-    return () => action === latestAction.current;
-  }
+  useEffect(() => () => clearTimeout(resetTimer.current), []);
 
   async function copy() {
     const { file, content: code } = item;
@@ -94,24 +73,6 @@ export function VisualMenu({ item, openFile }: VisualMenuProps) {
     setCopiedFile(file);
     clearTimeout(resetTimer.current);
     resetTimer.current = setTimeout(() => setCopiedFile(undefined), 1500);
-  }
-
-  /** Saves the file, built at the click in the panel's theme then. */
-  async function save(file: (root: Element) => File | Promise<File>) {
-    const version = item.file;
-    const latest = startAction();
-    let text: string | undefined;
-
-    try {
-      text = await saveProblem(
-        controller.transport,
-        await file(document.documentElement),
-      );
-    } catch (error) {
-      text = errorMessage(error);
-    }
-
-    if (text && latest()) setNote({ file: version, text });
   }
 
   // Prepared when the menu first shows a version, so the image items appear
@@ -184,9 +145,9 @@ export function VisualMenu({ item, openFile }: VisualMenuProps) {
           )}
         </MenuPopup>
       </Menu.Root>
-      {note?.file === item.file && (
+      {note && (
         <p className="chat-card-note form-error" role="alert">
-          {note.text}
+          {note}
         </p>
       )}
     </>

@@ -5,16 +5,15 @@ export type StartupOutputBlock =
   | { type: "fields"; fields: readonly StartupOutputField[] }
   | { type: "command"; text: string };
 
-export type StartupOutputOptions = {
-  leadingBlank?: boolean;
-  width?: number;
-};
-
-function formatStartupOutput(
+/** Writes startup output to stderr, wrapped to the terminal when there is one. */
+export function writeStartupOutput(
   blocks: readonly StartupOutputBlock[],
-  options: StartupOutputOptions = {},
+  leadingBlank = false,
 ) {
-  const width = Math.max(40, options.width ?? 100);
+  const width = Math.max(
+    40,
+    process.stderr.isTTY ? process.stderr.columns : 100,
+  );
 
   const output = blocks
     .map((block) => {
@@ -24,7 +23,7 @@ function formatStartupOutput(
 
       if (block.type === "fields") {
         return block.fields
-          .flatMap(({ label, value }) =>
+          .map(({ label, value }) =>
             wrapText(
               value,
               width,
@@ -39,7 +38,7 @@ function formatStartupOutput(
     })
     .join("\n\n");
 
-  return `${options.leadingBlank ? "\n" : ""}${output}\n`;
+  process.stderr.write(`${leadingBlank ? "\n" : ""}${output}\n`);
 }
 
 export function formatStartupPrompt(prompt: string, width = 100) {
@@ -93,17 +92,4 @@ function wrapText(
   lines.push(line);
 
   return lines.join("\n");
-}
-
-/** Writes startup output to stderr, wrapped to the terminal when there is one. */
-export function writeStartupOutput(
-  blocks: readonly StartupOutputBlock[],
-  leadingBlank = false,
-) {
-  process.stderr.write(
-    formatStartupOutput(blocks, {
-      leadingBlank,
-      width: Math.max(40, process.stderr.isTTY ? process.stderr.columns : 100),
-    }),
-  );
 }

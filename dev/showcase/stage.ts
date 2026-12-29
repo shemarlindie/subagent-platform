@@ -5,6 +5,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Locator, Page } from "@playwright/test";
 
+import { PRODUCT_NAME } from "./story.ts";
+
 /** The width a demo is laid out at, in CSS pixels. */
 const LAYOUT_WIDTH = 1040;
 
@@ -96,7 +98,7 @@ const OUTRO = `<style>
 </style>
 <div id="showcase-outro">
   <img width="100" alt="" src="${dataUrl("svg+xml", Buffer.from(GLYPH))}">
-  <span>Subagent Platform</span></div>`;
+  <span>${PRODUCT_NAME}</span></div>`;
 
 const POINTER = `<svg id="showcase-pointer" viewBox="0 0 20 20" aria-hidden="true"
   style="position:fixed;z-index:99;left:0;top:0;opacity:0;pointer-events:none;

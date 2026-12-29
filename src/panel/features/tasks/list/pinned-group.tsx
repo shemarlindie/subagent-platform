@@ -3,7 +3,8 @@ import { useId, type ReactNode } from "react";
 import { projectKey } from "../../../../core/shared/projects/project-key.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { Icon } from "../../../shared/components/icons/icons.tsx";
-import { usePinnedReorder, type RowReorder } from "./use-pinned-reorder.ts";
+import type { RowReorder } from "../shared/use-row-reorder.ts";
+import { usePinnedReorder } from "./use-pinned-reorder.ts";
 
 type PinnedGroupProps = {
   /** The pinned tasks shown, in the group's order. */

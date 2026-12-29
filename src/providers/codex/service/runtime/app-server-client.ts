@@ -51,7 +51,6 @@ export class AppServerClient {
 
   private ended = Promise.withResolvers<Error>();
   private open = true;
-  readonly disconnected = this.ended.promise;
   /** Native work observed since the last idle check, including short-lived requests. */
   activityVersion = 0;
 
@@ -87,6 +86,7 @@ export class AppServerClient {
 
     // The server exited or closed its output.
     lines.on("close", () => this.close());
+    lines.on("error", () => this.close());
     // A write after the server exited fails with EPIPE.
     input.on("error", () => this.close());
   }
@@ -123,17 +123,10 @@ export class AppServerClient {
   untilDisconnect<T>(result: Promise<T>) {
     return Promise.race([
       result,
-      this.disconnected.then((error) => {
+      this.ended.promise.then((error) => {
         throw error;
       }),
     ]);
-  }
-
-  /** A symlink can move between readiness and the server that populates a cache entry. */
-  verifyDiscoveryHome(expected: string) {
-    if (this.home !== expected) {
-      throw new Error("The Codex home changed during discovery. Retry.");
-    }
   }
 
   request(method: string, params: Record<string, unknown>): Promise<unknown> {

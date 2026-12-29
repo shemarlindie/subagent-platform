@@ -3,6 +3,7 @@ import { readdir, realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
+import type { RunContext } from "../../../../core/service/features/providers/types.ts";
 import { entryAt } from "../../../../core/service/platform/filesystem/entry-at.ts";
 import { pathSymlinks } from "../../../../core/service/platform/filesystem/path-symlinks.ts";
 import type {
@@ -36,6 +37,23 @@ export async function sessionPaths(id: string) {
   } catch {}
 
   return paths;
+}
+
+/** Save each new ID immediately, then its transcript once it exists in just one project. */
+export function sessionRecorder(c: RunContext) {
+  // A resumed task already has a verified transcript. Another project may have a copy.
+  let id = c.task.session_state_ref ? c.task.session_id : undefined;
+  let located = !!id;
+
+  return async (next: string) => {
+    if (next === id && located) return;
+    const paths = await sessionPaths(next);
+    const ref = paths.length === 1 ? paths[0] : undefined;
+
+    if (next !== id || ref) c.session(next, ref);
+    id = next;
+    located = paths.length > 0;
+  };
 }
 
 export async function claudeSessionDeletionStatus(

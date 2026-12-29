@@ -11,6 +11,11 @@ import {
 import type { Worker } from "../providers/types.ts";
 import { runtimeLabel } from "./runtime-choice.ts";
 
+export const ABOUT_PRODUCT = {
+  name: "Subagent Platform",
+  description: "Build with Claude and Codex together.",
+};
+
 function workingTree(dirty?: boolean) {
   if (dirty === undefined) return "Unknown";
 
@@ -164,9 +169,10 @@ export function aboutSections(
 }
 
 /** Every About row as text for bug reports. */
-export function aboutDiagnostics(pluginName: string, sections: AboutSection[]) {
+export function aboutDiagnostics(host: string, sections: AboutSection[]) {
   return [
-    pluginName,
+    ABOUT_PRODUCT.name,
+    `Host: ${host}`,
     ...sections.map(
       ({ title, rows }) =>
         `\n${title}\n${rows.map(({ label, value, copy }) => `${label}: ${copy ?? value}`).join("\n")}`,

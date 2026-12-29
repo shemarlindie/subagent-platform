@@ -1,9 +1,10 @@
-import type { Delivery } from "../../../../../core/shared/tasks/model.ts";
 import type { Controller } from "../../../../app/state/controller.ts";
 import type { Task } from "../../../../app/state/types.ts";
 import { errorMessage } from "../../../../shared/utils/error-message.ts";
 import { draftFileIds } from "../../../attachments/draft-file.ts";
 import { loadedFiles } from "../../../attachments/loaded-files.ts";
+
+export type ComposerDelivery = "steer" | "queue";
 
 /**
  * Sends the task's composer draft and files, once the files load, and records
@@ -13,8 +14,8 @@ import { loadedFiles } from "../../../attachments/loaded-files.ts";
 export async function sendDraft(
   controller: Controller,
   task: Task,
-  delivery: Delivery,
-  onStart?: () => void,
+  delivery: ComposerDelivery,
+  onStart: () => void,
 ) {
   const { session } = controller;
 
@@ -28,29 +29,33 @@ export async function sendDraft(
 
   if (!message || composerSending || controller.getSnapshot().busy) return;
 
-  onStart?.();
+  onStart();
 
   session.update("task", task.id, {
     composerSending: true,
-    composerStopping: delivery === "interrupt",
     composerError: undefined,
   });
 
   let failure: string | undefined;
 
-  // The composer stays editable while sending. Only clear the draft that
-  // was acknowledged, including when the composer has since closed or the
-  // acknowledgement arrives after the send timed out.
+  // The composer stays editable even if acknowledgement arrives after a timeout.
   const delivered = () => {
     const now = session.get("task", task.id);
 
-    session.update("task", task.id, {
-      ...(now.composerDraft === text &&
-      draftFileIds(now.files) === draftFileIds(files)
-        ? { composerDraft: "", files: undefined, fileErrors: undefined }
-        : {}),
-      ...(now.composerError === failure ? { composerError: undefined } : {}),
-    });
+    const unchanged =
+      now.composerDraft === text &&
+      draftFileIds(now.files) === draftFileIds(files);
+
+    const patch = {
+      ...(unchanged && {
+        composerDraft: "",
+        files: undefined,
+        fileErrors: undefined,
+      }),
+      ...(now.composerError === failure && { composerError: undefined }),
+    };
+
+    session.update("task", task.id, patch, text);
   };
 
   try {
@@ -68,7 +73,6 @@ export async function sendDraft(
   session.update("task", task.id, {
     composerError: failure,
     composerSending: undefined,
-    composerStopping: undefined,
   });
 }
 

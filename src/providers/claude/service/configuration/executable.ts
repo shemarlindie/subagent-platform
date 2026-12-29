@@ -2,6 +2,7 @@ import { realpath } from "node:fs/promises";
 import { isAbsolute, join, win32 } from "node:path";
 
 import compareVersions from "semver/functions/compare.js";
+import validVersion from "semver/functions/valid.js";
 
 import {
   CachedRead,
@@ -18,6 +19,7 @@ import {
   type FormattedMessage,
 } from "../../../../core/shared/formatted-message.ts";
 import type { ProviderReadiness } from "../../../../core/shared/providers/types.ts";
+import { claudeEnvironment } from "./execution-environment.ts";
 
 /**
  * Supported minimum Claude Code release and bundled Agent SDK version.
@@ -123,7 +125,9 @@ export async function locateClaudeCli(
 
 /** A strict `X.Y.Z (Claude Code)` version line; prereleases don't match. */
 export function parseClaudeVersion(output: string) {
-  return /^(\d+\.\d+\.\d+) \(Claude Code\)$/.exec(output.trim())?.[1];
+  const release = /^(\d+\.\d+\.\d+) \(Claude Code\)$/.exec(output.trim())?.[1];
+
+  return validVersion(release) ?? undefined;
 }
 
 /** Explains why `--version` could not run: a timeout, or the error it raised. */
@@ -143,7 +147,7 @@ export async function validateClaudeCli(
   let output: string;
 
   try {
-    output = await versionOutput(path, timeout);
+    output = await versionOutput(path, timeout, claudeEnvironment(process.env));
   } catch (error) {
     const reason = unlaunchableReason(error, timeout);
 

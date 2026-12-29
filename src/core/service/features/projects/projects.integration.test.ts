@@ -10,7 +10,10 @@ import { blockDirectory } from "../../../../../tests/support/block-directory.ts"
 import { testHost } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { until } from "../../../../../tests/support/until.ts";
-import { taskDeletionPreviewSchema } from "../../../shared/tasks/deletion-contract.generated.ts";
+import {
+  taskDeletionPreviewSchema,
+  taskDeletionReportSchema,
+} from "../../../shared/tasks/deletion-contract.generated.ts";
 import { callTool } from "../../platform/server/tools.ts";
 import { Control } from "../tasks/runtime/control.ts";
 import { Store } from "../tasks/storage/store.ts";
@@ -142,7 +145,10 @@ test("a missing folder batch requires the reviewed folders and keeps unverifiabl
   await assert.rejects(remove(), /Review missing folders again/);
   assert.equal(f.store.all().length, 2);
   await rm(second, { recursive: true });
-  await remove();
+
+  const { deleted_task_ids } = taskDeletionReportSchema.parse(await remove());
+  assert.deepEqual(deleted_task_ids.sort(), [saved.id, other.id].sort());
+
   assert.equal(f.projects.list().length, 0);
   assert.equal(f.store.all().length, 0);
   assert.equal(await realpath(workspace), workspace);
@@ -245,23 +251,35 @@ test("removing project task data deletes its tasks, history and approval", async
 
 test("failed project cleanup keeps approval and remaining tasks and reports partial deletion", async (t) => {
   const f = await removalFixture(t);
-  const kept = await f.task();
   await f.task();
+  await f.task();
+  const [first, kept] = f.store.all();
+  assert.ok(first && kept);
 
-  vi.spyOn(f.workspaces, "discard").mockImplementation(async (task) => {
-    if (task.id === kept.id) throw new Error("Worktree cleanup failed");
+  const remove = () =>
+    f.control.removeProject("owner", f.repository, { delete_tasks: true });
+
+  const failure = new Error("Worktree cleanup failed");
+
+  vi.spyOn(f.workspaces, "discard")
+    .mockRejectedValueOnce(failure)
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(failure);
+
+  await expect(remove()).rejects.not.toHaveProperty("deletedTaskIds");
+  assert.equal(f.store.all().length, 2);
+
+  await expect(remove()).rejects.toMatchObject({
+    message: expect.stringMatching(
+      /Saved approvals were not removed.*Some task data may already be removed.*Worktree cleanup failed/,
+    ),
+    deletedTaskIds: [first.id],
   });
-
-  await assert.rejects(
-    f.control.removeProject("owner", f.repository, { delete_tasks: true }),
-    /Saved approvals were not removed.*Some task data may already be removed.*Worktree cleanup failed/,
-  );
 
   assert.equal(f.store.get(kept.id, "owner").id, kept.id);
   assert.equal(await f.projects.resolve(f.repository), f.repository);
   f.control.rename("owner", kept.id, "Retry cleanup");
-  vi.mocked(f.workspaces.discard).mockResolvedValue(undefined);
-  await f.control.removeProject("owner", f.repository, { delete_tasks: true });
+  expect(await remove()).toMatchObject({ deleted_task_ids: [kept.id] });
   assert.deepEqual(f.store.all(), []);
   assert.deepEqual(f.projects.list(), []);
 });
@@ -463,7 +481,7 @@ testDirectoryLinks(
 );
 
 testDirectoryLinks(
-  "registered repository aliases are canonicalized before persistence",
+  "registration resolves aliases and removal only accepts the saved path",
   async (linkDirectory, t) => {
     const f = await fixture(t);
     const repository = await f.repo("repo");
@@ -476,6 +494,9 @@ testDirectoryLinks(
       f.projects.list().map((project) => project.repository),
       [repository],
     );
+
+    f.projects.remove(alias);
+    assert.equal(await f.projects.resolve(repository), repository);
   },
 );
 
@@ -554,33 +575,6 @@ test("project removal is idempotent even after its directory disappears", async 
   assert.equal(await f.projects.resolve(retained), retained);
   assert.deepEqual(f.workspaces.allowedRoots, [retained]);
 });
-
-testDirectoryLinks(
-  "saved-root removal resolves aliases only when exact matching is disabled",
-  async (linkDirectory, t) => {
-    const f = await fixture(t);
-    const repository = await f.repo("linked/repo");
-    await f.projects.register(repository);
-    const alias = join(f.dir, "alias");
-    await linkDirectory(repository, alias);
-    f.projects.remove(alias, true);
-
-    assert.deepEqual(
-      f.projects.list().map((project) => project.repository),
-      [repository],
-    );
-
-    assert.equal(await f.projects.resolve(repository), repository);
-    f.projects.remove(alias);
-
-    assert.deepEqual(f.projects.list(), []);
-
-    await assert.rejects(
-      f.projects.resolve(repository),
-      /outside allowed roots/,
-    );
-  },
-);
 
 test("removing a listed child preserves its explicit parent grant", async (t) => {
   const f = await fixture(t);

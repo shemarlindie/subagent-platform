@@ -35,8 +35,8 @@ export interface ExecutionState {
   usage?: TokenCounts;
   compaction?: { id: string; tokens: { before: number; after: number } };
   baseline?: TokenCounts;
-  started?: string[];
-  observed: string[];
+  /** Live events and history replay share one status per native item. */
+  items: Map<string, "started" | "completed">;
   outcome?: {
     status: string;
     error?: string;
@@ -44,7 +44,7 @@ export interface ExecutionState {
   };
   retained?: {
     rootTurns: Record<string, number>;
-    children: string[];
+    children: Set<string>;
     retiring?: true;
   };
   missingHistory?: Set<number>;

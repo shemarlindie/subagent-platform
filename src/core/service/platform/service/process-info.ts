@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, readlinkSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname } from "node:path";
 
 import { windowsPowerShell } from "./environment.ts";
+import { readServiceMetadata } from "./metadata.ts";
 
 export type ProcessInfo = {
   pid: number;
@@ -103,31 +104,11 @@ export function isExtensionService(owner: ProcessInfo, lockFile: string) {
   const runtime = basename(owner.executablePath ?? owner.name).toLowerCase();
   if (runtime !== "node" && runtime !== "node.exe") return false;
 
-  let metadata: {
-    pid?: number;
-    startedAt?: string;
-    commandLine?: string;
-  };
-
-  try {
-    metadata = JSON.parse(
-      readFileSync(join(dirname(lockFile), "service.json"), "utf8"),
-    ) as typeof metadata;
-  } catch {
-    return false;
-  }
-
-  if (metadata.pid !== owner.pid) return false;
-
-  if (
-    typeof metadata.startedAt !== "string" ||
-    metadata.startedAt !== owner.startedAt
-  ) {
-    return false;
-  }
+  const metadata = readServiceMetadata(dirname(lockFile));
 
   return (
-    typeof metadata.commandLine === "string" &&
+    metadata?.pid === owner.pid &&
+    metadata.startedAt === owner.startedAt &&
     metadata.commandLine === owner.commandLine
   );
 }

@@ -12,7 +12,9 @@ import {
   TestProvider,
   until,
 } from "../../../../core/service/features/tasks/runtime/control-test-harness.ts";
+import type { PermissionProfile } from "../../shared/settings.ts";
 import { codexTaskPolicy } from "../configuration/task-policy.ts";
+import type { PatchFile } from "./file-approvals.ts";
 import { nativeInput } from "./input.ts";
 
 it("routes native approvals by profile and decider", async () => {
@@ -28,61 +30,42 @@ it("routes native approvals by profile and decider", async () => {
   };
 
   async function run(ctx: RunContext) {
-    const request = nativeInput.bind(undefined, ctx);
+    async function request(
+      method: string,
+      input: Record<string, unknown>,
+      mode: PermissionProfile = "ask",
+      files?: PatchFile[],
+    ) {
+      outcomes.push(
+        await nativeInput(ctx, method, input, ctx.signal, mode, files),
+      );
+    }
 
-    outcomes.push(
-      await request(
-        "item/commandExecution/requestApproval",
-        { ...params, availableDecisions: ["accept", "cancel"] },
-        ctx.signal,
-        "ask",
-      ),
+    const command = "item/commandExecution/requestApproval";
+
+    await request(command, {
+      ...params,
+      availableDecisions: ["accept", "cancel"],
+    });
+
+    await request("item/permissions/requestApproval", {
+      permissions: { network: { enabled: true } },
+    });
+
+    await request(
+      command,
+      { ...params, additionalPermissions: { network: { enabled: true } } },
+      "read-only",
     );
 
-    outcomes.push(
-      await request(
-        "item/permissions/requestApproval",
-        { permissions: { network: { enabled: true } } },
-        ctx.signal,
-        "ask",
-      ),
-    );
+    await request(command, { ...params, kind: "command" });
+    await request("item/fileChange/requestApproval", { itemId: "missing" });
 
-    outcomes.push(
-      await request(
-        "item/commandExecution/requestApproval",
-        { ...params, additionalPermissions: { network: { enabled: true } } },
-        ctx.signal,
-        "read-only",
-      ),
-    );
-
-    outcomes.push(
-      await request(
-        "item/commandExecution/requestApproval",
-        { ...params, kind: "command" },
-        ctx.signal,
-        "ask",
-      ),
-    );
-
-    outcomes.push(
-      await request(
-        "item/fileChange/requestApproval",
-        { itemId: "missing" },
-        ctx.signal,
-        "ask",
-      ),
-    );
-
-    outcomes.push(
-      await request(
-        "item/fileChange/requestApproval",
-        { itemId: "patch" },
-        ctx.signal,
-        "ask",
-        [{ path: "/fixture/file", kind: { type: "add" } }],
-      ),
+    await request(
+      "item/fileChange/requestApproval",
+      { itemId: "patch" },
+      "ask",
+      [{ path: "/fixture/file", kind: { type: "add" } }],
     );
 
     const confirmation = {
@@ -97,38 +80,27 @@ it("routes native approvals by profile and decider", async () => {
       },
     };
 
-    const elicit = (params: Record<string, unknown>) =>
-      request("mcpServer/elicitation/request", params, ctx.signal, "ask");
+    const elicit = "mcpServer/elicitation/request";
+    await request(elicit, { ...confirmation, mode: "url" });
 
-    outcomes.push(await elicit({ ...confirmation, mode: "url" }));
+    await request(elicit, {
+      ...confirmation,
+      requestedSchema: {
+        type: "object",
+        properties: { answer: { type: "string" } },
+      },
+    });
 
-    outcomes.push(
-      await elicit({
-        ...confirmation,
-        requestedSchema: {
-          type: "object",
-          properties: { answer: { type: "string" } },
-        },
-      }),
-    );
+    await request(elicit, confirmation);
 
-    outcomes.push(await elicit(confirmation));
-
-    outcomes.push(
-      await request(
-        "item/tool/requestUserInput",
-        {
-          questions: ["source", "target"].map((id) => ({
-            id,
-            header: id,
-            question: "Which branch?",
-            isSecret: false,
-          })),
-        },
-        ctx.signal,
-        "ask",
-      ),
-    );
+    await request("item/tool/requestUserInput", {
+      questions: ["source", "target"].map((id) => ({
+        id,
+        header: id,
+        question: "Which branch?",
+        isSecret: false,
+      })),
+    });
 
     return { reply: "Done" };
   }

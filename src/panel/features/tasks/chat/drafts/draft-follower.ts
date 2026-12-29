@@ -6,7 +6,7 @@ import { selectedTask } from "../../../../app/state/selectors.ts";
 import type { Snapshot, Task } from "../../../../app/state/types.ts";
 import { composerMode } from "../chat-model.ts";
 import { completeParagraphs } from "./complete-paragraphs.ts";
-import { applyDraftUpdate, type DraftState } from "./draft-state.ts";
+import { appendDraft, type DraftState } from "./draft-state.ts";
 
 interface DraftContext {
   snapshot(): Snapshot;
@@ -43,11 +43,16 @@ export class DraftFollower {
    */
   private full?: DraftState;
 
-  /** Changes to `full`, counted so a full read knows whether it is newer. */
-  private changes = 0;
+  /** A draft update supersedes all full reads started before it. A full
+   * read supersedes only earlier reads, so overlapping reads can apply in order. */
+  private draftReads = 0;
+  private settledThrough = 0;
 
   /** Chat reads started, numbered so `show` knows which began after a clear. */
   private reads = 0;
+
+  /** Views already in flight when the latest streamed text arrived. */
+  private beforeDelta = 0;
 
   /** The shown draft the service cleared, and the reads started by then. */
   private completed?: { message_id: string; reads: number };
@@ -62,9 +67,10 @@ export class DraftFollower {
       return;
     }
 
-    const { draft, stale } = applyDraftUpdate(this.current(), update);
-    this.set(draft);
-    if (stale) this.context.run(() => this.readDraft());
+    this.beforeDelta = this.reads;
+    const draft = appendDraft(this.current(), update);
+    if (draft) this.set(draft);
+    else this.context.run(() => this.readDraft());
   }
 
   /** Notes that a Chat read starts, returning its number for `show`. */
@@ -78,27 +84,30 @@ export class DraftFollower {
    */
   retainListed(task: Task | undefined, read: number): Snapshot["draft"] {
     const snapshot = this.context.snapshot();
-    if (task && snapshot.draft?.task === task.id) return snapshot.draft;
+    if (!task) return;
     const previous = selectedTask(snapshot);
 
-    if (
-      !task ||
-      previous?.id !== task.id ||
-      !previous.draft ||
-      previous.draft.message_id === task.draft?.message_id
-    ) {
-      return undefined;
-    }
+    const followed =
+      snapshot.draft?.task === task.id ? snapshot.draft : undefined;
 
-    // The service reads a view's list and Chat in one snapshot, so the
-    // view's own Chat read already follows this completion.
-    this.completed = {
-      message_id: previous.draft.message_id,
-      reads: read - 1,
-    };
+    if (previous?.id !== task.id || read <= this.beforeDelta) return followed;
 
-    this.full = { task: task.id, ...previous.draft };
-    this.changes++;
+    // A reconnect can miss a clear. A fresh view also settles a turn that
+    // ended before its first full draft read returned.
+    const ended = composerMode(task) === "idle" || task.turn !== previous.turn;
+
+    if (ended) this.settledThrough = this.draftReads;
+    if (followed && !ended) return followed;
+
+    const draft = followed ?? previous.draft;
+    if (!draft || draft.message_id === task.draft?.message_id) return followed;
+
+    // The list and Chat share a snapshot, so this view can settle the draft.
+    this.completed = { message_id: draft.message_id, reads: read - 1 };
+    if (followed) return followed;
+
+    this.full = { task: task.id, ...draft };
+    this.settledThrough = this.draftReads;
 
     return visible(this.full);
   }
@@ -109,8 +118,8 @@ export class DraftFollower {
   }
 
   /** Keeps `draft` in full, and patches it when its shown part changes. */
-  private set(draft: DraftState | undefined) {
-    if (draft !== this.full) this.changes++;
+  private set(draft: DraftState | undefined, through = this.draftReads) {
+    this.settledThrough = through;
     this.full = draft;
     const shown = this.context.snapshot().draft;
     const next = draft && visible(draft);
@@ -130,6 +139,8 @@ export class DraftFollower {
    * Chat holds its stored message, so the reply never disappears in between.
    */
   private complete(messageId: string) {
+    // A clear can beat the first recovery read, before any draft is visible.
+    this.settledThrough = this.draftReads;
     const draft = this.context.snapshot().draft;
     if (draft?.message_id !== messageId) return;
     this.completed = { message_id: messageId, reads: this.reads };
@@ -156,22 +167,15 @@ export class DraftFollower {
     }
 
     this.completed = undefined;
-    this.set(undefined);
+    this.set(undefined, this.settledThrough);
 
     return true;
   }
-
-  /** Full draft reads started, numbered so a later one can follow an earlier. */
-  private draftReads = 0;
-
-  /** The last applied full read's number, and the change it made. */
-  private recovered?: { read: number; changes: number };
 
   /** Reads the selected task's draft in full, after a missed update. */
   private async readDraft() {
     const id = this.context.snapshot().selected;
     if (!id) return;
-    const started = this.changes;
     const number = ++this.draftReads;
 
     const read = await this.context.tool<{ draft: Draft | null }>(
@@ -179,18 +183,11 @@ export class DraftFollower {
       { draft: { task_id: id }, wait_ms: 0 },
     );
 
-    const recovered = this.recovered;
-    // A later full read already applied, so this one is older.
-    if (recovered && recovered.read > number) return;
-
-    // A draft set or cleared since the read started is newer, so it stays,
-    // unless an earlier full read made the last change.
-    const current =
-      this.changes === started || this.changes === recovered?.changes;
-
-    if (this.context.snapshot().selected === id && current) {
-      this.set(read.draft ? { task: id, ...read.draft } : undefined);
-      this.recovered = { read: number, changes: this.changes };
+    if (
+      number > this.settledThrough &&
+      this.context.snapshot().selected === id
+    ) {
+      this.set(read.draft ? { task: id, ...read.draft } : undefined, number);
     }
   }
 
@@ -251,33 +248,27 @@ export class DraftFollower {
    * draft changed since the wait started, so the next wait follows at once.
    */
   receive(target: DraftTarget, read: DraftRead) {
-    if (this.context.snapshot().selected !== target.task_id) return false;
+    const task = selectedTask(this.context.snapshot());
+
+    if (task?.id !== target.task_id || composerMode(task) === "idle") {
+      return false;
+    }
+
     const current = this.current();
     const known = current?.task === target.task_id ? current : undefined;
 
     // A draft set during the wait is newer, so it stays.
-    if (
-      known?.message_id !== target.message_id ||
-      known?.text.length !== target.after_length
-    ) {
-      return true;
-    }
+    const matches = (draft?: Draft | null) =>
+      draft?.message_id === target.message_id &&
+      draft?.text.length === target.after_length;
 
-    const draft = read.draft
-      ? { task: target.task_id, ...read.draft }
-      : undefined;
+    if (!matches(known)) return true;
+    if (matches(read.draft)) return false;
 
-    const changed =
-      draft?.message_id !== target.message_id ||
-      draft?.text.length !== target.after_length;
+    if (read.draft) this.set({ task: target.task_id, ...read.draft });
+    else if (target.message_id !== undefined) this.complete(target.message_id);
 
-    if (target.message_id !== undefined && !draft) {
-      this.complete(target.message_id);
-    } else {
-      this.set(draft);
-    }
-
-    return changed;
+    return true;
   }
 }
 

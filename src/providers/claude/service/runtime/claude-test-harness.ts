@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
   type Options,
-  type Query,
   type SDKControlGetContextUsageResponse,
 } from "@anthropic-ai/claude-agent-sdk";
 import { onTestFinished, vi } from "vitest";
 
-import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
+import { fakeClaudePath } from "../../../../../tests/support/claude-cli.ts";
 import { type RunContext } from "../../../../core/service/features/providers/types.ts";
 import { startSchema, type Task } from "../../../../core/shared/tasks/model.ts";
 import { now } from "../../../../core/shared/time.ts";
@@ -20,7 +18,7 @@ import {
   resolveClaudePolicy,
   type ClaudePolicy,
 } from "../../shared/permissions.ts";
-import { ClaudeAgentProvider } from "./provider.ts";
+import { claudeTurnOptions } from "./turn-options.ts";
 
 export const reply = "Reviewed: a.ts:1 is missing a check.";
 
@@ -51,12 +49,44 @@ export const contextUsage = (totalTokens: number) =>
     ],
   }) as unknown as SDKControlGetContextUsageResponse;
 
-// The first PreToolUse hook callback the provider registered.
-export function preToolUseHook(options: Options | undefined) {
-  const hook = options?.hooks?.PreToolUse?.[0]?.hooks[0];
-  assert.ok(hook, "PreToolUse hook is registered");
+/** Build the real turn options without starting a query. */
+export function turnOptions(c: RunContext) {
+  return claudeTurnOptions(c, fakeClaudePath, new AbortController());
+}
 
-  return hook;
+/** Ask the registered PreToolUse hook for its decision on a native tool call. */
+export async function toolDecision(
+  options: Options,
+  tool: string,
+  input: object,
+  agent_id?: string,
+) {
+  const hook = options.hooks?.PreToolUse?.[0]?.hooks[0];
+  assert.ok(hook && options.cwd, "PreToolUse hook is registered");
+
+  const output = await hook(
+    {
+      hook_event_name: "PreToolUse",
+      tool_name: tool,
+      tool_input: input,
+      session_id: "x",
+      transcript_path: "x",
+      cwd: options.cwd,
+      tool_use_id: "x",
+      agent_id,
+    },
+    "x",
+    { signal: new AbortController().signal },
+  );
+
+  if (
+    "hookSpecificOutput" in output &&
+    output.hookSpecificOutput?.hookEventName === "PreToolUse"
+  ) {
+    return output.hookSpecificOutput.permissionDecision;
+  }
+
+  return undefined;
 }
 
 /** A fresh Claude turn with an isolated workspace and recorded callbacks. */
@@ -71,7 +101,7 @@ export async function context() {
 
   onTestFinished(() => rm(data, { recursive: true, force: true }));
   vi.stubEnv("SUBAGENT_PLATFORM_DATA", data);
-  execFileSync("git", ["init", "-q", workspace]);
+  vi.stubEnv("CLAUDE_CONFIG_DIR", join(data, "claude"));
   await writeFile(join(workspace, "a.ts"), "test");
 
   const task: Task = {
@@ -144,7 +174,7 @@ export async function context() {
   return { c, events, sessions, workspace, data };
 }
 
-/** Run an implementation turn and expose its permission hooks. */
+/** Prepare an implementation turn and expose its permission hooks. */
 export async function runWithPolicy(policy: ClaudePolicy) {
   const ctx = await context();
   ctx.c.task.worker_profile = "implementer";
@@ -162,35 +192,10 @@ export async function runWithPolicy(policy: ClaudePolicy) {
     return { approved: true };
   };
 
-  let options: Options | undefined;
+  const options = await turnOptions(ctx.c);
 
-  const provider = new ClaudeAgentProvider(
-    captureOptions((value) => {
-      options = value;
-    }),
-    readyClaudeCli,
-  );
-
-  await provider.run(ctx.c, "Work");
-  assert.ok(options);
-  const hook = preToolUseHook(options);
-
-  const check = async (tool: string, input: object) =>
-    (
-      (await hook(
-        {
-          hook_event_name: "PreToolUse",
-          tool_name: tool,
-          tool_input: input,
-          session_id: "x",
-          transcript_path: "x",
-          cwd: ctx.workspace,
-          tool_use_id: "x",
-        },
-        "x",
-        { signal: ctx.c.signal },
-      )) as any
-    ).hookSpecificOutput?.permissionDecision;
+  const check = (tool: string, input: object) =>
+    toolDecision(options, tool, input);
 
   const decide = async (tool: string, input: Record<string, unknown>) =>
     (await askPermission(options, ctx.c.signal, tool, input)).behavior;
@@ -200,13 +205,13 @@ export async function runWithPolicy(policy: ClaudePolicy) {
 
 /** Asks the launch's permission callback about a tool call. */
 export async function askPermission(
-  options: Options | undefined,
+  options: Options,
   signal: AbortSignal,
   tool: string,
   input: Record<string, unknown>,
   autoModeUnchecked?: true,
 ) {
-  assert.ok(options?.canUseTool);
+  assert.ok(options.canUseTool);
 
   const result = await options.canUseTool(tool, input, {
     signal,
@@ -222,29 +227,3 @@ export async function askPermission(
 
 /** The default settings, which leave the session to the user's Claude Code configuration. */
 export const parity = resolveClaudePolicy(claudeOverrideDefaults);
-
-/** A successful SDK turn that exposes the options passed to each launch. */
-export function captureOptions(
-  capture: (options: Options | undefined) => void,
-) {
-  return (args: { options?: Options }) => {
-    capture(args.options);
-
-    return Object.assign(
-      (async function* () {
-        yield {
-          type: "result" as const,
-          subtype: "success" as const,
-          result: reply,
-          total_cost_usd: 0,
-          usage: {},
-        };
-      })(),
-      {
-        close: () => {},
-        // The settings Claude Code reports with no managed policy.
-        getSettings: async () => ({ effective: {} }),
-      },
-    ) as unknown as Query;
-  };
-}

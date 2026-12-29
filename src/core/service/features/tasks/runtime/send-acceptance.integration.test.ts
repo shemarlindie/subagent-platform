@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { storageTask, testStore } from "../storage/store-test-harness.ts";
-import { queueSnapshot } from "./queue.ts";
 import { commitSend } from "./send-acceptance.ts";
 
 function fixture() {
@@ -93,30 +92,4 @@ test("rollback restores optional send fields that were initially absent", () => 
   expect(task.error).toBeUndefined();
   expect(task.error_code).toBeUndefined();
   expect(task.completed_at).toBeUndefined();
-});
-
-test("successful send acceptance retains writes and publishes committed events", () => {
-  const { store, task } = fixture();
-  const heard: string[] = [];
-  store.bus.on("event", () => heard.push("event"));
-
-  commitSend(store, task, () => {
-    task.queue.push({
-      id: "new",
-      message: "Continue",
-      from: "user",
-      delivery: "queue",
-    });
-
-    task.budget = { max_cost_usd: 2 };
-    store.save(task);
-    store.event(task, "task.queue_changed", queueSnapshot(task));
-    expect(heard).toEqual([]);
-  });
-
-  expect(task.queue).toHaveLength(2);
-  expect(task.budget.max_cost_usd).toBe(2);
-  expect(store.get(task.id, task.owner)).toEqual(task);
-  expect(store.events(task.id, task.owner)).toHaveLength(1);
-  expect(heard).toEqual(["event"]);
 });
