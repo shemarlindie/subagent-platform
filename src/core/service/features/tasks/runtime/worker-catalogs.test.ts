@@ -46,15 +46,12 @@ test("expired choices refresh once, stay out of routing and survive incomplete r
   expect(cache.get("alice")).toEqual([]);
   expect(changed).toHaveBeenCalledWith("alice");
 
-  expect((await read({ model_discovery_error: "offline" })).models).toEqual(
-    models,
-  );
-
   expect((await read({ models: first })).removed_models).toEqual(["two"]);
 
-  expect(
-    (await read({ model_discovery_error: "offline" })).removed_models,
-  ).toEqual(["two"]);
+  expect(await read({ model_discovery_error: "offline" })).toMatchObject({
+    models: first,
+    removed_models: ["two"],
+  });
 });
 
 test("failed policy reads keep the last limits until the worker clears them", async () => {
@@ -85,13 +82,8 @@ test("failed policy reads keep the last limits until the worker clears them", as
     policy,
   );
 
-  const cleared = await cache.read(
-    scope,
-    "refresh",
-    load,
-    async () => undefined,
-  );
-
+  const clear = async () => undefined;
+  const cleared = await cache.read(scope, "refresh", load, clear);
   expect(cleared.policy).toBeUndefined();
 });
 

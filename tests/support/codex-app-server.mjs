@@ -447,27 +447,26 @@ lines.on("line", (line) => {
   }
 
   if (method === "turn/start") {
+    const prompt = params.input[0].text;
     // Codex crashes before it receives the prompt.
-    if (params.input[0].text === "drop start") process.exit(1);
+    if (prompt === "drop start") process.exit(1);
 
     starts++;
-    if (params.input[0].text === "shutdown failure") exitCode = 2;
-    const missing = params.input[0].text === "removed model";
+    if (prompt === "shutdown failure") exitCode = 2;
 
-    const fail =
-      missing || ["fail", "child failure"].includes(params.input[0].text);
+    let failure;
+
+    if (prompt === "fail" || prompt === "child failure") {
+      failure = "fixture failure";
+    } else if (prompt === "removed model") {
+      failure = `{"detail":"The 'fixture' model is not supported when using Codex with a ChatGPT account."}`;
+    }
 
     const turn = {
       id: randomUUID(),
-      status: fail ? "failed" : "completed",
+      status: failure ? "failed" : "completed",
       completedAt: Date.now() / 1000,
-      error: fail
-        ? {
-            message: missing
-              ? `{"detail":"The 'fixture' model is not supported when using Codex with a ChatGPT account."}`
-              : "fixture failure",
-          }
-        : null,
+      error: failure ? { message: failure } : null,
     };
 
     thread.turns.push(turn);

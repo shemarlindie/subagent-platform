@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { tmpdir } from "node:os";
 
 import { type Options, type Query } from "@anthropic-ai/claude-agent-sdk";
 import { test, vi } from "vitest";
@@ -102,6 +101,7 @@ test("Claude model discovery coalesces requests, caches five minutes and submits
 });
 
 test("Claude reads models per folder with settings and shares a neutral read without them", async () => {
+  const workers = "/data/workers";
   const folders: (string | undefined)[] = [];
   let email = "first@example.com";
 
@@ -129,6 +129,7 @@ test("Claude reads models per folder with settings and shares a neutral read wit
     readyClaudeCli,
     false,
     async () => undefined,
+    workers,
   );
 
   const settings = settingsDefaults("claude");
@@ -148,11 +149,11 @@ test("Claude reads models per folder with settings and shares a neutral read wit
   await provider.models(noFiles, "/repo/b");
   await provider.models(settings);
 
-  assert.deepEqual(folders, ["/repo/a", tmpdir(), "/repo/b", tmpdir()]);
+  assert.deepEqual(folders, ["/repo/a", workers, "/repo/b", workers]);
   email = "second@example.com";
   await provider.models(settings, undefined, true);
   await provider.models(settings, "/repo/a");
-  assert.deepEqual(folders.slice(4), [tmpdir(), "/repo/a"]);
+  assert.deepEqual(folders.slice(4), [workers, "/repo/a"]);
 });
 
 test("Claude command discovery reads the task's folder as its session would, keeping Claude Code's row for a shared name", async () => {

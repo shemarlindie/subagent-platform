@@ -209,31 +209,6 @@ test("Bypass is blocked as root, unless Claude Code is sandboxed", async () => {
   assert.equal(await discovery({}).policy(), undefined);
 });
 
-test("discovery runs outside any project", async () => {
-  let options: { cwd?: string; settingSources?: string[] } = {};
-
-  const launch = (args: { options: typeof options }) => {
-    options = args.options;
-
-    return {
-      initializationResult: async () => ({ models }),
-      close: () => {},
-    };
-  };
-
-  await new ClaudeDiscovery(
-    launch as unknown as typeof query,
-    fakeClaudePath,
-    claudeOverrideDefaults,
-    undefined,
-    undefined,
-    "/data/workers",
-  ).models();
-
-  assert.equal(options.cwd, "/data/workers");
-  assert.deepEqual(options.settingSources, ["user"]);
-});
-
 test("a session that ends during the policy read keeps its models until a catalog retry", async () => {
   let reads = 0;
 

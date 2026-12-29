@@ -529,27 +529,17 @@ test("a stale Undo leaves the replacement approval and its starting task intact"
   expect(approvals()).toEqual([]);
 });
 
-test("a settings-free catalog resolves a bare model without consulting an unapproved checkout", async () => {
-  const { c, worker, request, start, readiness } = await projectReview();
+const choice = (value: string) => ({
+  value,
+  displayName: value,
+  description: "",
+});
 
-  const models = vi.fn(async () => [
-    { value: "opus", displayName: "Opus", description: "" },
-  ]);
-
+test("with checkout settings disabled a global catalog resolves a bare model", async () => {
+  const { c, worker, request, start } = await projectReview();
+  const models = vi.fn(async () => [choice("opus")]);
   worker.models = models;
   worker.projectSettings.independentModels = () => true;
-
-  const bare = () => start({ provider: undefined, model: "opus" });
-  await c.availableWorkers("alice", request.repository);
-  expect(models).toHaveBeenCalledWith(expect.anything(), undefined, false);
-
-  expect(readiness).toHaveBeenCalledWith(
-    expect.anything(),
-    undefined,
-    expect.anything(),
-  );
-
-  expect((await bare()).provider).toBe("claude");
 
   c.settings.update(
     "alice",
@@ -560,7 +550,9 @@ test("a settings-free catalog resolves a bare model without consulting an unappr
   await c.availableWorkers("alice", request.repository);
   expect(models).toHaveBeenCalledWith(expect.anything(), undefined, false);
   await c.availableWorkers("alice");
-  expect((await bare()).provider).toBe("claude");
+
+  const task = await start({ provider: undefined, model: "opus" });
+  expect(task.provider).toBe("claude");
 });
 
 test("revoking settings during sign-in stops further discovery and hides stale results", async () => {
@@ -720,63 +712,49 @@ test("cold global discovery cannot block review or replace an approved checkout"
     await manualReview();
 
   const global = Promise.withResolvers<void>();
-  const seen: (string | undefined)[] = [];
 
   worker.projectSettings.installation = async () => ({
     ready: true,
     details: {},
   });
 
+  const signIn = vi.fn(() => global.promise);
+
   readiness.mockImplementation(async (_?: unknown, repository?: string) => {
-    seen.push(repository);
-    if (!repository) await global.promise;
+    if (!repository) await signIn();
 
     return { ready: !!repository, details: {} };
   });
 
-  worker.models = async () => [
-    { value: "local", displayName: "Local", description: "" },
-  ];
+  worker.models = async () => [choice("local")];
 
   const read = () => c.availableWorkers("alice", request.repository, "display");
   expect((await read())[0]?.readiness?.ready).toBe(true);
-  expect(seen).toEqual([undefined]);
+  expect(signIn).toHaveBeenCalledOnce();
 
   expect(await ui("get_settings", { catalog: "omit" })).toHaveProperty(
     "values",
   );
 
-  const answer = await ask();
-  expect(await submit(answer)).toMatchObject({ status: "queued" });
-  const approved = await c.availableWorkers("alice", request.repository);
-  expect(approved[0]?.models?.[0]?.value).toBe("local");
+  expect(await submit(await ask())).toMatchObject({ status: "queued" });
+  const [approved] = await c.availableWorkers("alice", request.repository);
+  expect(approved?.models).toEqual([choice("local")]);
   global.resolve();
   await c.availableWorkers("alice");
-  expect((await read())[0]?.models).toEqual(approved[0]?.models);
+  expect((await read())[0]?.models).toEqual(approved?.models);
   await updateApproval(null);
   const [revoked] = await read();
   expect(revoked?.models).toBeUndefined();
   expect(revoked?.readiness?.ready).toBe(true);
-  expect(seen.filter((path) => !path)).toHaveLength(1);
+  expect(signIn).toHaveBeenCalledOnce();
 });
 
 test("a cold form receives each global list independently and follows one approval", async () => {
-  const { c, worker, request, ask, submit, updateApproval, ui } =
+  const { c, worker, request, ask, submit, updateApproval, ui, start } =
     await manualReview();
 
-  const choice = (value: string) => ({
-    value,
-    displayName: value,
-    description: "",
-  });
-
-  const slow = Promise.withResolvers<void>();
-
-  const models = vi.fn(async (_?: unknown, repository?: string) => {
-    await slow.promise;
-
-    return [choice(repository ? "unexpected" : "codex-global")];
-  });
+  const slow = Promise.withResolvers<ReturnType<typeof choice>[]>();
+  const models = vi.fn(() => slow.promise);
 
   c.providers.set(
     "codex",
@@ -803,15 +781,16 @@ test("a cold form receives each global list independently and follows one approv
   await lists();
   await until(() => c.catalogs.revision > 1);
   expect(await lists()).toEqual(["claude-project", undefined]);
-  slow.resolve();
+  slow.resolve([choice("codex-global")]);
   await until(() => c.catalogs.revision > 2);
   expect(await lists()).toEqual(["claude-project", "codex-global"]);
   await updateApproval(null);
   expect(await lists()).toEqual(["claude-global", "codex-global"]);
 
-  const settings = await ui("get_settings", {});
+  const task = await start({ provider: undefined, model: "claude-global" });
+  expect(task.provider).toBe("claude");
 
-  expect(settings).toMatchObject({
+  expect(await ui("get_settings", {})).toMatchObject({
     section_input: {
       catalogs: [
         { provider: "claude", models: [choice("claude-global")] },

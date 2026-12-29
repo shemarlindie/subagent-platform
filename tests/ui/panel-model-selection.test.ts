@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { vi } from "vitest";
+
 import type { WorkerStatus } from "../../src/core/shared/providers/types.ts";
 import {
   act,
@@ -242,8 +244,7 @@ test("model selection updates role and provider defaults while preserving explic
 });
 
 test("Start waits for the project's workers, which say whether the model's provider is enabled", async (t) => {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
+  const held = Promise.withResolvers<void>();
 
   const panel = await setupDelegate(t, (transport) => {
     configureModelDefaults(transport, {
@@ -257,7 +258,7 @@ test("Start waits for the project's workers, which say whether the model's provi
       name: string,
       args: Record<string, unknown> = {},
     ) => {
-      if (name === "list_workers" && args.repository) await held;
+      if (name === "list_workers" && args.repository) await held.promise;
 
       return tool.call(transport, name, args) as Promise<T>;
     };
@@ -273,7 +274,7 @@ test("Start waits for the project's workers, which say whether the model's provi
   assert.equal(start.getAttribute("aria-disabled"), "true");
 
   // Once they load, the blank model runs on the provider of the profile's.
-  release();
+  held.resolve();
 
   await waitFor(() =>
     assert.equal(start.getAttribute("aria-disabled"), "false"),
@@ -290,38 +291,25 @@ for (const advanced of [false, true]) {
     const message =
       "retired is unavailable. Choose another model and try again. Account limit.";
 
-    const { user } = await (advanced ? setupDelegate : setup)(
-      t,
-      (transport) => {
-        const original = transport.tool.bind(transport);
+    const { user, controller } = await (advanced ? setupDelegate : setup)(t);
 
-        transport.tool = async <T>(name: string, args = {}) => {
-          if (name === "start_task") throw new Error(message);
-
-          return original<T>(name, args);
-        };
-      },
+    vi.spyOn(controller.newTasks, "requestTask").mockRejectedValue(
+      new Error(message),
     );
 
     if (!advanced) {
       await user.click(screen.getByRole("button", { name: "New task" }));
     }
 
-    const draft = await screen.findByRole<HTMLTextAreaElement>("textbox", {
-      name: advanced ? "Description" : "Task message",
-    });
+    const name = advanced ? "Description" : "Task message";
 
+    const draft = await screen.findByRole("textbox", { name });
     await pasteText(user, draft, "Keep my draft");
     await user.click(screen.getByRole("button", { name: "Start task" }));
-    await screen.findByText(message);
-    assert.equal(draft.value, "Keep my draft");
-
-    if (advanced) {
-      assert.equal(
-        document.getElementById("model-error")?.textContent,
-        message,
-      );
-    }
+    const error = await screen.findByText(message);
+    const retained = screen.getByRole<HTMLTextAreaElement>("textbox", { name });
+    assert.equal(retained.value, "Keep my draft");
+    if (advanced) assert.equal(error.id, "model-error");
   });
 }
 
