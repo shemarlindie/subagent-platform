@@ -20,11 +20,12 @@ it. A partial or failed read keeps the last complete list. Set `catalog` to
 
 `respond` uses the `type` and IDs from `pending_response`.
 
-- `question` takes `task_id`, `request_id` and `answers` keyed by question text.
-- `permission` takes `task_id`, `request_id`, `approved` and optional `message`.
-- `project_review` takes `requests` (`task_id` and `request_id` pairs) and the
-  offered `action` or `cancel`. Omit `servers` to use the pending choice or pass
-  `servers: false` for project only when offered.
+- For `question` and `permission`, pass `task_id` and `request_id`. Questions
+  take `answers` keyed by question text. Permissions take `approved` and an
+  optional `message`.
+- For `project_review`, pass `requests` (`task_id` and `request_id` pairs) and
+  the offered `action` or `cancel`. Omit `servers` to use the pending choice or
+  pass `servers: false` for project only when offered.
 
 When `decision_maker` is `user`, permissions require the panel. For a project
 review, the stdio proxy requests host confirmation for one decision. If the host
