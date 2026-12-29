@@ -69,17 +69,23 @@ export class WorkerApprovals {
   }
 
   setReviewServers(group: ReviewGroup, servers: boolean) {
-    this.context.run(() => this.updateReview(group, { servers }));
+    this.context.run(() =>
+      this.updateReview(group, "app_set_review_servers", { servers }),
+    );
   }
 
   answerReview(group: ReviewGroup, answer: ReviewAnswer) {
-    return this.updateReview(group, answer);
+    return this.updateReview(group, "respond", {
+      type: "project_review",
+      ...answer,
+    });
   }
 
   /** Refresh the shared choice before allowing another action, even after a conflict. */
   private async updateReview(
     group: ReviewGroup,
-    choice: ReviewAnswer | { servers: boolean },
+    name: "respond" | "app_set_review_servers",
+    args: Record<string, unknown>,
   ) {
     const { connected, busy } = this.context.snapshot();
     if (!connected || busy || this.context.closed()) return;
@@ -91,18 +97,7 @@ export class WorkerApprovals {
         request_id,
       }));
 
-      if ("action" in choice) {
-        await this.context.tool("respond", {
-          type: "project_review",
-          ...choice,
-          requests,
-        });
-      } else {
-        await this.context.tool("app_set_review_servers", {
-          requests,
-          servers: choice.servers,
-        });
-      }
+      await this.context.tool(name, { ...args, requests });
     } finally {
       this.context.invalidateListReads();
 

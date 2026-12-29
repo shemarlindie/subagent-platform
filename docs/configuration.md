@@ -72,10 +72,10 @@ use `provider_options.codex.permission_profile` or
 `provider_options.claude.permission_mode`.
 
 **Approval decision maker** defaults to **User**. **Parent agent** lets the
-agent answer permission requests and project reviews within your instructions.
-That can save folder trust and allow future project MCP servers. Codex commands
-that require a human and Claude calls that Auto mode couldn't check always need
-you.
+agent answer permission requests and, for tasks it started, project reviews
+within your instructions. That can save folder trust and allow future project
+MCP servers. Codex commands that require a human and Claude calls that Auto mode
+couldn't check always need you.
 
 A worktree keeps edits apart but doesn't limit what commands can reach. With
 default settings, a Claude task that can write has your full Claude Code

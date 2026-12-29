@@ -32,9 +32,9 @@ The parent can answer questions and permissions routed to `parent_agent`.
 User-only permissions require **Approve** or **Deny** in the panel.
 
 A parent may answer a whole review group only when every listed task delegates
-project decisions and prior consent covers the effects. With **User** selected,
-the installed proxies request host confirmation for one decision. A tool call
-cannot prove who gave a chat instruction. If the host cannot confirm, use
+project decisions and prior consent covers the effects. When `decision_maker` is
+`user`, the installed proxies request host confirmation for one decision. A tool
+call cannot prove who gave a chat instruction. If the host cannot confirm, use
 **Needs you**. An authenticated API client receiving `confirmation_required`
 must leave the task waiting for the user.
 

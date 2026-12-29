@@ -66,7 +66,7 @@ its first turn.
 ## Project reviews
 
 Use prior consent only when every listed task delegates the decision and the
-user's instructions cover its effects. With **User** selected, use host
+user's instructions cover its effects. When `decision_maker` is `user`, use host
 confirmation for one exact decision without changing settings. Ask only for
 missing scope. Leave unresolved reviews in **Needs you**.
 

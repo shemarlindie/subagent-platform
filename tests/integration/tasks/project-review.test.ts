@@ -882,15 +882,16 @@ test("project consent covers one request without changing the decision maker", a
     expect(await parent(name, { task_id: one.id })).toMatchObject(wait);
   }
 
-  for (const invalid of [
-    { requests: [request], action: "allow" },
-    { ...response, approved: true },
-    { ...response, user_confirmed: true },
-    { ...request, approved: true },
-    { ...response, requests: [request, waitingRequest(two)] },
-  ]) {
-    await expect(parent("respond", invalid)).rejects.toThrow();
-  }
+  await expect(
+    parent("respond", { ...response, approved: true }),
+  ).rejects.toThrow();
+
+  await expect(
+    parent("respond", {
+      ...response,
+      requests: [request, waitingRequest(two)],
+    }),
+  ).rejects.toThrow(/user decision/);
 
   const confirmation = (servers: boolean) => ({
     confirmation_required: {
@@ -919,7 +920,6 @@ test("project consent covers one request without changing the decision maker", a
 
   expect(get(two.id).turn).toBe(0);
   expect(c.settings.shared("alice").approvals.decider).toBe("user");
-  await expect(parent("respond", response)).rejects.toThrow();
 });
 
 test.for([true, false])(

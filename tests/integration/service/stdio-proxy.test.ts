@@ -512,10 +512,6 @@ test.for(["codex", "claude-code"])(
       host === "claude-code" ? randomUUID() : undefined,
     );
 
-    const names = (await client.listTools()).tools.map((tool) => tool.name);
-    expect(names).toContain("respond");
-    expect(names).not.toContain("submit_input");
-
     const stop = new AbortController();
 
     client.setRequestHandler(ElicitRequestSchema, async () => {

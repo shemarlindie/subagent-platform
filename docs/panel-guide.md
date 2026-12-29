@@ -49,9 +49,9 @@ message takes up to 20 files totaling 50 MiB.
 ### Review a checkout
 
 Tell the parent agent “Approve this project review” to use the current MCP
-checkbox choice, or say “project only” to keep servers off. With **User**
-selected, confirm that one decision in the host. If the host can't confirm, use
-**Needs you**.
+checkbox choice, or say “project only” to keep servers off. When the decision is
+yours, confirm that request in the host or use **Needs you**. Tasks you start
+yourself always need your confirmation for project reviews.
 
 **Needs you** shows pending starts across project filters. You can also review
 [settings access](configuration.md#session-restrictions) in Chat. Your choice
