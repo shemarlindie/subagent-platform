@@ -11,15 +11,11 @@ import {
 } from "react";
 
 import type { ProviderCommand } from "../../../../../core/shared/providers/types.ts";
+import { findCommand } from "../../../../../core/shared/tasks/conversation/commands.ts";
 import { useSessionState } from "../../../../app/state/session/use-session-state.ts";
 import type { Task } from "../../../../app/state/types.ts";
 import { CommandHighlight } from "./command-highlight.tsx";
-import {
-  commandToken,
-  draftCommand,
-  fullText,
-  matchingCommands,
-} from "./command-match.ts";
+import { commandToken, fullText, matchingCommands } from "./command-match.ts";
 import { useTaskCommands } from "./use-task-commands.ts";
 
 type CommandMenuProps = {
@@ -58,19 +54,20 @@ export function CommandMenu({
   const [caret, setCaret] = useState<{ draft: string; at: number }>();
 
   const token = commandToken(draft);
+  const query = token?.slice(1) ?? "";
   const at = caret?.draft === draft ? caret.at : draft.length;
   const commands = useTaskCommands(task, sessionId, token);
 
   const items =
     token && at > 0 && at <= token.length
-      ? matchingCommands(commands, token.slice(1))
+      ? matchingCommands(commands, query)
       : [];
 
   // Escape hides the menu until the draft is edited or set to another one.
   const [dismissed, setDismissed] = useState<string>();
   const [highlighted, setHighlighted] = useState<ProviderCommand>();
   const open = items.length > 0 && dismissed !== draft;
-  const typed = token && draftCommand(commands, token);
+  const typed = token && findCommand(commands, query);
   const field = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const caretAfterCompletion = useRef<number>(undefined);

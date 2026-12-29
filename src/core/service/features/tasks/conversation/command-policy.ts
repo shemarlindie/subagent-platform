@@ -1,4 +1,7 @@
-import { slashCommand } from "../../../../shared/tasks/conversation/commands.ts";
+import {
+  findCommand,
+  slashCommand,
+} from "../../../../shared/tasks/conversation/commands.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import type { Provider } from "../../providers/types.ts";
 
@@ -34,10 +37,7 @@ export async function checkCommand(
     );
   }
 
-  // An alias runs its command, unless another command has that exact name.
-  const command =
-    commands.find((c) => c.name === name) ??
-    commands.find((c) => c.aliases.includes(name));
+  const command = findCommand(commands, name);
 
   const reason = provider.taskPolicy.commandRefusal(
     command?.name ?? name,
