@@ -61,7 +61,18 @@ test("a delegated MCP opt-out follows the pending group between Chat and Needs y
     name: "Allow Claude project settings?",
   });
 
-  await chat.getByRole("checkbox").uncheck();
+  await expect(chat.getByRole("checkbox")).toBeChecked();
+  await chat.getByRole("checkbox").click();
+  await expect(chat.getByRole("checkbox")).not.toBeChecked();
+
+  await expect(
+    chat.getByText(
+      "Only the platform’s MCP tools will be available. Personal, plugin and cloud MCP servers stay off.",
+    ),
+  ).toBeVisible();
+
+  await page.reload();
+  await expect(chat.getByRole("checkbox")).not.toBeChecked();
   await start("Check the styles");
   await expect(chat).toContainText("Check the styles");
 
@@ -102,7 +113,9 @@ test("a checkout keeps the saved server choice through pauses and revocation off
   await offer.click();
 
   await expect(
-    prompt.getByText("Personal, plugin and cloud MCP servers stay off too."),
+    prompt.getByText(
+      "Only the platform’s MCP tools will be available. Personal, plugin and cloud MCP servers stay off.",
+    ),
   ).toBeVisible();
 
   // Losing access replaces the settings prompt. Restoring it must not start the draft.

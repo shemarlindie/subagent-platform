@@ -690,7 +690,7 @@ export class Controller {
         return "rejected";
       }
 
-      this.workerApprovals.showReviews(view.project_reviews);
+      this.patch({ projectReviews: view.project_reviews });
       const { pending } = request.args;
 
       if (pending && view.pending) {

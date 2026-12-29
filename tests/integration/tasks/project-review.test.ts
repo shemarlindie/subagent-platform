@@ -824,7 +824,12 @@ test("standing delegation checks every task and live settings even for cancellat
   await expect(cancel(one, two)).rejects.toThrow(/user decision/);
   expect(get(one.id).status).toBe("waiting");
   select("user");
-  await expect(cancel(one)).rejects.toThrow(/user decision/);
+
+  expect(await cancel(one)).toMatchObject({
+    confirmation_required: { answer: { action: "cancel" } },
+  });
+
+  expect(get(one.id).status).toBe("waiting");
   select("parent_agent");
   await cancel(one);
   expect(get(two.id).status).toBe("waiting");

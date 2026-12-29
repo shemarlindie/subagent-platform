@@ -1,6 +1,7 @@
 import { useRef, useState, type SubmitEvent } from "react";
 import type { UseFormReturn } from "react-hook-form";
 
+import { reviewDecision } from "../../../core/shared/projects/review-summary.ts";
 import { generateTaskTitle } from "../../../core/shared/tasks/task-title.ts";
 import {
   useController,
@@ -9,7 +10,6 @@ import {
 import type { DelegateDialog, NewTaskState } from "../../app/state/types.ts";
 import { DecisionDialog } from "../../shared/dialogs/decision-dialog.tsx";
 import { StartReviewCard } from "../projects/start-review-card.tsx";
-import { reviewDecision } from "../projects/start-review.ts";
 import type { DelegateValues } from "./delegate-values.ts";
 import type { StartDecision, StartPrompt } from "./start-task.ts";
 

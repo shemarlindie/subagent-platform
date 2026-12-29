@@ -1,11 +1,11 @@
 import type { ApprovalView } from "../../../core/shared/projects/project-approval.ts";
+import { serverRisk } from "../../../core/shared/projects/review-summary.ts";
 import type { Snapshot, Task } from "../../app/state/types.ts";
 import {
   canManageFolderTrust,
   projectDisplayName,
   projectScopeName,
 } from "./selectors.ts";
-import { serverRisk } from "./start-review.ts";
 
 export const approvalsTitle = "Claude project approvals";
 export const approvalTitle = "Claude project approval";

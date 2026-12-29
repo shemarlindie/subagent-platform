@@ -8,12 +8,10 @@ import type {
   ApprovalView,
 } from "../../../core/shared/projects/project-approval.ts";
 import type {
-  GroupAnswer,
   ReviewAnswer,
   ReviewGroup,
 } from "../../../core/shared/projects/project-review.ts";
 import type { ProjectContext } from "./project-actions.ts";
-import { reviewServers } from "./start-review.ts";
 
 /** Worker settings and pending starts are shared by the panel and Claude Code. */
 export class WorkerApprovals {
@@ -70,59 +68,51 @@ export class WorkerApprovals {
     });
   }
 
-  /** Keep an opt-out when a group grows or splits. Only the all-conversations list can retire unseen tasks. */
-  showReviews(projectReviews?: ReviewGroup[]) {
-    const { conversation, reviewServerOptOuts: previous } =
-      this.context.snapshot();
-
-    if (!previous?.length) return this.context.patch({ projectReviews });
-
-    const optOuts = new Set(conversation ? previous : []);
-
-    for (const group of projectReviews ?? []) {
-      if (reviewServers(group, previous)) continue;
-      for (const task of group.tasks) optOuts.add(task.task_id);
-    }
-
-    this.context.patch({ projectReviews, reviewServerOptOuts: [...optOuts] });
+  setReviewServers(group: ReviewGroup, servers: boolean) {
+    this.context.run(() => this.updateReview(group, servers));
   }
 
-  setReviewServers(group: ReviewGroup, allow: boolean) {
-    const optOuts = new Set(this.context.snapshot().reviewServerOptOuts);
-
-    for (const { task_id } of group.tasks) {
-      if (allow) optOuts.delete(task_id);
-      else optOuts.add(task_id);
-    }
-
-    this.context.patch({ reviewServerOptOuts: [...optOuts] });
+  answerReview(group: ReviewGroup, answer: ReviewAnswer) {
+    return this.updateReview(group, answer);
   }
 
-  /** Refresh after a conflicting answer too, so an obsolete card disappears. */
-  async answerReview(group: ReviewGroup, answer: ReviewAnswer) {
+  /** Refresh the shared choice before allowing another action, even after a conflict. */
+  private async updateReview(
+    group: ReviewGroup,
+    choice: ReviewAnswer | boolean,
+  ) {
     const { connected, busy } = this.context.snapshot();
     if (!connected || busy || this.context.closed()) return;
-
     this.context.patch({ busy: true });
 
     try {
-      // Only the requests this card showed can move forward.
-      await this.context.tool("app_answer_project_review", {
-        ...answer,
-        requests: group.tasks.map(({ task_id, request_id }) => ({
-          task_id,
-          request_id,
-        })),
-      } satisfies GroupAnswer);
+      const requests = group.tasks.map(({ task_id, request_id }) => ({
+        task_id,
+        request_id,
+      }));
+
+      if (typeof choice === "boolean") {
+        await this.context.tool("app_set_review_servers", {
+          requests,
+          servers: choice,
+        });
+      } else {
+        await this.context.tool("app_answer_project_review", {
+          ...choice,
+          requests,
+        });
+      }
     } finally {
       this.context.invalidateListReads();
 
       if (!this.context.closed()) {
-        this.context.patch({ busy: false });
-
-        await this.context
-          .refresh()
-          .catch((error) => this.context.report(error));
+        try {
+          await this.context.refresh();
+        } catch (error) {
+          this.context.report(error);
+        } finally {
+          this.context.patch({ busy: false });
+        }
       }
     }
   }

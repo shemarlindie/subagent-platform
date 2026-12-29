@@ -1,12 +1,13 @@
 import type { ReviewGroup } from "../../../../../core/shared/projects/project-review.ts";
 import {
   platformOnly,
-  reviewAnswer,
-  reviewCount,
-  reviewServers,
   serverOffer,
   serverRisk,
   startReview,
+} from "../../../../../core/shared/projects/review-summary.ts";
+import {
+  reviewAnswer,
+  reviewCount,
   taskReview,
 } from "../../../../../panel/features/projects/start-review.ts";
 import { providerName } from "../../../../../panel/features/providers/provider-name.ts";
@@ -26,7 +27,7 @@ import { leaveListPage, openListPage } from "../tasks/list-view.ts";
 function ReviewCard({ group }: { group: ReviewGroup }) {
   const { controller, state } = view();
   const { title, paths, details, primary } = startReview(group);
-  const servers = reviewServers(group, state.reviewServerOptOuts);
+  const servers = !group.servers_off;
   const disabled = state.busy || !state.connected;
 
   return (

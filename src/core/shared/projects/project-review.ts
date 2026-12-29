@@ -41,6 +41,7 @@ export const projectReview = z.strictObject({
   integrations: z.boolean().optional(),
   settings_off: z.boolean().optional(),
   offer_servers: z.boolean().optional(),
+  servers_off: z.boolean().optional(),
   filter: z.boolean().optional(),
   protections: z.boolean().optional(),
   saved: z.boolean().optional(),
@@ -100,6 +101,8 @@ export function groupReviews(
     const review = task.project_review;
     if (!review) continue;
     const group = groups.get(review.group) ?? { ...review, tasks: [] };
+
+    if (review.servers_off) group.servers_off = true;
 
     group.tasks.push({
       task_id: task.id,

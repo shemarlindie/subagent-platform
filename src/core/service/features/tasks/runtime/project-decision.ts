@@ -64,6 +64,7 @@ export function checkAnswer(
   if (
     !shown ||
     (answer.action !== "cancel" && shown.kind !== answer.action) ||
+    (shown.servers_off && answer.servers) ||
     offersServers !== (answer.servers !== undefined)
   ) {
     throw new Error("Choose one of the offered project settings options.");

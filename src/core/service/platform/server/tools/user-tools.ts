@@ -101,6 +101,15 @@ export function userTools(
           : task;
       },
     }),
+    app_set_review_servers: tool({
+      description:
+        "User interface only. Change the server choice on a pending review.",
+      schema: groupAnswer
+        .pick({ requests: true })
+        .extend({ servers: z.boolean() }),
+      run: ({ requests, servers }) =>
+        c.reviews.setServers(owner, requests, servers),
+    }),
     app_answer_project_review: tool({
       description:
         "User interface only. Decide the listed requests for one worker and checkout.",

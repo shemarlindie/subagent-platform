@@ -13,7 +13,6 @@ const READ_FIELDS = [
   "chat",
   "pendingUpdates",
   "projectReviews",
-  "reviewServerOptOuts",
   "panelSettings",
   "planUsage",
   "wsl",

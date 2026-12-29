@@ -5,6 +5,7 @@ import {
   type GroupAnswer,
   type ProjectReview,
 } from "../../../../shared/projects/project-review.ts";
+import { reviewConfirmation } from "../../../../shared/projects/review-summary.ts";
 import type { InputAuthority, Task } from "../../../../shared/tasks/model.ts";
 import type { Control } from "./control.ts";
 import {
@@ -119,21 +120,16 @@ export class ProjectReviews {
     );
   }
 
-  async answer(
-    owner: string,
-    answer: GroupAnswer,
-    authority: InputAuthority = "user",
-  ) {
-    const { c } = this;
-
+  /** Validate an exact group once for either a checkbox update or a decision. */
+  private pending(owner: string, pairs: GroupAnswer["requests"]) {
     const requests = new Map(
-      answer.requests.map(({ task_id, request_id }) => [task_id, request_id]),
+      pairs.map(({ task_id, request_id }) => [task_id, request_id]),
     );
 
-    if (requests.size !== answer.requests.length) throw new Error(stale);
+    if (requests.size !== pairs.length) throw new Error(stale);
 
     const current = (id: string) => {
-      const task = c.store.get(id, owner);
+      const task = this.c.store.get(id, owner);
 
       if (
         task.status !== "waiting" ||
@@ -149,7 +145,7 @@ export class ProjectReviews {
     const [first] = tasks;
 
     if (
-      !first ||
+      !first?.project_review ||
       tasks.some(
         (task) =>
           this.answering.has(task.id) ||
@@ -161,7 +157,65 @@ export class ProjectReviews {
       throw new Error(stale);
     }
 
+    return { tasks, first, review: first.project_review, current };
+  }
+
+  /** Update only the displayed requests. Approval still goes through answer. */
+  setServers(
+    owner: string,
+    requests: GroupAnswer["requests"],
+    servers: boolean,
+  ) {
+    const { store } = this.c;
+
+    store.transaction(() => {
+      for (const task of this.pending(owner, requests).tasks) {
+        const review = task.project_review;
+        if (!review?.offer_servers) throw new Error(stale);
+
+        review.servers_off = !servers;
+        store.save(task);
+      }
+    });
+
+    return {};
+  }
+
+  async answer(
+    owner: string,
+    decision: GroupAnswer,
+    authority: InputAuthority = "user",
+  ) {
+    const { c } = this;
+
+    const { tasks, first, review, current } = this.pending(
+      owner,
+      decision.requests,
+    );
+
+    const answer = { ...decision };
+
+    // Apply the agent's answer to the checkbox already on this pending request.
+    if (
+      authority === "parent" &&
+      answer.action === "allow" &&
+      review.offer_servers
+    ) {
+      answer.servers ??= !tasks.some(
+        (task) => task.project_review?.servers_off,
+      );
+    }
+
     for (const task of tasks) checkAnswer(task.project_review, answer);
+
+    if (
+      authority === "parent" &&
+      tasks.length === 1 &&
+      first.created_by === "parent" &&
+      !this.parentDecides(first)
+    ) {
+      return reviewConfirmation(review, first.title, answer);
+    }
 
     const authorize = () => {
       if (

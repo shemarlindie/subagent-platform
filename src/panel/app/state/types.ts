@@ -222,8 +222,6 @@ export type Snapshot = {
   catalogRevision?: number;
   /** Pending decisions across this conversation, including filtered tasks. */
   projectReviews?: ReviewGroup[];
-  /** Remember opt-outs across project switches and retries, which replace the request ID. */
-  reviewServerOptOuts?: string[];
   /** Sandbox setups the user started here, by provider. */
   sandboxSetup: Record<string, SandboxSetupStatus>;
   projects: Project[];

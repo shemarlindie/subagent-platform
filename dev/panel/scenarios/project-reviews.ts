@@ -106,6 +106,27 @@ function folderTrust(repository: string): FolderTrust {
   return { repository, effective, version: effective ?? "unset" };
 }
 
+function setReviewServers(args: Record<string, unknown>) {
+  const { requests, servers } = args as Pick<
+    GroupAnswer,
+    "requests" | "servers"
+  >;
+
+  for (const { task_id, request_id } of requests) {
+    const review = reviewTasks.find(
+      (task) => task.id === task_id,
+    )?.project_review;
+
+    if (!review || review.id !== request_id) {
+      throw new Error("Review changed.");
+    }
+
+    review.servers_off = !servers;
+  }
+
+  return {};
+}
+
 /** Only fixture tasks and choices change. No worker or checkout runs. */
 export function previewReview(name: string, args: Record<string, unknown>) {
   if (name === "app_read_folder_trust") {
@@ -118,6 +139,8 @@ export function previewReview(name: string, args: Record<string, unknown>) {
 
     return { folder_trust: folderTrust(repository) };
   }
+
+  if (name === "app_set_review_servers") return setReviewServers(args);
 
   if (name === "app_answer_project_review") {
     const { action, requests, servers } = args as GroupAnswer;
