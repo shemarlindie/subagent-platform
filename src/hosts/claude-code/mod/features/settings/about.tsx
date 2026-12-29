@@ -108,7 +108,7 @@ export function About() {
   return (
     <Box flexDirection="column" gap="lg">
       <Box flexDirection="column">
-        <Text weight="semibold">Subagent Platform for Claude Code</Text>
+        <Text weight="semibold">Subagent Platform</Text>
         <Text dimColor size="footnote">
           Build with Claude and Codex together.
         </Text>
@@ -158,10 +158,7 @@ export function About() {
           id="copy-diagnostics"
           label="Copy diagnostics"
           onPress={(surface) =>
-            host.copy(
-              aboutDiagnostics("Subagent Platform for Claude Code", sections),
-              surface,
-            )
+            host.copy(aboutDiagnostics("Claude Code", sections), surface)
           }
         />
       </Labeled>

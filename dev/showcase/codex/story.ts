@@ -54,7 +54,7 @@ export const chat: CodexItem[] = [
     text: "What if people could start a project as guests? I'll run that by Claude.",
   },
   { kind: "row", icon: "mcp", text: "MCP start_task on subx" },
-  { kind: "app", name: "Subagent Platform for Codex" },
+  { kind: "app", name: "Subagent Platform" },
   { kind: "row", icon: "extension", text: "Read Claude's question" },
   {
     kind: "prose",

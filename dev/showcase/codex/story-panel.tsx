@@ -86,7 +86,7 @@ export function StoryPanel(props: StoryPanelProps) {
   return (
     <iframe
       ref={frame}
-      title="Subagent Platform for Codex"
+      title="Subagent Platform"
       style={mode === "inline" ? { height } : undefined}
     />
   );

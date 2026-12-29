@@ -164,9 +164,10 @@ export function aboutSections(
 }
 
 /** Every About row as text for bug reports. */
-export function aboutDiagnostics(pluginName: string, sections: AboutSection[]) {
+export function aboutDiagnostics(host: string, sections: AboutSection[]) {
   return [
-    pluginName,
+    "Subagent Platform",
+    `Host: ${host}`,
     ...sections.map(
       ({ title, rows }) =>
         `\n${title}\n${rows.map(({ label, value, copy }) => `${label}: ${copy ?? value}`).join("\n")}`,

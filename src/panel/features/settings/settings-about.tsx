@@ -83,7 +83,7 @@ function SettingsAbout({ providers }: { providers: string[] }) {
             <Icon name="quiet-constellation" size={28} />
           </span>
           <div>
-            <h3>Subagent Platform for Codex</h3>
+            <h3>Subagent Platform</h3>
             <p className="muted">Build with Claude and Codex together.</p>
           </div>
         </div>
