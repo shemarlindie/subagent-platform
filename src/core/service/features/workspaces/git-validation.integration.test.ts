@@ -6,14 +6,20 @@ import {
   type ExecFileOptions,
 } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  open,
+  readFile,
+  realpath,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, test, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { windowsCommand } from "../../../../../tests/support/windows-command.ts";
-import { checkShortReads } from "../../platform/filesystem/regular-file-test-harness.ts";
 import {
   gitPointer,
   gitRepositoryRoot,
@@ -203,16 +209,40 @@ test("only Git's own answer classifies a folder as having no work tree", async (
   );
 });
 
-test("Git pointers must be regular files within 16 KiB throughout the read", async () => {
+test("Git pointers must stay within 16 KiB and match the file that was opened", async (t) => {
   const path = join(directory, ".git");
   await assert.rejects(gitPointer(path), { code: "ENOENT" });
   assert.equal(await gitPointer(directory), undefined);
   const target = "gitdir: ".padEnd(16 * 1024 - 2, "x");
-
-  await checkShortReads(path, target + "\r\n", async (changed) => {
-    assert.equal(await gitPointer(path), changed ? undefined : target);
-  });
-
   await writeFile(path, target + "x\r\n");
   assert.equal(await gitPointer(path), undefined);
+  await writeFile(path, target + "\r\n");
+
+  for (const scenario of ["short read", "growth", "early EOF", "edit"]) {
+    const file = await open(path, "r");
+    t.onTestFinished(() => file.close());
+    const read = file.read.bind(file);
+
+    vi.spyOn(file, "read").mockImplementationOnce(async (options) => {
+      const part = await read(
+        scenario === "short read" ? { ...options, length: 1 } : options,
+      );
+
+      if (scenario === "edit") await utimes(path, 0, 0);
+      if (scenario === "early EOF") part.bytesRead = 0;
+      if (scenario === "growth") part.bytesRead = part.buffer.byteLength;
+
+      return part;
+    });
+
+    vi.mocked(open).mockResolvedValueOnce(file);
+
+    assert.equal(
+      await gitPointer(path),
+      scenario === "short read" ? target : undefined,
+      scenario,
+    );
+
+    assert.equal(file.fd, -1);
+  }
 });

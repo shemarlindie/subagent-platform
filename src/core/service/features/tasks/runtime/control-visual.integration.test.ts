@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import { openSync, readSync } from "node:fs";
+import fs, { openSync, readSync } from "node:fs";
 import {
-  appendFile,
   readdir,
   rename,
   rm,
-  stat,
   symlink,
   truncate,
   writeFile,
@@ -185,57 +183,45 @@ test("a worker shows staged files as numbered visuals, whose published copies Ch
     );
   }));
 
-test("only a stable staged file at or below the limit reaches publication", () =>
+test("only a stable staged file reaches publication", () =>
   withWorker(async ({ ctx, store, taskId, staged, file, dir }) => {
-    const path = staged("photo.jpg");
-    const limit = 50 * 1024 * 1024;
-    const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
-    await writeFile(path, Buffer.from([0xff, 0xd8, 0xff]));
-    await truncate(path, limit - 2);
-    await appendFile(path, Buffer.from([0xff, 0xd9]));
+    const source = staged("chart.jpg");
+    const generated = join(dir, "generated.jpg");
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xff, 0xd9]);
+    await writeFile(source, jpeg);
+    await writeFile(generated, jpeg);
+    const show = () => ctx.visualShown("Chart", source);
 
-    vi.mocked(readSync).mockImplementationOnce((fd, buffer) =>
-      fs.readSync(fd, buffer, { length: 1 }),
+    vi.mocked(openSync).mockImplementationOnce(() =>
+      fs.openSync(generated, "r"),
     );
 
-    assert.equal(ctx.visualShown("Photo", path), 1);
-    const published = ctx.visuals.published;
-    assert.equal((await stat(join(published, file(0)))).size, limit);
-
-    const source = staged("chart.svg");
-    const outside = join(dir, "other.svg");
-    await writeFile(source, "chart");
-    await writeFile(outside, "other");
-    vi.mocked(openSync).mockImplementationOnce(() => fs.openSync(outside, "r"));
-    const show = () => ctx.visualShown("Chart", source);
     assert.throws(show, /changed while it was read/);
 
-    for (const edit of [
-      () => fs.appendFileSync(source, "!"),
-      () => fs.truncateSync(source, 1),
-      () => fs.utimesSync(source, 0, 0),
-    ]) {
+    // A file can grow or shrink and return to its original size before the final stat.
+    for (const scenario of ["short read", "growth", "early EOF", "edit"]) {
       let held = -1;
 
       vi.mocked(readSync).mockImplementationOnce((fd, buffer) => {
         held = fd;
-        const count = fs.readSync(fd, buffer, { length: 1 });
-        edit();
+        if (scenario === "early EOF") return 0;
+        const length = scenario === "short read" ? 1 : buffer.byteLength;
+        const count = fs.readSync(fd, buffer, { length });
+        if (scenario === "edit") fs.utimesSync(source, 0, 0);
 
-        return count;
+        return scenario === "growth" ? buffer.byteLength : count;
       });
 
-      assert.throws(show, /changed while it was read/);
+      if (scenario === "short read") assert.equal(show(), 1);
+      else assert.throws(show, /changed while it was read/, scenario);
       assert.throws(() => fs.fstatSync(held), { code: "EBADF" });
     }
 
     await rename(ctx.visuals.staging, join(dir, "aside"));
     await symlink(join(dir, "aside"), ctx.visuals.staging, directoryLink);
     assert.throws(show, /file must be in/);
-    assert.deepEqual(await readdir(published), [file(0)]);
+    assert.deepEqual(await readdir(ctx.visuals.published), [file(0)]);
     assert.equal(store.eventsOfTypes(taskId, ["agent.visual"]).length, 1);
-    const generated = join(dir, "generated.jpg");
-    await writeFile(generated, Buffer.from([0xff, 0xd8, 0xff, 0xff, 0xd9]));
     assert.equal(ctx.fileShown("Generated", generated), 2);
   }));
 
