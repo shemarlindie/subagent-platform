@@ -51,6 +51,25 @@ export async function listenOnLoopback(
   return base;
 }
 
+/** Start the HTTP API with the built console and MCP resource. */
+export function serveBuiltPanel(
+  t: TestContext,
+  control: Control,
+  auth: Auth,
+  hosts: HostAdapters = [codexHost],
+) {
+  return listenOnLoopback(
+    t,
+    application(
+      control,
+      auth,
+      hosts,
+      "http://127.0.0.1:17317",
+      resolve("dist/app.html"),
+    ),
+  );
+}
+
 /** POST JSON with the fixture's headers unless the caller supplies its own. */
 export function jsonPost(base: string, defaults: Record<string, string> = {}) {
   return (path: string, body: unknown, headers = defaults) =>
@@ -197,17 +216,7 @@ export async function httpFixture(t: TestContext) {
   seedTask("private-task", "other-owner", "conversation-a");
   const auth = new Auth("private-token");
 
-  const app = application(
-    c,
-    auth,
-    [codexHost, claudeCodeHost],
-    "http://127.0.0.1:17317",
-    resolve("dist/app.html"),
-    resolve("dist/app.html"),
-  );
-
-  const base = await listenOnLoopback(t, app);
-
+  const base = await serveBuiltPanel(t, c, auth, [codexHost, claudeCodeHost]);
   const post = jsonPost(base);
 
   const client = await connectMcp(t, base, auth.token);

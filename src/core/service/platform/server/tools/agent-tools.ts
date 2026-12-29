@@ -161,8 +161,8 @@ export function agentTools(context: ToolContext) {
       description:
         "Find the current chat's project from host directory metadata and report its Git state. The registered field indicates whether the project is approved, including through a parent folder or main checkout. If false, follow next_step. This tool never grants access.",
       schema: z.strictObject({}),
-      run: (_, hostDirectory) =>
-        currentChatProject(c, owner, hostDirectory, host.sessionProject),
+      run: (_, { directory }) =>
+        currentChatProject(c, owner, directory, host.sessionProject),
     }),
     get_settings: tool({
       readOnly: true,
@@ -202,7 +202,7 @@ export function agentTools(context: ToolContext) {
       schema: startInput(host.sessionProject).extend({
         attachments: attachmentsSchema,
       }),
-      run: async (a, directory) => {
+      run: async (a, { directory }) => {
         const start = await startTaskFromTool(context, authority, directory, a);
         if ("review_project" in start) throw chatApprovalError(start);
 
@@ -291,13 +291,14 @@ export function agentTools(context: ToolContext) {
           .max(MAX_MESSAGE_WAIT_SECONDS)
           .default(0),
       }),
-      run: async (a) => {
+      run: async (a, { signal }) => {
         const result = await pollMessages(
           c,
           owner,
           a.task_id,
           a.after,
           a.wait_seconds,
+          signal,
         );
 
         // The parent has now picked up the updates this read covered.

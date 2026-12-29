@@ -39,11 +39,8 @@ export function requestLogging(
   res.setHeader("X-Request-Id", requestId);
 
   withLogContext({ request_id: requestId, route: routeName }, () => {
-    let finished = false;
-
-    const complete = (aborted: boolean) => {
-      if (finished) return;
-      finished = true;
+    res.once("close", () => {
+      const aborted = !res.writableFinished;
 
       const stream = ["/api/events", "/api/service/presence", "/mcp"].includes(
         routeName,
@@ -69,10 +66,8 @@ export function requestLogging(
           duration_ms: performance.now() - started,
         },
       );
-    };
+    });
 
-    res.once("finish", () => complete(false));
-    res.once("close", () => complete(!res.writableFinished));
     next();
   });
 }

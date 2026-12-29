@@ -33,7 +33,8 @@ function rejected(error: unknown) {
 export async function observeTool<T>(
   name: string,
   run: () => Promise<T> | T,
-  readOnly = false,
+  readOnly: boolean,
+  signal?: AbortSignal,
 ): Promise<T> {
   return withLogContext({ tool: name }, async () => {
     const started = performance.now();
@@ -53,7 +54,12 @@ export async function observeTool<T>(
         duration_ms: performance.now() - started,
       };
 
-      if (rejected(error)) {
+      if (signal?.aborted && error === signal.reason) {
+        logEvent("debug", "tool.completed", {
+          ...fields,
+          outcome: "cancelled",
+        });
+      } else if (rejected(error)) {
         logEvent("warn", "tool.completed", {
           ...fields,
           outcome: "rejected",

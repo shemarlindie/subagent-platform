@@ -68,7 +68,7 @@ export function registerPanelCall(server: McpServer, forwardTool: ForwardTool) {
         return reply({ result: null });
       }
 
-      return reply(await forwardTool(name, args, extra._meta));
+      return reply(await forwardTool(name, args, extra));
     },
   );
 }

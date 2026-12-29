@@ -37,7 +37,6 @@ export function mcp(
   owner: string,
   host: AppHostAdapter,
   htmlPath: string,
-  nativeHtmlPath = htmlPath,
 ) {
   const server = new McpServer(
     {
@@ -68,11 +67,12 @@ export function mcp(
             await observeTool(
               name,
               () =>
-                d.run(
-                  withConversation(d.conversation, args, hints),
-                  hints.directory,
-                ),
+                d.run(withConversation(d.conversation, args, hints), {
+                  directory: hints.directory,
+                  signal: ctx.mcpReq.signal,
+                }),
               d.readOnly === true,
+              ctx.mcpReq.signal,
             ),
           );
 
@@ -86,7 +86,7 @@ export function mcp(
 
   const panel = delegationPanel(
     host.panel,
-    nativeHtmlPath,
+    htmlPath,
     (scope) => panelTaskList(c, owner, scope, "none"),
     (args) => resolvePanelContext(c, owner, args),
   );

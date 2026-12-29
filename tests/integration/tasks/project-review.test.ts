@@ -156,7 +156,7 @@ test("a Claude session keeps the requested alias through project review", async 
     { ...request, repository: path, conversation_id: "here" },
     claudeCodeHost,
     "parent",
-    pathToFileURL(request.repository).href,
+    { directory: pathToFileURL(request.repository).href },
   );
 
   const shown = group();
@@ -352,7 +352,7 @@ async function manualReview(fields = {}) {
       { ...draft, ...fields },
       testHost,
       "user",
-      directory,
+      { directory },
     );
 
   const ask = async () => {

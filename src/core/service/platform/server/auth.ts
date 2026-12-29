@@ -1,5 +1,9 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 
+function sessionKey(cookie: string | undefined) {
+  return cookie?.match(/(?:^|;)\s*ac_session=([^;]*)/)?.[1]?.trim();
+}
+
 export class Auth {
   sessions = new Map<string, { owner: string; expires: number }>();
   constructor(
@@ -22,15 +26,15 @@ export class Auth {
   }
 
   ownerFor(cookie: string | undefined) {
-    const key = (cookie ?? "")
-      .split(";")
-      .map((x) => x.trim())
-      .find((x) => x.startsWith("ac_session="))
-      ?.slice(11);
-
+    const key = sessionKey(cookie);
     const s = key ? this.sessions.get(key) : undefined;
 
     return s && s.expires > Date.now() ? s.owner : undefined;
+  }
+
+  logout(cookie: string | undefined) {
+    const key = sessionKey(cookie);
+    if (key) this.sessions.delete(key);
   }
 
   prune() {
