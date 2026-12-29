@@ -11,6 +11,7 @@ import {
   sectionsForm,
   type Values,
 } from "./settings-layout.ts";
+import type { SavedSettings } from "./settings-submission.ts";
 
 // While settings load, assume every provider with settings is enabled, so the
 // menu and a linked provider section keep their place.
@@ -41,11 +42,7 @@ export function useEditableSettings(settings?: SettingsDocument) {
     ready: Boolean(settings),
   });
 
-  // A reread for new warnings keeps the opening values, and so the last save.
-  const [saved, setSaved] = useState<{
-    opened: SettingsDocument["values"];
-    values: Values;
-  }>();
+  const [saved, setSaved] = useState<SavedSettings>();
 
   const baseline =
     saved && saved.opened === settings?.values ? saved.values : initial;
@@ -71,8 +68,7 @@ export function useEditableSettings(settings?: SettingsDocument) {
     sections,
     fields,
     baseline,
-    saved: (submitted: Values) =>
-      settings && setSaved({ opened: settings.values, values: submitted }),
+    setSaved,
     form,
     shownSections,
     edits,

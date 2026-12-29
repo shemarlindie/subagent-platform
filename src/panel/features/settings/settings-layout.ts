@@ -164,6 +164,10 @@ export function activeSection(
   return (ids.has(selection) ? selection : undefined) ?? sections[0]?.id;
 }
 
+/** Plain setting help for search and surfaces without inline setting links. */
+export const helpText = (parts: HelpPart[] = []) =>
+  parts.map((part) => (typeof part === "string" ? part : part.text)).join("");
+
 export const helpId = (path: string) => `setting-${fieldName(path)}-help`;
 
 /**

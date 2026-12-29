@@ -10,14 +10,13 @@ import { errorMessage } from "../../shared/utils/error-message.ts";
 import { writeClipboardText } from "../../shared/utils/write-clipboard.ts";
 import type { settingsSearch } from "./search/settings-search.ts";
 import type { SettingsSectionView } from "./settings-sections.tsx";
+import { importSettings } from "./settings-submission.ts";
 import {
   TRANSFER_KEYWORDS,
   TRANSFER_TITLE,
 } from "./settings-transfer-search.ts";
 
 type SettingsExport = { document: string };
-
-type SettingsImport = { ignored: string[] };
 
 type ExportAction = "copy" | "save";
 
@@ -31,7 +30,7 @@ type TransferStatus =
   | { kind: "saved"; path: string }
   // The host blocked the clipboard, so the export is shown for manual copy.
   | { kind: "manual"; document: string }
-  | { kind: "imported"; ignored: string[] };
+  | { kind: "imported"; message: string };
 
 type SettingsTransferProps = {
   ready: boolean;
@@ -131,28 +130,16 @@ function SettingsTransfer({
   }
 
   function importPasted() {
-    let ignored: string[] = [];
     // Import replaces the form, so edits must wait until it reloads.
     onImportingChange(true);
 
-    void controller
-      .submit(
-        async () => {
-          setExportError("");
-          setStatus({ kind: "idle" });
+    setExportError("");
+    setStatus({ kind: "idle" });
 
-          ({ ignored } = await controller.tool<SettingsImport>(
-            "app_import_settings",
-            { document: pasted },
-          ));
-        },
-        false,
-        () => {
-          reset({ document: "" });
-          setStatus({ kind: "imported", ignored });
-        },
-      )
-      .finally(() => onImportingChange(false));
+    void importSettings(controller, pasted, (message) => {
+      reset({ document: "" });
+      setStatus({ kind: "imported", message });
+    }).finally(() => onImportingChange(false));
   }
 
   return (
@@ -185,9 +172,7 @@ function SettingsTransfer({
               Saved to <code>{status.path}</code>
             </>
           ) : null}
-          {status.kind === "imported"
-            ? `Imported${status.ignored.length ? `. Skipped: ${status.ignored.join(", ")}` : ""}`
-            : null}
+          {status.kind === "imported" ? status.message : null}
         </span>
       </div>
       {exportError ? (

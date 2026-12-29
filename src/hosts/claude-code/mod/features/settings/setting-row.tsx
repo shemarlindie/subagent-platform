@@ -1,6 +1,6 @@
 import {
+  helpText,
   rowFieldNames,
-  type HelpPart,
   type SettingRow,
 } from "../../../../../panel/features/settings/settings-layout.ts";
 import { Choice } from "../../ui/choice.tsx";
@@ -11,10 +11,6 @@ import { Labeled } from "../../ui/labeled.tsx";
 import { Switch } from "../../ui/switch.tsx";
 import { SandboxSetupButtons } from "./sandbox-setup.tsx";
 import type { SettingsForm } from "./settings-form.ts";
-
-/** Help as one line of text, with the settings it names in place. */
-export const helpText = (parts: HelpPart[] = []) =>
-  parts.map((part) => (typeof part === "string" ? part : part.text)).join("");
 
 type SettingRowProps = {
   row: Exclude<SettingRow, { kind: "models" }>;

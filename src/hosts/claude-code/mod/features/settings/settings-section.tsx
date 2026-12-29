@@ -2,6 +2,7 @@ import { projectSetting } from "../../../../../panel/features/projects/approval-
 import type { SettingsSearch } from "../../../../../panel/features/settings/search/settings-search.ts";
 import {
   differs,
+  helpText,
   sectionsForm,
   type SettingSection,
 } from "../../../../../panel/features/settings/settings-layout.ts";
@@ -13,7 +14,7 @@ import { NavRow } from "../../ui/nav-row.tsx";
 import { openFolderList } from "../projects/folder-trust-page.tsx";
 import { ModelScopes } from "./model-scopes.tsx";
 import { openApprovals } from "./project-approvals.tsx";
-import { helpText, SettingRowView } from "./setting-row.tsx";
+import { SettingRowView } from "./setting-row.tsx";
 import type { SettingsForm } from "./settings-form.ts";
 
 type PolicyProps = {
