@@ -4,6 +4,7 @@ import { isAbsolute } from "node:path";
 
 import { z } from "zod";
 
+import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
 import { KeyedReads } from "../../../../core/service/features/providers/keyed-reads.ts";
 import {
   ExecutionLost,
@@ -17,7 +18,10 @@ import type {
 import { logError } from "../../../../core/service/platform/logging/logger.ts";
 import { unavailableModel } from "../../../../core/shared/providers/model-errors.ts";
 import { resolvedModel } from "../../../../core/shared/providers/policy.ts";
-import type { ProviderCommand } from "../../../../core/shared/providers/types.ts";
+import type {
+  ModelChoice,
+  ProviderCommand,
+} from "../../../../core/shared/providers/types.ts";
 import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { storedOptions } from "../../shared/settings.ts";
 import { codexTaskPolicy } from "../configuration/task-policy.ts";
@@ -54,7 +58,7 @@ export interface CodexRuntimeOptions {
     task: Task,
     retryFailed: boolean,
   ): Promise<LaunchSettings & { discoveryHome: string }>;
-  taskModels: NonNullable<Provider["taskModels"]>;
+  taskModels: (task: Task, options?: CheckOptions) => Promise<ModelChoice[]>;
   fullEvents?: boolean;
 }
 
@@ -220,7 +224,9 @@ export class CodexProvider implements Provider {
       let model = task.model;
 
       if (!model || model === "default") {
-        model = resolvedModel(await this.taskModels(task));
+        model = resolvedModel(
+          await this.taskModels(task, { retryFailed: true }),
+        );
 
         if (!model) throw new Error("Choose a Codex model in task settings.");
       }

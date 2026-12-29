@@ -55,14 +55,12 @@ export const codexRegistration = {
 
         return { ...launch, discoveryHome: home };
       },
-      taskModels(task) {
-        const options = storedOptions.parse(task.provider_options?.codex);
-
-        return discovery.models(
-          false,
-          taskFolder(task),
-          options.project_config,
+      taskModels(task, options) {
+        const { project_config } = storedOptions.parse(
+          task.provider_options?.codex,
         );
+
+        return discovery.models(options, taskFolder(task), project_config);
       },
     });
 
@@ -73,9 +71,9 @@ export const codexRegistration = {
 
     const modelReads: Required<Pick<Provider, "models" | "modelCatalog">> = {
       models: (settings, repository, refresh) =>
-        discovery.models(refresh, repository, projectConfig(settings)),
+        discovery.models({ refresh }, repository, projectConfig(settings)),
       modelCatalog: (settings, repository, refresh) =>
-        discovery.catalog(refresh, repository, projectConfig(settings)),
+        discovery.catalog({ refresh }, repository, projectConfig(settings)),
     };
 
     const worker = Object.assign(provider, {

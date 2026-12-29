@@ -1,5 +1,5 @@
 import { LruCache } from "../../platform/lru-cache.ts";
-import { CachedRead } from "./cached-read.ts";
+import { CachedRead, type CheckOptions } from "./cached-read.ts";
 
 /** Covers the workspaces in normal concurrent use. */
 const MAX_KEYS = 32;
@@ -16,7 +16,7 @@ export class KeyedReads<T> {
     private failureTtl = 30_000,
   ) {}
 
-  get(key: string, discover: () => Promise<T>, refresh = false) {
+  get(key: string, discover: () => Promise<T>, options?: CheckOptions) {
     let read = this.reads.get(key);
 
     if (!read) {
@@ -25,7 +25,7 @@ export class KeyedReads<T> {
       this.reads.set(key, read);
     }
 
-    return read.get(discover, { refresh });
+    return read.get(discover, options);
   }
 
   /** Reads every key anew, without reusing reads still in progress. */

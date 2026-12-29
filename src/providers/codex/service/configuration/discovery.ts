@@ -214,11 +214,19 @@ export class CodexDiscovery {
     }
   }
 
-  async models(refresh = false, workspace?: string, projectConfig = true) {
-    return (await this.catalog(refresh, workspace, projectConfig)).models;
+  async models(
+    options: CheckOptions = {},
+    workspace?: string,
+    projectConfig = true,
+  ) {
+    return (await this.catalog(options, workspace, projectConfig)).models;
   }
 
-  async catalog(refresh = false, workspace?: string, projectConfig = true) {
+  async catalog(
+    options: CheckOptions,
+    workspace?: string,
+    projectConfig = true,
+  ) {
     const { path, version, home, policy } = await this.ready(workspace);
 
     const key = JSON.stringify([
@@ -245,7 +253,7 @@ export class CodexDiscovery {
           throw new Error(discoveryError(error), { cause: error });
         });
       },
-      refresh,
+      options,
     );
   }
 

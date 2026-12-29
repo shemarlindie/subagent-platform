@@ -211,6 +211,27 @@ it("runs an explicit model and lists skills during a catalog outage after readin
   });
 });
 
+it("retries a failed default model lookup when the user retries the turn", async () => {
+  const { c, store, mode, input } = await setupCodex();
+  await writeFile(mode, "catalog outage");
+
+  const { id } = await c.start(
+    "alice",
+    { ...input, model: "default" },
+    testHost,
+  );
+
+  expect(await finished(store, id)).toMatchObject({
+    status: "failed",
+    retry_pending: true,
+  });
+
+  await writeFile(mode, "ready");
+  c.resumeQueue("alice", id);
+  const next = await finished(store, id, 2);
+  expect(next.status, next.error).toBe("completed");
+});
+
 it("uses the task's saved researcher instructions across resume", async () => {
   const { c, store, input: defaults } = await setupCodex();
   const requests = vi.spyOn(AppServerClient.prototype, "request");
@@ -369,7 +390,7 @@ it("runs a task at the speed it asks for, then at the one picked for its next tu
   settings(true);
   models.mockRejectedValue(new Error("Offline"));
   await expect(c.setSpeed("alice", id, "fast")).rejects.toThrow("Offline");
-  expect(models).toHaveBeenLastCalledWith(false, workspace, true);
+  expect(models).toHaveBeenLastCalledWith(undefined, workspace, true);
 
   await expect(
     c.start("alice", { ...input, speed: "fast" }, testHost),
