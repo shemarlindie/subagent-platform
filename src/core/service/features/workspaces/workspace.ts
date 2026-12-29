@@ -364,7 +364,7 @@ export class Workspaces {
     return from;
   }
 
-  /** Archive cleanup keeps the branch and leaves dirty worktrees in place. */
+  /** Only report a removal when cleanup actually removes a clean worktree. */
   async removeCleanWorktree(task: Task) {
     const { worktree, retained } = await workspaceDeletion(task, this.root);
 
@@ -372,7 +372,7 @@ export class Workspaces {
       throw new Error("Cannot verify the archived worktree for removal.");
     }
 
-    if (!worktree) return true;
+    if (!worktree) return false;
 
     const dirty = await git(worktree, [
       "status",

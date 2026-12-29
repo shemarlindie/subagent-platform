@@ -63,8 +63,7 @@ test("cleanup keeps a moved worktree's registration and deletes only an unused b
   await git(plan.workspace, ["add", "file"]);
   await rename(plan.workspace, moved);
 
-  assert.equal(await workspaces.removeCleanWorktree(saved), true);
-  saved.workspace_removed = true;
+  assert.equal(await workspaces.removeCleanWorktree(saved), false);
   const restore = await workspaces.plan(saved, "test/", () => false);
   await assert.rejects(workspaces.materialize(saved, restore), /staged/);
   const review = await workspaces.deletion(saved);
@@ -73,8 +72,9 @@ test("cleanup keeps a moved worktree's registration and deletes only an unused b
   assert.equal(await git(moved, ["show", ":file"]), "staged");
 
   await rename(moved, plan.workspace);
+  assert.equal((await workspaces.deletion(saved)).worktree, plan.workspace);
   await git(repository, ["worktree", "remove", "--force", plan.workspace]);
-  assert.equal(await workspaces.removeCleanWorktree(saved), true);
+  assert.equal(await workspaces.removeCleanWorktree(saved), false);
   await assert.rejects(workspaces.discard(saved, review.version), /changed/);
   const current = await workspaces.deletion(saved);
   assert.equal(current.branch, saved.branch);

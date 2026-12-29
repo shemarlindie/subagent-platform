@@ -23,7 +23,9 @@ don't wake it, so ask it to check on them.
 The service recreates a removed worktree from its branch, or from the original
 commit if the branch is gone. It stops if Git still lists the task branch
 elsewhere, or the missing worktree has another branch, a detached HEAD or staged
-changes. Restore the folder and check your work before retrying.
+changes. If you moved the folder, put it back and check your work. If you
+deleted it and can discard its staged changes, run
+`git worktree remove <missing-path>` from the project, then retry.
 
 ## Reconnect after a restart
 
