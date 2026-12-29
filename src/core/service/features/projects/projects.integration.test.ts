@@ -10,7 +10,10 @@ import { blockDirectory } from "../../../../../tests/support/block-directory.ts"
 import { testHost } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { until } from "../../../../../tests/support/until.ts";
-import { taskDeletionPreviewSchema } from "../../../shared/tasks/deletion-contract.generated.ts";
+import {
+  taskDeletionPreviewSchema,
+  taskDeletionReportSchema,
+} from "../../../shared/tasks/deletion-contract.generated.ts";
 import { callTool } from "../../platform/server/tools.ts";
 import { Control } from "../tasks/runtime/control.ts";
 import { Store } from "../tasks/storage/store.ts";
@@ -143,9 +146,8 @@ test("a missing folder batch requires the reviewed folders and keeps unverifiabl
   assert.equal(f.store.all().length, 2);
   await rm(second, { recursive: true });
 
-  expect(await remove()).toMatchObject({
-    deleted_task_ids: expect.arrayContaining([saved.id, other.id]),
-  });
+  const { deleted_task_ids } = taskDeletionReportSchema.parse(await remove());
+  assert.deepEqual(deleted_task_ids.sort(), [saved.id, other.id].sort());
 
   assert.equal(f.projects.list().length, 0);
   assert.equal(f.store.all().length, 0);

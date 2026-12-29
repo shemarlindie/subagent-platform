@@ -92,22 +92,6 @@ export class SessionStateStore {
 
   constructor(private drafts?: ComposerDraftPersistence) {}
 
-  private saveDraft<S extends SessionScope>(
-    scope: S,
-    id: string,
-    value: SessionState<S>,
-  ) {
-    if (scope === "task") {
-      this.drafts?.write("task", id, (value as TaskSessionState).composerDraft);
-    } else if (scope === "newTask") {
-      this.drafts?.write(
-        "newTask",
-        id,
-        (value as NewTaskSessionState).draft.description ?? "",
-      );
-    }
-  }
-
   private entry<S extends SessionScope>(scope: S, id: string) {
     const entries = this.entries[scope] as Map<
       string,
@@ -147,6 +131,7 @@ export class SessionStateStore {
     scope: S,
     id: string,
     patch: Partial<SessionState<S>>,
+    sentReply?: string,
   ) {
     const entry = this.entry(scope, id);
 
@@ -162,8 +147,18 @@ export class SessionStateStore {
 
     entry.value = { ...entry.value, ...patch };
 
-    if ("composerDraft" in patch || "draft" in patch) {
-      this.saveDraft(scope, id, entry.value);
+    if ("composerDraft" in patch) {
+      // Acknowledging our reply must preserve a different one saved by another panel.
+      if (
+        sentReply === undefined ||
+        this.drafts?.read("task", id) === sentReply
+      ) {
+        const { composerDraft } = entry.value as TaskSessionState;
+        this.drafts?.write("task", id, composerDraft);
+      }
+    } else if (scope === "newTask" && "draft" in patch) {
+      const { draft } = entry.value as NewTaskSessionState;
+      this.drafts?.write("newTask", id, draft.description ?? "");
     }
 
     entry.listeners.forEach((listener) => listener());

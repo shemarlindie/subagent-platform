@@ -11,12 +11,15 @@ import {
   setup as setupController,
   task,
 } from "../../../../app/state/controller-test-harness.ts";
+import type { UiStatePersistence } from "../../../../app/state/types.ts";
+import { hostUiState } from "../../../../app/view-state.ts";
+import { memoryStorage } from "../../../../shared/utils/dom-test-harness.ts";
 import type { DraftFile } from "../../../attachments/draft-file.ts";
 import { Composer } from "./composer.tsx";
 
-function setup() {
+function setup(persistence?: UiStatePersistence) {
   onTestFinished(cleanup);
-  const { controller } = setupController();
+  const { controller } = setupController(false, persistence);
   const current = { ...task("task-1"), status: "completed" as const };
   const write = deferred<unknown>();
   const refresh = deferred<void>();
@@ -58,7 +61,14 @@ function setup() {
       await flush();
     });
 
+  const acknowledge = () =>
+    act(async () => {
+      write.resolve({});
+      await flush();
+    });
+
   return {
+    acknowledge,
     controller,
     view,
     input,
@@ -73,9 +83,12 @@ function setup() {
   };
 }
 
-test("a slow send shows progress and blocks repeated sends until acknowledgement", async () => {
-  const { view, input, send, type, enter, tool, write, refresh, reload } =
-    setup();
+test("a slow send blocks duplicates and keeps another panel's newer reply", async () => {
+  const storage = memoryStorage();
+  const host = { localStorage: storage, sessionStorage: storage };
+
+  const { view, input, send, type, enter, tool, acknowledge, refresh, reload } =
+    setup(hostUiState(host));
 
   type("Follow up");
 
@@ -103,11 +116,13 @@ test("a slow send shows progress and blocks repeated sends until acknowledgement
     "true",
   );
 
-  await act(async () => {
-    write.resolve({});
-    await flush();
-  });
+  const other = hostUiState(host).composerDrafts;
+  expect(other?.read("task", "task-1")).toBe("Follow up");
+  other?.write("task", "task-1", "New reply");
 
+  await acknowledge();
+
+  expect(other?.read("task", "task-1")).toBe("New reply");
   expect(reload).toHaveBeenCalledOnce();
   expect(input.value).toBe("");
   expect(view.queryByText("Sending…")).toBeNull();
@@ -128,8 +143,16 @@ test("a slow send shows progress and blocks repeated sends until acknowledgement
 test.each([false, true])(
   "reopening while sending blocks duplicates and preserves a newer draft: %s",
   async (editAfterReopen) => {
-    const { controller, view, type, enter, tool, write, refresh, reopen } =
-      setup();
+    const {
+      controller,
+      view,
+      type,
+      enter,
+      tool,
+      acknowledge,
+      refresh,
+      reopen,
+    } = setup();
 
     type("Original message");
     await enter();
@@ -162,10 +185,7 @@ test.each([false, true])(
     fireEvent.click(send);
     expect(tool).toHaveBeenCalledOnce();
 
-    await act(async () => {
-      write.resolve({});
-      await flush();
-    });
+    await acknowledge();
 
     const expected = editAfterReopen ? "New draft after reopening" : "";
     expect(view.queryByText("Sending…")).toBeNull();
@@ -247,7 +267,7 @@ test.each(["before rejection", "after rejection"])(
 );
 
 test("a message sent while a file loads goes out with it", async () => {
-  const { controller, view, input, type, enter, tool, write } = setup();
+  const { controller, view, input, type, enter, tool, acknowledge } = setup();
   const file = { id: 1, name: "Spec.pdf", size: 8 };
 
   const upload = {
@@ -272,10 +292,7 @@ test("a message sent while a file loads goes out with it", async () => {
   await attach([{ ...file, upload }]);
   expect(tool.mock.lastCall?.[1]?.attachments).toEqual([upload]);
 
-  await act(async () => {
-    write.resolve({});
-    await flush();
-  });
+  await acknowledge();
 
   expect(input.value).toBe("");
 });
@@ -298,14 +315,21 @@ test("a file that fails to load stops the send and keeps the draft", async () =>
   expect(view.getByText(/Nothing was sent/)).toBeTruthy();
 });
 
-test("a timed out send reuses its ID until a same-named file replaces the attachment", async () => {
+function setupTimedSend() {
   vi.useFakeTimers();
 
   onTestFinished(() => {
     vi.useRealTimers();
   });
 
-  const { controller, view, input, send, type, enter, tool, write } = setup();
+  const timeOut = () => act(() => vi.advanceTimersByTimeAsync(30000));
+
+  return { ...setup(), timeOut };
+}
+
+test("a timed out send reuses its ID until a same-named file replaces the attachment", async () => {
+  const { controller, view, input, send, type, enter, tool, write, timeOut } =
+    setupTimedSend();
 
   const file = (id: number, text: string) => ({
     id,
@@ -323,8 +347,6 @@ test("a timed out send reuses its ID until a same-named file replaces the attach
     act(() =>
       controller.session.update("task", "task-1", { files: [file(id, text)] }),
     );
-
-  const timeOut = () => act(() => vi.advanceTimersByTimeAsync(30000));
 
   type("Keep this message");
   attach(1, "first");
@@ -375,7 +397,7 @@ test("a timed out send reuses its ID until a same-named file replaces the attach
 });
 
 test("a draft file opens in the host through a staged copy that the send reuses", async () => {
-  const { controller, view, input, type, enter, tool, write } = setup();
+  const { controller, view, input, type, enter, tool, acknowledge } = setup();
   const openFile = vi.fn(async (_path: string) => {});
   Object.assign(controller.transport, { openFile });
 
@@ -428,39 +450,27 @@ test("a draft file opens in the host through a staged copy that the send reuses"
     await flush();
   });
 
-  await act(async () => {
-    write.resolve({});
-    await flush();
-  });
+  await acknowledge();
 
   expect(input.value).toBe("");
   expect(view.queryByRole("button", { name: "Open Spec.pdf" })).toBeNull();
 });
 
 test("a late acknowledgement clears the timed out draft and error, so the same text sends anew", async () => {
-  vi.useFakeTimers();
+  const { view, input, type, enter, tool, acknowledge, timeOut } =
+    setupTimedSend();
 
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
-  const { view, input, type, enter, tool, write } = setup();
   type("Continue");
   await enter();
   const original = tool.mock.calls[0];
 
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(30000);
-  });
+  await timeOut();
 
   expect(view.getByRole("alert").textContent).toContain(
     "Delivery could not be confirmed",
   );
 
-  await act(async () => {
-    write.resolve({});
-    await flush();
-  });
+  await acknowledge();
 
   expect(input.value).toBe("");
   expect(view.queryByRole("alert")).toBeNull();
@@ -478,27 +488,18 @@ test("a late acknowledgement clears the timed out draft and error, so the same t
 });
 
 test("a late acknowledgement keeps a newer draft and a newer error", async () => {
-  vi.useFakeTimers();
+  const { controller, view, input, type, enter, acknowledge, timeOut } =
+    setupTimedSend();
 
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-
-  const { controller, view, input, type, enter, write } = setup();
   type("Continue");
   await enter();
 
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(30000);
-  });
+  await timeOut();
 
   type("Something else");
   controller.session.update("task", "task-1", { composerError: "Newer" });
 
-  await act(async () => {
-    write.resolve({});
-    await flush();
-  });
+  await acknowledge();
 
   expect(input.value).toBe("Something else");
   expect(view.getByRole("alert").textContent).toBe("Newer");

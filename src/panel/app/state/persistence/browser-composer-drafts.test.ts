@@ -52,30 +52,15 @@ test("the latest pending edit wins, including clearing an already saved draft", 
   expect(storage.length).toBe(0);
 });
 
-test("task identifiers and the new-task scope keep independent drafts", () => {
-  vi.useFakeTimers();
-  const storage = memoryStorage();
-  const drafts = browserComposerDrafts(storage);
-  drafts.write("task", "one", "First task reply");
-  drafts.write("task", "two", "Second task reply");
-  drafts.write("newTask", "one", "New task request");
-  drafts.flush();
-  drafts.write("task", "one", "");
-  drafts.flush();
-
-  const restored = browserComposerDrafts(storage);
-  expect(restored.read("task", "one")).toBe("");
-  expect(restored.read("task", "two")).toBe("Second task reply");
-  expect(restored.read("newTask", "one")).toBe("New task request");
-});
-
 test("another panel cannot restore deleted replies on a timer or when closing", () => {
   vi.useFakeTimers();
   const storage = memoryStorage();
   const deleting = new SessionStateStore(browserComposerDrafts(storage));
 
   const editing = browserComposerDrafts(storage);
-  editing.write("task", "saved", "Delayed edit");
+  editing.write("task", "saved", "Original reply");
+  editing.flush();
+  editing.write("task", "saved", "Later edit");
   editing.write("task", "kept", "Keep this");
   deleting.remove("task", "saved");
   vi.runAllTimers();

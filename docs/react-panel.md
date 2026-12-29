@@ -172,10 +172,10 @@ To add a page:
   choices (page, project, task, new-task view, filter, search and tab) in the
   browser URL. They keep open dialog descriptors, form drafts and the last
   Settings section in browser storage. A `dw_section` link param overrides that
-  section once on load. Unsent task and new-task composer text also stays in
-  browser storage until sent or cleared. When the service confirms a task
-  deletion, the panel clears its unsent reply in that browser storage. Other
-  browser profiles keep their own copies.
+  section once on load.
+- **Composer drafts:** panels sharing browser storage keep task replies and
+  new-task messages until sent or cleared. Confirmed deletion clears the reply
+  even if the panel never opened that task.
 - **Task list width and collapsed project groups:** saved in browser storage
   wherever it is available. Groups expanded with **Show more** stay expanded
   while the project groups are shown.
