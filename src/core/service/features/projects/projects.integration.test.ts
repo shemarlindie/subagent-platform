@@ -16,6 +16,7 @@ import {
 } from "../../../shared/tasks/deletion-contract.generated.ts";
 import { callTool } from "../../platform/server/tools.ts";
 import { Control } from "../tasks/runtime/control.ts";
+import * as checkout from "../workspaces/checkout.ts";
 import * as gitProbes from "../workspaces/git.ts";
 import { git } from "../workspaces/git.ts";
 import { projectFixture as fixture } from "./projects-test-harness.ts";
@@ -43,26 +44,22 @@ async function projectControl(t: TestContext) {
   control.projects = f.projects;
   t.onTestFinished(() => control.close());
 
-  return { ...f, control, provider };
+  const start = (repository: string, description: string) =>
+    control.start(
+      "owner",
+      { provider: provider.id, repository, description },
+      testHost,
+    );
+
+  return { ...f, control, provider, start };
 }
 
 async function removalFixture(t: TestContext) {
   const f = await projectControl(t);
   const repository = await f.repo("repo");
   await f.projects.register(repository);
-  const { control, provider } = f;
-  control.stopped = true;
-
-  const task = (path = repository) =>
-    control.start(
-      "owner",
-      {
-        provider: provider.id,
-        description: "Preserved task data",
-        repository: path,
-      },
-      testHost,
-    );
+  f.control.stopped = true;
+  const task = (path = repository) => f.start(path, "Preserved task data");
 
   return { ...f, repository, task };
 }
@@ -88,6 +85,31 @@ test("removing missing approvals skips restored folders and parent grants", asyn
     f.projects.list().map((row) => row.repository),
     [f.dir, restored],
   );
+});
+
+test("a missing folder sweep keeps a project reapproved during its checks", async (t) => {
+  const f = await removalFixture(t);
+  const other = await f.repo("other");
+  await f.projects.register(other);
+  const paths = [f.repository, other];
+  for (const path of paths) await rm(path, { recursive: true });
+
+  const { missingCheckout } = checkout;
+
+  vi.spyOn(checkout, "missingCheckout").mockImplementation(async (path) => {
+    const missing = await missingCheckout(path);
+
+    if (path === f.repository) {
+      await f.control.removeProject("owner", path);
+      await f.projects.register(await f.repo("repo"));
+    }
+
+    return missing;
+  });
+
+  const result = await f.control.removeMissingProjects("owner", paths);
+  assert.deepEqual(result.removed, [other]);
+  assert.equal(await f.projects.resolve(f.repository), f.repository);
 });
 
 test("a missing folder batch requires the reviewed folders and keeps unverifiable Git resources", async (t) => {
@@ -585,15 +607,7 @@ test("removing approval preserves task history and files but blocks new tasks an
   await writeFile(file, "User file");
   await f.projects.register(repository);
 
-  const task = await control.start(
-    "owner",
-    {
-      provider: "fixture",
-      description: "Review [input]",
-      repository,
-    },
-    testHost,
-  );
+  const task = await f.start(repository, "Review [input]");
 
   await until(() => !!f.store.get(task.id, "owner").pending_input);
   const waiting = f.store.get(task.id, "owner");
@@ -606,15 +620,7 @@ test("removing approval preserves task history and files but blocks new tasks an
   const stopped = f.store.get(task.id, "owner");
 
   await assert.rejects(
-    control.start(
-      "owner",
-      {
-        provider: "fixture",
-        description: "Another task",
-        repository,
-      },
-      testHost,
-    ),
+    f.start(repository, "Another task"),
     /outside allowed roots/,
   );
 
@@ -720,31 +726,13 @@ test("tasks and interrupted continuations stay bound to the chosen project", asy
   }
 
   await assert.rejects(
-    control.start(
-      "owner",
-      {
-        provider: "fixture",
-        title: "relative",
-        description: "relative",
-        repository: "relative/project",
-      },
-      testHost,
-    ),
+    f.start("relative/project", "relative"),
     /absolute repository path/,
   );
 
   assert.equal(f.store.all().length, 0);
 
-  const task = await control.start(
-    "owner",
-    {
-      provider: "fixture",
-      title: "Review [input]",
-      description: "Review [input]",
-      repository: b,
-    },
-    testHost,
-  );
+  const task = await f.start(b, "Review [input]");
 
   await until(() => f.store.get(task.id, "owner").status === "waiting");
   const started = f.store.get(task.id, "owner");
@@ -982,7 +970,7 @@ test.skipIf(process.getuid?.() === 0)(
   "a folder the service can't read is not added, starts no task and takes no new turn",
   async (t) => {
     const f = await projectControl(t);
-    const { control, provider } = f;
+    const { control } = f;
     const blocked = join(f.dir, "blocked");
     const allowed = join(f.dir, "allowed");
     await mkdir(blocked);
@@ -999,30 +987,14 @@ test.skipIf(process.getuid?.() === 0)(
     assert.deepEqual(f.projects.list(), []);
     await f.projects.register(allowed);
 
-    const task = await control.start(
-      "owner",
-      {
-        provider: provider.id,
-        description: "Plain folder task",
-        repository: allowed,
-      },
-      testHost,
-    );
+    const task = await f.start(allowed, "Plain folder task");
 
     await until(() => f.store.get(task.id, "owner").status === "completed");
 
     await blockDirectory(allowed);
 
     await assert.rejects(
-      control.start(
-        "owner",
-        {
-          provider: provider.id,
-          description: "Blocked at start",
-          repository: allowed,
-        },
-        testHost,
-      ),
+      f.start(allowed, "Blocked at start"),
       /Can't access .*allowed/,
     );
 
