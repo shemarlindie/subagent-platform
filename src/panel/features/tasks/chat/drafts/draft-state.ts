@@ -1,45 +1,30 @@
-import type { DraftUpdate } from "../../../../../core/shared/tasks/conversation/drafts.ts";
+import type {
+  Draft,
+  DraftUpdate,
+} from "../../../../../core/shared/tasks/conversation/drafts.ts";
 
 /** The selected task's message being written, as streamed so far. */
-export type DraftState = { task: string; message_id: string; text: string };
+export type DraftState = Draft & { task: string };
 
-/**
- * Applies a streamed update to the draft shown. Text continues the draft
- * when it starts where the draft ends, or starts a draft at offset 0; a
- * clear removes it. `stale` means an update was missed, so the draft needs
- * reading in full.
- */
-export function applyDraftUpdate(
+/** A gap needs a full read. Offset zero starts or replaces the draft. */
+export function appendDraft(
   current: DraftState | undefined,
-  update: DraftUpdate,
-): { draft: DraftState | undefined; stale?: boolean } {
-  if ("cleared" in update) {
-    return {
-      draft:
-        current?.task === update.task_id &&
-        current.message_id === update.message_id
-          ? undefined
-          : current,
-    };
+  {
+    task_id: task,
+    message_id,
+    offset,
+    text,
+  }: Extract<DraftUpdate, { offset: number }>,
+): DraftState | undefined {
+  if (offset === 0) return { task, message_id, text };
+
+  if (
+    current?.task === task &&
+    current.message_id === message_id &&
+    current.text.length === offset
+  ) {
+    return { ...current, text: current.text + text };
   }
 
-  const same =
-    current?.task === update.task_id &&
-    current.message_id === update.message_id;
-
-  if (same && update.offset === current.text.length) {
-    return { draft: { ...current, text: current.text + update.text } };
-  }
-
-  if (update.offset === 0) {
-    return {
-      draft: {
-        task: update.task_id,
-        message_id: update.message_id,
-        text: update.text,
-      },
-    };
-  }
-
-  return { draft: current, stale: true };
+  return undefined;
 }
