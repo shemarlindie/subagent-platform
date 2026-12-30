@@ -38,7 +38,8 @@ Use `npm run panel:capture` to
 [drive either panel](ui-verification.md#drive-either-panel) with fixtures. For
 terminal checks, run `npm run dev:mod`, then the `claude --plugin-dir` command
 it prints, and enter `/delegated-work`. For native checks, follow the
-[isolated Claude Desktop setup](claude-code-mod.md#check-in-claude-desktop).
+[isolated Claude Desktop setup](claude-code-mod.md#check-in-claude-desktop). To
+record the README videos and GIFs, see [README demos](showcase.md).
 
 ## Run the service
 
@@ -77,8 +78,9 @@ and restarts the service if it was running. On Windows, stop the service first.
 npm run dev:ui
 ```
 
-Open `http://127.0.0.1:5317` and choose a **Surface**. Both panels share fixture
-settings, launch scope, theme, width and the inspector.
+Open `http://127.0.0.1:5317` and choose a **Surface**. Change the port with
+`npm run dev:ui -- --port <port>`. Both panels share fixture settings, launch
+scope, theme, width and the inspector.
 [UI verification](ui-verification.md#scope-and-host-controls) covers controls
 and direct links.
 
@@ -95,10 +97,9 @@ tasks with a fixture worker, use the [demo](#demo).
 **Data: live** connects to a running service through the Vite proxy, which adds
 the admin token so it never reaches the page.
 
-- The proxy finds the service from `SUBAGENT_PLATFORM_URL`, then
-  `SUBAGENT_PLATFORM_ORIGIN`, then the data directory's `service.json`, then
-  port 17317. `PORT` sets the dev host's own port.
-- Start the service first, and restart Vite after its port changes.
+The proxy looks for `SUBAGENT_PLATFORM_URL`, then `SUBAGENT_PLATFORM_ORIGIN`,
+then the data directory's `service.json`, then port 17317. Start the service
+first and restart Vite if its port changes.
 
 For real workers with throwaway data, give both processes the same data
 directory:
@@ -162,9 +163,9 @@ that check cannot prove the recording is safe to share. Use
 
 ## Connect Codex from a checkout
 
-To run a checkout in Codex without installing it, build it, pick one transport
-and add its example to `~/.codex/config.toml`. To install a local build as a
-plugin in either app, see [Install a local build](#install-a-local-build).
+Run `npm run build`, choose one transport and add its example to
+`~/.codex/config.toml`. For a plugin install in either app, see
+[Install a local build](#install-a-local-build).
 
 - Remove the plugin first, or Codex runs both servers.
 - Replace the existing server entry when switching transports.
@@ -173,9 +174,9 @@ plugin in either app, see [Install a local build](#install-a-local-build).
 
 ### Stdio
 
-Run `npm run build`, then point Codex at the built stdio proxy. The proxy
-ignores the checkout's `.env`, so give it the service's data directory as an
-absolute path. With the example `.env`:
+The stdio proxy starts the service when needed. It ignores the checkout's
+`.env`, so give it the service's data directory as an absolute path. With the
+example `.env`:
 
 ```toml
 [mcp_servers.subx]
@@ -185,8 +186,6 @@ args = ["<checkout-root>/dist/stdio.js"]
 [mcp_servers.subx.env]
 SUBAGENT_PLATFORM_DATA = "<checkout-root>/.subagent-platform/live"
 ```
-
-The proxy starts the service when needed.
 
 ### Streamable HTTP
 
@@ -391,7 +390,7 @@ For focused checks during iteration:
 
 | Command                      | Runs                                                         |
 | ---------------------------- | ------------------------------------------------------------ |
-| `npm run test:e2e`           | Browser flows, after a build                                 |
+| `npm run test:e2e`           | [Browser flows](../tests/e2e/README.md), including a build   |
 | `npm run test:unit`          | Vitest `unit` and `unit-dom` projects                        |
 | `npm run test:integration`   | Vitest `integration` project                                 |
 | `npx vitest run <test-file>` | One test file                                                |
@@ -534,12 +533,6 @@ which lint, type checks and builds treat as test code.
 Compare DOM nodes with Vitest's `expect`, never Node's assertion equality
 methods. Formatting a failed Node assertion can hang on jsdom's document graph.
 Use `toBe` for identity, `toEqual` for structure and `toBeNull` for absence.
-
-### Browser flows
-
-`npm run test:e2e` builds, then runs the browser flows. See
-[Browser flows](../tests/e2e/README.md) for running them, reading traces and
-setting up state.
 
 ## Troubleshooting
 

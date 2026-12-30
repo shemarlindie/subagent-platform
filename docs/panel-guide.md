@@ -112,14 +112,16 @@ task's message box:
 | Key                             | Does                                                           |
 | ------------------------------- | -------------------------------------------------------------- |
 | Enter                           | Starts the next turn, or steers the worker while it runs       |
-| Cmd+Enter or Ctrl+Enter         | Queues the message for a later turn                            |
+| Cmd+Enter or Ctrl+Enter         | Queues while busy, starts a turn when idle                     |
 | `/` at the start of the message | Lists the commands and skills the worker supports in this task |
 
-- A steer reaches the worker after its next tool call. If the worker finishes
-  first, it goes to the front of the queue. **Interrupt and send now** stops the
-  turn and delivers it right away.
-- Messages wait in the queue while a worker waits for your answer. A task holds
-  up to 10 waiting messages. You can edit, reorder or remove them.
+- A steer reaches the worker after its next tool call. **Interrupt and send
+  now** stops the turn to send pending steers. If the worker finishes first,
+  they move to the front of the queue with their text and order fixed.
+- Messages queue while the worker waits for your answer or permission. You can
+  edit, reorder or remove queued messages. The
+  [10-message limit](mcp-reference.md#waiting-message-limit) includes pending
+  steers.
 - Interrupting a task pauses its queue. Choose **Resume**, or send another
   message.
 - Changing a [cost limit](configuration.md#cost-limits) in the panel doesn't
@@ -145,9 +147,9 @@ Look below the worker's reply in **Conversation** or **Chat**. If the turn
 failed or stopped before a reply, look at the end of that turn. Line totals
 exclude files with [incomplete edits](mcp-reference.md#recording-limits).
 
-Select a filename to open the current file, which can include later edits by
-others. [Claude Code file links](host-capabilities.md#claude-code) depend on
-where you run the pane.
+In a Codex chat, select a linked filename to open the current file, which can
+include later edits. See
+[file actions and previews](host-capabilities.md#claude-code) for Claude Code.
 
 ## Manage tasks
 
@@ -222,9 +224,7 @@ them for a bug report.
 
 ## What Claude Code can show
 
-- Claude Desktop and supported terminals show PNG images. SVGs show everywhere
-  except the terminal. HTML visuals don't have a preview, so open the file or
-  use the Codex panel.
+- For HTML visuals, open the file or use the Codex panel.
 - In a narrow terminal, the pane may not open by itself. Enter
   `/delegated-work`.
 - If the pane can't connect after you install the plugin mid-session, restart

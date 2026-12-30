@@ -148,15 +148,14 @@ what survives a restart.
 
 ## Feature integration points
 
-- **Chat** keeps file summaries with the turn that owns them. Both hosts use the
-  display rules in `features/tasks/chat/files/`.
 - **Unread** (`features/tasks/unread/`) owns read tracking. The service stores
   read state. The panel updates the list optimistically and reconciles on
   refresh. Chat records only content it has loaded and shown at the latest
   position. Keep reading position and the unread divider coordinated, so
   incoming events never move a reader through history or briefly mark an open
   task unread.
-- **Chat:** browser-safe conversation functions in
+- **Chat** keeps file summaries with their turn. Both hosts use the display
+  rules in `features/tasks/chat/files/`. Browser-safe conversation functions in
   `src/core/shared/tasks/conversation/` serve both the service and the preview.
   Task actions own send, queue and interrupt. Transports deliver streamed drafts
   separately from stored messages. `DraftFollower` keeps completed streamed and

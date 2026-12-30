@@ -43,7 +43,10 @@ On macOS, privacy controls can block the service from `~/Documents`, `~/Desktop`
 and `~/Downloads`. The error says where to allow access. If it persists, move
 the project elsewhere. Access in those folders hasn't been verified.
 
-From a checkout, you can also manage approvals in a terminal. `approve-parent`
+To manage approvals from a [built checkout](development.md#build), point
+`SUBAGENT_PLATFORM_DATA` at the service's data directory if it differs from the
+default. The commands below ignore `.env`. To load it, replace
+`node dist/projects-cli.js` with `npm run projects --`. `approve-parent`
 approves every Git root under a folder. If you open that parent folder in Claude
 Code, name the repository you want to use.
 
