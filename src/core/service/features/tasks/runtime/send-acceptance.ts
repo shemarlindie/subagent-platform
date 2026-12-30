@@ -123,9 +123,9 @@ export async function acceptSend(
       prompted: a.prompted,
     });
 
-    // Each shutdown can take one interrupt at capacity, even with concurrent sends.
+    // Taking an earlier steer frees a slot even when this message has to wait.
     checkWaitingLimit(t, next?.taken.length ? 0 : 1);
-    if (!next) state = "queued";
+    if (!next?.taken.includes(m)) state = "queued";
   }
 
   const result = accept(state, () => {

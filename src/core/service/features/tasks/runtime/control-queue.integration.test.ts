@@ -170,7 +170,12 @@ test("an interrupt with a command runs the pending steers first, then the comman
   const { c, store, task: t, recorder } = await startHeldTask("[late]");
 
   await c.send("alice", t.id, "First thought", "user");
-  await c.send("alice", t.id, "/compact", "user", { delivery: "interrupt" });
+
+  const command = await c.send("alice", t.id, "/compact", "user", {
+    delivery: "interrupt",
+  });
+
+  assert.equal(command.state, "queued");
   await until(() => store.get(t.id, "alice").turn === 3);
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.deepEqual(recorder.prompts.slice(1), ["First thought", "/compact"]);
