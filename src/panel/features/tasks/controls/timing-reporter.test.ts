@@ -18,10 +18,7 @@ function setup(tool = vi.fn<ReportTool>(async () => ({}))) {
 
   const reporter = new TimingReporter({
     closed: () => closed,
-    tool: tool as <T>(
-      name: string,
-      args: Record<string, unknown>,
-    ) => Promise<T>,
+    tool,
   });
 
   onTestFinished(() => reporter.dispose());
@@ -38,25 +35,6 @@ function heldReport() {
 
   return { ...setup(vi.fn<ReportTool>(() => promise)), release: resolve };
 }
-
-test("records wait briefly and go to the service in one batch", async () => {
-  const { tool, reporter } = setup();
-
-  reporter.record({ operation: "app_send_message", duration_ms: 12 });
-  reporter.record({ operation: "app_send_message", duration_ms: 30 });
-  expect(tool).not.toHaveBeenCalled();
-
-  await vi.advanceTimersByTimeAsync(5000);
-
-  expect(tool).toHaveBeenCalledExactlyOnceWith("app_record_timing", {
-    records: [
-      { operation: "app_send_message", duration_ms: 12 },
-      { operation: "app_send_message", duration_ms: 30 },
-    ],
-  });
-
-  expect(vi.getTimerCount()).toBe(0);
-});
 
 test("a full batch goes at once, and a failed send drops its records", async () => {
   const { tool, reporter } = setup(

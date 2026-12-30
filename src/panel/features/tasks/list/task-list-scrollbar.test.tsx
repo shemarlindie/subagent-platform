@@ -41,19 +41,13 @@ function setup() {
   return { scroller, thumb };
 }
 
-test("shows a proportional thumb for an overflowing list", () => {
+test("the thumb tracks the scroll range as the keyboard moves the list", async () => {
   const { scroller, thumb } = setup();
 
   expect(thumb.getAttribute("aria-controls")).toBe("task-list");
   expect(thumb.getAttribute("aria-valuenow")).toBe("25");
   expect(Number.parseFloat(thumb.style.height)).toBeCloseTo(100 / 3);
   expect(thumb.style.transform).toContain("16.666");
-  expect(scroller.scrollTop).toBe(50);
-});
-
-test("keyboard controls scroll by a small step or page and clamp at both ends", async () => {
-  const { scroller, thumb } = setup();
-
   fireEvent.keyDown(thumb, { key: "ArrowDown" });
   expect(scroller.scrollTop).toBe(90);
   fireEvent.scroll(scroller);

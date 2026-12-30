@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
 
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
 import type { ReadState } from "../../../../core/shared/tasks/conversation/unread.ts";
 import {
   deferred,
   task as taskFixture,
 } from "../../../app/state/controller-test-harness.ts";
-import type { Snapshot, Task } from "../../../app/state/types.ts";
+import type { Task } from "../../../app/state/types.ts";
 import type { UndoEntry } from "../../../app/state/undo-history.ts";
-import { undoRecorder } from "../../../app/state/undo-test-harness.ts";
-import type { TaskBatchContext } from "../controls/task-batches.ts";
-import { UnreadActions } from "./unread-actions.ts";
+import { setupTaskActions } from "../controls/task-actions-test-harness.ts";
 
 const task = ({ id, ...patch }: Partial<Task> & { id: string }): Task => ({
   ...taskFixture(id),
@@ -19,9 +17,7 @@ const task = ({ id, ...patch }: Partial<Task> & { id: string }): Task => ({
 });
 
 function setup(tasks: Task[], selected?: string) {
-  let snapshot = { tasks, selected } as Snapshot;
-
-  const tool = vi.fn(async (name: string, args: Record<string, unknown>) => {
+  const { actions, context, entries } = setupTaskActions(async (name, args) => {
     if (name === "app_mark_tasks_read") return { task_ids: args.task_ids };
 
     if (name === "app_mark_task_unread_from") {
@@ -31,25 +27,15 @@ function setup(tasks: Task[], selected?: string) {
     return { unread: args.read === false, through: 9 };
   });
 
-  const { recorder, entries } = undoRecorder();
-
-  const actions = new UnreadActions({
-    snapshot: () => snapshot,
-    closed: () => false,
-    patch: (patch) => {
-      snapshot = { ...snapshot, ...patch };
-    },
-    tool: tool as TaskBatchContext["tool"],
-    invalidateListReads: vi.fn(),
-    refresh: vi.fn(async () => {}),
-    report: vi.fn(),
-    undo: recorder,
-  });
+  context.patch({ tasks, selected });
+  const { snapshot, tool } = context;
 
   const unread = () =>
-    snapshot.tasks.filter((task) => task.unread).map((task) => task.id);
+    snapshot()
+      .tasks.filter((task) => task.unread)
+      .map((task) => task.id);
 
-  return { actions, tool, unread, entries, snapshot: () => snapshot };
+  return { actions: actions.unread, tool, unread, entries, snapshot };
 }
 
 test("reading sends each Chat cursor once per visit, and only for an unread task", async () => {
