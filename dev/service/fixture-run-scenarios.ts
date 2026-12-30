@@ -77,37 +77,24 @@ export async function runFixtureInputs(
   events: FixtureRunEvents,
   actions: string[],
 ) {
-  for (let question = 0; question < scenarios.questionCount; question++) {
-    const answer = await c.input(
-      "AskUserQuestion",
+  const ask = async (questions: { question: string }[]) => {
+    const answer = await c.input("AskUserQuestion", { questions }, c.signal);
+
+    actions.push(
+      answer.message ??
+        JSON.stringify(answer.input ?? { answer: "No response" }),
+    );
+  };
+
+  for (let question = 1; question <= scenarios.questionCount; question++) {
+    await ask([
       {
-        questions: [
-          {
-            question: `Which fixture path should be used? (${question + 1}/${scenarios.questionCount})`,
-          },
-        ],
+        question: `Which fixture path should be used? (${question}/${scenarios.questionCount})`,
       },
-      c.signal,
-    );
-
-    actions.push(
-      answer.message ??
-        JSON.stringify(answer.input ?? { answer: "No response" }),
-    );
+    ]);
   }
 
-  if (scenarios.questionForm) {
-    const answer = await c.input(
-      "AskUserQuestion",
-      { questions: fixtureQuestionForm },
-      c.signal,
-    );
-
-    actions.push(
-      answer.message ??
-        JSON.stringify(answer.input ?? { answer: "No response" }),
-    );
-  }
+  if (scenarios.questionForm) await ask(fixtureQuestionForm);
 
   for (const tool of scenarios.permissionTools) {
     const input = fixtureToolInput(
@@ -235,25 +222,16 @@ export async function runFixtureActions(
     const { workspace } = c.task;
     if (!workspace) throw new Error("The task has no workspace.");
 
-    await writeFile(
-      join(workspace, relativePath),
-      `# Fixture change\n\nGenerated for task ${c.task.id}, turn ${c.task.turn}.\n`,
-      { flag: "wx" },
-    );
+    const content = `# Fixture change\n\nGenerated for task ${c.task.id}, turn ${c.task.turn}.\n`;
+    await writeFile(join(workspace, relativePath), content, { flag: "wx" });
 
     c.fileChanged({
       path: relativePath,
       source: "tool",
       created: true,
-      hunks: structuredPatch(
-        "",
-        "",
-        "",
-        `# Fixture change\n\nGenerated for task ${c.task.id}, turn ${c.task.turn}.\n`,
-        undefined,
-        undefined,
-        { context: 3 },
-      ).hunks,
+      hunks: structuredPatch("", "", "", content, undefined, undefined, {
+        context: 3,
+      }).hunks,
     });
 
     events.emitActivity("files_persisted", { files: [relativePath] });
@@ -269,7 +247,7 @@ export async function runFixtureActions(
     actions.push("Emitted a fixture thinking block.");
   }
 
-  if (scenarios.subagent) {
+  if (scenarios.subagentCount) {
     if (policy?.subagents === false) {
       events.emitActivity("permission_denied", {
         tool_name: "Agent",

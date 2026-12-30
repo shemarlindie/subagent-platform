@@ -4,11 +4,6 @@
       "count": 2
     }
   },
-  "dev/service/fixture-scenarios.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/panel/features/delegation/delegate-form.tsx": {
     "complexity": {
       "count": 1

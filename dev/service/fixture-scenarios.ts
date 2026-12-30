@@ -45,12 +45,10 @@ export interface FixtureScenarios {
   assistantErrors: string[];
   toolNames: string[];
   toolErrorNames: string[];
-  subagent: boolean;
   content: FixtureContentScenario[];
   thinking: boolean;
   subagentCount: number;
   subagentOutcome: string;
-  fail: boolean;
   change: boolean;
   slow: boolean;
   late: boolean;
@@ -70,21 +68,19 @@ export interface FixtureScenarios {
   streams: FixtureStreamScenario[];
 }
 
-const defaultScenarios = (): FixtureScenarios => ({
+const defaultScenarios = (replyPaceMs = 2): FixtureScenarios => ({
   questionCount: 0,
   questionForm: false,
   replyLines: 0,
-  replyPaceMs: 2,
+  replyPaceMs,
   permissionTools: [],
   assistantErrors: [],
   toolNames: [],
   toolErrorNames: [],
-  subagent: false,
   content: [],
   thinking: false,
   subagentCount: 0,
   subagentOutcome: "success",
-  fail: false,
   change: false,
   slow: false,
   late: false,
@@ -158,13 +154,124 @@ export function safeToolName(value: string | undefined, fallback: string) {
     : fallback;
 }
 
-/** Parse explicit scenario keys while preserving the original short test markers. */
-export function readScenarios(
-  prompt: string,
-  replyPaceMs?: number,
-): FixtureScenarios {
-  const scenarios = defaultScenarios();
-  if (replyPaceMs !== undefined) scenarios.replyPaceMs = replyPaceMs;
+/** Collect the SDK payloads for the fixture worker to emit. */
+function addSdkScenario(
+  scenarios: FixtureScenarios,
+  kind: string,
+  args: Record<string, unknown>,
+) {
+  if (kind === "content") {
+    const fields = Object.fromEntries(
+      Object.entries(args).filter(
+        ([key]) => !["role", "type", "outcome", "name"].includes(key),
+      ),
+    );
+
+    scenarios.content.push({
+      role: field(args, "role") === "user" ? "user" : "assistant",
+      kind: field(args, "type") ?? "text",
+      outcome: field(args, "outcome"),
+      name: field(args, "name"),
+      ...(Object.keys(fields).length ? { fields } : {}),
+    });
+  } else if (kind === "thinking") {
+    scenarios.thinking = true;
+  } else if (kind === "completion") {
+    scenarios.completionSubtype =
+      field(args, "subtype") ?? "error_during_execution";
+
+    scenarios.completionIsError =
+      field(args, "is_error") === "true" || field(args, "outcome") === "error";
+  } else if (kind === "activity") {
+    const type = field(args, "type");
+
+    if (type && /^[A-Za-z][A-Za-z0-9_.-]{0,99}$/.test(type)) {
+      const { type: _type, ...fields } = args;
+      scenarios.activities.push({ type, fields });
+    }
+  } else if (kind === "stream") {
+    const frame = field(args, "frame") ?? "content_block_delta";
+
+    if (Object.keys(args).length === 0) {
+      scenarios.streamLifecycle = true;
+    } else if (fixtureStreamFrameTypes.includes(frame as FixtureStreamFrame)) {
+      const { frame: _frame, ...fields } = args;
+      scenarios.streams.push({ frame: frame as FixtureStreamFrame, fields });
+    }
+  } else if (kind === "assistant-error") {
+    scenarios.assistantErrors.push(field(args, "type") ?? "unknown");
+  }
+}
+
+function replyLimit(value: number, current: number) {
+  return Number.isSafeInteger(value) && value >= 0
+    ? Math.min(value, 200)
+    : current;
+}
+
+/** Apply controls for a turn's timing, failure, cost and continuation. */
+function setTurnOption(
+  scenarios: FixtureScenarios,
+  kind: string,
+  args: Record<string, unknown>,
+) {
+  if (kind === "reply") {
+    const lines = Number(field(args, "lines") ?? 0);
+    const pace = Number(field(args, "pace") ?? scenarios.replyPaceMs);
+
+    scenarios.replyLines = replyLimit(lines, scenarios.replyLines);
+    scenarios.replyPaceMs = replyLimit(pace, scenarios.replyPaceMs);
+  } else if (kind === "fail") {
+    scenarios.failStage = field(args, "stage") ?? "complete";
+  } else if (kind === "slow") {
+    scenarios.slow = true;
+  } else if (kind === "late") {
+    scenarios.late = true;
+  } else if (kind === "session") {
+    const state = field(args, "state");
+
+    if (state === "invalid" || state === "unreadable") {
+      scenarios.sessionState = state;
+    }
+  } else if (kind === "wait") {
+    const value = Number(field(args, "ms") ?? 0);
+
+    if (Number.isSafeInteger(value) && value >= 0) {
+      scenarios.waitMs = Math.min(value, 60_000);
+    }
+  } else if (kind === "cost") {
+    const value = Number(field(args, "usd") ?? 0);
+
+    if (Number.isFinite(value) && value >= 0) {
+      scenarios.costUsd = Math.min(value, 1_000_000);
+    }
+  } else {
+    addSdkScenario(scenarios, kind, args);
+  }
+}
+
+function readPlan(args: Record<string, unknown>) {
+  const steps = Number(field(args, "steps") ?? 4);
+  const pace = Number(field(args, "pace") ?? 1000);
+
+  if (Number.isSafeInteger(steps) && Number.isSafeInteger(pace)) {
+    return {
+      steps: Math.max(1, Math.min(steps, 30)),
+      paceMs: Math.max(0, Math.min(pace, 10_000)),
+    };
+  }
+
+  return undefined;
+}
+
+function toolNames(args: Record<string, unknown>, key: "name" | "tool") {
+  const name = safeToolName(field(args, key), key === "tool" ? "Bash" : "Read");
+
+  return Array.from({ length: scenarioCount(args) }, () => name);
+}
+
+/** Expand compact wait and cost markers before reading their fields. */
+function* markersIn(prompt: string) {
   const markers = prompt.matchAll(/\[fixture:([^\]]+)\]/gi);
 
   for (const match of markers) {
@@ -186,136 +293,43 @@ export function readScenarios(
       args.usd = parseValue(head.slice("cost=".length));
     }
 
+    yield { kind, args };
+  }
+}
+
+/** Parse explicit scenario keys while preserving the original short test markers. */
+export function readScenarios(
+  prompt: string,
+  replyPaceMs?: number,
+): FixtureScenarios {
+  const scenarios = defaultScenarios(replyPaceMs);
+
+  for (const { kind, args } of markersIn(prompt)) {
     if (kind === "question" || kind === "input") {
       scenarios.questionCount += scenarioCount(args);
     } else if (kind === "question-form") {
       scenarios.questionForm = true;
-    } else if (kind === "reply") {
-      const lines = Number(field(args, "lines") ?? 0);
-      const pace = Number(field(args, "pace") ?? scenarios.replyPaceMs);
-
-      if (Number.isSafeInteger(lines) && lines >= 0) {
-        scenarios.replyLines = Math.min(lines, 200);
-      }
-
-      if (Number.isSafeInteger(pace) && pace >= 0) {
-        scenarios.replyPaceMs = Math.min(pace, 200);
-      }
     } else if (kind === "permission") {
-      scenarios.permissionTools.push(
-        ...Array.from({ length: scenarioCount(args) }, () =>
-          safeToolName(field(args, "tool"), "Bash"),
-        ),
-      );
-    } else if (kind === "assistant-error") {
-      scenarios.assistantErrors.push(field(args, "type") ?? "unknown");
+      scenarios.permissionTools.push(...toolNames(args, "tool"));
     } else if (kind === "tool-error") {
-      scenarios.toolErrorNames.push(
-        ...Array.from({ length: scenarioCount(args) }, () =>
-          safeToolName(field(args, "name"), "Read"),
-        ),
-      );
+      scenarios.toolErrorNames.push(...toolNames(args, "name"));
     } else if (kind === "tool") {
-      scenarios.toolNames.push(
-        ...Array.from({ length: scenarioCount(args) }, () =>
-          safeToolName(field(args, "name"), "Read"),
-        ),
-      );
+      scenarios.toolNames.push(...toolNames(args, "name"));
     } else if (kind === "subagent") {
-      scenarios.subagent = true;
       scenarios.subagentCount = Math.min(scenarioCount(args), 4);
       scenarios.subagentOutcome = field(args, "outcome") ?? "success";
-    } else if (kind === "content") {
-      const fields = Object.fromEntries(
-        Object.entries(args).filter(
-          ([key]) => !["role", "type", "outcome", "name"].includes(key),
-        ),
-      );
-
-      scenarios.content.push({
-        role: field(args, "role") === "user" ? "user" : "assistant",
-        kind: field(args, "type") ?? "text",
-        outcome: field(args, "outcome"),
-        name: field(args, "name"),
-        ...(Object.keys(fields).length ? { fields } : {}),
-      });
-    } else if (kind === "thinking") {
-      scenarios.thinking = true;
     } else if (kind === "change") {
       scenarios.change = true;
-    } else if (kind === "fail") {
-      scenarios.fail = true;
-      scenarios.failStage = field(args, "stage") ?? "complete";
-    } else if (kind === "completion") {
-      scenarios.completionSubtype =
-        field(args, "subtype") ?? "error_during_execution";
-
-      scenarios.completionIsError =
-        field(args, "is_error") === "true" ||
-        field(args, "outcome") === "error";
-    } else if (kind === "slow") {
-      scenarios.slow = true;
-    } else if (kind === "late") {
-      scenarios.late = true;
-    } else if (kind === "session") {
-      const state = field(args, "state");
-
-      if (state === "invalid" || state === "unreadable") {
-        scenarios.sessionState = state;
-      }
-    } else if (kind === "activity") {
-      const type = field(args, "type");
-
-      if (type && /^[A-Za-z][A-Za-z0-9_.-]{0,99}$/.test(type)) {
-        scenarios.activities.push({
-          type,
-          fields: Object.fromEntries(
-            Object.entries(args).filter(([key]) => key !== "type"),
-          ),
-        });
-      }
-    } else if (kind === "stream") {
-      const frame = field(args, "frame") ?? "content_block_delta";
-
-      if (Object.keys(args).length === 0) {
-        scenarios.streamLifecycle = true;
-      } else if (
-        fixtureStreamFrameTypes.includes(frame as FixtureStreamFrame)
-      ) {
-        scenarios.streams.push({
-          frame: frame as FixtureStreamFrame,
-          fields: Object.fromEntries(
-            Object.entries(args).filter(([key]) => key !== "frame"),
-          ),
-        });
-      }
-    } else if (kind === "wait") {
-      const value = Number(field(args, "ms") ?? 0);
-
-      if (Number.isSafeInteger(value) && value >= 0) {
-        scenarios.waitMs = Math.min(value, 60_000);
-      }
     } else if (kind === "plan") {
-      const steps = Number(field(args, "steps") ?? 4);
-      const pace = Number(field(args, "pace") ?? 1000);
-
-      if (Number.isSafeInteger(steps) && Number.isSafeInteger(pace)) {
-        scenarios.plan = {
-          steps: Math.max(1, Math.min(steps, 30)),
-          paceMs: Math.max(0, Math.min(pace, 10_000)),
-        };
-      }
+      const plan = readPlan(args);
+      if (plan) scenarios.plan = plan;
     } else if (kind === "wrap-up") {
       scenarios.wrapUp = {
         ask: args.ask === true,
         blocked: args.blocked === true,
       };
-    } else if (kind === "cost") {
-      const value = Number(field(args, "usd") ?? 0);
-
-      if (Number.isFinite(value) && value >= 0) {
-        scenarios.costUsd = Math.min(value, 1_000_000);
-      }
+    } else {
+      setTurnOption(scenarios, kind, args);
     }
   }
 
@@ -324,7 +338,7 @@ export function readScenarios(
     scenarios.questionCount = Math.max(scenarios.questionCount, 1);
   }
 
-  scenarios.fail ||= prompt.includes("[fail]");
+  if (prompt.includes("[fail]")) scenarios.failStage ??= "complete";
   scenarios.slow ||= prompt.includes("[slow]");
   scenarios.late ||= prompt.includes("[late]");
 
