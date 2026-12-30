@@ -23,7 +23,6 @@ interface Destination {
 interface AccessRequest extends Destination {
   identity: string;
   expires: number;
-  answering?: boolean;
 }
 
 const effects = (repository: string) =>
@@ -78,7 +77,6 @@ export class AccessRequests {
 
     if (
       !entry ||
-      entry.answering ||
       entry.owner !== owner ||
       entry.host !== host ||
       entry.expires <= Date.now()
@@ -124,8 +122,6 @@ export class AccessRequests {
         );
       }
     };
-
-    entry.answering = true;
 
     try {
       if (!approved) return { cancelled: true };

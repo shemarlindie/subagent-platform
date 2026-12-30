@@ -507,7 +507,7 @@ export async function runFoldersScenario({
       const folder = join(root, name);
       await mkdir(folder);
       if (name === "no-commits") execFileSync("git", ["init", "-q", folder]);
-      await control.projects.register(folder, "repository", true);
+      await control.projects.registerExact(folder);
 
       // Never attempt writes outside the project without Bash isolation.
       const restrictions = outside

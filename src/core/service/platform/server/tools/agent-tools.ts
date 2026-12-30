@@ -84,9 +84,7 @@ export async function startTaskFromTool(
     : undefined;
 
   if (session && "review_project" in session) {
-    if (interaction || !c.projects) {
-      throw new ProjectTargetError(session.message);
-    }
+    if (interaction) throw new ProjectTargetError(session.message);
 
     return session;
   }

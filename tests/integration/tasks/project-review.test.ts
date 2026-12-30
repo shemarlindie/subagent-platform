@@ -922,7 +922,9 @@ test("project access follows the current decision maker and never starts or trus
   };
 
   const cancelled = await ask();
+  const approving = parent("respond", cancelled);
   await parent("respond", { ...cancelled, approved: false });
+  await expect(approving).rejects.toThrow(/approval changed/);
   await expect(parent("respond", cancelled)).rejects.toThrow(/stale/);
 
   const answer = await ask();

@@ -254,7 +254,7 @@ function setup(taskStore, worker) {
 }
 
 const control = setup(store, claude);
-await control.projects.register(repo, "repository", true);
+await control.projects.registerExact(repo);
 
 if (scenario === "sandbox" && !canSandbox) {
   try {
