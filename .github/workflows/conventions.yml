@@ -69,4 +69,9 @@ jobs:
         with:
           node-version: 24
       - name: Check pull request description
-        run: jq '.pull_request | {body, draft}' "$GITHUB_EVENT_PATH" | node scripts/pull-request.mjs
+        run: |
+          if ! jq '.pull_request | {body, draft}' "$GITHUB_EVENT_PATH" | node scripts/pull-request.mjs; then
+            template="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/.github/pull_request_template.md"
+            echo "See the pull request template at $template" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
