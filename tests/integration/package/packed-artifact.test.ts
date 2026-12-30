@@ -219,23 +219,27 @@ describe("packed artifact", () => {
     );
   });
 
-  test("assembly rejects an unknown host before deleting anything", async () => {
-    // --host .. would resolve <out>/<host> to the folder holding <out>.
-    const parent = join(root, "unknown-host");
-    const sentinel = join(parent, "sentinel");
-    await mkdir(parent);
+  test("assembly rejects an unknown host and unrelated output before deleting anything", async () => {
+    const out = join(root, "unrelated");
+    const folder = join(out, "codex");
+    const sentinel = join(folder, "sentinel");
+    await mkdir(folder, { recursive: true });
     await writeFile(sentinel, "");
 
-    await expect(
+    const assemble = (host: string, path: string) =>
       exec(process.execPath, [
         "scripts/assemble-release.mjs",
         "--host",
-        "..",
+        host,
         "--out",
-        join(parent, "release"),
-      ]),
-    ).rejects.toThrow('Unknown host ".."');
+        path,
+      ]);
 
+    await expect(assemble("..", join(folder, "release"))).rejects.toThrow(
+      'Unknown host ".."',
+    );
+
+    await expect(assemble("codex", out)).rejects.toThrow("Refusing to replace");
     await access(sentinel);
   });
 

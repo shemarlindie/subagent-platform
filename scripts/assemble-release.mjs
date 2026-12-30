@@ -2,7 +2,14 @@
 // Run after `npm run build`:
 //   node scripts/assemble-release.mjs [--host codex] [--out release]
 // Writes <out>/<host> for every folder in plugins/, or only for --host.
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -67,6 +74,23 @@ for (const host of values.host ? [values.host] : Object.keys(hosts)) {
   const source = join("plugins", host);
   const out = resolve(values.out, host);
 
+  // The plugin folder's package.json names and describes the package.
+  const { name, description, keywords } = readJson(
+    join(source, "package.json"),
+  );
+
+  // --out can point at the checkout's plugins or another unrelated folder.
+  if (
+    existsSync(out) &&
+    readdirSync(out).length &&
+    (!existsSync(join(out, plugin.marketplace)) ||
+      readJson(join(out, "package.json")).name !== name)
+  ) {
+    throw new Error(
+      `Refusing to replace ${out}. Choose an empty directory or a previous build of ${name}.`,
+    );
+  }
+
   rmSync(out, { recursive: true, force: true });
   cpSync(source, out, copy);
 
@@ -77,11 +101,6 @@ for (const host of values.host ? [values.host] : Object.keys(hosts)) {
         copy.filter(file) && !plugin.excludes.test(basename(file)),
     });
   }
-
-  // The plugin folder's package.json names and describes the package.
-  const { name, description, keywords } = readJson(
-    join(source, "package.json"),
-  );
 
   const manifest = { ...rootManifest, name, description, keywords };
 

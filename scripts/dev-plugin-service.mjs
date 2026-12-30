@@ -1,7 +1,6 @@
 // Use the existing handoff API. Never signal a PID or start a service here.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline/promises";
 
 import {
   dataDirectory,
@@ -13,7 +12,12 @@ import {
   provesToken,
 } from "../src/core/service/platform/service/health-proof.ts";
 import { parseLoopbackOrigin } from "../src/core/service/platform/service/network.ts";
-import { postServiceApi } from "../src/core/service/platform/service/service-client.ts";
+import {
+  connectionFailure,
+  postServiceApi,
+} from "../src/core/service/platform/service/service-client.ts";
+import { adminTokenPath } from "../src/core/service/platform/service/token.ts";
+import { confirm } from "./confirm.mjs";
 
 // Match the plugin's shell environment, ignoring the checkout's .env.
 const data = dataDirectory();
@@ -49,7 +53,7 @@ async function pluginService() {
 
     health = await response.json();
   } catch (error) {
-    if (error.cause?.code === "ECONNREFUSED") return;
+    if (connectionFailure(error) === "refused") return;
     throw new Error(
       `The service at ${origin} didn't answer as the Subagent Platform service.`,
       { cause: error },
@@ -60,10 +64,9 @@ async function pluginService() {
 
   try {
     token =
-      setting("TOKEN") ??
-      readFileSync(join(data, "admin-token"), "utf8").trim();
+      setting("TOKEN") ?? readFileSync(adminTokenPath(data), "utf8").trim();
   } catch {
-    throw new Error(`Could not read ${join(data, "admin-token")}.`);
+    throw new Error(`Could not read ${adminTokenPath(data)}.`);
   }
 
   if (
@@ -92,29 +95,6 @@ async function pluginService() {
     token,
     instance: [metadata.pid, metadata.startedAt, origin].join(" "),
   };
-}
-
-async function confirm(question) {
-  const readline = createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-
-  const closed = new AbortController();
-  readline.once("close", () => closed.abort());
-
-  try {
-    const answer = await readline.question(`${question} [y/N] `, {
-      signal: closed.signal,
-    });
-
-    return /^y(es)?$/i.test(answer.trim());
-  } catch (error) {
-    if (closed.signal.aborted) return false;
-    throw error;
-  } finally {
-    readline.close();
-  }
 }
 
 // Returns false only if an explicitly requested stop failed.

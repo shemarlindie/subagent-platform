@@ -1,6 +1,6 @@
 // Development server for the panel UI: React Fast Refresh inside a mock MCP
 // Apps host (dev/panel/host/). Production bundles still come from scripts/build-panel.mjs.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -18,34 +18,31 @@ import {
   dataDirectory,
   setting,
 } from "./src/core/service/platform/service/environment.ts";
+import { readServiceMetadata } from "./src/core/service/platform/service/metadata.ts";
+import { defaultPort } from "./src/core/service/platform/service/runtime.ts";
+import {
+  adminTokenPath,
+  storedToken,
+} from "./src/core/service/platform/service/token.ts";
 
 const root = import.meta.dirname;
 // Same optional .env as npm run dev/start; shell variables take precedence.
 if (existsSync(join(root, ".env"))) process.loadEnvFile(join(root, ".env"));
 
-// Mirrors connectService(), except PORT: in this process it is the dev host's
-// own port, which launchers set. The origin is read at startup (restart Vite
-// if the service moves); the token is read per request.
+// Resolve the address at startup, but read the token per request.
 function serviceOrigin() {
   const configured = setting("URL") ?? setting("ORIGIN");
-
   if (configured) return configured;
 
-  try {
-    return JSON.parse(
-      readFileSync(join(dataDirectory(), "service.json"), "utf8"),
-    ).origin as string;
-  } catch {}
-
-  return "http://127.0.0.1:17317";
+  return (
+    readServiceMetadata(dataDirectory())?.origin ??
+    `http://127.0.0.1:${defaultPort}`
+  );
 }
 
 function serviceToken() {
   try {
-    return (
-      setting("TOKEN") ??
-      readFileSync(join(dataDirectory(), "admin-token"), "utf8").trim()
-    );
+    return setting("TOKEN") ?? storedToken(adminTokenPath(dataDirectory()));
   } catch {
     return undefined;
   }

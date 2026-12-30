@@ -335,17 +335,25 @@ test("releases the next version after a published one's pull request is closed",
   );
 });
 
-test("keeps notes already written", async (t) => {
-  const { git, notes, prepare } = await fixture(t);
-  await notes("\n## 0.2.0\n\nNotes.\n");
+test.for([false, true])(
+  "keeps existing notes (committed %s)",
+  async (committed, t) => {
+    const { git, notes, prepare } = await fixture(t);
+    await notes("\n## 0.2.0\n\nNotes.\n");
 
-  await prepare("0.2.0");
+    if (committed) {
+      await git("commit", "-qam", "docs: prepare notes");
+      await git("push", "-q");
+    }
 
-  assert.equal(
-    (await git("show", "origin/chore/release-v0.2.0:CHANGELOG.md")).stdout,
-    "# Changelog\n\nIntro.\n\n## 0.1.0\n\nFirst.\n\n## 0.2.0\n\nNotes.\n",
-  );
-});
+    await prepare("0.2.0");
+
+    assert.equal(
+      (await git("show", "origin/chore/release-v0.2.0:CHANGELOG.md")).stdout,
+      "# Changelog\n\nIntro.\n\n## 0.1.0\n\nFirst.\n\n## 0.2.0\n\nNotes.\n",
+    );
+  },
+);
 
 test("changes nothing when it refuses and keeps only the notes when declined", async (t) => {
   const { checkout, env, git, notes, prepare } = await fixture(t);
@@ -356,6 +364,7 @@ test("changes nothing when it refuses and keeps only the notes when declined", a
       (error: { stderr: string }) => error.stderr,
     );
 
+  assert.match(await refusal("0.2.0-beta..1"), /Usage/);
   assert.match(await refusal(), /Cancelled/);
 
   assert.equal(
