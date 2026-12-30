@@ -24,8 +24,6 @@ import { Control } from "./control.ts";
 
 export { until } from "../../../../../../tests/support/until.ts";
 
-export const pause = (ms = 10) => new Promise((r) => setTimeout(r, ms));
-
 /** Wait for the provider session changes that normally finish in the background. */
 export async function archiveTasks(c: Control, ids: string[], archived = true) {
   const result = await c.archives.set("alice", ids, archived);

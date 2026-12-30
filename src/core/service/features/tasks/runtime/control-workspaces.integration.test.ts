@@ -8,6 +8,7 @@ import { onTestFinished, test, vi } from "vitest";
 
 import { commitEmpty } from "../../../../../../tests/support/git.ts";
 import { testHost } from "../../../../../../tests/support/helpers.ts";
+import { Projects } from "../../projects/projects.ts";
 import { storageTask } from "../storage/store-test-harness.ts";
 import { Store } from "../storage/store.ts";
 import {
@@ -19,7 +20,6 @@ import {
   assertBranchExists,
   cleanLater,
   input,
-  pause,
   setup,
   TestProvider,
   until,
@@ -36,47 +36,25 @@ async function completedTask(c: Control, repo: string) {
 test("worktree branches use the owner's prefix, and Git rejects invalid names", async () => {
   const { c, store, repo, dir } = await setup();
 
-  assert.throws(() =>
+  const setPrefix = (worktree_branch_prefix: string) =>
     c.settings.update(
       "alice",
-      {
-        set: { task: { worktree_branch_prefix: "a b/" } },
-      },
+      { set: { task: { worktree_branch_prefix } } },
       testHost,
-    ),
-  );
+    );
 
-  c.settings.update(
-    "alice",
-    {
-      set: { task: { worktree_branch_prefix: "work/" } },
-    },
-    testHost,
-  );
-
+  assert.throws(() => setPrefix("a b/"));
+  setPrefix("work/");
   const t = await completedTask(c, repo);
   const name = `investigate-${t.id.slice(5, 11)}`;
   assert.equal(t.branch, `work/${name}`);
 
   assert.equal(t.workspace, join(dir, "worktrees", name));
 
-  execFileSync("git", [
-    "-C",
-    repo,
-    "rev-parse",
-    "--verify",
-    `refs/heads/work/${name}`,
-  ]);
+  await assertBranchExists(t);
 
   // Allowed characters can still form an invalid ref.
-  c.settings.update(
-    "alice",
-    {
-      set: { task: { worktree_branch_prefix: "a..b/" } },
-    },
-    testHost,
-  );
-
+  setPrefix("a..b/");
   const bad = await c.start("alice", input(repo), testHost);
   await until(() => store.get(bad.id, "alice").status === "failed");
 
@@ -178,145 +156,123 @@ test("bulk archive checks ownership and skips running or pending work", async ()
   });
 });
 
-test("archive cleanup an hour later removes clean worktrees and keeps those with uncommitted changes", async () => {
+test("archive cleanup releases pins and clean worktrees but keeps branches and unsaved work", async () => {
   const { c, store, repo } = await setup();
-
   const clean = await completedTask(c, repo);
   const dirty = await completedTask(c, repo);
-  const dirtyPath = dirty.workspace;
-  assert.ok(dirtyPath);
-  await writeFile(join(dirtyPath, "draft.txt"), "draft\n");
-
-  const result = await archiveTasks(c, [clean.id, dirty.id]);
-
-  assert.deepEqual(result, { task_ids: [clean.id, dirty.id], skipped: [] });
-  await cleanLater(c);
-
-  const archivedClean = store.get(clean.id, "alice");
-  assert.equal(archivedClean.workspace_removed, true);
-  assert.ok(archivedClean.workspace && !existsSync(archivedClean.workspace));
-
-  await assertBranchExists(archivedClean);
-
-  assert.equal(store.get(dirty.id, "alice").workspace_removed, undefined);
-  assert.ok(existsSync(join(dirtyPath, "draft.txt")));
-});
-
-test("an archived task keeps its pin and worktree for an hour, and unarchives without them after cleanup", async () => {
-  const { c, store, repo } = await setup();
-
-  const t = await completedTask(c, repo);
-  c.pins.setPins("alice", [{ task_id: t.id, pinned: true }]);
-
-  const archive = (archived: boolean) => archiveTasks(c, [t.id], archived);
+  assert.ok(clean.workspace && dirty.workspace);
+  const draft = join(dirty.workspace, "draft.txt");
+  await writeFile(draft, "draft\n");
 
   const pin = () =>
-    store.list("alice", { archived: "include" })[0]?.pinPosition ?? null;
+    store.list("alice", {}).find((row) => row.task.id === clean.id)
+      ?.pinPosition;
 
-  const { workspace } = t;
-  assert.ok(workspace);
-  await archive(true);
-  await archive(false);
+  c.pins.setPins("alice", [{ task_id: clean.id, pinned: true }]);
+  await archiveTasks(c, [clean.id]);
+  await archiveTasks(c, [clean.id], false);
   assert.equal(pin(), 0);
-  assert.ok(existsSync(workspace));
+  assert.ok(existsSync(clean.workspace));
 
-  await archive(true);
+  await archiveTasks(c, [clean.id, dirty.id]);
   await cleanLater(c);
-  await archive(false);
-  assert.equal(pin(), null);
-  assert.ok(!existsSync(workspace));
+  await archiveTasks(c, [clean.id], false);
+  assert.equal(pin(), undefined);
+  assert.equal(store.get(clean.id, "alice").workspace_removed, true);
+  assert.ok(!existsSync(clean.workspace));
+  await assertBranchExists(clean);
+  assert.equal(store.get(dirty.id, "alice").workspace_removed, undefined);
+  assert.ok(existsSync(draft));
 });
 
 test("an undo during a session archive leaves the session unarchived", async () => {
   const changes: boolean[] = [];
-  let release = () => {};
+  const held = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
 
   const provider = Object.assign(new TestProvider(), {
     async setSessionArchived(_task: unknown, archived: boolean) {
       changes.push(archived);
 
       if (changes.length === 1) {
-        await new Promise<void>((resolve) => (release = resolve));
+        started.resolve();
+        await held.promise;
       }
     },
   });
 
   const { c, store, repo } = await setup(provider);
 
-  try {
-    const t = await completedTask(c, repo);
-    const next = await completedTask(c, repo);
-    const archiving = archiveTasks(c, [t.id]);
-    await until(() => changes.length === 1);
-    const superseded = archiveTasks(c, [next.id]);
-    await c.send("alice", next.id, "Continue", "parent");
-    const undoing = archiveTasks(c, [t.id], false);
+  onTestFinished(() => held.resolve());
+  const t = await completedTask(c, repo);
+  const next = await completedTask(c, repo);
+  const archiving = archiveTasks(c, [t.id]);
+  await started.promise;
+  const superseded = archiveTasks(c, [next.id]);
+  await c.send("alice", next.id, "Continue", "parent");
+  const undoing = archiveTasks(c, [t.id], false);
 
-    await c.send("alice", t.id, "Continue", "parent");
-    assert.equal(store.get(t.id, "alice").status, "queued");
+  await c.send("alice", t.id, "Continue", "parent");
+  assert.equal(store.get(t.id, "alice").status, "queued");
 
-    // The undo and the next turn wait for the native archive.
-    assert.deepEqual(changes, [true]);
-    release();
-    await Promise.all([archiving, superseded, undoing]);
-    // The queued archive of the other task was superseded by its message.
-    assert.deepEqual(changes, [true, false]);
-    await until(() => store.get(t.id, "alice").turn === 2);
-  } finally {
-    release();
-  }
+  // The undo and the next turn wait for the native archive.
+  assert.deepEqual(changes, [true]);
+  held.resolve();
+  await Promise.all([archiving, superseded, undoing]);
+  // The queued archive of the other task was superseded by its message.
+  assert.deepEqual(changes, [true, false]);
+  await until(() => store.get(t.id, "alice").turn === 2);
 });
 
-/**
- * Holds each worktree removal after Git removes it, until released in order.
- * `releaseAll` stops holding, so closing never waits on a held removal.
- */
-function holdRemovals(c: Control) {
+/** Hold the next real Git removal before the service saves its result. */
+function holdRemoval(c: Control) {
   const remove = c.workspaces.removeCleanWorktree.bind(c.workspaces);
-  const held: (() => void)[] = [];
-  let holding = true;
+  const removed = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  onTestFinished(() => held.resolve());
 
-  vi.spyOn(c.workspaces, "removeCleanWorktree").mockImplementation(
-    async (t) => {
-      const result = await remove(t);
-      if (holding) await new Promise<void>((resolve) => held.push(resolve));
+  vi.spyOn(c.workspaces, "removeCleanWorktree").mockImplementationOnce(
+    async (task) => {
+      const result = await remove(task);
+      removed.resolve();
+      await held.promise;
 
       return result;
     },
   );
 
-  const releaseAll = () => {
-    holding = false;
-    for (const resolve of held.splice(0)) resolve();
-  };
-
-  onTestFinished(releaseAll);
-
-  return {
-    held: () => held.length,
-    release: () => held.shift()?.(),
-    releaseAll,
-  };
+  return { removed: removed.promise, release: held.resolve };
 }
 
 test("a worktree removal holds the task's next turn and its deletion until it finishes", async () => {
   const { c, store, repo } = await setup();
-  const removals = holdRemovals(c);
 
   const t = await completedTask(c, repo);
   const preview = await c.taskDeletionPreview("alice", [t.id], false);
 
   // Unarchiving and messaging the task during cleanup queues the turn.
   await archiveTasks(c, [t.id]);
+  const first = holdRemoval(c);
   const cleanup = cleanLater(c);
-  await until(() => removals.held() === 1);
+  await first.removed;
+
+  // A second sweep must leave the pending removal to the first.
+  await cleanLater(c);
+
+  assert.equal(
+    c.archives.records.dueForCleanup(
+      new Date(Date.now() + ARCHIVE_CLEANUP_DELAY_MS).toISOString(),
+    ).length,
+    1,
+  );
+
   await c.send("alice", t.id, "Carry on", "user");
   assert.equal(store.get(t.id, "alice").status, "queued");
 
   // The removal makes the earlier preview stale, so deletion fails after
   // holding the task, and the queued turn still starts.
   const staleDeletion = c.delete("alice", t.id, false, preview.confirmation);
-  removals.release();
+  first.release();
   await assert.rejects(staleDeletion, /changed/);
   await cleanup;
 
@@ -333,127 +289,87 @@ test("a worktree removal holds the task's next turn and its deletion until it fi
   // Deletion waits too, so removal can't save the deleted task again.
   const discard = vi.spyOn(c.workspaces, "discard");
   await archiveTasks(c, [t.id]);
+  const second = holdRemoval(c);
   const removing = cleanLater(c);
-  await until(() => removals.held() === 1);
+  await second.removed;
   const deleting = c.delete("alice", t.id);
-  assert.equal(discard.mock.calls.length, 0);
-  removals.release();
+  second.release();
   await Promise.all([removing, deleting]);
+  assert.equal(discard.mock.calls[0]?.[0].workspace_removed, true);
   assert.equal(store.find(t.id, "alice"), undefined);
 });
 
-test("archive cleanup continues past a task deleted during an earlier removal", async () => {
+test("cleanup skips deleted and rearchived tasks and continues with the next worktree", async () => {
   const { c, store, repo } = await setup();
-  const removals = holdRemovals(c);
-
   const { id: first } = await completedTask(c, repo);
   const { id: deleted } = await completedTask(c, repo);
+  const { id: renewed } = await completedTask(c, repo);
   const { id: last } = await completedTask(c, repo);
-  await archiveTasks(c, [first, deleted, last]);
-  const cleanup = cleanLater(c);
-  await until(() => removals.held() === 1);
-  await c.delete("alice", deleted);
-  removals.release();
-  await until(() => removals.held() === 1);
-  removals.release();
-  await cleanup;
 
-  assert.equal(store.get(first, "alice").workspace_removed, true);
-  assert.equal(store.get(last, "alice").workspace_removed, true);
-});
+  // Cleanup visits the oldest archive first.
+  onTestFinished(() => void vi.useRealTimers());
 
-test("archiving again during cleanup cancels the old cleanup and waits an hour", async () => {
-  const { c, store, repo } = await setup();
-  const removals = holdRemovals(c);
-
-  const { id: first } = await completedTask(c, repo);
-  const { id: second } = await completedTask(c, repo);
-
-  // The first archive is the oldest, so cleanup reaches it first.
-  await archiveTasks(c, [first]);
-  await pause(5);
-  await archiveTasks(c, [second]);
-  const cleanup = cleanLater(c);
-  await until(() => removals.held() === 1);
-  await archiveTasks(c, [second], false);
-  const rearchived = Date.now();
-  await archiveTasks(c, [second]);
-  removals.releaseAll();
-  await cleanup;
-  assert.equal(store.get(first, "alice").workspace_removed, true);
-  assert.equal(store.get(second, "alice").workspace_removed, undefined);
-
-  await cleanArchivedTasks(c, rearchived + ARCHIVE_CLEANUP_DELAY_MS - 1);
-  assert.equal(store.get(second, "alice").workspace_removed, undefined);
-  await cleanLater(c);
-  assert.equal(store.get(second, "alice").workspace_removed, true);
-});
-
-test("overlapping sweeps leave cleanup to the one already removing the worktree", async () => {
-  const { c, repo } = await setup();
-  const removals = holdRemovals(c);
-
-  const due = () =>
-    c.archives.records
-      .dueForCleanup(
-        new Date(Date.now() + ARCHIVE_CLEANUP_DELAY_MS).toISOString(),
-      )
-      .map((row) => row.task_id);
-
-  const t = await completedTask(c, repo);
-  await archiveTasks(c, [t.id]);
-  const removing = cleanLater(c);
-  await until(() => removals.held() === 1);
-  await cleanLater(c);
-  assert.deepEqual(due(), [t.id]);
-  removals.release();
-  await removing;
-  await cleanLater(c);
-  assert.deepEqual(due(), []);
-});
-
-test("startup cleans up archives that fell due while the service was stopped", async () => {
-  const { c, store, repo } = await setup();
-  const t = await completedTask(c, repo);
-  vi.useFakeTimers({ toFake: ["Date"] });
-
-  try {
-    vi.setSystemTime(Date.now() - 2 * ARCHIVE_CLEANUP_DELAY_MS);
-    await archiveTasks(c, [t.id]);
-  } finally {
-    vi.useRealTimers();
+  for (const id of [first, deleted, renewed, last]) {
+    vi.setSystemTime(Date.now() + 1);
+    await archiveTasks(c, [id]);
   }
 
-  await c.recover();
-  await until(() => store.get(t.id, "alice").workspace_removed === true);
+  const removal = holdRemoval(c);
+  const cleanup = cleanLater(c);
+  await removal.removed;
+  await c.delete("alice", deleted);
+  await archiveTasks(c, [renewed], false);
+  vi.setSystemTime(Date.now() + 1);
+  await archiveTasks(c, [renewed]);
+  removal.release();
+  await cleanup;
+
+  assert.equal(store.get(first, "alice").workspace_removed, true);
+  assert.equal(store.find(deleted, "alice"), undefined);
+  assert.equal(store.get(renewed, "alice").workspace_removed, undefined);
+  assert.equal(store.get(last, "alice").workspace_removed, true);
+
+  assert.deepEqual(
+    c.archives.records
+      .dueForCleanup(new Date().toISOString())
+      .map((row) => row.task_id),
+    [renewed],
+  );
+
+  await cleanArchivedTasks(c, Date.now() + ARCHIVE_CLEANUP_DELAY_MS - 1);
+  assert.equal(store.get(renewed, "alice").workspace_removed, undefined);
+  await cleanLater(c);
+  assert.equal(store.get(renewed, "alice").workspace_removed, true);
 });
 
-test("shutdown waits for a worktree removal and stops archive cleanup", async () => {
+test("startup catches up on overdue archives and shutdown waits for only the current removal", async () => {
   const provider = new TestProvider();
-  const closeProvider = vi.fn(async () => {});
-  provider.close = closeProvider;
-  const { c, store, repo } = await setup(provider);
-  const removals = holdRemovals(c);
-  const closeStore = vi.spyOn(store, "close");
+  const { c, store, repo, db } = await setup(provider);
+  const first = await completedTask(c, repo);
+  const second = await completedTask(c, repo);
+  await archiveTasks(c, [first.id, second.id]);
 
-  const { id: first } = await completedTask(c, repo);
-  const { id: second } = await completedTask(c, repo);
+  onTestFinished(() => void vi.useRealTimers());
+  vi.setSystemTime(Date.now() + ARCHIVE_CLEANUP_DELAY_MS);
+  const removal = holdRemoval(c);
+  await c.recover();
+  await removal.removed;
 
-  await archiveTasks(c, [first, second]);
-  const cleanup = cleanLater(c);
-  await until(() => removals.held() === 1);
+  const closeProvider = vi.spyOn(provider, "close");
   const closing = c.close();
-
-  // The removal still has to save the task, so the store stays open.
   await until(() => closeProvider.mock.calls.length === 1);
-  assert.equal(closeStore.mock.calls.length, 0);
-  removals.release();
-  await Promise.all([closing, cleanup]);
+  assert.ok(store.database.client.isOpen);
+  removal.release();
+  await closing;
 
-  assert.equal(
-    vi.mocked(c.workspaces.removeCleanWorktree).mock.calls.length,
-    1,
+  const reopened = new Store(db);
+  onTestFinished(() => reopened.close());
+
+  const removed = [first, second].filter(
+    (task) => reopened.get(task.id, "alice").workspace_removed,
   );
+
+  assert.equal(removed.length, 1);
 });
 
 test("deletion removes task data, managed Git resources and selected sessions", async () => {
@@ -468,11 +384,7 @@ test("deletion removes task data, managed Git resources and selected sessions", 
   const branches = () =>
     git("branch", "--list", "--format=%(refname:short)", "agent/*");
 
-  const sessions: string[] = [];
-
-  provider.deleteSession = async (t) => {
-    sessions.push(t.id);
-  };
+  const sessions = vi.spyOn(provider, "deleteSession");
 
   const t = await c.start("alice", input(repo, "[input]"), testHost);
   await until(() => !!store.get(t.id, "alice").pending_input);
@@ -484,7 +396,7 @@ test("deletion removes task data, managed Git resources and selected sessions", 
   assert.equal(git("for-each-ref", "refs/agent-tasks"), "");
 
   await assert.rejects(c.delete("bob", t.id), /not found/);
-  assert.deepEqual(sessions, []);
+  assert.equal(sessions.mock.calls.length, 0);
 
   await c.send("alice", t.id, "Follow up", "user", { delivery: "queue" });
 
@@ -494,7 +406,11 @@ test("deletion removes task data, managed Git resources and selected sessions", 
   const deleted = await c.delete("alice", t.id, true, preview.confirmation);
   assert.deepEqual(deleted, { status: "deleted", deleted_task_ids: [t.id] });
 
-  assert.deepEqual(sessions, [t.id]);
+  assert.deepEqual(
+    sessions.mock.calls.map(([task]) => task.id),
+    [t.id],
+  );
+
   assert.throws(() => store.get(t.id, "alice"), /Task not found/);
 
   assert.equal(store.lastEventId(t.id), 0);
@@ -509,23 +425,9 @@ test("deletion removes task data, managed Git resources and selected sessions", 
 test("tasks without a recorded session leave session deletion available for the rest", async () => {
   const fixture = new TestProvider();
   const { c, store, repo } = await setup(fixture);
-  const sessions: string[] = [];
-  const verify = fixture.sessionDeletionStatus.bind(fixture);
-
-  fixture.deleteSession = async (t) => {
-    sessions.push(t.id);
-  };
-
-  const stopped = async () => {
-    const task = await c.start("alice", input(repo, "[input]"), testHost);
-    await until(() => !!store.get(task.id, "alice").pending_input);
-    await c.interrupt("alice", task.id);
-
-    return store.get(task.id, "alice");
-  };
-
-  const recorded = await stopped();
-  const unrecorded = await stopped();
+  const sessions = vi.spyOn(fixture, "deleteSession");
+  const recorded = await completedTask(c, repo);
+  const unrecorded = await completedTask(c, repo);
   delete unrecorded.session_id;
   store.save(unrecorded);
   const selection = [recorded.id, unrecorded.id];
@@ -540,19 +442,23 @@ test("tasks without a recorded session leave session deletion available for the 
   assert.equal(target(unrecorded.id)?.sessionRecorded, false);
 
   // An unverified session still blocks the batch and names its task.
-  fixture.sessionDeletionStatus = async (task) =>
-    task.id === recorded.id
-      ? { available: false, message: "Unverified." }
-      : verify(task);
+  vi.spyOn(fixture, "sessionDeletionStatus").mockResolvedValueOnce({
+    available: false,
+    message: "Unverified.",
+  });
 
   assert.deepEqual(
     (await c.taskDeletionPreview("alice", selection, true)).sessionDeletion,
     { available: false, message: `Unverified. Task: ${recorded.title}` },
   );
 
-  fixture.sessionDeletionStatus = verify;
   await c.delete("alice", selection, true, preview.confirmation);
-  assert.deepEqual(sessions, [recorded.id]);
+
+  assert.deepEqual(
+    sessions.mock.calls.map(([task]) => task.id),
+    [recorded.id],
+  );
+
   assert.deepEqual(store.list("alice", {}), []);
 });
 
@@ -594,41 +500,28 @@ test("deletion reserves a running task and finishes before shutdown", async () =
 
   const reopened = new Store(db);
 
-  try {
-    assert.throws(() => reopened.get(id, "alice"), /not found/);
-  } finally {
-    reopened.close();
-  }
+  onTestFinished(() => reopened.close());
+  assert.throws(() => reopened.get(id, "alice"), /not found/);
 });
 
 test("a follow-up already awaiting project validation cannot resurrect a deleted task", async () => {
   const { c, store, repo } = await setup();
-  const pending = Promise.withResolvers<void>();
-  const validating = Promise.withResolvers<void>();
+  const { id } = await completedTask(c, repo);
+  c.projects = new Projects(store.database, c.workspaces);
+  const pending = Promise.withResolvers<string>();
+  onTestFinished(() => pending.resolve(repo));
 
-  try {
-    const task = await c.start("alice", input(repo, "[input]"), testHost);
-    await until(() => !!store.get(task.id, "alice").pending_input);
-    await c.interrupt("alice", task.id);
+  const validation = vi
+    .spyOn(c.projects, "resolve")
+    .mockReturnValueOnce(pending.promise);
 
-    c.projects = {
-      resolve: async () => {
-        validating.resolve();
-        await pending.promise;
-      },
-    } as unknown as typeof c.projects;
-
-    const continuation = c.send("alice", task.id, "Continue", "user");
-    // Attach the rejection assertion before cleanup can make filesystem checks fail.
-    const rejected = assert.rejects(continuation, /not found|removed|ENOENT/);
-    await validating.promise;
-    await c.delete("alice", task.id);
-    pending.resolve();
-    await rejected;
-    assert.throws(() => store.get(task.id, "alice"), /not found/);
-  } finally {
-    pending.resolve();
-  }
+  const continuation = c.send("alice", id, "Continue", "user");
+  const rejected = assert.rejects(continuation, /not found|removed|ENOENT/);
+  await until(() => validation.mock.calls.length === 1);
+  await c.delete("alice", id);
+  pending.resolve(repo);
+  await rejected;
+  assert.throws(() => store.get(id, "alice"), /not found/);
 });
 
 test("deleting a task keeps a worktree outside the managed folder and its branch", async () => {
@@ -704,24 +597,18 @@ test("changed worktree targets refuse reviewed deletion and keep repurposed chec
   const approved = await c.workspaces.deletion(stopped);
   const inspect = c.workspaces.deletion.bind(c.workspaces);
 
-  const inspection = vi
-    .spyOn(c.workspaces, "deletion")
-    .mockImplementationOnce(async (target) => {
-      const resources = await inspect(target);
-      commitEmpty(workspace, "new work during cleanup");
+  vi.spyOn(c.workspaces, "deletion").mockImplementationOnce(async (target) => {
+    const resources = await inspect(target);
+    commitEmpty(workspace, "new work during cleanup");
 
-      return resources;
-    });
+    return resources;
+  });
 
-  try {
-    await assert.rejects(
-      c.workspaces.discard(stopped, approved.version),
-      /branch changed during cleanup/,
-    );
+  await assert.rejects(
+    c.workspaces.discard(stopped, approved.version),
+    /branch changed during cleanup/,
+  );
 
-    assert.equal(existsSync(workspace), false);
-    await assertBranchExists(stopped);
-  } finally {
-    inspection.mockRestore();
-  }
+  assert.equal(existsSync(workspace), false);
+  await assertBranchExists(stopped);
 });

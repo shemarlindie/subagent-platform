@@ -280,24 +280,15 @@ test("a plain interrupt pauses the queue, keeping pending steers at its front, u
   // Resume starts the next queued message on an idle task.
   await c.send("alice", t.id, "[late] once more", "user");
   await turns.ready(5);
+  assert.equal(c.idle(), false);
   await c.send("alice", t.id, "Kept", "user", { delivery: "queue" });
   await c.interrupt("alice", t.id);
   assert.equal(store.get(t.id, "alice").queue_paused, true);
+  await until(() => c.idle());
   c.resumeQueue("alice", t.id);
   await until(() => store.get(t.id, "alice").turn === 6);
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.equal(recorder.prompts.at(-1), "Kept");
-});
-
-test("a running task keeps the service from idling, and a paused queue doesn't", async () => {
-  const { c, store, task: t } = await startHeldTask();
-  assert.equal(c.idle(), false);
-
-  // An interrupted task's paused queue waits for a person, so it holds nothing.
-  await c.send("alice", t.id, "Later", "user", { delivery: "queue" });
-  await c.interrupt("alice", t.id);
-  assert.equal(store.get(t.id, "alice").queue_paused, true);
-  await until(() => c.idle());
 });
 
 test("queued messages can be reordered behind the steers the worker already has", async () => {
@@ -749,37 +740,30 @@ test("archiving with stop ends the turn and discards waiting messages, without r
 });
 
 test("a send accepted during an archive stop stays queued and its receipt replays", async () => {
-  const worker = new TestProvider();
-  const running = Promise.withResolvers<void>();
-  const { c, repo, store } = await setup(worker);
+  const {
+    c,
+    task: { id },
+    store,
+    context,
+  } = await startHeldTask();
 
-  const send = (id: string) =>
+  const send = () =>
     c.send("alice", id, "New work", "parent", {
       delivery: "queue",
       request_id: "concurrent",
     });
 
-  worker.run = async ({ signal, task }) => {
-    running.resolve();
-
-    await new Promise((resolve) =>
-      signal.addEventListener("abort", resolve, { once: true }),
-    );
-
-    await send(task.id);
-
-    return { reply: "Stopped" };
-  };
-
-  const { id } = await c.start("alice", input(repo), testHost);
-  await running.promise;
-  const result = await c.archives.set("alice", [id], true, true);
-  assert.deepEqual(result, { task_ids: [], skipped: [id] });
-  const replay = await send(id);
+  const archiving = c.archives.set("alice", [id], true, true);
+  assert.ok(context.signal.aborted);
+  const received = await send();
+  assert.equal(received.state, "queued");
+  assert.deepEqual(await archiving, { task_ids: [], skipped: [id] });
+  const replay = await send();
   assert.equal(replay.state, "queued");
+  assert.equal(replay.message_id, received.message_id);
 
   assert.deepEqual(
     store.get(id, "alice").queue.map((m) => m.id),
-    [replay.message_id],
+    [received.message_id],
   );
 });
