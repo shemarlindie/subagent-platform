@@ -15,7 +15,7 @@ import { AttachFilesButton } from "../../attachments/attach-files-button.tsx";
 import { DraftAttachments } from "../../attachments/draft-attachments.tsx";
 import { useDraftFiles } from "../../attachments/use-draft-files.ts";
 import { DELEGATE_FORM_FIELDS } from "../delegate-initial-values.ts";
-import { readFailure } from "../delegate-reads.ts";
+import { delegateReadsReady, readFailure } from "../delegate-reads.ts";
 import type { DelegateValues } from "../delegate-values.ts";
 import { workerReady } from "../delegation.ts";
 import { SandboxWarning } from "../fields/sandbox-warning.tsx";
@@ -132,13 +132,12 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
 
   const { statuses, errors } = newTask;
 
-  const reads = Object.values(statuses);
   const readiness = worker.info?.readiness;
 
   // The project's models decide whether the model's provider is enabled.
   const canSubmit =
     workerReady(worker) &&
-    reads.every((status) => status === "ready") &&
+    delegateReadsReady(newTask) &&
     !project.pending &&
     !busy &&
     hasMessage &&
@@ -303,7 +302,7 @@ export function NewTaskComposer({ newTask }: NewTaskComposerProps) {
             />
           </div>
         </div>
-        {reads.includes("error") && (
+        {Object.values(statuses).includes("error") && (
           <div
             className="form-error chat-error chat-composer-field-feedback new-task-error"
             role="alert"

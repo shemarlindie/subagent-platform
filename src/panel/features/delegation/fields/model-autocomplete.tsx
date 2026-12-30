@@ -57,8 +57,7 @@ interface ModelAutocompleteProps {
   models: ModelChoice[];
   policy?: ProviderPolicy;
   placeholder: string;
-  describedBy?: string;
-  disabled?: boolean;
+  disabled: boolean;
 }
 
 export function ModelAutocomplete({
@@ -67,8 +66,7 @@ export function ModelAutocomplete({
   models,
   policy,
   placeholder,
-  describedBy,
-  disabled = false,
+  disabled,
 }: ModelAutocompleteProps) {
   const { field, fieldState } = useController({
     control,
@@ -106,7 +104,7 @@ export function ModelAutocomplete({
           disabled={disabled}
           aria-invalid={fieldState.invalid || undefined}
           aria-describedby={descriptionIds(
-            describedBy,
+            "model-help",
             fieldState.error ? "model-error" : undefined,
           )}
         />

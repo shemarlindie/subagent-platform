@@ -1,59 +1,45 @@
-import { Popover } from "@base-ui/react/popover";
-
 import type { GitState } from "../../../core/shared/tasks/model.ts";
 import { CommandLine } from "../../shared/components/command-line/command-line.tsx";
 import { Icon } from "../../shared/components/icons/icons.tsx";
+import { Infotip } from "../../shared/components/infotip.tsx";
 import { gitInitCommand, gitTag } from "./selectors.ts";
 
 type ProjectGitIconProps = { git?: GitState; folder: string; name: string };
 
-/**
- * A muted icon for a project with no commit. The note it opens is a popover,
- * so its command can be copied and touch screens can open it.
- */
+/** Explain a missing repository or first commit and offer the setup command. */
 export function ProjectGitIcon({ git, folder, name }: ProjectGitIconProps) {
   const tag = gitTag(git);
   if (!tag) return null;
 
   return (
-    <Popover.Root>
-      <Popover.Trigger
-        openOnHover
-        delay={250}
-        className="text-button muted project-git-icon"
-        aria-label={`${tag} in ${name}`}
-      >
+    <Infotip
+      triggerLabel={`${tag} in ${name}`}
+      label={
+        <div className="project-git-note">
+          {git === "none" ? (
+            <>
+              <p>
+                No Git repository. Worktrees and Git undo are unavailable. Edits
+                made by commands may not be recorded.
+              </p>
+              <CommandLine
+                label="Set up Git"
+                command={gitInitCommand(folder)}
+              />
+            </>
+          ) : (
+            <p>No commits yet. Create a commit to use an isolated worktree.</p>
+          )}
+        </div>
+      }
+    >
+      <button type="button" className="text-button muted project-git-icon">
         {git === "none" ? (
           <Icon name="git-off" size={14} />
         ) : (
           <Icon name="git-commit-off" size={13} />
         )}
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner className="tooltip-positioner" sideOffset={6}>
-          <Popover.Popup
-            className="tooltip-popup tooltip-popup-rich project-git-note"
-            initialFocus={false}
-          >
-            {git === "none" ? (
-              <>
-                <p>
-                  No Git repository. Worktrees and Git undo are unavailable.
-                  Edits made by commands may not be recorded.
-                </p>
-                <CommandLine
-                  label="Set up Git"
-                  command={gitInitCommand(folder)}
-                />
-              </>
-            ) : (
-              <p>
-                No commits yet. Create a commit to use an isolated worktree.
-              </p>
-            )}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+      </button>
+    </Infotip>
   );
 }

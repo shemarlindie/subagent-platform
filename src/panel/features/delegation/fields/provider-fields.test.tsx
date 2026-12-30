@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import assert from "node:assert/strict";
 
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { useForm } from "react-hook-form";
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import { providerMetadata } from "../../../../core/shared/providers/metadata.ts";
 import type { Worker } from "../../providers/types.ts";
@@ -11,6 +11,17 @@ import type { DelegateValues } from "../delegate-values.ts";
 import { providerOptionDefaults } from "../provider-defaults.ts";
 import { ApprovalField } from "./approval-field.tsx";
 import { BudgetFields } from "./budget-fields.tsx";
+
+afterEach(cleanup);
+
+const claude = { provider: "claude", profiles: ["reviewer"], capabilities: {} };
+
+const custom = {
+  provider: "new-built-in",
+  profiles: ["reviewer"],
+  capabilities: {},
+  metadata: { displayName: "New built-in" },
+};
 
 function ProviderFields({
   worker,
@@ -32,30 +43,30 @@ function ProviderFields({
     <>
       <ApprovalField
         form={form}
+        defaults={{}}
         worker={{
           provider: worker.provider,
           profile: "reviewer",
           info: worker,
         }}
       />
-      <BudgetFields form={form} provider={worker} />
+      <BudgetFields
+        form={form}
+        provider={worker}
+        settings="ready"
+        workers="ready"
+      />
     </>
   );
 }
 
-test("an unavailable sandbox can only be turned off", (t) => {
-  t.onTestFinished(cleanup);
+test("an unavailable sandbox can only be turned off", () => {
   const metadata = structuredClone(providerMetadata("claude"));
   const sandbox = metadata?.nativePermissions?.sandbox;
   assert.ok(sandbox);
   sandbox.unavailable = "Sandbox unavailable on this worker.";
 
-  const worker = {
-    provider: "claude",
-    metadata,
-    profiles: ["reviewer"],
-    capabilities: {},
-  };
+  const worker = { ...claude, metadata };
 
   const view = render(<ProviderFields worker={worker} sandbox="on" />);
   const control = view.getByRole("switch", { name: "Bash sandbox" });
@@ -66,57 +77,7 @@ test("an unavailable sandbox can only be turned off", (t) => {
   assert.ok(control.hasAttribute("data-disabled"));
 });
 
-test("a blocked mode left in the form becomes the mode that would run", async (t) => {
-  t.onTestFinished(cleanup);
-
-  const worker: Worker = {
-    provider: "claude",
-    profiles: ["reviewer"],
-    capabilities: {},
-    policy: {
-      managed: true,
-      blocked: [
-        {
-          value: "auto",
-          fallback: "default",
-          reason: "Disabled by managed policy",
-        },
-      ],
-      notes: [],
-    },
-  };
-
-  let mode: string | undefined;
-
-  function Form() {
-    const form = useForm<DelegateValues>({
-      defaultValues: {
-        permission_mode: "auto",
-        approval_decider: "user",
-      },
-    });
-
-    mode = form.watch("permission_mode");
-
-    return (
-      <ApprovalField
-        form={form}
-        worker={{
-          provider: worker.provider,
-          profile: "reviewer",
-          info: worker,
-        }}
-      />
-    );
-  }
-
-  render(<Form />);
-
-  await waitFor(() => assert.equal(mode, "default"));
-});
-
-test("a Codex Reviewer shows its required mode and any policy block", (t) => {
-  t.onTestFinished(cleanup);
+test("a Codex Reviewer shows its required mode and any policy block", () => {
   const reason = "Managed policy disallows the read-only sandbox.";
 
   const view = render(
@@ -141,17 +102,14 @@ test("a Codex Reviewer shows its required mode and any policy block", (t) => {
   assert.ok(view.getByText(reason));
 });
 
-test("an unfamiliar worker supplies its native permissions and budget presentation", (t) => {
-  t.onTestFinished(cleanup);
-
+test("an unfamiliar worker supplies its native permissions and budget presentation", () => {
   const view = render(
     <ProviderFields
       worker={{
-        provider: "new-built-in",
-        profiles: ["reviewer"],
+        ...custom,
         capabilities: { cost_budget: true },
         metadata: {
-          displayName: "New built-in",
+          ...custom.metadata,
           costBudgetHelp: "Costs are metered before each request.",
           nativePermissions: {
             permissionOption: "mode",
@@ -186,41 +144,14 @@ test("an unfamiliar worker supplies its native permissions and budget presentati
   );
 });
 
-test("Use saved default names the mode a read-only profile runs", (t) => {
-  t.onTestFinished(cleanup);
-
-  function Form() {
-    const form = useForm<DelegateValues>({
-      defaultValues: { permission_mode: "inherit" },
-    });
-
-    return (
-      <ApprovalField
-        form={form}
-        worker={{ provider: "claude", profile: "reviewer" }}
-        defaults={{}}
-      />
-    );
-  }
-
-  const view = render(<Form />);
+test("Use saved default names the mode a read-only profile runs", () => {
+  const view = render(<ProviderFields worker={claude} />);
 
   assert.match(view.container.textContent ?? "", /Use saved default \(Plan\)/);
 });
 
-test("workers without native mode selection do not offer approval delegation", (t) => {
-  t.onTestFinished(cleanup);
-
-  const view = render(
-    <ProviderFields
-      worker={{
-        provider: "new-built-in",
-        profiles: ["reviewer"],
-        capabilities: {},
-        metadata: { displayName: "New built-in" },
-      }}
-    />,
-  );
+test("workers without native mode selection do not offer approval delegation", () => {
+  const view = render(<ProviderFields worker={custom} />);
 
   expect(view.container.querySelector("#approval-decider")).toBeNull();
 
@@ -250,62 +181,50 @@ test("provider option defaults read the provider's permission and sandbox settin
     approvals: { decider: "parent_agent" },
   };
 
-  assert.deepEqual(
-    providerOptionDefaults(
-      {
-        provider: "new-built-in",
-        info: { metadata: { displayName: "New built-in", nativePermissions } },
-      },
-      settings,
-    ),
-    {
-      permission_mode: "locked",
-      sandbox: "on",
-      approval_decider: "parent_agent",
-    },
-  );
+  const worker = {
+    provider: custom.provider,
+    info: { metadata: { ...custom.metadata, nativePermissions } },
+  };
+
+  assert.deepEqual(providerOptionDefaults(worker, settings), {
+    permission_mode: "locked",
+    sandbox: "on",
+    approval_decider: "parent_agent",
+  });
 
   assert.equal(
     providerOptionDefaults({ provider: "" }, settings).approval_decider,
     "parent_agent",
   );
 
-  // Providers without approval delegation keep the user as decider, and
-  // those without a sandbox leave it off.
+  const limited = {
+    ...nativePermissions,
+    approvalDecider: false,
+    sandbox: undefined,
+  };
+
+  const info = { metadata: { ...custom.metadata, nativePermissions: limited } };
+
   assert.deepEqual(
-    providerOptionDefaults(
-      {
-        provider: "new-built-in",
-        info: {
-          metadata: {
-            displayName: "New built-in",
-            nativePermissions: {
-              ...nativePermissions,
-              approvalDecider: false,
-              sandbox: undefined,
-            },
-          },
-        },
-      },
-      settings,
-    ),
-    { permission_mode: "locked", sandbox: "off", approval_decider: "user" },
+    providerOptionDefaults({ provider: custom.provider, info }, settings),
+    {
+      permission_mode: "locked",
+      sandbox: "off",
+      approval_decider: "user",
+    },
   );
 });
 
-test("known budget selections stay visible while workers finish loading", (t) => {
-  t.onTestFinished(cleanup);
-
+test("known budget selections stay visible while workers finish loading", () => {
   function Fields() {
     const form = useForm<DelegateValues>({
       defaultValues: {
-        workspace_strategy: "worktree",
         costMode: "limited",
         cost: 4,
       },
     });
 
-    return <BudgetFields form={form} settingsReady workersReady={false} />;
+    return <BudgetFields form={form} settings="ready" workers="loading" />;
   }
 
   const view = render(<Fields />);

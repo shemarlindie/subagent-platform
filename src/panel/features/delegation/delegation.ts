@@ -55,10 +55,6 @@ export function taskProjects(state: ProjectTargetState) {
     : projects;
 }
 
-/** A project's Git state, when the service could read it. */
-export const projectGit = (state: ProjectTargetState, repository?: string) =>
-  taskProjects(state).find((project) => project.repository === repository)?.git;
-
 export interface TaskWorker {
   modelIssue?: string;
   provider: string;

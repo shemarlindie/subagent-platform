@@ -30,6 +30,7 @@
 @import "../shared/forms/form-switch.css";
 @import "../features/tasks/controls/permission-request.css";
 @import "../features/tasks/controls/questions.css";
+@import "../features/tasks/controls/handoff-form.css";
 @import "../features/tasks/controls/task-deletion.css";
 @import "../features/tasks/controls/pending-work.css";
 @import "../features/settings/settings.css";

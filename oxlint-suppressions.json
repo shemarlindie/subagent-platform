@@ -1,14 +1,4 @@
 {
-  "src/panel/features/delegation/delegate-form.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/panel/features/delegation/fields/model-fields.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/panel/shared/components/loading-skeleton/loading-swap.tsx": {
     "complexity": {
       "count": 1

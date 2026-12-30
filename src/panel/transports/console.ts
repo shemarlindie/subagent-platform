@@ -5,6 +5,8 @@ import type { Transport, TransportEvents } from "../app/state/types.ts";
 import { downloadFile } from "../shared/utils/download-file.ts";
 import { decodePanelToolResult } from "./event-decoding.ts";
 
+const LOGIN_PATH = "/api/login";
+
 export class ConsoleTransport implements Transport {
   readonly embedded = false;
   private events?: TransportEvents;
@@ -40,7 +42,7 @@ export class ConsoleTransport implements Transport {
 
     // Authentication rejects a request before any tool runs, so a send was
     // not accepted and its retry identity can go.
-    if (response.status === 401) {
+    if (response.status === 401 && path !== LOGIN_PATH) {
       if (session === this.session) {
         this.stream?.close();
         this.stream = undefined;
@@ -73,7 +75,7 @@ export class ConsoleTransport implements Transport {
   }
 
   async login(token: string) {
-    await this.api("/api/login", { token });
+    await this.api(LOGIN_PATH, { token });
     this.session++;
   }
 

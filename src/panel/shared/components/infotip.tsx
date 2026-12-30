@@ -31,7 +31,7 @@ export function Infotip({
       />
       <Popover.Portal>
         <Popover.Positioner className="tooltip-positioner" sideOffset={6}>
-          {/* The note has nothing to focus, so focus stays on the trigger. */}
+          {/* Keep focus on the trigger. Tab reaches any actions in the note. */}
           <Popover.Popup
             className={
               typeof label === "string"

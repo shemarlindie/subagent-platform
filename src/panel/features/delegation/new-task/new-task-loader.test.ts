@@ -75,6 +75,35 @@ async function advanced() {
   return { controller, transport, draft };
 }
 
+test("Undo revokes only the project grant added by Browse in Advanced task", async () => {
+  const { controller, transport } = await advanced();
+  const repository = "/repo/new";
+
+  transport.handler = (name) => {
+    if (name === "app_browse_project") return { repository };
+
+    if (name === "app_register_project") {
+      return { repository, kind: "repository", grant_revision: "new" };
+    }
+
+    return undefined;
+  };
+
+  assert.equal(await controller.projects.browseForTask(), repository);
+  controller.dismiss();
+  await controller.undo.undo();
+
+  const removal = transport.calls.find(
+    ({ name }) => name === "app_remove_project",
+  );
+
+  assert.deepEqual(removal?.args, {
+    repository,
+    grant_revision: "new",
+    delete_tasks: false,
+  });
+});
+
 const workerReview = (name: string) =>
   name === "start_task"
     ? { project_review: { id: "review", kind: "allow" } }

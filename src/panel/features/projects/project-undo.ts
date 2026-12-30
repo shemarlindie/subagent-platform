@@ -1,5 +1,6 @@
 import type { Project, Snapshot } from "../../app/state/types.ts";
 import { quote, type UndoEntry } from "../../app/state/undo-history.ts";
+import { projectDisplayName } from "./selectors.ts";
 import type { Registration } from "./types.ts";
 
 interface ProjectUndoContext {
@@ -8,12 +9,6 @@ interface ProjectUndoContext {
 }
 
 type Grant = { revision: string | null };
-
-const folderName = (repository: string) =>
-  repository.split(/[\\/]/).findLast(Boolean) ?? repository;
-
-const projectName = (project: Project) =>
-  project.name ?? folderName(project.repository);
 
 /** Project history shares a revision only between steps for the same approval. */
 export function projectUndoSteps(context: ProjectUndoContext) {
@@ -30,7 +25,7 @@ export function projectUndoSteps(context: ProjectUndoContext) {
       {
         repository,
         exact: true,
-        ...(name && name !== folderName(repository) && { name }),
+        ...(name && name !== projectDisplayName({ repository }) && { name }),
       },
     );
 
@@ -64,7 +59,7 @@ export function projectUndoSteps(context: ProjectUndoContext) {
     active.set(project.repository, grant);
 
     return {
-      label: `Added project ${quote(projectName(project))}`,
+      label: `Added project ${quote(projectDisplayName(project))}`,
       undo: () => remove(project.repository, grant),
       redo: () => add(project, grant),
     };
@@ -75,7 +70,7 @@ export function projectUndoSteps(context: ProjectUndoContext) {
     name: string,
   ): UndoEntry | undefined {
     if (!before) return undefined;
-    const was = projectName(before);
+    const was = projectDisplayName(before);
     const now = name.trim();
     if (now === was) return undefined;
 
@@ -105,7 +100,7 @@ export function projectUndoSteps(context: ProjectUndoContext) {
       current?.revision === removed ? current : { revision: removed };
 
     return {
-      label: `Removed project ${quote(projectName(before))}`,
+      label: `Removed project ${quote(projectDisplayName(before))}`,
       toast: true,
       undo: () => add(before, grant),
       redo: () => remove(repository, grant),

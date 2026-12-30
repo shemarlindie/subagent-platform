@@ -1,8 +1,9 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import { TabList } from "../../shared/components/tabs/tab-list.tsx";
 import { useActiveTabInView } from "../../shared/components/tabs/use-active-tab-in-view.ts";
+import { useNarrowPanel } from "../../shared/utils/use-narrow-panel.ts";
 import { SettingsSearchHighlight } from "./search/settings-search-highlight.tsx";
 import { SettingsGroupSwitch } from "./settings-group-switch.tsx";
 
@@ -21,29 +22,8 @@ interface SettingsSectionsProps {
   sections: SettingsSectionView[];
   value: string;
   loading: boolean;
-  searching?: boolean;
+  searching: boolean;
   onValueChange: (section: string) => void;
-}
-
-type Orientation = "horizontal" | "vertical";
-
-function useSettingsTabOrientation(): Orientation {
-  const [orientation, setOrientation] = useState<Orientation>(() =>
-    window.matchMedia("(max-width: 640px)").matches ? "horizontal" : "vertical",
-  );
-
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 640px)");
-
-    const update = () =>
-      setOrientation(media.matches ? "horizontal" : "vertical");
-
-    media.addEventListener("change", update);
-
-    return () => media.removeEventListener("change", update);
-  }, []);
-
-  return orientation;
 }
 
 const groupTabId = (group: string) =>
@@ -89,11 +69,11 @@ export function SettingsSections({
   sections,
   value,
   loading,
-  searching = false,
+  searching,
   onValueChange,
 }: SettingsSectionsProps) {
-  const orientation = useSettingsTabOrientation();
-  const collapsed = orientation === "horizontal";
+  const collapsed = useNarrowPanel();
+  const orientation = collapsed ? "horizontal" : "vertical";
 
   const groupOf = (id: string) =>
     sections.find((section) => section.id === id)?.group;
@@ -117,7 +97,7 @@ export function SettingsSections({
 
   const listRef = useActiveTabInView(value, {
     getTabId: tabId,
-    layoutKey: orientation,
+    layoutKey: loading ? "loading" : orientation,
   });
 
   return (

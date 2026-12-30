@@ -27,18 +27,12 @@ const models: SettingRow = {
       model: {
         path: "models.providers.claude.model",
         label: "Claude model",
-        options: [
-          { value: "", label: "Inherit" },
-          { value: "sonnet", label: "Sonnet" },
-        ],
+        options: [],
       },
       effort: {
         path: "models.providers.claude.reasoning_effort",
         label: "Claude reasoning",
-        options: [
-          { value: "default", label: "Inherit" },
-          { value: "high", label: "high" },
-        ],
+        options: [],
         unsupported: false,
       },
     },
@@ -53,10 +47,7 @@ const taskSection: SettingSection = {
       kind: "select",
       path: "task.workspace_strategy",
       label: "Workspace",
-      options: [
-        { value: "current_repo", label: "Project folder" },
-        { value: "worktree", label: "Isolated worktree" },
-      ],
+      options: [],
     },
     {
       kind: "switch",

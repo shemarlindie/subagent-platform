@@ -31,7 +31,6 @@ export interface SettingsControls {
   register: UseFormRegister<Values>;
 }
 
-/** What rows need from the dialog around them. */
 export const SettingsContext = createContext<{
   /** Opens the section holding a setting path and focuses its field. */
   show(setting: string): void;
@@ -39,7 +38,6 @@ export const SettingsContext = createContext<{
   sectionOf(setting: string): string | undefined;
   /** The paths of the section rendering a row. Links into it stay plain. */
   current: string[];
-  /** The current form values. */
   form: Values;
 }>({
   show: () => {},
@@ -88,7 +86,7 @@ export function Help({ id, parts }: { id: string; parts?: HelpPart[] }) {
 
 interface SettingRowProps extends SettingsControls {
   row: Exclude<SettingRow, { kind: "models" }>;
-  loading?: boolean;
+  loading: boolean;
   searchNoteId?: string;
 }
 
@@ -135,7 +133,7 @@ export function SettingRowView({
   row,
   control,
   register,
-  loading = false,
+  loading,
   searchNoteId,
 }: SettingRowProps) {
   const { form } = useContext(SettingsContext);
@@ -211,7 +209,6 @@ export function SettingRowView({
             autoComplete="off"
             maxLength={row.maxLength}
             disabled={loading}
-            // Checked by the form, like budgets: inactive panels are hidden.
             {...register(name, {
               validate: (value) => validateText(row, value),
             })}

@@ -26,7 +26,6 @@
   flex: none;
   flex-direction: column;
   width: 100%;
-  container-type: inline-size;
 }
 .settings-form-body {
   display: flex;
@@ -114,6 +113,7 @@
 }
 .settings-section-tab-content {
   min-width: 0;
+  container-type: inline-size;
 }
 /* Narrow tabs show a group as one tab, with this switch to pick its section. */
 .settings-group-switch {
@@ -214,20 +214,6 @@
 .setting-reset {
   flex: none;
   font-size: 11px;
-}
-#dialog.dialog:has(.handoff-form) {
-  display: flex;
-  flex-direction: column;
-  height: calc(100dvh - 40px);
-}
-.handoff-form {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  min-height: 0;
-}
-.handoff-form textarea {
-  flex: 1 1 auto;
 }
 /* Asks before closing with unsaved edits. */
 .settings-discard-anchor {
@@ -333,7 +319,7 @@ input[type="number"]::-webkit-inner-spin-button {
 /* Model scopes share one header and note instead of repeating per field. */
 .model-table {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.1fr);
   gap: 6px 8px;
   align-items: center;
   padding: 8px 0 12px;
@@ -381,7 +367,7 @@ input[type="number"]::-webkit-inner-spin-button {
   color: var(--muted);
 }
 
-@container (max-width: 380px) {
+@container (max-width: 460px) {
   .model-table {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
@@ -393,46 +379,14 @@ input[type="number"]::-webkit-inner-spin-button {
     margin-top: 6px;
   }
 }
-.model-id {
-  font:
-    11px ui-monospace,
-    monospace;
-  color: var(--muted);
-}
-
-.project-path-entry {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.project-path-entry input {
-  flex: 1;
-  min-width: 0;
-}
-.project-path-entry button {
-  flex-shrink: 0;
-}
-
-.project-selection {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.project-selection-control {
-  flex: 1;
-  min-width: 0;
-}
-.project-selection > button {
-  flex-shrink: 0;
-}
-
 .search-box.settings-search {
   margin: 0;
 }
 .settings-search-toolbar {
   position: sticky;
-  top: 0;
+  top: var(--settings-heading-height, 54px);
   z-index: 1;
+  padding-top: 12px;
   /* A margin keeps the gap transparent, so content scrolls up to the field. */
   margin-bottom: 16px;
   background: var(--bg);
@@ -490,9 +444,4 @@ input[type="number"]::-webkit-inner-spin-button {
   color: inherit;
   background: color-mix(in srgb, var(--accent) 20%, transparent);
   border-radius: 2px;
-}
-
-.settings-page .settings-search-toolbar {
-  top: var(--settings-heading-height, 54px);
-  padding-top: 12px;
 }

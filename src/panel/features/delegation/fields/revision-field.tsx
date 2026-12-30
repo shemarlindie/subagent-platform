@@ -7,15 +7,15 @@ import type { DelegateValues } from "../delegate-values.ts";
 
 interface RevisionFieldProps {
   form: UseFormReturn<DelegateValues>;
-  disabled?: boolean;
-  loading?: boolean;
+  disabled: boolean;
+  loading: boolean;
 }
 
 /** The commit an isolated worktree starts from. */
 export const RevisionField = memo(function RevisionField({
   form: { register, control },
-  disabled = false,
-  loading = false,
+  disabled,
+  loading,
 }: RevisionFieldProps) {
   const revision = useWatch({ control, name: "revision" });
 

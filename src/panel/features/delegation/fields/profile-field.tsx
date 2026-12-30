@@ -14,9 +14,9 @@ interface ProfileFieldProps {
   form: UseFormReturn<DelegateValues>;
   readiness?: Worker["readiness"];
   workers: Worker[];
-  loading?: boolean;
+  loading: boolean;
   error?: string;
-  disabled?: boolean;
+  disabled: boolean;
 }
 
 /** Advanced keeps model and reasoning overrides across profile changes. */
@@ -24,9 +24,9 @@ export const ProfileField = memo(function ProfileField({
   form: { control },
   readiness,
   workers,
-  loading = false,
+  loading,
   error,
-  disabled = false,
+  disabled,
 }: ProfileFieldProps) {
   const { field } = useController({ control, name: "profile" });
   const profiles = workerProfiles(workers);

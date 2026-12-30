@@ -16,13 +16,13 @@ interface ProjectFieldProps {
   form: UseFormReturn<DelegateValues>;
   projects: Project[];
   allowParent: boolean;
-  loading?: boolean;
-  contextLoading?: boolean;
+  loading: boolean;
+  contextLoading: boolean;
   error?: string;
   contextError?: string;
-  disabled?: boolean;
-  browseDisabled?: boolean;
-  onBrowse?: () => void;
+  disabled: boolean;
+  browseDisabled: boolean;
+  onBrowse: () => void;
 }
 
 // The service checks the canonical path against approved folders at task start.
@@ -38,12 +38,12 @@ export const ProjectField = memo(function ProjectField({
   form: { control },
   projects,
   allowParent,
-  loading = false,
-  contextLoading = false,
+  loading,
+  contextLoading,
   error,
   contextError,
-  disabled = false,
-  browseDisabled = disabled,
+  disabled,
+  browseDisabled,
   onBrowse,
 }: ProjectFieldProps) {
   const value = useWatch({ control, name: "repository" });
@@ -84,8 +84,8 @@ export const ProjectField = memo(function ProjectField({
 
   return (
     <Field id="repository" label="Project">
-      <div className="project-selection">
-        <div className="project-selection-control">
+      <div className="project-path-entry">
+        <div>
           <FormSelect
             searchable
             customValue={allowParent ? projectPath : undefined}
@@ -109,16 +109,14 @@ export const ProjectField = memo(function ProjectField({
             options={options}
           />
         </div>
-        {onBrowse && (
-          <Button
-            disabled={browseDisabled}
-            focusableWhenDisabled
-            onClick={onBrowse}
-            title="Choose and add a repository on the service host"
-          >
-            Browse…
-          </Button>
-        )}
+        <Button
+          disabled={browseDisabled}
+          focusableWhenDisabled
+          onClick={onBrowse}
+          title="Choose and add a repository on the service host"
+        >
+          Browse…
+        </Button>
       </div>
       <FormFieldError message={error} />
       <FormFieldError

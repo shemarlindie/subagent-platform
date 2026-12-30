@@ -29,6 +29,8 @@ import { ProjectWorkerReads } from "../project-worker-reads.ts";
 import { newTaskSessionId } from "./new-task-values.ts";
 import { NewTaskView } from "./new-task-view.tsx";
 
+const claude = { provider: "claude", profiles: [...roles], capabilities: {} };
+
 const readyDefaults = withSetting(
   defaults,
   "providers.claude.permission_mode",
@@ -47,6 +49,11 @@ const ready: NewTaskState = {
   defaults: readyDefaults,
 };
 
+const withDefault = (path: string, value: string) => ({
+  ...ready,
+  defaults: withSetting(readyDefaults, path, value),
+});
+
 function setup(
   newTask: NewTaskState = ready,
   overrides: Partial<Snapshot> = {},
@@ -60,9 +67,7 @@ function setup(
     controller.session.update("newTask", newTaskSessionId(), { draft });
   }
 
-  const workers = overrides.workers ?? [
-    { provider: "claude", profiles: [...roles], capabilities: {} },
-  ];
+  const workers = overrides.workers ?? [claude];
 
   const state: Snapshot = {
     ...controller.getSnapshot(),
@@ -109,11 +114,8 @@ function setup(
 
 test("opening the composer or choosing a project reads its latest workers", async () => {
   const load = vi.spyOn(ProjectWorkerReads.prototype, "load");
-  onTestFinished(() => load.mockRestore());
 
-  const workers = [
-    { provider: "claude", profiles: [...roles], capabilities: {} },
-  ];
+  const workers = [claude];
 
   // Both projects' workers are already shown.
   const { view, user } = setup(
@@ -156,11 +158,7 @@ test("a draft for an unavailable checkout waits for an explicit replacement", as
 });
 
 test("a tagged model waits for its project's workers before starting", async () => {
-  const load = vi
-    .spyOn(ProjectWorkerReads.prototype, "load")
-    .mockResolvedValue();
-
-  onTestFinished(() => load.mockRestore());
+  vi.spyOn(ProjectWorkerReads.prototype, "load").mockResolvedValue();
 
   // The tag names Codex, but only the project’s workers say whether it is enabled.
   const { view, user, start } = setup(
@@ -206,9 +204,7 @@ test("Shift+Enter adds a line instead of sending", async () => {
 
 const haikuOnly: Snapshot["workers"] = [
   {
-    provider: "claude",
-    profiles: [...roles],
-    capabilities: {},
+    ...claude,
     models: [{ value: "haiku", displayName: "Haiku", description: "" }],
     policy: {
       managed: true,
@@ -222,14 +218,7 @@ const haikuOnly: Snapshot["workers"] = [
 
 test("a blocked provider default falls back to the worker’s model", async () => {
   const { view } = setup(
-    {
-      ...ready,
-      defaults: withSetting(
-        readyDefaults,
-        "models.providers.claude.model",
-        "claude-sonnet-5-5",
-      ),
-    },
+    withDefault("models.providers.claude.model", "claude-sonnet-5-5"),
     { workers: haikuOnly },
   );
 
@@ -250,29 +239,25 @@ test("the summary names an allowed model without its provider tag", async () => 
   assert.ok(view.getByRole("button", { name: /^Edit Haiku · / }));
 });
 
+function blockedMode(value: string): Snapshot["workers"] {
+  return [
+    {
+      ...claude,
+      policy: {
+        managed: true,
+        blocked: [
+          { value, fallback: "default", reason: "Disabled by managed policy" },
+        ],
+        notes: [],
+      },
+    },
+  ];
+}
+
 test("a draft's blocked mode shows and sends as the fallback", async () => {
   const { view, user, start } = setup(
     ready,
-    {
-      workers: [
-        {
-          provider: "claude",
-          profiles: [...roles],
-          capabilities: {},
-          policy: {
-            managed: true,
-            blocked: [
-              {
-                value: "auto",
-                fallback: "default",
-                reason: "Disabled by managed policy",
-              },
-            ],
-            notes: [],
-          },
-        },
-      ],
-    },
+    { workers: blockedMode("auto") },
     { profile: "implementer", permission_mode: "auto" },
   );
 
@@ -288,10 +273,7 @@ test("a draft's blocked mode shows and sends as the fallback", async () => {
 
 test("a restored Codex Researcher draft shows and sends its required mode", async () => {
   const composer = setup(
-    {
-      ...ready,
-      defaults: withSetting(readyDefaults, "task.provider", "codex"),
-    },
+    withDefault("task.provider", "codex"),
     {
       workers: [{ provider: "codex", profiles: [...roles], capabilities: {} }],
     },
@@ -389,26 +371,7 @@ test("the inherited permission names its saved mode and keeps its worker in the 
 test("Use saved default names the fallback for a saved mode policy blocks", () => {
   const { view } = setup(
     ready,
-    {
-      workers: [
-        {
-          provider: "claude",
-          profiles: [...roles],
-          capabilities: {},
-          policy: {
-            managed: true,
-            blocked: [
-              {
-                value: "acceptEdits",
-                fallback: "default",
-                reason: "Turned off",
-              },
-            ],
-            notes: [],
-          },
-        },
-      ],
-    },
+    { workers: blockedMode("acceptEdits") },
     { profile: "implementer", permission_mode: "inherit" },
   );
 
@@ -471,14 +434,7 @@ test("restoring a draft resets permissions if the inherited model switches worke
   first.view.unmount();
 
   const { view, user, start, controller } = setup(
-    {
-      ...ready,
-      defaults: withSetting(
-        readyDefaults,
-        "models.profiles.implementer.model",
-        "codex:gpt-x",
-      ),
-    },
+    withDefault("models.profiles.implementer.model", "codex:gpt-x"),
     { workers: claudeAndCodex },
     draft,
   );
@@ -525,14 +481,7 @@ test("switching models resets unsupported reasoning only in the draft", async ()
   }));
 
   const composer = setup(
-    {
-      ...ready,
-      defaults: withSetting(
-        readyDefaults,
-        "models.profiles.implementer.reasoning_effort",
-        "low",
-      ),
-    },
+    withDefault("models.profiles.implementer.reasoning_effort", "low"),
     { workers },
   );
 
@@ -560,6 +509,19 @@ test("switching models resets unsupported reasoning only in the draft", async ()
   );
 });
 
+const runtimeDefault = {
+  value: "default",
+  displayName: "Default",
+  description: "",
+};
+
+const sonnet = {
+  value: "sonnet",
+  resolvedModel: "claude-sonnet-5-5",
+  displayName: "Sonnet 5.5",
+  description: "",
+};
+
 test.for([
   { model: undefined, runs: /^Edit Opus 5\.5 · High reasoning · / },
   { model: "sonnet", runs: /^Edit Sonnet 5\.5 · Low reasoning · / },
@@ -567,25 +529,16 @@ test.for([
   "the composer names the model that runs and its own default reasoning ($model)",
   async ({ model, runs }) => {
     const { view } = setup(
-      {
-        ...ready,
-        defaults: model
-          ? withSetting(readyDefaults, "models.providers.claude.model", model)
-          : readyDefaults,
-      },
+      model ? withDefault("models.providers.claude.model", model) : ready,
       {
         workers: [
           {
-            provider: "claude",
-            profiles: [...roles],
-            capabilities: {},
+            ...claude,
             models: [
               {
-                value: "default",
+                ...runtimeDefault,
                 resolvedModel: "claude-opus-5-5",
                 resolvedEffort: "high",
-                displayName: "Default",
-                description: "",
               },
               {
                 value: "opus",
@@ -594,13 +547,7 @@ test.for([
                 displayName: "Opus 5.5",
                 description: "",
               },
-              {
-                value: "sonnet",
-                resolvedModel: "claude-sonnet-5-5",
-                resolvedEffort: "low",
-                displayName: "Sonnet 5.5",
-                description: "",
-              },
+              { ...sonnet, resolvedEffort: "low" },
             ],
           },
         ],
@@ -615,22 +562,10 @@ test("the composer inherits the managed runtime defaults", async () => {
   const { view } = setup(ready, {
     workers: [
       {
-        provider: "claude",
-        profiles: [...roles],
-        capabilities: {},
+        ...claude,
         models: [
-          {
-            value: "default",
-            resolvedModel: "claude-sonnet-5-5",
-            displayName: "Default",
-            description: "",
-          },
-          {
-            value: "sonnet",
-            resolvedModel: "claude-sonnet-5-5",
-            displayName: "Sonnet 5.5",
-            description: "",
-          },
+          { ...runtimeDefault, resolvedModel: sonnet.resolvedModel },
+          sonnet,
         ],
         // Without a level read from Claude Code, the running model's own
         // level wins over the top-level one.
@@ -655,27 +590,13 @@ test("the composer inherits the managed runtime defaults", async () => {
 
 test("a saved level the model doesn't support reads as Default", async () => {
   const { view } = setup(
-    {
-      ...ready,
-      defaults: withSetting(
-        readyDefaults,
-        "models.providers.claude.reasoning_effort",
-        "high",
-      ),
-    },
+    withDefault("models.providers.claude.reasoning_effort", "high"),
     {
       workers: [
         {
-          provider: "claude",
-          profiles: [...roles],
-          capabilities: {},
+          ...claude,
           models: [
-            {
-              value: "default",
-              displayName: "Default",
-              description: "",
-              supportedEffortLevels: ["low", "medium"],
-            },
+            { ...runtimeDefault, supportedEffortLevels: ["low", "medium"] },
           ],
         },
       ],
@@ -689,20 +610,11 @@ test("a saved level the model doesn't support reads as Default", async () => {
 
 test("a restored reasoning choice above the managed limit resets to Default", async () => {
   const { view, user, start } = setup(
-    {
-      ...ready,
-      defaults: withSetting(
-        readyDefaults,
-        "models.profiles.implementer.reasoning_effort",
-        "high",
-      ),
-    },
+    withDefault("models.profiles.implementer.reasoning_effort", "high"),
     {
       workers: [
         {
-          provider: "claude",
-          profiles: [...roles],
-          capabilities: {},
+          ...claude,
           policy: {
             managed: true,
             blocked: [],
