@@ -16,7 +16,7 @@ import {
 import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
-import type { Projects } from "../../projects/projects.ts";
+import { projectManager, type Projects } from "../../projects/projects.ts";
 import { type Provider } from "../../providers/types.ts";
 import { Settings } from "../../settings/settings.ts";
 import { Visuals } from "../../visuals/visuals.ts";
@@ -563,13 +563,10 @@ export class Control {
   }
 
   private removableProjects(paths: string[]) {
-    if (!this.projects) {
-      throw new Error("Project management is unavailable in this service.");
-    }
-
+    const projects = projectManager(this);
     this.projectGuard.checkAvailable(paths);
 
-    return this.projects;
+    return projects;
   }
 
   /** By default, remove only approvals for folders that are still missing. */

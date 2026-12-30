@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { groupAnswer } from "../../../../shared/projects/project-review.ts";
+import { projectManager } from "../../../features/projects/projects.ts";
 import { tool, type ToolContext } from "./definition.ts";
 
 const pair = groupAnswer.shape.requests.element;
@@ -16,12 +17,33 @@ const permission = pair.extend({
   message: z.string().max(20000).optional(),
 });
 
+const accessAnswer = z.strictObject({
+  type: z.literal("project_access"),
+  request_id: pair.shape.request_id,
+  approved: z.boolean(),
+});
+
+/** Only project decisions can be forwarded through a host confirmation. */
+export const confirmationRequired = z.object({
+  confirmation_required: z.object({
+    message: z.string(),
+    answer: z.union([accessAnswer, groupAnswer]),
+  }),
+  next_step: z.string(),
+});
+
 const project = groupAnswer.extend({ type: z.literal("project_review") });
-const response = z.discriminatedUnion("type", [question, permission, project]);
+
+const response = z.discriminatedUnion("type", [
+  question,
+  permission,
+  project,
+  accessAnswer,
+]);
 
 // MCP tools need an object at the root. The union restricts each type to its own fields.
 const schema = z.strictObject({
-  type: z.enum(["question", "permission", "project_review"]),
+  type: z.enum(["question", "permission", "project_review", "project_access"]),
   ...pair.partial().shape,
   answers: question.shape.answers.optional(),
   approved: permission.shape.approved.optional(),
@@ -34,10 +56,19 @@ export function responseTool(context: ToolContext) {
 
   return tool({
     description:
-      "Answer a pending request. For project_review, send {type, action, requests: [{task_id, request_id}]}. Use the offered action or cancel. Follow pending_response.next_step for consent and server choices. For question, send {type, task_id, request_id, answers} with answers keyed by question. For permission with decision_maker=parent_agent, send {type, task_id, request_id, approved} and optional message.",
+      "Answer a pending request. For project_access, send {type, request_id, approved}. For project_review, send {type, action, requests: [{task_id, request_id}]}. Use the offered action or cancel. Follow pending_response.next_step for consent and server choices. For question, send {type, task_id, request_id, answers} with answers keyed by question. For permission with decision_maker=parent_agent, send {type, task_id, request_id, approved} and optional message.",
     schema,
     run: (raw) => {
       const a = response.parse(raw);
+
+      if (a.type === "project_access") {
+        return projectManager(c).requests.answer(
+          owner,
+          context.host.id,
+          authority,
+          a,
+        );
+      }
 
       if (a.type === "project_review") {
         const { type, ...answer } = a;

@@ -122,7 +122,7 @@ export function toolStructuredContent(d: AnyTool, result: unknown) {
 
   return {
     result,
-    ...(d.panel
+    ...(d.panel && result && typeof result === "object" && "id" in result
       ? { ...taskPanelContext(result as Task), tasks: [result] }
       : {}),
   };

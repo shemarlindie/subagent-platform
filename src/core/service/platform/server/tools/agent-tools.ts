@@ -12,11 +12,11 @@ import {
 import { replyFrom, taskSummary } from "../../../../shared/tasks/task-list.ts";
 import {
   autoRegisterChatProject,
-  chatApprovalError,
   chatProjectAccess,
   currentChatProject,
   sessionProject,
 } from "../../../features/projects/chat-project.ts";
+import { projectManager } from "../../../features/projects/projects.ts";
 import {
   settingsReadOutputSchema,
   settingsUpdateOutputSchema,
@@ -29,7 +29,10 @@ import {
 } from "../../../features/tasks/conversation/message-poll.ts";
 import { pendingResponse } from "../../../features/tasks/input/pending-response.ts";
 import type { SendOptions } from "../../../features/tasks/runtime/send-requests.ts";
-import { RepositoryNotApproved } from "../../../features/workspaces/workspace.ts";
+import {
+  ProjectTargetError,
+  RepositoryNotApproved,
+} from "../../../features/workspaces/workspace.ts";
 import {
   panelContextInput,
   resolvePanelContext,
@@ -52,7 +55,7 @@ const startInput = (session?: true) =>
         ? startSchema.shape.repository
             .optional()
             .describe(
-              "Omit to use and approve the session project. Pass an absolute path for a subfolder, a linked worktree or another approved project root. A path never grants access.",
+              "Omit to use and approve the session project. Pass an absolute path for a subfolder, a linked worktree or another project root. A path never grants access.",
             )
         : startSchema.shape.repository,
       conversation_id: startSchema.shape.conversation_id.nullable(),
@@ -79,6 +82,12 @@ export async function startTaskFromTool(
   const session = host.sessionProject
     ? await sessionProject(c, directory, input.repository)
     : undefined;
+
+  if (session && "review_project" in session) {
+    if (interaction) throw new ProjectTargetError(session.message);
+
+    return session;
+  }
 
   // Answering a settings prompt must not re-add a project the user removed.
   if (!session && typeof interaction !== "object") {
@@ -198,13 +207,24 @@ export function agentTools(context: ToolContext) {
       panel: true,
       conversation: "chat",
       description:
-        "Start a background task from the user's full request in description. If waiting_reason is Waiting for project approval, check pending_response and use respond or Needs you. Keep the task ID and do not start it again. Use attachments for material the worker wouldn't find on its own. To show an existing task, open the panel with its task_id instead of starting another.",
+        "Start a background task from the user's full request in description. Follow pending_response. For project_access, no task exists. Retry once after approval. If a task ID exists, keep it and do not start it again. Use attachments for material the worker wouldn't find on its own. To show an existing task, open the panel with its task_id instead of starting another.",
       schema: startInput(host.sessionProject).extend({
         attachments: attachmentsSchema,
       }),
       run: async (a, { directory }) => {
         const start = await startTaskFromTool(context, authority, directory, a);
-        if ("review_project" in start) throw chatApprovalError(start);
+
+        if ("review_project" in start) {
+          return projectManager(c).requests.open({
+            owner,
+            host: host.id,
+            path: a.repository ?? start.review_project,
+            repository: start.review_project,
+            fallback: start.fallback,
+            target: start.target,
+            decider: () => c.settings.shared(owner).approvals.decider,
+          });
+        }
 
         return { ...start, ...pendingResponse(c, start) };
       },

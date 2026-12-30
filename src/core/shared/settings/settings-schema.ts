@@ -30,7 +30,7 @@ const settingHelp = {
   auto_register_chat:
     "When a chat starts a task, register the chat's local Git root from host directory metadata, never from task paths. Turning this off keeps projects already registered.",
   decider:
-    "Who answers permission requests and project reviews. Parent agent can save folder trust and allow future project MCP servers.",
+    "Who answers permission requests and project reviews. Parent agent can grant lasting access to new projects, save folder trust and allow future project MCP servers.",
   worktree_branch_prefix:
     "Each worktree task works on its own branch, named this prefix followed by the task ID.",
   profile_instructions:

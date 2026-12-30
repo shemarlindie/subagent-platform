@@ -2,10 +2,7 @@ import { lstat, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  reviewableProject,
-  type ProjectAccessRequest,
-} from "../../../shared/projects/project-access.ts";
+import { reviewableProject } from "../../../shared/projects/project-access.ts";
 import type { Control } from "../tasks/runtime/control.ts";
 import { listedWorktrees, worktreeMain } from "../workspaces/checkout.ts";
 import { gitRepositoryRoot, gitWorkTreeRoot } from "../workspaces/git.ts";
@@ -54,13 +51,6 @@ class ChatSubfolderError extends ProjectTargetError {
   override name = "ChatSubfolderError";
 }
 
-/** Only register the host's canonical checkout, preserving any inherited approval. */
-async function registerHostProject(c: Control, root: string) {
-  if (c.projects && !(await approvedFolder(c, root))) {
-    await c.projects.register(root, "repository", true);
-  }
-}
-
 /**
  * Approve the chat's Git root when the task targets it. Only transport
  * metadata can supply the chat directory, which may be a subfolder.
@@ -98,7 +88,7 @@ export async function autoRegisterChatProject(
   }
 
   // Task creation still checks access if automatic registration fails.
-  await registerHostProject(c, root).catch(() => undefined);
+  await c.projects.registerExact(root).catch(() => undefined);
 }
 
 /**
@@ -134,7 +124,7 @@ export async function chatProjectAccess(
   c: Control,
   directory: string | undefined,
   repository: string,
-): Promise<ProjectAccessRequest> {
+) {
   if (c.projects?.registeredKind(repository) === "parent") {
     throw new ProjectTargetError(parentApprovalConflict);
   }
@@ -151,18 +141,10 @@ export async function chatProjectAccess(
 
   if (!reviewableProject(repository)) throw new ProjectTargetError(message);
 
-  return { review_project: repository, message };
-}
+  const request = approvalRequest("open_subagent_platform", repository);
+  const fallback = `${request} If the panel cannot open, give these directions. ${message}`;
 
-export function chatApprovalError({
-  review_project,
-  message,
-}: ProjectAccessRequest) {
-  const request = approvalRequest("open_subagent_platform", review_project);
-
-  return new ProjectTargetError(
-    `${request} If the panel cannot open, give these directions. ${message}`,
-  );
+  return { review_project: repository, message, target: repository, fallback };
 }
 
 const missingSessionProject =
@@ -186,13 +168,18 @@ async function sessionFolder(root: string, actual: string) {
   return undefined;
 }
 
-/** Give Claude the resolved path to show without granting access or changing targets. */
-function needsApproval(repository: string) {
-  const request = approvalRequest("open_panel", repository);
+async function needsApproval(repository: string, target = repository) {
+  await checkApprovalTarget(repository);
 
-  return new ProjectTargetError(
-    `Check the project root. ${request} Keep the same destination.`,
-  );
+  if (!reviewableProject(repository)) {
+    throw new ProjectTargetError(
+      `The panel cannot approve this path: ${JSON.stringify(repository)}`,
+    );
+  }
+
+  const message = approvalRequest("open_panel", repository);
+
+  return { review_project: repository, target, message, fallback: message };
 }
 
 /** Resolve a subfolder of the session checkout or one of its verified worktrees. */
@@ -237,7 +224,7 @@ async function sessionTarget(
     return checkout;
   }
 
-  throw needsApproval(checkout);
+  return needsApproval(checkout, actual);
 }
 
 /** A wrong checkout path or failed Git probe cannot be fixed by approving it again. */
@@ -250,7 +237,7 @@ async function otherProject(c: Control, actual: string) {
       ?.list()
       .filter((row) => within(row.repository, actual));
 
-    if (!roots?.length) throw needsApproval(actual);
+    if (!roots?.length) return needsApproval(actual);
     const exact = roots.find((row) => row.repository === actual);
     if (exact?.kind === "repository") throw error;
 
@@ -268,7 +255,7 @@ async function otherProject(c: Control, actual: string) {
       throw new ProjectTargetError(parentApprovalConflict, { cause: error });
     }
 
-    throw needsApproval(actual);
+    return needsApproval(actual);
   }
 }
 
@@ -298,20 +285,24 @@ export async function sessionProject(
 
   const folder = await sessionFolder(root, actual);
 
-  if (!folder) return { repository: await otherProject(c, actual), alias };
+  if (!folder) {
+    const other = await otherProject(c, actual);
+
+    return typeof other === "string" ? { repository: other, alias } : other;
+  }
 
   const target =
     repository === undefined
       ? root
       : await sessionTarget(c, root, folder, actual);
 
+  if (typeof target !== "string") return target;
+
   if (isPlainParent(c, candidate)) {
     if (target === root) throw new ProjectTargetError(parentApprovalConflict);
-
-    return { repository: target, alias };
+  } else {
+    await c.projects?.registerExact(root);
   }
-
-  await registerHostProject(c, root);
 
   return { repository: target, alias };
 }
@@ -337,7 +328,7 @@ function approvalStep(
   if (git && reviewableProject(repository)) {
     const request = approvalRequest("open_subagent_platform", repository);
 
-    return `${request} The user can choose Allow tasks here in the panel.`;
+    return `Call start_task to request access. For manual approval, use Allow tasks here. ${request}`;
   }
 
   return "Ask the user to use Allow tasks here in the panel before delegating to this project.";
@@ -358,7 +349,7 @@ export async function currentChatProject(
   if (!project) {
     if (session) throw new Error(missingSessionProject);
     throw new Error(
-      "The host supplied no usable local project directory. Use the absolute repository path from the task context. If it needs approval, direct the user to Add project in the panel.",
+      "The host supplied no usable local project directory. Use the absolute repository path from the task context. Use start_task to request access or Add project in the panel for manual approval.",
     );
   }
 

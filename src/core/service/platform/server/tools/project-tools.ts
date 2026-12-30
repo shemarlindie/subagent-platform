@@ -4,6 +4,7 @@ import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { folderDecision } from "../../../../shared/projects/folder-trust.ts";
 import { approvalChange } from "../../../../shared/projects/project-approval.ts";
 import { browseProject } from "../../../features/projects/project-picker.ts";
+import { projectManager } from "../../../features/projects/projects.ts";
 import {
   changeProjectApproval,
   projectApprovals,
@@ -32,14 +33,6 @@ const removal = z
     (a) => a.delete_tasks || !a.delete_agent_task,
     "Provider sessions are removed only with project task data.",
   );
-
-function projectManager(c: Control) {
-  if (!c.projects) {
-    throw new Error("Project management is unavailable in this service.");
-  }
-
-  return c.projects;
-}
 
 /** Resolve a registered project and provide a registration recheck for writes. */
 async function trustTarget(c: Control, provider: string, path: string) {
@@ -141,15 +134,8 @@ export function projectTools(c: Control, owner: string) {
             "Reject a redirected path or a conflicting parent approval.",
           ),
       }),
-      run: async (a) => {
-        if (!c.projects) {
-          throw new Error(
-            "Project registration is unavailable in this service.",
-          );
-        }
-
-        return c.projects.register(a.repository, "repository", a.exact, a.name);
-      },
+      run: ({ repository, ...options }) =>
+        projectManager(c).register(repository, "repository", options),
     }),
     app_browse_project: tool({
       description:

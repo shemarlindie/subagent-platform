@@ -17,6 +17,7 @@ import {
   within,
   type Workspaces,
 } from "../workspaces/workspace.ts";
+import { AccessRequests } from "./access-requests.ts";
 import { ProjectApprovals } from "./approvals.ts";
 import {
   ProjectGit,
@@ -77,9 +78,25 @@ export async function approvedFolder(
     : undefined;
 }
 
+/** Require a registry for operations that manage saved projects. */
+export function projectManager({ projects }: { projects?: Projects }) {
+  if (!projects) {
+    throw new Error("Project management is unavailable in this service.");
+  }
+
+  return projects;
+}
+
+interface Registration {
+  exact?: boolean;
+  name?: string;
+  authorize?: () => void;
+}
+
 /** Saved approvals and the Git checkouts they cover. Task arguments never grant access. */
 export class Projects {
   readonly approvals: ProjectApprovals;
+  readonly requests = new AccessRequests(this);
   private gitStates = new ProjectGit(
     (main, path) => this.linkedCheckoutAllowed(main, path),
     () => this.onChange(false),
@@ -113,12 +130,22 @@ export class Projects {
     return roots;
   }
 
+  /** Preserve existing access, including grants inherited from another checkout. */
+  async registerExact(repository: string, authorize?: () => void) {
+    authorize?.();
+
+    if (await this.resolve(repository).catch(() => undefined)) {
+      return authorize?.();
+    }
+
+    await this.register(repository, "repository", { exact: true, authorize });
+  }
+
   /** An exact approval must not follow a changed link or replace a parent grant. */
   async register(
     path: string,
     kind: "repository" | "parent" = "repository",
-    exact = false,
-    name?: string,
+    { exact, name, authorize }: Registration = {},
   ) {
     if (!isAbsolute(path)) {
       throw new Error("Registration requires an absolute path");
@@ -148,6 +175,7 @@ export class Projects {
 
     // Panels open across an update use already_registered to skip duplicate Undo steps.
     const previous = this.database.transaction(() => {
+      authorize?.();
       const saved = this.registeredKind(actual);
       if (saved === kind) return saved;
       if (exact && saved) throw new ProjectTargetError(parentApprovalConflict);
@@ -167,7 +195,11 @@ export class Projects {
     });
 
     this.refresh();
-    if (previous !== kind) this.onChange(true);
+
+    if (previous !== kind) {
+      this.requests.registered(actual);
+      this.onChange(true);
+    }
 
     return {
       repository: actual,

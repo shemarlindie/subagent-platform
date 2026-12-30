@@ -39,3 +39,17 @@ export async function projectFixture(t: TestContext) {
 
   return { dir, ...openRegistry(), repo, reopen };
 }
+
+/** Change the reviewed folder after the access lookup but before the registry writes. */
+export function beforeRegistration(
+  projects: Projects,
+  change: () => Promise<void>,
+) {
+  const register = projects.register.bind(projects);
+
+  vi.spyOn(projects, "register").mockImplementationOnce(async (...args) => {
+    await change();
+
+    return register(...args);
+  });
+}

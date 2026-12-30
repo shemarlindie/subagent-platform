@@ -49,7 +49,7 @@ export function reviewConfirmation(
   return {
     confirmation_required: { message, answer },
     next_step:
-      "Confirm this exact decision in the host or use Needs you. The task is still waiting.",
+      "Use Needs you if the host cannot confirm this decision. The task is still waiting.",
   };
 }
 

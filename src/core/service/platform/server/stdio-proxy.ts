@@ -1,7 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
-import { z } from "zod";
 
 import type { WslPaths } from "../../../shared/filesystem/wsl-paths.ts";
 import {
@@ -10,7 +9,6 @@ import {
   unwrapToolReply,
   type ToolReply,
 } from "../../../shared/panel/tool-reply.ts";
-import { groupAnswer } from "../../../shared/projects/project-review.ts";
 import { MAX_UPDATE_WAIT_MS } from "../../../shared/tasks/conversation/drafts.ts";
 import { MAX_MESSAGE_WAIT_SECONDS } from "../../features/tasks/conversation/message-poll.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
@@ -31,10 +29,7 @@ import {
   toolStructuredContent,
   withConversation,
 } from "./tools.ts";
-
-const confirmationRequired = z.object({
-  confirmation_required: z.object({ message: z.string(), answer: groupAnswer }),
-});
+import { confirmationRequired } from "./tools/response.ts";
 
 /** A cancelled tool call must also dismiss its outstanding host confirmation. */
 async function confirmProject(
@@ -227,21 +222,20 @@ export async function runStdioProxy({
         const confirmation =
           tool === "respond" && "result" in reply
             ? confirmationRequired.safeParse(reply.result).data
-                ?.confirmation_required
             : undefined;
 
         if (confirmation) {
-          if (
-            !(await confirmProject(server, confirmation.message, extra.signal))
-          ) {
+          const { message, answer } = confirmation.confirmation_required;
+
+          if (!(await confirmProject(server, message, extra.signal))) {
             return toolError(
-              "No confirmation received. Check the current review in Needs you.",
+              "No confirmation received. " + confirmation.next_step,
             );
           }
 
           reply = await forwardTool(
             "app_respond",
-            { type: "project_review", ...confirmation.answer },
+            "type" in answer ? answer : { type: "project_review", ...answer },
             extra,
           );
         }

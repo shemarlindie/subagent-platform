@@ -9,6 +9,7 @@ import { PartialDeletionError } from "../../../../shared/tasks/deletion-error.ts
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { withPendingWork } from "../../../../shared/tasks/pending-work.ts";
 import { pathSymlinks } from "../../../platform/filesystem/path-symlinks.ts";
+import { projectManager } from "../../projects/projects.ts";
 import type { Control } from "./control.ts";
 
 const unavailable = (message: string) => ({ available: false, message });
@@ -46,11 +47,7 @@ export class DeletionSelection {
   private async checkMissing(repository?: string) {
     if (typeof this.scope === "string" || Array.isArray(this.scope)) return;
 
-    if (!this.c.projects) {
-      throw new Error("Project management is unavailable in this service.");
-    }
-
-    await this.c.projects.missingRegistrations(
+    await projectManager(this.c).missingRegistrations(
       repository ? [repository] : this.scope.missing,
       true,
     );
