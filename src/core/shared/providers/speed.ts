@@ -21,7 +21,7 @@ const STANDARD: SpeedChoice = {
   description: "Normal speed and cost",
 };
 
-/** Keep withdrawn speeds in use so they can be turned off. */
+/** List Standard, faster speeds and any withdrawn speeds still in use. */
 export function allSpeeds(faster: SpeedChoice[], inUse: string[]) {
   const choices = [STANDARD, ...faster];
 

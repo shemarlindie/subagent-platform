@@ -171,7 +171,7 @@ export function settingsSections(
         input.catalogs.find(({ provider }) => provider === id)?.models ?? [];
 
       // A fixture can borrow another provider’s settings without its model defaults.
-      const rows = (input.modelProviders ?? providers).includes(id)
+      const rows = providers.includes(id)
         ? settings.rows.toSpliced(1, 0, speedRow(id, metadata, models, values))
         : settings.rows;
 

@@ -11,7 +11,7 @@ import { settingAt } from "./setting-path.ts";
 export const speedPath = (provider: string) =>
   `${modelScopePath(provider)}.speed`;
 
-/** Default and Standard are distinct choices even before the catalog loads. */
+/** A provider’s speed menu offers Default and Standard even before discovery. */
 export function speedRow(
   provider: string,
   { cliName, displayName }: ProviderMetadata,
