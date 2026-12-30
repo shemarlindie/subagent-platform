@@ -34,11 +34,11 @@ export class SessionPrompts {
   async newSessionReason(
     t: Task,
     provider: Provider,
-    ownerWorker: string,
+    sessionOwner: string,
   ): Promise<NewSessionReason | undefined> {
     if (!t.session_id) return "no_session";
 
-    if (t.session_owner !== ownerWorker || !t.session_state_ref) {
+    if (t.session_owner !== sessionOwner || !t.session_state_ref) {
       if (provider.retainsExecution) {
         throw new Error(
           "The saved session owner or state reference could not be verified.",
