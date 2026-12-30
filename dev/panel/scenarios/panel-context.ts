@@ -55,9 +55,7 @@ function resolveCheckout(
   const target = tasksOf(options).find((task) => task.id === args.task_id);
 
   const directory =
-    args.task_id === undefined &&
-    args.conversation_id !== null &&
-    !args.repository
+    args.task_id === undefined && !args.repository
       ? directoryPath(args.host_directory)
       : undefined;
 
@@ -91,7 +89,8 @@ function resolveCheckout(
     ? target.project
     : projects.find((row) => row.repository === repository)?.project;
 
-  const candidate = host ? undefined : directory;
+  const candidate =
+    host || args.conversation_id === null ? undefined : directory;
 
   return { target, source, project, repository, candidate, conversation };
 }

@@ -209,7 +209,7 @@ function replyLimit(value: number, current: number) {
     : current;
 }
 
-/** Apply controls for a turn's timing, failure, cost and continuation. */
+/** Apply turn controls and pass SDK markers to the event builder. */
 function setTurnOption(
   scenarios: FixtureScenarios,
   kind: string,
