@@ -43,18 +43,13 @@ export function useTaskSubmit({
   const setPrompt = (next?: StartPrompt) =>
     controller.newTasks.setPrompt(draft.request, next);
 
-  function start(
-    decision?: StartDecision,
-    event?: SubmitEvent<HTMLFormElement>,
-  ) {
-    void form.handleSubmit((values) => send(values, decision, setPrompt))(
-      event,
-    );
-  }
-
   function submit(event?: SubmitEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (canSubmit) start(undefined, event);
+    if (!canSubmit) return;
+
+    void form.handleSubmit((values) => send(values, undefined, setPrompt))(
+      event,
+    );
   }
 
   if (!prompt || prompt.scope !== scopeVersion) {
@@ -69,8 +64,10 @@ export function useTaskSubmit({
   };
 
   const choose = (answer: StartDecision["answer"]) => {
-    if (answer.action === "cancel") dismiss();
-    else start({ ...prompt, answer });
+    if (answer.action === "cancel") return dismiss();
+
+    // The service rechecks the pinned start. A newer catalog can invalidate the hidden form.
+    void send(form.getValues(), { ...prompt, answer }, setPrompt);
   };
 
   const reviewDialog = (

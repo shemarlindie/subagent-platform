@@ -6,30 +6,30 @@ import {
   type UseFormReturn,
 } from "react-hook-form";
 
-import type { Worker } from "../../../app/state/types.ts";
+import type { DialogReadStatus, Worker } from "../../../app/state/types.ts";
 import { AsyncControl } from "../../../shared/forms/async-control.tsx";
 import { FormSwitch } from "../../../shared/forms/form-switch.tsx";
 import { costNote, validateCost, validateCostMode } from "../budget-limits.ts";
+import { fieldState } from "../delegate-reads.ts";
 import type { DelegateValues } from "../delegate-values.ts";
 
 interface BudgetFieldsProps {
   form: UseFormReturn<DelegateValues>;
   provider?: Worker;
-  settingsReady?: boolean;
-  workersReady?: boolean;
-  settingsLoading?: boolean;
+  settings: DialogReadStatus;
+  workers: DialogReadStatus;
 }
 
 export const BudgetFields = memo(function BudgetFields({
   form: { register, control },
   provider,
-  settingsReady = true,
-  workersReady = true,
-  settingsLoading = false,
+  settings,
+  workers,
 }: BudgetFieldsProps) {
   const { errors } = useFormState({ control, name: ["costMode", "cost"] });
   const [mode, cost] = useWatch({ control, name: ["costMode", "cost"] });
-  const disabled = !settingsReady || !workersReady;
+  const { disabled } = fieldState(settings, workers);
+  const settingsLoading = settings === "loading";
   const limited = mode === "limited";
   const describedBy = "cost-note budget-error";
   const error = errors.costMode?.message ?? errors.cost?.message;
@@ -86,7 +86,7 @@ export const BudgetFields = memo(function BudgetFields({
         </div>
       </div>
       <p id="cost-note" className="help">
-        {!error && costNote(provider, workersReady, mode)}
+        {!error && costNote(provider, workers === "ready", mode)}
       </p>
       <div id="budget-error" className="form-error" role="alert">
         {error}

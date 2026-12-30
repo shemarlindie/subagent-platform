@@ -469,3 +469,16 @@ footer:has(> .project-servers) {
 .dialog[data-kind="checkout-list"] .select-empty {
   text-align: center;
 }
+
+.project-path-entry {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.project-path-entry > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.project-path-entry > button {
+  flex-shrink: 0;
+}

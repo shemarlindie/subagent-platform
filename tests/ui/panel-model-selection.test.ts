@@ -118,16 +118,16 @@ test("discovered model metadata offers suggestions, and an unsupported inherited
   assert.ok(!("reasoning_effort" in args));
 });
 
+const noEffortDefault = {
+  value: "default",
+  displayName: "Runtime default",
+  description: "",
+  supportsEffort: false,
+};
+
 test("runtime default model metadata blocks unsupported effort and permits native default reasoning", async (t) => {
   const panel = await setupDelegate(t, (transport) =>
-    configureModelDefaults(transport, {}, [
-      {
-        value: "default",
-        displayName: "Runtime default",
-        description: "",
-        supportsEffort: false,
-      },
-    ]),
+    configureModelDefaults(transport, {}, [noEffortDefault]),
   );
 
   const { user } = panel;
@@ -172,9 +172,23 @@ test("unknown model metadata keeps generic reasoning choices and accepts custom 
   assert.equal(call.args.reasoning_effort, "high");
 });
 
-test("model selection retains unsupported effort on Claude and blocks submission until corrected", async (t) => {
+test("Advanced task validates effort before submission and keeps it through approval", async (t) => {
   const panel = await setupDelegate(t);
-  const { user } = panel;
+  const { user, transport } = panel;
+  const repository = "/repo/a";
+
+  transport.handlers.start_task = async () => ({
+    project_review: {
+      id: "ask",
+      group: "group",
+      kind: "allow",
+      provider: "claude",
+      repository,
+      source: repository,
+      offer_servers: true,
+    },
+  });
+
   await screen.findByRole("dialog");
   await enterTask(user, "Investigate effort selection");
   const model = screen.getByLabelText("Model");
@@ -196,6 +210,21 @@ test("model selection retains unsupported effort on Claude and blocks submission
 
   assert.ok(!("model" in args));
   assert.equal(args.reasoning_effort, "high");
+
+  const answer = await screen.findByRole("button", { name: "Allow and start" });
+
+  await user.click(screen.getByRole("checkbox", { name: /Also allow/ }));
+  const update = catalogUpdates(panel, "claude");
+
+  await update({ models: [noEffortDefault] });
+  await user.click(answer);
+
+  await waitFor(() =>
+    assert.deepEqual(transport.callsFor("start_task")[1]?.args, {
+      ...args,
+      project_answer: { action: "allow", request_id: "ask", servers: false },
+    }),
+  );
 });
 
 test("model selection updates role and provider defaults while preserving explicit drafts", async (t) => {

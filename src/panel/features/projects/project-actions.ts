@@ -260,9 +260,12 @@ export class ProjectActions {
         return picked.repository;
       }
 
-      const registered = await this.registerAndList(picked.repository);
+      const registered = await this.registerAndList(
+        picked.repository,
+        "manual",
+      );
 
-      return active() ? registered.repository : undefined;
+      return active() ? registered : undefined;
     } catch (error) {
       if (active()) this.patch({ formError: errorMessage(error) });
     } finally {
@@ -273,7 +276,7 @@ export class ProjectActions {
   }
 
   /** Refresh the registry after a write and use a newly approved chat folder for New task. */
-  private async registerAndList(repository: string) {
+  private async registerAndList(repository: string, source: "manual" | "task") {
     const scope = this.state().scopeVersion;
 
     const result = await this.context.tool<Registration>(
@@ -283,6 +286,8 @@ export class ProjectActions {
       },
     );
 
+    // A manual grant can be undone even if the following list read fails.
+    if (source === "manual") this.recordAddition(result);
     const registered = result.repository;
 
     // A shared read can predate the registration.
@@ -312,7 +317,7 @@ export class ProjectActions {
       });
     }
 
-    return result;
+    return registered;
   }
 
   /** Add the chat project the user chose in New task before its task starts. */
@@ -327,7 +332,7 @@ export class ProjectActions {
       return;
     }
 
-    await this.registerAndList(repository);
+    await this.registerAndList(repository, "task");
   }
 
   /** A replay must wait for a registry read started after this launch. */
@@ -429,9 +434,7 @@ export class ProjectActions {
     let registered: string | undefined;
 
     await this.context.submit(async () => {
-      const result = await this.registerAndList(repository);
-      registered = result.repository;
-      this.recordAddition(result);
+      registered = await this.registerAndList(repository, "manual");
     });
 
     if (

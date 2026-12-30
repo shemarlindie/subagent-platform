@@ -87,3 +87,8 @@
   flex: 1;
   min-width: 0;
 }
+
+.model-id {
+  font: 11px var(--font-mono);
+  color: var(--muted);
+}

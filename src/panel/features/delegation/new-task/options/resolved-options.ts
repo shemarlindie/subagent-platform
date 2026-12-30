@@ -44,24 +44,21 @@ export function resolvedOptions(
     : undefined;
 
   const models = worker.info?.models ?? [];
-  const inherited = resolved?.model;
+  const inherited = resolved?.inherited;
 
   return {
     models,
     model:
-      inherited &&
+      inherited?.value &&
       modelChipLabel(
-        models,
+        inherited.models,
         workers,
-        worker.provider ? taggedModel(worker.provider, inherited) : inherited,
+        inherited.provider
+          ? taggedModel(inherited.provider, inherited.value)
+          : inherited.value,
       ),
-    reasoning: resolved?.reasoning,
+    ...resolved,
     supported: resolved?.supported ?? [],
-    cap: resolved?.cap,
-    speeds: resolved?.speeds,
-    canValidate: resolved?.canValidate,
-    removed: resolved?.removed,
-    speed: resolved?.speed,
     modelsFooter: modelsFooter(workers),
   };
 }

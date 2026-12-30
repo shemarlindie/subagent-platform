@@ -22,7 +22,7 @@ import {
   modelIdFits,
 } from "../../../core/shared/tasks/model.ts";
 import type { Defaults, Worker } from "../../app/state/types.ts";
-import type { TaskWorker } from "./delegation.ts";
+import { taskWorker, type TaskWorker } from "./delegation.ts";
 
 function catalogState(
   worker: Worker | undefined,
@@ -36,29 +36,46 @@ function catalogState(
   };
 }
 
-/**
- * Resolve the inherited model and the reasoning and speed options for the
- * selected model. Profile settings take precedence over provider defaults.
- */
+function savedModel(defaults: Defaults, workers: Worker[], worker: TaskWorker) {
+  const { provider, info } = worker;
+  const saved = resolveModelDefaults(defaults, worker, workers);
+  const models = info?.models ?? [];
+
+  return {
+    provider,
+    models,
+    model: inheritedModel(info?.policy, models, saved.model),
+    effort: saved.reasoning_effort,
+  };
+}
+
+/** The model a blank field inherits and the options for the model that runs. */
 export function modelDefaults(
   defaults: Defaults,
   workers: Worker[],
-  { provider, profile, info: workerInfo }: TaskWorker,
+  worker: TaskWorker,
   selectedModel: string,
 ) {
-  const policy = workerInfo?.policy;
-  const saved = resolveModelDefaults(defaults, { provider, profile }, workers);
+  const { provider, profile, info: workerInfo } = worker;
+  const saved = savedModel(defaults, workers, worker);
+  const selected = selectedModel.trim();
 
-  const models = workerInfo?.models ?? [];
+  // Clearing a model can switch workers. Only the fallback label follows that worker.
+  const fallback = selected
+    ? taskWorker({ profile, model: "" }, defaults, workers)
+    : worker;
 
-  const inherited = inheritedModel(policy, models, saved.model);
+  const inherited =
+    fallback.provider === provider
+      ? saved
+      : savedModel(defaults, workers, fallback);
 
-  const runs = splitModel(selectedModel.trim()).model || inherited || "default";
+  const runs = splitModel(selected).model || saved.model || "default";
 
   const { metadata, supported, inherit, cap } = modelReasoning(
-    models,
+    saved.models,
     runs,
-    policy,
+    workerInfo?.policy,
     providerMetadata(provider, workerInfo?.metadata)?.defaultEffortLevels,
   );
 
@@ -67,8 +84,12 @@ export function modelDefaults(
 
   return {
     provider,
-    model: inherited ?? defaultModelName(models),
-    reasoning: inherit(saved.reasoning_effort),
+    inherited: {
+      provider: inherited.provider,
+      models: inherited.models,
+      value: inherited.model ?? defaultModelName(inherited.models),
+    },
+    reasoning: inherit(saved.effort),
     workerInfo,
     ...catalogState(workerInfo, runs, metadata),
     metadata,

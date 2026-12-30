@@ -96,6 +96,14 @@ export function applyDelegateRead<T extends NewTaskState>(
   };
 }
 
+/** A field waits for all its reads. Failed reads keep it disabled without a spinner. */
+export function fieldState(...reads: DialogReadStatus[]) {
+  return {
+    disabled: reads.some((read) => read !== "ready"),
+    loading: reads.includes("loading"),
+  };
+}
+
 /** True once every read is ready and settings supplied defaults. */
 export function delegateReadsReady(state: NewTaskState) {
   return (

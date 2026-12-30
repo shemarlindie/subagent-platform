@@ -15,8 +15,6 @@ import {
 import { scalarText } from "../../../core/shared/text.ts";
 import type { SettingsDocument } from "./types.ts";
 
-/** Form logic for the settings dialog: values in and out, summaries, resets. */
-
 export type { HelpPart, ModelScope, ProseSetting, SettingRow, SettingSection };
 
 /** Form state keeps every value as a string, keyed by `fieldName`. */
@@ -159,9 +157,9 @@ export function activeSection(
   selection: string,
   sections: ReadonlyArray<Pick<SettingSection, "id">>,
 ): string | undefined {
-  const ids = new Set(sections.map((section) => section.id));
-
-  return (ids.has(selection) ? selection : undefined) ?? sections[0]?.id;
+  return sections.some(({ id }) => id === selection)
+    ? selection
+    : sections[0]?.id;
 }
 
 export const helpId = (path: string) => `setting-${fieldName(path)}-help`;

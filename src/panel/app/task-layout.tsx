@@ -19,6 +19,7 @@ import {
   canAnimate,
   MOTION,
 } from "../shared/components/motion/motion-utils.ts";
+import { useNarrowPanel } from "../shared/utils/use-narrow-panel.ts";
 import {
   pageStorage,
   readString,
@@ -48,20 +49,7 @@ function saveWidth(width: number) {
 /** Responsive layout and desktop list state, shared by the layout and header. */
 export function useTaskRail() {
   const panelRef = usePanelRef();
-
-  const [narrow, setNarrow] = useState(
-    () => window.matchMedia("(max-width: 640px)").matches,
-  );
-
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 640px)");
-    const update = () => setNarrow(media.matches);
-
-    media.addEventListener("change", update);
-
-    return () => media.removeEventListener("change", update);
-  }, []);
-
+  const narrow = useNarrowPanel();
   const panelElementRef = useRef<HTMLDivElement>(null);
   const motionTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 

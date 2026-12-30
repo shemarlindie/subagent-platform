@@ -156,6 +156,11 @@ test("console authentication failure requests login, rejects sends, and server f
   expect(failure).toBeInstanceOf(SendRejectedError);
   expect(failure).toHaveProperty("message", "Connect the console to continue.");
   assert.equal(observed.counts().logins, 1);
+
+  response = Response.json({ error: "Invalid console token" }, { status: 401 });
+  await assert.rejects(transport.login("invalid"), /Invalid console token/);
+  assert.equal(observed.counts().logins, 1);
+
   response = Response.json({ error: "Project unavailable" }, { status: 500 });
 
   await assert.rejects(transport.tool("list_projects"), /Project unavailable/);

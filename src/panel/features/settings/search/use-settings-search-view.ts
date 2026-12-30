@@ -1,60 +1,41 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-/** Keep browsing position separate from the temporary search-results view. */
+/** Keep browsing position separate from the temporary search results. */
 export function useSettingsSearchView(form: RefObject<HTMLFormElement | null>) {
   const [query, updateQuery] = useState("");
   const active = query.trim().length > 0;
-  const saved = useRef<{ element: HTMLElement; top: number }[]>([]);
-  const previous = useRef(false);
+  const saved = useRef<{ page: HTMLElement; top: number } | null>(null);
 
   const setQuery = (next: string) => {
-    // Capture when searching starts, since focusing the field can precede scrolling.
+    // Capture on the first edit. The user can scroll after focusing the field.
     if (!active && next.trim()) {
-      const body = form.current?.querySelector<HTMLElement>(
-        ".settings-form-body",
-      );
-
       const page = form.current?.closest<HTMLElement>(".page-frame");
-
-      saved.current = [body, page].flatMap((element) =>
-        element ? [{ element, top: element.scrollTop }] : [],
-      );
+      if (page) saved.current = { page, top: page.scrollTop };
     }
 
     updateQuery(next);
   };
 
   useLayoutEffect(() => {
-    const restoring = previous.current && !active;
-    previous.current = active;
-    if (!restoring) return;
+    if (active || !saved.current) return;
+    const { page, top } = saved.current;
+    saved.current = null;
+    page.scrollTop = top;
 
-    for (const { element, top } of saved.current) element.scrollTop = top;
-
-    // Panels that search closed animate open again, so the browser clamps the
-    // position until they regain their height. Restore as their content grows,
+    // The browser clamps the position while panels reopen. Retry as they grow
     // unless the user has scrolled since.
-    let pending = saved.current
-      .filter(({ element, top }) => element.scrollTop !== top)
-      .map((target) => ({ ...target, clamped: target.element.scrollTop }));
-
-    // Sections grow inside the form body in both the page and the dialog.
+    let clamped = page.scrollTop;
     const sections = form.current?.querySelector(".settings-sections-layer");
 
-    if (!pending.length || !sections || typeof ResizeObserver === "undefined") {
+    if (clamped === top || !sections || typeof ResizeObserver === "undefined") {
       return;
     }
 
     const observer = new ResizeObserver(() => {
-      pending = pending.filter((target) => {
-        if (target.element.scrollTop !== target.clamped) return false;
-        target.element.scrollTop = target.top;
-        target.clamped = target.element.scrollTop;
-
-        return target.clamped !== target.top;
-      });
-
-      if (!pending.length) observer.disconnect();
+      if (page.scrollTop !== clamped) return observer.disconnect();
+      page.scrollTop = top;
+      clamped = page.scrollTop;
+      if (clamped === top) observer.disconnect();
     });
 
     observer.observe(sections);

@@ -1,9 +1,7 @@
 import { providerName } from "../../../../../panel/features/providers/provider-name.ts";
 import {
-  expiringSignIn,
+  dismissUntil,
   hiddenUntilKey,
-  HIDE_MS,
-  SIGN_IN_WARNING_MS,
   signInWarning,
 } from "../../../../../panel/features/providers/sign-in-expiry.ts";
 import type { Worker } from "../../../../../panel/features/providers/types.ts";
@@ -18,38 +16,29 @@ import { inlineCode, readinessMessage } from "./readiness-message.tsx";
 /** Says when a worker's sign-in ends, until the user hides it for a day. */
 function SignInNotice({ worker }: { worker: Worker }) {
   const { storage, host, state } = view();
-  const { readiness } = worker;
-  if (!readiness?.ready || !readiness.credential_expires_at) return null;
   const key = hiddenUntilKey(worker.provider);
-  const expires = Date.parse(readiness.credential_expires_at);
 
-  const show = Math.max(
-    expires - SIGN_IN_WARNING_MS,
+  const { next, notice } = signInWarning(
+    worker,
     Number(storage.getItem(key)) || 0,
+    state.host,
   );
 
-  if (Date.now() < show) {
-    redrawAt(show);
-
-    return null;
-  }
-
-  const signIn = expiringSignIn(worker);
-  if (!signIn) return null;
-  if (!signIn.expiry.ended) redrawAt(expires);
+  if (next !== undefined) redrawAt(next);
+  if (!notice) return null;
 
   return (
     <Notice
       tone="warning"
       message={[
-        `${signInWarning(signIn, state.host)} `,
-        inlineCode(signIn.command),
+        `${notice.message} `,
+        inlineCode(notice.command),
         " in a terminal to sign in again.",
       ]}
       dismiss={{
         id: `sign-in-dismiss-${worker.provider}`,
         onPress: () => {
-          storage.setItem(key, String(Date.now() + HIDE_MS));
+          storage.setItem(key, String(dismissUntil()));
           host.redraw();
         },
       }}

@@ -35,7 +35,7 @@ export function groupTasksByProject(
 export function projectDisplayName(
   project: Pick<Project, "name" | "repository">,
 ) {
-  const pathName = project.repository.split(/[\\/]/).filter(Boolean).at(-1);
+  const pathName = project.repository.split(/[\\/]/).findLast(Boolean);
 
   return project.name || pathName || project.repository;
 }
