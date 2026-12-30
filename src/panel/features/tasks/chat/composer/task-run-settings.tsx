@@ -1,4 +1,4 @@
-import { Fragment, memo } from "react";
+import { Fragment, memo, type Ref } from "react";
 
 import { STANDARD_SPEED } from "../../../../../core/shared/providers/speed.ts";
 import { titleCase, withFinalPeriod } from "../../../../../core/shared/text.ts";
@@ -14,11 +14,12 @@ import { PromptCacheTimer } from "./prompt-cache-timer.tsx";
 import { runSettings } from "./run-settings.ts";
 import { TaskSettingsPopover } from "./task-settings-popover.tsx";
 
-type TaskRunSettingsProps = { task: Task };
+type TaskRunSettingsProps = { task: Task; ref?: Ref<HTMLUListElement> };
 
 /** Show the task settings beside the composer and explain overrides in the popover. */
 export const TaskRunSettings = memo(function TaskRunSettings({
   task,
+  ref,
 }: TaskRunSettingsProps) {
   const workers = useSnapshot((state) => state.workers);
 
@@ -53,7 +54,7 @@ export const TaskRunSettings = memo(function TaskRunSettings({
     .join(" ");
 
   return (
-    <ul className="task-run-settings" aria-label="Task settings">
+    <ul ref={ref} className="task-run-settings" aria-label="Task settings">
       <PromptCacheTimer task={task} />
       <ContextUsageMeter task={task} />
       <li className="task-run-summary-item">

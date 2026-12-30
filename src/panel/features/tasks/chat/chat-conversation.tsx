@@ -58,8 +58,9 @@ export function ChatConversation({
           agents={agents}
           plan={plan}
           onPlanResize={onPlanResize}
-        />
-        {children}
+        >
+          {children}
+        </ChatProgress>
       </div>
     </>
   );

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 
 import { useSnapshot } from "../../../app/state/controller-context.tsx";
 import type { Task } from "../../../app/state/types.ts";
@@ -8,7 +8,11 @@ import { statusTone } from "../list/task-status.ts";
 import { PlanCard, type PlanDisclosure } from "../plan/plan-card.tsx";
 import { chatStatus } from "./chat-model.ts";
 
+const ChatStatusContext =
+  createContext<ReturnType<typeof chatStatus>>(undefined);
+
 type ChatProgressProps = {
+  children: ReactNode;
   task?: Task;
   agents: ReactNode;
   plan?: PlanDisclosure;
@@ -16,8 +20,9 @@ type ChatProgressProps = {
   onPlanResize?: () => void;
 };
 
-/** The worker's plan and what it is doing now, above the composer. */
+/** Share one activity calculation between the plan and the composer. */
 export function ChatProgress({
+  children,
   task,
   agents,
   plan,
@@ -47,16 +52,24 @@ export function ChatProgress({
           </Presence>
         )}
       </div>
-      <div className="chat-working" role="status" aria-atomic="true">
-        {status && (
-          <>
-            <TaskStatusIcon tone={statusTone(status.kind)} />
-            <span className="text-ellipsis" title={status.label}>
-              {status.label}
-            </span>
-          </>
-        )}
-      </div>
+      <ChatStatusContext value={status}>{children}</ChatStatusContext>
     </>
+  );
+}
+
+/** Keep the live region mounted when idle and during pending actions. */
+export function ChatWorking({ feedback }: { feedback?: string }) {
+  const status = useContext(ChatStatusContext);
+  const label = feedback ?? status?.label;
+
+  return (
+    <div className="chat-working" role="status" aria-atomic="true">
+      {status && <TaskStatusIcon tone={statusTone(status.kind)} />}
+      {label && (
+        <span className="text-ellipsis" title={label}>
+          {label}
+        </span>
+      )}
+    </div>
   );
 }

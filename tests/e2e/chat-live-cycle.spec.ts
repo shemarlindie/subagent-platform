@@ -5,7 +5,13 @@ import {
   scrollChatUp,
   startTaskWithReply,
 } from "./console-actions.ts";
-import { expect, requiredAttribute, test, visibleBox } from "./fixtures.ts";
+import {
+  expect,
+  requiredAttribute,
+  test,
+  visibleBox,
+  waitForMotionToFinish,
+} from "./fixtures.ts";
 
 test.use({ reducedMotion: "no-preference" });
 
@@ -180,5 +186,23 @@ for (const width of [1280, 420]) {
       const current = await visibleBox(anchor);
       expect(Math.abs(current.y - start.y)).toBeLessThanOrEqual(1);
     }
+
+    await page.getByRole("button", { name: "Hide composer" }).click();
+    const stop = page.getByRole("button", { name: "Stop the turn" });
+    const settings = page.getByRole("list", { name: "Task settings" });
+    await waitForMotionToFinish(stop);
+    await waitForMotionToFinish(settings);
+    const icon = await visibleBox(stop.locator("svg"));
+    const before = await visibleBox(settings);
+
+    expect(
+      Math.abs(icon.x + icon.width - before.x - before.width),
+    ).toBeLessThanOrEqual(1);
+
+    expect(icon.y + icon.height).toBeLessThan(before.y);
+
+    cycle.refresh(laterTurn + 28_000);
+    await expect(stop).toHaveCount(0);
+    expect(await visibleBox(settings)).toEqual(before);
   });
 }

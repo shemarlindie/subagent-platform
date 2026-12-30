@@ -11,7 +11,6 @@ export function useListMotion(
   ref: RefObject<HTMLElement | null>,
   attribute: string,
   key: unknown,
-  duration: number = MOTION.slow,
 ) {
   const tops = useRef(new Map<string, number>());
 
@@ -41,7 +40,7 @@ export function useListMotion(
       animations.push(
         element.animate(
           [{ transform: `translateY(${old - top}px)` }, { transform: "none" }],
-          { duration, easing: MOTION.easing },
+          { duration: MOTION.slow, easing: MOTION.easing },
         ),
       );
     }
@@ -49,5 +48,5 @@ export function useListMotion(
     tops.current = next;
 
     return () => animations.forEach((animation) => animation.cancel());
-  }, [ref, attribute, key, duration]);
+  }, [ref, attribute, key]);
 }

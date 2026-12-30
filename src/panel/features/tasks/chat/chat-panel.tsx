@@ -20,11 +20,10 @@ import { NEW_MESSAGES_ID } from "../unread/new-messages.ts";
 import { useMarkRead } from "../unread/use-mark-read.ts";
 import { useNewMessagesFrom } from "../unread/use-new-messages-from.ts";
 import { ChatConversation } from "./chat-conversation.tsx";
-import { composerMode, draftRow } from "./chat-model.ts";
+import { draftRow } from "./chat-model.ts";
 import { Composer } from "./composer/composer.tsx";
 import { fileNumberFormat, gitSetup } from "./files/file-summary.ts";
 import { TurnFilesContext } from "./files/turn-files.tsx";
-import { MessageQueue } from "./queue/message-queue.tsx";
 
 type ChatPanelProps = { task?: Task; taskId: string };
 
@@ -230,26 +229,14 @@ export const ChatPanel = memo(function ChatPanel({
             />
           }
         >
-          {task && (
-            <MessageQueue
-              taskId={task.id}
-              pending={task.pending_steers}
-              queue={task.queue}
-              paused={Boolean(task.queue_paused)}
-              retry={task.retry_pending}
-              steerable={composerMode(task) === "busy"}
-            />
-          )}
-          {!task?.project_review && !task?.project_cancelled && (
-            <Composer
-              task={task}
-              taskId={taskId}
-              budgetApplyVersion={budgetApplyVersion}
-              disabled={!ready}
-              onSend={returnToLatest(resumeFollowing)}
-              onCollapse={pinned ? resumeFollowing : undefined}
-            />
-          )}
+          <Composer
+            task={task}
+            taskId={taskId}
+            budgetApplyVersion={budgetApplyVersion}
+            disabled={!ready}
+            onSend={returnToLatest(resumeFollowing)}
+            onCollapse={pinned ? resumeFollowing : undefined}
+          />
         </ChatConversation>
       </TurnFilesContext>
     </div>

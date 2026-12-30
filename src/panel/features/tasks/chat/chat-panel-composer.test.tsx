@@ -22,25 +22,27 @@ test("Stop explains a pending shutdown", async () => {
   const stopping = deferred<unknown>();
   tool.mockReturnValue(stopping.promise);
 
-  fireEvent.click(view.getByRole("button", { name: "Stop the turn" }));
-  view.getByText("Stopping the current turn…");
+  const stop = () => view.getByRole("button", { name: "Stop the turn" });
+  const feedback = "Stopping the current turn…";
+  fireEvent.click(stop());
+  view.getByText(feedback);
+  expect(stop()).toHaveProperty("disabled", true);
 
-  expect(
-    (view.getByRole("button", { name: "Stop the turn" }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(true);
+  fireEvent.click(view.getByRole("button", { name: "Hide composer" }));
+
+  expect(getElement(view.container, ".chat-working").textContent).toBe(
+    feedback,
+  );
+
+  expect(stop()).toHaveProperty("disabled", true);
 
   await act(async () => {
     stopping.resolve({});
     await flush();
   });
 
-  expect(view.queryByText("Stopping the current turn…")).toBeNull();
-
-  expect(
-    (view.getByRole("button", { name: "Stop the turn" }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(false);
+  expect(view.queryByText(feedback)).toBeNull();
+  expect(stop()).toHaveProperty("disabled", false);
 });
 
 test("an outcome joins its worker response, which it can copy", async () => {
@@ -182,43 +184,33 @@ test("composer expansion and collapse animate directly between their heights wit
   );
 
   const { view, updateTask } = setup({ status: "running" });
-  const composer = view.container.querySelector(".chat-composer");
+  const composer = getElement(view.container, ".chat-composer");
+
+  function checkHeight(from: number, to: number) {
+    const changes = animations
+      .splice(0)
+      .filter(({ element }) => element === composer);
+
+    expect(changes).toHaveLength(1);
+    const [change] = changes;
+    assert.ok(change);
+
+    expect(change.frames.map((frame) => frame.height)).toEqual([
+      `${from}px`,
+      `${to}px`,
+    ]);
+
+    act(() => change.animation.onfinish?.());
+  }
 
   updateTask({ status: "waiting", pending_input: questionInput("request") });
-
-  const composerAnimations = () =>
-    animations.filter(({ frames }) => frames.some((frame) => frame.height));
-
-  const initialCollapse = composerAnimations().at(-1);
-  assert.ok(initialCollapse);
-
-  act(() => initialCollapse.animation.onfinish?.());
-  animations.length = 0;
+  checkHeight(64, 28);
 
   fireEvent.click(view.getByRole("button", { name: "Show composer" }));
-  expect(view.container.querySelector(".chat-composer")).toBe(composer);
-  expect(composer?.querySelector(".chat-composer-toggle-row")).toBeNull();
-  assert.ok(composer?.querySelector(".chat-composer-body"));
-
-  const [expansion] = composerAnimations();
-
-  assert.equal(composerAnimations().length, 1);
-  assert.ok(expansion);
-  expect(expansion.element).toBe(composer);
-
-  act(() => expansion.animation.onfinish?.());
-  animations.length = 0;
+  checkHeight(28, 64);
 
   fireEvent.click(view.getByRole("button", { name: "Hide composer" }));
-  expect(view.container.querySelector(".chat-composer")).toBe(composer);
-  assert.ok(composer?.querySelector(".chat-composer-toggle-row"));
-  expect(composer?.querySelector(".chat-composer-body")).toBeNull();
-
-  const [collapse] = composerAnimations();
-
-  assert.equal(composerAnimations().length, 1);
-  assert.ok(collapse);
-  expect(collapse.element).toBe(composer);
+  checkHeight(64, 28);
 });
 
 test("Stop moves continuously between expanded and collapsed composer layouts and stays operational", async () => {
@@ -226,48 +218,44 @@ test("Stop moves continuously between expanded and collapsed composer layouts an
 
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
     function (this: HTMLElement) {
-      const composer = this.closest(".chat-composer");
-      const expanded = !!composer?.querySelector(".chat-composer-body");
-      // The composer itself shifts during its height transition. Only the
-      // control's position relative to that container should be compensated.
-      const origin = expanded ? 100 : 140;
+      if (this.getAttribute("data-action") === "stop") {
+        return this.closest(".chat-composer")
+          ? new DOMRect(432, 107, 28, 28)
+          : new DOMRect(441, 69, 28, 28);
+      }
 
-      const top =
-        origin +
-        (this.getAttribute("data-action") === "stop" && expanded ? 7 : 0);
-
-      return new DOMRect(0, top, 28, 28);
+      // Removing the attachment row moves the top but leaves the bottom fixed.
+      return this.querySelector(".chat-composer-body")
+        ? new DOMRect(0, 70, 480, 58)
+        : new DOMRect(0, 100, 480, 28);
     },
   );
 
-  const { view, tool } = setup({ status: "running" });
+  const { view, tool, type } = setup({ status: "running" });
 
-  const stopAnimations = () =>
-    animations.filter(
-      ({ element }) => element.getAttribute("data-action") === "stop",
-    );
+  const singleStop = () => {
+    expect(
+      view.container.querySelectorAll('[data-action="stop"]'),
+    ).toHaveLength(1);
 
-  const assertSingleStop = () => {
-    view.getByRole("button", { name: "Stop the turn" });
-
-    assert.equal(
-      view.container.querySelectorAll('[data-action="stop"]').length,
-      1,
-    );
+    return view.getByRole("button", { name: "Stop the turn" });
   };
 
-  const toggleAndStop = (name: string) => {
+  function toggle(name: string, expectedShift?: string) {
     animations.length = 0;
     fireEvent.click(view.getByRole("button", { name }));
-    assertSingleStop();
-    expect(stopAnimations()).toHaveLength(1);
-    fireEvent.click(view.getByRole("button", { name: "Stop the turn" }));
-  };
+    const button = singleStop();
+    const moves = animations.filter(({ element }) => element === button);
+    expect(moves).toHaveLength(1);
+    expect(moves[0]?.frames[0]?.transform).toBe(expectedShift);
 
-  assertSingleStop();
-  toggleAndStop("Hide composer");
+    return button;
+  }
+
+  singleStop();
+  fireEvent.click(toggle("Hide composer", "translate(-9px, 38px)"));
   await waitFor(() => assert.equal(tool.mock.calls.length, 1));
-  toggleAndStop("Show composer");
+  fireEvent.click(toggle("Show composer", "translate(9px, -38px)"));
 
   await waitFor(() =>
     expect(sent(tool)).toEqual([
@@ -275,6 +263,10 @@ test("Stop moves continuously between expanded and collapsed composer layouts an
       ["interrupt_task", { task_id: "task-1", send_pending: false }],
     ]),
   );
+
+  // Send replaces Stop, so a later collapse has no previous Stop to move from.
+  type("Draft");
+  toggle("Hide composer");
 });
 
 test("composer visibility is remembered separately for each task", () => {
