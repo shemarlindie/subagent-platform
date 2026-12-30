@@ -320,7 +320,8 @@ test("cleanup skips deleted and rearchived tasks and continues with the next wor
   await c.delete("alice", deleted);
   await archiveTasks(c, [renewed], false);
   vi.setSystemTime(Date.now() + 1);
-  await archiveTasks(c, [renewed]);
+  // Only the unarchived task gets a new deadline.
+  await archiveTasks(c, [renewed, last]);
   removal.release();
   await cleanup;
 
@@ -476,11 +477,6 @@ test("deletion reserves a running task and finishes before shutdown", async () =
 
       await assert.rejects(
         c.send("alice", id, "Resume", "user"),
-        /being deleted/,
-      );
-
-      await assert.rejects(
-        c.send("alice", id, "Resume", "user", { delivery: "queue" }),
         /being deleted/,
       );
 

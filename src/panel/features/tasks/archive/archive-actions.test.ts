@@ -62,14 +62,6 @@ test("archive hides eligible tasks immediately and keeps only confirmed changes 
   ]);
 });
 
-test("a failed archive restores the list and rethrows", async () => {
-  const task = done("a");
-  const { archive, tool, archived } = setup([task]);
-  tool.mockRejectedValueOnce(new Error("offline"));
-  await assert.rejects(archive.toggle(task), /offline/);
-  assert.deepEqual(archived(), []);
-});
-
 test("only a confirmed archive closes the open task and Undo restores it after a refresh", async () => {
   const older = done("older", { created_at: "2026-01-01" });
   const open = done("open", { created_at: "2026-01-02" });
@@ -107,7 +99,7 @@ test("only a confirmed archive closes the open task and Undo restores it after a
   assert.equal(snapshot().selected, open.id);
 });
 
-test("archiving more than a request can hold preserves the successful batch when another fails", async () => {
+test("archive restores failed batches and keeps successful ones undoable", async () => {
   const tasks = Array.from({ length: 1001 }, (_, index) => done(String(index)));
 
   const ids = tasks.slice(0, 1000).map((task) => task.id);
@@ -141,4 +133,7 @@ test("archiving more than a request can hold preserves the successful batch when
       [false, 1000],
     ],
   );
+
+  await assert.rejects(archive.setArchived(tasks, true), /offline/);
+  assert.deepEqual(archived(), []);
 });
