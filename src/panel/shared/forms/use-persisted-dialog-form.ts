@@ -52,16 +52,13 @@ function restoredValues<T extends FieldValues>(
 }
 
 /**
- * A form with partial defaults accepts edits while the rest load. A form
- * waiting for its fields restores the whole draft once they are known.
+ * Wait for a data-dependent field set before restoring a draft. Forms with
+ * partial defaults restore immediately and save their own edits until ready.
  */
 export function usePersistedDialogForm<T extends FieldValues>(
   kind: PersistedDialog["kind"],
   defaultValues: DefaultValues<T>,
-  defaults:
-    | "waiting"
-    | "ready"
-    | ((name: keyof T, values: T) => PersistedDialogDraft) = "ready",
+  defaults: "waiting" | "partial" | "ready" = "ready",
 ): UseFormReturn<T> {
   const controller = useController();
 
@@ -72,7 +69,7 @@ export function usePersistedDialogForm<T extends FieldValues>(
     ),
   });
 
-  const { getFieldState, getValues, reset, watch } = form;
+  const { getValues, reset, watch } = form;
   const waiting = defaults === "waiting";
   const wasWaiting = useRef(waiting);
 
@@ -85,25 +82,15 @@ export function usePersistedDialogForm<T extends FieldValues>(
   }, [controller, defaultValues, kind, reset, waiting]);
 
   useEffect(() => {
-    if (defaults === "waiting") return;
-    if (defaults === "ready") controller.dialogs.saveDraft(kind, getValues());
+    if (defaults !== "ready") return;
+    controller.dialogs.saveDraft(kind, getValues());
 
-    // While defaults load, save edits without recording untouched placeholders.
-    const subscription = watch((values, { name, type }) => {
-      if (defaults === "ready") {
-        controller.dialogs.saveDraft(kind, values);
-      } else if (
-        name &&
-        (type === "change" ||
-          getFieldState(name).isTouched ||
-          name in (controller.dialogs.draft(kind) ?? {}))
-      ) {
-        controller.dialogs.saveDraft(kind, defaults(name, getValues()));
-      }
-    });
+    const subscription = watch((values) =>
+      controller.dialogs.saveDraft(kind, values),
+    );
 
     return () => subscription.unsubscribe();
-  }, [controller, defaults, getFieldState, getValues, kind, watch]);
+  }, [controller, defaults, getValues, kind, watch]);
 
   return form;
 }

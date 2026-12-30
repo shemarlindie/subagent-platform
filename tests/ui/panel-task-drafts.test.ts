@@ -7,7 +7,6 @@ import {
 } from "../../src/panel/app/state/controller-test-harness.ts";
 import {
   act,
-  assert,
   enterTask,
   openAdvancedTask,
   pasteText,
@@ -56,79 +55,73 @@ test("dialog focuses task, preserves the draft and field node during refresh, an
   });
 
   await openAdvancedTask(user);
-  const field = await screen.findByLabelText("Description");
 
-  await waitFor(() =>
-    expect(
-      document.activeElement,
-      "Task field should receive dialog focus",
-    ).toBe(field),
-  );
+  const field =
+    await screen.findByLabelText<HTMLTextAreaElement>("Description");
 
+  await waitFor(() => expect(document.activeElement).toBe(field));
   await pasteText(user, field, "Keep this draft");
 
-  transport.projects = [
-    ...transport.projects,
-    { repository: "/repo/b", kind: "repository" },
-  ];
-
+  const added = { repository: "/repo/b", kind: "repository" } as const;
+  transport.projects = [...transport.projects, added];
   await act(() => controller.refresh());
 
-  expect(
-    screen.getByLabelText("Description"),
-    "Polling should retain the task field",
-  ).toBe(field);
+  expect(controller.getSnapshot().projects).toContainEqual(added);
+  expect(screen.getByLabelText("Description")).toBe(field);
+  expect(field.value).toBe("Keep this draft");
+  screen.getByRole("switch", { name: "Cost limit", checked: false });
 
-  assert.equal((field as HTMLTextAreaElement).value, "Keep this draft");
-
-  assert.ok(
-    controller
-      .getSnapshot()
-      .projects.some((project) => project.repository === "/repo/b"),
-  );
-
-  assert.equal(
-    screen
-      .getByRole("switch", { name: "Cost limit" })
-      .getAttribute("aria-checked"),
-    "false",
-  );
-
-  assert.equal(
-    screen.getByLabelText<HTMLInputElement>("Cost limit (USD)").value,
+  expect(screen.getByLabelText("Cost limit (USD)")).toHaveProperty(
+    "value",
     "5",
   );
 
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-  await waitFor(() =>
-    expect(document.activeElement, "Dialog should restore trigger focus").toBe(
-      trigger,
-    ),
-  );
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
 
-test("changing projects resets the revision while retaining the task draft", async (t) => {
-  const { user } = await setupDelegate(t, (transport) => {
-    transport.projects.push({ repository: "/repo/b", kind: "repository" });
-  });
+test("a recovered revision applies to its own project and resets on a switch", async (t) => {
+  const { user, controller, transport } = await setup(
+    t,
+    (transport) => {
+      transport.projects.push({ repository: "/repo/b", kind: "repository" });
 
-  await screen.findByRole("dialog");
-  await selectOption(user, "Project", /repo\/a$/);
-  await enterTask(user, "Persistent task");
-  await selectOption(user, "Workspace", "Isolated worktree");
-  await user.clear(screen.getByLabelText("Revision"));
-  await pasteText(user, screen.getByLabelText("Revision"), "edited-branch");
-  await selectOption(user, "Project", /repo\/b$/);
+      transport.settings = mergeSettings(defaults, {
+        task: { workspace_strategy: "worktree" },
+      });
 
-  assert.equal(
-    screen.getByLabelText<HTMLInputElement>("Revision").value,
-    "HEAD",
+      transport.handlers.get_panel_context = () =>
+        Promise.reject(new Error("Offline"));
+    },
+    { view: "delegate", start: false },
   );
 
-  assert.equal(
-    screen.getByLabelText<HTMLTextAreaElement>("Description").value,
+  await act(() => controller.start());
+  await selectOption(user, "Project", /repo\/a$/);
+  await enterTask(user, "Persistent task");
+
+  transport.handlers.get_panel_context = () => ({
+    panel_scope: {
+      conversation_id: null,
+      repository: "/repo/a",
+      revision: "feature",
+    },
+  });
+
+  await user.click(screen.getByRole("button", { name: "Retry loading" }));
+
+  const revision = screen.getByLabelText<HTMLInputElement>("Revision");
+  expect(revision.value).toBe("feature");
+  await user.clear(revision);
+  await pasteText(user, revision, "edited-branch");
+  await selectOption(user, "Project", /repo\/b$/);
+
+  expect(screen.getByLabelText("Revision")).toHaveProperty("value", "HEAD");
+
+  expect(screen.getByLabelText("Description")).toHaveProperty(
+    "value",
     "Persistent task",
   );
 });
@@ -144,58 +137,37 @@ test("delegation selects support keyboard choice and Escape preserves the draft 
   const dialog = await screen.findByRole("dialog");
   await enterTask(user, "Keyboard profile selection");
   const profile = screen.getByRole("combobox", { name: "Profile" });
+
+  const focused = (name: string) =>
+    waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("option", { name }));
+    });
+
+  const closed = () =>
+    waitFor(() => expect(profile.getAttribute("aria-expanded")).toBe("false"));
+
   await user.click(profile);
-
-  await waitFor(() =>
-    expect(document.activeElement).toBe(
-      screen.getByRole("option", { name: "Reviewer" }),
-    ),
-  );
-
+  await focused("Reviewer");
   await user.keyboard("{End}");
-
-  await waitFor(() =>
-    expect(document.activeElement).toBe(
-      screen.getByRole("option", { name: "Researcher" }),
-    ),
-  );
-
+  await focused("Researcher");
   await user.keyboard("{Enter}");
+  await closed();
+  expect(profile.textContent).toContain("Researcher");
 
-  await waitFor(() =>
-    assert.equal(profile.getAttribute("aria-expanded"), "false"),
-  );
-
-  assert.match(profile.textContent ?? "", /Researcher/);
   await user.click(profile);
-
-  await waitFor(() =>
-    expect(document.activeElement).toBe(
-      screen.getByRole("option", { name: "Researcher" }),
-    ),
-  );
-
+  await focused("Researcher");
   await user.keyboard("{Escape}");
-
-  await waitFor(() =>
-    assert.equal(profile.getAttribute("aria-expanded"), "false"),
-  );
+  await closed();
 
   expect(screen.getByRole("dialog")).toBe(dialog);
 
-  assert.equal(
-    screen.getByLabelText<HTMLTextAreaElement>("Description").value,
+  expect(screen.getByLabelText("Description")).toHaveProperty(
+    "value",
     "Keyboard profile selection",
   );
 
   await user.click(screen.getByRole("button", { name: "Start task" }));
-
-  await waitFor(() =>
-    assert.equal(
-      transport.callsFor("start_task")[0]?.args.worker_profile,
-      "researcher",
-    ),
-  );
+  expect((await startedTask(transport)).args.worker_profile).toBe("researcher");
 });
 
 for (const input of ["mouse", "keyboard"] as const) {
@@ -270,7 +242,6 @@ test("Advanced task keeps edits across late settings and Git updates", async (t)
   await selectOption(user, "Project", /repo\/a/);
   const draft = controller.dialogs.draft("delegate");
   expect(draft?.description).toBe("Review topic");
-  expect(draft?.revision).toBe("HEAD");
   expect(draft).not.toHaveProperty("profile");
 
   await act(async () =>

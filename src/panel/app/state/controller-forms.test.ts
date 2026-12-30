@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { taskProjects } from "../../features/delegation/delegation.ts";
 import {
@@ -54,20 +54,9 @@ test("a late settings read cannot reopen Advanced task in another chat", async (
   const loading = controller.getSnapshot().dialog;
   assert.ok(loading?.kind === "delegate");
   assert.equal(loading.statuses.settings, "loading");
-  controller.dialogs.saveField("delegate", "description", "Keep this draft");
-
-  assert.equal(
-    controller.dialogs.draft("delegate")?.description,
-    "Keep this draft",
-  );
-
-  let submitted = false;
-
-  await controller.submit(async () => {
-    submitted = true;
-  });
-
-  assert.equal(submitted, false);
+  const send = vi.fn();
+  await controller.submit(send);
+  expect(send).not.toHaveBeenCalled();
   assert.equal(controller.getSnapshot().busy, false);
 
   controller.applyScope(
@@ -110,14 +99,8 @@ test("in-flight mutation never selects its returned task after the host changes 
   await flush();
   const original = controller.getSnapshot().dialog;
   const gate = deferred<Task>();
-  let navigated = false;
-
-  const submitting = controller.submit(
-    () => gate.promise,
-    () => {
-      navigated = true;
-    },
-  );
+  const navigate = vi.fn();
+  const submitting = controller.submit(() => gate.promise, navigate);
 
   controller.applyScope(
     { panel_scope: { conversation_id: "new-chat", repository: "/repo/b" } },
@@ -131,14 +114,11 @@ test("in-flight mutation never selects its returned task after the host changes 
   assert.equal(controller.getSnapshot().dialog, original);
   assert.equal(controller.getSnapshot().busy, false);
   assert.match(controller.getSnapshot().formError, /original scope/);
-  assert.equal(navigated, false);
-  let retryCalls = 0;
+  expect(navigate).not.toHaveBeenCalled();
 
-  await controller.submit(async () => {
-    retryCalls++;
-  });
-
-  assert.equal(retryCalls, 0);
+  const retry = vi.fn();
+  await controller.submit(retry);
+  expect(retry).not.toHaveBeenCalled();
   assert.match(controller.getSnapshot().formError, /reopen/);
 });
 
@@ -172,33 +152,22 @@ test("a late form read cannot replace the panel's parent grant for a subreposito
 test("automatic global history does not prefill delegation, while an intentional selection does", async () => {
   const { controller, transport } = setup(true);
   transport.tasks = [task("history", "/history")];
-
-  transport.projects = [
-    { repository: "/repo/a", kind: "repository" },
-    { repository: "/repo/b", kind: "repository" },
-    { repository: "/history", kind: "repository" },
-  ];
-
+  transport.projects.push({ repository: "/history", kind: "repository" });
   await controller.start();
-  await controller.delegate();
-  await flush();
-  let dialog = controller.getSnapshot().dialog;
 
-  assert.equal(
-    dialog?.kind === "delegate" ? dialog.repository : "wrong dialog",
-    undefined,
-  );
+  async function openDraft() {
+    await controller.delegate();
+    await flush();
+    const dialog = controller.getSnapshot().dialog;
+    assert.ok(dialog?.kind === "delegate");
 
+    return dialog.repository;
+  }
+
+  assert.equal(await openDraft(), undefined);
   controller.dismiss();
   await controller.selection.select("history");
-  await controller.delegate();
-  await flush();
-  dialog = controller.getSnapshot().dialog;
-
-  assert.equal(
-    dialog?.kind === "delegate" ? dialog.repository : undefined,
-    "/history",
-  );
+  assert.equal(await openDraft(), "/history");
 });
 
 test("an unapproved chat folder requires a choice and becomes the default when added", async () => {

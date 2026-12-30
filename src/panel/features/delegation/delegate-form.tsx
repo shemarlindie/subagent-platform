@@ -70,7 +70,6 @@ function useWorkspace(
       form.setValue(
         "revision",
         repository === resolvedRepository ? resolvedRevision : "HEAD",
-        { shouldTouch: true },
       );
     }
 
@@ -78,15 +77,6 @@ function useWorkspace(
   }, [strategy, repository, form, resolvedRepository, resolvedRevision]);
 
   return { workspace, strategy, savedStrategy } as const;
-}
-
-/** A permission override belongs to the worker that offered it. */
-function partialDraft(name: keyof DelegateValues, values: DelegateValues) {
-  const edit = { [name]: values[name] };
-  if (name !== "permission_mode" && name !== "sandbox") return edit;
-  const { profile, model, permission_provider } = values;
-
-  return { ...edit, profile, model, permission_provider };
 }
 
 /** Restore edits before applying defaults that arrive after the form opens. */
@@ -104,18 +94,52 @@ function useDelegateDraft(dialog: DelegateDialog, scope: DelegateScope) {
   const form = usePersistedDialogForm<DelegateValues>(
     "delegate",
     initialValues,
-    loading ? partialDraft : "ready",
+    loading ? "partial" : "ready",
   );
 
-  const edited = (key: keyof DelegateValues) => {
-    const field = form.getFieldState(key);
+  const edited = useCallback(
+    (key: keyof DelegateValues) => {
+      const field = form.getFieldState(key);
 
-    return key in persistedDraft.current || field.isDirty || field.isTouched;
-  };
+      return key in persistedDraft.current || field.isDirty || field.isTouched;
+    },
+    [form],
+  );
+
+  const repository = useWatch({ control: form.control, name: "repository" });
+
+  // A late revision belongs only to the checkout that supplied it.
+  if (
+    initialValues.revision &&
+    edited("repository") &&
+    repository !== initialValues.repository
+  ) {
+    initialValues.revision = "HEAD";
+  }
 
   useAsyncDefaults(form, initialValues, edited);
 
-  return { form, edited, loading };
+  useEffect(() => {
+    if (!loading) return;
+
+    const subscription = form.watch((values, { name, type }) => {
+      if (!name || (type !== "change" && !edited(name))) return;
+      const edit = { [name]: values[name] };
+
+      // A permission override belongs to the worker that offered it.
+      if (name === "permission_mode" || name === "sandbox") {
+        const { profile, model, permission_provider } = values;
+
+        Object.assign(edit, { profile, model, permission_provider });
+      }
+
+      controller.dialogs.saveDraft("delegate", edit);
+    });
+
+    return () => subscription.unsubscribe();
+  }, [form, controller, loading, edited]);
+
+  return { form, edited, loading, repository };
 }
 
 interface DelegateFormProps {
@@ -138,9 +162,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
 
   const { statuses, errors } = dialog;
   const defaults = formDefaults(dialog);
-  const { form, edited, loading } = useDelegateDraft(dialog, scope);
-
-  const repository = useWatch({ control: form.control, name: "repository" });
+  const { form, edited, loading, repository } = useDelegateDraft(dialog, scope);
 
   const projects = taskProjects(scope);
 

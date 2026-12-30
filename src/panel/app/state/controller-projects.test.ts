@@ -112,34 +112,31 @@ test("other-panel removal clears selected project while renaming preserves scope
   controller.manageProjects();
   const version = controller.getSnapshot().scopeVersion;
 
-  transport.handler = (name) => {
-    if (name === "app_rename_project") return { name: "Renamed" };
+  transport.projects = transport.projects.map((row) => ({
+    ...row,
+    name: "Renamed",
+  }));
 
-    if (name === "list_projects") {
-      return [{ repository: "/repo/a", name: "Renamed", kind: "repository" }];
-    }
-
-    return undefined;
-  };
+  transport.handler = (name) =>
+    name === "app_rename_project" ? { name: "Renamed" } : undefined;
 
   await controller.projects.manage("/repo/a", "Renamed");
   assert.equal(controller.getSnapshot().scopeVersion, version);
-  const [renamed] = controller.getSnapshot().projects;
-  assert.ok(renamed);
-  assert.equal(renamed.name, "Renamed");
+  assert.equal(controller.getSnapshot().projects[0]?.name, "Renamed");
   assert.equal(controller.getSnapshot().repository, "/repo/a");
 
-  transport.handler = (name) => (name === "list_projects" ? [] : undefined);
+  transport.projects = [];
 
   await controller.refresh();
   assert.equal(controller.getSnapshot().repository, undefined);
   assert.equal(controller.getSnapshot().dialog, undefined);
 });
 
-test("a project mutation finishing in another scope cannot leave the panel busy or select old work", async () => {
+test("switching to a chat exits Projects and a late removal cannot change the new scope", async () => {
   const { controller, transport } = setup();
   await controller.start();
   controller.manageProjects();
+  assert.equal(controller.getSnapshot().page, "projects");
   const gate = transport.holdNext("app_remove_project");
   const removing = controller.projects.manage("/repo/a");
   await gate.started;
@@ -158,14 +155,6 @@ test("a project mutation finishing in another scope cannot leave the panel busy 
   assert.equal(controller.getSnapshot().dialog, undefined);
   assert.equal(controller.getSnapshot().conversation, "new-chat");
   assert.equal(controller.getSnapshot().repository, "/new-project");
-});
-
-test("switching into a chat exits project management and late writes cannot return to it", async () => {
-  const { controller } = setup();
-  await controller.start();
-  controller.manageProjects();
-  assert.equal(controller.getSnapshot().page, "projects");
-  controller.applyScope({ panel_scope: { conversation_id: "chat" } }, false);
   assert.equal(controller.getSnapshot().page, "tasks");
   controller.manageProjects();
   assert.equal(controller.getSnapshot().page, "tasks");
