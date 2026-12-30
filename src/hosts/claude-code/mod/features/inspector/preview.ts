@@ -20,6 +20,7 @@ export function inspect(item: Preview) {
   local.navigate("preview:inspect", item);
 }
 
-export function closePreview() {
-  view().local.navigate("preview:inspect", undefined);
-}
+export const backToConversation = {
+  backLabel: "Conversation",
+  onBack: () => view().local.navigate("preview:inspect", undefined),
+};

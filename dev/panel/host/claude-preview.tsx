@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { randomId } from "../../../src/panel/shared/utils/random-id.ts";
+import type { DesktopWindow } from "../../claude-code/capture/desktop.ts";
 import type {
   PreviewCommand,
   PreviewEvent,
@@ -37,14 +38,6 @@ type Props = {
   onEdits: (edits: ProjectEdits) => void;
 };
 
-type Desktop = Window & {
-  measured: Promise<object>;
-  viewport: { width: number; height: number };
-  paint: (tree: object, interactive: boolean) => void;
-  relay: (method: string, fields: object) => Promise<unknown>;
-  invalidate: () => void;
-};
-
 /** A fresh frame owns each launch. Width and theme can change in place. */
 export function ClaudePreview({ settings, task, record, onEdits }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -65,7 +58,7 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
     if (!hot || !iframe) return;
     const key = randomId();
     const pending = new Map<string, PromiseWithResolvers<unknown>>();
-    let view: Desktop | undefined;
+    let view: DesktopWindow | undefined;
     let closed = false;
 
     const send = (command: PreviewCommand) =>
@@ -107,7 +100,7 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
           );
 
           iframe.onload = () => {
-            const desktop = iframe.contentWindow as Desktop;
+            const desktop = iframe.contentWindow as DesktopWindow;
             view = desktop;
             desktop.document.documentElement.dataset.mode = theme.current;
 
@@ -142,7 +135,7 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
         case "ready":
           clearTimeout(timeout);
           view?.paint(event.tree, true);
-          view?.invalidate();
+          view?.notify({ type: "invalidate" });
           setStarting(false);
           record("connected", "Claude Code fixtures");
           break;
@@ -166,7 +159,8 @@ export function ClaudePreview({ settings, task, record, onEdits }: Props) {
         }
 
         case "invalidate":
-          view?.invalidate();
+        case "scroll":
+          view?.notify(event);
           break;
         case "response":
           pending.get(event.id)?.resolve(event.result);

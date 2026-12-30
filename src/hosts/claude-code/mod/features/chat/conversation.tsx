@@ -5,7 +5,7 @@ import {
 import { statusTone } from "../../../../../panel/features/tasks/list/task-status.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Page, PageLinks } from "../../layout/page.tsx";
-import { Action } from "../../ui/action.tsx";
+import { Action, BackAction } from "../../ui/action.tsx";
 import { Box, Select, Text } from "../../ui/elements.ts";
 import { HistoryLinks } from "../../ui/history-links.tsx";
 import { Icon } from "../../ui/icon.tsx";
@@ -72,15 +72,14 @@ export function Conversation({ task }: { task: Task }) {
     new Set(turns.filter((value) => value !== undefined)),
   ).sort((a, b) => b - a);
 
-  const next = selected && available.findLast((turn) => turn > selected);
-
   const history = selected !== undefined;
+  const next = history && available.findLast((turn) => turn > selected);
 
   const actions = (
     <Box alignItems="center" columnGap="xs">
       <Select
         key="Conversation turn"
-        value={selected ? String(selected) : "all"}
+        value={history ? String(selected) : "all"}
         options={[
           { value: "all", label: "All turns" },
           ...available.map((turn) => ({
@@ -98,16 +97,13 @@ export function Conversation({ task }: { task: Task }) {
   const links = (
     <PageLinks>
       {history && (
-        <Action
+        <BackAction
           id="all-turns"
-          icon="back"
-          iconSize={11}
           label="All messages"
-          quiet
           onPress={() => focusTurn()}
         />
       )}
-      {history && next && (
+      {next && (
         <Action id="next-turn" label="Next" onPress={() => focusTurn(next)} />
       )}
       {page?.links && <HistoryLinks page={page.links} />}
@@ -115,18 +111,25 @@ export function Conversation({ task }: { task: Task }) {
     </PageLinks>
   );
 
+  // Desktop scrolls the header away, so keep a way back beside the activity.
+  const back = page?.atEnd && view().surface === "desktop";
   const status = page?.status;
   const working = status && statusTone(status.kind) === "working";
 
-  const footer = status && (
-    <Box>
-      <Marked mark={<Icon name={working ? "working" : "pending"} dim />}>
-        <Box width={0} flexGrow={1}>
-          <Text dimColor size="footnote" wrap="truncate-end">
-            {oneLine(status.label)}
-          </Text>
-        </Box>
-      </Marked>
+  const footer = (back || status) && (
+    <Box alignItems="center" columnGap="md">
+      {back && (
+        <BackAction id="conversation-back" label="Task" onPress={showDesk} />
+      )}
+      {status && (
+        <Marked mark={<Icon name={working ? "working" : "pending"} dim />}>
+          <Box width={0} flexGrow={1}>
+            <Text dimColor size="footnote" wrap="truncate-end">
+              {oneLine(status.label)}
+            </Text>
+          </Box>
+        </Marked>
+      )}
     </Box>
   );
 
@@ -140,20 +143,6 @@ export function Conversation({ task }: { task: Task }) {
       {links}
       <Timeline task={task} page={page} />
       {!history && task.project_review && <TaskReviewCard task={task} />}
-      {/* Desktop scrolls the header away, so the end of the page leads back too.
-          Adding this only after a scroll would leave the reader short of the end. */}
-      {page?.atEnd && view().surface === "desktop" && (
-        <Box>
-          <Action
-            id="conversation-back"
-            icon="back"
-            iconSize={11}
-            label="Task"
-            quiet
-            onPress={showDesk}
-          />
-        </Box>
-      )}
     </Page>
   );
 }

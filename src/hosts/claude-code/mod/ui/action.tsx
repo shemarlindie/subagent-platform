@@ -38,6 +38,10 @@ export function Action({
   );
 }
 
+export const BackAction = (props: PressProps) => (
+  <Action {...props} icon="back" iconSize={11} quiet />
+);
+
 /**
  * The app's hover shape, a little stronger so it stands out beside a hovered
  * button. The gray suits both themes. The border gives the fill round corners,

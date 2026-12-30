@@ -194,9 +194,9 @@ Run `claude plugin validate --strict` on a built plugin folder, such as
 `claude plugin test <plugin-dir>` on a separate plugin. `host.log` writes to
 Claude Code's debug log.
 
-Use `npm run test:mod` to reproduce the Ubuntu pane checks. It builds the mod
-and uses the Claude Code CLI bundled with the Agent SDK. To try another version,
-set `SUBAGENT_PLATFORM_CLAUDE_PATH` to its absolute path.
+Use `npm run test:mod` for pane checks. It builds the mod and uses the Claude
+Code CLI bundled with the Agent SDK. To try another version, set
+`SUBAGENT_PLATFORM_CLAUDE_PATH` to its absolute path.
 
 - `claude-code/testing` checks project filters and approvals, Conversation and
   deletion previews with a mock clock and stubbed panel calls.
@@ -204,6 +204,10 @@ set `SUBAGENT_PLATFORM_CLAUDE_PATH` to its absolute path.
   `test-results/claude-code/`. For a
   [desktop replay](ui-verification.md#claude-code-pane-captures), run
   `npm run panel:capture -- --surface claude-code search`.
+- CI checks scroll requests and follow notifications with the CLI and jsdom. To
+  also check what stays visible as replies grow, run
+  `npm run test:mod -- --desktop` locally. This needs Playwright Chromium and
+  downloads the pinned renderer on first use.
 
 For fields, type through a redraw and submit with Enter. For navigation, leave
 and return with a draft or a pending read. Check terminal controls and graphical
