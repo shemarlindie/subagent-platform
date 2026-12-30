@@ -4,10 +4,6 @@ import type { RunContext } from "../../../src/core/service/features/providers/ty
 import { withoutPrivateTaskState } from "../../../src/core/service/platform/server/tools.ts";
 import type { EventEnvelope } from "../../../src/core/shared/events/event-contract.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
-// Turns a task recorded from a real run into a preview fixture: its task
-// record and events, with everything specific to the machine and account it
-// ran on replaced, so the file can be committed. See
-// docs/development.md#recorded-fixtures.
 import {
   claudeMessageNormalizer,
   keptMeasurements,
@@ -57,6 +53,8 @@ const INIT_DROP = ["memory_paths", "messaging_socket_path", "scratchpad_path"];
 const WORKSPACE_FIELDS = [
   "workspace",
   "branch",
+  "checkout_branch",
+  "project_scope",
   "base_commit",
   "session_state_ref",
 ] as const;
@@ -92,34 +90,40 @@ export function recordFixture(
   const replacements: [string, string][] = [
     ...(options.replace ?? []),
     [task.id, options.id],
-    ...(codex
-      ? [
-          ...codexRecordingIds(sorted, task.session_id),
-          ...codexHomeReplacement(task),
-        ]
-      : []),
-    ...(task.session_id
-      ? [[task.session_id, FIXTURE_SESSION] as [string, string]]
-      : []),
-    // A current_repo task's workspace is the repository itself.
-    ...(task.workspace && task.workspace !== task.repository
-      ? [
-          [task.workspace, `/demo/data/worktrees/${options.id}`] as [
-            string,
-            string,
-          ],
-        ]
-      : []),
-    [task.repository, FIXTURE_REPOSITORY],
-    // The run's directory, unless it is a top-level one such as /tmp, which
-    // would also match unrelated text.
-    ...(parent(task.repository).split("/").length > 2
-      ? [[parent(task.repository), "/demo/data"] as [string, string]]
-      : []),
+  ];
+
+  if (codex) {
+    replacements.push(
+      ...codexRecordingIds(sorted, task.session_id),
+      ...codexHomeReplacement(task),
+    );
+  }
+
+  if (task.session_id) replacements.push([task.session_id, FIXTURE_SESSION]);
+
+  if (task.workspace && task.workspace !== task.repository) {
+    replacements.push([task.workspace, `/demo/data/worktrees/${options.id}`]);
+  }
+
+  replacements.push([task.repository, FIXTURE_REPOSITORY]);
+
+  // A linked checkout can have a main checkout on another volume.
+  if (task.project && task.project !== task.repository) {
+    replacements.push([task.project, FIXTURE_REPOSITORY]);
+  }
+
+  // Avoid replacing a top-level folder such as /tmp throughout the recording.
+  const directory = parent(task.repository);
+
+  if (directory.split("/").length > 2) {
+    replacements.push([directory, "/demo/data"]);
+  }
+
+  replacements.push(
     [options.home, FIXTURE_HOME],
     [options.host, FIXTURE_HOST],
     [options.username, "demo-user"],
-  ];
+  );
 
   // Encoded project directories first, since they contain no slashes.
   const pairs = [
@@ -223,7 +227,7 @@ export function recordFixture(
 
   const clean = sanitize(withoutPrivateTaskState(task)) as Task;
   delete clean.profile_instructions;
-  if (codex && clean.session_owner) clean.session_owner = FIXTURE_HOST;
+  if (clean.session_owner) clean.session_owner = FIXTURE_HOST;
 
   for (const field of WORKSPACE_FIELDS) delete clean[field];
 
