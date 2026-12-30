@@ -61,43 +61,6 @@ function DecisionAction({ task }: { task: Task }) {
   return null;
 }
 
-/** Desktop scrolls the header away, so keep a way back beside the activity. */
-function ConversationFooter({
-  page,
-}: {
-  page: ReturnType<typeof historyPage>;
-}) {
-  const back = page?.atEnd && view().surface === "desktop";
-  const status = page?.status;
-  if (!back && !status) return null;
-
-  const working = status && statusTone(status.kind) === "working";
-
-  return (
-    <Box alignItems="center" columnGap="md">
-      {back && (
-        <Action
-          id="conversation-back"
-          icon="back"
-          iconSize={11}
-          label="Task"
-          quiet
-          onPress={showDesk}
-        />
-      )}
-      {status && (
-        <Marked mark={<Icon name={working ? "working" : "pending"} dim />}>
-          <Box width={0} flexGrow={1}>
-            <Text dimColor size="footnote" wrap="truncate-end">
-              {oneLine(status.label)}
-            </Text>
-          </Box>
-        </Marked>
-      )}
-    </Box>
-  );
-}
-
 /** A read-only scrolling reader, or a single turn without the live tail. */
 export function Conversation({ task }: { task: Task }) {
   const timeline = chatTimeline(task);
@@ -109,15 +72,14 @@ export function Conversation({ task }: { task: Task }) {
     new Set(turns.filter((value) => value !== undefined)),
   ).sort((a, b) => b - a);
 
-  const next = selected && available.findLast((turn) => turn > selected);
-
   const history = selected !== undefined;
+  const next = history && available.findLast((turn) => turn > selected);
 
   const actions = (
     <Box alignItems="center" columnGap="xs">
       <Select
         key="Conversation turn"
-        value={selected ? String(selected) : "all"}
+        value={history ? String(selected) : "all"}
         options={[
           { value: "all", label: "All turns" },
           ...available.map((turn) => ({
@@ -144,7 +106,7 @@ export function Conversation({ task }: { task: Task }) {
           onPress={() => focusTurn()}
         />
       )}
-      {history && next && (
+      {next && (
         <Action id="next-turn" label="Next" onPress={() => focusTurn(next)} />
       )}
       {page?.links && <HistoryLinks page={page.links} />}
@@ -152,12 +114,41 @@ export function Conversation({ task }: { task: Task }) {
     </PageLinks>
   );
 
+  // Desktop scrolls the header away, so keep a way back beside the activity.
+  const back = page?.atEnd && view().surface === "desktop";
+  const status = page?.status;
+  const working = status && statusTone(status.kind) === "working";
+
+  const footer = (back || status) && (
+    <Box alignItems="center" columnGap="md">
+      {back && (
+        <Action
+          id="conversation-back"
+          icon="back"
+          iconSize={11}
+          label="Task"
+          quiet
+          onPress={showDesk}
+        />
+      )}
+      {status && (
+        <Marked mark={<Icon name={working ? "working" : "pending"} dim />}>
+          <Box width={0} flexGrow={1}>
+            <Text dimColor size="footnote" wrap="truncate-end">
+              {oneLine(status.label)}
+            </Text>
+          </Box>
+        </Marked>
+      )}
+    </Box>
+  );
+
   return (
     <Page
       title="Conversation"
       {...taskHeading(task)}
       actions={actions}
-      footer={<ConversationFooter page={page} />}
+      footer={footer}
     >
       {links}
       <Timeline task={task} page={page} />
