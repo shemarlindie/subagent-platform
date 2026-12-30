@@ -10,7 +10,7 @@
   <a href="#install">Install</a> &ensp;·&ensp;
   <a href="#start-a-task">Start a task</a> &ensp;·&ensp;
   <a href="#documentation">Documentation</a> &ensp;·&ensp;
-  Videos: <a href="https://github.com/user-attachments/assets/ff3b8de4-68a0-4a59-9df2-771d3e4b1565">Claude Code</a>, <a href="https://github.com/user-attachments/assets/fee1fbce-3fa2-45b6-bfaf-417439096854">Codex</a>
+  Videos: <a href="https://github.com/user-attachments/assets/e1fe8440-5504-4631-a5c2-720c5a38033b">Claude Code</a>, <a href="https://github.com/user-attachments/assets/a7836926-85fd-4eb1-a287-e2886c161d2a">Codex</a>
 </p>
 
 <p align="center">
@@ -31,8 +31,8 @@ Claude Code harness, and Codex runs through its local CLI.
 <summary><b>In Claude Code</b></summary>
 <br>
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/26db0237-fe23-4865-b505-6dfa7f125f0c">
-  <img width="1440" alt="Claude asks Codex to review signup changes. Codex recommends keeping the guest’s draft until the upload succeeds." src="https://github.com/user-attachments/assets/d043af62-38bc-4352-8df4-ad108424c9d6">
+  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/dc3fb206-f615-4cba-8bc2-93f04f58c764">
+  <img width="1440" alt="Claude asks Codex to review signup changes. Codex recommends keeping the guest’s draft until the upload succeeds." src="https://github.com/user-attachments/assets/6ab6c911-0df7-4aa2-948d-6c3febc22ead">
 </picture>
 </details>
 
@@ -40,8 +40,8 @@ Claude Code harness, and Codex runs through its local CLI.
 <summary><b>In Codex</b></summary>
 <br>
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/b943bd25-1902-4ff1-a0ae-23b7a093730c">
-  <img width="1440" alt="Codex and Claude brainstorm a simpler signup flow. Guests can save drafts locally and sign up when they want to share or sync." src="https://github.com/user-attachments/assets/28e70e0c-5246-4eeb-b764-711dc923f8a1">
+  <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/60909443-f0b3-447e-8ac9-dfa2bf21e520">
+  <img width="1440" alt="Codex and Claude brainstorm a simpler signup flow. Guests can save drafts locally and sign up when they want to share or sync." src="https://github.com/user-attachments/assets/298c889c-e43c-4a97-a93d-4c3c31637aa4">
 </picture>
 </details>
 
