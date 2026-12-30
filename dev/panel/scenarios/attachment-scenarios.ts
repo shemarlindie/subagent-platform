@@ -314,8 +314,7 @@ timeline
     from: "parent",
     delivery: "steer",
   })
-  .add("task.queued", {}, 100)
-  .add("task.started", { turn: 2 }, 300)
+  .startTurn(2)
   .say("Comparing the failing output with the test's expected prompt.")
   .finish(followUpReply, 2, { duration_ms: 51000, total_cost_usd: 0.18 });
 
@@ -326,8 +325,7 @@ timeline
     from: "user",
     delivery: "steer",
   })
-  .add("task.queued", {}, 100)
-  .add("task.started", { turn: 3 }, 300)
+  .startTurn(3)
   .say("Reading the chart, then the brief.")
   .finish(userFollowUpReply, 3, { duration_ms: 38000, total_cost_usd: 0.12 });
 

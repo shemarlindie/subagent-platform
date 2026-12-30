@@ -1,11 +1,20 @@
 // Console steps the browser flows share, driven through the visible UI.
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Starts a task from the new-task composer. */
 export async function startTask(page: Page, message: string) {
   await page.getByRole("button", { name: "New task", exact: true }).click();
   await page.getByRole("textbox", { name: "Task message" }).fill(message);
   await page.getByRole("button", { name: "Start task", exact: true }).click();
+}
+
+/** Start a fixture task and wait for its first reply in Chat. */
+export async function startTaskWithReply(page: Page, message: string) {
+  await startTask(page, message);
+  const history = page.getByRole("region", { name: "Chat history" });
+  await expect(history).toContainText("Fixture session turn: 1.");
+
+  return history;
 }
 
 /** Sets the open new-task composer to ask for approval instead of Auto. */
@@ -34,6 +43,13 @@ export async function send(page: Page, message: string) {
   await composer.fill(message);
   await composer.press("Enter");
 }
+
+/** How far Chat's scroll position is from its end, in pixels. */
+export const distanceFromEnd = (history: Locator) =>
+  history.evaluate(
+    (element) =>
+      element.scrollHeight - element.scrollTop - element.clientHeight,
+  );
 
 /**
  * Scrolls Chat up with the mouse wheel and waits for the scroll to settle.

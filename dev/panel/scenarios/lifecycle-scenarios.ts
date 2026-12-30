@@ -11,7 +11,6 @@ import {
 } from "./scenario-context.ts";
 import {
   begin,
-  lifecycle,
   rateLimit,
   resultUsage,
   SESSION,
@@ -253,131 +252,71 @@ release.add(
 
 release.add("task.branch_deleted", { branch: "agent/preview-release" }, 5000);
 
-const interrupted = lifecycle(
-  "preview-interrupted",
-  20,
-  ["task.queued"],
-  ["task.started", { turn: 1 }],
-  ["task.control_requested", { status: "interrupted" }],
-  [
-    "task.turn_ended",
-    { turn: 1, outcome: "interrupted", runtime_ms: 70000, cost_usd: 0 },
-  ],
-  ["task.interrupted"],
-  [
-    "task.instruction",
-    {
-      message_id: "msg_preview_interrupted_1",
-      message: "Keep keyboard navigation unchanged.",
-      from: "parent",
-      delivery: "steer",
-    },
-  ],
-  ["task.queued"],
-  ["task.session_started", { reason: "project_settings" }],
-  ["task.started", { turn: 2 }],
-  [
-    "task.turn_ended",
-    { turn: 2, outcome: "interrupted", runtime_ms: 55000, cost_usd: 0 },
-  ],
-  ["task.interrupted", { reason: "service_restart" }],
+/** A completed turn with only the events the service records. */
+function complete(
+  t: Timeline,
+  turn: number,
+  text: string,
+  runtime_ms: number,
+  cost_usd: number,
+) {
+  return t
+    .add("task.started", { turn })
+    .add("agent.reply", { text, turn })
+    .add("task.turn_ended", {
+      turn,
+      outcome: "completed",
+      runtime_ms,
+      cost_usd,
+    })
+    .add("task.completed");
+}
+
+const build = complete(
+  new Timeline("preview-build", at(105), 820).add("task.queued"),
+  1,
+  "Cached module compilation in 60 files: every build module now uses the cached compiler.",
+  210000,
+  1.04,
 );
 
-const build = lifecycle(
-  "preview-build",
-  105,
-  ["task.queued"],
-  ["task.started", { turn: 1 }],
-  [
-    "agent.reply",
-    {
-      text: "Cached module compilation in 60 files: every build module now uses the cached compiler.",
-      turn: 1,
-    },
-  ],
-  [
-    "task.turn_ended",
-    { turn: 1, outcome: "completed", runtime_ms: 210000, cost_usd: 1.04 },
-  ],
-  ["task.completed"],
+const profile = complete(
+  new Timeline("preview-profile", at(107), 830).add("task.queued"),
+  1,
+  "Wrote size reports for the API and web builds and updated the dependency graph.",
+  260000,
+  1.31,
 );
 
-const profile = lifecycle(
-  "preview-profile",
-  107,
-  ["task.queued"],
-  ["task.started", { turn: 1 }],
-  [
-    "agent.reply",
-    {
-      text: "Wrote size reports for the API and web builds and updated the dependency graph.",
-      turn: 1,
-    },
-  ],
-  [
-    "task.turn_ended",
-    { turn: 1, outcome: "completed", runtime_ms: 260000, cost_usd: 1.31 },
-  ],
-  ["task.completed"],
-);
-
-// --- A follow-up after its worktree was removed: the worktree comes back from
-// its branch, and a new session starts since the old one was unavailable ------
-const resumedReplies = [
+// A follow-up restores the removed worktree from its branch in a new session.
+const resumed = complete(
+  new Timeline("preview-resumed", at(112), 840).add("task.queued"),
+  1,
   "Made the retry test wait for the mocked clock instead of real time, so it no longer races the timer.",
-  "Covered the timeout path too: the test now checks that the third retry gives up after the configured delay.",
-];
+  98000,
+  0.41,
+)
+  .add("task.worktree_removed", {
+    path: "/demo/data/worktrees/preview-resumed",
+    branch: "agent/preview-resumed",
+    forced: false,
+  })
+  .add("task.instruction", {
+    message_id: "msg_preview_resumed_1",
+    message: "Also cover the timeout path.",
+    from: "user",
+    delivery: "steer",
+  })
+  .add("task.queued")
+  .add("task.worktree_recreated", { from: "branch" })
+  .add("task.session_started", { reason: "session_unavailable" });
 
-const resumed = lifecycle(
-  "preview-resumed",
-  112,
-  ["task.queued"],
-  ["task.started", { turn: 1 }],
-  [
-    "agent.reply",
-    {
-      text: resumedReplies[0],
-      turn: 1,
-    },
-  ],
-  [
-    "task.turn_ended",
-    { turn: 1, outcome: "completed", runtime_ms: 98000, cost_usd: 0.41 },
-  ],
-  ["task.completed"],
-  [
-    "task.worktree_removed",
-    {
-      path: "/demo/data/worktrees/preview-resumed",
-      branch: "agent/preview-resumed",
-      forced: false,
-    },
-  ],
-  [
-    "task.instruction",
-    {
-      message_id: "msg_preview_resumed_1",
-      message: "Also cover the timeout path.",
-      from: "user",
-      delivery: "steer",
-    },
-  ],
-  ["task.queued"],
-  ["task.worktree_recreated", { from: "branch" }],
-  ["task.session_started", { reason: "session_unavailable" }],
-  ["task.started", { turn: 2 }],
-  [
-    "agent.reply",
-    {
-      text: resumedReplies[1],
-      turn: 2,
-    },
-  ],
-  [
-    "task.turn_ended",
-    { turn: 2, outcome: "completed", runtime_ms: 88000, cost_usd: 0.47 },
-  ],
-  ["task.completed"],
+complete(
+  resumed,
+  2,
+  "Covered the timeout path too: the test now checks that the third retry gives up after the configured delay.",
+  88000,
+  0.47,
 );
 
 export const lifecycleTasks: Task[] = [
@@ -450,20 +389,6 @@ export const lifecycleTasks: Task[] = [
   },
   {
     ...taskBase,
-    id: "preview-interrupted",
-    title: "Tighten the task inspector layout",
-    description:
-      "Improve the task inspector layout while preserving keyboard navigation and narrow-panel behavior.",
-    worker_profile: "implementer",
-    provider_options: settingOptions(),
-    status: "interrupted",
-    turn: 2,
-    runtime_ms: 125000,
-    ...worktree("preview-interrupted"),
-    ...timestamps(20, 2),
-  },
-  {
-    ...taskBase,
     id: "preview-build",
     title: "Speed up the production build",
     description: "Cache module compilation across the build's source files.",
@@ -509,7 +434,6 @@ export const lifecycleTimelines = [
   failed,
   refactor,
   release,
-  interrupted,
   build,
   profile,
   resumed,

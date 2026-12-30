@@ -1,11 +1,17 @@
 import { access } from "node:fs/promises";
 
 import { RunError } from "../../../../core/service/features/providers/run-error.ts";
-import type { ProviderTaskPolicy } from "../../../../core/service/features/providers/task-policy.ts";
+import {
+  approvalDecider,
+  nativeInputPolicy,
+  type ProviderTaskPolicy,
+  type TaskPreparation,
+} from "../../../../core/service/features/providers/task-policy.ts";
 import {
   optionsForProvider,
   withProviderOptions,
 } from "../../../../core/shared/providers/options.ts";
+import { supportsClaudeEffort } from "../../shared/metadata.ts";
 import {
   exceedsPermission,
   resolveClaudePermission,
@@ -17,17 +23,14 @@ import {
   readClaudeTaskOptions,
 } from "../../shared/task-options.ts";
 
-type TaskPreparation = Parameters<ProviderTaskPolicy["prepareStart"]>[0];
-
 /**
  * The Claude options a task stores, from the options it asks for under
  * `provider`. Only the user can raise its mode or parent approval beyond the
  * settings, or turn off a sandbox the settings turn on.
  */
-export function claudeStartOptions(
-  { input, defaults, authority }: TaskPreparation,
-  provider: string,
-) {
+export function claudeStartOptions(context: TaskPreparation, provider: string) {
+  const { input, defaults, authority } = context;
+
   const { sandbox, ...requested } = claudeStartOptionsSchema.parse(
     optionsForProvider(input.provider_options, provider),
   );
@@ -40,30 +43,24 @@ export function claudeStartOptions(
     input.worker_profile,
   );
 
-  if (authority !== "user") {
-    if (exceedsPermission(resolved.mode, claude.permission_mode)) {
-      throw new Error(
-        "Task permission mode exceeds the user-approved native mode",
-      );
-    }
+  if (
+    authority !== "user" &&
+    exceedsPermission(resolved.mode, claude.permission_mode)
+  ) {
+    throw new Error(
+      "Task permission mode exceeds the user-approved native mode",
+    );
+  }
 
-    if (
-      requested.approval_decider === "parent_agent" &&
-      defaults.approvals.decider !== "parent_agent"
-    ) {
-      throw new Error(
-        "Parent approval requires user authorization in settings",
-      );
-    }
+  const approval_decider = approvalDecider(context, requested.approval_decider);
 
-    if (sandbox === false && claude.sandbox) {
-      throw new Error("Only the user can turn off the sandbox");
-    }
+  if (authority !== "user" && sandbox === false && claude.sandbox) {
+    throw new Error("Only the user can turn off the sandbox");
   }
 
   return withProviderOptions(input.provider_options, provider, {
     ...requested,
-    approval_decider: requested.approval_decider ?? defaults.approvals.decider,
+    approval_decider,
     permission_mode: resolved.mode,
     permission_source: resolved.source,
     claude_policy: resolveClaudePolicy(claude, sandbox),
@@ -151,7 +148,7 @@ const refusalReasons = new Map([
 ]);
 
 export const claudeTaskPolicy = {
-  inputKind: (tool) => (tool === "AskUserQuestion" ? "question" : "permission"),
+  ...nativeInputPolicy,
   prepareStart(context) {
     const { input } = context;
 
@@ -161,19 +158,20 @@ export const claudeTaskPolicy = {
       );
     }
 
-    if (
-      input.reasoning_effort &&
-      ["none", "minimal"].includes(input.reasoning_effort)
-    ) {
+    const unsupported =
+      input.reasoning_effort && !supportsClaudeEffort(input.reasoning_effort);
+
+    if (unsupported && context.explicitEffort) {
       throw new Error(
         "Claude reasoning must be low, medium, high, xhigh or max",
       );
     }
 
-    return { provider_options: claudeStartOptions(context, "claude") };
+    return {
+      provider_options: claudeStartOptions(context, "claude"),
+      ...(unsupported && { reasoning_effort: undefined }),
+    };
   },
-  // Claude's SDK applies the native mode before forwarding unresolved requests.
-  decideInput: () => undefined,
   parentMayApprove: (task) =>
     readClaudeTaskOptions(task).approval_decider === "parent_agent",
   // Only a missing transcript starts a new session. Other errors may be

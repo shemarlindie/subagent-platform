@@ -34,7 +34,7 @@ const loweredReply =
   "Mapped the three call sites that still read the legacy config.";
 
 // The policy cap lowered the reasoning the task asked for.
-const loweredTask = new Timeline("preview-policy-lowered", at(140), 2600);
+const loweredTask = new Timeline("preview-policy-lowered", at(140), 17600);
 begin(loweredTask, ["Grep", "Read"]);
 
 loweredTask.add("agent.limited", {
@@ -51,7 +51,7 @@ loweredTask.finish(loweredReply, 1, {
   total_cost_usd: 0.07,
 });
 
-const codex = new Timeline("preview-codex-limited-ask", at(150), 39000);
+const codex = new Timeline("preview-codex-limited-ask", at(150), 17700);
 codex.add("task.started", { turn: 1 });
 
 codex.add("agent.limited", {

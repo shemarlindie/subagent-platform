@@ -1,5 +1,11 @@
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
-import { at, taskBase, timestamps, worktree } from "./scenario-context.ts";
+import {
+  at,
+  settingOptions,
+  taskBase,
+  timestamps,
+  worktree,
+} from "./scenario-context.ts";
 import { begin, Timeline } from "./timeline.ts";
 
 export const uncertainDeliveryTask: Task = {
@@ -69,7 +75,7 @@ export const crashedWorktreeTask: Task = {
 export const crashedWorktree = new Timeline(
   crashedWorktreeTask.id,
   at(120),
-  1200,
+  17500,
 );
 
 begin(crashedWorktree, ["Read", "Edit", "Bash"]);
@@ -86,3 +92,46 @@ crashedWorktree.add("task.failed", {
   error: crashError,
   error_code: "execution_lost",
 });
+
+export const interrupted = new Timeline("preview-interrupted", at(20), 800)
+  .add("task.queued")
+  .add("task.started", { turn: 1 })
+  .add("task.control_requested", { status: "interrupted" })
+  .add("task.turn_ended", {
+    turn: 1,
+    outcome: "interrupted",
+    runtime_ms: 70000,
+    cost_usd: 0,
+  })
+  .add("task.interrupted")
+  .add("task.instruction", {
+    message_id: "msg_preview_interrupted_1",
+    message: "Keep keyboard navigation unchanged.",
+    from: "parent",
+    delivery: "steer",
+  })
+  .add("task.queued")
+  .add("task.session_started", { reason: "project_settings" })
+  .add("task.started", { turn: 2 })
+  .add("task.turn_ended", {
+    turn: 2,
+    outcome: "interrupted",
+    runtime_ms: 55000,
+    cost_usd: 0,
+  })
+  .add("task.interrupted", { reason: "service_restart" });
+
+export const interruptedTask: Task = {
+  ...taskBase,
+  id: "preview-interrupted",
+  title: "Tighten the task inspector layout",
+  description:
+    "Improve the task inspector layout while preserving keyboard navigation and narrow-panel behavior.",
+  worker_profile: "implementer",
+  provider_options: settingOptions(),
+  status: "interrupted",
+  turn: 2,
+  runtime_ms: 125000,
+  ...worktree("preview-interrupted"),
+  ...timestamps(20, 2),
+};

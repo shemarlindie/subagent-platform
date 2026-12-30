@@ -7,8 +7,9 @@ import {
   testDirectory,
   testHost,
 } from "../../../../../tests/support/helpers.ts";
+import { testTask } from "../../../../../tests/support/task.ts";
 import type { PendingTaskUpdates } from "../../../shared/tasks/conversation/parent-updates.ts";
-import { startSchema, type Task } from "../../../shared/tasks/model.ts";
+import type { Task } from "../../../shared/tasks/model.ts";
 import { Control } from "../../features/tasks/runtime/control.ts";
 import { Store } from "../../features/tasks/storage/store.ts";
 import { Workspaces } from "../../features/workspaces/workspace.ts";
@@ -27,26 +28,17 @@ async function setup(t: TestContext) {
   t.onTestFinished(() => c.close());
 
   const save = (id: string, patch: Partial<Task> = {}) => {
-    const task: Task = {
-      ...startSchema.parse({
-        provider: "fixture",
-        repository: "/repo",
-        description: "Review",
-      }),
-      title: `Task ${id}`,
+    const task = testTask({
       id,
-      owner: "alice",
+      provider: "fixture",
+      title: `Task ${id}`,
       conversation_id: "chat",
       status: "completed",
       created_at: "now",
       updated_at: "now",
       created_by: "parent",
-      pending_steers: [],
-      queue: [],
-      turn: 1,
-      runtime_ms: 0,
       ...patch,
-    };
+    });
 
     store.save(task);
 

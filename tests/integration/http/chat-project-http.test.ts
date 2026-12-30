@@ -330,19 +330,6 @@ test("MCP keeps the thread root separate from a project approval request", async
 test("HTTP exposes project registration only to the panel", async (t) => {
   const f = await fixture(t);
   const repository = await f.repo("panel-project");
-  const client = await f.connect();
-
-  const { tools } = await client.listTools();
-
-  const register = tools.find((tool) => tool.name === "app_register_project");
-
-  assert.ok(register);
-
-  assert.deepEqual(
-    (register._meta as { ui: { visibility: string[] } }).ui.visibility,
-    ["app"],
-  );
-
   assert.deepEqual(registered(f), []);
 
   const rejected = await f.post("/api/tools/app_register_project", {

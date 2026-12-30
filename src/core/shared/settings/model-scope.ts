@@ -6,11 +6,13 @@ import { taggedModel, type ModelCatalog } from "../providers/model-provider.ts";
 import {
   aboveEffortCap,
   catalogEntry,
+  defaultModelName,
+  effortCapReason,
+  inheritedModel,
   modelAllowed,
   modelName,
   modelReasoning,
   MODELS_LIMITED,
-  runtimeDefault,
   withEffortCap,
 } from "../providers/policy.ts";
 import type { SandboxSetup } from "../providers/sandbox-setup-contract.ts";
@@ -129,28 +131,31 @@ function modelScope(scope: string, input: ScopeInput) {
 
   const catalog = catalogs.find((item) => item.provider === provider);
 
-  // Default uses the model set by managed policy, if any.
-  const effectiveModel =
-    resolveModelDefaults(values, chain, catalogs).model ?? "default";
-
   const models = catalog?.models ?? [];
+  const saved = resolveModelDefaults(values, chain, catalogs);
 
-  const { levels, preferred, allows, cap } = modelReasoning(
+  const effectiveModel =
+    inheritedModel(catalog?.policy, models, saved.model) ?? "default";
+
+  const { levels, supported, inherit, cap } = modelReasoning(
     models,
     effectiveModel,
     catalog?.policy,
+    providerMetadata(provider)?.defaultEffortLevels,
   );
 
   // Profile scopes inherit their provider setting. Provider scopes inherit the runtime.
   const parent = providerScope
     ? undefined
-    : resolveModelDefaults(values, { provider }, []);
+    : resolveModelDefaults(values, { provider }, catalogs);
 
-  const inheritModel = parent?.model
-    ? modelName(models, parent.model)
-    : runtimeDefault(models).model;
+  const allowed = inheritedModel(catalog?.policy, models, parent?.model);
 
-  const inheritEffort = allows(parent?.reasoning_effort) ?? preferred;
+  const inheritModel = allowed
+    ? modelName(models, allowed)
+    : defaultModelName(models);
+
+  const inheritEffort = inherit(parent?.reasoning_effort);
   const inheritLabel = inheritModel ? `Inherit (${inheritModel})` : "Inherit";
 
   const label = titleCase(scope);
@@ -183,7 +188,7 @@ function modelScope(scope: string, input: ScopeInput) {
     effort: {
       path: effortPath,
       label: `${label} reasoning`,
-      ...effortScope(levels, providerScope, savedEffort, cap, inheritEffort),
+      ...effortScope(supported, providerScope, savedEffort, cap, inheritEffort),
     },
   };
 
@@ -196,26 +201,23 @@ function modelScope(scope: string, input: ScopeInput) {
  * policy cap are locked, and Inherit names the level it lands on.
  */
 function effortScope(
-  levels: readonly string[] | undefined,
+  levels: readonly string[],
   providerScope: boolean,
   savedEffort: string,
   cap: string | undefined,
   inherited: string | undefined,
 ) {
-  const choices =
-    providerScope && levels
-      ? [
-          ...new Set([
-            ...levels,
-            ...(savedEffort === "default" ? [] : [savedEffort]),
-          ]),
-        ]
-      : [...reasoningLevels];
+  const choices = providerScope
+    ? [
+        ...new Set([
+          ...levels,
+          ...(savedEffort === "default" ? [] : [savedEffort]),
+        ]),
+      ]
+    : [...reasoningLevels];
 
   const unsupported =
-    levels !== undefined &&
-    savedEffort !== "default" &&
-    !levels.includes(savedEffort);
+    savedEffort !== "default" && !levels.includes(savedEffort);
 
   return {
     options: withEffortCap(
@@ -233,7 +235,9 @@ function effortScope(
     ...(!unsupported &&
       cap &&
       aboveEffortCap(savedEffort, cap) && {
-        warning: `Managed policy doesn't allow this level. New tasks use ${titleCase(cap)}.`,
+        warning: !levels.includes(cap)
+          ? effortCapReason(cap)
+          : `Managed policy doesn't allow this level. New tasks use ${titleCase(cap)}.`,
       }),
     unsupported,
   };

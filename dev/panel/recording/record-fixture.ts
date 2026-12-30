@@ -22,6 +22,7 @@ import { format, resolveConfig } from "prettier";
 import { tasks } from "../../../src/core/service/features/tasks/storage/schema.ts";
 import { readTasks } from "../../../src/core/service/features/tasks/storage/task-rows.ts";
 import type { EventEnvelope } from "../../../src/core/shared/events/event-contract.ts";
+import { previewEvents } from "../scenarios/fixtures.ts";
 import { leftovers, recordFixture } from "./recording.ts";
 
 const { values } = parseArgs({
@@ -31,12 +32,12 @@ const { values } = parseArgs({
     name: { type: "string" },
     title: { type: "string" },
     start: { type: "string", default: "2026-10-02T11:00:00.000Z" },
-    "first-id": { type: "string", default: "3000" },
+    "first-id": { type: "string" },
     replace: { type: "string", multiple: true, default: [] },
   },
 });
 
-const firstId = Number(values["first-id"]);
+let firstId = Number(values["first-id"] ?? 1);
 
 const replace = values.replace.map((pair): [string, string] => {
   const at = pair.indexOf("=");
@@ -51,7 +52,8 @@ if (
   !values.name ||
   !/^[a-z0-9-]+$/.test(values.name) ||
   Number.isNaN(Date.parse(values.start)) ||
-  !Number.isInteger(firstId) ||
+  !Number.isSafeInteger(firstId) ||
+  firstId < 1 ||
   replace.some(([from]) => !from)
 ) {
   throw new Error(
@@ -80,6 +82,14 @@ const events = db
         },
       }) as unknown as EventEnvelope,
   );
+
+// Each recording needs a contiguous range of event IDs.
+if (values["first-id"] === undefined) {
+  for (const { id } of previewEvents.toSorted((a, b) => a.id - b.id)) {
+    if (id >= firstId + events.length) break;
+    firstId = id + 1;
+  }
+}
 
 const temp = realpathSync(tmpdir());
 
@@ -123,5 +133,6 @@ if (left.length) {
 writeFileSync(path, text);
 
 console.log(
-  `Wrote ${path}: task ${fixture.task.id}, ${fixture.events.length} events, ids ${fixture.events[0]?.id}–${fixture.events.at(-1)?.id}`,
+  `Wrote ${path}: task ${fixture.task.id}, ${fixture.events.length} events` +
+    (events.length ? `, ids ${firstId}–${firstId + events.length - 1}` : ""),
 );

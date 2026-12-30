@@ -21,6 +21,7 @@ export type UpdateRequest = {
   draft?: DraftTarget;
   previews?: PreviewTarget;
   wait_ms: number;
+  signal?: AbortSignal;
   /** Names this wait, so a later wait can replace it. */
   wait_id?: string;
   /** The panel's previous wait, which this one ends. */
@@ -96,7 +97,7 @@ export async function waitForUpdates<V extends { list: PanelTaskList }>(
   request: UpdateRequest,
   view?: ViewReader<V>,
 ) {
-  const known = await waitForChange(store, drafts, waits, owner, request);
+  const known = await waitForPanelChange(store, drafts, waits, owner, request);
   const { after, previews: preview } = request;
   const readView = await view?.();
   // The rest reads in one synchronous section, so it all matches the revision.
@@ -125,8 +126,27 @@ export async function waitForUpdates<V extends { list: PanelTaskList }>(
   };
 }
 
+/** A change or timeout prompts a read. A disconnected caller needs no reply. */
+export async function waitForChange(
+  ms: number,
+  changed: AbortSignal,
+  disconnected?: AbortSignal,
+) {
+  const signal = disconnected
+    ? AbortSignal.any([changed, disconnected])
+    : changed;
+
+  try {
+    await sleep(ms, undefined, { signal });
+  } catch (error) {
+    if (!signal.aborted) throw error;
+  }
+
+  disconnected?.throwIfAborted();
+}
+
 /** Hold only while every requested part is current. */
-async function waitForChange(
+async function waitForPanelChange(
   store: Store,
   drafts: Drafts,
   waits: UpdateWaits,
@@ -170,9 +190,7 @@ async function waitForChange(
         (store.find(known.task_id, owner) &&
           !drafts.differs(known.task_id, known)))
     ) {
-      await sleep(wait_ms, undefined, { signal: changed.signal }).catch(
-        () => {},
-      );
+      await waitForChange(wait_ms, changed.signal, request.signal);
     }
   } finally {
     release();

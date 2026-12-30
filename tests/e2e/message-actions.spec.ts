@@ -1,7 +1,7 @@
 import type { ChatItem } from "../../src/core/shared/tasks/conversation/chat.ts";
 import { send, startTask } from "./console-actions.ts";
 import { firstReplyTest as test } from "./first-reply-fixtures.ts";
-import { expect, requiredAttribute } from "./fixtures.ts";
+import { consoleTools, expect, requiredAttribute } from "./fixtures.ts";
 
 test("sent messages copy literal text and show their sent times", async ({
   consolePage: page,
@@ -79,24 +79,14 @@ test("sent messages copy literal text and show their sent times", async ({
     .getByRole("complementary", { name: "Delegated tasks" })
     .locator("[data-task]");
 
-  const response = await page.request.post("/api/tools/app_wait_for_updates", {
-    data: {
-      view: {
-        list: {},
-        chat: { task_id: await task.getAttribute("data-task"), after: 0 },
-      },
-    },
-    headers: {
-      Origin: consoleService.origin,
-      "X-Subagent-Platform": "1",
-    },
-  });
+  const call = consoleTools(page, consoleService.origin);
 
-  await expect(response).toBeOK();
-
-  const { result } = (await response.json()) as {
-    result: { view: { chat: { items: ChatItem[] } } };
-  };
+  const result = (await call("app_wait_for_updates", {
+    view: {
+      list: {},
+      chat: { task_id: await requiredAttribute(task, "data-task"), after: 0 },
+    },
+  })) as { view: { chat: { items: ChatItem[] } } };
 
   const sent = result.view.chat.items.flatMap((item) =>
     item.kind === "message" && item.message.from === "user"

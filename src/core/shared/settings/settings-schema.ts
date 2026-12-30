@@ -187,12 +187,7 @@ export const sharedSettingsSchema = once(() =>
       })
       .prefault({}),
     // Instructions steer future workers, so only the user changes them.
-    profiles: z
-      .strictObject(
-        Object.fromEntries(
-          roles.map((role) => [role, profileSettings(titleCase(role))]),
-        ) as Record<(typeof roles)[number], ReturnType<typeof profileSettings>>,
-      )
+    profiles: scopes(roles, profileSettings)
       .meta({ userOnly: true })
       .prefault({}),
     approvals: z

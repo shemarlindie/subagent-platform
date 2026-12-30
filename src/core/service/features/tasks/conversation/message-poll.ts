@@ -14,6 +14,7 @@ import type { Visuals } from "../../visuals/visuals.ts";
 import { pendingResponse } from "../input/pending-response.ts";
 import type { Control } from "../runtime/control.ts";
 import type { Store } from "../storage/store.ts";
+import { waitForChange } from "./updates.ts";
 
 /** The longest a parent's message read may wait. */
 export const MAX_MESSAGE_WAIT_SECONDS = 50;
@@ -42,13 +43,14 @@ export async function pollMessages(
   id: string,
   after: number,
   waitSeconds: number,
+  signal?: AbortSignal,
 ) {
   const { store, visuals, drafts } = c;
   const read = () => readMessages(store, visuals, owner, id, after);
   let result = read();
 
   if (!result.settled && waitSeconds > 0) {
-    const { promise, resolve } = Promise.withResolvers<void>();
+    const changed = new AbortController();
 
     const onEvent = (event: Event, eventOwner: string) => {
       if (
@@ -56,23 +58,23 @@ export async function pollMessages(
         event.task_id === id &&
         WAKE.has(event.type)
       ) {
-        resolve();
+        changed.abort();
       }
     };
 
-    const onChange = (changed: string | undefined) => {
-      if (changed === owner && store.find(id, owner)?.project_review) resolve();
+    const onChange = (changedOwner: string | undefined) => {
+      if (changedOwner === owner && store.find(id, owner)?.project_review) {
+        changed.abort();
+      }
     };
 
     store.bus.on("change", onChange);
     // The read and subscription are synchronous, so a task event cannot fall between them.
     store.bus.on("event", onEvent);
-    const timer = setTimeout(resolve, waitSeconds * 1000);
 
     try {
-      await promise;
+      await waitForChange(waitSeconds * 1000, changed.signal, signal);
     } finally {
-      clearTimeout(timer);
       store.bus.off("event", onEvent);
       store.bus.off("change", onChange);
     }

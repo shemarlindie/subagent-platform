@@ -82,7 +82,7 @@ export function userTools(
       panel: false,
       description:
         "User interface only: create a task with the user-selected native permission mode.",
-      run: async ({ project_answer, ...input }, directory) => {
+      run: async ({ project_answer, ...input }, { directory }) => {
         if (project_answer?.action === "cancel") {
           c.manualStarts.cancel(owner, project_answer.request_id);
 

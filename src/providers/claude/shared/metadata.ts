@@ -6,14 +6,15 @@ import {
   permissionModeName,
 } from "./permissions.ts";
 
+export const supportsClaudeEffort = (level: string) =>
+  level !== "none" && level !== "minimal";
+
 export const claudeMetadata = {
   displayName: "Claude",
   searchKeywords: ["claude", "anthropic", "claude code"],
   cliName: "Claude Code",
   signInCommand: "claude auth login",
-  defaultEffortLevels: reasoningLevels.filter(
-    (level) => level !== "none" && level !== "minimal",
-  ),
+  defaultEffortLevels: reasoningLevels.filter(supportsClaudeEffort),
   costBudgetHelp:
     "Claude checks cost after a response. Usage may exceed the limit, and interrupted usage may be missing.",
   nativePermissions: {

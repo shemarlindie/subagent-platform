@@ -1,12 +1,10 @@
-import { startTask } from "./console-actions.ts";
+import { startTaskWithReply } from "./console-actions.ts";
 import { expect, test } from "./fixtures.ts";
 
 test("the composer suggests slash commands and leaves other keys to the textarea", async ({
   consolePage: page,
 }) => {
-  await startTask(page, "Start with a reply");
-  const history = page.getByRole("region", { name: "Chat history" });
-  await expect(history).toContainText("Fixture session turn: 1.");
+  const history = await startTaskWithReply(page, "Start with a reply");
   // The textarea is a combobox while it suggests commands.
   const composer = page.getByLabel("Message", { exact: true });
   const options = page.getByRole("option");

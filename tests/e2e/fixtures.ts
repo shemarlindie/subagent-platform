@@ -14,6 +14,7 @@ import {
   type FixtureProviderOptions,
 } from "../../dev/service/fixture-provider.ts";
 import type { Provider } from "../../src/core/service/features/providers/types.ts";
+import { commitEmpty } from "../support/git.ts";
 import { CONSOLE_TOKEN, startConsoleService } from "./server.ts";
 
 type ConsoleFixtures = {
@@ -28,23 +29,12 @@ type ConsoleFixtures = {
   consolePage: Page;
 };
 
-/** Creates a Git repository with one commit, as project registration requires. */
+/** Creates a Git repository with one commit, so tasks can use worktrees. */
 export async function createRepository(repository: string) {
   await mkdir(repository);
   execFileSync("git", ["init", "-q", repository]);
 
-  execFileSync("git", [
-    "-C",
-    repository,
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.invalid",
-    "commit",
-    "--allow-empty",
-    "-qm",
-    "initial",
-  ]);
+  commitEmpty(repository);
 }
 
 /** Call the console's project and task tools with the browser's login. */
@@ -61,6 +51,26 @@ export function consoleTools(page: Page, origin: string) {
 
     return (await response.json()).result;
   };
+}
+
+/** Return the function that fails the next archive request once the optimistic UI is ready. */
+export async function holdArchiveFailure(page: Page) {
+  const release = Promise.withResolvers<void>();
+
+  await page.route(
+    "**/api/tools/app_set_tasks_archived",
+    async (route) => {
+      await release.promise;
+
+      await route.fulfill({
+        status: 500,
+        json: { error: "Archive unavailable." },
+      });
+    },
+    { times: 1 },
+  );
+
+  return release.resolve;
 }
 
 /** An attribute the element must have. */
@@ -129,18 +139,8 @@ export const test = base.extend<ConsoleFixtures>({
 
     await expect(login).toBeOK();
 
-    const registration = await page.request.post(
-      "/api/tools/app_register_project",
-      {
-        data: { repository },
-        headers: {
-          Origin: consoleService.origin,
-          "X-Subagent-Platform": "1",
-        },
-      },
-    );
-
-    await expect(registration).toBeOK();
+    const call = consoleTools(page, consoleService.origin);
+    await call("app_register_project", { repository });
     await page.goto(`/?${new URLSearchParams({ dw_project: repository })}`);
 
     await expect(

@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { expect } from "vitest";
 
 import {
@@ -36,26 +35,19 @@ async function openRemoval(
 
 test("project rename drafts survive refresh and failure until a retry succeeds", async (t) => {
   const { controller, transport, user } = await setupProjects(t);
-  const original = transport.tool.bind(transport);
   let failRename = true;
 
-  transport.tool = async <T>(
-    name: string,
-    args: Record<string, unknown> = {},
-  ): Promise<T> => {
-    if (name === "app_rename_project") {
-      transport.calls.push({ name, args });
-      if (failRename) throw new Error("Rename failed");
+  transport.handlers.app_rename_project = (args) => {
+    if (failRename) throw new Error("Rename failed");
 
-      transport.projects = transport.projects.map((project) => ({
-        ...project,
-        name: String(args.name).trim(),
-      }));
+    const name = String(args.name).trim();
 
-      return { name: String(args.name).trim() } as T;
-    }
+    transport.projects = transport.projects.map((project) => ({
+      ...project,
+      name,
+    }));
 
-    return original<T>(name, args);
+    return { name };
   };
 
   await user.click(
@@ -77,15 +69,9 @@ test("project rename drafts survive refresh and failure until a retry succeeds",
 
 test("Manage cancels edit errors and restores focus when returning from Add", async (t) => {
   const { transport, user } = await setup(t);
-  const original = transport.tool.bind(transport);
 
-  transport.tool = async <T>(
-    name: string,
-    args: Record<string, unknown> = {},
-  ): Promise<T> => {
-    if (name === "app_rename_project") throw new Error("Rename failed");
-
-    return original<T>(name, args);
+  transport.handlers.app_rename_project = () => {
+    throw new Error("Rename failed");
   };
 
   await openManage(user);

@@ -236,6 +236,7 @@ test("a default model without reasoning levels names the reasoning apart", () =>
       ...policy,
       default_model: { id: "claude-sonnet-5-5", name: "Sonnet 5.5" },
       default_effort: "high",
+      model_default_effort: { sonnet: "low" },
     },
     catalog,
   );
@@ -334,6 +335,18 @@ test("the managed default is Claude's Inherit", () => {
 });
 
 test("a model's managed reasoning shows where Inherit lands on it", () => {
+  const applied = sections(
+    {},
+    {
+      ...policy,
+      available_models: ["sonnet"],
+      model_default_effort: { "claude-sonnet-5-5": "low" },
+    },
+    runtimeCatalog("claude-sonnet-5-5", "low"),
+  );
+
+  assert.match(help(applied, "models") ?? "", /managed default reasoning, Low/);
+
   const perModel = { ...policy, model_default_effort: { haiku: "low" } };
   const claude = { model: "haiku", reasoning_effort: "high" };
 
@@ -374,13 +387,47 @@ test("a model's managed reasoning shows where Inherit lands on it", () => {
   );
 });
 
+test("a profile inherits the runtime model and reasoning when policy excludes the saved provider model", () => {
+  const rows = scopes(
+    sections(
+      { models: { providers: { claude: { model: "opus" } } } },
+      { ...policy, available_models: ["sonnet"] },
+      runtimeCatalog("claude-sonnet-5-5", "medium").filter(
+        (model) => model.value !== "opus",
+      ),
+    ),
+  );
+
+  assert.match(rows.claude?.model.warning ?? "", /doesn't allow/);
+
+  assert.equal(
+    rows.reviewer?.model.options?.[0]?.label,
+    "Inherit (Sonnet 5.5)",
+  );
+
+  assert.equal(rows.reviewer?.effort.options[0]?.label, "Inherit (Medium)");
+});
+
+test("only profiles offer reasoning levels for other providers when Claude's catalog is missing", () => {
+  const rows = scopes(sections({}, null, []));
+
+  assert.ok(
+    !rows.claude?.effort.options.some((option) => option.value === "minimal"),
+  );
+
+  assert.ok(
+    rows.reviewer?.effort.options.some((option) => option.value === "minimal"),
+  );
+});
+
 test("the managed reasoning cap locks higher levels and warns on a saved one above it", () => {
   const capped = { ...policy, max_effort: "high" };
 
-  const all = sections(
-    { models: { providers: { claude: { reasoning_effort: "xhigh" } } } },
-    capped,
-  );
+  const saved = {
+    models: { providers: { claude: { reasoning_effort: "xhigh" } } },
+  };
+
+  const all = sections(saved, capped);
 
   const claude = scopes(all).claude;
 
@@ -395,6 +442,39 @@ test("the managed reasoning cap locks higher levels and warns on a saved one abo
     claude?.effort.warning,
     "Managed policy doesn't allow this level. New tasks use High.",
   );
+
+  assert.equal(
+    scopes(all).reviewer?.effort.options[0]?.label,
+    "Inherit (High)",
+  );
+
+  const runtime = sections(
+    {},
+    capped,
+    runtimeCatalog("claude-opus-5-5", "xhigh"),
+  );
+
+  assert.match(help(runtime, "models") ?? "", /reasoning, High/);
+
+  // The policy cap is missing from the model's supported levels.
+  const limited = sections(saved, capped, [
+    {
+      value: "default",
+      displayName: "Default",
+      description: "",
+      resolvedEffort: "xhigh",
+      supportedEffortLevels: ["medium", "xhigh"],
+    },
+  ]);
+
+  assert.equal(scopes(limited).claude?.effort.options[0]?.label, "Inherit");
+
+  assert.equal(
+    scopes(limited).claude?.effort.warning,
+    "Managed policy limits reasoning to High.",
+  );
+
+  assert.doesNotMatch(help(limited, "models") ?? "", /Xhigh|High/);
 
   assert.ok(
     all

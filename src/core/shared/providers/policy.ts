@@ -58,6 +58,15 @@ export function modelAllowed(
   );
 }
 
+/** Show the worker default when managed policy excludes the saved model. */
+export function inheritedModel(
+  policy: ProviderPolicy | undefined,
+  models: readonly ModelChoice[],
+  saved?: string,
+) {
+  return saved && modelAllowed(policy, models, saved) ? saved : undefined;
+}
+
 /**
  * A model's display name, by its value or the full ID an alias stands for,
  * falling back to the ID for undiscovered models.
@@ -76,19 +85,11 @@ export function catalogEntry(models: readonly ModelChoice[], value: string) {
   );
 }
 
-/**
- * The model, by name, the catalog's Default entry runs, and that model's
- * default reasoning: the provider's own defaults, or managed defaults.
- * `modelReasons` is false when the default model has no reasoning levels.
- */
-export function runtimeDefault(models: readonly ModelChoice[]) {
+/** The name of the model the catalog's Default entry runs. */
+export function defaultModelName(models: readonly ModelChoice[]) {
   const entry = models.find(({ value }) => value === "default");
 
-  return {
-    model: entry?.resolvedModel && modelName(models, entry.resolvedModel),
-    effort: entry?.resolvedEffort,
-    modelReasons: entry?.supportsEffort !== false,
-  };
+  return entry?.resolvedModel && modelName(models, entry.resolvedModel);
 }
 
 /** The model ID a choice runs, from the catalog. Blank runs Default. */
@@ -149,22 +150,36 @@ export function modelReasoning(
   models: ModelChoice[],
   value: string,
   policy?: ProviderPolicy,
+  providerLevels?: readonly string[],
 ) {
-  const metadata = models.find((choice) => choice.value === value);
+  const metadata = catalogEntry(models, value);
   const id = metadata?.resolvedModel ?? value;
 
   const levels: readonly string[] | undefined =
     metadata?.supportsEffort === false ? [] : metadata?.supportedEffortLevels;
 
+  const supported = levels ?? providerLevels;
+
   const allows = (level?: string) =>
-    level && (!levels || levels.includes(level)) ? level : undefined;
+    level && (!supported || supported.includes(level)) ? level : undefined;
+
+  const cap = effortCap(policy, id);
+  const managedDefault = managedEffort(policy, id);
 
   return {
     metadata,
     levels,
+    supported: supported ?? reasoningLevels,
     allows,
-    preferred: allows(metadata?.resolvedEffort ?? managedEffort(policy, id)),
-    cap: effortCap(policy, id),
+    cap,
+    managedDefault,
+    /** Show the inherited level only when the model can run it under the cap. */
+    inherit: (saved?: string) => {
+      const level =
+        allows(saved) ?? allows(metadata?.resolvedEffort ?? managedDefault);
+
+      return level && aboveEffortCap(level, cap) ? allows(cap) : level;
+    },
   };
 }
 

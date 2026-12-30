@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 // The recorder must load before React DOM. Import sorting keeps a side-effect
 // import in place.
 import "./render-recorder.ts";

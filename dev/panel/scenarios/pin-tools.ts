@@ -3,6 +3,7 @@ import {
   reorderPins,
   type TaskPin,
 } from "../../../src/core/shared/tasks/pins.ts";
+import { previewArchivedAt } from "./archive-tools.ts";
 
 // Fixture tasks start unpinned, so existing scenarios list them as before.
 let order: string[] = [];
@@ -18,13 +19,20 @@ export const previewPinPosition = (taskId: string) => {
 export function previewPinTool(tasks: Task[], args: Record<string, unknown>) {
   const pins = args.pins as TaskPin[];
 
-  for (const { task_id } of pins) {
+  const skipped: string[] = [];
+
+  const applied = pins.filter(({ task_id, pinned }) => {
     if (!tasks.some((task) => task.id === task_id)) {
       throw new Error("Task not found");
     }
-  }
 
-  order = reorderPins(order, pins);
+    if (!pinned || !previewArchivedAt(task_id)) return true;
+    skipped.push(task_id);
 
-  return { task_ids: pins.map((pin) => pin.task_id), skipped: [] };
+    return false;
+  });
+
+  order = reorderPins(order, applied);
+
+  return { task_ids: applied.map((pin) => pin.task_id), skipped };
 }

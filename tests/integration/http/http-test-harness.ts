@@ -16,12 +16,12 @@ import { Workspaces } from "../../../src/core/service/features/workspaces/worksp
 import type { HostAdapters } from "../../../src/core/service/platform/host/host-adapter.ts";
 import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
-import { startSchema } from "../../../src/core/shared/tasks/model.ts";
 import { now } from "../../../src/core/shared/time.ts";
 import { claudeCodeHost } from "../../../src/hosts/claude-code/service/host.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { serveTestServer, testDirectory } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
+import { testTask } from "../../support/task.ts";
 
 /** A disposable console without projects or workers for network and drain checks. */
 export async function emptyConsole(t: TestContext) {
@@ -49,6 +49,25 @@ export async function listenOnLoopback(
   t.onTestFinished(() => app.locals.closeMcp());
 
   return base;
+}
+
+/** Start the HTTP API with the built console and MCP resource. */
+export function serveBuiltPanel(
+  t: TestContext,
+  control: Control,
+  auth: Auth,
+  hosts: HostAdapters = [codexHost],
+) {
+  return listenOnLoopback(
+    t,
+    application(
+      control,
+      auth,
+      hosts,
+      "http://127.0.0.1:17317",
+      resolve("dist/app.html"),
+    ),
+  );
 }
 
 /** POST JSON with the fixture's headers unless the caller supplies its own. */
@@ -160,26 +179,20 @@ export async function httpFixture(t: TestContext) {
     conversation_id?: string,
     repository = dir,
   ) => {
-    c.store.save({
-      ...startSchema.parse({
-        provider: "claude",
-        description: "Panel task",
-        conversation_id,
+    c.store.save(
+      testTask({
+        id,
+        owner,
         repository,
-        revision: "HEAD",
+        conversation_id,
+        title: "Panel task",
+        description: "Panel task",
+        status: "completed",
+        created_at: now(),
+        updated_at: now(),
+        turn: 0,
       }),
-      id,
-      title: "Panel task",
-      owner,
-      status: "completed",
-      created_at: now(),
-      updated_at: now(),
-      created_by: "user",
-      pending_steers: [],
-      queue: [],
-      turn: 0,
-      runtime_ms: 0,
-    });
+    );
   };
 
   seedTask("current-thread", "local", "conversation-a");
@@ -197,17 +210,7 @@ export async function httpFixture(t: TestContext) {
   seedTask("private-task", "other-owner", "conversation-a");
   const auth = new Auth("private-token");
 
-  const app = application(
-    c,
-    auth,
-    [codexHost, claudeCodeHost],
-    "http://127.0.0.1:17317",
-    resolve("dist/app.html"),
-    resolve("dist/app.html"),
-  );
-
-  const base = await listenOnLoopback(t, app);
-
+  const base = await serveBuiltPanel(t, c, auth, [codexHost, claudeCodeHost]);
   const post = jsonPost(base);
 
   const client = await connectMcp(t, base, auth.token);

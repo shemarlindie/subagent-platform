@@ -11,6 +11,8 @@ import {
   type ToolReply,
 } from "../../../shared/panel/tool-reply.ts";
 import { groupAnswer } from "../../../shared/projects/project-review.ts";
+import { MAX_UPDATE_WAIT_MS } from "../../../shared/tasks/conversation/drafts.ts";
+import { MAX_MESSAGE_WAIT_SECONDS } from "../../features/tasks/conversation/message-poll.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
 import { readHints, type HostAdapter } from "../host/host-adapter.ts";
 import { delegationPanel } from "../panel/panel.ts";
@@ -72,21 +74,28 @@ function serviceTimeout(name: string, args: Record<string, unknown>) {
   if (name === "app_browse_project") return 150000;
 
   if (name === "list_messages") {
-    return Math.min(Number(args.wait_seconds) || 0, 50) * 1000 + 10000;
+    const seconds = Math.min(
+      Number(args.wait_seconds) || 0,
+      MAX_MESSAGE_WAIT_SECONDS,
+    );
+
+    return Math.ceil(seconds * 1000) + 10000;
   }
 
   if (name === "app_wait_for_updates") {
-    return Math.min(Number(args.wait_ms) || 0, 25000) + 10000;
+    return Math.min(Number(args.wait_ms) || 0, MAX_UPDATE_WAIT_MS) + 10000;
   }
 
   return 30000;
 }
 
+type ProxyRequest = { _meta?: Record<string, unknown>; signal: AbortSignal };
+
 /** Forwards a known tool with the hints its host provided, including user tools. */
 export type ForwardTool = (
   tool: string,
   args: Record<string, unknown>,
-  meta?: Record<string, unknown>,
+  extra?: ProxyRequest,
 ) => Promise<ToolReply>;
 
 export interface StdioProxyOptions {
@@ -132,7 +141,7 @@ export async function runStdioProxy({
     return { ...hints, directory: linuxDirectoryHint(paths, hints.directory) };
   };
 
-  const forwardTool: ForwardTool = async (tool, input, meta) => {
+  const forwardTool: ForwardTool = async (tool, input, extra) => {
     const d = Object.hasOwn(tools, tool) ? tools[tool] : undefined;
 
     if (!d) {
@@ -147,6 +156,8 @@ export async function runStdioProxy({
       return { error: (error as Error).message };
     }
 
+    // Writes continue after cancellation, so their failures still need logging.
+    const signal = d.readOnly ? extra?.signal : undefined;
     const started = Date.now();
 
     // Hosts record proxy stderr. Messages can hold user content, so log only the outcome.
@@ -156,7 +167,7 @@ export async function runStdioProxy({
       );
 
     try {
-      const hints = hintsFor(meta);
+      const hints = hintsFor(extra?._meta);
 
       const response = await service.post(
         `${d.userOnly ? "user-tools" : "tools"}/${tool}`,
@@ -169,7 +180,8 @@ export async function runStdioProxy({
             }),
             "X-Host": host.id,
           },
-          readOnly: d.readOnly === true,
+          readOnly: d.readOnly,
+          signal,
         },
       );
 
@@ -181,7 +193,9 @@ export async function runStdioProxy({
         toolReplyError(body.error ?? "Service request failed", body),
       );
     } catch (error) {
-      fail(error instanceof Error ? error.name : "NonError");
+      if (!signal?.aborted) {
+        fail(error instanceof Error ? error.name : "NonError");
+      }
 
       return {
         error: `Subagent Platform service unavailable: ${String(error)}`,
@@ -207,11 +221,8 @@ export async function runStdioProxy({
     server.registerTool(
       tool,
       toolRegistration(d, host),
-      async (
-        args,
-        extra: { _meta?: Record<string, unknown>; signal: AbortSignal },
-      ): Promise<CallToolResult> => {
-        let reply = await forwardTool(tool, args, extra._meta);
+      async (args, extra: ProxyRequest): Promise<CallToolResult> => {
+        let reply = await forwardTool(tool, args, extra);
 
         const confirmation =
           tool === "respond" && "result" in reply
@@ -231,7 +242,7 @@ export async function runStdioProxy({
           reply = await forwardTool(
             "app_respond",
             { type: "project_review", ...confirmation.answer },
-            extra._meta,
+            extra,
           );
         }
 

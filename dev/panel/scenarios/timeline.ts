@@ -17,7 +17,6 @@ import {
   type ClaudeMeasurements,
 } from "../../../src/providers/claude/service/events/normalize.ts";
 import { normalizedClaudeFields } from "../../../src/providers/claude/shared/responses.ts";
-import { at } from "./scenario-context.ts";
 
 export type Data = Record<string, unknown>;
 
@@ -84,6 +83,26 @@ export const text = (value: string): AssistantBlock => ({
   citations: null,
 });
 
+function assistantMessage(
+  id: string,
+  content: AssistantBlock[],
+  stop: Beta["stop_reason"],
+): Beta {
+  return {
+    id,
+    container: null,
+    content,
+    context_management: null,
+    model: MODEL,
+    role: "assistant",
+    stop_details: null,
+    stop_reason: stop,
+    stop_sequence: null,
+    type: "message",
+    usage,
+  };
+}
+
 /** Builds ordered events for one task with stable ids and timestamps. */
 export class Timeline {
   readonly events: Event[] = [];
@@ -98,6 +117,11 @@ export class Timeline {
     private readonly firstId: number,
   ) {
     this.clock = Date.parse(start);
+  }
+
+  /** Queue and start a turn before its first worker event. */
+  startTurn(turn: number) {
+    return this.add("task.queued", {}, 100).add("task.started", { turn }, 300);
   }
 
   get end() {
@@ -209,19 +233,7 @@ export class Timeline {
   ) {
     const message: SDKAssistantMessage = {
       type: "assistant",
-      message: {
-        id,
-        container: null,
-        content,
-        context_management: null,
-        model: MODEL,
-        role: "assistant",
-        stop_details: null,
-        stop_reason: stop,
-        stop_sequence: null,
-        type: "message",
-        usage,
-      },
+      message: assistantMessage(id, content, stop),
       parent_tool_use_id: parent,
       uuid: this.uuid(),
       session_id: SESSION,
@@ -343,19 +355,7 @@ export class Timeline {
   streamed(chunks: string[], id = this.messageId()) {
     this.stream({
       type: "message_start",
-      message: {
-        id,
-        container: null,
-        content: [],
-        context_management: null,
-        model: MODEL,
-        role: "assistant",
-        stop_details: null,
-        stop_reason: null,
-        stop_sequence: null,
-        type: "message",
-        usage,
-      },
+      message: assistantMessage(id, [], null),
     });
 
     this.stream({
@@ -459,10 +459,7 @@ export class Timeline {
 }
 
 export const begin = (t: Timeline, tools: string[]) =>
-  t
-    .add("task.queued", {}, 100)
-    .add("task.started", { turn: 1 }, 300)
-    .init(tools);
+  t.startTurn(1).init(tools);
 
 export const rateLimit = (
   t: Timeline,
@@ -479,20 +476,4 @@ export const rateLimit = (
     type: "rate_limit_event",
     rate_limit_info: info,
   });
-};
-
-export const lifecycle = (
-  id: string,
-  start: number,
-  ...rest: [string, Data?][]
-) => {
-  const t = new Timeline(
-    id,
-    at(start),
-    parseInt(id.replace(/\D/g, "") || "0") + 800,
-  );
-
-  for (const [type, data] of rest) t.add(type, data);
-
-  return t;
 };

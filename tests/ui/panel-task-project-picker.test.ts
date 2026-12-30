@@ -1,10 +1,8 @@
-// @vitest-environment jsdom
 import { expect } from "vitest";
 
 import {
   act,
   assert,
-  configureProjectRegistration,
   enterTask,
   openAdvancedTask,
   pasteText,
@@ -17,7 +15,10 @@ import {
   waitFor,
   within,
 } from "./panel-test-support.ts";
-import { holdProjectPicker } from "./project-picker-test-harness.ts";
+import {
+  configureProjectRegistration,
+  holdProjectPicker,
+} from "./project-picker-test-harness.ts";
 
 test("parent approval allows paths but keeps names as search terms", async (t) => {
   const path = "/approved/mobile app ";
@@ -101,15 +102,11 @@ test("browsing a project inside delegation preserves the draft and starts only a
 
   within(dialog).getByText(/Runs on Fixture/);
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "start_task").length,
-    0,
-  );
+  expect(transport.callsFor("start_task")).toHaveLength(0);
 
-  assert.deepEqual(
-    transport.calls.find((call) => call.name === "app_register_project")?.args,
-    { repository: "/repo/alias" },
-  );
+  assert.deepEqual(transport.callsFor("app_register_project")[0]?.args, {
+    repository: "/repo/alias",
+  });
 
   await user.click(within(dialog).getByRole("button", { name: "Start task" }));
 
@@ -147,10 +144,7 @@ test("task project registration failure preserves the selected project and draft
     "Keep this description after registration failure",
   );
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "start_task").length,
-    0,
-  );
+  expect(transport.callsFor("start_task")).toHaveLength(0);
 });
 
 test("cancelling the task project picker preserves selection and task draft without registering", async (t) => {

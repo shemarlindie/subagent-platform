@@ -139,7 +139,7 @@ export async function runFixtureTurn(
   const events = createFixtureRunEvents(c, turn);
 
   const failAt = (stage: string) => {
-    if (scenarios.fail && scenarios.failStage === stage) {
+    if (scenarios.failStage === stage) {
       throw new Error(`Fixture failure at ${stage}.`);
     }
   };
@@ -193,7 +193,9 @@ export async function runFixtureTurn(
 
     const completionSubtype =
       scenarios.completionSubtype ??
-      (scenarios.fail ? "error_during_execution" : "success");
+      (scenarios.failStage !== undefined
+        ? "error_during_execution"
+        : "success");
 
     const completionIsError =
       completionSubtype !== "success" || scenarios.completionIsError;

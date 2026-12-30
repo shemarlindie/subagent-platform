@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 
 import { expect } from "@playwright/test";
 
-import { freePort, serviceEnv } from "../support/service.ts";
+import { freePort, serviceEnv, serviceReady } from "../support/service.ts";
 import { CONSOLE_TOKEN } from "./server.ts";
 
 /** A real service process, retaining its data and origin across a crash. */
@@ -54,22 +54,14 @@ export async function startProcessService() {
 
     await expect
       .poll(
-        async () => {
+        () => {
           if (child?.exitCode !== null || child?.signalCode !== null) {
             throw new Error(
               `The fixture service exited during startup: ${output}`,
             );
           }
 
-          try {
-            const response = await fetch(`${origin}/health`, {
-              signal: AbortSignal.timeout(1000),
-            });
-
-            return response.ok;
-          } catch {
-            return false;
-          }
+          return serviceReady(origin);
         },
         {
           timeout: 20_000,

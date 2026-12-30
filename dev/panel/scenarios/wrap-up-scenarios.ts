@@ -69,7 +69,7 @@ const fixtures: WrapUpFixture[] = [
 ];
 
 const timeline = (fixture: WrapUpFixture, index: number) => {
-  const t = new Timeline(fixture.id, at(250 + index * 4), 3000 + index * 400);
+  const t = new Timeline(fixture.id, at(250 + index * 4), 19000 + index * 100);
   begin(t, ["Read", "Edit", "Bash"]);
   t.tool("Read", { file_path: "src/index.ts" }, "export ...");
   let turn = 1;
@@ -85,8 +85,7 @@ const timeline = (fixture: WrapUpFixture, index: number) => {
       from: "user",
       delivery: "steer",
     })
-      .add("task.queued", {}, 100)
-      .add("task.started", { turn }, 300)
+      .startTurn(turn)
       .user(answer);
   }
 

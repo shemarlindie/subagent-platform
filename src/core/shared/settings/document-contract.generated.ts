@@ -88,17 +88,15 @@ const modelScopeSchema = z.object({
   instructions: proseSettingSchema.optional(),
 });
 
-const modelsSettingRowSchema = z.object({
-  kind: z.literal("models"),
-  scopes: z.array(modelScopeSchema),
-});
-
 export const settingRowSchema = z.discriminatedUnion("kind", [
   selectSettingRowSchema,
   switchSettingRowSchema,
   textSettingRowSchema,
   budgetSettingRowSchema,
-  modelsSettingRowSchema,
+  z.object({
+    kind: z.literal("models"),
+    scopes: z.array(modelScopeSchema),
+  }),
 ]);
 
 export const settingSectionSchema = z.object({

@@ -161,22 +161,22 @@ export async function resolvePanelContext(
 }
 
 /**
- * The panel's task list, as its opening data and `app_list_tasks` carry it.
- * `mode` says how it takes completed tasks the user has read, other than
- * those `filters` includes and the newest task: `"none"` leaves them out,
- * `"all"` lists them and `"page"` pages them by `paging`, as `taskListRows`
- * describes. Pinned tasks and ones blocked on the user always list.
+ * The opening list and `app_list_tasks` always include pinned, blocked,
+ * explicitly requested and newest tasks. Mode controls how many other
+ * read completed tasks to show.
  */
 export function panelTaskList(
   c: Control,
   owner: string,
-  { include, ...filters }: TaskFilters,
+  scope: TaskFilters,
   mode: ReadCompletedMode,
   paging: ReadCompletedPaging = {},
 ): PanelTaskList {
   if (mode === "all") {
-    return { tasks: panelTasks(c, owner, { ...filters, include }) };
+    return { tasks: panelTasks(c, owner, scope) };
   }
+
+  const { include, ...filters } = scope;
 
   const { ids, ...counts } = c.store.taskList(
     owner,
@@ -196,7 +196,7 @@ export function panelTaskList(
  * The tasks the panel lists. The opening data has them so a reload can place
  * Chat's "New" divider without waiting for the list fetch.
  */
-export function panelTasks(c: Control, owner: string, filters: TaskFilters) {
+function panelTasks(c: Control, owner: string, filters: TaskFilters) {
   return c.store
     .list(owner, filters, true)
     .map(({ task, reply, read, archivedAt, pinPosition }) =>

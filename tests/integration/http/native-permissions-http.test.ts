@@ -1,17 +1,14 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
 
 import { test, type TestContext } from "vitest";
 
-import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
-import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { setupClaudePermissions } from "../../../src/providers/claude/service/configuration/permissions-test-harness.ts";
 import { testHost } from "../../support/helpers.ts";
 import {
   jsonPost,
-  listenOnLoopback,
   mcpResponseJson,
+  serveBuiltPanel,
   sessionCookie,
 } from "./http-test-harness.ts";
 
@@ -26,15 +23,7 @@ async function setup(t: TestContext) {
     testHost,
   );
 
-  const app = application(
-    c,
-    new Auth("test-token"),
-    [codexHost],
-    "http://127.0.0.1:17317",
-    resolve("dist/app.html"),
-  );
-
-  const base = await listenOnLoopback(t, app);
+  const base = await serveBuiltPanel(t, c, new Auth("test-token"));
   const post = jsonPost(base);
 
   return { c, post, request };

@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { expect, type TestContext } from "vitest";
 
 import { mergeSettings } from "../../src/core/shared/settings/settings-schema.ts";
@@ -85,10 +84,7 @@ test("the task form rejects cost budgets for unsupported workers", async (t) => 
     selector: '[role="alert"]',
   });
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "start_task").length,
-    0,
-  );
+  expect(transport.callsFor("start_task")).toHaveLength(0);
 
   await user.click(screen.getByRole("switch", { name: "Cost limit" }));
   await user.click(screen.getByRole("button", { name: "Start task" }));
@@ -141,10 +137,7 @@ test("a task needs a positive amount when the cost limit is enabled", async (t) 
   await user.click(screen.getByRole("button", { name: "Start task" }));
   await screen.findByText("Enter a cost limit greater than zero.");
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "start_task").length,
-    0,
-  );
+  expect(transport.callsFor("start_task")).toHaveLength(0);
 
   await user.clear(cost);
   await pasteText(user, cost, "0.01");

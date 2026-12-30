@@ -18,6 +18,7 @@ export type ServiceConnection = {
 export type ServiceCall = {
   /** How long the call may take once connected, in milliseconds. */
   timeout: number;
+  signal?: AbortSignal;
   headers?: Record<string, string>;
   /** Whether sending the call twice is harmless. */
   readOnly?: boolean;
@@ -28,9 +29,10 @@ export function postServiceApi(
   { origin, token }: ServiceConnection,
   path: string,
   body: unknown,
-  { timeout, headers }: ServiceCall,
+  { timeout, headers, signal }: ServiceCall,
 ) {
   const { windowsData } = serviceIdentity();
+  const deadline = AbortSignal.timeout(timeout);
 
   return fetch(`${origin}/api/${path}`, {
     method: "POST",
@@ -44,7 +46,7 @@ export function postServiceApi(
       ...headers,
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeout),
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
     redirect: "error",
   });
 }

@@ -31,9 +31,19 @@ const task = {
   updated_at: "2026-10-07T17:01:00.000Z",
   completed_at: "2026-10-07T17:01:00.000Z",
   workspace,
+  project: "/Volumes/external/private-project",
+  checkout_branch: "feature/private-branch",
+  revision: "feature/private-revision",
+  project_scope: {
+    source: repository,
+    identity: "private-checkout",
+    approval_id: "private-approval",
+    settings: true,
+    servers: true,
+  },
   branch: "agent/task_123",
   session_id: "real-session",
-  session_owner: "Someones-Mac.local",
+  session_owner: "previous-machine",
   session_state_ref: `${home}/.claude/projects/${workspace.replace(/[^a-zA-Z0-9]/g, "-")}/real-session.jsonl`,
   created_by: "user",
   pending_steers: [],
@@ -95,9 +105,10 @@ const events: EventEnvelope[] = [
     timestamp: "2026-10-07T17:00:30.000Z",
     data: {
       message_id: "msg_1",
-      message: "Carry on",
       from: "parent",
       delivery: "steer",
+      message:
+        "Carry on in /Volumes/external/private-project from Someones-Mac.local",
       request: "req_011CfoFZY4Mt23i4ncNSKMP5",
     },
   },
@@ -121,6 +132,12 @@ test("a recording keeps nothing from the machine or account it ran on", () => {
     home,
     root,
     "Someones-Mac",
+    "previous-machine",
+    "private-branch",
+    "private-revision",
+    "private-checkout",
+    "private-approval",
+    "private-project",
     "real-session",
     "task_123",
     "req_011",
@@ -264,7 +281,7 @@ test("replacements redact decoded strings and preserve literal replacement value
   assert.deepEqual(startedEvent.data.raw_response, init);
 });
 
-test("Codex recordings replace native identities and the Codex home", () => {
+test("Codex recordings scrub native identities and a pending checkout review", () => {
   const thread = "bc04e0f8-8d87-4126-ab1c-a6d668434343";
   const nativeTurn = "21b8e676-3036-48bf-a67f-dad48ea7a24a";
   // A home outside the user's home directory needs its own replacement.
@@ -283,6 +300,19 @@ test("Codex recordings replace native identities and the Codex home", () => {
     {
       ...task,
       provider: "codex",
+      status: "waiting",
+      project_review: {
+        id: "private-request",
+        group: "private-group",
+        provider: "codex",
+        kind: "worktree",
+        repository,
+        source: "/Volumes/private-source",
+        home: "/Volumes/private-home",
+        workspace: "/Volumes/private-workspace",
+        revision: "private-commit",
+        error: "Startup failed at /Volumes/private-failure",
+      },
       provider_options: {
         codex: {
           approval_decider: "user",
@@ -346,14 +376,10 @@ test("Codex recordings replace native identities and the Codex home", () => {
 
   const recorded = JSON.stringify(result);
   assert.ok(recorded.includes("sample result from /demo/codex/config.toml"));
+  assert.equal(result.task.project_review?.kind, "worktree");
+  assert.notEqual(result.task.project_review?.source, result.task.repository);
 
-  for (const value of [
-    codexHome,
-    thread,
-    nativeTurn,
-    "private-item",
-    "private-question-turn",
-  ]) {
+  for (const value of [codexHome, thread, nativeTurn, "private-"]) {
     assert.ok(!recorded.includes(value), value);
   }
 });

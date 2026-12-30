@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { expect } from "vitest";
 
 import { LOADING_SKELETON_CONFIG } from "../../src/panel/shared/components/loading-skeleton/loading-skeleton-config.ts";
@@ -87,8 +86,8 @@ test("inline preview expands and collapses while preserving the selected task", 
   );
 
   await act(() => controller.selection.select("two"));
-  assert.ok(screen.getByText("Review database"));
-  assert.ok(screen.getByText("Working", { exact: true }));
+  screen.getByText("Review database");
+  screen.getByText("Working", { exact: true });
   assertAbsent(screen.queryByRole("button", { name: "New task" }));
   assertAbsent(screen.queryByRole("region", { name: "Selected task" }));
 
@@ -99,7 +98,7 @@ test("inline preview expands and collapses while preserving the selected task", 
   await user.click(screen.getByRole("button", { name: "Open panel" }));
   assert.equal(transport.expandCalls, 1);
   assert.equal(controller.getSnapshot().selected, "two");
-  assert.ok(screen.getByRole("button", { name: "New task" }));
+  screen.getByRole("button", { name: "New task" });
 
   assert.equal(
     screen.getByRole("heading", { level: 1 }).textContent,
@@ -108,8 +107,8 @@ test("inline preview expands and collapses while preserving the selected task", 
 
   act(() => transport.setDisplayMode("inline"));
   assert.equal(controller.getSnapshot().selected, "two");
-  assert.ok(screen.getByText("Review database"));
-  assert.ok(screen.getByRole("button", { name: "Open panel" }));
+  screen.getByText("Review database");
+  screen.getByRole("button", { name: "Open panel" });
   assertAbsent(screen.queryByRole("region", { name: "Selected task" }));
 });
 
@@ -143,7 +142,7 @@ test("inline host without expansion offers the chat controls fallback", async (t
   );
 
   assertAbsent(screen.queryByRole("button", { name: "Open panel" }));
-  assert.ok(screen.getByText("Expand this app using the chat controls."));
+  screen.getByText("Expand this app using the chat controls.");
   assertAbsent(screen.queryByRole("button", { name: "New task" }));
 });
 
@@ -169,7 +168,7 @@ test("failed expansion keeps the inline preview and displays the host error", as
 
   assert.equal(transport.expandCalls, 1);
   assert.equal(controller.getSnapshot().host.displayMode, "inline");
-  assert.ok(screen.getByRole("button", { name: "Open panel" }));
+  screen.getByRole("button", { name: "Open panel" });
   assertAbsent(screen.queryByRole("region", { name: "Selected task" }));
 });
 
@@ -180,7 +179,7 @@ test("host collapse preserves a delegation draft until scope changes", async (t)
   await pasteText(user, field, "Preserve this suspended draft");
   const dialogState = controller.getSnapshot().dialog;
   act(() => transport.setDisplayMode("inline"));
-  assert.ok(screen.getByRole("region", { name: "Delegated Work preview" }));
+  screen.getByRole("region", { name: "Delegated Work preview" });
   assertAbsent(screen.queryByRole("dialog"));
   assert.ok(controller.getSnapshot().dialog === dialogState);
   await user.click(screen.getByRole("button", { name: "Open panel" }));
@@ -196,10 +195,7 @@ test("host collapse preserves a delegation draft until scope changes", async (t)
     "Preserve this suspended draft",
   );
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "start_task").length,
-    0,
-  );
+  expect(transport.callsFor("start_task")).toHaveLength(0);
 
   act(() => transport.setDisplayMode("inline"));
   assertAbsent(screen.queryByRole("dialog"));
@@ -215,18 +211,15 @@ test("host collapse preserves a delegation draft until scope changes", async (t)
     "",
   );
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "start_task").length,
-    0,
-  );
+  expect(transport.callsFor("start_task")).toHaveLength(0);
 });
 
 test("inline preview renders refresh errors without exposing the full interface", async (t) => {
   const { controller } = await setup(t, undefined, { displayMode: "inline" });
   await act(async () => controller.report(new Error("Refresh unavailable")));
   assert.equal(screen.getByRole("alert").textContent, "Refresh unavailable");
-  assert.ok(screen.getByText("Review authentication"));
-  assert.ok(screen.getByRole("button", { name: "Open panel" }));
+  screen.getByText("Review authentication");
+  screen.getByRole("button", { name: "Open panel" });
   assertAbsent(screen.queryByRole("region", { name: "Selected task" }));
 });
 
@@ -270,8 +263,8 @@ test("inline preview summarizes repository scope independently of list filters",
     "4 tasks · 1 working · 1 needs attention",
   );
 
-  assert.ok(screen.getByText("Waiting review"));
-  assert.ok(screen.getByText("Needs input", { exact: true }));
+  screen.getByText("Waiting review");
+  screen.getByText("Needs input", { exact: true });
   assertAbsent(screen.queryByRole("region", { name: "Selected task" }));
 });
 
@@ -286,8 +279,8 @@ describe("inline preview distinguishes empty tasks from connecting state", () =>
     );
 
     assertAbsent(screen.queryByRole("status"));
-    assert.ok(screen.getByText("No delegated tasks yet."));
-    assert.ok(screen.getByRole("button", { name: "Open panel" }));
+    screen.getByText("No delegated tasks yet.");
+    screen.getByRole("button", { name: "Open panel" });
   });
 
   test("connecting", async (t) => {
@@ -296,13 +289,11 @@ describe("inline preview distinguishes empty tasks from connecting state", () =>
     try {
       const { controller } = await setup(t, undefined, { start: false });
 
-      assert.ok(screen.getByRole("region", { name: "Delegated Work preview" }));
+      screen.getByRole("region", { name: "Delegated Work preview" });
 
       await act(() => vi.advanceTimersByTime(LOADING_SKELETON_CONFIG.delay));
 
-      assert.ok(
-        screen.getByRole("status", { name: "Loading delegated tasks" }),
-      );
+      screen.getByRole("status", { name: "Loading delegated tasks" });
 
       assertAbsent(screen.queryByText("No delegated tasks yet."));
       assertAbsent(screen.queryByRole("button", { name: "New task" }));
@@ -357,7 +348,7 @@ test("long notices clamp behind Show more and expand on demand", async (t) => {
   assert.equal(less.getAttribute("aria-expanded"), "true");
   assert.ok(document.querySelector(".notice-text[data-open]"));
   await user.click(less);
-  assert.ok(screen.getByRole("button", { name: "Show more" }));
+  screen.getByRole("button", { name: "Show more" });
   assertAbsent(document.querySelector(".notice-text[data-open]"));
 });
 
@@ -430,5 +421,5 @@ test("narrow scoped panel browsing keeps the task list visible across refresh", 
   await act(() => controller.refresh());
   assert.equal(document.body.dataset.selected, "false");
   assert.equal(controller.getSnapshot().selected, undefined);
-  assert.ok(screen.getByRole("complementary", { name: "Delegated tasks" }));
+  screen.getByRole("complementary", { name: "Delegated tasks" });
 });

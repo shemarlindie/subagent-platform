@@ -77,6 +77,7 @@ test("an import skips unsupported values and preserves omitted settings", () => 
       set: {
         task: { worktree_branch_prefix: "kept/" },
         models: { providers: { claude: { model: "saved-model" } } },
+        providers: { claude: { sandbox: true } },
       },
     },
     testHost,
@@ -94,6 +95,7 @@ test("an import skips unsupported values and preserves omitted settings", () => 
           later: 1,
         },
         later_setting: true,
+        "providers.claude.sandbox": false,
         toString: true,
         constructor: false,
       }),
@@ -106,6 +108,7 @@ test("an import skips unsupported values and preserves omitted settings", () => 
     "task.worktree_branch_prefix",
     "task.later",
     "later_setting",
+    "providers.claude.sandbox",
     "toString",
     "constructor",
   ]);
@@ -115,6 +118,7 @@ test("an import skips unsupported values and preserves omitted settings", () => 
   assert.equal(values.task.provider, "claude");
   assert.equal(values.task.worktree_branch_prefix, "kept/");
   assert.equal(values.models.providers.claude?.model, "saved-model");
+  assert.equal(values.providers.claude?.sandbox, true);
 });
 
 test("an import rejects text that isn't a usable export", () => {
@@ -125,25 +129,14 @@ test("an import rejects text that isn't a usable export", () => {
 
   assert.throws(attempt("{"), /aren't valid JSON/);
   assert.throws(attempt('{"settings": 1}'), /isn't a settings export/);
-  assert.throws(attempt(exported({}, 4)), /Update the plugin/);
-  assert.throws(attempt(exported({ later: 1 })), /No valid settings/);
-});
-
-test("an import refuses a format 1 export from before settings were grouped", () => {
-  const settings = transferSettings();
 
   assert.throws(
-    () =>
-      importSettings(
-        settings,
-        "owner",
-        {
-          document: exported({ default_worker_profile: "researcher" }, 1),
-        },
-        testHost,
-      ),
+    attempt(exported({ default_worker_profile: "researcher" }, 1)),
     /These settings come from an older version\. Export them again\./,
   );
+
+  assert.throws(attempt(exported({}, 4)), /Update the plugin/);
+  assert.throws(attempt(exported({ later: 1 })), /No valid settings/);
 
   assert.equal(
     settings.values("owner", testHost).task.worker_profile,

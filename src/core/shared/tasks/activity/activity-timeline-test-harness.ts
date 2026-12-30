@@ -1,9 +1,10 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 
+import { testTask } from "../../../../../tests/support/task.ts";
 import { claudeActivityPresentation } from "../../../../providers/claude/service/events/activity.ts";
 import { decodedEvent } from "../../events/decode.ts";
 import { type Event } from "../../events/types.ts";
-import { startSchema, type Task } from "../model.ts";
+import type { Task } from "../model.ts";
 
 export function event(
   id: number,
@@ -38,26 +39,14 @@ export function sdk(
 }
 
 export function task(status: Task["status"]): Task {
-  return {
-    ...startSchema.parse({
-      provider: "claude",
-      repository: "/repo",
-      description: "Review",
-      worker_profile: "reviewer",
-    }),
+  return testTask({
     id: "host-task",
-    title: "Review",
+    worker_profile: "reviewer",
     owner: "owner",
-    repository: "/repo",
     status,
     created_at: "",
     updated_at: "",
-    created_by: "user",
-    pending_steers: [],
-    queue: [],
-    turn: 1,
-    runtime_ms: 0,
-  };
+  });
 }
 
 export function stream(

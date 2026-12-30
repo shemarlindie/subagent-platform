@@ -86,6 +86,13 @@ export function panelViewTools(
       ),
   });
 
+  const fileCursor = z.string().max(100).optional();
+
+  const attachment = taskId.extend({
+    message_id: z.string().min(1).max(200),
+    position: z.number().int().positive(),
+  });
+
   const cursor = taskId.extend({
     after: z.number().int().nonnegative().default(0),
   });
@@ -163,7 +170,7 @@ export function panelViewTools(
           folder_trust_revision: c.folderTrustRevision,
           catalog_revision: c.catalogs.revision,
           project_reviews: c.reviews.list(owner, parts.list.conversation_id),
-          list: list.run(parts.list),
+          list: list.run(parts.list, {}),
           ...(chat &&
             chatTask && { chat: readChat(chatTask, chat, !!missing) }),
           ...(activity &&
@@ -203,10 +210,8 @@ export function panelViewTools(
       readOnly: true,
       description:
         "User interface only: a page of a task's attachment, by the id of the message it came with and its position in that message, with the attachment's metadata. state is unavailable when its stored file is missing, too large or not UTF-8 text. Pass next_cursor for more content.",
-      schema: taskId.extend({
-        message_id: z.string().min(1).max(200),
-        position: z.number().int().positive(),
-        cursor: z.string().max(100).optional(),
+      schema: attachment.extend({
+        cursor: fileCursor,
       }),
       run: (a) =>
         c.attachments.page(
@@ -220,10 +225,7 @@ export function panelViewTools(
       readOnly: true,
       description:
         "User interface only: { path }, the absolute path of a task's stored attachment, by the id of the message it came with and its position in that message, for the host to open. Fails when the stored file is missing.",
-      schema: taskId.extend({
-        message_id: z.string().min(1).max(200),
-        position: z.number().int().positive(),
-      }),
+      schema: attachment,
       run: (a) => ({
         path: c.attachments.filePath(
           c.store.get(a.task_id, owner).id,
@@ -238,7 +240,7 @@ export function panelViewTools(
         "User interface only: a page of a visual the worker showed, by the file its version recorded: UTF-8 text for HTML and SVG, base64 for PNG and JPEG. Pass next_cursor for more content. Fails when the task recorded no such file, or the file is missing or changed.",
       schema: taskId.extend({
         file: z.string().min(1).max(100),
-        cursor: z.string().max(100).optional(),
+        cursor: fileCursor,
       }),
       run: (a) =>
         c.visuals.page(c.store.get(a.task_id, owner).id, a.file, a.cursor),
@@ -249,7 +251,7 @@ export function panelViewTools(
         "User interface only: a base64 page of an image the task's worker viewed, as it is on disk now, by the path its event recorded. state is unavailable when the file is missing. Pass next_cursor for more content. Fails when the worker didn't view that path, or the file is too large or not an image.",
       schema: taskId.extend({
         path: z.string().min(1).max(maxPathLength),
-        cursor: z.string().max(100).optional(),
+        cursor: fileCursor,
       }),
       run: (a) =>
         viewedImagePage(
@@ -320,13 +322,13 @@ export function panelViewTools(
         replaces: z.string().max(200).optional(),
         view: view.optional(),
       }),
-      run: ({ view: parts, ...a }) =>
+      run: ({ view: parts, ...a }, { signal }) =>
         waitForUpdates(
           c.store,
           c.drafts,
           c.updateWaits,
           owner,
-          a,
+          { ...a, signal },
           parts && (() => readView(parts)),
         ),
     }),

@@ -30,12 +30,11 @@ import {
   liveConversationEvents,
   liveConversationTask,
 } from "./live-conversation.ts";
+import { liveTasks, liveTimelines, statusTasks } from "./live-scenarios.ts";
 import {
-  liveTasks,
-  liveTimelines,
-  statusTasks,
-  statusTimelines,
-} from "./live-scenarios.ts";
+  longActivityTasks,
+  longActivityTimelines,
+} from "./long-activity-scenarios.ts";
 import {
   managedPolicyTasks,
   managedPolicyTimelines,
@@ -50,6 +49,8 @@ import {
 import {
   crashedWorktree,
   crashedWorktreeTask,
+  interrupted,
+  interruptedTask,
   uncertainDeliveryTask,
 } from "./recovery-scenarios.ts";
 import { speedTasks, speedTimelines } from "./speed-scenarios.ts";
@@ -85,7 +86,9 @@ function byId<T>(map: Map<string, T>, id: string) {
 const tasksById = new Map(
   [
     ...activityTasks,
+    ...longActivityTasks,
     ...lifecycleTasks,
+    interruptedTask,
     ...inputTasks,
     ...conversationTasks,
     ...liveTasks,
@@ -147,20 +150,6 @@ export const previewTasks: Task[] = [
     wrapUpTasks,
   );
 
-const timelinesById = new Map(
-  [
-    ...activityTimelines,
-    ...lifecycleTimelines,
-    ...inputTimelines,
-    ...conversationTimelines,
-    ...liveTimelines,
-    ...managedPolicyTimelines,
-    ...promptCacheTimelines,
-    ...speedTimelines,
-    ...contextUsageTimelines,
-  ].map((timeline) => [timeline.taskId, timeline]),
-);
-
 export const previewEvents: Event[] = [
   ...claudeChildren.events,
   ...codexReporting.events,
@@ -171,44 +160,22 @@ export const previewEvents: Event[] = [
   ...crashedWorktree.events,
   ...liveConversationEvents,
   ...[
-    "preview-audit",
-    "preview-failed",
-    "preview-question",
-    "preview-stacked-questions",
-    "preview-refactor",
-    "preview-release",
-    "preview-blocks",
-    "preview-signals",
-    "preview-long",
-    "preview-many-turns",
-    "preview-interrupted",
-    "preview-input",
-    "preview-mcp-tool",
-    "preview-claude-mcp-tool",
-    "preview-build",
-    "preview-profile",
-    "preview-resumed",
-    "preview-steering",
-    "preview-paused",
-    "preview-conversation",
-    "preview-budget",
-    "preview-long-chat",
-    "preview-live-streaming",
-    "preview-live-fast-streaming",
-    "preview-codex-limited-ask",
-    "preview-policy-limited",
-    "preview-policy-lowered",
-    "preview-cache-countdown",
-    "preview-context-full",
-    "preview-speed-paused",
-    "preview-speed-next",
-    "preview-speed-ultrafast",
-  ].flatMap((id) => byId(timelinesById, id).events),
-  ...statusTimelines.flatMap((timeline) => timeline.events),
-  ...planTimelines.flatMap((timeline) => timeline.events),
-  ...visualTimelines.flatMap((timeline) => timeline.events),
-  ...viewedImageTimelines.flatMap((timeline) => timeline.events),
-  ...wrapUpTimelines.flatMap((timeline) => timeline.events),
+    ...activityTimelines,
+    ...longActivityTimelines,
+    ...lifecycleTimelines,
+    interrupted,
+    ...inputTimelines,
+    ...conversationTimelines,
+    ...liveTimelines,
+    ...managedPolicyTimelines,
+    ...promptCacheTimelines,
+    ...speedTimelines,
+    ...contextUsageTimelines,
+    ...planTimelines,
+    ...visualTimelines,
+    ...viewedImageTimelines,
+    ...wrapUpTimelines,
+  ].flatMap((timeline) => timeline.events),
   ...recordedFixtures.flatMap((recorded) => recorded.events),
 ].map(decodedEvent);
 
