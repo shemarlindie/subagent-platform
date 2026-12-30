@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { GitState } from "../../../shared/tasks/model.ts";
 import type { Control } from "../tasks/runtime/control.ts";
 import {
-  gitState,
+  gitHeadState,
   gitWorkTreeRoot,
   WindowsWorktreeError,
 } from "../workspaces/git.ts";
@@ -71,7 +71,7 @@ export async function hostProjectCandidate(
     if (root) {
       return {
         repository: root,
-        ...(await gitState(root).then(
+        ...(await gitHeadState(root).then(
           (git) => ({ git }),
           () => ({}),
         )),

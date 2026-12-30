@@ -6,6 +6,7 @@ import {
   documentMime,
   isBinary,
 } from "../../../shared/attachments/file-type.ts";
+import { isMissingPathError } from "../../platform/filesystem/entry-at.ts";
 import { OPEN_FLAGS } from "../../platform/filesystem/regular-file.ts";
 import { changePath } from "../changes/paths.ts";
 
@@ -164,13 +165,14 @@ export async function readProjectFile(
   try {
     file = await openProjectFile(project, relative);
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-
-    if (code === "ENOENT" || code === "ENOTDIR") {
+    if (isMissingPathError(error)) {
       throw new AttachmentError(`${relative} doesn't exist.`);
     }
 
-    if (code === "ELOOP") throw changed(relative);
+    if ((error as NodeJS.ErrnoException).code === "ELOOP") {
+      throw changed(relative);
+    }
+
     throw error;
   }
 

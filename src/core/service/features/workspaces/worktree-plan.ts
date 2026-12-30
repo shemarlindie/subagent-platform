@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { realpath } from "node:fs/promises";
+import { readdir, realpath } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
 import {
   commonDirectory,
@@ -7,7 +8,7 @@ import {
   missingCheckout,
   verifiedCommonDirectory,
 } from "./checkout.ts";
-import { git } from "./git.ts";
+import { git, gitPointer } from "./git.ts";
 import { branchTip } from "./workspace-deletion.ts";
 
 export interface WorkspacePlan {
@@ -66,6 +67,54 @@ export async function inspectExisting(
   await verifyWorktree(repository, workspace);
 
   return { workspace, branch };
+}
+
+/** A forced restore replaces Git's index even if the original checkout just moved. */
+export async function replaceableRegistration(
+  repository: string,
+  workspace: string,
+  branch: string,
+) {
+  const registrations = await gitWorktrees(repository);
+  const saved = registrations.find((row) => row.path === workspace);
+
+  if (
+    (saved && saved.branch !== branch) ||
+    registrations.some((row) => row.branch === branch && row !== saved)
+  ) {
+    throw new Error(
+      "The worktree changed branches or moved. Check its Git registration.",
+    );
+  }
+
+  if (!saved) return false;
+  const root = join(await commonDirectory(repository), "worktrees");
+
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const admin = join(root, entry.name);
+    const back = await gitPointer(join(admin, "gitdir")).catch(() => undefined);
+    if (!back || resolve(admin, back) !== join(workspace, ".git")) continue;
+
+    await git(repository, [
+      `--git-dir=${admin}`,
+      "diff-index",
+      "--cached",
+      "--quiet",
+      "--ignore-submodules=none",
+      "HEAD",
+      "--",
+    ]).catch((cause: unknown) => {
+      throw new Error(
+        `Cannot safely replace the index at ${workspace}. Check for staged changes or restore the moved folder.`,
+        { cause },
+      );
+    });
+
+    return true;
+  }
+
+  throw new Error("Cannot verify the missing worktree's Git registration.");
 }
 
 /** Check the registered Git worktree and its on-disk identity together. */

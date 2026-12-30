@@ -32,14 +32,15 @@ import {
 } from "../../../shared/attachments/model.ts";
 import { callTool } from "../../platform/server/tools.ts";
 import { Projects } from "../projects/projects.ts";
-import type { RunContext } from "../providers/types.ts";
 import { SessionPrompts } from "../tasks/conversation/session-prompts.ts";
 import {
+  eventData,
   input,
   PromptRecorder,
   setup,
   until,
 } from "../tasks/runtime/control-test-harness.ts";
+import { startHeldTask } from "../tasks/runtime/turn-checkpoints-test-harness.ts";
 import { uncommittedDiff } from "./diff.ts";
 
 const git = (repo: string, ...args: string[]) =>
@@ -177,94 +178,48 @@ test("each attachment kind is snapshotted with its generated title, and invalid 
     text: "x",
   };
 
-  const rejected: [object, RegExp][] = [
-    [{ attachments: ["text"] }, /Invalid input/],
-    [{ attachments: [{ ...note, source: undefined }] }, /source/],
-    [{ attachments: [{ ...note, summary: undefined }] }, /summary/],
-    [{ attachments: [{ ...note, summary: "s".repeat(201) }] }, /one sentence/],
-    [{ attachments: [{ ...note, title: "t".repeat(61) }] }, /title/],
-    [{ attachments: [{ ...note, text: "x".repeat(8001) }] }, /by reference/],
+  const file = (path: string) => ({ source: "file", path, summary: "S." });
+
+  const rejected: [unknown, RegExp | typeof AttachmentError][] = [
+    ["text", /Invalid input/],
+    [{ ...note, source: undefined }, /source/],
+    [{ ...note, summary: undefined }, /summary/],
+    [{ ...note, summary: "s".repeat(201) }, /one sentence/],
+    [{ ...note, title: "t".repeat(61) }, /title/],
+    [{ ...note, text: "x".repeat(8001) }, /by reference/],
+    [file("big.txt"), /attachment limit.*line range/],
     [
-      { attachments: [{ source: "file", path: "big.txt", summary: "S." }] },
-      /attachment limit.*line range/,
-    ],
-    [
-      {
-        attachments: [
-          { source: "file", path: "image.bin", start_line: 1, summary: "S." },
-        ],
-      },
+      { ...file("image.bin"), start_line: 1 },
       /image\.bin is a binary file\. Line ranges are for text files/,
     ],
     [
-      {
-        attachments: [
-          { source: "file", path: "spec.pdf", start_line: 1, summary: "S." },
-        ],
-      },
+      { ...file("spec.pdf"), start_line: 1 },
       /spec\.pdf is a binary file\. Line ranges are for text files/,
     ],
     [
-      {
-        attachments: [{ source: "diff", paths: ["spec.pdf"], summary: "S." }],
-      },
+      { source: "diff", paths: ["spec.pdf"], summary: "S." },
       /spec\.pdf is a binary file/,
     ],
-    [
-      {
-        attachments: [
-          { source: "file", path: "../outside.txt", summary: "S." },
-        ],
-      },
-      /outside the project/,
-    ],
-    [
-      {
-        attachments: [
-          { source: "file", path: relative(repo, escape), summary: "S." },
-        ],
-      },
-      /outside the project/,
-    ],
-    // Git opens this folder as `.git` on a case-insensitive file system.
-    [
-      {
-        attachments: [
-          { source: "file", path: "nested/.GIT/config", summary: "S." },
-        ],
-      },
-      /Git metadata/,
-    ],
+    [file("../outside.txt"), /outside the project/],
+    [file(relative(repo, escape)), /outside the project/],
+    [file("nested/.GIT/config"), /Git metadata/],
+    // The wrapper keeps the class so tool logs record a rejection.
+    [file("missing.txt"), AttachmentError],
   ];
 
   if (process.platform === "win32") {
-    const path = "\\\\host.invalid\\share\\note.txt";
-
     rejected.push([
-      { attachments: [{ source: "file", path, summary: "S." }] },
+      file("\\\\host.invalid\\share\\note.txt"),
       /outside the project/,
     ]);
   }
 
-  for (const [extra, error] of rejected) {
+  for (const [attachment, error] of rejected) {
     await assert.rejects(
-      c.start("alice", { ...input(repo), ...extra }, testHost),
+      c.start("alice", { ...input(repo), attachments: [attachment] }, testHost),
       error,
     );
   }
-
-  // The wrapper keeps the class, so tool logs record a rejection.
-  await assert.rejects(
-    c.start(
-      "alice",
-      {
-        ...input(repo),
-        attachments: [{ source: "file", path: "missing.txt", summary: "S." }],
-      },
-      testHost,
-    ),
-    AttachmentError,
-  );
 
   assert.deepEqual(
     store.all().map((task) => task.id),
@@ -457,37 +412,37 @@ test("diff snapshots show submodule commit changes without running their clean f
   await assert.rejects(access(marker), { code: "ENOENT" });
 });
 
-test("attachments stay out of the task body, go with the task, and legacy context still loads and prompts", async () => {
+async function requestWithNote() {
   const recorder = new PromptRecorder();
   const { c, store, repo } = await setup(recorder);
 
-  const t = await c.start(
+  const note = {
+    source: "inline",
+    summary: "A decision.",
+    format: "text",
+    text: "Use X.",
+  };
+
+  const { id } = await c.start(
     "alice",
-    {
-      ...input(repo),
-      attachments: [
-        {
-          source: "inline",
-          summary: "A decision.",
-          format: "text",
-          text: "Use X.",
-        },
-      ],
-    },
+    { ...input(repo), attachments: [note] },
     testHost,
   );
 
-  await until(() => store.get(t.id, "alice").status === "completed");
+  await until(() => store.get(id, "alice").status === "completed");
 
-  const body = (id: string) =>
-    String(
-      store.database.client
-        .prepare("SELECT body FROM tasks WHERE id = ?")
-        .get(id)?.body,
-    );
+  return { c, store, repo, recorder, id, folder: c.attachments.folder(id) };
+}
 
-  assert.doesNotMatch(body(t.id), /"attachments"|"context"/);
-  const folder = c.attachments.folder(t.id);
+test("attachments stay out of the task body, go with the task, and legacy context still loads and prompts", async () => {
+  const { c, store, repo, recorder, id, folder } = await requestWithNote();
+
+  const body = String(
+    store.database.client.prepare("SELECT body FROM tasks WHERE id = ?").get(id)
+      ?.body,
+  );
+
+  assert.doesNotMatch(body, /"attachments"|"context"/);
   const [file] = await readdir(folder);
   assert.ok(file);
 
@@ -496,8 +451,8 @@ test("attachments stay out of the task body, go with the task, and legacy contex
     `Investigate\n\nAttached: [Note](<${join(folder, file)}>). A decision.`,
   );
 
-  await c.delete("alice", t.id);
-  assert.deepEqual(await taskFolders(dirname(c.taskData.folder(t.id))), []);
+  await c.delete("alice", id);
+  assert.deepEqual(await taskFolders(dirname(c.taskData.folder(id))), []);
 
   assert.equal(
     store.database.client
@@ -526,7 +481,6 @@ test("attachments stay out of the task body, go with the task, and legacy contex
 test("failed starts and overlapping project removal leave no folder", async () => {
   const { c, store, repo, dir } = await setup();
   const root = join(dir, "tasks");
-  c.workspaces.allowedRoots = [];
   c.projects = new Projects(store.database, c.workspaces);
   // A parent approval stays after the project's removal.
   await c.projects.register(dirname(repo), "parent");
@@ -551,24 +505,22 @@ test("failed starts and overlapping project removal leave no folder", async () =
 
   // A removal that starts and finishes while the snapshot is written.
   const prepare = c.attachments.prepare.bind(c.attachments);
-  let release = () => {};
-  let written = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  const prepared = new Promise<void>((resolve) => (written = resolve));
+  const held = Promise.withResolvers<void>();
+  const prepared = Promise.withResolvers<void>();
 
   c.attachments.prepare = async (...args) => {
     const rows = await prepare(...args);
-    written();
-    await held;
+    prepared.resolve();
+    await held.promise;
 
     return rows;
   };
 
   const start = c.start("alice", { ...input(repo), attachments }, testHost);
-  await prepared;
+  await prepared.promise;
   assert.equal((await taskFolders(root)).length, 1);
   await c.removeProject("alice", repository, { delete_tasks: true });
-  release();
+  held.resolve();
   await assert.rejects(start, /being deleted/);
   assert.deepEqual(store.all(), []);
   assert.deepEqual(await taskFolders(root), []);
@@ -684,41 +636,26 @@ test.skipIf(process.getuid?.() === 0)(
 );
 
 test("follow-up attachments number within their message, come from the project folder and reach the worker", async () => {
-  const recorder = new PromptRecorder();
-  const { c, store, repo } = await setup(recorder);
-  // Only in the project folder, so the worktree task can't read it itself.
+  const { c, store, repo, recorder, id, folder } = await requestWithNote();
+  // The task's existing worktree doesn't have this project file.
   await writeFile(join(repo, "notes.md"), "one\ntwo\nthree\n");
-
-  const t = await c.start(
-    "alice",
-    {
-      ...input(repo),
-      attachments: [
-        { source: "inline", summary: "A decision.", format: "text", text: "X" },
-      ],
-    },
-    testHost,
-  );
-
-  await until(() => store.get(t.id, "alice").status === "completed");
 
   const sent = (await callTool(
     c,
     "alice",
     "send_message",
     {
-      task_id: t.id,
+      task_id: id,
       message: "Check this",
       attachments: [{ source: "file", path: "notes.md", summary: "Notes." }],
     },
     testHost,
   )) as { message_id: string };
 
-  await until(() => store.get(t.id, "alice").turn === 2);
-  await until(() => store.get(t.id, "alice").status === "completed");
-  const folder = c.attachments.folder(t.id);
-  const [request] = c.attachments.list(t.id, "request");
-  const [followUp] = c.attachments.list(t.id, sent.message_id);
+  await until(() => store.get(id, "alice").turn === 2);
+  await until(() => store.get(id, "alice").status === "completed");
+  const [request] = c.attachments.list(id, "request");
+  const [followUp] = c.attachments.list(id, sent.message_id);
   assert.ok(request && followUp);
   // Each message numbers its own attachments.
   assert.equal(followUp.position, 1);
@@ -729,7 +666,7 @@ test("follow-up attachments number within their message, come from the project f
 
   // A new session lists each attachment with the message it came with.
   const prompt = new SessionPrompts(store, c.attachments).sessionPrompt(
-    store.get(t.id, "alice"),
+    store.get(id, "alice"),
   );
 
   assert.ok(prompt.startsWith(`Investigate\n\n${requestList}\n\n`));
@@ -737,36 +674,11 @@ test("follow-up attachments number within their message, come from the project f
 });
 
 test("steers and queued messages need an approved project and carry their snapshots into a task that started without attachments", async () => {
-  const provider = new PromptRecorder();
-  const run = provider.run.bind(provider);
-  let context: RunContext | undefined;
-  let finish!: () => void;
-  const finished = new Promise<void>((resolve) => (finish = resolve));
-  const delivered: string[] = [];
-
-  provider.run = async (ctx, prompt) => {
-    if (!context) {
-      context = ctx;
-
-      ctx.acceptSteers((steer) => {
-        delivered.push(steer.text);
-
-        return true;
-      });
-
-      await finished;
-    }
-
-    return run(ctx, prompt);
-  };
-
-  const { c, store, repo } = await setup(provider);
+  const { c, store, repo, task: t, context, turns } = await startHeldTask();
   await writeFile(join(repo, "notes.md"), "before\n");
-  const t = await c.start("alice", input(repo), testHost);
-  await until(() => !!context);
   const folder = c.attachments.folder(t.id);
 
-  assert.equal(context?.attachments, folder);
+  assert.equal(context.attachments, folder);
   await assert.rejects(access(folder), { code: "ENOENT" });
 
   const note = (text: string) => ({
@@ -781,15 +693,8 @@ test("steers and queued messages need an approved project and carry their snapsh
   assert.ok(first);
   assert.equal(await readFile(join(folder, first.file), "utf8"), "A");
 
-  assert.ok(
-    delivered.includes(
-      `First\n\nAttached: [Note](<${join(folder, first.file)}>). A.`,
-    ),
-  );
-
   // Approval is checked before the project is read, so a missing file fails on
   // approval first, and again as the send saves.
-  c.workspaces.allowedRoots = [];
   c.projects = new Projects(store.database, c.workspaces);
 
   await assert.rejects(
@@ -827,9 +732,17 @@ test("steers and queued messages need an approved project and carry their snapsh
 
   c.restoreQueued("alice", t.id, [{ message_id: queued.message_id, index: 0 }]);
 
-  finish();
+  turns.release();
   await until(() => store.get(t.id, "alice").turn === 2);
   await until(() => store.get(t.id, "alice").status === "completed");
+  const reply = eventData(store, t.id, "agent.reply")[0];
+
+  assert.ok(
+    String(reply?.text).includes(
+      `Also took: First\n\nAttached: [Note](<${join(folder, first.file)}>). A.`,
+    ),
+  );
+
   const [snapshot] = c.attachments.list(t.id, queued.message_id);
   assert.ok(snapshot);
   assert.equal(await readFile(join(folder, snapshot.file), "utf8"), "before\n");

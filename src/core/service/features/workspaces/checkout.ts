@@ -1,6 +1,7 @@
 import { realpath, stat } from "node:fs/promises";
 import { dirname, join, normalize, resolve } from "node:path";
 
+import { isMissingPathError } from "../../platform/filesystem/entry-at.ts";
 import { git, gitPointer } from "./git.ts";
 
 /** Only a missing path qualifies for cleanup. Permission and Git errors don't. */
@@ -10,9 +11,7 @@ export async function missingCheckout(repository: string) {
 
     return false;
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-
-    return code === "ENOENT" || code === "ENOTDIR";
+    return isMissingPathError(error);
   }
 }
 
@@ -21,8 +20,6 @@ export async function gitWorktrees(repository: string) {
   const listing = await git(
     repository,
     ["worktree", "list", "--porcelain", "-z"],
-    undefined,
-    undefined,
     5000,
   );
 

@@ -21,41 +21,24 @@ const SAFE_CONFIG = [
   "core.fsmonitor=false",
 ];
 
-/** Runs Git in `cwd`, optionally writing `input` to its standard input. */
+/** Runs Git with standard input closed. */
 export async function git(
   cwd: string,
   args: string[],
-  env?: NodeJS.ProcessEnv,
-  input?: string,
   timeoutMs?: number,
+  env?: NodeJS.ProcessEnv,
 ) {
   const run = exec("git", [...SAFE_CONFIG, "-C", cwd, ...args], {
     windowsHide: true,
-    // Diffs are returned whole, however large.
     maxBuffer: 1024 * 1024 * 1024,
-    ...(timeoutMs
-      ? { timeout: timeoutMs, killSignal: "SIGKILL" as const }
-      : {}),
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
     ...(env ? { env: { ...process.env, ...env } } : {}),
   });
 
-  // If Git exits before reading stdin, trust its exit status and stderr.
-  // Writes can fail with EPIPE, EOF on Windows or ENOTCONN on macOS.
-  let stdinError: Error | undefined;
+  run.child.stdin?.end();
 
-  run.child.stdin?.on("error", (error: NodeJS.ErrnoException) => {
-    if (!["EPIPE", "ENOTCONN", "EOF"].includes(error.code ?? "")) {
-      stdinError = error;
-    }
-  });
-
-  // Closed even without input, so no command waits on it.
-  run.child.stdin?.end(input ?? "");
-
-  const { stdout } = await run;
-  if (stdinError) throw stdinError;
-
-  return stdout;
+  return (await run).stdout;
 }
 
 /**
@@ -97,10 +80,9 @@ export async function gitRepositoryRoot(cwd: string) {
         await git(
           cwd,
           ["rev-parse", "--show-toplevel"],
+          ROOT_PROBE_TIMEOUT_MS,
           // Keeps Git's messages readable by `gitWorkTreeRoot`.
           { LC_ALL: "C" },
-          undefined,
-          ROOT_PROBE_TIMEOUT_MS,
         )
       ).replace(/\r?\n$/, ""),
     );
@@ -179,14 +161,17 @@ export const WORKTREE_NEEDS_GIT =
 
 /** What Git can do for a folder: whether it has a work tree and a commit. */
 export async function gitState(cwd: string): Promise<GitState> {
-  if ((await gitWorkTreeRoot(cwd)) === undefined) return "none";
+  return (await gitWorkTreeRoot(cwd)) ? gitHeadState(cwd) : "none";
+}
 
+/** Check for a commit once the caller has located a Git work tree. */
+export async function gitHeadState(
+  cwd: string,
+): Promise<"ready" | "no_commits"> {
   try {
     await git(
       cwd,
       ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
-      undefined,
-      undefined,
       ROOT_PROBE_TIMEOUT_MS,
     );
 

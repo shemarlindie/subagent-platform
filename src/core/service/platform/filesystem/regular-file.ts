@@ -1,5 +1,5 @@
 import { constants, type BigIntStats } from "node:fs";
-import { lstat, open, realpath } from "node:fs/promises";
+import { lstat, open, realpath, type FileHandle } from "node:fs/promises";
 
 /**
  * Where supported, refuses a final-component symlink and doesn't wait on a
@@ -20,11 +20,34 @@ export function sameFile(expected: BigIntStats, current: BigIntStats) {
   );
 }
 
-/**
- * Read a small UTF-8 file from its checked directory entry. An unsuitable
- * or changed file returns undefined. Filesystem errors reach the caller.
- */
+/** Fill a bounded buffer across short reads, stopping at EOF. */
+export async function readUpTo(file: FileHandle, length: number, start = 0) {
+  const buffer = Buffer.alloc(length);
+  let offset = 0;
+
+  while (offset < length) {
+    const { bytesRead } = await file.read({
+      buffer,
+      offset,
+      position: start + offset,
+    });
+
+    if (!bytesRead) break;
+    offset += bytesRead;
+  }
+
+  return buffer.subarray(0, offset);
+}
+
+/** Read a checked file as UTF-8. */
 export async function readRegularFile(
+  ...args: Parameters<typeof readRegularBytes>
+) {
+  return (await readRegularBytes(...args))?.toString("utf8");
+}
+
+/** Return undefined for an unsuitable or changed file. Filesystem errors reach the caller. */
+export async function readRegularBytes(
   path: string,
   entry: BigIntStats,
   limit: number,
@@ -46,18 +69,10 @@ export async function readRegularFile(
     if (!(await matches())) return;
 
     const size = Number(entry.size);
-    const bytes = Buffer.alloc(size + 1);
-    let offset = 0;
+    const bytes = await readUpTo(file, size + 1);
+    if (bytes.length !== size || !(await matches())) return;
 
-    while (offset < bytes.length) {
-      const { bytesRead } = await file.read({ buffer: bytes, offset });
-      if (!bytesRead) break;
-      offset += bytesRead;
-    }
-
-    if (offset !== size || !(await matches())) return;
-
-    return bytes.toString("utf8", 0, size);
+    return bytes;
   } finally {
     await file.close();
   }

@@ -1,4 +1,5 @@
 import {
+  formatExtension,
   isBinaryFormat,
   type MessageAttachment,
 } from "../../../core/shared/attachments/model.ts";
@@ -71,15 +72,6 @@ export function attachmentOrigin(attachment: MessageAttachment) {
   return attachment.path ? `${attachment.path} · ${size}` : size;
 }
 
-const extensions = {
-  image: "",
-  document: "",
-  diff: ".diff",
-  code: ".txt",
-  markdown: ".md",
-  text: ".txt",
-} as const;
-
 /**
  * The attachment as a file to preview. Its format picks the viewer, so a
  * label or file name such as notes.md or image.png can't turn text into
@@ -92,7 +84,8 @@ export function attachmentFile(
 ): PreviewFile {
   return {
     path:
-      attachment.path ?? `${attachment.title}${extensions[attachment.format]}`,
+      attachment.path ??
+      `${attachment.title}${formatExtension[attachment.format]}`,
     content,
     format: isBinaryFormat(attachment.format) ? undefined : attachment.format,
     mime_type: attachment.mime_type,

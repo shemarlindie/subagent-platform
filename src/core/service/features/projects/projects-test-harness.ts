@@ -13,14 +13,21 @@ import { Projects } from "./projects.ts";
 export async function projectFixture(t: TestContext) {
   const dir = await realpath(await testDirectory(t, "projects-test-"));
   const db = join(dir, "registry.sqlite");
-  const store = new Store(db);
-  const workspaces = new Workspaces(join(dir, "worktrees"), []);
-  const changed = vi.fn<(accessChanged: boolean) => void>();
-  const projects = new Projects(store.database, workspaces, changed);
 
-  t.onTestFinished(() => {
-    if (store.database.client.isOpen) store.close();
-  });
+  function openRegistry() {
+    const store = new Store(db);
+    const workspaces = new Workspaces(join(dir, "worktrees"), []);
+    const changed = vi.fn<(accessChanged: boolean) => void>();
+    const projects = new Projects(store.database, workspaces, changed);
+
+    t.onTestFinished(() => {
+      if (store.database.client.isOpen) store.close();
+    });
+
+    return { store, workspaces, projects, changed };
+  }
+
+  const reopen = () => openRegistry().projects;
 
   async function repo(name: string) {
     const path = join(dir, name);
@@ -30,5 +37,5 @@ export async function projectFixture(t: TestContext) {
     return path;
   }
 
-  return { dir, db, store, workspaces, projects, repo, changed };
+  return { dir, ...openRegistry(), repo, reopen };
 }

@@ -54,6 +54,13 @@ class ChatSubfolderError extends ProjectTargetError {
   override name = "ChatSubfolderError";
 }
 
+/** Only register the host's canonical checkout, preserving any inherited approval. */
+async function registerHostProject(c: Control, root: string) {
+  if (c.projects && !(await approvedFolder(c, root))) {
+    await c.projects.register(root, "repository", true);
+  }
+}
+
 /**
  * Approve the chat's Git root when the task targets it. Only transport
  * metadata can supply the chat directory, which may be a subfolder.
@@ -90,10 +97,8 @@ export async function autoRegisterChatProject(
     throw new ChatSubfolderError(`Use the repository root ${root}`);
   }
 
-  if (!(await approvedFolder(c, root))) {
-    // Task creation still checks access if registration fails.
-    await c.projects.register(root).catch(() => undefined);
-  }
+  // Task creation still checks access if automatic registration fails.
+  await registerHostProject(c, root).catch(() => undefined);
 }
 
 /**
@@ -306,9 +311,7 @@ export async function sessionProject(
     return { repository: target, alias };
   }
 
-  if (c.projects && !(await approvedFolder(c, root))) {
-    await c.projects.register(root, "repository", true);
-  }
+  await registerHostProject(c, root);
 
   return { repository: target, alias };
 }
