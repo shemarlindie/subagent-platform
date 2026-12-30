@@ -241,24 +241,7 @@
   color: var(--muted);
 }
 
-.dialog:has(.remove-project-form) {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-.remove-project-form {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-.remove-project-options {
-  flex: 1;
-  padding-inline: var(--dialog-pad);
-  margin-inline: calc(-1 * var(--dialog-pad));
-  overflow: auto;
-}
-.remove-project-options > .notice {
+.remove-project-form .dialog-body > .notice {
   margin-top: 12px;
 }
 .remove-project-form footer button {
@@ -284,31 +267,24 @@
   width: min(480px, calc(100vw - 32px));
   overflow-wrap: anywhere;
 }
-.project-access .decision-body {
+.project-access .dialog-body {
   display: grid;
   gap: 8px;
   align-content: start;
   line-height: 1.4;
 }
-.project-access .decision-body > * {
+.project-access .dialog-body > * {
   margin: 0;
 }
 .project-access-path {
   white-space: pre-wrap;
 }
 
-.project-access.dialog,
-.dialog[data-kind="checkout-list"],
-.dialog[data-kind="folder-trust"],
-.dialog[data-kind="project-approval"] {
+/* Keep the search and results steady as a filter changes. */
+.dialog[data-kind="checkout-list"] {
   height: 360px;
 }
-.dialog[data-kind="start-review"] {
-  height: 460px;
-}
 .dialog[data-kind="project-reviews"] {
-  display: flex;
-  flex-direction: column;
   height: 500px;
 }
 /* Reserve the selector rows and stack depth as requests arrive or leave. */
@@ -376,14 +352,8 @@
   }
 }
 @media (width > 640px) {
-  .project-access.dialog,
-  .dialog[data-kind="checkout-list"],
-  .dialog[data-kind="folder-trust"],
-  .dialog[data-kind="project-approval"] {
+  .dialog[data-kind="checkout-list"] {
     height: 300px;
-  }
-  .dialog[data-kind="start-review"] {
-    height: 400px;
   }
   .dialog[data-kind="project-reviews"] .card-progress {
     height: 52px;

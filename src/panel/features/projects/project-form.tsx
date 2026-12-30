@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { useLayoutEffect, useRef, useState, type SubmitEvent } from "react";
 
 import { maxPathLength } from "../../../core/shared/filesystem/path-limit.ts";
 import {
@@ -8,10 +8,9 @@ import {
 import type { ProjectDialog } from "../../app/state/types.ts";
 import { Button } from "../../shared/components/button/button.tsx";
 import { defineDialog } from "../../shared/dialogs/dialog-definition.ts";
+import { DialogForm } from "../../shared/forms/dialog-form.tsx";
 import { Field } from "../../shared/forms/fields.tsx";
-import { FormFooter } from "../../shared/forms/form-footer.tsx";
 import { usePersistedDialogField } from "../../shared/forms/use-persisted-dialog-form.ts";
-import { errorMessage } from "../../shared/utils/error-message.ts";
 
 interface ProjectFormProps {
   dialog: ProjectDialog;
@@ -19,7 +18,8 @@ interface ProjectFormProps {
 
 function ProjectForm({ dialog }: ProjectFormProps) {
   const controller = useController();
-  const busy = useSnapshot((state) => state.busy);
+  const { busy, formError } = useSnapshot(["busy", "formError"]);
+  const pathInput = useRef<HTMLInputElement>(null);
 
   const [repository, setRepository] = usePersistedDialogField(
     dialog.kind,
@@ -28,39 +28,16 @@ function ProjectForm({ dialog }: ProjectFormProps) {
   );
 
   const [browsing, setBrowsing] = useState(false);
-  const [error, setError] = useState("");
-  const request = useRef(0);
 
-  // Back can unmount Add while its native picker is still open.
-  useEffect(
-    () => () => {
-      ++request.current;
-    },
-    [],
-  );
-
-  const active = () =>
-    controller.getSnapshot().dialog === dialog &&
-    controller.getSnapshot().scopeVersion === dialog.scope;
+  useLayoutEffect(() => {
+    if (formError && !busy && !browsing) pathInput.current?.focus();
+  }, [formError, busy, browsing]);
 
   async function browse() {
-    const generation = ++request.current;
     setBrowsing(true);
-    setError("");
-
-    try {
-      const result = await controller.projects.browse();
-
-      if (generation === request.current && active() && result.repository) {
-        setRepository(result.repository);
-      }
-    } catch (error) {
-      if (generation === request.current && active()) {
-        setError(errorMessage(error));
-      }
-    } finally {
-      if (generation === request.current && active()) setBrowsing(false);
-    }
+    const path = await controller.projects.browse("project");
+    if (path) setRepository(path);
+    setBrowsing(false);
   }
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
@@ -72,7 +49,11 @@ function ProjectForm({ dialog }: ProjectFormProps) {
   };
 
   return (
-    <form onSubmit={submit}>
+    <DialogForm
+      submitLabel="Add project"
+      disabled={browsing || !repository}
+      onSubmit={submit}
+    >
       <p className="form-note">
         Adding a main checkout also allows tasks in its linked Git worktrees,
         even outside this folder. Enter a path or browse on the service host.
@@ -81,6 +62,7 @@ function ProjectForm({ dialog }: ProjectFormProps) {
         <div className="project-path-entry">
           <input
             id="project-repository"
+            ref={pathInput}
             value={repository}
             onChange={(event) => setRepository(event.target.value)}
             placeholder="/absolute/path/to/folder"
@@ -97,13 +79,7 @@ function ProjectForm({ dialog }: ProjectFormProps) {
           </Button>
         </div>
       </Field>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <FormFooter label="Add project" disabled={browsing || !repository} />
-    </form>
+    </DialogForm>
   );
 }
 

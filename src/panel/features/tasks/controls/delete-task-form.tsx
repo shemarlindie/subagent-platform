@@ -6,7 +6,7 @@ import {
 } from "../../../app/state/controller-context.tsx";
 import type { DeleteDialog } from "../../../app/state/types.ts";
 import { defineDialog } from "../../../shared/dialogs/dialog-definition.ts";
-import { FormFooter } from "../../../shared/forms/form-footer.tsx";
+import { DialogForm } from "../../../shared/forms/dialog-form.tsx";
 import { usePersistedDialogField } from "../../../shared/forms/use-persisted-dialog-form.ts";
 import { TaskDeletionDetails } from "./task-deletion-details.tsx";
 import { useTaskRemoval } from "./use-task-deletion-preview.ts";
@@ -37,7 +37,12 @@ function DeleteTaskForm({ dialog }: { dialog: DeleteDialog }) {
   }
 
   return (
-    <form onSubmit={submit}>
+    <DialogForm
+      variant="danger"
+      submitLabel="Delete task"
+      disabled={!deletion.confirmation}
+      onSubmit={submit}
+    >
       <p className="form-note">
         Delete this task and the resources listed below? This can't be undone.
       </p>
@@ -47,13 +52,7 @@ function DeleteTaskForm({ dialog }: { dialog: DeleteDialog }) {
         disabled={busy}
         onIncludeSession={setIncludeSession}
       />
-      <FormFooter
-        variant="danger"
-        label="Delete task"
-        dismissLabel="Cancel"
-        disabled={!deletion.confirmation}
-      />
-    </form>
+    </DialogForm>
   );
 }
 

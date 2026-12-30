@@ -12,6 +12,7 @@ import {
 import {
   consoleTools,
   expect,
+  expectUnobscured,
   requiredAttribute,
   test,
   visibleBox,
@@ -176,14 +177,13 @@ test("delete a running task, which stops it first", async ({
   // Long removal details share the dialog's scroll, including over the list.
   await page.setViewportSize({ width: 360, height: 600 });
 
-  await details.getByText(taskId, { exact: true }).scrollIntoViewIfNeeded();
-  const scrollTop = await confirmation.evaluate((dialog) => dialog.scrollTop);
   await details.getByText(taskId, { exact: true }).hover();
+  const top = (await visibleBox(details)).y;
   await page.mouse.wheel(0, 150);
 
   await expect
-    .poll(() => confirmation.evaluate((dialog) => dialog.scrollTop))
-    .toBeGreaterThan(scrollTop);
+    .poll(async () => (await visibleBox(details)).y)
+    .toBeLessThan(top);
 
   for (const name of ["Cancel", "Delete task"]) {
     await expect(
@@ -436,18 +436,7 @@ test.describe("when the agent session cannot be deleted", () => {
     const alert = confirmation.getByRole("alert");
     await expect(alert).toContainText("session deletion failed");
 
-    // An alert behind the sticky actions can still be in the viewport.
-    await expect
-      .poll(() =>
-        alert.evaluate((element) => {
-          const { x, y, width, height } = element.getBoundingClientRect();
-
-          return element.contains(
-            document.elementFromPoint(x + width / 2, y + height / 2),
-          );
-        }),
-      )
-      .toBe(true);
+    await expectUnobscured(alert);
 
     await expect(agentTask).toBeChecked();
 

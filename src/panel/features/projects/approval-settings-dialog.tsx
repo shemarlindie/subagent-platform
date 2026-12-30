@@ -110,7 +110,7 @@ export function ApprovalSettingsDialog({
     >
       {prompt && (
         <>
-          <div className="decision-body motion-swap scroll-fade" tabIndex={0}>
+          <div className="dialog-body motion-swap scroll-fade" tabIndex={0}>
             <code className="managed-project-path">{repository}</code>
             <Dialog.Description>
               {revoking
@@ -133,7 +133,7 @@ export function ApprovalSettingsDialog({
         </>
       )}
       <div
-        className="decision-body motion-swap"
+        className="dialog-body motion-swap"
         hidden={!!prompt}
         aria-busy={approvals.loading}
       >

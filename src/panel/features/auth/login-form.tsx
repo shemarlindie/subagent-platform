@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import {
@@ -19,10 +19,15 @@ export function LoginForm() {
 
   const {
     register,
+    setFocus,
     handleSubmit,
     reset,
     formState: { isSubmitting },
   } = useForm<LoginValues>({ defaultValues: { token: "" } });
+
+  useLayoutEffect(() => {
+    if (error && !isSubmitting) setFocus("token", { shouldSelect: true });
+  }, [error, isSubmitting, setFocus]);
 
   const login = async (values: LoginValues) => {
     try {
@@ -48,28 +53,31 @@ export function LoginForm() {
           aria-describedby="login-note"
         >
           <Dialog.Title>Connect your console</Dialog.Title>
-          <Dialog.Description id="login-note">
-            Enter the admin token from <code>admin-token</code> in the
-            service&apos;s data directory. Your browser receives a short-lived
-            session.
-          </Dialog.Description>
           <form
             id="login-form"
             onSubmit={controller.handle(handleSubmit(login))}
           >
-            <Field id="token" label="Console token">
-              <input
-                id="token"
-                type="password"
-                required
-                autoComplete="off"
-                {...register("token", { required: true })}
-              />
-            </Field>
-            <div id="login-error" className="error" role="alert">
-              {error}
+            <div className="dialog-body">
+              <Dialog.Description id="login-note">
+                Enter the admin token from <code>admin-token</code> in the
+                service&apos;s data directory. Your browser receives a
+                short-lived session.
+              </Dialog.Description>
+              <Field id="token" label="Console token">
+                <input
+                  id="token"
+                  type="password"
+                  required
+                  autoComplete="off"
+                  disabled={isSubmitting}
+                  {...register("token", { required: true })}
+                />
+              </Field>
             </div>
-            <footer>
+            <footer className="form-footer">
+              <div id="login-error" className="form-error" role="alert">
+                {error}
+              </div>
               <Button type="submit" variant="primary" disabled={isSubmitting}>
                 Connect
               </Button>

@@ -192,6 +192,7 @@
   text-underline-offset: 3px;
 }
 .dialog:has(.removal-review) {
+  height: 100%;
   padding: 0;
 }
 .removal-review {

@@ -6,11 +6,8 @@ import {
   useSnapshot,
 } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
+import { DecisionError } from "./decision-error.tsx";
 import type { ProjectAccessState } from "./types.ts";
-
-function focusError(error: HTMLParagraphElement | null) {
-  error?.focus();
-}
 
 interface ProjectAccessProps {
   review: ProjectAccessState;
@@ -48,7 +45,7 @@ export function ProjectAccess({ review, inline }: ProjectAccessProps) {
   const content = (
     <>
       <div
-        className={inline ? undefined : "decision-body scroll-fade"}
+        className={inline ? undefined : "dialog-body scroll-fade"}
         tabIndex={inline ? undefined : 0}
       >
         <code className="managed-project-path project-access-path" dir="ltr">
@@ -62,11 +59,7 @@ export function ProjectAccess({ review, inline }: ProjectAccessProps) {
         {connected && !saving && !error && (
           <p>After approval, start the task again or ask Codex to retry.</p>
         )}
-        {error && (
-          <p className="form-error" role="alert" tabIndex={-1} ref={focusError}>
-            {error}
-          </p>
-        )}
+        <DecisionError message={error} />
       </div>
       <footer>
         <Button ref={cancel} disabled={saving} onClick={dismiss}>
@@ -99,7 +92,7 @@ export function ProjectAccess({ review, inline }: ProjectAccessProps) {
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="dialog-overlay project-access-overlay" />
         <AlertDialog.Popup
-          className="dialog decision-dialog project-access"
+          className="dialog project-access"
           initialFocus={cancel}
           finalFocus={restoreFocus}
         >

@@ -367,8 +367,6 @@
  * resizes them. Only the active view renders, and longer content scrolls inside.
  */
 #dialog.dialog:is([data-kind="attachment"], [data-kind="draft-attachment"]) {
-  display: flex;
-  flex-direction: column;
   width: min(960px, calc(100vw - 32px));
   height: calc(100dvh - 40px);
 }
@@ -378,8 +376,9 @@
  */
 .dialog:is([data-kind="attachment"], [data-kind="draft-attachment"])
   > .dialog-heading {
+  position: sticky;
+  top: var(--dialog-bleed);
   z-index: 2;
-  flex: none;
   height: 0;
   padding: 0;
 }
@@ -412,14 +411,14 @@
 .file-preview-toolbar {
   position: sticky;
   /* The heading has no height, so the row sticks at the dialog's top. */
-  top: calc(-1 * var(--dialog-pad));
+  top: var(--dialog-bleed);
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: 8px 10px;
   align-items: center;
   padding: 8px var(--dialog-pad) 10px;
-  margin: 0 calc(-1 * var(--dialog-pad)) 12px;
+  margin: 0 var(--dialog-bleed) 12px;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
 }

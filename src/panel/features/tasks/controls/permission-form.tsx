@@ -10,8 +10,8 @@ import {
   defineDialog,
   firstTextField,
 } from "../../../shared/dialogs/dialog-definition.ts";
+import { DialogForm } from "../../../shared/forms/dialog-form.tsx";
 import { Field } from "../../../shared/forms/fields.tsx";
-import { FormFooter } from "../../../shared/forms/form-footer.tsx";
 import { usePersistedDialogForm } from "../../../shared/forms/use-persisted-dialog-form.ts";
 import { permissionInputDetails } from "./permission-input-details.tsx";
 import { permissionResponse } from "./permission-response.ts";
@@ -46,7 +46,20 @@ function PermissionForm({ task, request }: PermissionFormProps) {
     );
 
   return (
-    <form onSubmit={(event) => event.preventDefault()}>
+    <DialogForm
+      dismissLabel="Close"
+      actions={
+        <>
+          <Button disabled={disabled} onClick={decide(false)}>
+            Deny
+          </Button>
+          <Button variant="primary" disabled={disabled} onClick={decide(true)}>
+            {presentation.approveLabel}
+          </Button>
+        </>
+      }
+      onSubmit={(event) => event.preventDefault()}
+    >
       <p className="form-note">{presentation.description}</p>
       <p className="form-note">
         Tool: <code>{request.tool}</code>
@@ -59,15 +72,7 @@ function PermissionForm({ task, request }: PermissionFormProps) {
       <Field id="response" label="Message (optional)">
         <textarea id="response" maxLength={20000} {...register("response")} />
       </Field>
-      <FormFooter dismissLabel="Close">
-        <Button disabled={disabled} onClick={decide(false)}>
-          Deny
-        </Button>
-        <Button variant="primary" disabled={disabled} onClick={decide(true)}>
-          {presentation.approveLabel}
-        </Button>
-      </FormFooter>
-    </form>
+    </DialogForm>
   );
 }
 

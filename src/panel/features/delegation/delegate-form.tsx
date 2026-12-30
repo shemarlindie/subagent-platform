@@ -15,7 +15,7 @@ import type { DelegateDialog } from "../../app/state/types.ts";
 import { Button } from "../../shared/components/button/button.tsx";
 import { Presence } from "../../shared/components/motion/presence.tsx";
 import { defineDialog } from "../../shared/dialogs/dialog-definition.ts";
-import { FormFooter } from "../../shared/forms/form-footer.tsx";
+import { DialogForm } from "../../shared/forms/dialog-form.tsx";
 import { usePersistedDialogForm } from "../../shared/forms/use-persisted-dialog-form.ts";
 import { errorMessage } from "../../shared/utils/error-message.ts";
 import {
@@ -196,7 +196,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
   const browse = useCallback(
     () =>
       controller.run(async () => {
-        const repository = await controller.projects.browseForTask();
+        const repository = await controller.projects.browse("delegate");
 
         // Keep selection in this draft; changing panel scope would discard it.
         if (repository) {
@@ -215,7 +215,12 @@ function DelegateForm({ dialog }: DelegateFormProps) {
   const revisionShown = strategy !== "current_repo";
 
   return (
-    <form noValidate onSubmit={submit}>
+    <DialogForm
+      submitLabel="Start task"
+      disabled={!canSubmit}
+      noValidate
+      onSubmit={submit}
+    >
       <Presence show={Object.values(statuses).includes("error")}>
         <div className="form-error form-field-error" role="alert">
           <span>
@@ -303,8 +308,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
         workers={statuses.workers}
       />
       {reviewDialog}
-      <FormFooter label="Start task" disabled={!canSubmit} />
-    </form>
+    </DialogForm>
   );
 }
 

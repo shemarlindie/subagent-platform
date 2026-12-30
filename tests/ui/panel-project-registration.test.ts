@@ -167,7 +167,8 @@ test("folder picker failure keeps manual entry available", async (t) => {
   await user.click(dialog.getByRole("button", { name: "Browse…" }));
   await dialog.findByText("Native folder picker unavailable");
   const path = dialog.getByLabelText("Folder path");
-  await pasteText(user, path, "/repo/manual-fallback");
+  await waitFor(() => expect(document.activeElement).toBe(path));
+  await user.paste("/repo/manual-fallback");
   await user.click(dialog.getByRole("button", { name: "Add project" }));
 
   await waitFor(() =>

@@ -7,8 +7,8 @@ import {
   defineDialog,
   firstTextField,
 } from "../../../shared/dialogs/dialog-definition.ts";
+import { DialogForm } from "../../../shared/forms/dialog-form.tsx";
 import { Field } from "../../../shared/forms/fields.tsx";
-import { FormFooter } from "../../../shared/forms/form-footer.tsx";
 import { usePersistedDialogForm } from "../../../shared/forms/use-persisted-dialog-form.ts";
 import { handoffMessage } from "./handoff-message.ts";
 
@@ -32,7 +32,9 @@ function HandoffForm({ task, target }: HandoffFormProps) {
   });
 
   return (
-    <form
+    <DialogForm
+      dismissLabel="Close"
+      submitLabel={footerLabel(canSend, canCopy)}
       className="handoff-form"
       onSubmit={controller.handle(
         handleSubmit((values) =>
@@ -57,8 +59,7 @@ function HandoffForm({ task, target }: HandoffFormProps) {
           {...register("message", { required: true })}
         />
       </Field>
-      <FormFooter dismissLabel="Close" label={footerLabel(canSend, canCopy)} />
-    </form>
+    </DialogForm>
   );
 }
 
