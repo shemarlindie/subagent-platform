@@ -21,11 +21,9 @@ import { hostProjectCandidate } from "./host-project.ts";
 import { projectFixture } from "./projects-test-harness.ts";
 
 async function fixture(t: TestContext) {
-  const { dir, store, workspaces, projects, repo, reopen } =
-    await projectFixture(t);
-
-  const control = new Control(store, workspaces, new Map());
-  control.projects = projects;
+  const f = await projectFixture(t);
+  const control = new Control(f.store, f.workspaces, new Map());
+  control.projects = f.projects;
   t.onTestFinished(() => control.close());
 
   const registerChat = (repository: string, owner = "alice") =>
@@ -36,7 +34,7 @@ async function fixture(t: TestContext) {
       repository,
     );
 
-  return { dir, control, projects, repo, registerChat, reopen };
+  return { ...f, control, registerChat };
 }
 
 const hostDirectory = (directory: string) => pathToFileURL(directory).href;
@@ -320,7 +318,7 @@ async function plainFolder(dir: string, name: string) {
   return folder;
 }
 
-test("an unregistered plain chat folder is reported, offered and never added", async (t) => {
+test("a plain chat folder covers its subfolders only after explicit registration", async (t) => {
   const f = await fixture(t);
   const folder = await plainFolder(f.dir, "notes");
 
@@ -337,24 +335,19 @@ test("an unregistered plain chat folder is reported, offered and never added", a
   assert.match(current.next_step ?? "", /Allow tasks here/);
 
   await f.registerChat(folder);
-
   assert.deepEqual(f.projects.list(), []);
-});
 
-test("a chat in a registered plain folder's subfolder resolves to that folder", async (t) => {
-  const f = await fixture(t);
-  const folder = await plainFolder(f.dir, "notes");
-  const child = await plainFolder(folder, "deep/inside");
   await f.projects.register(folder);
+  const child = await plainFolder(folder, "deep/inside");
 
-  const current = await currentChatProject(
+  const nested = await currentChatProject(
     f.control,
     "alice",
     hostDirectory(child),
   );
 
-  assert.equal(current.repository, folder);
-  assert.equal(current.registered, true);
+  assert.equal(nested.repository, folder);
+  assert.equal(nested.registered, true);
 });
 
 test("a directory registration would reject is no candidate", async (t) => {

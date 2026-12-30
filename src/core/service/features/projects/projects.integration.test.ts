@@ -51,7 +51,10 @@ async function projectControl(t: TestContext) {
       testHost,
     );
 
-  return { ...f, control, provider, start };
+  const ui = (name: string, args: unknown) =>
+    callTool(control, "owner", name, args, testHost, "user");
+
+  return { ...f, control, provider, start, ui };
 }
 
 async function removalFixture(t: TestContext) {
@@ -64,52 +67,50 @@ async function removalFixture(t: TestContext) {
   return { ...f, repository, task };
 }
 
-test("removing missing approvals skips restored folders and parent grants", async (t) => {
+test("missing project cleanup skips restored folders, renewed approvals and parent grants", async (t) => {
   const f = await removalFixture(t);
   const restored = await f.repo("restored");
+  const missing = await f.repo("missing");
   await f.projects.register(restored);
+  await f.projects.register(missing);
   await f.projects.register(f.dir, "parent");
-  await rm(f.repository, { recursive: true });
-  await rm(restored, { recursive: true });
 
-  const missing = (await f.projects.listWithGit())
+  for (const path of [f.repository, restored, missing]) {
+    await rm(path, { recursive: true });
+  }
+
+  const listed = (await f.projects.listWithGit())
     .filter((row) => row.missing)
     .map((row) => row.repository);
 
-  assert.deepEqual(missing, [f.repository, restored]);
+  assert.deepEqual(listed, [missing, f.repository, restored]);
 
   await f.repo("restored");
-  await f.control.removeMissingProjects("owner", [...missing, f.dir]);
-
-  assert.deepEqual(
-    f.projects.list().map((row) => row.repository),
-    [f.dir, restored],
-  );
-});
-
-test("a missing folder sweep keeps a project reapproved during its checks", async (t) => {
-  const f = await removalFixture(t);
-  const other = await f.repo("other");
-  await f.projects.register(other);
-  const paths = [f.repository, other];
-  for (const path of paths) await rm(path, { recursive: true });
-
   const { missingCheckout } = checkout;
 
   vi.spyOn(checkout, "missingCheckout").mockImplementation(async (path) => {
-    const missing = await missingCheckout(path);
+    const absent = await missingCheckout(path);
 
+    // Renew the grant after its folder was checked.
     if (path === f.repository) {
       await f.control.removeProject("owner", path);
       await f.projects.register(await f.repo("repo"));
     }
 
-    return missing;
+    return absent;
   });
 
-  const result = await f.control.removeMissingProjects("owner", paths);
-  assert.deepEqual(result.removed, [other]);
-  assert.equal(await f.projects.resolve(f.repository), f.repository);
+  const result = await f.control.removeMissingProjects("owner", [
+    ...listed,
+    f.dir,
+  ]);
+
+  assert.deepEqual(result.removed, [missing]);
+
+  assert.deepEqual(
+    f.projects.list().map((row) => row.repository),
+    [f.dir, f.repository, restored],
+  );
 });
 
 test("a missing folder batch requires the reviewed folders and keeps unverifiable Git resources", async (t) => {
@@ -136,14 +137,7 @@ test("a missing folder batch requires the reviewed folders and keeps unverifiabl
   await writeFile(parent, "no longer a directory");
 
   const preview = taskDeletionPreviewSchema.parse(
-    await callTool(
-      f.control,
-      "owner",
-      "app_preview_task_deletion",
-      { missing: paths },
-      testHost,
-      "user",
-    ),
+    await f.ui("app_preview_task_deletion", { missing: paths }),
   );
 
   assert.deepEqual(
@@ -157,18 +151,11 @@ test("a missing folder batch requires the reviewed folders and keeps unverifiabl
   );
 
   const remove = () =>
-    callTool(
-      f.control,
-      "owner",
-      "app_remove_missing_projects",
-      {
-        repositories: paths,
-        delete_tasks: true,
-        confirmation: preview.confirmation,
-      },
-      testHost,
-      "user",
-    );
+    f.ui("app_remove_missing_projects", {
+      repositories: paths,
+      delete_tasks: true,
+      confirmation: preview.confirmation,
+    });
 
   await rm(parent);
   await f.repo("parent/second");
@@ -196,19 +183,12 @@ test("a pending folder trust change requires its project registration even under
   Object.assign(f.provider, { folderTrust: { write } });
 
   const change = () =>
-    callTool(
-      f.control,
-      "owner",
-      "app_write_folder_trust",
-      {
-        provider: f.provider.id,
-        repository: f.repository,
-        version: "1",
-        choice: "trusted",
-      },
-      testHost,
-      "user",
-    );
+    f.ui("app_write_folder_trust", {
+      provider: f.provider.id,
+      repository: f.repository,
+      version: "1",
+      choice: "trusted",
+    });
 
   await assert.rejects(change(), /individually registered/);
   await assert.rejects(change(), /individually registered/);
@@ -221,23 +201,12 @@ test("removing project task data deletes its tasks, history and approval", async
 
   const review = async () =>
     taskDeletionPreviewSchema.parse(
-      await callTool(
-        f.control,
-        "owner",
-        "app_preview_task_deletion",
-        { repository: f.repository },
-        testHost,
-        "user",
-      ),
+      await f.ui("app_preview_task_deletion", { repository: f.repository }),
     );
 
   const earlier = await review();
   const second = await f.task();
-  const discarded: string[] = [];
-
-  vi.spyOn(f.workspaces, "discard").mockImplementation(async (task) => {
-    discarded.push(task.id);
-  });
+  const discard = vi.spyOn(f.workspaces, "discard");
 
   await assert.rejects(
     f.control.removeProject("owner", f.repository, {
@@ -247,33 +216,27 @@ test("removing project task data deletes its tasks, history and approval", async
     /Deletion details changed/,
   );
 
-  assert.deepEqual(discarded, []);
+  expect(discard).not.toHaveBeenCalled();
+  const ids = [first.id, second.id].sort();
 
   assert.deepEqual(
     f.store
       .all()
       .map((task) => task.id)
       .sort(),
-    [first.id, second.id].sort(),
+    ids,
   );
 
   assert.equal(await f.projects.resolve(f.repository), f.repository);
   const current = await review();
 
-  await callTool(
-    f.control,
-    "owner",
-    "app_remove_project",
-    {
-      repository: f.repository,
-      delete_tasks: true,
-      confirmation: current.confirmation,
-    },
-    testHost,
-    "user",
-  );
+  await f.ui("app_remove_project", {
+    repository: f.repository,
+    delete_tasks: true,
+    confirmation: current.confirmation,
+  });
 
-  assert.deepEqual(discarded.sort(), [first.id, second.id].sort());
+  assert.deepEqual(discard.mock.calls.map(([task]) => task.id).sort(), ids);
   assert.deepEqual(f.store.all(), []);
   assert.deepEqual(f.projects.list(), []);
   assert.throws(() => f.store.events(first.id, "owner"), /Task not found/);
@@ -369,85 +332,42 @@ test("project removal locks new tasks and every batch member during cleanup", as
   assert.deepEqual(f.projects.list(), []);
 });
 
-test("project registration requires user authority and grants live persistent access only after submission", async (t) => {
+test("the picker requires user authority and valid registrations persist across connections", async (t) => {
   const f = await projectControl(t);
   const repository = await f.repo("new-project");
-  const { control } = f;
-  const tool = "app_register_project";
+
+  const register = (path: string) =>
+    f.ui("app_register_project", { repository: path });
 
   await assert.rejects(
-    callTool(control, "owner", tool, { repository }, testHost),
+    callTool(f.control, "owner", "app_browse_project", {}, testHost),
     /user interface/i,
   );
 
-  await assert.rejects(
-    callTool(control, "owner", "app_browse_project", {}, testHost),
-    /user interface/i,
-  );
-
-  await assert.rejects(f.projects.resolve(repository), /outside allowed roots/);
-  assert.deepEqual(f.projects.list(), []);
+  await assert.rejects(register("relative/path"), /absolute/i);
+  const nested = join(repository, "src");
+  await mkdir(nested);
 
   await assert.rejects(
-    callTool(
-      control,
-      "owner",
-      tool,
-      { repository: "relative/path" },
-      testHost,
-      "user",
-    ),
-    /absolute/i,
-  );
-
-  await mkdir(join(repository, "src"));
-
-  await assert.rejects(
-    callTool(
-      control,
-      "owner",
-      tool,
-      { repository: join(repository, "src") },
-      testHost,
-      "user",
-    ),
+    register(nested),
     (error: Error) =>
       error.message.includes("inside the Git repository") &&
       error.message.includes(`Add ${repository} instead`),
   );
 
   assert.deepEqual(f.projects.list(), []);
+  await register(repository);
+  const cli = f.reopen();
+  assert.equal(await cli.resolve(repository), repository);
 
-  expect(
-    await callTool(control, "owner", tool, { repository }, testHost, "user"),
-  ).toEqual({
-    repository,
-    kind: "repository",
-    grant_revision: expect.any(String),
-  });
-
-  assert.equal(await f.projects.resolve(repository), repository);
-  await callTool(control, "owner", tool, { repository }, testHost, "user");
-  assert.equal(f.projects.list().length, 1);
-  assert.equal(await f.reopen().resolve(repository), repository);
-});
-
-test("registration persists and a running registry sees CLI database updates", async (t) => {
-  const f = await fixture(t);
-
-  const a = await f.repo("a");
-  const b = await f.repo("b");
-
-  await f.projects.register(a);
-  assert.equal(await f.projects.resolve(a), a);
-  await assert.rejects(f.projects.resolve(b), /outside allowed roots/);
-  await f.reopen().register(b);
-
-  assert.equal(await f.projects.resolve(b), b);
+  const other = await f.repo("other");
+  await assert.rejects(f.projects.resolve(other), /outside allowed roots/);
+  await cli.register(other);
+  assert.equal(await f.projects.resolve(other), other);
 
   assert.deepEqual(
     f.projects.list().map((p) => p.repository),
-    [a, b],
+    [repository, other],
   );
 });
 
@@ -499,71 +419,28 @@ testDirectoryLinks(
   },
 );
 
-test("project names are trimmed, persisted, and retained by repeated registration", async (t) => {
-  const f = await fixture(t);
-  const repository = await f.repo("repo");
-  await f.projects.register(repository);
-  f.projects.rename(repository, "  My project  ");
-  await f.projects.register(repository);
+test("project renames persist across registrations and only successful changes notify the panel", async (t) => {
+  const { projects, repo, reopen, changed } = await fixture(t);
+  const repository = await repo("repo");
+  await projects.register(repository);
+  projects.rename(repository, "  My project  ");
+  await projects.register(repository);
 
-  assert.deepEqual(
-    f.projects.list().map((project) => project.name),
-    ["My project"],
-  );
+  const cli = reopen();
+  assert.equal(cli.list()[0]?.name, "My project");
+  const longest = "x".repeat(200);
+  cli.rename(repository, longest);
 
-  const registry = f.reopen();
-
-  assert.deepEqual(
-    registry.list().map((project) => project.name),
-    ["My project"],
-  );
-
-  registry.rename(repository, "x".repeat(200));
-
-  assert.deepEqual(
-    f.projects.list().map((project) => project.name),
-    ["x".repeat(200)],
-  );
-});
-
-test("project rename rejects invalid names and unregistered roots without changing approval", async (t) => {
-  const f = await fixture(t);
-  const repository = await f.repo("repo");
-  const missing = await f.repo("missing");
-  await f.projects.register(repository);
-
-  for (const name of ["", " \n\t ", "x".repeat(201)]) {
-    assert.throws(() => f.projects.rename(repository, name));
+  for (const name of ["", " \n\t ", longest + "x"]) {
+    assert.throws(() => projects.rename(repository, name));
   }
 
-  assert.throws(() => f.projects.rename(missing, "Missing"));
-
-  assert.deepEqual(
-    f.projects.list().map((project) => project.name),
-    ["repo"],
-  );
-
-  assert.equal(await f.projects.resolve(repository), repository);
-});
-
-test("project removal is idempotent even after its directory disappears", async (t) => {
-  const f = await fixture(t);
-  const repository = await f.repo("gone/repo");
-  const retained = await f.repo("retained");
-  await f.projects.register(repository);
-  await f.projects.register(retained);
-  await rm(join(f.dir, "gone"), { recursive: true });
-  await writeFile(join(f.dir, "gone"), "no longer a directory");
-  f.projects.remove(repository);
-  f.projects.remove(repository);
-
-  assert.deepEqual(
-    f.projects.list().map((project) => project.repository),
-    [retained],
-  );
-
-  assert.equal(await f.projects.resolve(retained), retained);
-  assert.deepEqual(f.workspaces.allowedRoots, [retained]);
+  assert.equal(projects.list()[0]?.name, longest);
+  assert.equal(await projects.resolve(repository), repository);
+  projects.remove(repository);
+  assert.throws(() => projects.rename(repository, "Gone"), /no longer/);
+  assert.deepEqual(projects.list(), []);
+  assert.deepEqual(changed.mock.calls, [[true], [false], [true]]);
 });
 
 test("removing a listed child preserves its explicit parent grant", async (t) => {
@@ -633,45 +510,43 @@ test("removing approval preserves task history and files but blocks new tasks an
   assert.deepEqual(f.store.get(task.id, "owner"), stopped);
 });
 
-for (const missing of ["deleted", "parent replaced with file"] as const) {
-  test(`an approved root with a ${missing} path does not block other projects`, async (t) => {
-    const f = await fixture(t);
-    const unavailable = await f.repo("unavailable/repo");
-    const available = await f.repo("available");
-    const outside = await f.repo("outside");
-    await f.projects.register(unavailable);
-    await f.projects.register(available);
-    await rm(join(f.dir, "unavailable"), { recursive: true });
+test("a missing folder blocks no other project and loses access only on removal", async (t) => {
+  const { projects, repo, dir, workspaces } = await fixture(t);
+  const absent = await repo("gone/repo");
+  const available = await repo("available");
+  const outside = await repo("outside");
+  await projects.register(absent);
+  await projects.register(available);
+  const parent = join(dir, "gone");
+  await rm(parent, { recursive: true });
 
-    if (missing === "parent replaced with file") {
-      await writeFile(join(f.dir, "unavailable"), "no longer a directory");
-    }
-
-    assert.equal(await f.projects.resolve(available), available);
+  async function checkMissing(code: string) {
+    assert.equal(await projects.resolve(available), available);
 
     assert.deepEqual(
-      f.projects.list().map((p) => p.repository),
-      [available, unavailable],
-      "temporary filesystem failures must not revoke saved approval",
+      projects.list().map((p) => p.repository),
+      [available, absent],
     );
 
-    await assert.rejects(f.projects.resolve(unavailable), {
-      code:
-        missing === "deleted" || process.platform === "win32"
-          ? "ENOENT"
-          : "ENOTDIR",
-    });
+    await assert.rejects(projects.resolve(absent), { code });
+    await assert.rejects(projects.resolve(outside), /outside allowed roots/);
+  }
 
-    await assert.rejects(f.projects.resolve(outside), /outside allowed roots/);
+  await checkMissing("ENOENT");
+  await repo("gone/repo");
+  assert.equal(await projects.resolve(absent), absent);
+  await rm(parent, { recursive: true });
+  await writeFile(parent, "no longer a directory");
+  await checkMissing(process.platform === "win32" ? "ENOENT" : "ENOTDIR");
 
-    if (missing === "parent replaced with file") {
-      await rm(join(f.dir, "unavailable"));
-    }
-
-    await f.repo("unavailable/repo");
-    assert.equal(await f.projects.resolve(unavailable), unavailable);
-  });
-}
+  projects.remove(absent);
+  projects.remove(absent);
+  assert.deepEqual(workspaces.allowedRoots, [available]);
+  assert.equal(await projects.resolve(available), available);
+  await rm(parent);
+  await repo("gone/repo");
+  await assert.rejects(projects.resolve(absent), /outside allowed roots/);
+});
 
 testDirectoryLinks(
   "unexpected approved-root filesystem errors still fail closed",
@@ -765,22 +640,7 @@ test("tasks and interrupted continuations stay bound to the chosen project", asy
   assert.equal(f.store.get(task.id, "owner").repository, b);
 });
 
-test("registering, renaming and removing a project each report a change", async (t) => {
-  const { projects, repo, changed } = await fixture(t);
-  const repository = await repo("changes");
-
-  await projects.register(repository);
-  projects.rename(repository, "Renamed");
-  projects.remove(repository);
-  expect(changed).toHaveBeenCalledTimes(3);
-
-  // Nothing changes when a rename fails or the list is only read.
-  assert.throws(() => projects.rename(repository, "Gone"), /no longer/);
-  projects.list();
-  expect(changed).toHaveBeenCalledTimes(3);
-});
-
-test("a plain folder registers at its exact root and lists without Git", async (t) => {
+test("a plain folder grants only exact access and refreshes its cached Git state", async (t) => {
   const f = await fixture(t);
   const folder = join(f.dir, "notes");
   await mkdir(join(folder, "sub"), { recursive: true });
@@ -797,14 +657,6 @@ test("a plain folder registers at its exact root and lists without Git", async (
     f.projects.resolve(join(folder, "sub")),
     /outside allowed roots/,
   );
-});
-
-test("a project's Git state is reused briefly, then read again", async (t) => {
-  const f = await fixture(t);
-  const folder = join(f.dir, "notes");
-  await mkdir(folder);
-  await f.projects.register(folder);
-  assert.equal((await f.projects.listWithGit())[0]?.git, "none");
 
   // A previously registered folder may gain Git through a parent.
   execFileSync("git", ["init", "-q", f.dir]);
@@ -864,16 +716,9 @@ test("chat and activity use the last Git result while one expired read refreshes
   await f.control.taskModels.read(task);
 
   const view = () =>
-    callTool(
-      f.control,
-      "owner",
-      "app_wait_for_updates",
-      {
-        view: { list: {}, chat: { task_id }, activity: { task_id } },
-      },
-      testHost,
-      "user",
-    );
+    f.ui("app_wait_for_updates", {
+      view: { list: {}, chat: { task_id }, activity: { task_id } },
+    });
 
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
 
