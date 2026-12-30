@@ -18,8 +18,11 @@ test("unread replies persist until read, and manual read marks survive reload", 
   await startTask(page, "Keep this task open");
   await expect(history).toContainText("Fixture session turn: 1.");
   firstReply.release();
-  await expect(background).toContainText("Completed");
-  await expect(background).toContainText("Unread");
+
+  await expect(background).toHaveAccessibleName(
+    /^Finish in the background .+ Unread Completed$/,
+  );
+
   await expect(open).not.toContainText("Unread");
   await page.reload();
   await expect(background).toContainText("Unread");
@@ -55,6 +58,25 @@ test("unread replies persist until read, and manual read marks survive reload", 
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(open).toContainText("Unread");
 
+  // Acting on a background row keeps the current task open.
+  await open.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Mark read", exact: true }).click();
+  await expect(open).not.toContainText("Unread");
+  await expect(background).toHaveAttribute("aria-current", "true");
+
+  const clear = tasks.getByRole("button", { name: "Clear filter" });
+  const markAll = tasks.getByRole("button", { name: "Mark all read" });
+  await page.getByRole("radio", { name: "Unread, 1", exact: true }).click();
+  await expect(open).toHaveCount(0);
+  await expect(clear).toHaveCount(0);
+  await expect(markAll).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+
+  // The list changes optimistically. The toast confirms the write before reload.
+  await expect(
+    page.getByRole("dialog", { name: /^Undid: Marked .+ read$/ }),
+  ).toBeVisible();
+
   // The service keeps the mark on the task that isn't open. The open task
   // shows its latest message after reload, which reads it.
   await page.reload();
@@ -84,9 +106,13 @@ test("unread replies persist until read, and manual read marks survive reload", 
 
   await page.getByRole("radio", { name: "Unread, 2", exact: true }).click();
 
-  await page
-    .getByRole("button", { name: "Mark all read", exact: true })
-    .click();
+  const search = tasks.getByRole("searchbox", { name: "Search tasks" });
+  await search.fill("Finish");
+  await expect(clear).toBeVisible();
+  await expect(markAll).toBeVisible();
+  await search.clear();
+  await expect(clear).toHaveCount(0);
+  await markAll.click();
 
   await expect(page).not.toHaveTitle(/^\(\d+\)/);
 
@@ -101,6 +127,11 @@ test("unread replies persist until read, and manual read marks survive reload", 
   ).toBeVisible();
 
   await page.keyboard.press("ControlOrMeta+Shift+z");
+
+  await expect(
+    page.getByRole("dialog", { name: "Redid: Marked 2 tasks read" }),
+  ).toBeVisible();
+
   await expect(page).not.toHaveTitle(/^\(\d+\)/);
   await page.getByRole("radio", { name: /^All,/ }).click();
   await expect(background).not.toContainText("Unread");

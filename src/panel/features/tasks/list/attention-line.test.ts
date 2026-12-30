@@ -30,17 +30,22 @@ test("shows the first question and counts the rest", () => {
   );
 });
 
-test("names a wrap-up question and a rate limit pause", () => {
+test("shows the current question or pause, leaving out recaps and older questions", () => {
+  const idle = { ...row, status: "completed" as const };
+  const reply = { turn: row.turn, text: "", recap: "Tests pass." };
   const ask = "Which store should back the cache?";
   assert.equal(attentionLine(row), undefined);
+  assert.equal(attentionLine({ ...idle, reply }), undefined);
+  assert.equal(attentionLine({ ...idle, reply: { ...reply, ask } }), ask);
 
   assert.equal(
-    attentionLine({
-      ...row,
-      status: "completed",
-      reply: { turn: row.turn, text: "", ask, blocked: true },
-    }),
+    attentionLine({ ...idle, reply: { ...reply, ask, blocked: true } }),
     ask,
+  );
+
+  assert.equal(
+    attentionLine({ ...row, turn: row.turn + 1, reply: { ...reply, ask } }),
+    undefined,
   );
 
   assert.equal(

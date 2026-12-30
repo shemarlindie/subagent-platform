@@ -4,14 +4,12 @@ import {
 } from "../../../../core/shared/tasks/archive.ts";
 import { tasksInScope } from "../../../app/state/scope-reconciliation.ts";
 import type { OpenDialogRequest, Task } from "../../../app/state/types.ts";
-import type { UndoEntry } from "../../../app/state/undo-history.ts";
 import { boundedRequest } from "../controls/bounded-request.ts";
 import {
   currentTasks,
   refreshTasks,
   settleTaskBatches,
-  taskBatchSummary,
-  taskBatchWarning,
+  taskBatchEntry,
   TaskChangeError,
   type TaskBatchContext,
   type TaskBatchFailure,
@@ -106,13 +104,11 @@ export class ArchiveActions {
 
     if (!tasks.some(eligible) || this.context.closed()) return EMPTY;
 
-    let reversible: Task[] = [];
     let closed: string | undefined;
 
-    const change = async (archive: boolean, stop = false) => {
+    const change = async (tasks: Task[], archive: boolean, stop = false) => {
       const before = this.context.snapshot();
-      const { result, confirmed } = await this.apply(reversible, archive, stop);
-      reversible = confirmed;
+      const result = await this.apply(tasks, archive, stop);
       if (this.context.closed()) return result;
 
       const state = this.context.snapshot();
@@ -146,51 +142,32 @@ export class ArchiveActions {
       }
 
       // A successful stop already refreshes when its dialog closes.
-      if (!stop || result.failure) refreshTasks(this.context);
+      if (!stop || result.failure) void refreshTasks(this.context);
 
       return result;
     };
 
-    const replay = async (archive: boolean) => {
-      const result = await change(archive);
-      const warning = taskBatchWarning(result.skipped.length, result.failure);
-
-      if (!result.task_ids.length) {
-        throw new Error(warning || "No tasks could be changed.");
-      }
-
-      describe();
-
-      return warning ? { warning } : undefined;
-    };
-
-    const entry: UndoEntry = {
-      label: "",
-      toast: true,
-      undo: () => replay(!archived),
-      redo: () => replay(archived),
-    };
-
-    const describe = () => {
-      const { target, items } = taskBatchSummary(reversible);
-      entry.label = `${archived ? "Archived" : "Unarchived"} ${target}`;
-      entry.items = items;
-
-      return entry;
-    };
-
-    return this.context.undo.change(
+    const { changed: _changed, ...result } = await this.context.undo.change(
       async () => {
-        if (this.context.closed()) return EMPTY;
+        const targets = currentTasks(
+          tasks,
+          this.context.snapshot().tasks,
+        ).filter(eligible);
 
-        reversible = currentTasks(tasks, this.context.snapshot().tasks).filter(
-          eligible,
-        );
-
-        return reversible.length ? change(archived, stop) : EMPTY;
+        return targets.length && !this.context.closed()
+          ? change(targets, archived, stop)
+          : { ...EMPTY, changed: [] };
       },
-      (result) => (result.task_ids.length ? describe() : undefined),
+      ({ changed }) =>
+        taskBatchEntry(
+          changed,
+          (target) => `${archived ? "Archived" : "Unarchived"} ${target}`,
+          (tasks) => change(tasks, !archived),
+          (tasks) => change(tasks, archived),
+        ),
     );
+
+    return result;
   }
 
   toggle(task: Task) {
@@ -220,7 +197,7 @@ export class ArchiveActions {
 
         return boundedRequest(call, STILL_STOPPING, (_, result) => {
           if (result.ui_timed_out && result.outcome === "success") {
-            refreshTasks(this.context);
+            void refreshTasks(this.context);
           }
         });
       },
@@ -245,13 +222,15 @@ export class ArchiveActions {
     }
 
     if (failure && !changed.length) {
-      refreshTasks(this.context);
+      void refreshTasks(this.context);
       throw new TaskChangeError(failure);
     }
 
     return {
-      result: { task_ids, skipped, ...(failure ? { failure } : {}) },
-      confirmed: [...rows.values()]
+      task_ids,
+      skipped,
+      ...(failure ? { failure } : {}),
+      changed: [...rows.values()]
         .filter((task) => applied.has(task.id))
         .map((task) => withArchiveTime(task, at)),
     };

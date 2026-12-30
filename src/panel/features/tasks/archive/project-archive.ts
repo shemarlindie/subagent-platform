@@ -54,14 +54,26 @@ export function projectArchive(
     tasks.filter((task) => task.status === "completed" && archivable(task));
 
   const archive = async (pick: (tasks: Task[]) => Task[]) => {
-    const candidates = unloaded
-      ? (
-          await controller.tool<TaskList>(
-            "app_list_tasks",
-            projectTaskArgs(controller.getSnapshot(), project),
-          )
-        ).tasks
-      : tasks;
+    const state = controller.getSnapshot();
+    let candidates = state.tasks;
+
+    if (state.readCompleted?.[project]) {
+      const current = () =>
+        controller.getSnapshot().scopeVersion === state.scopeVersion;
+
+      try {
+        const list = await controller.tool<TaskList>(
+          "app_list_tasks",
+          projectTaskArgs(state, project),
+        );
+
+        if (!current()) return;
+        candidates = list.tasks;
+      } catch (error) {
+        if (!current()) return;
+        throw error;
+      }
+    }
 
     const { failure } = await controller.taskActions.archive.archive(
       pick(inProject(candidates)),

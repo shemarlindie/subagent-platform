@@ -32,6 +32,7 @@ import {
   withoutQueuedMessages,
   withQueueOrder,
 } from "./queue-edits.ts";
+import { refreshTasks } from "./task-batches.ts";
 import type { TimingReporter } from "./timing-reporter.ts";
 
 interface TaskActionContext extends ArchiveContext {
@@ -104,26 +105,14 @@ export class TaskActions {
       return;
     }
 
-    this.context.patch({ busy: true });
-
-    try {
-      await this.context.tool("respond", {
-        task_id: task.id,
-        request_id: request.id,
-        type: "question",
-        answers,
-      });
-    } catch (error) {
-      return errorMessage(error);
-    } finally {
-      this.context.patch({ busy: false });
-    }
-
-    // The request is answered, so nothing about it needs remembering.
-    this.context.forgetQuestion(request.id);
-    void this.refresh();
-
-    return undefined;
+    return this.run(
+      "respond",
+      { task_id: task.id, request_id: request.id, type: "question", answers },
+      {
+        background: true,
+        confirmed: () => this.context.forgetQuestion(request.id),
+      },
+    );
   }
 
   /** Resolves a permission request directly from the task's Chat card. */
@@ -331,7 +320,7 @@ export class TaskActions {
       });
 
       this.confirm(saved, (current) => ({ ...current, title: saved.title }));
-      void this.refresh();
+      void refreshTasks(this.context);
 
       return saved.title;
     };
@@ -363,7 +352,7 @@ export class TaskActions {
     await this.context.tool("app_set_task_speed", { task_id: task.id, speed });
     // The next turn may already have consumed the override.
     this.context.invalidateListReads();
-    void this.refresh();
+    void refreshTasks(this.context);
   }
 
   /** A newer row already includes the write. Timestamps can tie, so merge only confirmed fields. */
@@ -378,10 +367,6 @@ export class TaskActions {
           : update(row),
       ),
     });
-  }
-
-  private refresh() {
-    return this.context.refresh().catch((error) => this.context.report(error));
   }
 
   /**
@@ -499,7 +484,7 @@ export class TaskActions {
       this.context.patch({ busy: false });
     }
 
-    const refresh = this.refresh();
+    const refresh = refreshTasks(this.context);
 
     if (!background) await refresh;
 

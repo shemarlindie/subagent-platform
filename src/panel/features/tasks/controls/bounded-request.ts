@@ -15,7 +15,6 @@ export async function boundedRequest<T>(
   request: () => Promise<T>,
   timeoutMessage: string,
   settled: (durationMs: number, call: SettledCall) => void,
-  timeoutMs = 30000,
 ): Promise<T> {
   const started = performance.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -48,7 +47,7 @@ export async function boundedRequest<T>(
         timer = setTimeout(() => {
           timedOut = true;
           reject(new Error(timeoutMessage));
-        }, timeoutMs);
+        }, 30000);
       }),
     ]);
   } finally {

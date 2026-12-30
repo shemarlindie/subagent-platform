@@ -34,6 +34,7 @@ export function ArchiveDeleteConfirm({
         Delete {what} and the resources listed below? This can't be undone.
       </p>
       <TaskDeletionDetails
+        single={count === 1}
         review={deletion}
         disabled={pending}
         onIncludeSession={setDeleteAgentTasks}

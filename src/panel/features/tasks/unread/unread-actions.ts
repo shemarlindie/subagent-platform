@@ -1,14 +1,13 @@
 import type { ReadState } from "../../../../core/shared/tasks/conversation/unread.ts";
 import { readFields } from "../../../../core/shared/tasks/task-list.ts";
 import type { NewMark, Snapshot, Task } from "../../../app/state/types.ts";
-import { quote, type UndoEntry } from "../../../app/state/undo-history.ts";
+import { quote } from "../../../app/state/undo-history.ts";
 import { chunks } from "../../../shared/utils/chunks.ts";
 import {
   currentTasks,
   refreshTasks,
   settleTaskBatches,
-  taskBatchSummary,
-  taskBatchWarning,
+  taskBatchEntry,
   TaskChangeError,
   type TaskBatchContext,
   type TaskBatchFailure,
@@ -262,32 +261,7 @@ export class UnreadActions {
     const eligible = (task: Task) => Boolean(task.unread) === read;
     if (!tasks.some(eligible) || this.context.closed()) return { changed: [] };
 
-    let reversible: ReadTarget[] = [];
     const mark: Mark = read ? "all" : { read: false };
-
-    const replay = async (action: Mark) => {
-      const { changed, failure } = await this.apply(reversible, action);
-      if (failure && !changed.length) throw failure.error;
-      describe(changed);
-
-      return failure ? { warning: taskBatchWarning(0, failure) } : undefined;
-    };
-
-    const entry: UndoEntry = {
-      label: "",
-      toast: true,
-      undo: () => replay(read ? "restore" : { read: true, through: 0 }),
-      redo: () => replay(mark),
-    };
-
-    const describe = (tasks: ReadTarget[]) => {
-      reversible = tasks;
-      const { target, items } = taskBatchSummary(tasks);
-      entry.label = `Marked ${target} ${read ? "read" : "unread"}`;
-      entry.items = items;
-
-      return entry;
-    };
 
     return this.context.undo.change(
       async () => {
@@ -297,7 +271,14 @@ export class UnreadActions {
 
         return changing.length ? this.apply(changing, mark) : { changed: [] };
       },
-      ({ changed }) => (changed.length ? describe(changed) : undefined),
+      ({ changed }) =>
+        taskBatchEntry(
+          changed,
+          (target) => `Marked ${target} ${read ? "read" : "unread"}`,
+          (tasks) =>
+            this.apply(tasks, read ? "restore" : { read: true, through: 0 }),
+          (tasks) => this.apply(tasks, mark),
+        ),
     );
   }
 
@@ -364,7 +345,7 @@ export class UnreadActions {
     });
 
     this.pending.clear();
-    refreshTasks(this.context);
+    void refreshTasks(this.context);
 
     return outcome;
   }
