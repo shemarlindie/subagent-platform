@@ -280,8 +280,10 @@
   white-space: pre-wrap;
 }
 
-/* Keep the search and results steady as a filter changes. */
-.dialog[data-kind="checkout-list"] {
+/* Keep the checkout picker, settings and confirmations steady across reads and edits. */
+.dialog[data-kind="checkout-list"],
+.dialog[data-kind="folder-trust"],
+.dialog[data-kind="project-approval"] {
   height: 360px;
 }
 .dialog[data-kind="project-reviews"] {
@@ -352,7 +354,9 @@
   }
 }
 @media (width > 640px) {
-  .dialog[data-kind="checkout-list"] {
+  .dialog[data-kind="checkout-list"],
+  .dialog[data-kind="folder-trust"],
+  .dialog[data-kind="project-approval"] {
     height: 300px;
   }
   .dialog[data-kind="project-reviews"] .card-progress {
