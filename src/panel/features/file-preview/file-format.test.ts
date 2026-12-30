@@ -4,11 +4,10 @@ import { test } from "vitest";
 
 import {
   baseMime,
-  fileBytes,
   fileFormat,
   fileSource,
-  fileViews,
   imageSource,
+  previewDetails,
   type PreviewFile,
 } from "./file-format.ts";
 
@@ -30,9 +29,9 @@ test("MIME metadata overrides extensions and ignores casing and parameters", () 
 });
 
 test("sizes count UTF-8 bytes and decoded base64 images", () => {
-  assert.equal(fileBytes(file("a.txt", "é")), 2);
-  assert.equal(fileBytes(file("a.txt", "😀")), 4);
-  assert.equal(fileBytes(file("a.png", btoa("12345"))), 5);
+  assert.equal(previewDetails(file("a.txt", "é")).size, 2);
+  assert.equal(previewDetails(file("a.txt", "😀")).size, 4);
+  assert.equal(previewDetails(file("a.png", btoa("12345"))).size, 5);
 });
 
 test("images become data URLs: base64 for rasters, encoded markup for SVG", () => {
@@ -48,10 +47,13 @@ test("images become data URLs: base64 for rasters, encoded markup for SVG", () =
 });
 
 test("malformed diffs fall back to source", () => {
-  assert.deepEqual(fileViews(file("a.diff", "not a diff")), ["source"]);
+  assert.deepEqual(previewDetails(file("a.diff", "not a diff")).views, [
+    "source",
+  ]);
 
   assert.deepEqual(
-    fileViews(file("a.diff", "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n")),
+    previewDetails(file("a.diff", "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n"))
+      .views,
     ["diff", "source"],
   );
 });

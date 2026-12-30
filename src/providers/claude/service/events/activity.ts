@@ -1,7 +1,13 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 
-import { contentText } from "../../../../core/shared/providers/activity/content-text.ts";
-import type { ActivityPresentation } from "../../../../core/shared/providers/activity/types.ts";
+import {
+  asString,
+  contentText,
+  errorListText,
+  hasText,
+  payloadSummary,
+} from "../../../../core/shared/providers/activity/content-text.ts";
+import type { ActivityPresentation } from "../../../../core/shared/providers/activity/presentation-contract.ts";
 import { compactionCounts } from "../../../../core/shared/tasks/compaction.ts";
 import { formatCount, scalarText } from "../../../../core/shared/text.ts";
 import { decodeClaudeRateLimitWindowInfo } from "../../shared/events.ts";
@@ -14,8 +20,6 @@ import {
   informationalTitle,
   sessionWritesLostSummary,
 } from "./system-notices.ts";
-
-const string = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 type ActivityEvent = { type: string; data: object; rawResponse?: SDKMessage };
 
@@ -55,12 +59,6 @@ const quiet = new Set([
   "elicitation_complete",
 ]);
 
-const thinking = new Set([
-  "thinking_tokens",
-  "thinking.tokens",
-  "agent.thinking_tokens",
-]);
-
 /**
  * Names a compaction, with how it started and the context size before and
  * after it. Claude Code's `pre_tokens` counts the whole context, while its
@@ -91,7 +89,7 @@ function compactionTitle(raw: SDKMessage | undefined, after: unknown) {
 }
 
 function statusTitle(key: string, d: Fields) {
-  if (thinking.has(key)) return "Thinking…";
+  if (key === "thinking_tokens") return "Thinking…";
   if (key === "informational") return scalarText(d.content);
   if (key === "tool_progress") return `Running ${scalarText(d.tool_name)} hook`;
 
@@ -188,11 +186,8 @@ function failureSummary(d: Fields) {
     d.stderr,
     d.output,
     textOutput,
-    Array.isArray(d.errors) ? d.errors.map(String).join("; ") : undefined,
-  ].find(
-    (value): value is string =>
-      typeof value === "string" && value.trim().length > 0,
-  );
+    errorListText(d.errors),
+  ].find(hasText);
 }
 
 /** Labels an SDK activity event, or a transcript content row. */
@@ -229,7 +224,7 @@ function operationFor(
   hookHeartbeat: boolean,
 ) {
   const toolId =
-    key === "tool_progress" && !hookHeartbeat && string(data.tool_use_id);
+    key === "tool_progress" && !hookHeartbeat && asString(data.tool_use_id);
 
   if (toolId) {
     return { id: "tool:" + toolId, kind: "tool" as const, title: "Tool" };
@@ -262,7 +257,7 @@ function activityOperation(key: string, d: Fields, hookHeartbeat: boolean) {
 
   return {
     ...operation,
-    summary: string(d.description ?? d.summary ?? patch.description),
+    summary: asString(d.description ?? d.summary ?? patch.description),
     started: key === "hook_started" || key === "task_started",
     completed:
       key === "hook_response" ||
@@ -280,23 +275,20 @@ function activitySummary(
   failed: boolean,
   response: boolean,
 ) {
-  const payload = string(
-    d.text ?? d.summary ?? d.description ?? d.message ?? d.error ?? d.result,
-  );
+  const payload = payloadSummary(d);
 
   const summary =
     (failed ? failureSummary(d) : undefined) ??
-    string(d.compact_error) ??
+    asString(d.compact_error) ??
     payload ??
     (["local_command_output", "informational"].includes(key)
-      ? string(d.content)
+      ? asString(d.content)
       : undefined) ??
     (key === "session_writes_lost"
       ? sessionWritesLostSummary(raw)
       : undefined) ??
-    (Array.isArray(d.errors) ? d.errors.map(String).join("; ") : undefined);
+    errorListText(d.errors);
 
-  // Activity falls back to the payload, so leave out a summary that repeats it.
   if (response) return { summary, summaryIsResponse: true };
 
   return failed || summary !== payload ? { summary } : {};
@@ -312,7 +304,7 @@ function messageFields(
   raw: SDKMessage | undefined,
 ): ActivityPresentation {
   const fields: ActivityPresentation = {
-    messageId: string(
+    messageId: asString(
       (raw?.type === "assistant" ? raw.message.id : undefined) ??
         raw?.uuid ??
         d.message_id,
@@ -356,7 +348,7 @@ export function claudeActivityPresentation({
 
   // A hook heartbeat gets a new ID each time and cannot join an operation.
   const heartbeat =
-    key === "tool_progress" && !!string(d.tool_use_id)?.startsWith("hook-");
+    key === "tool_progress" && !!asString(d.tool_use_id)?.startsWith("hook-");
 
   const isQuiet =
     quiet.has(key) ||
@@ -366,7 +358,7 @@ export function claudeActivityPresentation({
 
   const failed = activityFailed(type, key, d);
   const title = activityTitle(type, key, d, raw);
-  const isThinking = thinking.has(key);
+  const isThinking = key === "thinking_tokens";
 
   const presentation: ActivityPresentation = {
     kind: key,

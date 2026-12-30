@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import { Tooltip } from "@base-ui/react/tooltip";
@@ -68,18 +67,18 @@ test("connection changes announce the new status", () => {
 test("thread header names the project and offers settings and new tasks", async () => {
   const { view, user, settings } = setup({ conversation: "chat-1" });
 
-  assert.ok(view.getByText("My project"));
+  view.getByText("My project");
   expect(view.queryByText("Delegated Work")).toBeNull();
   expect(view.queryByRole("combobox", { name: "Project scope" })).toBeNull();
   const settingsButton = view.getByRole("button", { name: "Settings" });
-  assert.ok(view.getByRole("button", { name: "New task" }));
+  view.getByRole("button", { name: "New task" });
 
   await user.click(settingsButton);
   await waitFor(() => assert.equal(settings.mock.calls.length, 1));
 
   await user.click(view.getByRole("button", { name: "Panel actions" }));
   const settingsItem = await view.findByRole("menuitem", { name: "Settings" });
-  assert.ok(view.getByRole("menuitem", { name: "New task" }));
+  view.getByRole("menuitem", { name: "New task" });
 
   await user.click(settingsItem);
   await waitFor(() => assert.equal(settings.mock.calls.length, 2));

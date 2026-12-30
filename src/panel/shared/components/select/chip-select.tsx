@@ -1,19 +1,15 @@
 import { Button } from "@base-ui/react/button";
 import { Combobox } from "@base-ui/react/combobox";
 import { Select } from "@base-ui/react/select";
-import { useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { Icon, type IconName } from "../icons/icons.tsx";
 import { TooltipWrapper } from "../tooltip.tsx";
 import { ChipCaret } from "./chip-caret.tsx";
 import { LookupField } from "./lookup-field.tsx";
-import {
-  SELECT_ACTION_VALUE,
-  SelectOptions,
-  type SelectAction,
-  type SelectOption,
-} from "./select-field.tsx";
+import { SelectOptions, type SelectOption } from "./select-field.tsx";
 import { useMenuOptions } from "./use-menu-options.ts";
+import { useSelectAction, type SelectAction } from "./use-select-action.ts";
 
 type ChipOption = SelectOption & {
   /** Shorter text for the chip itself; the menu shows `label`. */
@@ -80,20 +76,7 @@ export function ChipSelect({
   const menu = useMenuOptions(options, stableWhileOpen);
   const selected = menu.options.find((option) => option.value === value);
 
-  // The action waits for the menu to close and return focus to the chip, so
-  // a dialog it opens restores focus there.
-  const actionChosen = useRef(false);
-
-  const choose = (next: string | null) => {
-    if (next === SELECT_ACTION_VALUE) actionChosen.current = true;
-    else onValueChange(next ?? "");
-  };
-
-  const closed = (open: boolean) => {
-    if (open || !actionChosen.current) return;
-    actionChosen.current = false;
-    action?.onSelect();
-  };
+  const selection = useSelectAction(onValueChange, action);
 
   const trigger = (
     <ChipSelectTrigger
@@ -124,8 +107,7 @@ export function ChipSelect({
       items={menu.options}
       value={selected ? value : null}
       disabled={disabled || loading}
-      onValueChange={choose}
-      onOpenChangeComplete={closed}
+      {...selection}
     >
       {trigger}
       <SelectOptions options={menu.options} action={action} footer={footer} />

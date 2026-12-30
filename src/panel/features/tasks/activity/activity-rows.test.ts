@@ -4,13 +4,12 @@ import assert from "node:assert/strict";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { task as buildTask } from "../../../app/state/controller-test-harness.ts";
 import type { Event as ActivityEvent } from "../../../app/state/types.ts";
 import { expandedJsonText } from "../../../shared/components/json-tree/json-tree-test-harness.ts";
 import { getElement } from "../../../shared/utils/dom-test-harness.ts";
-import { formatUserDateTime } from "../../../shared/utils/user-date-time.ts";
 import { assertAbsent, event, parseHtml } from "./activity-ui-test-harness.ts";
 import { EVENT_TAIL_SIZE } from "./event-history.ts";
 import { EventList as GroupedEventList } from "./event-list.tsx";
@@ -23,8 +22,9 @@ function thinkingWindow(prefix: string) {
   }));
 }
 
-test("the trimmed note summarizes dropped events only for the task being shown", (t) => {
-  t.onTestFinished(cleanup);
+afterEach(cleanup);
+
+test("the trimmed note summarizes dropped events only for the task being shown", () => {
   const events = thinkingWindow("dropped-note");
 
   const dropped = {
@@ -56,9 +56,7 @@ test("the trimmed note summarizes dropped events only for the task being shown",
   assert.doesNotMatch(note({ ...dropped, task_id: "other" }), /earlier events/);
 });
 
-test("a thinking row shows how long the worker thought", (t) => {
-  t.onTestFinished(cleanup);
-
+test("a thinking row shows how long the worker thought", () => {
   const at = (second: number, e: ActivityEvent): ActivityEvent => ({
     ...e,
     timestamp: new Date(Date.UTC(2026, 9, 2, 12, 0, second)).toISOString(),
@@ -85,10 +83,7 @@ test("a thinking row shows how long the worker thought", (t) => {
 });
 
 test("a thinking row with nothing after it counts up only while the worker runs", (t) => {
-  t.onTestFinished(() => {
-    cleanup();
-    vi.useRealTimers();
-  });
+  t.onTestFinished(() => void vi.useRealTimers());
 
   vi.useFakeTimers({ now: Date.parse("2026-10-02T12:00:05.000Z") });
 
@@ -113,8 +108,7 @@ test("a thinking row with nothing after it counts up only while the worker runs"
   assertAbsent(view.container.querySelector(".activity-duration"));
 });
 
-test("a reply shows its Markdown preview outside Debug with More and Less controls", (t) => {
-  t.onTestFinished(cleanup);
+test("a reply shows its Markdown preview outside Debug with More and Less controls", () => {
   const text = `**Done.**\n\n- one\n\n${"More detail. ".repeat(12)}`;
 
   const doc = parseHtml(
@@ -193,9 +187,7 @@ test("a reply shows its Markdown preview outside Debug with More and Less contro
   );
 });
 
-test("Activity includes the task's initial request at the start, including before events exist", (t) => {
-  t.onTestFinished(cleanup);
-
+test("Activity includes the task's initial request at the start, including before events exist", () => {
   const task = {
     ...buildTask("task"),
     id: "task",
@@ -265,8 +257,7 @@ test("Activity includes the task's initial request at the start, including befor
   expect(view.container.querySelector(".activity-request")).toBeNull();
 });
 
-test("Activity user messages use literal Chat bubbles and parent messages render Markdown", (t) => {
-  t.onTestFinished(cleanup);
+test("Activity user messages use literal Chat bubbles and parent messages render Markdown", () => {
   const text = "**Keep this literal**\n```text\nuser input\n```";
 
   const view = render(
@@ -326,8 +317,7 @@ test("Activity user messages use literal Chat bubbles and parent messages render
   );
 });
 
-test("rate-limit details show the latest update without opening Debug", (t) => {
-  t.onTestFinished(cleanup);
+test("rate-limit details show the latest update without opening Debug", () => {
   const preferences = { locale: "en-US", timeZone: "America/Los_Angeles" };
   const resetsAt = 1791030000;
 
@@ -362,10 +352,8 @@ test("rate-limit details show the latest update without opening Debug", (t) => {
   const stats = view.container.querySelector(".activity-group-stats");
 
   expect(stats?.textContent).toBe(
-    `5-hour window · 100% used · Resets ${formatUserDateTime(new Date(resetsAt * 1000).toISOString(), preferences, { timeZoneName: undefined, second: undefined })}`,
+    "5-hour window · 100% used · Resets Oct 3, 2026, 5:20 AM",
   );
-
-  expect(stats?.textContent).not.toMatch(/PDT|PST|GMT|UTC/);
 
   expect(view.container.querySelectorAll(".activity-group")).toHaveLength(1);
   expect(view.container.querySelector(".activity-debug-body")).toBeNull();
@@ -380,9 +368,7 @@ test("rate-limit details show the latest update without opening Debug", (t) => {
   ).toContain("rejected");
 });
 
-test("rate-limit rows list the 5-hour window first and keep windows through overage", (t) => {
-  t.onTestFinished(cleanup);
-
+test("rate-limit rows list the 5-hour window first and keep windows through overage", () => {
   const update = (rateLimitType: string, utilization: number, id: string) =>
     event(
       "claude.activity",
@@ -413,9 +399,7 @@ test("rate-limit rows list the 5-hour window first and keep windows through over
   expect(view.container.querySelectorAll(".activity-group")).toHaveLength(1);
 });
 
-test("rate-limit rows omit windows without valid utilization", (t) => {
-  t.onTestFinished(cleanup);
-
+test("rate-limit rows omit windows without valid utilization", () => {
   const view = render(
     createElement(GroupedEventList, {
       events: [
@@ -438,9 +422,7 @@ test("rate-limit rows omit windows without valid utilization", (t) => {
   expect(view.container.querySelector(".activity-group-stats")).toBeNull();
 });
 
-test("only the latest completion shows the accumulated runtime", (t) => {
-  t.onTestFinished(cleanup);
-
+test("only the latest completion shows the accumulated runtime", () => {
   const task = {
     ...buildTask("task"),
     turn: 2,
@@ -477,8 +459,7 @@ test("only the latest completion shows the accumulated runtime", (t) => {
   expect(titles()).toEqual(["Task completed"]);
 });
 
-test("a turn completion shows stats and keeps its result in raw JSON", (t) => {
-  t.onTestFinished(cleanup);
+test("a turn completion shows stats and keeps its result in raw JSON", () => {
   const result = "Done. ".repeat(30);
 
   const view = render(

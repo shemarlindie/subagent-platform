@@ -1,11 +1,10 @@
-// @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, onTestFinished, test } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import { setup, task } from "../../../app/state/controller-test-harness.ts";
-import { stubProperty } from "../../../shared/utils/dom-test-harness.ts";
+import { captureAnimations } from "../../../shared/utils/dom-test-harness.ts";
 import { ProjectArchive } from "./project-archive.tsx";
 
 const preview = {
@@ -76,8 +75,7 @@ test("reopening during the exit animation drops consent to delete sessions", asy
   await userEvent.click(option());
 
   // Hold the leaving panel in place until after the user opens it again.
-  stubProperty(window, "matchMedia", () => ({ matches: false }));
-  stubProperty(HTMLElement.prototype, "animate", () => ({ cancel() {} }));
+  captureAnimations();
   fireEvent.click(view.getByRole("button", { name: "Cancel" }));
   await userEvent.click(open);
   expect(option().getAttribute("aria-checked")).toBe("false");

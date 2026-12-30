@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -39,117 +38,32 @@ export function LoadingSwap({
 }: LoadingSwapProps) {
   const classes = ["loading-swap", className].filter(Boolean).join(" ");
 
-  const delayedLoading = useLoadingSkeletonDelay(loading);
-  const activeSkeleton = loading && delayedLoading;
-  const [retainedSkeleton, setRetainedSkeleton] = useState(false);
-  const [minimumVisibleElapsed, setMinimumVisibleElapsed] = useState(false);
-  const showSkeleton = loading || retainedSkeleton;
-  const visibleSkeleton = activeSkeleton || retainedSkeleton;
-
-  const skeletonShownAt = useRef<number | null>(null);
-  const wasLoading = useRef(loading);
-  const previousLoading = useRef(loading);
-
-  const remainingMinimumVisible =
-    skeletonShownAt.current === null
-      ? 0
-      : Math.max(
-          0,
-          LOADING_SKELETON_CONFIG.minimumVisible -
-            (Date.now() - skeletonShownAt.current),
-        );
-
-  const minimumVisibleHold =
-    !loading &&
-    retainedSkeleton &&
-    !minimumVisibleElapsed &&
-    remainingMinimumVisible > 0;
-
-  const effectiveLoading = loading || minimumVisibleHold;
-
-  const activeSkeletonLayer =
-    activeSkeleton || (loading && retainedSkeleton) || minimumVisibleHold;
-
-  useEffect(() => {
-    if (loading || !retainedSkeleton || minimumVisibleHold) return;
-
-    // Keep the outgoing layer through the shared skeleton cross-fade.
-    const timeout = window.setTimeout(
-      () => setRetainedSkeleton(false),
-      reducedMotion() ? 0 : MOTION.loadingCrossfade,
-    );
-
-    return () => window.clearTimeout(timeout);
-  }, [loading, minimumVisibleHold, retainedSkeleton]);
-
-  useEffect(() => {
-    if (loading || !retainedSkeleton || minimumVisibleElapsed) return;
-
-    if (!remainingMinimumVisible) {
-      setMinimumVisibleElapsed(true);
-
-      return;
-    }
-
-    const timeout = window.setTimeout(
-      () => setMinimumVisibleElapsed(true),
-      remainingMinimumVisible,
-    );
-
-    return () => window.clearTimeout(timeout);
-  }, [
-    loading,
-    minimumVisibleElapsed,
-    remainingMinimumVisible,
-    retainedSkeleton,
-  ]);
+  const { visible, pending } = useSkeletonHandoff(loading);
+  const mounted = loading || visible;
+  const active = pending && visible;
+  const wasMounted = useRef(mounted);
 
   useLayoutEffect(() => {
-    if (loading) {
-      if (!previousLoading.current) {
-        skeletonShownAt.current = null;
-        setMinimumVisibleElapsed(false);
-      }
-
-      previousLoading.current = true;
-      wasLoading.current = true;
-
-      if (
-        (activeSkeleton || retainedSkeleton) &&
-        skeletonShownAt.current === null
-      ) {
-        skeletonShownAt.current = Date.now();
-      }
-
-      if (activeSkeleton && !retainedSkeleton) setRetainedSkeleton(true);
-
-      return;
-    }
-
-    previousLoading.current = false;
-
-    if (!retainedSkeleton && wasLoading.current) {
-      wasLoading.current = false;
-      skeletonShownAt.current = null;
-      onSettled?.();
-    }
-  }, [activeSkeleton, loading, retainedSkeleton, onSettled]);
+    const settled = wasMounted.current && !mounted;
+    wasMounted.current = mounted;
+    if (settled) onSettled?.();
+  }, [mounted, onSettled]);
 
   return (
     <Tag
       className={classes}
-      data-loading={effectiveLoading}
-      data-skeleton-visible={visibleSkeleton || undefined}
-      aria-busy={(busy ?? effectiveLoading) || undefined}
+      data-loading={pending}
+      data-skeleton-visible={visible}
+      aria-busy={(busy ?? pending) || undefined}
     >
-      {showSkeleton && (
+      {mounted && (
         <Tag
           className="loading-swap-skeleton"
-          aria-hidden={!activeSkeletonLayer || undefined}
-          inert={!activeSkeletonLayer || undefined}
+          aria-hidden={!active || undefined}
+          inert={!active || undefined}
         >
           <SkeletonVisibilityContext.Provider
-            value={{ visible: visibleSkeleton, loading: activeSkeletonLayer }}
+            value={{ visible, loading: active }}
           >
             {skeleton}
           </SkeletonVisibilityContext.Provider>
@@ -157,11 +71,54 @@ export function LoadingSwap({
       )}
       <Tag
         className="loading-swap-content"
-        aria-hidden={effectiveLoading || undefined}
-        inert={effectiveLoading || undefined}
+        aria-hidden={pending || undefined}
+        inert={pending || undefined}
       >
         {children}
       </Tag>
     </Tag>
   );
+}
+
+/** Keep a shown skeleton through its minimum display time and then its fade. */
+function useSkeletonHandoff(loading: boolean) {
+  const [retained, setRetained] = useState<{ until: number } | "fading">();
+  const delayed = useLoadingSkeletonDelay(loading && !retained);
+  const visible = delayed || !!retained;
+
+  // A new load during either phase keeps the layer and restarts its minimum.
+  useLayoutEffect(() => {
+    if (loading && visible) {
+      setRetained({
+        until: Date.now() + LOADING_SKELETON_CONFIG.minimumVisible,
+      });
+    }
+  }, [loading, visible]);
+
+  useLayoutEffect(() => {
+    if (loading || !retained) return;
+
+    if (retained === "fading") {
+      const timeout = window.setTimeout(
+        () => setRetained(undefined),
+        reducedMotion() ? 0 : MOTION.loadingCrossfade,
+      );
+
+      return () => window.clearTimeout(timeout);
+    }
+
+    const remaining = retained.until - Date.now();
+
+    if (remaining <= 0) {
+      setRetained("fading");
+
+      return;
+    }
+
+    const timeout = window.setTimeout(() => setRetained("fading"), remaining);
+
+    return () => window.clearTimeout(timeout);
+  }, [loading, retained]);
+
+  return { visible, pending: loading || (visible && retained !== "fading") };
 }

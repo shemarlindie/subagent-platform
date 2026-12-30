@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { useLayoutEffect, useState } from "react";
+import { useWatch } from "react-hook-form";
 
 import { maxPathLength } from "../../../core/shared/filesystem/path-limit.ts";
 import {
@@ -8,10 +9,9 @@ import {
 import type { ProjectDialog } from "../../app/state/types.ts";
 import { Button } from "../../shared/components/button/button.tsx";
 import { defineDialog } from "../../shared/dialogs/dialog-definition.ts";
+import { DialogForm } from "../../shared/forms/dialog-form.tsx";
 import { Field } from "../../shared/forms/fields.tsx";
-import { FormFooter } from "../../shared/forms/form-footer.tsx";
-import { usePersistedDialogField } from "../../shared/forms/use-persisted-dialog-form.ts";
-import { errorMessage } from "../../shared/utils/error-message.ts";
+import { usePersistedDialogForm } from "../../shared/forms/use-persisted-dialog-form.ts";
 
 interface ProjectFormProps {
   dialog: ProjectDialog;
@@ -19,60 +19,39 @@ interface ProjectFormProps {
 
 function ProjectForm({ dialog }: ProjectFormProps) {
   const controller = useController();
-  const busy = useSnapshot((state) => state.busy);
+  const { busy, formError } = useSnapshot(["busy", "formError"]);
 
-  const [repository, setRepository] = usePersistedDialogField(
-    dialog.kind,
-    "repository",
-    dialog.repository ?? "",
-  );
+  const { control, register, handleSubmit, setValue, setFocus } =
+    usePersistedDialogForm(dialog.kind, {
+      repository: dialog.repository ?? "",
+    });
 
+  const hasPath = useWatch({ control, name: "repository", compute: Boolean });
   const [browsing, setBrowsing] = useState(false);
-  const [error, setError] = useState("");
-  const request = useRef(0);
 
-  // Back can unmount Add while its native picker is still open.
-  useEffect(
-    () => () => {
-      ++request.current;
-    },
-    [],
-  );
-
-  const active = () =>
-    controller.getSnapshot().dialog === dialog &&
-    controller.getSnapshot().scopeVersion === dialog.scope;
+  useLayoutEffect(() => {
+    if (formError && !busy && !browsing) setFocus("repository");
+  }, [formError, busy, browsing, setFocus]);
 
   async function browse() {
-    const generation = ++request.current;
     setBrowsing(true);
-    setError("");
-
-    try {
-      const result = await controller.projects.browse();
-
-      if (generation === request.current && active() && result.repository) {
-        setRepository(result.repository);
-      }
-    } catch (error) {
-      if (generation === request.current && active()) {
-        setError(errorMessage(error));
-      }
-    } finally {
-      if (generation === request.current && active()) setBrowsing(false);
-    }
+    const path = await controller.projects.browse("project");
+    if (path) setValue("repository", path);
+    setBrowsing(false);
   }
 
-  const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    if (!browsing) {
-      controller.run(() => controller.projects.register(repository));
-    }
-  };
-
   return (
-    <form onSubmit={submit}>
+    <DialogForm
+      submitLabel="Add project"
+      disabled={browsing || !hasPath}
+      onSubmit={controller.handle(
+        handleSubmit(({ repository }) => {
+          if (browsing) return;
+
+          return controller.projects.register(repository);
+        }),
+      )}
+    >
       <p className="form-note">
         Adding a main checkout also allows tasks in its linked Git worktrees,
         even outside this folder. Enter a path or browse on the service host.
@@ -81,8 +60,7 @@ function ProjectForm({ dialog }: ProjectFormProps) {
         <div className="project-path-entry">
           <input
             id="project-repository"
-            value={repository}
-            onChange={(event) => setRepository(event.target.value)}
+            {...register("repository")}
             placeholder="/absolute/path/to/folder"
             required
             maxLength={maxPathLength}
@@ -97,13 +75,7 @@ function ProjectForm({ dialog }: ProjectFormProps) {
           </Button>
         </div>
       </Field>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <FormFooter label="Add project" disabled={browsing || !repository} />
-    </form>
+    </DialogForm>
   );
 }
 

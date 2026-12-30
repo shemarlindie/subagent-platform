@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import { act, fireEvent, waitFor } from "@testing-library/react";
@@ -26,11 +25,7 @@ test("a running task can steer an existing queued message, keeping its composer 
   const row = getElement(view.container, '[data-message="msg_q"]');
   const recorded = getElement(view.container, '[data-message="msg_l"]');
 
-  const button = row.querySelector<HTMLButtonElement>(
-    'button[aria-label="Steer"]',
-  );
-
-  assert.ok(button);
+  const button = getElement(row, 'button[aria-label="Steer"]');
   expect(recorded.querySelector('button[aria-label="Steer"]')).toBeNull();
   expect(recorded.querySelector('button[aria-label="Edit"]')).toBeNull();
   fireEvent.click(button);
@@ -43,9 +38,7 @@ test("a running task can steer an existing queued message, keeping its composer 
 
   expect(composer.value).toBe("An unsent draft");
 
-  fireEvent.click(
-    getElement<HTMLButtonElement>(row, 'button[aria-label="Edit"]'),
-  );
+  fireEvent.click(getElement(row, 'button[aria-label="Edit"]'));
 
   expect(row.querySelector('button[aria-label="Steer"]')).toBeNull();
 });

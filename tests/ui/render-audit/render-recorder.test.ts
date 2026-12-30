@@ -12,7 +12,7 @@ import {
   type SetStateAction,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import {
   equal,
@@ -75,20 +75,22 @@ registerComponent(Button);
 
 async function mount() {
   const root = createRoot(document.createElement("div"));
-  await act(async () => root.render(createElement(Parent)));
 
-  return root;
+  onTestFinished(async () => {
+    await act(async () => root.unmount());
+  });
+
+  await act(async () => root.render(createElement(Parent)));
 }
 
 const renderOf = (renders: Render[], name: string) =>
   renders.find((render) => render.name === name);
 
 test("records the components a commit renders, with the wasted ones and their causes", async () => {
-  const root = await mount();
+  await mount();
   const recording = recordRenders();
   await act(async () => setState(1));
   const result = recording.stop();
-  root.unmount();
 
   expect(result.commits).toBe(1);
 
@@ -132,12 +134,11 @@ test("records the components a commit renders, with the wasted ones and their ca
 });
 
 test("reports a component that renders and returns to its starting output", async () => {
-  const root = await mount();
+  await mount();
   const recording = recordRenders();
   await act(async () => setState(1));
   await act(async () => setState(0));
   const result = recording.stop();
-  root.unmount();
 
   expect(result.commits).toBe(2);
   expect(result.transients.map(({ name }) => name)).toContain("Label");

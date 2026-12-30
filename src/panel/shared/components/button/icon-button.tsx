@@ -1,5 +1,4 @@
-import type { IconName } from "../icons/icons.tsx";
-import { Icon } from "../icons/icons.tsx";
+import { Icon, type IconName } from "../icons/icons.tsx";
 import { TooltipWrapper } from "../tooltip.tsx";
 import { Button, type ButtonProps } from "./button.tsx";
 

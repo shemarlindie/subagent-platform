@@ -13,6 +13,7 @@ import type {
   Transport,
   TransportEvents,
 } from "../app/state/types.ts";
+import { encodeBase64 } from "../shared/utils/base64.ts";
 import { decodePanelToolResult } from "./event-decoding.ts";
 import { HostContextCompatibilityTransport } from "./host-context-compat.ts";
 import { userToolName } from "./user-tools.ts";
@@ -29,18 +30,6 @@ function toolRequestOptions(name: string, args: Record<string, unknown>) {
   }
 
   return undefined;
-}
-
-async function base64(file: Blob) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-
-  // Chunks keep each call's arguments within the engine's limit.
-  for (let start = 0; start < bytes.length; start += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
-  }
-
-  return btoa(binary);
 }
 
 export class HostTransport implements Transport {
@@ -203,7 +192,7 @@ export class HostTransport implements Transport {
             resource: {
               uri: `file:///${encodeURIComponent(file.name)}`,
               mimeType: file.type,
-              blob: await base64(file),
+              blob: encodeBase64(new Uint8Array(await file.arrayBuffer())),
             },
           },
         ],

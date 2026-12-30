@@ -1,30 +1,126 @@
+import {
+  archivable,
+  type ArchiveResult,
+} from "../../../../shared/tasks/archive.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
 import { logError } from "../../../platform/logging/logger.ts";
+import { ArchiveStore } from "../storage/archive-store.ts";
+import { cleanArchivedTasks } from "./archive-cleanup.ts";
 import type { Control } from "./control.ts";
+import { clearQueuedMessages, commitQueue } from "./queue.ts";
+import { decideDelivery } from "./steer-delivery.ts";
+import { TaskChanges } from "./task-changes.ts";
 
-/**
- * Archives or unarchives tasks, then their provider sessions in the
- * background. `sessions` settles once every session change finishes, fails
- * or is skipped. Archived tasks' files are cleaned up an hour later (see
- * `cleanArchivedTasks`).
- */
-export function setTasksArchived(
-  c: Control,
-  owner: string,
-  ids: string[],
-  archived: boolean,
-) {
-  const result = c.archive.setArchived(owner, ids, archived);
+type StoppedWork = { turn: number; waiting: Map<string, string> };
 
-  // Session changes run in request order, so an undo is applied last.
-  const sessions = Promise.all(
-    result.task_ids.map((id) =>
-      c.sessionArchiving
-        .enqueue(id, () => archiveSession(c, owner, id, archived))
-        .then(() => c.schedule()),
-    ),
-  );
+/** Commit local archive changes before updating provider sessions and cleaning up old archives. */
+export class TaskArchives {
+  readonly records: ArchiveStore;
+  readonly sessions = new TaskChanges();
+  private last = Promise.resolve();
+  private timer?: NodeJS.Timeout;
+  private sweep?: Promise<void>;
 
-  return { result, sessions };
+  constructor(private c: Control) {
+    this.records = new ArchiveStore(c.store);
+  }
+
+  /** Catch up after a restart and run at most one sweep at a time. */
+  start() {
+    const clean = () => {
+      this.sweep ??= cleanArchivedTasks(this.c).finally(() => {
+        this.sweep = undefined;
+      });
+    };
+
+    clean();
+    this.timer ??= setInterval(clean, 5 * 60 * 1000).unref();
+  }
+
+  stop() {
+    clearInterval(this.timer);
+
+    return this.sweep;
+  }
+
+  /** Stop only on confirmation. A later edit or send keeps its task out of the archive. */
+  async set(owner: string, ids: string[], archived: boolean, stop = false) {
+    const selected = new Set(ids);
+    const stopping = new Map<string, StoppedWork>();
+
+    if (archived && stop) {
+      const tasks = [...selected].map((id) => this.c.currentTask(owner, id));
+
+      for (const task of tasks) {
+        // A stop returns steers the worker hasn't taken to the queue.
+        const messages = [...task.queue, ...task.pending_steers];
+
+        stopping.set(task.id, {
+          turn: task.turn,
+          waiting: new Map(messages.map((m) => [m.id, m.message])),
+        });
+      }
+
+      await this.c.stopTasks(tasks.filter((task) => this.c.busy(task)));
+    }
+
+    const result: ArchiveResult = { task_ids: [], skipped: [] };
+
+    this.c.store.transaction(() => {
+      for (const id of selected) {
+        const task = this.c.currentTask(owner, id);
+
+        if (archived && !this.prepareArchive(task, stopping.get(id))) {
+          result.skipped.push(id);
+          continue;
+        }
+
+        if (archived) this.records.archive(task);
+        else this.records.unarchive(task);
+        result.task_ids.push(id);
+      }
+    });
+
+    // Apply an undo after the archive, even when both requests arrive together.
+    for (const id of result.task_ids) {
+      this.last = this.sessions.track(
+        id,
+        this.last.then(() => archiveSession(this.c, owner, id, archived)),
+      );
+
+      void this.last.then(() => this.c.schedule());
+    }
+
+    return result;
+  }
+
+  /** Discard only the waiting work covered by this stop, even when another task took longer to stop. */
+  private prepareArchive(task: Task, before?: StoppedWork) {
+    if (before && task.turn !== before.turn) return false;
+    if (!before || !task.queue.length) return archivable(task);
+    if (this.c.busy(task)) return false;
+
+    if (task.queue.some((m) => before.waiting.get(m.id) !== m.message)) {
+      return false;
+    }
+
+    const { store } = this.c;
+
+    // Resolve uncertain steers before clearing the rest so Undo cannot resend them.
+    const uncertain = task.queue.filter((m) => m.submission === "uncertain");
+
+    if (uncertain.length) {
+      commitQueue(store, task, () => {
+        for (const message of uncertain) {
+          decideDelivery(store, task, message.id, false);
+        }
+      });
+    }
+
+    clearQueuedMessages(store, task);
+
+    return archivable(task);
+  }
 }
 
 /**

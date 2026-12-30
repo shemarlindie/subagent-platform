@@ -2,65 +2,58 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import type { ArchiveResult } from "../../../../core/shared/tasks/archive.ts";
 import { task as taskFixture } from "../../../app/state/controller-test-harness.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { setupTaskActions } from "../controls/task-actions-test-harness.ts";
 
-const task = ({ id, ...patch }: Partial<Task> & { id: string }): Task => ({
+const done = (id: string, patch?: Partial<Task>): Task => ({
   ...taskFixture(id),
   status: "completed",
   ...patch,
 });
 
-function setup(
-  tasks: Task[],
-  answer: () => Promise<ArchiveResult>,
-  selected?: string,
-) {
-  const { actions, context, entries } = setupTaskActions(answer);
+function setup(tasks: Task[], selected?: string) {
+  const { actions, context, entries } = setupTaskActions();
   context.patch({ tasks, selected });
-  const { snapshot, tool, leaveSelection, select } = context;
 
   return {
-    actions: actions.archive,
-    tool,
+    archive: actions.archive,
+    entries,
+    ...context,
     archived: () =>
-      snapshot()
+      context
+        .snapshot()
         .tasks.filter((task) => task.archived_at)
         .map((task) => task.id),
-    leaveSelection,
-    select,
-    entries,
-    list: (tasks: Task[]) => context.patch({ tasks }),
-    listed: () => snapshot().tasks.map((task) => task.id),
   };
 }
 
 test("archive hides eligible tasks immediately and keeps only confirmed changes for Undo and Redo", async () => {
   const tasks = [
-    task({ id: "a", title: "Done" }),
-    task({ id: "b" }),
-    task({ id: "busy", status: "running" }),
-    task({ id: "old", archived_at: "then" }),
+    done("a", { title: "Done" }),
+    done("b"),
+    taskFixture("busy"),
+    done("old", { archived_at: "then" }),
   ];
 
-  const { actions, tool, archived, entries } = setup(tasks, () =>
-    Promise.resolve({ task_ids: ["a"], skipped: ["b"] }),
-  );
+  const { archive, tool, archived, entries, snapshot } = setup(tasks, "b");
+  tool.mockResolvedValueOnce({ task_ids: ["a"], skipped: ["b"] });
 
-  const saving = actions.setArchived(tasks, true);
+  const saving = archive.setArchived(tasks, true);
   assert.deepEqual(archived(), ["a", "b", "old"]);
   const result = await saving;
   assert.deepEqual(archived(), ["a", "old"]);
   assert.deepEqual(result, { task_ids: ["a"], skipped: ["b"] });
 
+  assert.equal(snapshot().selected, "b");
+  assert.ok(snapshot().actionFailure);
   const [entry] = entries;
   assert.ok(entry);
   assert.equal(entry.label, "Archived “Done”");
   tool.mockResolvedValue({ task_ids: ["a"], skipped: [] });
   await entry.undo();
   await entry.redo();
+  assert.equal(snapshot().selected, "b");
 
   assert.deepEqual(tool.mock.calls, [
     ["app_set_tasks_archived", { task_ids: ["a", "b"], archived: true }],
@@ -69,87 +62,54 @@ test("archive hides eligible tasks immediately and keeps only confirmed changes 
   ]);
 });
 
-test("a failed archive restores the list and rethrows", async () => {
-  const archiving = task({ id: "a" });
+test("only a confirmed archive closes the open task and Undo restores it after a refresh", async () => {
+  const older = done("older", { created_at: "2026-01-01" });
+  const open = done("open", { created_at: "2026-01-02" });
+  const newer = done("newer", { created_at: "2026-01-03" });
 
-  const { actions, archived } = setup([archiving], () =>
-    Promise.reject(new Error("offline")),
-  );
-
-  await assert.rejects(actions.toggle(archiving), /offline/);
-  assert.deepEqual(archived(), []);
-});
-
-test("archiving the open task closes it once the service archives it, while other changes keep it open", async () => {
-  const open = task({ id: "open" });
-  const other = task({ id: "other" });
-  const old = task({ id: "old", archived_at: "then" });
-  let result: ArchiveResult = { task_ids: ["other"], skipped: [] };
-
-  const { actions, leaveSelection } = setup(
-    [open, other, old],
-    () => Promise.resolve(result),
-    "open",
-  );
-
-  await actions.setArchived([other], true);
-  result = { task_ids: ["old"], skipped: [] };
-  await actions.toggle(old);
-  result = { task_ids: [], skipped: ["open"] };
-  await actions.setArchived([open, other], true);
-  assert.equal(leaveSelection.mock.calls.length, 0);
-
-  result = { task_ids: ["open"], skipped: [] };
-  await actions.toggle(open);
-  assert.equal(leaveSelection.mock.calls.length, 1);
-});
-
-test("undo lists an archived task again after a refresh dropped it, and reopens it", async () => {
-  const older = task({ id: "older", created_at: "2026-01-01T00:00:00.000Z" });
-  const open = task({ id: "open", created_at: "2026-01-02T00:00:00.000Z" });
-  const newer = task({ id: "newer", created_at: "2026-01-03T00:00:00.000Z" });
-
-  const { actions, entries, archived, select, list, listed } = setup(
+  const { archive, tool, snapshot, entries, patch, archived } = setup(
     [newer, open, older],
-    () => Promise.resolve({ task_ids: ["open"], skipped: [] }),
-    "open",
+    open.id,
   );
 
-  await actions.toggle(open);
-  list([newer, older]);
+  tool.mockResolvedValueOnce({ task_ids: [], skipped: ["open"] });
+  await archive.toggle(open);
+  assert.equal(entries.length, 0);
+  assert.ok(snapshot().actionFailure);
+  assert.equal(snapshot().selected, open.id);
+
+  tool.mockResolvedValue({ task_ids: ["open"], skipped: [] });
+  await archive.toggle(open);
+  assert.equal(snapshot().selected, undefined);
+  // Another request with the old row must see the change.
+  await archive.toggle(open);
+  assert.equal(tool.mock.calls.length, 2);
+
+  patch({ tasks: [newer, older] });
   const [entry] = entries;
   assert.ok(entry);
   await entry.undo();
 
-  assert.deepEqual(listed(), ["newer", "open", "older"]);
+  assert.deepEqual(
+    snapshot().tasks.map((task) => task.id),
+    ["newer", "open", "older"],
+  );
+
   assert.deepEqual(archived(), []);
-  assert.deepEqual(select.mock.calls, [["open"]]);
+  assert.equal(snapshot().selected, open.id);
 });
 
-test("an archive the service skips entirely leaves nothing to undo", async () => {
-  const { actions, entries } = setup([task({ id: "a" })], () =>
-    Promise.resolve({ task_ids: [], skipped: ["a"] }),
-  );
-
-  await actions.setArchived([task({ id: "a" })], true);
-  assert.equal(entries.length, 0);
-});
-
-test("archiving more than a request can hold preserves the successful batch when another fails", async () => {
-  const tasks = Array.from({ length: 1001 }, (_, index) =>
-    task({ id: String(index) }),
-  );
+test("archive restores failed batches and keeps successful ones undoable", async () => {
+  const tasks = Array.from({ length: 1001 }, (_, index) => done(String(index)));
 
   const ids = tasks.slice(0, 1000).map((task) => task.id);
   const error = new Error("offline");
 
-  const { actions, tool, archived, entries } = setup(tasks, () =>
-    Promise.reject(error),
-  );
-
+  const { archive, tool, archived, entries } = setup(tasks);
+  tool.mockRejectedValue(error);
   tool.mockResolvedValueOnce({ task_ids: ids, skipped: [] });
 
-  assert.deepEqual(await actions.setArchived(tasks, true), {
+  assert.deepEqual(await archive.setArchived(tasks, true), {
     task_ids: ids,
     skipped: [],
     failure: { count: 1, error },
@@ -173,17 +133,7 @@ test("archiving more than a request can hold preserves the successful batch when
       [false, 1000],
     ],
   );
-});
 
-test("archiving reads the tasks when its turn comes, leaving one an earlier change archived", async () => {
-  const done = task({ id: "done" });
-
-  const { actions, tool, list } = setup([done], () =>
-    Promise.resolve({ task_ids: ["done"], skipped: [] }),
-  );
-
-  list([{ ...done, archived_at: "now" }]);
-  await actions.setArchived([done], true);
-
-  assert.equal(tool.mock.calls.length, 0);
+  await assert.rejects(archive.setArchived(tasks, true), /offline/);
+  assert.deepEqual(archived(), []);
 });

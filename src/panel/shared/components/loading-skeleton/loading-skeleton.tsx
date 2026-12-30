@@ -44,24 +44,14 @@ export const SkeletonVisibilityContext =
 
 /** Waits for the shared loading threshold; fast reads never show a skeleton. */
 export function useLoadingSkeletonDelay(loading: boolean) {
-  const [visible, setVisible] = useState<boolean>(
-    () => loading && !LOADING_SKELETON_CONFIG.delay,
-  );
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (!loading) {
+    if (!loading || !LOADING_SKELETON_CONFIG.delay) {
       setVisible(false);
 
       return;
     }
-
-    if (!LOADING_SKELETON_CONFIG.delay) {
-      setVisible(true);
-
-      return;
-    }
-
-    setVisible(false);
 
     const timeout = window.setTimeout(
       () => setVisible(true),
@@ -99,7 +89,7 @@ export function LoadingSkeleton({
     <div
       ref={rootRef}
       className={["loading-skeleton", className].filter(Boolean).join(" ")}
-      data-skeleton-visible={visible || undefined}
+      data-skeleton-visible={visible}
       style={visible ? undefined : { visibility: "hidden" }}
       role={announce && visible && loading ? "status" : undefined}
       aria-label={announce && visible && loading ? label : undefined}
@@ -122,7 +112,7 @@ export function SkeletonShape({ className, measureText }: SkeletonShapeProps) {
     <span
       className={["skeleton-shape", className].filter(Boolean).join(" ")}
       aria-hidden="true"
-      data-skeleton-visible={visible || undefined}
+      data-skeleton-visible={visible}
       style={visible ? undefined : { visibility: "hidden" }}
     />
   );

@@ -12,6 +12,7 @@ import {
 import {
   consoleTools,
   expect,
+  expectUnobscured,
   requiredAttribute,
   test,
   visibleBox,
@@ -176,14 +177,13 @@ test("delete a running task, which stops it first", async ({
   // Long removal details share the dialog's scroll, including over the list.
   await page.setViewportSize({ width: 360, height: 600 });
 
-  await details.getByText(taskId, { exact: true }).scrollIntoViewIfNeeded();
-  const scrollTop = await confirmation.evaluate((dialog) => dialog.scrollTop);
   await details.getByText(taskId, { exact: true }).hover();
+  const top = (await visibleBox(details)).y;
   await page.mouse.wheel(0, 150);
 
   await expect
-    .poll(() => confirmation.evaluate((dialog) => dialog.scrollTop))
-    .toBeGreaterThan(scrollTop);
+    .poll(async () => (await visibleBox(details)).y)
+    .toBeLessThan(top);
 
   for (const name of ["Cancel", "Delete task"]) {
     await expect(
@@ -423,23 +423,28 @@ test.describe("when the agent session cannot be deleted", () => {
       name: "Also delete the agent task",
     });
 
+    const remove = confirmation.getByRole("button", {
+      name: "Delete task",
+      exact: true,
+    });
+
     await agentTask.check();
+    await page.setViewportSize({ width: 360, height: 650 });
 
-    await confirmation
-      .getByRole("button", { name: "Delete task", exact: true })
-      .click();
+    await remove.click();
 
-    await expect(confirmation.getByRole("alert")).toContainText(
-      "session deletion failed",
-    );
+    const alert = confirmation.getByRole("alert");
+    await expect(alert).toContainText("session deletion failed");
+
+    await expectUnobscured(alert);
 
     await expect(agentTask).toBeChecked();
 
-    await expect(
-      confirmation.getByRole("button", { name: "Delete task", exact: true }),
-    ).toBeEnabled();
+    await expect(remove).toBeEnabled();
 
     // The local task stays, so deletion can be retried.
+    await page.setViewportSize({ width: 1280, height: 720 });
+
     await confirmation
       .getByRole("button", { name: "Cancel", exact: true })
       .click();
@@ -458,9 +463,7 @@ test.describe("when the agent session cannot be deleted", () => {
     await openDeleteTask(page);
     await expect(agentTask).not.toBeChecked();
 
-    await confirmation
-      .getByRole("button", { name: "Delete task", exact: true })
-      .click();
+    await remove.click();
 
     await expect(confirmation).toHaveCount(0);
     await expect(row).toHaveCount(0);

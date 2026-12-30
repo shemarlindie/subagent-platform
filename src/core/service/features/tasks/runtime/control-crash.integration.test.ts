@@ -7,6 +7,7 @@ import { ExecutionLost } from "../../providers/run-error.ts";
 import type { RunContext } from "../../providers/types.ts";
 import { Store } from "../storage/store.ts";
 import {
+  archiveTasks,
   cleanLater,
   eventData,
   input,
@@ -15,7 +16,6 @@ import {
   until,
 } from "./control-test-harness.ts";
 import { Control } from "./control.ts";
-import { setTasksArchived } from "./task-archive.ts";
 
 test.each(["empty", "interrupt and send"])(
   "a crashed execution survives restart with a hold for %s",
@@ -91,9 +91,8 @@ test.each(["empty", "interrupt and send"])(
       await resumed.recover();
 
       if (mode === "empty") {
-        const archive = setTasksArchived(resumed, "alice", [t.id], true);
-        assert.deepEqual(archive.result.task_ids, [t.id]);
-        await archive.sessions;
+        const archive = await archiveTasks(resumed, [t.id]);
+        assert.deepEqual(archive.task_ids, [t.id]);
         await cleanLater(resumed);
         assert.equal(worker.setSessionArchived.mock.calls.length, 0);
 

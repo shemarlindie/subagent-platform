@@ -127,7 +127,7 @@ function configureBase(transport: FakeTransport) {
 
   transport.taskEvents = [
     event("task.started", { turn: 1 }),
-    event("agent.thinking_tokens", { tokens: 12 }),
+    event("thinking_tokens", { tokens: 12 }),
     event("agent.message", {
       role: "assistant",
       text: REPLY,
@@ -154,7 +154,7 @@ function configureBase(transport: FakeTransport) {
       text: "Reading the logout handler.",
       message_id: "m2",
     }),
-    event("agent.thinking_tokens", { tokens: 8 }),
+    event("thinking_tokens", { tokens: 8 }),
   ];
 
   storeChat(transport);

@@ -180,7 +180,7 @@ export function StartReviewCard(props: StartReviewProps) {
   if (manual) {
     return (
       <>
-        <div key={review.id} className="decision-body scroll-fade" tabIndex={0}>
+        <div key={review.id} className="dialog-body scroll-fade" tabIndex={0}>
           {details.length > 0 && (
             <Dialog.Description>{details.join(" ")}</Dialog.Description>
           )}

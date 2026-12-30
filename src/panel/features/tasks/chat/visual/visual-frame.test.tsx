@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import {
   act,
   cleanup,
@@ -85,7 +84,7 @@ test("a theme change restyles the frame in place, and a new version drops the pr
     );
   });
 
-  expect(screen.getByRole("link")).toBeTruthy();
+  screen.getByRole("link");
   rerender(<VisualFrame title="Signups" code="<svg>2</svg>" />);
   expect(screen.queryByRole("link")).toBeNull();
   expect(frame?.getAttribute("srcdoc")).toContain("<svg>2</svg>");

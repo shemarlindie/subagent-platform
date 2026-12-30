@@ -1,13 +1,13 @@
-// @vitest-environment jsdom
 import { cleanup, render, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import type { MessageAttachment } from "../../../core/shared/attachments/model.ts";
 import { ControllerContext } from "../../app/state/controller-context.tsx";
-import { setup as setupController } from "../../app/state/controller-test-harness.ts";
-import { Controller } from "../../app/state/controller.ts";
-import type { Transport } from "../../app/state/types.ts";
+import {
+  setup as setupController,
+  task,
+} from "../../app/state/controller-test-harness.ts";
 import { MessageAttachments } from "./message-attachments.tsx";
 
 const note = (position: number): MessageAttachment => ({
@@ -37,18 +37,19 @@ function stubLayout() {
 test("a chip opens its stored file in a host that opens files", async () => {
   onTestFinished(cleanup);
   const openFile = vi.fn(async (_path: string) => {});
-  const tool = vi.fn(async () => ({ path: "/data/attachments/task/a.pdf" }));
+  const { controller, transport } = setupController();
+  transport.tasks = [task("task")];
+  controller.transport.openFile = openFile;
+  await controller.start();
 
-  const controller = new Controller(
-    { embedded: true, dispose() {}, tool, openFile } as unknown as Transport,
-    { hidden: () => false, wide: () => false },
-  );
-
-  onTestFinished(() => controller.dispose());
-
-  (controller as unknown as { patch(patch: object): void }).patch({
-    host: { ...controller.getSnapshot().host, canOpenFiles: true },
+  transport.events.host({
+    ...controller.getSnapshot().host,
+    canOpenFiles: true,
   });
+
+  const tool = vi
+    .spyOn(transport, "tool")
+    .mockResolvedValue({ path: "/data/attachments/task/a.pdf" });
 
   const view = render(
     <ControllerContext.Provider value={controller}>

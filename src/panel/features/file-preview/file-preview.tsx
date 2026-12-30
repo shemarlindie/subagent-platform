@@ -15,11 +15,8 @@ import { formatBytes } from "../../shared/utils/format.ts";
 import { scrollChildIntoView } from "../../shared/utils/scroll-into-view.ts";
 import { hasClipboardApi } from "../../shared/utils/write-clipboard.ts";
 import {
-  fileBytes,
-  fileFormat,
-  fileViews,
-  isLargeSvg,
   MAX_SVG_IMAGE_BYTES,
+  previewDetails,
   viewLabel,
   type FileView,
   type PreviewFile,
@@ -44,13 +41,12 @@ export function FilePreview({
 }: FilePreviewProps) {
   const controller = useController();
   const canCopy = !controller.transport.embedded && hasClipboardApi();
-  const format = fileFormat(file);
 
-  const views = useMemo(() => fileViews(file), [file]);
+  const { format, size, views, diff, largeSvg } = useMemo(
+    () => previewDetails(file),
+    [file],
+  );
 
-  // Sizing reads the whole content, so it runs once per file, not per render.
-  const size = useMemo(() => fileBytes(file), [file]);
-  const largeSvg = useMemo(() => isLargeSvg(file), [file]);
   const [chosen, setView] = useState<FileView>(views[0]);
   // A new file may not offer the chosen view; it then opens in its best one.
   const view = views.includes(chosen) ? chosen : views[0];
@@ -104,7 +100,7 @@ export function FilePreview({
             as source only.
           </p>
         )}
-        <FileViewer file={file} view={shown} />
+        <FileViewer file={file} view={shown} diff={diff} />
       </div>
     </div>
   );

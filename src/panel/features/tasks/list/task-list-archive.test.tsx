@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import userEvent from "@testing-library/user-event";
@@ -68,7 +67,7 @@ test("a project's header menu asks before archiving all its tasks when one has p
   );
 });
 
-test("a project's header menu reads the read completed tasks the list left out before archiving", async () => {
+test("Archive completed includes previously read tasks hidden by the active filter", async () => {
   const { tool, choose } = setup({
     tasks: [task("busy"), done("listed")],
     readCompleted: { "/repo/a": 1 },

@@ -1,7 +1,7 @@
-import { useMemo, type CSSProperties } from "react";
+import { useMemo } from "react";
 
 import { highlightLines } from "../highlight.ts";
-import { PreviewRows } from "../preview-rows.tsx";
+import { lineNumberStyle, PreviewRows } from "../preview-rows.tsx";
 
 type CodeViewProps = {
   code: string;
@@ -20,13 +20,10 @@ export function CodeView({ code, language, startLine = 1 }: CodeViewProps) {
     [code, language],
   );
 
-  // The gutter fits the last number, with room for four digits at least.
-  const digits = Math.max(4, String(startLine + highlighted.length - 1).length);
-
   return (
     <div
       className="code-view hljs"
-      style={{ "--line-number-width": `${digits}ch` } as CSSProperties}
+      style={lineNumberStyle(startLine + highlighted.length - 1)}
     >
       <PreviewRows rows={highlighted}>
         {(html, index) => (

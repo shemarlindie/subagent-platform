@@ -6,7 +6,7 @@ import {
 } from "../../../app/state/controller-context.tsx";
 import type { ArchiveDialog } from "../../../app/state/types.ts";
 import { defineDialog } from "../../../shared/dialogs/dialog-definition.ts";
-import { FormFooter } from "../../../shared/forms/form-footer.tsx";
+import { DialogForm } from "../../../shared/forms/dialog-form.tsx";
 import { PendingWorkSummary } from "../controls/pending-work-summary.tsx";
 import { archiveReview, archiveTitle } from "./archive-review.ts";
 
@@ -27,7 +27,7 @@ function ArchiveForm({ dialog }: { dialog: ArchiveDialog }) {
   }
 
   return (
-    <form onSubmit={confirm}>
+    <DialogForm variant="danger" submitLabel={label} onSubmit={confirm}>
       {!pending ? (
         <p className="form-note">{empty}</p>
       ) : (
@@ -36,8 +36,7 @@ function ArchiveForm({ dialog }: { dialog: ArchiveDialog }) {
           <p className="form-note">{pending.help}</p>
         </>
       )}
-      <FormFooter variant="danger" label={label} />
-    </form>
+    </DialogForm>
   );
 }
 

@@ -1,4 +1,4 @@
-import type { ActivityRateLimitWindow } from "./activity/types.ts";
+import type { ActivityRateLimitWindow } from "./activity/presentation-contract.ts";
 
 /** How much of the account's plan usage limits a provider last read as used. */
 export interface PlanUsage {

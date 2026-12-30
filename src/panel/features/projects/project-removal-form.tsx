@@ -19,7 +19,7 @@ import { Checkbox } from "../../shared/components/checkbox/checkbox.tsx";
 import { Presence } from "../../shared/components/motion/presence.tsx";
 import { Notice } from "../../shared/components/notice/notice.tsx";
 import { DialogHeading } from "../../shared/dialogs/dialog-heading.tsx";
-import { FormFooter } from "../../shared/forms/form-footer.tsx";
+import { DialogForm } from "../../shared/forms/dialog-form.tsx";
 import { DeletionOption } from "../tasks/controls/deletion-option.tsx";
 import {
   RemovalReview,
@@ -175,80 +175,75 @@ export function ProjectRemovalForm({
       ) : (
         <DialogHeading title={title} />
       )}
-      <form
+      <DialogForm
+        variant="danger"
+        submitLabel={removalLabel(folders, removeTasks ? tasks.length : 0)}
+        disabled={blocked}
         hidden={!!review}
         className="remove-project-form motion-swap"
         onSubmit={submit}
       >
-        <div className="remove-project-options">
-          {children}
-          {dialog.kind === "remove-missing" &&
-            (folders > INLINE_LIMIT ? (
-              reviewButton("folders", removalCount(folders, "folder"))
-            ) : (
-              <ul>
-                {dialog.repositories.map((path) => (
-                  <li key={path}>
-                    <code className="managed-project-path">{path}</code>
-                  </li>
-                ))}
-              </ul>
-            ))}
-          <DeletionOption
-            label="Also remove task data"
-            help={
-              selection.missing
-                ? "Includes task history across all chats. Worktrees and branches stay. This can't be undone."
-                : "Across all chats for this folder, including isolated worktrees and their local branches. This can't be undone."
-            }
-            checked={removeTasks}
-            disabled={busy}
-            onCheckedChange={toggleTasks}
-          />
-          <Presence show={removeTasks}>
-            <TaskDeletionDetails
-              review={deletion}
-              disabled={busy}
-              onIncludeSession={setDeleteAgentTasks}
-              reviewAction={
-                reviewTasks &&
-                reviewButton("tasks", removalCount(tasks.length, "task"))
-              }
-            />
-          </Presence>
-          <Presence show={removeTasks && changed.length > 0}>
-            <Notice
-              tone="warning"
-              heading="Uncommitted changes"
-              message={
-                <>
-                  Removing task data will discard edits in{" "}
-                  {reviewTasks ? reviewButton("changes", worktrees) : worktrees}
-                  .
-                </>
-              }
-            >
-              <label className="discard-changes">
-                <Checkbox
-                  disabled={busy || !confirmation}
-                  checked={discardChanges}
-                  onCheckedChange={(checked) =>
-                    setAccepted(checked ? preview : undefined)
-                  }
-                />
-                {changed.length === 1
-                  ? "Discard these changes"
-                  : `Discard changes in all ${worktrees}`}
-              </label>
-            </Notice>
-          </Presence>
-        </div>
-        <FormFooter
-          variant="danger"
-          label={removalLabel(folders, removeTasks ? tasks.length : 0)}
-          disabled={blocked}
+        {children}
+        {dialog.kind === "remove-missing" &&
+          (folders > INLINE_LIMIT ? (
+            reviewButton("folders", removalCount(folders, "folder"))
+          ) : (
+            <ul>
+              {dialog.repositories.map((path) => (
+                <li key={path}>
+                  <code className="managed-project-path">{path}</code>
+                </li>
+              ))}
+            </ul>
+          ))}
+        <DeletionOption
+          label="Also remove task data"
+          help={
+            selection.missing
+              ? "Includes task history across all chats. Worktrees and branches stay. This can't be undone."
+              : "Across all chats for this folder, including isolated worktrees and their local branches. This can't be undone."
+          }
+          checked={removeTasks}
+          disabled={busy}
+          onCheckedChange={toggleTasks}
         />
-      </form>
+        <Presence show={removeTasks}>
+          <TaskDeletionDetails
+            review={deletion}
+            disabled={busy}
+            onIncludeSession={setDeleteAgentTasks}
+            reviewAction={
+              reviewTasks &&
+              reviewButton("tasks", removalCount(tasks.length, "task"))
+            }
+          />
+        </Presence>
+        <Presence show={removeTasks && changed.length > 0}>
+          <Notice
+            tone="warning"
+            heading="Uncommitted changes"
+            message={
+              <>
+                Removing task data will discard edits in{" "}
+                {reviewTasks ? reviewButton("changes", worktrees) : worktrees}.
+              </>
+            }
+          >
+            <label className="discard-changes">
+              <Checkbox
+                disabled={busy || !confirmation}
+                checked={discardChanges}
+                onCheckedChange={(checked) =>
+                  setAccepted(checked ? preview : undefined)
+                }
+              />
+              {changed.length === 1
+                ? "Discard these changes"
+                : `Discard changes in all ${worktrees}`}
+            </label>
+          </Notice>
+        </Presence>
+      </DialogForm>
     </>
   );
 }

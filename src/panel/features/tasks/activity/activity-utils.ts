@@ -1,17 +1,16 @@
 import type { EventPayloadMap } from "../../../../core/shared/events/event-contract.ts";
 import { eventPayload } from "../../../../core/shared/events/payload.ts";
-import { activityPresentation } from "../../../../core/shared/providers/activity/presentation.ts";
 import type {
   ActivityContent,
   ActivityContentBlock,
   ActivityRateLimitWindow,
-} from "../../../../core/shared/providers/activity/types.ts";
+} from "../../../../core/shared/providers/activity/presentation-contract.ts";
 import type { ActivityGroup } from "../../../../core/shared/tasks/activity/activity-events.ts";
 import { compactionTitle } from "../../../../core/shared/tasks/compaction.ts";
 import { fieldLabel, formatCount } from "../../../../core/shared/text.ts";
 import type { Event } from "../../../app/state/types.ts";
 import {
-  formatUserDateTime,
+  formatShortDateTime,
   type UserDateTimePreferences,
 } from "../../../shared/utils/user-date-time.ts";
 import { formatDuration } from "../list/duration.ts";
@@ -133,8 +132,7 @@ export function activityMessages(events: ActivityGroup["events"]) {
 }
 
 export function eventTitle(event: Event, failed: boolean, toolName?: string) {
-  const presentation = activityPresentation(event);
-  if (presentation.title) return presentation.title;
+  if (event.presentation?.title) return event.presentation.title;
   if (eventPayload(event, "agent.message")) return "Worker message";
 
   const content = eventPayload(event, "agent.content");
@@ -167,7 +165,7 @@ function streamContent(events: Event[]) {
   const blocks = new Map<number, ActivityContentBlock>();
 
   for (const event of events) {
-    const update = activityPresentation(event).stream?.update;
+    const update = event.presentation?.stream?.update;
     if (!update) continue;
     const { index, block: initial, append } = update;
     if (!Number.isSafeInteger(index) || index < 0) continue;
@@ -292,7 +290,7 @@ export function rateLimitStats(
   const windows = new Map<string, ActivityRateLimitWindow>();
 
   for (const event of events) {
-    for (const window of activityPresentation(event).rateLimitWindows ?? []) {
+    for (const window of event.presentation?.rateLimitWindows ?? []) {
       windows.set(window.id, window);
     }
   }
@@ -308,7 +306,7 @@ export function rateLimitStats(
 
     if (window.resetsAt !== undefined) {
       stats.push(
-        `Resets ${formatUserDateTime(new Date(window.resetsAt * 1000).toISOString(), preferences, { timeZoneName: undefined, second: undefined })}`,
+        `Resets ${formatShortDateTime(new Date(window.resetsAt * 1000).toISOString(), preferences)}`,
       );
     }
 

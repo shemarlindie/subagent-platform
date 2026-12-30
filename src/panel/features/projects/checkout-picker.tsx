@@ -66,7 +66,7 @@ export function CheckoutPicker(props: CheckoutPickerProps) {
           aria-label="Search by name or path"
           placeholder="Search by name or path"
         />
-        <div className="decision-body scroll-fade">
+        <div className="dialog-body scroll-fade">
           {failure}
           {!items && !failure && (
             <p className="form-note empty-state" role="status">

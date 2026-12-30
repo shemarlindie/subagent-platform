@@ -1,8 +1,7 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
-import { act, renderHook, waitFor } from "@testing-library/react";
-import { onTestFinished, test, vi } from "vitest";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, onTestFinished, test, vi } from "vitest";
 
 import { ControllerContext } from "../../app/state/controller-context.tsx";
 import {
@@ -13,6 +12,8 @@ import {
 } from "../../app/state/controller-test-harness.ts";
 import type { Controller } from "../../app/state/controller.ts";
 import { useProjectWorkers } from "./use-project-workers.ts";
+
+afterEach(cleanup);
 
 const renderWorkers = (controller: Controller) =>
   renderHook(() => useProjectWorkers("/repo"), {

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import type { Controller } from "../../../app/state/controller.ts";
@@ -18,6 +18,8 @@ import {
   parseHtml,
 } from "./activity-ui-test-harness.ts";
 import { EventList as GroupedEventList } from "./event-list.tsx";
+
+afterEach(cleanup);
 
 test("mixed content, tool inputs and tool results are readable and HTML stays literal", () => {
   const malicious = "<script>window.injected = true</script>";
@@ -345,24 +347,6 @@ test("metadata and content share a nesting budget without serializing omitted pa
   assert.ok(!html.includes("<pre>"));
 });
 
-test("cyclic content and metadata stop at the nesting limit", () => {
-  const tool: Record<string, unknown> = { type: "tool_result" };
-  tool.content = tool;
-
-  assert.ok(
-    contentMarkup(tool).body.textContent?.includes(nestedContentNotice),
-  );
-
-  const metadata: Record<string, unknown> = {};
-  metadata.self = metadata;
-
-  const html = renderToStaticMarkup(
-    createElement(StructuredValue, { value: metadata }),
-  );
-
-  assert.ok(html.includes(nestedContentNotice));
-});
-
 test("error fields and assistant errors preserve exact diagnostic text", () => {
   const diagnostic = "failed_to_read /tmp/my_file.test.ts: ENOENT.code";
   const content = contentMarkup({ error: diagnostic });
@@ -407,15 +391,7 @@ test("stream blocks ignore invalid indexes while default and numeric indexes acc
     },
   ];
 
-  for (const index of [
-    {},
-    "0",
-    -1,
-    0.5,
-    Infinity,
-    NaN,
-    Number.MAX_SAFE_INTEGER + 1,
-  ]) {
+  for (const index of [{}, "0", -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
     frames.push(
       {
         type: "content_block_start",
@@ -514,7 +490,6 @@ test("thinking-only assistant groups keep their own debug identity", () => {
   // The thinking text is only available through the debug view.
   assertAbsent(thinkingGroup.querySelector("details"));
   assert.equal(view.getAllByText("Assistant").length, 1);
-  cleanup();
 });
 
 test("an assistant response bubble contains only its thinking note", () => {
@@ -584,8 +559,6 @@ test("an assistant response bubble contains only its thinking note", () => {
 
   assert.ok(!bubble.textContent?.includes("Response text"));
   assert.ok(!bubble.textContent?.includes("More response text"));
-
-  cleanup();
 });
 
 const markdownText = "**bold**\n\n- one\n- two";

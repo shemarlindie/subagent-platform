@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import { cleanup, fireEvent, render } from "@testing-library/react";

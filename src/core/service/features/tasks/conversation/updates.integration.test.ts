@@ -112,9 +112,10 @@ test("previews span projects but exclude archived tasks and other chats", async 
   const { store, wait } = replacementHarness();
   const task = completedTask(store);
   store.save({ ...task, id: "second", project: "/second" });
-  store.save({ ...task, id: "archived" });
+  const archived = { ...task, id: "archived" };
+  store.save(archived);
   store.save({ ...task, id: "other", conversation_id: "other" });
-  new ArchiveStore(store).setArchived("alice", ["archived"], true);
+  new ArchiveStore(store).archive(archived);
 
   const pending = wait("alice", {
     previews: { conversation_id: "chat" },

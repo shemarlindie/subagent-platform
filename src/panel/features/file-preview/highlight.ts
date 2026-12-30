@@ -28,6 +28,8 @@ import typescript from "highlight.js/lib/languages/typescript";
 import xml from "highlight.js/lib/languages/xml";
 import yaml from "highlight.js/lib/languages/yaml";
 
+import { escapeMarkupText } from "../../shared/utils/escape-markup-text.ts";
+
 for (const [name, language] of Object.entries({
   bash,
   c,
@@ -61,15 +63,8 @@ for (const [name, language] of Object.entries({
   hljs.registerLanguage(name, language);
 }
 
-// Highlighting is synchronous; past this size the text renders plain so the panel stays responsive.
+// Skip synchronous highlighting on large inputs to keep the panel responsive.
 const MAX_HIGHLIGHT_CHARS = 200_000;
-
-function escapeHtml(text: string) {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-}
 
 /**
  * Escaped HTML for the code, split into lines. Spans that cross a line break are
@@ -79,7 +74,7 @@ export function highlightLines(code: string, language?: string): string[] {
   const html =
     language && hljs.getLanguage(language) && code.length <= MAX_HIGHLIGHT_CHARS
       ? hljs.highlight(code, { language, ignoreIllegals: true }).value
-      : escapeHtml(code);
+      : escapeMarkupText(code);
 
   const lines: string[] = [];
   const open: string[] = [];

@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import { Tooltip } from "@base-ui/react/tooltip";
@@ -101,10 +100,17 @@ function setup(
     </ControllerContext.Provider>,
   );
 
+  const user = userEvent.setup();
+
   return {
     controller,
     view,
-    user: userEvent.setup(),
+    user,
+    async submit() {
+      await user.click(view.getByRole("textbox", { name: "Task message" }));
+      await user.paste("Review it");
+      await user.keyboard("{Enter}");
+    },
     start,
     retry,
     back,
@@ -161,16 +167,13 @@ test("a tagged model waits for its project's workers before starting", async () 
   vi.spyOn(ProjectWorkerReads.prototype, "load").mockResolvedValue();
 
   // The tag names Codex, but only the project’s workers say whether it is enabled.
-  const { view, user, start } = setup(
+  const { start, submit } = setup(
     ready,
     { workers: claudeAndCodex, projectWorkers: {} },
     { profile: "implementer", model: "codex:gpt-x" },
   );
 
-  await user.type(
-    view.getByRole("textbox", { name: "Task message" }),
-    "Ship it{Enter}",
-  );
+  await submit();
 
   assert.equal(start.mock.calls.length, 0);
 });
@@ -222,7 +225,7 @@ test("a blocked provider default falls back to the worker’s model", async () =
     { workers: haikuOnly },
   );
 
-  assert.ok(await view.findByRole("button", { name: /^Edit Default model/ }));
+  await view.findByRole("button", { name: /^Edit Default model/ });
 });
 
 test("the summary names an allowed model without its provider tag", async () => {
@@ -236,7 +239,7 @@ test("the summary names an allowed model without its provider tag", async () => 
     await view.findByRole("button", { name: "Hide profile settings" }),
   );
 
-  assert.ok(view.getByRole("button", { name: /^Edit Haiku · / }));
+  view.getByRole("button", { name: /^Edit Haiku · / });
 });
 
 function blockedMode(value: string): Snapshot["workers"] {
@@ -255,16 +258,14 @@ function blockedMode(value: string): Snapshot["workers"] {
 }
 
 test("a draft's blocked mode shows and sends as the fallback", async () => {
-  const { view, user, start } = setup(
+  const { view, start, submit } = setup(
     ready,
     { workers: blockedMode("auto") },
     { profile: "implementer", permission_mode: "auto" },
   );
 
-  assert.ok(await view.findByRole("button", { name: /^Edit .*Ask/ }));
-  await user.click(view.getByRole("textbox"));
-  await user.paste("Do it");
-  await user.keyboard("{Enter}");
+  await view.findByRole("button", { name: /^Edit .*Ask/ });
+  await submit();
 
   await waitFor(() =>
     assert.equal(start.mock.calls[0]?.[0].permission_mode, "default"),
@@ -280,7 +281,7 @@ test("a restored Codex Researcher draft shows and sends its required mode", asyn
     { profile: "researcher", permission_mode: "full-access" },
   );
 
-  const { view, user, start } = composer;
+  const { view, user, start, submit } = composer;
 
   await user.click(view.getByRole("button", { name: /^Edit .*Read only$/ }));
 
@@ -294,14 +295,11 @@ test("a restored Codex Researcher draft shows and sends its required mode", asyn
 
   const reason = "Read only (required by role)";
 
-  assert.equal(document.activeElement, mode);
+  expect(document.activeElement).toBe(mode);
   assert.equal(mode.getAttribute("aria-description"), reason);
   assert.equal((await view.findByRole("tooltip")).textContent, reason);
 
-  await user.type(
-    view.getByRole("textbox", { name: "Task message" }),
-    "Review the change{Enter}",
-  );
+  await submit();
 
   await waitFor(() =>
     assert.equal(start.mock.calls[0]?.[0].permission_mode, "read-only"),
@@ -328,12 +326,10 @@ test("the profile's settings collapse into a summary that expands for editing", 
   expect(controls.length).toBeGreaterThan(0);
 
   for (const id of controls) expect(document.getElementById(id)).not.toBeNull();
-  assert.ok(view.getByRole("combobox", { name: /^Model: / }));
-  assert.ok(view.getByRole("combobox", { name: "Reasoning: Default" }));
+  view.getByRole("combobox", { name: /^Model: / });
+  view.getByRole("combobox", { name: "Reasoning: Default" });
 
-  assert.ok(
-    view.getByRole("combobox", { name: "Permission mode: Accept edits" }),
-  );
+  view.getByRole("combobox", { name: "Permission mode: Accept edits" });
 
   await user.click(view.getByRole("button", { name: "Hide profile settings" }));
 
@@ -363,9 +359,7 @@ test("the inherited permission names its saved mode and keeps its worker in the 
 
   await user.click(view.getByRole("button", { name: "Hide profile settings" }));
 
-  assert.ok(
-    view.getByRole("button", { name: /· Saved default \(Accept edits\)$/ }),
-  );
+  view.getByRole("button", { name: /· Saved default \(Accept edits\)$/ });
 });
 
 test("Use saved default names the fallback for a saved mode policy blocks", () => {
@@ -375,11 +369,9 @@ test("Use saved default names the fallback for a saved mode policy blocks", () =
     { profile: "implementer", permission_mode: "inherit" },
   );
 
-  assert.ok(
-    view.getByRole("button", {
-      name: /· Saved default \(Ask for approval\)$/,
-    }),
-  );
+  view.getByRole("button", {
+    name: /· Saved default \(Ask for approval\)$/,
+  });
 });
 
 test("switching profiles resets model and reasoning to the new defaults", async () => {
@@ -397,7 +389,7 @@ test("switching profiles resets model and reasoning to the new defaults", async 
     { workers: claudeAndCodex },
   );
 
-  const { view, user, start } = composer;
+  const { view, user, start, submit } = composer;
 
   await user.click(view.getByRole("button", { name: /^Edit / }));
   await pick(composer, "Model", "Opus");
@@ -405,7 +397,7 @@ test("switching profiles resets model and reasoning to the new defaults", async 
   await pick(composer, "Profile", "Researcher");
   await view.findByRole("combobox", { name: "Model: GPT X" });
   await view.findByRole("combobox", { name: "Reasoning: Low" });
-  await user.type(view.getByRole("textbox"), "Ship it{Enter}");
+  await submit();
 
   await waitFor(() =>
     expect(start.mock.calls[0]?.slice(0, 2)).toMatchObject([
@@ -433,7 +425,7 @@ test("restoring a draft resets permissions if the inherited model switches worke
   const { draft } = first.controller.session.get("newTask", newTaskSessionId());
   first.view.unmount();
 
-  const { view, user, start, controller } = setup(
+  const { start, controller, submit } = setup(
     withDefault("models.profiles.implementer.model", "codex:gpt-x"),
     { workers: claudeAndCodex },
     draft,
@@ -441,7 +433,7 @@ test("restoring a draft resets permissions if the inherited model switches worke
 
   const restored = controller.session.get("newTask", newTaskSessionId());
   expect(restored.draft).not.toHaveProperty("permission_mode");
-  await user.type(view.getByRole("textbox"), "Check it{Enter}");
+  await submit();
 
   expect(start.mock.calls[0]?.slice(0, 2)).toMatchObject([
     { permission_mode: "ask" },
@@ -485,14 +477,14 @@ test("switching models resets unsupported reasoning only in the draft", async ()
     { workers },
   );
 
-  const { controller, view, user, start, transport } = composer;
+  const { controller, view, user, start, transport, submit } = composer;
   const undo = vi.fn().mockResolvedValue(undefined);
   controller.undo.record({ label: "Earlier change", undo, redo: undo });
   await user.click(view.getByRole("button", { name: /^Edit / }));
   await pick(composer, "Reasoning", "High");
   await pick(composer, "Model", "GPT X");
   await view.findByRole("combobox", { name: "Reasoning: Low" });
-  await user.type(view.getByRole("textbox"), "Run it{Enter}");
+  await submit();
 
   await waitFor(() =>
     expect(start.mock.calls[0]?.slice(0, 2)).toMatchObject([
@@ -554,7 +546,7 @@ test.for([
       },
     );
 
-    assert.ok(await view.findByRole("button", { name: runs }));
+    await view.findByRole("button", { name: runs });
   },
 );
 
@@ -581,11 +573,9 @@ test("the composer inherits the managed runtime defaults", async () => {
     ],
   });
 
-  assert.ok(
-    await view.findByRole("button", {
-      name: /^Edit Sonnet 5\.5 · Low reasoning · /,
-    }),
-  );
+  await view.findByRole("button", {
+    name: /^Edit Sonnet 5\.5 · Low reasoning · /,
+  });
 });
 
 test("a saved level the model doesn't support reads as Default", async () => {
@@ -603,13 +593,11 @@ test("a saved level the model doesn't support reads as Default", async () => {
     },
   );
 
-  assert.ok(
-    await view.findByRole("button", { name: /^Edit [^·]+ · Default · / }),
-  );
+  await view.findByRole("button", { name: /^Edit [^·]+ · Default · / });
 });
 
 test("a restored reasoning choice above the managed limit resets to Default", async () => {
-  const { view, user, start } = setup(
+  const { view, start, submit } = setup(
     withDefault("models.profiles.implementer.reasoning_effort", "high"),
     {
       workers: [
@@ -628,7 +616,7 @@ test("a restored reasoning choice above the managed limit resets to Default", as
   );
 
   await view.findByRole("combobox", { name: "Reasoning: Medium" });
-  await user.type(view.getByRole("textbox"), "Ship it{Enter}");
+  await submit();
 
   await waitFor(() => assert.equal(start.mock.calls.length, 1));
   expect(start.mock.calls[0]?.[0].reasoning_effort).toBe("default");
@@ -636,7 +624,7 @@ test("a restored reasoning choice above the managed limit resets to Default", as
 
 test("switching profiles on the same worker clears a permission override", async () => {
   const composer = setup();
-  const { view, user, start, controller } = composer;
+  const { view, user, start, controller, submit } = composer;
   await pick(composer, "Profile", "Reviewer");
   view.getByRole("button", { name: /· Plan$/ });
   await user.click(view.getByRole("button", { name: /^Edit / }));
@@ -645,7 +633,7 @@ test("switching profiles on the same worker clears a permission override", async
 
   const { draft } = controller.session.get("newTask", newTaskSessionId());
   expect(draft).not.toHaveProperty("permission_mode");
-  await user.type(view.getByRole("textbox"), "Review it{Enter}");
+  await submit();
 
   await waitFor(() =>
     expect(start.mock.calls[0]?.[0].permission_mode).toBe("plan"),
@@ -665,7 +653,7 @@ test("Default restores the profile’s worker and permissions", async () => {
     { workers: claudeAndCodex },
   );
 
-  const { view, user, start } = composer;
+  const { view, user, start, submit } = composer;
 
   await user.click(view.getByRole("button", { name: /^Edit / }));
   await pick(composer, "Model", "GPT X");
@@ -674,10 +662,7 @@ test("Default restores the profile’s worker and permissions", async () => {
   await pick(composer, "Model", "Default (Opus)");
   await view.findByRole("combobox", { name: "Permission mode: Accept edits" });
 
-  await user.type(
-    view.getByRole("textbox", { name: "Task message" }),
-    "Check it{Enter}",
-  );
+  await submit();
 
   expect(start.mock.calls[0]?.slice(0, 2)).toMatchObject([
     {
@@ -706,9 +691,7 @@ test("failed reads show the error with a retry", async () => {
     errors: { settings: "Service unavailable" },
   });
 
-  assert.ok(
-    view.getByText("Task defaults could not be loaded: Service unavailable"),
-  );
+  view.getByText("Task defaults could not be loaded: Service unavailable");
 
   await user.click(view.getByRole("button", { name: "Retry loading" }));
   assert.equal(retry.mock.calls.length, 1);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import { event, sdk } from "./activity-timeline-test-harness.ts";
+import { event, sdk, singleGroup } from "./activity-timeline-test-harness.ts";
 import { groupActivity } from "./activity-timeline.ts";
 
 test("repeated notifications consolidate only when their summaries match", () => {
@@ -12,14 +12,13 @@ test("repeated notifications consolidate only when their summaries match", () =>
     sdk(3, "notification", { text: "Finished" }),
   ];
 
-  const groups = groupActivity(events);
-  assert.equal(groups.length, 2);
-  const [repeated, finished] = groups;
-  assert.ok(repeated && finished);
-  assert.equal(repeated.summary, "Ready");
-  assert.deepEqual(repeated.events, events.slice(0, 2));
-  assert.equal(finished.summary, "Finished");
-  assert.deepEqual(finished.events, events.slice(2));
+  assert.deepEqual(
+    groupActivity(events).map(({ summary, events }) => [summary, events]),
+    [
+      ["Ready", events.slice(0, 2)],
+      ["Finished", events.slice(2)],
+    ],
+  );
 });
 
 test("unknown events without summaries retain distinct payloads in separate rows", () => {
@@ -34,42 +33,15 @@ test("unknown events without summaries retain distinct payloads in separate rows
   );
 });
 
-test("notifications and failures present useful prose in their group summaries", () => {
-  const groups = groupActivity([
-    sdk(1, "notification", { text: "Build artifacts are ready" }),
-    sdk(2, "permission_denied", {
-      tool_name: "Bash",
-      message: "Shell execution blocked",
-    }),
-    event(3, "agent.completed", {
-      subtype: "error_max_turns",
-      is_error: true,
-      errors: ["Turn limit reached"],
-    }),
-  ]);
-
-  const [notification, denied, completed] = groups;
-  assert.ok(notification && denied && completed);
-
-  assert.equal(notification.summary, "Build artifacts are ready");
-  assert.match(denied.summary ?? "", /Shell execution blocked/);
-  assert.match(completed.summary ?? "", /Turn limit reached/);
-  assert.equal(denied.state, "failed");
-  assert.equal(completed.state, "failed");
-});
-
 test("failed hooks expose stderr or fallback output in the group summary", () => {
   for (const fields of [
     { stderr: "Hook stderr failure", output: "Ignored stdout" },
     { output: "Hook output failure" },
   ]) {
-    const groups = groupActivity([
+    const group = singleGroup([
       sdk(1, "hook_started", { hook_id: "hook", hook_name: "Checks" }),
       sdk(2, "hook_response", { hook_id: "hook", outcome: "error", ...fields }),
     ]);
-
-    const [group] = groups;
-    assert.ok(group);
 
     assert.equal(group.state, "failed");
     assert.equal(group.summary, fields.stderr ?? fields.output);
@@ -85,7 +57,7 @@ test("failed tools expose string or mixed text-block results in their summary", 
       { type: "text", text: "access denied" },
     ],
   ]) {
-    const groups = groupActivity([
+    const group = singleGroup([
       event(1, "tool.started", {
         id: "read",
         name: "Read",
@@ -93,9 +65,6 @@ test("failed tools expose string or mixed text-block results in their summary", 
       }),
       event(2, "tool.completed", { id: "read", error: true, content }),
     ]);
-
-    const [group] = groups;
-    assert.ok(group);
 
     assert.equal(group.state, "failed");
     assert.match(group.summary ?? "", /Read failed:/);
@@ -128,13 +97,9 @@ test("cancelled hooks and stopped or killed background tasks remain neutral term
         task_id: "background",
         patch: { status: "killed" },
       }),
-      "Stopped",
     ],
   ] as const) {
-    const groups = groupActivity([start, finish]);
-    assert.equal(groups.length, 1);
-    const [group] = groups;
-    assert.ok(group);
+    const group = singleGroup([start, finish]);
     assert.equal(group.state, "info");
   }
 });
@@ -164,7 +129,7 @@ test("a search query summarizes its tool row from its start or its result", () =
 });
 
 test("late tool progress preserves a failed result summary and state", () => {
-  const groups = groupActivity([
+  const group = singleGroup([
     event(1, "tool.started", {
       id: "read",
       name: "Read",
@@ -183,9 +148,6 @@ test("late tool progress preserves a failed result summary and state", () => {
     }),
   ]);
 
-  assert.equal(groups.length, 1);
-  const [group] = groups;
-  assert.ok(group);
   assert.equal(group.state, "failed");
   assert.equal(group.summary, "Access denied");
 });

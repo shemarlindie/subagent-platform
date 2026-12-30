@@ -3,10 +3,11 @@ import type {
   SDKPartialAssistantMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 
+import { asString } from "../../../../core/shared/providers/activity/content-text.ts";
 import type {
   ActivityContent,
   ActivityPresentation,
-} from "../../../../core/shared/providers/activity/types.ts";
+} from "../../../../core/shared/providers/activity/presentation-contract.ts";
 import { scalarText } from "../../../../core/shared/text.ts";
 import { decodeClaudeActivityContent, record } from "./content.ts";
 
@@ -64,12 +65,12 @@ export function claudeStreamPresentation(
   const source = live ? rawResponse : data;
   const frame = record(source.event);
   const { type, ...details } = frame;
-  const frameType = typeof type === "string" ? type : undefined;
+  const frameType = asString(type);
   const message = record(frame.message);
 
   const stream: ActivityStream = {
     id: scalarText(source.parent_tool_use_id, "root"),
-    messageId: typeof message.id === "string" ? message.id : undefined,
+    messageId: asString(message.id),
     started: frameType === "message_start",
     completed: frameType === "message_stop",
     title: scalarText(frameType, "Streaming").replace(/[_.]/g, " "),

@@ -11,12 +11,6 @@ import type { Controller } from "../../app/state/controller.ts";
 import { type PreviewFile } from "./file-format.ts";
 import { FilePreview } from "./file-preview.tsx";
 
-Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
-  configurable: true,
-  writable: true,
-  value: true,
-});
-
 afterEach(cleanup);
 
 const controller = {

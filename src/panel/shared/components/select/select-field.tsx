@@ -6,6 +6,7 @@ import { LookupField } from "./lookup-field.tsx";
 import { SelectItem } from "./select-item.tsx";
 import { SelectTrigger } from "./select-trigger.tsx";
 import { useMenuOptions } from "./use-menu-options.ts";
+import { SELECT_ACTION_VALUE, type SelectAction } from "./use-select-action.ts";
 
 export type SelectOption = {
   value: string;
@@ -32,16 +33,6 @@ export type SelectOption = {
   disclosure?: { expanded: boolean; toggle: () => void };
   nested?: "collapsed" | "expanded";
 };
-
-/** A command listed after a select's options, such as "Add project…". */
-export type SelectAction = {
-  label: string;
-  icon?: IconName;
-  onSelect: () => void;
-};
-
-/** The list value that stands for a `SelectAction`. No option may use it. */
-export const SELECT_ACTION_VALUE = "\u0000action";
 
 export type SelectFieldProps = {
   id: string;

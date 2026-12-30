@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { test } from "vitest";
+import { expect, test } from "vitest";
 
 import { steps } from "../../../../core/shared/tasks/plan-test-harness.ts";
 import { event, parseHtml } from "../activity/activity-ui-test-harness.ts";
@@ -78,5 +78,5 @@ test("Activity shows a new plan in full and an update with only its changed step
   ]);
 
   // Activity's icons hold still.
-  assert.equal(html.querySelector(".plan-step-spin"), null);
+  expect(html.querySelector(".plan-step-spin")).toBeNull();
 });

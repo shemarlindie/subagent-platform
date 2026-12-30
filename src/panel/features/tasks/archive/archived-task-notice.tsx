@@ -5,7 +5,7 @@ import {
 import type { Task } from "../../../app/state/types.ts";
 import { Button } from "../../../shared/components/button/button.tsx";
 import { Notice } from "../../../shared/components/notice/notice.tsx";
-import { formatArchivedAt } from "./archived-at.ts";
+import { formatShortDateTime } from "../../../shared/utils/user-date-time.ts";
 
 export function ArchivedTaskNotice({ task }: { task: Task }) {
   const controller = useController();
@@ -22,7 +22,7 @@ export function ArchivedTaskNotice({ task }: { task: Task }) {
       message="Archived"
       metadata={
         <time className="archived-at" dateTime={archivedAt}>
-          {formatArchivedAt(archivedAt, host)}
+          {formatShortDateTime(archivedAt, host)}
         </time>
       }
       inlineAction={

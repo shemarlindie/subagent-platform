@@ -220,19 +220,12 @@ export class ProjectActions {
     }
   }
 
-  async browse() {
-    return this.context.tool<{ repository: string | null }>(
-      "app_browse_project",
-    );
-  }
-
-  /** Picks and registers a project for the open Advanced task dialog. */
-  async browseForTask(): Promise<string | undefined> {
+  /** Add project previews the path. Advanced task registers it for the open draft. */
+  async browse(kind: "project" | "delegate"): Promise<string | undefined> {
     const { dialog, busy, scopeVersion } = this.state();
 
     if (
-      !dialog ||
-      dialog.kind !== "delegate" ||
+      dialog?.kind !== kind ||
       busy ||
       this.closed() ||
       dialog.scope !== scopeVersion
@@ -245,14 +238,19 @@ export class ProjectActions {
       this.state().dialog === dialog &&
       dialog.scope === this.state().scopeVersion;
 
-    this.patch({ busy: true, formError: "" });
+    // The user can leave Add project while its native picker is open.
+    this.patch({ busy: kind === "delegate", formError: "" });
 
     try {
-      const picked = await this.browse();
-      // A picker can outlive its chat; only the original draft may register its selection.
+      const picked = await this.context.tool<{ repository: string | null }>(
+        "app_browse_project",
+      );
+
+      // Only the original draft can use a result from a picker that outlives its chat.
       if (!picked.repository || !active()) return;
 
       if (
+        kind === "project" ||
         this.state().projects.some(
           (row) => row.inherited && row.repository === picked.repository,
         )
@@ -269,7 +267,7 @@ export class ProjectActions {
     } catch (error) {
       if (active()) this.patch({ formError: errorMessage(error) });
     } finally {
-      this.patch({ busy: false });
+      if (kind === "delegate") this.patch({ busy: false });
     }
 
     return undefined;

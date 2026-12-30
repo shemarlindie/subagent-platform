@@ -1,16 +1,11 @@
-// @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { stubProperty } from "../../../shared/utils/dom-test-harness.ts";
+import { captureAnimations } from "../../../shared/utils/dom-test-harness.ts";
 import { useNewTaskMotion } from "./use-new-task-motion.ts";
 
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+afterEach(cleanup);
 
 type ViewProps = { composing: boolean; taskId?: string };
 
@@ -43,23 +38,8 @@ function View({ composing, taskId = "one" }: ViewProps) {
 }
 
 function motion(reduced = false) {
-  const animations: {
-    cancel: ReturnType<typeof vi.fn>;
-    onfinish?: () => void;
-  }[] = [];
-
-  const animate = vi.fn(
-    (_frames: Keyframe[], _options: KeyframeAnimationOptions) => {
-      const animation = { cancel: vi.fn() };
-      animations.push(animation);
-
-      return animation;
-    },
-  );
-
-  vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
-
-  stubProperty(HTMLElement.prototype, "animate", animate);
+  const { calls, media } = captureAnimations();
+  media.matches = reduced;
 
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
     function (this: HTMLElement) {
@@ -69,14 +49,14 @@ function motion(reduced = false) {
     },
   );
 
-  return { animate, animations };
+  return calls;
 }
 
 test("opening new task reverses header, tabs and composer motion and removes visual copies", () => {
-  const { animate, animations } = motion();
+  const calls = motion();
   const view = render(<View composing={false} />);
   view.rerender(<View composing />);
-  expect(animate).toHaveBeenCalledTimes(3);
+  expect(calls).toHaveLength(3);
 
   const copies =
     view.container.querySelectorAll<HTMLElement>("[aria-hidden=true]");
@@ -90,34 +70,35 @@ test("opening new task reverses header, tabs and composer motion and removes vis
   }
 
   view.rerender(<View composing />);
-  expect(animate).toHaveBeenCalledTimes(3);
-  animations.forEach((animation) => animation.onfinish?.());
+  expect(calls).toHaveLength(3);
+  calls.forEach(({ animation }) => animation.onfinish?.());
   expect(view.container.querySelector("[aria-hidden=true]")).toBeNull();
 });
 
 test("leaving new task cancels motion and removes copies before another task opens", () => {
-  const { animations } = motion();
+  const calls = motion();
   const view = render(<View composing={false} />);
   view.rerender(<View composing />);
+  expect(calls).toHaveLength(3);
   view.rerender(<View composing={false} taskId="two" />);
   expect(view.container.querySelector("[aria-hidden=true]")).toBeNull();
 
-  animations.forEach((animation) =>
+  calls.forEach(({ animation }) =>
     expect(animation.cancel).toHaveBeenCalledOnce(),
   );
 });
 
-test("reduced motion and initial composer render skip the transition", () => {
-  const { animate } = motion(true);
+test("reduced motion skips the transition when reopening the draft", () => {
+  const calls = motion(true);
   const view = render(<View composing />);
   view.rerender(<View composing={false} />);
   view.rerender(<View composing />);
-  expect(animate).not.toHaveBeenCalled();
+  expect(calls).toHaveLength(0);
   expect(view.container.querySelector("[aria-hidden=true]")).toBeNull();
 });
 
 test("an initial draft does not animate when animation support is available", () => {
-  const { animate } = motion();
+  const calls = motion();
   render(<View composing />);
-  expect(animate).not.toHaveBeenCalled();
+  expect(calls).toHaveLength(0);
 });

@@ -1,9 +1,8 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import { cleanup, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, onTestFinished, test, vi } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { task } from "../../../app/state/controller-test-harness.ts";
 import type { Snapshot, Task } from "../../../app/state/types.ts";
@@ -88,7 +87,7 @@ test("a collapsed header flags hidden unread tasks and tasks waiting on input", 
 
   const header = toggle("b");
 
-  assert.equal(within(header).queryByText(/including/), null);
+  expect(within(header).queryByText(/including/)).toBeNull();
   await userEvent.click(header);
   view.getByText("2", { selector: ".task-group-count" });
 

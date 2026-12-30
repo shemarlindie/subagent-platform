@@ -55,7 +55,7 @@ header .pending-updates-button[data-waiting] {
 .pending-updates > li:last-child .pending-update {
   padding-bottom: 12px;
 }
-/* The footer's margin spaces the list's end, as in other dialogs. */
+/* The dialog body already pads the end of the list. */
 .pending-update-tasks
   > li:last-child
   .pending-updates

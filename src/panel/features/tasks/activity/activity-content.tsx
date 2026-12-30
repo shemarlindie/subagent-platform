@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
+import { asString } from "../../../../core/shared/providers/activity/content-text.ts";
 import { fieldLabel, scalarText } from "../../../../core/shared/text.ts";
+import { isRecord } from "../../../shared/utils/is-record.ts";
 import { CodeBlock } from "../../file-preview/code-block.tsx";
 import { MarkdownView } from "../../file-preview/markdown/markdown-view.tsx";
 import {
@@ -9,10 +11,7 @@ import {
 } from "../shared/structured-value.tsx";
 import { MAX_VALUE_DEPTH } from "../shared/value-text.ts";
 
-const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+const record = (value: unknown) => (isRecord(value) ? value : {});
 
 // A closed ``` fence: group 1 is the optional info string and group 2 the code.
 // Unclosed fences (still streaming) do not match and stay plain text.
@@ -226,7 +225,7 @@ function mediaBlock(block: Record<string, unknown>, depth: number) {
   const type = block.type;
   const source = record(block.source);
   const mediaType = scalarText(source.media_type);
-  const data = typeof source.data === "string" ? source.data : undefined;
+  const data = asString(source.data);
 
   const inlineImage =
     type === "image" &&

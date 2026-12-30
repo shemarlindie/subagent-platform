@@ -11,9 +11,10 @@ test("delimited text honors quotes, escaped quotes and embedded newlines", () =>
     ["2", ""],
   ]);
 
-  assert.deepEqual(parseDelimited("a\tb\n1\t2", "\t"), [
+  assert.deepEqual(parseDelimited('a\tb\n1\t2\n""', "\t"), [
     ["a", "b"],
     ["1", "2"],
+    [""],
   ]);
 });
 

@@ -42,11 +42,11 @@ export function Header({ taskRail }: HeaderProps) {
     controller.newTasks.open();
   };
 
+  // Closing the menu must not take focus from the arriving dialog or composer.
   const menuFinalFocus = () => {
-    if (!newTaskFocus.current) return true;
+    if (!newTaskFocus.current) return !controller.getSnapshot().dialog;
     newTaskFocus.current = false;
 
-    // Closing the menu must not take focus back from the arriving composer.
     return document.getElementById("new-task-message") ?? true;
   };
 

@@ -81,9 +81,24 @@ export function waitForPanelAnimations(root: Locator, timeoutMs?: number) {
     const deadline =
       timeoutMs === null ? undefined : performance.now() + timeoutMs;
 
+    // A reveal can scroll on animation frames after its CSS transition ends.
+    // Limit the wait for fixtures that keep adding content.
+    const scrollDeadline = performance.now() + 1000;
+
+    const watcher = new AbortController();
+    let scrolls = 0;
+
+    scope.addEventListener("scroll", () => scrolls++, {
+      capture: true,
+      signal: watcher.signal,
+    });
+
+    let before: number;
     let ending: Animation[];
 
     do {
+      before = scrolls;
+
       // Transitions start a frame or two after the change that causes them,
       // such as Base UI removing a panel's starting style.
       await new Promise(requestAnimationFrame);
@@ -112,9 +127,12 @@ export function waitForPanelAnimations(root: Locator, timeoutMs?: number) {
             ),
           ]));
     } while (
-      ending.length > 0 &&
+      (ending.length > 0 ||
+        (scrolls !== before && performance.now() < scrollDeadline)) &&
       (deadline === undefined || performance.now() < deadline)
     );
+
+    watcher.abort();
   }, timeoutMs ?? null);
 }
 

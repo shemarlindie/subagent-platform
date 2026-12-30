@@ -1,6 +1,13 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { LazyBlock } from "../../shared/components/lazy-block/lazy-block.tsx";
+
+/** Reserve at least four digits and keep every row's gutter aligned. */
+export function lineNumberStyle(lastLine: number) {
+  const digits = Math.max(4, String(lastLine).length);
+
+  return { "--line-gutter": `${digits}ch` } as CSSProperties;
+}
 
 type Props<T> = {
   rows: T[];
@@ -13,18 +20,17 @@ type Props<T> = {
 export function PreviewRows<T>({ rows, tableBody, children }: Props<T>) {
   const blocks: ReactNode[] = [];
   const first = tableBody ? 1 : 0;
-  // Before measurement: a source line is 11px at 1.6 line height, a table row includes padding.
-  const height = tableBody ? 27 : 17.6;
 
   for (let start = first; start < rows.length; start += 200) {
     const end = Math.min(start + 200, rows.length);
+    const count = end - start;
 
     blocks.push(
       <LazyBlock
         key={start}
         as={tableBody ? "tbody" : "div"}
         eager={start === first}
-        estimate={(end - start) * height}
+        estimate={tableBody ? count * 27 : `${count}lh`}
       >
         {() =>
           rows

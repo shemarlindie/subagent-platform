@@ -17,7 +17,7 @@ const appendActivity = (mounted: Mounted) =>
         text: "The logout handler clears the session.",
         message_id: "m3",
       }),
-      event("agent.thinking_tokens", { tokens: 20 }),
+      event("thinking_tokens", { tokens: 20 }),
     );
 
     storeChat(mounted.transport);

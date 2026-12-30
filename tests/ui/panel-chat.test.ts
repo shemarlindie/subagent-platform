@@ -345,7 +345,7 @@ test("View activity scrolls to a recent turn and reads an older one on its own",
       add("task.started", { turn });
 
       for (let i = 0; i < count; i++) {
-        add("agent.thinking_tokens", { tokens: i + 1 });
+        add("thinking_tokens", { tokens: i + 1 });
       }
 
       add("agent.message", { role: "assistant", text: `turn ${turn}` });

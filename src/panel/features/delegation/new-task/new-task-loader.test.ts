@@ -89,7 +89,7 @@ test("Undo revokes only the project grant added by Browse in Advanced task", asy
     return undefined;
   };
 
-  assert.equal(await controller.projects.browseForTask(), repository);
+  assert.equal(await controller.projects.browse("delegate"), repository);
   controller.dismiss();
   await controller.undo.undo();
 
