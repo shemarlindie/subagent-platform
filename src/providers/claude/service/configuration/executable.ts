@@ -27,9 +27,9 @@ import { claudeEnvironment } from "./execution-environment.ts";
  * accepted without an upper bound.
  */
 export const claudeCliSupport = {
-  sdk: "0.3.357",
+  sdk: "0.3.358",
   minimum: "2.1.352",
-  paired: "2.1.357",
+  paired: "2.1.358",
 } as const;
 
 /** Names an explicit Claude Code executable, which replaces the PATH lookup. */
