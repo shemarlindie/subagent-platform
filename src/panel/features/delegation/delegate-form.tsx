@@ -79,6 +79,35 @@ function useWorkspace(
   return { workspace, strategy, savedStrategy } as const;
 }
 
+/** Restore edits before applying defaults that arrive after the form opens. */
+function useDelegateDraft(dialog: DelegateDialog, scope: DelegateScope) {
+  const controller = useController();
+  const loading = !delegateReadsReady(dialog);
+  const persistedDraft = useRef(controller.dialogs.draft("delegate") ?? {});
+
+  const initialValues = delegateInitialValues({
+    dialog,
+    scope,
+    draft: persistedDraft.current,
+  });
+
+  const form = usePersistedDialogForm<DelegateValues>(
+    "delegate",
+    initialValues,
+    loading ? "partial" : "ready",
+  );
+
+  const edited = (key: keyof DelegateValues) => {
+    const field = form.getFieldState(key);
+
+    return key in persistedDraft.current || field.isDirty || field.isTouched;
+  };
+
+  useAsyncDefaults(form, initialValues, edited);
+
+  return { form, edited, loading };
+}
+
 interface DelegateFormProps {
   dialog: DelegateDialog;
 }
@@ -98,30 +127,8 @@ function DelegateForm({ dialog }: DelegateFormProps) {
   );
 
   const { statuses, errors } = dialog;
-  const loading = !delegateReadsReady(dialog);
   const defaults = formDefaults(dialog);
-
-  const persistedDraft = useRef(controller.dialogs.draft("delegate") ?? {});
-
-  const initialValues = delegateInitialValues({
-    dialog,
-    scope,
-    draft: persistedDraft.current,
-  });
-
-  // Pass the form as a prop so context updates do not rerender every memoized field.
-  const form = usePersistedDialogForm<DelegateValues>(
-    "delegate",
-    initialValues,
-  );
-
-  const edited = (key: keyof DelegateValues) => {
-    const field = form.getFieldState(key);
-
-    return key in persistedDraft.current || field.isDirty || field.isTouched;
-  };
-
-  useAsyncDefaults(form, initialValues, edited);
+  const { form, edited, loading } = useDelegateDraft(dialog, scope);
 
   const repository = useWatch({ control: form.control, name: "repository" });
 

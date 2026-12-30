@@ -1,4 +1,7 @@
-import { revealProject } from "../../features/projects/chat-projects.ts";
+import {
+  projectTasks,
+  revealProject,
+} from "../../features/projects/chat-projects.ts";
 import { defaultSelection, selectionPatch } from "./selection.ts";
 import type { SessionStateStore } from "./session/session-state.ts";
 import type { PersistedViewState, Snapshot, Tab, Task } from "./types.ts";
@@ -9,7 +12,7 @@ interface TaskSelectionContext {
   run(action: () => Promise<unknown>): void;
   refresh(): Promise<void>;
   /** Shares the selected task with the host's model. */
-  share(): Promise<void>;
+  share: () => Promise<void>;
   /** Drops the view restored from the URL once the user or host chooses a task. */
   forgetRestoredView(): void;
   /** Drops only the URL's task once the user leaves it, keeping its project. */
@@ -29,7 +32,7 @@ export class TaskSelection {
   private explicitSelection = false;
   /** A tab the user chose takes precedence over repeated links to the same task. */
   private tabChanged = false;
-  /** Whether a task-list read changed the selection the host last saw. */
+  /** A scope or list change needs to share the next settled selection. */
   private reconcileShare = false;
 
   constructor(private context: TaskSelectionContext) {}
@@ -49,8 +52,9 @@ export class TaskSelection {
   /** Shows the narrow list without discarding the mounted task or its reads. */
   showList() {
     if (!this.state().selected) return this.back();
+    this.reconcileShare = false;
     this.context.patch({ browsing: true, taskArrival: undefined });
-    this.context.run(() => this.context.share());
+    this.context.run(this.context.share);
   }
 
   async select(id: string, tab?: Tab) {
@@ -64,8 +68,17 @@ export class TaskSelection {
 
     this.context.patch(this.chooseTask(id, state.tasks, tab));
 
-    await this.context.refresh();
-    await this.context.share();
+    await this.shareAfter(this.context.refresh());
+  }
+
+  /** A later selection owns its own host update, even if this read finishes last. */
+  async shareAfter(read: Promise<void>) {
+    const generation = this.generation;
+    await read;
+
+    if (generation === this.generation && !this.state().browsing) {
+      await this.context.share();
+    }
   }
 
   /** Selects a task from the current list or a start result, restoring its last tab by default. */
@@ -107,7 +120,7 @@ export class TaskSelection {
       newTask: undefined,
     });
 
-    this.context.run(() => this.context.share());
+    this.context.run(this.context.share);
   }
 
   /** Makes reads for the current selection obsolete, such as when the panel closes. */
@@ -123,19 +136,25 @@ export class TaskSelection {
     this.invalidate();
     this.explicitSelection = false;
     if (this.state().selected) this.tabChanged = false;
-    if (share) this.reconcileShare = true;
+    this.reconcileShare = share;
   }
 
   /** Shares a selection a task-list read changed, so the host sees the same task as the panel. */
   shareIfDue() {
     if (!this.reconcileShare) return;
     this.reconcileShare = false;
-    this.context.run(() => this.context.share());
+    this.context.run(this.context.share);
   }
 
   /** Keep a listed task and its current tab, otherwise open the default on its own tab. */
-  reconcile(tasks: Task[], restored?: PersistedViewState) {
-    const { selected: current, browsing } = this.state();
+  reconcile(
+    listed: Task[],
+    chatProject: Snapshot["chatProject"],
+    restored?: PersistedViewState,
+  ) {
+    const state = this.state();
+    const { selected: current, browsing } = state;
+    const tasks = projectTasks(listed, chatProject);
 
     if (current && tasks.some((task) => task.id === current)) {
       if (current === restored?.selected) this.explicitSelection = true;
@@ -143,9 +162,9 @@ export class TaskSelection {
       return { selected: current };
     }
 
-    const selected = defaultSelection(tasks, this.state(), this.context.wide());
+    const selected = defaultSelection(tasks, state, this.context.wide());
     if (!current && !selected) return { selected };
-    if (current) this.reset(true);
+    if (current || chatProject !== state.chatProject) this.reset(true);
 
     return {
       ...selectionPatch(
@@ -186,7 +205,8 @@ export class TaskSelection {
   }
 
   private choose(resetTab = true) {
-    ++this.selectionGeneration;
+    this.invalidate();
+    this.reconcileShare = false;
     this.explicitSelection = true;
     if (resetTab) this.tabChanged = false;
   }

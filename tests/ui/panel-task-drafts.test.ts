@@ -258,6 +258,9 @@ test("Advanced task keeps edits across late settings and Git updates", async (t)
   const start = dialog.getByRole("button", { name: "Start task" });
   expect(start.getAttribute("aria-disabled")).toBe("true");
   await pasteText(user, dialog.getByLabelText("Description"), " topic");
+  const draft = controller.dialogs.draft("delegate");
+  expect(draft?.description).toBe("Review topic");
+  expect(draft).not.toHaveProperty("profile");
 
   await act(async () =>
     settings.resolve({

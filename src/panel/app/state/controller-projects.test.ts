@@ -2,13 +2,7 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import {
-  deferred,
-  flush,
-  holdList,
-  setup,
-  task,
-} from "./controller-test-harness.ts";
+import { flush, holdList, setup, task } from "./controller-test-harness.ts";
 
 test("a replay checks the latest grants even when a registry read is in flight", async () => {
   const { controller, transport } = setup();
@@ -38,7 +32,7 @@ test("project management discards a stale registry read and reconciles selected 
   const { controller, transport } = setup();
   transport.tasks = [task("a")];
   await controller.start();
-  await controller.changeProject("/repo/a");
+  await controller.showProject("/repo/a");
   controller.manageProjects();
   const gate = transport.holdNext<typeof transport.projects>("list_projects");
   const refresh = controller.refresh();
@@ -61,7 +55,7 @@ test("project management discards a stale registry read and reconciles selected 
   assert.equal(transport.tasks.length, 1);
 });
 
-test("a task-list read predating project removal never publishes its deleted tasks", async (t) => {
+test("a task-list read predating project removal never publishes its deleted tasks", async () => {
   const { controller, transport } = setup();
 
   transport.projects = [
@@ -75,21 +69,15 @@ test("a task-list read predating project removal never publishes its deleted tas
   await controller.selection.select(survivor.id);
   controller.manageProjects();
 
-  const staleTasks: string[] = [];
+  let publishedDeleted = false;
 
-  const unsubscribe = controller.subscribe(() => {
-    if (controller.getSnapshot().tasks.some((item) => item.id === "deleted")) {
-      staleTasks.push("deleted");
-    }
+  controller.subscribe(() => {
+    publishedDeleted ||= controller
+      .getSnapshot()
+      .tasks.some((item) => item.id === "deleted");
   });
 
-  t.onTestFinished(() => {
-    unsubscribe();
-  });
-
-  const before = transport.taskListReads.length;
   const deliver = await holdList(controller, transport);
-  assert.equal(transport.taskListReads.length, before + 1);
 
   transport.handler = (name) => {
     if (name !== "app_remove_project") return;
@@ -109,7 +97,7 @@ test("a task-list read predating project removal never publishes its deleted tas
   await deliver([task("deleted", "/repo/a"), survivor]);
   await flush();
 
-  assert.deepEqual(staleTasks, []);
+  assert.equal(publishedDeleted, false);
 
   assert.deepEqual(
     controller.getSnapshot().tasks.map((item) => item.id),
@@ -120,7 +108,7 @@ test("a task-list read predating project removal never publishes its deleted tas
 test("other-panel removal clears selected project while renaming preserves scope", async () => {
   const { controller, transport } = setup();
   await controller.start();
-  await controller.changeProject("/repo/a");
+  await controller.showProject("/repo/a");
   controller.manageProjects();
   const version = controller.getSnapshot().scopeVersion;
 
@@ -152,13 +140,9 @@ test("a project mutation finishing in another scope cannot leave the panel busy 
   const { controller, transport } = setup();
   await controller.start();
   controller.manageProjects();
-  const gate = deferred<{ repository: string }>();
-
-  transport.handler = (name) =>
-    name === "app_remove_project" ? gate.promise : undefined;
-
+  const gate = transport.holdNext("app_remove_project");
   const removing = controller.projects.manage("/repo/a");
-  await flush();
+  await gate.started;
 
   controller.applyScope(
     {

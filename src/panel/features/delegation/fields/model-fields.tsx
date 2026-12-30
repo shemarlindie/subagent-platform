@@ -156,7 +156,9 @@ export const ModelFields = memo(function ModelFields({
           <SpeedSwitch
             choices={speed.choices}
             value={speed.current.id}
-            onValueChange={(next) => form.setValue("speed", next)}
+            onValueChange={(next) =>
+              form.setValue("speed", next, { shouldTouch: true })
+            }
           />
         </div>
       )}

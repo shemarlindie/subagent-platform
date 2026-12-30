@@ -10,7 +10,6 @@ import {
   useForm,
   type DefaultValues,
   type FieldValues,
-  type UseFormProps,
   type UseFormReturn,
 } from "react-hook-form";
 
@@ -52,52 +51,51 @@ function restoredValues<T extends FieldValues>(
   return { ...defaults, ...accepted };
 }
 
-/** Creates an RHF form whose values are saved and restored with its dialog. */
+/**
+ * A form with partial defaults accepts edits while the rest load. A form
+ * waiting for its fields restores the whole draft once they are known.
+ */
 export function usePersistedDialogForm<T extends FieldValues>(
   kind: PersistedDialog["kind"],
   defaultValues: DefaultValues<T>,
-  options?: Omit<UseFormProps<T>, "defaultValues"> & { ready?: boolean },
+  defaults: "waiting" | "partial" | "ready" = "ready",
 ): UseFormReturn<T> {
-  const { ready = true, ...formOptions } = options ?? {};
   const controller = useController();
 
   const form = useForm<T>({
-    ...formOptions,
     defaultValues: restoredValues(
       defaultValues,
       controller.dialogs.draft(kind),
     ),
   });
 
-  const { getValues, reset, watch } = form;
-  const initialized = useRef(ready);
+  const { getFieldState, getValues, reset, watch } = form;
+  const waiting = defaults === "waiting";
+  const wasWaiting = useRef(waiting);
 
-  // Async forms can render their shell before their defaults arrive. Restore
-  // the saved draft only after the data-dependent field set is known.
   useLayoutEffect(() => {
-    if (!ready) {
-      initialized.current = false;
-
-      return;
-    }
-
-    if (!initialized.current) {
-      initialized.current = true;
+    if (wasWaiting.current && !waiting) {
       reset(restoredValues(defaultValues, controller.dialogs.draft(kind)));
     }
-  }, [controller, defaultValues, kind, ready, reset]);
+
+    wasWaiting.current = waiting;
+  }, [controller, defaultValues, kind, reset, waiting]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (defaults === "waiting") return;
+    if (defaults === "ready") controller.dialogs.saveDraft(kind, getValues());
 
-    controller.dialogs.saveDraft(kind, getValues());
-
-    const subscription = watch((values) => {
-      controller.dialogs.saveDraft(kind, values);
+    // While defaults load, save edits without recording untouched placeholders.
+    const subscription = watch((values, { name, type }) => {
+      if (defaults === "ready") {
+        controller.dialogs.saveDraft(kind, values);
+      } else if (name && (type === "change" || getFieldState(name).isTouched)) {
+        controller.dialogs.saveField(kind, name, values[name]);
+      }
     });
 
     return () => subscription.unsubscribe();
-  }, [controller, getValues, kind, ready, watch]);
+  }, [controller, defaults, getFieldState, getValues, kind, watch]);
 
   return form;
 }

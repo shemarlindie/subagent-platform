@@ -199,7 +199,11 @@ test("host collapse preserves a delegation draft until scope changes", async (t)
 
   act(() => transport.setDisplayMode("inline"));
   assertAbsent(screen.queryByRole("dialog"));
-  await act(() => controller.changeProject("/repo/b"));
+
+  act(() =>
+    transport.events.scope({ panel_scope: { conversation_id: "next" } }),
+  );
+
   assert.equal(controller.getSnapshot().dialog, undefined);
   await user.click(screen.getByRole("button", { name: "Open panel" }));
   assertAbsent(screen.queryByRole("dialog"));

@@ -11,7 +11,7 @@ import {
   setup,
   task,
 } from "./controller-test-harness.ts";
-import type { Defaults, Task } from "./types.ts";
+import type { Task } from "./types.ts";
 
 test("settings opens before its read and keeps its section across scope changes", async () => {
   const { controller, transport } = setup();
@@ -23,10 +23,7 @@ test("settings opens before its read and keeps its section across scope changes"
     assert.equal(dialog.status, expected);
   }
 
-  const settingsRead = deferred<{ sections: never[]; values: Defaults }>();
-
-  transport.handler = (name) =>
-    name === "get_settings" ? settingsRead.promise : undefined;
+  const settingsRead = transport.holdNext("get_settings");
 
   await controller.settings();
   assertSettingsStatus("loading");
@@ -48,16 +45,12 @@ test("settings opens before its read and keeps its section across scope changes"
   assert.equal(controller.dialogs.draft("settings"), undefined);
 });
 
-test("delegation project lookup discarded when conversation changes", async () => {
+test("a late settings read cannot reopen Advanced task in another chat", async () => {
   const { controller, transport } = setup();
   await controller.start();
-  const gate = deferred<{ values: Defaults }>();
-
-  transport.handler = (name) =>
-    name === "get_settings" ? gate.promise : undefined;
-
-  const opening = controller.delegate();
-  await flush();
+  const gate = transport.holdNext("get_settings");
+  await controller.delegate();
+  await gate.started;
   const loading = controller.getSnapshot().dialog;
   assert.ok(loading?.kind === "delegate");
   assert.equal(loading.statuses.settings, "loading");
@@ -83,7 +76,6 @@ test("delegation project lookup discarded when conversation changes", async () =
   );
 
   gate.resolve({ values: defaults });
-  await opening;
   await flush();
   assert.equal(controller.getSnapshot().dialog, undefined);
 });
@@ -150,31 +142,31 @@ test("in-flight mutation never selects its returned task after the host changes 
   assert.match(controller.getSnapshot().formError, /reopen/);
 });
 
-test("approved parent roots allow delegation in a scoped subrepository", async () => {
-  const { controller, transport } = setup();
+test("a late form read cannot replace the panel's parent grant for a subrepository", async () => {
+  const { controller, transport } = setup(false, {
+    initial: { view: {}, dialogs: [{ kind: "delegate" }] },
+    save: () => {},
+  });
+
   transport.projects = [{ repository: "/repo", kind: "parent" }];
 
-  controller.applyScope(
-    {
-      panel_scope: {
-        conversation_id: null,
-        repository: "/repo/sub",
-        revision: "feature",
-      },
+  transport.context = {
+    panel_scope: {
+      conversation_id: null,
+      repository: "/repo/sub",
+      revision: "feature",
     },
-    false,
-  );
+  };
 
+  const stale = transport.holdNext("list_projects");
   await controller.start();
-  await controller.delegate();
+  const { dialog } = controller.getSnapshot();
+  assert.ok(dialog?.kind === "delegate");
+  assert.equal(dialog.repository, "/repo/sub");
+  assert.equal(dialog.revision, "feature");
+  stale.resolve([]);
   await flush();
-  assert.equal(controller.getSnapshot().dialog?.kind, "delegate");
-  const dialog = controller.getSnapshot().dialog;
-
-  if (dialog?.kind === "delegate") {
-    assert.equal(dialog.repository, "/repo/sub");
-    assert.equal(dialog.revision, "feature");
-  }
+  assert.deepEqual(controller.getSnapshot().projects, transport.projects);
 });
 
 test("automatic global history does not prefill delegation, while an intentional selection does", async () => {

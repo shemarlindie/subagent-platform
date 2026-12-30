@@ -37,17 +37,11 @@ test("panel bootstrap explicitly requests global scope; host scope lists the who
 
     await controller.start();
 
-    const bootstrap = transport.calls.filter(
-      (call) => call.name === "get_panel_context",
-    );
+    const bootstrap = transport.calls
+      .filter((call) => call.name === "get_panel_context")
+      .map((call) => call.args);
 
-    assert.equal(bootstrap.length, explicit ? 0 : 1);
-
-    if (!explicit) {
-      const [call] = bootstrap;
-      assert.ok(call);
-      assert.deepEqual(call.args, { conversation_id: null });
-    }
+    assert.deepEqual(bootstrap, explicit ? [] : [{ conversation_id: null }]);
 
     assert.deepEqual(transport.taskListReads[0], {
       conversation_id: explicit ? "chat-a" : null,
@@ -77,31 +71,42 @@ test("a host scope supersedes a pending initial conversation", async () => {
   assert.ok(!transport.calls.some((call) => call.name === "get_panel_context"));
 });
 
-test("a project switch rejects an old list response and refreshes the current scope", async () => {
-  const { controller, transport } = setup();
+test("switching projects during a read shares only the final project's selection", async () => {
+  const { controller, transport } = setup(true);
+  transport.projects.push({ repository: "/repo/b", kind: "repository" });
   await controller.start();
+  transport.events.host({ ...controller.getSnapshot().host, canShare: true });
   const deliver = await holdList(controller, transport);
   transport.tasks = [task("new", "/repo/b")];
-  await controller.changeProject("/repo/b");
+  await controller.showProject("/repo/a");
+  await controller.showProject("/repo/b");
   await deliver([task("stale")]);
 
   assert.equal(transport.taskListReads.at(-1)?.project, "/repo/b");
 
-  assert.deepEqual(
-    controller.getSnapshot().tasks.map((item) => item.id),
-    ["new"],
-  );
+  expect(controller.getSnapshot()).toMatchObject({
+    repository: "/repo/b",
+    selected: "new",
+    tasks: [{ id: "new" }],
+  });
 
-  assert.equal(controller.getSnapshot().repository, "/repo/b");
+  expect(transport.shared).toMatchObject([
+    { selected_task: "new", repository: "/repo/b" },
+  ]);
 });
 
-test("sharing sends the selected task identity to the host", async () => {
+test("a manual choice supersedes the project default while its history loads", async () => {
   const { controller, transport } = setup();
-  transport.tasks = [task("a")];
+  transport.tasks = [task("first"), task("a")];
   await controller.start();
   transport.events.host({ ...controller.getSnapshot().host, canShare: true });
 
+  const history = transport.holdNext("view.chat");
+  const opening = controller.showProject("/repo/a");
+  await history.started;
   await controller.selection.select("a");
+  history.resolve({ items: [], next_cursor: 0 });
+  await opening;
 
   assert.deepEqual(transport.shared, [
     {
@@ -221,18 +226,12 @@ test("unrelated tool output leaves scope, selection and the open form intact", a
 test("malformed scope data is rejected and the task list waits for a valid scope", async () => {
   const { controller, transport } = setup();
 
-  assert.equal(
-    controller.applyScope({ panel_scope: { conversation_id: 42 } }, false),
-    false,
-  );
-
-  assert.equal(
-    controller.applyScope(
-      { panel_scope: { conversation_id: null, repository: 7 } },
-      false,
-    ),
-    false,
-  );
+  for (const panel_scope of [
+    { conversation_id: 42 },
+    { conversation_id: null, repository: 7 },
+  ]) {
+    assert.equal(controller.applyScope({ panel_scope }, false), false);
+  }
 
   assert.equal(controller.getSnapshot().scopeKnown, false);
 
@@ -362,12 +361,13 @@ test.each([
   "a project switch from the task list opens $opens in a $panel panel",
   async ({ wide, selected }) => {
     const { controller, transport } = setup(wide);
+    transport.projects.push({ repository: "/repo/b", kind: "repository" });
     transport.tasks = [task("a", "/repo/a"), task("b", "/repo/b")];
     await controller.start();
     await controller.selection.select("a");
     controller.selection.back();
 
-    await controller.changeProject("/repo/b");
+    await controller.showProject("/repo/b");
 
     expect(controller.getSnapshot()).toMatchObject({
       repository: "/repo/b",
