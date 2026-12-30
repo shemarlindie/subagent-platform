@@ -4,7 +4,7 @@ import type {
   SDKResultMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 
-import type { ActivityPresentation } from "../../src/core/shared/providers/activity/types.ts";
+import type { ActivityPresentation } from "../../src/core/shared/providers/activity/presentation-contract.ts";
 import { claudeActivityPresentation } from "../../src/providers/claude/service/events/activity.ts";
 import { field, type FixtureStreamFrame } from "./fixture-scenarios.ts";
 

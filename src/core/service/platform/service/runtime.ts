@@ -7,7 +7,6 @@ const packageName = "subagent-platform";
 /** The npm scope of each host's package. */
 const packageScope = "@subagent-platform/";
 
-/** Default service port. */
 export const defaultPort = 17317;
 
 function isPackageManifest(path: string) {

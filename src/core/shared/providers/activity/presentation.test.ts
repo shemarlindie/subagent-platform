@@ -2,42 +2,11 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import { claudeMessageNormalizer } from "../../../../providers/claude/service/events/normalize.ts";
-import type { RunContext } from "../../../service/features/providers/types.ts";
 import { decodedEvent } from "../../events/decode.ts";
 import type { Event } from "../../events/types.ts";
 import { currentActivityStatus } from "../../tasks/activity/activity-status.ts";
 import { groupActivity } from "../../tasks/activity/activity-timeline.ts";
-import { activityPresentation } from "./presentation.ts";
-import type { ActivityPresentation, ActivityStreamAppend } from "./types.ts";
-
-function streamAppendTypes() {
-  const valid: ActivityPresentation = {
-    stream: {
-      id: "stream",
-      update: {
-        index: 0,
-        append: {
-          field: "thinking",
-          type: "thinking",
-          text: "Checking",
-        },
-      },
-    },
-  };
-
-  // @ts-expect-error stream append fields must describe the same block
-  const invalid: ActivityStreamAppend = {
-    field: "text",
-    type: "thinking",
-    text: "Checking",
-  };
-
-  void valid;
-  void invalid;
-}
-
-void streamAppendTypes;
+import type { ActivityPresentation } from "./presentation-contract.ts";
 
 function event(id: number, activity: ActivityPresentation): Event {
   return decodedEvent({
@@ -50,24 +19,16 @@ function event(id: number, activity: ActivityPresentation): Event {
 }
 
 test("a provider can present thinking, operations and session status without SDK events", () => {
+  const indexingOperation = {
+    id: "index",
+    kind: "operation",
+    title: "Indexing",
+  } as const;
+
   const events = [
     event(1, { kind: "planning", thinking: true, statusTitle: "Thinking…" }),
-    event(2, {
-      operation: {
-        id: "index",
-        kind: "operation",
-        title: "Indexing",
-        started: true,
-      },
-    }),
-    event(3, {
-      operation: {
-        id: "index",
-        kind: "operation",
-        title: "Indexing",
-        completed: true,
-      },
-    }),
+    event(2, { operation: { ...indexingOperation, started: true } }),
+    event(3, { operation: { ...indexingOperation, completed: true } }),
     event(4, {
       kind: "session",
       quiet: true,
@@ -93,31 +54,6 @@ test("a provider can present thinking, operations and session status without SDK
   assert.equal(indexed.data.native_detail, "retained");
 });
 
-test("Claude status updates are not marked as thinking", () => {
-  let emittedActivity: unknown;
-
-  const message = {
-    type: "system",
-    subtype: "status",
-    status: "requesting",
-    uuid: "00000000-0000-4000-8000-000000000001",
-    session_id: "session",
-  } as const;
-
-  claudeMessageNormalizer(true)(
-    {
-      emit: () => {},
-      emitOpaque: (_type: string, data: Record<string, unknown>) =>
-        (emittedActivity = data.activity),
-    } as unknown as RunContext,
-    message,
-  );
-
-  const activity = emittedActivity as ActivityPresentation;
-  // Requesting is a status update, not a thinking signal.
-  assert.equal(activity.thinking, false);
-});
-
 test("a provider can associate streams and messages using normalized identities", () => {
   const stream = event(1, {
     stream: { id: "reply", messageId: "message", started: true },
@@ -125,12 +61,18 @@ test("a provider can associate streams and messages using normalized identities"
 
   const completed = event(2, { stream: { id: "reply", completed: true } });
 
-  const message = {
-    ...event(3, { messageId: "message", hasThinking: false }),
+  const message = decodedEvent({
+    id: 3,
+    task_id: "fake-task",
+    timestamp: "2026-10-13T00:00:00.000Z",
     type: "agent.message",
-  };
+    data: {
+      role: "assistant",
+      text: "Reply",
+      activity: { messageId: "message", hasThinking: false },
+    },
+  });
 
-  message.data.text = "Reply";
   const groups = groupActivity([stream, completed, message]);
   const [group] = groups;
   assert.equal(groups.length, 1);
@@ -155,28 +97,17 @@ test("invalid normalized presentation is not exposed to activity consumers", () 
   });
 
   assert.equal(invalid.presentation, undefined);
-  assert.deepEqual(activityPresentation(invalid), {});
 });
 
 test("normalized tool and event labels appear in timeline groups", () => {
+  const lookup = { id: "lookup", kind: "tool", title: "Search index" } as const;
+
   const tool = event(1, {
-    operation: {
-      id: "lookup",
-      kind: "tool",
-      title: "Search index",
-      summary: "Authentication routes",
-      started: true,
-    },
+    operation: { ...lookup, summary: "Authentication routes", started: true },
   });
 
   const complete = event(2, {
-    operation: {
-      id: "lookup",
-      kind: "tool",
-      title: "Search index",
-      summary: "Found three routes",
-      completed: true,
-    },
+    operation: { ...lookup, summary: "Found three routes", completed: true },
   });
 
   const note = event(3, { title: "Index refreshed", summary: "Ready" });

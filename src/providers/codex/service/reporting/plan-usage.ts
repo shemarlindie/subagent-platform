@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { PlanUsageReader } from "../../../../core/service/features/providers/types.ts";
 import { logError } from "../../../../core/service/platform/logging/logger.ts";
-import type { ActivityRateLimitWindow } from "../../../../core/shared/providers/activity/types.ts";
+import type { ActivityRateLimitWindow } from "../../../../core/shared/providers/activity/presentation-contract.ts";
 import type { PlanUsage } from "../../../../core/shared/providers/plan-usage.ts";
 
 const window = z.object({

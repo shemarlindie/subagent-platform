@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { ActivityRateLimitWindow } from "../../../core/shared/providers/activity/types.ts";
+import type { ActivityRateLimitWindow } from "../../../core/shared/providers/activity/presentation-contract.ts";
 import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
 import {
   useController,

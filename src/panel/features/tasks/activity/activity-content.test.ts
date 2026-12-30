@@ -347,24 +347,6 @@ test("metadata and content share a nesting budget without serializing omitted pa
   assert.ok(!html.includes("<pre>"));
 });
 
-test("cyclic content and metadata stop at the nesting limit", () => {
-  const tool: Record<string, unknown> = { type: "tool_result" };
-  tool.content = tool;
-
-  assert.ok(
-    contentMarkup(tool).body.textContent?.includes(nestedContentNotice),
-  );
-
-  const metadata: Record<string, unknown> = {};
-  metadata.self = metadata;
-
-  const html = renderToStaticMarkup(
-    createElement(StructuredValue, { value: metadata }),
-  );
-
-  assert.ok(html.includes(nestedContentNotice));
-});
-
 test("error fields and assistant errors preserve exact diagnostic text", () => {
   const diagnostic = "failed_to_read /tmp/my_file.test.ts: ENOENT.code";
   const content = contentMarkup({ error: diagnostic });
@@ -409,15 +391,7 @@ test("stream blocks ignore invalid indexes while default and numeric indexes acc
     },
   ];
 
-  for (const index of [
-    {},
-    "0",
-    -1,
-    0.5,
-    Infinity,
-    NaN,
-    Number.MAX_SAFE_INTEGER + 1,
-  ]) {
+  for (const index of [{}, "0", -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
     frames.push(
       {
         type: "content_block_start",

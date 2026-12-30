@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 
 import { testTask } from "../../../../../tests/support/task.ts";
@@ -5,6 +7,16 @@ import { claudeActivityPresentation } from "../../../../providers/claude/service
 import { decodedEvent } from "../../events/decode.ts";
 import { type Event } from "../../events/types.ts";
 import type { Task } from "../model.ts";
+import { groupActivity } from "./activity-timeline.ts";
+
+export function singleGroup(events: Event[]) {
+  const groups = groupActivity(events);
+  assert.equal(groups.length, 1);
+  const [group] = groups;
+  assert.ok(group);
+
+  return group;
+}
 
 export function event(
   id: number,

@@ -4,8 +4,13 @@ import {
 } from "../../events/child-agent.ts";
 import { eventPayload } from "../../events/payload.ts";
 import type { ChildAgentOrigin, Event } from "../../events/types.ts";
-import { contentText } from "../../providers/activity/content-text.ts";
-import { activityPresentation } from "../../providers/activity/presentation.ts";
+import {
+  asString,
+  contentText,
+  errorListText,
+  hasText,
+  payloadSummary,
+} from "../../providers/activity/content-text.ts";
 import { fieldLabel } from "../../text.ts";
 import { compactionTitle } from "../compaction.ts";
 import { slashCommand } from "../conversation/commands.ts";
@@ -35,10 +40,7 @@ export type ActivityGroup = {
 export const lastEvent = (events: ActivityGroup["events"]) =>
   events.at(-1) ?? events[0];
 
-export const string = (v: unknown) => (typeof v === "string" ? v : undefined);
-
-export const activityKind = (e: Event) =>
-  activityPresentation(e).kind ?? e.type;
+export const activityKind = (e: Event) => e.presentation?.kind ?? e.type;
 
 /**
  * The text of a worker reply. Activity shows it as a collapsible preview in
@@ -55,13 +57,13 @@ export function compactionSummary(e: Event) {
     return undefined;
   }
 
-  return string(e.data.text)
+  return asString(e.data.text)
     ?.replace(/<system-reminder>[\s\S]*?<\/system-reminder>\s*/g, "")
     .trim();
 }
 
 export function activityFailed(e: Event) {
-  const failed = activityPresentation(e).failed;
+  const failed = e.presentation?.failed;
   if (failed !== undefined) return failed;
 
   if (
@@ -159,18 +161,11 @@ const eventTitles: Partial<Record<string, string>> = {
   "task.message_removed": "Queued message removed",
 };
 
-export const thinking = new Set([
-  "thinking_tokens",
-  "thinking.tokens",
-  "agent.thinking_tokens",
-]);
-
 export const isQuiet = (e: Event) =>
-  activityPresentation(e).quiet ?? quiet.has(activityKind(e));
+  e.presentation?.quiet ?? quiet.has(activityKind(e));
 
 export function statusTitle(e: Event) {
-  const presentation = activityPresentation(e);
-  if (presentation.statusTitle) return presentation.statusTitle;
+  if (e.presentation?.statusTitle) return e.presentation.statusTitle;
   if (thinkingSignal(e)) return "Thinking…";
 
   if (e.type === "task.queued") return "Queued";
@@ -183,7 +178,7 @@ export function statusTitle(e: Event) {
 export function thinkingSignal(e: Event): boolean {
   return (
     !activityFailed(e) &&
-    (activityPresentation(e).thinking ?? thinking.has(activityKind(e)))
+    (e.presentation?.thinking ?? activityKind(e) === "thinking_tokens")
   );
 }
 
@@ -193,8 +188,8 @@ export function childLabel(origin?: ChildAgentOrigin) {
 
 function toolTarget(input: Record<string, unknown>) {
   return typeof input.pattern === "string"
-    ? [input.pattern, string(input.path)].filter(Boolean).join(" · ")
-    : string(
+    ? [input.pattern, asString(input.path)].filter(Boolean).join(" · ")
+    : asString(
         input.file_path ??
           input.path ??
           input.command ??
@@ -209,17 +204,17 @@ export function toolTitle(events: ActivityGroup["events"]) {
   const last = lastEvent(events);
   const completed = eventPayload(last, "tool.completed");
   const tool = { ...completed, ...started };
-  const operation = activityPresentation(last).operation;
+  const operation = last.presentation?.operation;
 
   const opaqueData = last.view.kind === "known" ? {} : last.view.data;
 
   const name =
-    tool.name ?? string(opaqueData.tool_name) ?? operation?.title ?? "Tool";
+    tool.name ?? asString(opaqueData.tool_name) ?? operation?.title ?? "Tool";
 
   const input = tool.input ?? {};
 
   const target = tool.child_lifecycle
-    ? string(input.title ?? completed?.input?.title)
+    ? asString(input.title ?? completed?.input?.title)
     : toolTarget(input);
 
   return {
@@ -252,14 +247,8 @@ export function failureSummary(event: Event) {
     opaqueData.stderr,
     opaqueData.output,
     textOutput,
-    agent?.errors?.join("; "),
-    Array.isArray(opaqueData.errors)
-      ? opaqueData.errors.map(String).join("; ")
-      : undefined,
-  ].find(
-    (value): value is string =>
-      typeof value === "string" && value.trim().length > 0,
-  );
+    errorListText(agent?.errors ?? opaqueData.errors),
+  ].find(hasText);
 }
 
 export function eventRowTitle(e: Event, key: string, failed: boolean) {
@@ -281,11 +270,7 @@ export function eventRowTitle(e: Event, key: string, failed: boolean) {
 }
 
 function opaqueSummary(d: Record<string, unknown>) {
-  return (
-    string(
-      d.text ?? d.summary ?? d.description ?? d.message ?? d.error ?? d.result,
-    ) ?? (Array.isArray(d.errors) ? d.errors.map(String).join("; ") : undefined)
-  );
+  return payloadSummary(d) ?? errorListText(d.errors);
 }
 
 /** Replies, compactions and thinking already have their own previews. */

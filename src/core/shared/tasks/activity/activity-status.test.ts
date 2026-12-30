@@ -4,6 +4,7 @@ import { test } from "vitest";
 
 import { currentActivityStatus } from "./activity-status.ts";
 import { event, sdk } from "./activity-timeline-test-harness.ts";
+import { groupActivity } from "./activity-timeline.ts";
 
 test("a withdrawn input request stops masking the running tool", () => {
   const events = [
@@ -11,16 +12,22 @@ test("a withdrawn input request stops masking the running tool", () => {
     event(2, "agent.input_required", {
       request: { id: "request", tool: "Read", kind: "permission", input: {} },
     }),
-    event(3, "agent.thinking_tokens", { tokens: 10 }),
+    event(3, "thinking_tokens", { tokens: 10 }),
   ];
 
   assert.equal(currentActivityStatus(events).text, "Running Read");
 });
 
 test("current status follows the most recently updated interleaved operation", () => {
-  const current = currentActivityStatus([
+  const starts = [
     event(1, "tool.started", { id: "a", name: "Read" }),
     event(2, "tool.started", { id: "b", name: "Bash" }),
+  ];
+
+  assert.equal(currentActivityStatus(starts).text, "Running Bash");
+
+  const current = currentActivityStatus([
+    ...starts,
     event(3, "claude.activity", {
       type: "tool_progress",
       tool_use_id: "a",
@@ -73,15 +80,22 @@ test("an idle SDK session still needs the host to finish the turn", () => {
   );
 });
 
-test("failed SDK result takes precedence over a still-running host task", () => {
-  const current = currentActivityStatus([
+test("a failed SDK result overrides the running status and shows the reason in Activity", () => {
+  const events = [
     event(1, "agent.completed", {
       subtype: "error_max_turns",
       is_error: true,
       errors: ["Turn limit reached"],
     }),
-  ]);
+  ];
 
-  assert.equal(current.text, "Failed");
-  assert.equal(current.state, "failed");
+  assert.deepEqual(currentActivityStatus(events), {
+    text: "Failed",
+    state: "failed",
+  });
+
+  assert.deepEqual(
+    groupActivity(events).map(({ state, summary }) => [state, summary]),
+    [["failed", "Turn limit reached"]],
+  );
 });
