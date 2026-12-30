@@ -11,12 +11,6 @@ import { decodeClaudeActivityContent } from "../../../../providers/claude/servic
 import type { Event as ActivityEvent } from "../../../app/state/types.ts";
 import { EventDetails } from "./event-details.tsx";
 
-Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
-  configurable: true,
-  writable: true,
-  value: true,
-});
-
 function parseHtml(html: string) {
   return new DOMParser().parseFromString(html, "text/html");
 }

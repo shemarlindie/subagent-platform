@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import type { Controller } from "../../../app/state/controller.ts";
@@ -18,6 +18,8 @@ import {
   parseHtml,
 } from "./activity-ui-test-harness.ts";
 import { EventList as GroupedEventList } from "./event-list.tsx";
+
+afterEach(cleanup);
 
 test("mixed content, tool inputs and tool results are readable and HTML stays literal", () => {
   const malicious = "<script>window.injected = true</script>";
@@ -514,7 +516,6 @@ test("thinking-only assistant groups keep their own debug identity", () => {
   // The thinking text is only available through the debug view.
   assertAbsent(thinkingGroup.querySelector("details"));
   assert.equal(view.getAllByText("Assistant").length, 1);
-  cleanup();
 });
 
 test("an assistant response bubble contains only its thinking note", () => {
@@ -584,8 +585,6 @@ test("an assistant response bubble contains only its thinking note", () => {
 
   assert.ok(!bubble.textContent?.includes("Response text"));
   assert.ok(!bubble.textContent?.includes("More response text"));
-
-  cleanup();
 });
 
 const markdownText = "**bold**\n\n- one\n- two";

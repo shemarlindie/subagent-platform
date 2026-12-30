@@ -1,21 +1,13 @@
 // @vitest-environment jsdom
-import assert from "node:assert/strict";
-
 import { cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import { svgPathBbox } from "svg-path-bbox";
 import { afterEach, describe, expect, test } from "vitest";
 
+import { getElement } from "../../utils/dom-test-harness.ts";
 import { Icon } from "./icons.tsx";
 
 afterEach(cleanup);
-
-function svgOf(container: HTMLElement): SVGSVGElement {
-  const svg = container.querySelector("svg");
-  assert.ok(svg);
-
-  return svg;
-}
 
 const iconSources = import.meta.glob<string>(
   "../../../../../assets/icons/*.svg",
@@ -131,8 +123,8 @@ describe("Icon", () => {
 
     const { container } = render(createElement(Icon, { name: "check", label }));
 
-    const svg = svgOf(container);
-    assert.equal(svg.querySelector("title")?.textContent, label);
+    const svg = getElement(container, "svg");
+    expect(svg.querySelector("title")?.textContent).toBe(label);
     expect(svg.querySelector("title path")).toBeNull();
   });
 

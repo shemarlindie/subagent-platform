@@ -12,6 +12,7 @@ import type { Task } from "../../../app/state/types.ts";
 import {
   captureAnimations,
   controlledElement,
+  getElement,
   stubProperty,
 } from "../../../shared/utils/dom-test-harness.ts";
 import { replyItems, sent, setup } from "./chat-panel-test-harness.ts";
@@ -66,9 +67,7 @@ test("rate-limit waiting shows a paused status from events", () => {
       .events,
   );
 
-  const status = view.container.querySelector<HTMLElement>(".chat-working");
-
-  assert.ok(status);
+  const status = getElement(view.container, ".chat-working");
   assert.equal(status.textContent, "Waiting for rate limit reset");
   assert.ok(status.querySelector('[data-tone="attention"]'));
   expect(status.querySelector('[data-tone="working"]')).toBeNull();

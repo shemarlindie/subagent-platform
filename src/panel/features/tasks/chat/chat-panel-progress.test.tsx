@@ -1,9 +1,12 @@
 import userEvent from "@testing-library/user-event";
-import { assert, beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 
 import type { ChatChild } from "../../../../core/shared/tasks/conversation/child-chat.ts";
 import { steps } from "../../../../core/shared/tasks/plan-test-harness.ts";
-import { stubProperty } from "../../../shared/utils/dom-test-harness.ts";
+import {
+  getElement,
+  stubProperty,
+} from "../../../shared/utils/dom-test-harness.ts";
 import { setup } from "./chat-panel-test-harness.ts";
 
 beforeEach(() =>
@@ -72,8 +75,7 @@ it("moves an open single child into history when its turn ends without a recorde
   const agent = { ...child("Amber", 2, "Reading"), lifecycle: undefined };
 
   const { view, updateTask } = setup(running, [], [agent]);
-  const footer = view.container.querySelector(".chat-progress-cards");
-  assert.ok(footer);
+  const footer = getElement(view.container, ".chat-progress-cards");
   const trigger = view.getByRole("button", { name: /Activity observed/ });
   expect(footer.contains(trigger)).toBe(true);
   trigger.focus();

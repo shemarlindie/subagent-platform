@@ -15,12 +15,6 @@ import {
 import type { ReadingState } from "./reading-state.ts";
 import { useReadingScroll } from "./use-reading-scroll.ts";
 
-Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
-  configurable: true,
-  writable: true,
-  value: true,
-});
-
 interface ChatProps {
   reading: ReadingState;
   items: string[];
@@ -157,7 +151,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
