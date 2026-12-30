@@ -1,14 +1,4 @@
 {
-  "dev/panel/scenarios/tools.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
-  "dev/service/fixture-scenarios.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/panel/shared/components/loading-skeleton/loading-swap.tsx": {
     "complexity": {
       "count": 1

@@ -135,6 +135,7 @@ const pausedMessages = {
   },
 } satisfies Record<string, TaskMessage>;
 
+const queued = [pausedMessages.queued, pausedMessages.later];
 const paused = new Timeline("preview-paused", at(118), 1800);
 begin(paused, ["Read", "Edit", "Grep"]);
 paused.say("Renaming the feature flags to the new prefix.");
@@ -148,10 +149,7 @@ paused.add(
 paused.add(
   "task.queue_changed",
   {
-    queue: [
-      queueEntry(pausedMessages.queued),
-      queueEntry(pausedMessages.later),
-    ],
+    queue: queued.map(queueEntry),
     paused: false,
   },
   1000,
@@ -169,11 +167,7 @@ paused.turnEnded(1, "interrupted", 41000, 0.22);
 paused.add(
   "task.queue_changed",
   {
-    queue: [
-      queueEntry(pausedMessages.steer),
-      queueEntry(pausedMessages.queued),
-      queueEntry(pausedMessages.later),
-    ],
+    queue: [pausedMessages.steer, ...queued].map(queueEntry),
     paused: true,
   },
   0,
@@ -186,16 +180,9 @@ paused.add("task.interrupted", {}, 0);
 function followUp(t: Timeline, turn: number, message: TaskMessage) {
   t.add(
     "task.instruction",
-    {
-      message_id: message.id,
-      message: message.message,
-      from: message.from,
-      delivery: "steer",
-    },
+    { ...queueEntry(message), delivery: "steer" },
     60000,
-  )
-    .add("task.queued", {}, 100)
-    .add("task.started", { turn }, 300);
+  ).startTurn(turn);
 }
 
 // A multi-turn conversation: the parent starts it, the user and the parent follow up.
@@ -422,8 +409,7 @@ export const conversationTasks: Task[] = [
     cost_usd: 0.22,
     queue: [
       { ...pausedMessages.steer, delivery: "steer", recorded: true },
-      { ...pausedMessages.queued, delivery: "queue" },
-      { ...pausedMessages.later, delivery: "queue" },
+      ...queued.map((message) => ({ ...message, delivery: "queue" as const })),
     ],
     queue_paused: true,
     ...timestamps(118, 1),

@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 
 import { testDirectory } from "../../support/helpers.ts";
-import { freePort, serviceEnv } from "../../support/service.ts";
+import { freePort, serviceEnv, serviceReady } from "../../support/service.ts";
 
 type LogRecord = Record<string, unknown>;
 
@@ -14,8 +14,8 @@ const token = "isolated-logging-service-test-credential";
 const sendRequestId = "0123456789abcdef0123456789abcdef";
 const taskId = "task_01234567-89ab-cdef-0123-456789abcdef";
 
-const readRecords = async (path: string): Promise<LogRecord[]> =>
-  (await readFile(path, "utf8"))
+const parseRecords = (text: string): LogRecord[] =>
+  text
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line) as LogRecord);
@@ -49,22 +49,7 @@ test("isolated built service flushes lifecycle and correlated timing on shutdown
     await exited;
   });
 
-  await expect
-    .poll(
-      async () => {
-        try {
-          const response = await fetch(`${origin}/health`, {
-            signal: AbortSignal.timeout(1000),
-          });
-
-          return response.ok;
-        } catch {
-          return false;
-        }
-      },
-      { timeout: 15000 },
-    )
-    .toBe(true);
+  await expect.poll(() => serviceReady(origin), { timeout: 15000 }).toBe(true);
 
   // A panel timing batch, as the embedded panel uploads it.
   const upload = await fetch(`${origin}/api/user-tools/app_record_timing`, {
@@ -106,7 +91,9 @@ test("isolated built service flushes lifecycle and correlated timing on shutdown
 
   expect(await exited).toBe(0);
 
-  const records = await readRecords(join(data, "service.jsonl"));
+  const records = parseRecords(
+    await readFile(join(data, "service.jsonl"), "utf8"),
+  );
 
   const lifecycle = records
     .filter((record) =>
@@ -144,7 +131,7 @@ test("isolated built service flushes lifecycle and correlated timing on shutdown
 
   expect(instanceId).toEqual(expect.any(String));
   const timingText = await readFile(join(data, "timing.jsonl"), "utf8");
-  const timing = await readRecords(join(data, "timing.jsonl"));
+  const timing = parseRecords(timingText);
 
   expect(timing).toContainEqual(
     expect.objectContaining({

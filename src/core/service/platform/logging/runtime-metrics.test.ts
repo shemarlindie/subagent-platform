@@ -1,32 +1,28 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 
 import { expect, test, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { captureServiceLog } from "../../../../../tests/support/logs.ts";
 import * as logging from "./logger.ts";
-import { configureLogging, flushLogs } from "./logger.ts";
 import { startRuntimeMetrics } from "./runtime-metrics.ts";
 
 test("samples bounded resource metrics and stops sampling on cleanup", async (t) => {
   const directory = await testDirectory(t, "runtime-metrics-");
-  const path = join(directory, "resources.jsonl");
-  configureLogging(path);
+  const { logPath } = captureServiceLog(directory);
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const activeTasks = vi.fn(() => 2);
   const stop = startRuntimeMetrics(activeTasks);
 
-  t.onTestFinished(async () => {
+  t.onTestFinished(() => {
     stop();
     vi.useRealTimers();
-    await flushLogs();
-    configureLogging(undefined);
   });
 
   vi.advanceTimersByTime(60_000);
-  await flushLogs();
-  const text = await readFile(path, "utf8");
+  await logging.flushLogs();
+  const text = await readFile(logPath, "utf8");
   const record: Record<string, unknown> = JSON.parse(text);
 
   for (const field of [
@@ -48,9 +44,9 @@ test("samples bounded resource metrics and stops sampling on cleanup", async (t)
   expect(activeTasks).toHaveBeenCalledTimes(1);
   stop();
   vi.advanceTimersByTime(120_000);
-  await flushLogs();
+  await logging.flushLogs();
   expect(activeTasks).toHaveBeenCalledTimes(1);
-  expect(await readFile(path, "utf8")).toBe(text);
+  expect(await readFile(logPath, "utf8")).toBe(text);
 });
 
 test("resource intervals follow the monotonic sample clock when sampling is delayed", (t) => {

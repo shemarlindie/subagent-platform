@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import {
@@ -17,7 +16,6 @@ import { composeHeldView } from "../../dev/panel/scenarios/view-tools.ts";
 import { decodeEventEnvelope } from "../../src/core/shared/events/decode.ts";
 import {
   panelSettingsDefaults,
-  withSetting,
   type PanelSettings,
 } from "../../src/core/shared/settings/settings-schema.ts";
 import {
@@ -109,18 +107,16 @@ export function task(id = "one", repository = "/repo/a"): Task {
   };
 }
 
-export async function startedTask(transport: FakeTransport) {
-  await waitFor(() =>
-    assert.equal(
-      transport.calls.filter((call) => call.name === "start_task").length,
-      1,
-    ),
-  );
+/** Wait for a single task submission and return the recorded call. */
+export function startedTask(transport: FakeTransport) {
+  return waitFor(() => {
+    const starts = transport.callsFor("start_task");
+    expect(starts).toHaveLength(1);
+    const [call] = starts;
+    assert.ok(call);
 
-  const call = transport.calls.find(({ name }) => name === "start_task");
-  assert.ok(call);
-
-  return call;
+    return call;
+  });
 }
 
 export class FakeTransport implements Transport {
@@ -135,7 +131,7 @@ export class FakeTransport implements Transport {
   /** A view's Chat items. */
   chat: Record<string, unknown>[] = [];
   folderTrustRevision?: string;
-  handlers: Partial<Record<string, () => Promise<unknown>>> = {};
+  handlers: Record<string, (args: Record<string, unknown>) => unknown> = {};
   projects: Project[] = [{ repository: "/repo/a", kind: "repository" }];
   workers = [
     {
@@ -157,6 +153,10 @@ export class FakeTransport implements Transport {
   pendingUpdates: PendingTaskUpdates[] = [];
   /** A view's panel settings. */
   panelSettings: PanelSettings = panelSettingsDefaults;
+  callsFor(tool: string) {
+    return this.calls.filter(({ name }) => name === tool);
+  }
+
   async share(data: Record<string, unknown>) {
     this.shared.push(data);
   }
@@ -194,7 +194,7 @@ export class FakeTransport implements Transport {
     this.calls.push({ name, args });
 
     const handler = this.handlers[name];
-    if (handler) return decodePanelToolResult<T>(name, await handler());
+    if (handler) return decodePanelToolResult<T>(name, await handler(args));
 
     if (name === "app_wait_for_updates") {
       // A read at once returns the view. One that waits holds as if nothing changes.
@@ -261,46 +261,6 @@ export class FakeTransport implements Transport {
   dispose() {}
 }
 
-export function configureProjectRegistration(
-  transport: FakeTransport,
-  options: {
-    picked?: string | null;
-    browseError?: string;
-    registerError?: string;
-    canonicalRepository?: string;
-  } = {},
-) {
-  const original = transport.tool.bind(transport);
-
-  transport.tool = async <T>(
-    name: string,
-    args: Record<string, unknown> = {},
-  ): Promise<T> => {
-    if (name === "app_browse_project") {
-      transport.calls.push({ name, args });
-      if (options.browseError) throw new Error(options.browseError);
-
-      return { repository: options.picked ?? null } as T;
-    }
-
-    if (name === "app_register_project") {
-      transport.calls.push({ name, args });
-      if (options.registerError) throw new Error(options.registerError);
-
-      const project = {
-        repository: options.canonicalRepository ?? String(args.repository),
-        kind: "repository",
-      };
-
-      transport.projects.push(project);
-
-      return project as T;
-    }
-
-    return original<T>(name, args);
-  };
-}
-
 export async function setup(
   t: TestContext,
   configure?: (transport: FakeTransport) => void,
@@ -336,12 +296,11 @@ export async function setup(
     wide: () => options.wide ?? true,
   });
 
-  const restorePanelGeometry = mockPanelGeometry();
+  mockPanelGeometry();
 
   t.onTestFinished(() => {
     cleanup();
     controller.dispose();
-    restorePanelGeometry();
   });
 
   if (options.scoped || options.conversation) {
@@ -383,7 +342,7 @@ export async function setup(
   });
 
   // Tests await each action, so keystrokes need no macrotask between them.
-  const user = userEvent.setup({ document: document, delay: null });
+  const user = userEvent.setup({ document, delay: null });
 
   if (options.view === "settings") {
     await waitFor(() =>
@@ -422,24 +381,23 @@ function TaskListHarness() {
 }
 
 function mockPanelGeometry() {
-  const offsetWidth = vi
-    .spyOn(HTMLElement.prototype, "offsetWidth", "get")
-    .mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
+    function (this: HTMLElement) {
       if (this.id === "task-rail-panel") return 245;
       if (this.id === "task-inspector-panel") return 755;
 
       return this.hasAttribute("data-separator") ? 4 : 0;
-    });
+    },
+  );
 
-  const clientWidth = vi
-    .spyOn(HTMLElement.prototype, "clientWidth", "get")
-    .mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
+    function (this: HTMLElement) {
       return this.hasAttribute("data-group") ? 1004 : this.offsetWidth;
-    });
+    },
+  );
 
-  const getBoundingClientRect = vi
-    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-    .mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
       if (this.hasAttribute("data-group")) return new DOMRect(0, 0, 1004, 600);
       if (this.id === "task-rail-panel") return new DOMRect(0, 0, 245, 600);
 
@@ -452,13 +410,8 @@ function mockPanelGeometry() {
       }
 
       return new DOMRect(0, 0, 0, 0);
-    });
-
-  return () => {
-    offsetWidth.mockRestore();
-    clientWidth.mockRestore();
-    getBoundingClientRect.mockRestore();
-  };
+    },
+  );
 }
 
 export async function selectOption(
@@ -552,44 +505,6 @@ export function setupInspector(
   return setup(t, configure, { view: "inspector" });
 }
 
-/** Serves saved settings with the given values, keyed by dotted path. */
-export function configureModelDefaults(
-  transport: FakeTransport,
-  saved: Record<string, string>,
-  models?: {
-    value: string;
-    displayName: string;
-    description: string;
-    supportsEffort?: boolean;
-    supportedEffortLevels?: string[];
-  }[],
-) {
-  const original = transport.tool.bind(transport);
-
-  transport.tool = async <T>(name: string, args = {}) => {
-    const result = await original<any>(name, args);
-
-    if (name === "get_settings") {
-      const values = Object.entries(saved).reduce(
-        (merged, [path, value]) => withSetting(merged, path, value),
-        result.values,
-      );
-
-      return { ...result, values } as T;
-    }
-
-    if (name === "list_workers") {
-      return result.map((worker: any) => ({
-        ...worker,
-        profiles: ["reviewer", "researcher"],
-        ...(models ? { models } : {}),
-      })) as T;
-    }
-
-    return result as T;
-  };
-}
-
 // Serves a settings document and records updates without applying them.
 // Values and defaults hold only the settings the sections show.
 export function serveSettings(
@@ -599,50 +514,15 @@ export function serveSettings(
     defaults?: Record<string, unknown>;
   },
 ) {
-  const original = transport.tool.bind(transport);
+  transport.handlers.update_settings = () => ({ values: {} });
 
-  transport.tool = async <T>(name: string, args = {}) => {
-    if (name === "update_settings") {
-      transport.calls.push({ name, args });
-
-      return { values: {} } as T;
-    }
-
-    if (name === "get_settings") {
-      return {
-        schema: { type: "object", properties: {} },
-        values: { task: { provider: "claude" } },
-        defaults: {},
-        ...document,
-      } as T;
-    }
-
-    return original<T>(name, args);
-  };
+  transport.handlers.get_settings = () => ({
+    schema: { type: "object", properties: {} },
+    values: { task: { provider: "claude" } },
+    defaults: {},
+    ...document,
+  });
 }
-
-const effortOptions = [
-  { value: "default", label: "Inherit" },
-  { value: "high", label: "high" },
-];
-
-// A model scope row at a settings path such as `models.providers.claude`. Without
-// `options`, the model is typed.
-export const scope = (
-  path: string,
-  label: string,
-  options?: { value: string; label: string; description?: string }[],
-) => ({
-  id: path.split(".").at(-1) ?? path,
-  label,
-  model: { path: `${path}.model`, label: `${label} model`, options },
-  effort: {
-    path: `${path}.reasoning_effort`,
-    label: `${label} effort`,
-    options: effortOptions,
-    unsupported: false,
-  },
-});
 
 export const budgetRow = {
   kind: "budget" as const,

@@ -1,12 +1,14 @@
-// @vitest-environment jsdom
 import { vi } from "vitest";
 
-import type { WorkerStatus } from "../../src/core/shared/providers/types.ts";
+import type {
+  ModelChoice,
+  WorkerStatus,
+} from "../../src/core/shared/providers/types.ts";
+import { withSetting } from "../../src/core/shared/settings/settings-schema.ts";
 import {
   act,
   assert,
   assertAbsent,
-  configureModelDefaults,
   enterTask,
   pasteText,
   screen,
@@ -17,12 +19,26 @@ import {
   test,
   waitFor,
   within,
+  type FakeTransport,
 } from "./panel-test-support.ts";
 
 type Panel = Awaited<ReturnType<typeof setupDelegate>>;
 
-const startCalls = ({ transport }: Panel) =>
-  transport.calls.filter((call) => call.name === "start_task");
+function configureModelDefaults(
+  transport: FakeTransport,
+  saved: Record<string, string>,
+  models?: ModelChoice[],
+) {
+  for (const [path, value] of Object.entries(saved)) {
+    transport.settings = withSetting(transport.settings, path, value);
+  }
+
+  transport.workers = transport.workers.map((worker) => ({
+    ...worker,
+    profiles: ["reviewer", "researcher"],
+    ...(models && { models }),
+  }));
+}
 
 /**
  * Starting is blocked with `message` and sends nothing until `effort` is
@@ -35,7 +51,7 @@ async function startAfterChoosingEffort(
 ) {
   await panel.user.click(screen.getByRole("button", { name: "Start task" }));
   await screen.findByText(message);
-  assert.equal(startCalls(panel).length, 0);
+  assert.equal(panel.transport.callsFor("start_task").length, 0);
   await selectOption(panel.user, "Reasoning", effort);
   await panel.user.click(screen.getByRole("button", { name: "Start task" }));
 
@@ -146,7 +162,7 @@ test("unknown model metadata keeps generic reasoning choices and accepts custom 
   await screen.findByRole("dialog");
   await enterTask(user, "Use custom model ID");
   await pasteText(user, screen.getByLabelText("Model"), "custom-model");
-  assert.ok(screen.getByText(/Reasoning support for this model is unknown/));
+  screen.getByText(/Reasoning support for this model is unknown/);
   await selectOption(user, "Reasoning", "high");
   await user.click(screen.getByRole("button", { name: "Start task" }));
 
@@ -203,16 +219,12 @@ test("Advanced task validates effort before submission and keeps it through appr
   await update({ models: [noEffortDefault] });
   await user.click(answer);
 
-  await waitFor(() => {
-    const confirmed = transport.calls.find(
-      (call) => call.name === "start_task" && call.args.project_answer,
-    );
-
-    assert.deepEqual(confirmed?.args, {
+  await waitFor(() =>
+    assert.deepEqual(transport.callsFor("start_task")[1]?.args, {
       ...args,
       project_answer: { action: "allow", request_id: "ask", servers: false },
-    });
-  });
+    }),
+  );
 });
 
 test("model selection updates role and provider defaults while preserving explicit drafts", async (t) => {
@@ -284,16 +296,10 @@ test("Start waits for the project's workers, which say whether the model's provi
       "models.profiles.reviewer.model": "fixture:fixture-model",
     });
 
-    // The project's read waits until the test releases it.
-    const { tool } = transport;
+    transport.handlers.list_workers = async ({ repository }) => {
+      if (repository) await held.promise;
 
-    transport.tool = async <T>(
-      name: string,
-      args: Record<string, unknown> = {},
-    ) => {
-      if (name === "list_workers" && args.repository) await held.promise;
-
-      return tool.call(transport, name, args) as Promise<T>;
+      return transport.workers;
     };
   });
 

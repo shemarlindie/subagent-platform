@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { expect } from "vitest";
 
 import type { Question } from "../../src/panel/app/state/types.ts";
@@ -29,9 +28,7 @@ function ask(transport: FakeTransport, questions: Question[]) {
 }
 
 function submissions(transport: FakeTransport) {
-  return transport.calls
-    .filter((call) => call.name === "respond")
-    .map((call) => call.args);
+  return transport.callsFor("respond").map((call) => call.args);
 }
 
 test("a custom answer replaces a single choice", async (t) => {
@@ -144,21 +141,12 @@ test("unsent question answers survive switching tasks and clear once sent", asyn
       },
     ]);
 
-    // Like the service, answering resolves the request, so the form unmounts.
-    const original = transport.tool.bind(transport);
+    transport.handlers.respond = () => {
+      const [answered] = transport.tasks;
+      assert.ok(answered);
+      transport.tasks[0] = { ...answered, pending_input: undefined };
 
-    transport.tool = async <T>(
-      name: string,
-      args: Record<string, unknown> = {},
-    ): Promise<T> => {
-      if (name === "respond") {
-        const [answered] = transport.tasks;
-
-        assert.ok(answered);
-        transport.tasks[0] = { ...answered, pending_input: undefined };
-      }
-
-      return original<T>(name, args);
+      return {};
     };
   });
 
@@ -231,7 +219,7 @@ test("keyboard focus follows the stacked question cards", async (t) => {
     "TOML{Enter}",
   );
 
-  assert.ok(screen.getByText("Question 2 of 2"));
+  screen.getByText("Question 2 of 2");
 
   expect(document.activeElement).toBe(
     screen.getByRole("radio", { name: "All" }),

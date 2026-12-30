@@ -1,5 +1,8 @@
 import { readFile } from "node:fs/promises";
 
+import type { Page } from "@playwright/test";
+
+import { openAdvancedTask } from "./console-actions.ts";
 import { expect, test, waitForMotionToFinish } from "./fixtures.ts";
 
 test("About loads diagnostics on demand and rechecks the CLI", async ({
@@ -151,6 +154,9 @@ test("settings reject invalid values, reset sections and confirm discarding edit
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(prefix).toHaveValue("browser/");
 
+  await page.reload();
+  await expect(prefix).toHaveValue("browser/");
+
   // Reset restores the section's defaults, which saving keeps.
   await page
     .getByRole("button", { name: "Reset to defaults", exact: true })
@@ -211,13 +217,8 @@ test("profiles preview provider changes and the open composer inherits them afte
 test("advanced task options set the task's model and permission policy", async ({
   consolePage: page,
 }) => {
-  await page.getByRole("button", { name: "More ways to start a task" }).click();
-  await page.getByRole("menuitem", { name: /Advanced task/ }).click();
+  await openAdvancedTask(page, "Ask nothing [fixture:permission tool=Bash]");
   const dialog = page.getByRole("dialog");
-
-  await dialog
-    .getByLabel("Description", { exact: true })
-    .fill("Ask nothing [fixture:permission tool=Bash]");
 
   const model = dialog.getByRole("combobox", { name: "Model", exact: true });
   await model.click();
@@ -311,15 +312,13 @@ test("custom instructions save under a worker profile and stay with the tasks it
   ).toBeVisible();
 
   await page.getByRole("textbox", { name: "Task message" }).press("Escape");
-  await page.getByRole("button", { name: "More ways to start a task" }).click();
-  await page.getByRole("menuitem", { name: /Advanced task/ }).click();
+  await openAdvancedTask(page, "Review");
   const dialog = page.getByRole("dialog");
 
   await expect(
     dialog.getByRole("combobox", { name: "Profile", exact: true }),
   ).toHaveText("Reviewer");
 
-  await dialog.getByLabel("Description", { exact: true }).fill("Review");
   await dialog.getByRole("button", { name: "Start task", exact: true }).click();
 
   await page.getByRole("tab", { name: "Details" }).click();
@@ -331,6 +330,26 @@ test("custom instructions save under a worker profile and stay with the tasks it
   await expect(fact.locator("dd")).toHaveText(text);
 });
 
+function transferControls(page: Page) {
+  return {
+    taskTab: page.getByRole("tab", { name: /^Task defaults/ }),
+    transferTab: page.getByRole("tab", {
+      name: "Import and export",
+      exact: true,
+    }),
+    copy: page.getByRole("button", { name: "Copy JSON", exact: true }),
+    saveFile: page.getByRole("button", { name: "Export file", exact: true }),
+    paste: page.getByRole("textbox", {
+      name: "Paste copied settings",
+      exact: true,
+    }),
+    importButton: page.getByRole("button", {
+      name: "Import settings",
+      exact: true,
+    }),
+  };
+}
+
 test("settings copy as JSON and import from pasted text", async ({
   consolePage: page,
 }) => {
@@ -340,56 +359,31 @@ test("settings copy as JSON and import from pasted text", async ({
 
   const prefix = page.locator("#setting-task-worktree_branch_prefix");
 
-  const taskTab = page.getByRole("tab", { name: /^Task defaults/ });
-
-  const transferTab = page.getByRole("tab", {
-    name: "Import and export",
-    exact: true,
-  });
+  const { taskTab, transferTab, copy, saveFile, paste, importButton } =
+    transferControls(page);
 
   await expect(prefix).toHaveValue("agent/");
-
-  const copyButton = page.getByRole("button", {
-    name: "Copy JSON",
-    exact: true,
-  });
-
-  const saveFileButton = page.getByRole("button", {
-    name: "Export file",
-    exact: true,
-  });
-
-  const paste = page.getByRole("textbox", {
-    name: "Paste copied settings",
-    exact: true,
-  });
-
-  const importButton = page.getByRole("button", {
-    name: "Import settings",
-    exact: true,
-  });
-
-  await expect(copyButton).not.toBeVisible();
-  await expect(saveFileButton).not.toBeVisible();
+  await expect(copy).not.toBeVisible();
+  await expect(saveFile).not.toBeVisible();
 
   // Transfer cannot drop an unsaved draft or copy older saved values.
   await prefix.fill("draft/");
   await transferTab.click();
   await paste.fill("{}");
-  await expect(copyButton).toBeDisabled();
-  await expect(saveFileButton).toBeDisabled();
+  await expect(copy).toBeDisabled();
+  await expect(saveFile).toBeDisabled();
   await expect(importButton).toBeDisabled();
   await taskTab.click();
-  await expect(copyButton).not.toBeVisible();
+  await expect(copy).not.toBeVisible();
   await prefix.fill("agent/");
   await transferTab.click();
   await expect(paste).toHaveValue("{}");
-  await expect(copyButton).toBeEnabled();
-  await expect(saveFileButton).toBeEnabled();
+  await expect(copy).toBeEnabled();
+  await expect(saveFile).toBeEnabled();
   await expect(importButton).toBeEnabled();
 
   // Copy writes the saved defaults as a versioned export.
-  await copyButton.click();
+  await copy.click();
 
   await expect(
     page.getByRole("status").filter({ hasText: "Copied" }),
@@ -441,7 +435,7 @@ test("settings copy as JSON and import from pasted text", async ({
     });
   });
 
-  await copyButton.click();
+  await copy.click();
 
   const manualCopy = page.getByRole("textbox", {
     name: "Couldn't copy automatically. Select and copy these settings.",
@@ -499,22 +493,7 @@ test("pending imports protect settings edits and failures restore editing", asyn
 
   const workspace = page.locator("#setting-task-workspace_strategy");
 
-  const taskTab = page.getByRole("tab", { name: /^Task defaults/ });
-
-  const transferTab = page.getByRole("tab", {
-    name: "Import and export",
-    exact: true,
-  });
-
-  const paste = page.getByRole("textbox", {
-    name: "Paste copied settings",
-    exact: true,
-  });
-
-  const importButton = page.getByRole("button", {
-    name: "Import settings",
-    exact: true,
-  });
+  const { taskTab, transferTab, paste, importButton } = transferControls(page);
 
   const document = JSON.stringify({
     format: 2,
@@ -584,38 +563,25 @@ test("exporting settings reports failures, then downloads the file in the browse
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.setViewportSize({ width: 360, height: 1000 });
 
-  await page
-    .getByRole("tab", { name: "Import and export", exact: true })
-    .click();
+  const { transferTab, copy, saveFile, paste, importButton } =
+    transferControls(page);
 
-  const saveFile = page.getByRole("button", {
-    name: "Export file",
-    exact: true,
-  });
-
-  const copy = page.getByRole("button", { name: "Copy JSON", exact: true });
-
-  const paste = page.getByRole("textbox", {
-    name: "Paste copied settings",
-    exact: true,
-  });
-
-  const importButton = page.getByRole("button", {
-    name: "Import settings",
-    exact: true,
-  });
-
+  await transferTab.click();
   await paste.fill("{}");
-  await saveFile.click();
 
-  await expect(
-    page.getByRole("button", { name: "Saving…", exact: true }),
-  ).toBeDisabled();
+  try {
+    await saveFile.click();
 
-  await expect(copy).toBeDisabled();
-  await expect(importButton).toBeDisabled();
-  expect(exports).toBe(1);
-  pending.resolve();
+    await expect(
+      page.getByRole("button", { name: "Saving…", exact: true }),
+    ).toBeDisabled();
+
+    await expect(copy).toBeDisabled();
+    await expect(importButton).toBeDisabled();
+    expect(exports).toBe(1);
+  } finally {
+    pending.resolve();
+  }
 
   await expect(page.getByRole("alert")).toContainText("The export failed.");
   await expect(page.getByRole("alert")).toContainText("Use Copy JSON instead.");

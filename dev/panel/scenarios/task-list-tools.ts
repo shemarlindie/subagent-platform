@@ -7,15 +7,20 @@ import {
 } from "../../../src/core/shared/tasks/read-completed-pages.ts";
 import {
   matchesSearch,
+  panelTask,
   type ReplyExcerpt,
 } from "../../../src/core/shared/tasks/task-list.ts";
 import { blockedOnUser } from "../../../src/core/shared/tasks/wrap-up.ts";
 import { previewArchivedAt } from "./archive-tools.ts";
+import type { PreviewData } from "./live-preview.ts";
+import { withoutOriginalResponses } from "./original-response-tools.ts";
 import { previewPinPosition } from "./pin-tools.ts";
+import { projectsWith } from "./project-scenarios.ts";
+import type { PreviewOptions } from "./tools.ts";
 import { previewReadState } from "./unread-tools.ts";
 
 /** A fixture task's read state, archive time and pin, for `app_list_tasks`. */
-export const previewTaskMarks = (taskId: string) => ({
+const previewTaskMarks = (taskId: string) => ({
   read: previewReadState(taskId),
   archivedAt: previewArchivedAt(taskId),
   pinPosition: previewPinPosition(taskId),
@@ -183,4 +188,42 @@ function pageReadCompleted(
     ...(paging && { read_completed_through: through }),
     ...(paging?.search && { read_completed_matching: matching }),
   };
+}
+
+/** Apply the archive scope and project each task from the same snapshot as Chat. */
+export function previewList(
+  { tasks, taskFor, eventsFor, draftFor }: PreviewData,
+  args: Record<string, unknown>,
+  options: PreviewOptions,
+) {
+  const saved = new Set(
+    projectsWith(options)
+      .filter((row) => !row.inherited)
+      .map((row) => row.repository),
+  );
+
+  return lightList(
+    newestFirst(tasks)
+      .filter(
+        (task) =>
+          listed(task, args) &&
+          (args.archive_root === undefined ||
+            args.archive_root ===
+              ([task.project, task.repository].find(
+                (path) => path && saved.has(path),
+              ) ?? null)),
+      )
+      .map((task) => {
+        const events = withoutOriginalResponses(eventsFor(task.id));
+
+        return panelTask(
+          taskFor(task),
+          events.slice(-200),
+          events.findLast((event) => event.type === "agent.reply"),
+          draftFor(task.id),
+          previewTaskMarks(task.id),
+        );
+      }),
+    args,
+  );
 }

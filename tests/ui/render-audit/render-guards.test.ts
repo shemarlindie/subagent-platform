@@ -1,8 +1,8 @@
-// @vitest-environment jsdom
 // The recorder must load before React DOM. Import sorting keeps a side-effect
 // import in place.
 import "./render-recorder.ts";
 
+import { act } from "@testing-library/react";
 import { expect, test, type TestContext } from "vitest";
 
 import { mountBase } from "./base-state.ts";
@@ -33,9 +33,10 @@ function renders(
 
 const run = (t: TestContext, label: string) => runScenario(t, scenario(label));
 
-test("the guarded components mount in the base state", async (t) => {
+test("the guarded components mount in the task and new-task views", async (t) => {
   const recording = recordRenders();
-  await mountBase(t);
+  const { controller } = await mountBase(t);
+  await act(async () => controller.newTasks.open());
   const mounted = new Set(recording.stop().renders.map(({ name }) => name));
 
   for (const name of [
@@ -51,6 +52,8 @@ test("the guarded components mount in the base state", async (t) => {
     "ChatMessageView",
     "TurnOutcomeRow",
     "ChatNoteRow",
+    "Composer",
+    "NewTaskComposer",
     "MarkdownView",
     "MarkdownPart",
     "GroupCard",
@@ -59,18 +62,16 @@ test("the guarded components mount in the base state", async (t) => {
   }
 });
 
-test("an idle refresh with unchanged data commits and notifies nothing", async (t) => {
-  // A conversation's panel also reads pending updates.
-  for (const label of [
-    "Idle refresh with unchanged data",
-    "Idle refresh with unchanged data (scoped)",
-  ]) {
-    const result = await run(t, label);
+// The scoped view also reads pending updates.
+test.for([
+  "Idle refresh with unchanged data",
+  "Idle refresh with unchanged data (scoped)",
+])("%s commits and notifies nothing", async (label, t) => {
+  const result = await run(t, label);
 
-    expect(result.commits, label).toBe(0);
-    expect(result.renders, label).toEqual([]);
-    expect(result.notifications, label).toBe(0);
-  }
+  expect(result.commits).toBe(0);
+  expect(result.renders).toEqual([]);
+  expect(result.notifications).toBe(0);
 });
 
 test("a streamed delta inside a paragraph commits nothing", async (t) => {
@@ -101,7 +102,7 @@ test("one task's status change renders only its row", async (t) => {
   expect(renders(result.renders, "TaskRow")).toHaveLength(1);
 });
 
-test("storing a Chat message leaves the panel and other timeline rows alone", async (t) => {
+test("storing a Chat message leaves ChatPanel and existing timeline rows alone", async (t) => {
   const result = await run(t, "A Chat message is stored");
   const within = "ChatTimeline";
 
@@ -126,13 +127,15 @@ test("appending Activity with Chat shown leaves the Chat panel alone", async (t)
   expect(renders(result.renders, "ChatPanel")).toEqual([]);
 });
 
-test("unread and host changes leave the shell's pages alone", async (t) => {
+test("unread changes leave the shell alone", async (t) => {
   // The unread count sets the page title without rendering the shell.
   const unread = await run(t, "A task becomes unread");
 
   expect(renders(unread.renders, "TaskRow")).toHaveLength(1);
   expect(renders(unread.renders, "AppShell")).toEqual([]);
+});
 
+test("host changes render the shell and leave its pages alone", async (t) => {
   const host = await run(t, "The host's state changes");
 
   expect(renders(host.renders, "AppShell")).toHaveLength(1);
@@ -160,14 +163,16 @@ test("the selected task's runtime updates one Activity card and no Chat message 
   expect(renders(result.renders, "MessageQueue")).toEqual([]);
 });
 
-test("a keystroke in a composer draft leaves the composer alone", async (t) => {
+test("a keystroke updates the command menu without rendering the task composer", async (t) => {
   const task = await run(t, "A keystroke in the task composer");
   const menu = renders(task.renders, "CommandMenu");
 
   expect(menu).not.toEqual([]);
   expect(menu.filter(({ wasted }) => wasted)).toEqual([]);
   expect(renders(task.renders, "Composer")).toEqual([]);
+});
 
+test("a keystroke updates the new task row without rendering its composer", async (t) => {
   const newTask = await run(t, "A keystroke in the new-task composer");
 
   expect(renders(newTask.renders, "NewTaskRow")).not.toEqual([]);
@@ -180,25 +185,34 @@ test("a dialog's fields render only when their props change", async (t) => {
   // The form renders as its reads finish and its defaults fill in.
   expect(renders(open.renders, "DelegateForm")).not.toEqual([]);
 
+  const fields = [
+    "ProjectField",
+    "DescriptionField",
+    "WorkspaceField",
+    "RevisionField",
+    "ProfileField",
+    "ModelFields",
+    "ApprovalField",
+    "BudgetFields",
+  ];
+
+  for (const field of fields) {
+    expect(renders(open.renders, field, { mount: true }), field).not.toEqual(
+      [],
+    );
+  }
+
   const passedDown = open.renders.filter(
     ({ name, wasted, cause }) =>
-      [
-        "ProjectField",
-        "DescriptionField",
-        "WorkspaceField",
-        "RevisionField",
-        "ProfileField",
-        "ModelFields",
-        "ApprovalField",
-        "BudgetFields",
-      ].includes(name) &&
+      fields.includes(name) &&
       wasted &&
       cause !== "own state, context or store selection",
   );
 
   expect(passedDown).toEqual([]);
+});
 
-  // Closing keeps showing the form for its animation without rendering it.
+test("the form stays idle while its dialog closes", async (t) => {
   const close = await run(t, "Close a dialog");
 
   expect(renders(close.renders, "DialogHost")).not.toEqual([]);

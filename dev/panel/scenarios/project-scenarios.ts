@@ -243,7 +243,7 @@ export const projectsWith = ({
     }));
 
 /** Simulate registration against the folders in the preview. */
-export function registerProject(
+function registerProject(
   path: unknown,
   name: unknown,
   options: PreviewOptions,
@@ -283,3 +283,65 @@ export function registerProject(
 export const notesTimeline = new Timeline("preview-notes-plain", at(39), 39000)
   .add("task.started", { turn: 1 })
   .finish("I grouped the field notes by date and checked the links.");
+
+/** Registration changes the host can apply without deleting any fixture tasks. */
+export function previewProjectTool(
+  name: string,
+  args: Record<string, unknown>,
+  options: PreviewOptions,
+) {
+  if (name === "list_projects") return projectsWith(options);
+
+  if (name === "app_register_project") {
+    return registerProject(args.repository, args.name, options);
+  }
+
+  if (name === "app_rename_project") {
+    if (
+      !projectsWith(options).some(
+        (project) => project.repository === args.repository,
+      )
+    ) {
+      throw new Error("Project is no longer registered");
+    }
+
+    const name = typeof args.name === "string" ? args.name.trim() : "";
+
+    if (!name || name.length > 200) {
+      throw new Error("Project name must contain 1 to 200 characters");
+    }
+
+    return { repository: args.repository, name };
+  }
+
+  const deletesTasks =
+    name === "app_delete_tasks" ||
+    ((name === "app_remove_project" ||
+      name === "app_remove_missing_projects") &&
+      args.delete_tasks);
+
+  if (deletesTasks) {
+    throw new Error(
+      "Task data deletion requires a service; fixture tasks are preserved.",
+    );
+  }
+
+  if (name === "app_remove_missing_projects") {
+    const reviewed = new Set(args.repositories as string[]);
+
+    return {
+      removed: projectsWith(options)
+        .filter((row) => row.missing && reviewed.has(row.repository))
+        .map((row) => row.repository),
+    };
+  }
+
+  if (name === "app_remove_project") {
+    return {
+      repository: args.repository,
+      grant_revision: args.grant_revision ?? null,
+    };
+  }
+
+  return undefined;
+}

@@ -7,7 +7,7 @@ import {
 } from "./scenario-context.ts";
 import { begin, Timeline } from "./timeline.ts";
 
-const pausedTask = new Timeline("preview-speed-paused", at(260), 2700);
+const pausedTask = new Timeline("preview-speed-paused", at(260), 18000);
 begin(pausedTask, ["Grep", "Read"]);
 pausedTask.say("Reading the export job before I change its batch size.");
 

@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { expect } from "vitest";
 
 import { mergeSettings } from "../../src/core/shared/settings/settings-schema.ts";
@@ -37,7 +36,7 @@ test("thread composers default to collapsed and honor explicit or new-task expan
 
   await act(() => controller.selection.select("two"));
   await act(() => controller.selection.select("one"));
-  expect(screen.getByRole("textbox", { name: "Message" })).toBeTruthy();
+  screen.getByRole("textbox", { name: "Message" });
 
   await user.click(screen.getByRole("button", { name: "New task" }));
 
@@ -193,8 +192,7 @@ test("delegation selects support keyboard choice and Escape preserves the draft 
 
   await waitFor(() =>
     assert.equal(
-      transport.calls.find((call) => call.name === "start_task")?.args
-        .worker_profile,
+      transport.callsFor("start_task")[0]?.args.worker_profile,
       "researcher",
     ),
   );

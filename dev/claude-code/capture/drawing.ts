@@ -212,7 +212,8 @@ export async function drawing(
   return frame;
 }
 
-type Step = string | { wait: string; absent?: string; submit?: string };
+type Step =
+  string | { wait: string; absent?: string; submit?: string; back?: string };
 
 /** Use the same CLI controls for capture scenes and dev host links. */
 export async function navigate(
@@ -228,6 +229,18 @@ export async function navigate(
     return tree;
   };
 
+  async function press(target: Element, key: string) {
+    const response = await request("ui_press", {
+      ...target.press,
+      key,
+      press_id: crypto.randomUUID(),
+    });
+
+    if (!response?.handled) {
+      throw new Error("Claude Code missed the press on " + key);
+    }
+  }
+
   let frame: Element | undefined;
 
   for (const step of steps) {
@@ -237,10 +250,22 @@ export async function navigate(
       submit,
     } = typeof step === "string" ? { wait: step } : step;
 
+    let back = typeof step === "string" ? undefined : step.back;
     const deadline = Date.now() + 10000;
 
     for (;;) {
       frame = await render();
+
+      if (frame && back) {
+        const button = find(frame, back);
+
+        if (button) {
+          await press(button, back);
+          back = undefined;
+          continue;
+        }
+      }
+
       const target = frame && find(frame, key);
 
       if (frame && target && !(absent && find(frame, absent))) {
@@ -254,16 +279,7 @@ export async function navigate(
 
           frame = undefined;
         } else if (typeof step === "string") {
-          const press = await request("ui_press", {
-            ...target.press,
-            key,
-            press_id: crypto.randomUUID(),
-          });
-
-          if (!press?.handled) {
-            throw new Error("Claude Code missed the press on " + key);
-          }
-
+          await press(target, key);
           frame = undefined;
         }
 

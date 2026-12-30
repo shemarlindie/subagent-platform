@@ -1,6 +1,7 @@
-// Pure helpers for the panel dev host (host.tsx), kept apart from the
-// component so tests can import them without mounting the page.
-import type { McpUiDisplayMode } from "@modelcontextprotocol/ext-apps/app-bridge";
+import type {
+  McpUiDisplayMode,
+  McpUiHostContext,
+} from "@modelcontextprotocol/ext-apps/app-bridge";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import type { ProviderPolicy } from "../../../src/core/shared/providers/types.ts";
@@ -174,7 +175,21 @@ export function settingsFrom(defaults: Settings, stored: string | null) {
   }
 }
 
-export function parseStyles(text: string): Record<string, string> | undefined {
+export function hostContext(settings: Settings): McpUiHostContext {
+  const variables = parseStyles(settings.styles);
+
+  return {
+    theme: settings.theme,
+    displayMode: settings.displayMode,
+    availableDisplayModes: ["inline", "fullscreen"],
+    platform: "desktop",
+    locale: navigator.language,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ...(variables ? { styles: { variables } } : {}),
+  } as McpUiHostContext;
+}
+
+function parseStyles(text: string): Record<string, string> | undefined {
   try {
     const value = JSON.parse(text);
 

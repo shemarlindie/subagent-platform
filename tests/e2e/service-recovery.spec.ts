@@ -1,3 +1,4 @@
+import { startTask } from "./console-actions.ts";
 import { test as base, expect } from "./fixtures.ts";
 import { startProcessService } from "./process-service.ts";
 import { CONSOLE_TOKEN } from "./server.ts";
@@ -26,13 +27,7 @@ test("recover running and queued tasks and preserve follow-up order after a serv
   consolePage: page,
   processService,
 }) => {
-  await page.getByRole("button", { name: "New task", exact: true }).click();
-
-  await page
-    .getByRole("textbox", { name: "Task message" })
-    .fill("Recover this active task [fixture:wait ms=60000]");
-
-  await page.getByRole("button", { name: "Start task", exact: true }).click();
+  await startTask(page, "Recover this active task [fixture:wait ms=60000]");
   const history = page.getByRole("region", { name: "Chat history" });
   await expect(history).toContainText("Fixture worker running turn 1");
   const composer = page.getByRole("textbox", { name: "Message", exact: true });
@@ -49,13 +44,7 @@ test("recover running and queued tasks and preserve follow-up order after a serv
   await composer.press("ControlOrMeta+Enter");
   await expect(page.getByText("Queued · 2", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "New task", exact: true }).click();
-
-  await page
-    .getByRole("textbox", { name: "Task message" })
-    .fill("Recover the queued task");
-
-  await page.getByRole("button", { name: "Start task", exact: true }).click();
+  await startTask(page, "Recover the queued task");
   const tasks = page.getByRole("complementary", { name: "Delegated tasks" });
 
   await expect(
@@ -106,18 +95,16 @@ test("show that the service is updating while it finishes a running turn", async
   consolePage: page,
   processService,
 }) => {
-  await page.getByRole("button", { name: "New task", exact: true }).click();
+  await startTask(
+    page,
+    "Keep running through the update [fixture:wait ms=60000]",
+  );
 
-  await page
-    .getByRole("textbox", { name: "Task message" })
-    .fill("Keep running through the update [fixture:wait ms=60000]");
-
-  await page.getByRole("button", { name: "Start task", exact: true }).click();
   const history = page.getByRole("region", { name: "Chat history" });
   await expect(history).toContainText("Fixture worker running turn 1");
 
   // A newer plugin's proxy asks the service to hand over.
-  await fetch(`${processService.origin}/api/service/drain`, {
+  const response = await fetch(`${processService.origin}/api/service/drain`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${CONSOLE_TOKEN}`,
@@ -127,5 +114,6 @@ test("show that the service is updating while it finishes a running turn", async
     body: "{}",
   });
 
+  expect(response.status).toBe(202);
   await expect(page.getByRole("button", { name: "Updating…" })).toBeVisible();
 });

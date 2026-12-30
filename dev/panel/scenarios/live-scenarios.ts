@@ -88,7 +88,7 @@ const liveStates: {
   {
     title: "Live: running a hook",
     status: "Hook · Run lint",
-    timeline: liveTimeline("hook", 1700).sdk({
+    timeline: liveTimeline("hook", 17100).sdk({
       type: "system",
       subtype: "hook_started",
       hook_id: "preview-live-hook",
@@ -101,7 +101,7 @@ const liveStates: {
     // The heartbeat is history only, so it can't outlast the hook.
     status: "Running Bash · npm run lint",
     timeline: (() => {
-      const timeline = liveTimeline("hook-heartbeat", 2000);
+      const timeline = liveTimeline("hook-heartbeat", 17200);
       const id = timeline.toolStart("Bash", { command: "npm run lint" });
 
       return timeline.sdk({
@@ -117,7 +117,7 @@ const liveStates: {
   {
     title: "Live: background task",
     status: "Background task",
-    timeline: liveTimeline("background", 1800).sdk({
+    timeline: liveTimeline("background", 17300).sdk({
       type: "system",
       subtype: "task_started",
       task_id: "preview-live-bg",
@@ -127,7 +127,7 @@ const liveStates: {
   {
     title: "Live: provider failure",
     status: "Context compaction failed",
-    timeline: liveTimeline("failure", 1900).sdk({
+    timeline: liveTimeline("failure", 17400).sdk({
       type: "system",
       subtype: "status",
       status: null,
@@ -137,7 +137,7 @@ const liveStates: {
   },
 ];
 
-export const statusTimelines = liveStates.map((live) => live.timeline);
+const statusTimelines = liveStates.map((live) => live.timeline);
 
 // --- A reply streaming in: the preview's draft grows with time since load ----
 const streaming = liveTimeline("streaming", 2200).tool(

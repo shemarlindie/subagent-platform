@@ -1,11 +1,9 @@
-// @vitest-environment jsdom
-import { expect } from "vitest";
+import { expect, type TestContext } from "vitest";
 
 import {
   act,
   assert,
   assertAbsent,
-  configureProjectRegistration,
   pasteText,
   screen,
   setup,
@@ -13,7 +11,11 @@ import {
   waitFor,
   within,
 } from "./panel-test-support.ts";
-import { holdProjectPicker } from "./project-picker-test-harness.ts";
+import {
+  configureProjectRegistration,
+  holdProjectPicker,
+  type RegistrationOptions,
+} from "./project-picker-test-harness.ts";
 
 // The pinned Manage projects… action is always listed, so count only projects.
 const projectOptions = () =>
@@ -33,7 +35,7 @@ test("project picker uses accessible options, changes scope by keyboard, and pre
   await waitFor(() => expect(document.activeElement).toBe(search));
   await user.type(search, "/REPO/A");
   expect(projectOptions()).toHaveLength(1);
-  expect(screen.getByRole("option", { name: /^a/ })).toBeTruthy();
+  screen.getByRole("option", { name: /^a/ });
   await user.keyboard("{Enter}");
 
   await waitFor(() =>
@@ -69,71 +71,58 @@ test("project picker uses accessible options, changes scope by keyboard, and pre
   );
 });
 
-test("browsing a folder fills the project draft without granting access", async (t) => {
-  const { controller, transport, user } = await setup(
+async function openAddProject(t: TestContext, options: RegistrationOptions) {
+  const panel = await setup(
     t,
-    (transport) =>
-      configureProjectRegistration(transport, { picked: "/repo/picked" }),
+    (transport) => configureProjectRegistration(transport, options),
     { view: "dialogs" },
   );
 
   act(() => {
-    void controller.projects.add();
+    void panel.controller.projects.add();
   });
 
-  const dialog = await screen.findByRole("dialog");
-  await user.click(within(dialog).getByRole("button", { name: "Browse…" }));
+  return { ...panel, dialog: within(await screen.findByRole("dialog")) };
+}
+
+test("browsing a folder fills the project draft without granting access", async (t) => {
+  const { transport, user, dialog } = await openAddProject(t, {
+    picked: "/repo/picked",
+  });
+
+  await user.click(dialog.getByRole("button", { name: "Browse…" }));
 
   await waitFor(() =>
     assert.equal(
-      within(dialog).getByLabelText<HTMLInputElement>("Folder path").value,
+      dialog.getByLabelText<HTMLInputElement>("Folder path").value,
       "/repo/picked",
     ),
   );
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "app_register_project")
-      .length,
-    0,
-  );
+  expect(transport.callsFor("app_register_project")).toHaveLength(0);
 
-  await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await user.click(dialog.getByRole("button", { name: "Cancel" }));
   await waitFor(() => assertAbsent(screen.queryByRole("dialog")));
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "app_register_project")
-      .length,
-    0,
-  );
+  expect(transport.callsFor("app_register_project")).toHaveLength(0);
 });
 
 test("project registration errors preserve the draft and do not change the selected project", async (t) => {
-  const { controller, transport, user } = await setup(
-    t,
-    (transport) =>
-      configureProjectRegistration(transport, {
-        registerError: "Use repository root",
-      }),
-    { view: "dialogs" },
-  );
-
-  act(() => {
-    void controller.projects.add();
+  const { controller, transport, user, dialog } = await openAddProject(t, {
+    registerError: "Use repository root",
   });
-
-  const dialog = await screen.findByRole("dialog");
 
   await pasteText(
     user,
-    within(dialog).getByLabelText("Folder path"),
+    dialog.getByLabelText("Folder path"),
     "/repo/invalid/src",
   );
 
-  await user.click(within(dialog).getByRole("button", { name: "Add project" }));
+  await user.click(dialog.getByRole("button", { name: "Add project" }));
   await screen.findByText("Use repository root");
 
   assert.equal(
-    within(dialog).getByLabelText<HTMLInputElement>("Folder path").value,
+    dialog.getByLabelText<HTMLInputElement>("Folder path").value,
     "/repo/invalid/src",
   );
 
@@ -161,11 +150,7 @@ test("a chat project hint prefills registration without registering it automatic
     "/repo/chat-project",
   );
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "app_register_project")
-      .length,
-    0,
-  );
+  expect(transport.callsFor("app_register_project")).toHaveLength(0);
 
   await user.click(within(dialog).getByRole("button", { name: "Add project" }));
 
@@ -175,30 +160,19 @@ test("a chat project hint prefills registration without registering it automatic
 });
 
 test("folder picker failure keeps manual entry available", async (t) => {
-  const { controller, transport, user } = await setup(
-    t,
-    (transport) =>
-      configureProjectRegistration(transport, {
-        browseError: "Native folder picker unavailable",
-      }),
-    { view: "dialogs" },
-  );
-
-  act(() => {
-    void controller.projects.add();
+  const { transport, user, dialog } = await openAddProject(t, {
+    browseError: "Native folder picker unavailable",
   });
 
-  const dialog = await screen.findByRole("dialog");
-  await user.click(within(dialog).getByRole("button", { name: "Browse…" }));
-  await within(dialog).findByText("Native folder picker unavailable");
-  const path = within(dialog).getByLabelText("Folder path");
+  await user.click(dialog.getByRole("button", { name: "Browse…" }));
+  await dialog.findByText("Native folder picker unavailable");
+  const path = dialog.getByLabelText("Folder path");
   await pasteText(user, path, "/repo/manual-fallback");
-  await user.click(within(dialog).getByRole("button", { name: "Add project" }));
+  await user.click(dialog.getByRole("button", { name: "Add project" }));
 
   await waitFor(() =>
     assert.equal(
-      transport.calls.find((call) => call.name === "app_register_project")?.args
-        .repository,
+      transport.callsFor("app_register_project")[0]?.args.repository,
       "/repo/manual-fallback",
     ),
   );
@@ -244,9 +218,5 @@ test("a delayed native folder selection cannot overwrite a new project dialog af
 
   assert.equal(path.value, "/repo/new-draft");
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "app_register_project")
-      .length,
-    0,
-  );
+  expect(transport.callsFor("app_register_project")).toHaveLength(0);
 });

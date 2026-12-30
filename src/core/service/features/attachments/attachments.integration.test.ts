@@ -24,12 +24,12 @@ import {
   linkedFile,
   testDirectoryLinks,
 } from "../../../../../tests/support/links.ts";
+import { captureServiceLog } from "../../../../../tests/support/logs.ts";
 import { AttachmentError } from "../../../shared/attachments/attachment-error.ts";
 import {
   ATTACHMENT_LIMITS,
   type AttachmentPage,
 } from "../../../shared/attachments/model.ts";
-import { configureLogging, flushLogs } from "../../platform/logging/logger.ts";
 import { callTool } from "../../platform/server/tools.ts";
 import { Projects } from "../projects/projects.ts";
 import type { RunContext } from "../providers/types.ts";
@@ -56,27 +56,6 @@ const commit = (repo: string) =>
     "-qam",
     "change",
   );
-
-/** Writes service logs under dir for the test, and reads back the records with an event prefix. */
-function captureLogs(dir: string) {
-  const path = join(dir, "service.jsonl");
-  configureLogging(path);
-
-  onTestFinished(async () => {
-    await flushLogs();
-    configureLogging(undefined);
-  });
-
-  return async (prefix: string) => {
-    await flushLogs();
-
-    return (await readFile(path, "utf8"))
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as Record<string, unknown>)
-      .filter((record) => String(record.event).startsWith(prefix));
-  };
-}
 
 /** The task folders under the attachments root. */
 async function taskFolders(root: string) {
@@ -672,7 +651,7 @@ test.skipIf(process.getuid?.() === 0)(
   "the sweep logs a folder it can't remove and goes on to the next",
   async () => {
     const { c, dir } = await setup();
-    const logs = captureLogs(dir);
+    const { records } = captureServiceLog(dir);
     const root = join(dir, "tasks");
     const stuck = `task_${randomUUID()}`;
     const orphan = `task_${randomUUID()}`;
@@ -692,7 +671,10 @@ test.skipIf(process.getuid?.() === 0)(
     assert.deepEqual(await taskFolders(root), [stuck]);
 
     assert.deepEqual(
-      (await logs("task_data.")).map((r) => [r.event, r.task_id]).sort(),
+      (await records())
+        .filter((record) => String(record.event).startsWith("task_data."))
+        .map((r) => [r.event, r.task_id])
+        .sort(),
       [
         ["task_data.orphan_removed", orphan],
         ["task_data.remove_failed", stuck],
