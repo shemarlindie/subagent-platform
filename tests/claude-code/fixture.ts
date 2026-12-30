@@ -250,13 +250,13 @@ export async function openPane($: Engine, on: On) {
     await ui.press({ key });
   }
 
-  function scrollUp() {
+  function scroll(by: number) {
     return $.ui.scroll({
       requestId: "delegated-work",
       component: "Pane",
       origin: { kind: "person" },
-      by: -8,
-      offset: 2,
+      by,
+      offset: by > 0 ? 10 : 2,
       contentRows: 54,
       bodyRows: 44,
     });
@@ -268,7 +268,7 @@ export async function openPane($: Engine, on: On) {
     waitFor,
     reply,
     reads,
-    scrollUp,
+    scroll,
     removal,
     approvals,
     otherTasks,

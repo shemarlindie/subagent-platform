@@ -1,6 +1,4 @@
-import type { SettingsDocument } from "../../../../../panel/app/state/types.ts";
 import {
-  changes,
   editCount,
   editedSections,
   fieldName,
@@ -13,6 +11,10 @@ import {
   type SettingSection,
   type Values,
 } from "../../../../../panel/features/settings/settings-layout.ts";
+import {
+  saveSettings,
+  type SavedSettings,
+} from "../../../../../panel/features/settings/settings-submission.ts";
 import type { Panel } from "../../runtime/panel.ts";
 import { view } from "../../ui/view.ts";
 
@@ -39,8 +41,6 @@ const SAVED = "page:saved";
 const CHECKED = "page:checked";
 export const DISCARDING = "page:discarding";
 
-type Saved = { opened: SettingsDocument["values"]; values: Values };
-
 /** The open document, and its form as edited and as last saved. */
 function formValues({
   controller,
@@ -59,7 +59,7 @@ function formValues({
     if (name in initial && typeof value === "string") form[name] = value;
   }
 
-  const saved = local.get<Saved>(SAVED);
+  const saved = local.get<SavedSettings>(SAVED);
   const baseline = saved?.opened === values ? saved.values : initial;
 
   const total = sections.reduce(
@@ -181,24 +181,16 @@ export function settingsForm() {
 
       local.set(CHECKED, Boolean(refused));
       if (refused) return refused.group ?? refused.id;
-      const set = changes(sections, current.form, current.baseline);
 
-      return controller.submit(
-        async () => {
-          if (Object.keys(set).length) {
-            await controller.tool("update_settings", { set });
-          }
-        },
-        false,
-        () => {
-          local.hold(SAVED, {
-            opened: settings.values,
-            values: current.form,
-          } satisfies Saved);
-
+      return saveSettings(
+        controller,
+        settings,
+        current.form,
+        current.baseline,
+        (saved) => {
+          local.hold(SAVED, saved);
           local.set(DISCARDING, false);
         },
-        false,
       );
     },
   };

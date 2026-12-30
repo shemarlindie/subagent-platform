@@ -2,6 +2,7 @@ import { unsupportedEffortWarning } from "../../../../../core/shared/settings/se
 import type { SettingsSearchMatch } from "../../../../../panel/features/settings/search/settings-search.ts";
 import {
   fieldName,
+  helpText,
   type ModelScope,
 } from "../../../../../panel/features/settings/settings-layout.ts";
 import { Choice } from "../../ui/choice.tsx";
@@ -12,7 +13,6 @@ import { Field } from "../../ui/field.tsx";
 import { Labeled } from "../../ui/labeled.tsx";
 import { Section } from "../../ui/section.tsx";
 import { view } from "../../ui/view.ts";
-import { helpText } from "./setting-row.tsx";
 import type { SettingsForm } from "./settings-form.ts";
 
 /** A scope, and what a search found in it. */

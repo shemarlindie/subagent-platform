@@ -1,5 +1,5 @@
 import { Box, Svg, Text } from "./elements.ts";
-import { motion } from "./motion.ts";
+import { PULSE } from "./motion.ts";
 import { STATUS_COLORS } from "./status-colors.ts";
 import { isTerminal } from "./view.ts";
 
@@ -53,14 +53,12 @@ export function Dot({ tone, still }: DotProps) {
     );
   }
 
-  const animation = motion("50% { opacity: .3 }", 1600, "ease-in-out");
-
   return (
     <Svg
       alt=""
       width={8}
       height={8}
-      source={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 8 8" fill="${color}">${animation}<circle class="moving" r="4"/></svg>`}
+      source={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 8 8" fill="${color}">${PULSE}<circle class="moving" r="4"/></svg>`}
     />
   );
 }

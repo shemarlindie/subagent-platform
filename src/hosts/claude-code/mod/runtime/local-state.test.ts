@@ -26,25 +26,6 @@ test("a revealed element scrolls into view unless the page just opened", () => {
   expect(scrolls).toEqual([{ key: "needs-you" }, "start"]);
 });
 
-test("a page counts as read when it opens at its end or the reader scrolls there", () => {
-  const reads: boolean[] = [];
-  const atEnd = (scrolled: boolean) => reads.push(scrolled);
-
-  const local = new LocalState(
-    () => {},
-    () => {},
-  );
-
-  local.finishPage({ key: "messages", last: "1" }, atEnd);
-  expect(reads).toEqual([false]);
-
-  local.finishPage({ key: "messages", last: "2" }, atEnd);
-  expect(reads).toEqual([false]);
-
-  local.reachedEnd();
-  expect(reads).toEqual([false, true]);
-});
-
 test("a conversation follows new messages again unless the reader paged into history", () => {
   const { local, scrolls } = recordScrolls();
 

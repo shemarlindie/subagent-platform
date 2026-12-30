@@ -21,7 +21,7 @@ import type {
   Filter,
   Task,
 } from "../../../../../panel/features/tasks/types.ts";
-import { Action, actionPress } from "../../ui/action.tsx";
+import { Action } from "../../ui/action.tsx";
 import { Dot } from "../../ui/dot.tsx";
 import { Box, Button, Select, Text } from "../../ui/elements.ts";
 import { Tooltip } from "../../ui/tooltip.tsx";
@@ -105,7 +105,7 @@ export const openAllConversations = () => keepListOpen().allChats();
 
 /** Chat choices come from task history, global choices from approved projects. */
 export function ProjectSelect() {
-  const { controller, state } = view();
+  const { state } = view();
   if (!state.projectsLoaded) return null;
   const { chatProject, tasks, projects, readCompleted } = state;
 
@@ -137,7 +137,7 @@ export function ProjectSelect() {
       key="Project"
       value={listProject(state) ?? ""}
       options={options}
-      onSelect={(value) => controller.run(() => openProject(value))}
+      onSelect={openProject}
     />
   );
 }
@@ -162,13 +162,11 @@ function HiddenProjectInput() {
         text="Open the next task that needs input"
       >
         <Button
-          key="hidden-project-input"
+          id="hidden-project-input"
           plain
           label={hidden.label}
-          onPress={actionPress(
-            () => openProjectRequest(controller, hidden.id),
-            disabled,
-          )}
+          disabled={disabled}
+          onPress={() => openProjectRequest(controller, hidden.id)}
         >
           <Box
             alignItems="center"
@@ -189,7 +187,7 @@ function HiddenProjectInput() {
 
 /** Lists this conversation's tasks or every conversation's. */
 function ConversationSelect() {
-  const { controller, state, showSession } = view();
+  const { state, showSession } = view();
 
   return (
     <Select
@@ -199,8 +197,8 @@ function ConversationSelect() {
         { value: "this", label: "This conversation" },
         { value: "all", label: "All conversations" },
       ]}
-      onSelect={(value) => {
-        if (value === "all") controller.run(openAllConversations);
+      onSelect={async (value) => {
+        if (value === "all") await openAllConversations();
         else if (!state.conversation) showSession();
       }}
     />

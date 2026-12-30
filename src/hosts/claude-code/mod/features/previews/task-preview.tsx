@@ -2,7 +2,7 @@ import type { PreviewTask } from "../../../../../core/shared/tasks/task-previews
 import { errorMessage } from "../../../../../panel/shared/utils/error-message.ts";
 import { PANE_TITLE } from "../../runtime/host.ts";
 import type { Previews } from "../../runtime/previews.ts";
-import { actionPress, IconAction } from "../../ui/action.tsx";
+import { IconAction } from "../../ui/action.tsx";
 import { Box, Button, Text } from "../../ui/elements.ts";
 import { view } from "../../ui/view.ts";
 import { TaskDot } from "../tasks/task-dot.tsx";
@@ -31,15 +31,15 @@ function TaskPreview({ task, previews, padding, margin }: TaskPreviewProps) {
         {...margin}
       >
         <Button
-          key="open-task"
+          id="open-task"
           plain
           label={[task.title, task.unread && "Unread", task.label]
             .filter(Boolean)
             .join(", ")}
-          onPress={actionPress(async () => {
+          onPress={async () => {
             if (!previews.task(task.id)) return;
             await Promise.all([host.openPane(), showTask(task.id, true)]);
-          })}
+          }}
         >
           <Box
             flexDirection="column"

@@ -1,8 +1,8 @@
 import type { RenderChildren } from "claude-code";
 
-import { IconAction, type PressProps } from "./action.tsx";
+import { IconAction } from "./action.tsx";
 import { Card } from "./card.tsx";
-import { Box, Text } from "./elements.ts";
+import { Box, Text, type PressProps } from "./elements.ts";
 import { Icon } from "./icon.tsx";
 import { Marked } from "./marked.tsx";
 

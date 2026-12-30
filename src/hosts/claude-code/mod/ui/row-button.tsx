@@ -1,7 +1,6 @@
 import type { RenderChildren } from "claude-code";
 
-import { actionPress, type PressProps } from "./action.tsx";
-import { Box, Button, Text } from "./elements.ts";
+import { Box, Button, Text, type PressProps } from "./elements.ts";
 import { MARK_COLUMNS } from "./marked.tsx";
 import { isTerminal, view } from "./view.ts";
 
@@ -21,23 +20,11 @@ export type RowButtonProps = PressProps & {
  * A whole row to press, with room around its content for the hover fill. Task
  * list pages depend on its height. See `features/tasks/list-pages.ts`.
  */
-export const RowButton = ({
-  id,
-  label,
-  disabled,
-  onPress,
-  children,
-  flush,
-}: RowButtonProps) => {
+export const RowButton = ({ children, flush, ...press }: RowButtonProps) => {
   const inset = flush && view().surface === "desktop" ? 0.5 : undefined;
 
   const button = (
-    <Button
-      key={id}
-      label={label}
-      plain
-      onPress={actionPress(onPress, disabled)}
-    >
+    <Button {...press} plain>
       <Box
         paddingX={inset ?? "xs"}
         paddingY="sm"

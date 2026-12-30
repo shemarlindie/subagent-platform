@@ -11,6 +11,7 @@ import {
   parsePersistedDialogs,
   persistedDialogId,
   persistedDialogIds,
+  sameDialogReference,
   type PersistedDialogId,
 } from "./state/persistence/dialog-persistence.ts";
 import type {
@@ -35,7 +36,7 @@ const keys = {
   section: "dw_section",
 } as const;
 
-const DIALOG_STORAGE_KEY = "subagent-platform.dialog.v1";
+export const DIALOG_STORAGE_KEY = "subagent-platform.dialog.v1";
 
 const DIALOG_CHAT_STORAGE_KEY = "subagent-platform.dialog-chat.v1";
 
@@ -146,15 +147,44 @@ function readDialogs(storage?: Storage): PersistedDialog[] {
   }
 }
 
-type SavedDialogStack = Pick<PersistedUiState, "dialogs" | "dialogChat">;
+export type SavedDialogStack = Pick<PersistedUiState, "dialogs" | "dialogChat">;
 
-function readDialogStack(storage?: Storage): SavedDialogStack {
+type DialogChange = "open" | "edit" | "close";
+
+/** Capture ownership at the time of the edit, even if its write waits for typing to pause. */
+export type DialogStore = {
+  read(): SavedDialogStack;
+  prepare(stack: SavedDialogStack, change: DialogChange): () => void;
+};
+
+export function readDialogStack(storage?: Storage): SavedDialogStack {
   const dialogs = readDialogs(storage);
   const chat = readString(storage, DIALOG_CHAT_STORAGE_KEY);
 
   return {
     ...(dialogs.length ? { dialogs } : {}),
     ...(dialogs.length && chat ? { dialogChat: chat } : {}),
+  };
+}
+
+function browserDialogs(storage?: Storage): DialogStore {
+  return {
+    read: () => readDialogStack(storage),
+    prepare: (stack) => () => {
+      const dialogs = stack.dialogs ?? [];
+
+      writeString(
+        storage,
+        DIALOG_STORAGE_KEY,
+        dialogs.length ? JSON.stringify(dialogs) : undefined,
+      );
+
+      writeString(
+        storage,
+        DIALOG_CHAT_STORAGE_KEY,
+        dialogs.length ? stack.dialogChat : undefined,
+      );
+    },
   };
 }
 
@@ -165,11 +195,25 @@ function sameStack(a: SavedDialogStack, b: SavedDialogStack) {
   );
 }
 
-function dialogStackIdentity({ dialogs = [], dialogChat }: SavedDialogStack) {
-  return JSON.stringify({
-    dialogChat,
-    dialogs: dialogs.map(({ draft: _draft, ...dialog }) => dialog),
-  });
+function dialogChange(
+  previous: SavedDialogStack,
+  stack: SavedDialogStack,
+): DialogChange {
+  const { dialogs, dialogChat } = stack;
+  if (!dialogs?.length) return "close";
+
+  if (
+    dialogChat !== previous.dialogChat ||
+    dialogs.some(
+      (dialog, index) =>
+        !sameDialogReference(previous.dialogs?.[index], dialog),
+    )
+  ) {
+    return "open";
+  }
+
+  // Dismissing a dialog can reveal an older one from the same stack.
+  return dialogs.length === previous.dialogs?.length ? "edit" : "close";
 }
 
 /**
@@ -178,37 +222,13 @@ function dialogStackIdentity({ dialogs = [], dialogChat }: SavedDialogStack) {
  * edits wait for typing to pause. Panels can share the storage, so a panel
  * clears only a stack it saved or reopened.
  */
-function storedDialogs(storage?: Storage) {
-  let persisted = readDialogStack(storage);
+function storedDialogs(storage?: Storage, store = browserDialogs(storage)) {
+  let persisted = store.read();
   let persistedSettingsSection = settingsSection(
     readString(storage, SETTINGS_SECTION_STORAGE_KEY),
   );
   const dialogSave = deferredSave();
   let current: SavedDialogStack = {};
-
-  const saveDialogs = (stack: SavedDialogStack) => {
-    const dialogs = stack.dialogs ?? [];
-
-    // Another panel may have replaced the stack since we opened it.
-    const previous = persisted;
-    persisted = stack;
-
-    if (!dialogs.length && !sameStack(readDialogStack(storage), previous)) {
-      return;
-    }
-
-    writeString(
-      storage,
-      DIALOG_STORAGE_KEY,
-      dialogs.length ? JSON.stringify(dialogs) : undefined,
-    );
-
-    writeString(
-      storage,
-      DIALOG_CHAT_STORAGE_KEY,
-      dialogs.length ? stack.dialogChat : undefined,
-    );
-  };
 
   return {
     stack: () => persisted,
@@ -238,18 +258,25 @@ function storedDialogs(storage?: Storage) {
       dialogSave.schedule();
       if (sameStack(stack, persisted)) return;
 
-      if (dialogStackIdentity(stack) !== dialogStackIdentity(persisted)) {
-        saveDialogs(stack);
+      const change = dialogChange(persisted, stack);
+      const write = store.prepare(stack, change);
+
+      if (change !== "edit") {
+        if (change === "open" || sameStack(store.read(), persisted)) write();
+
+        persisted = stack;
 
         return;
       }
 
       // Only a change since this edit can supersede the pending write.
-      const before = readDialogStack(storage);
+      const before = store.read();
       if (sameStack(stack, before)) return;
 
       dialogSave.schedule(() => {
-        if (sameStack(readDialogStack(storage), before)) saveDialogs(stack);
+        if (!sameStack(store.read(), before)) return;
+        persisted = stack;
+        write();
       });
     },
     flush: dialogSave.flush,
@@ -337,10 +364,13 @@ export function browserUiState(win: Window = window): UiStatePersistence {
  * Every panel in the host shares that storage, so view choices come from the
  * host's opening data instead.
  */
-export function hostUiState(win: StorageWindow = window): UiStatePersistence {
+export function hostUiState(
+  win: StorageWindow = window,
+  store?: DialogStore,
+): UiStatePersistence {
   const storage = pageStorage(win);
   const composerDrafts = browserComposerDrafts(storage);
-  const dialogs = storedDialogs(storage);
+  const dialogs = storedDialogs(storage, store);
   const section = dialogs.settingsSection();
 
   return {

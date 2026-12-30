@@ -1,13 +1,11 @@
 import { projectSetting } from "../../projects/approval-settings.ts";
-import type {
-  HelpPart,
-  ModelScope,
-  SettingRow,
-  SettingSection,
+import {
+  helpText,
+  type HelpPart,
+  type ModelScope,
+  type SettingRow,
+  type SettingSection,
 } from "../settings-layout.ts";
-
-const helpText = (help: HelpPart[] = []) =>
-  help.map((part) => (typeof part === "string" ? part : part.text)).join("");
 
 const normalize = (text: string) => text.toLowerCase().trim();
 

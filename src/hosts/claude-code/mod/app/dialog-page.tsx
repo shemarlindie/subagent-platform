@@ -14,7 +14,6 @@ import { view } from "../ui/view.ts";
 
 type ModalDialog = Exclude<DialogState, SettingsPageDialog>;
 
-/** A dialog's title and form. */
 function dialogContent(dialog: ModalDialog) {
   switch (dialog.kind) {
     case "handoff":
@@ -47,7 +46,6 @@ function dialogContent(dialog: ModalDialog) {
   }
 }
 
-/** The open dialog, as a page. */
 export function DialogPage({ dialog }: { dialog: ModalDialog }) {
   const { controller, state } = view();
   const content = dialogContent(dialog);

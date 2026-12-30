@@ -60,7 +60,7 @@ export function QuestionSteps({
 
         return (
           <Button
-            key={`question-step-${index}`}
+            id={`question-step-${index}`}
             label={`${title}, ${status}${chosen ? ", selected" : ""}`}
             {...(chosen ? {} : { plain: true })}
             onPress={() => onSelect(index)}

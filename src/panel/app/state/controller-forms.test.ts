@@ -88,6 +88,29 @@ test("delegation project lookup discarded when conversation changes", async () =
   assert.equal(controller.getSnapshot().dialog, undefined);
 });
 
+test("delegation shares the started task only after review", async () => {
+  const { controller, transport } = setup(true);
+  transport.tasks = [task("previous")];
+  await controller.start();
+  await controller.delegate();
+  await flush();
+  transport.events.host({ ...controller.getSnapshot().host, canShare: true });
+
+  assert.equal(await controller.submit(async () => false), true);
+  assert.equal(controller.getSnapshot().dialog?.kind, "delegate");
+  assert.equal(transport.shared.length, 0);
+
+  const started = task("started");
+  transport.tasks = [...transport.tasks, started];
+  await controller.submit(async () => started);
+  assert.equal(controller.getSnapshot().selected, started.id);
+
+  assert.deepEqual(
+    transport.shared.map((item) => item.selected_task),
+    [started.id],
+  );
+});
+
 test("in-flight mutation never selects its returned task after the host changes scope", async () => {
   const { controller } = setup();
   await controller.start();
@@ -99,7 +122,6 @@ test("in-flight mutation never selects its returned task after the host changes 
 
   const submitting = controller.submit(
     () => gate.promise,
-    true,
     () => {
       navigated = true;
     },
@@ -261,7 +283,7 @@ test("a removed task invalidates a busy dialog once and cannot select its late r
   transport.events.host({ ...controller.getSnapshot().host, canShare: true });
   controller.open({ kind: "delete", task: original });
   const gate = deferred<Task>();
-  const submitting = controller.submit(() => gate.promise, true);
+  const submitting = controller.submit(() => gate.promise);
   const version = controller.getSnapshot().scopeVersion;
   controller.setSearch("missing");
   transport.tasks = [task("remaining", "/repo/b")];
@@ -296,7 +318,7 @@ test("revoking the edited delegation repository rejects selection of an in-fligh
   await flush();
   controller.dialogs.saveField("delegate", "repository", "/repo/b");
   const gate = deferred<Task>();
-  const submitting = controller.submit(() => gate.promise, true);
+  const submitting = controller.submit(() => gate.promise);
 
   transport.projects = transport.projects.filter(
     (project) => project.repository !== "/repo/b",

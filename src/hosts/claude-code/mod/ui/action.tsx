@@ -1,18 +1,7 @@
-import type { RenderSurface } from "claude-code";
-
-import { Box, Button, Text } from "./elements.ts";
+import { Box, Button, Text, type PressProps } from "./elements.ts";
 import { Icon, type IconName } from "./icon.tsx";
 import { STATUS_COLORS } from "./status-colors.ts";
 import { isTerminal, view } from "./view.ts";
-
-export type PressProps = {
-  /** Identifies the button among its siblings and across drawings. */
-  id: string;
-  label: string;
-  /** Dims the button and ignores presses, since the engine has no disabled state. */
-  disabled?: boolean;
-  onPress: (surface: RenderSurface) => unknown;
-};
 
 export type ActionProps = PressProps & {
   primary?: boolean;
@@ -23,37 +12,21 @@ export type ActionProps = PressProps & {
   iconSize?: number;
 };
 
-/** The mod handles disabled presses and reports errors for every kind of button. */
-export function actionPress(
-  onPress: PressProps["onPress"],
-  disabled?: boolean,
-) {
-  return view().controller.handle(
-    async ({ surface }: { surface: RenderSurface }) => {
-      if (!disabled) await onPress(surface);
-    },
-  );
-}
-
-/** A labeled button. Failures show in the panel's error line. */
 export function Action({
-  id,
-  label,
-  disabled,
   primary,
   quiet,
   icon,
   iconSize,
-  onPress,
+  ...button
 }: ActionProps) {
+  const { label, disabled } = button;
+
   return (
     <Button
-      key={id}
-      label={label}
+      {...button}
       {...(primary && !disabled ? { variant: "primary" } : {})}
       {...(quiet ? { plain: true } : {})}
       {...(quiet || disabled ? { dimColor: true } : {})}
-      onPress={actionPress(onPress, disabled)}
     >
       {(icon || (quiet && view().surface === "desktop")) && (
         <Box alignItems="center" columnGap={1} paddingX="xs" paddingY={0.4}>
@@ -95,26 +68,19 @@ type IconActionProps = PressProps & {
  * assistive tools.
  */
 export function IconAction({
-  id,
   icon,
   iconSize,
-  label,
   quiet,
   text,
   selected,
   warning,
-  disabled,
-  onPress,
+  ...button
 }: IconActionProps) {
+  const { disabled } = button;
   const warningColor = isTerminal() ? "warning" : STATUS_COLORS.warning;
 
   return (
-    <Button
-      key={id}
-      label={label}
-      plain
-      onPress={actionPress(onPress, disabled)}
-    >
+    <Button {...button} plain>
       <Box
         paddingX="xs"
         paddingY="xs"

@@ -3,7 +3,7 @@ import type { RenderChildren } from "claude-code";
 import { Box, Button, Text } from "./elements.ts";
 import { Icon } from "./icon.tsx";
 import { Labeled } from "./labeled.tsx";
-import { isRoomy, isTerminal, view } from "./view.ts";
+import { drawsButtonCards, isRoomy } from "./view.ts";
 
 type SwitchProps = {
   id: string;
@@ -16,7 +16,6 @@ type SwitchProps = {
   children?: RenderChildren;
 };
 
-/** A setting that is on or off. */
 export const Switch = ({
   id,
   label,
@@ -33,14 +32,13 @@ export const Switch = ({
       <Labeled label={label} help={help}>
         {!below && children}
         <Button
-          key={`toggle-${id}`}
+          id={`toggle-${id}`}
           label={label + (checked ? ", on" : ", off")}
           plain
-          onPress={() => {
-            if (!disabled) onChange(!checked);
-          }}
+          disabled={disabled}
+          onPress={() => onChange(!checked)}
         >
-          {isTerminal() || view().surface === "desktop" ? (
+          {drawsButtonCards() ? (
             <Box paddingY="xs">
               <Icon
                 name={checked ? "switch-on" : "switch-off"}

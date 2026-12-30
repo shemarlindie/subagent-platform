@@ -23,9 +23,9 @@ import { liveTime, view } from "../../ui/view.ts";
 import { FolderTrustPage, openTrust } from "../projects/folder-trust-page.tsx";
 import { openApprovals } from "../settings/project-approvals.tsx";
 import { openSettingsPage } from "../settings/settings-page.tsx";
-import { showPage, taskHeading } from "./navigation.ts";
+import { taskHeading, taskLinks } from "./navigation.ts";
 
-/** The Details tab: what the task is, where it runs and what it used, with session information. */
+/** The task’s workspace, usage and session information. */
 export function Details({ task }: { task: Task }) {
   const { state } = view();
   const trust = FolderTrustPage({ task });
@@ -70,8 +70,8 @@ export function Details({ task }: { task: Task }) {
       {task.project_review && (
         <NavRow
           id="review-in-chat"
-          label="Review in Chat"
-          onPress={() => showPage("conversation")}
+          label="Review in Conversation"
+          onPress={taskLinks.conversation.onPress}
         />
       )}
       {!task.project_review && task.provider === "claude" && (

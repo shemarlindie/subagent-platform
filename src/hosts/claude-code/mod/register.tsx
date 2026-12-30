@@ -94,13 +94,12 @@ function engineHost($: EngineInterface): Host {
     },
     removeFile: (path) => $.fs.remove(path),
     storedKeys: () => $.store.keys(),
+    readVersioned: (key) => $.store.get(key, { isVersioned: true }),
+    writeVersioned: (key, value, ifVersion) =>
+      $.store.set(key, value, { ifVersion }),
     load: (key) => $.store.get(key),
-    async save(key, value) {
-      await $.store.set(key, value);
-    },
-    async forget(key) {
-      await $.store.delete(key);
-    },
+    save: (key, value) => $.store.set(key, value),
+    forget: (key) => $.store.delete(key),
     callPanelTool: (name, args) => callPanelTool($, name, args),
   };
 }
@@ -177,7 +176,7 @@ export function register(on: On) {
   });
 
   on("session.end", async (_$, event, next) => {
-    await panel?.requestFile.clear();
+    await panel?.endSession();
 
     return next(event);
   });

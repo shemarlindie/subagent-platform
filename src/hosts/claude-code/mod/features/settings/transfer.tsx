@@ -1,3 +1,4 @@
+import { importSettings } from "../../../../../panel/features/settings/settings-submission.ts";
 import { Action } from "../../ui/action.tsx";
 import { Actions } from "../../ui/actions.tsx";
 import { Box, Text } from "../../ui/elements.ts";
@@ -15,27 +16,13 @@ export function Transfer({ edited }: { edited: boolean }) {
   const pasted = local.get(PASTED, "");
   const disabled = edited || state.busy;
 
-  const importPasted = async () => {
+  const importPasted = () => {
     const document = local.get(PASTED, "");
-    let ignored: string[] = [];
 
-    await controller.submit(
-      async () => {
-        ({ ignored } = await controller.tool<{ ignored: string[] }>(
-          "app_import_settings",
-          { document },
-        ));
-      },
-      false,
-      () => {
-        local.clearDraft(PASTED, document);
-
-        local.set(
-          STATUS,
-          `Imported${ignored.length ? `. Skipped: ${ignored.join(", ")}` : ""}`,
-        );
-      },
-    );
+    return importSettings(controller, document, (message) => {
+      local.clearDraft(PASTED, document);
+      local.set(STATUS, message);
+    });
   };
 
   const status = local.get<string>(STATUS, "");

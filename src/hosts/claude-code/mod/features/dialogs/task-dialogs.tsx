@@ -38,7 +38,6 @@ export function DeleteForm({ dialog }: { dialog: DeleteDialog }) {
   const remove = () =>
     controller.submit(
       () => deleteTasks(controller, ids, review),
-      false,
       () => controller.selection.back(),
     );
 
