@@ -236,29 +236,41 @@ export class Projects {
     }
   }
 
-  private registered(wanted: Set<string>) {
-    return this.refresh()
-      .filter((row) => row.kind === "repository" && wanted.has(row.path))
-      .map((row) => row.path);
-  }
-
-  /** A destructive review covers the entire set. Never silently shrink it. */
+  /** Check for missing folders and return a grant recheck for the removal transaction. */
   async missingRegistrations(paths: string[], requireAll: boolean) {
-    const missing = new Set<string>();
+    const wanted = new Set(paths);
+
+    const registered = () =>
+      this.refresh().filter(
+        (row) => row.kind === "repository" && wanted.has(row.path),
+      );
+
+    const missing = new Map<string, string | null>();
 
     await Promise.all(
-      this.registered(new Set(paths)).map(async (path) => {
-        if (await missingCheckout(path)) missing.add(path);
+      registered().map(async ({ path, revision }) => {
+        if (await missingCheckout(path)) missing.set(path, revision);
       }),
     );
 
-    if (requireAll && this.registered(missing).length !== paths.length) {
-      throw new Error(
-        "A folder returned or its approval changed. Review missing folders again.",
-      );
-    }
+    // Only the grant observed before the filesystem check can be removed.
+    const current = () => {
+      const keys = registered()
+        .filter(({ path, revision }) => missing.get(path) === revision)
+        .map(({ path }) => path);
 
-    return missing;
+      if (requireAll && keys.length !== paths.length) {
+        throw new Error(
+          "A folder returned or its approval changed. Review missing folders again.",
+        );
+      }
+
+      return keys;
+    };
+
+    if (requireAll) current();
+
+    return current;
   }
 
   /** Recheck the reviewed set. Delete only exact repository keys, never parent grants. */
@@ -267,18 +279,10 @@ export class Projects {
     requireAll: boolean,
     beforeRemove?: (repositories: string[]) => void,
   ) {
-    const missing = await this.missingRegistrations(paths, requireAll);
+    const current = await this.missingRegistrations(paths, requireAll);
 
     const removed = this.database.transaction(() => {
-      // An approval can change while the filesystem checks run.
-      const keys = this.registered(missing);
-
-      if (requireAll && keys.length !== paths.length) {
-        throw new Error(
-          "Project approvals changed. Review missing folders again.",
-        );
-      }
-
+      const keys = current();
       beforeRemove?.(keys);
 
       if (keys.length) {

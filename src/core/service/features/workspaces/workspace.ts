@@ -3,20 +3,19 @@ import { isAbsolute, join, relative, sep } from "node:path";
 
 import { type Task } from "../../../shared/tasks/model.ts";
 import { generateTaskTitle } from "../../../shared/tasks/task-title.ts";
-import { entryAt } from "../../platform/filesystem/entry-at.ts";
-import { logEvent } from "../../platform/logging/logger.ts";
 import {
-  gitWorktrees,
-  listedWorktrees,
-  missingCheckout,
-  worktreeMain,
-} from "./checkout.ts";
+  entryAt,
+  isMissingPathError,
+} from "../../platform/filesystem/entry-at.ts";
+import { logEvent } from "../../platform/logging/logger.ts";
+import { listedWorktrees, missingCheckout, worktreeMain } from "./checkout.ts";
 import { git, gitState, gitWorkTreeRoot, WORKTREE_NEEDS_GIT } from "./git.ts";
 import { branchTip, workspaceDeletion } from "./workspace-deletion.ts";
 import { worktreeChanges } from "./worktree-changes.ts";
 import {
   filterVersion,
   inspectExisting,
+  replaceableRegistration,
   verifyWorktree,
   type WorkspacePlan,
 } from "./worktree-plan.ts";
@@ -131,8 +130,7 @@ const realRoots = (roots: string[]) =>
         const code = (error as NodeJS.ErrnoException).code;
 
         if (
-          code === "ENOENT" ||
-          code === "ENOTDIR" ||
+          isMissingPathError(error) ||
           code === "EPERM" ||
           code === "EACCES"
         ) {
@@ -251,10 +249,6 @@ export class Workspaces {
       return inspectExisting(t.repository, workspace, branch, t.base_commit);
     }
 
-    if (t.workspace_strategy === "current_repo" && t.revision !== "HEAD") {
-      throw new Error("Project folder workspace requires revision HEAD");
-    }
-
     t.repository = await this.repository(t.repository);
 
     const baseCommit =
@@ -328,19 +322,14 @@ export class Workspaces {
     let from: "branch" | "base" | undefined;
 
     if (t.workspace) {
-      const registrations = await gitWorktrees(repository);
-      const registered = registrations.some((row) => row.path === workspace);
-
-      const elsewhere = registrations.some(
-        (row) => row.branch === branch && row.path !== workspace,
-      );
-
-      // Replace only the missing registration. Never remove a checkout that reappeared.
-      if (registered && !elsewhere) add.push("--force");
       const tip = await branchTip(repository, branch);
 
       if ((tip ?? t.base_commit) !== commit) {
         throw new Error("The worktree revision changed. Review it again.");
+      }
+
+      if (await replaceableRegistration(repository, workspace, branch)) {
+        add.push("--force");
       }
 
       from = tip ? "branch" : "base";
@@ -371,13 +360,15 @@ export class Workspaces {
     return from;
   }
 
-  /** Archive cleanup keeps the branch and leaves dirty worktrees in place. */
+  /** Only report a removal when cleanup actually removes a clean worktree. */
   async removeCleanWorktree(task: Task) {
-    const { worktree } = await workspaceDeletion(task, this.root);
+    const { worktree, retained } = await workspaceDeletion(task, this.root);
 
-    if (!worktree) {
+    if (retained?.worktree) {
       throw new Error("Cannot verify the archived worktree for removal.");
     }
+
+    if (!worktree) return false;
 
     const dirty = await git(worktree, [
       "status",

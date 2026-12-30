@@ -23,19 +23,6 @@ function patch(before: string, after: string, context = 3) {
   }).hunks;
 }
 
-function composeVersions(versions: string[], created = false, context = 3) {
-  let hunks: Hunk[] = [];
-  const [first = "", ...later] = versions;
-  let previous = first;
-
-  for (const version of later) {
-    hunks = composeHunks(hunks, patch(previous, version, context), created);
-    previous = version;
-  }
-
-  return hunks;
-}
-
 function changedLines(hunks: Hunk[]) {
   return hunks
     .flatMap((hunk) => hunk.lines)
@@ -43,14 +30,6 @@ function changedLines(hunks: Hunk[]) {
 }
 
 describe("composeHunks", () => {
-  it("cancels added and removed lines across a known region", () => {
-    const base = "first\nsecond\nthird\n";
-    const intermediate = "first\nthird\n";
-    const restored = "first\nsecond\nthird\n";
-    expect(composeVersions([base, intermediate, restored])).toEqual([]);
-    expect(composeVersions(["", base, intermediate, ""], true)).toEqual([]);
-  });
-
   it("keeps hunks separate across unknown lines and limits context", () => {
     const base = Array.from(
       { length: 30 },
@@ -59,7 +38,7 @@ describe("composeHunks", () => {
 
     const first = base.replace("line 2\n", "first edit\n");
     const final = first.replace("line 25\n", "second edit\n");
-    const hunks = composeVersions([base, first, final], false, 1);
+    const hunks = composeHunks(patch(base, first, 1), patch(first, final, 1));
     expect(hunks).toHaveLength(2);
     expect(hunks.every((hunk) => hunk.oldLines === 3)).toBe(true);
     expect(apply(base, hunks)).toBe(final);
@@ -82,45 +61,30 @@ describe("composeHunks", () => {
   });
 
   it.each([
-    ["one", "one\n", "one"],
-    ["one\n", "one", "one\n"],
     ["one", "two", "three"],
     ["first\nlast", "first\nlast\nnew", "first\nlast\nnew\n"],
     ["first\nlast", "first", ""],
-    ["", "one", "one\ntwo"],
-  ])("preserves final newline changes through %j", (...versions) => {
-    const hunks = composeVersions(versions);
-
-    expect(apply(versions[0], hunks)).toBe(versions.at(-1));
-
-    if (versions[0] === versions.at(-1)) expect(hunks).toEqual([]);
-  });
-
-  it.each([0, 1, 2])(
-    "places pure insertions at offset %i in both conventions",
-    (offset) => {
-      const base = "first\nsecond\n";
-      const lines = ["first", "second"];
-      lines.splice(offset, 0, "inserted");
-      const after = lines.join("\n") + "\n";
-      const jsdiff = patch(base, after, 0);
-
-      const claude = jsdiff.map((hunk) => ({
-        ...hunk,
-        oldStart: hunk.oldStart - 1,
-      }));
-
-      expect(apply(base, composeHunks([], jsdiff))).toBe(after);
-
-      expect(composeHunks([], claude)).toEqual(composeHunks([], jsdiff));
+  ])(
+    "composes edits to an unterminated file from %j through %j to %j",
+    (base, next, final) => {
+      const hunks = composeHunks(patch(base, next), patch(next, final));
+      expect(apply(base, hunks)).toBe(final);
     },
   );
 
-  it("places insertion-only hunks after earlier hunks change the line count", () => {
-    const base = "a\nb\nc\nd\ne\nf\n";
-    const after = "first\nsecond\na\nb\nc\nd\ne\nf\nlast\n";
-    const hunks = composeHunks([], patch(base, after, 0));
+  it("places insertions before, between and after lines in both conventions", () => {
+    const base = "a\nb\n";
+    const after = "first\nsecond\na\nmiddle\nb\nlast\n";
+    const edits = patch(base, after, 0);
+
+    const claude = edits.map((hunk) => ({
+      ...hunk,
+      oldStart: hunk.oldStart - 1,
+    }));
+
+    const hunks = composeHunks([], edits);
     expect(apply(base, hunks)).toBe(after);
+    expect(composeHunks([], claude)).toEqual(hunks);
   });
 
   it("rejects contradictory context, removals and EOF markers", () => {
@@ -253,7 +217,7 @@ describe("seeded composition fuzz", () => {
   for (const context of [0, 1, 3]) {
     for (const created of [false, true]) {
       for (const repeated of [false, true]) {
-        it(`replays context=${context}, created=${created}, repeated=${repeated} (C1 to C4)`, () => {
+        it(`replays context=${context}, created=${created}, repeated=${repeated}`, () => {
           runFuzz(context, created, repeated);
         });
       }

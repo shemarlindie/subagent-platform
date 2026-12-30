@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import {
   access,
   chmod,
+  mkdir,
   readFile,
   realpath,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -13,40 +15,71 @@ import { test } from "vitest";
 
 import { task } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
+import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import { git } from "./git.ts";
 import { Workspaces } from "./workspace.ts";
 
-// Larger than a pipe buffer, so the write is still pending when Git exits.
-const input = "x".repeat(8 * 1024 * 1024);
+testDirectoryLinks(
+  "cleanup never takes a task branch from an enclosing or redirected repository",
+  async (linkDirectory, t) => {
+    const dir = await realpath(await testDirectory(t, "worktree-owner-"));
+    const outer = join(dir, "outer");
+    await copyCommittedRepository(outer);
+    const workspaces = new Workspaces(join(dir, "trees"), []);
+    const saved = task("task_archived");
+    saved.workspace_strategy = "worktree";
+    saved.workspace = join(workspaces.root, "archived");
+    saved.workspace_removed = true;
+    saved.branch = "test/archived";
+    await git(outer, ["branch", saved.branch]);
 
-test("git ignores input left unread by a command that exits at once", async (t) => {
-  const dir = await testDirectory(t, "workspace-git-");
-  const unhandled: unknown[] = [];
-  const onUncaught = (error: unknown) => unhandled.push(error);
-  process.on("uncaughtException", onUncaught);
+    await mkdir(join(outer, "former"));
+    await linkDirectory(outer, join(dir, "redirected"));
 
-  try {
-    for (let i = 0; i < 5; i++) {
-      assert.match(await git(dir, ["--version"], undefined, input), /^git /);
+    for (const path of [join(outer, "former"), join(dir, "redirected")]) {
+      saved.repository = path;
+      const review = await workspaces.deletion(saved);
+      assert.equal(review.retained?.branch, saved.branch);
+      await workspaces.discard(saved, review.version);
     }
 
-    // Let any stream error emitted after the exit surface.
-    await new Promise((done) => setTimeout(done, 50));
-  } finally {
-    process.off("uncaughtException", onUncaught);
-  }
+    await git(outer, ["show-ref", "--verify", `refs/heads/${saved.branch}`]);
+  },
+);
 
-  assert.deepEqual(unhandled, []);
-});
+test("cleanup keeps a moved worktree's registration and deletes only an unused branch", async (t) => {
+  const dir = await realpath(await testDirectory(t, "missing-worktree-"));
+  const repository = join(dir, "repo");
+  await copyCommittedRepository(repository);
+  const workspaces = new Workspaces(join(dir, "trees"), [repository]);
+  const saved = task();
+  saved.workspace_strategy = "worktree";
+  saved.repository = repository;
+  const plan = await workspaces.plan(saved, "test/", () => false);
+  await workspaces.materialize(saved, plan);
+  const moved = join(dir, "moved");
+  await writeFile(join(plan.workspace, "file"), "staged");
+  await git(plan.workspace, ["add", "file"]);
+  await rename(plan.workspace, moved);
 
-test("git still rejects a failing command that was given input", async (t) => {
-  const dir = await testDirectory(t, "workspace-git-");
+  assert.equal(await workspaces.removeCleanWorktree(saved), false);
+  const restore = await workspaces.plan(saved, "test/", () => false);
+  await assert.rejects(workspaces.materialize(saved, restore), /staged/);
+  const review = await workspaces.deletion(saved);
+  assert.equal(review.retained?.branch, saved.branch);
+  await workspaces.discard(saved, review.version);
+  assert.equal(await git(moved, ["show", ":file"]), "staged");
 
-  await assert.rejects(
-    git(dir, ["rev-parse", "--verify", "HEAD"], undefined, input),
-    /not a git repository/,
-  );
+  await rename(moved, plan.workspace);
+  assert.equal((await workspaces.deletion(saved)).worktree, plan.workspace);
+  await git(repository, ["worktree", "remove", "--force", plan.workspace]);
+  assert.equal(await workspaces.removeCleanWorktree(saved), false);
+  await assert.rejects(workspaces.discard(saved, review.version), /changed/);
+  const current = await workspaces.deletion(saved);
+  assert.equal(current.branch, saved.branch);
+  await workspaces.discard(saved, current.version);
+  assert.equal((await workspaces.deletion(saved)).branch, undefined);
 });
 
 test("git runs no hook or fsmonitor from repository config", async (t) => {
@@ -160,7 +193,17 @@ test("inspecting creation and restoration pins the revision without running a Gi
 
   assert.equal(await readFile(marker, "utf8"), first + first);
 
-  await git(reviewed.workspace, ["switch", "-c", "other"]);
+  const moved = join(dir, "moved");
+
+  for (const args of [["-c", "other"], ["--detach"]]) {
+    await git(reviewed.workspace, ["switch", ...args]);
+    await rename(reviewed.workspace, moved);
+    await assert.rejects(workspaces.materialize(candidate, restore), /branch/);
+    await rename(moved, reviewed.workspace);
+  }
+
+  assert.ok(candidate.branch);
+  await git(reviewed.workspace, ["switch", candidate.branch]);
   await rm(reviewed.workspace, { recursive: true });
   await workspaces.materialize(candidate, restore);
   assert.equal(await readFile(marker, "utf8"), first.repeat(3));

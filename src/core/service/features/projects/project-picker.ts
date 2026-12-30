@@ -1,4 +1,7 @@
-import { execFile } from "node:child_process";
+import {
+  execFile,
+  type ExecFileOptionsWithStringEncoding,
+} from "node:child_process";
 import { promisify } from "node:util";
 
 import type { WslPaths } from "../../../shared/filesystem/wsl-paths.ts";
@@ -49,7 +52,11 @@ let pending = false;
 
 type PickerOptions = {
   platform: string;
-  execute: typeof execute;
+  execute(
+    file: string,
+    args: string[],
+    options: ExecFileOptionsWithStringEncoding,
+  ): Promise<{ stdout: string }>;
   /** Set when the service runs in WSL, where the picker is Windows' own. */
   wsl?: WslPaths;
 };

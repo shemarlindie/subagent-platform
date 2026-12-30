@@ -11,39 +11,22 @@ import {
 } from "../../../../../tests/support/links.ts";
 import { readProjectFile } from "./project-file.ts";
 
-vi.mock("node:fs/promises", async (importOriginal) => {
-  const fs = await importOriginal<typeof import("node:fs/promises")>();
-
-  return { ...fs, open: vi.fn(fs.open) };
-});
+vi.mock("node:fs/promises", { spy: true });
 
 /** A temporary folder by its canonical path, as approved projects have. */
 async function folder(t: TestContext) {
   return realpath(await testDirectory(t, "project-file-"));
 }
 
-test("a project file reads whole or by line range, within its byte limit", async (t) => {
+test("a line range counts only the selected bytes toward the limit", async (t) => {
   const project = await folder(t);
-  await mkdir(join(project, "folder"));
-  await writeFile(join(project, "folder", "note.txt"), "one\ntwo\nthree\n");
-
-  assert.equal(
-    (await readProjectFile(project, "folder/note.txt", 1024)).bytes.toString(),
-    "one\ntwo\nthree\n",
-  );
-
-  assert.equal(
-    (
-      await readProjectFile(project, "folder/note.txt", 1024, {
-        start_line: 2,
-        end_line: 2,
-      })
-    ).bytes.toString(),
-    "two\n",
-  );
+  await writeFile(join(project, "note.txt"), "one\ntwo\nthree\n");
+  const range = { start_line: 2, end_line: 2 };
+  const { bytes } = await readProjectFile(project, "note.txt", 4, range);
+  assert.equal(bytes.toString(), "two\n");
 
   await assert.rejects(
-    readProjectFile(project, "folder/note.txt", 4),
+    readProjectFile(project, "note.txt", 3, range),
     /attachment limit/,
   );
 });

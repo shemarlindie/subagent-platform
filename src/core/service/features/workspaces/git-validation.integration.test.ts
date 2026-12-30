@@ -6,14 +6,17 @@ import {
   type ExecFileOptions,
 } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, open, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, test, vi } from "vitest";
 
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { windowsCommand } from "../../../../../tests/support/windows-command.ts";
-import { firstReads } from "../../platform/filesystem/regular-file-test-harness.ts";
+import {
+  firstReads,
+  mockFirstRead,
+} from "../../platform/filesystem/regular-file-test-harness.ts";
 import {
   gitPointer,
   gitRepositoryRoot,
@@ -72,8 +75,13 @@ beforeEach(async (t) => {
   directory = await realpath(await testDirectory(t, "git-validation-"));
 });
 
-afterEach(() => {
+afterEach(async () => {
   deadline.expireWhenReady = false;
+  const child = deadline.child;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+
+  child.kill("SIGKILL");
+  await once(child, "close");
 });
 
 async function stalledGit() {
@@ -99,16 +107,8 @@ async function stalledGit() {
   return pidFile;
 }
 
-test("repository validation configures a deadline and force-kills ready Git on simulated expiration", async (t) => {
+test("repository validation configures a deadline and force-kills ready Git on simulated expiration", async () => {
   const pidFile = await stalledGit();
-
-  t.onTestFinished(async () => {
-    const child = deadline.child;
-    if (!child || child.exitCode !== null || child.signalCode !== null) return;
-
-    child.kill("SIGKILL");
-    await once(child, "close");
-  });
 
   deadline.expireWhenReady = true;
   const workspaces = new Workspaces(join(directory, "workspaces"), [directory]);
@@ -169,7 +169,7 @@ test("the repository root is a real path even when Git prints another spelling",
   assert.equal(await gitRepositoryRoot(directory), directory);
 });
 
-test("only Git's own answer classifies a folder as having no work tree", async (t) => {
+test("only Git's own answer classifies a folder as having no work tree", async () => {
   assert.equal(await gitWorkTreeRoot(directory), undefined);
   assert.equal(await gitState(directory), "none");
 
@@ -186,14 +186,6 @@ test("only Git's own answer classifies a folder as having no work tree", async (
   await writeFile(join(broken, ".git"), "gitdir: /missing/worktrees/task\n");
   await assert.rejects(gitWorkTreeRoot(broken), { code: 128 });
 
-  t.onTestFinished(async () => {
-    const child = deadline.child;
-    if (!child || child.exitCode !== null || child.signalCode !== null) return;
-
-    child.kill("SIGKILL");
-    await once(child, "close");
-  });
-
   await stalledGit();
   deadline.expireWhenReady = true;
 
@@ -203,7 +195,7 @@ test("only Git's own answer classifies a folder as having no work tree", async (
   );
 });
 
-test("Git pointers must stay within 16 KiB and match the file that was opened", async (t) => {
+test("Git pointers must stay within 16 KiB and match the file that was opened", async () => {
   const path = join(directory, ".git");
   await assert.rejects(gitPointer(path), { code: "ENOENT" });
   assert.equal(await gitPointer(directory), undefined);
@@ -213,18 +205,7 @@ test("Git pointers must stay within 16 KiB and match the file that was opened", 
   await writeFile(path, target + "\r\n");
 
   for (const [name, read, accepted] of firstReads(path)) {
-    const file = await open(path, "r");
-    t.onTestFinished(() => file.close());
-
-    vi.spyOn(file, "read").mockImplementationOnce(async (options) => {
-      const buffer = options?.buffer;
-      assert.ok(buffer);
-
-      return { buffer, bytesRead: read(file.fd, buffer) };
-    });
-
-    vi.mocked(open).mockResolvedValueOnce(file);
-
+    const file = await mockFirstRead(path, read);
     assert.equal(await gitPointer(path), accepted ? target : undefined, name);
     assert.equal(file.fd, -1);
   }
