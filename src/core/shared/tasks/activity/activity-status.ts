@@ -1,5 +1,4 @@
 import type { Event } from "../../events/types.ts";
-import { activityPresentation } from "../../providers/activity/presentation.ts";
 import {
   activityFailed,
   activityKind,
@@ -39,15 +38,15 @@ function eventStatus(latest: Event): Status {
     return { text: "Finishing up", state: "running" };
   }
 
-  const presentation = activityPresentation(latest);
+  const { presentation } = latest;
 
-  if (presentation.statusState === "completed") {
+  if (presentation?.statusState === "completed") {
     return { text: "Finishing up", state: "info" };
   }
 
   return {
     text: statusTitle(latest),
-    state: presentation.statusState ?? "running",
+    state: presentation?.statusState ?? "running",
   };
 }
 
@@ -68,13 +67,13 @@ export function currentActivityStatus(events: Event[]): Status {
     // Routine thinking updates must not hide live work or an earlier status change.
     if (active && thinkingSignal(e)) return false;
 
-    const presentation = activityPresentation(e);
+    const { presentation } = e;
 
     return (
       working.has(kind) ||
       kind === "agent.completed" ||
       thinking.has(kind) ||
-      (presentation.liveStatus ?? !!presentation.statusTitle)
+      (presentation?.liveStatus ?? !!presentation?.statusTitle)
     );
   });
 

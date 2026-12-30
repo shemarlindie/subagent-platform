@@ -8,7 +8,7 @@ import type { RunContext } from "../../../../core/service/features/providers/typ
 import type { EventPayloadMap } from "../../../../core/shared/events/event-contract.ts";
 import type { EventType } from "../../../../core/shared/events/event-types.ts";
 import { contentText } from "../../../../core/shared/providers/activity/content-text.ts";
-import type { ActivityContent } from "../../../../core/shared/providers/activity/types.ts";
+import type { ActivityContent } from "../../../../core/shared/providers/activity/presentation-contract.ts";
 import { normalizedClaudeFields } from "../../shared/responses.ts";
 import { isWorkerTool } from "../runtime/worker-tool-names.ts";
 import { claudeActivityPresentation } from "./activity.ts";

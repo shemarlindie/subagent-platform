@@ -6,7 +6,7 @@ import type {
 import type {
   ActivityContent,
   ActivityPresentation,
-} from "../../../../core/shared/providers/activity/types.ts";
+} from "../../../../core/shared/providers/activity/presentation-contract.ts";
 import { scalarText } from "../../../../core/shared/text.ts";
 import { decodeClaudeActivityContent, record } from "./content.ts";
 

@@ -1,6 +1,7 @@
 import { eventPayload } from "../../events/payload.ts";
 import type { Event } from "../../events/types.ts";
-import type { ActivityPresentation } from "../../providers/activity/types.ts";
+import { asString } from "../../providers/activity/content-text.ts";
+import type { ActivityPresentation } from "../../providers/activity/presentation-contract.ts";
 import {
   activityFailed,
   activityKind,
@@ -11,7 +12,6 @@ import {
   isQuiet,
   lastEvent,
   statusTitle,
-  string,
   thinkingSignal,
   toolTitle,
   type ActivityGroup,
@@ -75,7 +75,7 @@ function toolId(e: Event) {
     return (
       eventPayload(e, "tool.started")?.id ??
       eventPayload(e, "tool.completed")?.id ??
-      (e.view.kind === "opaque" ? string(e.view.data.id) : undefined)
+      (e.view.kind === "opaque" ? asString(e.view.data.id) : undefined)
     );
   }
 

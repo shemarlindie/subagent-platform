@@ -11,7 +11,7 @@ import {
   logError,
   logEvent,
 } from "../../../../core/service/platform/logging/logger.ts";
-import type { ActivityRateLimitWindow } from "../../../../core/shared/providers/activity/types.ts";
+import type { ActivityRateLimitWindow } from "../../../../core/shared/providers/activity/presentation-contract.ts";
 import type { PlanUsage } from "../../../../core/shared/providers/plan-usage.ts";
 import { claudeRateLimitLabels } from "../../shared/rate-limit-windows.ts";
 import type { ClaudeCli } from "../configuration/executable.ts";

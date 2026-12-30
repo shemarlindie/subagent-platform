@@ -2,39 +2,19 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import { claudeMessageNormalizer } from "../../../../providers/claude/service/events/normalize.ts";
-import type { RunContext } from "../../../service/features/providers/types.ts";
 import { decodedEvent } from "../../events/decode.ts";
 import type { Event } from "../../events/types.ts";
 import { currentActivityStatus } from "../../tasks/activity/activity-status.ts";
 import { groupActivity } from "../../tasks/activity/activity-timeline.ts";
-import { activityPresentation } from "./presentation.ts";
-import type { ActivityPresentation, ActivityStreamAppend } from "./types.ts";
+import type {
+  ActivityPresentation,
+  ActivityStreamAppend,
+} from "./presentation-contract.ts";
 
-function streamAppendTypes() {
-  const valid: ActivityPresentation = {
-    stream: {
-      id: "stream",
-      update: {
-        index: 0,
-        append: {
-          field: "thinking",
-          type: "thinking",
-          text: "Checking",
-        },
-      },
-    },
-  };
-
+function streamAppendTypes(append: (delta: ActivityStreamAppend) => void) {
+  append({ field: "thinking", type: "thinking", text: "Checking" });
   // @ts-expect-error stream append fields must describe the same block
-  const invalid: ActivityStreamAppend = {
-    field: "text",
-    type: "thinking",
-    text: "Checking",
-  };
-
-  void valid;
-  void invalid;
+  append({ field: "text", type: "thinking", text: "Checking" });
 }
 
 void streamAppendTypes;
@@ -93,31 +73,6 @@ test("a provider can present thinking, operations and session status without SDK
   assert.equal(indexed.data.native_detail, "retained");
 });
 
-test("Claude status updates are not marked as thinking", () => {
-  let emittedActivity: unknown;
-
-  const message = {
-    type: "system",
-    subtype: "status",
-    status: "requesting",
-    uuid: "00000000-0000-4000-8000-000000000001",
-    session_id: "session",
-  } as const;
-
-  claudeMessageNormalizer(true)(
-    {
-      emit: () => {},
-      emitOpaque: (_type: string, data: Record<string, unknown>) =>
-        (emittedActivity = data.activity),
-    } as unknown as RunContext,
-    message,
-  );
-
-  const activity = emittedActivity as ActivityPresentation;
-  // Requesting is a status update, not a thinking signal.
-  assert.equal(activity.thinking, false);
-});
-
 test("a provider can associate streams and messages using normalized identities", () => {
   const stream = event(1, {
     stream: { id: "reply", messageId: "message", started: true },
@@ -155,7 +110,6 @@ test("invalid normalized presentation is not exposed to activity consumers", () 
   });
 
   assert.equal(invalid.presentation, undefined);
-  assert.deepEqual(activityPresentation(invalid), {});
 });
 
 test("normalized tool and event labels appear in timeline groups", () => {

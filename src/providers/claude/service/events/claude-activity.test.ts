@@ -215,6 +215,20 @@ function activityRecorder() {
   };
 }
 
+test("Claude requesting status is not a thinking signal", () => {
+  const activity = activityRecorder();
+
+  activity.emit({
+    type: "system",
+    subtype: "status",
+    status: "requesting",
+    uuid: "00000000-0000-4000-8000-000000000001",
+    session_id: "session",
+  });
+
+  assert.equal(activity.events()[0]?.presentation?.thinking, false);
+});
+
 test("hook heartbeats share one status row and never open a tool row or live status", () => {
   const activity = activityRecorder();
 

@@ -2,7 +2,6 @@ import { useState } from "react";
 
 import type { EventPayloadMap } from "../../../../core/shared/events/event-contract.ts";
 import { eventPayload } from "../../../../core/shared/events/payload.ts";
-import { activityPresentation } from "../../../../core/shared/providers/activity/presentation.ts";
 import {
   activityFailed,
   compactionSummary,
@@ -138,11 +137,9 @@ export function EventBody({ event }: { event: Event }) {
     return <ActivityContent content={toolCompleted.content} />;
   }
 
-  const presentation = activityPresentation(event);
+  const stream = event.presentation?.stream;
 
-  if (presentation.stream) {
-    const stream = presentation.stream;
-
+  if (stream) {
     return (
       <>
         <p className="muted">{fieldLabel(stream.title ?? "Streaming")}</p>
@@ -155,16 +152,18 @@ export function EventBody({ event }: { event: Event }) {
     );
   }
 
-  if (presentation.body) {
+  const body = event.presentation?.body;
+
+  if (body) {
     return (
       <>
         {/* The worker's messages are Markdown; user messages carry tool results. */}
         <ActivityContent
-          content={presentation.body.content}
-          markdown={presentation.body.role !== "user"}
+          content={body.content}
+          markdown={body.role !== "user"}
         />
-        {presentation.body.error != null && (
-          <p className="error">{scalarText(presentation.body.error)}</p>
+        {body.error != null && (
+          <p className="error">{scalarText(body.error)}</p>
         )}
       </>
     );
