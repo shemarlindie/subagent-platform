@@ -3,7 +3,6 @@ import { z } from "zod";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { speedSchema } from "../../../../shared/providers/speed.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
-import { setTasksArchived } from "../../../features/tasks/runtime/task-archive.ts";
 import {
   deletionConfirmation,
   missingRepositories,
@@ -76,17 +75,13 @@ export function taskLifecycleTools(c: Control, owner: string) {
     }),
     app_set_tasks_archived: tool({
       description:
-        "User interface only: archive or unarchive tasks. Archived tasks leave the panel's task lists until unarchived or sent a message. Archiving skips tasks that haven't stopped or that have a pending request or queued messages, unless stop is true: then it first stops their turns and discards their waiting messages. After an hour, the service removes clean isolated worktrees and keeps their branches. It skips worktrees where a command may still be running. Returns task_ids, the tasks changed, and skipped.",
+        "User interface only: archive or unarchive tasks. Archived tasks leave the panel's task lists until unarchived or sent a message. Archiving skips tasks with pending work. With stop, it first stops their turns and discards waiting messages. A new turn or changed queue during the stop can still prevent archiving. After an hour, the service removes clean isolated worktrees and keeps their branches. It skips worktrees where a command may still be running. Returns task_ids, the tasks changed, and skipped.",
       schema: z.strictObject({
         task_ids: taskIds,
         archived: z.boolean(),
         stop: z.boolean().default(false),
       }),
-      run: async (a) => {
-        if (a.archived && a.stop) await c.stopTasks(owner, a.task_ids);
-
-        return setTasksArchived(c, owner, a.task_ids, a.archived).result;
-      },
+      run: (a) => c.archives.set(owner, a.task_ids, a.archived, a.stop),
     }),
     app_set_task_pins: tool({
       description:

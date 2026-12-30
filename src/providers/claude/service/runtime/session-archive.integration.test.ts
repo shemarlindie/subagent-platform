@@ -9,12 +9,12 @@ import { test, vi } from "vitest";
 import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
 import { testHost } from "../../../../../tests/support/helpers.ts";
 import {
+  archiveTasks,
   input,
   setup,
   TestProvider,
   until,
 } from "../../../../core/service/features/tasks/runtime/control-test-harness.ts";
-import { setTasksArchived } from "../../../../core/service/features/tasks/runtime/task-archive.ts";
 import { ClaudeAgentProvider } from "./provider.ts";
 
 test("archiving tasks archives their Claude sessions, skipping missing and duplicated ones", async () => {
@@ -70,17 +70,16 @@ test("archiving tasks archives their Claude sessions, skipping missing and dupli
     }
 
     await writeTranscript(project);
-    const archiving = setTasksArchived(c, "alice", ids, true);
-    assert.deepEqual(archiving.result, { task_ids: ids, skipped: [] });
-    await archiving.sessions;
+    const result = await archiveTasks(c, ids);
+    assert.deepEqual(result, { task_ids: ids, skipped: [] });
     assert.equal(await archived(), true);
 
-    await setTasksArchived(c, "alice", ids, false).sessions;
+    await archiveTasks(c, ids, false);
     assert.equal(await archived(), false);
 
     // A copy in another project folder would be marked too, so neither is.
     await writeTranscript(other);
-    await setTasksArchived(c, "alice", ids, true).sessions;
+    await archiveTasks(c, ids);
     assert.equal(existsSync(join(other, found)), false);
 
     const mark = JSON.parse(

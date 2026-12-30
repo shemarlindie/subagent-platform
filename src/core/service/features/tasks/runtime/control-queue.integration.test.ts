@@ -170,7 +170,12 @@ test("an interrupt with a command runs the pending steers first, then the comman
   const { c, store, task: t, recorder } = await startHeldTask("[late]");
 
   await c.send("alice", t.id, "First thought", "user");
-  await c.send("alice", t.id, "/compact", "user", { delivery: "interrupt" });
+
+  const command = await c.send("alice", t.id, "/compact", "user", {
+    delivery: "interrupt",
+  });
+
+  assert.equal(command.state, "queued");
   await until(() => store.get(t.id, "alice").turn === 3);
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.deepEqual(recorder.prompts.slice(1), ["First thought", "/compact"]);
@@ -280,24 +285,15 @@ test("a plain interrupt pauses the queue, keeping pending steers at its front, u
   // Resume starts the next queued message on an idle task.
   await c.send("alice", t.id, "[late] once more", "user");
   await turns.ready(5);
+  assert.equal(c.idle(), false);
   await c.send("alice", t.id, "Kept", "user", { delivery: "queue" });
   await c.interrupt("alice", t.id);
   assert.equal(store.get(t.id, "alice").queue_paused, true);
+  await until(() => c.idle());
   c.resumeQueue("alice", t.id);
   await until(() => store.get(t.id, "alice").turn === 6);
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.equal(recorder.prompts.at(-1), "Kept");
-});
-
-test("a running task keeps the service from idling, and a paused queue doesn't", async () => {
-  const { c, store, task: t } = await startHeldTask();
-  assert.equal(c.idle(), false);
-
-  // An interrupted task's paused queue waits for a person, so it holds nothing.
-  await c.send("alice", t.id, "Later", "user", { delivery: "queue" });
-  await c.interrupt("alice", t.id);
-  assert.equal(store.get(t.id, "alice").queue_paused, true);
-  await until(() => c.idle());
 });
 
 test("queued messages can be reordered behind the steers the worker already has", async () => {
@@ -746,4 +742,33 @@ test("archiving with stop ends the turn and discards waiting messages, without r
   // Undo can't bring back the steer, which the worker may already have.
   c.restoreQueued("alice", t.id, [{ message_id: steer.message_id, index: 0 }]);
   assert.deepEqual(store.get(t.id, "alice").queue, []);
+});
+
+test("a send accepted during an archive stop stays queued and its receipt replays", async () => {
+  const {
+    c,
+    task: { id },
+    store,
+    context,
+  } = await startHeldTask();
+
+  const send = () =>
+    c.send("alice", id, "New work", "parent", {
+      delivery: "queue",
+      request_id: "concurrent",
+    });
+
+  const archiving = c.archives.set("alice", [id], true, true);
+  assert.ok(context.signal.aborted);
+  const received = await send();
+  assert.equal(received.state, "queued");
+  assert.deepEqual(await archiving, { task_ids: [], skipped: [id] });
+  const replay = await send();
+  assert.equal(replay.state, "queued");
+  assert.equal(replay.message_id, received.message_id);
+
+  assert.deepEqual(
+    store.get(id, "alice").queue.map((m) => m.id),
+    [received.message_id],
+  );
 });

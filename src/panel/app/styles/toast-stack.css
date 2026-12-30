@@ -1,16 +1,16 @@
 /*
- * Overlay toasts at the top so a notice never moves the reader's content.
+ * Overlay toasts below any error banners without moving the page.
  * Each toast keeps its slot: a new task first, then the undo notice.
  */
 .toast-stack {
-  position: fixed;
+  position: sticky;
   top: 8px;
-  right: 8px;
-  left: 8px;
   z-index: 10;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  height: 0;
+  margin-inline: 8px;
   pointer-events: none;
 }
 .toast-viewport {

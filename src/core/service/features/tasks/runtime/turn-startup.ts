@@ -143,11 +143,8 @@ async function beginTurn(
   provider: Provider,
   begin: number,
 ) {
-  const newSession = await c.prompts.newSessionReason(
-    t,
-    provider,
-    c.sessionOwner(t.provider),
-  );
+  const owner = c.sessionOwner(t.provider);
+  const newSession = await c.prompts.newSessionReason(t, provider, owner);
 
   // A new session would run the command without the conversation.
   if (newSession && t.turn > 1 && c.prompts.unsentCommand(t, provider)) {
@@ -161,7 +158,7 @@ async function beginTurn(
   t.status = "running";
   t.started_at ??= now();
   t.run_started_at = new Date(begin).toISOString();
-  t.session_owner = c.sessionOwner(t.provider);
+  t.session_owner = owner;
 
   c.store.transaction(() => {
     if (newSession && t.turn > 1) {

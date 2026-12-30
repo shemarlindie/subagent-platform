@@ -13,8 +13,10 @@ import type {
 } from "../../../src/core/service/features/providers/types.ts";
 import { chatRead } from "../../../src/core/service/features/tasks/conversation/chat-read.ts";
 import type { pollMessages } from "../../../src/core/service/features/tasks/conversation/message-poll.ts";
-import { cleanLater } from "../../../src/core/service/features/tasks/runtime/control-test-harness.ts";
-import { setTasksArchived } from "../../../src/core/service/features/tasks/runtime/task-archive.ts";
+import {
+  archiveTasks,
+  cleanLater,
+} from "../../../src/core/service/features/tasks/runtime/control-test-harness.ts";
 import { callTool } from "../../../src/core/service/platform/server/tools.ts";
 import { testHost } from "../../support/helpers.ts";
 import { workspaceFixture } from "./workspace-test-harness.ts";
@@ -302,7 +304,7 @@ test("archived summaries preserve incomplete edits but cannot open files in a re
     deletions: 0,
   });
 
-  await setTasksArchived(c, "alice", [id], true).sessions;
+  await archiveTasks(c, [id]);
   await cleanLater(c);
   await mkdir(workspace);
   await writeFile(path, "unrelated");

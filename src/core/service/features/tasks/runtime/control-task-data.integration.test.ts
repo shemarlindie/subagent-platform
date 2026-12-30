@@ -7,8 +7,13 @@ import { join } from "node:path";
 import { test } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
-import { cleanLater, input, setup, until } from "./control-test-harness.ts";
-import { setTasksArchived } from "./task-archive.ts";
+import {
+  archiveTasks,
+  cleanLater,
+  input,
+  setup,
+  until,
+} from "./control-test-harness.ts";
 
 test("archive cleanup removes a task's staged files and empty data folders, deleting it removes its folder, and the startup sweep removes folders of tasks that are gone", async () => {
   const { c, store, repo } = await setup();
@@ -27,7 +32,7 @@ test("archive cleanup removes a task's staged files and empty data folders, dele
   await mkdir(attachments);
 
   const archive = async () => {
-    await setTasksArchived(c, "alice", [t.id], true).sessions;
+    await archiveTasks(c, [t.id]);
     assert.ok(existsSync(attachments));
     await cleanLater(c);
   };
@@ -37,7 +42,7 @@ test("archive cleanup removes a task's staged files and empty data folders, dele
   assert.ok(existsSync(shown));
   assert.ok(!existsSync(attachments));
 
-  await setTasksArchived(c, "alice", [t.id], false).sessions;
+  await archiveTasks(c, [t.id], false);
   await rm(published, { recursive: true });
   await mkdir(attachments);
   await archive();

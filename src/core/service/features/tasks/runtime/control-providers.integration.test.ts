@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { hostname } from "node:os";
 
 import { test } from "vitest";
 
@@ -254,7 +255,7 @@ test("a new provider owns native session continuation after a restart", async ()
 
   task.session_id = "native-session";
   task.session_state_ref = "native:opaque-session";
-  task.session_owner = c.ownerWorker;
+  task.session_owner = hostname();
   store.save(task);
   await c.recover();
   assert.equal(store.get(task.id, "alice").status, "interrupted");

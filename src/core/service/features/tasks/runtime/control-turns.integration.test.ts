@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
+import { hostname } from "node:os";
 import { join } from "node:path";
 
 import { structuredPatch } from "diff";
@@ -142,7 +143,7 @@ test("a follow-up without a resumable session starts a new one carrying the conv
     prompt.indexOf("Check the lexer too") < prompt.indexOf("Yes, apply it"),
   );
 
-  assert.equal(store.get(t.id, "alice").session_owner, c.ownerWorker);
+  assert.equal(store.get(t.id, "alice").session_owner, hostname());
 
   // A task that failed before its session existed starts one, too.
   const early = await c.start("alice", input(repo, "Early"), testHost);

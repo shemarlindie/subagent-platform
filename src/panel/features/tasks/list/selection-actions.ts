@@ -85,7 +85,7 @@ export async function applyToSelection(
       const left = new Set(ids);
       for (const id of result.task_ids) left.delete(id);
 
-      return finish(left, skipped + result.skipped.length, result.failure);
+      return finish(left, skipped, result.failure);
     }
 
     if (action === "pin" || action === "unpin") {

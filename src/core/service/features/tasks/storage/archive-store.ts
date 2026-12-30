@@ -1,9 +1,5 @@
 import { and, asc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 
-import {
-  archivable,
-  type ArchiveResult,
-} from "../../../../shared/tasks/archive.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { now } from "../../../../shared/time.ts";
 import { tasks } from "./schema.ts";
@@ -21,7 +17,7 @@ export class ArchiveStore {
   }
 
   /** Archives a task, keeping the time of an earlier archive. */
-  private archive(t: Task) {
+  archive(t: Task) {
     this.orm
       .update(tasks)
       .set({ archived_at: now() })
@@ -90,30 +86,5 @@ export class ArchiveStore {
       eq(tasks.archived_at, archivedAt),
       isNull(tasks.archive_cleaned_at),
     );
-  }
-
-  /**
-   * Archives or unarchives an owner's tasks in one transaction. Archiving
-   * skips tasks that could still need the user (see `archivable`).
-   */
-  setArchived(owner: string, ids: string[], archived: boolean): ArchiveResult {
-    return this.store.transaction(() => {
-      const result: ArchiveResult = { task_ids: [], skipped: [] };
-
-      for (const id of ids) {
-        const t = this.store.get(id, owner);
-
-        if (archived && !archivable(t)) {
-          result.skipped.push(id);
-          continue;
-        }
-
-        if (archived) this.archive(t);
-        else this.unarchive(t);
-        result.task_ids.push(id);
-      }
-
-      return result;
-    });
   }
 }
