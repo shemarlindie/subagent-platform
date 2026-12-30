@@ -739,7 +739,6 @@ body[data-expanded-panel="true"]
 .chat-composer {
   --composer-input-padding: 12px;
   --composer-action-padding: 6px;
-  justify-content: flex-end;
   padding-inline: var(--composer-inset-start) var(--composer-inset-end);
 }
 .chat-composer,
@@ -748,7 +747,10 @@ body[data-expanded-panel="true"]
   flex-direction: column;
   gap: 6px;
 }
-.chat-composer > .chat-composer-body {
+.chat-controls .chat-composer {
+  justify-content: flex-end;
+}
+.chat-controls .chat-composer-body {
   flex: none;
 }
 .chat-composer[data-loading] {
@@ -771,7 +773,6 @@ body[data-expanded-panel="true"]
   display: flex;
   gap: 8px;
   align-items: center;
-  justify-content: space-between;
   min-height: 28px;
   padding-right: calc(var(--composer-action-padding) + 1px);
 }
@@ -928,7 +929,7 @@ body[data-expanded-panel="true"]
   color: var(--text);
 }
 /* Reveal the message field independently so Stop remains visible throughout. */
-.chat-composer
+.chat-controls
   .chat-composer-body
   :is(
     .draft-attachments,
@@ -939,13 +940,11 @@ body[data-expanded-panel="true"]
   ) {
   animation: motion-fade var(--motion-base) var(--ease-out);
 }
-/* The hint, with the task's fixed settings trailing it on the same line. */
 .chat-composer-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
   align-items: baseline;
-  justify-content: space-between;
   min-height: 1lh;
 }
 /*
@@ -959,6 +958,7 @@ body[data-expanded-panel="true"]
   max-width: 100%;
   padding: 0;
   margin: 0;
+  margin-inline-start: auto;
   font-size: 11px;
   color: var(--muted);
   white-space: nowrap;
@@ -1100,9 +1100,6 @@ button.task-run-summary[data-popup-open] {
 }
 .task-run-summary [data-compact="hidden"] {
   display: none;
-}
-.chat-composer-toggle-row .task-run-settings {
-  margin-inline-start: auto;
 }
 @media (width <= 360px) {
   .chat-composer-toggle-row .task-run-settings {

@@ -22,25 +22,27 @@ test("Stop explains a pending shutdown", async () => {
   const stopping = deferred<unknown>();
   tool.mockReturnValue(stopping.promise);
 
-  fireEvent.click(view.getByRole("button", { name: "Stop the turn" }));
-  view.getByText("Stopping the current turn…");
+  const stop = () => view.getByRole("button", { name: "Stop the turn" });
+  const feedback = "Stopping the current turn…";
+  fireEvent.click(stop());
+  view.getByText(feedback);
+  expect(stop()).toHaveProperty("disabled", true);
 
-  expect(
-    (view.getByRole("button", { name: "Stop the turn" }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(true);
+  fireEvent.click(view.getByRole("button", { name: "Hide composer" }));
+
+  expect(getElement(view.container, ".chat-working").textContent).toBe(
+    feedback,
+  );
+
+  expect(stop()).toHaveProperty("disabled", true);
 
   await act(async () => {
     stopping.resolve({});
     await flush();
   });
 
-  expect(view.queryByText("Stopping the current turn…")).toBeNull();
-
-  expect(
-    (view.getByRole("button", { name: "Stop the turn" }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(false);
+  expect(view.queryByText(feedback)).toBeNull();
+  expect(stop()).toHaveProperty("disabled", false);
 });
 
 test("an outcome joins its worker response, which it can copy", async () => {
@@ -182,43 +184,33 @@ test("composer expansion and collapse animate directly between their heights wit
   );
 
   const { view, updateTask } = setup({ status: "running" });
-  const composer = view.container.querySelector(".chat-composer");
+  const composer = getElement(view.container, ".chat-composer");
+
+  function checkHeight(from: number, to: number) {
+    const changes = animations
+      .splice(0)
+      .filter(({ element }) => element === composer);
+
+    expect(changes).toHaveLength(1);
+    const [change] = changes;
+    assert.ok(change);
+
+    expect(change.frames.map((frame) => frame.height)).toEqual([
+      `${from}px`,
+      `${to}px`,
+    ]);
+
+    act(() => change.animation.onfinish?.());
+  }
 
   updateTask({ status: "waiting", pending_input: questionInput("request") });
-
-  const composerAnimations = () =>
-    animations.filter(({ frames }) => frames.some((frame) => frame.height));
-
-  const initialCollapse = composerAnimations().at(-1);
-  assert.ok(initialCollapse);
-
-  act(() => initialCollapse.animation.onfinish?.());
-  animations.length = 0;
+  checkHeight(64, 28);
 
   fireEvent.click(view.getByRole("button", { name: "Show composer" }));
-  expect(view.container.querySelector(".chat-composer")).toBe(composer);
-  expect(composer?.querySelector(".chat-composer-toggle-row")).toBeNull();
-  assert.ok(composer?.querySelector(".chat-composer-body"));
-
-  const [expansion] = composerAnimations();
-
-  assert.equal(composerAnimations().length, 1);
-  assert.ok(expansion);
-  expect(expansion.element).toBe(composer);
-
-  act(() => expansion.animation.onfinish?.());
-  animations.length = 0;
+  checkHeight(28, 64);
 
   fireEvent.click(view.getByRole("button", { name: "Hide composer" }));
-  expect(view.container.querySelector(".chat-composer")).toBe(composer);
-  assert.ok(composer?.querySelector(".chat-composer-toggle-row"));
-  expect(composer?.querySelector(".chat-composer-body")).toBeNull();
-
-  const [collapse] = composerAnimations();
-
-  assert.equal(composerAnimations().length, 1);
-  assert.ok(collapse);
-  expect(collapse.element).toBe(composer);
+  checkHeight(64, 28);
 });
 
 test("Stop moves continuously between expanded and collapsed composer layouts and stays operational", async () => {

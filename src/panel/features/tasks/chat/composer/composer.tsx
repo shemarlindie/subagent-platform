@@ -25,7 +25,7 @@ import { DraftAttachments } from "../../../attachments/draft-attachments.tsx";
 import { useDraftFiles } from "../../../attachments/use-draft-files.ts";
 import { providerName } from "../../../providers/provider-name.ts";
 import { composerMode, spentBudget } from "../chat-model.ts";
-import { ChatWorking } from "../chat-working.tsx";
+import { ChatWorking } from "../chat-progress.tsx";
 import { MessageQueue } from "../queue/message-queue.tsx";
 import { CommandMenu } from "./command-menu.tsx";
 import { composerLabels, expandLabel, sendBlock } from "./composer-labels.ts";
@@ -75,8 +75,13 @@ function useDraftStatus(taskId: string) {
   return { hasMessage, updateSession, error, sending, pendingFeedback };
 }
 
-/** A pending input starts collapsed without changing the ordinary preference. */
-function useComposerToggle(taskId: string, task?: Task) {
+/** Manage visibility and focus. A pending input starts collapsed without changing the saved preference. */
+function useComposerVisibility(
+  taskId: string,
+  task: Task | undefined,
+  disabled: boolean,
+) {
+  const { session } = useController();
   const hidden = Boolean(task?.project_review || task?.project_cancelled);
   const inputRequest = task?.pending_input?.id;
   const inChat = useSnapshot((state) => Boolean(state.conversation));
@@ -96,7 +101,6 @@ function useComposerToggle(taskId: string, task?: Task) {
 
   const toggle = (hide: boolean) => {
     focusAfterToggle.current = true;
-    // Reopening applies only to this request, preserving the ordinary preference.
     if (inputRequest) setExpandedRequest(hide ? undefined : inputRequest);
     else updateSession({ composerCollapsed: hide });
   };
@@ -111,15 +115,24 @@ function useComposerToggle(taskId: string, task?: Task) {
     ref.current?.focus({ preventScroll: true });
   }, [collapsed]);
 
-  return { collapsed, toggle, input, showComposer, hidden };
+  // Hand typing focus over from New task once the input is ready, unless
+  // the user has already moved focus elsewhere.
+  useEffect(() => {
+    if (hidden || disabled || collapsed) return;
+    if (!session.get("task", taskId).composerFocus) return;
+
+    session.update("task", taskId, { composerFocus: undefined });
+    const focused = document.activeElement;
+    if (focused && focused !== document.body) return;
+    input.current?.focus({ preventScroll: true });
+  }, [session, collapsed, disabled, hidden, taskId]);
+
+  return { hidden, collapsed, toggle, input, showComposer };
 }
 
 /**
- * Show activity and queued messages above the input. When the input is
- * collapsed, the activity line hosts Stop and pending feedback.
- *
- * Enter sends or steers. Cmd/Ctrl+Enter queues a later turn. While the
- * worker waits for input, messages can only be queued.
+ * Show activity and queued messages above the input. When collapsed,
+ * the activity line hosts Stop and pending feedback.
  */
 export function Composer({
   task,
@@ -146,10 +159,8 @@ export function Composer({
   const feedback =
     blocked?.hint ?? pendingFeedback ?? (spent ? undefined : hint);
 
-  const { collapsed, toggle, input, showComposer, hidden } = useComposerToggle(
-    taskId,
-    task,
-  );
+  const { hidden, collapsed, toggle, input, showComposer } =
+    useComposerVisibility(taskId, task, disabled);
 
   const attachments = useDraftFiles("task", taskId, disabled);
   const box = useRef<HTMLDivElement>(null);
@@ -160,21 +171,6 @@ export function Composer({
     collapsed,
     onCollapse,
   );
-
-  // A task started from the new-task composer keeps typing focus here once
-  // its events load and the composer is enabled, unless the person has moved
-  // focus elsewhere since, such as into a menu that focus would close.
-  useEffect(() => {
-    const { session } = controller;
-
-    if (hidden || disabled || collapsed) return;
-    if (!session.get("task", taskId).composerFocus) return;
-
-    session.update("task", taskId, { composerFocus: undefined });
-    const focused = document.activeElement;
-    if (focused && focused !== document.body) return;
-    input.current?.focus({ preventScroll: true });
-  }, [controller, collapsed, disabled, hidden, taskId, input]);
 
   const promptToContinue = useEffectEvent(() => {
     if (!hasMessage) updateSession({ composerDraft: "Continue" });
@@ -378,10 +374,7 @@ export function Composer({
 
   return (
     <div className="chat-controls">
-      <ChatWorking
-        task={task}
-        feedback={collapsed ? pendingFeedback : undefined}
-      />
+      <ChatWorking feedback={collapsed ? pendingFeedback : undefined} />
       {!hidden && collapsed && mode !== "idle" && stopButton}
       {task && (
         <MessageQueue
