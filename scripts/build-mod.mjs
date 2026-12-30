@@ -2,7 +2,7 @@
 // runtime, which has no Node or DOM.
 import { build } from "esbuild";
 
-import { testModule } from "./lint/source-boundaries.mjs";
+import { forbiddenPanelInput } from "./lint/source-boundaries.mjs";
 import { writeThirdPartyNotices } from "./third-party-notices.mjs";
 
 const { metafile } = await build({
@@ -30,9 +30,7 @@ const inputs = Object.keys(metafile.inputs);
 
 const forbidden = inputs.filter(
   (path) =>
-    /^(dev|tests|src\/core\/service)\//.test(path) ||
-    testModule.test(path) ||
-    /node_modules\/react(-dom)?\//.test(path),
+    forbiddenPanelInput(path) || /node_modules\/react(-dom)?\//.test(path),
 );
 
 if (forbidden.length) {

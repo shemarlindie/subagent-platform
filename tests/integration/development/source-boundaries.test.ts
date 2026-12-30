@@ -1,81 +1,83 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, posix } from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, posix, resolve } from "node:path";
 
-import { afterAll, test } from "vitest";
+import { test, type TestContext } from "vitest";
 
-const repository = fileURLToPath(new URL("../../../", import.meta.url));
-const oxlint = join(repository, "node_modules/oxlint/bin/oxlint");
-const execFileAsync = promisify(execFile);
+import { testDirectory } from "../../support/helpers.ts";
 
-// The rule reads paths relative to the working directory, so each fixture is
-// written at its repository path inside a scratch root that loads only it.
-const root = mkdtempSync(join(tmpdir(), "source-boundaries-"));
+type Diagnostic = { code: string; labels: { span: { line: number } }[] };
 
-writeFileSync(
-  join(root, ".oxlintrc.json"),
-  JSON.stringify({
-    jsPlugins: [join(repository, "scripts/lint/project-plugin.mjs")],
-    categories: { correctness: "off" },
-    rules: { "project/source-boundaries": "error" },
-  }),
-);
-
-afterAll(() => rmSync(root, { recursive: true, force: true }));
-
-type Diagnostic = { code: string; message: string };
-
-async function boundaryMessages(filePath: string, source: string) {
-  const file = join(root, filePath);
-
+/** Check all forms in one file and match every violation to its import. */
+async function checkImports(
+  t: TestContext,
+  path: string,
+  allowed: string[],
+  forbidden: string[],
+) {
+  const root = await testDirectory(t, "source-boundaries-");
+  const file = join(root, path);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, source);
+  writeFileSync(file, [...allowed, ...forbidden].join("\n"));
 
-  let stdout: string;
-
-  try {
-    ({ stdout } = await execFileAsync(
-      process.execPath,
-      [oxlint, "--format", "json", filePath],
-      { cwd: root, encoding: "utf8" },
-    ));
-  } catch (error) {
-    // Oxlint exits 1 when it reports a violation.
-    ({ stdout } = error as { stdout: string });
-  } finally {
-    rmSync(file);
-  }
-
-  const { diagnostics } = JSON.parse(stdout) as { diagnostics: Diagnostic[] };
-
-  const messages = diagnostics.filter(
-    ({ code }) => code === "project(source-boundaries)",
+  writeFileSync(
+    join(root, ".oxlintrc.json"),
+    JSON.stringify({
+      jsPlugins: [resolve("scripts/lint/project-plugin.mjs")],
+      categories: { correctness: "off" },
+      rules: { "project/source-boundaries": "error" },
+    }),
   );
+
+  const lines = lint(root, path, "source-boundaries");
 
   assert.deepEqual(
-    diagnostics.filter((diagnostic) => !messages.includes(diagnostic)),
-    [],
-    "Fixture must parse as TypeScript",
+    lines,
+    forbidden.map((_, i) => allowed.length + i + 1),
+    path,
   );
-
-  return messages;
 }
 
-const importForms = [
-  (target: string) => `import "${target}";`,
-  (target: string) => `export * from "${target}";`,
-  (target: string) => `export { Thing } from "${target}";`,
-  (target: string) => `export const loaded = import("${target}");`,
-  (target: string) => `export type Imported = import("${target}").Thing;`,
-  (target: string) =>
-    `import type { Thing } from "${target}"; export type { Thing };`,
-];
+function lint(root: string, path: string, rule: string, args: string[] = []) {
+  const { stdout, status } = spawnSync(
+    process.execPath,
+    [
+      resolve("node_modules/oxlint/bin/oxlint"),
+      ...args,
+      "--format",
+      "json",
+      path,
+    ],
+    { cwd: root, encoding: "utf8" },
+  );
 
-test("production boundaries reject each forbidden dependency target", async () => {
+  const { diagnostics } = JSON.parse(stdout) as { diagnostics: Diagnostic[] };
+  assert.equal(status, diagnostics.length ? 1 : 0, stdout);
+
+  return diagnostics
+    .map(({ code, labels }) => {
+      assert.equal(code, `project(${rule})`, stdout);
+      assert.ok(labels[0]);
+
+      return labels[0].span.line;
+    })
+    .sort((a, b) => a - b);
+}
+
+function importForms(target: string, name: string) {
+  return [
+    `import "${target}";`,
+    `export * from "${target}";`,
+    `export { ${name}Export } from "${target}";`,
+    `import("${target}");`,
+    "import(`" + target + "`);",
+    `export type ${name}Type = import("${target}").Thing;`,
+    `import type { ${name} } from "${target}"; export type { ${name} };`,
+  ];
+}
+
+test("production boundaries reject each forbidden dependency target", async (t) => {
   for (const [filePath, targets] of [
     [
       "src/core/service/features/tasks/runtime/example.ts",
@@ -111,59 +113,42 @@ test("production boundaries reject each forbidden dependency target", async () =
       ],
     ],
   ] as const) {
-    for (const target of targets) {
-      const source = `import "${target}";`;
-      const messages = await boundaryMessages(filePath, source);
-
-      assert.equal(messages.length, 1, `${filePath} must reject ${source}`);
-    }
+    await checkImports(
+      t,
+      filePath,
+      [],
+      targets.map((target) => `import "${target}";`),
+    );
   }
 });
 
-// Syntax dispatch and dependency ownership are independent. Exercise each
-// visitor with an allowed and forbidden target instead of their full product.
-test("every supported import syntax enforces the same ownership boundary", async () => {
-  const file = "src/core/service/features/tasks/runtime/example.ts";
-
-  for (const form of importForms) {
-    assert.equal(
-      (await boundaryMessages(file, form("../../../../../panel/app/app.ts")))
-        .length,
-      1,
-      `Must reject ${form("../../../../../panel/app/app.ts")}`,
-    );
-
-    assert.deepEqual(await boundaryMessages(file, form("./control.ts")), []);
-  }
-});
-
-test("only the Claude-owned shared contract can import SDK types, and never SDK values", async () => {
-  const sdk = "@anthropic-ai/claude-agent-sdk";
-  const contract = "src/providers/claude/shared/events.ts";
-
-  for (const source of [
-    `import type { Thing } from "${sdk}";`,
-    `import { type Thing } from "${sdk}";`,
-    `export type { Thing } from "${sdk}";`,
-    `type Thing = import("${sdk}").Thing;`,
-  ]) {
-    assert.deepEqual(await boundaryMessages(contract, source), []);
-
-    assert.equal(
-      (await boundaryMessages("src/core/shared/events/types.ts", source))
-        .length,
-      1,
-    );
-  }
-
-  assert.equal(
-    (await boundaryMessages(contract, `import { Thing } from "${sdk}";`))
-      .length,
-    1,
+test("every supported import syntax enforces the same ownership boundary", async (t) => {
+  await checkImports(
+    t,
+    "src/core/service/features/tasks/runtime/example.ts",
+    importForms("./control.ts", "Allowed"),
+    importForms("../../../../../panel/app/app.ts", "Forbidden"),
   );
 });
 
-test("production imports follow owner and runtime boundaries", async () => {
+test("only the Claude-owned shared contract can import SDK types, and never SDK values", async (t) => {
+  const sdk = "@anthropic-ai/claude-agent-sdk";
+
+  const types = [
+    `import type { Thing } from "${sdk}";`,
+    `import { type Another } from "${sdk}";`,
+    `export type { Thing } from "${sdk}";`,
+    `type Value = import("${sdk}").Thing;`,
+  ];
+
+  await checkImports(t, "src/providers/claude/shared/events.ts", types, [
+    `import { Runtime } from "${sdk}";`,
+  ]);
+
+  await checkImports(t, "src/core/shared/events/types.ts", [], types);
+});
+
+test("production imports follow owner and runtime boundaries", async (t) => {
   const core = "src/core/service/example.ts";
   const shared = "src/core/shared/example.ts";
   const provider = "src/providers/example/service/example.ts";
@@ -180,17 +165,42 @@ test("production imports follow owner and runtime boundaries", async () => {
     ["src/panel/app/app.ts", [shared, other], [provider, host, main]],
     [main, [core, provider, host], [panel]],
   ] as const) {
-    for (const target of [...allowed, ...forbidden]) {
-      const messages = await boundaryMessages(
-        file,
-        `import "./${posix.relative(posix.dirname(file), target)}";`,
-      );
+    const statement = (target: string) =>
+      `import "./${posix.relative(posix.dirname(file), target)}";`;
 
-      assert.equal(
-        messages.length,
-        forbidden.some((path) => path === target) ? 1 : 0,
-        `${file} imports ${target}`,
-      );
-    }
+    await checkImports(
+      t,
+      file,
+      allowed.map(statement),
+      forbidden.map(statement),
+    );
   }
+});
+
+test("lint requires relative imports to name their source file", async (t) => {
+  const root = await testDirectory(t, "relative-imports-");
+  writeFileSync(join(root, "view.tsx"), "export type View = string;");
+  writeFileSync(join(root, "icon.svg"), "<svg/>");
+
+  writeFileSync(
+    join(root, "entry.ts"),
+    [
+      'import "./view.tsx";',
+      'import "./icon.svg?raw";',
+      'import "package/view.js";',
+      "",
+      'export * from "./view";',
+      'export const view = import("./view.js");',
+      'export type View = import("./view.ts").View;',
+      "export const loadView = () => import(`./view.js`);",
+      "export const loadNamed = (name: string) => import(`./${name}.tsx`);",
+    ].join("\n"),
+  );
+
+  const lines = lint(root, "entry.ts", "relative-imports", [
+    "-c",
+    resolve(".oxlintrc.json"),
+  ]);
+
+  assert.deepEqual(lines, [5, 6, 7, 8]);
 });

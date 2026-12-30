@@ -1,6 +1,8 @@
 import { builtinModules } from "node:module";
 import { isAbsolute, relative, resolve } from "node:path";
 
+import { importSources } from "./relative-imports.mjs";
+
 const builtins = new Set(
   builtinModules.map((name) => name.replace(/^node:/, "")),
 );
@@ -33,6 +35,15 @@ function sourceLocation(path) {
   if (match) return { owner: match[1], runtime: match[2] };
 }
 
+/** Both panel builds reject service modules and development or test code. */
+export function forbiddenPanelInput(path) {
+  return (
+    /^(dev|tests)\//.test(path) ||
+    sourceLocation(path)?.runtime === "service" ||
+    testModule.test(path)
+  );
+}
+
 function canImportOwner(from, to) {
   if (to === "main") return false;
   if (from === to || to === "core") return true;
@@ -62,8 +73,7 @@ export const sourceBoundaries = {
     const source = sourceLocation(localFile);
     if (!source || testModule.test(localFile)) return {};
 
-    function check(node, value, declaration = node) {
-      if (typeof value !== "string") return;
+    return importSources((node, value, declaration) => {
       let target;
 
       if (value.startsWith(".") || isAbsolute(value)) {
@@ -130,16 +140,6 @@ export const sourceBoundaries = {
           data: { owner: localFile, target },
         });
       }
-    }
-
-    return {
-      ImportDeclaration: (node) => check(node.source, node.source.value, node),
-      ExportNamedDeclaration: (node) =>
-        node.source && check(node.source, node.source.value, node),
-      ExportAllDeclaration: (node) =>
-        check(node.source, node.source.value, node),
-      ImportExpression: (node) => check(node.source, node.source.value, node),
-      TSImportType: (node) => check(node.source, node.source.value, node),
-    };
+    });
   },
 };
