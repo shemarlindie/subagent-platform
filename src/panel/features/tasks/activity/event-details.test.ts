@@ -11,7 +11,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import { expandedJson } from "../../../shared/components/json-tree/json-tree-test-harness.ts";
 import {
@@ -28,9 +28,9 @@ import {
 import { EventDetails } from "./event-details.tsx";
 import { EventList as GroupedEventList } from "./event-list.tsx";
 
-test("the newest event keeps its JSON disclosure through refresh", async (t) => {
-  t.onTestFinished(cleanup);
+afterEach(cleanup);
 
+test("the newest event keeps its JSON disclosure through refresh", async () => {
   const raw = {
     type: "assistant",
     uuid: "raw-message-id",
@@ -77,9 +77,7 @@ test("the newest event keeps its JSON disclosure through refresh", async (t) => 
   await waitFor(() => assertAbsent(details.querySelector(".json-tree")));
 });
 
-test("unknown events expose their entire data when no raw response exists", async (t) => {
-  t.onTestFinished(cleanup);
-
+test("unknown events expose their entire data when no raw response exists", async () => {
   const data = {
     text: "Opaque event",
     enabled: false,
@@ -100,9 +98,7 @@ test("unknown events expose their entire data when no raw response exists", asyn
   await waitFor(() => assert.deepEqual(expandedJson(details), data));
 });
 
-test("grouped tool activity retains individual raw inspections while progress refreshes", async (t) => {
-  t.onTestFinished(cleanup);
-
+test("grouped tool activity retains individual raw inspections while progress refreshes", async () => {
   const rawStart = {
     type: "assistant",
     uuid: "start-wire",
@@ -210,9 +206,7 @@ test("grouped tool activity retains individual raw inspections while progress re
   );
 });
 
-test("grouped streams accumulate readable blocks and preserve every frame for inspection", async (t) => {
-  t.onTestFinished(cleanup);
-
+test("grouped streams accumulate readable blocks and preserve every frame for inspection", async () => {
   const frames = [
     { type: "message_start", message: { id: "stream-message" } },
     {
@@ -344,9 +338,7 @@ test("a final SDK message replaces provisional stream text with a response marke
   assert.equal(doc.querySelectorAll("details.activity-raw").length, 0);
 });
 
-test("a compact accessible debug toggle hides inspection until opened and preserves raw state", async (t) => {
-  t.onTestFinished(cleanup);
-
+test("a compact accessible debug toggle hides inspection until opened and preserves raw state", async () => {
   const activity = event(
     "agent.message",
     {
@@ -453,8 +445,7 @@ test("a compact accessible debug toggle hides inspection until opened and preser
   assertAbsent(raw.querySelector(".json-tree"));
 });
 
-test("opening debug scrolls its panel into view once the height transition settles", async (t) => {
-  t.onTestFinished(cleanup);
+test("opening debug scrolls its panel into view once the height transition settles", async () => {
   const scrolled: string[] = [];
   let reducedMotion = false;
 
@@ -565,9 +556,7 @@ test("operation failure messages remain visible outside collapsed debug details"
   assert.match(doc.body.textContent ?? "", /Visible tool error/);
 });
 
-test("tool result image previews and individual responses mount on first debug activation", (t) => {
-  t.onTestFinished(cleanup);
-
+test("tool result image previews and individual responses mount on first debug activation", () => {
   const events = [
     event(
       "tool.started",
@@ -626,8 +615,7 @@ test("tool result image previews and individual responses mount on first debug a
   expect(panel.querySelector("img.activity-image")).toBe(image);
 });
 
-test("the debug panel's collapse button closes it and brings its row back", async (t) => {
-  t.onTestFinished(cleanup);
+test("the debug panel's collapse button closes it and brings its row back", async () => {
   const scrolled: string[] = [];
 
   stubProperty(Element.prototype, "scrollIntoView", function (this: Element) {
@@ -669,9 +657,7 @@ test("the debug panel's collapse button closes it and brings its row back", asyn
   await waitFor(() => assert.deepEqual(scrolled, ["activity-group-heading"]));
 });
 
-test("original response details release results on close and ignore replies for a previous task", async (t) => {
-  t.onTestFinished(cleanup);
-
+test("original response details release results on close and ignore replies for a previous task", async () => {
   const { ControllerContext } =
     await import("../../../app/state/controller-context.tsx");
 
@@ -718,7 +704,7 @@ test("original response details release results on close and ignore replies for 
     });
 
   await waitFor(() => expect(pending).toHaveLength(1));
-  expect(view.getByText("Loading original response…")).toBeTruthy();
+  view.getByText("Loading original response…");
   await toggle(false);
 
   await act(async () =>
@@ -740,7 +726,7 @@ test("original response details release results on close and ignore replies for 
 
   expect(view.container.textContent).not.toContain("stale-task");
   await act(async () => settle(2, { available: false }));
-  expect(view.getByText("Original response unavailable.")).toBeTruthy();
+  view.getByText("Original response unavailable.");
   await toggle(false);
 
   expect(

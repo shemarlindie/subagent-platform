@@ -9,14 +9,14 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { createElement } from "react";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import { setup } from "../../../app/state/controller-test-harness.ts";
 import { expandedJson } from "../../../shared/components/json-tree/json-tree-test-harness.ts";
 import {
+  captureAnimations,
   controlledElement,
-  stubProperty,
 } from "../../../shared/utils/dom-test-harness.ts";
 import {
   activityMessages,
@@ -29,9 +29,9 @@ import {
 } from "./activity-ui-test-harness.ts";
 import { EventList as GroupedEventList } from "./event-list.tsx";
 
-test("tool progress keeps the row at its start and preserves open inspection", (t) => {
-  t.onTestFinished(cleanup);
+afterEach(cleanup);
 
+test("tool progress keeps the row at its start and preserves open inspection", () => {
   const started = event(
     "tool.started",
     { id: "latest-order-read", name: "Read", input: { file_path: "a.ts" } },
@@ -92,9 +92,7 @@ test("tool progress keeps the row at its start and preserves open inspection", (
   assert.equal(debug.getAttribute("aria-expanded"), "true");
 });
 
-test("grouped event counts update without closing debug or remounting raw inspectors", async (t) => {
-  t.onTestFinished(cleanup);
-
+test("grouped event counts update without closing debug or remounting raw inspectors", async () => {
   const events = [1, 2, 3, 4].map((index) =>
     event(
       "task.queue_changed",
@@ -162,7 +160,6 @@ test("grouped event counts update without closing debug or remounting raw inspec
 
 // useReadingScroll's tests own scroll behavior. This checks Activity's wiring.
 test("activity pins, anchors and returns to latest when the inspector scrolls instead", (t) => {
-  t.onTestFinished(cleanup);
   const inspector = document.body.appendChild(document.createElement("div"));
   inspector.style.overflowY = "auto";
   t.onTestFinished(() => inspector.remove());
@@ -256,29 +253,10 @@ test("activity pins, anchors and returns to latest when the inspector scrolls in
   assertAbsent(fab());
 });
 
-test("new groups animate in and movement animations respect reduced motion", (t) => {
-  t.onTestFinished(cleanup);
+test("new groups animate in and movement animations respect reduced motion", () => {
   mockActivityGeometry();
 
-  let reducedMotion = false;
-  let cancellations = 0;
-
-  const calls: {
-    element: HTMLElement;
-  }[] = [];
-
-  stubProperty(HTMLElement.prototype, "animate", function (this: HTMLElement) {
-    calls.push({ element: this });
-
-    return {
-      cancel() {
-        cancellations++;
-      },
-    };
-  });
-
-  stubProperty(window, "matchMedia", () => ({ matches: reducedMotion }));
-
+  const { calls, media } = captureAnimations();
   const initial = activityMessages("animation", 4);
   const view = render(createElement(GroupedEventList, { events: [] }));
   const viewport = view.getByRole("region", { name: "Activity history" });
@@ -318,24 +296,24 @@ test("new groups animate in and movement animations respect reduced motion", (t)
     "Existing visible groups animate to their new positions",
   );
 
-  const cancelledBeforeScroll = cancellations;
   fireEvent.scroll(viewport);
 
-  assert.equal(
-    cancellations,
-    cancelledBeforeScroll,
-    "Following the end must not cancel new animations",
-  );
+  for (const { animation } of calls) {
+    expect(
+      animation.cancel,
+      "Following the end keeps animations running",
+    ).not.toHaveBeenCalled();
+  }
 
   viewport.scrollTop = 80;
   fireEvent.scroll(viewport);
 
-  assert.ok(
-    cancellations > cancelledBeforeScroll,
-    "Manual scrolling can interrupt movement animations",
-  );
+  expect(
+    retainedMovement.animation.cancel,
+    "Manual scrolling interrupts movement",
+  ).toHaveBeenCalledOnce();
 
-  reducedMotion = true;
+  media.matches = true;
   const callCount = calls.length;
 
   view.rerender(
@@ -351,8 +329,7 @@ test("new groups animate in and movement animations respect reduced motion", (t)
   );
 });
 
-test("group timings count actual grouping and unchanged props skip the work", (t) => {
-  t.onTestFinished(cleanup);
+test("group timings count actual grouping and unchanged props skip the work", () => {
   const { controller } = setup();
   const timing = vi.spyOn(controller.timing, "observe");
 

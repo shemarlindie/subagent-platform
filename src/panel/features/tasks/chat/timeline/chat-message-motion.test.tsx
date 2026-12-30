@@ -1,60 +1,25 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import { cleanup, render } from "@testing-library/react";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import type { ConversationMessage } from "../../../../../core/shared/tasks/conversation/messages.ts";
-import { stubProperty } from "../../../../shared/utils/dom-test-harness.ts";
+import { captureAnimations } from "../../../../shared/utils/dom-test-harness.ts";
 import { ChatMessageView } from "./chat-message-view.tsx";
 
 function streamingMotion() {
   onTestFinished(cleanup);
+  const { calls: animations } = captureAnimations();
   const displayed = new Map<HTMLElement, number>();
 
-  const animations: {
-    element: HTMLElement;
-    frames: Keyframe[];
-    animation: {
-      onfinish: (() => void) | null;
-      cancel: ReturnType<typeof vi.fn>;
-    };
-  }[] = [];
-
-  stubProperty(
-    HTMLElement.prototype,
-    "animate",
-    function (this: HTMLElement, frames: Keyframe[]) {
-      const animation = {
-        onfinish: null,
-        cancel: vi.fn(() => displayed.delete(this)),
-      };
-
-      if (frames[0]?.height !== undefined) {
-        displayed.set(this, parseFloat(String(frames[0].height)));
-      }
-
-      animations.push({ element: this, frames, animation });
-
-      return animation;
-    },
-  );
-
-  const height = vi
-    .spyOn(HTMLElement.prototype, "offsetHeight", "get")
-    .mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
       return (
         displayed.get(this) ??
         Math.ceil((this.textContent?.length ?? 0) / 10) * 20
       );
-    });
-
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
-
-  onTestFinished(() => {
-    height.mockRestore();
-    vi.unstubAllGlobals();
-  });
+    },
+  );
 
   return { animations, displayed };
 }
@@ -110,7 +75,13 @@ test("saving a streamed message continues from its displayed height without repl
   const article = view.container.querySelector(".chat-message");
   const [arrival] = animations;
   assert.ok(arrival);
+
+  // The animation holds the message at its current height until cancelled.
   displayed.set(arrival.element, 10);
+
+  vi.mocked(arrival.animation.cancel).mockImplementation(() => {
+    displayed.delete(arrival.element);
+  });
 
   view.rerender(<ChatMessageView message={message("First")} worker="Claude" />);
 

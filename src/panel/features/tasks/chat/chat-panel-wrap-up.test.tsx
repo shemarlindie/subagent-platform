@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 
@@ -47,7 +46,7 @@ test("the latest turn's wrap-up answers with its buttons until the next message,
   );
 
   expect(buttons(view.container, "reply_1")).toEqual([]);
-  expect(view.getByText("Fix it?")).toBeTruthy();
+  view.getByText("Fix it?");
   expect(buttons(view.container, "reply_2")).toEqual(["Yes, ship it"]);
   fireEvent.click(view.getByRole("button", { name: "Yes, ship it" }));
 
@@ -60,7 +59,7 @@ test("the latest turn's wrap-up answers with its buttons until the next message,
 
   updateTask({ status: "running", turn: 3 });
   expect(buttons(view.container, "reply_2")).toEqual([]);
-  expect(view.getByText("Fixed it.")).toBeTruthy();
+  view.getByText("Fixed it.");
 });
 
 test("a spent budget holds the buttons until it's raised", () => {
@@ -80,6 +79,6 @@ test("a spent budget holds the buttons until it's raised", () => {
     ],
   );
 
-  expect(view.getByText("Fix it?")).toBeTruthy();
+  view.getByText("Fix it?");
   expect(buttons(view.container, "reply_1")).toEqual([]);
 });

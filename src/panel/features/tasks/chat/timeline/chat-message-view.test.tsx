@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
@@ -17,7 +16,7 @@ const message = (from: ConversationMessage["from"]): ConversationMessage => ({
   text: "**Fix** `a<b>`\n\n- one",
 });
 
-test("the parent agent's brief renders as Markdown; the user's text stays literal", () => {
+test("the parent agent's brief renders as Markdown and the user's text stays literal", () => {
   const parent = render(
     <ChatMessageView message={message("parent")} worker="Claude" />,
   ).container;

@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import { act, fireEvent, waitFor } from "@testing-library/react";
@@ -22,7 +21,7 @@ test("marking unread from another reply moves the New divider without leaving a 
 
   assert.ok(first && last);
   fireEvent.click(first);
-  await waitFor(() => view.getByRole("separator", { name: "New messages" }));
+  await view.findByRole("separator", { name: "New messages" });
   fireEvent.click(last);
 
   // Without Web Animations, the divider it left is removed at once.
@@ -95,20 +94,12 @@ test("list fetches keep the task read only while Chat is at its latest message",
 });
 
 test("a hidden panel marks nothing read until it is shown", async () => {
-  Object.defineProperty(document, "hidden", {
-    configurable: true,
-    value: true,
-  });
-
-  onTestFinished(() => {
-    Reflect.deleteProperty(document, "hidden");
-  });
-
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
   const { tool } = setup({ unread: true }, [], noteItems);
   await act(async () => {});
   assert.deepEqual(markReadCalls(tool), []);
 
-  Reflect.deleteProperty(document, "hidden");
+  hidden.mockReturnValue(false);
 
   act(() => {
     document.dispatchEvent(new window.Event("visibilitychange"));
@@ -139,7 +130,7 @@ test("marking the open task read removes its New divider", async () => {
 
   // The mark belongs to that opening; unread again later, the task divides anew.
   reopen({ unread: true, read_through: 3 });
-  expect(view.getByRole("separator", { name: "New messages" })).toBeTruthy();
+  view.getByRole("separator", { name: "New messages" });
 });
 
 test("a task marked unread opens without a New divider until the service gives its marker", () => {
@@ -167,7 +158,7 @@ test("a task marked unread with nothing new opens without a divider, and a later
 
   updateChat([...noteItems, later]);
   updateTask({ unread: true });
-  expect(view.getByText("Later failure")).toBeTruthy();
+  view.getByText("Later failure");
   expect(view.queryByRole("separator", { name: "New messages" })).toBeNull();
 });
 

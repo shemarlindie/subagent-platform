@@ -1,9 +1,8 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import type { ChatPlan } from "../../../../core/shared/tasks/conversation/chat.ts";
 import type { PlanStep } from "../../../../core/shared/tasks/plan-contract.ts";
@@ -64,7 +63,7 @@ test("an open plan shows every step, and collapsing leaves the current one", asy
   const active = plan(steps("completed", "in_progress", "pending"));
   const view = render(card(active));
 
-  assert.ok(screen.getByRole("region", { name: "Plan, 1 of 3 steps done" }));
+  screen.getByRole("region", { name: "Plan, 1 of 3 steps done" });
 
   assert.deepEqual(visibleSteps(), [
     ["Done", "Step 1"],
@@ -78,7 +77,7 @@ test("an open plan shows every step, and collapsing leaves the current one", asy
 
   view.rerender(card(active, false));
 
-  assert.equal(view.container.querySelector(".plan-step-spin"), null);
+  expect(view.container.querySelector(".plan-step-spin")).toBeNull();
   assert.deepEqual(visibleSteps()[1], ["Paused", "Step 2"]);
 
   await userEvent.click(screen.getByRole("button", { expanded: true }));

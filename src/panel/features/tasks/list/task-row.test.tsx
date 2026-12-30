@@ -1,7 +1,4 @@
-// @vitest-environment jsdom
-import assert from "node:assert/strict";
-
-import { test } from "vitest";
+import { expect, test } from "vitest";
 
 import { steps } from "../../../../core/shared/tasks/plan-test-harness.ts";
 import { task } from "../../../app/state/controller-test-harness.ts";
@@ -21,5 +18,5 @@ test("a row shows progress and names the completed steps until the plan finishes
   view.getByText("1/3");
   view.getByRole("button", { name: /Plan, 1 of 3 steps done/ });
   update({ tasks: [plan(steps("completed", "completed"))] });
-  assert.equal(view.container.querySelector(".row-plan"), null);
+  expect(view.container.querySelector(".row-plan")).toBeNull();
 });

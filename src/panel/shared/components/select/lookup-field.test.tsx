@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -56,12 +55,10 @@ test("lookup finds labels, descriptions and values with trimmed case-insensitive
 
   await user.click(search);
   await user.paste("  BETA PROJECT  ");
-  expect(screen.getAllByRole("option")).toHaveLength(1);
   expect(screen.getByRole("option").textContent).toContain("Beta project");
 
   await user.clear(search);
   await user.paste("documentation");
-  expect(screen.getAllByRole("option")).toHaveLength(1);
   expect(screen.getByRole("option").textContent).toContain("Gamma project");
 
   await user.clear(search);
@@ -129,14 +126,15 @@ test("grouped search keeps headings, matches search values and keywords, and kee
   await user.click(trigger);
   const search = await screen.findByRole("combobox", { name: "Search model" });
 
-  await user.type(search, "default");
+  await user.click(search);
+  await user.paste("default");
 
   expect(
     screen.getAllByRole("group").map((group) => group.textContent),
   ).toEqual(["ClaudeDefault", "CodexDefault"]);
 
   await user.clear(search);
-  await user.type(search, "OpenAI");
+  await user.paste("OpenAI");
 
   expect(
     screen.getAllByRole("group").map((group) => group.textContent),
@@ -144,8 +142,8 @@ test("grouped search keeps headings, matches search values and keywords, and kee
 
   // The provider tag isn't searched.
   await user.clear(search);
-  await user.type(search, "codex");
-  expect(screen.getByText("No matching models")).toBeTruthy();
+  await user.paste("codex");
+  screen.getByText("No matching models");
 
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
@@ -186,7 +184,7 @@ test("lookup action stays listed while searching and runs without changing the v
   );
 
   await user.paste("missing project");
-  expect(screen.getByText("No matching projects")).toBeTruthy();
+  screen.getByText("No matching projects");
   await user.click(screen.getByRole("option", { name: "Manage projects…" }));
 
   await waitFor(() => expect(onSelect).toHaveBeenCalledOnce());

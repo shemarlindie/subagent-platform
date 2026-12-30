@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import { Tooltip } from "@base-ui/react/tooltip";
@@ -84,7 +83,7 @@ test("a blocked embedded clipboard keeps the copy action available and reports m
   const [call] = report.mock.calls;
   assert.ok(call);
   assert.match(String(call[0]), /select.*copy|copy.*manually/i);
-  assert.ok(view.getByRole("button", { name: "Copy branch" }));
+  view.getByRole("button", { name: "Copy branch" });
 
   expect(
     view.queryByRole("button", { name: "Copy branch — copied" }),
@@ -100,7 +99,7 @@ test("a new command does not inherit the previous command's copied feedback", as
   fireEvent.click(view.getByRole("button", { name: "Copy branch" }));
   await view.findByRole("button", { name: "Copy branch — copied" });
   update("agent/new");
-  assert.ok(view.getByRole("button", { name: "Copy branch" }));
+  view.getByRole("button", { name: "Copy branch" });
 
   expect(
     view.queryByRole("button", { name: "Copy branch — copied" }),

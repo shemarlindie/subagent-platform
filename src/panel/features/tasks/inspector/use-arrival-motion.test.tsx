@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -6,14 +5,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import { setup } from "../../../app/state/controller-test-harness.ts";
 import type { Controller } from "../../../app/state/controller.ts";
-import { stubProperty } from "../../../shared/utils/dom-test-harness.ts";
+import { captureAnimations } from "../../../shared/utils/dom-test-harness.ts";
 import { useArrivalMotion } from "./use-arrival-motion.ts";
 
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+afterEach(cleanup);
 
 type ArrivalProps = {
   taskId?: string;
@@ -51,20 +46,10 @@ function content(controller: Controller, taskId?: string, composing = false) {
   );
 }
 
-/** Give each arrival a controller and restore the browser layout after the test. */
 function setupArrival(reduced = false) {
   const { controller } = setup();
-  const animations: { cancel: ReturnType<typeof vi.fn> }[] = [];
-
-  const animate = vi.fn(() => {
-    const animation = { cancel: vi.fn() };
-    animations.push(animation);
-
-    return animation;
-  });
-
-  stubProperty(HTMLElement.prototype, "animate", animate);
-  vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
+  const { calls, media } = captureAnimations();
+  media.matches = reduced;
 
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
     function (this: HTMLElement) {
@@ -79,24 +64,18 @@ function setupArrival(reduced = false) {
     },
   );
 
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
-    function (this: HTMLElement) {
-      return Math.round(this.getBoundingClientRect().height);
-    },
-  );
-
-  return { controller, animate, animations };
+  return { controller, calls };
 }
 
 test("arrival state is consumed once and does not replay after remount", () => {
-  const { controller, animate } = setupArrival();
+  const { controller, calls } = setupArrival();
 
   controller.session.update("task", "task-1", { composerArrival: 168.5 });
   const view = render(content(controller));
-  expect(animate).not.toHaveBeenCalled();
+  expect(calls).toHaveLength(0);
 
   view.rerender(content(controller, "task-1"));
-  expect(animate).toHaveBeenCalledTimes(3);
+  expect(calls).toHaveLength(3);
 
   expect(
     controller.session.get("task", "task-1").composerArrival,
@@ -104,15 +83,15 @@ test("arrival state is consumed once and does not replay after remount", () => {
 
   view.unmount();
   render(content(controller, "task-1"));
-  expect(animate).toHaveBeenCalledTimes(3);
+  expect(calls).toHaveLength(3);
 });
 
 test("reduced motion consumes arrival without animating", () => {
-  const { controller, animate } = setupArrival(true);
+  const { controller, calls } = setupArrival(true);
 
   controller.session.update("task", "task-1", { composerArrival: 168.5 });
   render(content(controller, "task-1"));
-  expect(animate).not.toHaveBeenCalled();
+  expect(calls).toHaveLength(0);
 
   expect(
     controller.session.get("task", "task-1").composerArrival,
@@ -120,38 +99,38 @@ test("reduced motion consumes arrival without animating", () => {
 });
 
 test("selecting from the draft animates only the first selected task", () => {
-  const { controller, animate } = setupArrival();
+  const { controller, calls } = setupArrival();
 
   const view = render(content(controller, undefined, true));
   view.rerender(content(controller, "existing-task"));
-  expect(animate).toHaveBeenCalledTimes(3);
+  expect(calls).toHaveLength(3);
 
   expect(
     controller.session.get("task", "existing-task").composerArrival,
   ).toBeUndefined();
 
   view.rerender(content(controller, "another-task"));
-  expect(animate).toHaveBeenCalledTimes(3);
+  expect(calls).toHaveLength(3);
 });
 
 test("leaving the draft without selecting a task does not animate a later selection", () => {
-  const { controller, animate } = setupArrival();
+  const { controller, calls } = setupArrival();
 
   const view = render(content(controller, undefined, true));
   view.rerender(content(controller));
   view.rerender(content(controller, "existing-task"));
-  expect(animate).not.toHaveBeenCalled();
+  expect(calls).toHaveLength(0);
 });
 
 test("leaving an arriving task cancels each animation before another view opens", () => {
-  const { controller, animations } = setupArrival();
+  const { controller, calls } = setupArrival();
 
   const view = render(content(controller, undefined, true));
   view.rerender(content(controller, "existing-task"));
-  expect(animations).toHaveLength(3);
+  expect(calls).toHaveLength(3);
   view.rerender(content(controller, undefined, true));
 
-  for (const animation of animations) {
+  for (const { animation } of calls) {
     expect(animation.cancel).toHaveBeenCalledOnce();
   }
 });

@@ -1,10 +1,10 @@
-// @vitest-environment jsdom
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { createElement } from "react";
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import { expandedJson } from "./json-tree-test-harness.ts";
 import { JsonTree } from "./json-tree.tsx";
+
+afterEach(cleanup);
 
 const value = {
   type: "result",
@@ -15,9 +15,8 @@ const value = {
   missing: null,
 };
 
-test("deep branches start folded with a count and render their children only when opened", (t) => {
-  t.onTestFinished(cleanup);
-  const view = render(createElement(JsonTree, { value }));
+test("deep branches start folded with a count and render their children only when opened", () => {
+  const view = render(<JsonTree value={value} />);
 
   const cache = view.getByRole("button", { name: "cache" });
   expect(cache.getAttribute("aria-expanded")).toBe("false");
@@ -38,9 +37,8 @@ test("deep branches start folded with a count and render their children only whe
   expect(view.container.textContent).toBe("{6 keys}");
 });
 
-test("the expanded tree reads as the original JSON", (t) => {
-  t.onTestFinished(cleanup);
-  const view = render(createElement(JsonTree, { value }));
+test("the expanded tree reads as the original JSON", () => {
+  const view = render(<JsonTree value={value} />);
 
   expect(expandedJson(view.container)).toEqual(value);
   expect(view.container.textContent).toContain("<b>literal</b>");

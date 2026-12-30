@@ -43,7 +43,7 @@ test("regenerates an empty token file and tightens its permissions", async (t) =
   await assertPrivate(path);
 });
 
-test("tightens permissions on an existing token file in place while another process reads it", async (t) => {
+test("tightens permissions on an existing token file in place while a reader holds it open", async (t) => {
   const dir = await data(t);
   const path = join(dir, "admin-token");
   await writeFile(path, "persisted-token\n", { mode: 0o644 });
@@ -103,7 +103,7 @@ test.runIf(process.platform === "win32")(
   },
 );
 
-test("rejects short overrides without touching the file", async (t) => {
+test("accepts overrides of at least 32 characters without touching the file", async (t) => {
   const dir = await data(t);
 
   assert.throws(

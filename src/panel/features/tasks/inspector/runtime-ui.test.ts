@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { act, cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import { task as taskFixture } from "../../../app/state/controller-test-harness.ts";
@@ -11,12 +11,6 @@ import type { Controller } from "../../../app/state/controller.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { TaskRow } from "../list/task-row.tsx";
 import { TaskDetails } from "./task-details.tsx";
-
-Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
-  configurable: true,
-  writable: true,
-  value: true,
-});
 
 const task = (patch: Partial<Task>): Task => ({
   ...taskFixture("t", "/repo"),
@@ -31,11 +25,10 @@ const runtime = (view: ReturnType<typeof render>) =>
     .find((fact) => fact.querySelector("dt")?.textContent === "Runtime used")
     ?.querySelector("dd")?.textContent;
 
+afterEach(cleanup);
+
 test("a running task's runtime ticks and a finished task's stays fixed", (t) => {
-  t.onTestFinished(() => {
-    cleanup();
-    vi.useRealTimers();
-  });
+  t.onTestFinished(() => void vi.useRealTimers());
 
   vi.useFakeTimers({ now: Date.parse("2026-10-02T12:00:30.000Z") });
   const running = task({ run_started_at: "2026-10-02T12:00:00.000Z" });
@@ -67,8 +60,7 @@ const row = (task: Task) =>
     }),
   );
 
-test("task list icons describe the running task's latest activity", (t) => {
-  t.onTestFinished(cleanup);
+test("task list icons describe the running task's latest activity", () => {
   const view = render(row(task({})));
 
   const paused = {
@@ -98,9 +90,7 @@ test("task list icons describe the running task's latest activity", (t) => {
   view.getByText("Compaction failed");
 });
 
-test("terminal states and input requests take precedence over stale activity", (t) => {
-  t.onTestFinished(cleanup);
-
+test("terminal states and input requests take precedence over stale activity", () => {
   const live_activity = {
     text: "Context compaction failed",
     state: "failed" as const,
