@@ -69,6 +69,25 @@ test("validates sections produced for the settings dialog", () => {
   }
 });
 
+test("speed stays selectable while the catalog is unavailable", () => {
+  const path = "models.providers.codex.speed";
+
+  for (const speed of ["default", "fast"]) {
+    const sections = settingsSections({
+      providers: ["codex"],
+      catalogs: [],
+      values: { models: { providers: { codex: { speed } } } },
+    });
+
+    const rows = sections.flatMap((section) => section.rows);
+    const menu = rows.find((row) => row.kind === "select" && row.path === path);
+
+    expect(menu?.kind === "select" && menu.options).toContainEqual(
+      expect.objectContaining({ value: speed }),
+    );
+  }
+});
+
 test("only a managed provider's section shows its managed policy", () => {
   const managed = { managed: true, blocked: [], notes: [] };
   const unmanaged = { ...managed, managed: false };
