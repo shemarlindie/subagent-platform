@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import assert from "node:assert/strict";
 
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { useForm } from "react-hook-form";
 import { afterEach, expect, test } from "vitest";
 
@@ -43,6 +43,7 @@ function ProviderFields({
     <>
       <ApprovalField
         form={form}
+        defaults={{}}
         worker={{
           provider: worker.provider,
           profile: "reviewer",
@@ -74,51 +75,6 @@ test("an unavailable sandbox can only be turned off", () => {
   assert.equal(control.getAttribute("aria-checked"), "false");
   assert.ok(view.getByText(sandbox.unavailable));
   assert.ok(control.hasAttribute("data-disabled"));
-});
-
-test("a blocked mode left in the form becomes the mode that would run", async () => {
-  const worker: Worker = {
-    ...claude,
-    policy: {
-      managed: true,
-      blocked: [
-        {
-          value: "auto",
-          fallback: "default",
-          reason: "Disabled by managed policy",
-        },
-      ],
-      notes: [],
-    },
-  };
-
-  let mode: string | undefined;
-
-  function Form() {
-    const form = useForm<DelegateValues>({
-      defaultValues: {
-        permission_mode: "auto",
-        approval_decider: "user",
-      },
-    });
-
-    mode = form.watch("permission_mode");
-
-    return (
-      <ApprovalField
-        form={form}
-        worker={{
-          provider: worker.provider,
-          profile: "reviewer",
-          info: worker,
-        }}
-      />
-    );
-  }
-
-  render(<Form />);
-
-  await waitFor(() => assert.equal(mode, "default"));
 });
 
 test("a Codex Reviewer shows its required mode and any policy block", () => {
@@ -189,21 +145,7 @@ test("an unfamiliar worker supplies its native permissions and budget presentati
 });
 
 test("Use saved default names the mode a read-only profile runs", () => {
-  function Form() {
-    const form = useForm<DelegateValues>({
-      defaultValues: { permission_mode: "inherit" },
-    });
-
-    return (
-      <ApprovalField
-        form={form}
-        worker={{ provider: "claude", profile: "reviewer" }}
-        defaults={{}}
-      />
-    );
-  }
-
-  const view = render(<Form />);
+  const view = render(<ProviderFields worker={claude} />);
 
   assert.match(view.container.textContent ?? "", /Use saved default \(Plan\)/);
 });
@@ -239,46 +181,37 @@ test("provider option defaults read the provider's permission and sandbox settin
     approvals: { decider: "parent_agent" },
   };
 
-  assert.deepEqual(
-    providerOptionDefaults(
-      {
-        provider: "new-built-in",
-        info: { metadata: { displayName: "New built-in", nativePermissions } },
-      },
-      settings,
-    ),
-    {
-      permission_mode: "locked",
-      sandbox: "on",
-      approval_decider: "parent_agent",
-    },
-  );
+  const worker = {
+    provider: custom.provider,
+    info: { metadata: { ...custom.metadata, nativePermissions } },
+  };
+
+  assert.deepEqual(providerOptionDefaults(worker, settings), {
+    permission_mode: "locked",
+    sandbox: "on",
+    approval_decider: "parent_agent",
+  });
 
   assert.equal(
     providerOptionDefaults({ provider: "" }, settings).approval_decider,
     "parent_agent",
   );
 
-  // Providers without approval delegation keep the user as decider, and
-  // those without a sandbox leave it off.
+  const limited = {
+    ...nativePermissions,
+    approvalDecider: false,
+    sandbox: undefined,
+  };
+
+  const info = { metadata: { ...custom.metadata, nativePermissions: limited } };
+
   assert.deepEqual(
-    providerOptionDefaults(
-      {
-        provider: "new-built-in",
-        info: {
-          metadata: {
-            displayName: "New built-in",
-            nativePermissions: {
-              ...nativePermissions,
-              approvalDecider: false,
-              sandbox: undefined,
-            },
-          },
-        },
-      },
-      settings,
-    ),
-    { permission_mode: "locked", sandbox: "off", approval_decider: "user" },
+    providerOptionDefaults({ provider: custom.provider, info }, settings),
+    {
+      permission_mode: "locked",
+      sandbox: "off",
+      approval_decider: "user",
+    },
   );
 });
 

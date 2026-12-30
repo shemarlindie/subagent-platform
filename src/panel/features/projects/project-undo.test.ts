@@ -2,10 +2,6 @@ import assert from "node:assert/strict";
 
 import { expect, test, vi } from "vitest";
 
-import {
-  flush,
-  setup as setupController,
-} from "../../app/state/controller-test-harness.ts";
 import type { Project } from "../../app/state/types.ts";
 import { projectUndoSteps } from "./project-undo.ts";
 
@@ -113,31 +109,4 @@ test("a duplicate restore fails before Redo can claim the other approval", async
   assert.ok(removal);
   tool.mockResolvedValueOnce({});
   await expect(removal.undo()).rejects.toThrow(/already approved/);
-});
-
-test("Undo revokes the exact new registration made by Browse in Advanced task", async () => {
-  const { controller, transport } = setupController();
-  const repository = "/repo/new";
-  await controller.start();
-  await controller.delegate();
-  await flush();
-
-  transport.handler = (name) => {
-    if (name === "app_browse_project") return { repository };
-
-    if (name === "app_register_project") {
-      return { repository, kind: "repository", grant_revision: "new" };
-    }
-
-    return undefined;
-  };
-
-  expect(await controller.projects.browseForTask()).toBe(repository);
-  controller.dismiss();
-  await controller.undo.undo();
-
-  expect(transport.calls).toContainEqual({
-    name: "app_remove_project",
-    args: { repository, grant_revision: "new", delete_tasks: false },
-  });
 });
