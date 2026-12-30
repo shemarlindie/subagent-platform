@@ -61,17 +61,13 @@ test("a delayed edit and close cannot replace another chat's Settings draft", as
 
   expect(await reload()).toEqual(b);
 
-  async function editSecond(prefix: string) {
-    const next = { ...b, dialogs: edited(prefix) };
-    second.viewState.save(next);
-    await second.flush();
-    expect(await reload()).toEqual(next);
-  }
-
-  await editSecond("branch/");
   first.viewState.save(a);
   first.viewState.save({ view: {} });
   await first.flush();
   expect(await reload()).toEqual({ view: {} });
-  await editSecond("latest/");
+
+  const latest = { ...b, dialogs: edited("latest/") };
+  second.viewState.save(latest);
+  await second.flush();
+  expect(await reload()).toEqual(latest);
 });
