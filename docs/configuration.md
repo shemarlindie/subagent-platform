@@ -13,16 +13,15 @@ On Windows, **Runtime** chooses between Windows and a [WSL2 distro](wsl.md).
 
 **Claude Code** defaults to the Git checkout you opened, or the folder itself
 without Git. Starting a task there approves it. To work in another project, name
-it in the same chat. If it needs approval, check the path in **Delegated Work**,
-choose **Allow tasks**, then ask Claude to retry. Claude's **Add folder**
-doesn't grant Subagent Platform access.
+it in the same chat. Claude's **Add folder** doesn't grant Subagent Platform
+access.
 
 In **Codex**, starting a task approves the chat's Git repository when
-**Automatically add chat projects** is on. If a task needs approval, review the
-folder in **Delegated Work** and retry after approval. To add a folder manually,
-use **Manage projects… → Add project** in the sidebar.
+**Automatically add chat projects** is on. To add a folder manually, use
+**Manage projects… → Add project** in the sidebar.
 
-**Allow tasks here** grants platform access. Workers check
+If a project needs approval, confirm the folder in chat or approve it in
+**Delegated Work** and ask the agent to retry. Workers check
 [project settings](#session-restrictions) and
 [tool permissions](#worker-permissions) separately.
 
@@ -75,9 +74,10 @@ use `provider_options.codex.permission_profile` or
 `provider_options.claude.permission_mode`.
 
 **Approval decision maker** defaults to **User**. **Parent agent** can answer
-permission requests. For tasks it starts, it can also save folder trust and
-allow future project MCP servers. Human-only Codex commands and Claude calls
-that Auto mode couldn't check still need you.
+permission requests and grant lasting access to new projects. For tasks it
+starts, it can also save folder trust and allow future project MCP servers.
+Human-only Codex commands and Claude calls that Auto mode couldn't check still
+need you.
 
 A worktree keeps edits apart but doesn't limit what commands can reach. With
 default settings, a Claude task that can write has your full Claude Code
