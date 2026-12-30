@@ -10,7 +10,7 @@ process.env.SUBAGENT_PLATFORM_CLAUDE_PATH ||= resolve(
   `node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`,
 );
 
-const { cli, prepareFixturePlugin } =
+const { cli, prepareFixturePlugin, withSession } =
   await import("../dev/claude-code/capture/session.ts");
 
 const bundle = "dist/mod.js";
@@ -47,9 +47,13 @@ await captureClaudeCode(
   bundle,
 );
 
-if (process.argv.includes("--desktop")) {
-  const { checkConversationScroll } =
-    await import("../tests/claude-code/scroll.ts");
+const { checkConversationScroll, checkDesktopScroll } =
+  await import("../tests/claude-code/scroll.ts");
 
-  await checkConversationScroll(bundle);
-}
+await withSession("light", bundle, checkConversationScroll, {
+  task: "preview-conversation",
+});
+
+console.log("Conversation scroll passed");
+
+if (process.argv.includes("--desktop")) await checkDesktopScroll(bundle);

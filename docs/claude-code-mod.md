@@ -204,9 +204,10 @@ Code CLI bundled with the Agent SDK. To try another version, set
   `test-results/claude-code/`. For a
   [desktop replay](ui-verification.md#claude-code-pane-captures), run
   `npm run panel:capture -- --surface claude-code search`.
-- Ubuntu CI runs `npm run test:mod -- --desktop` to also check conversation
-  scrolling in the dev host. This needs Playwright Chromium and downloads the
-  pinned renderer on first use.
+- CI checks scroll requests and follow notifications with the CLI and jsdom. To
+  also check what stays visible as replies grow, run
+  `npm run test:mod -- --desktop` locally. This needs Playwright Chromium and
+  downloads the pinned renderer on first use.
 
 For fields, type through a redraw and submit with Enter. For navigation, leave
 and return with a draft or a pending read. Check terminal controls and graphical

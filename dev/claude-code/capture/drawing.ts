@@ -178,6 +178,21 @@ export async function openPane(
   };
 }
 
+export function paneFields({ width, height }: Size) {
+  return {
+    placement: "dock",
+    component: "Pane",
+    instance_id: "delegated-work",
+    props: {
+      title: "Delegated Work",
+      isFocused: true,
+      bodyColumns: width,
+      bodyRows: height,
+      scroll: { offset: 0, bodyRows: height },
+    },
+  };
+}
+
 /** Keep the CLI's stream-json UI protocol out of the scenario definitions. */
 export async function drawing(
   session: Session,
@@ -198,27 +213,7 @@ export async function drawing(
       .catch(() => {});
   });
 
-  const { width: columns, height: rows } = size;
-
-  const props = {
-    title: "Delegated Work",
-    isFocused: true,
-    bodyColumns: columns,
-    bodyRows: rows,
-    scroll: { offset: 0, bodyRows: rows },
-  };
-
-  const frame = await navigate(
-    request,
-    {
-      placement: "dock",
-      component: "Pane",
-      instance_id: "delegated-work",
-      props,
-    },
-    steps,
-    onFrame,
-  );
+  const frame = await navigate(request, paneFields(size), steps, onFrame);
 
   if (page) await page.exposeFunction("relay", request);
 
