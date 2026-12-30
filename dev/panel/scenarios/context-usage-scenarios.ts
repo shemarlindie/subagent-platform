@@ -10,7 +10,7 @@ import { begin, Timeline } from "./timeline.ts";
 const fullReply = "Moved the session transcript reader onto the new parser.";
 
 // A context window past the warning share, close to auto-compact.
-const fullTask = new Timeline("preview-context-full", at(240), 2600);
+const fullTask = new Timeline("preview-context-full", at(240), 17800);
 begin(fullTask, ["Grep", "Read", "Edit"]);
 fullTask.say(fullReply);
 

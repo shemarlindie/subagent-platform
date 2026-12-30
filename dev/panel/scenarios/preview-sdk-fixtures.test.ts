@@ -106,9 +106,12 @@ const nonClaudeTasks = new Set(
 const raw = originalResponseLookup(previewEvents);
 
 test("preview project events match the current payload contracts", () => {
+  const ids = new Set<number>();
   const knownTypes = new Set(Object.keys(eventPayloadMapSchema.shape));
 
   for (const event of previewEvents) {
+    assert.ok(!ids.has(event.id), `${event.task_id} reuses event ${event.id}`);
+    ids.add(event.id);
     if (!knownTypes.has(event.type)) continue;
 
     assert.equal(

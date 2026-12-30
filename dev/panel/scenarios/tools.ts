@@ -1,6 +1,5 @@
 import "../../../src/providers/register.ts";
 
-import { openingListProject } from "../../../src/core/shared/panel/panel-contract.ts";
 import type { ProviderPolicy } from "../../../src/core/shared/providers/types.ts";
 import {
   windowActivity,
@@ -8,7 +7,6 @@ import {
 } from "../../../src/core/shared/tasks/activity/activity-tail.ts";
 import { idleBudgetUpdate } from "../../../src/core/shared/tasks/budget.ts";
 import { busyStatuses } from "../../../src/core/shared/tasks/model.ts";
-import * as taskList from "../../../src/core/shared/tasks/task-list.ts";
 import {
   catalogRead,
   codexReadiness,
@@ -17,7 +15,7 @@ import {
   previewRuntimeChoice,
   type PreviewRuntime,
 } from "./about.ts";
-import { PREVIEW_ARCHIVE_TOOLS, previewArchiveTool } from "./archive-tools.ts";
+import { previewArchiveTool } from "./archive-tools.ts";
 import { previewCommands, previewTaskModels } from "./composer-tools.ts";
 import { previewTasks } from "./fixtures.ts";
 import { livePreview, type PreviewData } from "./live-preview.ts";
@@ -25,6 +23,7 @@ import {
   originalResponseResult,
   withoutOriginalResponses,
 } from "./original-response-tools.ts";
+import { openPanel, panelContext } from "./panel-context.ts";
 import {
   previewMarkSeen,
   previewPendingUpdates,
@@ -33,14 +32,11 @@ import { previewPinTool } from "./pin-tools.ts";
 import { previewPlanUsage, type PreviewPlanUsageState } from "./plan-usage.ts";
 import { previewChat } from "./preview-chat.ts";
 import { previewClaudeWorker } from "./preview-claude-worker.ts";
-import {
-  previewSettings,
-  previewSettingsDefaults,
-} from "./preview-settings.ts";
+import { previewSettings } from "./preview-settings.ts";
 import {
   missingTaskFolder,
+  previewProjectTool,
   projectsWith,
-  registerProject,
 } from "./project-scenarios.ts";
 import { PREVIEW_QUEUE_TOOLS, previewQueueTool } from "./queue-tools.ts";
 import {
@@ -48,17 +44,8 @@ import {
   previewSandboxSetup,
 } from "./sandbox-setup.ts";
 import { previewTaskDeletion } from "./task-deletion-tools.ts";
-import {
-  lightList,
-  listed,
-  newestFirst,
-  previewTaskMarks,
-} from "./task-list-tools.ts";
-import {
-  PREVIEW_UNREAD_TOOLS,
-  previewReadState,
-  previewUnreadTool,
-} from "./unread-tools.ts";
+import { previewList } from "./task-list-tools.ts";
+import { PREVIEW_UNREAD_TOOLS, previewUnreadTool } from "./unread-tools.ts";
 import {
   withPreviewView,
   type ViewPart,
@@ -97,144 +84,6 @@ export type PreviewOptions = {
   projectNames?: Record<string, string>;
 };
 
-const tasksOf = (options: PreviewOptions) =>
-  options.data?.tasks ?? previewTasks;
-
-/**
- * The path of a file URI directory hint; plain paths are ignored, as on the
- * server. Fixtures cannot run git, so a path with whitespace (usually two
- * paths typed into one field) stands in for a directory with no Git root.
- */
-function directoryPath(directory: unknown) {
-  if (typeof directory !== "string") return undefined;
-
-  try {
-    const url = new URL(directory);
-    const path = decodeURIComponent(url.pathname);
-
-    return url.protocol === "file:" && !/\s/.test(path) ? path : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Mirrors resolvePanelContext in src/core/service/platform/panel/panel-context.ts: an explicit or
- * host-directory project wins, then a sole eligible checkout in the chat. Fixtures cannot
- * run git, so an unregistered directory is offered as the candidate as is.
- */
-function panelContext(args: Record<string, unknown>, options: PreviewOptions) {
-  const tasks = tasksOf(options);
-
-  const target =
-    typeof args.task_id === "string"
-      ? tasks.find((task) => task.id === args.task_id)
-      : undefined;
-
-  const directory =
-    args.task_id === undefined ? directoryPath(args.host_directory) : undefined;
-
-  const projects = projectsWith(options);
-
-  const host = projects.find(
-    ({ repository, missing }) =>
-      !missing &&
-      (directory === repository || directory?.startsWith(repository + "/")),
-  );
-
-  const conversation =
-    args.conversation_id === null
-      ? null
-      : ((args.conversation_id as string | undefined) ??
-        target?.conversation_id ??
-        null);
-
-  const history =
-    conversation && !target && !args.repository && !host
-      ? tasks.filter(
-          (task) =>
-            listed(task, { conversation_id: conversation }) &&
-            !missingTaskFolder(task) &&
-            projects.some((row) => row.repository === task.repository),
-        )
-      : [];
-
-  const source =
-    target ??
-    (new Set(history.map((task) => task.repository)).size === 1
-      ? newestFirst(history)[0]
-      : undefined);
-
-  const repository =
-    (args.repository as string | undefined) ??
-    (host?.kind === "parent" ? directory : host?.repository) ??
-    source?.repository;
-
-  const project = target
-    ? target.project
-    : projects.find((row) => row.repository === repository)?.project;
-
-  const candidate =
-    !args.repository && !host && !target && args.conversation_id !== null
-      ? directory
-      : undefined;
-
-  return {
-    ...(candidate && candidate !== repository
-      ? {
-          panel_project_candidate: {
-            repository: candidate,
-            auto_register: options.autoRegisterChatProject ?? true,
-          },
-        }
-      : {}),
-    panel_scope: {
-      conversation_id: conversation,
-      // A missing checkout's old path would exclude its own task.
-      ...(repository && project !== null
-        ? {
-            repository,
-            ...(project && { project }),
-            // An explicit revision wins; otherwise reuse the source task's.
-            revision:
-              (args.revision as string | undefined) ??
-              (source?.repository === repository ? source.revision : "HEAD"),
-          }
-        : {}),
-    },
-    ...(target && { panel_selection: { task_id: target.id, tab: "chat" } }),
-  };
-}
-
-/** Mirrors delegationPanel's open: the context plus the tasks in scope, with their read state. */
-function openPanel(args: Record<string, unknown>, options: PreviewOptions) {
-  const context = panelContext(args, options);
-  const project = openingListProject(context.panel_scope);
-  const include = [context.panel_selection?.task_id];
-
-  return {
-    conversation_id: context.panel_scope.conversation_id,
-    ...context,
-    ...(!options.deferTaskList
-      ? lightList(
-          newestFirst(tasksOf(options))
-            .filter((task) =>
-              listed(task, {
-                conversation_id: context.panel_scope.conversation_id,
-                project,
-                include,
-              }),
-            )
-            .map((task) => ({
-              ...task,
-              ...taskList.readFields(previewReadState(task.id)),
-            })),
-          { include },
-        )
-      : {}),
-  };
-}
-
 /** Applies a budget increase to an idle preview task, matching the service. */
 function raisePreviewBudget(taskId: unknown, value: unknown) {
   const task = previewTasks.find((candidate) => candidate.id === taskId);
@@ -254,18 +103,19 @@ function previewViewPart(
   part: ViewPart,
   args: Record<string, unknown>,
   options: PreviewOptions,
+  data: PreviewData,
 ): unknown {
-  if (part === "projects") return previewTool("list_projects", {}, options);
-  if (part === "list") return previewTool("app_list_tasks", args, options);
+  if (part === "projects") return projectsWith(options);
+  if (part === "list") return previewList(data, args, options);
 
   if (part === "pending") {
     return { tasks: previewPendingUpdates(args.conversation_id) };
   }
 
-  const { taskFor, eventsFor } = options.data ?? livePreview();
+  const { taskFor, eventsFor, tasks } = data;
   const events = withoutOriginalResponses(eventsFor(args.task_id));
   const after = Number(args.after ?? 0);
-  const task = tasksOf(options).find((task) => task.id === args.task_id);
+  const task = tasks.find((task) => task.id === args.task_id);
 
   if (part === "activity") {
     return windowActivity(events, after, task?.provider === "codex");
@@ -280,44 +130,47 @@ function previewViewPart(
   };
 }
 
-/**
- * Fixture tool results for the panel dev host. Tools in FIXTURE_SERVICE_TOOLS
- * are not here: the dev host sends them to the fixture service
- * (dev/panel/fixture-service/service.ts), which answers with the real service code.
- */
-export function previewTool(
+/** Use one fixture clock sample for the revision, draft and every part of the view. */
+function previewWait(
+  args: Record<string, unknown>,
+  options: PreviewOptions,
+  data: PreviewData,
+) {
+  const target = args.draft as { task_id?: unknown } | undefined;
+  const { tasks, taskFor, draftFor, revision } = data;
+
+  const read = {
+    revision,
+    ...(target && {
+      draft: draftFor(target.task_id) ?? null,
+      running: tasks.some(
+        (task) =>
+          task.id === target.task_id && taskFor(task).status === "running",
+      ),
+    }),
+  };
+
+  if (!args.view) return read;
+  const { chat, activity } = args.view as ViewParts;
+  const selectedId = chat?.task_id ?? activity?.task_id;
+  const selected = tasks.find((task) => task.id === selectedId);
+
+  return withPreviewView(
+    args,
+    read,
+    (part, partArgs) => previewViewPart(part, partArgs, options, data),
+    tasks,
+    previewPlanUsage(options.planUsage, selected?.provider),
+    options.autoRegisterChatProject,
+  );
+}
+
+/** Apply fixture-only actions to the preview until the page reloads. */
+function previewAction(
   name: string,
-  args: Record<string, unknown> = {},
-  options: PreviewOptions = {},
-): unknown {
-  if (name === "app_wait_for_updates" && args.view) {
-    const { view, ...wait } = args;
-    const { chat, activity } = view as ViewParts;
-    const selectedId = chat?.task_id ?? activity?.task_id;
-    const selected = tasksOf(options).find((task) => task.id === selectedId);
-
-    return withPreviewView(
-      args,
-      previewTool(name, wait, options) as { revision: string },
-      (part, partArgs) => previewViewPart(part, partArgs, options),
-      tasksOf(options),
-      previewPlanUsage(options.planUsage, selected?.provider),
-      options.autoRegisterChatProject,
-    );
-  }
-
-  if (name === "app_get_task_file_path") {
-    const task = tasksOf(options).find(({ id }) => id === args.task_id);
-
-    if (!task?.workspace || task.workspace_removed) {
-      throw new Error("Workspace unavailable.");
-    }
-
-    const path = String(args.path);
-
-    return { path: path.startsWith("/") ? path : `${task.workspace}/${path}` };
-  }
-
+  args: Record<string, unknown>,
+  options: PreviewOptions,
+) {
   if (name === "app_raise_budget") {
     if (!options.successfulBudgetUpdates) {
       throw new Error(
@@ -328,78 +181,31 @@ export function previewTool(
     return raisePreviewBudget(args.task_id, args.budget);
   }
 
-  if (name === "app_register_project") {
-    return registerProject(args.repository, args.name, options);
-  }
-
-  if (name === "app_rename_project") {
-    if (
-      !projectsWith(options).some(
-        (project) => project.repository === args.repository,
-      )
-    ) {
-      throw new Error("Project is no longer registered");
-    }
-
-    const name = typeof args.name === "string" ? args.name.trim() : "";
-
-    if (!name || name.length > 200) {
-      throw new Error("Project name must contain 1 to 200 characters");
-    }
-
-    return { repository: args.repository, name };
-  }
-
-  const deletesTasks =
-    name === "app_delete_tasks" ||
-    ((name === "app_remove_project" ||
-      name === "app_remove_missing_projects") &&
-      args.delete_tasks);
-
-  if (deletesTasks) {
-    throw new Error(
-      "Task data deletion requires a service; fixture tasks are preserved.",
-    );
-  }
-
-  if (name === "app_remove_missing_projects") {
-    const reviewed = new Set(args.repositories as string[]);
-
-    return {
-      removed: projectsWith(options)
-        .filter((row) => row.missing && reviewed.has(row.repository))
-        .map((row) => row.repository),
-    };
-  }
-
-  if (name === "app_remove_project") {
-    return {
-      repository: args.repository,
-      grant_revision: args.grant_revision ?? null,
-    };
-  }
-
-  if (PREVIEW_QUEUE_TOOLS.includes(name)) {
-    return previewQueueTool(
-      previewTasks.find((task) => task.id === args.task_id),
-      name,
-      args,
-    );
-  }
-
   if (PREVIEW_UNREAD_TOOLS.includes(name)) return previewUnreadTool(name, args);
   if (name === "app_mark_updates_seen") return previewMarkSeen(args);
   if (name === "app_set_up_sandbox") return previewSandboxSetup(args.option);
 
-  if (PREVIEW_ARCHIVE_TOOLS.includes(name)) {
+  if (name === "app_set_tasks_archived") {
     return previewArchiveTool(previewTasks, args);
   }
 
   if (name === "app_set_task_pins") return previewPinTool(previewTasks, args);
 
+  const task = previewTasks.find((task) => task.id === args.task_id);
+
+  if (PREVIEW_QUEUE_TOOLS.includes(name)) {
+    return previewQueueTool(task, name, args);
+  }
+
+  if (name !== "app_rename_task" && name !== "app_set_task_speed") {
+    throw new Error(
+      "Design preview only. No worker or service action was executed.",
+    );
+  }
+
+  if (!task) throw new Error("Task not found");
+
   if (name === "app_rename_task") {
-    const task = previewTasks.find((task) => task.id === args.task_id);
-    if (!task) throw new Error("Task not found");
     const title = typeof args.title === "string" ? args.title.trim() : "";
 
     if (!title || title.length > 200) {
@@ -407,125 +213,129 @@ export function previewTool(
     }
 
     task.title = title;
-
-    return task;
-  }
-
-  if (name === "app_set_task_speed") {
-    const task = previewTasks.find((task) => task.id === args.task_id);
-    if (!task) throw new Error("Task not found");
+  } else {
     task.next_speed = String(args.speed);
-
-    return task;
   }
 
-  const tasks = tasksOf(options);
+  return task;
+}
 
-  const { taskFor, eventsFor, draftFor, revision } =
-    options.data ?? livePreview();
+/** Read the task and event data requested by this call. */
+function previewTaskRead(
+  name: string,
+  args: Record<string, unknown>,
+  options: PreviewOptions,
+) {
+  if (name === "app_wait_for_updates" || name === "app_list_tasks") {
+    const data = options.data ?? { ...livePreview(), tasks: previewTasks };
 
-  const lightEventsFor = (id: unknown) =>
-    withoutOriginalResponses(eventsFor(id));
+    return name === "app_list_tasks"
+      ? previewList(data, args, options)
+      : previewWait(args, options, data);
+  }
 
-  const projects = projectsWith(options);
+  const tasks = options.data?.tasks ?? previewTasks;
 
-  const saved = new Set(
-    projects.filter((row) => !row.inherited).map((row) => row.repository),
-  );
+  if (name === "app_preview_task_deletion") {
+    return previewTaskDeletion(tasks, args);
+  }
 
-  const namedTask = tasks.find((task) => task.id === args.task_id);
-
-  const fixtures: Record<string, unknown> = {
-    app_get_about: previewAbout(options),
-    ...previewRuntimeChoice(options.runsIn, args.distro),
-    app_check_plugin_installs: { duplicate: false },
-    app_preview_task_deletion: previewTaskDeletion(tasks, args),
-    open_subagent_platform: openPanel(args, options),
-    app_open_subagent_platform_global: openPanel(
-      { conversation_id: null },
-      options,
-    ),
-    get_panel_context: panelContext(args, options),
-    list_projects: projects,
-    app_list_tasks: lightList(
-      newestFirst(tasks)
-        .filter(
-          (task) =>
-            listed(task, args) &&
-            (args.archive_root === undefined ||
-              args.archive_root ===
-                ([task.project, task.repository].find(
-                  (path) => path && saved.has(path),
-                ) ?? null)),
-        )
-        .map((task) => {
-          const events = lightEventsFor(task.id);
-
-          return taskList.panelTask(
-            taskFor(task),
-            events.slice(-200),
-            events.findLast((event) => event.type === "agent.reply"),
-            draftFor(task.id),
-            previewTaskMarks(task.id),
-          );
-        }),
+  if (name === "app_get_original_response") {
+    return originalResponseResult(
+      (options.data ?? livePreview()).eventsFor(args.task_id),
       args,
-    ),
-    // Activity boundaries refresh persisted reads; draft deltas update between them.
-    app_wait_for_updates: (() => {
-      const target = args.draft as { task_id?: unknown } | undefined;
-
-      return {
-        revision,
-        ...(target
-          ? {
-              draft: draftFor(target.task_id) ?? null,
-              running: tasks.some(
-                (task) =>
-                  task.id === target.task_id &&
-                  taskFor(task).status === "running",
-              ),
-            }
-          : {}),
-      };
-    })(),
-    app_record_timing: {},
-    app_refresh_plan_usage: {},
-    app_get_original_response: originalResponseResult(
-      eventsFor(args.task_id),
-      args,
-    ),
-    app_get_turn_activity: windowTurnActivity(
-      lightEventsFor(args.task_id),
-      Number(args.turn),
-      namedTask?.provider === "codex",
-    ),
-    app_list_commands: { commands: previewCommands(namedTask) },
-    list_workers: catalogRead(args.catalog, [
-      previewClaudeWorker(options, args.repository),
-      {
-        ...previewCodexWorker,
-        readiness: codexReadiness(options.signedOut),
-        metadata: previewSandboxMetadata(options),
-        ...(options.signedOut
-          ? { models: undefined }
-          : { policy: options.managedPolicy?.codex }),
-      },
-    ]),
-    // Built with the service's own section builder, so the preview matches it.
-    get_settings: previewSettings(options),
-    app_export_settings: { document: JSON.stringify(previewSettingsDefaults) },
-    // Long enough to show how the panel wraps a path it can't shorten.
-    app_save_settings_file: {
-      path: `/Users/${"long-name-".repeat(12)}/delegated-work-settings-2026-11-05T09-36-05Z.json`,
-    },
-  };
-
-  if (!(name in fixtures)) {
-    throw new Error(
-      "Design preview only. No worker or service action was executed.",
     );
   }
 
-  return fixtures[name];
+  const task = tasks.find((task) => task.id === args.task_id);
+  if (name === "app_list_commands") return { commands: previewCommands(task) };
+
+  if (name === "app_get_turn_activity") {
+    return windowTurnActivity(
+      withoutOriginalResponses(
+        (options.data ?? livePreview()).eventsFor(args.task_id),
+      ),
+      Number(args.turn),
+      task?.provider === "codex",
+    );
+  }
+
+  if (name === "app_get_task_file_path") {
+    if (!task?.workspace || task.workspace_removed) {
+      throw new Error("Workspace unavailable.");
+    }
+
+    const path = String(args.path);
+
+    return { path: path.startsWith("/") ? path : `${task.workspace}/${path}` };
+  }
+
+  return undefined;
+}
+
+/**
+ * Fixture tool results for the panel dev host. Tools in FIXTURE_SERVICE_TOOLS
+ * are not here: the dev host sends them to the fixture service
+ * (dev/panel/fixture-service/service.ts), which answers with the real service code.
+ */
+export function previewTool(
+  name: string,
+  args: Record<string, unknown> = {},
+  options: PreviewOptions = {},
+): unknown {
+  switch (name) {
+    case "app_get_about":
+      return previewAbout(options);
+    case "app_get_runtime_choice":
+    case "app_set_runtime_choice":
+      return previewRuntimeChoice(options.runsIn, args.distro)[name];
+    case "app_check_plugin_installs":
+      return { duplicate: false };
+    case "open_subagent_platform":
+      return openPanel(args, options);
+    case "app_open_subagent_platform_global":
+      return openPanel({ conversation_id: null }, options);
+    case "get_panel_context":
+      return panelContext(args, options);
+    case "app_record_timing":
+    case "app_refresh_plan_usage":
+      return {};
+    case "list_workers":
+      return catalogRead(args.catalog, [
+        previewClaudeWorker(options, args.repository),
+        {
+          ...previewCodexWorker,
+          readiness: codexReadiness(options.signedOut),
+          metadata: previewSandboxMetadata(options),
+          ...(options.signedOut
+            ? { models: undefined }
+            : { policy: options.managedPolicy?.codex }),
+        },
+      ]);
+    case "get_settings":
+      return previewSettings(options);
+    case "app_export_settings":
+      return {
+        document: JSON.stringify(
+          {
+            format: 3,
+            version: previewAbout(options).build.version,
+            settings: previewSettings(options).values,
+          },
+          null,
+          2,
+        ),
+      };
+    case "app_save_settings_file":
+      return {
+        // Long enough to show how the panel wraps a path it can't shorten.
+        path: `/Users/${"long-name-".repeat(12)}/delegated-work-settings-2026-11-05T09-36-05Z.json`,
+      };
+    default:
+      return (
+        previewProjectTool(name, args, options) ??
+        previewTaskRead(name, args, options) ??
+        previewAction(name, args, options)
+      );
+  }
 }

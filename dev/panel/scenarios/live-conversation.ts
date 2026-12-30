@@ -138,7 +138,7 @@ function conversationTurn(cycle: number, epoch = startedAt) {
   const timeline = new Timeline(
     `${taskId}-${cycle}`,
     new Date(start).toISOString(),
-    50_000 + cycle * 1000,
+    100_000 + cycle * 1000,
   );
 
   const scheduled: { at: number; event: Event }[] = [];

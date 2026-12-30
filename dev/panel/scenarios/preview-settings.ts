@@ -10,9 +10,10 @@ import { previewCodexWorker } from "./about.ts";
 import { previewCatalog } from "./preview-models.ts";
 import { previewSandboxMetadata } from "./sandbox-setup.ts";
 import type { PreviewOptions } from "./tools.ts";
+import { previewPanelSettings } from "./view-tools.ts";
 
 // A new user's settings with the development workers enabled, as the service reports them.
-export const previewSettingsDefaults = (() => {
+const previewSettingsDefaults = (() => {
   const defaults = settingsDefaults("claude");
   const { claude, codex } = defaults.models.providers;
 
@@ -40,7 +41,7 @@ export function previewSettings(
   const base = withSetting(
     withSetting(
       withSetting(
-        previewSettingsDefaults,
+        { ...previewSettingsDefaults, panel: previewPanelSettings },
         setting,
         !!options.claudeSandboxUnavailable,
       ),
