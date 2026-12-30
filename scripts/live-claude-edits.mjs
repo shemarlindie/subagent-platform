@@ -11,7 +11,11 @@ import { callTool } from "../src/core/service/platform/server/tools.ts";
 import { shellQuote } from "../src/core/shared/text.ts";
 import { codexHost } from "../src/hosts/codex/service/host.ts";
 import { ClaudeAgentProvider } from "../src/providers/claude/service/runtime/provider.ts";
-import { configureClaude, startClaude } from "./live-claude-project.mjs";
+import {
+  configureClaude,
+  startClaude,
+  waitForTask,
+} from "./live-claude-project.mjs";
 
 const editTools = new Set(["Write", "Edit", "NotebookEdit", "Bash"]);
 const largeLine = `line 3 ${"x".repeat(40)}`;
@@ -94,52 +98,6 @@ export async function prepareEditsFixture(repo) {
       ).join("\n") + "\n",
     ),
   ]);
-}
-
-export async function waitForTask(control, store, task, timeoutMs = 185000) {
-  const deadline = Date.now() + timeoutMs;
-
-  while (Date.now() < deadline) {
-    const current = store.get(task.id, "verification");
-
-    if (current.pending_input) {
-      const request = current.pending_input;
-
-      // A command retried outside the sandbox stays denied.
-      const allowed =
-        [
-          "Read",
-          "Write",
-          "Edit",
-          "NotebookEdit",
-          "Bash",
-          "Agent",
-          "Task",
-        ].includes(request.tool) && !request.input.dangerouslyDisableSandbox;
-
-      control.input(
-        "verification",
-        task.id,
-        request.id,
-        allowed,
-        undefined,
-        allowed ? undefined : "Only the named fixture tools are approved",
-      );
-    }
-
-    if (
-      !control.active.has(task.id) &&
-      ["completed", "failed", "interrupted"].includes(current.status)
-    ) {
-      assert.equal(current.status, "completed", current.error);
-
-      return current;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-
-  throw new Error(`Edit verification timed out for ${task.id}`);
 }
 
 async function recordedChanges(control, task_id, turn = 1) {

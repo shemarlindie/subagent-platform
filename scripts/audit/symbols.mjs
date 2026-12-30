@@ -97,7 +97,8 @@ export function symbols({ root, files }) {
     }
   }
 
-  // Inspect the finished object so overwritten keys and prototype methods do not count.
+  // Object literals expose only the keys that survive later assignments.
+  // For JSX, count the props supplied by the spread, even if a later prop wins.
   function readSpread(node, role) {
     const type = check.getTypeAtLocation(
       ts.isJsxSpreadAttribute(node) ? node.expression : node,

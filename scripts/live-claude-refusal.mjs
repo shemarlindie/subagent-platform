@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
-import { waitForTask } from "./live-claude-edits.mjs";
-import { startClaude } from "./live-claude-project.mjs";
+import { startClaude, waitForTask } from "./live-claude-project.mjs";
 
 /**
  * Where Claude Code can't sandbox Bash, a required sandbox refuses the turn.

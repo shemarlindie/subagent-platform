@@ -68,6 +68,53 @@ export async function waitForTurn(read, timeoutMs, observe) {
   throw new Error("Timed out waiting for the verification turn");
 }
 
+/** Answer fixture tool requests and wait for execution to stop before a follow-up. */
+export async function waitForTask(control, store, task, timeoutMs = 185000) {
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    const current = store.get(task.id, "verification");
+
+    if (current.pending_input) {
+      const request = current.pending_input;
+
+      // A command retried outside the sandbox stays denied.
+      const allowed =
+        [
+          "Read",
+          "Write",
+          "Edit",
+          "NotebookEdit",
+          "Bash",
+          "Agent",
+          "Task",
+        ].includes(request.tool) && !request.input.dangerouslyDisableSandbox;
+
+      control.input(
+        "verification",
+        task.id,
+        request.id,
+        allowed,
+        undefined,
+        allowed ? undefined : "Only the named fixture tools are approved",
+      );
+    }
+
+    if (
+      !control.active.has(task.id) &&
+      ["completed", "failed", "interrupted"].includes(current.status)
+    ) {
+      assert.equal(current.status, "completed", current.error);
+
+      return current;
+    }
+
+    await delay(100);
+  }
+
+  throw new Error(`Verification timed out for ${task.id}`);
+}
+
 /** Report success only when the primary checkout has no changes or untracked files. */
 export function reportVerified(repo, evidence) {
   assert.equal(
