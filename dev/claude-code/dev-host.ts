@@ -5,6 +5,7 @@ import type { Plugin, WebSocketClient } from "vite";
 import type { fixtureClockPlugin } from "../panel/capture/comparison-sources.ts";
 import type { Size } from "../panel/capture/panel-layout.ts";
 import type { Settings } from "../panel/host/host-helpers.ts";
+import type { PaneEvent } from "./capture/desktop.ts";
 import { navigate, openPane } from "./capture/drawing.ts";
 import { renderer } from "./capture/renderer.ts";
 import { openManage } from "./capture/scenes.ts";
@@ -44,10 +45,18 @@ export type PreviewEvent =
   | { type: "renderer"; html: string }
   | { type: "ready"; tree: object }
   | { type: "stale" }
-  | { type: "invalidate" }
+  | PaneEvent
   | { type: "response"; id: string; result: unknown }
   | { type: "call"; call: FixtureCall }
   | { type: "error"; message: string };
+
+const paneMethods = new Set([
+  "ui_render",
+  "ui_input",
+  "ui_press",
+  "ui_select",
+  "ui_scroll",
+]);
 
 type Tab = {
   key: string;
@@ -101,7 +110,7 @@ export function claudePreview(): Plugin {
               session,
               "desktop",
               command.size,
-              () => send({ type: "invalidate" }),
+              send,
               done.resolve,
             );
 
@@ -130,12 +139,7 @@ export function claudePreview(): Plugin {
       } else if (tab?.key === key) {
         if (command.action === "close") {
           tab.close();
-        } else if (
-          tab.relay &&
-          ["ui_render", "ui_input", "ui_press", "ui_select"].includes(
-            command.method,
-          )
-        ) {
+        } else if (tab.relay && paneMethods.has(command.method)) {
           const result = await tab.relay(command.method, command.fields);
           send({ type: "response", id: command.id, result });
         }

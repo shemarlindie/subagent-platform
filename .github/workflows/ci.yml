@@ -84,10 +84,16 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
 
+      - name: Cache the pinned Claude Desktop renderer
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && steps.build.outcome == 'success' }}
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/subagent-platform/claude-desktop
+          key: claude-desktop-${{ hashFiles('dev/claude-code/capture/renderer.ts') }}
       - name: Claude Code pane interactions
         id: pane
         if: ${{ !cancelled() && matrix.os != 'macos-latest' && matrix.suite != 'vitest' && steps.build.outcome == 'success' }}
-        run: node --import tsx scripts/test-mod.mjs
+        run: node --import tsx scripts/test-mod.mjs ${{ matrix.os == 'ubuntu-latest' && '--desktop' || '' }}
         timeout-minutes: 5
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.pane.outcome == 'failure' }}

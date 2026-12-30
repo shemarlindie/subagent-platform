@@ -1,11 +1,11 @@
-// Run both desktop checks against the same built mod and Claude Code CLI.
+// Run pane checks against the same built mod and Claude Code CLI.
 import { spawnSync } from "node:child_process";
 import { copyFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { withTempDir } from "../dev/panel/capture/capture-cleanup.ts";
 
-// Capture reads the override at import time. Use the same CLI for both checks.
+// Capture reads the override at import time.
 process.env.SUBAGENT_PLATFORM_CLAUDE_PATH ||= resolve(
   `node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`,
 );
@@ -46,3 +46,10 @@ await captureClaudeCode(
   "search",
   bundle,
 );
+
+if (process.argv.includes("--desktop")) {
+  const { checkConversationScroll } =
+    await import("../tests/claude-code/scroll.ts");
+
+  await checkConversationScroll(bundle);
+}

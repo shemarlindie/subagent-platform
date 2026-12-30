@@ -5,7 +5,12 @@ import type { FrameLocator, Page } from "@playwright/test";
 
 import { MCP_SERVER } from "../../../src/hosts/claude-code/mod/panel-call.ts";
 import type { Size } from "../../panel/capture/panel-layout.ts";
-import { replayFrame } from "./desktop.ts";
+import {
+  replayFrame,
+  type DesktopWindow,
+  type PaneEvent,
+  type PaneScroll,
+} from "./desktop.ts";
 import { cli, type Session } from "./session.ts";
 
 type Element = {
@@ -47,7 +52,7 @@ export async function openPane(
   { plugin, start }: Session,
   surface: string,
   { width: columns, height: rows }: Size,
-  invalidate: () => void,
+  notify: (event: PaneEvent) => void,
   onClose?: () => void,
 ) {
   const child = start(cli, [
@@ -73,16 +78,29 @@ export async function openPane(
   let closed = false;
 
   lines.on("line", (line) => {
-    const msg = JSON.parse(line) as {
-      type: string;
-      subtype?: string;
-      response?: Reply;
-    };
+    const msg = JSON.parse(line) as
+      | { type: "system"; subtype: "ui_invalidate" }
+      | ({ type: "system"; subtype: "ui_scroll" } & PaneScroll)
+      | { type: "control_response"; response?: Reply };
 
-    if (msg.subtype === "ui_invalidate") invalidate();
+    if (msg.type !== "control_response") {
+      if (msg.subtype === "ui_invalidate") notify({ type: "invalidate" });
 
-    if (msg.type !== "control_response" || !msg.response) return;
+      if (msg.subtype === "ui_scroll") {
+        const { component, instance_id, offset, follow_end } = msg;
+
+        notify({
+          type: "scroll",
+          scroll: { component, instance_id, offset, follow_end },
+        });
+      }
+
+      return;
+    }
+
     const reply = msg.response;
+    if (!reply) return;
+
     const call = pending.get(reply.request_id);
     pending.delete(reply.request_id);
     if (reply.error) call?.reject(new Error(reply.error));
@@ -164,25 +182,23 @@ export async function openPane(
 export async function drawing(
   session: Session,
   surface: string,
-  { width: columns, height: rows }: Size,
+  size: Size,
   steps: Step[],
   onFrame: (tree: object) => void,
   page?: Page,
 ) {
-  let active = false;
+  const request = await openPane(session, surface, size, (event) => {
+    if (!page) return;
 
-  const request = await openPane(
-    session,
-    surface,
-    { width: columns, height: rows },
-    () => {
-      if (!active || !page) return;
+    void replayFrame(page)
+      .evaluate(
+        (event) => (window as unknown as DesktopWindow).notify(event),
+        event,
+      )
+      .catch(() => {});
+  });
 
-      void replayFrame(page)
-        .evaluate("window.invalidate()")
-        .catch(() => {});
-    },
-  );
+  const { width: columns, height: rows } = size;
 
   const props = {
     title: "Delegated Work",
@@ -204,10 +220,7 @@ export async function drawing(
     onFrame,
   );
 
-  if (page) {
-    await page.exposeFunction("relay", request);
-    active = true;
-  }
+  if (page) await page.exposeFunction("relay", request);
 
   return frame;
 }

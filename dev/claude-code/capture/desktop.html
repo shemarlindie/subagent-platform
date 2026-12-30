@@ -58,9 +58,15 @@
         drawing.resolve(tree);
         live = interactive;
       };
-      const subscribers = new Set();
-      window.invalidate = () => {
-        if (live) for (const cb of subscribers) cb("preview", "invalidate");
+      const listeners = { invalidate: new Set(), scroll: new Set() };
+      const subscribe = (type) => (cb) => {
+        listeners[type].add(cb);
+        return () => listeners[type].delete(cb);
+      };
+      window.notify = ({ type, scroll }) => {
+        // A capture can scroll to the end before the first paint.
+        if (type === "invalidate" && !live) return;
+        for (const cb of listeners[type]) cb("preview", scroll ?? type);
       };
 
       // Keep renderer errors visible even when the host catches a rejected input.
@@ -101,13 +107,11 @@
             };
           },
           uiAttach: async () => ({}),
-          uiScroll: async () => ({}),
+          uiScroll: async (_, fields) =>
+            live ? dispatch("ui_scroll", fields) : {},
           uiFocus: async () => ({}),
-          onUiScrolled: listen,
-          onUiSessionChanged: (cb) => {
-            subscribers.add(cb);
-            return () => subscribers.delete(cb);
-          },
+          onUiScrolled: subscribe("scroll"),
+          onUiSessionChanged: subscribe("invalidate"),
           onUiPanesChanged: (cb) => {
             // Set focus before the renderer measures the pane.
             cb("preview", {

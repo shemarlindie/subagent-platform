@@ -11,6 +11,25 @@ import type { Driver } from "../../panel/capture/steps.ts";
 import { renderer } from "./renderer.ts";
 import type { FixtureCall } from "./session.ts";
 
+/** Notifications the CLI sends independently of a render request. */
+export type PaneEvent =
+  { type: "invalidate" } | { type: "scroll"; scroll: PaneScroll };
+
+export type PaneScroll = {
+  component: string;
+  instance_id: string;
+  offset: number;
+  follow_end?: boolean;
+};
+
+export type DesktopWindow = Window & {
+  measured: Promise<object>;
+  viewport: Size;
+  paint: (tree: object, interactive: boolean) => void;
+  relay: (method: string, fields: object) => Promise<unknown>;
+  notify: (event: PaneEvent) => void;
+};
+
 const origin = "https://mod.invalid";
 const ZOOMED_PATH = "/zoomed";
 
@@ -101,11 +120,7 @@ export async function paint(
 ) {
   await view.evaluate(
     ({ frame, interactive }) =>
-      (
-        window as unknown as {
-          paint: (value: object, interactive: boolean) => void;
-        }
-      ).paint(frame, interactive),
+      (window as unknown as DesktopWindow).paint(frame, interactive),
     { frame, interactive },
   );
 
