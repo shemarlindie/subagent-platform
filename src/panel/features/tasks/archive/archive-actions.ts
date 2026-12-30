@@ -104,6 +104,7 @@ export class ArchiveActions {
 
     if (!tasks.some(eligible) || this.context.closed()) return EMPTY;
 
+    const scope = this.context.snapshot().scopeVersion;
     let closed: string | undefined;
 
     const change = async (tasks: Task[], archive: boolean, stop = false) => {
@@ -166,6 +167,23 @@ export class ArchiveActions {
           (tasks) => change(tasks, archived),
         ),
     );
+
+    // Undo and Redo report their own skipped tasks in the history notice.
+    const count = result.skipped.length;
+
+    if (
+      archived &&
+      count &&
+      !this.context.closed() &&
+      this.context.snapshot().scopeVersion === scope
+    ) {
+      this.context.patch({
+        actionFailure:
+          count === 1
+            ? "1 task changed and wasn't archived."
+            : `${count} tasks changed and weren't archived.`,
+      });
+    }
 
     return result;
   }

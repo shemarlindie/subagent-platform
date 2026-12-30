@@ -24,6 +24,7 @@ function setup(
 
   return {
     actions: actions.archive,
+    snapshot,
     tool,
     archived: () =>
       snapshot()
@@ -127,12 +128,13 @@ test("undo lists an archived task again after a refresh dropped it, and reopens 
 });
 
 test("an archive the service skips entirely leaves nothing to undo", async () => {
-  const { actions, entries } = setup([task({ id: "a" })], () =>
+  const { actions, entries, snapshot } = setup([task({ id: "a" })], () =>
     Promise.resolve({ task_ids: [], skipped: ["a"] }),
   );
 
   await actions.setArchived([task({ id: "a" })], true);
   assert.equal(entries.length, 0);
+  assert.ok(snapshot().actionFailure);
 });
 
 test("archiving more than a request can hold preserves the successful batch when another fails", async () => {
