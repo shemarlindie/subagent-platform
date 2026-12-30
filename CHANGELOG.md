@@ -3,6 +3,51 @@
 Each release's notes come from its section here. The release workflow fails
 without one. Write for users: what changed, and anything to do by hand.
 
+## 0.20.0
+
+### Project access
+
+- Grant lasting access to a new project folder in chat. With **Parent agent**
+  selected, the parent can grant that access with your consent (#498).
+
+### Plugins
+
+- Both plugins dropped the host name from their display names. Copied
+  diagnostics now distinguish the standalone console from Codex (#470).
+
+### Fixes
+
+- Late project updates could overwrite early edits in **Advanced task**. Closing
+  Claude Code could lose the last edit to a draft (#486, #488, #496).
+- A send confirmation no longer clears newer edits. Deleting a task also clears
+  unsent replies saved in the browser (#472, #477).
+- Claude keeps queued prompts it cancelled before starting them. Failed worker
+  setup no longer drops unsent input (#478, #479).
+- Archiving skips tasks that receive messages while stopping. Refreshing the
+  archive can no longer add tasks to a pending deletion (#487, #493).
+- Deletion leaves Git resources alone if the project path now points to a
+  different checkout (#485).
+- **Activity** shows plan edits even when the completed step count stays the
+  same. After a restart, **View activity** opens the interrupted turn (#480,
+  #481).
+- Refreshing models no longer leaves **Allow and start** unresponsive (#490).
+- Importing malformed settings no longer resets saved preferences. **New task**
+  shows the effective model and reasoning when policy limits your choices
+  (#483).
+- In Claude Desktop, **Task** stays at the bottom as replies arrive. Use
+  **Conversation** at the end of a full message to return to the same turn
+  (#500).
+- In Codex, settings no longer shift when a turn ends with the composer
+  collapsed (#499).
+- Codex stops before sending your prompt if the worker connects to a different
+  Codex home than the one you reviewed (#475).
+- Reconnecting after an update no longer accepts an incompatible service (#476).
+- The console could show **Connected** while missing updates after a failed
+  first read. Cancelling a message poll no longer marks later replies as read
+  (#482, #484).
+- File previews and visuals now reject changes detected during a read (#469,
+  #485).
+
 ## 0.19.1
 
 ### Fixes
