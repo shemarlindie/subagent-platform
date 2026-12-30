@@ -64,6 +64,24 @@ export function symbols({ root, files }) {
   const check = program.getTypeChecker();
   const uses = new Map();
   const declarations = [];
+  const assigned = new Map();
+
+  // The shape in Extract<T, Shape> or Exclude<T, Shape> filters a union.
+  function isTypeFilter(node) {
+    const ref = node.parent;
+
+    return (
+      ts.isTypeLiteralNode(node) &&
+      ts.isTypeReferenceNode(ref) &&
+      ref.typeArguments?.[1] === node &&
+      ["Extract", "Exclude"].includes(ref.typeName.text) &&
+      check
+        .getSymbolAtLocation(ref.typeName)
+        ?.declarations?.some((d) =>
+          program.isSourceFileDefaultLibrary(d.getSourceFile()),
+        )
+    );
+  }
 
   function read(symbol, role, call) {
     if (symbol?.flags & ts.SymbolFlags.Alias) {
@@ -76,6 +94,20 @@ export function symbols({ root, files }) {
       const refs = uses.get(declaration) ?? [];
       refs.push({ role, call });
       uses.set(declaration, refs);
+    }
+  }
+
+  // Object literals expose only the keys that survive later assignments.
+  // For JSX, count the props supplied by the spread, even if a later prop wins.
+  function readSpread(node, role) {
+    const type = check.getTypeAtLocation(
+      ts.isJsxSpreadAttribute(node) ? node.expression : node,
+    );
+
+    for (const part of type.isUnion() ? type.types : [type]) {
+      for (const prop of part.getProperties()) {
+        if (prop.valueDeclaration?.parent !== node) read(prop, role);
+      }
     }
   }
 
@@ -93,7 +125,7 @@ export function symbols({ root, files }) {
     const owner = node.parent;
 
     const contracts = ts.isObjectLiteralExpression(owner)
-      ? [check.getContextualType(owner)]
+      ? [check.getContextualType(owner), ...(assigned.get(owner) ?? [])]
       : (owner.heritageClauses?.flatMap((clause) =>
           clause.types.map((type) => check.getTypeAtLocation(type)),
         ) ?? []);
@@ -104,6 +136,15 @@ export function symbols({ root, files }) {
       const member = type?.getProperty(node.name.text);
 
       for (const declaration of member?.declarations ?? []) {
+        // External contracts such as Storage require members even without a local call.
+        if (
+          ts.isObjectLiteralExpression(owner) &&
+          declaration.getSourceFile().isDeclarationFile &&
+          !(member.flags & ts.SymbolFlags.Optional)
+        ) {
+          return;
+        }
+
         refs.push(...(uses.get(declaration) ?? []));
       }
     }
@@ -165,6 +206,31 @@ export function symbols({ root, files }) {
         reference(node, role);
       }
 
+      if (
+        ts.isObjectLiteralExpression(node) &&
+        node.properties.some(ts.isSpreadAssignment)
+      ) {
+        readSpread(node, role);
+      }
+
+      if (ts.isJsxSpreadAttribute(node)) readSpread(node, role);
+
+      // Assigning an inferred literal to a typed variable can redirect later reads.
+      if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isIdentifier(node.right)
+      ) {
+        const literal = check.getSymbolAtLocation(node.right)?.valueDeclaration
+          ?.initializer;
+
+        if (literal && ts.isObjectLiteralExpression(literal)) {
+          const types = assigned.get(literal) ?? [];
+          types.push(check.getContextualType(node.right)?.getNonNullableType());
+          assigned.set(literal, types);
+        }
+      }
+
       if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
         const key = node.propertyName ?? node.name;
 
@@ -181,7 +247,8 @@ export function symbols({ root, files }) {
         !file.endsWith(".generated.ts") &&
         node.name &&
         ts.isIdentifier(node.name) &&
-        (isMember(node) || callable(node))
+        (isMember(node) || callable(node)) &&
+        !isTypeFilter(node.parent)
       ) {
         declarations.push({ file, node });
       }
@@ -198,6 +265,7 @@ export function symbols({ root, files }) {
   // Distinguish test and tool uses from calls in shipped code.
   for (const { file, node } of declarations) {
     const refs = readsFor(node);
+    if (!refs) continue;
     const roles = new Set(refs.map((ref) => ref.role));
     const name = qualifiedName(node);
 

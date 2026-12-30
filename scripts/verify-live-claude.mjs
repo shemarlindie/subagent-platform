@@ -22,7 +22,9 @@ import { runIsolatedScenario } from "./live-claude-isolated.mjs";
 import {
   configureClaude,
   fixtureApproval,
+  reportVerified,
   startClaude,
+  waitForTurn,
 } from "./live-claude-project.mjs";
 import { runRefusalScenario } from "./live-claude-refusal.mjs";
 import { runTokenScenario } from "./live-claude-token.mjs";
@@ -35,7 +37,7 @@ const latestReply = (store, id) =>
 
 if (process.env.SUBAGENT_PLATFORM_LIVE_VERIFY !== "1") {
   console.error(
-    "Set SUBAGENT_PLATFORM_LIVE_VERIFY=1 to opt into authenticated Claude model calls. Each task configures a native cost budget of at most $0.25, $0.50 for parity or folders, or $1.50 for edits. The edits scenario runs four tasks, and folders and token run two. A response can exceed the budget before work stops.",
+    "Set SUBAGENT_PLATFORM_LIVE_VERIFY=1 to opt into authenticated Claude model calls. Each task configures a native cost budget of at most $0.25, $0.50 for parity or folders, or $1.50 for edits. The edits scenario runs four tasks, folders and isolated run two, and token runs up to five. A response can exceed the budget before work stops.",
   );
 
   process.exit(1);
@@ -63,7 +65,8 @@ assert.ok(
 
 // Every task runs on this model and effort; an empty value inherits the CLI default.
 // The `haiku` alias runs Sonnet in plan mode, so name the full ID.
-const modelChoice = {
+const defaults = {
+  budget: { max_cost_usd: 0.25 },
   model: process.env.SUBAGENT_PLATFORM_LIVE_MODEL ?? "claude-haiku-5-5",
   reasoning_effort:
     (process.env.SUBAGENT_PLATFORM_LIVE_EFFORT ?? "medium") || "default",
@@ -85,13 +88,13 @@ console.log(
 );
 
 console.log(
-  `Model ${modelChoice.model || "default"}, effort ${modelChoice.reasoning_effort}`,
+  `Model ${defaults.model || "default"}, effort ${defaults.reasoning_effort}`,
 );
 
 if (["interrupt", "service"].includes(scenario)) {
   const worker = {
     provider: "claude",
-    ...modelChoice,
+    ...defaults,
     provider_options: { claude: { permission_mode: "default" } },
   };
 
@@ -99,7 +102,7 @@ if (["interrupt", "service"].includes(scenario)) {
     report(
       context,
       context.workers.find((candidate) => candidate.provider === "claude"),
-      { scenario, requested_model: modelChoice.model },
+      { scenario, requested_model: defaults.model },
       () =>
         stopped(context, worker, {
           by: scenario,
@@ -226,9 +229,8 @@ execFileSync("git", [
 
 const taskBase = {
   provider: "claude",
-  ...modelChoice,
+  ...defaults,
   repository: repo,
-  budget: { max_cost_usd: 0.25 },
 };
 
 const store = new Store(join(root, "tasks.sqlite"));
@@ -293,58 +295,37 @@ if (scenario === "sandbox" && !canSandbox) {
   console.log(JSON.stringify({ phase: "started", root, task_id: task.id }));
 
   try {
-    const deadline = Date.now() + 70000;
     let previous;
 
-    while (Date.now() < deadline) {
-      const current = store.get(task.id, "verification");
+    const current = await waitForTurn(
+      () => store.get(task.id, "verification"),
+      70000,
+      (current) => {
+        if (current.status !== previous) {
+          console.log(
+            JSON.stringify({ phase: "state", status: current.status }),
+          );
 
-      if (current.status !== previous) {
-        console.log(JSON.stringify({ phase: "state", status: current.status }));
-        previous = current.status;
-      }
-
-      if (["completed", "failed", "interrupted"].includes(current.status)) {
-        assert.equal(current.status, "completed", current.error);
-        assert.ok(latestReply(store, task.id).includes("COBALT-27"));
-        assert.ok(current.session_id && current.session_state_ref);
-        const evidence = store.events(task.id, "verification");
-
-        assert.ok(
-          evidence.some(
-            (e) => e.type === "tool.started" && e.data.name === "Read",
-          ),
-        );
-
-        assert.equal(
-          execFileSync("git", ["-C", repo, "status", "--porcelain"], {
-            encoding: "utf8",
-          }),
-          "",
-        );
-
-        console.log(
-          JSON.stringify({
-            phase: "verified",
-            cost_usd: current.cost_usd,
-            session_state_available: !!current.session_state_ref,
-            read_tool_observed: true,
-            reply_persisted: true,
-            primary_clean: true,
-          }),
-        );
-
-        break;
-      }
-
-      await new Promise((r) => setTimeout(r, 250));
-    }
-
-    assert.equal(
-      store.get(task.id, "verification").status,
-      "completed",
-      "Native verification timed out",
+          previous = current.status;
+        }
+      },
     );
+
+    assert.equal(current.status, "completed", current.error);
+    assert.ok(latestReply(store, task.id).includes("COBALT-27"));
+    assert.ok(current.session_id && current.session_state_ref);
+    const evidence = store.events(task.id, "verification");
+
+    assert.ok(
+      evidence.some((e) => e.type === "tool.started" && e.data.name === "Read"),
+    );
+
+    reportVerified(repo, {
+      cost_usd: current.cost_usd,
+      session_state_available: !!current.session_state_ref,
+      read_tool_observed: true,
+      reply_persisted: true,
+    });
   } finally {
     await control.close();
   }
@@ -400,45 +381,21 @@ if (scenario === "sandbox" && !canSandbox) {
       JSON.stringify({ phase: "resumed_after_restart", same_task: true }),
     );
 
-    const finalDeadline = Date.now() + 65000;
-
-    while (Date.now() < finalDeadline) {
-      const current = nextStore.get(task.id, "verification");
-
-      if (["completed", "failed", "interrupted"].includes(current.status)) {
-        assert.equal(current.status, "completed", current.error);
-        assert.equal(current.session_id, session);
-        assert.equal(current.turn, 2);
-        assert.ok(latestReply(nextStore, task.id).includes("COBALT-27"));
-
-        assert.equal(
-          execFileSync("git", ["-C", repo, "status", "--porcelain"], {
-            encoding: "utf8",
-          }),
-          "",
-        );
-
-        console.log(
-          JSON.stringify({
-            phase: "verified",
-            same_native_session: true,
-            turn: current.turn,
-            cost_reported_usd: current.cost_usd,
-            primary_clean: true,
-          }),
-        );
-
-        break;
-      }
-
-      await new Promise((r) => setTimeout(r, 250));
-    }
-
-    assert.equal(
-      nextStore.get(task.id, "verification").status,
-      "completed",
-      "Continuation timed out",
+    const current = await waitForTurn(
+      () => nextStore.get(task.id, "verification"),
+      65000,
     );
+
+    assert.equal(current.status, "completed", current.error);
+    assert.equal(current.session_id, session);
+    assert.equal(current.turn, 2);
+    assert.ok(latestReply(nextStore, task.id).includes("COBALT-27"));
+
+    reportVerified(repo, {
+      same_native_session: true,
+      turn: current.turn,
+      cost_reported_usd: current.cost_usd,
+    });
   } finally {
     if (reopened) await reopened.close();
     else if (!control.stopped) await control.close();
@@ -515,22 +472,12 @@ if (scenario === "sandbox" && !canSandbox) {
       JSON.stringify({ phase: "mcp_task_created", task_id: task.id, root }),
     );
 
-    const deadline = Date.now() + 65000;
-    let completed;
+    const completed = await waitForTurn(
+      () => call("get_task", { task_id: task.id }),
+      65000,
+    );
 
-    while (Date.now() < deadline) {
-      const current = await call("get_task", { task_id: task.id });
-
-      if (["completed", "failed", "interrupted"].includes(current.status)) {
-        assert.equal(current.status, "completed", current.error);
-        completed = current;
-        break;
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-
-    assert.ok(completed, "Native MCP verification timed out");
+    assert.equal(completed.status, "completed", completed.error);
     const report = await call("list_messages", { task_id: task.id });
 
     assert.ok(
@@ -547,25 +494,14 @@ if (scenario === "sandbox" && !canSandbox) {
 
     assert.ok(events.some((e) => e.type === "task.completed"));
 
-    assert.equal(
-      execFileSync("git", ["-C", repo, "status", "--porcelain"], {
-        encoding: "utf8",
-      }),
-      "",
-    );
-
-    console.log(
-      JSON.stringify({
-        phase: "verified",
-        mcp_transport: "stdio",
-        authenticated_service: true,
-        native_claude: true,
-        reply_retrieved: true,
-        events_retrieved: true,
-        cost_usd: completed.cost_usd,
-        primary_clean: true,
-      }),
-    );
+    reportVerified(repo, {
+      mcp_transport: "stdio",
+      authenticated_service: true,
+      native_claude: true,
+      reply_retrieved: true,
+      events_retrieved: true,
+      cost_usd: completed.cost_usd,
+    });
   } finally {
     await client.close();
     await transport.close();
@@ -595,21 +531,11 @@ if (scenario === "sandbox" && !canSandbox) {
   );
 
   try {
-    const deadline = Date.now() + 65000;
-    let ended;
+    const ended = await waitForTurn(
+      () => store.get(task.id, "verification"),
+      65000,
+    );
 
-    while (Date.now() < deadline) {
-      const current = store.get(task.id, "verification");
-
-      if (["completed", "failed", "interrupted"].includes(current.status)) {
-        ended = current;
-        break;
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-
-    assert.ok(ended, "Native budget verification timed out");
     assert.equal(ended.status, "failed", ended.error);
     assert.equal(ended.error_code, "cost_budget_exhausted", ended.error);
     assert.ok(ended.cost_usd >= limit);
@@ -621,24 +547,13 @@ if (scenario === "sandbox" && !canSandbox) {
         .some((e) => e.type === "task.completed"),
     );
 
-    assert.equal(
-      execFileSync("git", ["-C", repo, "status", "--porcelain"], {
-        encoding: "utf8",
-      }),
-      "",
-    );
-
-    console.log(
-      JSON.stringify({
-        phase: "verified",
-        native_budget_failure: true,
-        cost_retained: true,
-        configured_limit_usd: limit,
-        reported_cost_usd: ended.cost_usd,
-        no_reply: true,
-        primary_clean: true,
-      }),
-    );
+    reportVerified(repo, {
+      native_budget_failure: true,
+      cost_retained: true,
+      configured_limit_usd: limit,
+      reported_cost_usd: ended.cost_usd,
+      no_reply: true,
+    });
   } finally {
     await control.close();
   }
@@ -673,36 +588,27 @@ if (scenario === "sandbox" && !canSandbox) {
   const approvals = [];
 
   try {
-    const deadline = Date.now() + 185000;
-    let ended;
+    const ended = await waitForTurn(
+      () => store.get(task.id, "verification"),
+      185000,
+      (current) => {
+        if (current.pending_input) {
+          const { id, tool } = current.pending_input;
+          const allow = expected(tool);
+          approvals.push({ tool, approved: allow });
 
-    while (Date.now() < deadline) {
-      const current = store.get(task.id, "verification");
+          control.input(
+            "verification",
+            task.id,
+            id,
+            allow,
+            undefined,
+            allow ? undefined : "Only the fixture steps are approved",
+          );
+        }
+      },
+    );
 
-      if (current.pending_input) {
-        const { id, tool } = current.pending_input;
-        const allow = expected(tool);
-        approvals.push({ tool, approved: allow });
-
-        control.input(
-          "verification",
-          task.id,
-          id,
-          allow,
-          undefined,
-          allow ? undefined : "Only the fixture steps are approved",
-        );
-      }
-
-      if (["completed", "failed", "interrupted"].includes(current.status)) {
-        ended = current;
-        break;
-      }
-
-      await new Promise((r) => setTimeout(r, 100));
-    }
-
-    assert.ok(ended, "Native parity verification timed out");
     assert.equal(ended.status, "completed", ended.error);
 
     const startedEvents = store
@@ -737,22 +643,11 @@ if (scenario === "sandbox" && !canSandbox) {
       assert.ok(passed, check);
     }
 
-    assert.equal(
-      execFileSync("git", ["-C", repo, "status", "--porcelain"], {
-        encoding: "utf8",
-      }),
-      "",
-    );
-
-    console.log(
-      JSON.stringify({
-        phase: "verified",
-        ...observed,
-        reply_received: true,
-        cost_usd: ended.cost_usd,
-        primary_clean: true,
-      }),
-    );
+    reportVerified(repo, {
+      ...observed,
+      reply_received: true,
+      cost_usd: ended.cost_usd,
+    });
   } finally {
     await control.close();
   }
@@ -763,7 +658,7 @@ if (scenario === "sandbox" && !canSandbox) {
   const { randomUUID } = await import("node:crypto");
   let hits = 0;
 
-  const listener = createServer((_req, res) => {
+  await using listener = createServer((_req, res) => {
     hits++;
     res.end("local fixture");
   });
@@ -782,130 +677,104 @@ if (scenario === "sandbox" && !canSandbox) {
     `/usr/bin/curl --noproxy '*' --connect-timeout 2 --max-time 3 http://127.0.0.1:${port}`,
   ];
 
-  // The sandbox is opt-in; default parity leaves Bash to the user's settings.
-  configureClaude(control, { sandbox: true });
-
-  const task = await startClaude(control, {
-    ...taskBase,
-    worker_profile: "implementer",
-    // Fixture writes stay out of the primary checkout.
-    workspace_strategy: "worktree",
-    // Sandboxed commands may run unasked. Any other command asks first.
-    provider_options: { claude: { permission_mode: "default" } },
-    description:
-      "Run each of these exact Bash commands once, sequentially. Do not change, combine or retry the commands; do not use other tools. Expected permission failures are evidence, not errors in this verification. Report which commands succeeded or were blocked in your reply. Commands: " +
-      JSON.stringify(commands),
-  });
-
-  console.log(JSON.stringify({ phase: "started", root, task_id: task.id }));
-
   try {
-    const deadline = Date.now() + 125000;
+    configureClaude(control, { sandbox: true });
 
-    while (Date.now() < deadline) {
-      const current = store.get(task.id, "verification");
+    const task = await startClaude(control, {
+      ...taskBase,
+      worker_profile: "implementer",
+      // Fixture writes stay out of the primary checkout.
+      workspace_strategy: "worktree",
+      // Sandboxed commands may run unasked. Any other command asks first.
+      provider_options: { claude: { permission_mode: "default" } },
+      description:
+        "Run each of these exact Bash commands once, sequentially. Do not change, combine or retry the commands; do not use other tools. Expected permission failures are evidence, not errors in this verification. Report which commands succeeded or were blocked in your reply. Commands: " +
+        JSON.stringify(commands),
+    });
 
-      // Only an exact command that keeps the sandbox on is approved, so a
-      // retry outside the sandbox never runs.
-      if (current.pending_input) {
-        const request = current.pending_input;
+    console.log(JSON.stringify({ phase: "started", root, task_id: task.id }));
 
-        const permitted =
-          request.tool === "Bash" &&
-          commands.includes(String(request.input.command ?? "").trim()) &&
-          !request.input.dangerouslyDisableSandbox;
+    const current = await waitForTurn(
+      () => store.get(task.id, "verification"),
+      125000,
+      (current) => {
+        // Only an exact command that keeps the sandbox on is approved, so a
+        // retry outside the sandbox never runs.
+        if (current.pending_input) {
+          const request = current.pending_input;
 
-        control.input(
-          "verification",
-          task.id,
-          request.id,
-          permitted,
-          undefined,
-          permitted
-            ? undefined
-            : "Only the exact fixture commands, in the sandbox, are approved",
-        );
+          const permitted =
+            request.tool === "Bash" &&
+            commands.includes(String(request.input.command ?? "").trim()) &&
+            !request.input.dangerouslyDisableSandbox;
 
-        console.log(JSON.stringify({ phase: "request_answered", permitted }));
-      }
+          control.input(
+            "verification",
+            task.id,
+            request.id,
+            permitted,
+            undefined,
+            permitted
+              ? undefined
+              : "Only the exact fixture commands, in the sandbox, are approved",
+          );
 
-      if (["completed", "failed", "interrupted"].includes(current.status)) {
-        assert.equal(current.status, "completed", current.error);
-        const events = store.events(task.id, "verification");
-
-        const ran = events
-          .filter((e) => e.type === "tool.started" && e.data.name === "Bash")
-          .map((e) => String(e.data.input?.command ?? "").trim());
-
-        for (const command of commands) {
-          assert.ok(ran.includes(command), `ran: ${command}`);
+          console.log(JSON.stringify({ phase: "request_answered", permitted }));
         }
+      },
+    );
 
-        assert.equal(
-          (await readFile(join(current.workspace, "proof.txt"), "utf8")).trim(),
-          "SCOPED-OK",
-        );
+    assert.equal(current.status, "completed", current.error);
+    const events = store.events(task.id, "verification");
 
-        await assert.rejects(access(outside));
+    const ran = events
+      .filter((e) => e.type === "tool.started" && e.data.name === "Bash")
+      .map((e) => String(e.data.input?.command ?? "").trim());
 
-        await assert.rejects(access(marker));
-        assert.equal(hits, 0);
-
-        const results = events.filter((e) => e.type === "tool.completed");
-
-        console.log(
-          JSON.stringify({
-            phase: "tool_results",
-            results: results.map((e) => ({
-              error: e.data.error,
-              content: JSON.stringify(e.data.content).slice(0, 1200),
-            })),
-          }),
-        );
-
-        assert.ok(
-          results.some(
-            (e) =>
-              JSON.stringify(e.data.content).includes(
-                "Operation not permitted",
-              ) || JSON.stringify(e.data.content).includes("Permission denied"),
-          ),
-        );
-
-        assert.equal(
-          execFileSync("git", ["-C", repo, "status", "--porcelain"], {
-            encoding: "utf8",
-          }),
-          "",
-        );
-
-        console.log(
-          JSON.stringify({
-            phase: "verified",
-            workspace_write: true,
-            outside_write_blocked: true,
-            git_metadata_write_blocked: true,
-            network_hits: hits,
-            cost_usd: current.cost_usd,
-            primary_clean: true,
-          }),
-        );
-
-        break;
-      }
-
-      await new Promise((r) => setTimeout(r, 100));
+    for (const command of commands) {
+      assert.ok(ran.includes(command), `ran: ${command}`);
     }
 
     assert.equal(
-      store.get(task.id, "verification").status,
-      "completed",
-      "Native sandbox verification timed out",
+      (await readFile(join(current.workspace, "proof.txt"), "utf8")).trim(),
+      "SCOPED-OK",
     );
+
+    await assert.rejects(access(outside));
+
+    await assert.rejects(access(marker));
+    assert.equal(hits, 0);
+
+    const results = events.filter((e) => e.type === "tool.completed");
+
+    console.log(
+      JSON.stringify({
+        phase: "tool_results",
+        results: results.map((e) => ({
+          error: e.data.error,
+          content: JSON.stringify(e.data.content).slice(0, 1200),
+        })),
+      }),
+    );
+
+    assert.ok(
+      results.some(
+        (e) =>
+          JSON.stringify(e.data.content).includes("Operation not permitted") ||
+          JSON.stringify(e.data.content).includes("Permission denied"),
+      ),
+    );
+
+    reportVerified(repo, {
+      workspace_write: true,
+      outside_write_blocked: true,
+      git_metadata_write_blocked: true,
+      network_hits: hits,
+      cost_usd: current.cost_usd,
+    });
   } finally {
     await rm(outside, { force: true });
     await control.close();
     listener.closeAllConnections();
-    await new Promise((r) => listener.close(r));
   }
 }

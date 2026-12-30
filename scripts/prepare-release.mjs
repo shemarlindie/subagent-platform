@@ -5,10 +5,11 @@
 // and pushing. See docs/releasing.md for publishing.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createInterface } from "node:readline/promises";
 
 import { format, resolveConfig } from "prettier";
+import { valid } from "semver";
 
+import { confirm } from "./confirm.mjs";
 import { hosts, pluginName, readJson } from "./host-plugins.mjs";
 import { npmCommand } from "./npm-command.ts";
 import { fillPullRequestTemplate } from "./pull-request.mjs";
@@ -153,7 +154,7 @@ const yes = args.includes("--yes");
 const [requested, ...extra] = args.filter((arg) => arg !== "--yes");
 const version = requested ?? nextVersion();
 
-if (extra.length || !/^\d+\.\d+\.\d+(-[\w.-]+)?$/.test(version)) {
+if (extra.length || valid(version) !== version) {
   fail("Usage: npm run release:prepare [-- [--yes] [<version>]]");
 }
 
@@ -209,7 +210,7 @@ const changelog = readFileSync("CHANGELOG.md", "utf8");
 const written = changelog.split("\n").includes(`## ${version}`);
 
 // Notes written by hand may be uncommitted. Nothing else may be.
-if (changed.join() !== (written ? "CHANGELOG.md" : "")) {
+if (changed.some((path) => !written || path !== "CHANGELOG.md")) {
   fail(
     "Commit or discard your changes, except the version's CHANGELOG.md notes",
   );
@@ -252,22 +253,12 @@ if (!written) writeFileSync("CHANGELOG.md", withDraft(changelog));
 if (!requested) console.log(`The next version after ${latest} is ${version}.`);
 
 if (!yes) {
-  const prompt = createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
+  const accepted = await confirm(
+    `${written ? "" : "Drafted the notes in CHANGELOG.md. "}Edit the notes now if needed.\n` +
+      `Set the version to ${version}, commit, push and open the release pull request?`,
+  );
 
-  // Ctrl+C rejects the question, which counts as declining.
-  const answer = await prompt
-    .question(
-      `${written ? "" : "Drafted the notes in CHANGELOG.md. "}Edit the notes now if needed.\n` +
-        `Set the version to ${version}, commit, push and open the release pull request? [y/N] `,
-    )
-    .catch(() => "");
-
-  prompt.close();
-
-  if (!/^y(es)?$/i.test(answer.trim())) {
+  if (!accepted) {
     fail(
       written
         ? "Cancelled"

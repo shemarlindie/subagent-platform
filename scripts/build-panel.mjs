@@ -1,10 +1,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 
 import react from "@vitejs/plugin-react";
 import { build, parseAst } from "vite";
 
-import { testModule } from "./lint/source-boundaries.mjs";
+import { forbiddenPanelInput } from "./lint/source-boundaries.mjs";
 import { writeThirdPartyNotices } from "./third-party-notices.mjs";
 
 await mkdir("dist", { recursive: true });
@@ -72,21 +72,8 @@ async function inlineImports(file) {
     throw new Error(`Expected one bundle chunk, got ${chunks.length}`);
   }
 
-  // Fixtures (with their multi-megabyte generators) and the dev host that
-  // serves them belong to development only.
-  const forbiddenRoots = [
-    resolve("dev"),
-    resolve("tests"),
-    resolve("src/core/service"),
-    resolve("src/providers/claude/service"),
-    resolve("src/hosts/codex/service"),
-  ];
-
-  const leaked = chunks[0].moduleIds.filter(
-    (id) =>
-      id === resolve("src/main.ts") ||
-      forbiddenRoots.some((root) => id.startsWith(`${root}/`)) ||
-      testModule.test(id),
+  const leaked = chunks[0].moduleIds.filter((id) =>
+    forbiddenPanelInput(relative(".", id).replaceAll("\\", "/")),
   );
 
   if (leaked.length) {

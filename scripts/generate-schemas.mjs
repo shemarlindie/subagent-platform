@@ -1,6 +1,5 @@
 import { glob, readFile, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
 import { format, resolveConfig } from "prettier";
 import { generate } from "ts-to-zod";
@@ -16,18 +15,13 @@ async function discover(root, pattern) {
 }
 
 async function collectPublicSchemas(root, contracts) {
-  const outputs = new Set(contracts.map(({ output }) => output));
-
-  // ts-to-zod exports schemas for every exported type, including helper types
-  // used only inside another generated schema. Keep those helpers private unless
-  // another module imports the schema directly.
   const publicSchemas = new Map(
-    [...outputs].map((output) => [output, new Set()]),
+    contracts.map(({ output }) => [output, new Set()]),
   );
 
-  for (const file of await discover(root, "src/**/*.{ts,tsx,js,mjs}")) {
-    const source = await readFile(file, "utf8");
-
+  // Inspect fresh output so cross-contract imports count on the first run,
+  // and a stale generated file cannot keep a helper public.
+  function collect(file, source) {
     const imports =
       /(?:import|export)\s+(?:type\s+)?(?:\{([^}]+)\}|\*\s+as\s+[\w$]+)\s+from\s+["']([^"']+)["']/gs;
 
@@ -56,36 +50,10 @@ async function collectPublicSchemas(root, contracts) {
     }
   }
 
-  const generatedOutputByInput = new Map(
-    contracts.map(({ input, output }) => [input, output]),
-  );
+  for (const { output, source } of contracts) collect(output, source);
 
-  for (const { input } of contracts) {
-    const source = await readFile(input, "utf8");
-
-    const imports = /import\s+type\s*\{([^}]+)\}\s*from\s+["']([^"']+)["']/gs;
-
-    for (const match of source.matchAll(imports)) {
-      const [, names, specifier] = match;
-
-      const importedPath = resolve(dirname(input), specifier);
-
-      const importedOutput = generatedOutputByInput.get(importedPath);
-      const schemas = importedOutput && publicSchemas.get(importedOutput);
-
-      if (!schemas) continue;
-
-      for (const name of names.split(",")) {
-        const imported = name
-          .trim()
-          .replace(/^type\s+/, "")
-          .split(/\s+as\s+/)[0];
-
-        if (imported) {
-          schemas.add(imported[0].toLowerCase() + imported.slice(1) + "Schema");
-        }
-      }
-    }
+  for (const file of await discover(root, "src/**/*.{ts,tsx,js,mjs}")) {
+    if (!publicSchemas.has(file)) collect(file, await readFile(file, "utf8"));
   }
 
   return publicSchemas;
@@ -98,11 +66,10 @@ function modulePath(from, to) {
   return path.startsWith(".") ? path : `./${path}`;
 }
 
-function schemaSource({ input, output }, contracts, publicNames, sourceText) {
+async function schemaSource({ input, output }, contracts) {
   const result = generate({
-    sourceText,
+    sourceText: await readFile(input, "utf8"),
     inputOutputMappings: contracts.map((mapping) => ({
-      ...mapping,
       input: modulePath(input, mapping.input),
       output: modulePath(output, mapping.output),
     })),
@@ -116,29 +83,36 @@ function schemaSource({ input, output }, contracts, publicNames, sourceText) {
     // Bundlers can drop unused parts of a namespace import only.
     .replace('import { z } from "zod";', 'import * as z from "zod";');
 
-  const declarations = [...generated.matchAll(/^export const (\w+Schema)\b/gm)];
+  // Unmapped imports silently drop validation.
+  if (/\bz\.any\(\)/.test(generated)) {
+    throw new Error(
+      `Permissive validator in ${input}; import its types from a discovered contract.`,
+    );
+  }
+
+  return generated;
+}
+
+/** Export roots and imported helpers. A recursive reference alone keeps a root public. */
+function publicSource(generated, publicNames) {
+  const declarations = [
+    ...generated.matchAll(/^(?:export )?const (\w+Schema)\b/gm),
+  ];
 
   const internalSchemas = new Set();
 
   for (const [index, declaration] of declarations.entries()) {
-    const next = declarations[index + 1];
-
     const body = generated.slice(
-      declaration.index + declaration[0].length,
-      next?.index ?? generated.length,
+      declaration.index,
+      declarations[index + 1]?.index,
     );
 
-    for (const [, name] of declarations) {
-      if (
-        name !== declaration[1] &&
-        new RegExp("\\b" + name + "\\b").test(body)
-      ) {
-        internalSchemas.add(name);
-      }
+    for (const [name] of body.matchAll(/\b\w+Schema\b/g)) {
+      if (name !== declaration[1]) internalSchemas.add(name);
     }
   }
 
-  const source = generated.replace(
+  return generated.replace(
     /^export const (\w+Schema)\b/gm,
     (declaration, name) =>
       publicNames.has("*") ||
@@ -147,15 +121,6 @@ function schemaSource({ input, output }, contracts, publicNames, sourceText) {
         ? declaration
         : declaration.replace(/^export /, ""),
   );
-
-  // Types imported from outside a contract fall back to any; never silently lose validation.
-  if (/\bz\.any\(\)/.test(source)) {
-    throw new Error(
-      `Permissive validator in ${input}; import its types from a discovered contract.`,
-    );
-  }
-
-  return source;
 }
 
 /** Generate or check validators without changing the caller's working directory. */
@@ -178,22 +143,20 @@ export async function generateSchemas({
     );
   }
 
+  for (const contract of contracts) {
+    contract.source = await schemaSource(contract, contracts);
+  }
+
   const publicSchemas = await collectPublicSchemas(root, contracts);
 
-  for (const contract of contracts) {
-    const { input, output } = contract;
-
-    const source = schemaSource(
-      contract,
-      contracts,
-      publicSchemas.get(output) ?? new Set(),
-      await readFile(input, "utf8"),
+  for (const { output, source } of contracts) {
+    const formatted = await format(
+      publicSource(source, publicSchemas.get(output)),
+      {
+        ...(await resolveConfig(output)),
+        filepath: output,
+      },
     );
-
-    const formatted = await format(source, {
-      ...(await resolveConfig(output)),
-      filepath: output,
-    });
 
     if (check) {
       const current = await readFile(output, "utf8").catch((error) => {
@@ -213,9 +176,6 @@ export async function generateSchemas({
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
+if (import.meta.main) {
   await generateSchemas({ check: process.argv.includes("--check") });
 }

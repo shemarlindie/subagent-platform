@@ -1,299 +1,134 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { test, type TestContext } from "vitest";
 
-const repository = fileURLToPath(new URL("../../../", import.meta.url));
+import { testDirectory } from "../../support/helpers.ts";
+import { directoryLink } from "../../support/links.ts";
 
-const contracts = [
-  "src/core/shared/settings/document-contract",
-  "src/core/shared/panel/panel-contract",
-  "src/core/shared/providers/sandbox-setup-contract",
-];
+const script = resolve("scripts/generate-schemas.mjs");
+const { generateSchemas } = await import(pathToFileURL(script).href);
 
-const panelContract = "src/core/shared/panel/panel-contract.ts";
+async function fixture(t: TestContext) {
+  const root = await testDirectory(t, "schema-generation-");
+  const folder = join(root, "src/nested");
+  await mkdir(folder, { recursive: true });
 
-function fixture(t: TestContext) {
-  const directory = mkdtempSync(join(tmpdir(), "schema-generation-"));
+  return {
+    root,
+    input: join(folder, "message-contract.ts"),
+    output: join(folder, "message-contract.generated.ts"),
+    generate: (check = false) => generateSchemas({ root, check }),
+  };
+}
 
-  t.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+test("keeps private dependencies internal and exports recursive roots and imported helpers", async (t) => {
+  const { root, input, output, generate } = await fixture(t);
 
-  for (const file of [
-    "scripts/generate-schemas.mjs",
-    "package.json",
-    ...contracts.map((contract) => `${contract}.ts`),
-  ]) {
-    const destination = join(directory, file);
-
-    mkdirSync(dirname(destination), { recursive: true });
-    copyFileSync(join(repository, file), destination);
-  }
-
-  symlinkSync(
-    join(repository, "node_modules"),
-    join(directory, "node_modules"),
-    process.platform === "win32" ? "junction" : "dir",
+  await symlink(
+    resolve("node_modules"),
+    join(root, "node_modules"),
+    directoryLink,
   );
 
-  return directory;
-}
+  await writeFile(
+    input,
+    `export interface Option { label: string }
+interface Inner { choice: Option }
+export interface Message { inner: Inner; next?: Message }`,
+  );
 
-const execFileAsync = promisify(execFile);
+  const other = join(root, "src/other-contract.ts");
 
-type Run = { status: number; stdout: string; stderr: string };
+  await writeFile(
+    other,
+    `import type { Option } from "./nested/message-contract.ts";
+export interface Other { value: Option }`,
+  );
 
-/**
- * Runs Node in a fixture without blocking the event loop, so the file's
- * tests can overlap. A nonzero exit is a result, not an error.
- */
-async function run(directory: string, args: string[]): Promise<Run> {
-  try {
-    const output = await execFileAsync(process.execPath, args, {
-      cwd: directory,
-      encoding: "utf8",
-      timeout: 30_000,
-    });
+  await generate();
 
-    return { status: 0, ...output };
-  } catch (error) {
-    // A spawn failure or timeout has no numeric exit code.
-    const {
-      code,
-      stdout = "",
-      stderr = "",
-    } = error as {
-      code?: unknown;
-      stdout?: string;
-      stderr?: string;
-    };
+  const validators = await import(pathToFileURL(output).href);
+  assert.equal(validators.optionSchema.safeParse({}).success, false);
+  const message = { inner: { choice: { label: "a" } } };
+  assert.deepEqual(validators.messageSchema.parse(message), message);
 
-    if (typeof code !== "number") throw error;
+  assert.match(
+    await readFile(join(root, "src/other-contract.generated.ts"), "utf8"),
+    /import \{ optionSchema \} from "\.\/nested\/message-contract\.generated\.ts"/,
+  );
 
-    return { status: code, stdout, stderr };
-  }
-}
+  await generate(true);
 
-// The CLI smoke check below covers --check dispatch and its failure exit.
-// Behavioral cases reuse the generator and import its validators in this worker
-// so each assertion does not reload TypeScript in Node.
-const { generateSchemas } = await import(
-  new URL("../../../scripts/generate-schemas.mjs", import.meta.url).href
-);
+  // A stale generated import must not keep Option public.
+  await writeFile(other, "export interface Other { value: number }");
+  await generate();
+  const source = await readFile(output, "utf8");
 
-function generate(directory: string, check = false): Promise<void> {
-  return generateSchemas({ root: directory, check });
-}
-
-function cli(directory: string, check = false) {
-  return run(directory, [
-    "scripts/generate-schemas.mjs",
-    ...(check ? ["--check"] : []),
+  assert.deepEqual(source.match(/export const \w+/g), [
+    "export const messageSchema",
   ]);
-}
 
-function snapshot(directory: string) {
-  return contracts.map((contract) => {
-    const file = join(directory, `${contract}.generated.ts`);
+  await writeFile(
+    join(root, "src/consumer.ts"),
+    'import { optionSchema as choice } from "./nested/message-contract.generated.ts";',
+  );
 
-    return {
-      source: readFileSync(file, "utf8"),
-      modified: statSync(file, { bigint: true }).mtimeNs,
-    };
+  await generate();
+  assert.match(await readFile(output, "utf8"), /export const optionSchema/);
+});
+
+test("rejects unmapped imports without replacing a working validator", async (t) => {
+  const { input, output, generate } = await fixture(t);
+  await writeFile(input, "export interface Message { text: string }");
+  await generate();
+  const before = await readFile(output, "utf8");
+
+  await writeFile(
+    input,
+    `import type { Unmapped } from "./unmapped.ts";
+export interface Message { value: Unmapped }`,
+  );
+
+  await assert.rejects(generate(), /Permissive validator.*message-contract.ts/);
+  assert.equal(await readFile(output, "utf8"), before);
+});
+
+test("check mode reports missing and stale schemas without writing", async (t) => {
+  const { root, input, output, generate } = await fixture(t);
+  await assert.rejects(generate(true), /No schema contracts found under src/);
+  await writeFile(input, "export interface Message { text: string }");
+  const testFile = input.replace(".ts", ".test.ts");
+  await writeFile(testFile, "export interface TestOnly { value: number }");
+
+  await assert.rejects(
+    generate(true),
+    /Missing schema:.*message-contract\.generated\.ts/,
+  );
+
+  await assert.rejects(stat(output), { code: "ENOENT" });
+
+  await generate();
+
+  await assert.rejects(stat(testFile.replace(".ts", ".generated.ts")), {
+    code: "ENOENT",
   });
-}
 
-test.concurrent(
-  "generates validators and checks fresh or stale outputs without rewriting files",
-  async (t) => {
-    const directory = fixture(t);
+  const modified = async () => (await stat(output, { bigint: true })).mtimeNs;
+  const before = await modified();
+  await generate(true);
+  assert.equal(await modified(), before);
 
-    // An importer keeps a helper schema public.
-    writeFileSync(
-      join(directory, "src/core/shared/settings/row-consumer.ts"),
-      'import { settingRowSchema } from "./document-contract.generated.ts";\n',
-    );
+  await writeFile(output, "// stale");
 
-    await generate(directory);
+  await assert.rejects(
+    promisify(execFile)(process.execPath, [script, "--check"], { cwd: root }),
+    /Stale schema:.*Run npm run schemas:generate/,
+  );
 
-    const before = snapshot(directory);
-
-    const { settingRowSchema } = await import(
-      pathToFileURL(join(directory, `${contracts[0]}.generated.ts`)).href
-    );
-
-    settingRowSchema.safeParse({});
-
-    await generate(directory, true);
-    assert.deepEqual(snapshot(directory), before);
-
-    const staleFile = join(directory, `${contracts[0]}.generated.ts`);
-
-    writeFileSync(staleFile, `${readFileSync(staleFile, "utf8")}\n// stale\n`);
-
-    const staleBefore = snapshot(directory);
-    const staleCheck = await cli(directory, true);
-
-    assert.notEqual(staleCheck.status, 0);
-
-    assert.match(
-      staleCheck.stderr,
-      /Stale schema:.*Run npm run schemas:generate/,
-    );
-
-    assert.deepEqual(snapshot(directory), staleBefore);
-  },
-);
-
-test.concurrent(
-  "rejects a type imported from outside a contract before writing a permissive validator",
-  async (t) => {
-    const directory = fixture(t);
-    await generate(directory);
-
-    const file = join(directory, panelContract);
-    const source = readFileSync(file, "utf8");
-
-    writeFileSync(
-      join(dirname(file), "unmapped.ts"),
-      "export interface Unmapped { value: string; }\n",
-    );
-
-    writeFileSync(
-      file,
-      `import type { Unmapped } from "./unmapped.ts";\n${source.replace(
-        "export interface PanelOutput {",
-        "export interface PanelOutput {\n  unmapped?: Unmapped;",
-      )}`,
-    );
-
-    const before = readFileSync(
-      join(directory, `${contracts[1]}.generated.ts`),
-      "utf8",
-    );
-
-    await assert.rejects(
-      generate(directory),
-      /Permissive validator.*panel-contract.ts/,
-    );
-
-    const after = readFileSync(
-      join(directory, `${contracts[1]}.generated.ts`),
-      "utf8",
-    );
-
-    assert.equal(after, before);
-    assert.doesNotMatch(after, /\bz\.any\(\)/);
-  },
-);
-
-test.concurrent(
-  "maps cross-folder contract imports to generated validators using module separators",
-  async (t) => {
-    const directory = fixture(t);
-    const file = join(directory, panelContract);
-    const source = readFileSync(file, "utf8");
-
-    writeFileSync(
-      file,
-      `import type { SettingOption } from "../settings/document-contract.ts";\n${source.replace(
-        "export interface PanelOutput {",
-        "export interface PanelOutput {\n  options?: SettingOption[];",
-      )}`,
-    );
-
-    await generate(directory);
-
-    const output = readFileSync(
-      join(directory, `${contracts[1]}.generated.ts`),
-      "utf8",
-    );
-
-    assert.match(
-      output,
-      /import \{ settingOptionSchema \} from "\.\.\/settings\/document-contract\.generated\.ts"/,
-    );
-
-    assert.match(
-      output,
-      /options: z\.array\(settingOptionSchema\)\.optional\(\)/,
-    );
-
-    await generate(directory, true);
-  },
-);
-
-test.concurrent(
-  "discovers nested feature contracts and reports missing outputs without writing in check mode",
-  async (t) => {
-    const directory = fixture(t);
-
-    const feature = join(
-      directory,
-      "src/core/service/features/new-feature/nested",
-    );
-
-    const output = join(feature, "message-contract.generated.ts");
-    await generate(directory);
-
-    const before = snapshot(directory);
-
-    mkdirSync(feature, { recursive: true });
-
-    writeFileSync(
-      join(feature, "message-contract.ts"),
-      "export interface Message { text: string; }\n",
-    );
-
-    writeFileSync(
-      join(feature, "message-contract.test.ts"),
-      "export interface TestOnly { value: number; }\n",
-    );
-
-    await assert.rejects(
-      generate(directory, true),
-      /Missing schema:.*message-contract\.generated\.ts.*Run npm run schemas:generate/,
-    );
-
-    assert.equal(existsSync(output), false);
-    assert.deepEqual(snapshot(directory), before);
-
-    await generate(directory);
-    assert.match(readFileSync(output, "utf8"), /export const messageSchema/);
-
-    assert.equal(
-      existsSync(join(feature, "message-contract.test.generated.ts")),
-      false,
-    );
-
-    await generate(directory, true);
-  },
-);
-
-test.concurrent(
-  "rejects checking from a directory without discovered contracts",
-  async (t) => {
-    const directory = fixture(t);
-
-    rmSync(join(directory, "src"), { recursive: true, force: true });
-
-    await assert.rejects(
-      generate(directory, true),
-      /No schema contracts found under src\. Run this command from the project root\./,
-    );
-  },
-);
+  assert.equal(await readFile(output, "utf8"), "// stale");
+});

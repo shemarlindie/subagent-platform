@@ -3,8 +3,11 @@ import { writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 
 import { shellQuote } from "../src/core/shared/text.ts";
-import { waitForTask } from "./live-claude-edits.mjs";
-import { configureClaude, startClaude } from "./live-claude-project.mjs";
+import {
+  configureClaude,
+  startClaude,
+  waitForTask,
+} from "./live-claude-project.mjs";
 
 const TOKEN = "FAKE-ADMIN-TOKEN-48";
 

@@ -1,6 +1,30 @@
 import { statSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
 
+/** Visit static module paths, including dynamic imports with a fixed specifier. */
+export function importSources(check) {
+  function visit(declaration) {
+    const { source } = declaration;
+
+    const value =
+      source?.type === "TemplateLiteral" && !source.expressions.length
+        ? source.quasis[0].value.cooked
+        : source?.value;
+
+    if (typeof value !== "string") return;
+    // Vite can append a loader query to an asset import.
+    check(source, value.split(/[?#]/)[0], declaration);
+  }
+
+  return {
+    ImportDeclaration: visit,
+    ExportNamedDeclaration: visit,
+    ExportAllDeclaration: visit,
+    ImportExpression: visit,
+    TSImportType: visit,
+  };
+}
+
 export const relativeImports = {
   meta: {
     type: "problem",
@@ -10,18 +34,8 @@ export const relativeImports = {
     },
   },
   create(context) {
-    function check({ source }) {
-      const specifier =
-        source?.type === "TemplateLiteral" && source.expressions.length === 0
-          ? source.quasis[0].value.cooked
-          : source?.value;
-
-      if (typeof specifier !== "string" || !/^\.\.?(?:\/|$)/.test(specifier)) {
-        return;
-      }
-
-      // Vite can append a loader query to an asset import.
-      const [path] = specifier.split(/[?#]/);
+    return importSources((source, path) => {
+      if (!/^\.\.?(?:\/|$)/.test(path)) return;
       const target = resolve(dirname(context.filename), path);
 
       if (
@@ -30,14 +44,6 @@ export const relativeImports = {
       ) {
         context.report({ node: source, messageId: "file" });
       }
-    }
-
-    return {
-      ImportDeclaration: check,
-      ExportNamedDeclaration: check,
-      ExportAllDeclaration: check,
-      ImportExpression: check,
-      TSImportType: check,
-    };
+    });
   },
 };

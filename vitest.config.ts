@@ -19,9 +19,9 @@ const integrationTimeout = 60_000;
 export default defineConfig({
   plugins: [react()],
   test: {
+    setupFiles: ["./src/providers/register.ts"],
     // Tests run the executables they write. In a shared process, another file's
     // spawn can briefly hold such a file open, and Linux fails with ETXTBSY.
-    setupFiles: ["./src/providers/register.ts"],
     pool: "forks",
     fsModuleCache: true,
     environmentOptions: {

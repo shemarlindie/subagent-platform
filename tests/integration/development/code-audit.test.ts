@@ -79,9 +79,32 @@ patch({});`,
 
   expect(symbols({ root, files: new Set([file]) })).toMatchObject([
     { name: "View.unused", issue: "no member read" },
-    { name: "Panel.render", issue: "title omitted" },
+    { name: "Panel.render", issue: "view.title omitted" },
     { name: "Panel.unused", issue: "no member read" },
-    { name: "patch", issue: "force omitted" },
+    { name: "patch", issue: "update.force omitted" },
+  ]);
+});
+
+test("counts copied and typed members without hiding overwritten or unread keys", async (t) => {
+  const root = await testDirectory(t, "reads-");
+  const file = "reads.tsx";
+
+  writeFileSync(
+    join(root, file),
+    `type Row = { id: string; stale: boolean } | { title: string };
+declare const row: Row;
+const copy = { ...row, stale: true };
+declare const drag: Extract<{ onDrag(): void }, { onDrag(): void }>;
+const view = <div {...drag} />;
+let cached: { forget(): void } | undefined;
+const attempt = { forget() {}, unused() {} };
+cached = attempt;
+cached.forget();`,
+  );
+
+  expect(symbols({ root, files: new Set([file]) })).toMatchObject([
+    { name: "Row.stale", issue: "no member read" },
+    { name: "attempt.unused", issue: "no member read" },
   ]);
 });
 
