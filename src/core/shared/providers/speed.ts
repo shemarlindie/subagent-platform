@@ -21,11 +21,8 @@ const STANDARD: SpeedChoice = {
   description: "Normal speed and cost",
 };
 
-/**
- * Standard and the speeds faster than it, or nothing when it's the only one.
- * Speeds in use stay listed once withdrawn, so they can be turned off.
- */
-export function speedChoices(faster: SpeedChoice[] = [], ...inUse: string[]) {
+/** Keep withdrawn speeds in use so they can be turned off. */
+export function allSpeeds(faster: SpeedChoice[], inUse: string[]) {
   const choices = [STANDARD, ...faster];
 
   for (const speed of inUse) {
@@ -37,6 +34,13 @@ export function speedChoices(faster: SpeedChoice[] = [], ...inUse: string[]) {
       description: "May no longer be available",
     });
   }
+
+  return choices;
+}
+
+/** Task menus need at least two speeds. Settings also offer inheritance. */
+export function speedChoices(faster: SpeedChoice[] = [], ...inUse: string[]) {
+  const choices = allSpeeds(faster, inUse);
 
   return choices.length > 1 ? choices : [];
 }

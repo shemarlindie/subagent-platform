@@ -144,8 +144,7 @@ test("settings sections have unique IDs and cover every shown value once", () =>
 
   // The execution approval mode is for agents and execution providers. The
   // panel presents native permission settings instead. The attachment preview has
-  // its own wrapping option. A speed is listed once the provider's
-  // models offer more than Standard.
+  // its own wrapping option. The fixture worker has no settings section.
   const unlisted = [
     "approvals.execution_mode",
     "models.providers.fixture.speed",
@@ -217,6 +216,7 @@ test("disabled providers' model defaults are hidden but kept, and listed models 
   for (const path of [
     "models.providers.claude.model",
     "models.providers.claude.reasoning_effort",
+    "models.providers.claude.speed",
   ]) {
     assert.equal(listed(hidden).includes(path), false, path);
   }

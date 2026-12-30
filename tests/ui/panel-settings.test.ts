@@ -1,5 +1,7 @@
 import { expect, vi } from "vitest";
 
+import { previewCodexWorker } from "../../dev/panel/scenarios/about.ts";
+import { settingsSections } from "../../src/core/shared/settings/settings-document.ts";
 import {
   act,
   assert,
@@ -64,53 +66,48 @@ async function waitForSettingsSaved() {
   );
 }
 
-test("speed uses the saved value when the catalog arrives after settings open", async (t) => {
-  const values = {
-    models: { providers: { codex: { speed: "default" } } },
-    providers: { codex: { subagents: true } },
-  };
+test("catalog refreshes preserve saved and edited speeds", async (t) => {
+  const { controller, transport, user } = await setupSettings(t, (api) => {
+    const values = api.settings;
 
-  const section = { id: "codex", title: "Codex" };
+    api.handlers.update_settings = () => ({ values });
 
-  const toggle = {
-    kind: "switch" as const,
-    path: "providers.codex.subagents",
-    label: "Allow subagents",
-  };
+    api.handlers.get_settings = () => {
+      const catalogs = api.catalogRevision === 1 ? [previewCodexWorker] : [];
+      const section_input = { providers: ["codex"], catalogs };
+      const sections = settingsSections({ ...section_input, values });
 
-  const { controller, transport, user } = await setupSettings(t, (transport) =>
-    serveSettings(transport, {
-      values,
-      sections: [{ ...section, rows: [toggle] }],
-    }),
-  );
-
-  await user.click(screen.getByRole("switch", { name: "Allow subagents" }));
-  await user.click(screen.getByRole("button", { name: "Save 1 change" }));
-  await waitForSettingsSaved();
-
-  const speed = {
-    kind: "select" as const,
-    path: "models.providers.codex.speed",
-    label: "Default speed",
-    options: [
-      { value: "default", label: "Default (Standard)" },
-      { value: "standard", label: "Standard" },
-      { value: "fast", label: "Fast" },
-    ],
-  };
-
-  serveSettings(transport, {
-    values,
-    sections: [{ ...section, rows: [speed, toggle] }],
+      return { values, defaults: values, section_input, sections };
+    };
   });
 
+  const speed = () => screen.getByRole("combobox", { name: "Default speed" });
+
+  const save = () =>
+    user.click(screen.getByRole("button", { name: "Save 1 change" }));
+
+  await user.click(screen.getByRole("tab", { name: "Codex" }));
+  await user.click(screen.getByRole("switch", { name: "Allow subagents" }));
+  await save();
+  await waitForSettingsSaved();
+
+  expect(speed().textContent).toBe("Default");
   transport.catalogRevision = 1;
   await act(() => controller.refresh());
 
-  const field = await screen.findByRole("combobox", { name: speed.label });
-  expect(field.textContent).toBe("Default (Standard)");
+  expect(speed().textContent).toBe("Default (Standard)");
   await waitForSettingsSaved();
+  await user.click(speed());
+  await user.click(await screen.findByRole("option", { name: /^Fast / }));
+
+  transport.catalogRevision = 2;
+  await act(() => controller.refresh());
+  expect(speed().textContent).toBe("Fast");
+  await save();
+
+  expect(transport.callsFor("update_settings").at(-1)?.args).toEqual({
+    set: { models: { providers: { codex: { speed: "fast" } } } },
+  });
 });
 
 test("settings edits made during a save remain as unsaved changes", async (t) => {

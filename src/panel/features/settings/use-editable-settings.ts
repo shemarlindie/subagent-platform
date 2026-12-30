@@ -8,7 +8,7 @@ import { usePersistedDialogForm } from "../../shared/forms/use-persisted-dialog-
 import {
   editCount,
   editedSections,
-  initialSettingsForm,
+  sectionsForm,
   type Values,
 } from "./settings-layout.ts";
 import type { SavedSettings } from "./settings-submission.ts";
@@ -34,8 +34,8 @@ export function useEditableSettings(settings?: SettingsDocument) {
   );
 
   const initial = useMemo<Values>(
-    () => initialSettingsForm(settings),
-    [settings],
+    () => sectionsForm(sections, settings?.values ?? {}),
+    [sections, settings?.values],
   );
 
   const fields = usePersistedDialogForm<Values>(

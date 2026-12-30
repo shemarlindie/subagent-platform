@@ -8,7 +8,6 @@ import {
   type SettingSection,
 } from "../../../core/shared/settings/settings-document.ts";
 import { withSetting } from "../../../core/shared/settings/settings-schema.ts";
-import { speedPath } from "../../../core/shared/settings/speed-setting.ts";
 import {
   MODEL_ID_TOO_LONG,
   modelIdFits,
@@ -87,20 +86,6 @@ export function sectionsForm(
         row.kind === "switch"
           ? String(value === true)
           : scalarText(value, kind === "effort" ? "default" : "");
-    }
-  }
-
-  return form;
-}
-
-/** Include saved speeds even when the model catalog arrives after the first save. */
-export function initialSettingsForm(settings?: SettingsDocument): Values {
-  const form = sectionsForm(settings?.sections ?? [], settings?.values);
-  const models = settings?.values.models;
-
-  for (const [provider, defaults] of Object.entries(models?.providers ?? {})) {
-    if (defaults?.speed) {
-      form[fieldName(speedPath(provider))] = defaults.speed;
     }
   }
 

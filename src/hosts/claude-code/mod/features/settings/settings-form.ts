@@ -2,7 +2,6 @@ import {
   editCount,
   editedSections,
   fieldName,
-  initialSettingsForm,
   rowFieldNames,
   sectionPaths,
   sectionsForm,
@@ -51,7 +50,7 @@ function formValues({
   const settings = dialog?.kind === "settings" ? dialog.settings : undefined;
   if (!settings) return;
   const { sections, values } = settings;
-  const initial = initialSettingsForm(settings);
+  const initial = sectionsForm(sections, values);
   const form = { ...initial };
   const draft = controller.dialogs.draft("settings") ?? {};
 

@@ -170,12 +170,10 @@ export function settingsSections(
       const models =
         input.catalogs.find(({ provider }) => provider === id)?.models ?? [];
 
-      // The default speed follows the permission menu.
-      const rows = settings.rows.toSpliced(
-        1,
-        0,
-        ...speedRow(id, metadata, models, values),
-      );
+      // A fixture can borrow another provider’s settings without its model defaults.
+      const rows = (input.modelProviders ?? providers).includes(id)
+        ? settings.rows.toSpliced(1, 0, speedRow(id, metadata, models, values))
+        : settings.rows;
 
       return {
         id,
