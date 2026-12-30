@@ -63,9 +63,11 @@ async function confirmProject(
     )
     .catch(() => undefined);
 
-  if (!result || signal.aborted) return undefined;
-
-  return result.action === "accept" && result.content?.confirm === true;
+  return (
+    !signal.aborted &&
+    result?.action === "accept" &&
+    result.content?.confirm === true
+  );
 }
 
 /**
@@ -235,22 +237,11 @@ export async function runStdioProxy({
         if (confirmation) {
           const { message, answer } = confirmation.confirmation_required;
 
-          const confirmed = await confirmProject(server, message, extra.signal);
-
-          if (confirmed === false && "type" in answer) {
-            await forwardTool(
-              "app_respond",
-              { ...answer, approved: false },
-              extra,
-            );
-
-            return toolError("Project access declined. Do not retry.");
-          }
-
-          if (!confirmed) {
+          if (!(await confirmProject(server, message, extra.signal))) {
             return toolError(
               "type" in answer
-                ? "No confirmation received. " + confirmation.next_step
+                ? "Access was not confirmed. If the user wants to proceed, use the panel. " +
+                    confirmation.next_step
                 : "No confirmation received. Check the current review in Needs you.",
             );
           }

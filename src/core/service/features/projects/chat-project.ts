@@ -176,7 +176,9 @@ async function needsApproval(repository: string, target = repository) {
   await checkApprovalTarget(repository);
 
   if (!reviewableProject(repository)) {
-    throw new ProjectTargetError("Check the project root.");
+    throw new ProjectTargetError(
+      `The panel cannot approve this path: ${JSON.stringify(repository)}`,
+    );
   }
 
   const message = approvalRequest("open_panel", repository);

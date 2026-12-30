@@ -70,7 +70,7 @@ export class AccessRequests {
         next_step:
           decision_maker === "parent_agent"
             ? "No task started. With prior user consent for this folder, call respond with approved=true. Otherwise ask first. Use approved=false to cancel."
-            : "No task started. Call respond to request host confirmation or use the panel. " +
+            : "No task started. Call respond with approved=true to ask the user. If the host can't confirm, use the panel. " +
               fallback,
       },
     };

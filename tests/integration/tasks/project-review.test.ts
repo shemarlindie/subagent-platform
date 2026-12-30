@@ -998,28 +998,25 @@ test("Claude confirms the exact new project through the host before retrying", a
       arguments: { ...request, repository },
     });
 
-  const ask = async () => {
-    const { result } = z
-      .object({ result: accessRequest })
-      .parse((await start()).structuredContent);
+  const { result } = z
+    .object({ result: accessRequest })
+    .parse((await start()).structuredContent);
 
-    return () =>
-      client.callTool({
-        name: "respond",
-        arguments: { ...result.pending_response, approved: true },
-      });
-  };
-
-  const declined = await ask();
+  const respond = () =>
+    client.callTool({
+      name: "respond",
+      arguments: { ...result.pending_response, approved: true },
+    });
 
   client.setRequestHandler(ElicitRequestSchema, async () => ({
     action: "decline",
   }));
 
-  expect((await declined()).isError).toBe(true);
-  expect(projects.registeredKind(repository)).toBeUndefined();
+  expect((await respond()).content).toMatchObject([
+    { text: expect.stringContaining("open_panel") },
+  ]);
 
-  const respond = await ask();
+  expect(projects.registeredKind(repository)).toBeUndefined();
 
   client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
     expect(params.message).toContain(JSON.stringify(repository));
@@ -1027,7 +1024,6 @@ test("Claude confirms the exact new project through the host before retrying", a
     return { action: "accept", content: { confirm: true } };
   });
 
-  expect((await declined()).isError).toBe(true);
   expect((await respond()).isError).toBeFalsy();
   expect(store.all()).toEqual([]);
 

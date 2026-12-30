@@ -117,12 +117,8 @@ export class Projects {
 
   /** Preserve existing access, including grants inherited from another checkout. */
   async registerExact(repository: string, authorize?: () => void) {
-    try {
-      await this.resolve(repository);
-    } catch (error) {
-      if (!(error instanceof RepositoryNotApproved)) throw error;
-      await this.register(repository, "repository", true, undefined, authorize);
-    }
+    if (await this.resolve(repository).catch(() => undefined)) return;
+    await this.register(repository, "repository", true, undefined, authorize);
   }
 
   /** An exact approval must not follow a changed link or replace a parent grant. */

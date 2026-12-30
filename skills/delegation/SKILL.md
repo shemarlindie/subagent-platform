@@ -15,9 +15,7 @@ If host metadata is missing, use the absolute path from the task context.
 Ask if the project is unclear. Never guess or reuse a global last project.
 
 For `project_access`, no task exists yet. Follow `pending_response.next_step`
-and retry the same start once after approval. Adding a project grants lasting
-access. If the host cannot confirm, use the panel directions and wait for the
-user to approve and request a retry.
+and retry the same start once after approval.
 
 Delegate against the actual repository. Never substitute pasted excerpts.
 
