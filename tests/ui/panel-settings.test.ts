@@ -1,6 +1,7 @@
 import { expect, vi } from "vitest";
 
 import {
+  act,
   assert,
   budgetRow,
   pasteText,
@@ -62,6 +63,55 @@ async function waitForSettingsSaved() {
     ),
   );
 }
+
+test("speed uses the saved value when the catalog arrives after settings open", async (t) => {
+  const values = {
+    models: { providers: { codex: { speed: "default" } } },
+    providers: { codex: { subagents: true } },
+  };
+
+  const section = { id: "codex", title: "Codex" };
+
+  const toggle = {
+    kind: "switch" as const,
+    path: "providers.codex.subagents",
+    label: "Allow subagents",
+  };
+
+  const { controller, transport, user } = await setupSettings(t, (transport) =>
+    serveSettings(transport, {
+      values,
+      sections: [{ ...section, rows: [toggle] }],
+    }),
+  );
+
+  await user.click(screen.getByRole("switch", { name: "Allow subagents" }));
+  await user.click(screen.getByRole("button", { name: "Save 1 change" }));
+  await waitForSettingsSaved();
+
+  const speed = {
+    kind: "select" as const,
+    path: "models.providers.codex.speed",
+    label: "Default speed",
+    options: [
+      { value: "default", label: "Default (Standard)" },
+      { value: "standard", label: "Standard" },
+      { value: "fast", label: "Fast" },
+    ],
+  };
+
+  serveSettings(transport, {
+    values,
+    sections: [{ ...section, rows: [speed, toggle] }],
+  });
+
+  transport.catalogRevision = 1;
+  await act(() => controller.refresh());
+
+  const field = await screen.findByRole("combobox", { name: speed.label });
+  expect(field.textContent).toBe("Default (Standard)");
+  await waitForSettingsSaved();
+});
 
 test("settings edits made during a save remain as unsaved changes", async (t) => {
   const { transport, user } = await setupSettings(t, (transport) =>

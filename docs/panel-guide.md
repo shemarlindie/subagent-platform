@@ -194,9 +194,10 @@ stopped.
 
 ## Manage projects
 
-Open **Settings → Providers** in either app. **Codex folder trust** lists
-registered folders. **Claude project approvals** lets you change MCP access or
-revoke a saved approval. Worktrees with their own approval appear separately.
+Open **Settings → Providers** in either app. Under **Codex**, use **Folder
+trust** to see registered folders. Under **Claude**, use **Project approvals**
+to change MCP access or revoke a saved approval. Worktrees with their own
+approval appear separately.
 
 For one checkout, open the task’s **Details**. In Codex you can also choose
 **Manage projects…** from the project menu in the **Delegated Work** sidebar.

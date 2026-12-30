@@ -130,6 +130,7 @@ export class FakeTransport implements Transport {
   taskEvents: Record<string, unknown>[] = [];
   /** A view's Chat items. */
   chat: Record<string, unknown>[] = [];
+  catalogRevision?: number;
   folderTrustRevision?: string;
   handlers: Record<string, (args: Record<string, unknown>) => unknown> = {};
   projects: Project[] = [{ repository: "/repo/a", kind: "repository" }];
@@ -219,6 +220,7 @@ export class FakeTransport implements Transport {
         );
       });
 
+      view.catalog_revision = this.catalogRevision;
       view.folder_trust_revision = this.folderTrustRevision;
 
       return decodePanelToolResult<T>(name, { revision: "boot:1", view });

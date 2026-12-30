@@ -1,3 +1,4 @@
+import { titleCase } from "../../../core/shared/text.ts";
 import { ProjectSettingRow } from "./project-setting-row.tsx";
 import { SettingsSearchHighlight } from "./search/settings-search-highlight.tsx";
 import type { SettingsSearch } from "./search/settings-search.ts";
@@ -23,6 +24,14 @@ export function SettingsSectionRows({
   control,
   register,
 }: SettingsSectionRowsProps) {
+  // Claude Code shares these labels but shows all providers together.
+  const prefix = section.title + " ";
+
+  const label = (text: string) =>
+    section.group === "Providers" && text.startsWith(prefix)
+      ? titleCase(text.slice(prefix.length))
+      : text;
+
   return (
     <>
       {section.help?.length ? (
@@ -34,7 +43,11 @@ export function SettingsSectionRows({
         if ("project" in item) {
           return (
             !loading && (
-              <ProjectSettingRow key="project" setting={item.project} />
+              <ProjectSettingRow
+                key="project"
+                setting={item.project}
+                label={label(item.project.label)}
+              />
             )
           );
         }
@@ -62,7 +75,7 @@ export function SettingsSectionRows({
         return (
           <div key={row.path} className="settings-search-row" hidden={!match}>
             <SettingRowView
-              row={row}
+              row={{ ...row, label: label(row.label) }}
               loading={loading}
               control={control}
               register={register}

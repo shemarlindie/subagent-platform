@@ -49,7 +49,7 @@ export function speedRow(
       // Claude Code's pane shows every provider on one page, where menus need
       // different names.
       label: `${titleCase(provider)} default speed`,
-      help: ["For new tasks. Faster speeds cost more."],
+      help: ["Faster speeds consume more usage."],
       keywords: ["fast mode", "service tier", "priority"],
       options: [
         {

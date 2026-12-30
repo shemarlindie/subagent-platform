@@ -289,6 +289,10 @@
   flex: 1;
   min-width: 0;
 }
+.setting-control .select-icon .chevron svg {
+  width: 10px;
+  height: 10px;
+}
 .setting-amount {
   display: flex;
   gap: 6px;

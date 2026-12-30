@@ -3,11 +3,13 @@ import { useWatch } from "react-hook-form";
 
 import { providerDefinitions } from "../../../core/shared/providers/registry.ts";
 import { settingsSections } from "../../../core/shared/settings/settings-document.ts";
+import { speedPath } from "../../../core/shared/settings/speed-setting.ts";
 import type { SettingsDocument } from "../../app/state/types.ts";
 import { usePersistedDialogForm } from "../../shared/forms/use-persisted-dialog-form.ts";
 import {
   editCount,
   editedSections,
+  fieldName,
   sectionsForm,
   type Values,
 } from "./settings-layout.ts";
@@ -33,10 +35,21 @@ export function useEditableSettings(settings?: SettingsDocument) {
     [settings?.sections],
   );
 
-  const initial = useMemo<Values>(
-    () => sectionsForm(sections, settings?.values ?? {}),
-    [sections, settings?.values],
-  );
+  const initial = useMemo<Values>(() => {
+    const form = sectionsForm(sections, settings?.values);
+    const models = settings?.values.models;
+
+    // Speed rows can appear after the form opens, when the model catalog arrives.
+    for (const [provider, defaults] of Object.entries(
+      models?.providers ?? {},
+    )) {
+      if (defaults?.speed) {
+        form[fieldName(speedPath(provider))] = defaults.speed;
+      }
+    }
+
+    return form;
+  }, [sections, settings?.values]);
 
   const fields = usePersistedDialogForm<Values>(
     "settings",
