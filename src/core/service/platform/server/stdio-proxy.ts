@@ -1,7 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
-import { z } from "zod";
 
 import type { WslPaths } from "../../../shared/filesystem/wsl-paths.ts";
 import {
@@ -10,7 +9,6 @@ import {
   unwrapToolReply,
   type ToolReply,
 } from "../../../shared/panel/tool-reply.ts";
-import { groupAnswer } from "../../../shared/projects/project-review.ts";
 import { MAX_UPDATE_WAIT_MS } from "../../../shared/tasks/conversation/drafts.ts";
 import { MAX_MESSAGE_WAIT_SECONDS } from "../../features/tasks/conversation/message-poll.ts";
 import { type Control } from "../../features/tasks/runtime/control.ts";
@@ -31,15 +29,7 @@ import {
   toolStructuredContent,
   withConversation,
 } from "./tools.ts";
-import { accessAnswer } from "./tools/response.ts";
-
-const confirmationRequired = z.object({
-  confirmation_required: z.object({
-    message: z.string(),
-    answer: z.union([accessAnswer, groupAnswer]),
-  }),
-  next_step: z.string(),
-});
+import { confirmationRequired } from "./tools/response.ts";
 
 /** A cancelled tool call must also dismiss its outstanding host confirmation. */
 async function confirmProject(
@@ -239,10 +229,7 @@ export async function runStdioProxy({
 
           if (!(await confirmProject(server, message, extra.signal))) {
             return toolError(
-              "type" in answer
-                ? "Access was not confirmed. If the user wants to proceed, use the panel. " +
-                    confirmation.next_step
-                : "No confirmation received. Check the current review in Needs you.",
+              "No confirmation received. " + confirmation.next_step,
             );
           }
 

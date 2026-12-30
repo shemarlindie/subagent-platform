@@ -1,15 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { stat } from "node:fs/promises";
+import { realpathSync } from "node:fs";
 
 import type {
   ApprovalDecider,
   InputAuthority,
 } from "../../../shared/tasks/model.ts";
 import { LruCache } from "../../platform/lru-cache.ts";
-import {
-  accessibleRealpath,
-  ProjectTargetError,
-} from "../workspaces/workspace.ts";
+import { ProjectTargetError } from "../workspaces/workspace.ts";
+import { checkoutIdentity } from "./approvals.ts";
 import type { Projects } from "./projects.ts";
 
 interface Destination {
@@ -31,12 +29,6 @@ interface AccessRequest extends Destination {
 const effects = (repository: string) =>
   `Allow tasks in ${JSON.stringify(repository)}? This grants lasting access. Adding a main Git checkout also covers its linked worktrees. Worker settings are reviewed separately.`;
 
-async function folderIdentity(repository: string) {
-  const { dev, ino } = await stat(repository, { bigint: true });
-
-  return `${dev}:${ino}`;
-}
-
 /** A blocked start has no task. Keep only the reviewed destination until the decision. */
 export class AccessRequests {
   private pending = new LruCache<string, AccessRequest>(64);
@@ -48,14 +40,14 @@ export class AccessRequests {
     this.pending.deleteWhere((entry) => entry.repository === repository);
   }
 
-  async request(destination: Destination) {
+  open(destination: Destination) {
     const { repository, fallback } = destination;
     const request_id = randomUUID();
     const decision_maker = destination.decider();
 
     this.pending.set(request_id, {
       ...destination,
-      identity: await folderIdentity(repository),
+      identity: checkoutIdentity(repository),
       expires: Date.now() + 15 * 60_000,
     });
 
@@ -107,35 +99,38 @@ export class AccessRequests {
           message: effects(repository),
           answer: { type: "project_access", request_id, approved },
         },
-        next_step: fallback,
+        next_step: "If the user wants to proceed, use the panel. " + fallback,
       };
     }
+
+    // Registration can yield during filesystem and Git probes. Check again at the write.
+    const authorize = () => {
+      if (
+        this.pending.get(request_id) !== entry ||
+        entry.expires <= Date.now() ||
+        needsUser()
+      ) {
+        throw new ProjectTargetError(
+          "Project access approval changed. Start again to review it.",
+        );
+      }
+
+      if (
+        checkoutIdentity(repository) !== identity ||
+        (path !== repository && realpathSync.native(path) !== target)
+      ) {
+        throw new ProjectTargetError(
+          "The project folder changed. Start again to review it.",
+        );
+      }
+    };
 
     entry.answering = true;
 
     try {
       if (!approved) return { cancelled: true };
 
-      if (
-        (await accessibleRealpath(path)) !== target ||
-        (await folderIdentity(repository)) !== identity
-      ) {
-        throw new ProjectTargetError(
-          "The project folder changed. Start again to review it.",
-        );
-      }
-
-      await this.projects.registerExact(repository, () => {
-        if (
-          this.pending.get(request_id) !== entry ||
-          needsUser() ||
-          entry.expires <= Date.now()
-        ) {
-          throw new ProjectTargetError(
-            "Project access approval changed. Start again to review it.",
-          );
-        }
-      });
+      await this.projects.registerExact(repository, authorize);
 
       return {
         repository,

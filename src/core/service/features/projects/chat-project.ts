@@ -142,13 +142,9 @@ export async function chatProjectAccess(
   if (!reviewableProject(repository)) throw new ProjectTargetError(message);
 
   const request = approvalRequest("open_subagent_platform", repository);
+  const fallback = `${request} If the panel cannot open, give these directions. ${message}`;
 
-  return {
-    review_project: repository,
-    message,
-    target: repository,
-    fallback: `${request} If the panel cannot open, give these directions. ${message}`,
-  };
+  return { review_project: repository, message, target: repository, fallback };
 }
 
 const missingSessionProject =
@@ -183,12 +179,7 @@ async function needsApproval(repository: string, target = repository) {
 
   const message = approvalRequest("open_panel", repository);
 
-  return {
-    review_project: repository,
-    target,
-    message,
-    fallback: message,
-  };
+  return { review_project: repository, target, message, fallback: message };
 }
 
 /** Resolve a subfolder of the session checkout or one of its verified worktrees. */
@@ -309,11 +300,9 @@ export async function sessionProject(
 
   if (isPlainParent(c, candidate)) {
     if (target === root) throw new ProjectTargetError(parentApprovalConflict);
-
-    return { repository: target, alias };
+  } else {
+    await c.projects?.registerExact(root);
   }
-
-  await c.projects?.registerExact(root);
 
   return { repository: target, alias };
 }
@@ -339,7 +328,7 @@ function approvalStep(
   if (git && reviewableProject(repository)) {
     const request = approvalRequest("open_subagent_platform", repository);
 
-    return `Call start_task to request access. If the user prefers Allow tasks here in the panel, follow these steps. ${request}`;
+    return `Call start_task to request access. For manual approval, use Allow tasks here. ${request}`;
   }
 
   return "Ask the user to use Allow tasks here in the panel before delegating to this project.";

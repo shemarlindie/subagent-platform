@@ -18,7 +18,7 @@ import * as checkout from "../workspaces/checkout.ts";
 import { git } from "../workspaces/git.ts";
 import { autoRegisterChatProject, currentChatProject } from "./chat-project.ts";
 import { hostProjectCandidate } from "./host-project.ts";
-import { projectFixture } from "./projects-test-harness.ts";
+import { beforeRegistration, projectFixture } from "./projects-test-harness.ts";
 
 async function fixture(t: TestContext) {
   const f = await projectFixture(t);
@@ -126,13 +126,10 @@ testDirectoryLinks(
     const other = await f.repo("other");
     const alias = join(f.dir, "alias");
     await linkDirectory(other, alias);
-    const register = f.projects.register.bind(f.projects);
 
-    vi.spyOn(f.projects, "register").mockImplementationOnce(async (...args) => {
+    beforeRegistration(f.projects, async () => {
       await rename(root, join(f.dir, "moved"));
       await rename(alias, root);
-
-      return register(...args);
     });
 
     await f.registerChat(root);

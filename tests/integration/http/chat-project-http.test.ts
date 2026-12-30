@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, unlink } from "node:fs/promises";
+import { mkdir, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { expect, test, type TestContext } from "vitest";
 
 import { fixtureProvider } from "../../../dev/service/fixture-provider-test-helpers.ts";
-import { projectFixture } from "../../../src/core/service/features/projects/projects-test-harness.ts";
+import {
+  beforeRegistration,
+  projectFixture,
+} from "../../../src/core/service/features/projects/projects-test-harness.ts";
 import type { Projects } from "../../../src/core/service/features/projects/projects.ts";
 import { Control } from "../../../src/core/service/features/tasks/runtime/control.ts";
 import type { PanelOutput } from "../../../src/core/shared/panel/panel-contract.ts";
@@ -111,14 +114,11 @@ async function expectReview(
     repository,
     request_id: expect.any(String),
     decision_maker: "user",
+    next_step: expect.stringContaining(tool),
   });
 
-  assert.ok(pending.next_step.includes(tool));
-
-  assert.ok(
-    pending.next_step.includes(JSON.stringify({ review_project: repository })),
-  );
-
+  const args = JSON.stringify({ review_project: repository });
+  assert.ok(pending.next_step.includes(args), pending.next_step);
   assert.doesNotMatch(pending.next_step, /console/i);
 
   return { type: pending.type, request_id: pending.request_id, approved: true };
@@ -146,11 +146,10 @@ test("Codex directs both callers to approve only the requested project", async (
       "open_subagent_platform",
     );
 
-    const body = startTask(target);
-    const panel = await f.post("/api/user-tools/app_start_task", body, headers);
+    const result = await startResult(
+      f.post("/api/user-tools/app_start_task", startTask(target), headers),
+    );
 
-    assert.equal(panel.status, 200);
-    const { result } = await panel.json();
     assert.equal(result.review_project, target);
     assert.ok(result.message.includes(target));
 
@@ -196,6 +195,24 @@ test("Codex directs both callers to approve only the requested project", async (
   f.projects.remove(other);
   const stale = await f.post("/api/user-tools/app_respond", pending, headers);
   assert.match((await stale.json()).error, /stale/);
+  assert.deepEqual(registered(f), []);
+});
+
+test("an approval cannot follow a folder replaced during registration", async (t) => {
+  const f = await fixture(t);
+  const target = await f.repo("target");
+  const source = await f.repo("source");
+  const answer = await expectReview(f.start(source, target), target);
+
+  beforeRegistration(f.projects, async () => {
+    await rename(target, join(f.dir, "old"));
+    await mkdir(target);
+  });
+
+  const headers = f.claude(source);
+  const response = await f.post("/api/user-tools/app_respond", answer, headers);
+
+  assert.match((await response.json()).error, /folder changed/);
   assert.deepEqual(registered(f), []);
 });
 
@@ -539,15 +556,11 @@ testDirectoryLinks(
     const outside = join(child, "outside");
     const destination = await f.repo("unapproved");
     await linkDirectory(destination, outside);
-    const approval = await expectReview(f.start(child, outside), destination);
+    const answer = await expectReview(f.start(child, outside), destination);
     await unlink(outside);
     await linkDirectory(parent, outside);
 
-    const stale = await f.post(
-      "/api/user-tools/app_respond",
-      approval,
-      headers,
-    );
+    const stale = await f.post("/api/user-tools/app_respond", answer, headers);
 
     assert.match((await stale.json()).error, /folder changed/);
     assert.deepEqual(registered(f), [parent]);

@@ -24,17 +24,16 @@ it. A partial or failed read keeps the last complete list. Set `catalog` to
   take `answers` keyed by question text. Permissions take `approved` and an
   optional `message`.
 - For `project_access`, pass `request_id` and `approved`. Retry the same start
-  once after approval. If the host cannot confirm, follow the panel directions
-  in `next_step`.
+  once after approval.
 - For `project_review`, pass `requests` (`task_id` and `request_id` pairs) and
   the offered `action` or `cancel`. Omit `servers` to keep the checkbox choice.
   When offered, pass `servers: false` to approve without project MCP servers.
 
-When `decision_maker` is `user`, permissions require the panel. For a project
-review, the stdio proxy requests host confirmation for one decision. If the host
-can't confirm or an API client receives `confirmation_required`, use **Needs
-you**. A parent can approve a group only with delegation and consent for every
-task.
+When `decision_maker` is `user`, permissions require the panel. For
+`project_access` and `project_review`, the stdio proxy requests confirmation for
+one decision. If the host can't confirm or an API client receives
+`confirmation_required`, follow `next_step`. A parent can approve a group only
+with delegation and consent for every task.
 
 Start `description` with a short title line and a blank line, then the full
 worker request. The task title is the first sentence of that line, cut to 120

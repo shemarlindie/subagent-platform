@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { groupAnswer } from "../../../../shared/projects/project-review.ts";
+import { projectManager } from "../../../features/projects/projects.ts";
 import { tool, type ToolContext } from "./definition.ts";
-import { projectManager } from "./project-tools.ts";
 
 const pair = groupAnswer.shape.requests.element;
 
@@ -17,10 +17,19 @@ const permission = pair.extend({
   message: z.string().max(20000).optional(),
 });
 
-export const accessAnswer = z.strictObject({
+const accessAnswer = z.strictObject({
   type: z.literal("project_access"),
   request_id: pair.shape.request_id,
   approved: z.boolean(),
+});
+
+/** Only project decisions can be forwarded through a host confirmation. */
+export const confirmationRequired = z.object({
+  confirmation_required: z.object({
+    message: z.string(),
+    answer: z.union([accessAnswer, groupAnswer]),
+  }),
+  next_step: z.string(),
 });
 
 const project = groupAnswer.extend({ type: z.literal("project_review") });

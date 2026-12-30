@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { symlink, unlink } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -14,7 +14,6 @@ import {
   until,
 } from "../../../src/core/service/features/tasks/runtime/control-test-harness.ts";
 import { git } from "../../../src/core/service/features/workspaces/git.ts";
-import { application } from "../../../src/core/service/platform/server/app.ts";
 import { Auth } from "../../../src/core/service/platform/server/auth.ts";
 import { callTool } from "../../../src/core/service/platform/server/tools.ts";
 import { projectReview as reviewSchema } from "../../../src/core/shared/projects/project-review.ts";
@@ -29,7 +28,7 @@ import { claudeProjectSettings } from "../../../src/providers/claude/service/con
 import { testDirectory, testHost } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 import { proxy } from "../../support/stdio.ts";
-import { listenOnLoopback } from "../http/http-test-harness.ts";
+import { serveBuiltPanel } from "../http/http-test-harness.ts";
 
 function waitingRequest(task: Task) {
   assert.ok(task.project_review);
@@ -957,40 +956,33 @@ test("project access follows the current decision maker and never starts or trus
   expect(approvals()).toEqual([]);
 });
 
-async function reviewProxy(
-  t: TestContext,
-  c: Parameters<typeof application>[0],
-  directory: string,
-) {
-  const token = "test-token";
+async function reviewProxy(t: TestContext) {
+  const flow = await projectReview();
+  const auth = new Auth("test-token", "alice");
 
-  const app = application(
-    c,
-    new Auth(token, "alice"),
-    [codexHost, claudeCodeHost],
-    "http://127.0.0.1:17317",
-    resolve("dist/app.html"),
-  );
+  const url = await serveBuiltPanel(t, flow.c, auth, [
+    codexHost,
+    claudeCodeHost,
+  ]);
 
   const { client } = await proxy(
     t,
     { data: await testDirectory(t, "review-") },
     {
-      CLAUDE_PROJECT_DIR: directory,
-      SUBAGENT_PLATFORM_URL: await listenOnLoopback(t, app),
-      SUBAGENT_PLATFORM_TOKEN: token,
+      CLAUDE_PROJECT_DIR: flow.request.repository,
+      SUBAGENT_PLATFORM_URL: url,
+      SUBAGENT_PLATFORM_TOKEN: auth.token,
     },
     "dist/claude-code-stdio.js",
   );
 
-  return client;
+  return { ...flow, client };
 }
 
 test("Claude confirms the exact new project through the host before retrying", async (t) => {
-  const { c, request, store, projects } = await projectReview();
+  const { request, projects, client, store } = await reviewProxy(t);
   const repository = join(request.repository, "..", "new project");
   await copyCommittedRepository(repository);
-  const client = await reviewProxy(t, c, request.repository);
 
   const start = () =>
     client.callTool({
@@ -1035,8 +1027,7 @@ test("Claude confirms the exact new project through the host before retrying", a
 });
 
 test("the proxy accepts only a confirmed, current project decision", async (t) => {
-  const { c, start, get, ui, approvals, request } = await projectReview();
-  const client = await reviewProxy(t, c, request.repository);
+  const { c, start, get, ui, approvals, client } = await reviewProxy(t);
 
   const one = await start();
   const two = await start();

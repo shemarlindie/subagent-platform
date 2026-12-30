@@ -16,6 +16,7 @@ import {
   currentChatProject,
   sessionProject,
 } from "../../../features/projects/chat-project.ts";
+import { projectManager } from "../../../features/projects/projects.ts";
 import {
   settingsReadOutputSchema,
   settingsUpdateOutputSchema,
@@ -44,7 +45,6 @@ import {
   tool,
   type ToolContext,
 } from "./definition.ts";
-import { projectManager } from "./project-tools.ts";
 import { responseTool } from "./response.ts";
 
 /** Only a host that supplies the session project can default the repository. */
@@ -217,7 +217,7 @@ export function agentTools(context: ToolContext) {
         const start = await startTaskFromTool(context, authority, directory, a);
 
         if ("review_project" in start) {
-          return projectManager(c).requests.request({
+          return projectManager(c).requests.open({
             owner,
             host: host.id,
             path: a.repository ?? start.review_project,
