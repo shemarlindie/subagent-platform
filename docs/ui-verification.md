@@ -7,9 +7,10 @@ the [design review](#design-review).
 
 ## Workflow
 
-1. Reuse the `panel-dev` server from `.claude/launch.json` (port 5317), or start
-   `npm run dev:ui`. Start `service-dev` (port 17317) only for live data. Start
-   or restart a server without asking, and tell the user when you do.
+1. Reuse this checkout's `panel-dev` server from `.claude/launch.json` or start
+   [the dev host](development.md#panel-dev-host). Start `service-dev`
+   (port 17317) only for live data. Start or restart a server without asking,
+   and tell the user when you do.
 2. Open `http://127.0.0.1:5317` and choose **Surface**. For Codex, set **Data**
    to **Fixtures**. Claude Code always uses fixtures.
 3. Check the relevant scenarios at narrow and wide widths, and in both themes
@@ -70,11 +71,11 @@ npm run panel:capture -- --surface claude-code --task preview-plan --base HEAD
 ```
 
 `--base <ref>` replays the steps on a trusted Git revision with the current
-fixtures and dependencies, then saves `before`, `after` and a `diff.png` with
-changed pixels in red. Pixel differences don't fail the command. An uncaught
-page error on either revision fails the capture. Check `report.json` and any
-screenshots saved before failure. Use `--dir <folder>` to choose the output
-folder.
+fixtures and dependencies. It saves both captures and, if pixels changed, a
+`diff.png` with the changes in red. Pixel differences don't fail the command. An
+uncaught page error on either revision fails the capture. Check `report.json`
+and any screenshots saved before failure. Use `--dir <folder>` to choose the
+output folder.
 
 ## Claude Code pane captures
 
@@ -378,10 +379,9 @@ new host keys do not break initialization.
 
 ## Checks in Codex
 
-The dev host does not reproduce Codex's iframe sandbox, CSP or placement.
-Automated tests and fixture screenshots cannot show message delivery or
-placement in Codex. For changes that affect the panel in Codex, build and open
-an approved repository in Codex, then check:
+Only Codex can confirm panel placement, its iframe sandbox and CSP, and delivery
+to the parent chat. Build the panel, open an approved repository in Codex and
+check what changed:
 
 | Change           | Check                                                                                                                                       |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |

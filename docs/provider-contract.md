@@ -98,8 +98,9 @@ taken. The plan ends with its turn, and `task.plan_ended` records its move to
 Chat history.
 
 A provider shows a worker's visual in Chat with `RunContext.visualShown`, given
-a file in `RunContext.visuals.staging`. The provider lets the worker write there
-in every mode, and keeps `RunContext.visuals.published` read-only.
+a file in `RunContext.visuals.staging`. Grant write access to staging where
+policy allows and protect `RunContext.visuals.published` with the provider's
+[session restrictions](configuration.md#session-restrictions).
 `RunContext.fileShown` shows a file from anywhere, such as an image the provider
 generated.
 
@@ -278,9 +279,9 @@ confirmation. The native writer check handles other clients. Codex keeps a
 deleted thread's `generated_images/<thread id>` folder, so the provider removes
 the tree's folders afterwards.
 
-The service blocks task deletion for the whole selection while any selected task
-is running. This includes child sessions running under a service-owned Codex
-turn.
+Before cleanup, the service stops all busy tasks in the selection, including
+Codex turns with active children. It checks any supplied confirmation before and
+after stopping them. A failed stop or a changed preview prevents cleanup.
 
 A cleanup failure keeps the local task for retry. For Codex, retain the
 confirmed identities across restarts. Before treating the tree as gone, look for

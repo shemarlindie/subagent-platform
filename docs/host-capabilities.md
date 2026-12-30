@@ -128,14 +128,15 @@ are running, work started elsewhere appears on the next refresh, such as when
 you reopen the pane. Claude workers disable the plugin to prevent recursive
 delegation.
 
-| Surface            | `file:` links                              | Images                            |
-| ------------------ | ------------------------------------------ | --------------------------------- |
-| Desktop            | Markdown links work in local Code sessions | PNG and SVG                       |
-| Terminal           | **Open** links, if the terminal opens them | PNG in supported terminals        |
-| VS Code and mobile | Plain text                                 | SVG. PNGs show their description. |
+| Surface            | Changed files                                  | Inline images              |
+| ------------------ | ---------------------------------------------- | -------------------------- |
+| Desktop            | Markdown links in local Code sessions          | PNG and SVG                |
+| Terminal           | **Open** if the terminal handles `file:` links | PNG in supported terminals |
+| VS Code and mobile | **Copy path**                                  | SVG. PNGs show alt text.   |
 
-HTML visuals and other image types have no inline preview. Images the worker
-viewed appear as file links.
+The pane uses Markdown `file:` links for images the worker viewed and files in
+replies. Treat these as plain text in VS Code and mobile. HTML visuals and other
+image formats have no inline preview.
 
 When a permission request is too large to draw, the pane writes it to a file for
 **Copy path**. It removes the file when the request clears, the task changes, or
@@ -156,13 +157,9 @@ linked worktree, pass its checkout root.
 
 ## Verification boundary
 
-| Evidence                | Establishes                                                   |
-| ----------------------- | ------------------------------------------------------------- |
-| Transport/context tests | Precedence, scope isolation, validation and protocol behavior |
-| Browser fixtures        | Rendering without paid workers                                |
-| Observation in Codex    | Sidebar startup                                               |
-
-None of these proves host placement, folder selection, mention selection or
-background message delivery. Check those in
-[Codex](ui-verification.md#checks-in-codex) and
+Transport tests check scope and protocol behavior. The sidebar startup check ran
+in Codex. [Pane captures](ui-verification.md#claude-code-pane-captures) replay
+VS Code and mobile drawings in the desktop renderer. Check placement, folder and
+mention selection, file opening and message delivery in the host. See the checks
+for [Codex](ui-verification.md#checks-in-codex) and
 [Claude Desktop](claude-code-mod.md#check-in-claude-desktop).

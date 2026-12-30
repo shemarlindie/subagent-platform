@@ -102,8 +102,7 @@ Some cases have no live coverage:
 
 - The service always sets the Bash edit diff flag and closes each query at turn
   end, so the scenario never runs without either.
-- Claude Code 2.1.300 doesn't emit staged results, so only synthetic mapping
-  tests cover them.
+- Only synthetic mapping tests cover staged results.
 - A run whose CLI omits the optional `gitDiff` status doesn't verify that field.
 
 ## Qualify a candidate Codex CLI
