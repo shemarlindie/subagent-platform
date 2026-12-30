@@ -328,7 +328,10 @@ test("MCP keeps the thread root separate from a project approval request", async
   });
 
   expect(blocked.structuredContent).toMatchObject({
-    result: { pending_response: { repository: other } },
+    result: {
+      waiting_reason: "Waiting for project access approval",
+      pending_response: { repository: other },
+    },
   });
 
   expect(blocked.structuredContent).not.toHaveProperty("tasks");

@@ -60,6 +60,7 @@ export class AccessRequests {
     });
 
     return {
+      waiting_reason: "Waiting for project access approval",
       pending_response: {
         type: "project_access",
         request_id,
