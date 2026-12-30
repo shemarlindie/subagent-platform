@@ -14,17 +14,21 @@
   overscroll-behavior: contain;
   scroll-padding-block: min(2lh, 12%);
 }
+/* The gap above the divider should scroll away with the last field. */
+.dialog-body:has(+ footer) {
+  padding-bottom: 16px;
+  margin-bottom: 0;
+}
 .dialog-body > p:first-child {
   margin-top: 0;
 }
-.dialog-body > p:last-child {
+.dialog-body > :last-child {
   margin-bottom: 0;
 }
-.dialog > footer,
-.dialog > form > footer {
+.dialog-body + footer {
   flex: none;
   padding: 12px var(--dialog-pad) var(--dialog-pad);
-  margin: 16px var(--dialog-bleed) var(--dialog-bleed);
+  margin: 0 var(--dialog-bleed) var(--dialog-bleed);
   border-top: 1px solid var(--line);
 }
 /* Keep failures with the retry controls, even over a long form. */

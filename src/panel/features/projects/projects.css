@@ -241,7 +241,7 @@
   color: var(--muted);
 }
 
-.remove-project-form .dialog-body > .notice {
+.remove-project-form .dialog-body .notice {
   margin-top: 12px;
 }
 .remove-project-form footer button {
