@@ -106,7 +106,11 @@ export function checkCalls(check, fn, calls, report) {
           (d) => d.questionToken && !d.getSourceFile().isDeclarationFile,
         )
       ) {
-        report(`${prop.name} omitted`);
+        report(
+          ts.isIdentifier(param.name)
+            ? `${param.name.text}.${prop.name} omitted`
+            : `${prop.name} omitted from argument ${index + 1}`,
+        );
       }
     }
   });
