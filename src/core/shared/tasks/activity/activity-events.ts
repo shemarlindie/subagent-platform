@@ -161,12 +161,6 @@ const eventTitles: Partial<Record<string, string>> = {
   "task.message_removed": "Queued message removed",
 };
 
-export const thinking = new Set([
-  "thinking_tokens",
-  "thinking.tokens",
-  "agent.thinking_tokens",
-]);
-
 export const isQuiet = (e: Event) =>
   e.presentation?.quiet ?? quiet.has(activityKind(e));
 
@@ -184,7 +178,7 @@ export function statusTitle(e: Event) {
 export function thinkingSignal(e: Event): boolean {
   return (
     !activityFailed(e) &&
-    (e.presentation?.thinking ?? thinking.has(activityKind(e)))
+    (e.presentation?.thinking ?? activityKind(e) === "thinking_tokens")
   );
 }
 

@@ -4,7 +4,6 @@ import {
   activityKind,
   lastEvent,
   statusTitle,
-  thinking,
   thinkingSignal,
   type ActivityState,
 } from "./activity-events.ts";
@@ -72,7 +71,7 @@ export function currentActivityStatus(events: Event[]): Status {
     return (
       working.has(kind) ||
       kind === "agent.completed" ||
-      thinking.has(kind) ||
+      kind === "thinking_tokens" ||
       (presentation?.liveStatus ?? !!presentation?.statusTitle)
     );
   });

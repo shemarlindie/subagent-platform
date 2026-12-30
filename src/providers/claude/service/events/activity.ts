@@ -59,12 +59,6 @@ const quiet = new Set([
   "elicitation_complete",
 ]);
 
-const thinking = new Set([
-  "thinking_tokens",
-  "thinking.tokens",
-  "agent.thinking_tokens",
-]);
-
 /**
  * Names a compaction, with how it started and the context size before and
  * after it. Claude Code's `pre_tokens` counts the whole context, while its
@@ -95,7 +89,7 @@ function compactionTitle(raw: SDKMessage | undefined, after: unknown) {
 }
 
 function statusTitle(key: string, d: Fields) {
-  if (thinking.has(key)) return "Thinking…";
+  if (key === "thinking_tokens") return "Thinking…";
   if (key === "informational") return scalarText(d.content);
   if (key === "tool_progress") return `Running ${scalarText(d.tool_name)} hook`;
 
@@ -364,7 +358,7 @@ export function claudeActivityPresentation({
 
   const failed = activityFailed(type, key, d);
   const title = activityTitle(type, key, d, raw);
-  const isThinking = thinking.has(key);
+  const isThinking = key === "thinking_tokens";
 
   const presentation: ActivityPresentation = {
     kind: key,

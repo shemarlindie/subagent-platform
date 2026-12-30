@@ -12,7 +12,7 @@ test("a withdrawn input request stops masking the running tool", () => {
     event(2, "agent.input_required", {
       request: { id: "request", tool: "Read", kind: "permission", input: {} },
     }),
-    event(3, "agent.thinking_tokens", { tokens: 10 }),
+    event(3, "thinking_tokens", { tokens: 10 }),
   ];
 
   assert.equal(currentActivityStatus(events).text, "Running Read");

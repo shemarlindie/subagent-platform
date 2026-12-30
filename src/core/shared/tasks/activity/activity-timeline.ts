@@ -107,7 +107,6 @@ function repeats(
   return (
     !separate.has(key) &&
     previous.state !== "failed" &&
-    first.task_id === e.task_id &&
     activityKind(first) === key &&
     first.presentation?.title === e.presentation?.title &&
     eventPayload(first, "task.instruction")?.from ===
@@ -138,11 +137,7 @@ export function thinkingSpan(
     let next: Event | undefined;
 
     for (const e of events) {
-      if (
-        e.task_id === last.task_id &&
-        e.id > last.id &&
-        (!next || e.id < next.id)
-      ) {
+      if (e.id > last.id && (!next || e.id < next.id)) {
         next = e;
       }
     }
@@ -179,16 +174,15 @@ export function activityRows(events: Event[], codex: boolean) {
   return rows.sort(codex ? compareActivityTime : (a, b) => a.id - b.id);
 }
 
-/** Presentation only: every event remains in exactly one inspectable group. */
+/** Group one task's events, keeping each event in one inspectable row. */
 export function groupActivity(events: Event[]): ActivityGroup[] {
   const groups: ActivityGroup[] = [];
   const operations = new Map<string, ActivityGroup>();
   const messages = new Map<string, ActivityGroup>();
   const streams = new Map<string, ActivityGroup>();
-  // A turn's result row, by task, until the service records the reply that repeats it.
-  const completedTurns = new Map<string, ActivityGroup>();
-  // A command's output row, by task, until the reply that repeats it.
-  const commandOutputs = new Map<string, ActivityGroup>();
+  // The next reply can repeat a turn result or local command output.
+  let completedTurn: ActivityGroup | undefined;
+  let commandOutput: ActivityGroup | undefined;
 
   const add = (
     event: Event,
@@ -216,15 +210,14 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
     destination.events.sort((a, b) => a.id - b.id);
   }
 
-  function closeTurn(task: string, kind: string) {
+  function closeTurn(kind: string) {
     // Command output can precede agent.completed. Its reply follows that event.
-    if (kind !== "agent.completed") commandOutputs.delete(task);
-    completedTurns.delete(task);
+    if (kind !== "agent.completed") commandOutput = undefined;
+    completedTurn = undefined;
     const workerEnded = TURN_CLOSING_EVENTS.includes(kind);
 
     for (const map of [operations, streams, messages]) {
       for (const [id, group] of map) {
-        if (group.events[0].task_id !== task) continue;
         // A child's tool may finish after a follow-up starts on the same worker.
         if (group.childAgent && !workerEnded) continue;
         if (group.state === "running") group.state = "info";
@@ -238,10 +231,7 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
     const tool = toolId(e);
     if (!tool && !operation) return false;
 
-    const id = tool
-      ? `tool:${e.task_id}:${tool}`
-      : `${e.task_id}:${operation?.id}`;
-
+    const id = tool ? `tool:${tool}` : `operation:${operation?.id}`;
     let group = operations.get(id);
 
     if (!group || e.type === "tool.started" || operation?.started) {
@@ -266,15 +256,14 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
     e: Event,
     stream: NonNullable<ActivityPresentation["stream"]>,
   ) {
-    const parent = `${e.task_id}:${stream.id}`;
-    let group = streams.get(parent);
+    let group = streams.get(stream.id);
 
     if (!group || stream.started) {
       group = add(e, "stream", "Responding", "running");
-      streams.set(parent, group);
+      streams.set(stream.id, group);
 
       if (stream.messageId) {
-        messages.set(`${e.task_id}:${stream.messageId}`, group);
+        messages.set(stream.messageId, group);
       }
     } else {
       group.events.push(e);
@@ -282,7 +271,7 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
 
     if (stream.completed) {
       group.state = "completed";
-      streams.delete(parent);
+      streams.delete(stream.id);
     }
   }
 
@@ -293,8 +282,7 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
     const childAgent = childLabel(message?.agent_origin);
     const author = message?.role === "user" ? "You" : "Assistant";
     const title = childAgent ? "Message" : author;
-    const nativeId = e.presentation?.messageId;
-    const id = nativeId ? `${e.task_id}:${nativeId}` : undefined;
+    const id = e.presentation?.messageId;
     let group = id && messages.get(id);
 
     if (group) {
@@ -313,8 +301,7 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
     if (
       message?.role !== "user" &&
       e.presentation?.hasThinking &&
-      previous?.events[0].task_id === e.task_id &&
-      previous.events.every(thinkingSignal)
+      previous?.events.every(thinkingSignal)
     ) {
       absorb(group, previous);
     }
@@ -326,7 +313,6 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
     if (
       previous?.kind === "status" &&
       first &&
-      first.task_id === e.task_id &&
       !ownsStatusRow(first) &&
       !ownsStatusRow(e) &&
       thinkingSignal(e) === thinkingSignal(first) &&
@@ -372,20 +358,24 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
     group.summary = summary;
 
     if (e.type === "agent.completed" && !failed) {
-      completedTurns.set(e.task_id, group);
+      completedTurn = group;
     }
 
-    if (key === "local_command_output") commandOutputs.set(e.task_id, group);
+    if (key === "local_command_output") commandOutput = group;
 
     const reply = eventPayload(e, "agent.reply");
 
     if (reply) {
-      const completed = completedTurns.get(e.task_id);
-      const output = commandOutputs.get(e.task_id);
-      completedTurns.delete(e.task_id);
-      commandOutputs.delete(e.task_id);
-      if (completed?.summary === reply.text) completed.summary = undefined;
-      if (output?.summary?.trim() === reply.text.trim()) absorb(group, output);
+      if (completedTurn?.summary === reply.text) {
+        completedTurn.summary = undefined;
+      }
+
+      if (commandOutput?.summary?.trim() === reply.text.trim()) {
+        absorb(group, commandOutput);
+      }
+
+      completedTurn = undefined;
+      commandOutput = undefined;
     }
 
     return group;
@@ -399,7 +389,7 @@ export function groupActivity(events: Event[]): ActivityGroup[] {
     const previous = adjacent;
     // Even an update to a previous operation interrupts consecutive rows.
     adjacent = undefined;
-    if (boundaries.has(key)) closeTurn(e.task_id, key);
+    if (boundaries.has(key)) closeTurn(key);
     if (operationRow(e, failed)) continue;
 
     if (e.presentation?.stream) {

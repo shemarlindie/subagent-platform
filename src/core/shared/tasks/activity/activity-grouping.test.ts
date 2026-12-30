@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { currentActivityStatus } from "./activity-status.ts";
-import { event, sdk, stream } from "./activity-timeline-test-harness.ts";
+import {
+  event,
+  sdk,
+  singleGroup,
+  stream,
+} from "./activity-timeline-test-harness.ts";
 import { activityRows, groupActivity } from "./activity-timeline.ts";
 
 test("recovered Codex tools use their native start even when only the result remains", () => {
@@ -134,9 +139,9 @@ test("correlated tool progress interrupts adjacent event consolidation", () => {
 
 test("an intervening event keeps repeated thinking updates separate", () => {
   const events = [
-    event(1, "agent.thinking_tokens", { tokens: 10 }),
+    event(1, "thinking_tokens", { tokens: 10 }),
     sdk(2, "notification", { text: "New information" }),
-    event(3, "agent.thinking_tokens", { tokens: 20 }),
+    event(3, "thinking_tokens", { tokens: 20 }),
   ];
 
   assert.deepEqual(
@@ -144,24 +149,6 @@ test("an intervening event keeps repeated thinking updates separate", () => {
     [[1], [2], [3]],
   );
 });
-
-for (const type of ["workspace.indexed", "agent.thinking_tokens"]) {
-  test(`adjacent ${type} events from separate host tasks stay separate`, () => {
-    const first = event(1, type, { message: "Same", tokens: 10 });
-
-    const second = {
-      ...event(2, type, { message: "Same", tokens: 20 }),
-      task_id: "other-host-task",
-    };
-
-    const groups = groupActivity([first, second]);
-
-    assert.deepEqual(
-      groups.map((group) => group.events),
-      [[first], [second]],
-    );
-  });
-}
 
 // Matching summaries are the case that could merge them.
 for (const role of ["assistant", "user"]) {
@@ -437,10 +424,7 @@ test("a stream keeps its frames in delivery order through completion", () => {
     stream(3, { type: "message_stop" }),
   ];
 
-  const groups = groupActivity(events);
-  assert.equal(groups.length, 1);
-  const [group] = groups;
-  assert.ok(group);
+  const group = singleGroup(events);
   assert.equal(group.kind, "stream");
   assert.equal(group.state, "completed");
   assert.deepEqual(group.events, events);
@@ -504,10 +488,7 @@ test("streamed response and normalized final message share their SDK message ide
     raw_response: final.data.raw_response,
   });
 
-  const groups = groupActivity([first, delta, final, thinking]);
-  assert.equal(groups.length, 1);
-  const [group] = groups;
-  assert.ok(group);
+  const group = singleGroup([first, delta, final, thinking]);
   assert.equal(group.kind, "message");
   assert.equal(group.state, "completed");
   assert.deepEqual(group.events, [first, delta, final, thinking]);
@@ -539,65 +520,6 @@ test("grouping orders retained events chronologically and accounts for each even
     [5, 1, 4, 3, 2],
     "Grouping does not mutate retained event order",
   );
-});
-
-test("identical SDK tool IDs in separate host tasks cannot correlate", () => {
-  const first = event(1, "tool.started", { id: "read", name: "Read" });
-
-  const second = {
-    ...event(2, "tool.started", { id: "read", name: "Read" }),
-    task_id: "other-host-task",
-  };
-
-  const result = event(3, "tool.completed", {
-    id: "read",
-    content: "First task result",
-  });
-
-  const groups = groupActivity([first, second, result]);
-
-  assert.deepEqual(
-    groups.map((group) => group.events.map((e) => e.id)),
-    [[1, 3], [2]],
-  );
-});
-
-test("one host task lifecycle boundary preserves another host's operation correlation", () => {
-  const otherStart = {
-    ...event(2, "tool.started", { id: "read", name: "Read" }),
-    task_id: "other-host-task",
-  };
-
-  const otherProgress = {
-    ...event(4, "claude.activity", {
-      type: "tool_progress",
-      tool_use_id: "read",
-      elapsed_time_seconds: 1,
-    }),
-    task_id: "other-host-task",
-  };
-
-  const otherResult = {
-    ...event(5, "tool.completed", { id: "read", content: "Other task result" }),
-    task_id: "other-host-task",
-  };
-
-  const groups = groupActivity([
-    event(1, "tool.started", { id: "read", name: "Read" }),
-    otherStart,
-    event(3, "task.completed"),
-    otherProgress,
-    otherResult,
-  ]);
-
-  const other = groups.find((group) => group.events.includes(otherStart));
-
-  assert.deepEqual(
-    other?.events.map((e) => e.id),
-    [2, 4, 5],
-  );
-
-  assert.equal(other?.state, "completed");
 });
 
 test("rate-limit updates group together without startup or Claude status events", () => {
@@ -642,10 +564,7 @@ test("failed context compaction exposes its exact error and failed current state
     }),
   ];
 
-  const groups = groupActivity(events);
-  assert.equal(groups.length, 1);
-  const [group] = groups;
-  assert.ok(group);
+  const group = singleGroup(events);
   assert.equal(group.state, "failed");
   assert.equal(group.title, "Context compaction failed");
   assert.equal(group.summary, "Context could not be compacted");

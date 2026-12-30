@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import { event, sdk } from "./activity-timeline-test-harness.ts";
+import { event, sdk, singleGroup } from "./activity-timeline-test-harness.ts";
 import { groupActivity } from "./activity-timeline.ts";
 
 test("repeated notifications consolidate only when their summaries match", () => {
@@ -38,13 +38,10 @@ test("failed hooks expose stderr or fallback output in the group summary", () =>
     { stderr: "Hook stderr failure", output: "Ignored stdout" },
     { output: "Hook output failure" },
   ]) {
-    const groups = groupActivity([
+    const group = singleGroup([
       sdk(1, "hook_started", { hook_id: "hook", hook_name: "Checks" }),
       sdk(2, "hook_response", { hook_id: "hook", outcome: "error", ...fields }),
     ]);
-
-    const [group] = groups;
-    assert.ok(group);
 
     assert.equal(group.state, "failed");
     assert.equal(group.summary, fields.stderr ?? fields.output);
@@ -60,7 +57,7 @@ test("failed tools expose string or mixed text-block results in their summary", 
       { type: "text", text: "access denied" },
     ],
   ]) {
-    const groups = groupActivity([
+    const group = singleGroup([
       event(1, "tool.started", {
         id: "read",
         name: "Read",
@@ -68,9 +65,6 @@ test("failed tools expose string or mixed text-block results in their summary", 
       }),
       event(2, "tool.completed", { id: "read", error: true, content }),
     ]);
-
-    const [group] = groups;
-    assert.ok(group);
 
     assert.equal(group.state, "failed");
     assert.match(group.summary ?? "", /Read failed:/);
@@ -105,10 +99,7 @@ test("cancelled hooks and stopped or killed background tasks remain neutral term
       }),
     ],
   ] as const) {
-    const groups = groupActivity([start, finish]);
-    assert.equal(groups.length, 1);
-    const [group] = groups;
-    assert.ok(group);
+    const group = singleGroup([start, finish]);
     assert.equal(group.state, "info");
   }
 });
@@ -138,7 +129,7 @@ test("a search query summarizes its tool row from its start or its result", () =
 });
 
 test("late tool progress preserves a failed result summary and state", () => {
-  const groups = groupActivity([
+  const group = singleGroup([
     event(1, "tool.started", {
       id: "read",
       name: "Read",
@@ -157,9 +148,6 @@ test("late tool progress preserves a failed result summary and state", () => {
     }),
   ]);
 
-  assert.equal(groups.length, 1);
-  const [group] = groups;
-  assert.ok(group);
   assert.equal(group.state, "failed");
   assert.equal(group.summary, "Access denied");
 });
