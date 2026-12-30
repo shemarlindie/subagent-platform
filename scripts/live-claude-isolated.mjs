@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { access, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { WORKER_SERVER } from "../src/providers/claude/service/runtime/worker-tool-names.ts";
-import { configureClaude, startClaude } from "./live-claude-project.mjs";
+import {
+  configureClaude,
+  reportVerified,
+  startClaude,
+  waitForTurn,
+} from "./live-claude-project.mjs";
 
 /** Exercise each settings switch independently against the parity fixture. */
 export async function runIsolatedScenario({
@@ -40,27 +44,18 @@ export async function runIsolatedScenario({
         }),
       );
 
-      const deadline = Date.now() + 70000;
-      let ended;
+      const ended = await waitForTurn(
+        () => store.get(task.id, "verification"),
+        70000,
+        (current) => {
+          assert.equal(
+            current.pending_input,
+            undefined,
+            "Fixture tools should need no approval",
+          );
+        },
+      );
 
-      while (Date.now() < deadline) {
-        const current = store.get(task.id, "verification");
-
-        assert.equal(
-          current.pending_input,
-          undefined,
-          "Fixture tools should need no approval",
-        );
-
-        if (["completed", "failed", "interrupted"].includes(current.status)) {
-          ended = current;
-          break;
-        }
-
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
-
-      assert.ok(ended, "Native isolated verification timed out");
       assert.equal(ended.status, "completed", ended.error);
       const events = store.events(task.id, "verification");
       const init = events.find((event) => event.type === "agent.started");
@@ -124,25 +119,14 @@ export async function runIsolatedScenario({
         ),
       );
 
-      assert.equal(
-        execFileSync("git", ["-C", repo, "status", "--porcelain"], {
-          encoding: "utf8",
-        }),
-        "",
-      );
-
-      console.log(
-        JSON.stringify({
-          phase: "verified",
-          ...settings,
-          project_hook_fired: hookFired,
-          external_mcp_absent: true,
-          parent_reporting: true,
-          read_tool_observed: true,
-          primary_clean: true,
-          cost_usd: ended.cost_usd,
-        }),
-      );
+      reportVerified(repo, {
+        ...settings,
+        project_hook_fired: hookFired,
+        external_mcp_absent: true,
+        parent_reporting: true,
+        read_tool_observed: true,
+        cost_usd: ended.cost_usd,
+      });
     }
   } finally {
     await control.close();

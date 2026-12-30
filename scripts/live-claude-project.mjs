@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { codexHost } from "../src/hosts/codex/service/host.ts";
 
@@ -46,4 +48,36 @@ export async function startClaude(control, args, servers = false) {
   );
 
   return started;
+}
+
+/** Return the observed terminal state. Each scenario owns its approvals and assertions. */
+export async function waitForTurn(read, timeoutMs, observe) {
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    const task = await read();
+    observe?.(task);
+
+    if (["completed", "failed", "interrupted"].includes(task.status)) {
+      return task;
+    }
+
+    await delay(100);
+  }
+
+  throw new Error("Timed out waiting for the verification turn");
+}
+
+/** Report success only when the primary checkout has no changes or untracked files. */
+export function reportVerified(repo, evidence) {
+  assert.equal(
+    execFileSync("git", ["-C", repo, "status", "--porcelain"], {
+      encoding: "utf8",
+    }),
+    "",
+  );
+
+  console.log(
+    JSON.stringify({ phase: "verified", ...evidence, primary_clean: true }),
+  );
 }
