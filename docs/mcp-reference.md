@@ -23,6 +23,9 @@ it. A partial or failed read keeps the last complete list. Set `catalog` to
 - For `question` and `permission`, pass `task_id` and `request_id`. Questions
   take `answers` keyed by question text. Permissions take `approved` and an
   optional `message`.
+- For `project_access`, pass `request_id` and `approved`. Retry the same start
+  once after approval. If the host cannot confirm, follow the panel directions
+  in `next_step`.
 - For `project_review`, pass `requests` (`task_id` and `request_id` pairs) and
   the offered `action` or `cancel`. Omit `servers` to keep the checkbox choice.
   When offered, pass `servers: false` to approve without project MCP servers.
@@ -187,8 +190,8 @@ model. Authenticated raw service clients are trusted administrators.
 
 Model-visible tools may read settings and change ordinary defaults.
 `get_settings` marks user-only setting groups with `userOnly: true` in its
-schema. Changing those, registering folders, raising budgets, editing folder
-trust and deleting tasks need an app-only tool. See
+schema. Changing those, manually registering folders, raising budgets, editing
+folder trust and deleting tasks need an app-only tool. See
 [the app-only tools](../src/core/service/platform/server/tools/user-tools.ts).
 
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),

@@ -31,9 +31,14 @@ import {
   toolStructuredContent,
   withConversation,
 } from "./tools.ts";
+import { accessAnswer } from "./tools/response.ts";
 
 const confirmationRequired = z.object({
-  confirmation_required: z.object({ message: z.string(), answer: groupAnswer }),
+  confirmation_required: z.object({
+    message: z.string(),
+    answer: z.union([accessAnswer, groupAnswer]),
+  }),
+  next_step: z.string(),
 });
 
 /** A cancelled tool call must also dismiss its outstanding host confirmation. */
@@ -58,11 +63,9 @@ async function confirmProject(
     )
     .catch(() => undefined);
 
-  return (
-    !signal.aborted &&
-    result?.action === "accept" &&
-    result.content?.confirm === true
-  );
+  if (!result || signal.aborted) return undefined;
+
+  return result.action === "accept" && result.content?.confirm === true;
 }
 
 /**
@@ -227,21 +230,34 @@ export async function runStdioProxy({
         const confirmation =
           tool === "respond" && "result" in reply
             ? confirmationRequired.safeParse(reply.result).data
-                ?.confirmation_required
             : undefined;
 
         if (confirmation) {
-          if (
-            !(await confirmProject(server, confirmation.message, extra.signal))
-          ) {
+          const { message, answer } = confirmation.confirmation_required;
+
+          const confirmed = await confirmProject(server, message, extra.signal);
+
+          if (confirmed === false && "type" in answer) {
+            await forwardTool(
+              "app_respond",
+              { ...answer, approved: false },
+              extra,
+            );
+
+            return toolError("Project access declined. Do not retry.");
+          }
+
+          if (!confirmed) {
             return toolError(
-              "No confirmation received. Check the current review in Needs you.",
+              "type" in answer
+                ? "No confirmation received. " + confirmation.next_step
+                : "No confirmation received. Check the current review in Needs you.",
             );
           }
 
           reply = await forwardTool(
             "app_respond",
-            { type: "project_review", ...confirmation.answer },
+            "type" in answer ? answer : { type: "project_review", ...answer },
             extra,
           );
         }

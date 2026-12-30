@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -84,23 +84,44 @@ const startTask = (repository?: string) => ({
 const registered = (f: { projects: Projects }) =>
   f.projects.list().map((p) => p.repository);
 
-async function expectTarget(start: Promise<Response>, repository: string) {
+async function startResult(start: Promise<Response>) {
   const response = await start;
   const { result, error } = await response.json();
   assert.equal(response.status, 200, error);
+
+  return result;
+}
+
+async function expectTarget(start: Promise<Response>, repository: string) {
+  const result = await startResult(start);
   assert.equal(result.repository, repository);
 
   return result;
 }
 
-async function expectReview(start: Promise<Response>, repository: string) {
-  const response = await start;
-  assert.equal(response.status, 400);
-  const { error } = await response.json();
-  const args = JSON.stringify({ review_project: repository });
-  assert.match(error, /open_panel/);
-  assert.doesNotMatch(error, /console/i);
-  assert.ok(error.includes(args), error);
+async function expectReview(
+  start: Promise<Response>,
+  repository: string,
+  tool = "open_panel",
+) {
+  const { pending_response: pending } = await startResult(start);
+
+  expect(pending).toMatchObject({
+    type: "project_access",
+    repository,
+    request_id: expect.any(String),
+    decision_maker: "user",
+  });
+
+  assert.ok(pending.next_step.includes(tool));
+
+  assert.ok(
+    pending.next_step.includes(JSON.stringify({ review_project: repository })),
+  );
+
+  assert.doesNotMatch(pending.next_step, /console/i);
+
+  return { type: pending.type, request_id: pending.request_id, approved: true };
 }
 
 test("Codex directs both callers to approve only the requested project", async (t) => {
@@ -119,20 +140,19 @@ test("Codex directs both callers to approve only the requested project", async (
   assert.deepEqual(registered(f), []);
 
   async function blockedStart(target: string) {
-    const parent = await start(target);
+    const answer = await expectReview(
+      start(target),
+      target,
+      "open_subagent_platform",
+    );
 
     const body = startTask(target);
     const panel = await f.post("/api/user-tools/app_start_task", body, headers);
 
-    assert.equal(parent.status, 400);
-    const { error } = await parent.json();
-    assert.match(error, /open_subagent_platform/);
-    assert.ok(error.includes(JSON.stringify({ review_project: target })));
     assert.equal(panel.status, 200);
     const { result } = await panel.json();
     assert.equal(result.review_project, target);
     assert.ok(result.message.includes(target));
-    assert.ok(error.includes(result.message));
 
     if (target === repository) {
       assert.match(result.message, /Allow tasks here/);
@@ -143,10 +163,12 @@ test("Codex directs both callers to approve only the requested project", async (
 
     assert.deepEqual(registered(f), []);
     assert.equal(f.c.store.all().length, 0);
+
+    return answer;
   }
 
   const other = await f.repo("other");
-  await blockedStart(other);
+  const pending = await blockedStart(other);
   await blockedStart(await f.repo("trusted/nested"));
 
   await f.setAuto(false);
@@ -170,6 +192,11 @@ test("Codex directs both callers to approve only the requested project", async (
   await expectTarget(start(other), other);
 
   assert.deepEqual(registered(f), [other]);
+
+  f.projects.remove(other);
+  const stale = await f.post("/api/user-tools/app_respond", pending, headers);
+  assert.match((await stale.json()).error, /stale/);
+  assert.deepEqual(registered(f), []);
 });
 
 test("a parent grant leaves a plain folder inside it available for separate approval", async (t) => {
@@ -187,10 +214,7 @@ test("a parent grant leaves a plain folder inside it available for separate appr
   assert.equal(parent.status, 400);
   assert.equal((await parent.json()).error, result.next_step);
 
-  const child = await start(notes);
-  assert.equal(child.status, 400);
-  const request = JSON.stringify({ review_project: notes });
-  assert.ok((await child.json()).error.includes(request));
+  await expectReview(start(notes), notes, "open_subagent_platform");
   assert.deepEqual(registered(f), [f.dir]);
 });
 
@@ -296,6 +320,19 @@ test("MCP keeps the thread root separate from a project approval request", async
   assert.match(String(current.next_step), /Allow tasks here/);
 
   const other = await f.repo("another");
+
+  const blocked = await client.callTool({
+    name: "start_task",
+    arguments: startTask(other),
+    _meta,
+  });
+
+  expect(blocked.structuredContent).toMatchObject({
+    result: { pending_response: { repository: other } },
+  });
+
+  expect(blocked.structuredContent).not.toHaveProperty("tasks");
+  expect(blocked.structuredContent).not.toHaveProperty("panel_selection");
 
   const denied = await client.callTool({
     name: "app_start_task",
@@ -455,7 +492,7 @@ test("Claude Code checks the requested project on every start without registerin
 
   f.projects.remove(target);
   assert.equal((await startFromPane()).status, 400);
-  assert.equal((await f.start(source, target)).status, 400);
+  await expectReview(f.start(source, target), target);
   assert.deepEqual(registered(f), [parent]);
 });
 
@@ -499,7 +536,18 @@ testDirectoryLinks(
     const outside = join(child, "outside");
     const destination = await f.repo("unapproved");
     await linkDirectory(destination, outside);
-    await expectReview(f.start(child, outside), destination);
+    const approval = await expectReview(f.start(child, outside), destination);
+    await unlink(outside);
+    await linkDirectory(parent, outside);
+
+    const stale = await f.post(
+      "/api/user-tools/app_respond",
+      approval,
+      headers,
+    );
+
+    assert.match((await stale.json()).error, /folder changed/);
+    assert.deepEqual(registered(f), [parent]);
 
     assert.equal((await f.start(join(f.dir, "gone"), parent)).status, 400);
 

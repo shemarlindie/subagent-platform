@@ -134,7 +134,7 @@ export const startSchema = z.object({
     .string()
     .min(1)
     .describe(
-      "Explicit absolute project folder from list_projects or get_current_project. Starting a task for the chat's unregistered Git root registers it when the user allows.",
+      "Absolute project folder from get_current_project, list_projects or the user's request. Starting a task for the chat's unregistered Git root registers it when the user allows.",
     ),
   revision: z.string().default("HEAD"),
   conversation_id: z.string().optional(),

@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi, type TestContext } from "vitest";
 import * as z from "zod";
 
 import { Projects } from "../../../src/core/service/features/projects/projects.ts";
@@ -898,8 +898,70 @@ test("standing delegation checks every task and live settings even for cancellat
   expect(get(two.id).status).toBe("waiting");
 });
 
-test("the proxy accepts only a confirmed, current project decision", async (t) => {
-  const { c, start, get, ui, approvals } = await projectReview();
+const accessRequest = z.object({
+  pending_response: z.object({
+    type: z.literal("project_access"),
+    request_id: z.string(),
+  }),
+});
+
+test("project access follows the current decision maker and never starts or trusts the worker", async () => {
+  const { c, request, projects, select, parent, store, approvals } =
+    await projectReview();
+
+  projects.remove(request.repository);
+  select("parent_agent");
+
+  const ask = async () => {
+    const start = await parent("start_task", request);
+
+    expect(start).toMatchObject({
+      pending_response: { decision_maker: "parent_agent" },
+    });
+
+    return { ...accessRequest.parse(start).pending_response, approved: true };
+  };
+
+  const cancelled = await ask();
+  await parent("respond", { ...cancelled, approved: false });
+  await expect(parent("respond", cancelled)).rejects.toThrow(/stale/);
+
+  const answer = await ask();
+
+  await expect(callTool(c, "bob", "respond", answer, testHost)).rejects.toThrow(
+    /stale/,
+  );
+
+  await expect(
+    callTool(c, "alice", "respond", answer, claudeCodeHost),
+  ).rejects.toThrow(/stale/);
+
+  select("user");
+
+  expect(await parent("respond", answer)).toMatchObject({
+    confirmation_required: { answer },
+  });
+
+  expect(projects.list()).toEqual([]);
+
+  select("parent_agent");
+  await parent("respond", answer);
+  await expect(parent("respond", answer)).rejects.toThrow(/stale/);
+  expect(store.all()).toEqual([]);
+
+  expect(await parent("start_task", request)).toMatchObject({
+    pending_response: { type: "project_review" },
+  });
+
+  expect(store.all()).toHaveLength(1);
+  expect(approvals()).toEqual([]);
+});
+
+async function reviewProxy(
+  t: TestContext,
+  c: Parameters<typeof application>[0],
+  directory: string,
+) {
   const token = "test-token";
 
   const app = application(
@@ -914,11 +976,71 @@ test("the proxy accepts only a confirmed, current project decision", async (t) =
     t,
     { data: await testDirectory(t, "review-") },
     {
+      CLAUDE_PROJECT_DIR: directory,
       SUBAGENT_PLATFORM_URL: await listenOnLoopback(t, app),
       SUBAGENT_PLATFORM_TOKEN: token,
     },
     "dist/claude-code-stdio.js",
   );
+
+  return client;
+}
+
+test("Claude confirms the exact new project through the host before retrying", async (t) => {
+  const { c, request, store, projects } = await projectReview();
+  const repository = join(request.repository, "..", "new project");
+  await copyCommittedRepository(repository);
+  const client = await reviewProxy(t, c, request.repository);
+
+  const start = () =>
+    client.callTool({
+      name: "start_task",
+      arguments: { ...request, repository },
+    });
+
+  const ask = async () => {
+    const { result } = z
+      .object({ result: accessRequest })
+      .parse((await start()).structuredContent);
+
+    return () =>
+      client.callTool({
+        name: "respond",
+        arguments: { ...result.pending_response, approved: true },
+      });
+  };
+
+  const declined = await ask();
+
+  client.setRequestHandler(ElicitRequestSchema, async () => ({
+    action: "decline",
+  }));
+
+  expect((await declined()).isError).toBe(true);
+  expect(projects.registeredKind(repository)).toBeUndefined();
+
+  const respond = await ask();
+
+  client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
+    expect(params.message).toContain(JSON.stringify(repository));
+
+    return { action: "accept", content: { confirm: true } };
+  });
+
+  expect((await declined()).isError).toBe(true);
+  expect((await respond()).isError).toBeFalsy();
+  expect(store.all()).toEqual([]);
+
+  expect((await start()).structuredContent).toMatchObject({
+    result: { repository, pending_response: { type: "project_review" } },
+  });
+
+  expect(store.all()).toHaveLength(1);
+});
+
+test("the proxy accepts only a confirmed, current project decision", async (t) => {
+  const { c, start, get, ui, approvals, request } = await projectReview();
+  const client = await reviewProxy(t, c, request.repository);
 
   const one = await start();
   const two = await start();

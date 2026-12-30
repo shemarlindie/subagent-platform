@@ -33,7 +33,7 @@ const removal = z
     "Provider sessions are removed only with project task data.",
   );
 
-function projectManager(c: Control) {
+export function projectManager(c: Control) {
   if (!c.projects) {
     throw new Error("Project management is unavailable in this service.");
   }
