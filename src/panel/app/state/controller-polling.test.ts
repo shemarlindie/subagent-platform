@@ -394,17 +394,13 @@ test("background refresh checks readiness without catalogs and reuses ready work
   transport.handler = (name) =>
     name === "list_workers" ? [claudeWorker(ready)] : undefined;
 
-  const workerReads = () =>
-    transport.calls.filter((call) => call.name === "list_workers").length;
+  const workerReads = () => transport.argsFor("list_workers");
 
   await controller.start();
   await controller.refresh();
-  assert.equal(workerReads(), 2);
+  assert.equal(workerReads().length, 2);
 
-  assert.deepEqual(
-    transport.calls.find((call) => call.name === "list_workers")?.args,
-    { catalog: "omit" },
-  );
+  assert.deepEqual(workerReads()[0], { catalog: "omit" });
 
   ready = true;
   await controller.refresh();
@@ -415,13 +411,13 @@ test("background refresh checks readiness without catalogs and reuses ready work
   const start = Date.now();
   const clock = vi.spyOn(Date, "now").mockReturnValue(start + 4 * 60_000);
   await controller.refresh();
-  assert.equal(workerReads(), 3);
+  assert.equal(workerReads().length, 3);
 
   clock.mockReturnValue(start + 5 * 60_000 + 1000);
   ready = false;
   await controller.refresh();
   await flush();
-  assert.equal(workerReads(), 4);
+  assert.equal(workerReads().length, 4);
   assert.equal(controller.getSnapshot().workers[0]?.readiness?.ready, false);
 });
 
@@ -689,9 +685,8 @@ test.for(["title", "queued message"])(
     await controller.undo.redo(2);
 
     const edits = ["First", "Second", "First", "Original", "First", "Second"];
-    const writes = transport.calls.filter(({ name }) => name === tool);
 
-    expect(writes.map(({ args }) => args)).toEqual(
+    expect(transport.argsFor(tool)).toEqual(
       edits.map((text) =>
         rename
           ? { task_id: original.id, title: text }
@@ -823,9 +818,7 @@ test("refreshes during and after a save keep the preview's wrap choice", async (
 });
 
 const projectReads = (transport: FakeTransport) =>
-  transport.calls.filter(
-    (call) => call.name === "list_workers" && call.args.repository,
-  ).length;
+  transport.argsFor("list_workers").filter((args) => args.repository).length;
 
 const projectReady = (controller: Controller) =>
   controller.getSnapshot().projectWorkers["/repo"]?.[0]?.readiness?.ready;

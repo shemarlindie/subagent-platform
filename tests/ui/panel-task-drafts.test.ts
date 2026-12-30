@@ -102,6 +102,7 @@ test("a recovered revision applies to its own project and resets on a switch", a
   await selectOption(user, "Project", /repo\/a$/);
   await enterTask(user, "Discard this");
   await user.clear(screen.getByLabelText("Description"));
+  expect(controller.dialogs.draft("delegate")?.description).toBe("");
   await enterTask(user, "Persistent task");
 
   transport.handlers.get_panel_context = () => ({
@@ -319,6 +320,8 @@ test("Advanced task restores a permission choice made before projects loaded", a
 
   await selectOption(user, "Permission mode", "Accept edits");
   const draft = controller.dialogs.draft("delegate");
+  // An inherited model can switch workers while the draft is closed.
+  expect(draft?.permission_provider).toBe("claude");
   act(() => controller.dismiss());
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   delete transport.handlers.list_projects;

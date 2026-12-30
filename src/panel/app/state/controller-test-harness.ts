@@ -120,7 +120,7 @@ export class FakeTransport implements Transport {
   /** The revision views return. */
   revision = "boot:1";
 
-  private reads(tool: string) {
+  argsFor(tool: string) {
     return this.calls
       .filter(({ name }) => name === tool)
       .map(({ args }) => args);
@@ -128,12 +128,12 @@ export class FakeTransport implements Transport {
 
   /** Includes list reads made while composing an update view. */
   get taskListReads() {
-    return this.reads("app_list_tasks");
+    return this.argsFor("app_list_tasks");
   }
 
   /** Includes immediate view and draft reads as well as long polls. */
   get updateReads() {
-    return this.reads("app_wait_for_updates");
+    return this.argsFor("app_wait_for_updates");
   }
 
   get polls(): Poll[] {
@@ -261,5 +261,10 @@ export function setup(wide = false, persistence?: UiStatePersistence) {
   const controller = new Controller(transport, environment, persistence);
   onTestFinished(() => controller.dispose());
 
-  return { transport, controller, environment };
+  async function startWithSharing() {
+    await controller.start();
+    transport.events.host({ ...controller.getSnapshot().host, canShare: true });
+  }
+
+  return { transport, controller, environment, startWithSharing };
 }

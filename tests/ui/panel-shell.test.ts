@@ -112,11 +112,22 @@ test("inline preview expands and collapses while preserving the selected task", 
   assertAbsent(screen.queryByRole("region", { name: "Selected task" }));
 });
 
-test("inline preview opens its task", async (t) => {
+test("opening the preview task replaces an older selection outside the list", async (t) => {
   const { controller, transport, user } = await setup(t, undefined, {
     displayMode: "inline",
   });
 
+  act(() => {
+    controller.applyScope(
+      {
+        panel_scope: { conversation_id: null },
+        panel_selection: { task_id: "older" },
+      },
+      false,
+    );
+  });
+
+  assert.equal(controller.getSnapshot().selected, "older");
   assert.equal(screen.getByRole("status").textContent, "1 task · 1 working");
 
   await user.click(
@@ -147,26 +158,20 @@ test("inline host without expansion offers the chat controls fallback", async (t
 });
 
 test("failed expansion keeps the inline preview and displays the host error", async (t) => {
-  const { controller, transport, user } = await setup(
-    t,
-    (transport) => {
-      transport.expand = async () => {
-        transport.expandCalls++;
-        throw new Error("Panel expansion unavailable");
-      };
-    },
-    { displayMode: "inline" },
-  );
+  const { controller, transport, user } = await setup(t, undefined, {
+    displayMode: "inline",
+  });
+
+  const expand = vi
+    .spyOn(transport, "expand")
+    .mockRejectedValue(new Error("Panel expansion unavailable"));
 
   await user.click(screen.getByRole("button", { name: "Open panel" }));
-  await screen.findByRole("alert");
+  const error = await screen.findByRole("alert");
+  assert.equal(error.textContent, "Panel expansion unavailable");
+  screen.getByText("Review authentication");
 
-  assert.equal(
-    screen.getByRole("alert").textContent,
-    "Panel expansion unavailable",
-  );
-
-  assert.equal(transport.expandCalls, 1);
+  expect(expand).toHaveBeenCalledOnce();
   assert.equal(controller.getSnapshot().host.displayMode, "inline");
   screen.getByRole("button", { name: "Open panel" });
   assertAbsent(screen.queryByRole("region", { name: "Selected task" }));
@@ -175,27 +180,21 @@ test("failed expansion keeps the inline preview and displays the host error", as
 test("host collapse preserves a delegation draft until scope changes", async (t) => {
   const { controller, transport, user } = await setup(t);
   await openAdvancedTask(user);
-  const field = await screen.findByLabelText("Description");
+
+  const field =
+    await screen.findByLabelText<HTMLTextAreaElement>("Description");
+
   await pasteText(user, field, "Preserve this suspended draft");
   const dialogState = controller.getSnapshot().dialog;
   act(() => transport.setDisplayMode("inline"));
   screen.getByRole("region", { name: "Delegated Work preview" });
   assertAbsent(screen.queryByRole("dialog"));
-  assert.ok(controller.getSnapshot().dialog === dialogState);
+  expect(controller.getSnapshot().dialog).toBe(dialogState);
   await user.click(screen.getByRole("button", { name: "Open panel" }));
   await screen.findByRole("dialog");
 
-  expect(
-    screen.getByLabelText("Description"),
-    "Host expansion retains the draft field node",
-  ).toBe(field);
-
-  assert.equal(
-    (field as HTMLTextAreaElement).value,
-    "Preserve this suspended draft",
-  );
-
-  expect(transport.callsFor("start_task")).toHaveLength(0);
+  expect(screen.getByLabelText("Description")).toBe(field);
+  expect(field.value).toBe("Preserve this suspended draft");
 
   act(() => transport.setDisplayMode("inline"));
   assertAbsent(screen.queryByRole("dialog"));
@@ -210,21 +209,9 @@ test("host collapse preserves a delegation draft until scope changes", async (t)
   await openAdvancedTask(user);
   await screen.findByRole("dialog");
 
-  assert.equal(
-    screen.getByLabelText<HTMLTextAreaElement>("Description").value,
-    "",
-  );
+  expect(screen.getByLabelText("Description")).toHaveProperty("value", "");
 
   expect(transport.callsFor("start_task")).toHaveLength(0);
-});
-
-test("inline preview renders refresh errors without exposing the full interface", async (t) => {
-  const { controller } = await setup(t, undefined, { displayMode: "inline" });
-  await act(async () => controller.report(new Error("Refresh unavailable")));
-  assert.equal(screen.getByRole("alert").textContent, "Refresh unavailable");
-  screen.getByText("Review authentication");
-  screen.getByRole("button", { name: "Open panel" });
-  assertAbsent(screen.queryByRole("region", { name: "Selected task" }));
 });
 
 test("inline preview summarizes repository scope independently of list filters", async (t) => {

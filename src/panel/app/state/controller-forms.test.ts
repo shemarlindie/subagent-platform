@@ -11,6 +11,7 @@ import {
   setup,
   task,
 } from "./controller-test-harness.ts";
+import type { Controller } from "./controller.ts";
 import type { Project, Task } from "./types.ts";
 
 test("settings opens before its read and keeps its section across scope changes", async () => {
@@ -30,10 +31,7 @@ test("settings opens before its read and keeps its section across scope changes"
 
   controller.dialogs.saveSettingsSection("models");
 
-  controller.applyScope(
-    { panel_scope: { conversation_id: "another-chat" } },
-    false,
-  );
+  transport.events.scope({ panel_scope: { conversation_id: "another-chat" } });
 
   assertSettingsStatus("loading");
 
@@ -45,37 +43,53 @@ test("settings opens before its read and keeps its section across scope changes"
   assert.equal(controller.dialogs.draft("settings"), undefined);
 });
 
-test("a late settings read cannot reopen Advanced task in another chat", async () => {
-  const { controller, transport } = setup();
+test("Advanced task ignores unrelated host output and drops late settings after a chat switch", async () => {
+  const { controller, transport } = setup(true);
+
+  transport.context = {
+    panel_scope: { conversation_id: "chat", repository: "/repo/a" },
+  };
+
+  transport.tasks = [task("a", "/repo/a", "chat")];
   await controller.start();
   const gate = transport.holdNext("get_settings");
   await controller.delegate();
   await gate.started;
-  const loading = controller.getSnapshot().dialog;
-  assert.ok(loading?.kind === "delegate");
-  assert.equal(loading.statuses.settings, "loading");
+  const before = controller.getSnapshot();
+  assert.ok(before.dialog?.kind === "delegate");
+  assert.equal(before.dialog.statuses.settings, "loading");
+
+  transport.events.scope({});
+  const after = controller.getSnapshot();
+  assert.equal(after.scopeVersion, before.scopeVersion);
+  assert.equal(after.selected, "a");
+  assert.equal(after.dialog, before.dialog);
   const send = vi.fn();
   await controller.submit(send);
   expect(send).not.toHaveBeenCalled();
   assert.equal(controller.getSnapshot().busy, false);
 
-  controller.applyScope(
-    { panel_scope: { conversation_id: "another-chat" } },
-    false,
-  );
+  transport.events.scope({ panel_scope: { conversation_id: "another-chat" } });
 
   gate.resolve({ values: defaults });
   await flush();
   assert.equal(controller.getSnapshot().dialog, undefined);
 });
 
-test("delegation shares the started task only after review", async () => {
-  const { controller, transport } = setup(true);
-  transport.tasks = [task("previous")];
-  await controller.start();
+async function openDraft(controller: Controller) {
   await controller.delegate();
   await flush();
-  transport.events.host({ ...controller.getSnapshot().host, canShare: true });
+  const dialog = controller.getSnapshot().dialog;
+  assert.ok(dialog?.kind === "delegate");
+
+  return dialog;
+}
+
+test("delegation shares the started task only after review", async () => {
+  const { controller, transport, startWithSharing } = setup(true);
+  transport.tasks = [task("previous")];
+  await startWithSharing();
+  await openDraft(controller);
 
   assert.equal(await controller.submit(async () => false), true);
   assert.equal(controller.getSnapshot().dialog?.kind, "delegate");
@@ -95,9 +109,7 @@ test("delegation shares the started task only after review", async () => {
 test("in-flight mutation never selects its returned task after the host changes scope", async () => {
   const { controller } = setup();
   await controller.start();
-  await controller.delegate();
-  await flush();
-  const original = controller.getSnapshot().dialog;
+  const original = await openDraft(controller);
   const gate = deferred<Task>();
   const navigate = vi.fn();
   const submitting = controller.submit(() => gate.promise, navigate);
@@ -155,19 +167,10 @@ test("automatic global history does not prefill delegation, while an intentional
   transport.projects.push({ repository: "/history", kind: "repository" });
   await controller.start();
 
-  async function openDraft() {
-    await controller.delegate();
-    await flush();
-    const dialog = controller.getSnapshot().dialog;
-    assert.ok(dialog?.kind === "delegate");
-
-    return dialog.repository;
-  }
-
-  assert.equal(await openDraft(), undefined);
+  assert.equal((await openDraft(controller)).repository, undefined);
   controller.dismiss();
   await controller.selection.select("history");
-  assert.equal(await openDraft(), "/history");
+  assert.equal((await openDraft(controller)).repository, "/history");
 });
 
 test("an unapproved chat folder requires a choice and becomes the default when added", async () => {
@@ -176,22 +179,13 @@ test("an unapproved chat folder requires a choice and becomes the default when a
   for (const auto of [false, true]) {
     const { controller, transport } = setup();
 
-    controller.applyScope(
-      {
-        panel_scope: { conversation_id: "chat-a" },
-        panel_project_candidate: {
-          repository,
-          auto_register: auto,
-        },
-      },
-      false,
-    );
+    transport.context = {
+      panel_scope: { conversation_id: "chat-a" },
+      panel_project_candidate: { repository, auto_register: auto },
+    };
 
     await controller.start();
-    await controller.delegate();
-    await flush();
-    const dialog = controller.getSnapshot().dialog;
-    assert.ok(dialog?.kind === "delegate");
+    const dialog = await openDraft(controller);
     assert.equal(dialog.repository, undefined);
 
     assert.equal(
@@ -217,12 +211,8 @@ test("an unapproved chat folder requires a choice and becomes the default when a
 
     await controller.projects.addChatProjectForTask(repository);
 
-    const registrations = transport.calls.filter(
-      (call) => call.name === "app_register_project",
-    );
-
     assert.deepEqual(
-      registrations.map((call) => call.args),
+      transport.argsFor("app_register_project"),
       auto ? [{ repository }] : [],
     );
 
@@ -233,11 +223,10 @@ test("an unapproved chat folder requires a choice and becomes the default when a
 });
 
 test("a removed task invalidates a busy dialog once and cannot select its late result", async () => {
-  const { controller, transport } = setup(true);
+  const { controller, transport, startWithSharing } = setup(true);
   const original = task("removed");
   transport.tasks = [original];
-  await controller.start();
-  transport.events.host({ ...controller.getSnapshot().host, canShare: true });
+  await startWithSharing();
   controller.open({ kind: "delete", task: original });
   const gate = deferred<Task>();
   const submitting = controller.submit(() => gate.promise);
@@ -271,8 +260,7 @@ test("revoking the edited delegation repository rejects selection of an in-fligh
   const { controller, transport } = setup();
   transport.projects.push({ repository: "/repo/b", kind: "repository" });
   await controller.start();
-  await controller.delegate();
-  await flush();
+  await openDraft(controller);
   controller.dialogs.saveField("delegate", "repository", "/repo/b");
   const gate = deferred<Task>();
   const submitting = controller.submit(() => gate.promise);
