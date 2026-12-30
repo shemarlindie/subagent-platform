@@ -58,7 +58,10 @@ function restoredValues<T extends FieldValues>(
 export function usePersistedDialogForm<T extends FieldValues>(
   kind: PersistedDialog["kind"],
   defaultValues: DefaultValues<T>,
-  defaults: "waiting" | "partial" | "ready" = "ready",
+  defaults:
+    | "waiting"
+    | "ready"
+    | ((name: keyof T, values: T) => PersistedDialogDraft) = "ready",
 ): UseFormReturn<T> {
   const controller = useController();
 
@@ -89,8 +92,13 @@ export function usePersistedDialogForm<T extends FieldValues>(
     const subscription = watch((values, { name, type }) => {
       if (defaults === "ready") {
         controller.dialogs.saveDraft(kind, values);
-      } else if (name && (type === "change" || getFieldState(name).isTouched)) {
-        controller.dialogs.saveField(kind, name, values[name]);
+      } else if (
+        name &&
+        (type === "change" ||
+          getFieldState(name).isTouched ||
+          name in (controller.dialogs.draft(kind) ?? {}))
+      ) {
+        controller.dialogs.saveDraft(kind, defaults(name, getValues()));
       }
     });
 

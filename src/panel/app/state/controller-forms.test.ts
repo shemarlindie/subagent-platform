@@ -11,7 +11,7 @@ import {
   setup,
   task,
 } from "./controller-test-harness.ts";
-import type { Task } from "./types.ts";
+import type { Project, Task } from "./types.ts";
 
 test("settings opens before its read and keeps its section across scope changes", async () => {
   const { controller, transport } = setup();
@@ -202,6 +202,8 @@ test("automatic global history does not prefill delegation, while an intentional
 });
 
 test("an unapproved chat folder requires a choice and becomes the default when added", async () => {
+  const repository = "/repo/chat";
+
   for (const auto of [false, true]) {
     const { controller, transport } = setup();
 
@@ -209,7 +211,7 @@ test("an unapproved chat folder requires a choice and becomes the default when a
       {
         panel_scope: { conversation_id: "chat-a" },
         panel_project_candidate: {
-          repository: "/repo/chat",
+          repository,
           auto_register: auto,
         },
       },
@@ -220,37 +222,31 @@ test("an unapproved chat folder requires a choice and becomes the default when a
     await controller.delegate();
     await flush();
     const dialog = controller.getSnapshot().dialog;
-    assert.equal(dialog?.kind, "delegate");
+    assert.ok(dialog?.kind === "delegate");
+    assert.equal(dialog.repository, undefined);
 
-    if (dialog?.kind === "delegate") {
-      assert.equal(dialog.repository, undefined);
-
-      assert.equal(
-        taskProjects(controller.getSnapshot()).find((row) => row.pending)
-          ?.repository,
-        auto ? "/repo/chat" : undefined,
-      );
-    }
+    assert.equal(
+      taskProjects(controller.getSnapshot()).find((row) => row.pending)
+        ?.repository,
+      auto ? repository : undefined,
+    );
 
     // A registered project never triggers registration.
     await controller.projects.addChatProjectForTask("/repo/a");
 
+    const grant: Project = { repository, kind: "repository" };
+
     transport.handler = (name) => {
-      if (name === "list_projects") {
-        return [
-          ...transport.projects,
-          { repository: "/repo/chat", kind: "repository" },
-        ];
-      }
+      if (name === "app_register_project") return grant;
+      if (name !== "list_projects") return;
+      transport.handler = undefined;
+      transport.projects = [...transport.projects, grant];
 
-      if (name === "app_register_project") {
-        return { repository: "/repo/chat", kind: "repository" };
-      }
-
-      return undefined;
+      // A panel refresh can see the grant before registration finishes.
+      return controller.refresh().then(() => transport.projects);
     };
 
-    await controller.projects.addChatProjectForTask("/repo/chat");
+    await controller.projects.addChatProjectForTask(repository);
 
     const registrations = transport.calls.filter(
       (call) => call.name === "app_register_project",
@@ -258,12 +254,12 @@ test("an unapproved chat folder requires a choice and becomes the default when a
 
     assert.deepEqual(
       registrations.map((call) => call.args),
-      auto ? [{ repository: "/repo/chat" }] : [],
+      auto ? [{ repository }] : [],
     );
 
     const state = controller.getSnapshot();
-    assert.equal(state.projectCandidate, auto ? undefined : "/repo/chat");
-    assert.equal(state.repository, auto ? "/repo/chat" : undefined);
+    assert.equal(state.projectCandidate, auto ? undefined : repository);
+    assert.equal(state.repository, auto ? repository : undefined);
   }
 });
 

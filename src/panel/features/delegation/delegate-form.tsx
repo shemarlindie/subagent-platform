@@ -70,6 +70,7 @@ function useWorkspace(
       form.setValue(
         "revision",
         repository === resolvedRepository ? resolvedRevision : "HEAD",
+        { shouldTouch: true },
       );
     }
 
@@ -77,6 +78,15 @@ function useWorkspace(
   }, [strategy, repository, form, resolvedRepository, resolvedRevision]);
 
   return { workspace, strategy, savedStrategy } as const;
+}
+
+/** A permission override belongs to the worker that offered it. */
+function partialDraft(name: keyof DelegateValues, values: DelegateValues) {
+  const edit = { [name]: values[name] };
+  if (name !== "permission_mode" && name !== "sandbox") return edit;
+  const { profile, model, permission_provider } = values;
+
+  return { ...edit, profile, model, permission_provider };
 }
 
 /** Restore edits before applying defaults that arrive after the form opens. */
@@ -94,7 +104,7 @@ function useDelegateDraft(dialog: DelegateDialog, scope: DelegateScope) {
   const form = usePersistedDialogForm<DelegateValues>(
     "delegate",
     initialValues,
-    loading ? "partial" : "ready",
+    loading ? partialDraft : "ready",
   );
 
   const edited = (key: keyof DelegateValues) => {

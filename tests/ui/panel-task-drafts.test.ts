@@ -240,8 +240,17 @@ test("Advanced task keeps edits across late settings and Git updates", async (t)
   const { controller, transport, user } = await setup(t, (transport) => {
     transport.handlers.get_settings = () => settings.promise;
 
+    transport.handlers.get_panel_context = () => ({
+      panel_scope: {
+        conversation_id: "chat",
+        repository: "/repo/b",
+        revision: "feature",
+      },
+    });
+
     transport.projects = [
       { repository: "/repo/a", kind: "repository", git: "no_commits" },
+      { repository: "/repo/b", kind: "repository" },
     ];
   });
 
@@ -258,8 +267,10 @@ test("Advanced task keeps edits across late settings and Git updates", async (t)
   const start = dialog.getByRole("button", { name: "Start task" });
   expect(start.getAttribute("aria-disabled")).toBe("true");
   await pasteText(user, dialog.getByLabelText("Description"), " topic");
+  await selectOption(user, "Project", /repo\/a/);
   const draft = controller.dialogs.draft("delegate");
   expect(draft?.description).toBe("Review topic");
+  expect(draft?.revision).toBe("HEAD");
   expect(draft).not.toHaveProperty("profile");
 
   await act(async () =>
@@ -279,6 +290,7 @@ test("Advanced task keeps edits across late settings and Git updates", async (t)
   );
 
   const revision = dialog.getByLabelText<HTMLInputElement>("Revision");
+  expect(revision.value).toBe("HEAD");
   await user.clear(revision);
   await pasteText(user, revision, "topic");
 
@@ -290,7 +302,7 @@ test("Advanced task keeps edits across late settings and Git updates", async (t)
   await user.click(sandbox);
 
   for (const git of ["ready", "no_commits"] as const) {
-    transport.projects = [{ repository: "/repo/a", kind: "repository", git }];
+    transport.projects[0] = { repository: "/repo/a", kind: "repository", git };
     await act(() => controller.refresh());
 
     expect(dialog.getByLabelText<HTMLInputElement>("Revision").value).toBe(
@@ -320,4 +332,28 @@ test("Advanced task keeps edits across late settings and Git updates", async (t)
       },
     },
   });
+});
+
+test("Advanced task restores a permission choice made before projects loaded", async (t) => {
+  const { controller, transport, user } = await setup(
+    t,
+    (transport) => {
+      transport.handlers.list_projects = () =>
+        Promise.reject(new Error("Unavailable"));
+    },
+    { start: false, scoped: true, view: "delegate" },
+  );
+
+  await selectOption(user, "Permission mode", "Accept edits");
+  const draft = controller.dialogs.draft("delegate");
+  act(() => controller.dismiss());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  delete transport.handlers.list_projects;
+
+  await act(() => controller.start());
+  await act(() => controller.delegate(draft));
+
+  expect(
+    screen.getByRole("combobox", { name: "Permission mode" }).textContent,
+  ).toContain("Accept edits");
 });

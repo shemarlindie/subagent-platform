@@ -277,7 +277,8 @@ export class ProjectActions {
 
   /** Refresh the registry after a write and use a newly approved chat folder for New task. */
   private async registerAndList(repository: string, source: "manual" | "task") {
-    const scope = this.state().scopeVersion;
+    // A panel view can see the grant and clear the suggestion before our list returns.
+    const { scopeVersion: scope, projectCandidate } = this.state();
 
     const result = await this.context.tool<Registration>(
       "app_register_project",
@@ -298,7 +299,9 @@ export class ProjectActions {
 
     if (!this.closed() && scope === state.scopeVersion) {
       const chatFolder =
-        state.projectCandidate === registered && added && !added.missing;
+        (state.projectCandidate ?? projectCandidate) === registered &&
+        added &&
+        !added.missing;
 
       this.patch({
         projects,
