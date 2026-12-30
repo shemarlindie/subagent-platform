@@ -7,6 +7,7 @@ import { expect, test, vi } from "vitest";
 
 import { FixtureProvider } from "../../../../../dev/service/fixture-provider.ts";
 import { blockDirectory } from "../../../../../tests/support/block-directory.ts";
+import { commitEmpty } from "../../../../../tests/support/git.ts";
 import { testHost } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { until } from "../../../../../tests/support/until.ts";
@@ -591,26 +592,11 @@ test("removing a listed child preserves its explicit parent grant", async (t) =>
   assert.equal(await f.projects.resolve(repository), repository);
 });
 
-function firstCommit(repository: string) {
-  execFileSync("git", [
-    "-C",
-    repository,
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.invalid",
-    "commit",
-    "--allow-empty",
-    "-qm",
-    "initial",
-  ]);
-}
-
 test("removing approval preserves task history and files but blocks new tasks and continuation", async (t) => {
   const f = await fixture(t);
   const repository = await f.repo("repo");
 
-  firstCommit(repository);
+  commitEmpty(repository);
 
   const file = join(repository, "keep.txt");
   await writeFile(file, "User file");
@@ -758,7 +744,7 @@ test("tasks and interrupted continuations stay bound to the chosen project", asy
   const b = await f.repo("b");
 
   for (const repo of [a, b]) {
-    firstCommit(repo);
+    commitEmpty(repo);
     await f.projects.register(repo);
   }
 
@@ -951,7 +937,7 @@ test("chat and activity use the last Git result while one expired read refreshes
   });
 
   const revision = f.store.revision("owner");
-  firstCommit(f.repository);
+  commitEmpty(f.repository);
   await git(f.repository, ["branch", "topic"]);
   const pending = Promise.withResolvers<"ready">();
 

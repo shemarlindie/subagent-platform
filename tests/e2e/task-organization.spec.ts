@@ -1,10 +1,16 @@
-import assert from "node:assert/strict";
 import { join } from "node:path";
 
 import type { Locator } from "@playwright/test";
 
 import { startTask } from "./console-actions.ts";
-import { createRepository, expect, test } from "./fixtures.ts";
+import {
+  consoleTools,
+  createRepository,
+  expect,
+  holdArchiveFailure,
+  test,
+  visibleBox,
+} from "./fixtures.ts";
 
 test("filter, search and rename tasks, keeping the choices across reload", async ({
   consolePage: page,
@@ -86,18 +92,8 @@ test("group tasks by project, keeping collapsed groups across reload, and narrow
   const other = join(consoleService.directory, "other");
   await createRepository(other);
 
-  const registration = await page.request.post(
-    "/api/tools/app_register_project",
-    {
-      data: { repository: other },
-      headers: {
-        Origin: consoleService.origin,
-        "X-Subagent-Platform": "1",
-      },
-    },
-  );
-
-  await expect(registration).toBeOK();
+  const call = consoleTools(page, consoleService.origin);
+  await call("app_register_project", { repository: other });
 
   const tasks = page.getByRole("complementary", { name: "Delegated tasks" });
   const row = (title: string) => tasks.getByRole("button", { name: title });
@@ -206,8 +202,7 @@ test("select tasks by row and undo bulk list actions as one step each", async ({
   await first.click({ modifiers: ["Shift"] });
   await expect(status).toHaveText("3 selected");
   // Clicking blank space below the rows clears the selection.
-  const area = await list.locator("#task-list").boundingBox();
-  assert.ok(area);
+  const area = await visibleBox(list.locator("#task-list"));
   await page.mouse.click(area.x + 20, area.y + area.height - 10);
   await expect(status).toBeHidden();
 
@@ -271,20 +266,7 @@ test("select tasks by row and undo bulk list actions as one step each", async ({
   await expect(status).toBeHidden();
   await expect(waiting).toBeFocused();
 
-  const release = Promise.withResolvers<void>();
-
-  await page.route(
-    "**/api/tools/app_set_tasks_archived",
-    async (route) => {
-      await release.promise;
-
-      await route.fulfill({
-        status: 500,
-        json: { error: "Archive unavailable." },
-      });
-    },
-    { times: 1 },
-  );
+  const refuse = await holdArchiveFailure(page);
 
   try {
     await first.click({ modifiers: ["Meta"] });
@@ -296,7 +278,7 @@ test("select tasks by row and undo bulk list actions as one step each", async ({
     await expect(status).toBeHidden();
     await list.getByRole("searchbox", { name: "Search tasks" }).fill("signup");
   } finally {
-    release.resolve();
+    refuse();
   }
 
   const failure = page
@@ -347,8 +329,7 @@ test("pin tasks above any filter, reorder them and hide them by archiving", asyn
   await expect(row(/^Review signup/)).toBeFocused();
 
   const signup = pinned.locator("[data-task-row]").last();
-  const box = await signup.boundingBox();
-  assert.ok(box);
+  const box = await visibleBox(signup);
 
   await pinned
     .locator("[data-task-row]")

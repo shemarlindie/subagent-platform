@@ -1,12 +1,8 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 
 import { expect, test, vi } from "vitest";
 
-import {
-  configureLogging,
-  flushLogs,
-} from "../../../src/core/service/platform/logging/logger.ts";
+import { captureServiceLog } from "../../support/logs.ts";
 import { httpFixture, sessionCookie } from "./http-test-harness.ts";
 
 interface RejectedAttempt {
@@ -19,31 +15,8 @@ interface RejectedAttempt {
 
 async function loggingFixture(t: import("vitest").TestContext) {
   const fixture = await httpFixture(t);
-  const logPath = join(fixture.dir, "service.jsonl");
-  configureLogging(logPath);
 
-  t.onTestFinished(async () => {
-    await flushLogs();
-    configureLogging(undefined);
-  });
-
-  const records = async (): Promise<Record<string, unknown>[]> => {
-    await flushLogs();
-
-    const text = await readFile(logPath, "utf8").catch(
-      (error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return "";
-        throw error;
-      },
-    );
-
-    return text
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
-  };
-
-  return { ...fixture, records, logPath };
+  return { ...fixture, ...captureServiceLog(fixture.dir) };
 }
 
 test("records console and MCP authentication rejection reasons without credentials", async (t) => {

@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { test, vi } from "vitest";
 
+import { commitEmpty } from "../../../../../../tests/support/git.ts";
 import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { Store } from "../storage/store.ts";
 import {
@@ -729,22 +730,7 @@ test("changed worktree targets refuse reviewed deletion and keep repurposed chec
     assert.ok(workspace && branch);
     const reviewed = await c.workspaces.deletion(stopped);
 
-    const commit = (message: string) => {
-      execFileSync("git", [
-        "-C",
-        workspace,
-        "-c",
-        "user.name=Test",
-        "-c",
-        "user.email=test@example.invalid",
-        "commit",
-        "--allow-empty",
-        "-qm",
-        message,
-      ]);
-    };
-
-    commit("new branch tip");
+    commitEmpty(workspace, "new branch tip");
 
     await assert.rejects(
       c.workspaces.discard(stopped, reviewed.version),
@@ -781,7 +767,7 @@ test("changed worktree targets refuse reviewed deletion and keep repurposed chec
       .spyOn(c.workspaces, "deletion")
       .mockImplementationOnce(async (target) => {
         const resources = await inspect(target);
-        commit("new work during cleanup");
+        commitEmpty(workspace, "new work during cleanup");
 
         return resources;
       });

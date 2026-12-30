@@ -11,13 +11,10 @@ import { test } from "vitest";
 import { Projects } from "../../../src/core/service/features/projects/projects.ts";
 import { Store } from "../../../src/core/service/features/tasks/storage/store.ts";
 import { Workspaces } from "../../../src/core/service/features/workspaces/workspace.ts";
-import {
-  startSchema,
-  type Task,
-} from "../../../src/core/shared/tasks/model.ts";
 import { listenOnFreePort, testDirectory } from "../../support/helpers.ts";
 import { copyCommittedRepository } from "../../support/repository-test-harness.ts";
 import { serviceEnv } from "../../support/service.ts";
+import { testTask } from "../../support/task.ts";
 
 const exec = promisify(execFile);
 
@@ -42,25 +39,17 @@ test(
     for (const status of ["running", "queued"] as const) {
       const timestamp = new Date().toISOString();
 
-      const task: Task = {
-        ...startSchema.parse({
-          provider: "claude",
-          workspace_strategy: "worktree",
-          description: "Review [input]",
-          repository,
-        }),
+      const task = testTask({
         id: `task_collision_${status}`,
+        repository,
+        workspace_strategy: "worktree",
+        description: "Review [input]",
         title: "Review [input]",
         owner: "owner",
         status,
         created_at: timestamp,
         updated_at: timestamp,
-        created_by: "user",
-        pending_steers: [],
-        queue: [],
-        turn: 1,
-        runtime_ms: 0,
-      };
+      });
 
       store.save(task);
       store.eventOpaque(task, "task.created");

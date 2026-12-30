@@ -1,7 +1,23 @@
-import { scrollChatUp, send, startTask } from "./console-actions.ts";
+import type { Page } from "@playwright/test";
+
+import {
+  scrollChatUp,
+  send,
+  startTask,
+  startTaskWithReply,
+} from "./console-actions.ts";
 import { expect, test, visibleBox } from "./fixtures.ts";
 
 test.use({ reducedMotion: "no-preference" });
+
+/** The second tab stands in for work started by the parent chat. */
+async function startInAnotherTab(page: Page) {
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await startTaskWithReply(other, "Arriving task");
+
+  return other;
+}
 
 test("announce new tasks without moving the reader, then open one with View", async ({
   consolePage: page,
@@ -21,14 +37,7 @@ test("announce new tasks without moving the reader, then open one with View", as
   await composer.focus();
   const position = await history.evaluate((element) => element.scrollTop);
 
-  // Another console stands in for work started by the parent chat.
-  const other = await page.context().newPage();
-  await other.goto(page.url());
-  await startTask(other, "Arriving task");
-
-  await expect(
-    other.getByRole("region", { name: "Chat history" }),
-  ).toContainText("Fixture session turn: 1.");
+  const other = await startInAnotherTab(page);
 
   await page.bringToFront();
 
@@ -52,11 +61,7 @@ test("announce new tasks without moving the reader, then open one with View", as
   await expect(firstView).toBeFocused();
 
   // A newer arrival keeps keyboard focus on View.
-  await startTask(other, "Latest arriving task");
-
-  await expect(
-    other.getByRole("region", { name: "Chat history" }),
-  ).toContainText("Fixture session turn: 1.");
+  await startTaskWithReply(other, "Latest arriving task");
 
   await page.bringToFront();
   await expect(toast).toHaveAccessibleDescription("Latest arriving task");
@@ -84,11 +89,7 @@ test("announce new tasks without moving the reader, then open one with View", as
   const longTitle =
     "Review task synchronization for abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghij";
 
-  await startTask(other, longTitle);
-
-  await expect(
-    other.getByRole("region", { name: "Chat history" }),
-  ).toContainText("Fixture session turn: 1.");
+  await startTaskWithReply(other, longTitle);
 
   await other.close();
   await page.bringToFront();
@@ -153,13 +154,7 @@ test("a new task toast and an undo toast stack at the top without overlapping", 
   await page.setViewportSize({ width: 1280, height: 640 });
   await startTask(page, "Draft the release notes");
 
-  const other = await page.context().newPage();
-  await other.goto(page.url());
-  await startTask(other, "Arriving task");
-
-  await expect(
-    other.getByRole("region", { name: "Chat history" }),
-  ).toContainText("Fixture session turn: 1.");
+  const other = await startInAnotherTab(page);
 
   await other.close();
   await page.bringToFront();

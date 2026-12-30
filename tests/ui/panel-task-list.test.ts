@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { expect } from "vitest";
 
 import { panelSettingsDefaults } from "../../src/core/shared/settings/settings-schema.ts";
@@ -17,8 +16,8 @@ import {
 
 test("task filters show counts and an empty state with a way out", async (t) => {
   const { user } = await setup(t, undefined, { view: "task-list" });
-  assert.ok(screen.getByRole("radio", { name: "All, 1" }));
-  assert.ok(screen.getByRole("radio", { name: "Working, 1" }));
+  screen.getByRole("radio", { name: "All, 1" });
+  screen.getByRole("radio", { name: "Working, 1" });
   assertAbsent(screen.queryByRole("button", { name: "Clear filter" }));
   const search = screen.getByRole("searchbox", { name: "Search tasks" });
   await user.type(search, "zzz");
@@ -32,8 +31,8 @@ test("task filters show counts and an empty state with a way out", async (t) => 
     ["all"],
   );
 
-  assert.ok(screen.getByRole("radio", { name: "All, 0" }));
-  assert.ok(screen.getByText("No tasks match “zzz”."));
+  screen.getByRole("radio", { name: "All, 0" });
+  screen.getByText("No tasks match “zzz”.");
 
   assert.equal(
     screen.getByText("0 of 1").closest("#count")?.textContent,
@@ -69,8 +68,8 @@ test("a chosen filter stays visible after it empties", async (t) => {
     "zzz",
   );
 
-  assert.ok(screen.getByRole("radio", { name: "Working, 0" }));
-  assert.ok(screen.getByText("No tasks match “zzz” in Working."));
+  screen.getByRole("radio", { name: "Working, 0" });
+  screen.getByText("No tasks match “zzz” in Working.");
   await user.click(screen.getByRole("button", { name: "Clear filter" }));
 
   assert.equal(
@@ -194,7 +193,7 @@ test("evidence tabs support keyboard arrows and keep tab focus through refresh",
     ),
   );
 
-  assert.ok(screen.getByText("Task ID"));
+  screen.getByText("Task ID");
 
   const costInfo = screen.getByRole("button", { name: "About estimated cost" });
   await user.hover(costInfo);
@@ -205,7 +204,7 @@ test("evidence tabs support keyboard arrows and keep tab focus through refresh",
 
   // Clicking an info trigger keeps its note open.
   await user.click(costInfo);
-  assert.ok(screen.getByRole("dialog"));
+  screen.getByRole("dialog");
 });
 
 test("the view's panel settings can hide worker icons", async (t) => {

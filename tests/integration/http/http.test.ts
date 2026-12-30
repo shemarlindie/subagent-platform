@@ -19,11 +19,11 @@ import {
 } from "../../../src/core/service/platform/service/health-proof.ts";
 import { PARENT_SUPERVISION_PROTOCOL } from "../../../src/core/shared/tasks/conversation/parent-protocol.ts";
 import { taskDeletionPreviewSchema } from "../../../src/core/shared/tasks/deletion-contract.generated.ts";
-import { startSchema } from "../../../src/core/shared/tasks/model.ts";
 import { now } from "../../../src/core/shared/time.ts";
 import { codexHost } from "../../../src/hosts/codex/service/host.ts";
 import { testDirectory } from "../../support/helpers.ts";
 import { proxy } from "../../support/stdio.ts";
+import { testTask } from "../../support/task.ts";
 import { until } from "../../support/until.ts";
 import {
   httpFixture,
@@ -705,25 +705,18 @@ async function changeService(t: TestContext, prefix: string) {
 
   const base = await serveBuiltPanel(t, c, auth);
 
-  const task = (id: string, owner: string) => ({
-    ...startSchema.parse({
-      provider: "claude",
+  const task = (id: string, owner: string) =>
+    testTask({
+      id,
+      owner,
       repository,
+      title: "test",
       description: "test",
-    }),
-    id,
-    title: "test",
-    owner,
-    status: "completed" as const,
-    created_at: now(),
-    updated_at: now(),
-    created_by: "user" as const,
-    pending_steers: [],
-    queue: [],
-    turn: 0,
-    runtime_ms: 0,
-    instructions: [],
-  });
+      status: "completed",
+      created_at: now(),
+      updated_at: now(),
+      turn: 0,
+    });
 
   // Calls a user tool as the console does, with the owner's session cookie.
   const userTool = async (owner: string, name: string, args: object) => {

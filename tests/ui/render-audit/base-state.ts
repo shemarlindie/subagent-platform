@@ -195,8 +195,6 @@ const COMMANDS = [
 
 /** Serves the tools the scenarios' actions call, changing the data as the service would. */
 function serveActions(transport: FakeTransport) {
-  const read = transport.tool.bind(transport);
-
   const edit = (id: unknown, change: (task: Task) => Partial<Task>) => {
     transport.tasks = transport.tasks.map((task) =>
       task.id === id ? { ...task, ...change(task) } : task,
@@ -205,7 +203,7 @@ function serveActions(transport: FakeTransport) {
     return transport.tasks.find((task) => task.id === id);
   };
 
-  const actions: Record<string, (args: Record<string, unknown>) => unknown> = {
+  transport.handlers = {
     app_list_commands: () => ({ commands: COMMANDS }),
     app_record_timing: () => ({}),
     app_send_message: (args) => {
@@ -244,17 +242,6 @@ function serveActions(transport: FakeTransport) {
 
       return { task_ids: ids };
     },
-  };
-
-  transport.tool = async <T>(
-    name: string,
-    args: Record<string, unknown> = {},
-  ) => {
-    const action = actions[name];
-    if (!action) return read<T>(name, args);
-    transport.calls.push({ name, args });
-
-    return action(args) as T;
   };
 }
 
