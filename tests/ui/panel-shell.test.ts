@@ -112,22 +112,13 @@ test("inline preview expands and collapses while preserving the selected task", 
   assertAbsent(screen.queryByRole("region", { name: "Selected task" }));
 });
 
-test("opening the preview task replaces an older selection outside the list", async (t) => {
+test("opening the inline preview selects its task in a narrow panel", async (t) => {
   const { controller, transport, user } = await setup(t, undefined, {
     displayMode: "inline",
+    wide: false,
   });
 
-  act(() => {
-    controller.applyScope(
-      {
-        panel_scope: { conversation_id: null },
-        panel_selection: { task_id: "older" },
-      },
-      false,
-    );
-  });
-
-  assert.equal(controller.getSnapshot().selected, "older");
+  assert.equal(controller.getSnapshot().selected, undefined);
   assert.equal(screen.getByRole("status").textContent, "1 task · 1 working");
 
   await user.click(
