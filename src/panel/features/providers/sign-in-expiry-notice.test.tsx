@@ -2,17 +2,12 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import { ControllerContext } from "../../app/state/controller-context.tsx";
-import {
-  claudeWorker,
-  setup,
-} from "../../app/state/controller-test-harness.ts";
-import { formatUserDate } from "../../shared/utils/user-date-time.ts";
 import { SignInExpiryNotice } from "./sign-in-expiry-notice.tsx";
 
 test("an idle panel updates the sign-in warning when it starts, returns and expires", (t) => {
   const day = 86_400_000;
   vi.useFakeTimers();
+  vi.setSystemTime(Date.UTC(2026, 0, 1));
 
   t.onTestFinished(() => {
     cleanup();
@@ -20,17 +15,17 @@ test("an idle panel updates the sign-in warning when it starts, returns and expi
     vi.useRealTimers();
   });
 
-  const { controller } = setup();
-  const worker = claudeWorker(true);
+  const host = { locale: "en-US", timeZone: "UTC" };
 
   const notice = (credential_expires_at?: string) => {
-    const readiness = { ready: true, details: {}, credential_expires_at };
+    const worker = {
+      provider: "claude",
+      profiles: [],
+      capabilities: {},
+      readiness: { ready: true, details: {}, credential_expires_at },
+    };
 
-    return (
-      <ControllerContext.Provider value={controller}>
-        <SignInExpiryNotice worker={{ ...worker, readiness }} />
-      </ControllerContext.Provider>
-    );
+    return <SignInExpiryNotice worker={worker} host={host} />;
   };
 
   const view = render(notice());
@@ -38,12 +33,8 @@ test("an idle panel updates the sign-in warning when it starts, returns and expi
   view.rerender(notice("invalid"));
   expect(view.queryByRole("status")).toBeNull();
 
-  const inDays = (days: number) =>
-    new Date(Date.now() + days * day).toISOString();
-
-  view.rerender(notice(inDays(11)));
-  const endsAt = inDays(40);
-  view.rerender(notice(endsAt));
+  view.rerender(notice("2026-01-12T00:00:00Z"));
+  view.rerender(notice("2026-02-10T00:00:00Z"));
 
   const advance = (ms: number) =>
     act(() => {
@@ -59,9 +50,7 @@ test("an idle panel updates the sign-in warning when it starts, returns and expi
   expect(view.queryByRole("status")).toBeNull();
   advance(day);
 
-  expect(view.getByRole("status").textContent).toContain(
-    formatUserDate(endsAt, controller.getSnapshot().host),
-  );
+  expect(view.getByRole("status").textContent).toContain("Feb 10, 2026");
 
   advance(9 * day);
   expect(view.getByRole("status").textContent).toContain("may have ended");

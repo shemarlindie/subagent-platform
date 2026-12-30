@@ -9,7 +9,7 @@ import { SignInExpiryNotice } from "./sign-in-expiry-notice.tsx";
  * Claude Code CLI, and warns when a worker's sign-in ends soon.
  */
 export function WorkerReadinessNotice() {
-  const workers = useSnapshot((state) => state.workers);
+  const { workers, host } = useSnapshot(["workers", "host"]);
 
   const unready = workers.flatMap(({ provider, readiness }) =>
     readiness?.ready === false ? [{ provider, readiness }] : [],
@@ -30,7 +30,7 @@ export function WorkerReadinessNotice() {
         </div>
       )}
       {workers.map((worker) => (
-        <SignInExpiryNotice key={worker.provider} worker={worker} />
+        <SignInExpiryNotice key={worker.provider} worker={worker} host={host} />
       ))}
     </>
   );

@@ -1,16 +1,20 @@
 import { useEffect, useReducer } from "react";
 
-import { useSnapshot } from "../../app/state/controller-context.tsx";
 import { Button } from "../../shared/components/button/button.tsx";
 import { Presence } from "../../shared/components/motion/presence.tsx";
 import { Notice } from "../../shared/components/notice/notice.tsx";
 import { useDocumentVisible } from "../../shared/utils/use-document-visible.ts";
+import type { UserDateTimePreferences } from "../../shared/utils/user-date-time.ts";
 import { signInWarning } from "./sign-in-expiry.ts";
 import type { Worker } from "./types.ts";
 import { useSignInExpiryDismissal } from "./use-sign-in-expiry-dismissal.ts";
 
-export function SignInExpiryNotice({ worker }: { worker: Worker }) {
-  const host = useSnapshot((state) => state.host);
+interface SignInExpiryNoticeProps {
+  worker: Worker;
+  host: UserDateTimePreferences;
+}
+
+export function SignInExpiryNotice({ worker, host }: SignInExpiryNoticeProps) {
   const { hiddenUntil, dismiss } = useSignInExpiryDismissal(worker.provider);
   const { next, notice } = signInWarning(worker, hiddenUntil, host);
   const visible = useDocumentVisible();
