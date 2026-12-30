@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { expect, test, vi } from "vitest";
 
 import type { ChatItem } from "../../../../core/shared/tasks/conversation/chat.ts";

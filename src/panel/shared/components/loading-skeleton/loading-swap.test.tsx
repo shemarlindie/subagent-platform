@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -38,7 +37,7 @@ test("skips the skeleton when a request resolves before its delay", () => {
   const view = render(panel(true));
 
   if (!LOADING_SKELETON_CONFIG.delay) {
-    expect(view.getByRole("status", { name: "Loading records" })).toBeTruthy();
+    view.getByRole("status", { name: "Loading records" });
 
     return;
   }
@@ -58,7 +57,7 @@ test("skips the skeleton when a request resolves before its delay", () => {
 
   expect(view.queryByRole("status", { name: "Loading records" })).toBeNull();
   expect(view.container.querySelector(".loading-swap-skeleton")).toBeNull();
-  expect(view.getByText("Loaded records")).toBeTruthy();
+  view.getByText("Loaded records");
 });
 
 test("shows the labeled skeleton after the configured delay and hands off accessibly", () => {
@@ -71,14 +70,14 @@ test("shows the labeled skeleton after the configured delay and hands off access
   const skeleton = view.container.querySelector(".loading-swap-skeleton");
   const content = view.container.querySelector(".loading-swap-content");
 
-  expect(view.getByRole("status", { name: "Loading records" })).toBeTruthy();
+  view.getByRole("status", { name: "Loading records" });
   expect(root?.getAttribute("aria-busy")).toBe("true");
   expect(content?.getAttribute("aria-hidden")).toBe("true");
   expect(content?.hasAttribute("inert")).toBe(true);
 
   view.rerender(panel(false));
 
-  expect(view.getByRole("status", { name: "Loading records" })).toBeTruthy();
+  view.getByRole("status", { name: "Loading records" });
   expect(root?.getAttribute("aria-busy")).toBe("true");
   expect(content?.getAttribute("aria-hidden")).toBe("true");
   expect(skeleton?.getAttribute("aria-hidden")).toBeNull();
@@ -88,7 +87,7 @@ test("shows the labeled skeleton after the configured delay and hands off access
       vi.advanceTimersByTime(LOADING_SKELETON_CONFIG.minimumVisible - 1);
     });
 
-    expect(view.getByRole("status", { name: "Loading records" })).toBeTruthy();
+    view.getByRole("status", { name: "Loading records" });
   }
 
   act(() => {
@@ -101,7 +100,7 @@ test("shows the labeled skeleton after the configured delay and hands off access
   expect(skeleton?.hasAttribute("inert")).toBe(true);
   expect(content?.getAttribute("aria-hidden")).toBeNull();
   expect(content?.hasAttribute("inert")).toBe(false);
-  expect(view.getByText("Loaded records")).toBeTruthy();
+  view.getByText("Loaded records");
 });
 
 test("removes the outgoing skeleton after its minimum dwell with reduced motion", () => {

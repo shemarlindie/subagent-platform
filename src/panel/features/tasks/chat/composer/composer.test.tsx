@@ -1,6 +1,11 @@
-// @vitest-environment jsdom
 import { Tooltip } from "@base-ui/react/tooltip";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { SendRejectedError } from "../../../../../core/shared/tasks/conversation/send-errors.ts";
@@ -16,6 +21,23 @@ import { hostUiState } from "../../../../app/view-state.ts";
 import { memoryStorage } from "../../../../shared/utils/dom-test-harness.ts";
 import type { DraftFile } from "../../../attachments/draft-file.ts";
 import { Composer } from "./composer.tsx";
+
+function composerControls(name: string) {
+  return {
+    input: screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Message",
+    }),
+    send: screen.getByRole<HTMLButtonElement>("button", { name }),
+  };
+}
+
+function expectIdle(input: HTMLElement) {
+  expect(screen.queryByText("Sending…")).toBeNull();
+
+  expect(input.closest(".chat-composer")?.getAttribute("aria-busy")).not.toBe(
+    "true",
+  );
+}
 
 function setup(persistence?: UiStatePersistence) {
   onTestFinished(cleanup);
@@ -47,11 +69,7 @@ function setup(persistence?: UiStatePersistence) {
 
   const view = render(panel());
 
-  const input = view.getByRole("textbox", {
-    name: "Message",
-  }) as HTMLTextAreaElement;
-
-  const send = view.getByRole("button", { name: "Send" }) as HTMLButtonElement;
+  const { input, send } = composerControls("Send");
 
   const reopen = () => {
     opening++;
@@ -116,7 +134,7 @@ test("a slow send blocks duplicates and keeps another panel's newer reply", asyn
   expect(send.disabled).toBe(true);
   expect(input.disabled).toBe(false);
   expect(input.value).toBe("Follow up");
-  expect(view.getByText("Sending…")).toBeTruthy();
+  view.getByText("Sending…");
 
   expect(input.closest(".chat-composer")?.getAttribute("aria-busy")).toBe(
     "true",
@@ -131,11 +149,7 @@ test("a slow send blocks duplicates and keeps another panel's newer reply", asyn
   expect(other?.read("task", "task-1")).toBe("New reply");
   expect(reload).toHaveBeenCalledOnce();
   expect(input.value).toBe("");
-  expect(view.queryByText("Sending…")).toBeNull();
-
-  expect(input.closest(".chat-composer")?.getAttribute("aria-busy")).not.toBe(
-    "true",
-  );
+  expectIdle(input);
 
   await enter();
   expect(tool).toHaveBeenCalledOnce();
@@ -164,18 +178,12 @@ test.each([false, true])(
     await enter();
     reopen();
 
-    const input = view.getByRole("textbox", {
-      name: "Message",
-    }) as HTMLTextAreaElement;
-
-    const send = view.getByRole("button", {
-      name: "Sending…",
-    }) as HTMLButtonElement;
+    const { input, send } = composerControls("Sending…");
 
     expect(input.value).toBe("Original message");
     expect(send.disabled).toBe(true);
     expect(input.disabled).toBe(false);
-    expect(view.getByText("Sending…")).toBeTruthy();
+    view.getByText("Sending…");
 
     expect(input.closest(".chat-composer")?.getAttribute("aria-busy")).toBe(
       "true",
@@ -194,11 +202,7 @@ test.each([false, true])(
     await acknowledge();
 
     const expected = editAfterReopen ? "New draft after reopening" : "";
-    expect(view.queryByText("Sending…")).toBeNull();
-
-    expect(input.closest(".chat-composer")?.getAttribute("aria-busy")).not.toBe(
-      "true",
-    );
+    expectIdle(input);
 
     expect(input.value).toBe(expected);
 
@@ -230,20 +234,10 @@ test.each(["before rejection", "after rejection"])(
 
     if (reopenWhen === "after rejection") reopen();
 
-    const input = view.getByRole("textbox", {
-      name: "Message",
-    }) as HTMLTextAreaElement;
-
-    const send = view.getByRole("button", {
-      name: "Send",
-    }) as HTMLButtonElement;
+    const { input, send } = composerControls("Send");
 
     expect(view.getByRole("alert").textContent).toBe("Send unavailable");
-    expect(view.queryByText("Sending…")).toBeNull();
-
-    expect(input.closest(".chat-composer")?.getAttribute("aria-busy")).not.toBe(
-      "true",
-    );
+    expectIdle(input);
 
     expect(input.value).toBe("Retain this draft");
     expect(send.disabled).toBe(false);
@@ -260,7 +254,7 @@ test.each(["before rejection", "after rejection"])(
 
     expect(tool).toHaveBeenCalledTimes(2);
     expect(view.queryByRole("alert")).toBeNull();
-    expect(view.getByText("Sending…")).toBeTruthy();
+    view.getByText("Sending…");
 
     await act(async () => {
       retry.reject(new SendRejectedError("Retry unavailable"));
@@ -293,7 +287,7 @@ test("a message sent while a file loads goes out with it", async () => {
   await attach([file]);
   await enter();
   expect(tool).not.toHaveBeenCalled();
-  expect(view.getByText("Sending…")).toBeTruthy();
+  view.getByText("Sending…");
 
   await attach([{ ...file, upload }]);
   expect(tool.mock.lastCall?.[1]?.attachments).toEqual([upload]);
@@ -318,7 +312,7 @@ test("a file that fails to load stops the send and keeps the draft", async () =>
   expect(tool).not.toHaveBeenCalled();
   expect(input.value).toBe("Review this");
   expect(view.queryByText("Sending…")).toBeNull();
-  expect(view.getByText(/Nothing was sent/)).toBeTruthy();
+  view.getByText(/Nothing was sent/);
 });
 
 function setupTimedSend() {
@@ -388,7 +382,7 @@ test("a timed out send reuses its ID until a same-named file replaces the attach
     await flush();
   });
 
-  expect(view.getByRole("button", { name: "Remove notes.txt" })).toBeTruthy();
+  view.getByRole("button", { name: "Remove notes.txt" });
   expect(input.value).toBe("Keep this message");
   expect(send.disabled).toBe(true);
   expect(controller.getSnapshot().busy).toBe(true);

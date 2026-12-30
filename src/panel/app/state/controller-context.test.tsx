@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { act, cleanup, render } from "@testing-library/react";
 import { expect, onTestFinished, test, vi } from "vitest";
 
@@ -60,7 +59,7 @@ test("rerenders only when a selected field changes", () => {
 
   patch({ search: "b" });
   expect(renders).toBe(2);
-  expect(view.getByText("b 0")).toBeTruthy();
+  view.getByText("b 0");
 });
 
 test("compares plain objects one level deep", () => {
@@ -77,7 +76,6 @@ test("compares plain objects one level deep", () => {
 test("warns when a selector builds a new value for the same snapshot", () => {
   onTestFinished(cleanup);
   const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  onTestFinished(() => warn.mockRestore());
   const { controller } = store({ tasks: [] });
 
   function Probe() {

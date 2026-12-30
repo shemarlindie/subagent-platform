@@ -1,6 +1,3 @@
-// @vitest-environment jsdom
-import assert from "node:assert/strict";
-
 import {
   act,
   cleanup,
@@ -8,8 +5,9 @@ import {
   render,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
+import { getElement, stubProperty } from "../shared/utils/dom-test-harness.ts";
 import { TaskLayout, useTaskRail } from "./task-layout.tsx";
 
 const storageKey = "dw_task_list_width";
@@ -133,14 +131,10 @@ function setup(initialNarrow = false) {
   };
 }
 
-function list(container: HTMLElement) {
-  const element = container.querySelector<HTMLElement>("#task-rail");
-  assert.ok(element);
+const list = (container: HTMLElement) =>
+  getElement<HTMLElement>(container, "#task-rail");
 
-  return element;
-}
-
-test("the real panel library restores the saved width and persists keyboard resizing within bounds", async () => {
+test("the task list restores the saved width and persists keyboard resizing within bounds", async () => {
   localStorage.setItem(storageKey, "350");
   const { separator, rail } = setup();
 
@@ -230,8 +224,8 @@ test("narrow mode disables resizing and keeps both child trees mounted across br
 test("an initially narrow layout disables the group without dropping its children", () => {
   const { separator, rail, getByRole } = setup(true);
 
-  expect(getByRole("textbox", { name: "Task search" })).toBeTruthy();
-  expect(getByRole("main")).toBeTruthy();
+  getByRole("textbox", { name: "Task search" });
+  getByRole("main");
   const initialWidth = rail.offsetWidth;
 
   fireEvent.keyDown(separator, { key: "ArrowRight" });
@@ -244,7 +238,7 @@ test("Enter hides the list without losing its width, and after a reload Enter re
 
   fireEvent.keyDown(first.separator, { key: "Enter" });
   await waitFor(() => expect(first.rail.offsetWidth).toBe(0));
-  expect(first.getByRole("button", { name: "Show task list" })).toBeTruthy();
+  first.getByRole("button", { name: "Show task list" });
   // Keyboard and screen reader users must not reach the hidden list.
   expect(list(first.container).hidden).toBe(true);
   expect(list(first.container).hasAttribute("inert")).toBe(true);
@@ -257,7 +251,7 @@ test("Enter hides the list without losing its width, and after a reload Enter re
   expect(second.rail.offsetWidth).toBe(0);
   fireEvent.keyDown(second.separator, { key: "Enter" });
   await waitFor(() => expect(second.rail.offsetWidth).toBeCloseTo(350));
-  expect(second.getByRole("button", { name: "Hide task list" })).toBeTruthy();
+  second.getByRole("button", { name: "Hide task list" });
   expect(localStorage.getItem(collapsedKey)).toBeNull();
 });
 
@@ -276,19 +270,9 @@ test("clicking the collapsed divider reopens the list, but the click ending a co
 });
 
 test("the toggle eases the list closed, keeping it visible but out of reach until the motion ends", async () => {
-  // jsdom has no Web Animations API, so the panel skips motion unless it appears available.
-  Object.defineProperty(HTMLElement.prototype, "animate", {
-    configurable: true,
-    value: vi.fn(),
-  });
-
-  onTestFinished(() => {
-    Reflect.deleteProperty(HTMLElement.prototype, "animate");
-  });
-
+  stubProperty(HTMLElement.prototype, "animate", vi.fn());
   const { container, getByRole, rail } = setup();
-  const shell = container.querySelector<HTMLElement>(".shell");
-  assert.ok(shell);
+  const shell = getElement(container, ".shell");
 
   fireEvent.click(getByRole("button", { name: "Hide task list" }));
 

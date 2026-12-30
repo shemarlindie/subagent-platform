@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import { cleanup, fireEvent, render } from "@testing-library/react";
@@ -73,7 +72,7 @@ test("an unavailable sandbox can only be turned off", () => {
   assert.equal(control.getAttribute("aria-checked"), "true");
   fireEvent.click(control);
   assert.equal(control.getAttribute("aria-checked"), "false");
-  assert.ok(view.getByText(sandbox.unavailable));
+  view.getByText(sandbox.unavailable);
   assert.ok(control.hasAttribute("data-disabled"));
 });
 
@@ -99,7 +98,7 @@ test("a Codex Reviewer shows its required mode and any policy block", () => {
 
   assert.match(field.textContent ?? "", /Read only \(required by role\)/);
   assert.ok(field.matches(":disabled"));
-  assert.ok(view.getByText(reason));
+  view.getByText(reason);
 });
 
 test("an unfamiliar worker supplies its native permissions and budget presentation", () => {

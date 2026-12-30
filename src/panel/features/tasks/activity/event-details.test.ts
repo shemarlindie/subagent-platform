@@ -718,7 +718,7 @@ test("original response details release results on close and ignore replies for 
     });
 
   await waitFor(() => expect(pending).toHaveLength(1));
-  expect(view.getByText("Loading original response…")).toBeTruthy();
+  view.getByText("Loading original response…");
   await toggle(false);
 
   await act(async () =>
@@ -740,7 +740,7 @@ test("original response details release results on close and ignore replies for 
 
   expect(view.container.textContent).not.toContain("stale-task");
   await act(async () => settle(2, { available: false }));
-  expect(view.getByText("Original response unavailable.")).toBeTruthy();
+  view.getByText("Original response unavailable.");
   await toggle(false);
 
   expect(

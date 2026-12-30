@@ -1,6 +1,5 @@
-// @vitest-environment jsdom
 import { cleanup, render, within } from "@testing-library/react";
-import { expect, onTestFinished, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import type {
   TaskDeletionPreview,
@@ -9,6 +8,8 @@ import type {
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import { setup as setupController } from "../../../app/state/controller-test-harness.ts";
 import { TaskDeletionDetails } from "./task-deletion-details.tsx";
+
+afterEach(cleanup);
 
 function removalDetails(tasks: TaskDeletionPreview["tasks"]) {
   const preview = {
@@ -48,8 +49,6 @@ test.each([
 ] satisfies TaskSessionDeletionTarget[])(
   "retry lists only remaining local resources for $provider",
   (session) => {
-    onTestFinished(cleanup);
-
     const view = removalDetails([
       {
         id: "task",
@@ -66,7 +65,7 @@ test.each([
       counts.getAllByRole("listitem").map((item) => item.textContent),
     ).toEqual(["1 task", "1 branch"]);
 
-    expect(view.getByText("Provider session already removed")).toBeTruthy();
+    view.getByText("Provider session already removed");
 
     expect(
       view.queryByText(/including any added before deletion finishes/),
@@ -77,7 +76,7 @@ test.each([
     );
 
     expect(resources.getAllByRole("listitem")).toHaveLength(1);
-    expect(resources.getByText("task/example")).toBeTruthy();
+    resources.getByText("task/example");
 
     if (session.tree) {
       const removed = within(
@@ -86,15 +85,13 @@ test.each([
         }),
       );
 
-      expect(removed.getByText("root")).toBeTruthy();
-      expect(removed.getByText("child")).toBeTruthy();
+      removed.getByText("root");
+      removed.getByText("child");
     }
   },
 );
 
 test("mixed retry keeps whole-tree consent for the remaining live tree", () => {
-  onTestFinished(cleanup);
-
   const tasks = ["gone", "live"].map((id) => ({
     id,
     title: id,
@@ -114,17 +111,14 @@ test("mixed retry keeps whole-tree consent for the remaining live tree", () => {
   const view = removalDetails(tasks);
 
   const counts = within(view.getByRole("list", { name: "Will be removed" }));
-  expect(counts.getByText("1 session tree")).toBeTruthy();
+  counts.getByText("1 session tree");
 
-  expect(
-    view.getByText(/including any added before deletion finishes/),
-  ).toBeTruthy();
+  view.getByText(/including any added before deletion finishes/);
 
   expect(view.getAllByText("Provider session already removed")).toHaveLength(1);
 });
 
 test("pending work of tasks the panel hasn't listed comes from the preview", () => {
-  onTestFinished(cleanup);
   const target = { title: "Example", repository: "/repo" };
 
   const view = removalDetails([

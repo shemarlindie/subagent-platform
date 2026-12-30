@@ -1,4 +1,4 @@
-import { onTestFinished } from "vitest";
+import { onTestFinished, vi } from "vitest";
 
 /** The first element matching `selector`, failing the test when there is none. */
 export function getElement<E extends Element = Element>(
@@ -63,7 +63,11 @@ export function captureAnimations() {
     HTMLElement.prototype,
     "animate",
     function (this: HTMLElement, frames: Keyframe[]) {
-      const animation = { onfinish: null, playState: "running", cancel() {} };
+      const animation = {
+        onfinish: null,
+        playState: "running",
+        cancel: vi.fn(),
+      };
 
       calls.push({ element: this, frames, animation });
 

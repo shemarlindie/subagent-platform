@@ -1,12 +1,14 @@
-// @vitest-environment jsdom
 import userEvent from "@testing-library/user-event";
-import { assert, expect, it, vi } from "vitest";
+import { assert, beforeEach, expect, it } from "vitest";
 
 import type { ChatChild } from "../../../../core/shared/tasks/conversation/child-chat.ts";
 import { steps } from "../../../../core/shared/tasks/plan-test-harness.ts";
+import { stubProperty } from "../../../shared/utils/dom-test-harness.ts";
 import { setup } from "./chat-panel-test-harness.ts";
 
-HTMLElement.prototype.scrollIntoView = vi.fn();
+beforeEach(() =>
+  stubProperty(HTMLElement.prototype, "scrollIntoView", () => {}),
+);
 
 const child = (id: string, eventId: number, text: string): ChatChild => ({
   kind: "child",
@@ -114,7 +116,7 @@ it("keeps the inspected history and focus as children finish and resume", async 
 
   updateChat([recovered, blue]);
   expect(document.activeElement).toBe(link);
-  expect(view.getByText("Checking amber")).toBeTruthy();
+  view.getByText("Checking amber");
   amber.focus();
   await user.keyboard(" ");
   expect(amber.textContent).toContain("Reading [amber]");

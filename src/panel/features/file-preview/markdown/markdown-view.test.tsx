@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -10,12 +9,6 @@ import type { Controller } from "../../../app/state/controller.ts";
 import { FileLinkContext } from "./file-link-context.ts";
 import { linkKind } from "./link-kind.ts";
 import { MarkdownView } from "./markdown-view.tsx";
-
-Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
-  configurable: true,
-  writable: true,
-  value: true,
-});
 
 afterEach(cleanup);
 
@@ -67,7 +60,8 @@ test("file links open their path without a line suffix where a view opens files"
   );
 
   const names = ["a", "b", "c", "d", "e", "drive", "backslash", "share"];
-  for (const name of names) fireEvent.click(screen.getByText(name));
+  const user = userEvent.setup();
+  for (const name of names) await user.click(screen.getByText(name));
 
   // Each link is idle again once its open settles.
   await vi.waitFor(() =>
@@ -119,7 +113,7 @@ test("fenced code copies its source text without highlight markup", async () => 
   const copy = screen.getByRole("button", { name: "Copy code" });
 
   // The header names the fence's language.
-  expect(screen.getByText("ts")).toBeTruthy();
+  screen.getByText("ts");
 
   await user.click(copy);
   await screen.findByRole("button", { name: "Copy code — copied" });
@@ -214,14 +208,14 @@ test("images show their alt text and never load", () => {
     <MarkdownView content="![Diagram](diagram.png) ![Remote](https://x.dev/a.png) ![](data:image/png;base64,AAAA)" />,
   );
 
-  expect(screen.getByText("Diagram")).toBeTruthy();
+  screen.getByText("Diagram");
 
   // A remote image's URL could carry data out of the panel.
   expect(screen.getByText("Remote").getAttribute("title")).toBe(
     "https://x.dev/a.png",
   );
 
-  expect(screen.getByText("Image")).toBeTruthy();
+  screen.getByText("Image");
   expect(container.querySelector("img")).toBeNull();
 });
 

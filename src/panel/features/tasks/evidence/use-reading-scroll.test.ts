@@ -241,7 +241,7 @@ test("a pinned reader who scrolls away before its event stops following updates"
   view.rerender(createElement(Chat, { reading, items: [...items, "g"] }));
 
   assert.equal(viewport.scrollTop, 250);
-  assert.ok(view.getByRole("button", { name: "Scroll to latest message" }));
+  view.getByRole("button", { name: "Scroll to latest message" });
 });
 
 /** Model a running row collapse that can clamp the scroll position. */
@@ -784,7 +784,7 @@ test("chat waits for loaded history before restoring a saved position", () => {
 
   view.rerender(createElement(Chat, { reading, items, ready: true }));
   assert.equal(view.getByTestId("chat").scrollTop, 125);
-  assert.ok(view.getByRole("button", { name: "Scroll to latest message" }));
+  view.getByRole("button", { name: "Scroll to latest message" });
 });
 
 test("stacked chat restores its anchor through the inspector's shared scroller", () => {

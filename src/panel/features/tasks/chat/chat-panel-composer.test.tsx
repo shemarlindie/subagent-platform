@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import assert from "node:assert/strict";
 
 import { act, fireEvent, waitFor } from "@testing-library/react";
@@ -23,7 +22,7 @@ test("Stop explains a pending shutdown", async () => {
   tool.mockReturnValue(stopping.promise);
 
   fireEvent.click(view.getByRole("button", { name: "Stop the turn" }));
-  expect(view.getByText("Stopping the current turn…")).toBeTruthy();
+  view.getByText("Stopping the current turn…");
 
   expect(
     (view.getByRole("button", { name: "Stop the turn" }) as HTMLButtonElement)
@@ -131,7 +130,7 @@ test("on an idle task, Enter sends the message, which starts the next turn", asy
   fireEvent.keyDown(composer, { key: "Tab" });
   fireEvent.keyDown(composer, { key: "Escape" });
   assert.equal(tool.mock.calls.length, 1);
-  assert.ok(view.getByRole("button", { name: "Send" }));
+  view.getByRole("button", { name: "Send" });
 });
 
 test("Ctrl+Enter queues while the worker waits for input", async () => {
@@ -250,10 +249,7 @@ test("Stop moves continuously between expanded and collapsed composer layouts an
     );
 
   const assertSingleStop = () => {
-    assert.equal(
-      view.getAllByRole("button", { name: "Stop the turn" }).length,
-      1,
-    );
+    view.getByRole("button", { name: "Stop the turn" });
 
     assert.equal(
       view.container.querySelectorAll('[data-action="stop"]').length,
@@ -261,26 +257,18 @@ test("Stop moves continuously between expanded and collapsed composer layouts an
     );
   };
 
-  assertSingleStop();
-  animations.length = 0;
-  fireEvent.click(view.getByRole("button", { name: "Hide composer" }));
-  assertSingleStop();
-  const [hideStop] = stopAnimations();
-  assert.equal(stopAnimations().length, 1);
-  assert.ok(hideStop);
+  const toggleAndStop = (name: string) => {
+    animations.length = 0;
+    fireEvent.click(view.getByRole("button", { name }));
+    assertSingleStop();
+    expect(stopAnimations()).toHaveLength(1);
+    fireEvent.click(view.getByRole("button", { name: "Stop the turn" }));
+  };
 
-  fireEvent.click(view.getByRole("button", { name: "Stop the turn" }));
-
+  assertSingleStop();
+  toggleAndStop("Hide composer");
   await waitFor(() => assert.equal(tool.mock.calls.length, 1));
-
-  animations.length = 0;
-  fireEvent.click(view.getByRole("button", { name: "Show composer" }));
-  assertSingleStop();
-  const [showStop] = stopAnimations();
-  assert.equal(stopAnimations().length, 1);
-  assert.ok(showStop);
-
-  fireEvent.click(view.getByRole("button", { name: "Stop the turn" }));
+  toggleAndStop("Show composer");
 
   await waitFor(() =>
     expect(sent(tool)).toEqual([
@@ -297,8 +285,8 @@ test("composer visibility is remembered separately for each task", () => {
   fireEvent.click(view.getByRole("button", { name: "Hide composer" }));
 
   updateTask({ id: "task-2" });
-  assert.ok(view.getByRole("textbox", { name: "Message" }));
-  assert.ok(view.getByRole("button", { name: "Hide composer" }));
+  view.getByRole("textbox", { name: "Message" });
+  view.getByRole("button", { name: "Hide composer" });
 
   updateTask({ id: "task-1" });
   expect(view.queryByRole("textbox", { name: "Message" })).toBeNull();
@@ -320,10 +308,10 @@ test("an empty question starts with the composer collapsed and offers fallback r
   });
 
   expect(view.queryByRole("textbox", { name: "Message" })).toBeNull();
-  expect(view.getByRole("button", { name: "Show composer" })).toBeTruthy();
-  expect(view.getByRole("button", { name: "Stop the turn" })).toBeTruthy();
+  view.getByRole("button", { name: "Show composer" });
+  view.getByRole("button", { name: "Stop the turn" });
   expect(tool).not.toHaveBeenCalled();
-  expect(view.getByRole("button", { name: "Review request" })).toBeTruthy();
+  view.getByRole("button", { name: "Review request" });
 });
 
 test("permission requests auto-hide the composer and restore its draft afterwards", () => {
@@ -339,7 +327,7 @@ test("permission requests auto-hide the composer and restore its draft afterward
   type("Saved draft");
   updateTask({ status: "waiting", pending_input: pending });
   expect(view.queryByRole("textbox", { name: "Message" })).toBeNull();
-  assert.ok(view.getByRole("button", { name: "Stop the turn" }));
+  view.getByRole("button", { name: "Stop the turn" });
 
   fireEvent.click(view.getByRole("button", { name: "Show composer (draft)" }));
 
@@ -364,11 +352,11 @@ test("question toggles preserve the ordinary composer's hidden preference", () =
 
   updateTask({ status: "waiting", pending_input: pending });
   fireEvent.click(view.getByRole("button", { name: "Show composer" }));
-  assert.ok(view.getByRole("textbox", { name: "Message" }));
+  view.getByRole("textbox", { name: "Message" });
 
   updateTask({ status: "running", pending_input: undefined });
   expect(view.queryByRole("textbox", { name: "Message" })).toBeNull();
-  assert.ok(view.getByRole("button", { name: "Show composer" }));
+  view.getByRole("button", { name: "Show composer" });
 });
 
 test.each([false, true])(
@@ -392,7 +380,6 @@ test.each([false, true])(
 
 test("questions collapse the composer while preserving its draft and Stop action", async () => {
   const focus = vi.spyOn(HTMLElement.prototype, "focus");
-  onTestFinished(() => focus.mockRestore());
   const chat = setup({ status: "running" });
   const { tool, view, type, updateTask } = chat;
   type("Keep this draft");
@@ -405,7 +392,6 @@ test("questions collapse the composer while preserving its draft and Stop action
 
   const controlled = controlledElement(show);
 
-  assert.ok(controlled);
   fireEvent.click(show);
 
   const composer = view.getByRole("textbox", { name: "Message" });
@@ -454,6 +440,6 @@ test("questions collapse the composer while preserving its draft and Stop action
 
   assert.equal(chat.composer.value, "After the answer");
 
-  assert.ok(view.getByRole("button", { name: "Steer" }));
-  assert.ok(view.getByRole("button", { name: "Hide composer" }));
+  view.getByRole("button", { name: "Steer" });
+  view.getByRole("button", { name: "Hide composer" });
 });

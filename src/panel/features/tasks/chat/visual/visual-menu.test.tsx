@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { Tooltip } from "@base-ui/react/tooltip";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -96,7 +95,7 @@ test("the menu saves the visual as a page, notes a host that can't save, and cop
 
   await choose("Copy code");
   expect(await navigator.clipboard.readText()).toBe(latest.content);
-  expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+  screen.getByRole("button", { name: "Copied" });
 });
 
 test("an open menu offers a PNG when the current version can draw one", async () => {
@@ -108,10 +107,10 @@ test("an open menu offers a PNG when the current version can draw one", async ()
 
   rerender(item);
   expect(screen.queryByRole("menuitem", { name: /PNG/ })).toBeNull();
-  expect(screen.getByRole("menuitem", { name: /HTML/ })).toBeTruthy();
+  screen.getByRole("menuitem", { name: /HTML/ });
 
   rerender(sized);
-  expect(await screen.findByRole("menuitem", { name: /PNG/ })).toBeTruthy();
+  await screen.findByRole("menuitem", { name: /PNG/ });
 });
 
 test("an image visual saves with its own bytes and format, and opens", async () => {

@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
@@ -8,12 +8,6 @@ import type { Snapshot } from "../../../app/state/types.ts";
 import { FileCitationContext } from "../../file-preview/markdown/file-link-context.ts";
 import { MarkdownView } from "../../file-preview/markdown/markdown-view.tsx";
 import { useHostFileOpener } from "./use-task-file-opener.ts";
-
-Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
-  configurable: true,
-  writable: true,
-  value: true,
-});
 
 afterEach(cleanup);
 
@@ -65,13 +59,13 @@ function renderReply(state: Partial<Snapshot>) {
 test("Codex file citations open their own paths, and a declined open is reported", async () => {
   const { openFile, reportActionFailure } = renderReply({});
 
-  fireEvent.click(
+  await userEvent.click(
     screen.getByRole("button", {
       name: "request-1-waiver-built-for-chatgpt-hackathon-cereb.pdf",
     }),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "cache.md" }));
+  await userEvent.click(screen.getByRole("button", { name: "cache.md" }));
 
   await vi.waitFor(() =>
     expect(reportActionFailure).toHaveBeenCalledWith(
@@ -89,10 +83,10 @@ test("Codex file citations open their own paths, and a declined open is reported
   expect(screen.getByText(/^:codex-file-citation/).tagName).toBe("CODE");
 });
 
-test("a service in WSL has its files opened by their Windows paths", () => {
+test("a service in WSL has its files opened by their Windows paths", async () => {
   const { openFile } = renderReply({ wsl: { distro: "Ubuntu", drives: [] } });
 
-  fireEvent.click(screen.getByRole("button", { name: "cache.md" }));
+  await userEvent.click(screen.getByRole("button", { name: "cache.md" }));
 
   expect(openFile).toHaveBeenCalledWith(
     "\\\\wsl.localhost\\Ubuntu\\tmp\\notes\\cache.md",
