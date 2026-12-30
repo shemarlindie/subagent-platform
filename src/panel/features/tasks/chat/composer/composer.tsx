@@ -1,7 +1,6 @@
 import {
   useEffect,
   useEffectEvent,
-  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -17,9 +16,6 @@ import { Button } from "../../../../shared/components/button/button.tsx";
 import { IconButton } from "../../../../shared/components/button/icon-button.tsx";
 import { Icon } from "../../../../shared/components/icons/icons.tsx";
 import { LoadingSpinner } from "../../../../shared/components/loading-spinner/loading-spinner.tsx";
-import { MOTION } from "../../../../shared/components/motion/motion-utils.ts";
-import { useAnimatedHeight } from "../../../../shared/components/motion/use-animated-height.ts";
-import { useListMotion } from "../../../../shared/components/motion/use-list-motion.ts";
 import { TooltipWrapper } from "../../../../shared/components/tooltip.tsx";
 import { FormFieldError } from "../../../../shared/forms/form-field-error.tsx";
 import { FormFieldHint } from "../../../../shared/forms/form-field-hint.tsx";
@@ -29,10 +25,13 @@ import { DraftAttachments } from "../../../attachments/draft-attachments.tsx";
 import { useDraftFiles } from "../../../attachments/use-draft-files.ts";
 import { providerName } from "../../../providers/provider-name.ts";
 import { composerMode, spentBudget } from "../chat-model.ts";
+import { ChatWorking } from "../chat-working.tsx";
+import { MessageQueue } from "../queue/message-queue.tsx";
 import { CommandMenu } from "./command-menu.tsx";
 import { composerLabels, expandLabel, sendBlock } from "./composer-labels.ts";
 import { sendDraft, stopTurn, type ComposerDelivery } from "./send-draft.ts";
 import { TaskRunSettings } from "./task-run-settings.tsx";
+import { useComposerMotion } from "./use-composer-motion.ts";
 
 type ComposerProps = {
   task?: Task;
@@ -76,11 +75,51 @@ function useDraftStatus(taskId: string) {
   return { hasMessage, updateSession, error, sending, pendingFeedback };
 }
 
+/** A pending input starts collapsed without changing the ordinary preference. */
+function useComposerToggle(taskId: string, task?: Task) {
+  const hidden = Boolean(task?.project_review || task?.project_cancelled);
+  const inputRequest = task?.pending_input?.id;
+  const inChat = useSnapshot((state) => Boolean(state.conversation));
+  const [expandedRequest, setExpandedRequest] = useState<string>();
+
+  const [manuallyCollapsed, updateSession] = useSessionState(
+    "task",
+    taskId,
+    (s) => s.composerCollapsed,
+  );
+
+  const collapsed = inputRequest
+    ? expandedRequest !== inputRequest
+    : (manuallyCollapsed ?? inChat);
+
+  const focusAfterToggle = useRef(false);
+
+  const toggle = (hide: boolean) => {
+    focusAfterToggle.current = true;
+    // Reopening applies only to this request, preserving the ordinary preference.
+    if (inputRequest) setExpandedRequest(hide ? undefined : inputRequest);
+    else updateSession({ composerCollapsed: hide });
+  };
+
+  const input = useRef<HTMLTextAreaElement>(null);
+  const showComposer = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!focusAfterToggle.current) return;
+    focusAfterToggle.current = false;
+    const ref = collapsed ? showComposer : input;
+    ref.current?.focus({ preventScroll: true });
+  }, [collapsed]);
+
+  return { collapsed, toggle, input, showComposer, hidden };
+}
+
 /**
- * Sends the user's messages: Enter sends, or steers while a turn runs.
- * Cmd/Ctrl+Enter queues a later turn. While the worker waits for input,
- * messages can only be queued. Apply a spent budget increase before sending
- * the next message.
+ * Show activity and queued messages above the input. When the input is
+ * collapsed, the activity line hosts Stop and pending feedback.
+ *
+ * Enter sends or steers. Cmd/Ctrl+Enter queues a later turn. While the
+ * worker waits for input, messages can only be queued.
  */
 export function Composer({
   task,
@@ -92,18 +131,14 @@ export function Composer({
 }: ComposerProps) {
   const controller = useController();
 
-  const { busy, conversation, blocked, provider } = useSnapshot(
-    ["busy", "conversation"],
-    (state) => ({
-      blocked: task && sendBlock(state, task),
-      provider: task ? providerName(task.provider, state.workers) : "agent",
-    }),
-  );
+  const { busy, blocked, provider } = useSnapshot(["busy"], (state) => ({
+    blocked: task && sendBlock(state, task),
+    provider: task ? providerName(task.provider, state.workers) : "agent",
+  }));
 
   const mode = task ? composerMode(task) : "idle";
   const spent = task && spentBudget(task);
   const { hint, sendTooltip, continueLabel } = composerLabels(mode, task);
-  const inputRequest = task?.pending_input?.id;
 
   const { hasMessage, updateSession, error, sending, pendingFeedback } =
     useDraftStatus(taskId);
@@ -111,54 +146,20 @@ export function Composer({
   const feedback =
     blocked?.hint ?? pendingFeedback ?? (spent ? undefined : hint);
 
-  const [expandedRequest, setExpandedRequest] = useState<string>();
-
-  const [manuallyCollapsed] = useSessionState(
-    "task",
+  const { collapsed, toggle, input, showComposer, hidden } = useComposerToggle(
     taskId,
-    (s) => s.composerCollapsed,
+    task,
   );
 
-  const collapsed = inputRequest
-    ? expandedRequest !== inputRequest
-    : (manuallyCollapsed ?? Boolean(conversation));
-
-  const focusAfterToggle = useRef(false);
-
-  const toggle = (hide: boolean) => {
-    focusAfterToggle.current = true;
-    // Reopening applies only to this request, preserving the ordinary preference.
-    if (inputRequest) setExpandedRequest(hide ? undefined : inputRequest);
-    else updateSession({ composerCollapsed: hide });
-  };
-
   const attachments = useDraftFiles("task", taskId, disabled);
-  const container = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const showComposer = useRef<HTMLButtonElement>(null);
   const [showContinuePrompt, setShowContinuePrompt] = useState(false);
   const previousBudgetApply = useRef(budgetApplyVersion);
 
-  // Animate one footprint so switching layouts never reserves both heights.
-  useAnimatedHeight(container, collapsed);
-  // Keep Stop at its previous visual position as it changes layout slots.
-  useListMotion(container, "data-action", collapsed, MOTION.base);
-
-  const wasCollapsed = useRef(collapsed);
-
-  useLayoutEffect(() => {
-    // Measuring the shorter layout can clamp Chat before the animation starts.
-    if (collapsed && !wasCollapsed.current) onCollapse?.();
-    wasCollapsed.current = collapsed;
-  }, [collapsed, onCollapse]);
-
-  useEffect(() => {
-    if (!focusAfterToggle.current) return;
-    focusAfterToggle.current = false;
-    const ref = collapsed ? showComposer : input;
-    ref.current?.focus({ preventScroll: true });
-  }, [collapsed]);
+  const { container, stopRef, settingsRef } = useComposerMotion(
+    collapsed,
+    onCollapse,
+  );
 
   // A task started from the new-task composer keeps typing focus here once
   // its events load and the composer is enabled, unless the person has moved
@@ -166,14 +167,14 @@ export function Composer({
   useEffect(() => {
     const { session } = controller;
 
-    if (disabled || collapsed) return;
+    if (hidden || disabled || collapsed) return;
     if (!session.get("task", taskId).composerFocus) return;
 
     session.update("task", taskId, { composerFocus: undefined });
     const focused = document.activeElement;
     if (focused && focused !== document.body) return;
     input.current?.focus({ preventScroll: true });
-  }, [controller, collapsed, disabled, taskId]);
+  }, [controller, collapsed, disabled, hidden, taskId, input]);
 
   const promptToContinue = useEffectEvent(() => {
     if (!hasMessage) updateSession({ composerDraft: "Continue" });
@@ -223,6 +224,7 @@ export function Composer({
 
   const stopButton = (
     <IconButton
+      ref={stopRef}
       label="Stop the turn"
       icon="stop-solid"
       size={9}
@@ -233,13 +235,15 @@ export function Composer({
     />
   );
 
+  const settings = task && <TaskRunSettings ref={settingsRef} task={task} />;
+
   function collapsedRow() {
     return (
-      <div className="chat-composer-toggle-row motion-swap">
+      <div className="chat-composer-toggle-row">
         <Button
           ref={showComposer}
           variant="text"
-          className="chat-composer-expand"
+          className="chat-composer-expand motion-swap"
           aria-expanded={false}
           aria-controls="chat-composer-body"
           disabled={disabled}
@@ -252,9 +256,7 @@ export function Composer({
               : expandLabel(spent, hasMessage || attachments.files.length > 0)}
           </span>
         </Button>
-        {task && <TaskRunSettings task={task} />}
-        {mode !== "idle" && stopButton}
-        {pendingFeedback && <span role="status">{pendingFeedback}</span>}
+        {settings}
       </div>
     );
   }
@@ -263,7 +265,7 @@ export function Composer({
     const showSend =
       sending || mode === "idle" || (mode === "busy" && hasMessage && !blocked);
 
-    if (!showSend) return stopButton;
+    if (!showSend) return <span className="chat-stop-slot">{stopButton}</span>;
 
     return (
       <TooltipWrapper
@@ -282,7 +284,6 @@ export function Composer({
         <Button
           variant="primary"
           className="chat-icon-button"
-          data-action="send"
           aria-label={sending ? "Sending…" : continueLabel}
           disabled={
             disabled ||
@@ -300,7 +301,65 @@ export function Composer({
     );
   }
 
-  return (
+  function expandedRow() {
+    return (
+      <div className="chat-composer-body">
+        <DraftAttachments attachments={attachments} disabled={disabled} />
+        <div className="chat-composer-input-row">
+          <IconButton
+            label="Hide composer"
+            icon="chevron-down"
+            size={11}
+            className="chat-icon-button chat-composer-collapse"
+            aria-expanded={true}
+            aria-controls="chat-composer-body"
+            disabled={disabled}
+            onClick={() => toggle(true)}
+          />
+          <div
+            className="chat-composer-box"
+            ref={box}
+            {...attachments.dropTarget}
+          >
+            <CommandMenu
+              anchor={box}
+              task={blocked ? undefined : task}
+              sessionId={taskId}
+              onKeyDown={keys}
+              textarea={{
+                ref: input,
+                id: "chat-composer",
+                "aria-label": "Message",
+                disabled,
+                "aria-describedby": descriptionIds(
+                  feedback ? "chat-composer-hint" : undefined,
+                  error ? "chat-composer-error" : undefined,
+                ),
+                rows: 1,
+                maxLength: 20000,
+                placeholder: `Work with ${provider}`,
+              }}
+            />
+            <div className="chat-composer-actions">
+              <AttachFilesButton
+                disabled={disabled}
+                onFiles={attachments.add}
+              />
+              {primaryAction()}
+            </div>
+          </div>
+        </div>
+        <div className="chat-composer-meta chat-composer-field-feedback">
+          <div role="status">
+            <FormFieldHint id="chat-composer-hint" message={feedback} />
+          </div>
+          {settings}
+        </div>
+      </div>
+    );
+  }
+
+  const messageField = hidden ? null : (
     <div
       ref={container}
       id="chat-composer-body"
@@ -308,68 +367,33 @@ export function Composer({
       data-loading={disabled || undefined}
       aria-busy={disabled || sending || undefined}
     >
-      {collapsed ? (
-        collapsedRow()
-      ) : (
-        <div className="chat-composer-body motion-swap">
-          <DraftAttachments attachments={attachments} disabled={disabled} />
-          <div className="chat-composer-input-row">
-            <IconButton
-              label="Hide composer"
-              icon="chevron-down"
-              size={11}
-              className="chat-icon-button chat-composer-collapse"
-              aria-expanded={true}
-              aria-controls="chat-composer-body"
-              disabled={disabled}
-              onClick={() => toggle(true)}
-            />
-            <div
-              className="chat-composer-box"
-              ref={box}
-              {...attachments.dropTarget}
-            >
-              <CommandMenu
-                anchor={box}
-                task={blocked ? undefined : task}
-                sessionId={taskId}
-                onKeyDown={keys}
-                textarea={{
-                  ref: input,
-                  id: "chat-composer",
-                  "aria-label": "Message",
-                  disabled,
-                  "aria-describedby": descriptionIds(
-                    feedback ? "chat-composer-hint" : undefined,
-                    error ? "chat-composer-error" : undefined,
-                  ),
-                  rows: 1,
-                  maxLength: 20000,
-                  placeholder: `Work with ${provider}`,
-                }}
-              />
-              <div className="chat-composer-actions">
-                <AttachFilesButton
-                  disabled={disabled}
-                  onFiles={attachments.add}
-                />
-                {primaryAction()}
-              </div>
-            </div>
-          </div>
-          <div className="chat-composer-meta chat-composer-field-feedback">
-            <div role="status">
-              <FormFieldHint id="chat-composer-hint" message={feedback} />
-            </div>
-            {task && <TaskRunSettings task={task} />}
-          </div>
-        </div>
-      )}
+      {collapsed ? collapsedRow() : expandedRow()}
       <FormFieldError
         id="chat-composer-error"
         className="chat-error chat-composer-field-feedback"
         message={error}
       />
+    </div>
+  );
+
+  return (
+    <div className="chat-controls">
+      <ChatWorking
+        task={task}
+        feedback={collapsed ? pendingFeedback : undefined}
+      />
+      {!hidden && collapsed && mode !== "idle" && stopButton}
+      {task && (
+        <MessageQueue
+          taskId={task.id}
+          pending={task.pending_steers}
+          queue={task.queue}
+          paused={Boolean(task.queue_paused)}
+          retry={task.retry_pending}
+          steerable={mode === "busy"}
+        />
+      )}
+      {messageField}
     </div>
   );
 }

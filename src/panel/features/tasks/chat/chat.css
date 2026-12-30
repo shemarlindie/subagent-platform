@@ -369,6 +369,15 @@ body[data-expanded-panel="true"]
 .chat-note[data-note="limited"] {
   color: var(--warn);
 }
+.chat-controls {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-controls:has(> [data-action="stop"]) > .chat-working {
+  padding-inline-end: calc(var(--composer-inset-end) + 32px);
+}
 .chat-working {
   display: flex;
   /* Reserve one line even when idle so activity never shifts the conversation. */
@@ -730,6 +739,7 @@ body[data-expanded-panel="true"]
 .chat-composer {
   --composer-input-padding: 12px;
   --composer-action-padding: 6px;
+  justify-content: flex-end;
   padding-inline: var(--composer-inset-start) var(--composer-inset-end);
 }
 .chat-composer,
@@ -738,8 +748,24 @@ body[data-expanded-panel="true"]
   flex-direction: column;
   gap: 6px;
 }
+.chat-composer > .chat-composer-body {
+  flex: none;
+}
 .chat-composer[data-loading] {
   opacity: 0.6;
+}
+/* Center the button on the activity line and align the square's right
+   edge with the settings (9.5px icon inset minus 7px row padding). */
+.chat-controls > [data-action="stop"] {
+  top: -5px;
+  right: calc(var(--composer-inset-end) - 2.5px);
+}
+/* Let Stop slide outside the composer. With queued messages it fades in
+   inside the input, clipped until the queue has moved out of the way. */
+.chat-controls > [data-action="stop"],
+.chat-controls:not(:has(.chat-queue)) .chat-stop-slot > button {
+  position: absolute;
+  z-index: 1;
 }
 .chat-composer-toggle-row {
   display: flex;
@@ -877,11 +903,14 @@ body[data-expanded-panel="true"]
     animation: none;
   }
 }
+.chat-stop-slot,
 .chat-icon-button {
   display: inline-grid;
   place-items: center;
   width: 28px;
   height: 28px;
+}
+.chat-icon-button {
   padding: 0;
   border-radius: 50%;
 }
@@ -897,6 +926,18 @@ body[data-expanded-panel="true"]
     :focus-visible
   ) {
   color: var(--text);
+}
+/* Reveal the message field independently so Stop remains visible throughout. */
+.chat-composer
+  .chat-composer-body
+  :is(
+    .draft-attachments,
+    .chat-composer-meta > [role="status"],
+    .chat-composer-collapse,
+    .command-field,
+    .chat-composer-actions > .ghost
+  ) {
+  animation: motion-fade var(--motion-base) var(--ease-out);
 }
 /* The hint, with the task's fixed settings trailing it on the same line. */
 .chat-composer-meta {

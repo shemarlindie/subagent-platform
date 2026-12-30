@@ -226,48 +226,44 @@ test("Stop moves continuously between expanded and collapsed composer layouts an
 
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
     function (this: HTMLElement) {
-      const composer = this.closest(".chat-composer");
-      const expanded = !!composer?.querySelector(".chat-composer-body");
-      // The composer itself shifts during its height transition. Only the
-      // control's position relative to that container should be compensated.
-      const origin = expanded ? 100 : 140;
+      if (this.getAttribute("data-action") === "stop") {
+        return this.closest(".chat-composer")
+          ? new DOMRect(432, 107, 28, 28)
+          : new DOMRect(441, 69, 28, 28);
+      }
 
-      const top =
-        origin +
-        (this.getAttribute("data-action") === "stop" && expanded ? 7 : 0);
-
-      return new DOMRect(0, top, 28, 28);
+      // Removing the attachment row moves the top but leaves the bottom fixed.
+      return this.querySelector(".chat-composer-body")
+        ? new DOMRect(0, 70, 480, 58)
+        : new DOMRect(0, 100, 480, 28);
     },
   );
 
-  const { view, tool } = setup({ status: "running" });
+  const { view, tool, type } = setup({ status: "running" });
 
-  const stopAnimations = () =>
-    animations.filter(
-      ({ element }) => element.getAttribute("data-action") === "stop",
-    );
+  const singleStop = () => {
+    expect(
+      view.container.querySelectorAll('[data-action="stop"]'),
+    ).toHaveLength(1);
 
-  const assertSingleStop = () => {
-    view.getByRole("button", { name: "Stop the turn" });
-
-    assert.equal(
-      view.container.querySelectorAll('[data-action="stop"]').length,
-      1,
-    );
+    return view.getByRole("button", { name: "Stop the turn" });
   };
 
-  const toggleAndStop = (name: string) => {
+  function toggle(name: string, expectedShift?: string) {
     animations.length = 0;
     fireEvent.click(view.getByRole("button", { name }));
-    assertSingleStop();
-    expect(stopAnimations()).toHaveLength(1);
-    fireEvent.click(view.getByRole("button", { name: "Stop the turn" }));
-  };
+    const button = singleStop();
+    const moves = animations.filter(({ element }) => element === button);
+    expect(moves).toHaveLength(1);
+    expect(moves[0]?.frames[0]?.transform).toBe(expectedShift);
 
-  assertSingleStop();
-  toggleAndStop("Hide composer");
+    return button;
+  }
+
+  singleStop();
+  fireEvent.click(toggle("Hide composer", "translate(-9px, 38px)"));
   await waitFor(() => assert.equal(tool.mock.calls.length, 1));
-  toggleAndStop("Show composer");
+  fireEvent.click(toggle("Show composer", "translate(9px, -38px)"));
 
   await waitFor(() =>
     expect(sent(tool)).toEqual([
@@ -275,6 +271,10 @@ test("Stop moves continuously between expanded and collapsed composer layouts an
       ["interrupt_task", { task_id: "task-1", send_pending: false }],
     ]),
   );
+
+  // Send replaces Stop, so a later collapse has no previous Stop to move from.
+  type("Draft");
+  toggle("Hide composer");
 });
 
 test("composer visibility is remembered separately for each task", () => {
