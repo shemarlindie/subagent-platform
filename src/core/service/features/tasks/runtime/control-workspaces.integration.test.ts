@@ -4,16 +4,18 @@ import { existsSync } from "node:fs";
 import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { test, vi } from "vitest";
+import { onTestFinished, test, vi } from "vitest";
 
 import { commitEmpty } from "../../../../../../tests/support/git.ts";
 import { testHost } from "../../../../../../tests/support/helpers.ts";
+import { storageTask } from "../storage/store-test-harness.ts";
 import { Store } from "../storage/store.ts";
 import {
   ARCHIVE_CLEANUP_DELAY_MS,
   cleanArchivedTasks,
 } from "./archive-cleanup.ts";
 import {
+  archiveTasks,
   assertBranchExists,
   cleanLater,
   input,
@@ -23,199 +25,206 @@ import {
   until,
 } from "./control-test-harness.ts";
 import type { Control } from "./control.ts";
-import { setTasksArchived } from "./task-archive.ts";
+
+async function completedTask(c: Control, repo: string) {
+  const { id } = await c.start("alice", input(repo), testHost);
+  await until(() => c.store.get(id, "alice").status === "completed");
+
+  return c.store.get(id, "alice");
+}
 
 test("worktree branches use the owner's prefix, and Git rejects invalid names", async () => {
   const { c, store, repo, dir } = await setup();
 
-  try {
-    assert.throws(() =>
-      c.settings.update(
-        "alice",
-        {
-          set: { task: { worktree_branch_prefix: "a b/" } },
-        },
-        testHost,
-      ),
-    );
-
+  assert.throws(() =>
     c.settings.update(
       "alice",
       {
-        set: { task: { worktree_branch_prefix: "work/" } },
+        set: { task: { worktree_branch_prefix: "a b/" } },
       },
       testHost,
-    );
+    ),
+  );
 
-    const t = await c.start("alice", input(repo), testHost);
-    await until(() => store.get(t.id, "alice").status === "completed");
-    const name = `investigate-${t.id.slice(5, 11)}`;
-    assert.equal(store.get(t.id, "alice").branch, `work/${name}`);
+  c.settings.update(
+    "alice",
+    {
+      set: { task: { worktree_branch_prefix: "work/" } },
+    },
+    testHost,
+  );
 
-    assert.equal(
-      store.get(t.id, "alice").workspace,
-      join(dir, "worktrees", name),
-    );
+  const t = await completedTask(c, repo);
+  const name = `investigate-${t.id.slice(5, 11)}`;
+  assert.equal(t.branch, `work/${name}`);
 
-    execFileSync("git", [
-      "-C",
-      repo,
-      "rev-parse",
-      "--verify",
-      `refs/heads/work/${name}`,
-    ]);
+  assert.equal(t.workspace, join(dir, "worktrees", name));
 
-    // Allowed characters can still form an invalid ref.
-    c.settings.update(
-      "alice",
-      {
-        set: { task: { worktree_branch_prefix: "a..b/" } },
-      },
-      testHost,
-    );
+  execFileSync("git", [
+    "-C",
+    repo,
+    "rev-parse",
+    "--verify",
+    `refs/heads/work/${name}`,
+  ]);
 
-    const bad = await c.start("alice", input(repo), testHost);
-    await until(() => store.get(bad.id, "alice").status === "failed");
+  // Allowed characters can still form an invalid ref.
+  c.settings.update(
+    "alice",
+    {
+      set: { task: { worktree_branch_prefix: "a..b/" } },
+    },
+    testHost,
+  );
 
-    assert.match(
-      store.get(bad.id, "alice").error ?? "",
-      /Invalid worktree branch/,
-    );
+  const bad = await c.start("alice", input(repo), testHost);
+  await until(() => store.get(bad.id, "alice").status === "failed");
 
-    assert.equal(store.get(bad.id, "alice").workspace, undefined);
-  } finally {
-    await c.close();
-  }
+  assert.match(
+    store.get(bad.id, "alice").error ?? "",
+    /Invalid worktree branch/,
+  );
+
+  assert.equal(store.get(bad.id, "alice").workspace, undefined);
 });
 
 test("a follow-up restores the missing worktree from its branch or base without pruning another worktree", async () => {
   const { c, store, repo, dir } = await setup();
 
-  try {
-    const paused = await c.start("alice", input(repo, "[input]"), testHost);
-    await until(() => !!store.get(paused.id, "alice").pending_input);
-    await c.interrupt("alice", paused.id);
-    const deleted = store.get(paused.id, "alice").workspace;
-    assert.ok(deleted);
+  const paused = await c.start("alice", input(repo, "[input]"), testHost);
+  await until(() => !!store.get(paused.id, "alice").pending_input);
+  await c.interrupt("alice", paused.id);
+  const deleted = store.get(paused.id, "alice").workspace;
+  assert.ok(deleted);
 
-    // Both folders are gone when the task resumes, but only the task's own
-    // worktree is forgotten. The other may be out of reach for now.
-    const other = join(dir, "other");
-    execFileSync("git", ["-C", repo, "worktree", "add", "--detach", other]);
-    await rename(other, `${other}-moved`);
-    await rm(deleted, { recursive: true });
+  // Both folders are gone when the task resumes, but only the task's own
+  // worktree is forgotten. The other may be out of reach for now.
+  const other = join(dir, "other");
+  execFileSync("git", ["-C", repo, "worktree", "add", "--detach", other]);
+  await rename(other, `${other}-moved`);
+  await rm(deleted, { recursive: true });
 
-    await assert.rejects(
-      c.workspaces.workspaceForRead(store.get(paused.id, "alice")),
-      /workspace was removed/,
-    );
+  await assert.rejects(
+    c.workspaces.workspaceForRead(store.get(paused.id, "alice")),
+    /workspace was removed/,
+  );
 
-    await c.send("alice", paused.id, "Carry on", "user");
-    await until(() => store.get(paused.id, "alice").status === "completed");
-    const resumed = store.get(paused.id, "alice").workspace;
-    assert.ok(resumed && existsSync(resumed));
-    await rename(`${other}-moved`, other);
-    execFileSync("git", ["-C", other, "status"]);
-    const { branch } = store.get(paused.id, "alice");
-    assert.ok(branch);
-    execFileSync("git", ["-C", repo, "worktree", "remove", resumed]);
-    execFileSync("git", ["-C", repo, "branch", "-D", branch]);
-    await c.send("alice", paused.id, "Once more", "user");
-    await until(() => store.get(paused.id, "alice").turn === 3);
-    await until(() => store.get(paused.id, "alice").status === "completed");
-    const recreated = store.get(paused.id, "alice");
-    assert.equal(recreated.branch, branch);
-    assert.ok(recreated.workspace);
+  await c.send("alice", paused.id, "Carry on", "user");
+  await until(() => store.get(paused.id, "alice").status === "completed");
+  const resumed = store.get(paused.id, "alice").workspace;
+  assert.ok(resumed && existsSync(resumed));
+  await rename(`${other}-moved`, other);
+  execFileSync("git", ["-C", other, "status"]);
+  const { branch } = store.get(paused.id, "alice");
+  assert.ok(branch);
+  execFileSync("git", ["-C", repo, "worktree", "remove", resumed]);
+  execFileSync("git", ["-C", repo, "branch", "-D", branch]);
+  await c.send("alice", paused.id, "Once more", "user");
+  await until(() => store.get(paused.id, "alice").turn === 3);
+  await until(() => store.get(paused.id, "alice").status === "completed");
+  const recreated = store.get(paused.id, "alice");
+  assert.equal(recreated.branch, branch);
+  assert.ok(recreated.workspace);
 
-    assert.equal(
-      execFileSync("git", ["-C", recreated.workspace, "rev-parse", "HEAD"])
-        .toString()
-        .trim(),
-      recreated.base_commit,
-    );
+  assert.equal(
+    execFileSync("git", ["-C", recreated.workspace, "rev-parse", "HEAD"])
+      .toString()
+      .trim(),
+    recreated.base_commit,
+  );
 
-    assert.deepEqual(
-      store
-        .events(paused.id, "alice")
-        .filter((e) => e.type === "task.worktree_recreated")
-        .map((e) => e.data),
-      [{ from: "branch" }, { from: "base" }],
-    );
-  } finally {
-    await c.close();
-  }
+  assert.deepEqual(
+    store
+      .events(paused.id, "alice")
+      .filter((e) => e.type === "task.worktree_recreated")
+      .map((e) => e.data),
+    [{ from: "branch" }, { from: "base" }],
+  );
+});
+
+test("bulk archive checks ownership and skips running or pending work", async () => {
+  const { c, store } = await setup();
+  store.save(storageTask("done", "completed"));
+  store.save(storageTask("running", "running"));
+
+  store.save({
+    ...storageTask("asking", "interrupted"),
+    pending_input: {
+      id: "i",
+      tool: "AskUserQuestion",
+      kind: "question",
+      input: {},
+    },
+  });
+
+  store.save({
+    ...storageTask("queued", "interrupted"),
+    queue: [{ id: "m", message: "Next", from: "user", delivery: "queue" }],
+  });
+
+  await assert.rejects(c.archives.set("bob", ["done"], true), /not found/);
+
+  assert.deepEqual(
+    await archiveTasks(c, ["done", "running", "asking", "queued"]),
+    {
+      task_ids: ["done"],
+      skipped: ["running", "asking", "queued"],
+    },
+  );
+
+  assert.deepEqual(await archiveTasks(c, ["done", "running"], false), {
+    task_ids: ["done", "running"],
+    skipped: [],
+  });
 });
 
 test("archive cleanup an hour later removes clean worktrees and keeps those with uncommitted changes", async () => {
   const { c, store, repo } = await setup();
 
-  try {
-    const clean = await c.start("alice", input(repo), testHost);
-    const dirty = await c.start("alice", input(repo), testHost);
+  const clean = await completedTask(c, repo);
+  const dirty = await completedTask(c, repo);
+  const dirtyPath = dirty.workspace;
+  assert.ok(dirtyPath);
+  await writeFile(join(dirtyPath, "draft.txt"), "draft\n");
 
-    await until(() =>
-      [clean, dirty].every(
-        (t) => store.get(t.id, "alice").status === "completed",
-      ),
-    );
+  const result = await archiveTasks(c, [clean.id, dirty.id]);
 
-    const dirtyPath = store.get(dirty.id, "alice").workspace;
-    assert.ok(dirtyPath);
-    await writeFile(join(dirtyPath, "draft.txt"), "draft\n");
+  assert.deepEqual(result, { task_ids: [clean.id, dirty.id], skipped: [] });
+  await cleanLater(c);
 
-    const { result, sessions } = setTasksArchived(
-      c,
-      "alice",
-      [clean.id, dirty.id],
-      true,
-    );
+  const archivedClean = store.get(clean.id, "alice");
+  assert.equal(archivedClean.workspace_removed, true);
+  assert.ok(archivedClean.workspace && !existsSync(archivedClean.workspace));
 
-    assert.deepEqual(result, { task_ids: [clean.id, dirty.id], skipped: [] });
-    await sessions;
-    await cleanLater(c);
+  await assertBranchExists(archivedClean);
 
-    const archivedClean = store.get(clean.id, "alice");
-    assert.equal(archivedClean.workspace_removed, true);
-    assert.ok(archivedClean.workspace && !existsSync(archivedClean.workspace));
-
-    await assertBranchExists(archivedClean);
-
-    assert.equal(store.get(dirty.id, "alice").workspace_removed, undefined);
-    assert.ok(existsSync(join(dirtyPath, "draft.txt")));
-  } finally {
-    await c.close();
-  }
+  assert.equal(store.get(dirty.id, "alice").workspace_removed, undefined);
+  assert.ok(existsSync(join(dirtyPath, "draft.txt")));
 });
 
 test("an archived task keeps its pin and worktree for an hour, and unarchives without them after cleanup", async () => {
   const { c, store, repo } = await setup();
 
-  try {
-    const t = await c.start("alice", input(repo), testHost);
-    await until(() => store.get(t.id, "alice").status === "completed");
-    c.pins.setPins("alice", [{ task_id: t.id, pinned: true }]);
+  const t = await completedTask(c, repo);
+  c.pins.setPins("alice", [{ task_id: t.id, pinned: true }]);
 
-    const archive = (archived: boolean) =>
-      setTasksArchived(c, "alice", [t.id], archived).sessions;
+  const archive = (archived: boolean) => archiveTasks(c, [t.id], archived);
 
-    const pin = () =>
-      store.list("alice", { archived: "include" })[0]?.pinPosition ?? null;
+  const pin = () =>
+    store.list("alice", { archived: "include" })[0]?.pinPosition ?? null;
 
-    const { workspace } = store.get(t.id, "alice");
-    assert.ok(workspace);
-    await archive(true);
-    await archive(false);
-    assert.equal(pin(), 0);
-    assert.ok(existsSync(workspace));
+  const { workspace } = t;
+  assert.ok(workspace);
+  await archive(true);
+  await archive(false);
+  assert.equal(pin(), 0);
+  assert.ok(existsSync(workspace));
 
-    await archive(true);
-    await cleanLater(c);
-    await archive(false);
-    assert.equal(pin(), null);
-    assert.ok(!existsSync(workspace));
-  } finally {
-    await c.close();
-  }
+  await archive(true);
+  await cleanLater(c);
+  await archive(false);
+  assert.equal(pin(), null);
+  assert.ok(!existsSync(workspace));
 });
 
 test("an undo during a session archive leaves the session unarchived", async () => {
@@ -235,20 +244,13 @@ test("an undo during a session archive leaves the session unarchived", async () 
   const { c, store, repo } = await setup(provider);
 
   try {
-    const t = await c.start("alice", input(repo), testHost);
-    const next = await c.start("alice", input(repo), testHost);
-
-    await until(() =>
-      [t, next].every(
-        (task) => store.get(task.id, "alice").status === "completed",
-      ),
-    );
-
-    const archiving = setTasksArchived(c, "alice", [t.id], true).sessions;
+    const t = await completedTask(c, repo);
+    const next = await completedTask(c, repo);
+    const archiving = archiveTasks(c, [t.id]);
     await until(() => changes.length === 1);
-    const superseded = setTasksArchived(c, "alice", [next.id], true).sessions;
+    const superseded = archiveTasks(c, [next.id]);
     await c.send("alice", next.id, "Continue", "parent");
-    const undoing = setTasksArchived(c, "alice", [t.id], false).sessions;
+    const undoing = archiveTasks(c, [t.id], false);
 
     await c.send("alice", t.id, "Continue", "parent");
     assert.equal(store.get(t.id, "alice").status, "queued");
@@ -262,7 +264,6 @@ test("an undo during a session archive leaves the session unarchived", async () 
     await until(() => store.get(t.id, "alice").turn === 2);
   } finally {
     release();
-    await c.close();
   }
 });
 
@@ -284,13 +285,17 @@ function holdRemovals(c: Control) {
     },
   );
 
+  const releaseAll = () => {
+    holding = false;
+    for (const resolve of held.splice(0)) resolve();
+  };
+
+  onTestFinished(releaseAll);
+
   return {
     held: () => held.length,
     release: () => held.shift()?.(),
-    releaseAll: () => {
-      holding = false;
-      for (const resolve of held.splice(0)) resolve();
-    },
+    releaseAll,
   };
 }
 
@@ -298,158 +303,123 @@ test("a worktree removal holds the task's next turn and its deletion until it fi
   const { c, store, repo } = await setup();
   const removals = holdRemovals(c);
 
-  try {
-    const t = await c.start("alice", input(repo), testHost);
-    await until(() => store.get(t.id, "alice").status === "completed");
-    const preview = await c.taskDeletionPreview("alice", [t.id], false);
+  const t = await completedTask(c, repo);
+  const preview = await c.taskDeletionPreview("alice", [t.id], false);
 
-    // Unarchiving and messaging the task during cleanup queues the turn.
-    await setTasksArchived(c, "alice", [t.id], true).sessions;
-    const cleanup = cleanLater(c);
-    await until(() => removals.held() === 1);
-    await c.send("alice", t.id, "Carry on", "user");
-    assert.equal(store.get(t.id, "alice").status, "queued");
+  // Unarchiving and messaging the task during cleanup queues the turn.
+  await archiveTasks(c, [t.id]);
+  const cleanup = cleanLater(c);
+  await until(() => removals.held() === 1);
+  await c.send("alice", t.id, "Carry on", "user");
+  assert.equal(store.get(t.id, "alice").status, "queued");
 
-    // The removal makes the earlier preview stale, so deletion fails after
-    // holding the task, and the queued turn still starts.
-    const staleDeletion = c.delete("alice", t.id, false, preview.confirmation);
-    removals.release();
-    await assert.rejects(staleDeletion, /changed/);
-    await cleanup;
+  // The removal makes the earlier preview stale, so deletion fails after
+  // holding the task, and the queued turn still starts.
+  const staleDeletion = c.delete("alice", t.id, false, preview.confirmation);
+  removals.release();
+  await assert.rejects(staleDeletion, /changed/);
+  await cleanup;
 
-    await until(() => {
-      const task = store.get(t.id, "alice");
+  await until(() => {
+    const task = store.get(t.id, "alice");
 
-      return task.turn === 2 && task.status === "completed";
-    });
+    return task.turn === 2 && task.status === "completed";
+  });
 
-    const resumed = store.get(t.id, "alice");
-    assert.ok(resumed.workspace && existsSync(resumed.workspace));
-    assert.equal(resumed.workspace_removed, undefined);
+  const resumed = store.get(t.id, "alice");
+  assert.ok(resumed.workspace && existsSync(resumed.workspace));
+  assert.equal(resumed.workspace_removed, undefined);
 
-    // Deletion waits too, so removal can't save the deleted task again.
-    const discard = vi.spyOn(c.workspaces, "discard");
-    await setTasksArchived(c, "alice", [t.id], true).sessions;
-    const removing = cleanLater(c);
-    await until(() => removals.held() === 1);
-    const deleting = c.delete("alice", t.id);
-    assert.equal(discard.mock.calls.length, 0);
-    removals.release();
-    await Promise.all([removing, deleting]);
-    assert.equal(store.find(t.id, "alice"), undefined);
-  } finally {
-    removals.releaseAll();
-    await c.close();
-  }
+  // Deletion waits too, so removal can't save the deleted task again.
+  const discard = vi.spyOn(c.workspaces, "discard");
+  await archiveTasks(c, [t.id]);
+  const removing = cleanLater(c);
+  await until(() => removals.held() === 1);
+  const deleting = c.delete("alice", t.id);
+  assert.equal(discard.mock.calls.length, 0);
+  removals.release();
+  await Promise.all([removing, deleting]);
+  assert.equal(store.find(t.id, "alice"), undefined);
 });
 
 test("archive cleanup continues past a task deleted during an earlier removal", async () => {
   const { c, store, repo } = await setup();
   const removals = holdRemovals(c);
 
-  try {
-    const first = (await c.start("alice", input(repo), testHost)).id;
-    const deleted = (await c.start("alice", input(repo), testHost)).id;
-    const last = (await c.start("alice", input(repo), testHost)).id;
-    const ids = [first, deleted, last];
+  const { id: first } = await completedTask(c, repo);
+  const { id: deleted } = await completedTask(c, repo);
+  const { id: last } = await completedTask(c, repo);
+  await archiveTasks(c, [first, deleted, last]);
+  const cleanup = cleanLater(c);
+  await until(() => removals.held() === 1);
+  await c.delete("alice", deleted);
+  removals.release();
+  await until(() => removals.held() === 1);
+  removals.release();
+  await cleanup;
 
-    await until(() =>
-      ids.every((id) => store.get(id, "alice").status === "completed"),
-    );
-
-    await setTasksArchived(c, "alice", ids, true).sessions;
-    const cleanup = cleanLater(c);
-    await until(() => removals.held() === 1);
-    await c.delete("alice", deleted);
-    removals.release();
-    await until(() => removals.held() === 1);
-    removals.release();
-    await cleanup;
-
-    assert.equal(store.get(first, "alice").workspace_removed, true);
-    assert.equal(store.get(last, "alice").workspace_removed, true);
-  } finally {
-    removals.releaseAll();
-    await c.close();
-  }
+  assert.equal(store.get(first, "alice").workspace_removed, true);
+  assert.equal(store.get(last, "alice").workspace_removed, true);
 });
 
 test("archiving again during cleanup cancels the old cleanup and waits an hour", async () => {
   const { c, store, repo } = await setup();
   const removals = holdRemovals(c);
 
-  try {
-    const first = (await c.start("alice", input(repo), testHost)).id;
-    const second = (await c.start("alice", input(repo), testHost)).id;
+  const { id: first } = await completedTask(c, repo);
+  const { id: second } = await completedTask(c, repo);
 
-    await until(() =>
-      [first, second].every(
-        (id) => store.get(id, "alice").status === "completed",
-      ),
-    );
+  // The first archive is the oldest, so cleanup reaches it first.
+  await archiveTasks(c, [first]);
+  await pause(5);
+  await archiveTasks(c, [second]);
+  const cleanup = cleanLater(c);
+  await until(() => removals.held() === 1);
+  await archiveTasks(c, [second], false);
+  const rearchived = Date.now();
+  await archiveTasks(c, [second]);
+  removals.releaseAll();
+  await cleanup;
+  assert.equal(store.get(first, "alice").workspace_removed, true);
+  assert.equal(store.get(second, "alice").workspace_removed, undefined);
 
-    // The first archive is the oldest, so cleanup reaches it first.
-    await setTasksArchived(c, "alice", [first], true).sessions;
-    await pause(5);
-    await setTasksArchived(c, "alice", [second], true).sessions;
-    const cleanup = cleanLater(c);
-    await until(() => removals.held() === 1);
-    await setTasksArchived(c, "alice", [second], false).sessions;
-    const rearchived = Date.now();
-    await setTasksArchived(c, "alice", [second], true).sessions;
-    removals.releaseAll();
-    await cleanup;
-    assert.equal(store.get(first, "alice").workspace_removed, true);
-    assert.equal(store.get(second, "alice").workspace_removed, undefined);
-
-    await cleanArchivedTasks(c, rearchived + ARCHIVE_CLEANUP_DELAY_MS - 1);
-    assert.equal(store.get(second, "alice").workspace_removed, undefined);
-    await cleanLater(c);
-    assert.equal(store.get(second, "alice").workspace_removed, true);
-  } finally {
-    removals.releaseAll();
-    await c.close();
-  }
+  await cleanArchivedTasks(c, rearchived + ARCHIVE_CLEANUP_DELAY_MS - 1);
+  assert.equal(store.get(second, "alice").workspace_removed, undefined);
+  await cleanLater(c);
+  assert.equal(store.get(second, "alice").workspace_removed, true);
 });
 
 test("overlapping sweeps leave cleanup to the one already removing the worktree", async () => {
-  const { c, store, repo } = await setup();
+  const { c, repo } = await setup();
   const removals = holdRemovals(c);
 
   const due = () =>
-    c.archive
+    c.archives.records
       .dueForCleanup(
         new Date(Date.now() + ARCHIVE_CLEANUP_DELAY_MS).toISOString(),
       )
       .map((row) => row.task_id);
 
-  try {
-    const t = await c.start("alice", input(repo), testHost);
-    await until(() => store.get(t.id, "alice").status === "completed");
-    await setTasksArchived(c, "alice", [t.id], true).sessions;
-    const removing = cleanLater(c);
-    await until(() => removals.held() === 1);
-    await cleanLater(c);
-    assert.deepEqual(due(), [t.id]);
-    removals.release();
-    await removing;
-    await cleanLater(c);
-    assert.deepEqual(due(), []);
-  } finally {
-    removals.releaseAll();
-    await c.close();
-  }
+  const t = await completedTask(c, repo);
+  await archiveTasks(c, [t.id]);
+  const removing = cleanLater(c);
+  await until(() => removals.held() === 1);
+  await cleanLater(c);
+  assert.deepEqual(due(), [t.id]);
+  removals.release();
+  await removing;
+  await cleanLater(c);
+  assert.deepEqual(due(), []);
 });
 
 test("startup cleans up archives that fell due while the service was stopped", async () => {
   const { c, store, repo } = await setup();
-  const t = await c.start("alice", input(repo), testHost);
-  await until(() => store.get(t.id, "alice").status === "completed");
+  const t = await completedTask(c, repo);
   vi.useFakeTimers({ toFake: ["Date"] });
 
   try {
     vi.setSystemTime(Date.now() - 2 * ARCHIVE_CLEANUP_DELAY_MS);
-    await setTasksArchived(c, "alice", [t.id], true).sessions;
+    await archiveTasks(c, [t.id]);
   } finally {
     vi.useRealTimers();
   }
@@ -466,35 +436,24 @@ test("shutdown waits for a worktree removal and stops archive cleanup", async ()
   const removals = holdRemovals(c);
   const closeStore = vi.spyOn(store, "close");
 
-  try {
-    const first = (await c.start("alice", input(repo), testHost)).id;
-    const second = (await c.start("alice", input(repo), testHost)).id;
+  const { id: first } = await completedTask(c, repo);
+  const { id: second } = await completedTask(c, repo);
 
-    await until(() =>
-      [first, second].every(
-        (id) => store.get(id, "alice").status === "completed",
-      ),
-    );
+  await archiveTasks(c, [first, second]);
+  const cleanup = cleanLater(c);
+  await until(() => removals.held() === 1);
+  const closing = c.close();
 
-    await setTasksArchived(c, "alice", [first, second], true).sessions;
-    const cleanup = cleanLater(c);
-    await until(() => removals.held() === 1);
-    const closing = c.close();
+  // The removal still has to save the task, so the store stays open.
+  await until(() => closeProvider.mock.calls.length === 1);
+  assert.equal(closeStore.mock.calls.length, 0);
+  removals.release();
+  await Promise.all([closing, cleanup]);
 
-    // The removal still has to save the task, so the store stays open.
-    await until(() => closeProvider.mock.calls.length === 1);
-    assert.equal(closeStore.mock.calls.length, 0);
-    removals.release();
-    await Promise.all([closing, cleanup]);
-
-    assert.equal(
-      vi.mocked(c.workspaces.removeCleanWorktree).mock.calls.length,
-      1,
-    );
-  } finally {
-    // The harness closes the service after the test.
-    removals.releaseAll();
-  }
+  assert.equal(
+    vi.mocked(c.workspaces.removeCleanWorktree).mock.calls.length,
+    1,
+  );
 });
 
 test("deletion removes task data, managed Git resources and selected sessions", async () => {
@@ -515,40 +474,36 @@ test("deletion removes task data, managed Git resources and selected sessions", 
     sessions.push(t.id);
   };
 
-  try {
-    const t = await c.start("alice", input(repo, "[input]"), testHost);
-    await until(() => !!store.get(t.id, "alice").pending_input);
-    const stopped = store.get(t.id, "alice");
-    assert.ok(stopped.workspace && existsSync(stopped.workspace));
+  const t = await c.start("alice", input(repo, "[input]"), testHost);
+  await until(() => !!store.get(t.id, "alice").pending_input);
+  const stopped = store.get(t.id, "alice");
+  assert.ok(stopped.workspace && existsSync(stopped.workspace));
 
-    assert.equal(branches(), stopped.branch);
+  assert.equal(branches(), stopped.branch);
 
-    assert.equal(git("for-each-ref", "refs/agent-tasks"), "");
+  assert.equal(git("for-each-ref", "refs/agent-tasks"), "");
 
-    await assert.rejects(c.delete("bob", t.id), /not found/);
-    assert.deepEqual(sessions, []);
+  await assert.rejects(c.delete("bob", t.id), /not found/);
+  assert.deepEqual(sessions, []);
 
-    await c.send("alice", t.id, "Follow up", "user", { delivery: "queue" });
+  await c.send("alice", t.id, "Follow up", "user", { delivery: "queue" });
 
-    await c.interrupt("alice", t.id);
-    const preview = await c.taskDeletionPreview("alice", [t.id], true);
+  await c.interrupt("alice", t.id);
+  const preview = await c.taskDeletionPreview("alice", [t.id], true);
 
-    const deleted = await c.delete("alice", t.id, true, preview.confirmation);
-    assert.deepEqual(deleted, { status: "deleted", deleted_task_ids: [t.id] });
+  const deleted = await c.delete("alice", t.id, true, preview.confirmation);
+  assert.deepEqual(deleted, { status: "deleted", deleted_task_ids: [t.id] });
 
-    assert.deepEqual(sessions, [t.id]);
-    assert.throws(() => store.get(t.id, "alice"), /Task not found/);
+  assert.deepEqual(sessions, [t.id]);
+  assert.throws(() => store.get(t.id, "alice"), /Task not found/);
 
-    assert.equal(store.lastEventId(t.id), 0);
+  assert.equal(store.lastEventId(t.id), 0);
 
-    assert.equal(existsSync(stopped.workspace), false);
+  assert.equal(existsSync(stopped.workspace), false);
 
-    assert.equal(branches(), "");
+  assert.equal(branches(), "");
 
-    assert.equal(git("for-each-ref", "refs/agent-tasks").includes(t.id), false);
-  } finally {
-    await c.close();
-  }
+  assert.equal(git("for-each-ref", "refs/agent-tasks").includes(t.id), false);
 });
 
 test("tasks without a recorded session leave session deletion available for the rest", async () => {
@@ -569,40 +524,36 @@ test("tasks without a recorded session leave session deletion available for the 
     return store.get(task.id, "alice");
   };
 
-  try {
-    const recorded = await stopped();
-    const unrecorded = await stopped();
-    delete unrecorded.session_id;
-    store.save(unrecorded);
-    const selection = [recorded.id, unrecorded.id];
-    const preview = await c.taskDeletionPreview("alice", selection, true);
+  const recorded = await stopped();
+  const unrecorded = await stopped();
+  delete unrecorded.session_id;
+  store.save(unrecorded);
+  const selection = [recorded.id, unrecorded.id];
+  const preview = await c.taskDeletionPreview("alice", selection, true);
 
-    assert.equal(preview.sessionDeletion.available, true);
-    assert.ok(preview.confirmation);
+  assert.equal(preview.sessionDeletion.available, true);
+  assert.ok(preview.confirmation);
 
-    const target = (id: string) => preview.tasks.find((task) => task.id === id);
+  const target = (id: string) => preview.tasks.find((task) => task.id === id);
 
-    assert.ok(target(recorded.id)?.session);
-    assert.equal(target(unrecorded.id)?.sessionRecorded, false);
+  assert.ok(target(recorded.id)?.session);
+  assert.equal(target(unrecorded.id)?.sessionRecorded, false);
 
-    // An unverified session still blocks the batch and names its task.
-    fixture.sessionDeletionStatus = async (task) =>
-      task.id === recorded.id
-        ? { available: false, message: "Unverified." }
-        : verify(task);
+  // An unverified session still blocks the batch and names its task.
+  fixture.sessionDeletionStatus = async (task) =>
+    task.id === recorded.id
+      ? { available: false, message: "Unverified." }
+      : verify(task);
 
-    assert.deepEqual(
-      (await c.taskDeletionPreview("alice", selection, true)).sessionDeletion,
-      { available: false, message: `Unverified. Task: ${recorded.title}` },
-    );
+  assert.deepEqual(
+    (await c.taskDeletionPreview("alice", selection, true)).sessionDeletion,
+    { available: false, message: `Unverified. Task: ${recorded.title}` },
+  );
 
-    fixture.sessionDeletionStatus = verify;
-    await c.delete("alice", selection, true, preview.confirmation);
-    assert.deepEqual(sessions, [recorded.id]);
-    assert.deepEqual(store.list("alice", {}), []);
-  } finally {
-    await c.close();
-  }
+  fixture.sessionDeletionStatus = verify;
+  await c.delete("alice", selection, true, preview.confirmation);
+  assert.deepEqual(sessions, [recorded.id]);
+  assert.deepEqual(store.list("alice", {}), []);
 });
 
 test("deletion reserves a running task and finishes before shutdown", async () => {
@@ -627,6 +578,11 @@ test("deletion reserves a running task and finishes before shutdown", async () =
         /being deleted/,
       );
 
+      await assert.rejects(
+        c.archives.set("alice", [id], true),
+        /being deleted/,
+      );
+
       await assert.rejects(c.interrupt("alice", id), /being deleted/);
       await assert.rejects(c.delete("alice", id), /being deleted/);
     });
@@ -647,13 +603,8 @@ test("deletion reserves a running task and finishes before shutdown", async () =
 
 test("a follow-up already awaiting project validation cannot resurrect a deleted task", async () => {
   const { c, store, repo } = await setup();
-  let release!: () => void;
-
-  const pending = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  let validating = false;
+  const pending = Promise.withResolvers<void>();
+  const validating = Promise.withResolvers<void>();
 
   try {
     const task = await c.start("alice", input(repo, "[input]"), testHost);
@@ -662,128 +613,115 @@ test("a follow-up already awaiting project validation cannot resurrect a deleted
 
     c.projects = {
       resolve: async () => {
-        validating = true;
-        await pending;
+        validating.resolve();
+        await pending.promise;
       },
     } as unknown as typeof c.projects;
 
     const continuation = c.send("alice", task.id, "Continue", "user");
     // Attach the rejection assertion before cleanup can make filesystem checks fail.
     const rejected = assert.rejects(continuation, /not found|removed|ENOENT/);
-    await until(() => validating);
+    await validating.promise;
     await c.delete("alice", task.id);
-    release();
+    pending.resolve();
     await rejected;
     assert.throws(() => store.get(task.id, "alice"), /not found/);
   } finally {
-    release?.();
-    await c.close();
+    pending.resolve();
   }
 });
 
 test("deleting a task keeps a worktree outside the managed folder and its branch", async () => {
   const { c, store, repo, dir } = await setup();
 
-  try {
-    const task = await c.start("alice", input(repo), testHost);
-    await until(() => store.get(task.id, "alice").status === "completed");
-    const moved = store.get(task.id, "alice");
-    const outside = join(dir, "outside-worktree");
-    assert.ok(moved.workspace);
+  const moved = await completedTask(c, repo);
+  const outside = join(dir, "outside-worktree");
+  assert.ok(moved.workspace);
 
-    execFileSync("git", [
-      "-C",
-      repo,
-      "worktree",
-      "move",
-      moved.workspace,
-      outside,
-    ]);
+  execFileSync("git", [
+    "-C",
+    repo,
+    "worktree",
+    "move",
+    moved.workspace,
+    outside,
+  ]);
 
-    moved.workspace = outside;
-    store.save(moved);
+  moved.workspace = outside;
+  store.save(moved);
 
-    const preview = await c.taskDeletionPreview("alice", [task.id], false);
+  const preview = await c.taskDeletionPreview("alice", [moved.id], false);
 
-    assert.deepEqual(preview.tasks[0]?.retainedWorktree, {
-      worktree: outside,
-      branch: moved.branch,
-    });
+  assert.deepEqual(preview.tasks[0]?.retainedWorktree, {
+    worktree: outside,
+    branch: moved.branch,
+  });
 
-    await c.delete("alice", task.id, false, preview.confirmation);
-    assert.throws(() => store.get(task.id, "alice"), /not found/);
-    assert.equal(existsSync(outside), true);
-    await assertBranchExists(moved);
-  } finally {
-    await c.close();
-  }
+  await c.delete("alice", moved.id, false, preview.confirmation);
+  assert.throws(() => store.get(moved.id, "alice"), /not found/);
+  assert.equal(existsSync(outside), true);
+  await assertBranchExists(moved);
 });
 
 test("changed worktree targets refuse reviewed deletion and keep repurposed checkouts", async () => {
   const { c, store, repo } = await setup();
 
+  const stopped = await completedTask(c, repo);
+  const { workspace, branch } = stopped;
+  assert.ok(workspace && branch);
+  const reviewed = await c.workspaces.deletion(stopped);
+
+  commitEmpty(workspace, "new branch tip");
+
+  await assert.rejects(
+    c.workspaces.discard(stopped, reviewed.version),
+    /Worktree or branch changed/,
+  );
+
+  assert.equal(existsSync(workspace), true);
+  await assertBranchExists(stopped);
+
+  execFileSync("git", ["-C", workspace, "checkout", "-qb", "user-work"]);
+
+  await assert.rejects(
+    c.delete("alice", stopped.id),
+    /different branch or repository/,
+  );
+
+  const kept = store.get(stopped.id, "alice").workspace;
+  assert.ok(kept && existsSync(kept));
+  await assertBranchExists(stopped);
+
+  assert.equal(
+    execFileSync("git", ["-C", workspace, "branch", "--show-current"])
+      .toString()
+      .trim(),
+    "user-work",
+  );
+
+  execFileSync("git", ["-C", workspace, "checkout", "-q", branch]);
+
+  const approved = await c.workspaces.deletion(stopped);
+  const inspect = c.workspaces.deletion.bind(c.workspaces);
+
+  const inspection = vi
+    .spyOn(c.workspaces, "deletion")
+    .mockImplementationOnce(async (target) => {
+      const resources = await inspect(target);
+      commitEmpty(workspace, "new work during cleanup");
+
+      return resources;
+    });
+
   try {
-    const task = await c.start("alice", input(repo), testHost);
-    await until(() => store.get(task.id, "alice").status === "completed");
-    const stopped = store.get(task.id, "alice");
-    const { workspace, branch } = stopped;
-    assert.ok(workspace && branch);
-    const reviewed = await c.workspaces.deletion(stopped);
-
-    commitEmpty(workspace, "new branch tip");
-
     await assert.rejects(
-      c.workspaces.discard(stopped, reviewed.version),
-      /Worktree or branch changed/,
+      c.workspaces.discard(stopped, approved.version),
+      /branch changed during cleanup/,
     );
 
-    assert.equal(existsSync(workspace), true);
+    assert.equal(existsSync(workspace), false);
     await assertBranchExists(stopped);
-
-    execFileSync("git", ["-C", workspace, "checkout", "-qb", "user-work"]);
-
-    await assert.rejects(
-      c.delete("alice", stopped.id),
-      /different branch or repository/,
-    );
-
-    const kept = store.get(stopped.id, "alice").workspace;
-    assert.ok(kept && existsSync(kept));
-    await assertBranchExists(stopped);
-
-    assert.equal(
-      execFileSync("git", ["-C", workspace, "branch", "--show-current"])
-        .toString()
-        .trim(),
-      "user-work",
-    );
-
-    execFileSync("git", ["-C", workspace, "checkout", "-q", branch]);
-
-    const approved = await c.workspaces.deletion(stopped);
-    const inspect = c.workspaces.deletion.bind(c.workspaces);
-
-    const inspection = vi
-      .spyOn(c.workspaces, "deletion")
-      .mockImplementationOnce(async (target) => {
-        const resources = await inspect(target);
-        commitEmpty(workspace, "new work during cleanup");
-
-        return resources;
-      });
-
-    try {
-      await assert.rejects(
-        c.workspaces.discard(stopped, approved.version),
-        /branch changed during cleanup/,
-      );
-
-      assert.equal(existsSync(workspace), false);
-      await assertBranchExists(stopped);
-    } finally {
-      inspection.mockRestore();
-    }
   } finally {
-    await c.close();
+    inspection.mockRestore();
   }
 });

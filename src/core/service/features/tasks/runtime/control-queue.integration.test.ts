@@ -747,3 +747,39 @@ test("archiving with stop ends the turn and discards waiting messages, without r
   c.restoreQueued("alice", t.id, [{ message_id: steer.message_id, index: 0 }]);
   assert.deepEqual(store.get(t.id, "alice").queue, []);
 });
+
+test("a send accepted during an archive stop stays queued and its receipt replays", async () => {
+  const worker = new TestProvider();
+  const running = Promise.withResolvers<void>();
+  const { c, repo, store } = await setup(worker);
+
+  const send = (id: string) =>
+    c.send("alice", id, "New work", "parent", {
+      delivery: "queue",
+      request_id: "concurrent",
+    });
+
+  worker.run = async ({ signal, task }) => {
+    running.resolve();
+
+    await new Promise((resolve) =>
+      signal.addEventListener("abort", resolve, { once: true }),
+    );
+
+    await send(task.id);
+
+    return { reply: "Stopped" };
+  };
+
+  const { id } = await c.start("alice", input(repo), testHost);
+  await running.promise;
+  const result = await c.archives.set("alice", [id], true, true);
+  assert.deepEqual(result, { task_ids: [], skipped: [id] });
+  const replay = await send(id);
+  assert.equal(replay.state, "queued");
+
+  assert.deepEqual(
+    store.get(id, "alice").queue.map((m) => m.id),
+    [replay.message_id],
+  );
+});

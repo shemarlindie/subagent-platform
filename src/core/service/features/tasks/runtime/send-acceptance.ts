@@ -76,7 +76,7 @@ export async function acceptSend(
       () => {
         if (options.budget) t.budget = raisedBudget(t.budget, options.budget);
         write();
-        c.archive.unarchive(t);
+        c.archives.records.unarchive(t);
         save();
         record(m.id, state);
       },

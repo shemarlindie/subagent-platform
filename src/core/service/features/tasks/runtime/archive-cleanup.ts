@@ -6,32 +6,22 @@ import { recordTaskTiming } from "./timing.ts";
 /** How long an archived task keeps its worktree and files. */
 export const ARCHIVE_CLEANUP_DELAY_MS = 60 * 60 * 1000;
 
-/** How often the service looks for archives due for cleanup. */
-export const ARCHIVE_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
-
-/**
- * Cleans up tasks archived at least an hour before `now`, oldest first and one
- * at a time, until shutdown: removes their pin, staged visual files, empty
- * data folders, and their worktree when it has no uncommitted changes,
- * keeping the branch and published visuals. A task that is running, or has a
- * worktree or provider session change pending, waits for a later sweep.
- * Nothing awaits it in production, so each task's failure is logged and never
- * thrown.
- */
+/** Release files for old archives one task at a time. A failure leaves that archive due for retry. */
 export async function cleanArchivedTasks(c: Control, now = Date.now()) {
+  const { records } = c.archives;
   const before = new Date(now - ARCHIVE_CLEANUP_DELAY_MS).toISOString();
   const started = performance.now();
   let worktrees = 0;
   let removed = 0;
 
-  for (const { task_id: id, archived_at, owner } of c.archive.dueForCleanup(
+  for (const { task_id: id, archived_at, owner } of records.dueForCleanup(
     before,
   )) {
     if (c.stopped) break;
 
     try {
       // An unarchive, a later archive or a deletion can come first.
-      if (!c.archive.awaitsCleanup(id, archived_at)) continue;
+      if (!records.awaitsCleanup(id, archived_at)) continue;
       const task = c.store.get(id, owner);
       if (!c.canCleanArchive(task)) continue;
 
@@ -61,7 +51,7 @@ export async function cleanArchivedTasks(c: Control, now = Date.now()) {
         }
       }
 
-      c.archive.cleaned(id, archived_at);
+      records.cleaned(id, archived_at);
     } catch (error) {
       logError("task.archive_cleanup_failed", error, { task_id: id });
     }
