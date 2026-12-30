@@ -15,11 +15,10 @@ import type {
 } from "../../src/core/shared/providers/types.ts";
 import type { Task } from "../../src/core/shared/tasks/model.ts";
 import {
-  cloneFixtureModel,
-  createFixtureProviderMetadata,
   fixtureCommands,
   fixtureModels,
   fixtureProviderCapabilities,
+  fixtureProviderMetadata,
 } from "./fixture-provider-metadata.ts";
 import { fixtureTaskPolicy } from "./fixture-provider-policy.ts";
 import {
@@ -53,7 +52,7 @@ export interface FixtureProviderOptions {
  */
 export class FixtureProvider implements Provider {
   id = "fixture";
-  metadata: ProviderMetadata = createFixtureProviderMetadata();
+  metadata: ProviderMetadata = structuredClone(fixtureProviderMetadata);
   capabilities = { ...fixtureProviderCapabilities };
   policy?: Provider["policy"];
 
@@ -63,40 +62,20 @@ export class FixtureProvider implements Provider {
   };
 
   taskPolicy: ProviderTaskPolicy;
-  private modelsMode: NonNullable<FixtureProviderOptions["models"]>;
-  private readinessMode: NonNullable<FixtureProviderOptions["readiness"]>;
-  private readinessDelayMs: number;
-  private modelsDelayMs: number;
   private modelChoices: ModelChoice[];
-  private modelFailurePending: boolean;
-  private deleteSessionError: boolean;
-  private closeError: boolean;
-  private runOptions: FixtureProviderOptions;
+  private readonly runOptions: FixtureProviderOptions;
 
   constructor(options: FixtureProviderOptions = {}) {
     this.runOptions = { ...options };
-    if (options.policy) this.policy = options.policy;
-    this.modelsMode = options.models ?? "default";
-    this.readinessMode = options.readiness ?? "ready";
-    this.readinessDelayMs = Math.max(0, options.readinessDelayMs ?? 0);
-    this.modelsDelayMs = Math.max(0, options.modelsDelayMs ?? 0);
-
-    this.modelChoices = (options.modelChoices ?? fixtureModels).map(
-      cloneFixtureModel,
-    );
-
-    this.modelFailurePending = this.modelsMode === "error-once";
-    this.deleteSessionError = options.deleteSessionError ?? false;
-    this.closeError = options.closeError ?? false;
+    this.policy = options.policy;
+    this.modelChoices = structuredClone(options.modelChoices ?? fixtureModels);
 
     this.taskPolicy = {
       ...fixtureTaskPolicy,
       validateSession: async (task) => {
-        const session = task.session_id
-          ? this.runState.sessions.get(task.session_id)
-          : undefined;
+        const session = this.sessionFor(task);
 
-        if (!session || session.stateRef !== task.session_state_ref) {
+        if (!session) {
           throw new RunError(
             "session_missing",
             "Fixture session is unavailable in this service process",
@@ -124,13 +103,14 @@ export class FixtureProvider implements Provider {
   }
 
   async readiness(): Promise<ProviderReadiness> {
-    if (this.readinessDelayMs) await setTimeout(this.readinessDelayMs);
+    const { readiness, readinessDelayMs = 0 } = this.runOptions;
+    if (readinessDelayMs > 0) await setTimeout(readinessDelayMs);
 
-    if (this.readinessMode === "error") {
+    if (readiness === "error") {
       throw new Error("Fixture readiness check failed.");
     }
 
-    if (this.readinessMode === "unavailable") {
+    if (readiness === "unavailable") {
       return {
         ready: false,
         message: "Fixture readiness was configured as unavailable.",
@@ -145,20 +125,23 @@ export class FixtureProvider implements Provider {
   }
 
   async models() {
-    if (this.modelsDelayMs) await setTimeout(this.modelsDelayMs);
+    const { modelsDelayMs = 0 } = this.runOptions;
+    if (modelsDelayMs > 0) await setTimeout(modelsDelayMs);
 
-    if (this.modelsMode === "error") {
+    const { models } = this.runOptions;
+
+    if (models === "error") {
       throw new Error("Fixture model discovery failed.");
     }
 
-    if (this.modelsMode === "error-once" && this.modelFailurePending) {
-      this.modelFailurePending = false;
+    if (models === "error-once") {
+      this.runOptions.models = "default";
       throw new Error("Fixture model discovery failed once.");
     }
 
-    if (this.modelsMode === "empty") return [];
+    if (models === "empty") return [];
 
-    return this.modelChoices.map(cloneFixtureModel);
+    return structuredClone(this.modelChoices);
   }
 
   taskModels() {
@@ -166,19 +149,20 @@ export class FixtureProvider implements Provider {
   }
 
   async commands() {
-    return fixtureCommands.map((command) => ({ ...command }));
+    return structuredClone(fixtureCommands);
+  }
+
+  private sessionFor(task: Task) {
+    if (!task.session_id) return;
+    const session = this.runState.sessions.get(task.session_id);
+
+    return session?.stateRef === task.session_state_ref ? session : undefined;
   }
 
   async sessionDeletionStatus(task: Task): Promise<SessionDeletionStatus> {
-    const session = task.session_id
-      ? this.runState.sessions.get(task.session_id)
-      : undefined;
+    const session = this.sessionFor(task);
 
-    if (
-      this.runOptions.sessionDeletionUnavailable ||
-      !session ||
-      session.stateRef !== task.session_state_ref
-    ) {
+    if (this.runOptions.sessionDeletionUnavailable || !session) {
       return {
         available: false,
         message: "The session location could not be verified.",
@@ -202,7 +186,7 @@ export class FixtureProvider implements Provider {
       );
     }
 
-    if (this.deleteSessionError) {
+    if (this.runOptions.deleteSessionError) {
       throw new Error("Fixture session deletion failed.");
     }
 
@@ -211,7 +195,10 @@ export class FixtureProvider implements Provider {
   }
 
   async close() {
-    if (this.closeError) throw new Error("Fixture provider close failed.");
+    if (this.runOptions.closeError) {
+      throw new Error("Fixture provider close failed.");
+    }
+
     this.runState.sessions.clear();
     this.runState.sessionStateTasks.clear();
   }

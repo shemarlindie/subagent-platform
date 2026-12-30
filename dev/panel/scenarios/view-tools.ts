@@ -19,7 +19,7 @@ export type ViewParts = {
 
 // Panel settings saved while the dev host page stays open. The plan usage
 // meter starts on so the Plan usage host setting shows it.
-let previewPanelSettings: PanelSettings = {
+export let previewPanelSettings: PanelSettings = {
   ...panelSettingsDefaults,
   plan_usage_meter: true,
 };

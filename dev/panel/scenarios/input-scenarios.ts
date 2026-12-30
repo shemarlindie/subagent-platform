@@ -6,7 +6,7 @@ import {
   timestamps,
   worktree,
 } from "./scenario-context.ts";
-import { begin, lifecycle, Timeline } from "./timeline.ts";
+import { begin, Timeline } from "./timeline.ts";
 
 const questionInput = {
   questions: [
@@ -76,62 +76,57 @@ question.tool(
   "src/config.ts:12:export function loadConfig(path: string)",
 );
 
-question.add("agent.input_required", {
-  request: {
-    id: "preview-question-request",
+function ask(t: Timeline, input: Record<string, unknown>) {
+  const request = {
+    id: `${t.taskId}-request`,
     tool: "AskUserQuestion",
     kind: "question",
-    input: questionInput,
-  },
-});
+    input,
+  } satisfies Task["pending_input"];
 
-question.sdk({
-  type: "system",
-  subtype: "session_state_changed",
-  state: "requires_action",
-});
+  t.add("agent.input_required", { request });
+
+  t.sdk({
+    type: "system",
+    subtype: "session_state_changed",
+    state: "requires_action",
+  });
+
+  return request;
+}
+
+const questionRequest = ask(question, questionInput);
 
 // --- Waiting on stacked questions (one AskUserQuestion, several questions) ---
-const stacked = new Timeline("preview-stacked-questions", at(50), 300);
+const stacked = new Timeline("preview-stacked-questions", at(50), 350);
 begin(stacked, ["Read", "Grep", "AskUserQuestion"]);
 stacked.say("The rollout plan depends on three product decisions.");
 
-stacked.add("agent.input_required", {
-  request: {
-    id: "preview-stacked-questions-request",
-    tool: "AskUserQuestion",
-    kind: "question",
-    input: stackedQuestionInput,
+const stackedRequest = ask(stacked, stackedQuestionInput);
+
+const bashRequest = {
+  id: "preview-request",
+  tool: "Bash",
+  kind: "permission",
+  input: {
+    command: "npm run typecheck",
+    description: "Check the session-state change in the isolated worktree.",
   },
-});
+} satisfies Task["pending_input"];
 
-stacked.sdk({
-  type: "system",
-  subtype: "session_state_changed",
-  state: "requires_action",
-});
+function awaitingPermission(
+  id: string,
+  start: number,
+  firstId: number,
+  request: NonNullable<Task["pending_input"]>,
+) {
+  return new Timeline(id, at(start), firstId)
+    .add("task.queued")
+    .add("task.started", { turn: 1 })
+    .add("agent.input_required", { request });
+}
 
-const permission = lifecycle(
-  "preview-input",
-  25,
-  ["task.queued"],
-  ["task.started", { turn: 1 }],
-  [
-    "agent.input_required",
-    {
-      request: {
-        id: "preview-request",
-        tool: "Bash",
-        kind: "permission",
-        input: {
-          command: "npm run typecheck",
-          description:
-            "Check the session-state change in the isolated worktree.",
-        },
-      },
-    },
-  ],
-);
+const permission = awaitingPermission("preview-input", 25, 860, bashRequest);
 
 const noteBody =
   "Session expiry regressed when the refresh token rotated during an in-flight request; the retry used the stale token.";
@@ -157,13 +152,7 @@ const mcpToolRequest = {
   },
 } satisfies Task["pending_input"];
 
-const mcpTool = lifecycle(
-  "preview-mcp-tool",
-  30,
-  ["task.queued"],
-  ["task.started", { turn: 1 }],
-  ["agent.input_required", { request: mcpToolRequest }],
-);
+const mcpTool = awaitingPermission("preview-mcp-tool", 30, 870, mcpToolRequest);
 
 // The same MCP tool call from Claude, which sends the arguments as its input.
 const claudeMcpToolRequest = {
@@ -187,12 +176,11 @@ const editRequest = {
   },
 } satisfies Task["pending_input"];
 
-const claudeMcpTool = lifecycle(
+const claudeMcpTool = awaitingPermission(
   "preview-claude-mcp-tool",
   31,
-  ["task.queued"],
-  ["task.started", { turn: 1 }],
-  ["agent.input_required", { request: claudeMcpToolRequest }],
+  880,
+  claudeMcpToolRequest,
 );
 
 const claudePermission = () =>
@@ -216,12 +204,7 @@ export const inputTasks: Task[] = [
     waiting_reason: "waiting_for_user",
     runtime_ms: 120000,
     run_started_at: at(45),
-    pending_input: {
-      id: "preview-question-request",
-      tool: "AskUserQuestion",
-      kind: "question",
-      input: questionInput,
-    },
+    pending_input: questionRequest,
     ...timestamps(45, 1),
   },
   {
@@ -235,12 +218,7 @@ export const inputTasks: Task[] = [
     waiting_reason: "waiting_for_user",
     runtime_ms: 90000,
     run_started_at: at(50),
-    pending_input: {
-      id: "preview-stacked-questions-request",
-      tool: "AskUserQuestion",
-      kind: "question",
-      input: stackedQuestionInput,
-    },
+    pending_input: stackedRequest,
     ...timestamps(50, 1),
   },
   {
@@ -250,15 +228,7 @@ export const inputTasks: Task[] = [
     description:
       "Trace the session expiry regression and identify the first incorrect state transition.",
     ...claudePermission(),
-    pending_input: {
-      id: "preview-request",
-      tool: "Bash",
-      kind: "permission",
-      input: {
-        command: "npm run typecheck",
-        description: "Check the session-state change in the isolated worktree.",
-      },
-    },
+    pending_input: bashRequest,
     ...timestamps(25, 1),
   },
   {

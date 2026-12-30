@@ -1,9 +1,6 @@
 import { archivable } from "../../../src/core/shared/tasks/archive.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 
-/** Archive tools the browser fixtures answer by archiving tasks in memory. */
-export const PREVIEW_ARCHIVE_TOOLS = ["app_set_tasks_archived"];
-
 // Cover both Other archived tasks and a registered checkout's archive.
 const archived = new Map([
   ["preview-legacy-archived", "2026-12-05T15:39:00.000Z"],

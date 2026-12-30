@@ -1,4 +1,4 @@
-import { type ProviderMetadata } from "../../src/core/shared/providers/metadata.ts";
+import type { ProviderMetadata } from "../../src/core/shared/providers/metadata.ts";
 import type {
   ModelChoice,
   ProviderCommand,
@@ -6,13 +6,21 @@ import type {
 import { claudeMetadata } from "../../src/providers/claude/shared/metadata.ts";
 import { fixtureDefinition } from "../../src/providers/fixture/shared/definition.ts";
 
+const fixtureEffortLevels: ProviderMetadata["defaultEffortLevels"] = [
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+];
+
 export const fixtureModels: ModelChoice[] = [
   {
     value: "fixture-default",
     displayName: "Fixture Default",
     description: "Deterministic fake model for provider and panel scenarios.",
     supportsEffort: true,
-    supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
+    supportedEffortLevels: fixtureEffortLevels,
   },
   {
     value: "fixture-fast",
@@ -75,6 +83,7 @@ export const fixtureCommands: ProviderCommand[] = [
   },
 ];
 
+// The demo exposes only the capabilities the fixture worker implements.
 export const fixtureProviderCapabilities = {
   interrupt: true,
   session_continue: true,
@@ -89,55 +98,15 @@ export const fixtureProviderCapabilities = {
   slash_commands: true,
 };
 
-const fixtureEffortLevels: ProviderMetadata["defaultEffortLevels"] = [
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-];
-
-const fixturePermissionModes = claudeMetadata.nativePermissions;
-
-const fixtureProviderMetadata: ProviderMetadata = {
+export const fixtureProviderMetadata: ProviderMetadata = {
   ...fixtureDefinition.metadata,
   defaultEffortLevels: fixtureEffortLevels,
   costBudgetHelp:
     "Fixture costs are deterministic and exist only to exercise budget presentation.",
   nativePermissions: {
-    ...fixturePermissionModes,
+    ...claudeMetadata.nativePermissions,
     help: "Select simulated permission behavior for fixture scenarios. This does not execute Claude or apply host security.",
     approvalDeciderHelp:
       "Choose who can answer simulated fixture permission requests.",
   },
 };
-
-export function createFixtureProviderMetadata(): ProviderMetadata {
-  return {
-    ...fixtureProviderMetadata,
-    ...(fixtureProviderMetadata.defaultEffortLevels
-      ? {
-          defaultEffortLevels: [...fixtureProviderMetadata.defaultEffortLevels],
-        }
-      : {}),
-    ...(fixtureProviderMetadata.nativePermissions
-      ? {
-          nativePermissions: {
-            ...fixtureProviderMetadata.nativePermissions,
-            options: fixtureProviderMetadata.nativePermissions.options.map(
-              (option) => ({ ...option }),
-            ),
-          },
-        }
-      : {}),
-  };
-}
-
-export function cloneFixtureModel(model: ModelChoice): ModelChoice {
-  return {
-    ...model,
-    ...(model.supportedEffortLevels
-      ? { supportedEffortLevels: [...model.supportedEffortLevels] }
-      : {}),
-  };
-}
