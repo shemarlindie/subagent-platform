@@ -7,7 +7,7 @@ import type { Size } from "../panel/capture/panel-layout.ts";
 import type { Settings } from "../panel/host/host-helpers.ts";
 import { navigate, openPane } from "./capture/drawing.ts";
 import { renderer } from "./capture/renderer.ts";
-import { captureScenes } from "./capture/scenes.ts";
+import { openManage } from "./capture/scenes.ts";
 import { withSession, type FixtureCall } from "./capture/session.ts";
 
 type Launch = {
@@ -20,10 +20,10 @@ type Launch = {
   fields: object;
 };
 
-function linkSteps({ tab, section, host }: Launch) {
+function linkSteps({ tab, section }: Launch) {
   if (section !== undefined) {
     return [
-      ...captureScenes(host.launch === "global").manage,
+      ...openManage,
       "manage-settings",
       ...(section ? ["settings-" + section] : [{ wait: "settings-task" }]),
     ];

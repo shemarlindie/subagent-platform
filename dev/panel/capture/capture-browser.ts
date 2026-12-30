@@ -89,13 +89,10 @@ export async function devServer(
     configFile: resolve(root, "vite.config.ts"),
     // Vite resolves the config's relative root against the working directory.
     root: resolve(root, "dev/panel/host"),
-    // Linked checkouts share node_modules. A different root or comparison
-    // plugin makes Vite clear its cache, including files still being served.
-    cacheDir: resolve(
-      root,
-      ".subagent-platform",
-      plugins.length ? "vite-comparison" : "vite",
-    ),
+    // Comparison plugins invalidate a running dev host's optimized dependencies.
+    cacheDir: plugins.length
+      ? resolve(root, ".subagent-platform", "vite-comparison")
+      : undefined,
     // Playwright reports page errors. Vite would print another copy with the raw stack.
     server: { port: 0, forwardConsole: false },
     plugins,

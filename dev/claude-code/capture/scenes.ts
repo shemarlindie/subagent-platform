@@ -1,12 +1,12 @@
+// A thread can open on a task or on the list itself when it has no tasks.
+const list = [
+  { wait: "list-manage", absent: "Loading tasks…", back: "task-back" },
+];
+
+export const openManage = [...list, "list-manage"];
+
 // Keys navigate to fixture views. Wait for data that can arrive after navigation.
 export function captureScenes(global: boolean) {
-  // A thread can open on a task or on the list itself when it has no tasks.
-  const list = [
-    { wait: "list-manage", absent: "Loading tasks…", back: "task-back" },
-  ];
-
-  const menu = [...list, "list-manage"];
-
   return {
     task: [
       ...(global ? ["task-preview-stacked-questions"] : []),
@@ -47,7 +47,7 @@ export function captureScenes(global: boolean) {
       { wait: "5 known files", absent: "Loading messages…" },
     ],
     worker: ["worker", { wait: "worker-compact" }],
-    manage: [...menu, { wait: "manage-archived" }],
+    manage: [...openManage, { wait: "manage-archived" }],
     finished: [{ wait: "task-read", absent: "Loading messages…" }],
     // Archive a finished task first. The fixture's other archives are in other projects.
     archived: [
@@ -59,7 +59,7 @@ export function captureScenes(global: boolean) {
       { wait: "unarchive-preview-codex-reporting", absent: "Loading…" },
     ],
     settings: [
-      ...menu,
+      ...openManage,
       "manage-settings",
       "settings-task",
       { wait: "setting-task-worktree_branch_prefix" },

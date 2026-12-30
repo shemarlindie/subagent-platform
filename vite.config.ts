@@ -53,6 +53,8 @@ function serviceToken() {
 
 export default defineConfig({
   root: "dev/panel/host",
+  // Linked checkouts share node_modules. Vite clears optimized dependencies when the root changes.
+  cacheDir: join(root, ".subagent-platform", "vite"),
   plugins: [react(), fixtureServicePlugin(), claudePreview()],
   define: {
     // Codex sends sandboxCwd as a file URI; plain paths are ignored.
