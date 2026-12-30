@@ -231,11 +231,16 @@ export function recordFixture(
 
   for (const field of WORKSPACE_FIELDS) delete clean[field];
 
+  if (task.project_review) {
+    clean.project_review = fixtureReview(task.project_review, options.id);
+  }
+
   return {
     task: {
       ...clean,
       id: options.id,
       owner: "preview",
+      revision: "HEAD",
       ...(options.title ? { title: options.title } : {}),
       ...(options.conversationId
         ? { conversation_id: options.conversationId }
@@ -249,6 +254,25 @@ export function recordFixture(
         : {}),
     },
     events: recorded,
+  };
+}
+
+/** A pending review can name a different checkout before the task has a workspace. */
+function fixtureReview(
+  review: NonNullable<Task["project_review"]>,
+  id: string,
+) {
+  return {
+    ...review,
+    id,
+    group: id,
+    repository: FIXTURE_REPOSITORY,
+    source:
+      review.source === review.repository ? FIXTURE_REPOSITORY : "/demo/main",
+    home: review.home && "/demo/codex",
+    workspace: review.workspace && `/demo/data/worktrees/${id}`,
+    revision: review.revision && "HEAD",
+    error: review.error && "Check this project and retry.",
   };
 }
 

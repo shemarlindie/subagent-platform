@@ -139,14 +139,15 @@ running the task. Codex can record with the default event settings. Export the
 task from its service database:
 
 ```bash
-npm run fixture:record -- --db <data-directory>/service.sqlite --task <task id> --name <name> --title "Recorded: <what it shows>" --start 2026-10-02T11:40:00.000Z --first-id 3400
+npm run fixture:record -- --db <data-directory>/service.sqlite --task <task id> --name <name> --title "Recorded: <what it shows>" --start 2026-10-02T11:40:00.000Z
 ```
 
 This writes `dev/panel/recorded/<name>.json` for task `preview-recorded-<name>`
 in the `dev-thread` thread and `/demo/project` project. Import the file in
 `fixtures.ts` and add it to `recordedFixtures`.
 
-- Choose a `--first-id` past the event IDs other fixtures use.
+- The recorder finds a free range of event IDs among registered fixtures. Use
+  `--first-id` to choose the range yourself.
 - Choose a `--start` that places the task where you want it in the newest-first
   list.
 
