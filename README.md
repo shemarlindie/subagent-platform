@@ -32,7 +32,7 @@ Claude Code harness, and Codex runs through its local CLI.
 <br>
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/26db0237-fe23-4865-b505-6dfa7f125f0c">
-  <img width="1440" alt="Claude asks Codex to review uncommitted changes and follows up on a risk of losing guest drafts during signup" src="https://github.com/user-attachments/assets/d043af62-38bc-4352-8df4-ad108424c9d6">
+  <img width="1440" alt="Claude asks Codex to review signup changes. Codex recommends keeping the guest’s draft until the upload succeeds." src="https://github.com/user-attachments/assets/d043af62-38bc-4352-8df4-ad108424c9d6">
 </picture>
 </details>
 
@@ -41,7 +41,7 @@ Claude Code harness, and Codex runs through its local CLI.
 <br>
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://github.com/user-attachments/assets/b943bd25-1902-4ff1-a0ae-23b7a093730c">
-  <img width="1440" alt="Codex and Claude brainstorm how guests can save drafts locally and sign up later to share or sync" src="https://github.com/user-attachments/assets/28e70e0c-5246-4eeb-b764-711dc923f8a1">
+  <img width="1440" alt="Codex and Claude brainstorm a simpler signup flow. Guests can save drafts locally and sign up when they want to share or sync." src="https://github.com/user-attachments/assets/28e70e0c-5246-4eeb-b764-711dc923f8a1">
 </picture>
 </details>
 
