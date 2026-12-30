@@ -16,6 +16,12 @@ export class LruCache<K, V extends object> {
     this.entries.delete(key);
   }
 
+  deleteWhere(matches: (value: V) => boolean) {
+    for (const [key, value] of this.entries) {
+      if (matches(value)) this.entries.delete(key);
+    }
+  }
+
   set(key: K, value: V) {
     this.entries.delete(key);
     this.entries.set(key, value);
