@@ -11,7 +11,7 @@ import { Box } from "../../ui/elements.ts";
 import { Failure, Help } from "../../ui/feedback.tsx";
 import { NavRow } from "../../ui/nav-row.tsx";
 import { view } from "../../ui/view.ts";
-import { closePreview, inspect } from "../inspector/preview.ts";
+import { backToConversation, inspect } from "../inspector/preview.ts";
 import { messageTime } from "./chat-timeline.ts";
 import { TurnFiles } from "./turn-files.tsx";
 
@@ -88,8 +88,7 @@ export function ReplyActions({ task, message }: ReplyActionsProps) {
     <Page
       title="Reply actions"
       subtitle={`${task.title} · Turn ${message.turn}`}
-      backLabel="Conversation"
-      onBack={closePreview}
+      {...backToConversation}
     >
       <Box flexDirection="column">
         <NavRow

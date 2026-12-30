@@ -2,7 +2,7 @@ import { displayTitle } from "../../../../../panel/features/attachments/attachme
 import { canOpenTaskFiles } from "../../../../../panel/features/tasks/task-workspace.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Page } from "../../layout/page.tsx";
-import { Action } from "../../ui/action.tsx";
+import { Action, BackAction } from "../../ui/action.tsx";
 import { copyLabel, copyPress } from "../../ui/copied.ts";
 import { Box, Markdown, Text } from "../../ui/elements.ts";
 import { Failure, Loading } from "../../ui/feedback.tsx";
@@ -13,7 +13,7 @@ import { ReplyActions } from "../chat/outcome.tsx";
 import { Visual } from "../chat/visual.tsx";
 import { FileActions } from "../files/file-actions.tsx";
 import { fileLink, WorkerMarkdown } from "../files/worker-markdown.tsx";
-import { closePreview, type Preview } from "./preview.ts";
+import { backToConversation, type Preview } from "./preview.ts";
 
 type FileReferenceProps = { task: Task; path: string; workspace?: boolean };
 
@@ -36,8 +36,7 @@ function FileReference({ task, path, workspace }: FileReferenceProps) {
     <Page
       title={workspace ? "File link" : "File reference"}
       subtitle={task.title}
-      backLabel="Back"
-      onBack={closePreview}
+      {...backToConversation}
       footer={
         <FileActions path={resolved ?? path} openable={Boolean(resolved)} />
       }
@@ -53,12 +52,10 @@ function FileReference({ task, path, workspace }: FileReferenceProps) {
 }
 
 export function PreviewPage({ task, item }: { task: Task; item: Preview }) {
-  const { state } = view();
-  const back = { backLabel: "Back", onBack: closePreview };
+  const { state, local, surface } = view();
 
   switch (item.kind) {
     case "text": {
-      const { local } = view();
       const { text, id } = item.message;
       const key = `preview:message-part:${id}`;
       const chunks = text.match(/[\s\S]{1,24000}/gu) ?? [];
@@ -68,13 +65,24 @@ export function PreviewPage({ task, item }: { task: Task; item: Preview }) {
         <Page
           title="Full message"
           subtitle={`Part ${part + 1} of ${chunks.length}`}
-          {...back}
+          {...backToConversation}
           actions={
             <Action
               id="copy-full"
               label={copyLabel("copy-full", "Copy")}
               onPress={copyPress("copy-full", text)}
             />
+          }
+          footer={
+            surface === "desktop" && (
+              <Box>
+                <BackAction
+                  id="message-back"
+                  label={backToConversation.backLabel}
+                  onPress={backToConversation.onBack}
+                />
+              </Box>
+            )
           }
         >
           {chunks.length > 1 && (
@@ -108,7 +116,7 @@ export function PreviewPage({ task, item }: { task: Task; item: Preview }) {
         <Page
           title={displayTitle(item.attachment)}
           subtitle="Attachment"
-          {...back}
+          {...backToConversation}
         >
           <AttachmentContent task={task} attachment={item.attachment} />
         </Page>
@@ -123,7 +131,7 @@ export function PreviewPage({ task, item }: { task: Task; item: Preview }) {
         <Page
           title={item.name}
           subtitle={`Child agent · Turn ${item.turn}`}
-          {...back}
+          {...backToConversation}
         >
           <ChildRows child={child?.kind === "child" ? child : item} />
         </Page>
@@ -132,7 +140,11 @@ export function PreviewPage({ task, item }: { task: Task; item: Preview }) {
 
     case "visual":
       return (
-        <Page title={item.title} subtitle="Worker visual" {...back}>
+        <Page
+          title={item.title}
+          subtitle="Worker visual"
+          {...backToConversation}
+        >
           <Visual task={task} item={item} />
         </Page>
       );

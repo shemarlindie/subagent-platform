@@ -5,7 +5,7 @@ import {
 import { statusTone } from "../../../../../panel/features/tasks/list/task-status.ts";
 import type { Task } from "../../../../../panel/features/tasks/types.ts";
 import { Page, PageLinks } from "../../layout/page.tsx";
-import { Action } from "../../ui/action.tsx";
+import { Action, BackAction } from "../../ui/action.tsx";
 import { Box, Select, Text } from "../../ui/elements.ts";
 import { HistoryLinks } from "../../ui/history-links.tsx";
 import { Icon } from "../../ui/icon.tsx";
@@ -97,12 +97,9 @@ export function Conversation({ task }: { task: Task }) {
   const links = (
     <PageLinks>
       {history && (
-        <Action
+        <BackAction
           id="all-turns"
-          icon="back"
-          iconSize={11}
           label="All messages"
-          quiet
           onPress={() => focusTurn()}
         />
       )}
@@ -122,14 +119,7 @@ export function Conversation({ task }: { task: Task }) {
   const footer = (back || status) && (
     <Box alignItems="center" columnGap="md">
       {back && (
-        <Action
-          id="conversation-back"
-          icon="back"
-          iconSize={11}
-          label="Task"
-          quiet
-          onPress={showDesk}
-        />
+        <BackAction id="conversation-back" label="Task" onPress={showDesk} />
       )}
       {status && (
         <Marked mark={<Icon name={working ? "working" : "pending"} dim />}>
