@@ -100,6 +100,8 @@ test("a recovered revision applies to its own project and resets on a switch", a
 
   await act(() => controller.start());
   await selectOption(user, "Project", /repo\/a$/);
+  await enterTask(user, "Discard this");
+  await user.clear(screen.getByLabelText("Description"));
   await enterTask(user, "Persistent task");
 
   transport.handlers.get_panel_context = () => ({

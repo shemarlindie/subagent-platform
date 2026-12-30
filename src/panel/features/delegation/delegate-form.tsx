@@ -97,12 +97,12 @@ function useDelegateDraft(dialog: DelegateDialog, scope: DelegateScope) {
     loading ? "partial" : "ready",
   );
 
-  const edited = useCallback(
-    (key: keyof DelegateValues) => {
-      const field = form.getFieldState(key);
+  // Clearing another field can mark automatic defaults dirty. Track actual changes.
+  const changes = useRef(new Set(Object.keys(persistedDraft.current)));
 
-      return key in persistedDraft.current || field.isDirty || field.isTouched;
-    },
+  const edited = useCallback(
+    (key: keyof DelegateValues) =>
+      changes.current.has(key) || form.getFieldState(key).isTouched,
     [form],
   );
 
@@ -120,10 +120,10 @@ function useDelegateDraft(dialog: DelegateDialog, scope: DelegateScope) {
   useAsyncDefaults(form, initialValues, edited);
 
   useEffect(() => {
-    if (!loading) return;
-
     const subscription = form.watch((values, { name, type }) => {
-      if (!name || (type !== "change" && !edited(name))) return;
+      if (!name) return;
+      if (type === "change") changes.current.add(name);
+      if (!loading || !edited(name)) return;
       const edit = { [name]: values[name] };
 
       // A permission override belongs to the worker that offered it.
@@ -240,7 +240,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
         // Keep selection in this draft; changing panel scope would discard it.
         if (repository) {
           form.setValue("repository", repository, {
-            shouldDirty: true,
+            shouldTouch: true,
             shouldValidate: true,
           });
         }
