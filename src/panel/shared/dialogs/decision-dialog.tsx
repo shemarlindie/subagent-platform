@@ -50,7 +50,7 @@ export function DecisionDialog({
         <Dialog.Backdrop className="dialog-overlay" forceRender />
         <Dialog.Popup
           ref={popup}
-          className="dialog decision-dialog"
+          className="dialog"
           data-kind={kind}
           initialFocus={initialFocus}
           finalFocus={finalFocus}

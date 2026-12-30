@@ -2,6 +2,8 @@
 
 import type { SVGProps } from "react";
 
+import { escapeMarkupText } from "../../utils/escape-markup-text.ts";
+
 interface IconDefinition {
   artwork: string;
   strokeWidth: number;
@@ -172,13 +174,6 @@ export interface IconProps extends SvgProps {
   label?: string;
 }
 
-function escapeXmlText(text: string) {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-}
-
 /** Aim for 1.5px without crowding small icons or making large ones look thin. */
 function iconStrokeWidth(name: IconName, size: number) {
   // Each ellipsis dot is a round line cap whose diameter comes from the file.
@@ -193,7 +188,7 @@ export function Icon({ name, size = 16, label, ...rest }: IconProps) {
   const def: IconDefinition = ICONS[name];
 
   const artwork = label
-    ? "<title>" + escapeXmlText(label) + "</title>" + def.artwork
+    ? "<title>" + escapeMarkupText(label) + "</title>" + def.artwork
     : def.artwork;
 
   return (

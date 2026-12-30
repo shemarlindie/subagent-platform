@@ -77,8 +77,8 @@ function notifyResize() {
 }
 
 type LazyBlockProps = {
-  /** Height in pixels before the block has been measured. */
-  estimate: number;
+  /** CSS height before the block has been measured. */
+  estimate: number | string;
   /** "tbody" for a block of table rows; hidden, it holds one empty row. */
   as?: "div" | "tbody";
   /**

@@ -1,5 +1,6 @@
 import { TooltipWrapper } from "../../../shared/components/tooltip.tsx";
 import {
+  formatShortTime,
   formatUserDateTime,
   type UserDateTimePreferences,
 } from "../../../shared/utils/user-date-time.ts";
@@ -27,13 +28,7 @@ export function ActivityTime({
       <time dateTime={timestamp}>
         {format === "chat"
           ? formatOutcomeTimestamp(timestamp, preferences)
-          : formatUserDateTime(timestamp, preferences, {
-              year: undefined,
-              month: undefined,
-              day: undefined,
-              second: undefined,
-              timeZoneName: undefined,
-            })}
+          : formatShortTime(timestamp, preferences)}
       </time>
     </TooltipWrapper>
   );

@@ -4,6 +4,7 @@ import {
   type StagedUploadInput,
   type UploadInput,
 } from "../../../core/shared/attachments/model.ts";
+import { decodeBase64, encodeBase64 } from "../../shared/utils/base64.ts";
 import { fileFormat, type PreviewFile } from "../file-preview/file-format.ts";
 
 export type DraftFile = {
@@ -61,17 +62,11 @@ export async function loadFile(file: File, name: string) {
     ? await imageThumbnail(file).catch(() => undefined)
     : undefined;
 
-  let binary = "";
-
-  for (let i = 0; i < bytes.length; i += 16384) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
-  }
-
   const upload: UploadInput = {
     source: "upload",
     name,
     summary: `User attached ${name}.`.slice(0, ATTACHMENT_LIMITS.summaryChars),
-    data: btoa(binary),
+    data: encodeBase64(bytes),
   };
 
   return { upload, mime, thumbnail };
@@ -85,9 +80,7 @@ export const draftPreviewable = ({ name, mime }: DraftFile) =>
 export function draftPreview(upload: UploadInput, mime?: string): PreviewFile {
   if (mime) return { path: upload.name, content: upload.data, mime_type: mime };
 
-  const bytes = Uint8Array.from(atob(upload.data), (char) =>
-    char.charCodeAt(0),
-  );
+  const bytes = decodeBase64(upload.data);
 
   return {
     path: upload.name,

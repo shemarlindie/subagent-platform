@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 
 import { animateScrollIntoView } from "./animate-scroll-into-view.ts";
+import { stubProperty } from "./dom-test-harness.ts";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -35,10 +36,7 @@ function setup(reduceMotion = false) {
 
   vi.spyOn(window.performance, "now").mockReturnValue(100);
 
-  Object.defineProperty(window, "matchMedia", {
-    configurable: true,
-    value: vi.fn(() => ({ matches: reduceMotion })),
-  });
+  stubProperty(window, "matchMedia", () => ({ matches: reduceMotion }));
 
   const scrollIntoView = vi.fn(() => {
     outer.scrollTop = 140;

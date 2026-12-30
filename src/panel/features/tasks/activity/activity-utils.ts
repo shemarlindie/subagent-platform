@@ -11,7 +11,7 @@ import { compactionTitle } from "../../../../core/shared/tasks/compaction.ts";
 import { fieldLabel, formatCount } from "../../../../core/shared/text.ts";
 import type { Event } from "../../../app/state/types.ts";
 import {
-  formatUserDateTime,
+  formatShortDateTime,
   type UserDateTimePreferences,
 } from "../../../shared/utils/user-date-time.ts";
 import { formatDuration } from "../list/duration.ts";
@@ -308,7 +308,7 @@ export function rateLimitStats(
 
     if (window.resetsAt !== undefined) {
       stats.push(
-        `Resets ${formatUserDateTime(new Date(window.resetsAt * 1000).toISOString(), preferences, { timeZoneName: undefined, second: undefined })}`,
+        `Resets ${formatShortDateTime(new Date(window.resetsAt * 1000).toISOString(), preferences)}`,
       );
     }
 

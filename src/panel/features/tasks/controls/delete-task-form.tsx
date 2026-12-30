@@ -1,4 +1,5 @@
 import type { SubmitEvent } from "react";
+import { useWatch } from "react-hook-form";
 
 import {
   useController,
@@ -6,8 +7,8 @@ import {
 } from "../../../app/state/controller-context.tsx";
 import type { DeleteDialog } from "../../../app/state/types.ts";
 import { defineDialog } from "../../../shared/dialogs/dialog-definition.ts";
-import { FormFooter } from "../../../shared/forms/form-footer.tsx";
-import { usePersistedDialogField } from "../../../shared/forms/use-persisted-dialog-form.ts";
+import { DialogForm } from "../../../shared/forms/dialog-form.tsx";
+import { usePersistedDialogForm } from "../../../shared/forms/use-persisted-dialog-form.ts";
 import { TaskDeletionDetails } from "./task-deletion-details.tsx";
 import { useTaskRemoval } from "./use-task-deletion-preview.ts";
 
@@ -18,12 +19,11 @@ function DeleteTaskForm({ dialog }: { dialog: DeleteDialog }) {
 
   const busy = useSnapshot((state) => state.busy);
 
-  const [includeSession, setIncludeSession] = usePersistedDialogField(
-    "delete",
-    "deleteAgentTask",
-    false,
-  );
+  const { control, setValue } = usePersistedDialogForm("delete", {
+    deleteAgentTask: false,
+  });
 
+  const includeSession = useWatch({ control, name: "deleteAgentTask" });
   const deletion = useTaskRemoval([task.id], includeSession);
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -35,7 +35,12 @@ function DeleteTaskForm({ dialog }: { dialog: DeleteDialog }) {
   }
 
   return (
-    <form onSubmit={submit}>
+    <DialogForm
+      variant="danger"
+      submitLabel="Delete task"
+      disabled={!deletion.confirmation}
+      onSubmit={submit}
+    >
       <p className="form-note">
         Delete this task and the resources listed below? This can't be undone.
       </p>
@@ -43,15 +48,9 @@ function DeleteTaskForm({ dialog }: { dialog: DeleteDialog }) {
         single
         review={deletion}
         disabled={busy}
-        onIncludeSession={setIncludeSession}
+        onIncludeSession={(include) => setValue("deleteAgentTask", include)}
       />
-      <FormFooter
-        variant="danger"
-        label="Delete task"
-        dismissLabel="Cancel"
-        disabled={!deletion.confirmation}
-      />
-    </form>
+    </DialogForm>
   );
 }
 

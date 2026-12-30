@@ -212,11 +212,6 @@ form .select-trigger {
   color: var(--muted);
   text-align: left;
 }
-.form-error,
-.dialog .form-error {
-  font-size: 12px;
-  color: var(--warn);
-}
 
 /* The list owns the padding so its scrollbar runs along the popup edge, just below the search. */
 .lookup-popup {

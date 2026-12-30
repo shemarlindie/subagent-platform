@@ -12,12 +12,6 @@ import {
 import { Presence } from "./presence.tsx";
 import { useAnimatedHeight } from "./use-animated-height.ts";
 
-Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
-  configurable: true,
-  writable: true,
-  value: true,
-});
-
 /** Runs an animation's finish handler, as the browser would when it ends. */
 function finish(call: AnimationCall) {
   assert.ok(call.animation.onfinish, "The animation has a finish handler");

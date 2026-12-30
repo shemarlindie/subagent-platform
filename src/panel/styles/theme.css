@@ -110,6 +110,8 @@
   --line: var(--color-border-primary);
   --danger: var(--color-text-danger);
   --success: var(--color-text-success);
+  --diff-add: color-mix(in srgb, var(--success) 70%, var(--text));
+  --diff-remove: color-mix(in srgb, var(--danger) 75%, var(--text));
   /* Use Codex's opaque info color so the accent stays solid in dark mode. */
   --accent: var(--color-text-info);
   --warn: #925e17;

@@ -4,10 +4,11 @@ import { fileMime } from "../../../../../core/shared/attachments/file-type.ts";
 import type { FilePage } from "../../../../../core/shared/attachments/model.ts";
 import type { ChatViewedImage } from "../../../../../core/shared/tasks/conversation/chat.ts";
 import { useController } from "../../../../app/state/controller-context.tsx";
+import { decodeBase64 } from "../../../../shared/utils/base64.ts";
 import { errorMessage } from "../../../../shared/utils/error-message.ts";
 import { fileName } from "../../../file-preview/file-format.ts";
 import { readPreviewPages } from "../../../file-preview/read-preview-pages.ts";
-import { base64Bytes, type Size } from "../visual/visual-image.ts";
+import type { Size } from "../visual/visual-image.ts";
 
 type LoadedImage = { file: File; source: string; size: Size };
 
@@ -31,7 +32,7 @@ async function loadImage(
 ) {
   const { state, content = "" } = await readPreviewPages(read);
   if (state === "unavailable") throw new Error(FILE_NOT_FOUND);
-  const bytes = base64Bytes(content);
+  const bytes = decodeBase64(content);
   const type = fileMime(bytes, path) ?? "";
   const image = new Image();
   image.src = `data:${type};base64,${content}`;

@@ -6,11 +6,9 @@ export function parseDelimited(content: string, separator = ","): string[][] {
   let quoted = false;
 
   // A byte order mark would otherwise prefix the first header.
-  for (
-    let index = content.startsWith("\uFEFF") ? 1 : 0;
-    index < content.length;
-    index++
-  ) {
+  let rowStart = content.startsWith("\uFEFF") ? 1 : 0;
+
+  for (let index = rowStart; index < content.length; index++) {
     const char = content[index];
 
     if (quoted) {
@@ -31,6 +29,7 @@ export function parseDelimited(content: string, separator = ","): string[][] {
       if (char === "\r" && content[index + 1] === "\n") index++;
       row.push(field);
       rows.push(row);
+      rowStart = index + 1;
       row = [];
       field = "";
     } else {
@@ -38,7 +37,8 @@ export function parseDelimited(content: string, separator = ","): string[][] {
     }
   }
 
-  if (field || row.length) {
+  // A final quoted empty field is a row even without a line ending.
+  if (rowStart < content.length) {
     row.push(field);
     rows.push(row);
   }

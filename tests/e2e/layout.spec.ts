@@ -2,7 +2,12 @@ import type { Page } from "@playwright/test";
 
 import { scrollChatUp } from "./console-actions.ts";
 import { firstReplyTest } from "./first-reply-fixtures.ts";
-import { expect, test } from "./fixtures.ts";
+import {
+  expect,
+  expectUnobscured,
+  test,
+  waitForMotionToFinish,
+} from "./fixtures.ts";
 
 /** Whether the page scrolls sideways, which a narrow layout must avoid. */
 const overflows = (page: Page) =>
@@ -11,6 +16,43 @@ const overflows = (page: Page) =>
       document.documentElement.scrollWidth >
       document.documentElement.clientWidth,
   );
+
+test("Advanced task keeps keyboard focus visible between its heading and actions", async ({
+  consolePage: page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 454 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const menu = page.getByRole("button", { name: "Panel actions" });
+
+  await menu.press("Enter");
+  await waitForMotionToFinish(page.getByRole("menu"));
+  await page.getByRole("menuitem", { name: /Advanced task/ }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Advanced task" });
+
+  const field = (name: string) =>
+    dialog.getByRole("combobox", { name, exact: true });
+
+  const attach = dialog.getByRole("button", { name: "Attach files" });
+  const path = [attach, field("Workspace"), field("Profile"), field("Model")];
+
+  await waitForMotionToFinish(dialog);
+  await expect(dialog.getByLabel("Description", { exact: true })).toBeFocused();
+
+  for (const [key, controls] of [
+    ["Tab", path],
+    ["Shift+Tab", path.slice(0, -1).reverse()],
+  ] as const) {
+    for (const target of controls) {
+      await page.keyboard.press(key);
+      await expect(target).toBeFocused();
+      await expectUnobscured(target);
+    }
+  }
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+});
 
 firstReplyTest(
   "narrow panels keep Chat loaded behind the task list",

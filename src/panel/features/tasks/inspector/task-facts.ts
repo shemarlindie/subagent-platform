@@ -2,7 +2,7 @@ import { providerTaskFacts } from "../../../../core/shared/providers/presentatio
 import { labelFromKey } from "../../../../core/shared/text.ts";
 import type { Task } from "../../../app/state/types.ts";
 import {
-  formatUserDateTime,
+  formatShortDateTime,
   type UserDateTimePreferences,
 } from "../../../shared/utils/user-date-time.ts";
 import { formatDuration, taskRuntimeMs } from "../list/duration.ts";
@@ -33,10 +33,7 @@ export function taskMeta(task?: Task) {
 function taskDate(timestamp: string, preferences?: UserDateTimePreferences) {
   if (!Number.isFinite(Date.parse(timestamp))) return "Unavailable";
 
-  return formatUserDateTime(timestamp, preferences, {
-    second: undefined,
-    timeZoneName: undefined,
-  });
+  return formatShortDateTime(timestamp, preferences);
 }
 
 export function taskFacts(

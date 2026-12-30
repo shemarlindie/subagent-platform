@@ -210,16 +210,14 @@ export function fileBadge(path: string) {
 }
 
 /** Raster images are base64; SVG is markup. */
-function isBase64Image(file: PreviewFile) {
-  const mime = baseMime(file);
-
+function isBase64Image(mime: string) {
   return mime.startsWith("image/") && mime !== "image/svg+xml";
 }
 
 export function imageSource(file: PreviewFile) {
   const mime = baseMime(file);
 
-  return isBase64Image(file)
+  return isBase64Image(mime)
     ? `data:${mime};base64,${file.content.trim()}`
     : `data:${mime};charset=utf-8,${encodeURIComponent(file.content)}`;
 }
@@ -239,33 +237,6 @@ export function base64Bytes(data: string) {
   return Math.floor((text.length * 3) / 4) - base64Padding(text);
 }
 
-/** The file's size in bytes: decoded for base64 images, UTF-8 otherwise. */
-export function fileBytes(file: PreviewFile) {
-  const content = file.content;
-  if (isBase64Image(file)) return base64Bytes(content);
-
-  let bytes = 0;
-
-  for (let index = 0; index < content.length; index++) {
-    const code = content.charCodeAt(index);
-
-    if (code < 0x80) {
-      bytes += 1;
-    } else if (code < 0x800) {
-      bytes += 2;
-    }
-    // A surrogate pair is one 4-byte code point.
-    else if (code >= 0xd800 && code < 0xdc00) {
-      bytes += 4;
-      index++;
-    } else {
-      bytes += 3;
-    }
-  }
-
-  return bytes;
-}
-
 /** Pretty-printed JSON, or the content unchanged when it does not parse. */
 function prettyJson(content: string) {
   try {
@@ -282,37 +253,47 @@ export function delimiterOf(file: PreviewFile) {
     : ",";
 }
 
-/** An SVG too large to render as an image; it shows as source only. */
-export function isLargeSvg(file: PreviewFile) {
-  return (
-    baseMime(file) === "image/svg+xml" && fileBytes(file) > MAX_SVG_IMAGE_BYTES
-  );
-}
-
-/** A file's views, best first; every file has at least one. */
+/** A file's views, best first. */
 type FileViews = [FileView, ...FileView[]];
 
-export function fileViews(file: PreviewFile): FileViews {
-  switch (fileFormat(file)) {
-    case "markdown":
-      return ["preview", "source"];
-    case "diff":
-      return parseDiffFiles(file.content).length
-        ? ["diff", "source"]
-        : ["source"];
-    case "csv":
-      return ["table", "source"];
-    case "image":
-      if (baseMime(file) !== "image/svg+xml") return ["image"];
+/** Size the file and parse any diff once for the toolbar and the viewer. */
+export function previewDetails(file: PreviewFile) {
+  const format = fileFormat(file);
+  const mime = baseMime(file);
 
-      return isLargeSvg(file) ? ["source"] : ["image", "source"];
+  const size = isBase64Image(mime)
+    ? base64Bytes(file.content)
+    : new TextEncoder().encode(file.content).byteLength;
+
+  const svg = mime === "image/svg+xml";
+  const largeSvg = svg && size > MAX_SVG_IMAGE_BYTES;
+  const diff = format === "diff" ? parseDiffFiles(file.content) : [];
+  let views: FileViews;
+
+  switch (format) {
+    case "markdown":
+      views = ["preview", "source"];
+      break;
+    case "diff":
+      views = diff.length ? ["diff", "source"] : ["source"];
+      break;
+    case "csv":
+      views = ["table", "source"];
+      break;
+    case "image":
+      if (!svg) views = ["image"];
+      else views = largeSvg ? ["source"] : ["image", "source"];
+      break;
     case "code":
     case "json":
     case "text":
-      return ["source"];
+      views = ["source"];
+      break;
     case "document":
       throw new Error("Documents have no viewer");
   }
+
+  return { format, size, views, diff, largeSvg };
 }
 
 /** Source text for the Source view, formatted for its type. */

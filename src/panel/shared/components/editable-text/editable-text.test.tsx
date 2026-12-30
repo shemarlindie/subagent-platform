@@ -35,14 +35,6 @@ function mockWrappedTextMeasurement(lineHeight = 28) {
     },
   );
 
-  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(
-    function (this: Element) {
-      return this.classList.contains("editable-text-measure")
-        ? height(this)
-        : 0;
-    },
-  );
-
   vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
     const style = computedStyle.call(window, element, pseudo);
 
@@ -50,8 +42,6 @@ function mockWrappedTextMeasurement(lineHeight = 28) {
       ? {
           ...style,
           lineHeight: `${lineHeight}px`,
-          paddingTop: "0px",
-          paddingBottom: "0px",
         }
       : style;
   });
@@ -180,7 +170,7 @@ test("pointer clicks within the editor keep it open and allow confirmation", asy
   const { view, input, onSave } = setup();
   fireEvent.change(input, { target: { value: "Keep this title" } });
   fireEvent.pointerDown(input);
-  assert.equal(view.queryByRole("textbox") !== null, true);
+  expect(view.queryByRole("textbox")).toBe(input);
   fireEvent.keyDown(input, { key: "Enter" });
   await waitFor(() => expect(view.queryByRole("textbox")).toBeNull());
   assert.deepEqual(onSave.mock.calls, [["Keep this title"]]);
@@ -280,7 +270,7 @@ test("growing wrapped text preserves the draft, caret and focus without ancestor
     target: { value: growingDraft, selectionStart: 53, selectionEnd: 53 },
   });
 
-  assert.equal(view.getByRole("textbox") === textarea, true);
+  expect(view.getByRole("textbox")).toBe(textarea);
   assert.equal(textarea.value, growingDraft);
   assert.equal(animate.mock.calls.length, 0);
 

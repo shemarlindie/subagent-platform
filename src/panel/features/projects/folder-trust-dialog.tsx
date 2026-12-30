@@ -11,6 +11,7 @@ import { Button } from "../../shared/components/button/button.tsx";
 import { DecisionDialog } from "../../shared/dialogs/decision-dialog.tsx";
 import { errorMessage } from "../../shared/utils/error-message.ts";
 import { folderTrustTitle } from "./approval-settings.ts";
+import { DecisionError } from "./decision-error.tsx";
 import { FolderTrustStatus } from "./folder-trust-status.tsx";
 import { useProjectRead } from "./use-project-read.ts";
 
@@ -75,15 +76,11 @@ export function FolderTrustDialog({
       initialFocus={cancel}
       finalFocus={restoreFocus}
     >
-      <div className="decision-body scroll-fade" tabIndex={0}>
+      <div className="dialog-body scroll-fade" tabIndex={0}>
         <code className="managed-project-path">{repository}</code>
         {state && <FolderTrustStatus state={state} />}
         <Dialog.Description>{folderTrustHelp}</Dialog.Description>
-        {error && (
-          <p role="alert" className="form-error">
-            {error}
-          </p>
-        )}
+        <DecisionError message={error} />
         {!state && !error && <p role="status">Reading folder trust…</p>}
       </div>
       <footer>

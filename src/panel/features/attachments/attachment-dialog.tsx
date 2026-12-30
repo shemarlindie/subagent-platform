@@ -46,10 +46,7 @@ function AttachmentHeader({ attachment }: AttachmentProps) {
   );
 }
 
-/**
- * The file row from the attachment's record, for states without content. A
- * text attachment's size is its character count until its content is read.
- */
+/** Text records have a character count. The byte size is known only after reading. */
 function AttachmentToolbar({ attachment }: AttachmentProps) {
   const file = attachmentFile(attachment, "");
 
@@ -57,11 +54,7 @@ function AttachmentToolbar({ attachment }: AttachmentProps) {
     <FileToolbar
       path={file.path}
       format={fileFormat(file)}
-      bytes={
-        isBinaryFormat(attachment.format)
-          ? (attachment.bytes ?? 0)
-          : attachment.chars
-      }
+      bytes={attachment.bytes}
     />
   );
 }
@@ -100,15 +93,23 @@ function AttachmentPreview({ task, attachment }: AttachmentPreviewProps) {
   const read = last?.args === args ? last : undefined;
   const page = read?.status === "ready" ? read.page : undefined;
 
+  const file = useMemo(
+    () =>
+      page?.state === "present"
+        ? attachmentFile(page.attachment, page.content ?? "")
+        : undefined,
+    [page],
+  );
+
   const wrapLines = useSnapshot(
     (state) => state.panelSettings.attachment_wrap_lines,
   );
 
   return (
     <div className="attachment-preview" aria-busy={!read}>
-      {page?.state === "present" ? (
+      {file ? (
         <FilePreview
-          file={attachmentFile(page.attachment, page.content ?? "")}
+          file={file}
           wrapLines={wrapLines}
           before={<AttachmentHeader attachment={attachment} />}
         />

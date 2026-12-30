@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { useAnimatedHeight } from "../../shared/components/motion/use-animated-height.ts";
+import { measureOnResize } from "../../shared/utils/measure-on-resize.ts";
 import {
   fitAttachments,
   moreLabel,
@@ -29,7 +30,7 @@ function useAttachmentFit(layoutKey: string, count: number) {
     const width = (selector: string) =>
       copies.querySelector(selector)?.getBoundingClientRect().width ?? 0;
 
-    const update = () =>
+    return measureOnResize(rowElement, () =>
       setFit(
         fitAttachments({
           available: rowElement.clientWidth,
@@ -39,14 +40,8 @@ function useAttachmentFit(layoutKey: string, count: number) {
           ),
           label: (hidden) => width(`[data-label="${hidden}"]`),
         }),
-      );
-
-    update();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
-    observer.observe(rowElement);
-
-    return () => observer.disconnect();
+      ),
+    );
   }, [layoutKey]);
 
   return { row, measure, fit };

@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import {
   useForm,
   type DefaultValues,
@@ -100,25 +93,4 @@ export function usePersistedDialogForm<T extends FieldValues>(
   }, [controller, getValues, kind, ready, watch]);
 
   return form;
-}
-
-/** Persists small component-owned fields such as paths or selected sections. */
-export function usePersistedDialogField<T>(
-  kind: PersistedDialog["kind"],
-  name: string,
-  initial: T,
-): [T, Dispatch<SetStateAction<T>>] {
-  const controller = useController();
-
-  const [value, setValue] = useState(() => {
-    const draftValue = controller.dialogs.draft(kind)?.[name];
-
-    return matchesShape(draftValue, initial) ? (draftValue as T) : initial;
-  });
-
-  useEffect(() => {
-    controller.dialogs.saveField(kind, name, value);
-  }, [controller, kind, name, value]);
-
-  return [value, setValue];
 }

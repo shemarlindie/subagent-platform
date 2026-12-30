@@ -81,6 +81,21 @@ export async function requiredAttribute(locator: Locator, name: string) {
   return value;
 }
 
+/** A sticky control may cover an element that is entirely in the viewport. */
+export async function expectUnobscured(locator: Locator) {
+  await expect
+    .poll(() =>
+      locator.evaluate((element) => {
+        const { x, width, top, bottom } = element.getBoundingClientRect();
+
+        return [top + 1, bottom - 1].every((y) =>
+          element.contains(document.elementFromPoint(x + width / 2, y)),
+        );
+      }),
+    )
+    .toBe(true);
+}
+
 /** The bounding box of an element that must be visible. */
 export async function visibleBox(locator: Locator) {
   const box = await locator.boundingBox();

@@ -8,7 +8,7 @@ import { dialogStale } from "../../../app/state/scope-reconciliation.ts";
 import { Button } from "../../../shared/components/button/button.tsx";
 import { Checkbox } from "../../../shared/components/checkbox/checkbox.tsx";
 import { defineDialog } from "../../../shared/dialogs/dialog-definition.ts";
-import { FormFooter } from "../../../shared/forms/form-footer.tsx";
+import { DialogForm } from "../../../shared/forms/dialog-form.tsx";
 import { formatOutcomeTimestamp } from "../chat/timeline/outcome-timestamp.ts";
 import {
   PENDING_UPDATE_FIELDS,
@@ -56,7 +56,18 @@ function PendingUpdatesForm() {
     void controller.submit(() => controller.pendingUpdates.markSeen(ids));
 
   return (
-    <form className="pending-updates-form" onSubmit={send}>
+    <DialogForm
+      submitLabel="Send to Codex"
+      dismissLabel="Close"
+      disabled={!ids.length || !host.canSend}
+      actions={
+        <Button id="mark-seen" disabled={disabled} onClick={markSeen}>
+          Mark seen
+        </Button>
+      }
+      className="pending-updates-form"
+      onSubmit={send}
+    >
       <p className="form-note">
         Codex normally picks these up while it checks for updates. Send them if
         Codex has gone idle or stopped checking. If Codex is in the middle of a
@@ -118,16 +129,7 @@ function PendingUpdatesForm() {
       ) : (
         <p className="help empty-state">Codex has seen every update.</p>
       )}
-      <FormFooter
-        label="Send to Codex"
-        dismissLabel="Close"
-        disabled={!ids.length || !host.canSend}
-      >
-        <Button id="mark-seen" disabled={disabled} onClick={markSeen}>
-          Mark seen
-        </Button>
-      </FormFooter>
-    </form>
+    </DialogForm>
   );
 }
 

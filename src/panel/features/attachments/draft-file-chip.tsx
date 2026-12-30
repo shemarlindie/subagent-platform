@@ -1,5 +1,3 @@
-import { useRef, useState } from "react";
-
 import { OCTET_STREAM } from "../../../core/shared/attachments/file-type.ts";
 import { useSnapshot } from "../../app/state/controller-context.tsx";
 import { Icon } from "../../shared/components/icons/icons.tsx";
@@ -8,8 +6,8 @@ import { MiddleEllipsis } from "../../shared/components/middle-ellipsis.tsx";
 import { TooltipWrapper } from "../../shared/components/tooltip.tsx";
 import { formatBytes } from "../../shared/utils/format.ts";
 import { useSingleFlight } from "../../shared/utils/use-single-flight.ts";
-import { titleTruncated } from "./attachment-chip.tsx";
 import { draftPreviewable, type DraftFile } from "./draft-file.ts";
+import { useChipTooltip } from "./use-chip-tooltip.ts";
 
 type DraftFileChipContentProps = {
   file: DraftFile;
@@ -76,18 +74,14 @@ export function DraftFileChip({
   onRemove,
 }: DraftFileChipProps) {
   const hostOpens = useSnapshot((state) => state.host.canOpenFiles);
-  const chip = useRef<HTMLSpanElement>(null);
-  const [open, setOpen] = useState(false);
-  const [truncated, setTruncated] = useState(false);
+
+  const { chip, open, truncated, onOpenChange } =
+    useChipTooltip<HTMLSpanElement>();
+
   const [opening, run] = useSingleFlight();
   const { thumbnail } = file;
   const label = `${file.name}, ${formatBytes(file.size)}`;
   const opens = hostOpens || (previewable && draftPreviewable(file));
-
-  const handleOpenChange = (next: boolean) => {
-    if (next) setTruncated(titleTruncated(chip.current));
-    setOpen(next);
-  };
 
   return (
     <span
@@ -106,7 +100,7 @@ export function DraftFileChip({
           opens ? `${hostOpens ? "Open" : "Preview"} ${file.name}` : label
         }
         open={open && (truncated || Boolean(thumbnail))}
-        onOpenChange={handleOpenChange}
+        onOpenChange={onOpenChange}
       >
         {opens ? (
           <button

@@ -112,10 +112,10 @@
   font-variant-numeric: tabular-nums;
 }
 .turn-file-add {
-  color: color-mix(in srgb, var(--success) 70%, var(--text));
+  color: var(--diff-add);
 }
 .turn-file-delete {
-  color: color-mix(in srgb, var(--danger) 75%, var(--text));
+  color: var(--diff-remove);
 }
 .turn-file-folder,
 .turn-file-gap,

@@ -1,5 +1,3 @@
-import { Dialog } from "@base-ui/react/dialog";
-
 import { inputPresentation } from "../../../../core/shared/providers/input-presentation.ts";
 import {
   useController,
@@ -12,6 +10,7 @@ import {
   defineDialog,
   firstTextField,
 } from "../../../shared/dialogs/dialog-definition.ts";
+import { DialogForm } from "../../../shared/forms/dialog-form.tsx";
 import { Field } from "../../../shared/forms/fields.tsx";
 import { usePersistedDialogForm } from "../../../shared/forms/use-persisted-dialog-form.ts";
 import { permissionInputDetails } from "./permission-input-details.tsx";
@@ -25,12 +24,7 @@ type PermissionFormProps = {
 function PermissionForm({ task, request }: PermissionFormProps) {
   const controller = useController();
 
-  const { busy, formError, stale } = useSnapshot(
-    ["busy", "formError"],
-    (state) => ({
-      stale: dialogStale(state),
-    }),
-  );
+  const disabled = useSnapshot((state) => state.busy || dialogStale(state));
 
   const presentation = inputPresentation(request);
   const { description, details } = permissionInputDetails(request);
@@ -38,8 +32,6 @@ function PermissionForm({ task, request }: PermissionFormProps) {
   const { register, handleSubmit } = usePersistedDialogForm("respond", {
     response: "",
   });
-
-  const disabled = busy || stale;
 
   const decide = (approved: boolean) =>
     controller.handle(
@@ -54,7 +46,20 @@ function PermissionForm({ task, request }: PermissionFormProps) {
     );
 
   return (
-    <form onSubmit={(event) => event.preventDefault()}>
+    <DialogForm
+      dismissLabel="Close"
+      actions={
+        <>
+          <Button disabled={disabled} onClick={decide(false)}>
+            Deny
+          </Button>
+          <Button variant="primary" disabled={disabled} onClick={decide(true)}>
+            {presentation.approveLabel}
+          </Button>
+        </>
+      }
+      onSubmit={(event) => event.preventDefault()}
+    >
       <p className="form-note">{presentation.description}</p>
       <p className="form-note">
         Tool: <code>{request.tool}</code>
@@ -67,25 +72,7 @@ function PermissionForm({ task, request }: PermissionFormProps) {
       <Field id="response" label="Message (optional)">
         <textarea id="response" maxLength={20000} {...register("response")} />
       </Field>
-      <div id="form-error" className="form-error error" role="alert">
-        {formError}
-      </div>
-      <footer>
-        <Dialog.Close
-          type="button"
-          disabled={busy}
-          onClick={() => controller.dismiss()}
-        >
-          Close
-        </Dialog.Close>
-        <Button disabled={disabled} onClick={decide(false)}>
-          Deny
-        </Button>
-        <Button variant="primary" disabled={disabled} onClick={decide(true)}>
-          {presentation.approveLabel}
-        </Button>
-      </footer>
-    </form>
+    </DialogForm>
   );
 }
 

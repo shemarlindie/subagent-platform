@@ -78,20 +78,22 @@
   background: #0008;
 }
 .dialog {
-  /* The sticky heading and footer bleed by the same amount. */
-  --dialog-pad: 24px;
-  /* A dialog floats, so its sticky parts and fields fill with the dialog color. */
+  --dialog-pad: min(24px, 5dvh);
+  --dialog-bleed: calc(-1 * var(--dialog-pad));
   --bg: var(--dialog-bg);
   --notice-bg: color-mix(in srgb, var(--tint) 5%, var(--bg));
   position: fixed;
   top: 50%;
   left: 50%;
   z-index: 11;
+  display: flex;
+  flex-direction: column;
   width: min(600px, calc(100vw - 32px));
   max-height: calc(100dvh - 40px);
   padding: var(--dialog-pad);
   margin: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   color: var(--text);
   background: var(--bg);
   border-radius: 12px;
@@ -110,11 +112,11 @@
 }
 .dialog pre {
   max-height: 45vh;
-  overflow: auto;
-  font:
-    11px/1.6 ui-monospace,
-    monospace;
-  white-space: pre-wrap;
+}
+.form-error {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--warn);
 }
 .form-error:empty {
   display: none;
@@ -165,6 +167,6 @@
 }
 @media (width <= 640px) {
   .dialog {
-    --dialog-pad: 18px;
+    --dialog-pad: min(18px, 5dvh);
   }
 }
