@@ -416,12 +416,11 @@ npx stylelint --fix <files> && npx prettier --write <files>
 Format individual TypeScript files with Prettier and Oxlint.
 
 ```sh
-npx prettier --write <files> && npx oxlint --fix <files> && npx prettier --write <files>
+npx prettier --write <files> && npx oxlint --fix <files> && npx prettier --write <files> oxlint-suppressions.json
 ```
 
-Prettier runs twice because its wrapping can trigger lint fixes. If
-`oxlint-suppressions.json` exists, include it in the second pass to restore the
-final newline Oxlint removes.
+Prettier runs twice because its wrapping can trigger lint fixes. The second pass
+also restores the final newline Oxlint removes from its suppressions file.
 
 Oxlint also enforces the [import rules](architecture.md#import-rules) and limits
 file length and complexity. Lower or remove exceptions when refactoring, and

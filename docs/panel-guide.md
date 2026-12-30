@@ -115,12 +115,13 @@ task's message box:
 | Cmd+Enter or Ctrl+Enter         | Queues while busy, starts a turn when idle                     |
 | `/` at the start of the message | Lists the commands and skills the worker supports in this task |
 
-- A steer reaches the worker after its next tool call. If the worker finishes
-  first, the steer goes to the front of the queue. **Interrupt and send now**
-  stops the turn to send pending steers.
-- Messages queue while the worker waits for your answer or permission. The
+- A steer reaches the worker after its next tool call. **Interrupt and send
+  now** stops the turn to send pending steers. If the worker finishes first,
+  they move to the front of the queue with their text and order fixed.
+- Messages queue while the worker waits for your answer or permission. You can
+  edit, reorder or remove queued messages. The
   [10-message limit](mcp-reference.md#waiting-message-limit) includes pending
-  steers. You can edit, reorder or remove messages you queued.
+  steers.
 - Interrupting a task pauses its queue. Choose **Resume**, or send another
   message.
 - Changing a [cost limit](configuration.md#cost-limits) in the panel doesn't

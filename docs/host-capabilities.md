@@ -134,8 +134,9 @@ delegation.
 | Terminal           | **Open** if the terminal handles `file:` links | PNG in supported terminals |
 | VS Code and mobile | **Copy path**                                  | SVG. PNGs show alt text.   |
 
-The pane shows images the worker viewed as file links. It has no inline preview
-for HTML visuals or other image formats.
+The pane uses Markdown `file:` links for images the worker viewed and files in
+replies. Treat these as plain text in VS Code and mobile. HTML visuals and other
+image formats have no inline preview.
 
 When a permission request is too large to draw, the pane writes it to a file for
 **Copy path**. It removes the file when the request clears, the task changes, or
