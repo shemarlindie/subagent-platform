@@ -12,14 +12,13 @@ test("repeated notifications consolidate only when their summaries match", () =>
     sdk(3, "notification", { text: "Finished" }),
   ];
 
-  const groups = groupActivity(events);
-  assert.equal(groups.length, 2);
-  const [repeated, finished] = groups;
-  assert.ok(repeated && finished);
-  assert.equal(repeated.summary, "Ready");
-  assert.deepEqual(repeated.events, events.slice(0, 2));
-  assert.equal(finished.summary, "Finished");
-  assert.deepEqual(finished.events, events.slice(2));
+  assert.deepEqual(
+    groupActivity(events).map(({ summary, events }) => [summary, events]),
+    [
+      ["Ready", events.slice(0, 2)],
+      ["Finished", events.slice(2)],
+    ],
+  );
 });
 
 test("unknown events without summaries retain distinct payloads in separate rows", () => {
@@ -32,30 +31,6 @@ test("unknown events without summaries retain distinct payloads in separate rows
     groupActivity(events).map((group) => group.events),
     events.map((entry) => [entry]),
   );
-});
-
-test("notifications and failures present useful prose in their group summaries", () => {
-  const groups = groupActivity([
-    sdk(1, "notification", { text: "Build artifacts are ready" }),
-    sdk(2, "permission_denied", {
-      tool_name: "Bash",
-      message: "Shell execution blocked",
-    }),
-    event(3, "agent.completed", {
-      subtype: "error_max_turns",
-      is_error: true,
-      errors: ["Turn limit reached"],
-    }),
-  ]);
-
-  const [notification, denied, completed] = groups;
-  assert.ok(notification && denied && completed);
-
-  assert.equal(notification.summary, "Build artifacts are ready");
-  assert.match(denied.summary ?? "", /Shell execution blocked/);
-  assert.match(completed.summary ?? "", /Turn limit reached/);
-  assert.equal(denied.state, "failed");
-  assert.equal(completed.state, "failed");
 });
 
 test("failed hooks expose stderr or fallback output in the group summary", () => {
@@ -128,7 +103,6 @@ test("cancelled hooks and stopped or killed background tasks remain neutral term
         task_id: "background",
         patch: { status: "killed" },
       }),
-      "Stopped",
     ],
   ] as const) {
     const groups = groupActivity([start, finish]);

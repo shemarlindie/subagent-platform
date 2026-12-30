@@ -12,6 +12,7 @@ import { test } from "vitest";
 import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
 import { type RunContext } from "../../../../core/service/features/providers/types.ts";
 import { decodedEvent } from "../../../../core/shared/events/decode.ts";
+import type { Event } from "../../../../core/shared/events/types.ts";
 import { currentActivityStatus } from "../../../../core/shared/tasks/activity/activity-status.ts";
 import { groupActivity } from "../../../../core/shared/tasks/activity/activity-timeline.ts";
 import { context as runContext } from "../runtime/claude-test-harness.ts";
@@ -132,8 +133,32 @@ function resultMessage(subtype: SDKResultMessage["subtype"]): SDKResultMessage {
   return { ...common, subtype, errors: [] };
 }
 
+/** Normalize SDK messages and decode the resulting Activity events as the panel does. */
+function activityEvents(...messages: SDKMessage[]) {
+  const events: Event[] = [];
+  const normalize = claudeMessageNormalizer();
+
+  const context = {
+    emitOpaque(type, data) {
+      events.push(
+        decodedEvent({
+          id: events.length,
+          task_id: "task",
+          type,
+          timestamp: "",
+          data,
+        }),
+      );
+    },
+  } as RunContext;
+
+  for (const message of messages) normalize(context, message);
+
+  return events;
+}
+
 test("Claude stream presentation narrows current SDK delta variants", () => {
-  const message = {
+  const [event] = activityEvents({
     type: "stream_event",
     event: {
       type: "content_block_delta",
@@ -143,27 +168,21 @@ test("Claude stream presentation narrows current SDK delta variants", () => {
     parent_tool_use_id: null,
     uuid: "00000000-0000-4000-8000-000000000008",
     session_id: "sdk-session",
-  } satisfies Extract<SDKMessage, { type: "stream_event" }>;
-
-  const presentation = claudeActivityPresentation({
-    type: "claude.activity",
-    data: message,
-    rawResponse: message,
   });
 
-  assert.deepEqual(presentation.stream?.update, {
+  assert.deepEqual(event?.presentation?.stream?.update, {
     index: 2,
     append: { field: "text", type: "text", text: "Streamed text" },
   });
 
-  assert.deepEqual(presentation.stream?.content, {
+  assert.deepEqual(event?.presentation?.stream?.content, {
     type: "opaque",
     data: { type: "text_delta", text: "Streamed text" },
   });
 });
 
 test("Claude rate-limit activity uses the current typed SDK metadata", () => {
-  const message = {
+  const [event] = activityEvents({
     type: "rate_limit_event",
     rate_limit_info: {
       status: "allowed_warning",
@@ -173,15 +192,9 @@ test("Claude rate-limit activity uses the current typed SDK metadata", () => {
     },
     uuid: "00000000-0000-4000-8000-000000000009",
     session_id: "sdk-session",
-  } satisfies Extract<SDKMessage, { type: "rate_limit_event" }>;
-
-  const presentation = claudeActivityPresentation({
-    type: "claude.activity",
-    data: message,
-    rawResponse: message,
   });
 
-  assert.deepEqual(presentation.rateLimitWindows, [
+  assert.deepEqual(event?.presentation?.rateLimitWindows, [
     {
       id: "five_hour",
       label: "5-hour window",
@@ -191,34 +204,8 @@ test("Claude rate-limit activity uses the current typed SDK metadata", () => {
   ]);
 });
 
-/** Decode the activity rows emitted by one sequence of SDK messages. */
-function activityRecorder() {
-  const data: Record<string, unknown>[] = [];
-  const normalize = claudeMessageNormalizer();
-
-  const context = {
-    emitOpaque: (_: string, d: Record<string, unknown>) => data.push(d),
-  } as unknown as RunContext;
-
-  return {
-    emit: (message: SDKMessage) => normalize(context, message),
-    events: () =>
-      data.map((d, id) =>
-        decodedEvent({
-          id,
-          task_id: "task",
-          type: "claude.activity",
-          timestamp: "",
-          data: d,
-        }),
-      ),
-  };
-}
-
 test("Claude requesting status is not a thinking signal", () => {
-  const activity = activityRecorder();
-
-  activity.emit({
+  const [event] = activityEvents({
     type: "system",
     subtype: "status",
     status: "requesting",
@@ -226,27 +213,23 @@ test("Claude requesting status is not a thinking signal", () => {
     session_id: "session",
   });
 
-  assert.equal(activity.events()[0]?.presentation?.thinking, false);
+  assert.equal(event?.presentation?.thinking, false);
 });
 
 test("hook heartbeats share one status row and never open a tool row or live status", () => {
-  const activity = activityRecorder();
-
   // Each beat has a new id, and a hook outside a tool call names no tool.
-  for (const beat of [0, 1]) {
-    activity.emit({
-      type: "tool_progress",
-      tool_use_id: `hook-Stop-session-heartbeat-${beat}`,
-      tool_name: "Stop",
-      parent_tool_use_id: "session",
-      elapsed_time_seconds: 30 * (beat + 1),
-      heartbeat: true,
-      uuid: `00000000-0000-4000-8000-00000000001${beat}`,
-      session_id: "sdk-session",
-    });
-  }
+  const beats = [0, 1].map((beat): SDKMessage => ({
+    type: "tool_progress",
+    tool_use_id: `hook-Stop-session-heartbeat-${beat}`,
+    tool_name: "Stop",
+    parent_tool_use_id: "session",
+    elapsed_time_seconds: 30 * (beat + 1),
+    heartbeat: true,
+    uuid: `00000000-0000-4000-8000-00000000001${beat}`,
+    session_id: "sdk-session",
+  }));
 
-  const events = activity.events();
+  const events = activityEvents(...beats);
 
   assert.deepEqual(
     groupActivity(events).map(({ kind, title, state }) => ({
@@ -262,79 +245,59 @@ test("hook heartbeats share one status row and never open a tool row or live sta
 });
 
 test("informational and lost-write messages get titled rows, warnings and separate quiet info", () => {
-  const activity = activityRecorder();
-
   const base = {
     uuid: "00000000-0000-4000-8000-000000000020",
     session_id: "s",
   } as const;
 
-  const informational = (
+  const notice = (
     level: "info" | "notice" | "warning",
     content: string,
-  ) =>
-    activity.emit({
-      type: "system",
-      subtype: "informational",
-      level,
-      content,
-      ...base,
-    });
-
-  informational("warning", "PreToolUse hook gave no verdict.");
-  informational("info", "Loaded 3 skills.");
-  informational("info", "Connected 2 MCP servers.");
-  informational("notice", "Plan mode is active.");
-
-  activity.emit({
+  ): SDKMessage => ({
     type: "system",
-    subtype: "session_writes_lost",
-    error_code: "ENOSPC",
-    lost: ["transcript", "global_config"],
+    subtype: "informational",
+    level,
+    content,
     ...base,
   });
 
-  const events = activity.events();
+  const events = activityEvents(
+    notice("warning", "PreToolUse hook gave no verdict."),
+    notice("info", "Loaded 3 skills."),
+    notice("info", "Connected 2 MCP servers."),
+    notice("notice", "Plan mode is active."),
+    {
+      ...base,
+      type: "system",
+      subtype: "session_writes_lost",
+      error_code: "ENOSPC",
+      lost: ["transcript", "global_config"],
+    },
+  );
 
   assert.deepEqual(
-    groupActivity(events).map(({ kind, title, summary, state }) => ({
+    groupActivity(events).map(({ kind, title, summary, state }) => [
       kind,
       title,
       summary,
       state,
-    })),
+    ]),
     [
-      {
-        kind: "event",
-        title: "Claude warning",
-        summary: "PreToolUse hook gave no verdict.",
-        state: "warning",
-      },
-      {
-        kind: "status",
-        title: "Loaded 3 skills.",
-        summary: undefined,
-        state: "info",
-      },
-      {
-        kind: "status",
-        title: "Connected 2 MCP servers.",
-        summary: undefined,
-        state: "info",
-      },
-      {
-        kind: "event",
-        title: "Claude note",
-        summary: "Plan mode is active.",
-        state: "info",
-      },
-      {
-        kind: "event",
-        title: "Session not fully saved",
-        summary:
-          "The disk is full. Part of a session transcript wasn't saved, so resuming that session may leave out part of its conversation. Changes to Claude's settings in ~/.claude.json weren't saved.",
-        state: "warning",
-      },
+      [
+        "event",
+        "Claude warning",
+        "PreToolUse hook gave no verdict.",
+        "warning",
+      ],
+      ["status", "Loaded 3 skills.", undefined, "info"],
+      ["status", "Connected 2 MCP servers.", undefined, "info"],
+      ["event", "Claude note", "Plan mode is active.", "info"],
+      [
+        "event",
+        "Session not fully saved",
+        "The disk is full. Part of a session transcript wasn't saved, so resuming that session may leave out part of its conversation. Changes to Claude's settings in ~/.claude.json weren't saved.",
+        "warning",
+      ],
     ],
   );
 });
@@ -355,17 +318,13 @@ test("Claude preserves the activity kind and normalized fields of an unknown mes
 });
 
 test("Activity reads a summary from the payload when the presentation would repeat it", () => {
-  const activity = activityRecorder();
-
-  activity.emit({
+  const [event] = activityEvents({
     type: "tool_use_summary",
     summary: "Read 2 files",
     preceding_tool_use_ids: [],
     uuid: "00000000-0000-4000-8000-000000000008",
     session_id: "sdk-session",
   });
-
-  const [event] = activity.events();
 
   assert.ok(event);
   assert.equal(event.presentation?.summary, undefined);

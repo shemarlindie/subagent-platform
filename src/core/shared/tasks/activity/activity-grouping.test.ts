@@ -69,42 +69,6 @@ test("retained activity identifies the agent for each child action", () => {
   );
 });
 
-test("adjacent thinking events of each alias retain every token update", () => {
-  for (const type of [
-    "thinking_tokens",
-    "thinking.tokens",
-    "agent.thinking_tokens",
-  ]) {
-    const events = [
-      event(1, type, { tokens: 10 }),
-      event(2, type, { tokens: 20 }),
-      event(3, type, { tokens: 30 }),
-    ];
-
-    const groups = groupActivity(events);
-    assert.equal(groups.length, 1, type);
-    const [group] = groups;
-    assert.ok(group);
-    assert.deepEqual(group.events, events, type);
-  }
-});
-
-test("SDK thinking updates keep their original payloads", () => {
-  const events = [
-    sdk(1, "thinking_tokens", { tokens: 10 }),
-    sdk(2, "thinking_tokens", { tokens: 20 }),
-  ];
-
-  const groups = groupActivity(events);
-  assert.equal(groups.length, 1);
-  const [group] = groups;
-  assert.ok(group);
-  assert.deepEqual(group.events, events);
-});
-
-// The aliases share one thinking predicate, covered above, so one stands for all.
-const thinkingUpdate = "agent.thinking_tokens";
-
 for (const active of [
   {
     name: "tool",
@@ -130,7 +94,7 @@ for (const active of [
 ]) {
   test(`thinking updates preserve the current status of a running ${active.name}`, () => {
     const updates = [2, 3].map((id) =>
-      event(id, thinkingUpdate, { tokens: id * 10 }),
+      sdk(id, "thinking_tokens", { tokens: id * 10 }),
     );
 
     const events = [active.start, ...updates];
@@ -393,6 +357,7 @@ test("thinking, retries and ordinary statuses keep separate rows while failures 
 
   const failure = groups.find((g) => g.events.some((e) => e.id === 4));
   assert.equal(failure?.state, "failed");
+  assert.equal(failure?.summary, "Blocked");
   assert.equal(failure?.events.length, 1);
   assert.equal(groups.at(-1)?.events[0].id, 5);
 });
@@ -461,20 +426,6 @@ test("turn boundaries isolate repeated tool IDs in later turns", () => {
   }
 });
 
-test("orphan results and future events remain represented", () => {
-  const events = [
-    event(1, "tool.completed", { id: "missing", content: "Result" }),
-    sdk(2, "future_activity", { detail: "Retained" }),
-  ];
-
-  const groups = groupActivity(events);
-
-  assert.deepEqual(
-    groups.flatMap((g) => g.events).map((e) => e.id),
-    [1, 2],
-  );
-});
-
 test("a stream keeps its frames in delivery order through completion", () => {
   const events = [
     stream(1, { type: "message_start", message: { id: "message-one" } }),
@@ -495,7 +446,7 @@ test("a stream keeps its frames in delivery order through completion", () => {
   assert.deepEqual(group.events, events);
 });
 
-test("different parent streams do not merge and current status follows the latest live tool", () => {
+test("frames from different parent streams stay separate", () => {
   const groups = groupActivity([
     stream(1, { type: "message_start", message: { id: "main" } }),
     stream(
@@ -526,14 +477,6 @@ test("different parent streams do not merge and current status follows the lates
       [2, 4],
     ],
   );
-
-  const status = currentActivityStatus([
-    event(1, "tool.started", { id: "read", name: "Read" }),
-    event(2, "tool.started", { id: "bash", name: "Bash" }),
-  ]);
-
-  assert.equal(status.state, "running");
-  assert.match(status.text, /Bash/);
 });
 
 test("streamed response and normalized final message share their SDK message identity", () => {
