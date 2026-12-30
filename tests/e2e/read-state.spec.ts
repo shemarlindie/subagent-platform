@@ -71,7 +71,11 @@ test("unread replies persist until read, and manual read marks survive reload", 
   await expect(clear).toHaveCount(0);
   await expect(markAll).toBeVisible();
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(open).toContainText("Unread");
+
+  // The list changes optimistically. The toast confirms the write before reload.
+  await expect(
+    page.getByRole("dialog", { name: /^Undid: Marked .+ read$/ }),
+  ).toBeVisible();
 
   // The service keeps the mark on the task that isn't open. The open task
   // shows its latest message after reload, which reads it.
@@ -123,6 +127,11 @@ test("unread replies persist until read, and manual read marks survive reload", 
   ).toBeVisible();
 
   await page.keyboard.press("ControlOrMeta+Shift+z");
+
+  await expect(
+    page.getByRole("dialog", { name: "Redid: Marked 2 tasks read" }),
+  ).toBeVisible();
+
   await expect(page).not.toHaveTitle(/^\(\d+\)/);
   await page.getByRole("radio", { name: /^All,/ }).click();
   await expect(background).not.toContainText("Unread");
