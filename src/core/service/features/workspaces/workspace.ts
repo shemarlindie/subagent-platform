@@ -249,10 +249,6 @@ export class Workspaces {
       return inspectExisting(t.repository, workspace, branch, t.base_commit);
     }
 
-    if (t.workspace_strategy === "current_repo" && t.revision !== "HEAD") {
-      throw new Error("Project folder workspace requires revision HEAD");
-    }
-
     t.repository = await this.repository(t.repository);
 
     const baseCommit =
