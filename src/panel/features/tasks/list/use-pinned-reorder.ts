@@ -13,7 +13,7 @@ export function usePinnedReorder(tasks: Task[], enabled: boolean) {
     const others = tasks.filter((t) => t.id !== task.id);
 
     const result = await controller.taskActions.pins.move(
-      task,
+      task.id,
       others[index]?.id,
     );
 

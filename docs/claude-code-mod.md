@@ -107,18 +107,19 @@ changes, `dialog:` when a dialog closes or changes kind, and `preview:` when the
 task changes. Include a row ID for independent values. Closing the pane keeps
 the panel alive.
 
-Use `local.set` or `updateSession` to save and redraw. Use `local.hold` or
-`controller.session.update` to save without redrawing. Use `liveTime` for a
-visible clock so updates stop when the user leaves the page.
+Use `local.set` to save and redraw. After `local.hold` or
+`controller.session.update`, call `host.redraw()` only when the display needs to
+change. Use `liveTime` for a visible clock so updates stop when the user leaves
+the page.
 
 ## Shared controls and forms
 
-- Check `ui/` before adding a control.
-- Use `Action`, `IconAction` and `RowButton` for presses. Return the action's
-  promise so the controller can report failures. Pass `disabled` to stop
-  presses, since dimming alone leaves a button active. VS Code and mobile show
-  only the label for buttons containing a `Box`. With a `Text` child alone, they
-  show the text and use the label as the accessible name.
+- Return the action's promise from button and menu handlers so the controller
+  can report failures.
+- Use `Action`, `IconAction` and `RowButton` for presses. Pass `disabled` to
+  stop presses, since dimming alone leaves a button active. VS Code and mobile
+  show only the label for buttons containing a `Box`. With a `Text` child alone,
+  they show the text and use the label as the accessible name.
 - Wrap an `IconAction` in `Tooltip` when its icon needs explaining. Only Desktop
   shows it, and only to a pointer, so the button's label must still name it.
 - Use `Switch` for settings, `Checkbox` for selection or explicit consent and
@@ -193,16 +194,12 @@ Run `claude plugin validate --strict` on a built plugin folder, such as
 `claude plugin test <plugin-dir>` on a separate plugin. `host.log` writes to
 Claude Code's debug log.
 
-Keep decisions in plain functions with Vitest tests, as in
-`features/inspector/compact-state.ts`. Use pane checks for interactions that
-depend on the host.
-
 Use `npm run test:mod` to reproduce the Ubuntu pane checks. It builds the mod
 and uses the Claude Code CLI bundled with the Agent SDK. To try another version,
 set `SUBAGENT_PLATFORM_CLAUDE_PATH` to its absolute path.
 
-- `claude-code/testing` checks Conversation and deletion previews with a mock
-  clock and stubbed panel calls.
+- `claude-code/testing` checks project filters and approvals, Conversation and
+  deletion previews with a mock clock and stubbed panel calls.
 - Search uses the fixture MCP server. Find the report and any drawing in
   `test-results/claude-code/`. For a
   [desktop replay](ui-verification.md#claude-code-pane-captures), run

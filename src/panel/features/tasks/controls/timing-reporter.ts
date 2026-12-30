@@ -12,7 +12,7 @@ import {
 
 interface TimingReporterContext {
   closed(): boolean;
-  tool<T>(name: string, args: Record<string, unknown>): Promise<T>;
+  tool(name: string, args: Record<string, unknown>): Promise<unknown>;
 }
 
 const FLUSH_DELAY_MS = 5000;

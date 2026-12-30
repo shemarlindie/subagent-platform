@@ -109,18 +109,7 @@ for (const transition of [
     await controller.start();
     await controller.selection.select("a");
 
-    const oldRead = deferred<unknown>();
-    const newRead = deferred<unknown>();
-    let reads = 0;
-
-    transport.handler = (name) => {
-      if (name === "app_get_turn_activity") {
-        return reads++ === 0 ? oldRead.promise : newRead.promise;
-      }
-
-      return undefined;
-    };
-
+    const oldRead = transport.holdNext("app_get_turn_activity");
     const oldTurn = controller.taskDetails.viewTurn(1);
 
     if (transition === "reselecting the same task") {
@@ -130,6 +119,7 @@ for (const transition of [
       controller.taskDetails.showLatest();
     }
 
+    const newRead = transport.holdNext("app_get_turn_activity");
     const newTurn = controller.taskDetails.viewTurn(2);
 
     const events = [
@@ -152,6 +142,26 @@ for (const transition of [
     );
   });
 }
+
+test("only the active turn reports a failed activity read", async () => {
+  const { controller, transport } = setup();
+  transport.tasks = [task("a")];
+  await controller.start();
+  await controller.selection.select("a");
+
+  const old = transport.holdNext("app_get_turn_activity");
+  const first = controller.taskDetails.viewTurn(1);
+  const current = transport.holdNext("app_get_turn_activity");
+  const second = controller.taskDetails.viewTurn(2);
+
+  old.reject(new Error("obsolete"));
+  await first;
+  assert.equal(controller.getSnapshot().activityFocus?.range, "loading");
+
+  current.reject(new Error("offline"));
+  await assert.rejects(second, /offline/);
+  assert.equal(controller.getSnapshot().activityFocus, undefined);
+});
 
 test("the activity view shows the service's window and its tally, and polls for new events", async () => {
   const { controller, transport } = setup();

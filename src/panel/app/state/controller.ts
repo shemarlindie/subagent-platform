@@ -92,6 +92,8 @@ import {
   type RefreshOutcome,
 } from "./view-refresh.ts";
 
+type SubmissionResult = Task | void | false;
+
 function formReadsReady(dialog: DialogState) {
   if (dialog.kind === "settings") return dialog.status === "ready";
 
@@ -1117,12 +1119,10 @@ export class Controller {
     this.closeDialog();
   }
 
-  /** Run in the dialog’s original scope. A multi-step form returns false to keep it open. */
+  /** The operation returns a started task to select and share it, or false to keep the form open. */
   async submit(
-    operation: () => Promise<Task | void | false>,
-    selectReturned = false,
+    operation: () => Promise<SubmissionResult>,
     afterSuccess?: () => void,
-    closeOnSuccess = true,
   ): Promise<boolean> {
     const dialog = this.state.dialog;
     if (!dialog || this.state.busy || this.disposed) return false;
@@ -1140,8 +1140,10 @@ export class Controller {
 
     this.patch({ busy: true, formError: "" });
 
+    let result: SubmissionResult;
+
     try {
-      const task = await operation();
+      result = await operation();
       if (this.closed()) return false;
 
       if (dialog.scope !== this.state.scopeVersion) {
@@ -1150,11 +1152,11 @@ export class Controller {
         );
       }
 
-      if (task && selectReturned) this.selectStarted(task);
+      if (result) this.selectStarted(result);
 
       afterSuccess?.();
       if (dialog.kind === "settings") this.newTasks.reloadDefaults();
-      if (closeOnSuccess && task !== false) this.closeDialog();
+      if (result !== false) this.closeDialog();
       // The post-submit read covers changes received while the form was busy.
       this.revisions.clearPending();
     } catch (error) {
@@ -1166,7 +1168,7 @@ export class Controller {
     }
 
     await this.refresh().catch(this.report);
-    if (selectReturned) await this.share().catch(this.report);
+    if (result) await this.share().catch(this.report);
 
     return true;
   }

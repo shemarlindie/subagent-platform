@@ -33,9 +33,9 @@ interface TaskRowProps {
   project?: string;
   /** Set when the row can move within the Pinned group. */
   reorder?: RowReorder;
-  onActivate?: (id: string, action: TaskRowClick) => void;
+  onActivate: (id: string, action: TaskRowClick) => void;
   /** Runs an action that can remove the row, keeping focus in the list. */
-  keepFocus?: (id: string, action: () => Promise<unknown>) => Promise<unknown>;
+  keepFocus: (id: string, action: () => Promise<unknown>) => Promise<unknown>;
 }
 
 // Pixels per second a long title slides on hover or focus.
@@ -90,12 +90,6 @@ export const TaskRow = memo(function TaskRow({
   const pinned = isPinned(task);
 
   const select = (event: MouseEvent<HTMLButtonElement>) => {
-    if (!onActivate) {
-      controller.run(() => controller.selection.select(task.id));
-
-      return;
-    }
-
     if (event.shiftKey) {
       onActivate(task.id, "range");
     } else if (pressed !== undefined || event.metaKey || event.ctrlKey) {
@@ -112,16 +106,14 @@ export const TaskRow = memo(function TaskRow({
   const archive = () => {
     const action = () => controller.taskActions.archive.archive([task]);
 
-    controller.run(keepFocus ? () => keepFocus(task.id, action) : action);
+    controller.run(() => keepFocus(task.id, action));
   };
 
   // Unpinning can take the row off a filtered list.
   const togglePin = () => {
     const action = () => controller.taskActions.pins.setPinned([task], !pinned);
 
-    controller.run(
-      pinned && keepFocus ? () => keepFocus(task.id, action) : action,
-    );
+    controller.run(pinned ? () => keepFocus(task.id, action) : action);
   };
 
   // The container hovers and moves as one, so pointing at an action keeps the
@@ -180,11 +172,9 @@ export const TaskRow = memo(function TaskRow({
         )}
       </div>
       <MenuPopup contextMenu>
-        {onActivate && (
-          <ContextMenu.Item onClick={() => onActivate(task.id, "toggle")}>
-            Select task
-          </ContextMenu.Item>
-        )}
+        <ContextMenu.Item onClick={() => onActivate(task.id, "toggle")}>
+          Select task
+        </ContextMenu.Item>
         <ContextMenu.Item
           data-action={task.unread ? "mark-read" : "mark-unread"}
           onClick={toggleRead}

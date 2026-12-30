@@ -66,8 +66,6 @@ export function InlinePreview() {
     busy,
     conversation,
     taskListLoading,
-    connected,
-    connection,
     error,
   } = useSnapshot([
     "tasks",
@@ -81,10 +79,12 @@ export function InlinePreview() {
     "busy",
     "conversation",
     "taskListLoading",
-    "connected",
-    "connection",
     "error",
   ]);
+
+  const offline = useSnapshot((state) =>
+    state.connected ? undefined : state.connection,
+  );
 
   // Summarize the whole scope, independent of the expanded view's list filters.
   const key =
@@ -166,7 +166,9 @@ export function InlinePreview() {
           </LoadingSkeleton>
         }
       >
-        {connected ? (
+        {offline ? (
+          <p role="status">{offline}</p>
+        ) : (
           <>
             {counts.length > 0 && (
               <p className="preview-counts" role="status">
@@ -203,8 +205,6 @@ export function InlinePreview() {
               <p className="muted">No delegated tasks yet.</p>
             )}
           </>
-        ) : (
-          <p role="status">{connection}</p>
         )}
       </LoadingSwap>
       <WorkerReadinessNotice />

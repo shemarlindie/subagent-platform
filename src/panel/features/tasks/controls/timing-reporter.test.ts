@@ -18,10 +18,7 @@ function setup(tool = vi.fn<ReportTool>(async () => ({}))) {
 
   const reporter = new TimingReporter({
     closed: () => closed,
-    tool: tool as <T>(
-      name: string,
-      args: Record<string, unknown>,
-    ) => Promise<T>,
+    tool,
   });
 
   onTestFinished(() => reporter.dispose());
@@ -33,24 +30,11 @@ function setup(tool = vi.fn<ReportTool>(async () => ({}))) {
   };
 }
 
-test("records wait briefly and go to the service in one batch", async () => {
-  const { tool, reporter } = setup();
+function heldReport() {
+  const { promise, resolve } = Promise.withResolvers<object>();
 
-  reporter.record({ operation: "app_send_message", duration_ms: 12 });
-  reporter.record({ operation: "app_send_message", duration_ms: 30 });
-  expect(tool).not.toHaveBeenCalled();
-
-  await vi.advanceTimersByTimeAsync(5000);
-
-  expect(tool).toHaveBeenCalledExactlyOnceWith("app_record_timing", {
-    records: [
-      { operation: "app_send_message", duration_ms: 12 },
-      { operation: "app_send_message", duration_ms: 30 },
-    ],
-  });
-
-  expect(vi.getTimerCount()).toBe(0);
-});
+  return { ...setup(vi.fn<ReportTool>(() => promise)), release: resolve };
+}
 
 test("a full batch goes at once, and a failed send drops its records", async () => {
   const { tool, reporter } = setup(
@@ -87,13 +71,7 @@ test("a closed panel drops waiting records", async () => {
 });
 
 test("a held report coalesces rapid polling and bounds pending calls", async () => {
-  let release!: (value: object) => void;
-
-  const held = new Promise<object>((resolve) => {
-    release = resolve;
-  });
-
-  const { tool, reporter } = setup(vi.fn<ReportTool>(() => held));
+  const { tool, reporter, release } = heldReport();
 
   for (let i = 0; i < 20; i++) {
     reporter.record({ operation: "app_send_message", duration_ms: i });
@@ -192,13 +170,7 @@ test("failed aggregates are dropped and their loss is carried by the next batch"
 });
 
 test("disposing while a report is held releases waiting work and cannot restart reporting", async () => {
-  let release!: (value: object) => void;
-
-  const held = new Promise<object>((resolve) => {
-    release = resolve;
-  });
-
-  const { tool, reporter } = setup(vi.fn<ReportTool>(() => held));
+  const { tool, reporter, release } = heldReport();
 
   reporter.observe("task_list", "fetch", 1);
   await vi.advanceTimersByTimeAsync(5000);

@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 
-import { test, vi } from "vitest";
+import { test } from "vitest";
 
 import type { ArchiveResult } from "../../../../core/shared/tasks/archive.ts";
 import { task as taskFixture } from "../../../app/state/controller-test-harness.ts";
-import type { Snapshot, Task } from "../../../app/state/types.ts";
-import { undoRecorder } from "../../../app/state/undo-test-harness.ts";
-import { ArchiveActions, type ArchiveContext } from "./archive-actions.ts";
+import type { Task } from "../../../app/state/types.ts";
+import { setupTaskActions } from "../controls/task-actions-test-harness.ts";
 
 const task = ({ id, ...patch }: Partial<Task> & { id: string }): Task => ({
   ...taskFixture(id),
@@ -19,62 +18,22 @@ function setup(
   answer: () => Promise<ArchiveResult>,
   selected?: string,
 ) {
-  let snapshot = { tasks, selected } as Snapshot;
-  const shown: string[][] = [];
-
-  const archived = () =>
-    snapshot.tasks.filter((task) => task.archived_at).map((task) => task.id);
-
-  const tool = vi.fn((_name: string, _args: Record<string, unknown>) => {
-    // What the list shows while the service answers.
-    shown.push(archived());
-
-    return answer();
-  });
-
-  const leaveSelection = vi.fn(() => {
-    snapshot = {
-      ...snapshot,
-      previousTask: snapshot.selected,
-      selected: undefined,
-    };
-  });
-
-  const select = vi.fn(async (id: string) => {
-    snapshot = { ...snapshot, selected: id };
-  });
-
-  const { recorder, entries } = undoRecorder();
-
-  const actions = new ArchiveActions({
-    snapshot: () => snapshot,
-    closed: () => false,
-    patch: (patch) => {
-      snapshot = { ...snapshot, ...patch };
-    },
-    tool: tool as ArchiveContext["tool"],
-    invalidateListReads: vi.fn(),
-    refresh: vi.fn(async () => {}),
-    report: vi.fn(),
-    open: () => {},
-    leaveSelection,
-    select,
-    undo: recorder,
-  });
+  const { actions, context, entries } = setupTaskActions(answer);
+  context.patch({ tasks, selected });
+  const { snapshot, tool, leaveSelection, select } = context;
 
   return {
-    actions,
+    actions: actions.archive,
     tool,
-    archived,
-    shown,
+    archived: () =>
+      snapshot()
+        .tasks.filter((task) => task.archived_at)
+        .map((task) => task.id),
     leaveSelection,
     select,
     entries,
-    /** Replaces the list, as a refresh does. */
-    list: (tasks: Task[]) => {
-      snapshot = { ...snapshot, tasks };
-    },
-    listed: () => snapshot.tasks.map((task) => task.id),
+    list: (tasks: Task[]) => context.patch({ tasks }),
+    listed: () => snapshot().tasks.map((task) => task.id),
   };
 }
 
@@ -86,13 +45,13 @@ test("archive hides eligible tasks immediately and keeps only confirmed changes 
     task({ id: "old", archived_at: "then" }),
   ];
 
-  const { actions, tool, archived, shown, entries } = setup(tasks, () =>
+  const { actions, tool, archived, entries } = setup(tasks, () =>
     Promise.resolve({ task_ids: ["a"], skipped: ["b"] }),
   );
 
-  const result = await actions.setArchived(tasks, true);
-
-  assert.deepEqual(shown, [["a", "b", "old"]]);
+  const saving = actions.setArchived(tasks, true);
+  assert.deepEqual(archived(), ["a", "b", "old"]);
+  const result = await saving;
   assert.deepEqual(archived(), ["a", "old"]);
   assert.deepEqual(result, { task_ids: ["a"], skipped: ["b"] });
 

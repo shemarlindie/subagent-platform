@@ -233,7 +233,8 @@ export class TaskDetailLoader {
         });
       }
     } catch (error) {
-      if (current()) this.context.patch({ activityFocus: undefined });
+      if (!current()) return;
+      this.context.patch({ activityFocus: undefined });
       throw error;
     }
   }

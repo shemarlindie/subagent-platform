@@ -347,7 +347,8 @@ test("pin tasks above any filter, reorder them and hide them by archiving", asyn
   await expect(pinnedRows).toHaveText(["Review signup", "Review login"]);
   await expect(row(/^Fix flaky search/)).toBeVisible();
 
-  await rowAction("Review signup", "Archive task");
+  await row(/^Review signup/).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
   await expect(pinnedRows).toHaveText(["Review login"]);
   await undo.click();
   await expect(pinnedRows).toHaveText(["Review signup", "Review login"]);

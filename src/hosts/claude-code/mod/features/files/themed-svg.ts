@@ -3,10 +3,7 @@ import {
   type VisualToken,
 } from "../../../../../core/shared/tasks/visual.ts";
 import { TOKEN_ALIASES } from "../../../../../panel/features/tasks/chat/visual/visual-aliases.ts";
-
-/** The text color, faded. */
-const faded = (percent: number) =>
-  `color-mix(in srgb, currentColor ${percent}%, transparent)`;
+import { faded } from "../../ui/status-colors.ts";
 
 /**
  * The variables a visual can use. The surface gives a drawing only its text

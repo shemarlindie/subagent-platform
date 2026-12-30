@@ -30,9 +30,7 @@ function DeleteTaskForm({ dialog }: { dialog: DeleteDialog }) {
     event.preventDefault();
 
     controller.run(() =>
-      controller.submit(deletion.remove, false, () =>
-        controller.selection.back(),
-      ),
+      controller.submit(deletion.remove, () => controller.selection.back()),
     );
   }
 

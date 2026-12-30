@@ -14,6 +14,7 @@ import { TaskGroup } from "./task-group.tsx";
  */
 export function useProjectGroups(
   groups: ProjectTasks[],
+  loaded: Task[],
   search: string,
   current: string | undefined,
   loadMore: (project: string) => void,
@@ -31,14 +32,14 @@ export function useProjectGroups(
   useEffect(() => {
     if (revealed.current === current) return;
 
-    revealed.current = current;
-
     const group = groups.find(({ tasks }) =>
       tasks.some((task) => task.id === current),
     );
 
+    // Wait only for a missing task. Pins and filters can hide loaded rows.
+    revealed.current = loaded.find((task) => task.id === current)?.id;
     if (group) setGroupOpen(group.project, true);
-  }, [current, groups, setGroupOpen]);
+  }, [current, groups, loaded, setGroupOpen]);
 
   const setOpenGroups = (open: string[]) => {
     for (const { project } of groups) {

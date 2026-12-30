@@ -23,7 +23,6 @@ import { aboutSection } from "./settings-about.tsx";
 import { SettingsContext } from "./settings-fields.tsx";
 import {
   activeSection,
-  changes,
   differs,
   fieldName,
   saveButtonText,
@@ -37,6 +36,7 @@ import {
   SettingsSections,
   type SettingsSectionView,
 } from "./settings-sections.tsx";
+import { saveSettings } from "./settings-submission.ts";
 import { transferSection } from "./settings-transfer.tsx";
 import { useEditableSettings } from "./use-editable-settings.ts";
 import { useSettingsDiscardPrompt } from "./use-settings-discard-prompt.ts";
@@ -70,7 +70,7 @@ export function SettingsPage() {
     sections,
     fields: { control, register, handleSubmit, setValue, reset },
     baseline,
-    saved,
+    setSaved,
     form,
     shownSections,
     edits,
@@ -265,22 +265,12 @@ export function SettingsPage() {
 
   const submit = handleSubmit((submitted) => {
     if (!settings) return;
-    const set = changes(sections, submitted, baseline);
 
-    return controller.submit(
-      async () => {
-        if (Object.keys(set).length) {
-          await controller.tool("update_settings", { set });
-        }
-      },
-      false,
-      () => {
-        saved(submitted);
-        reset(submitted, { keepValues: true });
-        setDiscarding(false);
-      },
-      false,
-    );
+    return saveSettings(controller, settings, submitted, baseline, (saved) => {
+      setSaved(saved);
+      reset(submitted, { keepValues: true });
+      setDiscarding(false);
+    });
   }, showInvalid);
 
   const discard = () => {

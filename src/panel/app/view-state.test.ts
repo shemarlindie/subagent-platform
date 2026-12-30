@@ -337,49 +337,44 @@ test("a real host keeps composer text, dialogs and the Settings section across a
   assert.equal(frame.href, "codex-sandbox://mcp-app.example/panel.html");
 });
 
-test("a panel clears only a dialog stack it saved or reopened", () => {
-  const frame = page("codex-sandbox://mcp-app.example/panel.html");
-  const dialogs = [{ kind: "settings" as const }];
-  const owner = hostUiState(frame.win);
-  owner.save({ view: {}, dialogs });
-
-  // Another chat's panel, with no dialog open.
-  hostUiState(frame.win).save({ view: {} });
-  assert.deepEqual(hostUiState(frame.win).initial.dialogs, dialogs);
-
-  const other = hostUiState(frame.win);
-
-  const newer = [
-    { kind: "delegate" as const, draft: { description: "Unsent" } },
-  ];
+test("a panel closes only its own stack, including a return to an earlier form", () => {
+  const { win } = page("codex-sandbox://mcp-app.example/panel.html");
+  const open = () => hostUiState(win);
+  const empty = { view: {} };
+  const settings = { kind: "settings" } as const;
+  const form = { ...empty, dialogs: [settings], dialogChat: "a" };
+  const remove = { kind: "delete", taskId: "task-1" } as const;
+  const stack = { ...form, dialogs: [settings, remove] };
+  const newer = { ...form, dialogChat: "b" };
+  const owner = open();
+  owner.save(stack);
+  const other = open();
+  other.save(empty);
+  assert.deepEqual(open().initial, stack);
 
   owner.save({
-    view: {},
-    dialogs: [{ kind: "settings", draft: { model: "old" } }],
+    ...stack,
+    dialogs: [settings, { ...remove, draft: { deleteAgentTask: true } }],
   });
 
-  other.save({ view: {}, dialogs: newer });
+  other.save(newer);
   owner.flush?.();
-  assert.deepEqual(hostUiState(frame.win).initial.dialogs, newer);
-  owner.save({ view: {} });
-  assert.deepEqual(hostUiState(frame.win).initial.dialogs, newer);
+  assert.deepEqual(open().initial, newer);
+  owner.save(form);
+  assert.deepEqual(open().initial, newer);
+  owner.save(empty);
+  assert.deepEqual(open().initial, newer);
 
-  owner.save({ view: {}, dialogs });
-  assert.deepEqual(hostUiState(frame.win).initial.dialogs, dialogs);
-  owner.save({ view: {} });
-  assert.equal(hostUiState(frame.win).initial.dialogs, undefined);
+  owner.save(stack);
+  owner.save(form);
+  assert.deepEqual(open().initial, form);
+  owner.save(empty);
+  assert.deepEqual(open().initial, empty);
 
-  other.save({
-    view: {},
-    dialogs: [{ kind: "delegate", draft: { description: "Edited" } }],
-  });
-
+  const edited = { ...settings, draft: { model: "edited" } };
+  other.save({ ...newer, dialogs: [edited] });
   other.flush?.();
-
-  assert.equal(
-    hostUiState(frame.win).initial.dialogs?.[0]?.draft?.description,
-    "Edited",
-  );
+  assert.deepEqual(open().initial.dialogs, [edited]);
 });
 
 test("Projects page survives reload alongside the task view and Back clears its URL choice", () => {

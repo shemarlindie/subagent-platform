@@ -4,3 +4,5 @@
  */
 export const motion = (keyframes: string, ms: number, easing: string) =>
   `<style>@media (prefers-reduced-motion: no-preference) { .moving { transform-origin: center; animation: move ${ms}ms ${easing} infinite } } @keyframes move { ${keyframes} }</style>`;
+
+export const PULSE = motion("50% { opacity: .3 }", 1600, "ease-in-out");

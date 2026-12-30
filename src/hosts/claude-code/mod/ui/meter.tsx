@@ -1,8 +1,7 @@
 import type { RenderChildren } from "claude-code";
 
-import type { PressProps } from "./action.tsx";
 import { Bar, type BarPart } from "./bar.tsx";
-import { Box, Text } from "./elements.ts";
+import { Box, Text, type PressProps } from "./elements.ts";
 import { Help } from "./feedback.tsx";
 import { PageChevron } from "./page-chevron.tsx";
 import { RowButton, rowInset } from "./row-button.tsx";

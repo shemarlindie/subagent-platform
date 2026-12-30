@@ -6,100 +6,48 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { getElement } from "../../../shared/utils/dom-test-harness.ts";
+import {
+  getElement,
+  stubProperty,
+} from "../../../shared/utils/dom-test-harness.ts";
 import { TaskListScrollbar } from "./task-list-scrollbar.tsx";
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+afterEach(cleanup);
 
-function setup(scrollHeight = 300, initialScrollTop = 50) {
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      disconnect() {}
+function setup() {
+  const view = render(<div id="task-list" />);
+  const scroller = getElement<HTMLDivElement>(view.container, "#task-list");
+  let scrollTop = 50;
+
+  Object.defineProperties(scroller, {
+    clientHeight: { value: 100 },
+    scrollHeight: { value: 300 },
+    scrollTop: {
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = Math.max(0, Math.min(value, 200));
+      },
     },
-  );
+  });
 
-  function Fixture() {
-    const scrollerRef = useRef<HTMLDivElement>(null);
+  render(<TaskListScrollbar scrollerRef={{ current: scroller }} />);
 
-    const setScroller = (element: HTMLDivElement | null) => {
-      if (!element) return;
-
-      let scrollTop = Math.min(initialScrollTop, scrollHeight - 100);
-
-      Object.defineProperties(element, {
-        clientHeight: { configurable: true, value: 100 },
-        scrollHeight: { configurable: true, value: scrollHeight },
-        scrollTop: {
-          configurable: true,
-          get: () => scrollTop,
-          set: (value: number) => {
-            scrollTop = Math.max(0, Math.min(value, scrollHeight - 100));
-          },
-        },
-      });
-
-      scrollerRef.current = element;
-    };
-
-    return (
-      <>
-        <div id="task-list" ref={setScroller} />
-        <TaskListScrollbar scrollerRef={scrollerRef} />
-      </>
-    );
-  }
-
-  const view = render(<Fixture />);
-  const scroller = getElement<HTMLElement>(view.container, "#task-list");
-
-  return { ...view, scroller };
-}
-
-function pointer(
-  target: HTMLElement,
-  type: string,
-  values: { pointerId?: number; button?: number; clientY?: number } = {},
-) {
-  const event = new Event(type, { bubbles: true });
-
-  for (const [key, value] of Object.entries({
-    pointerId: 1,
-    button: 0,
-    clientY: 0,
-    ...values,
-  })) {
-    Object.defineProperty(event, key, { value });
-  }
-
-  target.dispatchEvent(event);
-}
-
-test("shows a proportional thumb for an overflowing list", async () => {
-  const { scroller } = setup();
-
-  const thumb = await screen.findByRole("scrollbar", {
+  const thumb = screen.getByRole("scrollbar", {
     name: "Task list scroll position",
   });
+
+  return { scroller, thumb };
+}
+
+test("the thumb tracks the scroll range as the keyboard moves the list", async () => {
+  const { scroller, thumb } = setup();
 
   expect(thumb.getAttribute("aria-controls")).toBe("task-list");
   expect(thumb.getAttribute("aria-valuenow")).toBe("25");
   expect(Number.parseFloat(thumb.style.height)).toBeCloseTo(100 / 3);
   expect(thumb.style.transform).toContain("16.666");
-  expect(scroller.scrollTop).toBe(50);
-});
-
-test("keyboard controls scroll by a small step or page and clamp at both ends", async () => {
-  const { scroller } = setup();
-  const thumb = await screen.findByRole("scrollbar");
-
   fireEvent.keyDown(thumb, { key: "ArrowDown" });
   expect(scroller.scrollTop).toBe(90);
   fireEvent.scroll(scroller);
@@ -118,23 +66,20 @@ test("keyboard controls scroll by a small step or page and clamp at both ends", 
   expect(scroller.scrollTop).toBe(0);
 });
 
-test("dragging maps pointer movement to scroll distance and stops on pointer up", async () => {
-  const { scroller } = setup();
-  const thumb = await screen.findByRole("scrollbar");
+test("dragging maps pointer movement to scroll distance and stops on pointer up", () => {
+  const { scroller, thumb } = setup();
   const setCapture = vi.fn();
   const releaseCapture = vi.fn();
 
-  Object.defineProperties(thumb, {
-    setPointerCapture: { configurable: true, value: setCapture },
-    releasePointerCapture: { configurable: true, value: releaseCapture },
-  });
+  stubProperty(thumb, "setPointerCapture", setCapture);
+  stubProperty(thumb, "releasePointerCapture", releaseCapture);
 
-  pointer(thumb, "pointerdown", { pointerId: 3, clientY: 10 });
-  pointer(thumb, "pointermove", { pointerId: 3, clientY: 20 });
+  fireEvent.pointerDown(thumb, { pointerId: 3, clientY: 10 });
+  fireEvent.pointerMove(thumb, { pointerId: 3, clientY: 20 });
   expect(scroller.scrollTop).toBeCloseTo(80);
 
-  pointer(thumb, "pointerup", { pointerId: 3, clientY: 20 });
-  pointer(thumb, "pointermove", { pointerId: 3, clientY: 30 });
+  fireEvent.pointerUp(thumb, { pointerId: 3, clientY: 20 });
+  fireEvent.pointerMove(thumb, { pointerId: 3, clientY: 30 });
   expect(scroller.scrollTop).toBeCloseTo(80);
   expect(setCapture).toHaveBeenCalledWith(3);
   expect(releaseCapture).toHaveBeenCalledWith(3);

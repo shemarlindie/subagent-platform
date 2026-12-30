@@ -101,11 +101,11 @@ test("only Allow tasks approves the displayed project", async ($, on) => {
 });
 
 test("Conversation holds its place and reads replies only at the live end", async ($, on) => {
-  const { press, waitFor, scrollUp, reply, reads, ui } = await openPane($, on);
+  const { press, waitFor, scroll, reply, reads, ui } = await openPane($, on);
   await press("conversation");
   await waitFor("conversation-back");
   expect(reads).toEqual([1]);
-  await scrollUp();
+  await scroll(-8);
   await waitFor("show-latest");
   reply("Second report");
 
@@ -135,6 +135,12 @@ test("Conversation holds its place and reads replies only at the live end", asyn
   await waitFor("conversation-back");
   expect((await reports()).at(-1)).toBe("Third report");
   expect(reads).toEqual([1, 2, 3]);
+
+  reply("Fourth report");
+  await waitFor("chat-read");
+  expect(reads).toEqual([1, 2, 3]);
+  await scroll(8);
+  expect(reads).toEqual([1, 2, 3, 4]);
 });
 
 test("file links stay with their reply even when the lists fill the drawing", async ($, on) => {

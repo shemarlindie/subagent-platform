@@ -227,7 +227,8 @@
   pointer-events: auto;
   opacity: 1;
 }
-.task-row-container:has(:focus-visible) :is(.row-signal, .row-plan) {
+.task-row-container:has(.row-actions):has(:focus-visible)
+  :is(.row-signal, .row-plan) {
   opacity: 0;
 }
 /* Archive covers the dot. Make room for Pin on the title line only. */
@@ -239,7 +240,7 @@
     pointer-events: auto;
     opacity: 1;
   }
-  .task-row-container:hover :is(.row-signal, .row-plan) {
+  .task-row-container:hover:has(.row-actions) :is(.row-signal, .row-plan) {
     opacity: 0;
   }
   .task-row-container:hover:has(.row-actions) {

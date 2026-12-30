@@ -6,10 +6,8 @@ import {
   useSnapshot,
 } from "../../../app/state/controller-context.tsx";
 import { pendingQuestions } from "../../../app/state/selectors.ts";
-import { useSessionState } from "../../../app/state/session/use-session-state.ts";
 import type {
   QuestionAnswers as Answers,
-  QuestionDraft,
   Task,
 } from "../../../app/state/types.ts";
 import { Button } from "../../../shared/components/button/button.tsx";
@@ -40,14 +38,10 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
   const questions = pendingQuestions(task);
   const request = pending.id;
 
-  // Answers left unsent when this request was last on screen.
-  const [draft, updateSession] = useSessionState(
-    "question",
-    request,
-    (state) => state.draft,
-  );
+  const { session } = controller;
+  const [draft] = useState(() => session.get("question", request).draft);
 
-  const { register, control, setValue, getValues, handleSubmit } =
+  const { register, control, setValue, getValues, handleSubmit, subscribe } =
     useForm<Answers>({
       defaultValues: draft?.values ?? emptyAnswers(questions),
     });
@@ -60,8 +54,6 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
     () => new Set(draft?.skipped),
   );
 
-  const view = useRef({ active, skipped });
-  const sent = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
   const focusAfterMove = useRef<"card" | "submit">(undefined);
@@ -111,25 +103,21 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
     }
   }, [active]);
 
-  // Leaving the task unmounts the form; keep its unsent answers as a draft to restore.
+  // Keep edits through navigation and failed sends. Only a confirmed answer clears the draft.
   useEffect(() => {
-    view.current = { active, skipped };
-  });
+    const save = () =>
+      session.update("question", request, {
+        draft: {
+          values: structuredClone(getValues()),
+          skipped: [...skipped],
+          active,
+        },
+      });
 
-  useEffect(
-    () => () => {
-      if (sent.current) return;
+    save();
 
-      const draft: QuestionDraft = {
-        values: structuredClone(getValues()),
-        skipped: [...view.current.skipped],
-        active: view.current.active,
-      };
-
-      updateSession({ draft });
-    },
-    [updateSession, getValues],
-  );
+    return subscribe({ formState: { values: true }, callback: save });
+  }, [session, request, active, skipped, getValues, subscribe]);
 
   const skip = () => {
     setValue(`answers.${active}`, questions[active]?.multiSelect ? [] : "");
@@ -167,16 +155,11 @@ export function QuestionForm({ task, request: pending }: QuestionFormProps) {
       return;
     }
 
-    // Set before sending: a successful answer can unmount the form before
-    // the call returns, and an answered request must not leave a draft.
-    sent.current = true;
-
     const failure = await controller.taskActions.answer(
       task,
       Object.fromEntries(questionAnswers(questions, skipped, values)),
     );
 
-    sent.current = !failure;
     setError(failure);
   };
 

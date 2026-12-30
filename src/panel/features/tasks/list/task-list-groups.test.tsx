@@ -7,7 +7,10 @@ import { beforeEach, onTestFinished, test, vi } from "vitest";
 
 import { task } from "../../../app/state/controller-test-harness.ts";
 import type { Snapshot, Task } from "../../../app/state/types.ts";
-import { getElement } from "../../../shared/utils/dom-test-harness.ts";
+import {
+  getElement,
+  stubProperty,
+} from "../../../shared/utils/dom-test-harness.ts";
 import { renderTaskList } from "./task-list-test-harness.ts";
 
 const named = (id: string, repository: string, patch: Partial<Task> = {}) => ({
@@ -47,13 +50,24 @@ function setup(patch: Partial<Snapshot> = {}) {
 }
 
 test("choosing a task from outside the list opens its collapsed group", async () => {
+  stubProperty(Element.prototype, "scrollIntoView", vi.fn());
   const { toggle, rows, update } = setup();
 
   await userEvent.click(toggle("b"));
   assert.deepEqual(rows("b"), []);
 
-  update({ selected: "b0" });
+  const pinned = named("b1", "/repo/b", { pin_position: 0 });
+  update({ tasks: [...tasks, pinned], selected: "b1" });
+  update({ tasks: [...tasks, named("b1", "/repo/b")] });
+  assert.deepEqual(rows("b"), []);
+
+  update({ tasks, selected: "b0" });
   assert.deepEqual(rows("b"), ["b0"]);
+
+  await userEvent.click(toggle("b"));
+  update({ selected: "b1" });
+  update({ tasks: [...tasks, named("b1", "/repo/b")] });
+  assert.deepEqual(rows("b"), ["b0", "b1"]);
 });
 
 test("a collapsed header flags hidden unread tasks and tasks waiting on input", async () => {

@@ -1,103 +1,90 @@
 import { expect, test } from "vitest";
 
-import type { Task } from "../../../../../panel/features/tasks/types.ts";
+import { task } from "../../../../../panel/app/state/controller-test-harness.ts";
 import { listPages, type ListBlock, type ListHeights } from "./list-pages.ts";
 
-const tasks = (...ids: string[]) => ids.map((id) => ({ id }) as Task);
+const block = (name: string, ...ids: string[]) => ({
+  name,
+  heading: "section" as const,
+  tasks: ids.map((id) => task(id)),
+  lines: () => [],
+});
 
-/** Every row takes one unless a test says otherwise. */
-const heights: ListHeights = {
-  room: 4,
-  section: 1,
-  group: 1,
-  note: 0,
-  task: 1,
-  line: 0,
-  viewAll: 1,
-  gap: 0,
-};
+function layout(
+  room: number,
+  blocks: (ListBlock & { name: string })[],
+  changes: Partial<ListHeights> = {},
+) {
+  const pages = listPages(blocks, {
+    room,
+    section: 1,
+    group: 1,
+    note: 0,
+    task: 1,
+    line: 0,
+    viewAll: 1,
+    gap: 0,
+    ...changes,
+  });
 
-const layout = (
-  blocks: (Partial<ListBlock> & { name: string })[],
-  changes: Partial<ListHeights>,
-) =>
-  listPages(
-    blocks.map((block) => ({
-      heading: "section" as const,
-      tasks: [],
-      lines: () => [],
-      ...block,
-    })),
-    { ...heights, ...changes },
-  ).map((page) =>
+  return pages.map((page) =>
     page.map(({ block, tasks, pending, last }) =>
       [
         block.name,
-        ...tasks.map((task) => task.id),
+        ...tasks.map((row) => row.id),
         ...(pending ? ["loading"] : []),
         ...(last ? ["end"] : []),
       ].join(" "),
     ),
   );
+}
 
-test("pages repeat a split block's title and never end on a title alone", () => {
-  expect(
-    layout(
-      [
-        { name: "A", tasks: tasks("1", "2", "3", "4") },
-        { name: "B", tasks: tasks("5", "6") },
-        { name: "closed", tasks: [] },
-      ],
-      { room: 4 },
-    ),
-  ).toEqual([["A 1 2 3"], ["A 4 end", "B 5"], ["B 6 end", "closed end"]]);
+test("a page repeats a split block's title and keeps it with its first row", () => {
+  const blocks = [
+    block("A", "1", "2", "3", "4"),
+    block("B", "5", "6"),
+    block("closed"),
+  ];
 
-  // Room for one row is left after A, which a closed group fills and an open one can't.
-  expect(
-    layout(
-      [
-        { name: "A", tasks: tasks("1", "2") },
-        { name: "B", tasks: tasks("3") },
-      ],
-      { room: 4 },
-    ),
-  ).toEqual([["A 1 2 end"], ["B 3 end"]]);
+  expect(layout(4, blocks)).toEqual([
+    ["A 1 2 3"],
+    ["A 4 end", "B 5"],
+    ["B 6 end", "closed end"],
+  ]);
+
+  expect(layout(4, [block("A", "1", "2"), block("B", "3")])).toEqual([
+    ["A 1 2 end"],
+    ["B 3 end"],
+  ]);
 });
 
-test("pages count older tasks and the View all row before they load", () => {
-  expect(
-    layout([{ name: "A", tasks: tasks("1", "2", "3"), unloaded: 3 }], {
-      room: 3,
-    }),
-  ).toEqual([["A 1 2"], ["A 3 loading"], ["A loading end"]]);
+test("older tasks and View all take space before loading", () => {
+  const more = { ...block("A", "1", "2", "3"), unloaded: 3 };
 
-  expect(
-    layout([{ name: "A", tasks: tasks("1", "2"), viewAll: true }], { room: 3 }),
-  ).toEqual([["A 1 2"], ["A end"]]);
+  expect(layout(3, [more])).toEqual([
+    ["A 1 2"],
+    ["A 3 loading"],
+    ["A loading end"],
+  ]);
+
+  const preview = { ...block("A", "1", "2"), viewAll: true };
+  expect(layout(3, [preview])).toEqual([["A 1 2"], ["A end"]]);
 });
 
 test("pages count each row's own height and the gaps between blocks", () => {
   const blocks = [
     {
-      name: "A",
-      tasks: tasks("1", "2", "3"),
-      lines: (task: Task) => (task.id === "2" ? ["waiting"] : []),
+      ...block("A", "1", "2", "3"),
+      lines: ({ id }) => (id === "2" ? ["waiting"] : []),
     },
-    { name: "B", tasks: tasks("4") },
-  ];
+    block("B", "4"),
+  ] satisfies ListBlock[];
 
-  const changes = { line: 0.5, gap: 0.5 };
+  const extra = { line: 0.5, gap: 0.5 };
+  expect(layout(7, blocks, extra)).toEqual([["A 1 2 3 end", "B 4 end"]]);
+  expect(layout(6.5, blocks, extra)).toEqual([["A 1 2 3 end"], ["B 4 end"]]);
 
-  expect(layout(blocks, { ...changes, room: 7 })).toEqual([
-    ["A 1 2 3 end", "B 4 end"],
-  ]);
-
-  expect(layout(blocks, { ...changes, room: 6.5 })).toEqual([
-    ["A 1 2 3 end"],
-    ["B 4 end"],
-  ]);
-
-  expect(layout(blocks, { ...changes, room: 4 })).toEqual([
+  expect(layout(4, blocks, extra)).toEqual([
     ["A 1 2"],
     ["A 3 end"],
     ["B 4 end"],
