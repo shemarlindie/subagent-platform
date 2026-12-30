@@ -188,8 +188,8 @@ export class PersistedDialogs {
     this.saveDraft(kind, { [name]: value });
   }
 
-  /** Reopens the latest saved dialog when none is open. */
-  restore(tasks: Task[], scope: number) {
+  /** Settings and Advanced task can reopen before the first task list arrives. */
+  restore(scope: number, tasks?: Task[]) {
     let saved = this.reopenable();
 
     while (
@@ -209,6 +209,8 @@ export class PersistedDialogs {
 
         return;
       }
+
+      if (!tasks) return;
 
       const dialog = restoreDialog(
         saved,

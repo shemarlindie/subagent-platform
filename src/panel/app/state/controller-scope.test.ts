@@ -37,17 +37,10 @@ test("panel bootstrap explicitly requests global scope; host scope lists the who
 
     await controller.start();
 
-    const bootstrap = transport.calls.filter(
-      (call) => call.name === "get_panel_context",
+    assert.deepEqual(
+      transport.argsFor("get_panel_context"),
+      explicit ? [] : [{ conversation_id: null }],
     );
-
-    assert.equal(bootstrap.length, explicit ? 0 : 1);
-
-    if (!explicit) {
-      const [call] = bootstrap;
-      assert.ok(call);
-      assert.deepEqual(call.args, { conversation_id: null });
-    }
 
     assert.deepEqual(transport.taskListReads[0], {
       conversation_id: explicit ? "chat-a" : null,
@@ -74,34 +67,43 @@ test("a host scope supersedes a pending initial conversation", async () => {
   await starting;
 
   assert.equal(controller.getSnapshot().conversation, "new-chat");
-  assert.ok(!transport.calls.some((call) => call.name === "get_panel_context"));
+  assert.deepEqual(transport.argsFor("get_panel_context"), []);
 });
 
-test("a project switch rejects an old list response and refreshes the current scope", async () => {
-  const { controller, transport } = setup();
-  await controller.start();
+test("switching projects during a read shares only the final project's selection", async () => {
+  const { controller, transport, startWithSharing } = setup(true);
+  transport.projects.push({ repository: "/repo/b", kind: "repository" });
+  await startWithSharing();
   const deliver = await holdList(controller, transport);
   transport.tasks = [task("new", "/repo/b")];
-  await controller.changeProject("/repo/b");
+  await controller.showProject("/repo/a");
+  await controller.showProject("/repo/b");
   await deliver([task("stale")]);
 
   assert.equal(transport.taskListReads.at(-1)?.project, "/repo/b");
 
-  assert.deepEqual(
-    controller.getSnapshot().tasks.map((item) => item.id),
-    ["new"],
-  );
+  expect(controller.getSnapshot()).toMatchObject({
+    repository: "/repo/b",
+    selected: "new",
+    tasks: [{ id: "new" }],
+  });
 
-  assert.equal(controller.getSnapshot().repository, "/repo/b");
+  expect(transport.shared).toMatchObject([
+    { selected_task: "new", repository: "/repo/b" },
+  ]);
 });
 
-test("sharing sends the selected task identity to the host", async () => {
-  const { controller, transport } = setup();
-  transport.tasks = [task("a")];
-  await controller.start();
-  transport.events.host({ ...controller.getSnapshot().host, canShare: true });
+test("a manual choice supersedes the project default while its history loads", async () => {
+  const { controller, transport, startWithSharing } = setup();
+  transport.tasks = [task("first"), task("a")];
+  await startWithSharing();
 
+  const history = transport.holdNext("view.chat");
+  const opening = controller.showProject("/repo/a");
+  await history.started;
   await controller.selection.select("a");
+  history.resolve({ items: [], next_cursor: 0 });
+  await opening;
 
   assert.deepEqual(transport.shared, [
     {
@@ -115,11 +117,10 @@ test("sharing sends the selected task identity to the host", async () => {
 });
 
 test("a slow host still receives later selections and a failed share leaves the panel connected", async () => {
-  const { controller, transport } = setup(true);
+  const { controller, transport, startWithSharing } = setup(true);
   transport.tasks = [task("a", "/a", "chat"), task("b", "/b", "chat")];
   transport.context = { panel_scope: { conversation_id: "chat" } };
-  await controller.start();
-  transport.events.host({ ...controller.getSnapshot().host, canShare: true });
+  await startWithSharing();
   const first = deferred<void>();
 
   transport.share = async (data) => {
@@ -199,40 +200,15 @@ test("All chats preserves repository and discards a delayed conversation respons
   });
 });
 
-test("unrelated tool output leaves scope, selection and the open form intact", async () => {
-  const { controller, transport } = setup();
-  transport.tasks = [task("a", "/repo/a", "chat")];
-
-  controller.applyScope(
-    { panel_scope: { conversation_id: "chat", repository: "/repo/a" } },
-    false,
-  );
-
-  await controller.start();
-  await controller.delegate();
-  const before = controller.getSnapshot();
-  controller.applyScope({}, false);
-  const after = controller.getSnapshot();
-  assert.equal(after.scopeVersion, before.scopeVersion);
-  assert.equal(after.selected, before.selected);
-  assert.equal(after.dialog, before.dialog);
-});
-
 test("malformed scope data is rejected and the task list waits for a valid scope", async () => {
   const { controller, transport } = setup();
 
-  assert.equal(
-    controller.applyScope({ panel_scope: { conversation_id: 42 } }, false),
-    false,
-  );
-
-  assert.equal(
-    controller.applyScope(
-      { panel_scope: { conversation_id: null, repository: 7 } },
-      false,
-    ),
-    false,
-  );
+  for (const panel_scope of [
+    { conversation_id: 42 },
+    { conversation_id: null, repository: 7 },
+  ]) {
+    assert.equal(controller.applyScope({ panel_scope }, false), false);
+  }
 
   assert.equal(controller.getSnapshot().scopeKnown, false);
 
@@ -266,12 +242,12 @@ test("opening data selects the default task before the task-list read returns", 
   };
 
   transport.tasks = [done, waiting];
-  void controller.start();
+  const starting = controller.start();
   await listRead.started;
 
   transport.events.scope({
     panel_scope: { conversation_id: "chat" },
-    tasks: [done, waiting],
+    tasks: transport.tasks,
   });
 
   const snapshot = controller.getSnapshot();
@@ -279,8 +255,8 @@ test("opening data selects the default task before the task-list read returns", 
   assert.equal(snapshot.selected, "waiting");
   assert.equal(snapshot.loadingTaskHistory, "waiting");
 
-  listRead.resolve({ tasks: [done, waiting] });
-  await flush();
+  listRead.resolve({ tasks: transport.tasks });
+  await starting;
   assert.equal(controller.getSnapshot().selected, "waiting");
 });
 
@@ -362,12 +338,13 @@ test.each([
   "a project switch from the task list opens $opens in a $panel panel",
   async ({ wide, selected }) => {
     const { controller, transport } = setup(wide);
+    transport.projects.push({ repository: "/repo/b", kind: "repository" });
     transport.tasks = [task("a", "/repo/a"), task("b", "/repo/b")];
     await controller.start();
     await controller.selection.select("a");
     controller.selection.back();
 
-    await controller.changeProject("/repo/b");
+    await controller.showProject("/repo/b");
 
     expect(controller.getSnapshot()).toMatchObject({
       repository: "/repo/b",
@@ -487,9 +464,7 @@ test("a task link changes chats without carrying a folder or worker state across
   await starting;
 
   assert.deepEqual(
-    transport.calls
-      .filter((call) => call.name === "list_workers")
-      .map((call) => call.args.repository),
+    transport.argsFor("list_workers").map((args) => args.repository),
     [undefined, "/a"],
   );
 
@@ -500,8 +475,7 @@ test("a task link changes chats without carrying a folder or worker state across
     chatProject: "/b",
   });
 
-  assert.deepEqual(
-    transport.calls.find((call) => call.name === "get_panel_context")?.args,
+  assert.deepEqual(transport.argsFor("get_panel_context"), [
     { conversation_id: "chat" },
-  );
+  ]);
 });

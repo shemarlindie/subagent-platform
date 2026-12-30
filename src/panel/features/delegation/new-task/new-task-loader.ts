@@ -179,26 +179,24 @@ export class NewTaskLoader {
     error?: unknown,
   ) {
     const current = this.form(request);
-    if (!current) return;
+    // The panel's view can supply projects before the form's own read returns.
+    if (!current || current.statuses[resource] === "ready") return;
     const form = applyDelegateRead(current, resource, status, result, error);
 
-    if ("kind" in form) {
-      if (delegateReadsReady(form)) {
-        const settled = { ...this.context.snapshot(), ...result?.snapshot };
+    if ("kind" in form && delegateReadsReady(form)) {
+      const target = delegationTarget(
+        { ...this.context.snapshot(), ...result?.snapshot },
+        this.context.explicitSelection(),
+      );
 
-        const target = delegationTarget(
-          settled,
-          this.context.explicitSelection(),
-        );
-
-        form.repository ??= target.repository;
-        form.revision ??= target.revision;
-      }
-
-      this.context.patch({ ...result?.snapshot, dialog: form });
-    } else {
-      this.context.patch({ ...result?.snapshot, newTask: form });
+      form.repository ??= target.repository;
+      form.revision ??= target.revision;
     }
+
+    this.context.patch({
+      ...result?.snapshot,
+      ...("kind" in form ? { dialog: form } : { newTask: form }),
+    });
   }
 
   /** Hands a project added from the project chip to the open composer. */
@@ -210,17 +208,19 @@ export class NewTaskLoader {
     }
   }
 
-  /** Records the panel context read, which the controller's refresh owns. */
-  contextRead(status: DialogReadStatus, error?: unknown) {
+  /** A panel read can satisfy either form's pending or failed dependency. */
+  panelRead(
+    resource: "context" | "projects",
+    status: DialogReadStatus = "ready",
+    error?: unknown,
+  ) {
     const { newTask, dialog } = this.context.snapshot();
 
     for (const form of [
       newTask,
       dialog?.kind === "delegate" ? dialog : undefined,
     ]) {
-      if (form && form.statuses.context !== "ready") {
-        this.update(form.request, "context", status, undefined, error);
-      }
+      if (form) this.update(form.request, resource, status, undefined, error);
     }
   }
 

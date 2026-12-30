@@ -1,5 +1,4 @@
 import {
-  projectTasks,
   reconcileChatProject,
   revealProject,
 } from "../../features/projects/chat-projects.ts";
@@ -128,6 +127,6 @@ export function openingTasks(
     chatProject,
     ...(tasks &&
       !restored?.selected &&
-      selection.reconcile(projectTasks(tasks, chatProject))),
+      selection.reconcile(tasks, chatProject)),
   };
 }

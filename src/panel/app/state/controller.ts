@@ -9,10 +9,7 @@ import {
 } from "../../features/delegation/new-task/new-task-loader.ts";
 import { newTaskSessionId } from "../../features/delegation/new-task/new-task-values.ts";
 import { ProjectWorkerReads } from "../../features/delegation/project-worker-reads.ts";
-import {
-  projectTasks,
-  reconcileChatProject,
-} from "../../features/projects/chat-projects.ts";
+import { reconcileChatProject } from "../../features/projects/chat-projects.ts";
 import { ProjectActions } from "../../features/projects/project-actions.ts";
 import { WorkerApprovals } from "../../features/projects/worker-approvals.ts";
 import { SandboxSetupActions } from "../../features/providers/sandbox-setup-actions.ts";
@@ -110,7 +107,7 @@ const READS_STOPPED = {
 export class Controller {
   private state: Snapshot;
   private invalidateListReads = () => ++this.listGeneration;
-  private requestRefresh = () => this.run(() => this.refresh());
+  private requestRefresh = () => this.run(this.refresh);
   private closed = () => this.disposed;
   private stateContext = {
     invalidateListReads: this.invalidateListReads,
@@ -182,9 +179,6 @@ export class Controller {
   private persistedDialogs: PersistedDialogs;
   /** Dialog drafts and the last settings section, for forms. */
   readonly dialogs: DialogDrafts;
-  private readProjects = sharedRequest(() =>
-    this.tool<Project[]>("list_projects"),
-  );
 
   readonly panelSettings = new PanelSettingsActions({
     ...this.stateContext,
@@ -202,7 +196,7 @@ export class Controller {
   /** Shared reads for the new-task composer and Advanced task dialog. */
   private formContext = {
     ...this.stateContext,
-    readProjects: () => this.readProjects(),
+    readProjects: sharedRequest(() => this.tool<Project[]>("list_projects")),
     refreshWorkers: () => this.workerReads.refresh(),
     refresh: this.requestRefresh,
   };
@@ -221,8 +215,7 @@ export class Controller {
     created: async (task, arrival) => {
       this.session.update("task", task.id, arrival);
       this.selectStarted(task);
-      await this.refresh().catch(this.report);
-      await this.share().catch(this.report);
+      await this.refreshAfterSubmit(task);
     },
   });
 
@@ -232,7 +225,7 @@ export class Controller {
   readonly workerApprovals = new WorkerApprovals(this.stateContext);
   readonly projects = new ProjectActions({
     ...this.stateContext,
-    clearProjectScope: () => this.clearProjectScope(),
+    clearProjectScope: () => this.setProject(),
     closeDialog: () => this.closeDialog(),
     submit: (operation) => this.submit(operation),
     changeProject: (repository) => this.changeProject(repository),
@@ -254,7 +247,7 @@ export class Controller {
 
   private views = new ViewRefresh({
     timing: this.timing,
-    tool: (name, args) => this.tool(name, args),
+    tool: this.stateContext.tool,
     connected: () => !this.disposed && this.state.connected,
     scope: () => this.state.scopeVersion,
     stale: (version) => this.stale(version),
@@ -361,7 +354,7 @@ export class Controller {
   private closeDialog() {
     this.persistedDialogs.pop();
     this.patch({ dialog: undefined, formError: "" });
-    this.persistedDialogs.restore(this.state.tasks, this.state.scopeVersion);
+    this.persistedDialogs.restore(this.state.scopeVersion, this.state.tasks);
   }
 
   report = (error: unknown) =>
@@ -432,17 +425,7 @@ export class Controller {
 
       this.persistedDialogs.confirmScope();
       this.patch({ connected: true, loginRequired: false });
-      const savedDialog = this.persistedDialogs.reopenable();
-
-      if (!this.state.dialog && savedDialog?.kind === "settings") {
-        this.reopenSettings();
-      } else if (!this.state.dialog && savedDialog?.kind === "delegate") {
-        this.newTasks.openDelegate(
-          savedDialog.repository,
-          savedDialog.revision,
-        );
-      }
-
+      this.persistedDialogs.restore(this.state.scopeVersion);
       await this.refresh();
     } catch (error) {
       if (!this.state.connected) {
@@ -571,7 +554,7 @@ export class Controller {
         scopeKnown: true,
       });
 
-      this.newTasks.contextRead("ready");
+      this.newTasks.panelRead("context");
     } else if (!this.applyScope(context, false)) {
       throw new Error("The service returned no panel scope.");
     }
@@ -598,7 +581,7 @@ export class Controller {
 
       this.selection.shareIfDue();
     } else if (outcome !== "stale") {
-      this.newTasks.contextRead("error", outcome.error);
+      this.newTasks.panelRead("context", "error", outcome.error);
 
       if (!this.transportStatus) {
         this.patch({ connection: CONNECTION.reconnecting });
@@ -630,15 +613,18 @@ export class Controller {
     const removedProjects = this.reconcileProjects(view.projects);
 
     if (this.state.conversation && removedProjects) {
-      const scope = this.state.scopeVersion;
+      const { scopeVersion, projectCandidate: candidate } = this.state;
 
       const context = await this.tool<PanelData>("get_panel_context", {
         conversation_id: this.state.conversation,
       });
 
-      if (this.stale(scope)) return "done";
+      if (this.stale(scopeVersion)) return "done";
 
-      this.patch(projectCandidate(context.panel_project_candidate));
+      // A grant or a newer host update may have replaced this suggestion.
+      if (this.state.projectCandidate === candidate) {
+        this.patch(projectCandidate(context.panel_project_candidate));
+      }
     }
 
     this.restoreProject(view.projects);
@@ -674,7 +660,7 @@ export class Controller {
 
     if (merged === "rejected") return "done";
 
-    this.persistedDialogs.restore(tasks, version);
+    this.persistedDialogs.restore(version, tasks);
     if (merged === "stale") return this.stale(version) ? "dropped" : "partial";
 
     return "done";
@@ -692,6 +678,15 @@ export class Controller {
         !projects.some((project) => project.repository === old.repository),
     );
 
+    const candidate = this.state.projectCandidate;
+
+    const grant =
+      candidate && projects.find((row) => row.repository === candidate);
+
+    if (grant && grant.kind === "repository" && !grant.missing) {
+      this.patch(projectCandidate(undefined));
+    }
+
     this.projects.listReceived(projects);
 
     const reset = projectRemovalReset(
@@ -702,10 +697,12 @@ export class Controller {
     );
 
     if (reset === "repository") {
-      this.clearProjectScope();
+      this.setProject();
     } else if (reset === "scope") {
       this.invalidateScope({}, true);
     }
+
+    this.newTasks.panelRead("projects");
 
     return removed.length > 0;
   }
@@ -762,10 +759,7 @@ export class Controller {
       paging.readCompleted,
     );
 
-    const selection = this.selection.reconcile(
-      projectTasks(tasks, chatProject),
-      restored,
-    );
+    const selection = this.selection.reconcile(tasks, chatProject, restored);
 
     const filter =
       restored?.filter === this.state.filter
@@ -816,7 +810,7 @@ export class Controller {
   }
 
   /** Shares the selected task with the host's model. */
-  async share() {
+  private async share() {
     if (this.disposed || !this.state.host.canShare) return;
     const selected = this.state.browsing ? undefined : this.state.selected;
     const task = selected ? findTask(this.state, selected) : undefined;
@@ -848,11 +842,8 @@ export class Controller {
         ? { ...currentDialog, scope: scopeVersion }
         : undefined;
 
-    if (!this.restoredView && !scopeSafeDialog) this.persistedDialogs.clear();
-
-    const restoredSelection = this.restoredView?.browsing
-      ? undefined
-      : this.restoredView?.selected;
+    const restored = this.restoredView;
+    if (!restored && !scopeSafeDialog) this.persistedDialogs.clear();
 
     this.patch({
       ...patch,
@@ -863,10 +854,9 @@ export class Controller {
       ...this.readCompletedPaging.reset(patch.search ?? this.state.search),
       taskListLoading: true,
       newTask: rescopedNewTask(this.state, patch, scopeVersion),
-      ...selectionPatch(restoredSelection),
+      ...selectionPatch(restored?.browsing ? undefined : restored?.selected),
       browsing:
-        this.restoredView?.browsing ??
-        (this.state.browsing && !this.environment.wide()),
+        restored?.browsing ?? (this.state.browsing && !this.environment.wide()),
       ...(this.state.busy
         ? {
             formError:
@@ -876,14 +866,10 @@ export class Controller {
     });
   }
 
-  /** Forgets a removed project in the current and reload-restored view. */
-  private clearProjectScope() {
+  /** A project switch or removal supersedes any project still loading from the URL. */
+  private setProject(repository?: string, project?: string) {
     this.restoredView = undefined;
-
-    this.invalidateScope(
-      { repository: undefined, project: undefined, revision: "HEAD" },
-      true,
-    );
+    this.invalidateScope({ repository, project, revision: "HEAD" }, true);
   }
 
   /** Applies host or service scope data; returns false when it carries no valid scope. */
@@ -911,7 +897,7 @@ export class Controller {
       });
 
       this.readCompletedPaging.search();
-      if (this.state.scopeKnown) this.newTasks.contextRead("ready");
+      if (this.state.scopeKnown) this.newTasks.panelRead("context");
     }
 
     this.projects.reviewOnLaunch(data.review_project);
@@ -956,38 +942,43 @@ export class Controller {
 
     const chatProject = key || null;
     if (state.busy || state.chatProject === chatProject) return;
-    const tasks = projectTasks(state.tasks, chatProject);
-    this.patch({ chatProject, ...this.selection.reconcile(tasks) });
+
+    this.patch({
+      chatProject,
+      ...this.selection.reconcile(state.tasks, chatProject),
+    });
+
     await this.refresh();
   }
 
-  async changeProject(
+  private async changeProject(
     repository?: string,
     project = this.state.projects.find((row) => row.repository === repository)
       ?.project,
   ) {
     if (this.state.busy) return;
-    this.invalidateScope({ repository, project, revision: "HEAD" });
+    this.setProject(repository, project);
     await this.refresh();
-    await this.share();
   }
 
   async allChats() {
     if (this.state.busy || !this.state.conversation) return;
 
-    this.invalidateScope({
-      conversation: undefined,
-      chatProject: undefined,
-      ...projectCandidate(undefined),
-      filter: null,
-      search: "",
-    });
+    this.invalidateScope(
+      {
+        conversation: undefined,
+        chatProject: undefined,
+        ...projectCandidate(undefined),
+        filter: null,
+        search: "",
+      },
+      true,
+    );
 
     await this.refresh();
-    await this.share();
   }
 
-  navigate(page: PageId) {
+  private navigate(page: PageId) {
     if (!canNavigate(this.state, page)) return;
 
     if (this.state.page === "settings" && page !== "settings") {
@@ -1011,8 +1002,7 @@ export class Controller {
     if (this.state.dialog || this.state.busy) return;
 
     this.navigate("settings");
-    if (this.state.page !== "settings") return;
-    void this.panelSettings.open();
+    this.ensureSettingsLoaded();
   }
 
   ensureSettingsLoaded() {
@@ -1029,8 +1019,7 @@ export class Controller {
   }
 
   backFromSettings() {
-    if (this.state.busy || this.state.page !== "settings") return;
-    this.navigate(DEFAULT_PAGE);
+    if (this.state.page === "settings") this.backToTasks();
   }
 
   /**
@@ -1119,6 +1108,12 @@ export class Controller {
     this.closeDialog();
   }
 
+  private async refreshAfterSubmit(result: SubmissionResult) {
+    const read = this.refresh().catch(this.report);
+    if (!result) return read;
+    await this.selection.shareAfter(read).catch(this.report);
+  }
+
   /** The operation returns a started task to select and share it, or false to keep the form open. */
   async submit(
     operation: () => Promise<SubmissionResult>,
@@ -1126,7 +1121,6 @@ export class Controller {
   ): Promise<boolean> {
     const dialog = this.state.dialog;
     if (!dialog || this.state.busy || this.disposed) return false;
-
     if (!formReadsReady(dialog)) return false;
 
     if (dialog.scope !== this.state.scopeVersion) {
@@ -1167,8 +1161,7 @@ export class Controller {
       this.patch({ busy: false });
     }
 
-    await this.refresh().catch(this.report);
-    if (result) await this.share().catch(this.report);
+    await this.refreshAfterSubmit(result);
 
     return true;
   }

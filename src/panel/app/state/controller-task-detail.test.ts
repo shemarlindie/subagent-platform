@@ -193,19 +193,13 @@ test("the activity view shows the service's window and its tally, and polls for 
   assert.equal(controller.getSnapshot().droppedEvents?.count, 805);
 
   assert.deepEqual(
-    transport.calls
-      .filter((call) => call.name === "view.activity")
-      .map((call) => call.args.after),
+    transport.argsFor("view.activity").map((args) => args.after),
     [0],
   );
 
   await controller.refresh();
 
-  assert.equal(
-    transport.calls.filter((call) => call.name === "view.activity").at(-1)?.args
-      .after,
-    1005,
-  );
+  assert.equal(transport.argsFor("view.activity").at(-1)?.after, 1005);
 
   assert.equal(controller.getSnapshot().events.length, 200);
 });
@@ -472,10 +466,12 @@ test("earlier Chat loads with the next view, and a view asked for before it load
   await Promise.all([reading, loading]);
   await flush();
 
-  assert.deepEqual(
-    transport.calls.filter((call) => call.name === "view.chat").at(-1)?.args,
-    { task_id: "a", after: 2, from: "b", older: true },
-  );
+  assert.deepEqual(transport.argsFor("view.chat").at(-1), {
+    task_id: "a",
+    after: 2,
+    from: "b",
+    older: true,
+  });
 
   const chat = controller.getSnapshot().chat;
 
@@ -523,10 +519,9 @@ test("later Chat loads below the window, and returning to the latest replaces it
   await controller.taskDetails.loadNewerChat();
   await flush();
 
-  const chatCalls = () =>
-    transport.calls.filter((call) => call.name === "view.chat");
+  const lastChatRead = () => transport.argsFor("view.chat").at(-1);
 
-  assert.deepEqual(chatCalls().at(-1)?.args, {
+  assert.deepEqual(lastChatRead(), {
     task_id: "a",
     after: 9,
     to: "a",
@@ -540,12 +535,12 @@ test("later Chat loads below the window, and returning to the latest replaces it
 
   // Later views read through the window's last item.
   await controller.refresh();
-  assert.equal(chatCalls().at(-1)?.args.to, "b");
+  assert.equal(lastChatRead()?.to, "b");
 
   await controller.taskDetails.loadLatestChat();
   await flush();
 
-  assert.deepEqual(chatCalls().at(-1)?.args, {
+  assert.deepEqual(lastChatRead(), {
     task_id: "a",
     after: 0,
     latest: true,

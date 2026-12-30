@@ -38,9 +38,11 @@ export function useEditableSettings(settings?: SettingsDocument) {
     [sections, settings?.values],
   );
 
-  const fields = usePersistedDialogForm<Values>("settings", initial, {
-    ready: Boolean(settings),
-  });
+  const fields = usePersistedDialogForm<Values>(
+    "settings",
+    initial,
+    settings ? "ready" : "waiting",
+  );
 
   const [saved, setSaved] = useState<SavedSettings>();
 

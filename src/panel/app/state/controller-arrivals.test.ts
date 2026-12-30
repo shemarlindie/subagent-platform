@@ -142,7 +142,7 @@ for (const guard of ["compose", "back", "dialog", "page", "busy"] as const) {
     if (guard === "compose") controller.newTasks.open();
     if (guard === "back") controller.selection.back();
     if (guard === "dialog") controller.projects.add();
-    if (guard === "page") controller.navigate("projects");
+    if (guard === "page") controller.manageProjects();
 
     if (guard === "busy") {
       transport.handler = (name) =>

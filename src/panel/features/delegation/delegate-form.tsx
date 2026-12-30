@@ -79,6 +79,69 @@ function useWorkspace(
   return { workspace, strategy, savedStrategy } as const;
 }
 
+/** Restore edits before applying defaults that arrive after the form opens. */
+function useDelegateDraft(dialog: DelegateDialog, scope: DelegateScope) {
+  const controller = useController();
+  const loading = !delegateReadsReady(dialog);
+  const persistedDraft = useRef(controller.dialogs.draft("delegate") ?? {});
+
+  const initialValues = delegateInitialValues({
+    dialog,
+    scope,
+    draft: persistedDraft.current,
+  });
+
+  const form = usePersistedDialogForm<DelegateValues>(
+    "delegate",
+    initialValues,
+    loading ? "partial" : "ready",
+  );
+
+  // Clearing another field can mark automatic defaults dirty. Track actual changes.
+  const changes = useRef(new Set(Object.keys(persistedDraft.current)));
+
+  const edited = useCallback(
+    (key: keyof DelegateValues) =>
+      changes.current.has(key) || form.getFieldState(key).isTouched,
+    [form],
+  );
+
+  const repository = useWatch({ control: form.control, name: "repository" });
+
+  // A late revision belongs only to the checkout that supplied it.
+  if (
+    initialValues.revision &&
+    edited("repository") &&
+    repository !== initialValues.repository
+  ) {
+    initialValues.revision = "HEAD";
+  }
+
+  useAsyncDefaults(form, initialValues, edited);
+
+  useEffect(() => {
+    const subscription = form.watch((values, { name, type }) => {
+      if (!name) return;
+      if (type === "change") changes.current.add(name);
+      if (!loading || !edited(name)) return;
+      const edit = { [name]: values[name] };
+
+      // A permission override belongs to the worker that offered it.
+      if (name === "permission_mode" || name === "sandbox") {
+        const { profile, model, permission_provider } = values;
+
+        Object.assign(edit, { profile, model, permission_provider });
+      }
+
+      controller.dialogs.saveDraft("delegate", edit);
+    });
+
+    return () => subscription.unsubscribe();
+  }, [form, controller, loading, edited]);
+
+  return { form, edited, loading, repository };
+}
+
 interface DelegateFormProps {
   dialog: DelegateDialog;
 }
@@ -98,32 +161,8 @@ function DelegateForm({ dialog }: DelegateFormProps) {
   );
 
   const { statuses, errors } = dialog;
-  const loading = !delegateReadsReady(dialog);
   const defaults = formDefaults(dialog);
-
-  const persistedDraft = useRef(controller.dialogs.draft("delegate") ?? {});
-
-  const initialValues = delegateInitialValues({
-    dialog,
-    scope,
-    draft: persistedDraft.current,
-  });
-
-  // Pass the form as a prop so context updates do not rerender every memoized field.
-  const form = usePersistedDialogForm<DelegateValues>(
-    "delegate",
-    initialValues,
-  );
-
-  const edited = (key: keyof DelegateValues) => {
-    const field = form.getFieldState(key);
-
-    return key in persistedDraft.current || field.isDirty || field.isTouched;
-  };
-
-  useAsyncDefaults(form, initialValues, edited);
-
-  const repository = useWatch({ control: form.control, name: "repository" });
+  const { form, edited, loading, repository } = useDelegateDraft(dialog, scope);
 
   const projects = taskProjects(scope);
 
@@ -201,7 +240,7 @@ function DelegateForm({ dialog }: DelegateFormProps) {
         // Keep selection in this draft; changing panel scope would discard it.
         if (repository) {
           form.setValue("repository", repository, {
-            shouldDirty: true,
+            shouldTouch: true,
             shouldValidate: true,
           });
         }
