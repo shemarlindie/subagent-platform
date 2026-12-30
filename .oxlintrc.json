@@ -287,7 +287,6 @@
     },
     {
       // These ceilings block growth without requiring immediate refactors.
-      // Existing over-budget functions are counted in oxlint-suppressions.json.
       // Lower or remove the per-file ceilings below when files are refactored,
       // and don't raise them without a review rationale.
       "files": ["src/**/*.{ts,tsx}", "dev/**/*.{ts,tsx}"],
