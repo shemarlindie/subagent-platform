@@ -19,9 +19,7 @@ such as `CH1` for the first Chat check.
 [Delegated Work panel](../../../docs/panel-guide.md) describes the expected
 behavior. Then find what already exists for the area:
 
-- Browser flows live in `tests/e2e/`, with specs named for their feature area.
-  `npx playwright test --list` shows each flow's behavior. Check them by
-  running the affected specs with `npm run build && npx playwright test <spec>`.
+- [List the browser flows](../../../tests/e2e/README.md) and run the affected specs.
 - `npm run panel:fixtures` lists the dev host tasks that show prepared states.
 - [Prompt markers](../../../docs/fixture-scenarios.md#prompt-markers) and the
   scenario tables after them show how to make the demo's fake worker produce
@@ -104,12 +102,9 @@ stills. To show a new or changed feature, record a
 ## 5. Decide on coverage
 
 Follow [Choosing test coverage](../../../docs/development.md#choosing-test-coverage).
-When a gap needs new coverage:
-
-- Add a missing fixture as a scenario in `dev/panel/scenarios/`, registered
-  in `fixtures.ts`, or as a marker in `dev/service/fixture-scenarios.ts`.
-  Describe a new scenario in
-  `fixture-notes.ts` beside it, and a new marker in the fixture guide.
+For a missing fixture, [register a panel scenario](../../../docs/development.md#recorded-fixtures)
+or add a marker in `dev/service/fixture-scenarios.ts` and describe it in
+[Fixture provider scenarios](../../../docs/fixture-scenarios.md).
 
 ## Live-only checks
 

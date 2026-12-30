@@ -65,7 +65,8 @@ when the decision is theirs.
 
 A worker writes an HTML, SVG, PNG or JPEG file in its task's `visuals/staging`
 folder and passes its path to `show_visual`. The service copies the file to
-`<data>/tasks/<task id>/visuals/published`, which workers can't change.
+`<data>/tasks/<task id>/visuals/published`. Worker access depends on
+[session restrictions](configuration.md#session-restrictions).
 
 `list_messages` returns each visual as a `visual` message. Its text contains the
 visual's number and title, and `path` is the published file, which you can read.
@@ -116,8 +117,8 @@ with a user request or follow-up.
 ### Waiting message limit
 
 A task accepts up to 10 waiting messages, counting queued messages and pending
-steers. At the limit, you can still interrupt or send to an idle task when the
-next turn can take the message.
+steers. At the limit, an interrupting send or a message to an idle task can
+still go through if the next turn can take input without growing the queue.
 
 ### Retrying message sends
 
