@@ -253,8 +253,7 @@ export function failureSummary(event: Event) {
     opaqueData.stderr,
     opaqueData.output,
     textOutput,
-    agent?.errors?.join("; "),
-    errorListText(opaqueData.errors),
+    errorListText(agent?.errors ?? opaqueData.errors),
   ].find(hasText);
 }
 
