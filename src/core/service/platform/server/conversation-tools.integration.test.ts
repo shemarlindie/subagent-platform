@@ -524,26 +524,26 @@ test("delivery, sender and queue ownership follow the calling tool", async () =>
   await user("app_clear_queue", { task_id: t.id });
 });
 
-test("an idle task's cost limit changes without starting a turn", async () => {
+test("chat and the panel change an idle task's cost limit without starting a turn", async () => {
   const provider = fixtureProvider();
-  const { store, user, start } = await setup(provider);
+  const { store, parent, user, start } = await setup(provider);
   const t = await start("Review", { max_cost_usd: 5 });
   await until(() => store.get(t.id, "alice").status === "completed");
   const spent = store.get(t.id, "alice");
   spent.cost_usd = 5.5;
   store.save(spent);
 
-  const change = (max_cost_usd: number | null) =>
-    user("app_raise_budget", { task_id: t.id, budget: { max_cost_usd } });
+  const change = (call: typeof user, max_cost_usd: number | null) =>
+    call("update_budget", { task_id: t.id, budget: { max_cost_usd } });
 
   const limit = () => store.get(t.id, "alice").budget.max_cost_usd;
 
-  await assert.rejects(change(4), /only be raised or removed/);
-  await assert.rejects(change(5), /already spent \$5\.5/);
-  await assert.rejects(change(5.5), /already spent \$5\.5/);
+  await assert.rejects(change(parent, 4), /only be raised or removed/);
+  await assert.rejects(change(parent, 5), /already spent \$5\.5/);
+  await assert.rejects(change(user, 5.5), /already spent \$5\.5/);
   assert.equal(limit(), 5);
 
-  assert.deepEqual(await change(6), {
+  assert.deepEqual(await change(parent, 6), {
     status: "completed",
     budget: { previous_max_cost_usd: 5, cost_usd: 5.5, max_cost_usd: 6 },
   });
@@ -551,13 +551,13 @@ test("an idle task's cost limit changes without starting a turn", async () => {
   assert.equal(store.get(t.id, "alice").budget_raised_for_turn, 1);
 
   // Repeating a change is safe.
-  await change(6);
-  await change(null);
+  await change(user, 6);
+  await change(user, null);
   assert.equal(limit(), null);
-  await assert.rejects(change(7), /without a cost limit/);
+  await assert.rejects(change(parent, 7), /without a cost limit/);
 
   provider.capabilities.cost_budget = false;
-  await assert.rejects(change(7), /does not support cost budgets/);
+  await assert.rejects(change(parent, 7), /does not support cost budgets/);
 
   assert.equal(store.get(t.id, "alice").turn, 1);
 });

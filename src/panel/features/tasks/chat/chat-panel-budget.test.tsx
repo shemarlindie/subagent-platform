@@ -57,10 +57,7 @@ test("removing the cost limit preserves the composer draft", async () => {
 
   await waitFor(() =>
     expect(sent(tool)).toEqual([
-      [
-        "app_raise_budget",
-        { task_id: "task-1", budget: { max_cost_usd: null } },
-      ],
+      ["update_budget", { task_id: "task-1", budget: { max_cost_usd: null } }],
     ]),
   );
 

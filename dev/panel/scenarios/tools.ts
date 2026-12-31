@@ -174,7 +174,7 @@ function previewAction(
   args: Record<string, unknown>,
   options: PreviewOptions,
 ) {
-  if (name === "app_raise_budget") {
+  if (name === "update_budget") {
     if (!options.successfulBudgetUpdates) {
       throw new Error(
         "Design preview only. No worker or service action was executed.",

@@ -56,9 +56,11 @@ Check the file summary on each reply or outcome for edits and recording gaps.
 Before relying on an edit, use `get_task` to locate the workspace and check the
 changed files.
 
-Continue a finished task with `send_message`. When a turn stops at its budget,
-raise the budget in `send_message`. You can't resume a start cancelled before
-its first turn.
+Continue a finished task with `send_message`. You can't resume a start cancelled
+before its first turn.
+
+When a turn stops at its cost limit, ask the user whether to raise or remove it.
+A request to continue doesn't cover that.
 
 ## Project reviews
 

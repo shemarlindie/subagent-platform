@@ -131,7 +131,7 @@ export class TaskActions {
   }
 
   applyCostLimit(task: Task, limit: number | null) {
-    return this.run("app_raise_budget", {
+    return this.run("update_budget", {
       task_id: task.id,
       budget: { max_cost_usd: limit },
     });
