@@ -221,8 +221,6 @@ even with the meter off. The answer covers the accounts your workers use, which
 can differ from the app's own.
 
 Ask which delegated tasks ran longest this week or how much Claude's tasks cost.
-With a ChatGPT sign-in, you can also ask for your Codex account's daily tokens
-across all apps.
 
 Costs are estimates at API list prices. Codex doesn't report a cost for each
 task.

@@ -114,7 +114,6 @@ export const codexRegistration = {
         },
       } satisfies ProviderProjectSettings,
       planUsage: discovery.planUsage,
-      accountActivity: () => discovery.accountActivity(),
       readiness: async (options?: CheckOptions, repository?: string) =>
         (await discovery.read(options, repository)).readiness,
       policy: async (_settings?: SharedSettings, repository?: string) =>

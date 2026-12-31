@@ -1,11 +1,7 @@
 import { z } from "zod";
 
 import { MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.ts";
-import {
-  accountActivity,
-  planLimits,
-} from "../../../features/providers/account-usage.ts";
-import type { Provider } from "../../../features/providers/types.ts";
+import { planLimits } from "../../../features/providers/plan-limits.ts";
 import {
   taskUsage,
   usageGroups,
@@ -17,66 +13,46 @@ const usageInput = taskListInput
   .extend({
     provider: z.string().min(1).optional(),
     mode: z
-      .enum(["limits", "history", "account_activity"])
+      .enum(["limits", "history"])
       .optional()
-      .describe("limits by default."),
+      .describe(
+        "limits (default) takes only provider. The other parameters apply to history.",
+      ),
     task_id: z
       .string()
       .min(1)
       .optional()
-      .describe("history only: one task, in any conversation."),
+      .describe("One task, in any conversation."),
     since: time
       .optional()
       .describe(
-        "history only: turns that started at or after this ISO 8601 time. Use the user's UTC offset for days and weeks.",
+        "Turns that started at or after this ISO 8601 time. Use the user's UTC offset for days and weeks.",
       ),
-    before: time
-      .optional()
-      .describe("history only: turns that started before this time."),
+    before: time.optional().describe("Turns that started before this time."),
     group_by: z
       .enum(usageGroups)
       .optional()
       .describe(
-        `history only: also total each task, project, provider or day. Days are newest first and the others by most runtime. The project ${MISSING_CHECKOUTS} holds tasks whose main checkout is unknown.`,
+        `Also total each task, project, provider or day. Days are newest first and the others by most runtime. The project ${MISSING_CHECKOUTS} holds tasks whose main checkout is unknown.`,
       ),
     time_zone: z
       .string()
       .optional()
-      .describe(
-        "history only: IANA time zone that splits days, this computer's by default.",
-      ),
+      .describe("IANA time zone that splits days, this computer's by default."),
     limit: z
       .number()
       .int()
       .min(1)
       .max(100)
       .optional()
-      .describe("Most groups or account days to return, 10 by default."),
+      .describe("Most groups to return, 10 by default."),
   });
 
 /** The tool for account and task usage. The panel also calls it to refresh its meter. */
 export function agentUsageTools({ c, owner }: ToolContext) {
-  /** Reads the account of every worker, or of `provider` alone, that can report it. */
-  async function accounts<T>(
-    provider: string | undefined,
-    label: string,
-    read: (id: string, worker: Provider) => Promise<T> | undefined,
-  ) {
-    const reads = [...c.providers]
-      .filter(([id]) => provider === undefined || id === provider)
-      .flatMap(([id, worker]) => read(id, worker) ?? []);
-
-    if (provider !== undefined && !reads.length) {
-      throw new Error(`No worker reports ${label} as ${provider}.`);
-    }
-
-    return Promise.all(reads);
-  }
-
   /** Reads only what the service recorded, so it never waits on a provider. */
-  function history(input: z.output<typeof usageInput>, limit: number) {
-    const { task_id, provider, project, since, before, group_by, time_zone } =
-      input;
+  function history(input: z.output<typeof usageInput>) {
+    const { task_id, provider, project, since, before, group_by } = input;
 
     // An unknown task fails instead of looking unused.
     if (task_id) c.store.get(task_id, owner);
@@ -105,7 +81,11 @@ export function agentUsageTools({ c, owner }: ToolContext) {
         owner,
         filters,
         { since, before },
-        group_by && { by: group_by, limit, timeZone: time_zone },
+        group_by && {
+          by: group_by,
+          limit: input.limit ?? 10,
+          timeZone: input.time_zone,
+        },
       ),
     };
   }
@@ -115,31 +95,23 @@ export function agentUsageTools({ c, owner }: ToolContext) {
       readOnly: true,
       conversation: "chat",
       description:
-        "Read plan limits, task history or account activity. Never report missing figures as zero.\nlimits: how much of each plan limit the workers' accounts have used and left, and when it resets. Covers all of an account's use, not a task's. A worker's account can differ from this app's, so for this chat's own plan use the app's usage tool if it has one. status is available, stale (figures are from read_at), signed_out (pass on message), no_limits (as with an API key) or unavailable (list_workers may say why).\nhistory: turns, runtime and cost of delegated tasks, archived ones included. Token counts for tasks aren't available. Omitting conversation_id can mean this chat. Pass null for all chats. summed_runtime_ms adds up turns that can overlap, so it isn't elapsed time. cost_usd is an estimate that only Claude reports, so never compare workers by cost. Mention gaps, the turns missing a figure.\naccount_activity: a Codex account's token totals across all apps, newest active dates first. Needs a ChatGPT sign-in. Never attribute them to tasks.",
+        "Read plan limits or task history. Never report missing figures as zero.\nlimits: how much of each plan limit the workers' accounts have used and left, and when it resets. Covers all of an account's use, not a task's. A worker's account can differ from this app's, so for this chat's own plan use the app's usage tool if it has one. status is available, stale (figures are from read_at), signed_out (pass on message), no_limits (as with an API key) or unavailable (list_workers may say why).\nhistory: turns, runtime and cost of delegated tasks, archived ones included. Token counts for tasks aren't available. Omitting conversation_id can mean this chat. Pass null for all chats. summed_runtime_ms adds up turns that can overlap, so it isn't elapsed time. cost_usd is an estimate that only Claude reports, so never compare workers by cost. Mention gaps, the turns missing a figure.",
       schema: usageInput,
       run: async (input) => {
-        const { mode, provider, limit = 10 } = input;
-        if (mode === "history") return history(input, limit);
+        if (input.mode === "history") return history(input);
+        const { provider } = input;
 
-        if (mode === "account_activity") {
-          return {
-            account_activity: await accounts(
-              provider,
-              "account activity",
-              (id, worker) =>
-                worker.accountActivity &&
-                accountActivity(id, worker.accountActivity, limit),
-            ),
-          };
+        const reads = [...c.providers].flatMap(([id, { planUsage }]) =>
+          planUsage && (provider === undefined || id === provider)
+            ? [planLimits(id, planUsage)]
+            : [],
+        );
+
+        if (provider !== undefined && !reads.length) {
+          throw new Error(`No worker reports plan limits as ${provider}.`);
         }
 
-        return {
-          worker_accounts: await accounts(
-            provider,
-            "plan limits",
-            (id, { planUsage }) => planUsage && planLimits(id, planUsage),
-          ),
-        };
+        return { worker_accounts: await Promise.all(reads) };
       },
     }),
   };
