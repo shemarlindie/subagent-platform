@@ -8,7 +8,6 @@ import {
 } from "../../../shared/settings/settings-schema.ts";
 import { scalarText } from "../../../shared/text.ts";
 import { packageVersion } from "../../platform/service/runtime.ts";
-import { settingsUpdateOutputSchema } from "./settings-tool-schemas.ts";
 import { type Settings, type SettingsHost } from "./settings.ts";
 
 /**
@@ -33,7 +32,8 @@ export const settingsExportOutputSchema = z.object({
   document: z.string(),
 });
 
-export const settingsImportOutputSchema = settingsUpdateOutputSchema.extend({
+export const settingsImportOutputSchema = z.object({
+  values: z.looseObject({}),
   ignored: z.array(z.string()),
 });
 

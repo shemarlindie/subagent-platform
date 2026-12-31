@@ -14,10 +14,6 @@ import { settingAt } from "../../../shared/settings/setting-path.ts";
 import { settingPaths } from "../../../shared/settings/settings-schema.ts";
 import { openDatabase } from "../../platform/database/database.ts";
 import { testStore } from "../tasks/storage/store-test-harness.ts";
-import {
-  settingsReadOutputSchema,
-  settingsUpdateOutputSchema,
-} from "./settings-tool-schemas.ts";
 import { Settings } from "./settings.ts";
 
 type Read = ReturnType<Settings["read"]>;
@@ -103,7 +99,6 @@ async function persistentFixture(t: TestContext, providers?: string[]) {
 test("settings list enabled providers and give each field a default", () => {
   const { settings } = fixture();
   const result = settings.read("alice", testHost);
-  assert.deepEqual(settingsReadOutputSchema.parse(result), result);
   assert.equal(result.schema.type, "object");
   assert.deepEqual(schemaField(result, "task.provider").enum, ["fixture"]);
 
@@ -765,7 +760,6 @@ test("the cost limit keeps its amount across edits and restart", async (t) => {
 
   update({ enabled: true, amount: 7 });
   const disabled = update({ enabled: false });
-  assert.deepEqual(settingsUpdateOutputSchema.parse(disabled), disabled);
 
   assert.deepEqual(settingAt(disabled.values, path), {
     enabled: false,

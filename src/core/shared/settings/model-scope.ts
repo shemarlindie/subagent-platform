@@ -15,12 +15,15 @@ import {
   MODELS_LIMITED,
   withEffortCap,
 } from "../providers/policy.ts";
-import type { SandboxSetup } from "../providers/sandbox-setup-contract.ts";
-import type { ModelChoice, ProviderPolicy } from "../providers/types.ts";
+import type {
+  ModelChoice,
+  ProviderPolicy,
+  SandboxSetup,
+} from "../providers/types.ts";
 import { roles } from "../tasks/model.ts";
 import { reasoningLevels } from "../tasks/reasoning.ts";
 import { scalarText, titleCase } from "../text.ts";
-import type { ModelScope, SettingOption } from "./document-contract.ts";
+import type { ModelScope, SettingOption } from "./document-types.ts";
 import {
   modelScopePath,
   resolveModelDefaults,

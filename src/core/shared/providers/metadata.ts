@@ -1,6 +1,6 @@
 import type { reasoningLevels } from "../tasks/reasoning.ts";
 import { providerDefinitions } from "./registry.ts";
-import type { SandboxSetupOption } from "./sandbox-setup-contract.ts";
+import type { SandboxSetupOption } from "./types.ts";
 
 /** Serializable presentation contract for built-in providers; no SDK objects. */
 export interface ProviderMetadata {

@@ -1,5 +1,7 @@
-import type { SandboxSetup } from "../../../core/shared/providers/sandbox-setup-contract.ts";
-import type { SandboxSetupStatus } from "../../../core/shared/providers/types.ts";
+import type {
+  SandboxSetup,
+  SandboxSetupStatus,
+} from "../../../core/shared/providers/types.ts";
 import type { Snapshot } from "../../app/state/types.ts";
 import { reloadSettings } from "../settings/panel-settings-actions.ts";
 

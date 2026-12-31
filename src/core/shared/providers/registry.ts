@@ -1,6 +1,6 @@
 import type * as z from "zod";
 
-import type { PolicyGroup, SettingRow } from "../settings/document-contract.ts";
+import type { PolicyGroup, SettingRow } from "../settings/document-types.ts";
 import type { TaskView } from "../tasks/model.ts";
 import type { ProviderMetadata } from "./metadata.ts";
 import type { ModelChoice, ProviderPolicy } from "./types.ts";

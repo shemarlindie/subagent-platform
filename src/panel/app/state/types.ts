@@ -4,7 +4,11 @@ import type { WslPaths } from "../../../core/shared/filesystem/wsl-paths.ts";
 import type { ReviewGroup } from "../../../core/shared/projects/project-review.ts";
 import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
 import type { SandboxSetupStatus } from "../../../core/shared/providers/types.ts";
-import type { PanelSettings } from "../../../core/shared/settings/settings-schema.ts";
+import type { SettingsDocument } from "../../../core/shared/settings/settings-document.ts";
+import type {
+  PanelSettings,
+  SettingsValues,
+} from "../../../core/shared/settings/settings-schema.ts";
 import type { PendingTaskUpdates } from "../../../core/shared/tasks/conversation/parent-updates.ts";
 import type { GitState } from "../../../core/shared/tasks/model.ts";
 import type { ReadCompletedCursor } from "../../../core/shared/tasks/read-completed-pages.ts";
@@ -15,10 +19,6 @@ import type {
   ProjectAccessState,
 } from "../../features/projects/types.ts";
 import type { Worker } from "../../features/providers/types.ts";
-import type {
-  Defaults,
-  SettingsDocument,
-} from "../../features/settings/types.ts";
 import type {
   ActivityFocus,
   DroppedSummary,
@@ -81,7 +81,7 @@ type TaskFormState = {
   request: number;
   statuses: Record<DelegateDialogRead, DialogReadStatus>;
   errors?: Partial<Record<DelegateDialogRead, string>>;
-  defaults?: Defaults;
+  defaults?: SettingsValues;
 };
 
 export type NewTaskState = TaskFormState & {
@@ -341,10 +341,7 @@ export type { Project } from "../../features/projects/types.ts";
 
 export type { Worker } from "../../features/providers/types.ts";
 
-export type {
-  Defaults,
-  SettingsDocument,
-} from "../../features/settings/types.ts";
+export type { SettingsDocument } from "../../../core/shared/settings/settings-document.ts";
 
 export type {
   Filter,

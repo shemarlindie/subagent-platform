@@ -5,6 +5,7 @@ import {
   type ModelScope,
   type ProseSetting,
   type SettingRow,
+  type SettingsDocument,
   type SettingSection,
 } from "../../../core/shared/settings/settings-document.ts";
 import { withSetting } from "../../../core/shared/settings/settings-schema.ts";
@@ -13,7 +14,6 @@ import {
   modelIdFits,
 } from "../../../core/shared/tasks/model.ts";
 import { scalarText } from "../../../core/shared/text.ts";
-import type { SettingsDocument } from "./types.ts";
 
 export type { HelpPart, ModelScope, ProseSetting, SettingRow, SettingSection };
 
@@ -177,7 +177,7 @@ export function editedSections(
   form: Values,
   initial: Values,
 ) {
-  if (!input || !differs(initial, form)) return sections;
+  if (!differs(initial, form)) return sections;
 
   return settingsSections({
     ...input,

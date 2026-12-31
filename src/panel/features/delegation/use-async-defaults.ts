@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useWatch, type UseFormReturn } from "react-hook-form";
 
-import type { Defaults, Worker } from "../../app/state/types.ts";
+import type { SettingsValues } from "../../../core/shared/settings/settings-schema.ts";
+import type { Worker } from "../../app/state/types.ts";
 import type { DelegateValues } from "./delegate-values.ts";
 import { taskWorker, type DraftOwner } from "./delegation.ts";
 import { providerOptionDefaults } from "./provider-defaults.ts";
@@ -34,7 +35,7 @@ function useDraftWorker(
   profile: string,
   model: string,
   repository: string,
-  defaults: Defaults | undefined,
+  defaults: SettingsValues | undefined,
   workers: Worker[],
 ) {
   const [last, remember] = useState<{
@@ -67,7 +68,7 @@ function useDraftWorker(
 /** Resolve the task worker and keep permission choices scoped to that worker. */
 export function useTaskWorker(
   form: UseFormReturn<DelegateValues>,
-  defaults: Defaults | undefined,
+  defaults: SettingsValues | undefined,
   workers: Worker[],
   edited: (key: keyof DelegateValues) => boolean,
 ) {

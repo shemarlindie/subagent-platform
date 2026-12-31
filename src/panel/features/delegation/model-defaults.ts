@@ -16,12 +16,13 @@ import type {
 } from "../../../core/shared/providers/types.ts";
 import { resolveModelDefaults } from "../../../core/shared/settings/model-defaults.ts";
 import { settingAt } from "../../../core/shared/settings/setting-path.ts";
+import type { SettingsValues } from "../../../core/shared/settings/settings-schema.ts";
 import { speedPath } from "../../../core/shared/settings/speed-setting.ts";
 import {
   MODEL_ID_TOO_LONG,
   modelIdFits,
 } from "../../../core/shared/tasks/model.ts";
-import type { Defaults, Worker } from "../../app/state/types.ts";
+import type { Worker } from "../../app/state/types.ts";
 import { taskWorker, type TaskWorker } from "./delegation.ts";
 
 function catalogState(
@@ -36,7 +37,11 @@ function catalogState(
   };
 }
 
-function savedModel(defaults: Defaults, workers: Worker[], worker: TaskWorker) {
+function savedModel(
+  defaults: SettingsValues,
+  workers: Worker[],
+  worker: TaskWorker,
+) {
   const { provider, info } = worker;
   const saved = resolveModelDefaults(defaults, worker, workers);
   const models = info?.models ?? [];
@@ -51,7 +56,7 @@ function savedModel(defaults: Defaults, workers: Worker[], worker: TaskWorker) {
 
 /** The model a blank field inherits and the options for the model that runs. */
 export function modelDefaults(
-  defaults: Defaults,
+  defaults: SettingsValues,
   workers: Worker[],
   worker: TaskWorker,
   selectedModel: string,

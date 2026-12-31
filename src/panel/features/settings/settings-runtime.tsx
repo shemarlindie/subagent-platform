@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { RuntimeChoice } from "../../../core/shared/about/types.ts";
+import type { SettingsDocument } from "../../../core/shared/settings/settings-document.ts";
 import { useController } from "../../app/state/controller-context.tsx";
 import { SelectField } from "../../shared/components/select/select-field.tsx";
 import { errorMessage } from "../../shared/utils/error-message.ts";
@@ -13,7 +14,6 @@ import {
 import { SettingsSearchHighlight } from "./search/settings-search-highlight.tsx";
 import type { SettingsSearch } from "./search/settings-search.ts";
 import type { SettingsSectionView } from "./settings-sections.tsx";
-import type { SettingsDocument } from "./types.ts";
 
 /**
  * Where the plugin runs, on a Windows PC. Its choice applies at once, apart

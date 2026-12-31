@@ -10,7 +10,7 @@ import type {
   ModelChoice,
   ProviderPolicy,
 } from "../../../core/shared/providers/types.ts";
-import type { SettingRow } from "../../../core/shared/settings/document-contract.ts";
+import type { SettingRow } from "../../../core/shared/settings/document-types.ts";
 import { settingAt } from "../../../core/shared/settings/setting-path.ts";
 import { titleCase } from "../../../core/shared/text.ts";
 import { MODE_DISABLED_BY_POLICY, permissionModeName } from "./permissions.ts";

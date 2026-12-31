@@ -14,8 +14,10 @@ import { describe, expect, test, vi, type TestContext } from "vitest";
 
 import { composeHeldView } from "../../dev/panel/scenarios/view-tools.ts";
 import { decodeEventEnvelope } from "../../src/core/shared/events/decode.ts";
+import { settingsSections } from "../../src/core/shared/settings/settings-document.ts";
 import {
   panelSettingsDefaults,
+  withSetting,
   type PanelSettings,
 } from "../../src/core/shared/settings/settings-schema.ts";
 import {
@@ -237,7 +239,6 @@ export class FakeTransport implements Transport {
       list_workers: this.workers,
       app_list_tasks: { tasks: this.tasks },
       get_settings: { values: this.settings },
-      app_get_settings: { values: this.settings },
       start_task: this.tasks[0],
       respond: {},
     };
@@ -506,32 +507,32 @@ export function setupInspector(
   return setup(t, configure, { view: "inspector" });
 }
 
-// Serves a settings document and records updates without applying them.
-// Values and defaults hold only the settings the sections show.
+/**
+ * Serves a new user's settings with some changed, by dotted path. Updates are
+ * recorded without applying them.
+ */
 export function serveSettings(
   transport: FakeTransport,
-  document: Pick<SettingsDocument, "sections"> & {
-    values?: Record<string, unknown>;
-    defaults?: Record<string, unknown>;
-  },
+  changed: Record<string, unknown> = {},
 ) {
+  let values = defaults;
+
+  for (const [path, value] of Object.entries(changed)) {
+    values = withSetting(values, path, value);
+  }
+
+  const input = { providers: ["claude", "codex"], catalogs: [] };
+
   transport.handlers.update_settings = () => ({ values: {} });
 
-  transport.handlers.app_get_settings = () => ({
-    schema: { type: "object", properties: {} },
-    values: { task: { provider: "claude" } },
-    defaults: {},
-    ...document,
-  });
+  transport.handlers.app_get_settings = () =>
+    ({
+      values,
+      defaults,
+      sections: settingsSections({ ...input, values }),
+      section_input: input,
+    }) satisfies SettingsDocument;
 }
-
-export const budgetRow = {
-  kind: "budget" as const,
-  path: "task.budget.max_cost_usd",
-  label: "Cost limit",
-  unit: "USD",
-  min: 0.01,
-};
 
 export {
   act,

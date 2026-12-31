@@ -73,15 +73,7 @@ export class PanelSettingsActions {
     let result: Pick<SettingsPageDialog, "status" | "settings" | "error">;
 
     try {
-      const settings = await readSettings(context);
-
-      if (!Array.isArray(settings.sections)) {
-        throw new Error(
-          "Settings are unavailable in this preview or service version.",
-        );
-      }
-
-      result = { status: "ready", settings };
+      result = { status: "ready", settings: await readSettings(context) };
     } catch (error) {
       result = {
         status: "error",

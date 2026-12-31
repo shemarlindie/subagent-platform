@@ -1,4 +1,4 @@
-import type { SandboxSetup } from "../providers/sandbox-setup-contract.ts";
+import type { SandboxSetup } from "../providers/types.ts";
 
 /** Help text in order: plain text, or a link naming the setting path it opens. */
 export type HelpPart = string | { text: string; setting: string };
@@ -87,7 +87,6 @@ interface BudgetSettingRow extends SettingRowBase {
   min: number;
 }
 
-/** @discriminator kind */
 export type SettingRow =
   | SelectSettingRow
   | SwitchSettingRow
