@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 
 import type { ActivityRateLimitWindow } from "../../../core/shared/providers/activity/presentation-contract.ts";
-import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
+import {
+  usedPercent,
+  type PlanUsage,
+} from "../../../core/shared/providers/plan-usage.ts";
 import {
   useController,
   useSnapshot,
@@ -10,12 +13,7 @@ import { Infotip } from "../../shared/components/infotip.tsx";
 import { LOADING_SKELETON_CONFIG } from "../../shared/components/loading-skeleton/loading-skeleton-config.ts";
 import { useLoadingSkeletonDelay } from "../../shared/components/loading-skeleton/loading-skeleton.tsx";
 import { ProgressBar } from "../../shared/components/progress-bar/progress-bar.tsx";
-import {
-  nextReset,
-  percent,
-  planUsageMeter,
-  quotaUnavailable,
-} from "./plan-usage.ts";
+import { nextReset, planUsageMeter, quotaUnavailable } from "./plan-usage.ts";
 
 /**
  * The current time, taken again when a read arrives, when a window resets and,
@@ -45,7 +43,7 @@ function useResetClock(usage?: PlanUsage, everyMinute = false) {
 
       if (usage?.refresh_on_reset) {
         void controller
-          .tool("app_refresh_plan_usage", { provider: usage.provider })
+          .tool("get_usage", { provider: usage.provider })
           .catch(() => undefined);
       }
     }, next - Date.now());
@@ -107,7 +105,7 @@ export function PlanUsageMeter() {
     const started = Date.now();
 
     void controller
-      .tool("app_refresh_plan_usage", { provider: planUsage.provider })
+      .tool("get_usage", { provider: planUsage.provider })
       .catch(() => undefined)
       .then(() => {
         const { delay, minimumVisible } = LOADING_SKELETON_CONFIG;
@@ -125,7 +123,7 @@ export function PlanUsageMeter() {
     <Infotip
       onOpenChange={refresh}
       triggerLabel={[
-        `Plan usage: ${percent(top)}% ${top.label.toLowerCase()}`,
+        `Plan usage: ${usedPercent(top)}% ${top.label.toLowerCase()}`,
         planUsage.stale && "last known usage",
         reset(top),
       ]
@@ -149,7 +147,7 @@ export function PlanUsageMeter() {
           <span className="plan-usage-tooltip-rows">
             {windows.map((window) => (
               <span key={window.id} data-warning={warn(window)}>
-                <span>{percent(window)}%</span>
+                <span>{usedPercent(window)}%</span>
                 <span>
                   {window.label.toLowerCase()}
                   {window.resetsAt !== undefined && (
@@ -173,8 +171,11 @@ export function PlanUsageMeter() {
         data-warning={warn(top)}
       >
         {/* The trigger's accessible name already says this. */}
-        <span aria-hidden="true" data-long={percent(top) >= 100 || undefined}>
-          {percent(top)}%
+        <span
+          aria-hidden="true"
+          data-long={usedPercent(top) >= 100 || undefined}
+        >
+          {usedPercent(top)}%
         </span>
         <span aria-hidden="true" className="plan-usage-meter-label">
           {meter.label}

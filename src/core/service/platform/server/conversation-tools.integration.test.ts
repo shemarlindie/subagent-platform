@@ -16,7 +16,11 @@ import type {
   TaskSummary,
 } from "../../../shared/tasks/task-list.ts";
 import type { TaskPreviews } from "../../../shared/tasks/task-previews.ts";
-import type { Provider, RunContext } from "../../features/providers/types.ts";
+import type {
+  PlanUsageReader,
+  Provider,
+  RunContext,
+} from "../../features/providers/types.ts";
 import {
   pendingInput,
   setup as setupControl,
@@ -56,6 +60,17 @@ async function setup(provider: Provider = fixtureProvider()) {
 
   return { c, store, parent, user, start, save, repo };
 }
+
+/** A fixture worker whose account has plan usage. */
+const metered = (planUsage: Partial<PlanUsageReader>): Provider =>
+  Object.assign(fixtureProvider(), {
+    planUsage: {
+      current: () => undefined,
+      refreshNow: async () => "unavailable" as const,
+      watch() {},
+      ...planUsage,
+    },
+  });
 
 type StreamingOptions = {
   finished: Promise<void>;
@@ -613,17 +628,9 @@ test("the task list prefers measured quota and reports unavailable quota when no
     set: { panel: { plan_usage_meter: true } },
   });
 
-  const account = (current: () => PlanUsage | null) =>
-    Object.assign(fixtureProvider(), {
-      planUsage: { current, async refreshNow() {}, watch() {} },
-    });
-
   let reading: PlanUsage | null = null;
 
-  c.providers.set(
-    "codex",
-    account(() => reading),
-  );
+  c.providers.set("codex", metered({ current: () => reading }));
 
   const home = async () =>
     (
@@ -643,12 +650,54 @@ test("the task list prefers measured quota and reports unavailable quota when no
     windows: [{ id: "five_hour", label: "5h", utilization: 0 }],
   };
 
-  c.providers.set(
-    "claude",
-    account(() => measured),
-  );
+  c.providers.set("claude", metered({ current: () => measured }));
 
   expect(await home()).toEqual(measured);
+});
+
+test("chat and the panel read each worker's plan limits with the meter off, even when one has none", async () => {
+  const { c, parent, user } = await setup();
+
+  const reading: PlanUsage = {
+    stale: true,
+    read_at: 0,
+    windows: [
+      { id: "five_hour", label: "5h", utilization: 1.07, resetsAt: 3600 },
+      { id: "seven_day", label: "7d", utilization: 0.42 },
+    ],
+  };
+
+  c.providers.set("claude", metered({ refreshNow: async () => reading }));
+  c.providers.set("codex", metered({ refreshNow: async () => "signed_out" }));
+
+  const codex = {
+    provider: "codex",
+    status: "signed_out",
+    message: expect.stringContaining("codex login"),
+  };
+
+  expect(await parent("get_usage", {})).toMatchObject({
+    worker_accounts: [
+      {
+        provider: "claude",
+        status: "stale",
+        read_at: new Date(0).toString(),
+        limits: [
+          {
+            used_percent: 107,
+            remaining_percent: 0,
+            resets_at: new Date(3_600_000).toString(),
+          },
+          { used_percent: 42, remaining_percent: 58 },
+        ],
+      },
+      codex,
+    ],
+  });
+
+  expect(await user("get_usage", { provider: "codex" })).toEqual({
+    worker_accounts: [codex],
+  });
 });
 
 test("a reply streams as a draft the panel and parent can read, and only the finished message is stored", async () => {

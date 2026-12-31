@@ -270,7 +270,7 @@ it("exposes quota only for the current ChatGPT workspace and ignores a late acco
     offset += 10_000;
   };
 
-  await reader.refreshNow();
+  expect(await reader.refreshNow()).toBe("unavailable");
   expect(reader.current()).toBeNull();
 
   await select("old");
@@ -330,16 +330,24 @@ it("exposes quota only for the current ChatGPT workspace and ignores a late acco
 
   expect(reader.current()).toEqual({ provider: "codex", windows: [] });
 
-  for (const state of ["api-key", "signed-out"]) {
+  for (const [state, gap] of [
+    ["api-key", "no_limits"],
+    ["signed-out", "signed_out"],
+  ] as const) {
     await select(state);
     rpc.mockClear();
-    await reader.refreshNow();
+    expect(await reader.refreshNow()).toBe(gap);
     expect(reader.current()).toBeNull();
 
     expect(
       rpc.mock.calls.some(([method]) => method === "account/rateLimits/read"),
     ).toBe(false);
   }
+
+  // A failed read can't confirm the earlier sign-out.
+  offset += 10_000;
+  rpc.mockRejectedValue(new Error("offline"));
+  expect(await reader.refreshNow()).toBe("unavailable");
 });
 
 testDirectoryLinks(

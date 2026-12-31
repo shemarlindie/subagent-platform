@@ -1,19 +1,17 @@
-import assert from "node:assert/strict";
-
 import type {
+  AccountInfo,
   query,
   SDKControlGetUsageResponse,
+  SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { afterEach, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
-import { context, reply } from "./claude-test-harness.ts";
 import {
   claudePlanUsage,
   ClaudePlanUsage,
   PLAN_USAGE_INTERVAL_MS,
 } from "./plan-usage.ts";
-import { ClaudeAgentProvider } from "./provider.ts";
 
 const usage = (fiveHour: number) =>
   ({
@@ -22,7 +20,7 @@ const usage = (fiveHour: number) =>
     rate_limits: {
       five_hour: {
         utilization: fiveHour,
-        resets_at: "2026-11-21T15:40:00.000Z",
+        resets_at: "1970-01-01T01:00:00.000Z",
       },
       seven_day: { utilization: 18, resets_at: null },
       seven_day_opus: { utilization: 31, resets_at: null },
@@ -32,132 +30,93 @@ const usage = (fiveHour: number) =>
     },
   }) as unknown as SDKControlGetUsageResponse;
 
-/** A launch whose sessions answer usage calls with `answer`. */
-function usageLaunch(answer: () => Promise<SDKControlGetUsageResponse>) {
-  const calls = vi.fn(answer);
+test("plan usage lists each window as a fraction, preferring per-model rows", () => {
+  expect(claudePlanUsage(usage(42))?.windows).toMatchObject([
+    { id: "five_hour", utilization: 0.42, resetsAt: 3600 },
+    { id: "seven_day", utilization: 0.18 },
+    { id: "seven_day_fable", utilization: 0.07 },
+  ]);
+
+  const none = { ...usage(0), rate_limits_available: false, rate_limits: null };
+  expect(claudePlanUsage(none)).toBeNull();
+});
+
+test("reads run one at a time, wait for the interval and keep only the same account's value on failure", async () => {
+  vi.useFakeTimers({ now: 0 });
+  onTestFinished(() => void vi.useRealTimers());
+
+  let account: AccountInfo = { email: "a@example.com" };
+  const read = vi.fn(async () => usage(10));
 
   const launch = () => ({
-    usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: calls,
-    close: () => {},
+    initializationResult: async () => ({ account }),
+    usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: read,
+    close() {},
   });
 
-  return { launch: launch as unknown as typeof query, calls };
-}
-
-afterEach(() => {
-  vi.useRealTimers();
-});
-
-test("plan usage lists each window as a fraction, preferring per-model rows", () => {
-  assert.deepEqual(claudePlanUsage(usage(42), 5), {
-    provider: "claude",
-    plan: "pro",
-    windows: [
-      {
-        id: "five_hour",
-        label: "5-hour window",
-        utilization: 0.42,
-        resetsAt: Date.parse("2026-11-21T15:40:00.000Z") / 1000,
-      },
-      { id: "seven_day", label: "7-day window", utilization: 0.18 },
-      { id: "seven_day_fable", label: "7-day Fable window", utilization: 0.07 },
-    ],
-    read_at: 5,
-  });
-
-  assert.equal(
-    claudePlanUsage({
-      ...usage(42),
-      rate_limits_available: false,
-      rate_limits: null,
-    }),
-    null,
-  );
-});
-
-test("reads run one at a time, wait for the interval and keep the last value on failure", async () => {
-  vi.useFakeTimers();
-  let fail = false;
-  let percent = 10;
-
-  const { launch, calls } = usageLaunch(async () => {
-    if (fail) throw new Error("usage endpoint failed");
-
-    return usage(percent);
-  });
-
-  const reader = new ClaudePlanUsage(launch, readyClaudeCli);
-  const watcher = vi.fn();
-
-  // Nothing shows a read without a watcher.
-  reader.refresh();
-  await vi.advanceTimersByTimeAsync(0);
-  assert.equal(calls.mock.calls.length, 0);
-
-  reader.watch(watcher);
-  assert.equal(reader.current(), undefined);
-  await reader.refreshNow();
-  assert.equal(calls.mock.calls.length, 0);
-  reader.refresh();
-  // A request while the first read runs is served by one later read.
-  reader.refresh();
-  reader.refresh();
-  await vi.advanceTimersByTimeAsync(0);
-  assert.equal(calls.mock.calls.length, 1);
-  assert.equal(reader.current()?.windows[0]?.utilization, 0.1);
-
-  percent = 60;
-  await vi.advanceTimersByTimeAsync(PLAN_USAGE_INTERVAL_MS - 1);
-  assert.equal(calls.mock.calls.length, 1);
-  await vi.advanceTimersByTimeAsync(1);
-  assert.equal(calls.mock.calls.length, 2);
-  assert.equal(reader.current()?.windows[0]?.utilization, 0.6);
-  assert.equal(watcher.mock.calls.length, 2);
-
-  fail = true;
-  reader.refresh();
-  await vi.advanceTimersByTimeAsync(PLAN_USAGE_INTERVAL_MS);
-  assert.equal(calls.mock.calls.length, 3);
-  assert.equal(reader.current()?.windows[0]?.utilization, 0.6);
-  assert.equal(watcher.mock.calls.length, 2);
-});
-
-test("a turn's end reads plan usage for watchers", async () => {
-  const { c } = await context();
-  const { launch: usageSession, calls } = usageLaunch(async () => usage(42));
-  let turns = 0;
-
-  const launch = (args: Parameters<typeof query>[0]) => {
-    // Reading sessions aren't saved; the turn's is.
-    if (args.options?.persistSession === false) return usageSession(args);
-    turns++;
-
-    return Object.assign(
-      (async function* () {
-        yield {
-          type: "result",
-          subtype: "success",
-          result: reply,
-          total_cost_usd: 0,
-          usage: {},
-        };
-      })(),
-      { close: () => {} },
-    );
-  };
-
-  const provider = new ClaudeAgentProvider(
+  const reader = new ClaudePlanUsage(
     launch as unknown as typeof query,
     readyClaudeCli,
   );
 
+  const shown = () => reader.current()?.windows[0]?.utilization;
+
+  // Nothing shows a read without a watcher.
+  reader.refresh();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(read).not.toHaveBeenCalled();
+
   const watcher = vi.fn();
-  provider.planUsage.watch(watcher);
+  reader.watch(watcher);
 
-  await provider.run(c, "Review");
-  await vi.waitFor(() => assert.equal(watcher.mock.calls.length, 1));
+  // A user's request starts the first read, which others share.
+  const first = reader.refreshNow();
+  expect(reader.refreshNow()).toBe(first);
+  // Requests while it runs are served by one later read.
+  reader.refresh();
+  reader.refresh();
+  await first;
+  expect(shown()).toBe(0.1);
 
-  assert.equal(turns, 1);
-  assert.equal(calls.mock.calls.length, 1);
-  assert.equal(provider.planUsage.current()?.windows[0]?.utilization, 0.42);
+  read.mockResolvedValue(usage(60));
+  await vi.advanceTimersByTimeAsync(PLAN_USAGE_INTERVAL_MS - 1);
+  expect(read).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(shown()).toBe(0.6);
+  expect(watcher).toHaveBeenCalledTimes(2);
+
+  // Only the meter takes a session's event, whose account may be a previous one.
+  reader.fromMessage({
+    type: "rate_limit_event",
+    rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.9 } } },
+  } as unknown as SDKMessage);
+
+  expect(shown()).toBe(0.9);
+
+  expect(await reader.refreshNow()).toHaveProperty(
+    "windows.0.utilization",
+    0.6,
+  );
+
+  expect(read).toHaveBeenCalledTimes(2);
+
+  // The limits apply, but the CLI couldn't fetch them.
+  read.mockResolvedValue({ ...usage(60), rate_limits: null });
+  await vi.advanceTimersByTimeAsync(PLAN_USAGE_INTERVAL_MS);
+
+  expect(await reader.refreshNow()).toMatchObject({
+    stale: true,
+    read_at: PLAN_USAGE_INTERVAL_MS,
+  });
+
+  expect(shown()).toBe(0.6);
+
+  account = { email: "b@example.com" };
+  await vi.advanceTimersByTimeAsync(PLAN_USAGE_INTERVAL_MS);
+  expect(await reader.refreshNow()).toBe("unavailable");
+
+  account = { apiProvider: "firstParty", tokenSource: "none" };
+  await vi.advanceTimersByTimeAsync(PLAN_USAGE_INTERVAL_MS);
+  expect(await reader.refreshNow()).toBe("signed_out");
 });

@@ -15,9 +15,7 @@ export function refreshOnReset(controller: Controller) {
     if (next === undefined) return;
 
     timer = setTimeout(() => {
-      void controller
-        .tool("app_refresh_plan_usage", { provider })
-        .catch(() => undefined);
+      void controller.tool("get_usage", { provider }).catch(() => undefined);
 
       schedule();
     }, next - now);

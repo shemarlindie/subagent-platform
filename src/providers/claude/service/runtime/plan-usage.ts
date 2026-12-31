@@ -1,12 +1,16 @@
 import { tmpdir } from "node:os";
 
 import type {
+  AccountInfo,
   query,
   SDKControlGetUsageResponse,
   SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 
-import type { PlanUsageReader } from "../../../../core/service/features/providers/types.ts";
+import type {
+  PlanUsageGap,
+  PlanUsageReader,
+} from "../../../../core/service/features/providers/types.ts";
 import {
   logError,
   logEvent,
@@ -15,12 +19,13 @@ import type { ActivityRateLimitWindow } from "../../../../core/shared/providers/
 import type { PlanUsage } from "../../../../core/shared/providers/plan-usage.ts";
 import { claudeRateLimitLabels } from "../../shared/rate-limit-windows.ts";
 import type { ClaudeCli } from "../configuration/executable.ts";
+import { isSignedOut } from "../configuration/sign-in.ts";
 import { withReadSession } from "./session-reads.ts";
 
 /** The least time between reads, which also spaces retries after a failure. */
 export const PLAN_USAGE_INTERVAL_MS = 30_000;
 
-/** The least time between reads a user starts by opening the meter. */
+/** The least time between reads a user starts. */
 const PLAN_USAGE_OPEN_INTERVAL_MS = 10_000;
 
 /** How old a read may be before showing it starts another. */
@@ -37,7 +42,6 @@ type Window = { utilization: number | null; resets_at: string | null };
  */
 export function claudePlanUsage(
   usage: SDKControlGetUsageResponse,
-  readAt = Date.now(),
 ): PlanUsage | null {
   if (!usage.rate_limits_available) return null;
 
@@ -66,7 +70,7 @@ export function claudePlanUsage(
     provider: "claude",
     ...(usage.subscription_type ? { plan: usage.subscription_type } : {}),
     windows,
-    read_at: readAt,
+    read_at: Date.now(),
   };
 }
 
@@ -114,16 +118,18 @@ function eventWindow(value: unknown): EventWindow | undefined {
 
 /**
  * The account's plan usage, read through a session without a turn. Reads run
- * one at a time, at most every `PLAN_USAGE_INTERVAL_MS`, and a request made
- * while one runs or waits is served by the next. A failed read keeps the last
- * value. Each successful read notifies the watchers.
+ * one at a time, and a background request made while one runs or waits is
+ * served by the next. A failed read keeps the same account's last value as stale.
  */
 export class ClaudePlanUsage implements PlanUsageReader {
   /** Undefined until a read succeeds, and null when no plan limits apply. */
   private value?: PlanUsage | null;
+  /** What the last read gave. Events can be a previous account's, so only `value` takes them. */
+  private outcome: PlanUsage | PlanUsageGap = "unavailable";
+  private account?: string;
   private lastStart = -Infinity;
   private lastRead = -Infinity;
-  private reading?: Promise<void>;
+  private reading?: Promise<PlanUsage | PlanUsageGap>;
   private again = false;
   private timer?: ReturnType<typeof setTimeout>;
   private watchers = new Set<() => void>();
@@ -180,8 +186,8 @@ export class ClaudePlanUsage implements PlanUsageReader {
       return;
     }
 
-    // Only a read gives the plan and the per-model windows.
-    if (!this.value) {
+    // Only a read gives the plan and every window, so a stale value needs one.
+    if (!this.value || this.value.stale) {
       this.refresh();
 
       return;
@@ -223,7 +229,8 @@ export class ClaudePlanUsage implements PlanUsageReader {
 
   /**
    * Reads now, or as soon as the interval allows. Without a watcher nothing
-   * would show the result, so nothing is read. The first turn starts the first read.
+   * would show the result, so nothing is read. The first turn or a user's
+   * request starts the first read.
    */
   refresh() {
     if (!this.watchers.size) return;
@@ -253,15 +260,14 @@ export class ClaudePlanUsage implements PlanUsageReader {
   }
 
   /**
-   * Reads for a user opening the meter, unless a read started in the last
-   * `PLAN_USAGE_OPEN_INTERVAL_MS`. Resolves once the running read ends.
+   * Reads for a user who asks or opens the meter, unless a read started in the
+   * last `PLAN_USAGE_OPEN_INTERVAL_MS`. Resolves once the running read ends.
    */
   refreshNow() {
-    if (this.lastStart === -Infinity) return Promise.resolve();
     if (this.reading) return this.reading;
 
     if (Date.now() - this.lastStart < PLAN_USAGE_OPEN_INTERVAL_MS) {
-      return Promise.resolve();
+      return Promise.resolve(this.outcome);
     }
 
     // This read serves one waiting for the interval.
@@ -282,7 +288,8 @@ export class ClaudePlanUsage implements PlanUsageReader {
     const started = performance.now();
 
     try {
-      this.value = await this.read();
+      this.outcome = await this.read();
+      this.value = typeof this.outcome === "string" ? null : this.outcome;
       this.lastRead = Date.now();
 
       logEvent("debug", "provider.plan_usage", {
@@ -294,35 +301,60 @@ export class ClaudePlanUsage implements PlanUsageReader {
             )
           : undefined,
       });
-
-      for (const watcher of this.watchers) watcher();
     } catch (error) {
       logError("provider.plan_usage_failed", error, {
         duration_ms: performance.now() - started,
       });
+
+      if (typeof this.outcome === "string") {
+        this.outcome = "unavailable";
+        this.value = undefined;
+      } else {
+        this.outcome = this.value = { ...this.outcome, stale: true };
+      }
     } finally {
       this.reading = undefined;
+      for (const watcher of this.watchers) watcher();
 
       if (this.again) {
         this.again = false;
         this.refresh();
       }
     }
+
+    return this.outcome;
+  }
+
+  /** Discards the previous account's reading before the new one arrives. */
+  private followAccount(info: AccountInfo) {
+    const account = JSON.stringify(info);
+    if (this.account === account) return;
+    this.account = account;
+    this.outcome = "unavailable";
+    if (!this.value) return;
+    this.value = undefined;
+    for (const watcher of this.watchers) watcher();
   }
 
   private async read() {
-    const usage = await withReadSession(
+    return withReadSession(
       this.launch,
       {
         pathToClaudeCodeExecutable: await this.cli.executable(),
         cwd: tmpdir(),
       },
-      (session) =>
-        session.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({
-          skipBehaviors: true,
-        }),
-    );
+      async (session) => {
+        const { account } = await session.initializationResult();
+        this.followAccount(account);
+        if (isSignedOut(account)) return "signed_out";
 
-    return claudePlanUsage(usage);
+        const usage =
+          await session.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(
+            { skipBehaviors: true },
+          );
+
+        return claudePlanUsage(usage) ?? "no_limits";
+      },
+    );
   }
 }

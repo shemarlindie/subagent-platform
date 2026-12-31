@@ -6,6 +6,7 @@ import { CachedRead } from "../../../../core/service/features/providers/cached-r
 import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
 import { KeyedReads } from "../../../../core/service/features/providers/keyed-reads.ts";
 import { signedOutReadiness } from "../../../../core/service/features/providers/signed-out.ts";
+import type { PlanUsageGap } from "../../../../core/service/features/providers/types.ts";
 import { LruCache } from "../../../../core/service/platform/lru-cache.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
 import type {
@@ -112,7 +113,7 @@ export class CodexDiscovery {
       !status.ready &&
       (!status.details.executable || status.details.problem === "too_old")
     ) {
-      this.observeAccount(request, "no compatible CLI", true);
+      this.observeAccount(request, "no compatible CLI", "unavailable");
     }
 
     return status;
@@ -262,12 +263,11 @@ export class CodexDiscovery {
 
   readonly planUsage = new CodexPlanUsage(() =>
     this.withConfigClient(async (client) => {
-      const { scope, type } = await this.readAccount(client);
+      const { scope, gap } = await this.readAccount(client);
 
-      const limits =
-        type === "chatgpt"
-          ? await client.request("account/rateLimits/read", {})
-          : null;
+      const limits = gap
+        ? null
+        : await client.request("account/rateLimits/read", {});
 
       return { scope, limits };
     }),
@@ -290,20 +290,19 @@ export class CodexDiscovery {
       account?.planType,
     ]);
 
-    this.observeAccount(request, scope, account?.type !== "chatgpt", cwd);
+    const signedOut = !account && requiresOpenaiAuth === true;
+    const noPlan = signedOut ? "signed_out" : "no_limits";
+    const gap = account?.type === "chatgpt" ? undefined : noPlan;
+    this.observeAccount(request, scope, gap, cwd);
 
-    return {
-      scope,
-      type: account?.type,
-      signedOut: !account && requiresOpenaiAuth === true,
-    };
+    return { scope, gap };
   }
 
   /** Keep a later account or installation observation if calls return out of order. */
   private observeAccount(
     request: number,
     scope: string,
-    noPlan: boolean,
+    gap?: PlanUsageGap,
     cwd = this.root,
   ) {
     const previous = this.accounts.get(cwd);
@@ -315,7 +314,7 @@ export class CodexDiscovery {
       this.accountChanged?.(cwd === this.root ? undefined : cwd);
     }
 
-    if (cwd === this.root) this.planUsage.followAccount(scope, noPlan);
+    if (cwd === this.root) this.planUsage.followAccount(scope, gap);
   }
 
   async withConfigClient<T>(
@@ -330,9 +329,9 @@ export class CodexDiscovery {
     installation: ProviderReadiness,
     cwd: string,
   ): Promise<Discovery> {
-    const { signedOut } = await this.readAccount(client, cwd);
+    const { gap } = await this.readAccount(client, cwd);
 
-    if (signedOut) {
+    if (gap === "signed_out") {
       return {
         readiness: signedOutReadiness(
           installation,

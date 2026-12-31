@@ -215,6 +215,10 @@ Turn on **Settings → Appearance → Plan usage meter** in Codex to see how muc
 your worker's plan is used. Claude Code shows the meter on Codex tasks. Select
 it to see each limit and when it resets.
 
+You can also ask in either chat how much of your Codex or Claude plan is left,
+even with the meter off. The answer covers the accounts your workers use, which
+can differ from the app's own.
+
 Costs are estimates at API list prices. Codex doesn't report a cost for each
 task.
 

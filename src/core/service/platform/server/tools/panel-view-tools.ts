@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { stageFileSchema } from "../../../../shared/attachments/model.ts";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
-import type { SharedSettings } from "../../../../shared/settings/settings-schema.ts";
 import { MAX_UPDATE_WAIT_MS } from "../../../../shared/tasks/conversation/drafts.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import {
@@ -34,13 +33,13 @@ import {
  * A host that shows one account, or else a selected task's worker account. The
  * task list shows the first account with limits.
  */
-function planUsageFor(c: Control, settings: SharedSettings, selected?: string) {
-  if (selected) return c.providers.get(selected)?.planUsage?.current(settings);
+function planUsageFor(c: Control, selected?: string) {
+  if (selected) return c.providers.get(selected)?.planUsage?.current();
 
   let unavailable;
 
   for (const provider of c.providers.values()) {
-    const usage = provider.planUsage?.current(settings);
+    const usage = provider.planUsage?.current();
     if (usage?.windows.length) return usage;
     unavailable ??= usage;
   }
@@ -175,7 +174,6 @@ export function panelViewTools(
           settings.panel.plan_usage_meter &&
           planUsageFor(
             c,
-            settings,
             planUsageProvider ?? chatTask?.provider ?? activityTask?.provider,
           );
 
@@ -296,27 +294,6 @@ export function panelViewTools(
         'User interface only: writes a draft file the user wants to open before sending it, and returns { id, path }: its content hash and absolute path. A send can pass { source: "upload", name, summary, staged: id } in place of its data while the copy exists. A copy not staged again for a day can be removed.',
       schema: stageFileSchema,
       run: (a) => c.attachments.staged.stage(a.name, a.data),
-    }),
-    app_refresh_plan_usage: tool({
-      readOnly: true,
-      description:
-        "User interface only: refreshes account usage at most once every 10 seconds. Refreshing stale or unavailable Codex quota during this interval waits for the next allowed read. The new value arrives with the next app_wait_for_updates view.",
-      schema: z.strictObject({ provider: z.string().optional() }),
-      run: async ({ provider }) => {
-        const settings = c.settings.shared(owner);
-
-        const workers = provider
-          ? [c.providers.get(provider)]
-          : [...c.providers.values()];
-
-        await Promise.all(
-          workers.map(async (worker) =>
-            worker?.planUsage?.refreshNow(settings),
-          ),
-        );
-
-        return {};
-      },
     }),
     app_wait_for_updates: tool({
       readOnly: true,

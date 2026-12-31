@@ -332,7 +332,7 @@ export function previewTool(
     case "get_panel_context":
       return panelContext(args, options);
     case "app_record_timing":
-    case "app_refresh_plan_usage":
+    case "get_usage":
       return {};
     case "list_workers":
       return catalogRead(args.catalog, [

@@ -14,3 +14,18 @@ export interface PlanUsage {
   /** The latest refresh failed and the windows are from the previous reading. */
   stale?: true;
 }
+
+/** A window's used share as a whole percentage. */
+export const usedPercent = (window: ActivityRateLimitWindow) =>
+  Math.round(window.utilization * 100);
+
+/** The windows as of `now`, unused past their reset unless the reading is stale or refreshes on reset. */
+export const currentWindows = (usage: PlanUsage, now: number) =>
+  usage.windows.map((window) =>
+    !usage.refresh_on_reset &&
+    !usage.stale &&
+    window.resetsAt !== undefined &&
+    window.resetsAt * 1000 <= now
+      ? { id: window.id, label: window.label, utilization: 0 }
+      : window,
+  );

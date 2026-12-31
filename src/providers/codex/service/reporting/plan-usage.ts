@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import type { PlanUsageReader } from "../../../../core/service/features/providers/types.ts";
+import type {
+  PlanUsageGap,
+  PlanUsageReader,
+} from "../../../../core/service/features/providers/types.ts";
 import { logError } from "../../../../core/service/platform/logging/logger.ts";
 import type { ActivityRateLimitWindow } from "../../../../core/shared/providers/activity/presentation-contract.ts";
 import type { PlanUsage } from "../../../../core/shared/providers/plan-usage.ts";
@@ -69,26 +72,31 @@ function accountUsage(value: unknown): PlanUsage {
 export class CodexPlanUsage implements PlanUsageReader {
   private value?: PlanUsage | null;
   private started = -Infinity;
-  private pending?: Promise<void>;
+  private pending?: Promise<PlanUsage | PlanUsageGap>;
   private listeners = new Set<() => void>();
   private scope?: string;
+  private gap: PlanUsageGap = "unavailable";
 
   constructor(
     private read: () => Promise<{ scope: string; limits: unknown }>,
   ) {}
 
-  /** Discard the previous account's windows as soon as the CLI reports a switch. */
-  followAccount(scope: string, noPlan: boolean) {
+  /**
+   * Discard the previous account's windows as soon as the CLI reports a switch.
+   * `gap` says why the account has no quota to read.
+   */
+  followAccount(scope: string, gap?: PlanUsageGap) {
+    this.gap = gap ?? "unavailable";
     if (this.scope === scope) return;
     const switched = this.scope !== undefined;
     this.scope = scope;
-    if (noPlan) this.value = null;
+    if (gap) this.value = null;
     else if (switched) this.value = { provider: "codex", windows: [] };
     for (const listener of this.listeners) listener();
   }
 
   current() {
-    if (!this.scope) return null;
+    if (!this.scope && this.started === -Infinity) return undefined;
     const interval = this.needsRetry() ? 30_000 : 5 * 60_000;
     if (Date.now() - this.started >= interval) void this.refreshNow();
 
@@ -96,14 +104,20 @@ export class CodexPlanUsage implements PlanUsageReader {
   }
 
   refreshNow() {
-    if (!this.scope) return Promise.resolve();
     if (this.pending) return this.pending;
     const wait = this.started + 10_000 - Date.now();
-    if (wait > 0 && !this.needsRetry()) return Promise.resolve();
+
+    if (wait > 0 && !this.needsRetry()) {
+      return Promise.resolve(this.outcome());
+    }
 
     this.pending = this.refresh(wait);
 
     return this.pending;
+  }
+
+  private outcome() {
+    return this.value?.windows.length ? this.value : this.gap;
   }
 
   private needsRetry() {
@@ -111,9 +125,10 @@ export class CodexPlanUsage implements PlanUsageReader {
   }
 
   private async refresh(wait: number) {
-    // Opening the meter during the cooldown shares one retry at the next allowed time.
+    // Requests during the cooldown share one retry at the next allowed time.
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     this.started = Date.now();
+    this.gap = "unavailable";
 
     try {
       const { scope, limits } = await this.read();
@@ -133,6 +148,8 @@ export class CodexPlanUsage implements PlanUsageReader {
       this.pending = undefined;
       for (const listener of this.listeners) listener();
     }
+
+    return this.outcome();
   }
 
   watch(listener: () => void) {
