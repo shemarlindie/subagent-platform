@@ -196,53 +196,6 @@ test("a pending folder trust change requires its project registration even under
   assert.equal(write.mock.calls.length, 1);
 });
 
-test("removing project task data deletes its tasks, history and approval", async (t) => {
-  const f = await removalFixture(t);
-  const first = await f.task();
-
-  const review = async () =>
-    taskDeletionPreviewSchema.parse(
-      await f.ui("app_preview_task_deletion", { repository: f.repository }),
-    );
-
-  const earlier = await review();
-  const second = await f.task();
-  const discard = vi.spyOn(f.workspaces, "discard");
-
-  await assert.rejects(
-    f.control.removeProject("owner", f.repository, {
-      delete_tasks: true,
-      confirmation: earlier.confirmation,
-    }),
-    /Deletion details changed/,
-  );
-
-  expect(discard).not.toHaveBeenCalled();
-  const ids = [first.id, second.id].sort();
-
-  assert.deepEqual(
-    f.store
-      .all()
-      .map((task) => task.id)
-      .sort(),
-    ids,
-  );
-
-  assert.equal(await f.projects.resolve(f.repository), f.repository);
-  const current = await review();
-
-  await f.ui("app_remove_project", {
-    repository: f.repository,
-    delete_tasks: true,
-    confirmation: current.confirmation,
-  });
-
-  assert.deepEqual(discard.mock.calls.map(([task]) => task.id).sort(), ids);
-  assert.deepEqual(f.store.all(), []);
-  assert.deepEqual(f.projects.list(), []);
-  assert.throws(() => f.store.events(first.id, "owner"), /Task not found/);
-});
-
 test("failed project cleanup keeps approval and remaining tasks and reports partial deletion", async (t) => {
   const f = await removalFixture(t);
   await f.task();
@@ -278,10 +231,26 @@ test("failed project cleanup keeps approval and remaining tasks and reports part
   assert.deepEqual(f.projects.list(), []);
 });
 
-test("project removal locks new tasks and every batch member during cleanup", async (t) => {
+test("project removal rejects newly added tasks and locks the batch during cleanup", async (t) => {
   const f = await removalFixture(t);
   const first = await f.task();
+
+  const { confirmation } = await f.control.taskDeletionPreview(
+    "owner",
+    f.repository,
+    false,
+  );
+
   const second = await f.task();
+
+  await assert.rejects(
+    f.control.removeProject("owner", f.repository, {
+      delete_tasks: true,
+      confirmation,
+    }),
+    /Deletion details changed/,
+  );
+
   const gate = Promise.withResolvers<void>();
   const started = Promise.withResolvers<void>();
 

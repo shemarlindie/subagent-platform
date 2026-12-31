@@ -1,10 +1,7 @@
-import { cleanup, render, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
-import type {
-  TaskDeletionPreview,
-  TaskSessionDeletionTarget,
-} from "../../../../core/shared/tasks/deletion-contract.ts";
+import type { TaskDeletionPreview } from "../../../../core/shared/tasks/deletion-contract.ts";
 import { ControllerContext } from "../../../app/state/controller-context.tsx";
 import { setup as setupController } from "../../../app/state/controller-test-harness.ts";
 import { TaskDeletionDetails } from "./task-deletion-details.tsx";
@@ -38,58 +35,32 @@ function removalDetails(tasks: TaskDeletionPreview["tasks"]) {
   );
 }
 
-test.each([
-  { provider: "claude", id: "transcript", resources: [] },
-  {
-    provider: "codex",
-    id: "root",
-    resources: [],
-    tree: { root: "root", children: ["child"], absent: true },
-  },
-] satisfies TaskSessionDeletionTarget[])(
-  "retry lists only remaining local resources for $provider",
-  (session) => {
-    const view = removalDetails([
-      {
-        id: "task",
-        title: "Example",
-        repository: "/repo",
-        branch: "task/example",
-        session,
-      },
-    ]);
+test("retry lists only remaining local resources", () => {
+  const view = removalDetails([
+    {
+      id: "task",
+      title: "Example",
+      repository: "/repo",
+      branch: "task/example",
+      session: { provider: "claude", id: "transcript", resources: [] },
+    },
+  ]);
 
-    const counts = within(view.getByRole("list", { name: "Will be removed" }));
+  const counts = within(view.getByRole("list", { name: "Will be removed" }));
 
-    expect(
-      counts.getAllByRole("listitem").map((item) => item.textContent),
-    ).toEqual(["1 task", "1 branch"]);
+  expect(
+    counts.getAllByRole("listitem").map((item) => item.textContent),
+  ).toEqual(["1 task", "1 branch"]);
 
-    view.getByText("Provider session already removed");
+  view.getByText("Provider session already removed");
 
-    expect(
-      view.queryByText(/including any added before deletion finishes/),
-    ).toBeNull();
+  const resources = within(
+    view.getByRole("list", { name: "Resources to remove for Example" }),
+  );
 
-    const resources = within(
-      view.getByRole("list", { name: "Resources to remove for Example" }),
-    );
-
-    expect(resources.getAllByRole("listitem")).toHaveLength(1);
-    resources.getByText("task/example");
-
-    if (session.tree) {
-      const removed = within(
-        view.getByRole("list", {
-          name: "Already removed sessions for Example",
-        }),
-      );
-
-      removed.getByText("root");
-      removed.getByText("child");
-    }
-  },
-);
+  expect(resources.getAllByRole("listitem")).toHaveLength(1);
+  resources.getByText("task/example");
+});
 
 test("mixed retry keeps whole-tree consent for the remaining live tree", () => {
   const tasks = ["gone", "live"].map((id) => ({
@@ -102,7 +73,7 @@ test("mixed retry keeps whole-tree consent for the remaining live tree", () => {
       resources: [],
       tree: {
         root: id,
-        children: [],
+        children: id === "gone" ? ["child"] : [],
         ...(id === "gone" ? { absent: true as const } : {}),
       },
     },
@@ -115,7 +86,16 @@ test("mixed retry keeps whole-tree consent for the remaining live tree", () => {
 
   view.getByText(/including any added before deletion finishes/);
 
-  expect(view.getAllByText("Provider session already removed")).toHaveLength(1);
+  fireEvent.click(
+    view.getByRole("button", { name: /Provider session already removed/ }),
+  );
+
+  const removed = within(
+    view.getByRole("list", { name: "Already removed sessions for gone" }),
+  );
+
+  removed.getByText("gone");
+  removed.getByText("child");
 });
 
 test("pending work of tasks the panel hasn't listed comes from the preview", () => {

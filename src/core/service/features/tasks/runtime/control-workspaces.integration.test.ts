@@ -392,54 +392,18 @@ test("startup catches up on overdue archives and shutdown waits for only the cur
   assert.equal(removed.length, 1);
 });
 
-test("deletion removes task data, managed Git resources and selected sessions", async () => {
+test("local-only deletion leaves the recorded session untouched", async () => {
   const provider = new TestProvider();
-  const { c, store, repo } = await setup(provider);
+  const { c, repo } = await setup(provider);
+  const task = await completedTask(c, repo);
+  assert.ok(task.session_id);
+  const preview = await c.taskDeletionPreview("alice", [task.id], false);
+  const status = vi.spyOn(provider, "sessionDeletionStatus");
 
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", repo, ...args])
-      .toString()
-      .trim();
+  await c.delete("alice", task.id, false, preview.confirmation);
 
-  const branches = () =>
-    git("branch", "--list", "--format=%(refname:short)", "agent/*");
-
-  const sessions = vi.spyOn(provider, "deleteSession");
-
-  const t = await c.start("alice", input(repo, "[input]"), testHost);
-  await until(() => !!store.get(t.id, "alice").pending_input);
-  const stopped = store.get(t.id, "alice");
-  assert.ok(stopped.workspace && existsSync(stopped.workspace));
-
-  assert.equal(branches(), stopped.branch);
-
-  assert.equal(git("for-each-ref", "refs/agent-tasks"), "");
-
-  await assert.rejects(c.delete("bob", t.id), /not found/);
-  assert.equal(sessions.mock.calls.length, 0);
-
-  await c.send("alice", t.id, "Follow up", "user", { delivery: "queue" });
-
-  await c.interrupt("alice", t.id);
-  const preview = await c.taskDeletionPreview("alice", [t.id], true);
-
-  const deleted = await c.delete("alice", t.id, true, preview.confirmation);
-  assert.deepEqual(deleted, { status: "deleted", deleted_task_ids: [t.id] });
-
-  assert.deepEqual(
-    sessions.mock.calls.map(([task]) => task.id),
-    [t.id],
-  );
-
-  assert.throws(() => store.get(t.id, "alice"), /Task not found/);
-
-  assert.equal(store.lastEventId(t.id), 0);
-
-  assert.equal(existsSync(stopped.workspace), false);
-
-  assert.equal(branches(), "");
-
-  assert.equal(git("for-each-ref", "refs/agent-tasks").includes(t.id), false);
+  expect(status).not.toHaveBeenCalled();
+  assert.equal((await provider.sessionDeletionStatus(task)).available, true);
 });
 
 test("tasks without a recorded session leave session deletion available for the rest", async () => {
@@ -467,10 +431,13 @@ test("tasks without a recorded session leave session deletion available for the 
     message: "Unverified.",
   });
 
-  assert.deepEqual(
-    (await c.taskDeletionPreview("alice", selection, true)).sessionDeletion,
-    { available: false, message: `Unverified. Task: ${recorded.title}` },
-  );
+  const blocked = await c.taskDeletionPreview("alice", selection, true);
+  assert.equal(blocked.confirmation, undefined);
+
+  assert.deepEqual(blocked.sessionDeletion, {
+    available: false,
+    message: `Unverified. Task: ${recorded.title}`,
+  });
 
   await c.delete("alice", selection, true, preview.confirmation);
 

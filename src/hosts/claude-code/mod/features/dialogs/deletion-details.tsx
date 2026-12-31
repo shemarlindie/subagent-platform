@@ -21,7 +21,7 @@ export function deletionReview(taskId: string, includeSession: boolean) {
   const reads = "dialog:deletion:";
 
   const read = local.load(`${reads}${taskId}:${includeSession}`, () =>
-    readDeletionPreview(controller, [taskId], includeSession),
+    readDeletionPreview(controller, { task_ids: [taskId] }, includeSession),
   );
 
   return {

@@ -106,6 +106,8 @@ export function ProjectArchive({
   const reviewDeletion = () => {
     setReviewId((id) => id + 1);
     setDeleting(targets.map((task) => task.id));
+    // Drops tasks restored elsewhere, which the service refuses to delete here.
+    reload();
   };
 
   const remove = (deleteReviewed: () => Promise<void>) =>
@@ -197,7 +199,8 @@ export function ProjectArchive({
                 <ArchiveDeleteConfirm
                   key={reviewId}
                   taskIds={deleting}
-                  pending={disabled}
+                  pending={pending}
+                  disabled={disabled}
                   onCancel={() => setDeleting([])}
                   onConfirm={remove}
                 />

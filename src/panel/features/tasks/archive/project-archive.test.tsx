@@ -30,28 +30,19 @@ async function openArchive() {
 
   const open = await view.findByRole("button", { name: "Delete all" });
 
-  return { view, controller, transport, other, open };
+  return { view, transport, other, open };
 }
 
 test("an archive refresh cannot transfer a deletion review to another task", async () => {
-  const { view, controller, transport, other } = await openArchive();
-
+  const { view, transport, other } = await openArchive();
   fireEvent.click(view.getByRole("checkbox", { name: /First/ }));
+
+  // The selected task was restored elsewhere before the review opened.
+  transport.tasks = [other];
   const old = transport.holdNext("app_preview_task_deletion");
   fireEvent.click(view.getByRole("button", { name: "Delete selected" }));
   await old.started;
-  fireEvent.click(view.getByRole("checkbox", { name: "1 of 2 selected" }));
-  view.getByRole("checkbox", { name: "1 of 2 selected" });
-
-  controller.undo.record({
-    label: "Archived First",
-    undo: async () => {
-      transport.tasks = [other];
-    },
-    redo: async () => {},
-  });
-
-  await act(() => controller.undo.undo());
+  await view.findByRole("checkbox", { name: "1 archived" });
 
   await act(async () => old.resolve(preview));
   expect(view.queryByRole("group", { name: "Confirm deletion" })).toBeNull();
