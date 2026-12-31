@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { AttachmentInput } from "../../../../shared/attachments/model.ts";
-import type { CostLimitChange } from "../../../../shared/tasks/budget.ts";
+import type { changeCostLimit } from "../../../../shared/tasks/budget.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
 import type {
   BudgetChange,
@@ -24,7 +24,7 @@ export type SentMessage = {
   message_id: string;
   state: SendState;
   /** Reports a requested cost limit change. A replayed receipt has none. */
-  budget?: CostLimitChange;
+  budget?: ReturnType<typeof changeCostLimit>;
 };
 
 export type RecordSend = (messageId: string, state: SendState) => void;

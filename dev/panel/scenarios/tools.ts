@@ -96,9 +96,7 @@ function updatePreviewBudget(taskId: unknown, change: unknown) {
     throw new Error("A task's budget can only be changed while it is idle.");
   }
 
-  const budget = changeCostLimit(task, budgetChangeSchema.parse(change));
-
-  return { status: task.status, budget };
+  return { budget: changeCostLimit(task, budgetChangeSchema.parse(change)) };
 }
 
 /** A view part, read from the fixtures as the service reads it. */

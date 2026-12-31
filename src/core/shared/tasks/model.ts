@@ -83,7 +83,7 @@ export const startBudgetSchema = z.strictObject({
 
 export const budgetChangeSchema = z.strictObject({
   max_cost_usd: costLimit.describe(
-    "New total cost limit in USD across turns, above the current limit and the amount spent, or null to remove the limit. Change it only when the user asks. A request to continue isn't one. Codex doesn't support cost limits. In your reply, tell the user the previous limit, the amount spent and the new limit, all in the returned budget. If you removed the limit, also warn that it can't be set again on this task.",
+    "New total cost limit in USD across turns, above the current limit and the amount spent, or null to remove the limit. Change it only when the user asks. A request to continue isn't one. Codex doesn't support cost limits.",
   ),
 });
 

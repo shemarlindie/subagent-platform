@@ -733,7 +733,7 @@ export class Control {
     const budget = changeCostLimit(task, change);
     this.store.save(task);
 
-    return { status: task.status, budget };
+    return { budget };
   }
 
   /** Validate one send per request ID, including its attachment snapshots. */

@@ -156,7 +156,7 @@ export function agentTaskTools(context: ToolContext) {
     }),
     update_budget: tool({
       description:
-        "Raise or remove an idle task's cost limit without sending a message or starting a turn. To continue the task too, pass budget to send_message instead.",
+        "Raise or remove an idle task's cost limit without sending a message or starting a turn. To continue the task too, pass budget to send_message instead. In your reply, tell the user the previous limit, the amount spent and the new limit from the returned budget. If you removed the limit, also warn that it can't be set again on this task.",
       schema: taskId.extend({ budget: budgetChangeSchema }),
       run: (a) => c.updateBudget(owner, a.task_id, a.budget),
     }),

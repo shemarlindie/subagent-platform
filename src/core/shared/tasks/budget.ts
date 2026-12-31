@@ -35,5 +35,3 @@ export function changeCostLimit(task: Task, { max_cost_usd }: BudgetChange) {
 
   return { previous_max_cost_usd: previous, cost_usd: spent, max_cost_usd };
 }
-
-export type CostLimitChange = ReturnType<typeof changeCostLimit>;

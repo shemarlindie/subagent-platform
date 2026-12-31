@@ -39,7 +39,7 @@ const messageInput = taskId.extend({
   budget: budgetChangeSchema
     .optional()
     .describe(
-      "Raise or remove the task's cost limit. A running turn can keep its old limit.",
+      "Raise or remove the task's cost limit. A running turn can keep its old limit. Report the change as update_budget describes.",
     ),
   attachments: attachmentsSchema,
 });
