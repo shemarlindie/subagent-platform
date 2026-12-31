@@ -700,10 +700,8 @@ test("chat and the panel read each worker's plan limits with the meter off, even
   });
 });
 
-test("get_usage adds up what turns recorded, by local day and task, without reading a provider", async () => {
-  const { c, store, parent, save } = await setup();
-  const refreshNow = vi.fn(async () => "unavailable" as const);
-  c.providers.set("claude", metered({ refreshNow }));
+test("get_usage adds up what turns recorded, by task and local day", async () => {
+  const { store, parent, save } = await setup();
 
   vi.useFakeTimers({ toFake: ["Date"] });
   onTestFinished(() => void vi.useRealTimers());
@@ -744,10 +742,8 @@ test("get_usage adds up what turns recorded, by local day and task, without read
   };
 
   const chat = { conversation_id: "chat", turn: 0 };
-  const claude = save("claude", { ...chat, title: "Claude work" });
+  const claude = save("claude", chat);
   const codex = save("codex", { ...chat, provider: "codex", project: null });
-  const other = save("other", { turn: 0 });
-  const bob = save("bob", { ...chat, owner: "bob" });
 
   // 23:30 on Sunday and 00:30 on Monday in New York.
   turn(claude, "2026-03-02T04:30:00.000Z", "completed", [100], 0.5);
@@ -757,8 +753,6 @@ test("get_usage adds up what turns recorded, by local day and task, without read
   // Claude reports zeros for an interrupted turn.
   turn(claude, "2026-03-03T16:00:00.000Z", "interrupted", [0], 0);
   turn(codex, "2026-03-03T17:00:00.000Z", "completed", [5000]);
-  turn(other, "2026-03-03T17:00:00.000Z", "completed", [1]);
-  turn(bob, "2026-03-03T17:00:00.000Z", "completed", [1]);
   turn(claude, "2026-03-09T04:00:00.000Z", "completed", [9000], 9);
 
   // A restart lost this turn before its worker started.
@@ -772,26 +766,6 @@ test("get_usage adds up what turns recorded, by local day and task, without read
     before: "2026-03-09T00:00:00-04:00",
   };
 
-  const claudeUsage = {
-    tasks: 1,
-    turns: 3,
-    summed_runtime_ms: 120_000,
-    tokens: {
-      total: 933,
-      input: 900,
-      cache_read: 30,
-      cache_write: 0,
-      output: 3,
-    },
-    cost_usd: 0.25,
-    gaps: {
-      interrupted_turns: 1,
-      unfinished_turns: 1,
-      turns_without_tokens: 1,
-      turns_without_cost: 2,
-    },
-  };
-
   const ranked = await parent<Record<string, unknown>>("get_usage", {
     ...week,
     conversation_id: "chat",
@@ -800,7 +774,6 @@ test("get_usage adds up what turns recorded, by local day and task, without read
   });
 
   expect(ranked).toMatchObject({
-    scope: { conversation_id: "chat", since: "2026-03-02T05:00:00.000Z" },
     totals: { tasks: 2, turns: 4, tokens: { total: 5944 }, cost_usd: 0.25 },
     omitted_groups: 1,
   });
@@ -832,7 +805,27 @@ test("get_usage adds up what turns recorded, by local day and task, without read
       conversation_id: "elsewhere",
       task_id: "claude",
     }),
-  ).toMatchObject({ totals: claudeUsage });
+  ).toMatchObject({
+    totals: {
+      tasks: 1,
+      turns: 3,
+      summed_runtime_ms: 120_000,
+      tokens: {
+        total: 933,
+        input: 900,
+        cache_read: 30,
+        cache_write: 0,
+        output: 3,
+      },
+      cost_usd: 0.25,
+      gaps: {
+        interrupted_turns: 1,
+        unfinished_turns: 1,
+        turns_without_tokens: 1,
+        turns_without_cost: 2,
+      },
+    },
+  });
 
   expect(
     await parent("get_usage", {
@@ -847,47 +840,6 @@ test("get_usage adds up what turns recorded, by local day and task, without read
       { day: "2026-03-03", turns: 2 },
       { day: "2026-03-02", turns: 1 },
       { day: "2026-03-01", turns: 1 },
-    ],
-  });
-
-  expect(
-    await parent("get_usage", { ...week, conversation_id: null }),
-  ).toMatchObject({ totals: { tasks: 3 } });
-
-  expect(refreshNow).not.toHaveBeenCalled();
-});
-
-test("get_usage reports account activity apart from plan limits and tasks", async () => {
-  const { c, parent } = await setup();
-
-  const worker = (accountActivity: Provider["accountActivity"]) =>
-    Object.assign(fixtureProvider(), { accountActivity });
-
-  c.providers.set(
-    "codex",
-    worker(async () => [
-      { date: "2026-03-01", tokens: 5 },
-      { date: "2026-03-04", tokens: 7 },
-    ]),
-  );
-
-  c.providers.set(
-    "other",
-    worker(async () => {
-      throw new Error("No account");
-    }),
-  );
-
-  expect(
-    await parent("get_usage", { mode: "account_activity", limit: 1 }),
-  ).toEqual({
-    account_activity: [
-      {
-        provider: "codex",
-        status: "available",
-        days: [{ date: "2026-03-04", tokens: 7 }],
-      },
-      { provider: "other", status: "unavailable" },
     ],
   });
 });

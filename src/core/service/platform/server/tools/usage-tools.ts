@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.ts";
 import {
   accountActivity,
   planLimits,
@@ -18,9 +19,7 @@ const usageInput = taskListInput
     mode: z
       .enum(["limits", "history", "account_activity"])
       .optional()
-      .describe(
-        "limits (default) reads plan limits. history adds up what delegated tasks recorded. account_activity reads an account's tokens by date.",
-      ),
+      .describe("limits by default."),
     task_id: z
       .string()
       .min(1)
@@ -38,7 +37,7 @@ const usageInput = taskListInput
       .enum(usageGroups)
       .optional()
       .describe(
-        "history only: also total each task, project, provider or day. Days are newest first and the others by most tokens. The project missing holds tasks whose main checkout is unknown.",
+        `history only: also total each task, project, provider or day. Days are newest first and the others by most tokens. The project ${MISSING_CHECKOUTS} holds tasks whose main checkout is unknown.`,
       ),
     time_zone: z
       .string()
@@ -75,49 +74,39 @@ export function agentUsageTools({ c, owner }: ToolContext) {
   }
 
   /** Reads only what the service recorded, so it never waits on a provider. */
-  function history(
-    {
-      task_id,
-      since,
-      before,
-      group_by,
-      time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone,
-      ...input
-    }: z.output<typeof usageInput>,
-    limit: number,
-  ) {
+  function history(input: z.output<typeof usageInput>, limit: number) {
+    const { task_id, provider, project, since, before, group_by, time_zone } =
+      input;
+
+    // An unknown task fails instead of looking unused.
     if (task_id) c.store.get(task_id, owner);
 
-    // The host can fill in the chat, which a named task doesn't need.
-    const conversation = (!task_id && input.conversation_id) || undefined;
-    const { provider, repository, project } = input;
-
-    const usage = taskUsage(
-      c.store,
-      owner,
-      {
-        conversation,
-        repository,
-        project,
-        provider,
-        ids: task_id ? [task_id] : undefined,
-      },
-      { since, before },
-      group_by && { by: group_by, limit, timeZone: time_zone },
-    );
+    const filters = {
+      // The host can fill in the chat, which a named task doesn't need.
+      conversation: (!task_id && input.conversation_id) || undefined,
+      repository: input.repository || undefined,
+      project,
+      provider,
+      ids: task_id ? [task_id] : undefined,
+    };
 
     return {
       scope: {
-        conversation_id: conversation ?? null,
-        repository,
+        task_id,
+        conversation_id: filters.conversation ?? null,
+        repository: filters.repository ?? null,
         project,
         provider,
-        task_id,
-        since: since ?? null,
-        before: before ?? null,
-        ...(group_by === "day" && { time_zone }),
+        since,
+        before,
       },
-      ...usage,
+      ...taskUsage(
+        c.store,
+        owner,
+        filters,
+        { since, before },
+        group_by && { by: group_by, limit, timeZone: time_zone },
+      ),
     };
   }
 

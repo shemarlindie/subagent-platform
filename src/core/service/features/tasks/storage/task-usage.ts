@@ -18,20 +18,21 @@ interface UsagePeriod {
 interface UsageGrouping {
   by: (typeof usageGroups)[number];
   limit: number;
-  /** The IANA time zone that splits days. */
-  timeZone: string;
+  /** The IANA time zone that splits days, or this computer's. */
+  timeZone?: string;
 }
 
 type Turn = ReturnType<typeof readTurns>[number];
 
-type Measure =
-  "runtime_ms" | "cost_usd" | "input" | "cache_read" | "cache_write" | "output";
-
-/** The sum of one count over a turn's worker results. */
+/** The sum of one count over a turn's worker results, zero without any. */
 const counted = (field: string) =>
-  sql<
-    number | null
-  >`sum(json_extract(${events.data}, ${`$.usage.${field}`}))`.mapWith(Number);
+  sql`coalesce(sum(json_extract(${events.data}, ${`$.usage.${field}`})), 0)`.mapWith(
+    Number,
+  );
+
+const allTokens = (
+  counts: Pick<Turn, "input" | "cache_read" | "cache_write" | "output">,
+) => counts.input + counts.cache_read + counts.cache_write + counts.output;
 
 /**
  * The turns that started in the period, each with what its worker reported. A
@@ -68,7 +69,7 @@ function readTurns(
     orm
       .select({
         task_id: tasks.id,
-        title: sql<string>`${bodyField("title")}`,
+        title: bodyField("title").mapWith(String),
         provider: tasks.provider,
         project: sql<string>`coalesce(${tasks.project}, ${MISSING_CHECKOUTS})`,
         at,
@@ -110,39 +111,35 @@ function readTurns(
  * zero counts as one without a measurement.
  */
 function total(turns: Turn[]) {
-  const sum = (field: Measure) =>
-    turns.reduce((value, turn) => value + (turn[field] ?? 0), 0);
+  const sum = (value: (turn: Turn) => number | null) =>
+    turns.reduce((all, turn) => all + (value(turn) ?? 0), 0);
 
   const count = (matches: (turn: Turn) => boolean) =>
     turns.filter(matches).length;
 
   const tokens = {
-    input: sum("input"),
-    cache_read: sum("cache_read"),
-    cache_write: sum("cache_write"),
-    output: sum("output"),
+    input: sum((turn) => turn.input),
+    cache_read: sum((turn) => turn.cache_read),
+    cache_write: sum((turn) => turn.cache_write),
+    output: sum((turn) => turn.output),
   };
 
-  const allTokens =
-    tokens.input + tokens.cache_read + tokens.cache_write + tokens.output;
-
-  const cost = sum("cost_usd");
+  const cost = sum((turn) => turn.cost_usd);
 
   return {
     tasks: new Set(turns.map((turn) => turn.task_id)).size,
     turns: turns.length,
     ...(turns.some((turn) => turn.runtime_ms !== null) && {
-      summed_runtime_ms: sum("runtime_ms"),
+      summed_runtime_ms: sum((turn) => turn.runtime_ms),
     }),
-    ...(allTokens > 0 && { tokens: { total: allTokens, ...tokens } }),
-    ...(cost > 0 && { cost_usd: cost }),
+    ...(allTokens(tokens) && {
+      tokens: { total: allTokens(tokens), ...tokens },
+    }),
+    ...(cost && { cost_usd: cost }),
     gaps: nonZero({
       interrupted_turns: count((turn) => turn.outcome === "interrupted"),
       unfinished_turns: count((turn) => turn.outcome === null),
-      turns_without_tokens: count(
-        (turn) =>
-          !(turn.input || turn.cache_read || turn.cache_write || turn.output),
-      ),
+      turns_without_tokens: count((turn) => !allTokens(turn)),
       turns_without_cost: count((turn) => !turn.cost_usd),
     }),
   };

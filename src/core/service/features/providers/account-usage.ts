@@ -62,25 +62,21 @@ export async function accountActivity(
   read: () => Promise<AccountDay[] | AccountActivityGap>,
   limit: number,
 ) {
-  try {
-    const days = await within(
-      read(),
-      "The account activity read timed out",
-      READ_WAIT_MS,
-    );
-
-    if (typeof days === "string") return missing(provider, days);
-
-    return {
-      provider,
-      status: "available",
-      days: days
-        .toSorted((a, b) => b.date.localeCompare(a.date))
-        .slice(0, limit),
-    };
-  } catch (error) {
+  const days = await within(
+    read(),
+    "The account activity read timed out",
+    READ_WAIT_MS,
+  ).catch((error: unknown) => {
     logError("provider.account_activity_failed", error, { provider });
 
-    return missing(provider, "unavailable");
-  }
+    return "unavailable" as const;
+  });
+
+  if (typeof days === "string") return missing(provider, days);
+
+  return {
+    provider,
+    status: "available",
+    days: days.toSorted((a, b) => b.date.localeCompare(a.date)).slice(0, limit),
+  };
 }
