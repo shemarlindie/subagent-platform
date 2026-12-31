@@ -115,7 +115,7 @@ export async function listedWorktrees(main: string) {
 
 export type LinkedCheckout = { project?: string; checkout_branch?: string };
 
-/** Display identity only. A failed probe leaves a task under its own folder. */
+/** Display identity only. A failed probe returns nothing. */
 export async function linkedCheckout(
   repository: string,
 ): Promise<LinkedCheckout> {

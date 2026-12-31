@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import {
   access,
   chmod,
@@ -9,7 +10,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { test } from "vitest";
 
@@ -17,7 +18,10 @@ import { task } from "../../../../../dev/service/fixture-provider-test-helpers.t
 import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
+import type { Task } from "../../../shared/tasks/model.ts";
+import { gitWorktrees } from "./checkout.ts";
 import { git } from "./git.ts";
+import { branchTip } from "./workspace-deletion.ts";
 import { Workspaces } from "./workspace.ts";
 
 testDirectoryLinks(
@@ -118,6 +122,64 @@ test("git runs no hook or fsmonitor from repository config", async (t) => {
   await git(repo, ["worktree", "add", "-q", join(dir, "worktree")]);
 
   await assert.rejects(access(marker));
+});
+
+test("tasks started together register worktrees one at a time, and later checks ignore one still being written", async (t) => {
+  const dir = await realpath(await testDirectory(t, "worktree-turns-"));
+  const repository = join(dir, "repo");
+  await copyCommittedRepository(repository);
+  const workspaces = new Workspaces(join(dir, "trees"), [repository]);
+  const plan = (saved: Task) => workspaces.plan(saved, "test/", () => false);
+
+  const [first, second] = ["task_first", "task_second"].map((id) => ({
+    ...task(id),
+    repository,
+    workspace_strategy: "worktree" as const,
+  }));
+
+  assert.ok(first && second);
+  const plans = [await plan(first), await plan(second)] as const;
+  const existing: number[] = [];
+  const count = () => existing.push(readdirSync(workspaces.root).length);
+
+  await Promise.all([
+    workspaces.materialize(first, plans[0], count),
+    workspaces.materialize(second, plans[1], count),
+  ]);
+
+  assert.deepEqual(existing, [0, 1]);
+
+  // Git creates this file empty, then writes it.
+  const written = basename(plans[1].workspace);
+  await writeFile(join(repository, ".git/worktrees", written, "commondir"), "");
+  assert.equal((await plan(first)).workspace, first.workspace);
+});
+
+test("a failed checkout keeps only the branch", async (t) => {
+  const dir = await realpath(await testDirectory(t, "worktree-failed-"));
+  const repository = join(dir, "repo");
+
+  await copyCommittedRepository(repository, {
+    ".gitattributes": "one filter=broken\n",
+    one: "1",
+  });
+
+  await git(repository, ["config", "filter.broken.smudge", "false"]);
+  await git(repository, ["config", "filter.broken.required", "true"]);
+  const workspaces = new Workspaces(join(dir, "trees"), [repository]);
+
+  const saved = {
+    ...task(),
+    repository,
+    workspace_strategy: "worktree" as const,
+  };
+
+  const plan = await workspaces.plan(saved, "test/", () => false);
+
+  await assert.rejects(workspaces.materialize(saved, plan), /broken/);
+  assert.deepEqual(readdirSync(workspaces.root), []);
+  assert.equal((await gitWorktrees(repository)).length, 1);
+  assert.ok(plan.branch && (await branchTip(repository, plan.branch)));
 });
 
 test("inspecting creation and restoration pins the revision without running a Git filter", async (t) => {

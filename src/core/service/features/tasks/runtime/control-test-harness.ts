@@ -58,8 +58,18 @@ export async function setup(
     concurrency,
   );
 
-  onTestFinished(async () => {
-    if (store.database.client.isOpen) await c.close();
+  onTestFinished(async ({ task }) => {
+    if (!store.database.client.isOpen) return;
+
+    // A wait for a status that never comes only reports a timeout.
+    if (task.result?.state === "fail") {
+      for (const { id, status, error, project_review } of store.all()) {
+        const reason = error ?? project_review?.error ?? "no error";
+        console.error(`${id} ${status}: ${reason}`);
+      }
+    }
+
+    await c.close();
   });
 
   return { dir, repo, db, store, c };

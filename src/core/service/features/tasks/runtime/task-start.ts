@@ -35,7 +35,7 @@ import {
   decideProject,
   retryReview,
 } from "./project-decision.ts";
-import type { ProjectGuard } from "./project-guard.ts";
+import type { ProjectAccess, ProjectGuard } from "./project-guard.ts";
 import { prepareRequest, resolveStart } from "./start-request.ts";
 
 export type StartArguments = [
@@ -56,7 +56,7 @@ async function requestedTask(
   input: unknown,
   host: SettingsHost,
   authority: InputAuthority,
-  repository: string,
+  { repository, inheritedFrom }: ProjectAccess,
   alias: Task["checkout_alias"],
 ) {
   const asked = input as Partial<Start>;
@@ -88,6 +88,8 @@ async function requestedTask(
   return {
     ...parsed,
     ...options,
+    // The approved main identifies the project even if the lookup fails.
+    project: inheritedFrom,
     ...(await linkedCheckout(repository)),
     repository,
     id: `task_${randomUUID()}`,
@@ -252,7 +254,7 @@ export async function startTask(
 
   const task: Task =
     pending ??
-    (await requestedTask(c, owner, input, host, authority, repository, alias));
+    (await requestedTask(c, owner, input, host, authority, access, alias));
 
   if (task.repository !== repository) {
     throw new Error("The checkout changed. Review the draft again.");

@@ -146,7 +146,7 @@ async function ownedWorktree(
 }
 
 /** Git can discover another repository through a redirect or an enclosing checkout. */
-async function isCheckoutRoot(repository: string) {
+export async function isCheckoutRoot(repository: string) {
   return (
     !(await missingCheckout(repository)) &&
     (await realpath(repository)) === repository &&

@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
 
-import { gitWorktrees } from "../../../../core/service/features/workspaces/checkout.ts";
+import { worktreeMain } from "../../../../core/service/features/workspaces/checkout.ts";
 import { gitWorkTreeRoot } from "../../../../core/service/features/workspaces/git.ts";
 import { folderChoice } from "../../../../core/shared/projects/folder-trust.ts";
 
@@ -32,12 +32,8 @@ export async function folderDecisionSource(
   const physical = await realpath(cwd).catch(() => cwd);
   let source = [physical, cwd].find((path) => Object.hasOwn(projects, path));
 
-  if (!source && (await gitWorkTreeRoot(physical))) {
-    const worktrees = await gitWorktrees(physical);
-
-    if (worktrees.some((entry) => entry.path === physical)) {
-      source = worktrees[0]?.path;
-    }
+  if (!source && (await gitWorkTreeRoot(physical)) === physical) {
+    source = await worktreeMain(physical, Object.keys(projects));
   }
 
   const choice = source && projects[source]?.trust_level;
