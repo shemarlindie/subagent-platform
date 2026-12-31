@@ -32,10 +32,21 @@ const archivedFilter = z
     "exclude (default) leaves archived tasks out, include lists them too and only lists just them. Archived tasks carry archived_at.",
   );
 
+/** What the agent's and the panel's task lists both take. */
 export const taskListInput = z.strictObject({
   conversation_id: z.string().nullable().optional(),
   repository: z.string().optional(),
+  project: z.string().min(1).max(maxPathLength).optional(),
   archived: archivedFilter,
+  search: z.string().max(1000).optional(),
+});
+
+/** The filters both lists apply alike. The panel's `search` narrows only its pages. */
+export const taskListFilters = (a: z.output<typeof taskListInput>) => ({
+  conversation: a.conversation_id || undefined,
+  repository: a.repository || undefined,
+  project: a.project,
+  archived: a.archived,
 });
 
 /** Request metadata supplied by the transport, separate from tool arguments. */

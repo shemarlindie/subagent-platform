@@ -6,6 +6,7 @@ Use the panel to follow tasks, answer workers and review their changes:
 | ---------------------- | ------------------------------------- | ----------------------------------------------------------------- |
 | Open the panel         | Enter `/delegated-work`               | Ask Codex to open it, or select **Delegated Work** in the sidebar |
 | Start or steer a task  | Ask in chat                           | Ask in chat, or use **New task** and the message box in a task    |
+| Find an earlier task   | Ask in chat                           | Ask in chat, or search the task list                              |
 | Read the conversation  | **Conversation**                      | **Chat**, with every tool call in **Activity**                    |
 | Answer a worker        | **Needs you**, or tell Claude in chat | **Chat**                                                          |
 | Change settings        | **Manage → Settings**                 | **Settings** in the panel header                                  |

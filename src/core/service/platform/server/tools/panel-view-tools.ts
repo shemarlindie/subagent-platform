@@ -25,6 +25,7 @@ import { wslPaths } from "../../wsl/windows-host.ts";
 import {
   taskCursor,
   taskId,
+  taskListFilters,
   taskListInput,
   tool,
   type ToolContext,
@@ -76,7 +77,6 @@ export function panelViewTools(
     readOnly: true,
     description: `User interface only: list task summaries newest first. Filter by project for a group, repository for one checkout or archive_root for a saved project's archive (null for other archived tasks). include adds tasks outside the filters within the same conversation. read_completed controls completed tasks the user has read, except pinned, included and newest tasks. none skips them, all returns them and page returns ${READ_COMPLETED_PAGE_SIZE} per project. Pass back read_completed_through cursors and use read_completed_page for the next page of one project. search matches titles, descriptions, worker profiles, IDs, checkout paths and launch branches. Results count omitted tasks by project in read_completed and omitted matches in read_completed_matching.`,
     schema: taskListInput.extend({
-      project: z.string().min(1).max(maxPathLength).optional(),
       archive_root: z.string().min(1).max(maxPathLength).nullable().optional(),
       include: z.array(z.string()).max(10).optional(),
       read_completed: z.enum(readCompletedModes).default("none"),
@@ -87,18 +87,14 @@ export function panelViewTools(
         )
         .optional(),
       read_completed_page: z.string().optional(),
-      search: z.string().max(1000).optional(),
     }),
     run: (a) =>
       panelTaskList(
         c,
         owner,
         {
-          conversation: a.conversation_id || undefined,
-          repository: a.repository || undefined,
-          project: a.project,
+          ...taskListFilters(a),
           archiveRoot: a.archive_root,
-          archived: a.archived,
           include: a.include,
         },
         a.read_completed,

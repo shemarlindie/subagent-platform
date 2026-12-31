@@ -129,6 +129,10 @@ export const tasks = sqliteTable(
 export const taskKey = (id: string) =>
   sql<number>`(select ${tasks.key} from ${tasks} where ${tasks.id} = ${id})`;
 
+/** A field of the task's JSON `body`. */
+export const bodyField = (field: string) =>
+  sql`json_extract(${tasks.body}, ${`$.${field}`})`;
+
 /** Whether the owner archived the task, as the task list indexes hold it. */
 export const archived = archivedOf(tasks);
 

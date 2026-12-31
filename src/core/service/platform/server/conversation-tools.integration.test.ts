@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { fixtureProvider } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { FixtureProvider } from "../../../../../dev/service/fixture-provider.ts";
@@ -310,6 +310,87 @@ test("list_tasks counts the tasks in its scope by status and by archive state", 
     by_status: { completed: 2, failed: 1 },
     by_archive: { unarchived: 2, archived: 1 },
   });
+});
+
+test("list_tasks applies the same filters to every mode, and the ones the panel shares match its list", async () => {
+  const { c, store, parent, user } = await setup();
+  const day = (n: number) => new Date(Date.UTC(2026, 0, n));
+  vi.useFakeTimers({ toFake: ["Date"], now: day(1) });
+  onTestFinished(() => void vi.useRealTimers());
+
+  const save = (id: string, fields: Partial<Task> = {}) => {
+    const task = testTask({ id, status: "completed", ...fields });
+    store.save(task);
+
+    return task;
+  };
+
+  const linked = {
+    repository: "/repo-ü",
+    project: "/repo",
+    title: "Fix login",
+  };
+
+  save("linked", linked);
+  save("private", { ...linked, owner: "bob" });
+  save("lost", { repository: "/gone", project: null, provider: "codex" });
+  vi.setSystemTime(day(2));
+
+  const failed = save("failed", {
+    status: "failed",
+    worker_profile: "reviewer",
+  });
+
+  store.event(failed, "agent.reply", { text: "Stopped", turn: 1 });
+  c.pins.setPins("alice", [{ task_id: "lost", pinned: true }]);
+
+  const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
+
+  const shared = [
+    [{ repository: "/repo" }, ["failed"]],
+    [{ project: "/repo" }, ["failed", "linked"]],
+    [{ project: "missing" }, ["lost"]],
+  ] as const;
+
+  for (const [filter, expected] of shared) {
+    const { tasks } = await user<{ tasks: PanelTask[] }>("app_list_tasks", {
+      read_completed: "all",
+      ...filter,
+    });
+
+    assert.deepEqual(ids(tasks), expected);
+  }
+
+  for (const [filter, expected] of [
+    ...shared,
+    [{ search: "LOGIN" }, ["linked"]],
+    [{ search: "Ü" }, ["linked"]],
+    [{ search: "login fix" }, []],
+    [{ statuses: ["failed", "running"] }, ["failed"]],
+    [{ provider: "codex" }, ["lost"]],
+    [{ worker_profile: "reviewer" }, ["failed"]],
+    [{ updated_since: "2026-01-01T16:00:00-08:00" }, ["failed"]],
+    [{ updated_before: "2026-01-02T00:00:00Z" }, ["lost", "linked"]],
+    [{ unread: true }, ["failed"]],
+    [{ unread: false }, ["lost", "linked"]],
+    [{ pinned: true }, ["lost"]],
+    [{ pinned: false }, ["failed", "linked"]],
+  ] as const) {
+    const read = <T>(mode: string) =>
+      parent<T>("list_tasks", { conversation_id: null, mode, ...filter });
+
+    const { total } = await read<{ total: number }>("counts");
+
+    assert.deepEqual(
+      [ids(await read("summaries")), total],
+      [expected, expected.length],
+      JSON.stringify(filter),
+    );
+  }
+
+  await expect(
+    parent("list_tasks", { updated_since: "2026-01-01" }),
+  ).rejects.toThrow(/updated_since/);
 });
 
 test("a confirmed rejected send preserves its message and permits changed delivery", async () => {

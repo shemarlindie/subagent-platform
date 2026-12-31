@@ -11,7 +11,7 @@ import {
   startSchema,
   type InputAuthority,
 } from "../../../../shared/tasks/model.ts";
-import { replyFrom, taskSummary } from "../../../../shared/tasks/task-list.ts";
+import { replyFrom } from "../../../../shared/tasks/task-list.ts";
 import {
   autoRegisterChatProject,
   chatProjectAccess,
@@ -19,12 +19,12 @@ import {
 } from "../../../features/projects/chat-project.ts";
 import { projectManager } from "../../../features/projects/projects.ts";
 import { pendingResponse } from "../../../features/tasks/input/pending-response.ts";
-import { countTasks } from "../../../features/tasks/storage/task-counts.ts";
 import {
   ProjectTargetError,
   RepositoryNotApproved,
 } from "../../../features/workspaces/workspace.ts";
-import { taskId, taskListInput, tool, type ToolContext } from "./definition.ts";
+import { taskId, tool, type ToolContext } from "./definition.ts";
+import { listTasksTool } from "./task-list-tool.ts";
 
 /** Only a host that supplies the session project can default the repository. */
 const startInput = (session?: true) =>
@@ -147,45 +147,7 @@ export function agentTaskTools(context: ToolContext) {
         };
       },
     }),
-    list_tasks: tool({
-      readOnly: true,
-      conversation: "chat",
-      description:
-        "List your tasks as summaries, newest first, optionally filtered by conversation and repository. null conversation_id means all conversations, and omitting it can mean only the current chat. To count tasks, set mode to counts. Each summary has the task's status, turn, the kind of any pending_input, error, queued message count, plan progress (done, total and the current step) and an excerpt of its latest reply. Read a task's full state with get_task and its conversation with list_messages.",
-      schema: taskListInput.extend({
-        mode: z
-          .enum(["summaries", "counts"])
-          .optional()
-          .describe(
-            "summaries (default) lists the tasks. counts returns only the scope it applied, the total and the number of tasks by status and archive state, without empty groups.",
-          ),
-      }),
-      run: (a) => {
-        const filters = {
-          conversation: a.conversation_id || undefined,
-          repository: a.repository || undefined,
-          archived: a.archived,
-        };
-
-        if (a.mode === "counts") {
-          return {
-            // The host can fill in the chat, so name what was counted.
-            scope: {
-              conversation_id: filters.conversation ?? null,
-              repository: filters.repository ?? null,
-              archived: a.archived,
-            },
-            ...countTasks(c.store, owner, filters),
-          };
-        }
-
-        return c.store
-          .list(owner, filters)
-          .map(({ task, reply, archivedAt }) =>
-            taskSummary(task, reply, archivedAt),
-          );
-      },
-    }),
+    list_tasks: listTasksTool(context),
     interrupt_task: tool({
       description:
         "Stop the running turn and keep the session and workspace. Steers the turn hasn't taken move to the front of the queue, which stays paused until the next message. send_pending starts the next turn now with those steers.",
