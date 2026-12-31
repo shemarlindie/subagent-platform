@@ -262,8 +262,8 @@ method. Beyond their signatures:
 - `sessionDeletionStatus` is required for session deletion. It lists the
   verified resources and their version, and `deleteSession` rejects a changed
   version.
-- The next turn waits for `setSessionArchived`. A failure is logged and keeps
-  the local change.
+- The next turn waits for `setSessionArchived`. A failure is logged, keeps the
+  local change and appears in the `set_tasks_archived` result.
 
 When the provider creates a native session, it calls
 `RunContext.session(id, stateRef)` so the service stores the session's identity,

@@ -194,7 +194,8 @@ test("archive cleanup releases pins and clean worktrees but keeps branches and u
   assert.equal(pin(), 0);
   assert.ok(existsSync(clean.workspace));
 
-  await archiveTasks(c, [clean.id, dirty.id]);
+  const { cleanup } = await archiveTasks(c, [clean.id, dirty.id]);
+  assert.deepEqual(cleanup?.worktrees, [clean.id, dirty.id]);
   await cleanLater(c);
   await archiveTasks(c, [clean.id], false);
   assert.equal(pin(), undefined);

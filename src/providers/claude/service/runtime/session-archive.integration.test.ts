@@ -72,6 +72,7 @@ test("archiving tasks archives their Claude sessions, skipping missing and dupli
     await writeTranscript(project);
     const result = await archiveTasks(c, ids);
     assert.deepEqual(result.task_ids, ids);
+    assert.deepEqual(result.sessions, { failed: [first], updated: [last] });
     assert.equal(await archived(), true);
 
     await archiveTasks(c, ids, false);

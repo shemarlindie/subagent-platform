@@ -6,6 +6,14 @@ import { recordTaskTiming } from "./timing.ts";
 /** How long an archived task keeps its worktree and files. */
 export const ARCHIVE_CLEANUP_DELAY_MS = 60 * 60 * 1000;
 
+/** Whether cleanup tries to remove the archived task's worktree. */
+export const worktreeToClean = (task: Task) =>
+  task.workspace_strategy === "worktree" &&
+  !!task.workspace &&
+  !task.workspace_removed &&
+  !task.project_cancelled &&
+  task.error_code !== "execution_lost";
+
 /** Release files for old archives one task at a time. A failure leaves that archive due for retry. */
 export async function cleanArchivedTasks(c: Control, now = Date.now()) {
   const { records } = c.archives;
@@ -30,13 +38,7 @@ export async function cleanArchivedTasks(c: Control, now = Date.now()) {
       c.visuals.discardStaged(id);
       c.taskData.prune(id);
 
-      if (
-        task.workspace_strategy === "worktree" &&
-        task.workspace &&
-        !task.workspace_removed &&
-        !task.project_cancelled &&
-        task.error_code !== "execution_lost"
-      ) {
+      if (worktreeToClean(task)) {
         worktrees++;
 
         // Hold queued turns and deletion until the removal is saved.
