@@ -60,7 +60,10 @@ function connectProcess(service: Service, overrides?: Record<string, string>) {
   );
 }
 
-/** Exercise launcher policy without starting a TypeScript loader for each call. */
+/**
+ * Exercise launcher policy without starting a TypeScript loader for each call.
+ * The first service start on a busy CI machine can outlast the default limit.
+ */
 function connect(env: NodeJS.ProcessEnv) {
   for (const key of Object.keys(process.env)) {
     if (isServiceVariable(key) || key === "PORT") {
@@ -70,7 +73,7 @@ function connect(env: NodeJS.ProcessEnv) {
 
   for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
 
-  return connectService();
+  return connectService(45_000);
 }
 
 /** A health body proving `token` for the request's challenge, as a real service's does. */
@@ -91,9 +94,22 @@ function fake(t: TestContext, handler: RequestListener) {
   return serveTestServer(t, createServer(handler));
 }
 
-/** Stops the service a test's launcher started in `dir`, even when the test fails. */
+/**
+ * Stops the service a test's launcher started in `dir`, even when the test fails.
+ * A failed test prints the service log first, because cleanup deletes it.
+ */
 function stopOnFinish(t: TestContext, dir: string) {
-  t.onTestFinished(() => stopService({ data: dir }).catch(() => {}));
+  t.onTestFinished(async () => {
+    if (t.task.result?.state === "fail") {
+      const log = await readFile(join(dir, "service.log"), "utf8").catch(
+        String,
+      );
+
+      console.error(`service.log:\n${log}`);
+    }
+
+    await stopService({ data: dir }).catch(() => {});
+  });
 }
 
 /** Pauses a spawned service before it acquires the lease so launch races are repeatable. */
@@ -296,7 +312,6 @@ test.for([
   { kind: "incompatible", api: 0, running: 1 },
 ])(
   "launcher waits for an $kind plugin service to exit before returning its replacement",
-  { timeout: 30000 },
   async ({ api, running }, t) => {
     const { origin, drains } = await identified(
       t,
@@ -329,7 +344,6 @@ test.for([
 
 test.for(process.platform === "win32" ? ["directly"] : ["directly", "in WSL"])(
   "launcher starts the service %s again once a stopping service releases the lease",
-  { timeout: 30000 },
   async (mode, t) => {
     const dir = await data(t);
     const wsl = mode === "in WSL" ? await fakeWsl(dir) : {};
@@ -423,31 +437,27 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-test(
-  "launcher moves off a port another data directory's service holds and later launchers follow",
-  { timeout: 30000 },
-  async (t) => {
-    const dir = await data(t);
-    stopOnFinish(t, dir);
+test("launcher moves off a port another data directory's service holds and later launchers follow", async (t) => {
+  const dir = await data(t);
+  stopOnFinish(t, dir);
 
-    // Nothing has created a token in this data directory yet.
-    const { origin: unrelated } = await identified(t, {
-      apiVersion,
-      launcher: "stdio",
-    });
+  // Nothing has created a token in this data directory yet.
+  const { origin: unrelated } = await identified(t, {
+    apiVersion,
+    launcher: "stdio",
+  });
 
-    await writeFile(
-      join(dir, "service.json"),
-      JSON.stringify({ origin: unrelated }),
-    );
+  await writeFile(
+    join(dir, "service.json"),
+    JSON.stringify({ origin: unrelated }),
+  );
 
-    const moved = await connect({ SUBAGENT_PLATFORM_DATA: dir });
+  const moved = await connect({ SUBAGENT_PLATFORM_DATA: dir });
 
-    assert.notEqual(moved.origin, unrelated);
+  assert.notEqual(moved.origin, unrelated);
 
-    assert.deepEqual(await connect({ SUBAGENT_PLATFORM_DATA: dir }), moved);
-  },
-);
+  assert.deepEqual(await connect({ SUBAGENT_PLATFORM_DATA: dir }), moved);
+});
 
 test("a service in WSL is refused by apps it doesn't run for", async (t) => {
   const { origin, drains } = await identified(t, {
@@ -565,42 +575,38 @@ test("authentication failure never authorizes auto-start", async (t) => {
   await assert.rejects(access(join(dir, "service.log")));
 });
 
-test(
-  "launcher moves off a listener that can't prove it holds the token, without sending it",
-  { timeout: 30000 },
-  async (t) => {
-    const dir = await data(t);
-    stopOnFinish(t, dir);
-    const sent: string[] = [];
+test("launcher moves off a listener that can't prove it holds the token, without sending it", async (t) => {
+  const dir = await data(t);
+  stopOnFinish(t, dir);
+  const sent: string[] = [];
 
-    // Another user's process on the port, imitating the service.
-    const impostor = await fake(t, (req, res) => {
-      if (req.headers.authorization) sent.push(req.headers.authorization);
+  // Another user's process on the port, imitating the service.
+  const impostor = await fake(t, (req, res) => {
+    if (req.headers.authorization) sent.push(req.headers.authorization);
 
-      res.end(
-        req.url === "/health"
-          ? health(req, "guessed-token", {
-              service: "subagent-platform",
-              status: "ok",
-              apiVersion,
-            })
-          : "{}",
-      );
-    });
-
-    await writeFile(
-      join(dir, "service.json"),
-      JSON.stringify({ origin: impostor }),
+    res.end(
+      req.url === "/health"
+        ? health(req, "guessed-token", {
+            service: "subagent-platform",
+            status: "ok",
+            apiVersion,
+          })
+        : "{}",
     );
+  });
 
-    await writeFile(join(dir, "admin-token"), "secret-token");
+  await writeFile(
+    join(dir, "service.json"),
+    JSON.stringify({ origin: impostor }),
+  );
 
-    const moved = await connect({ SUBAGENT_PLATFORM_DATA: dir });
+  await writeFile(join(dir, "admin-token"), "secret-token");
 
-    assert.notEqual(moved.origin, impostor);
-    assert.deepEqual(sent, []);
-  },
-);
+  const moved = await connect({ SUBAGENT_PLATFORM_DATA: dir });
+
+  assert.notEqual(moved.origin, impostor);
+  assert.deepEqual(sent, []);
+});
 
 test.for(["recovery", "dropped connection"] as const)(
   "launcher waits through %s without spawning",
