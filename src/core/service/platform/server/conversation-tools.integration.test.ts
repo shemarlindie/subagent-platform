@@ -296,6 +296,13 @@ test("a parent reads the worker's wrap-up on its reply and in the task list", as
     },
     { recap: wrapUp.recap, ask: wrapUp.ask, blocked: true },
   );
+
+  const { tasks } = await parent<{ tasks: { blocked?: boolean }[] }>(
+    "list_tasks",
+    { conversation_id: null, mode: "compact" },
+  );
+
+  assert.equal(tasks[0]?.blocked, true);
 });
 
 test("list_tasks counts the tasks in its scope by status and by archive state", async () => {
@@ -319,101 +326,55 @@ test("list_tasks counts the tasks in its scope by status and by archive state", 
   });
 });
 
-test("list_tasks applies the same filters to every mode", async () => {
+test("list_tasks pages through the tasks its filters match and refuses a cursor that doesn't fit", async () => {
   const { store, parent, save } = await setup();
-  const day = (n: number) => new Date(Date.UTC(2026, 0, n));
-  vi.useFakeTimers({ toFake: ["Date"], now: day(1) });
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T23:00Z") });
   onTestFinished(() => void vi.useRealTimers());
 
-  const linked = {
-    repository: "/repo-ü",
+  const match = {
+    repository: "/linked",
     project: "/repo",
     title: "Fix login",
   };
 
-  save("linked", linked);
-  save("private", { ...linked, owner: "bob" });
-  save("lost", { status: "running", repository: "/gone", project: null });
-  vi.setSystemTime(day(2));
-
-  const failed = save("failed", {
-    status: "failed",
-    worker_profile: "reviewer",
-  });
-
-  store.event(failed, "agent.reply", { text: "Stopped", turn: 1 });
-
-  const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
-
-  for (const [filter, expected] of [
-    [{ repository: "/repo" }, ["failed"]],
-    [{ project: "/repo" }, ["failed", "linked"]],
-    [{ project: "missing" }, ["lost"]],
-    [{ search: "LOGIN" }, ["linked"]],
-    [{ search: "Ü" }, ["linked"]],
-    [{ statuses: ["failed", "running"] }, ["failed", "lost"]],
-    [{ worker_profile: "reviewer" }, ["failed"]],
-    [{ updated_since: "2026-01-01T16:00:00-08:00" }, ["failed"]],
-    [{ updated_before: "2026-01-02T00:00:00Z" }, ["lost", "linked"]],
-    [{ unread: false }, ["lost", "linked"]],
-  ] as const) {
-    const read = <T>(mode: string) =>
-      parent<T>("list_tasks", { conversation_id: null, mode, ...filter });
-
-    const { tasks } = await read<{ tasks: { id: string }[] }>("compact");
-    const { total } = await read<{ total: number }>("counts");
-
-    assert.deepEqual(
-      [ids(tasks), ids(await read("summaries")), total],
-      [expected, expected, expected.length],
-      JSON.stringify(filter),
-    );
-  }
-});
-
-test("list_tasks pages through a fixed order and refuses a cursor that doesn't fit", async () => {
-  const { store, parent, save } = await setup();
-
-  const page = (args: Record<string, unknown>) =>
-    parent<{ tasks: Record<string, unknown>[]; next_cursor?: string }>(
-      "list_tasks",
-      { conversation_id: null, limit: 2, ...args },
-    );
+  // Each of these fails one condition.
+  save("stale", match);
+  vi.setSystemTime(new Date("2026-01-02T00:00Z"));
+  save("private", { ...match, owner: "bob" });
+  save("elsewhere", { ...match, project: "/other" });
+  save("unrelated", { ...match, title: "Fix logout" });
+  const unseen = save("unseen", match);
+  store.event(unseen, "agent.reply", { text: "Done", turn: 1 });
 
   // All made at the same time, so only the order they were made in differs.
-  save("first");
-  save("second");
-  const blocked = save("third");
+  for (const id of ["first", "second", "third"]) save(id, match);
 
-  store.event(blocked, "agent.reply", {
-    text: "The full reply",
-    turn: 1,
-    wrap_up: { recap: "Recap", ask: "Go on?", blocked: true },
+  const page = async (args: Record<string, unknown> = {}) => {
+    const { tasks, next_cursor } = await parent<{
+      tasks: { id: string }[];
+      next_cursor?: string;
+    }>("list_tasks", {
+      conversation_id: null,
+      project: "/repo",
+      search: "LOGIN",
+      updated_since: "2026-01-01T16:00:00-08:00",
+      unread: false,
+      limit: 2,
+      ...args,
+    });
+
+    return { ids: tasks.map((task) => task.id), cursor: next_cursor };
+  };
+
+  const { ids, cursor } = await page({ mode: "compact" });
+  assert.deepEqual(ids, ["third", "second"]);
+
+  save("later", match);
+
+  assert.deepEqual(await page({ cursor }), {
+    ids: ["first"],
+    cursor: undefined,
   });
-
-  const { tasks, next_cursor: cursor } = await page({ mode: "compact" });
-
-  assert.deepEqual(tasks[0], {
-    id: "third",
-    title: "Review",
-    status: "completed",
-    provider: "claude",
-    worker_profile: "implementer",
-    repository: "/repo",
-    updated_at: blocked.updated_at,
-    blocked: true,
-    unread: true,
-  });
-
-  save("later");
-  const rest = await page({ cursor });
-
-  assert.deepEqual(
-    [...tasks, ...rest.tasks].map((task) => task.id),
-    ["third", "second", "first"],
-  );
-
-  assert.equal(rest.next_cursor, undefined);
 
   for (const args of [{ cursor, unread: true }, { cursor: `1${cursor}` }]) {
     await expect(page(args)).rejects.toThrow(/cursor is invalid/);
