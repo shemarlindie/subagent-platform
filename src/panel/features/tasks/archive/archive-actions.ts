@@ -234,7 +234,7 @@ export class ArchiveActions {
     const skipped = changed.flatMap((result) => result.skipped);
     const applied = new Set(task_ids);
 
-    if (skipped.length || failure) {
+    if (applied.size < rows.size) {
       this.context.patch({
         tasks: this.context.snapshot().tasks.map((task) => {
           const previous = rows.get(task.id);

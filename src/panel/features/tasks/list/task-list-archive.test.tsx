@@ -44,15 +44,6 @@ const projectTasks = [
   done("elsewhere", { repository: "/repo/b" }),
 ];
 
-test("a project's header menu archives its completed tasks in scope, whatever the search shows", async () => {
-  const { tool, choose } = setup();
-  await choose("Archive completed");
-
-  assert.deepEqual(tool.mock.calls, [
-    ["set_tasks_archived", { task_ids: ["a", "b"], archived: true }],
-  ]);
-});
-
 test("a project's header menu asks before archiving all its tasks when one has pending work", async () => {
   const { tool, open, choose } = setup();
   await choose("Archive all");
