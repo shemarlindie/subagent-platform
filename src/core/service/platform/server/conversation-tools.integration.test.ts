@@ -741,7 +741,7 @@ test("get_usage gives each result to its turn, splits days by time zone and coun
   start();
 
   // A restart lost this turn's end.
-  start("2026-03-02T05:00:00.000Z");
+  start("2026-03-02T04:45:00.000Z");
   result(5);
 
   // Claude reports zeros for an interrupted turn.
@@ -759,36 +759,28 @@ test("get_usage gives each result to its turn, splits days by time zone and coun
     {
       day: "2026-03-02",
       tasks: 1,
-      turns: 2,
+      turns: 1,
       summed_runtime_ms: 60_000,
-      tokens: {
-        total: 50,
-        input: 5,
-        output: 10,
-        cache_read: 15,
-        cache_write: 20,
-      },
       gaps: {
         interrupted_turns: 1,
-        unfinished_turns: 1,
         turns_without_tokens: 1,
-        turns_without_cost: 2,
+        turns_without_cost: 1,
       },
     },
     {
       day: "2026-03-01",
       tasks: 1,
-      turns: 1,
+      turns: 2,
       summed_runtime_ms: 60_000,
       tokens: {
-        total: 30,
-        input: 3,
-        output: 6,
-        cache_read: 9,
-        cache_write: 12,
+        total: 80,
+        input: 8,
+        output: 16,
+        cache_read: 24,
+        cache_write: 32,
       },
       cost_usd: 0.5,
-      gaps: {},
+      gaps: { unfinished_turns: 1, turns_without_cost: 1 },
     },
   ]);
 });
