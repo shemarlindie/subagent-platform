@@ -124,6 +124,7 @@ function total(turns: Turn[]) {
     output: sum((turn) => turn.output),
   };
 
+  const tokenCount = allTokens(tokens);
   const cost = sum((turn) => turn.cost_usd);
 
   return {
@@ -132,9 +133,7 @@ function total(turns: Turn[]) {
     ...(turns.some((turn) => turn.runtime_ms !== null) && {
       summed_runtime_ms: sum((turn) => turn.runtime_ms),
     }),
-    ...(allTokens(tokens) && {
-      tokens: { total: allTokens(tokens), ...tokens },
-    }),
+    ...(tokenCount && { tokens: { total: tokenCount, ...tokens } }),
     ...(cost && { cost_usd: cost }),
     gaps: nonZero({
       interrupted_turns: count((turn) => turn.outcome === "interrupted"),
@@ -167,6 +166,7 @@ function rank(turns: Turn[], { by, limit, timeZone }: UsageGrouping) {
     );
 
   return {
+    ...(by === "day" && { time_zone: day.resolvedOptions().timeZone }),
     groups: groups.slice(0, limit).map(({ group, members, usage }) => {
       if (by !== "task") return { [by]: group, ...usage };
       const task = members[0];

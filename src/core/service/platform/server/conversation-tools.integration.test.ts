@@ -741,13 +741,12 @@ test("get_usage adds up what turns recorded, by task and local day", async () =>
     });
   };
 
-  const chat = { conversation_id: "chat", turn: 0 };
-  const claude = save("claude", chat);
-  const codex = save("codex", { ...chat, provider: "codex", project: null });
+  const claude = save("claude", { conversation_id: "chat", turn: 0 });
+  const codex = save("codex", { turn: 0, provider: "codex", project: null });
 
-  // 23:30 on Sunday and 00:30 on Monday in New York.
+  // 23:30 on Sunday and midnight on Monday in New York.
   turn(claude, "2026-03-02T04:30:00.000Z", "completed", [100], 0.5);
-  turn(claude, "2026-03-02T05:30:00.000Z", "completed", [200, 300], 0.25);
+  turn(claude, "2026-03-02T05:00:00.000Z", "completed", [200, 300], 0.25);
   // A steer's result arrived before a restart lost the turn's end.
   turn(claude, "2026-03-03T15:00:00.000Z", undefined, [400]);
   // Claude reports zeros for an interrupted turn.
@@ -768,7 +767,7 @@ test("get_usage adds up what turns recorded, by task and local day", async () =>
 
   const ranked = await parent<Record<string, unknown>>("get_usage", {
     ...week,
-    conversation_id: "chat",
+    conversation_id: null,
     group_by: "task",
     limit: 1,
   });
@@ -830,11 +829,12 @@ test("get_usage adds up what turns recorded, by task and local day", async () =>
   expect(
     await parent("get_usage", {
       mode: "history",
-      task_id: "claude",
+      conversation_id: "chat",
       group_by: "day",
       time_zone: "America/New_York",
     }),
   ).toMatchObject({
+    time_zone: "America/New_York",
     groups: [
       { day: "2026-03-09", turns: 1 },
       { day: "2026-03-03", turns: 2 },

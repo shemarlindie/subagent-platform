@@ -15,7 +15,7 @@ import { taskListInput, time, tool, type ToolContext } from "./definition.ts";
 const usageInput = taskListInput
   .pick({ conversation_id: true, repository: true, project: true })
   .extend({
-    provider: z.string().optional(),
+    provider: z.string().min(1).optional(),
     mode: z
       .enum(["limits", "history", "account_activity"])
       .optional()
