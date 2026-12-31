@@ -24,7 +24,7 @@ type PendingSetting = {
 };
 
 const readSettings = (context: SettingsContext) =>
-  context.tool<SettingsDocument>("app_get_settings", { catalog: "display" });
+  context.tool<SettingsDocument>("app_get_settings");
 
 /**
  * Rereads an open Settings page's warnings. The page keeps the values it opened

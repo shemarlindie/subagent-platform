@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import { attachmentsSchema } from "../../../../shared/attachments/model.ts";
+import {
+  attachmentsSchema,
+  panelAttachmentsSchema,
+} from "../../../../shared/attachments/model.ts";
 import { PARENT_SUPERVISION_PROTOCOL } from "../../../../shared/tasks/conversation/parent-protocol.ts";
 import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import {
@@ -42,7 +45,7 @@ const messageInput = taskId.extend({
 });
 
 /** Both send tools report the same receipt. Each passes its authenticated sender. */
-export async function sendMessage(
+async function sendMessage(
   { c, owner }: ToolContext,
   sender: InputAuthority,
   {
@@ -132,6 +135,27 @@ export function agentMessageTools(context: ToolContext) {
 
         return { message };
       },
+    }),
+  };
+}
+
+/** App-only tools for the panel's composer. */
+export function messageTools(context: ToolContext) {
+  const { c, owner } = context;
+
+  return {
+    app_send_message: tool({
+      description:
+        "User interface only: send the user's message to a task, as send_message does.",
+      schema: messageInput.extend({ attachments: panelAttachmentsSchema }),
+      run: (a) => sendMessage(context, "user", a),
+    }),
+    app_list_commands: tool({
+      readOnly: true,
+      description:
+        "User interface only: the slash commands the task's session offers, for composer suggestions. Commands a task refuses are left out.",
+      schema: taskId,
+      run: async (a) => ({ commands: await c.commands(owner, a.task_id) }),
     }),
   };
 }

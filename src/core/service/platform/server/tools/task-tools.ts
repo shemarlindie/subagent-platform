@@ -1,8 +1,12 @@
 import { z } from "zod";
 
 import { attachmentsSchema } from "../../../../shared/attachments/model.ts";
-import type { ManualAnswer } from "../../../../shared/projects/project-review.ts";
 import {
+  manualAnswer,
+  type ManualAnswer,
+} from "../../../../shared/projects/project-review.ts";
+import {
+  budgetRaiseSchema,
   startBudgetSchema,
   startSchema,
   type InputAuthority,
@@ -46,7 +50,7 @@ const startInput = (session?: true) =>
 type StartInput = z.infer<ReturnType<typeof startInput>>;
 
 /** Both start tools apply the host's project rules and the caller's authority. */
-export async function startTaskFromTool(
+async function startTaskFromTool(
   { c, owner, host }: ToolContext,
   authority: InputAuthority,
   directory: string | undefined,
@@ -167,6 +171,56 @@ export function agentTaskTools(context: ToolContext) {
         "Stop the running turn and keep the session and workspace. Steers the turn hasn't taken move to the front of the queue, which stays paused until the next message. send_pending starts the next turn now with those steers.",
       schema: taskId.extend({ send_pending: z.boolean().default(false) }),
       run: (a) => c.interrupt(owner, a.task_id, a.send_pending),
+    }),
+  };
+}
+
+/** App-only tools for starting tasks and raising their cost limit. */
+export function taskTools(context: ToolContext) {
+  const { c, owner, host } = context;
+
+  return {
+    app_start_task: tool({
+      openWorld: true,
+      conversation: "chat",
+      description:
+        "User interface only: create a task with the user-selected native permission mode.",
+      schema: startInput(host.sessionProject).extend({
+        project_answer: manualAnswer.optional(),
+      }),
+      run: async ({ project_answer, ...input }, { directory }) => {
+        if (project_answer?.action === "cancel") {
+          c.manualStarts.cancel(owner, project_answer.request_id);
+
+          return { cancelled: true };
+        }
+
+        const task = await startTaskFromTool(
+          context,
+          "user",
+          directory,
+          input,
+          project_answer ?? true,
+        );
+
+        if ("review_project" in task) {
+          return { review_project: task.review_project, message: task.message };
+        }
+
+        return task.project_review
+          ? { project_review: task.project_review }
+          : task;
+      },
+    }),
+    app_raise_budget: tool({
+      description:
+        "User interface only: raise the cost limit on an idle task without starting a turn. Set max_cost_usd to null to remove it.",
+      schema: taskId.extend({ budget: budgetRaiseSchema }),
+      run: (a) => {
+        const task = c.applyBudget(owner, a.task_id, a.budget);
+
+        return { budget: task.budget, status: task.status };
+      },
     }),
   };
 }

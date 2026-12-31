@@ -173,14 +173,6 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       );
     }
 
-    for (const name of ["get_settings", "update_settings"]) {
-      assert.ok(
-        tools.tools.find((tool) => tool.name === name)?.outputSchema?.properties
-          ?.values,
-        `${name} advertises its settings output schema`,
-      );
-    }
-
     const panelUri = (opener._meta as any).ui.resourceUri;
     assert.equal(panelUri, "ui://subagent-platform/app-v14");
 

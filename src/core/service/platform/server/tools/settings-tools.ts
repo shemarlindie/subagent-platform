@@ -1,10 +1,14 @@
 import { z } from "zod";
 
-import { settingsUpdateOutputSchema } from "../../../features/settings/settings-tool-schemas.ts";
 import { tool, type ToolContext } from "./definition.ts";
 
-/** Reads the whole settings document. Only the settings page needs all of it. */
-export async function readSettings(
+const updateInput = z.strictObject({
+  set: z.unknown().meta({ type: "object" }),
+});
+
+const outputSchema = z.looseObject({ values: z.looseObject({}) });
+
+async function readSettings(
   { c, owner, host }: ToolContext,
   catalog?: "omit" | "display",
 ) {
@@ -20,7 +24,7 @@ export async function readSettings(
 /**
  * The agent's tools for the user's delegation defaults. Hosts can load these
  * definitions into every chat, so they leave the fields to the schema
- * get_settings returns. The service validates each read and update.
+ * get_settings returns. The service validates each update.
  */
 export function agentSettingsTools(context: ToolContext) {
   const { c, owner, authority, host } = context;
@@ -38,7 +42,7 @@ export function agentSettingsTools(context: ToolContext) {
             "Omit model discovery for saved values alone or use display for available suggestions while lists load.",
           ),
       }),
-      outputSchema: z.looseObject({ values: z.looseObject({}) }),
+      outputSchema,
       run: async ({ catalog }) => {
         const { schema, values } = await readSettings(context, catalog);
 
@@ -48,9 +52,32 @@ export function agentSettingsTools(context: ToolContext) {
     update_settings: tool({
       description:
         "Change task and model defaults. Read get_settings first, then pass a nested partial of its values in set. Groups its schema marks userOnly need the user's settings panel. Omitted settings and existing tasks stay unchanged.",
-      schema: z.strictObject({ set: z.unknown().meta({ type: "object" }) }),
-      outputSchema: settingsUpdateOutputSchema,
+      schema: updateInput,
+      outputSchema,
       run: (a) => c.settings.update(owner, a, host, authority),
+    }),
+  };
+}
+
+/** App-only tools for the settings page and the panel's own controls. */
+export function settingsTools(context: ToolContext) {
+  const { c, owner, host } = context;
+
+  return {
+    app_get_settings: tool({
+      readOnly: true,
+      description:
+        "User interface only: read the settings document, with the settings page's sections and each setting's default.",
+      schema: z.strictObject({}),
+      outputSchema,
+      run: () => readSettings(context, "display"),
+    }),
+    app_update_settings: tool({
+      description:
+        "User interface only: save delegation defaults, including native permission mode and approval decision maker.",
+      schema: updateInput,
+      outputSchema,
+      run: (a) => c.settings.update(owner, a, host),
     }),
   };
 }

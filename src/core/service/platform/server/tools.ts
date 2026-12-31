@@ -53,11 +53,9 @@ export function definitions(
   authority: InputAuthority = "parent",
 ): Record<string, AnyTool> {
   const context = { c, owner, authority, host };
-  const agent = agentTools(context);
+  const tools: Record<string, AnyTool> = agentTools(context);
 
-  const tools: Record<string, AnyTool> = { ...agent };
-
-  for (const [name, d] of Object.entries(userTools(context, agent))) {
+  for (const [name, d] of Object.entries(userTools(context))) {
     tools[name] = { ...d, userOnly: true };
   }
 
