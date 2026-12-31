@@ -676,7 +676,7 @@ test("the task list prefers measured quota and reports unavailable quota when no
   expect(await home()).toEqual(measured);
 });
 
-test("chat and the panel read both workers' plan limits with the meter off, even when one fails", async () => {
+test("chat and the panel read both workers' plan limits with the meter off, even when one has none", async () => {
   const { c, parent, user } = await setup();
 
   const account = (id: string, reading: PlanUsage | PlanUsageGap) => {

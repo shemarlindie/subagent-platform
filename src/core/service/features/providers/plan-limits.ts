@@ -1,5 +1,6 @@
 import { providerMetadata } from "../../../shared/providers/metadata.ts";
 import {
+  currentWindows,
   usedPercent,
   type PlanUsage,
 } from "../../../shared/providers/plan-usage.ts";
@@ -40,12 +41,14 @@ export async function planLimits({ id, metadata, planUsage }: MeteredProvider) {
 const instant = (time?: number, unitMs = 1) =>
   time === undefined ? undefined : new Date(time * unitMs);
 
-function measuredLimits({ plan, windows, read_at, stale }: PlanUsage) {
+function measuredLimits(usage: PlanUsage) {
+  const { plan, read_at, stale } = usage;
+
   return {
     status: stale ? "stale" : "available",
     plan,
     read_at: instant(read_at)?.toISOString(),
-    limits: windows.map((window) => {
+    limits: currentWindows(usage, Date.now()).map((window) => {
       const used = usedPercent(window);
       const reset = instant(window.resetsAt, 1000);
 

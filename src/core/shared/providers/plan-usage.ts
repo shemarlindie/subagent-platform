@@ -18,3 +18,17 @@ export interface PlanUsage {
 /** A window's used share as a whole percentage. */
 export const usedPercent = (window: ActivityRateLimitWindow) =>
   Math.round(window.utilization * 100);
+
+/**
+ * The windows as of `now`, where one whose reset time has passed counts as
+ * unused unless the reading is stale.
+ */
+export const currentWindows = (usage: PlanUsage, now: number) =>
+  usage.windows.map((window) =>
+    !usage.refresh_on_reset &&
+    !usage.stale &&
+    window.resetsAt !== undefined &&
+    window.resetsAt * 1000 <= now
+      ? { id: window.id, label: window.label, utilization: 0 }
+      : window,
+  );

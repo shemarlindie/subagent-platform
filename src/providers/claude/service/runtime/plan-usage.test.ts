@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type {
   query,
   SDKControlGetUsageResponse,
+  SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, test, vi } from "vitest";
 
@@ -121,6 +122,13 @@ test("reads run one at a time, wait for the interval and keep only the same acco
   assert.equal(reader.current()?.windows[0]?.utilization, 0.6);
   assert.equal(watcher.mock.calls.length, 2);
 
+  // Only the meter takes a session's event, whose account may be a previous one.
+  reader.fromMessage({
+    type: "rate_limit_event",
+    rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.9 } } },
+  } as unknown as SDKMessage);
+
+  assert.equal(reader.current()?.windows[0]?.utilization, 0.9);
   fail = true;
   reader.refresh();
   await vi.advanceTimersByTimeAsync(PLAN_USAGE_INTERVAL_MS);

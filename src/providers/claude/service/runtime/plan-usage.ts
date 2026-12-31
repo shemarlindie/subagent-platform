@@ -126,6 +126,8 @@ function eventWindow(value: unknown): EventWindow | undefined {
 export class ClaudePlanUsage implements PlanUsageReader {
   /** Undefined until a read succeeds, and null when no plan limits apply. */
   private value?: PlanUsage | null;
+  /** The last complete read. Events can be a previous account's, so only the meter takes them. */
+  private lastReading?: PlanUsage;
   private account?: string;
   private gap: PlanUsageGap = "unavailable";
   private lastStart = -Infinity;
@@ -279,7 +281,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
   }
 
   private outcome() {
-    return this.value ?? this.gap;
+    return this.lastReading ?? this.gap;
   }
 
   private start() {
@@ -294,6 +296,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
 
     try {
       this.value = await this.read();
+      this.lastReading = this.value ?? undefined;
       this.lastRead = Date.now();
 
       logEvent("debug", "provider.plan_usage", {
@@ -310,7 +313,11 @@ export class ClaudePlanUsage implements PlanUsageReader {
         duration_ms: performance.now() - started,
       });
 
-      this.value = this.value ? { ...this.value, stale: true } : undefined;
+      if (this.lastReading) {
+        this.lastReading = { ...this.lastReading, stale: true };
+      }
+
+      this.value = this.lastReading;
       this.gap = "unavailable";
     } finally {
       this.reading = undefined;
@@ -328,7 +335,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
   /** Discards the previous account's value, even if reading the new one fails. */
   private followAccount(info: AccountInfo) {
     const account = JSON.stringify(info);
-    if (this.account !== account) this.value = undefined;
+    if (this.account !== account) this.lastReading = undefined;
     this.account = account;
     this.gap = isSignedOut(info) ? "signed_out" : "no_limits";
   }

@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { stageFileSchema } from "../../../../shared/attachments/model.ts";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
-import type { SharedSettings } from "../../../../shared/settings/settings-schema.ts";
 import { MAX_UPDATE_WAIT_MS } from "../../../../shared/tasks/conversation/drafts.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import {
@@ -34,13 +33,13 @@ import {
  * A host that shows one account, or else a selected task's worker account. The
  * task list shows the first account with limits.
  */
-function planUsageFor(c: Control, settings: SharedSettings, selected?: string) {
-  if (selected) return c.providers.get(selected)?.planUsage?.current(settings);
+function planUsageFor(c: Control, selected?: string) {
+  if (selected) return c.providers.get(selected)?.planUsage?.current();
 
   let unavailable;
 
   for (const provider of c.providers.values()) {
-    const usage = provider.planUsage?.current(settings);
+    const usage = provider.planUsage?.current();
     if (usage?.windows.length) return usage;
     unavailable ??= usage;
   }
@@ -175,7 +174,6 @@ export function panelViewTools(
           settings.panel.plan_usage_meter &&
           planUsageFor(
             c,
-            settings,
             planUsageProvider ?? chatTask?.provider ?? activityTask?.provider,
           );
 

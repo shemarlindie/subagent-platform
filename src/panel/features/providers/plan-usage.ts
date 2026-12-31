@@ -1,5 +1,8 @@
 import type { ActivityRateLimitWindow } from "../../../core/shared/providers/activity/presentation-contract.ts";
-import type { PlanUsage } from "../../../core/shared/providers/plan-usage.ts";
+import {
+  currentWindows,
+  type PlanUsage,
+} from "../../../core/shared/providers/plan-usage.ts";
 import { titleCase } from "../../../core/shared/text.ts";
 import {
   formatShortDateTime,
@@ -10,28 +13,6 @@ import {
 
 /** Share of a window where the warning color starts, as for context usage. */
 const WARNING_SHARE = 0.8;
-
-/**
- * The windows as of `now`, where one whose reset time has passed counts as
- * unused unless the reading is stale, and the most-used one, which the meter
- * shows.
- */
-function planUsageState(usage: PlanUsage, now: number) {
-  const windows = usage.windows.map((window) =>
-    !usage.refresh_on_reset &&
-    !usage.stale &&
-    window.resetsAt !== undefined &&
-    window.resetsAt * 1000 <= now
-      ? { id: window.id, label: window.label, utilization: 0 }
-      : window,
-  );
-
-  const top = windows.reduce((most, window) =>
-    window.utilization > most.utilization ? window : most,
-  );
-
-  return { windows, top };
-}
 
 const HOUR_MS = 3_600_000;
 
@@ -124,7 +105,12 @@ export function planUsageMeter(
 ) {
   const { read_at: readAt, stale } = usage;
   if (!usage.windows.length || readAt === undefined) return;
-  const { windows, top } = planUsageState(usage, now);
+  const windows = currentWindows(usage, now);
+
+  // The meter shows the most-used window.
+  const top = windows.reduce((most, window) =>
+    window.utilization > most.utilization ? window : most,
+  );
 
   const time = (at: number) =>
     formatPlanTime(at, now, preferences).toLowerCase();

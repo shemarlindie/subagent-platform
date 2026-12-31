@@ -176,7 +176,7 @@ export interface PlanUsageReader {
    * The last value read: undefined before the first read, null when no plan
    * limits apply. A missing or old value starts a read.
    */
-  current(settings?: SharedSettings): PlanUsage | null | undefined;
+  current(): PlanUsage | null | undefined;
   /**
    * Reads for a user, more often than `current` would, even before the first
    * read. Callers share a running read. Resolves with usage that has windows,

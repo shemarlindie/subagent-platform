@@ -96,7 +96,7 @@ export class CodexPlanUsage implements PlanUsageReader {
   }
 
   current() {
-    if (!this.scope) return this.value;
+    if (!this.scope && this.started === -Infinity) return undefined;
     const interval = this.needsRetry() ? 30_000 : 5 * 60_000;
     if (Date.now() - this.started >= interval) void this.refreshNow();
 
