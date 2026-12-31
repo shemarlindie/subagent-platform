@@ -25,7 +25,6 @@ import { wslPaths } from "../../wsl/windows-host.ts";
 import {
   taskCursor,
   taskId,
-  taskListFilters,
   taskListInput,
   tool,
   type ToolContext,
@@ -93,8 +92,11 @@ export function panelViewTools(
         c,
         owner,
         {
-          ...taskListFilters(a),
+          conversation: a.conversation_id || undefined,
+          repository: a.repository || undefined,
+          project: a.project,
           archiveRoot: a.archive_root,
+          archived: a.archived,
           include: a.include,
         },
         a.read_completed,

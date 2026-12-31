@@ -12,10 +12,9 @@ import {
   position,
   readFields,
   taskFilters,
+  type Place,
   type TaskFilters,
 } from "./task-rows.ts";
-
-type Place = { created_at: string; key: number };
 
 /** A cursor for the tasks after `place`. Its digest covers the place and the filters. */
 function encodeCursor(filters: TaskFilters, { created_at, key }: Place) {

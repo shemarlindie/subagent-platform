@@ -9,12 +9,7 @@ import {
   taskPage,
 } from "../../../features/tasks/storage/task-pages.ts";
 import type { TaskFilters } from "../../../features/tasks/storage/task-rows.ts";
-import {
-  taskListFilters,
-  taskListInput,
-  tool,
-  type ToolContext,
-} from "./definition.ts";
+import { taskListInput, tool, type ToolContext } from "./definition.ts";
 
 const PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
@@ -52,7 +47,7 @@ const listInput = taskListInput.extend({
     .min(1)
     .max(MAX_PAGE_SIZE)
     .optional()
-    .describe(`Page size, ${PAGE_SIZE} by default. Pages summaries too.`),
+    .describe(`Page size, ${PAGE_SIZE} by default.`),
   cursor: z
     .string()
     .min(1)
@@ -67,22 +62,16 @@ export const listTasksTool = ({ c, owner }: ToolContext) =>
     conversation: "chat",
     description: `List, search or count your tasks, newest first. null conversation_id means all conversations, and omitting it can mean only the current chat. repository is one exact checkout. project is a main checkout with its linked worktrees, or ${MISSING_CHECKOUTS} for tasks whose main checkout is unknown. search finds one phrase, ignoring case, in titles, descriptions, worker profiles, IDs, checkout paths and launch branches. Find tasks with mode compact, which returns { scope, tasks, next_cursor } a page at a time, as do summaries with limit or cursor. Each summary has the task's status, turn, the kind of any pending_input, error, queued message count, plan progress (done, total and the current step) and an excerpt of its latest reply. Every task stays open until it is archived, whatever its status. If the user asks for similar open tasks before starting work, show the matches and wait for their choice. Never resume a task on a title match alone. Read a task's full state with get_task and its conversation with list_messages.`,
     schema: listInput,
-    run: ({ mode, limit, cursor, ...a }) => {
+    run: ({ mode, limit, cursor, conversation_id, repository, ...rest }) => {
       const filters: TaskFilters = {
-        ...taskListFilters(a),
-        search: a.search,
-        statuses: a.statuses,
-        provider: a.provider,
-        profile: a.worker_profile,
-        updatedSince: a.updated_since,
-        updatedBefore: a.updated_before,
-        unread: a.unread,
-        pinned: a.pinned,
+        ...rest,
+        conversation: conversation_id || undefined,
+        repository: repository || undefined,
       };
 
       // The host can fill in the chat, so name what was read.
       const scope = {
-        ...a,
+        ...rest,
         conversation_id: filters.conversation ?? null,
         repository: filters.repository ?? null,
       };

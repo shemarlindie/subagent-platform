@@ -65,10 +65,10 @@ export interface TaskFilters {
   search?: string;
   statuses?: readonly Task["status"][];
   provider?: string;
-  profile?: Task["worker_profile"];
+  worker_profile?: Task["worker_profile"];
   /** Bounds on `updated_at` as ISO times in UTC, from the first up to the second. */
-  updatedSince?: string;
-  updatedBefore?: string;
+  updated_since?: string;
+  updated_before?: string;
   unread?: boolean;
   pinned?: boolean;
   /** Additional tasks within the same owner and conversation. */
@@ -86,8 +86,9 @@ export const newestFirst = sql`${tasks.created_at} desc, ${tasks.key} desc`;
 /** A task's place in that order, to compare with a cursor's. */
 export const position = sql`(${tasks.created_at}, ${tasks.key})`;
 
-export const at = (place: { created_at: string; key: number }) =>
-  sql`(${place.created_at}, ${place.key})`;
+export type Place = { created_at: string; key: number };
+
+export const at = ({ created_at, key }: Place) => sql`(${created_at}, ${key})`;
 
 /**
  * Records event `id` as the task's newest activity when its type makes the
@@ -183,9 +184,11 @@ export function taskFilters(owner: string, filters: TaskFilters) {
     filters.search ? searchMatch(filters.search) : undefined,
     when(filters.statuses, (statuses) => inArray(tasks.status, statuses)),
     when(filters.provider, (provider) => eq(tasks.provider, provider)),
-    when(filters.profile, (role) => eq(bodyField("worker_profile"), role)),
-    when(filters.updatedSince, (time) => gte(bodyField("updated_at"), time)),
-    when(filters.updatedBefore, (time) => lt(bodyField("updated_at"), time)),
+    when(filters.worker_profile, (role) =>
+      eq(bodyField("worker_profile"), role),
+    ),
+    when(filters.updated_since, (time) => gte(bodyField("updated_at"), time)),
+    when(filters.updated_before, (time) => lt(bodyField("updated_at"), time)),
     when(filters.unread, (wanted) => (wanted ? unread : not(unread))),
     when(filters.pinned, (wanted) =>
       (wanted ? isNotNull : isNull)(tasks.pin_position),

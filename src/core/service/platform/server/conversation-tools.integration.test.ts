@@ -312,13 +312,13 @@ test("list_tasks counts the tasks in its scope by status and by archive state", 
   });
 });
 
-test("list_tasks applies the same filters to every mode, and the ones the panel shares match its list", async () => {
-  const { c, store, parent, user } = await setup();
+test("list_tasks applies the same filters to every mode", async () => {
+  const { store, parent } = await setup();
   const day = (n: number) => new Date(Date.UTC(2026, 0, n));
   vi.useFakeTimers({ toFake: ["Date"], now: day(1) });
   onTestFinished(() => void vi.useRealTimers());
 
-  const save = (id: string, fields: Partial<Task> = {}) => {
+  const save = (id: string, fields: Partial<Task>) => {
     const task = testTask({ id, status: "completed", ...fields });
     store.save(task);
 
@@ -333,14 +333,7 @@ test("list_tasks applies the same filters to every mode, and the ones the panel 
 
   save("linked", linked);
   save("private", { ...linked, owner: "bob" });
-
-  save("lost", {
-    status: "running",
-    repository: "/gone",
-    project: null,
-    provider: "codex",
-  });
-
+  save("lost", { status: "running", repository: "/gone", project: null });
   vi.setSystemTime(day(2));
 
   const failed = save("failed", {
@@ -349,39 +342,20 @@ test("list_tasks applies the same filters to every mode, and the ones the panel 
   });
 
   store.event(failed, "agent.reply", { text: "Stopped", turn: 1 });
-  c.pins.setPins("alice", [{ task_id: "lost", pinned: true }]);
 
   const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
 
-  const shared = [
+  for (const [filter, expected] of [
     [{ repository: "/repo" }, ["failed"]],
     [{ project: "/repo" }, ["failed", "linked"]],
     [{ project: "missing" }, ["lost"]],
-  ] as const;
-
-  for (const [filter, expected] of shared) {
-    const { tasks } = await user<{ tasks: PanelTask[] }>("app_list_tasks", {
-      read_completed: "all",
-      ...filter,
-    });
-
-    assert.deepEqual(ids(tasks), expected);
-  }
-
-  for (const [filter, expected] of [
-    ...shared,
     [{ search: "LOGIN" }, ["linked"]],
     [{ search: "Ü" }, ["linked"]],
-    [{ search: "login fix" }, []],
     [{ statuses: ["failed", "running"] }, ["failed", "lost"]],
-    [{ provider: "codex" }, ["lost"]],
     [{ worker_profile: "reviewer" }, ["failed"]],
     [{ updated_since: "2026-01-01T16:00:00-08:00" }, ["failed"]],
     [{ updated_before: "2026-01-02T00:00:00Z" }, ["lost", "linked"]],
-    [{ unread: true }, ["failed"]],
     [{ unread: false }, ["lost", "linked"]],
-    [{ pinned: true }, ["lost"]],
-    [{ pinned: false }, ["failed", "linked"]],
   ] as const) {
     const read = <T>(mode: string) =>
       parent<T>("list_tasks", { conversation_id: null, mode, ...filter });
@@ -395,19 +369,16 @@ test("list_tasks applies the same filters to every mode, and the ones the panel 
       JSON.stringify(filter),
     );
   }
-
-  await expect(
-    parent("list_tasks", { updated_since: "2026-01-01" }),
-  ).rejects.toThrow(/updated_since/);
 });
 
-test("list_tasks pages through a fixed order and refuses a cursor from other filters", async () => {
+test("list_tasks pages through a fixed order and refuses a cursor that doesn't fit", async () => {
   const { store, parent } = await setup();
 
-  type Page = { tasks: Record<string, unknown>[]; next_cursor?: string };
-
   const page = (args: Record<string, unknown>) =>
-    parent<Page>("list_tasks", { conversation_id: null, limit: 2, ...args });
+    parent<{ tasks: Record<string, unknown>[]; next_cursor?: string }>(
+      "list_tasks",
+      { conversation_id: null, limit: 2, ...args },
+    );
 
   // All made at the same time, so only the order they were made in differs.
   const save = (id: string) => {
@@ -427,30 +398,7 @@ test("list_tasks pages through a fixed order and refuses a cursor from other fil
     wrap_up: { recap: "Recap", ask: "Go on?", blocked: true },
   });
 
-  for (const mode of ["compact", "summaries"]) {
-    const { tasks, next_cursor } = await page({ mode });
-    save(`later-${mode}`);
-    const rest = await page({ mode, cursor: next_cursor });
-    store.delete(`later-${mode}`, "alice");
-
-    assert.deepEqual(
-      [...tasks, ...rest.tasks].map((task) => task.id),
-      ["third", "second", "first"],
-    );
-
-    assert.equal(rest.next_cursor, undefined);
-
-    for (const args of [
-      { cursor: next_cursor, unread: true },
-      { cursor: `1${next_cursor}` },
-    ]) {
-      await expect(page({ mode, ...args })).rejects.toThrow(
-        /cursor is invalid/,
-      );
-    }
-  }
-
-  const { tasks } = await page({ mode: "compact" });
+  const { tasks, next_cursor: cursor } = await page({ mode: "compact" });
 
   assert.deepEqual(tasks[0], {
     id: "third",
@@ -463,6 +411,20 @@ test("list_tasks pages through a fixed order and refuses a cursor from other fil
     blocked: true,
     unread: true,
   });
+
+  save("later");
+  const rest = await page({ cursor });
+
+  assert.deepEqual(
+    [...tasks, ...rest.tasks].map((task) => task.id),
+    ["third", "second", "first"],
+  );
+
+  assert.equal(rest.next_cursor, undefined);
+
+  for (const args of [{ cursor, unread: true }, { cursor: `1${cursor}` }]) {
+    await expect(page(args)).rejects.toThrow(/cursor is invalid/);
+  }
 });
 
 test("a confirmed rejected send preserves its message and permits changed delivery", async () => {

@@ -41,14 +41,6 @@ export const taskListInput = z.strictObject({
   search: z.string().max(1000).optional(),
 });
 
-/** The filters both lists apply alike. The panel's `search` narrows only its pages. */
-export const taskListFilters = (a: z.output<typeof taskListInput>) => ({
-  conversation: a.conversation_id || undefined,
-  repository: a.repository || undefined,
-  project: a.project,
-  archived: a.archived,
-});
-
 /** Request metadata supplied by the transport, separate from tool arguments. */
 export interface ToolRequest {
   directory?: string;
