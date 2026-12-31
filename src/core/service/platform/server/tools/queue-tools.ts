@@ -1,7 +1,21 @@
 import { z } from "zod";
 
 import type { Control } from "../../../features/tasks/runtime/control.ts";
-import { queuedMessage, taskId, tool } from "./definition.ts";
+import { taskId, tool, type ToolContext } from "./definition.ts";
+
+const queuedMessage = taskId.extend({ message_id: z.string().max(200) });
+
+/** The agent's tool for the messages it queued. */
+export function agentQueueTools({ c, owner }: ToolContext) {
+  return {
+    remove_queued_message: tool({
+      description:
+        "Withdraw a message you queued before its turn starts. Messages the user queued stay.",
+      schema: queuedMessage,
+      run: (a) => c.removeQueued(owner, a.task_id, a.message_id, "parent"),
+    }),
+  };
+}
 
 /** App-only tools for the user's changes to a task's message queue. */
 export function queueTools(c: Control, owner: string) {

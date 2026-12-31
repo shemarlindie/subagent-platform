@@ -1,3 +1,4 @@
+import type { ActiveRuntime } from "../about/types.ts";
 import { WORKER_DEFAULTS_HELP } from "../providers/policy.ts";
 import {
   providerDefinitions,
@@ -10,7 +11,7 @@ import type {
   SettingOption,
   SettingRow,
   SettingSection,
-} from "./document-contract.ts";
+} from "./document-types.ts";
 import { modelScopePath } from "./model-defaults.ts";
 import { modelScopes, type ScopeInput } from "./model-scope.ts";
 import { settingAt } from "./setting-path.ts";
@@ -19,6 +20,7 @@ import {
   branchPrefixPattern,
   profileInstructionsMaxLength,
   settingSchemaAt,
+  type SettingsValues,
 } from "./settings-schema.ts";
 import { speedRow } from "./speed-setting.ts";
 
@@ -28,7 +30,19 @@ export type {
   ProseSetting,
   SettingRow,
   SettingSection,
-} from "./document-contract.ts";
+} from "./document-types.ts";
+
+/** What the settings page shows and edits. */
+export interface SettingsDocument {
+  values: SettingsValues;
+  /** What each setting resets to. */
+  defaults: SettingsValues;
+  sections: SettingSection[];
+  /** What the page rebuilds the sections from as the user edits. */
+  section_input: Omit<ScopeInput, "values">;
+  /** Set when the service belongs to a Windows PC, where the user can move it. */
+  runtime?: ActiveRuntime;
+}
 
 // Agents read this in an effort field's description, and the panel shows it
 // beside a scope flagged `unsupported`.

@@ -2,7 +2,6 @@ import { expect, vi } from "vitest";
 
 import {
   assert,
-  budgetRow,
   pasteText,
   screen,
   serveSettings,
@@ -10,47 +9,6 @@ import {
   test,
   waitFor,
 } from "./panel-test-support.ts";
-
-const taskSection = {
-  id: "task",
-  title: "Task",
-  rows: [
-    {
-      kind: "switch" as const,
-      path: "providers.claude.subagents",
-      label: "Allow subagents",
-    },
-    budgetRow,
-  ],
-};
-
-function modelSection(path: string, label: string) {
-  return {
-    id: "models",
-    title: "Models",
-    rows: [
-      {
-        kind: "models" as const,
-        scopes: [
-          {
-            id: path.split(".").at(-1) ?? path,
-            label,
-            model: { path: `${path}.model`, label: `${label} model` },
-            effort: {
-              path: `${path}.reasoning_effort`,
-              label: `${label} effort`,
-              options: [
-                { value: "default", label: "Inherit" },
-                { value: "high", label: "high" },
-              ],
-              unsupported: false,
-            },
-          },
-        ],
-      },
-    ],
-  };
-}
 
 async function waitForSettingsSaved() {
   await waitFor(() =>
@@ -64,15 +22,7 @@ async function waitForSettingsSaved() {
 }
 
 test("settings edits made during a save remain as unsaved changes", async (t) => {
-  const { transport, user } = await setupSettings(t, (transport) =>
-    serveSettings(transport, {
-      values: {
-        providers: { claude: { subagents: true } },
-        task: { budget: { max_cost_usd: { enabled: false, amount: 5 } } },
-      },
-      sections: [taskSection],
-    }),
-  );
+  const { transport, user } = await setupSettings(t, serveSettings);
 
   const update = Promise.withResolvers<void>();
   t.onTestFinished(() => update.resolve());
@@ -84,20 +34,21 @@ test("settings edits made during a save remain as unsaved changes", async (t) =>
   };
 
   await screen.findByRole("heading", { name: "Settings" });
+  await user.click(screen.getByRole("tab", { name: "Claude" }));
   await user.click(screen.getByRole("switch", { name: "Allow subagents" }));
   await user.click(screen.getByRole("button", { name: "Save 1 change" }));
   await screen.findByRole("button", { name: "Working…" });
 
-  await user.click(screen.getByRole("switch", { name: "Cost limit" }));
+  await user.click(screen.getByRole("switch", { name: "Use MCP servers" }));
   update.resolve();
 
   await screen.findByRole("button", { name: "Save 1 change" });
 
   expect(
     screen
-      .getByRole("switch", { name: "Cost limit" })
+      .getByRole("switch", { name: "Use MCP servers" })
       .getAttribute("aria-checked"),
-  ).toBe("true");
+  ).toBe("false");
 
   assert.deepEqual(transport.callsFor("update_settings")[0]?.args, {
     set: { providers: { claude: { subagents: false } } },
@@ -105,17 +56,7 @@ test("settings edits made during a save remain as unsaved changes", async (t) =>
 });
 
 test("settings reveals an invalid budget in another section and saves typed models", async (t) => {
-  const { transport, user } = await setupSettings(t, (transport) =>
-    serveSettings(transport, {
-      values: {
-        task: { budget: { max_cost_usd: { enabled: false, amount: 5 } } },
-      },
-      sections: [
-        { id: "budgets", title: "Budgets", rows: [budgetRow] },
-        modelSection("models.profiles.researcher", "Researcher"),
-      ],
-    }),
-  );
+  const { transport, user } = await setupSettings(t, serveSettings);
 
   await screen.findByRole("heading", { name: "Settings" });
 
@@ -137,9 +78,9 @@ test("settings reveals an invalid budget in another section and saves typed mode
 
   await user.clear(amount);
 
-  const budgetsTab = screen.getByRole("tab", { name: /^Budgets/ });
-  await user.click(screen.getByRole("tab", { name: /^Models/ }));
-  assert.equal(budgetsTab.getAttribute("aria-selected"), "false");
+  const taskTab = screen.getByRole("tab", { name: /^Task defaults/ });
+  await user.click(screen.getByRole("tab", { name: /^Worker profiles/ }));
+  assert.equal(taskTab.getAttribute("aria-selected"), "false");
 
   // A model without discovered choices is typed. Its tag doesn't count
   // toward the ID's length limit.
@@ -153,7 +94,7 @@ test("settings reveals an invalid budget in another section and saves typed mode
 
   // An invalid field switches to its section and receives focus.
   await user.click(screen.getByRole("button", { name: "Save 2 changes" }));
-  assert.equal(budgetsTab.getAttribute("aria-selected"), "true");
+  assert.equal(taskTab.getAttribute("aria-selected"), "true");
 
   await waitFor(() => expect(document.activeElement).toBe(amount));
 
@@ -173,12 +114,7 @@ test("settings reveals an invalid budget in another section and saves typed mode
 
 test("settings explains invalid disabled budgets and lets the user restore editing", async (t) => {
   const { transport, user } = await setupSettings(t, (transport) =>
-    serveSettings(transport, {
-      values: {
-        task: { budget: { max_cost_usd: { enabled: true, amount: 5 } } },
-      },
-      sections: [{ id: "task", title: "Task", rows: [budgetRow] }],
-    }),
+    serveSettings(transport, { "task.budget.max_cost_usd.enabled": true }),
   );
 
   await screen.findByRole("heading", { name: "Settings" });
@@ -213,58 +149,45 @@ test("settings explains invalid disabled budgets and lets the user restore editi
 test("settings resets preserve another section's draft and saved override", async (t) => {
   const { user } = await setupSettings(t, (transport) =>
     serveSettings(transport, {
-      values: {
-        providers: { claude: { subagents: false } },
-        task: { budget: { max_cost_usd: { enabled: false, amount: 5 } } },
-        models: {
-          providers: {
-            claude: { model: "saved-model", reasoning_effort: "high" },
-          },
-        },
-      },
-      defaults: {
-        providers: { claude: { subagents: true } },
-        task: { budget: { max_cost_usd: { enabled: true, amount: 5 } } },
-        models: {
-          providers: { claude: { model: "", reasoning_effort: "default" } },
-        },
-      },
-      sections: [
-        taskSection,
-        modelSection("models.providers.claude", "Claude"),
-      ],
+      "task.worktree_branch_prefix": "team/",
+      "task.budget.max_cost_usd.enabled": true,
+      "models.providers.claude.model": "saved-model",
+      "models.providers.claude.reasoning_effort": "high",
     }),
   );
 
   await screen.findByRole("heading", { name: "Settings" });
-  const subagents = screen.getByRole("switch", { name: "Allow subagents" });
+
+  const prefix = screen.getByRole("textbox", {
+    name: "Worktree branch prefix",
+  });
 
   // Resetting Task must preserve another section's saved override and draft.
-  await user.click(screen.getByRole("tab", { name: "Models" }));
+  await user.click(screen.getByRole("tab", { name: "Model defaults" }));
   const model = screen.getByRole("textbox", { name: "Claude model" });
   await user.clear(model);
   await pasteText(user, model, "draft-model");
 
-  await user.click(screen.getByRole("tab", { name: "Task" }));
+  await user.click(screen.getByRole("tab", { name: "Task defaults" }));
   await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
 
-  assert.equal(subagents.getAttribute("aria-checked"), "true");
+  assert.equal((prefix as HTMLInputElement).value, "agent/");
 
   assert.equal(
     screen
       .getByRole("switch", { name: "Cost limit" })
       .getAttribute("aria-checked"),
-    "true",
+    "false",
   );
 
   assert.equal(screen.queryAllByRole("button", { name: /^Reset/ }).length, 0);
 
-  await user.click(screen.getByRole("tab", { name: /^Models/ }));
+  await user.click(screen.getByRole("tab", { name: /^Model defaults/ }));
   assert.equal((model as HTMLInputElement).value, "draft-model");
   assert.equal(screen.getAllByRole("button", { name: /^Reset/ }).length, 1);
 
   assert.equal(
-    screen.getByRole("combobox", { name: "Claude effort" }).textContent,
+    screen.getByRole("combobox", { name: "Claude reasoning" }).textContent,
     "high",
   );
 });
@@ -281,28 +204,7 @@ test("narrow settings show a group as one tab that reopens its last section", as
     vi.unstubAllGlobals();
   });
 
-  const provider = (id: string, title: string) => ({
-    id,
-    title,
-    group: "Providers",
-    rows: [
-      {
-        kind: "switch" as const,
-        path: `providers.${id}.subagents`,
-        label: `${title} subagents`,
-      },
-    ],
-  });
-
-  const { user } = await setupSettings(t, (transport) =>
-    serveSettings(transport, {
-      sections: [
-        { id: "task", title: "Task", rows: [budgetRow] },
-        provider("claude", "Claude"),
-        provider("codex", "Codex"),
-      ],
-    }),
-  );
+  const { user } = await setupSettings(t, serveSettings);
 
   await screen.findByRole("heading", { name: "Settings" });
   expect(screen.queryByRole("tab", { name: "Claude" })).toBeNull();
@@ -313,14 +215,14 @@ test("narrow settings show a group as one tab that reopens its last section", as
   await user.click(screen.getByRole("button", { name: "Codex" }));
   screen.getByRole("heading", { name: "Codex" });
 
-  await user.click(screen.getByRole("tab", { name: "Task" }));
+  await user.click(screen.getByRole("tab", { name: "Task defaults" }));
   await user.click(screen.getByRole("tab", { name: "Providers" }));
   screen.getByRole("heading", { name: "Codex" });
 });
 
 test("the service saves an export only when the host or browser can't, and never after a refusal", async (t) => {
   const { transport, user } = await setupSettings(t, (transport) => {
-    serveSettings(transport, { sections: [] });
+    serveSettings(transport);
     transport.handlers.app_export_settings = () => ({ document: "{}" });
 
     transport.handlers.app_save_settings_file = () => ({

@@ -840,6 +840,17 @@ test("a cold form receives each global list independently and follows one approv
   await lists();
   await until(() => c.catalogs.revision > 1);
   expect(await lists()).toEqual(["claude-project", undefined]);
+
+  // The settings page opens with the lists that are ready.
+  expect(await ui("app_get_settings", {})).toMatchObject({
+    section_input: {
+      catalogs: [
+        { provider: "claude", models: [choice("claude-global")] },
+        { provider: "codex", models: undefined },
+      ],
+    },
+  });
+
   slow.resolve([choice("codex-global")]);
   await until(() => c.catalogs.revision > 2);
   expect(await lists()).toEqual(["claude-project", "codex-global"]);
@@ -848,15 +859,6 @@ test("a cold form receives each global list independently and follows one approv
 
   const task = await start({ provider: undefined, model: "claude-global" });
   expect(task.provider).toBe("claude");
-
-  expect(await ui("get_settings", {})).toMatchObject({
-    section_input: {
-      catalogs: [
-        { provider: "claude", models: [choice("claude-global")] },
-        { provider: "codex", models: [choice("codex-global")] },
-      ],
-    },
-  });
 
   expect(models).toHaveBeenCalledExactlyOnceWith(
     expect.anything(),

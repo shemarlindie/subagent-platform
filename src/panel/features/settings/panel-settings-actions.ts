@@ -24,7 +24,7 @@ type PendingSetting = {
 };
 
 const readSettings = (context: SettingsContext) =>
-  context.tool<SettingsDocument>("get_settings", { catalog: "display" });
+  context.tool<SettingsDocument>("app_get_settings");
 
 /**
  * Rereads an open Settings page's warnings. The page keeps the values it opened
@@ -73,15 +73,7 @@ export class PanelSettingsActions {
     let result: Pick<SettingsPageDialog, "status" | "settings" | "error">;
 
     try {
-      const settings = await readSettings(context);
-
-      if (!Array.isArray(settings.sections)) {
-        throw new Error(
-          "Settings are unavailable in this preview or service version.",
-        );
-      }
-
-      result = { status: "ready", settings };
+      result = { status: "ready", settings: await readSettings(context) };
     } catch (error) {
       result = {
         status: "error",

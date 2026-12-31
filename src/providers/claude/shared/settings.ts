@@ -1,6 +1,6 @@
 import * as z from "zod";
 
-import type { SettingRow } from "../../../core/shared/settings/document-contract.ts";
+import type { SettingRow } from "../../../core/shared/settings/document-types.ts";
 import {
   settingSwitch,
   settingText,

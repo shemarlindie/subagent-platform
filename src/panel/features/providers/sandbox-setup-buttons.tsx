@@ -1,4 +1,4 @@
-import type { SandboxSetup } from "../../../core/shared/providers/sandbox-setup-contract.ts";
+import type { SandboxSetup } from "../../../core/shared/providers/types.ts";
 import {
   useController,
   useSnapshot,

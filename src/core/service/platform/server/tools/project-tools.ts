@@ -3,6 +3,7 @@ import { z } from "zod";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { folderDecision } from "../../../../shared/projects/folder-trust.ts";
 import { approvalChange } from "../../../../shared/projects/project-approval.ts";
+import { currentChatProject } from "../../../features/projects/chat-project.ts";
 import { browseProject } from "../../../features/projects/project-picker.ts";
 import { projectManager } from "../../../features/projects/projects.ts";
 import {
@@ -15,6 +16,7 @@ import {
   missingRepositories,
   taskId,
   tool,
+  type ToolContext,
 } from "./definition.ts";
 
 const projectName = z.string().trim().min(1).max(200);
@@ -44,6 +46,27 @@ async function trustTarget(c: Control, provider: string, path: string) {
   if (!trust) throw new Error("Folder trust is unavailable for this worker.");
 
   return { repository, trust, check };
+}
+
+/** The agent's reads of approved projects and the chat's own. */
+export function agentProjectTools({ c, owner, host }: ToolContext) {
+  return {
+    list_projects: tool({
+      readOnly: true,
+      description:
+        "List approved folders and linked worktrees without granting access. Pass an available checkout's repository to start_task. Skip missing folders. For linked worktrees, project names the main checkout, inherited means it supplies approval, and checkout_branch names the current branch when known. Only git: ready supports new worktrees. For an unapproved chat project, follow get_current_project's next_step.",
+      schema: z.strictObject({}),
+      run: () => c.projects?.listWithGit() ?? [],
+    }),
+    get_current_project: tool({
+      readOnly: true,
+      description:
+        "Find the current chat's project from host directory metadata and report its Git state. The registered field indicates whether the project is approved, including through a parent folder or main checkout. If false, follow next_step. This tool never grants access.",
+      schema: z.strictObject({}),
+      run: (_, { directory }) =>
+        currentChatProject(c, owner, directory, host.sessionProject),
+    }),
+  };
 }
 
 /** App-only tools for the user's registered projects. */

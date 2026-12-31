@@ -12,7 +12,6 @@ import {
 import { decodePanelToolResult } from "../../transports/event-decoding.ts";
 import { Controller } from "./controller.ts";
 import type {
-  Defaults,
   PanelData,
   Task,
   TaskList,
@@ -60,7 +59,7 @@ export const claudeWorker = (ready: boolean) => ({
       },
 });
 
-export const defaults: Defaults = settingsDefaults("claude");
+export const defaults = settingsDefaults("claude");
 
 export function task(
   id: string,

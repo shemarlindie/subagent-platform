@@ -187,10 +187,11 @@ Use `get_task` to find the workspace. Files may include later edits by others.
 Tools starting with `app_` are app-only. MCP hosts must hide them from the
 model. Authenticated raw service clients are trusted administrators.
 
-Model-visible tools may read settings and change ordinary defaults.
-`get_settings` marks user-only setting groups with `userOnly: true` in its
-schema. Changing those, manually registering folders, raising budgets, editing
-folder trust and deleting tasks need an app-only tool. See
+Model-visible tools may read settings and change ordinary defaults. The `schema`
+that `get_settings` returns gives field types, available choices, and bounds,
+and marks user-only groups with `userOnly: true`. Changing those, manually
+registering folders, editing folder trust and deleting tasks need an app-only
+tool. See
 [the app-only tools](../src/core/service/platform/server/tools/user-tools.ts).
 
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),

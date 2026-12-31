@@ -1,5 +1,5 @@
+import type { SettingsValues } from "../../../core/shared/settings/settings-schema.ts";
 import type {
-  Defaults,
   DelegateDialogRead,
   DialogReadStatus,
   NewTaskState,
@@ -10,7 +10,7 @@ import { errorMessage } from "../../shared/utils/error-message.ts";
 
 /** What one finished read supplies: settings defaults or snapshot fields. */
 export interface DelegateReadResult {
-  defaults?: Defaults;
+  defaults?: SettingsValues;
   snapshot?: Partial<Snapshot>;
 }
 
@@ -51,7 +51,7 @@ export function startDelegateReads(
 
   if (statuses.settings === "loading") {
     void context
-      .tool<{ values: Defaults }>("get_settings", { catalog: "omit" })
+      .tool<{ values: SettingsValues }>("get_settings", { catalog: "omit" })
       .then(
         ({ values }) => update("settings", "ready", { defaults: values }),
         failed("settings"),

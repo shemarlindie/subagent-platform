@@ -84,7 +84,7 @@ function firstFound(result: ReturnType<SettingsSearch["sectionResult"]>) {
 
 /** Every settings page, with how well it matches the search. */
 function settingsEntries(form: SettingsForm, search: SettingsSearch): Entry[] {
-  const providers = aboutProviders(form.settings.section_input?.providers);
+  const providers = aboutProviders(form.settings.section_input.providers);
   const { runtime } = form.settings;
 
   // A group, such as each provider's settings, shares one page.

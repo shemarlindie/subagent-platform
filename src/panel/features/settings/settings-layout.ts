@@ -5,6 +5,7 @@ import {
   type ModelScope,
   type ProseSetting,
   type SettingRow,
+  type SettingsDocument,
   type SettingSection,
 } from "../../../core/shared/settings/settings-document.ts";
 import { withSetting } from "../../../core/shared/settings/settings-schema.ts";
@@ -13,7 +14,6 @@ import {
   modelIdFits,
 } from "../../../core/shared/tasks/model.ts";
 import { scalarText } from "../../../core/shared/text.ts";
-import type { SettingsDocument } from "./types.ts";
 
 export type { HelpPart, ModelScope, ProseSetting, SettingRow, SettingSection };
 
@@ -169,16 +169,15 @@ export const helpText = (parts: HelpPart[] = []) =>
 export const helpId = (path: string) => `setting-${fieldName(path)}-help`;
 
 /**
- * The sections as the form's edits leave them. Older services supply the saved
- * sections only. Newer ones are rebuilt when edits change which defaults or
- * policy warnings the service would show.
+ * The sections as the form's edits leave them, rebuilt when edits change which
+ * defaults or policy warnings the service would show.
  */
 export function editedSections(
   { sections, section_input: input, values }: SettingsDocument,
   form: Values,
   initial: Values,
 ) {
-  if (!input || !differs(initial, form)) return sections;
+  if (!differs(initial, form)) return sections;
 
   return settingsSections({
     ...input,

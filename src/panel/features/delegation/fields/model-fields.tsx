@@ -3,13 +3,10 @@ import { useWatch, type UseFormReturn } from "react-hook-form";
 
 import { taggedModel } from "../../../../core/shared/providers/model-provider.ts";
 import { withEffortCap } from "../../../../core/shared/providers/policy.ts";
+import type { SettingsValues } from "../../../../core/shared/settings/settings-schema.ts";
 import { reasoningLevels } from "../../../../core/shared/tasks/reasoning.ts";
 import { useController } from "../../../app/state/controller-context.tsx";
-import type {
-  Defaults,
-  DialogReadStatus,
-  Worker,
-} from "../../../app/state/types.ts";
+import type { DialogReadStatus, Worker } from "../../../app/state/types.ts";
 import { Button } from "../../../shared/components/button/button.tsx";
 import { AsyncControl } from "../../../shared/forms/async-control.tsx";
 import { Field } from "../../../shared/forms/fields.tsx";
@@ -29,7 +26,7 @@ import { ModelAutocomplete } from "./model-autocomplete.tsx";
 interface ModelFieldsProps {
   form: UseFormReturn<DelegateValues>;
   worker: TaskWorker;
-  defaults: Defaults;
+  defaults: SettingsValues;
   workers: Worker[];
   catalog: string;
   settings: DialogReadStatus;

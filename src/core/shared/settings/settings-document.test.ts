@@ -1,0 +1,83 @@
+import { expect, test } from "vitest";
+
+import { settingsSections } from "./settings-document.ts";
+
+test("speed stays selectable while the catalog is unavailable", () => {
+  const path = "models.providers.codex.speed";
+
+  for (const speed of ["default", "fast"]) {
+    const sections = settingsSections({
+      providers: ["codex"],
+      catalogs: [],
+      values: { models: { providers: { codex: { speed } } } },
+    });
+
+    const rows = sections.flatMap((section) => section.rows);
+    const menu = rows.find((row) => row.kind === "select" && row.path === path);
+
+    expect(menu?.kind === "select" && menu.options).toContainEqual(
+      expect.objectContaining({ value: speed }),
+    );
+  }
+});
+
+test("a worker problem joins the setting's policy warning and offers its setup", () => {
+  const path = "providers.codex.permission_profile";
+
+  const sandboxSetup = {
+    provider: "codex",
+    options: [{ value: "elevated", label: "Set up sandbox" }],
+  };
+
+  const sections = settingsSections({
+    values: { providers: { codex: { permission_profile: "ask" } } },
+    providers: ["codex"],
+    catalogs: [
+      {
+        provider: "codex",
+        policy: {
+          managed: true,
+          blocked: [{ value: "ask", reason: "Blocked by policy." }],
+          notes: [],
+        },
+      },
+    ],
+    warnings: { [path]: "No sandbox." },
+    sandboxSetups: { [path]: sandboxSetup },
+  });
+
+  const row = sections
+    .flatMap((section) => section.rows)
+    .find((r) => r.kind === "select" && r.path === path);
+
+  expect(row).toMatchObject({
+    warning: expect.stringMatching(/Blocked by policy\..+ No sandbox\.$/),
+    sandboxSetup,
+  });
+});
+
+test("an unavailable sandbox can only be turned off", () => {
+  const path = "providers.claude.sandbox";
+  const reason = "Unavailable on this worker.";
+
+  for (const on of [false, true]) {
+    const sections = settingsSections({
+      values: { providers: { claude: { sandbox: on } } },
+      providers: ["claude"],
+      catalogs: [],
+      unavailableSwitches: { [path]: reason },
+    });
+
+    const row = sections
+      .find((s) => s.id === "claude")
+      ?.rows.find((r) => r.kind === "switch" && r.path === path);
+
+    expect(row).toMatchObject(
+      on
+        ? { warning: expect.stringContaining(reason) }
+        : { lockedValue: false, help: [reason] },
+    );
+
+    if (on) expect(row).not.toHaveProperty("lockedValue");
+  }
+});

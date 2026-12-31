@@ -173,16 +173,8 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       );
     }
 
-    for (const name of ["get_settings", "update_settings"]) {
-      assert.ok(
-        tools.tools.find((tool) => tool.name === name)?.outputSchema?.properties
-          ?.values,
-        `${name} advertises its settings output schema`,
-      );
-    }
-
     const panelUri = (opener._meta as any).ui.resourceUri;
-    assert.equal(panelUri, "ui://subagent-platform/app-v13");
+    assert.equal(panelUri, "ui://subagent-platform/app-v14");
 
     const resources = await client.listResources();
 
@@ -1099,6 +1091,11 @@ test("MCP 2.0 serves tools/resources without webhook capabilities on the authent
     "fixture",
   );
 
+  assert.deepEqual(Object.keys(settings.json.result.structuredContent).sort(), [
+    "schema",
+    "values",
+  ]);
+
   const updated = await rpc("tools/call", {
     name: "update_settings",
     arguments: {
@@ -1120,7 +1117,12 @@ test("MCP 2.0 serves tools/resources without webhook capabilities on the authent
     },
   });
 
-  assert.ok(invalid.json.result?.isError || invalid.json.error);
+  assert.equal(invalid.json.result.isError, true);
+
+  assert.match(
+    invalid.json.result.content[0].text,
+    /set\.task\.budget\.max_cost_usd\.amount/,
+  );
 
   assert.ok(tools.json.result.tools.some((t: any) => t.name === "start_task"));
 

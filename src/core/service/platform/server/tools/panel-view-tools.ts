@@ -16,9 +16,19 @@ import { pendingUpdates } from "../../../features/tasks/conversation/parent-upda
 import { waitForUpdates } from "../../../features/tasks/conversation/updates.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
 import { missingCheckout } from "../../../features/workspaces/checkout.ts";
-import { panelTaskList } from "../../panel/panel-context.ts";
+import {
+  panelContextInput,
+  panelTaskList,
+  resolvePanelContext,
+} from "../../panel/panel-context.ts";
 import { wslPaths } from "../../wsl/windows-host.ts";
-import { taskId, taskListInput, tool } from "./definition.ts";
+import {
+  taskCursor,
+  taskId,
+  taskListInput,
+  tool,
+  type ToolContext,
+} from "./definition.ts";
 
 /**
  * A host that shows one account, or else a selected task's worker account. The
@@ -36,6 +46,20 @@ function planUsageFor(c: Control, settings: SharedSettings, selected?: string) {
   }
 
   return unavailable;
+}
+
+/** The agent's read of the panel's launch context. */
+export function agentPanelTools({ c, owner, host }: ToolContext) {
+  return {
+    get_panel_context: tool({
+      readOnly: true,
+      conversation: "panel",
+      description:
+        "Resolve panel defaults for repository, revision and conversation from explicit arguments, host_directory or this conversation's history. task_id selects an owned task. null conversation_id means all conversations. Never registers a project or starts work. For approval guidance, use get_current_project.",
+      schema: panelContextInput,
+      run: (a) => resolvePanelContext(c, owner, a, host.sessionProject),
+    }),
+  };
 }
 
 /**
@@ -93,11 +117,7 @@ export function panelViewTools(
     position: z.number().int().positive(),
   });
 
-  const cursor = taskId.extend({
-    after: z.number().int().nonnegative().default(0),
-  });
-
-  const chat = cursor.extend({
+  const chat = taskCursor.extend({
     from: z.string().min(1).optional(),
     to: z.string().min(1).optional(),
     older: z.boolean().default(false),
@@ -108,7 +128,7 @@ export function panelViewTools(
   const view = z.strictObject({
     list: list.schema,
     chat: chat.optional(),
-    activity: cursor.optional(),
+    activity: taskCursor.optional(),
     pending: z.strictObject({ conversation_id: z.string().min(1) }).optional(),
   });
 

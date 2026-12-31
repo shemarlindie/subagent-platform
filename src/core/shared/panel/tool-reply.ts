@@ -1,3 +1,5 @@
+import * as z from "zod";
+
 import { SendRejectedError } from "../tasks/conversation/send-errors.ts";
 import type { TaskDeletionReport } from "../tasks/deletion-contract.ts";
 import {
@@ -14,8 +16,11 @@ export type ToolReply = { result: unknown } | ToolFailure;
 
 /** Keep only failure details the service can confirm. */
 export function toolFailure(error: unknown): ToolFailure {
+  // A Zod error's own message is JSON, so list its issues instead.
+  const invalid = error instanceof z.ZodError && z.prettifyError(error);
+
   return {
-    error: error instanceof Error ? error.message : String(error),
+    error: invalid || (error instanceof Error ? error.message : String(error)),
     ...(error instanceof SendRejectedError && { send_rejected: true }),
     ...(error instanceof PartialDeletionError && {
       deleted_task_ids: error.deletedTaskIds,

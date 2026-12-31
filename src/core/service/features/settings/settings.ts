@@ -14,7 +14,7 @@ import {
   providerDefinitions,
   providerSettingsFor,
 } from "../../../shared/providers/registry.ts";
-import type { SandboxSetup } from "../../../shared/providers/sandbox-setup-contract.ts";
+import type { SandboxSetup } from "../../../shared/providers/types.ts";
 import {
   resolveModelDefaults,
   resolveTaskTarget,
@@ -28,6 +28,7 @@ import { settingText } from "../../../shared/settings/setting-text.ts";
 import {
   settingsSections,
   unsupportedEffortWarning,
+  type SettingsDocument,
 } from "../../../shared/settings/settings-document.ts";
 import {
   hostSetting,
@@ -56,10 +57,6 @@ import { decodeStored } from "../../platform/database/decode.ts";
 import type { HostAdapter } from "../../platform/host/host-adapter.ts";
 import { activeRuntime } from "../../platform/wsl/windows-host.ts";
 import { userSettings } from "./schema.ts";
-import {
-  settingsReadOutputSchema,
-  settingsUpdateSchema,
-} from "./settings-tool-schemas.ts";
 
 type JsonSchema = Record<string, unknown> & {
   properties?: Record<string, JsonSchema>;
@@ -315,14 +312,15 @@ export class Settings {
         .join(" ");
     }
 
-    return settingsReadOutputSchema.parse({
-      schema,
+    const document: SettingsDocument = {
       values,
       defaults: this.shown(this.defaults(host), groups),
       sections,
       section_input: sectionInput,
       runtime: activeRuntime(),
-    });
+    };
+
+    return { schema, ...document };
   }
 
   /** Saves a partial update. */
@@ -332,7 +330,14 @@ export class Settings {
     host: SettingsHost,
     authority: InputAuthority = "user",
   ) {
-    const { set } = settingsUpdateSchema().parse(input);
+    const { set } = z
+      .strictObject({
+        set: settingsPatchSchema().refine(
+          (patch) => settingPaths(patch).length > 0,
+          "Set at least one setting",
+        ),
+      })
+      .parse(input);
 
     const paths = settingPaths(set);
 

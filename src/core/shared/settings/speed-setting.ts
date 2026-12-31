@@ -3,7 +3,7 @@ import { catalogEntry } from "../providers/policy.ts";
 import { allSpeeds, STANDARD_SPEED } from "../providers/speed.ts";
 import type { ModelChoice } from "../providers/types.ts";
 import { scalarText, titleCase } from "../text.ts";
-import type { SettingRow } from "./document-contract.ts";
+import type { SettingRow } from "./document-types.ts";
 import { modelScopePath } from "./model-defaults.ts";
 import { settingAt } from "./setting-path.ts";
 

@@ -1,11 +1,7 @@
 import { resolveTaskTarget } from "../../../core/shared/settings/model-defaults.ts";
+import type { SettingsValues } from "../../../core/shared/settings/settings-schema.ts";
 import { selectedTask } from "../../app/state/selectors.ts";
-import type {
-  Defaults,
-  Project,
-  Snapshot,
-  Worker,
-} from "../../app/state/types.ts";
+import type { Project, Snapshot, Worker } from "../../app/state/types.ts";
 import { projectApproved } from "../projects/selectors.ts";
 import type { DelegateValues } from "./delegate-values.ts";
 
@@ -88,7 +84,7 @@ export type DraftOwner = { target: string; provider: string };
 /** A draft can remember a model’s worker before its profile and settings load. */
 export function taskWorker(
   { profile, model }: Pick<DelegateValues, "profile" | "model">,
-  defaults: Defaults | undefined,
+  defaults: SettingsValues | undefined,
   workers: Worker[],
   previous?: DraftOwner,
 ): TaskWorker & { resolved?: DraftOwner } {

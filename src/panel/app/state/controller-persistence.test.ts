@@ -255,7 +255,7 @@ for (const kind of ["settings", "delegate"] as const) {
     });
 
     transport.handler = (name) => {
-      if (name === "get_settings") {
+      if (name.endsWith("get_settings")) {
         return reads++ === 0 ? firstRead.promise : retryRead.promise;
       }
 

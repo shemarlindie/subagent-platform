@@ -1,6 +1,6 @@
+import type { SettingsDocument } from "../../../core/shared/settings/settings-document.ts";
 import type { Controller } from "../../app/state/controller.ts";
 import { changes, type Values } from "./settings-layout.ts";
-import type { SettingsDocument } from "./types.ts";
 
 /** Warning refreshes keep the opening values. An import starts a new baseline. */
 export type SavedSettings = {

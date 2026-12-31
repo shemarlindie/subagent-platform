@@ -1,13 +1,8 @@
 import { z } from "zod";
 
-import { attachmentsSchema } from "../../../../shared/attachments/model.ts";
 import { maxPathLength } from "../../../../shared/filesystem/path-limit.ts";
 import { MAX_MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.ts";
-import {
-  budgetRaiseSchema,
-  deliveries,
-  type InputAuthority,
-} from "../../../../shared/tasks/model.ts";
+import type { InputAuthority } from "../../../../shared/tasks/model.ts";
 import { Control } from "../../../features/tasks/runtime/control.ts";
 import { archivedFilters } from "../../../features/tasks/storage/task-rows.ts";
 import type { HostAdapter } from "../../host/host-adapter.ts";
@@ -17,6 +12,12 @@ import type { HostAdapter } from "../../host/host-adapter.ts";
  * field fails instead of being dropped.
  */
 export const taskId = z.strictObject({ task_id: z.string() });
+
+/** A read of a task's events after a cursor. */
+export const taskCursor = taskId.extend({
+  after: z.number().int().nonnegative().default(0),
+});
+
 export const deletionConfirmation = z.string().regex(/^[0-9a-f]{64}$/);
 
 export const missingRepositories = z
@@ -35,32 +36,6 @@ export const taskListInput = z.strictObject({
   conversation_id: z.string().nullable().optional(),
   repository: z.string().optional(),
   archived: archivedFilter,
-});
-
-export const queuedMessage = taskId.extend({ message_id: z.string().max(200) });
-
-export const messageInput = taskId.extend({
-  request_id: z
-    .string()
-    .min(1)
-    .max(200)
-    .optional()
-    .describe(
-      "Reuse the same ID and payload when retrying an uncertain send. Accepted sends are deduplicated across service restarts.",
-    ),
-  message: z.string().min(1).max(20000),
-  delivery: z
-    .enum(deliveries)
-    .default("steer")
-    .describe(
-      "steer (default): the running turn takes it at its next tool boundary without stopping. queue: it waits for a turn of its own. interrupt: stops the running turn and starts the next one with this message and any pending steers. On an idle task, each starts the next turn. A task waiting for input cannot be steered. Answer it with respond or queue the message.",
-    ),
-  budget: budgetRaiseSchema
-    .optional()
-    .describe(
-      "Raise the task's total cost limit above the amount already spent, or set max_cost_usd to null to remove it.",
-    ),
-  attachments: attachmentsSchema,
 });
 
 /** Request metadata supplied by the transport, separate from tool arguments. */

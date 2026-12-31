@@ -1,6 +1,6 @@
 import { act, screen } from "@testing-library/react";
 
-import { budgetRow, serveSettings } from "../../panel-test-support.ts";
+import { serveSettings } from "../../panel-test-support.ts";
 import type { Mounted } from "../base-state.ts";
 import type { Scenario } from "./scenario.ts";
 
@@ -51,12 +51,7 @@ export const typingScenarios: Scenario[] = [
     label: "A keystroke in a settings field",
     group: "Typing",
     prepare: async ({ controller, transport, user }) => {
-      serveSettings(transport, {
-        values: {
-          task: { budget: { max_cost_usd: { enabled: true, amount: 5 } } },
-        },
-        sections: [{ id: "task", title: "Task", rows: [budgetRow] }],
-      });
+      serveSettings(transport, { "task.budget.max_cost_usd.enabled": true });
 
       await act(() => controller.settings());
       await user.click(await screen.findByRole("spinbutton"));

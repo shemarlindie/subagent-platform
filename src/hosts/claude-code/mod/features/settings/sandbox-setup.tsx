@@ -1,4 +1,4 @@
-import type { SandboxSetup } from "../../../../../core/shared/providers/sandbox-setup-contract.ts";
+import type { SandboxSetup } from "../../../../../core/shared/providers/types.ts";
 import { setupButtons } from "../../../../../panel/features/providers/sandbox-setup-actions.ts";
 import { Action } from "../../ui/action.tsx";
 import { Actions } from "../../ui/actions.tsx";

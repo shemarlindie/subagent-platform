@@ -9,10 +9,6 @@ import { exportSettings, importSettings } from "./settings-transfer.ts";
 const exported = (settings: Record<string, unknown>, format = 2) =>
   JSON.stringify({ format, version: "0.0.0", settings });
 
-const costLimit = (enabled: boolean, amount: number) => ({
-  set: { task: { budget: { max_cost_usd: { enabled, amount } } } },
-});
-
 test("an export restores every saved default on another owner", () => {
   const settings = transferSettings();
 
@@ -50,7 +46,15 @@ test("an export restores every saved default on another owner", () => {
     settings.values("source", testHost),
   );
 
-  settings.update("source", costLimit(false, 17), testHost);
+  settings.update(
+    "source",
+    {
+      set: {
+        task: { budget: { max_cost_usd: { enabled: false, amount: 17 } } },
+      },
+    },
+    testHost,
+  );
 
   importSettings(
     settings,
@@ -142,20 +146,4 @@ test("an import rejects text that isn't a usable export", () => {
     settings.values("owner", testHost).task.worker_profile,
     "implementer",
   );
-});
-
-test("a fresh source restores the default cost limit", () => {
-  const settings = transferSettings();
-
-  settings.update("target", costLimit(true, 99), testHost);
-
-  importSettings(
-    settings,
-    "target",
-    exportSettings(settings, "source", testHost),
-    testHost,
-  );
-
-  const { budget } = settings.values("target", testHost).task;
-  assert.deepEqual(budget.max_cost_usd, { enabled: false, amount: 5 });
 });
