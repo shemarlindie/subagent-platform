@@ -29,7 +29,7 @@ export function HandoffForm({ dialog }: { dialog: HandoffDialog }) {
 /** Confirms deleting a task, with a choice to delete the provider's session too. */
 export function DeleteForm({ dialog }: { dialog: DeleteDialog }) {
   const { controller, host } = view();
-  const ids = [dialog.task.id];
+  const selection = { task_ids: [dialog.task.id] };
 
   const includeSession = dialogField("delete", "deleteAgentTask", false);
 
@@ -37,7 +37,7 @@ export function DeleteForm({ dialog }: { dialog: DeleteDialog }) {
 
   const remove = () =>
     controller.submit(
-      () => deleteTasks(controller, ids, review),
+      () => deleteTasks(controller, selection, review),
       () => controller.selection.back(),
     );
 

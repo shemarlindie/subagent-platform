@@ -8,6 +8,7 @@ import { pendingWork } from "../../../../core/shared/tasks/pending-work.ts";
 import type { Controller } from "../../../app/state/controller.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { sessionAlreadyRemoved } from "./session-already-removed.ts";
+import { TaskChangeError } from "./task-batches.ts";
 
 /** Apply confirmed deletions even if project cleanup fails or the dialog has closed. */
 export async function reconcileDeletion<T>(
@@ -29,9 +30,15 @@ export async function reconcileDeletion<T>(
   }
 }
 
+/**
+ * Tasks by ID. With `archived_only`, the service refuses if any isn't archived.
+ * Leave it out otherwise, because an older service rejects the field.
+ */
+export type TaskSelection = { task_ids: string[]; archived_only?: true };
+
 /** Tasks by ID, or every task of a project. */
 export type DeletionSelection =
-  string[] | { repository: string } | { missing: string[] };
+  TaskSelection | { repository: string } | { missing: string[] };
 
 /** Users can always opt out when a refresh makes session deletion unavailable. */
 export function sessionDeletionOption(
@@ -63,7 +70,7 @@ export async function readDeletionPreview(
   includeSession: boolean,
 ): Promise<TaskDeletionPreview> {
   const result = await controller.tool<unknown>("app_preview_task_deletion", {
-    ...(Array.isArray(selection) ? { task_ids: selection } : selection),
+    ...selection,
     delete_agent_task: includeSession,
   });
 
@@ -87,7 +94,7 @@ type DeletionReview = {
 /** Delete only the reviewed selection. A failed request needs a fresh preview. */
 export async function deleteTasks(
   controller: Tools,
-  ids: string[],
+  selection: TaskSelection,
   { includeSession, confirmation, reload }: DeletionReview,
 ) {
   if (!confirmation) {
@@ -96,13 +103,13 @@ export async function deleteTasks(
 
   try {
     await controller.tool("app_delete_tasks", {
-      task_ids: ids,
+      ...selection,
       delete_agent_task: includeSession,
       confirmation,
     });
   } catch (error) {
     reload();
-    throw error;
+    throw new TaskChangeError({ error });
   }
 }
 

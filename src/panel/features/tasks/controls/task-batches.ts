@@ -28,7 +28,7 @@ export type TaskBatchFailure = { count: number; error: unknown };
 
 /** A failed write stays visible when the recovery read clears connection errors. */
 export class TaskChangeError extends Error {
-  constructor({ error }: TaskBatchFailure) {
+  constructor({ error }: Pick<TaskBatchFailure, "error">) {
     super(errorMessage(error), { cause: error });
   }
 }

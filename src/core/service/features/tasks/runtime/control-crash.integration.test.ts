@@ -96,12 +96,11 @@ test.each(["empty", "interrupt and send"])(
         await cleanLater(resumed);
         assert.equal(worker.setSessionArchived.mock.calls.length, 0);
 
-        for (const project of [undefined, failed.repository]) {
+        for (const scope of [[t.id], failed.repository]) {
           const preview = await resumed.taskDeletionPreview(
             "alice",
-            [t.id],
+            scope,
             false,
-            project,
           );
 
           assert.equal(preview.tasks[0]?.worktree, failed.workspace);
