@@ -241,7 +241,6 @@ export class TaskActions {
       );
 
     return changeQueue(this.context, task, () => edit(previous, message), {
-      changed: () => previous !== message,
       label: () => `Edited ${quote(previous)}`,
       undo: () => edit(message, previous),
     });
@@ -377,43 +376,28 @@ export class TaskActions {
     let removed: QueuePlacement[] = [];
     const messages = () => task.queue.filter((m) => targets.includes(m.id));
 
-    const remove = async () => {
-      const error = await this.runQueue<QueueRemoval>(
+    const remove = () =>
+      this.runQueue<QueueRemoval>(
         task.id,
         "remove_queued_messages",
         { message_ids: targets },
         (current) => withoutQueuedMessages(current, targets),
         (saved) => {
           removed = saved.removed;
+          targets = removed.map((m) => m.message_id);
         },
       );
 
-      if (error) return error;
-      if (!removed.length) return "Those messages are no longer queued.";
-      targets = removed.map((m) => m.message_id);
-
-      return undefined;
-    };
-
-    const restore = async () => {
-      let restored: string[] = [];
-
-      const error = await this.runQueue<QueueRestore>(
+    const restore = () =>
+      this.runQueue<QueueRestore>(
         task.id,
         "restore_queued_messages",
         { messages: removed },
         undefined,
         (saved) => {
-          restored = saved.restored;
+          targets = saved.restored;
         },
       );
-
-      if (error) return error;
-      if (!restored.length) return "Those messages were already restored.";
-      targets = restored;
-
-      return undefined;
-    };
 
     return changeQueue(this.context, task, remove, {
       label: () => label(messages()),
@@ -433,11 +417,11 @@ export class TaskActions {
     received?: (saved: T) => void,
   ) {
     const confirmed = (saved: T) => {
-      received?.(saved);
-
       this.confirm(saved, (current) =>
         update ? update(current, saved) : current,
       );
+
+      received?.(saved);
     };
 
     return this.run(

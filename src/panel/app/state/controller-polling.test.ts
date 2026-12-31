@@ -662,10 +662,7 @@ test.for(["title", "queued message"])(
 
       const saved = rename
         ? { ...original, title: value }
-        : {
-            ...original,
-            queue: [{ ...message, message: value }],
-          };
+        : { ...original, queue: [{ ...message, message: value }] };
 
       transport.tasks = [saved];
 

@@ -50,7 +50,7 @@ export function agentQueueTools({ c, owner, authority }: ToolContext) {
     }),
     remove_queued_messages: tool({
       description:
-        "Withdraw queued messages before their turns start, whoever sent them. Read the queue with get_task and pass the exact IDs the user means. To clear it, pass every ID you read. Later messages stay. A list of several skips messages that already left the queue. To undo, pass the returned removed list to restore_queued_messages.",
+        "Withdraw queued messages before their turns start, whoever sent them. Read the queue with get_task and pass the exact IDs the user means. To clear it, pass every ID you read. Later messages stay. Skips IDs that already left the queue, and fails if none remain. To undo, pass the returned removed list to restore_queued_messages.",
       schema: taskId.extend({
         message_ids: z.array(messageId).min(1).max(1000),
       }),
@@ -66,7 +66,7 @@ export function agentQueueTools({ c, owner, authority }: ToolContext) {
     }),
     restore_queued_messages: tool({
       description:
-        "Put removed queued messages back at zero-based positions with their text and sender. Messages that were sent or restored since are left out of the returned restored list. Restoring never starts a turn, so a task that isn't busy keeps its queue paused. An archived task is unarchived.",
+        "Put removed queued messages back at zero-based positions with their text and sender. Returns restored, the IDs that went back, and fails if none can. Restoring never starts a turn, so a task that isn't busy keeps its queue paused. An archived task is unarchived.",
       schema: taskId.extend({
         messages: z
           .array(z.strictObject({ message_id: messageId, index: position }))

@@ -11,7 +11,11 @@ import type { PlanUsage } from "../../../shared/providers/plan-usage.ts";
 import { panelSettingsDefaults } from "../../../shared/settings/settings-schema.ts";
 import { SendRejectedError } from "../../../shared/tasks/conversation/send-errors.ts";
 import type { Task } from "../../../shared/tasks/model.ts";
-import type { QueueRemoval } from "../../../shared/tasks/queue-state.ts";
+import type {
+  QueuePlacement,
+  QueueRemoval,
+  QueueRestore,
+} from "../../../shared/tasks/queue-state.ts";
 import type {
   PanelTask,
   TaskSummary,
@@ -566,13 +570,9 @@ test("undo restores removed queued messages with their identity, and never start
     message: "Edited parent note",
   });
 
-  const queued = () =>
-    store
-      .get(t.id, "alice")
-      .queue.map((m) => [m.id, m.message, m.from, m.original]);
-
+  const queued = () => store.get(t.id, "alice").queue;
   const before = queued();
-  expect(before[0]?.[3]).toBe("From parent");
+  expect(before[0]?.original).toBe("From parent");
 
   const remove = (...ids: string[]) =>
     parent<QueueRemoval>("remove_queued_messages", {
@@ -580,18 +580,24 @@ test("undo restores removed queued messages with their identity, and never start
       message_ids: ids,
     });
 
-  const restore = (messages: unknown) =>
-    parent("restore_queued_messages", { task_id: t.id, messages });
+  const restore = (messages: QueuePlacement[]) =>
+    parent<QueueRestore>("restore_queued_messages", {
+      task_id: t.id,
+      messages,
+    });
 
   await remove(first);
   await expect(remove(first)).rejects.toThrow(/no longer queued/);
 
-  // A message the user never removed can't be made up.
-  await restore([
+  // Only a removed message goes back, and only once.
+  const { restored } = await restore([
+    { message_id: first, index: 0 },
     { message_id: first, index: 0 },
     { message_id: "msg_made_up", index: 0 },
     { message_id: second, index: 0 },
   ]);
+
+  expect(restored).toEqual([first]);
 
   expect(queued()).toEqual(before);
   expect(store.get(t.id, "alice").queue_paused).toBeUndefined();
@@ -607,7 +613,7 @@ test("undo restores removed queued messages with their identity, and never start
     { message_id: second, index: 1 },
   ]);
 
-  expect(queued().map(([id]) => id)).toEqual([later]);
+  expect(queued().map((m) => m.id)).toEqual([later]);
   await remove(later);
 
   await user("app_respond", {

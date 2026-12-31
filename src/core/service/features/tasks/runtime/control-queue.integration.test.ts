@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { expect, test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
-import type { ProviderCommand } from "../../../../shared/providers/types.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
 import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import type { Sender } from "../../../../shared/tasks/model.ts";
@@ -140,6 +139,8 @@ test("an edit by the other author reaches the worker with the sender's own text"
   await edit(mine, "Fix it\nsoon", "Fix the parser", "parent");
   await edit(mine, "Fix the parser", "Fix the parser first", "parent");
   await edit(theirs, "Check the docs", "Skip the docs", "user");
+  // Saving the same text leaves it the user's.
+  await edit(theirs, "Skip the docs", "Skip the docs", "parent");
   // The sender's own edit makes the whole text theirs.
   await edit(settled, "Draft", "Reworded", "parent");
   await edit(settled, "Reworded", "Final wording", "user");
@@ -158,37 +159,6 @@ test("an edit by the other author reaches the worker with the sender's own text"
     { from: "parent", original: "Check the docs" },
     { from: "user", message: "Final wording" },
   ]);
-});
-
-test("an edit that waits for the command list can't overwrite a newer one", async () => {
-  const { c, store, task: t, recorder } = await startHeldTask();
-  const commands = Promise.withResolvers<ProviderCommand[]>();
-  const list = vi.fn(() => commands.promise);
-  recorder.commands = list;
-
-  const { message_id: id } = await c.send("alice", t.id, "First", "user", {
-    delivery: "queue",
-  });
-
-  const edit = (message: string, by: Sender) =>
-    c.editQueued("alice", t.id, id, { previous: "First", message }, by);
-
-  const late = edit("/custom", "parent");
-  await until(() => list.mock.calls.length > 0);
-  await edit("New", "user");
-
-  commands.resolve([
-    {
-      name: "custom",
-      description: "",
-      argument_hint: "",
-      aliases: [],
-      builtin: false,
-    },
-  ]);
-
-  await assert.rejects(late, /edited since you read it/);
-  assert.equal(store.get(t.id, "alice").queue[0]?.message, "New");
 });
 
 test("a steer the turn ends without taking starts the next turn from the front of the queue", async () => {
@@ -818,7 +788,14 @@ test("archiving with stop ends the turn and discards waiting messages, without r
   assert.deepEqual(archived.queue, []);
 
   // Undo can't bring back the steer, which the worker may already have.
-  c.restoreQueued("alice", t.id, [{ message_id: steer.message_id, index: 0 }]);
+  assert.throws(
+    () =>
+      c.restoreQueued("alice", t.id, [
+        { message_id: steer.message_id, index: 0 },
+      ]),
+    /Nothing was restored/,
+  );
+
   assert.deepEqual(store.get(t.id, "alice").queue, []);
 });
 

@@ -58,6 +58,7 @@ export function QueuedMessageRow({
 
   const save = async () => {
     const text = draft?.trim();
+    if (draft === base || text === base) return cancel();
     if (!text) return;
 
     const saved = await act((task) =>

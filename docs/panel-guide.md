@@ -123,10 +123,10 @@ task's message box:
   edit, reorder or remove queued messages in the Codex panel, or ask in chat in
   either app. The [10-message limit](mcp-reference.md#waiting-message-limit)
   includes pending steers.
-- If your parent agent edits a message you queued, the worker also sees your
-  original text, except with a slash command.
-- Interrupting a task pauses its queue. Choose **Resume**, ask in chat to resume
-  it, or send another message.
+- When you or your parent agent edits the other's message, the worker sees both
+  versions, except with a slash command.
+- Interrupting a task pauses its queue. Choose **Resume**, ask in chat, or send
+  another message.
 - Changing an idle task's [cost limit](configuration.md#cost-limits) doesn't
   restart it. Send a follow-up or ask Claude Code to continue.
 

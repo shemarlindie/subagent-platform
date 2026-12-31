@@ -1,34 +1,17 @@
 import type { QueuedMessage, Sender, TaskView } from "./model.ts";
 
 /** What a queue change returns: enough to see its effect without the whole task. */
-export type QueueState = Pick<
-  TaskView,
-  | "id"
-  | "status"
-  | "turn"
-  | "updated_at"
-  | "queue"
-  | "queue_paused"
-  | "pending_steers"
->;
-
-export const queueState = ({
-  id,
-  status,
-  turn,
-  updated_at,
-  queue,
-  queue_paused,
-  pending_steers,
-}: TaskView): QueueState => ({
-  id,
-  status,
-  turn,
-  updated_at,
-  queue,
-  queue_paused,
-  pending_steers,
+export const queueState = (task: TaskView) => ({
+  id: task.id,
+  status: task.status,
+  turn: task.turn,
+  updated_at: task.updated_at,
+  queue: task.queue,
+  queue_paused: task.queue_paused,
+  pending_steers: task.pending_steers,
 });
+
+export type QueueState = ReturnType<typeof queueState>;
 
 /** Where a removed queued message goes back. */
 export type QueuePlacement = { message_id: string; index: number };
@@ -46,9 +29,8 @@ export type QueueRestore = QueueState & { restored: string[] };
 export type QueuedEdit = { previous: string; message: string };
 
 /**
- * The queued message with its new text, or as it was if the text is the same.
- * The sender stays, and their own text is kept while the other author's edit
- * replaces it.
+ * The queued message with its new text. The sender stays, and their own text is
+ * kept while the other author's edit replaces it.
  */
 export function editedMessage(
   m: QueuedMessage,
@@ -66,4 +48,59 @@ export function editedMessage(
   const theirs = by === m.from || message === original;
 
   return { ...m, message, original: theirs ? undefined : original };
+}
+
+/** The queue with a message at `index`. Steers the worker already has come first. */
+export function withMessageAt(
+  queue: readonly QueuedMessage[],
+  m: QueuedMessage,
+  index: number,
+) {
+  const first = queue.filter((q) => q.recorded).length;
+  const at = m.recorded ? Math.min(index, first) : Math.max(index, first);
+
+  return queue.toSpliced(at, 0, m);
+}
+
+/** The listed messages still in the queue, or every one without a list, and their places. */
+export function removableMessages(
+  queue: readonly QueuedMessage[],
+  ids?: readonly string[],
+) {
+  const messages = queue.filter((m) => !ids || ids.includes(m.id));
+
+  if (ids && !messages.length) {
+    throw new Error("Nothing was removed because it's no longer queued.");
+  }
+
+  if (messages.some((m) => m.submission === "uncertain")) {
+    throw new Error("Resolve the message's delivery first.");
+  }
+
+  const placements: QueuePlacement[] = messages.map((m) => ({
+    message_id: m.id,
+    index: queue.indexOf(m),
+  }));
+
+  return { messages, placements };
+}
+
+/** The removed messages that can go back, each once and in queue order. */
+export function restorableMessages(
+  removed: ReadonlyMap<string, QueuedMessage>,
+  placements: readonly QueuePlacement[],
+) {
+  const places = new Map(placements.map((p) => [p.message_id, p.index]));
+
+  const restorable = [...places].flatMap(([id, index]) => {
+    const m = removed.get(id);
+
+    return m ? [{ m, index }] : [];
+  });
+
+  if (!restorable.length) {
+    throw new Error("Nothing was restored. Only removed messages can go back.");
+  }
+
+  return restorable.toSorted((a, b) => a.index - b.index);
 }

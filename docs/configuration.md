@@ -149,8 +149,7 @@ after approval. Unlisted IDs can still run.
 Some models offer speeds faster than Standard, such as Fast, which cost more. A
 task uses the first of these that applies:
 
-1. The task's own `speed`. An agent sets it, or changes it for the next turn,
-   only when you ask.
+1. The task's own `speed`. An agent sets it only when you ask for one.
 2. The provider's default, `models.providers.<provider>.speed`.
 3. Your Codex or Claude Code settings. Claude tasks read `fastMode` only when
    **Use Claude Code settings** is on.

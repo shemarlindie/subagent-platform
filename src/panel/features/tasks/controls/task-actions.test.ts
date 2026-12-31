@@ -307,12 +307,11 @@ test("Clear's Undo and Redo cover only the messages the service changed", async 
   const { actions, context, entries } = setup();
   context.patch({ tasks: [all] });
 
-  // Chat removed B before the clear, restored A before the undo, and removed
-  // the rest before the redo.
+  // Chat removed B before the clear and restored A before the undo.
   context.tool
     .mockResolvedValueOnce({ ...queued(), removed })
     .mockResolvedValueOnce({ ...queued("a", "c", "d"), restored: ["c", "d"] })
-    .mockResolvedValueOnce({ ...queued("a"), removed: [] });
+    .mockResolvedValueOnce({ ...queued("a"), removed: removed.slice(1) });
 
   await actions.clearQueue(all);
   const [entry] = entries;
@@ -320,7 +319,7 @@ test("Clear's Undo and Redo cover only the messages the service changed", async 
   assert.equal(entry.label, "Cleared 3 queued messages");
   await entry.undo();
   assert.equal(entry.label, "Cleared 2 queued messages");
-  await expect(entry.redo()).rejects.toThrow("no longer queued");
+  await entry.redo();
 
   expect(context.tool.mock.calls).toEqual([
     [
@@ -337,6 +336,15 @@ test("Undo and Redo move a message back to where the service found it", async ()
   const shown = queued("a", "b", "c");
   context.patch({ tasks: [shown] });
 
+  // Chat had removed D, so C was already last.
+  context.tool.mockResolvedValueOnce({ ...shown, previous_index: 2 });
+
+  expect(
+    await actions.moveQueued(queued("a", "b", "c", "d"), "c", 3),
+  ).toBeUndefined();
+
+  expect(entries).toEqual([]);
+
   // Chat had already moved C up, and moved it to the front before the redo.
   context.tool
     .mockResolvedValueOnce({ ...queued("c", "a", "b"), previous_index: 1 })
@@ -350,20 +358,8 @@ test("Undo and Redo move a message back to where the service found it", async ()
   await expect(entry.redo()).rejects.toThrow("nothing left to change");
 
   expect(context.tool.mock.calls.map(([, args]) => args.index)).toEqual([
-    0, 1, 0,
+    3, 0, 1, 0,
   ]);
-});
-
-test("a move the service already had in place leaves nothing to undo", async () => {
-  const { actions, context, entries } = setup();
-  const shown = queued("a", "b", "c");
-  context.patch({ tasks: [shown] });
-
-  // Chat had removed C, so B was already last.
-  context.tool.mockResolvedValue({ ...queued("a", "b"), previous_index: 1 });
-
-  expect(await actions.moveQueued(shown, "b", 2)).toBeUndefined();
-  expect(entries).toEqual([]);
 });
 
 test("a refused or failed change leaves nothing to undo, and a failed undo rejects with its message", async () => {

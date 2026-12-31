@@ -1,12 +1,4 @@
-import {
-  and,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  max,
-  type SQL,
-} from "drizzle-orm";
+import { and, eq, isNotNull, isNull, max, type SQL } from "drizzle-orm";
 
 import type {
   QueuedMessage,
@@ -303,18 +295,20 @@ export class MessageStore {
     }
   }
 
-  /** Which of these messages left the queue and can go back. */
-  removed(taskId: string, ids: string[]) {
+  /** The messages removed from the queue that can go back, by id. */
+  removed(taskId: string) {
     const rows = this.orm
       .select()
       .from(taskMessages)
-      .where(
-        and(inState(taskId, "removed"), inArray(taskMessages.message_id, ids)),
-      )
+      .where(inState(taskId, "removed"))
       .all();
 
-    // The user declined to resend the others.
-    return rows.filter((row) => row.resend !== false).map(decodeQueued);
+    return new Map(
+      rows
+        // The user declined to resend these.
+        .filter((row) => row.resend !== false)
+        .map((row) => [row.message_id, decodeQueued(row)]),
+    );
   }
 
   /** Whether the user already decided about a steer's uncertain delivery. */

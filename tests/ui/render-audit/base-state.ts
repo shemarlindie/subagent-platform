@@ -1,13 +1,13 @@
 import { act } from "@testing-library/react";
 import { vi, type TestContext } from "vitest";
 
+import { previewQueueTool } from "../../../dev/panel/scenarios/queue-tools.ts";
 import type { MessageAttachment } from "../../../src/core/shared/attachments/model.ts";
 import { decodeEventEnvelope } from "../../../src/core/shared/events/decode.ts";
 import {
   chatItems,
   isChatEvent,
 } from "../../../src/core/shared/tasks/conversation/chat.ts";
-import type { QueuePlacement } from "../../../src/core/shared/tasks/queue-state.ts";
 import type { Task } from "../../../src/panel/app/state/types.ts";
 import { setup, task, type FakeTransport } from "../panel-test-support.ts";
 import { commits } from "./render-recorder.ts";
@@ -196,81 +196,24 @@ const COMMANDS = [
 
 /** Serves the tools the scenarios' actions call, changing the data as the service would. */
 function serveActions(transport: FakeTransport) {
-  const edit = (id: unknown, change: (task: Task) => Partial<Task>) => {
+  /** The preview tool changes the task it gets, so it works on a copy. */
+  const queueTool = (name: string) => (args: Record<string, unknown>) => {
     transport.tasks = transport.tasks.map((task) =>
-      task.id === id ? { ...task, ...change(task) } : task,
+      task.id === args.task_id ? { ...task } : task,
     );
 
-    return transport.tasks.find((task) => task.id === id);
-  };
+    const task = transport.tasks.find(({ id }) => id === args.task_id);
 
-  let removed: Task["queue"] = [];
+    return previewQueueTool(task, name, args);
+  };
 
   transport.handlers = {
     app_list_commands: () => ({ commands: COMMANDS }),
     app_record_timing: () => ({}),
-    app_send_message: (args) => {
-      edit(args.task_id, (task) => ({
-        queue: [
-          ...task.queue,
-          {
-            id: `q${task.queue.length + 1}`,
-            message: String(args.message),
-            from: "user",
-            delivery: "queue",
-          },
-        ],
-      }));
-
-      return {};
-    },
-    move_queued_message: (args) => {
-      let previous_index = -1;
-
-      const task = edit(args.task_id, ({ queue }) => {
-        previous_index = queue.findIndex(({ id }) => id === args.message_id);
-        const moved = [...queue];
-
-        moved.splice(Number(args.index), 0, ...moved.splice(previous_index, 1));
-
-        return { queue: moved };
-      });
-
-      return { ...task, previous_index };
-    },
-    remove_queued_messages: (args) => {
-      const ids = args.message_ids as string[];
-      let placements: QueuePlacement[] = [];
-
-      const task = edit(args.task_id, ({ queue }) => {
-        removed = queue.filter(({ id }) => ids.includes(id));
-
-        placements = removed.map((m) => ({
-          message_id: m.id,
-          index: queue.indexOf(m),
-        }));
-
-        return { queue: queue.filter(({ id }) => !ids.includes(id)) };
-      });
-
-      return { ...task, removed: placements };
-    },
-    restore_queued_messages: (args) => {
-      const placements = args.messages as QueuePlacement[];
-
-      const task = edit(args.task_id, ({ queue }) => {
-        const restored = [...queue];
-
-        for (const { message_id, index } of placements) {
-          const message = removed.find(({ id }) => id === message_id);
-          if (message) restored.splice(index, 0, message);
-        }
-
-        return { queue: restored };
-      });
-
-      return { ...task, restored: placements.map((p) => p.message_id) };
-    },
+    app_send_message: queueTool("app_send_message"),
+    move_queued_message: queueTool("move_queued_message"),
+    remove_queued_messages: queueTool("remove_queued_messages"),
+    restore_queued_messages: queueTool("restore_queued_messages"),
   };
 }
 

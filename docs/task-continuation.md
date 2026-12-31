@@ -53,9 +53,8 @@ These controls are in the Codex panel, for tasks that Codex works on:
 - **Codex may already have received a message:** choose **Send again** or
   **Don’t resend**. Later messages wait for your choice.
 - **Codex exited or didn't stop cleanly:** a command it started may still be
-  running. Check for one, then choose **Retry turn** or ask in chat to resume
-  the task's queue. Until then, the queue stays paused, and archiving the task
-  keeps its worktree.
+  running. Check for one, then choose **Retry turn**. Until then, the queue
+  stays paused, and archiving the task keeps its worktree.
 
 ## Updates and service handoff
 
