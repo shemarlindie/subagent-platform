@@ -8,13 +8,26 @@ import {
   missingRepositories,
   taskId,
   tool,
+  type ToolContext,
 } from "./definition.ts";
 
 const taskIds = z.array(z.string()).min(1).max(1000);
 
+/** The tool the agent and the panel share for archiving tasks as they are. */
+export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
+  return {
+    set_tasks_archived: tool({
+      description:
+        "Archive or restore tasks without messaging the worker. Archived tasks leave the task lists until restored or sent a message. Get exact IDs from list_tasks, and show the user the matches first if it's unclear which tasks they mean. For finished tasks, pass only those with status completed. Archiving skips tasks with pending work. To undo, pass only the returned task_ids, the tasks changed. unchanged lists tasks already as requested. sessions groups tasks by what happened to the worker's own session, without confirming child sessions: updated, pending while it continues in the background, failed, or skipped if it couldn't be changed from here. To retry failed sessions, repeat the call with only their task IDs. From cleanup.after, the service unpins the tasks, deletes staged visuals and removes the worktrees of the cleanup.worktrees tasks, unless they are in use or have uncommitted changes. Branches stay. Restoring doesn't bring back the pin or worktree.",
+      schema: z.strictObject({ task_ids: taskIds, archived: z.boolean() }),
+      run: (a) => c.archives.set(owner, a.task_ids, a.archived),
+    }),
+  };
+}
+
 /**
  * App-only tools for how the user keeps tasks: titles, speed, read state,
- * archive, pins and deletion.
+ * stopping and archiving, pins and deletion.
  */
 export function taskLifecycleTools(c: Control, owner: string) {
   return {
@@ -73,15 +86,11 @@ export function taskLifecycleTools(c: Control, owner: string) {
         return { task_ids: marked.map((t) => t.id) };
       },
     }),
-    app_set_tasks_archived: tool({
+    app_stop_and_archive_tasks: tool({
       description:
-        "User interface only: archive or unarchive tasks. Archived tasks leave the panel's task lists until unarchived or sent a message. Archiving skips tasks with pending work. With stop, it first stops their turns and discards waiting messages. A new turn or changed queue during the stop can still prevent archiving. After an hour, the service removes clean isolated worktrees and keeps their branches. It skips worktrees where a command may still be running. Returns task_ids, the tasks changed, and skipped.",
-      schema: z.strictObject({
-        task_ids: taskIds,
-        archived: z.boolean(),
-        stop: z.boolean().default(false),
-      }),
-      run: (a) => c.archives.set(owner, a.task_ids, a.archived, a.stop),
+        "User interface only: stop the tasks' turns, discard their waiting messages and archive them. A new turn or changed queue during the stop can still prevent archiving. Returns the same result as set_tasks_archived.",
+      schema: z.strictObject({ task_ids: taskIds }),
+      run: (a) => c.archives.set(owner, a.task_ids, true, true),
     }),
     app_set_task_pins: tool({
       description:

@@ -1,4 +1,7 @@
-import { archivable } from "../../../src/core/shared/tasks/archive.ts";
+import {
+  archiveBlocker,
+  type ArchiveResult,
+} from "../../../src/core/shared/tasks/archive.ts";
 import type { Task } from "../../../src/core/shared/tasks/model.ts";
 
 // Cover both Other archived tasks and a registered checkout's archive.
@@ -27,23 +30,23 @@ export function previewArchiveTool(
   });
 
   const archiving = !!args.archived;
+  const result: ArchiveResult = { task_ids: [], unchanged: [], skipped: [] };
 
-  const skipped =
-    archiving && !args.stop ? listed.filter((task) => !archivable(task)) : [];
+  for (const task of listed) {
+    const { id } = task;
+    const reason = archiving && !args.stop && archiveBlocker(task);
 
-  const changed = listed.filter((task) => !skipped.includes(task));
-  const at = new Date().toISOString();
+    if (reason) {
+      result.skipped.push({ task_id: id, reason });
+    } else if (archived.has(id) === archiving) {
+      result.unchanged.push(id);
+    } else {
+      if (archiving) archived.set(id, new Date().toISOString());
+      else archived.delete(id);
 
-  for (const task of changed) {
-    if (!archiving) {
-      archived.delete(task.id);
-    } else if (!archived.has(task.id)) {
-      archived.set(task.id, at);
+      result.task_ids.push(id);
     }
   }
 
-  return {
-    task_ids: changed.map((task) => task.id),
-    skipped: skipped.map((task) => task.id),
-  };
+  return result;
 }

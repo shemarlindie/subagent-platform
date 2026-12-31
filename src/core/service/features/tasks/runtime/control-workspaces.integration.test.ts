@@ -4,10 +4,11 @@ import { existsSync } from "node:fs";
 import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { onTestFinished, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { commitEmpty } from "../../../../../../tests/support/git.ts";
 import { testHost } from "../../../../../../tests/support/helpers.ts";
+import { callTool } from "../../../platform/server/tools.ts";
 import { Projects } from "../../projects/projects.ts";
 import { storageTask } from "../storage/store-test-harness.ts";
 import { Store } from "../storage/store.ts";
@@ -120,9 +121,10 @@ test("a follow-up restores the missing worktree from its branch or base without 
   );
 });
 
-test("bulk archive checks ownership and skips running or pending work", async () => {
+test("bulk archive checks ownership, skips pending work and separates tasks already archived", async () => {
   const { c, store } = await setup();
   store.save(storageTask("done", "completed"));
+  store.save(storageTask("failed", "failed"));
   store.save(storageTask("running", "running"));
 
   store.save({
@@ -140,18 +142,34 @@ test("bulk archive checks ownership and skips running or pending work", async ()
     queue: [{ id: "m", message: "Next", from: "user", delivery: "queue" }],
   });
 
-  await assert.rejects(c.archives.set("bob", ["done"], true), /not found/);
+  store.save({ ...storageTask("foreign", "completed"), owner: "bob" });
+  await assert.rejects(archiveTasks(c, ["failed", "foreign"]), /not found/);
+  await archiveTasks(c, ["done"]);
 
-  assert.deepEqual(
-    await archiveTasks(c, ["done", "running", "asking", "queued"]),
-    {
-      task_ids: ["done"],
-      skipped: ["running", "asking", "queued"],
-    },
-  );
+  expect(
+    await callTool(
+      c,
+      "alice",
+      "set_tasks_archived",
+      {
+        task_ids: ["done", "failed", "running", "asking", "queued"],
+        archived: true,
+      },
+      testHost,
+    ),
+  ).toMatchObject({
+    task_ids: ["failed"],
+    unchanged: ["done"],
+    skipped: [
+      { task_id: "running", reason: "busy" },
+      { task_id: "asking", reason: "waiting_for_input" },
+      { task_id: "queued", reason: "messages_waiting" },
+    ],
+  });
 
-  assert.deepEqual(await archiveTasks(c, ["done", "running"], false), {
-    task_ids: ["done", "running"],
+  expect(await archiveTasks(c, ["done", "running"], false)).toMatchObject({
+    task_ids: ["done"],
+    unchanged: ["running"],
     skipped: [],
   });
 });
@@ -174,7 +192,8 @@ test("archive cleanup releases pins and clean worktrees but keeps branches and u
   assert.equal(pin(), 0);
   assert.ok(existsSync(clean.workspace));
 
-  await archiveTasks(c, [clean.id, dirty.id]);
+  const { cleanup } = await archiveTasks(c, [clean.id, dirty.id]);
+  assert.deepEqual(cleanup?.worktrees, [clean.id, dirty.id]);
   await cleanLater(c);
   await archiveTasks(c, [clean.id], false);
   assert.equal(pin(), undefined);

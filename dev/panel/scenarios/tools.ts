@@ -186,8 +186,14 @@ function previewAction(
   if (name === "app_mark_updates_seen") return previewMarkSeen(args);
   if (name === "app_set_up_sandbox") return previewSandboxSetup(args.option);
 
-  if (name === "app_set_tasks_archived") {
+  if (name === "set_tasks_archived") {
     return previewArchiveTool(previewTasks, args);
+  }
+
+  if (name === "app_stop_and_archive_tasks") {
+    const stopping = { ...args, archived: true, stop: true };
+
+    return previewArchiveTool(previewTasks, stopping);
   }
 
   if (name === "app_set_task_pins") return previewPinTool(previewTasks, args);

@@ -6,6 +6,7 @@ import { agentProjectTools } from "./project-tools.ts";
 import { agentQueueTools } from "./queue-tools.ts";
 import { responseTool } from "./response.ts";
 import { agentSettingsTools } from "./settings-tools.ts";
+import { agentTaskLifecycleTools } from "./task-lifecycle-tools.ts";
 import { agentTaskTools } from "./task-tools.ts";
 import { agentUsageTools } from "./usage-tools.ts";
 import { agentWorkerTools } from "./worker-tools.ts";
@@ -19,6 +20,7 @@ export function agentTools(context: ToolContext) {
     ...agentWorkerTools(context),
     ...agentUsageTools(context),
     ...agentTaskTools(context),
+    ...agentTaskLifecycleTools(context),
     ...agentMessageTools(context),
     ...agentQueueTools(context),
     respond: responseTool(context),

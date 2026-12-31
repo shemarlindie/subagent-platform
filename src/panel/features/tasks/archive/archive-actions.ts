@@ -24,7 +24,9 @@ export interface ArchiveContext extends TaskBatchContext {
   select(id: string): Promise<void>;
 }
 
-type ArchiveOutcome = ArchiveResult & { failure?: TaskBatchFailure };
+type ArchiveOutcome = Pick<ArchiveResult, "task_ids" | "skipped"> & {
+  failure?: TaskBatchFailure;
+};
 
 const EMPTY: ArchiveOutcome = { task_ids: [], skipped: [] };
 
@@ -205,11 +207,10 @@ export class ArchiveActions {
       [...rows.keys()],
       (batch) => {
         const call = () =>
-          this.context.tool<ArchiveResult>("app_set_tasks_archived", {
-            task_ids: batch,
-            archived,
-            ...(stop ? { stop } : {}),
-          });
+          this.context.tool<ArchiveResult>(
+            stop ? "app_stop_and_archive_tasks" : "set_tasks_archived",
+            stop ? { task_ids: batch } : { task_ids: batch, archived },
+          );
 
         if (!stop) return call();
 
@@ -223,11 +224,17 @@ export class ArchiveActions {
 
     this.pending = undefined;
     this.context.invalidateListReads();
-    const task_ids = changed.flatMap((result) => result.task_ids);
+
+    // The chat can archive or restore a task before this list shows it.
+    const task_ids = changed.flatMap((result) => [
+      ...result.task_ids,
+      ...result.unchanged,
+    ]);
+
     const skipped = changed.flatMap((result) => result.skipped);
     const applied = new Set(task_ids);
 
-    if (skipped.length || failure) {
+    if (applied.size < rows.size) {
       this.context.patch({
         tasks: this.context.snapshot().tasks.map((task) => {
           const previous = rows.get(task.id);

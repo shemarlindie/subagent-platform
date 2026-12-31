@@ -1,17 +1,37 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import {
-  archivable,
+  archiveBlocker,
   type ArchiveResult,
+  type ArchiveSkipReason,
 } from "../../../../shared/tasks/archive.ts";
 import type { Task } from "../../../../shared/tasks/model.ts";
 import { logError } from "../../../platform/logging/logger.ts";
 import { ArchiveStore } from "../storage/archive-store.ts";
-import { cleanArchivedTasks } from "./archive-cleanup.ts";
+import {
+  ARCHIVE_CLEANUP_DELAY_MS,
+  cleanArchivedTasks,
+  worktreeToClean,
+} from "./archive-cleanup.ts";
 import type { Control } from "./control.ts";
 import { clearQueuedMessages, commitQueue } from "./queue.ts";
 import { decideDelivery } from "./steer-delivery.ts";
 import { TaskChanges } from "./task-changes.ts";
 
 type StoppedWork = { turn: number; waiting: Map<string, string> };
+
+/** How long a result waits for provider sessions, which update one at a time. */
+const SESSION_WAIT_MS = 2000;
+
+type SessionOutcome = "updated" | "skipped" | "failed";
+
+/** What an archive or unarchive did to the tasks, their sessions and their files. */
+interface ArchiveReport extends ArchiveResult {
+  /** Task IDs by what happened to the session the provider recorded. */
+  sessions: Partial<Record<SessionOutcome | "pending", string[]>>;
+  /** When cleanup starts for newly archived tasks, and the worktrees it checks. */
+  cleanup?: { after: string; worktrees: string[] };
+}
 
 /** Commit local archive changes before updating provider sessions and cleaning up old archives. */
 export class TaskArchives {
@@ -44,7 +64,12 @@ export class TaskArchives {
   }
 
   /** Stop only on confirmation. A later edit or send keeps its task out of the archive. */
-  async set(owner: string, ids: string[], archived: boolean, stop = false) {
+  async set(
+    owner: string,
+    ids: string[],
+    archived: boolean,
+    stop = false,
+  ): Promise<ArchiveReport> {
     const selected = new Set(ids);
     const stopping = new Map<string, StoppedWork>();
 
@@ -64,44 +89,90 @@ export class TaskArchives {
       await this.c.stopTasks(tasks.filter((task) => this.c.busy(task)));
     }
 
-    const result: ArchiveResult = { task_ids: [], skipped: [] };
+    const result: ArchiveResult = { task_ids: [], unchanged: [], skipped: [] };
+    const after = new Date(Date.now() + ARCHIVE_CLEANUP_DELAY_MS).toISOString();
+    const worktrees: string[] = [];
 
     this.c.store.transaction(() => {
       for (const id of selected) {
         const task = this.c.currentTask(owner, id);
 
-        if (archived && !this.prepareArchive(task, stopping.get(id))) {
-          result.skipped.push(id);
+        const reason = archived && this.prepareArchive(task, stopping.get(id));
+
+        if (reason) {
+          result.skipped.push({ task_id: id, reason });
           continue;
         }
 
-        if (archived) this.records.archive(task);
-        else this.records.unarchive(task);
-        result.task_ids.push(id);
+        const changed = archived
+          ? this.records.archive(task)
+          : this.records.unarchive(task);
+
+        (changed ? result.task_ids : result.unchanged).push(id);
+        if (changed && worktreeToClean(task)) worktrees.push(id);
       }
     });
 
+    // A repeated request retries sessions that failed to update.
+    const sessions = await this.updateSessions(
+      owner,
+      [...result.task_ids, ...result.unchanged],
+      archived,
+    );
+
+    return archived && result.task_ids.length
+      ? { ...result, sessions, cleanup: { after, worktrees } }
+      : { ...result, sessions };
+  }
+
+  /** Updates the tasks' provider sessions in order. Slow ones finish in the background. */
+  private async updateSessions(
+    owner: string,
+    ids: string[],
+    archived: boolean,
+  ) {
+    if (!ids.length) return {};
+
+    const outcomes = new Map<string, SessionOutcome>();
+
     // Apply an undo after the archive, even when both requests arrive together.
-    for (const id of result.task_ids) {
+    for (const id of ids) {
       this.last = this.sessions.track(
         id,
-        this.last.then(() => archiveSession(this.c, owner, id, archived)),
+        this.last.then(async () => {
+          outcomes.set(id, await archiveSession(this.c, owner, id, archived));
+        }),
       );
 
       void this.last.then(() => this.c.schedule());
     }
 
-    return result;
+    await Promise.race([
+      this.last,
+      delay(SESSION_WAIT_MS, undefined, { ref: false }),
+    ]);
+
+    return { ...Object.groupBy(ids, (id) => outcomes.get(id) ?? "pending") };
   }
 
-  /** Discard only the waiting work covered by this stop, even when another task took longer to stop. */
-  private prepareArchive(task: Task, before?: StoppedWork) {
-    if (before && task.turn !== before.turn) return false;
-    if (!before || !task.queue.length) return archivable(task);
-    if (this.c.busy(task)) return false;
+  /**
+   * Returns why the task can't be archived. Discard only the waiting work
+   * covered by this stop, even when another task took longer to stop.
+   */
+  private prepareArchive(
+    task: Task,
+    before?: StoppedWork,
+  ): ArchiveSkipReason | undefined {
+    const blocker = archiveBlocker(task);
+    if (before && task.turn !== before.turn) return blocker ?? "changed";
 
-    if (task.queue.some((m) => before.waiting.get(m.id) !== m.message)) {
-      return false;
+    if (
+      !before ||
+      !task.queue.length ||
+      this.c.busy(task) ||
+      task.queue.some((m) => before.waiting.get(m.id) !== m.message)
+    ) {
+      return blocker;
     }
 
     const { store } = this.c;
@@ -119,20 +190,21 @@ export class TaskArchives {
 
     clearQueuedMessages(store, task);
 
-    return archivable(task);
+    return archiveBlocker(task);
   }
 }
 
 /**
  * Archives or unarchives one recorded provider session. Failures leave the local archive state intact.
+ * `updated` covers only that session. Providers handle its child sessions.
  */
 async function archiveSession(
   c: Control,
   owner: string,
   id: string,
   archived: boolean,
-) {
-  if (c.stopped) return;
+): Promise<SessionOutcome> {
+  if (c.stopped) return "skipped";
 
   try {
     const t = c.store.find(id, owner, archived ? "only" : "exclude");
@@ -147,11 +219,15 @@ async function archiveSession(
       t.session_owner !== c.sessionOwner(t.provider) ||
       !provider?.setSessionArchived
     ) {
-      return;
+      return "skipped";
     }
 
     await provider.setSessionArchived(t, archived);
+
+    return "updated";
   } catch (error) {
     logError("task.archive_session_failed", error, { task_id: id });
+
+    return "failed";
   }
 }

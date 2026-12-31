@@ -56,11 +56,11 @@ export async function command(context) {
   assert.equal(second.session_id, first.session_id);
   const events = await call(client, "list_events", { task_id: id });
   assert.ok(events.some((event) => event.type === "agent.compacted"));
-  await sessionLifecycle(service, second);
+  await sessionLifecycle(context, second);
 }
 
 /** Verify native archive and removal only for the root created by this scenario. */
-async function sessionLifecycle(service, task) {
+async function sessionLifecycle({ client, service }, task) {
   const task_ids = [task.id];
   const recorded = task.session_state_ref;
   assert.ok(basename(recorded).endsWith(task.session_id + ".jsonl"));
@@ -72,12 +72,13 @@ async function sessionLifecycle(service, task) {
   );
 
   for (const archived of [true, false]) {
-    const changed = await panel(service, "app_set_tasks_archived", {
+    const changed = await call(client, "set_tasks_archived", {
       task_ids,
       archived,
     });
 
     assert.deepEqual(changed.task_ids, task_ids);
+    assert.ok(!changed.sessions.failed && !changed.sessions.skipped);
 
     await until(archived ? "native archive" : "native unarchive", () =>
       stat(archived ? archivedPath : recorded).then(

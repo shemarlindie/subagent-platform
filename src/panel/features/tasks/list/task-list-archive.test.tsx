@@ -23,7 +23,7 @@ function setup(patch: Partial<Snapshot> = {}) {
 
   const tool = vi
     .spyOn(controller, "tool")
-    .mockResolvedValue({ task_ids: [], skipped: [] });
+    .mockResolvedValue({ task_ids: [], unchanged: [], skipped: [] });
 
   const open = vi.spyOn(controller, "open");
 
@@ -43,15 +43,6 @@ const projectTasks = [
   done("old", { archived_at: "then" }),
   done("elsewhere", { repository: "/repo/b" }),
 ];
-
-test("a project's header menu archives its completed tasks in scope, whatever the search shows", async () => {
-  const { tool, choose } = setup();
-  await choose("Archive completed");
-
-  assert.deepEqual(tool.mock.calls, [
-    ["app_set_tasks_archived", { task_ids: ["a", "b"], archived: true }],
-  ]);
-});
 
 test("a project's header menu asks before archiving all its tasks when one has pending work", async () => {
   const { tool, open, choose } = setup();
@@ -79,6 +70,7 @@ test("Archive completed includes previously read tasks hidden by the active filt
     tasks: [
       task("busy"),
       done("listed"),
+      done("failed", { status: "failed" }),
       done("read", { repository: "/worktrees/a", project: "/repo/a" }),
     ],
   });
@@ -94,10 +86,7 @@ test("Archive completed includes previously read tasks hidden by the active filt
         read_completed: "all",
       },
     ],
-    [
-      "app_set_tasks_archived",
-      { task_ids: ["listed", "read"], archived: true },
-    ],
+    ["set_tasks_archived", { task_ids: ["listed", "read"], archived: true }],
   ]);
 });
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { expect, test, vi } from "vitest";
 
-import { setup as setupController, task } from "./controller-test-harness.ts";
+import { task } from "./controller-test-harness.ts";
 import { initialState } from "./initial-state.ts";
 import type { Snapshot } from "./types.ts";
 import { taskView, UndoHistory, type UndoEntry } from "./undo-history.ts";
@@ -137,13 +137,14 @@ test("a step names its task only while the task is out of view", async () => {
   );
 });
 
-test("a failed step warns and is dropped, and a busy panel keeps the step for later", async () => {
+test("a failed step warns and is dropped, a partial one stays reversible, and a busy panel keeps the step for later", async () => {
   const { history, entry, state, show } = setup();
 
   const kept = entry("Kept");
   const failing = entry("Failing");
 
   vi.mocked(failing.undo).mockRejectedValue(new Error("It changed."));
+  vi.mocked(kept.undo).mockResolvedValue({ warning: "1 skipped." });
   history.record(kept);
   history.record(failing);
 
@@ -161,8 +162,15 @@ test("a failed step warns and is dropped, and a busy panel keeps the step for la
   });
 
   await history.undo();
-  expect(kept.undo).toHaveBeenCalledOnce();
+
+  expect(state().undoNotice).toMatchObject({
+    text: "Undid: Kept. 1 skipped.",
+    offer: "redo",
+    failed: true,
+  });
+
   await history.redo();
+  expect(kept.redo).toHaveBeenCalledOnce();
   expect(failing.redo).not.toHaveBeenCalled();
 });
 
@@ -304,44 +312,4 @@ test("a local change made while an undo waits cancels the undo and stays undoabl
 
   await history.undo();
   expect(viewed.undo).toHaveBeenCalledOnce();
-});
-
-test("a partial archive redo keeps its successful changes undoable", async () => {
-  const { controller, transport } = setupController();
-  const { undo: history, getSnapshot: state } = controller;
-
-  transport.tasks = ["a", "b"].map((id) => ({
-    ...task(id),
-    status: "completed" as const,
-  }));
-
-  await controller.start();
-  vi.spyOn(controller, "refresh").mockResolvedValue();
-
-  const tool = vi
-    .spyOn(controller, "tool")
-    .mockImplementation(async (_name, args) => ({
-      task_ids: args?.task_ids,
-      skipped: [],
-    }));
-
-  await controller.taskActions.archive.archive(transport.tasks);
-  await history.undo();
-  tool.mockResolvedValueOnce({ task_ids: ["a"], skipped: ["b"] });
-  await history.redo();
-
-  expect(state().undoNotice).toMatchObject({
-    text: expect.stringContaining("1 skipped"),
-    offer: "undo",
-    failed: true,
-  });
-
-  await history.undo();
-
-  expect(tool).toHaveBeenLastCalledWith("app_set_tasks_archived", {
-    task_ids: ["a"],
-    archived: false,
-  });
-
-  expect(state().tasks.some((task) => task.archived_at)).toBe(false);
 });

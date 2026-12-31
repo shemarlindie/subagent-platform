@@ -295,6 +295,7 @@ export function register(on: On) {
         START_TASK,
         subxTool("send_message"),
         subxTool("remove_queued_message"),
+        subxTool("set_tasks_archived"),
       ],
     },
     async (_$, event, next) => {
