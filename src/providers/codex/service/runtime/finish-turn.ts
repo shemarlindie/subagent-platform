@@ -1,5 +1,4 @@
 import { RunError } from "../../../../core/service/features/providers/run-error.ts";
-import { recordTokens } from "../reporting/turn-tokens.ts";
 import { turnUsage } from "../reporting/usage.ts";
 import { ConnectionLost, NativeRequestError } from "./app-server-client.ts";
 import type { ChildAgents } from "./child-agents.ts";
@@ -115,13 +114,6 @@ async function recordOutcome(turn: FinishedTurn, threadId: string) {
       completedAt,
     );
   }
-
-  // The last count of a retained turn comes once its children have stopped.
-  await recordTokens(
-    turn,
-    { [native.id]: ctx.task.turn },
-    native.id in (state.retained?.rootTurns ?? {}),
-  );
 
   state.outcome = outcome;
 

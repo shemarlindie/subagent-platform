@@ -26,7 +26,6 @@ import { taskFolder, type Task } from "../../../../core/shared/tasks/model.ts";
 import { storedOptions } from "../../shared/settings.ts";
 import { codexTaskPolicy } from "../configuration/task-policy.ts";
 import { readWorkspaceSkills } from "../configuration/workspace-skills.ts";
-import { recordTokens } from "../reporting/turn-tokens.ts";
 import { baseline } from "../reporting/usage.ts";
 import { ConnectionLost, type AppServerClient } from "./app-server-client.ts";
 import { childAgents } from "./child-agents.ts";
@@ -235,7 +234,6 @@ export class CodexProvider implements Provider {
       state = {
         policy: { model },
         items: new Map(),
-        childFiles: new Map(),
         baseline: baseline(task),
         promptId: ctx.execution.submissionId ?? randomUUID(),
         dispatched: false,
@@ -370,9 +368,6 @@ export class CodexProvider implements Provider {
     if (state.retained && !state.retained.retiring) {
       await childAgents(run, !!this.options.fullEvents).replayRetained(true);
     }
-
-    // Children can finish after their root turn.
-    if (state.retained) await recordTokens(run, state.retained.rootTurns);
   }
 }
 

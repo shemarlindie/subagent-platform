@@ -220,12 +220,9 @@ You can also ask in either chat how much of your Codex or Claude plan is left,
 even with the meter off. The answer covers the accounts your workers use, which
 can differ from the app's own.
 
-Ask what delegated tasks used too, such as which took the most tokens this week.
-Token counts include child agents and compaction, though older turns can lack
-them. They leave out a response cut off when you interrupt Codex, or when a
-Claude turn ends before its background child agent, and Codex's automatic
-approval reviews. With a ChatGPT sign-in, you can also ask for your Codex
-account's daily tokens across all apps.
+Ask which delegated tasks ran longest this week or how much Claude's tasks cost.
+With a ChatGPT sign-in, you can also ask for your Codex account's daily tokens
+across all apps.
 
 Costs are estimates at API list prices. Codex doesn't report a cost for each
 task.

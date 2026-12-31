@@ -30,7 +30,6 @@ import type { Control } from "../../features/tasks/runtime/control.ts";
 import { captureTiming } from "../../features/tasks/runtime/timing-test-harness.ts";
 import { sendRef } from "../../features/tasks/runtime/timing.ts";
 import { TurnCheckpoints } from "../../features/tasks/runtime/turn-checkpoints-test-harness.ts";
-import { recordTurnTokens } from "../../features/tasks/storage/task-rows.ts";
 import { withLogContext } from "../logging/logger.ts";
 import { callTool, definitions } from "./tools.ts";
 
@@ -703,50 +702,32 @@ test("chat and the panel read each worker's plan limits with the meter off, even
 
 test("get_usage splits days by time zone and counts missing figures", async () => {
   const { store, parent, save } = await setup();
-
-  vi.useFakeTimers({ toFake: ["Date"] });
-  onTestFinished(() => void vi.useRealTimers());
-
   const task = save("task", { turn: 0 });
 
-  const start = (run_started_at?: string) => {
-    if (run_started_at) vi.setSystemTime(run_started_at);
+  const start = (run_started_at?: string) =>
     store.save(Object.assign(task, { turn: task.turn + 1, run_started_at }));
-  };
 
-  const used = (n: number, partial?: true) =>
-    recordTurnTokens(store.database.orm, task.id, task.turn, {
-      input: n,
-      cache_read: 3 * n,
-      cache_write: 4 * n,
-      output: 2 * n,
-      ...(partial && { partial }),
-    });
-
-  const end = (outcome: "completed" | "interrupted", cost_usd: number) =>
+  const end = (runtime_ms: number, cost_usd: number) =>
     store.event(task, "task.turn_ended", {
       turn: task.turn,
-      outcome,
-      runtime_ms: 60_000,
+      outcome: "completed",
+      runtime_ms,
       cost_usd,
     });
 
-  // 23:30 in New York, recorded before child agents were counted.
+  // 23:30 in New York.
   start("2026-03-02T04:30:00.000Z");
-  used(3, true);
-  end("completed", 0.5);
+  end(60_000, 0.5);
 
   // A restart lost this turn before its worker started.
   start();
 
   // A restart lost this turn's end.
   start("2026-03-02T04:45:00.000Z");
-  used(5);
 
-  // A worker can report zeros for a turn that failed or stopped early.
+  // Zero runtime is a measurement, but zero cost is a missing one.
   start("2026-03-02T06:00:00.000Z");
-  used(0);
-  end("interrupted", 0);
+  end(0, 0);
 
   const { groups } = await parent<{ groups: unknown }>("get_usage", {
     mode: "history",
@@ -759,31 +740,16 @@ test("get_usage splits days by time zone and counts missing figures", async () =
       day: "2026-03-02",
       tasks: 1,
       turns: 1,
-      summed_runtime_ms: 60_000,
-      gaps: {
-        interrupted_turns: 1,
-        turns_without_tokens: 1,
-        turns_without_cost: 1,
-      },
+      summed_runtime_ms: 0,
+      gaps: { turns_without_cost: 1 },
     },
     {
       day: "2026-03-01",
       tasks: 1,
       turns: 2,
       summed_runtime_ms: 60_000,
-      tokens: {
-        total: 80,
-        input: 8,
-        output: 16,
-        cache_read: 24,
-        cache_write: 32,
-      },
       cost_usd: 0.5,
-      gaps: {
-        unfinished_turns: 1,
-        turns_with_partial_tokens: 1,
-        turns_without_cost: 1,
-      },
+      gaps: { turns_without_runtime: 1, turns_without_cost: 1 },
     },
   ]);
 });

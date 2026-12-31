@@ -52,7 +52,6 @@ import {
   type ClaudeQuery,
 } from "./turn-input.ts";
 import { claudeTurnOptions } from "./turn-options.ts";
-import { turnTokens } from "./turn-tokens.ts";
 
 const usesSettings = (settings?: SharedSettings) =>
   claudeSettingsSchema.parse(settings?.providers.claude).claude_code_settings;
@@ -233,7 +232,6 @@ export class ClaudeAgentProvider implements Provider {
     let firstEvent = true;
     let output: TurnOutput | undefined;
     const session = sessionRecorder(c);
-    const recordTokens = turnTokens(c);
 
     try {
       input.start(stream, prompt);
@@ -257,7 +255,6 @@ export class ClaudeAgentProvider implements Provider {
         } else if (m.type === "stream_event") {
           if (recordPartial(m)) await input.withdraw(stream);
         } else {
-          if (m.type === "result") recordTokens(m);
           if (input.promptState === "queued" && successfulResult(m)) continue;
           output = (await record(m)) ?? output;
         }

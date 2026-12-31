@@ -151,7 +151,6 @@ it.for([
       ctx.task.session_id = id;
       ctx.task.session_state_ref = ref;
     },
-    tokensUsed: vi.fn(),
     input: vi.fn(async () => ({ approved: false })),
     delta: vi.fn(),
     emit: vi.fn(),

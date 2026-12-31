@@ -1,1 +1,0 @@
-ALTER TABLE `task_turns` ADD `tokens` text;

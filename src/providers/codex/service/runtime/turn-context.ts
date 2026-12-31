@@ -35,11 +35,6 @@ export interface ExecutionState {
   usage?: TokenCounts;
   compaction?: { id: string; tokens: { before: number; after: number } };
   baseline?: TokenCounts;
-  /**
-   * Session files of this server's children by thread ID, which follow-ups
-   * share. A child that Codex can't find has none.
-   */
-  childFiles: Map<string, string | undefined>;
   /** Live events and history replay share one status per native item. */
   items: Map<string, "started" | "completed">;
   outcome?: {

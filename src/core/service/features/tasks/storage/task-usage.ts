@@ -1,9 +1,6 @@
 import { and, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
-import { z } from "zod";
 
 import { MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.ts";
-import type { TurnTokens } from "../../../../shared/tasks/model.ts";
-import { decodeStored } from "../../../platform/database/decode.ts";
 import { bodyField, tasks, taskTurns } from "./schema.ts";
 import type { Store } from "./store.ts";
 import { nonZero } from "./task-list-rows.ts";
@@ -26,19 +23,6 @@ interface UsageGrouping {
 
 type Turn = ReturnType<typeof readTurns>[number];
 
-const count = z.number().nonnegative();
-
-const storedTokens = z.object({
-  input: count,
-  cache_read: count,
-  cache_write: count,
-  output: count,
-  partial: z.literal(true).optional(),
-});
-
-const allTokens = (tokens: TurnTokens) =>
-  tokens.input + tokens.cache_read + tokens.cache_write + tokens.output;
-
 /** The turns that started in the period, each with what its worker reported. */
 function readTurns(
   store: Store,
@@ -50,7 +34,7 @@ function readTurns(
   // neither time did no work.
   const at = sql<string>`coalesce(${taskTurns.started_at}, ${taskTurns.ended_at})`;
 
-  const rows = store.reads.rows("task_usage", () =>
+  return store.reads.rows("task_usage", () =>
     store.database.orm
       .select({
         task_id: tasks.id,
@@ -58,11 +42,8 @@ function readTurns(
         provider: tasks.provider,
         project: sql<string>`coalesce(${tasks.project}, ${MISSING_CHECKOUTS})`,
         at,
-        outcome: taskTurns.outcome,
         runtime_ms: taskTurns.runtime_ms,
         cost_usd: taskTurns.cost_usd,
-        turn: taskTurns.turn,
-        tokens: sql<string | null>`${taskTurns.tokens}`,
       })
       .from(tasks)
       .innerJoin(taskTurns, eq(taskTurns.task_key, tasks.key))
@@ -76,65 +57,31 @@ function readTurns(
       )
       .all(),
   );
-
-  return rows.map((row) => ({
-    ...row,
-    tokens:
-      row.tokens === null
-        ? undefined
-        : decodeStored(
-            storedTokens,
-            row.tokens,
-            `tokens of task ${row.task_id} turn ${row.turn}`,
-          ),
-  }));
 }
 
 /**
- * Adds up what the turns recorded and counts those with gaps. A worker that
- * stops early can report zero tokens or cost for work it did, so a turn with
- * zero counts as one without a measurement.
+ * Adds up what the turns recorded and counts those missing a figure. A turn
+ * without an end has no runtime. A worker that stops early can report zero
+ * cost for work it did, so zero counts as missing.
  */
 function total(turns: Turn[]) {
-  const sum = (value: (turn: Turn) => number | null | undefined) =>
-    turns.reduce((all, turn) => all + (value(turn) ?? 0), 0);
-
-  const matching = (matches: (turn: Turn) => boolean) =>
-    turns.filter(matches).length;
-
-  const tokens = {
-    input: sum((turn) => turn.tokens?.input),
-    cache_read: sum((turn) => turn.tokens?.cache_read),
-    cache_write: sum((turn) => turn.tokens?.cache_write),
-    output: sum((turn) => turn.tokens?.output),
-  };
-
-  const tokenCount = allTokens(tokens);
-  const cost = sum((turn) => turn.cost_usd);
+  const runtime = turns.reduce((sum, turn) => sum + (turn.runtime_ms ?? 0), 0);
+  const unmeasured = turns.filter((turn) => turn.runtime_ms === null).length;
+  const cost = turns.reduce((sum, turn) => sum + (turn.cost_usd ?? 0), 0);
 
   return {
     tasks: new Set(turns.map((turn) => turn.task_id)).size,
     turns: turns.length,
-    ...(turns.some((turn) => turn.runtime_ms !== null) && {
-      summed_runtime_ms: sum((turn) => turn.runtime_ms),
-    }),
-    ...(tokenCount && { tokens: { total: tokenCount, ...tokens } }),
+    ...(unmeasured < turns.length && { summed_runtime_ms: runtime }),
     ...(cost && { cost_usd: cost }),
     gaps: nonZero({
-      interrupted_turns: matching((turn) => turn.outcome === "interrupted"),
-      unfinished_turns: matching((turn) => turn.outcome === null),
-      turns_with_partial_tokens: matching(
-        (turn) => !!turn.tokens?.partial && allTokens(turn.tokens) > 0,
-      ),
-      turns_without_tokens: matching(
-        (turn) => !turn.tokens || !allTokens(turn.tokens),
-      ),
-      turns_without_cost: matching((turn) => !turn.cost_usd),
+      turns_without_runtime: unmeasured,
+      turns_without_cost: turns.filter((turn) => !turn.cost_usd).length,
     }),
   };
 }
 
-/** Splits turns into groups: days newest first, others by tokens. */
+/** Splits turns into groups: days newest first, others by runtime. */
 function rank(turns: Turn[], { by, limit, timeZone }: UsageGrouping) {
   // Swedish dates are ISO dates.
   const day = new Intl.DateTimeFormat("sv-SE", { timeZone });
@@ -151,8 +98,7 @@ function rank(turns: Turn[], { by, limit, timeZone }: UsageGrouping) {
     .sort((a, b) =>
       by === "day"
         ? b.group.localeCompare(a.group)
-        : (b.usage.tokens?.total ?? 0) - (a.usage.tokens?.total ?? 0) ||
-          b.usage.turns - a.usage.turns,
+        : (b.usage.summed_runtime_ms ?? 0) - (a.usage.summed_runtime_ms ?? 0),
     );
 
   return {

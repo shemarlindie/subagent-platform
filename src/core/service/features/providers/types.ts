@@ -23,7 +23,6 @@ import type {
   InputAuthority,
   InputPresentation,
   Task,
-  TurnTokens,
 } from "../../../shared/tasks/model.ts";
 import type { PlanStep } from "../../../shared/tasks/plan-contract.ts";
 import type { WrapUp } from "../../../shared/tasks/wrap-up-contract.ts";
@@ -138,11 +137,6 @@ export interface RunContext {
   /** Explicit escape path for provider-owned or future event names. */
   emitOpaque: OpaqueEventEmitter;
   session: (id: string, stateRef?: string) => void;
-  /**
-   * Records all the tokens a turn has used so far, replacing its earlier
-   * count. Pass the originating turn when a child finishes after a follow-up.
-   */
-  tokensUsed(tokens: TurnTokens, turn?: number): void;
   /**
    * Stores a value the session reports under `provider_options.<id>.<key>`,
    * replacing the earlier one.

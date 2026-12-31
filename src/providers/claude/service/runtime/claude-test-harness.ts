@@ -150,7 +150,6 @@ export async function context() {
     emit: (type, data) => events.push({ type, data }),
     emitOpaque: (type, data) => events.push({ type, data }),
     session: (id, ref) => sessions.push({ id, ref }),
-    tokensUsed: vi.fn(),
     sessionOption: (key, value) => setClaudeOptions(task, { [key]: value }),
     promptSent: vi.fn(),
     promptHeld: () => assert.fail("The prompt was held"),
