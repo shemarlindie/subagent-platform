@@ -29,7 +29,7 @@ const buttons = (container: HTMLElement, id: string) =>
 
 test("the latest turn's wrap-up answers with its buttons until the next message, and earlier ones keep only their text", async () => {
   const { view, tool, updateTask } = setup(
-    { turn: 2 },
+    { turn: 2, budget: { max_cost_usd: 1 }, cost_usd: 1.2 },
     [],
     [
       reply(1, {
@@ -45,8 +45,11 @@ test("the latest turn's wrap-up answers with its buttons until the next message,
     ],
   );
 
-  expect(buttons(view.container, "reply_1")).toEqual([]);
   view.getByText("Fix it?");
+  // A spent cost limit holds the buttons until the user raises it.
+  expect(buttons(view.container, "reply_2")).toEqual([]);
+  updateTask({ budget: { max_cost_usd: 2 } });
+  expect(buttons(view.container, "reply_1")).toEqual([]);
   expect(buttons(view.container, "reply_2")).toEqual(["Yes, ship it"]);
   fireEvent.click(view.getByRole("button", { name: "Yes, ship it" }));
 
@@ -60,25 +63,4 @@ test("the latest turn's wrap-up answers with its buttons until the next message,
   updateTask({ status: "running", turn: 3 });
   expect(buttons(view.container, "reply_2")).toEqual([]);
   view.getByText("Fixed it.");
-});
-
-test("a spent budget holds the buttons until it's raised", () => {
-  const { view } = setup(
-    {
-      turn: 1,
-      budget: { max_cost_usd: 1 },
-      cost_usd: 1.2,
-    },
-    [],
-    [
-      reply(1, {
-        recap: "Found it.",
-        ask: "Fix it?",
-        actions: [{ label: "Yes" }],
-      }),
-    ],
-  );
-
-  view.getByText("Fix it?");
-  expect(buttons(view.container, "reply_1")).toEqual([]);
 });

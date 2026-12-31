@@ -38,13 +38,12 @@ async function setup(provider: Provider = fixtureProvider()) {
   const user = <T>(name: string, args: Record<string, unknown>) =>
     callTool(c, "alice", name, args, testHost, "user") as Promise<T>;
 
-  const start = (description: string, budget?: Task["budget"]) =>
+  const start = (description: string) =>
     parent<Task>("start_task", {
       provider: "fixture",
       description,
       workspace_strategy: "worktree",
       repository: repo,
-      ...(budget ? { budget } : {}),
     });
 
   /** Stores a task without running it. */
@@ -456,9 +455,7 @@ test("the user can steer an existing queued message and its original sender surv
 test("delivery, sender and queue ownership follow the calling tool", async () => {
   const { store, parent, user, start } = await setup();
 
-  const t = await start("[input]", {
-    max_cost_usd: 5,
-  });
+  const t = await start("[input]");
 
   await until(() => !!store.get(t.id, "alice").pending_input);
 
@@ -522,24 +519,6 @@ test("delivery, sender and queue ownership follow the calling tool", async () =>
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.equal(store.get(t.id, "alice").turn, 2);
   await user("app_clear_queue", { task_id: t.id });
-
-  const apply = (max_cost_usd: number | null) =>
-    user<Pick<Task, "status" | "budget">>("app_raise_budget", {
-      task_id: t.id,
-      budget: { max_cost_usd },
-    });
-
-  const updated = await apply(6);
-  assert.equal(updated.status, "completed");
-  assert.equal(updated.budget.max_cost_usd, 6);
-
-  assert.equal(store.get(t.id, "alice").budget_raised_for_turn, 2);
-
-  await assert.rejects(apply(6), /Choose a changed budget limit/);
-  await apply(null);
-  assert.equal(store.get(t.id, "alice").budget_raised_for_turn, undefined);
-  await assert.rejects(apply(7), /max_cost_usd is unlimited/);
-  assert.equal(store.get(t.id, "alice").turn, 2);
 });
 
 test("undo restores removed queued messages with their identity, and never starts a turn", async () => {

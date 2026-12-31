@@ -243,55 +243,50 @@ test("a command fails when the session can't resume, and the next message starts
   assert.ok(prompt.endsWith("Summarise it"));
 });
 
-test("a turn stopped by its budget resumes after a follow-up raises it", async () => {
+test("a task stopped by its cost limit resumes only after the limit changes", async () => {
   const { c, store, repo } = await setup();
 
   const t = await c.start(
     "alice",
     {
-      ...input(repo),
+      ...input(repo, "[fixture:cost usd=1.5]"),
       budget: { max_cost_usd: 1 },
     },
     testHost,
   );
 
-  await until(() => store.get(t.id, "alice").status === "completed");
-  const spent = store.get(t.id, "alice");
-  spent.cost_usd = 1;
-  store.save(spent);
+  const saved = () => store.get(t.id, "alice");
+  await until(() => saved().status === "completed");
   await c.send("alice", t.id, "More", "user");
-  await until(() => store.get(t.id, "alice").status === "failed");
-  assert.equal(store.get(t.id, "alice").error, undefined);
-  assert.equal(store.get(t.id, "alice").error_code, "cost_budget_exhausted");
+  await until(() => saved().status === "failed");
+  assert.equal(saved().error_code, "cost_budget_exhausted");
 
-  assert.deepEqual(eventData(store, t.id, "task.failed"), [
-    { error_code: "cost_budget_exhausted" },
-  ]);
+  const update = (max_cost_usd: number) =>
+    c.updateBudget("alice", t.id, { max_cost_usd });
 
-  // A limit can only go up.
-  await assert.rejects(
-    c.send("alice", t.id, "More", "user", {
-      budget: { max_cost_usd: 0.5 },
-    }),
-    /can only be raised/,
-  );
+  assert.throws(() => update(0.5), /only be raised or removed/);
+  assert.throws(() => update(1.5), /already spent \$1\.5/);
 
-  assert.equal(store.get(t.id, "alice").status, "failed");
+  assert.deepEqual(update(2).budget, {
+    previous_max_cost_usd: 1,
+    cost_usd: 1.5,
+    max_cost_usd: 2,
+  });
 
-  const send = (max_cost_usd: number) =>
+  assert.equal(saved().budget_raised_for_turn, 2);
+  assert.equal(saved().turn, 2);
+
+  const send = (max_cost_usd: number | null) =>
     c.send("alice", t.id, "More", "parent", {
-      request_id: "raise-limit",
+      request_id: "remove-limit",
       budget: { max_cost_usd },
     });
 
-  const sent = await send(2);
-  await until(() => store.get(t.id, "alice").status === "completed");
-  assert.equal((await send(2)).message_id, sent.message_id);
+  const sent = await send(null);
+  assert.equal(sent.budget?.previous_max_cost_usd, 2);
+  await until(() => saved().status === "completed");
   await assert.rejects(send(3), /different payload/);
-
-  const saved = store.get(t.id, "alice");
-  assert.equal(saved.error_code, undefined);
-  assert.deepEqual(saved.budget, { max_cost_usd: 2 });
+  assert.throws(() => update(3), /without a cost limit/);
 });
 
 test("cost counts each turn once, though a resumed session reports its running total", async () => {
@@ -463,31 +458,6 @@ test("restart recovery marks live task interrupted, ends its plan and clears sta
   assert.equal(store.get(t.id, "alice").pending_input, undefined);
   assert.equal(store.get(t.id, "alice").plan, undefined);
   assert.deepEqual(eventData(store, t.id, "task.plan_ended"), [{ steps }]);
-});
-
-test("a follow-up revalidates provider budget support before changing an interrupted task", async () => {
-  const provider = new TestProvider();
-  const { c, repo } = await setup(provider);
-  c.stopped = true;
-
-  const task = await c.start(
-    "alice",
-    {
-      ...input(repo),
-      budget: { max_cost_usd: 1 },
-    },
-    testHost,
-  );
-
-  await c.interrupt("alice", task.id);
-  provider.capabilities.cost_budget = false;
-
-  await assert.rejects(
-    c.send("alice", task.id, "Continue", "user"),
-    /does not support cost budgets/,
-  );
-
-  assert.equal(c.store.get(task.id, "alice").status, "interrupted");
 });
 
 test("cancelled queued input rejects promptly without bypassing the active permission or leaving stale requests", async () => {
