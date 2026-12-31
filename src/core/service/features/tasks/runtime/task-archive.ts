@@ -64,7 +64,12 @@ export class TaskArchives {
   }
 
   /** Stop only on confirmation. A later edit or send keeps its task out of the archive. */
-  async set(owner: string, ids: string[], archived: boolean, stop = false) {
+  async set(
+    owner: string,
+    ids: string[],
+    archived: boolean,
+    stop = false,
+  ): Promise<ArchiveReport> {
     const selected = new Set(ids);
     const stopping = new Map<string, StoppedWork>();
 
@@ -84,13 +89,7 @@ export class TaskArchives {
       await this.c.stopTasks(tasks.filter((task) => this.c.busy(task)));
     }
 
-    const result: ArchiveReport = {
-      task_ids: [],
-      unchanged: [],
-      skipped: [],
-      sessions: {},
-    };
-
+    const result: ArchiveResult = { task_ids: [], unchanged: [], skipped: [] };
     const after = new Date(Date.now() + ARCHIVE_CLEANUP_DELAY_MS).toISOString();
     const worktrees: string[] = [];
 
@@ -113,18 +112,16 @@ export class TaskArchives {
       }
     });
 
-    if (archived && result.task_ids.length) {
-      result.cleanup = { after, worktrees };
-    }
-
     // A repeated request retries sessions that failed to update.
-    result.sessions = await this.updateSessions(
+    const sessions = await this.updateSessions(
       owner,
       [...result.task_ids, ...result.unchanged],
       archived,
     );
 
-    return result;
+    return archived && result.task_ids.length
+      ? { ...result, sessions, cleanup: { after, worktrees } }
+      : { ...result, sessions };
   }
 
   /** Updates the tasks' provider sessions in order. Slow ones finish in the background. */

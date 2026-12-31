@@ -206,17 +206,13 @@ export class ArchiveActions {
     const { changed, failure } = await settleTaskBatches(
       [...rows.keys()],
       (batch) => {
-        if (!stop) {
-          return this.context.tool<ArchiveResult>("set_tasks_archived", {
-            task_ids: batch,
-            archived,
-          });
-        }
-
         const call = () =>
-          this.context.tool<ArchiveResult>("app_stop_and_archive_tasks", {
-            task_ids: batch,
-          });
+          this.context.tool<ArchiveResult>(
+            stop ? "app_stop_and_archive_tasks" : "set_tasks_archived",
+            stop ? { task_ids: batch } : { task_ids: batch, archived },
+          );
+
+        if (!stop) return call();
 
         return boundedRequest(call, STILL_STOPPING, (_, result) => {
           if (result.ui_timed_out && result.outcome === "success") {

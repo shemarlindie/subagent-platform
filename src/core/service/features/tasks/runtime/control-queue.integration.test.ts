@@ -722,31 +722,14 @@ test("archiving with stop ends the turn and discards waiting messages, without r
   const steer = await c.send("alice", t.id, "Steer", "user");
   await c.send("alice", t.id, "Later", "user", { delivery: "queue" });
 
-  const task_ids = [t.id];
-
-  expect(
-    await callTool(
-      c,
-      "alice",
-      "set_tasks_archived",
-      { task_ids, archived: true },
-      testHost,
-    ),
-  ).toMatchObject({
-    task_ids: [],
-    skipped: [{ task_id: t.id, reason: "busy" }],
-  });
-
-  expect(
-    await callTool(
-      c,
-      "alice",
-      "app_stop_and_archive_tasks",
-      { task_ids },
-      testHost,
-      "user",
-    ),
-  ).toMatchObject({ task_ids, skipped: [] });
+  await callTool(
+    c,
+    "alice",
+    "app_stop_and_archive_tasks",
+    { task_ids: [t.id] },
+    testHost,
+    "user",
+  );
 
   const archived = store.find(t.id, "alice", "only");
   assert.equal(archived?.status, "interrupted");

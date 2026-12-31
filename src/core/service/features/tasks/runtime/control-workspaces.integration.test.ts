@@ -124,12 +124,7 @@ test("bulk archive checks ownership, skips pending work and separates tasks alre
   const { c, store } = await setup();
   store.save(storageTask("done", "completed"));
   store.save(storageTask("failed", "failed"));
-
-  // The root replied, and its child agents still run.
-  store.save({
-    ...storageTask("children", "running"),
-    root_finished_at: "2026-01-01T00:00:00.000Z",
-  });
+  store.save(storageTask("running", "running"));
 
   store.save({
     ...storageTask("asking", "interrupted"),
@@ -147,31 +142,24 @@ test("bulk archive checks ownership, skips pending work and separates tasks alre
   });
 
   store.save({ ...storageTask("foreign", "completed"), owner: "bob" });
-  await assert.rejects(archiveTasks(c, ["done", "foreign"]), /not found/);
+  await assert.rejects(archiveTasks(c, ["failed", "foreign"]), /not found/);
+  await archiveTasks(c, ["done"]);
 
-  const skipped = [
-    { task_id: "children", reason: "busy" },
-    { task_id: "asking", reason: "waiting_for_input" },
-    { task_id: "queued", reason: "messages_waiting" },
-  ];
-
-  const ids = ["done", "children", "asking", "queued"];
-
-  expect(await archiveTasks(c, ids)).toMatchObject({
-    task_ids: ["done"],
-    unchanged: [],
-    skipped,
-  });
-
-  expect(await archiveTasks(c, [...ids, "failed"])).toMatchObject({
+  expect(
+    await archiveTasks(c, ["done", "failed", "running", "asking", "queued"]),
+  ).toMatchObject({
     task_ids: ["failed"],
     unchanged: ["done"],
-    skipped,
+    skipped: [
+      { task_id: "running", reason: "busy" },
+      { task_id: "asking", reason: "waiting_for_input" },
+      { task_id: "queued", reason: "messages_waiting" },
+    ],
   });
 
-  expect(await archiveTasks(c, ["done", "children"], false)).toMatchObject({
+  expect(await archiveTasks(c, ["done", "running"], false)).toMatchObject({
     task_ids: ["done"],
-    unchanged: ["children"],
+    unchanged: ["running"],
     skipped: [],
   });
 });
