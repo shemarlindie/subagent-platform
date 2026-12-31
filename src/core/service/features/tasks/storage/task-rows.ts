@@ -1,4 +1,17 @@
-import { and, eq, inArray, isNull, max, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  max,
+  not,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import { eventPayload } from "../../../../shared/events/payload.ts";
@@ -13,6 +26,7 @@ import { readOpenRequests } from "./input-requests.ts";
 import { readWaiting } from "./message-store.ts";
 import {
   archived,
+  bodyField,
   events,
   taskKey,
   tasks,
@@ -31,20 +45,32 @@ import {
   taskColumns,
   type TaskParts,
 } from "./stored.ts";
+import { searchMatch } from "./task-search.ts";
 
 /** Which tasks a list takes by archive state. */
 export const archivedFilters = ["exclude", "include", "only"] as const;
 
-/** Narrows an owner's tasks by conversation, repository and archive state. */
+/** Narrows an owner's tasks. An omitted filter takes every task. */
 export interface TaskFilters {
   conversation?: string;
+  /** One exact checkout. */
   repository?: string;
-  /** Panel grouping only. Repository filters always select one exact checkout. */
+  /** A main checkout with its linked worktrees, or `MISSING_CHECKOUTS`. */
   project?: string;
   /** Saved project archive, or null for history outside saved projects. */
   archiveRoot?: string | null;
   /** Leaves archived tasks out, lists them too or lists only them. Omitted includes them. */
   archived?: (typeof archivedFilters)[number];
+  /** Text to find, as `matchesSearch` does. */
+  search?: string;
+  statuses?: readonly Task["status"][];
+  provider?: string;
+  worker_profile?: Task["worker_profile"];
+  /** Bounds on `updated_at` as ISO times in UTC, from the first up to the second. */
+  updated_since?: string;
+  updated_before?: string;
+  unread?: boolean;
+  pinned?: boolean;
   /** Additional tasks within the same owner and conversation. */
   include?: readonly string[];
   /** Only these tasks. */
@@ -53,6 +79,16 @@ export interface TaskFilters {
 
 /** Whether the task has activity the owner hasn't read, or they marked it unread. */
 const unread = sql<number>`${tasks.marked_unread} or ${tasks.last_activity_event_id} > ${tasks.last_read_event_id}`;
+
+/** The order of every task list. The order tasks were made in breaks ties. */
+export const newestFirst = sql`${tasks.created_at} desc, ${tasks.key} desc`;
+
+/** A task's place in that order, to compare with a cursor's. */
+export const position = sql`(${tasks.created_at}, ${tasks.key})`;
+
+export type Place = { created_at: string; key: number };
+
+export const at = ({ created_at, key }: Place) => sql`(${created_at}, ${key})`;
 
 /**
  * Records event `id` as the task's newest activity when its type makes the
@@ -131,26 +167,38 @@ function archiveRoot(path: string | null) {
       );
 }
 
+/** The condition for a filter that was given. */
+const when = <T>(
+  value: T | undefined,
+  condition: (value: T) => SQL | undefined,
+) => (value === undefined ? undefined : condition(value));
+
 /** The condition for an owner's tasks that match `filters`. */
 export function taskFilters(owner: string, filters: TaskFilters) {
   const matching = and(
-    filters.repository === undefined
-      ? undefined
-      : eq(tasks.repository, filters.repository),
-    filters.project === undefined ? undefined : inProject(filters.project),
-    filters.archiveRoot === undefined
-      ? undefined
-      : archiveRoot(filters.archiveRoot),
+    when(filters.repository, (path) => eq(tasks.repository, path)),
+    when(filters.project, inProject),
+    when(filters.archiveRoot, archiveRoot),
     filters.archived === "only" ? sql`${archived} = 1` : undefined,
     filters.archived === "exclude" ? sql`${archived} = 0` : undefined,
-    filters.ids === undefined ? undefined : inArray(tasks.id, [...filters.ids]),
+    filters.search ? searchMatch(filters.search) : undefined,
+    when(filters.statuses, (statuses) => inArray(tasks.status, statuses)),
+    when(filters.provider, (provider) => eq(tasks.provider, provider)),
+    when(filters.worker_profile, (role) =>
+      eq(bodyField("worker_profile"), role),
+    ),
+    when(filters.updated_since, (time) => gte(bodyField("updated_at"), time)),
+    when(filters.updated_before, (time) => lt(bodyField("updated_at"), time)),
+    when(filters.unread, (wanted) => (wanted ? unread : not(unread))),
+    when(filters.pinned, (wanted) =>
+      (wanted ? isNotNull : isNull)(tasks.pin_position),
+    ),
+    when(filters.ids, (ids) => inArray(tasks.id, ids)),
   );
 
   return and(
     eq(tasks.owner, owner),
-    filters.conversation === undefined
-      ? undefined
-      : eq(tasks.conversation_id, filters.conversation),
+    when(filters.conversation, (id) => eq(tasks.conversation_id, id)),
     matching && filters.include?.length
       ? or(inArray(tasks.id, filters.include), matching)
       : matching,
@@ -291,14 +339,13 @@ export const readFields = {
 };
 
 /**
- * Fetch the task, latest reply, archive time, pin position and optional read
- * mark in one owner-scoped query.
+ * Fetch each task, latest reply, archive time, pin position and optional read
+ * mark in one owner-scoped query, newest first.
  */
 export function listEntries(
   orm: Database["orm"],
   owner: string,
   filters: TaskFilters,
-  order: SQL,
   withRead: boolean,
 ) {
   const where = taskFilters(owner, filters);
@@ -318,7 +365,7 @@ export function listEntries(
     .leftJoin(taskSessions, eq(taskSessions.task_key, tasks.key))
     .leftJoin(events, eq(events.id, newestEvent(orm, ["agent.reply"])))
     .where(where)
-    .orderBy(order)
+    .orderBy(newestFirst)
     .all()
     .map(({ task, reply, archivedAt, pinPosition, read }) => ({
       task: decodeTask(task, parts(task.id)),

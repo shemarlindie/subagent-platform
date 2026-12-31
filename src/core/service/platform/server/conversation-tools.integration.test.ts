@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { fixtureProvider } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { FixtureProvider } from "../../../../../dev/service/fixture-provider.ts";
@@ -47,7 +47,15 @@ async function setup(provider: Provider = fixtureProvider()) {
       ...(budget ? { budget } : {}),
     });
 
-  return { c, store, parent, user, start, repo };
+  /** Stores a task without running it. */
+  const save = (id: string, fields: Partial<Task>) => {
+    const task = testTask({ id, status: "completed", ...fields });
+    store.save(task);
+
+    return task;
+  };
+
+  return { c, store, parent, user, start, save, repo };
 }
 
 type StreamingOptions = {
@@ -288,28 +296,88 @@ test("a parent reads the worker's wrap-up on its reply and in the task list", as
     },
     { recap: wrapUp.recap, ask: wrapUp.ask, blocked: true },
   );
+
+  const { tasks } = await parent<{ tasks: { blocked?: boolean }[] }>(
+    "list_tasks",
+    { conversation_id: null, mode: "compact" },
+  );
+
+  assert.equal(tasks[0]?.blocked, true);
 });
 
 test("list_tasks counts the tasks in its scope by status and by archive state", async () => {
-  const { store, parent, user } = await setup();
+  const { parent, user, save } = await setup();
 
-  const chat = { conversation_id: "chat", repository: "/repo" };
+  const chat = { conversation_id: "chat" };
   const scope = { ...chat, archived: "include" };
-  const done = testTask({ id: "done", status: "completed", ...chat });
 
-  store.save(done);
-  store.save({ ...done, id: "old" });
-  store.save({ ...done, id: "failed", status: "failed" });
-  store.save({ ...done, id: "elsewhere", conversation_id: "other" });
-  store.save({ ...done, id: "private", owner: "bob" });
+  save("done", chat);
+  save("old", chat);
+  save("failed", { ...chat, status: "failed" });
+  save("elsewhere", { conversation_id: "other" });
+  save("private", { ...chat, owner: "bob" });
   await user("app_set_tasks_archived", { task_ids: ["old"], archived: true });
 
   assert.deepEqual(await parent("list_tasks", { mode: "counts", ...scope }), {
-    scope,
+    scope: { ...scope, repository: null },
     total: 3,
     by_status: { completed: 2, failed: 1 },
     by_archive: { unarchived: 2, archived: 1 },
   });
+});
+
+test("list_tasks pages through the tasks its filters match and refuses a cursor that doesn't fit", async () => {
+  const { store, parent, save } = await setup();
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T23:00Z") });
+  onTestFinished(() => void vi.useRealTimers());
+
+  const match = {
+    repository: "/linked",
+    project: "/repo",
+    title: "Fix login",
+  };
+
+  // Each of these fails one condition.
+  save("stale", match);
+  vi.setSystemTime(new Date("2026-01-02T00:00Z"));
+  save("elsewhere", { ...match, project: "/other" });
+  save("unrelated", { ...match, title: "Fix logout" });
+  const unseen = save("unseen", match);
+  store.event(unseen, "agent.reply", { text: "Done", turn: 1 });
+
+  // All made at the same time, so only the order they were made in differs.
+  for (const id of ["first", "second", "third"]) save(id, match);
+
+  const page = async (args: Record<string, unknown>) => {
+    const { tasks, next_cursor } = await parent<{
+      tasks: { id: string }[];
+      next_cursor?: string;
+    }>("list_tasks", {
+      conversation_id: null,
+      project: "/repo",
+      search: "LOGIN",
+      updated_since: "2026-01-01T16:00:00-08:00",
+      unread: false,
+      limit: 2,
+      ...args,
+    });
+
+    return { ids: tasks.map((task) => task.id), cursor: next_cursor };
+  };
+
+  const { ids, cursor } = await page({ mode: "compact" });
+  assert.deepEqual(ids, ["third", "second"]);
+
+  save("later", match);
+
+  assert.deepEqual(await page({ cursor }), {
+    ids: ["first"],
+    cursor: undefined,
+  });
+
+  for (const args of [{ cursor, unread: true }, { cursor: `1${cursor}` }]) {
+    await expect(page(args)).rejects.toThrow(/cursor is invalid/);
+  }
 });
 
 test("a confirmed rejected send preserves its message and permits changed delivery", async () => {

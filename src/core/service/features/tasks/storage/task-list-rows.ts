@@ -1,7 +1,6 @@
 import {
   and,
   count,
-  desc,
   eq,
   inArray,
   isNotNull,
@@ -11,102 +10,37 @@ import {
 } from "drizzle-orm";
 
 import { MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.ts";
+import type { Task } from "../../../../shared/tasks/model.ts";
 import {
   READ_COMPLETED_PAGE_SIZE,
   type ReadCompletedCursor,
   type ReadCompletedPaging,
 } from "../../../../shared/tasks/read-completed-pages.ts";
-import {
-  matchesSearch,
-  type PanelTask,
-} from "../../../../shared/tasks/task-list.ts";
+import type { PanelTask } from "../../../../shared/tasks/task-list.ts";
 import type { Database } from "../../../platform/database/database.ts";
-import { attention, openRequest, taskInputRequests, tasks } from "./schema.ts";
 import {
+  attention,
+  bodyField,
+  openRequest,
+  taskInputRequests,
+  tasks,
+} from "./schema.ts";
+import {
+  at,
   inProject,
+  newestFirst,
+  position,
   readFields,
   taskFilters,
   type TaskFilters,
 } from "./task-rows.ts";
+import { storedSearchMatch } from "./task-search.ts";
 
-/** The SQL function `searchMatch` calls, registered by `registerTaskSearch`. */
-const SEARCH_FUNCTION = "task_matches_search";
-
-/** The shortest search the trigram index in `task_search` can match. */
-const INDEXED_SEARCH_LENGTH = 3;
-
-/**
- * Prepares the connection for task list searches, which match as the panel's
- * `matchesSearch` does. Registers the SQL function shorter searches use, and
- * creates the temporary table longer ones fill from the full-text index.
- */
-export function registerTaskSearch(database: Database) {
-  database.client.exec(
-    "create temp table if not exists task_search_hits (key integer primary key)",
-  );
-
-  database.client.function(
-    SEARCH_FUNCTION,
-    { deterministic: true },
-    (id, title, description, workerProfile, repository, branch, search) =>
-      Number(
-        matchesSearch(
-          {
-            id: String(id),
-            title: title as string | null,
-            description: description as string | null,
-            worker_profile: workerProfile as string | null,
-            repository: String(repository),
-            checkout_branch: branch as string | null,
-          },
-          String(search),
-        ),
-      ),
-  );
-}
-
-const bodyField = (field: string) =>
-  sql`json_extract(${tasks.body}, ${`$.${field}`})`;
-
-const hasField = (field: string) =>
+const hasField = (field: keyof Task) =>
   isNotNull(bodyField(field)).mapWith(Boolean);
-
-/** Whether the full-text index can match a search. */
-const indexed = (search: string) => [...search].length >= INDEXED_SEARCH_LENGTH;
-
-/**
- * Whether a task matches a task list search. An indexed search reads the hits
- * `findSearchHits` stored. The unary plus keeps the planner on the task list
- * indexes, since it has no statistics for the temporary table.
- */
-const searchMatch = (search: string) =>
-  indexed(search)
-    ? sql<number>`(+${tasks.key} in temp.task_search_hits)`
-    : sql<number>`${sql.raw(SEARCH_FUNCTION)}(${tasks.id}, ${bodyField("title")}, ${bodyField("description")}, ${bodyField("worker_profile")}, ${tasks.repository}, ${bodyField("checkout_branch")}, ${search})`;
-
-/**
- * Replaces the search hits with the keys of the tasks whose searched text
- * contains `search`, matched once through the full-text index for the whole
- * read.
- */
-function findSearchHits(orm: Database["orm"], search: string) {
-  const phrase = `"${search.replaceAll('"', '""')}"`;
-
-  orm.run(sql`delete from temp.task_search_hits`);
-
-  orm.run(
-    sql`insert into temp.task_search_hits select rowid from task_search where task_search match ${phrase}`,
-  );
-}
 
 /** A completed task the owner has read, unpinned and not waiting on them. */
 const readCompleted = and(sql`${attention} = 0`, isNull(tasks.pin_position));
-
-const newestFirst = [desc(tasks.created_at), desc(tasks.key)];
-const position = sql`(${tasks.created_at}, ${tasks.key})`;
-
-const at = (cursor: ReadCompletedCursor) =>
-  sql`(${cursor.created_at}, ${cursor.key})`;
 
 /**
  * The rows matching `where` that a paged read lists for one project, newest
@@ -124,7 +58,7 @@ function projectPage(
       .select({ id: tasks.id, created_at: tasks.created_at, key: tasks.key })
       .from(tasks)
       .where(and(where, condition))
-      .orderBy(...newestFirst);
+      .orderBy(newestFirst);
 
     return limit ? query.limit(limit).all() : query.all();
   };
@@ -178,15 +112,14 @@ export function taskListRows(
 ) {
   const scope = taskFilters(owner, filters);
   const search = paging?.search ?? "";
-  if (indexed(search)) findSearchHits(orm, search);
-  const matches = search ? searchMatch(search) : sql<number>`1`;
+  const matches = search ? storedSearchMatch(orm, search) : sql<number>`1`;
 
   // The default selection falls back to the newest task.
   const newest = orm
     .select({ id: tasks.id })
     .from(tasks)
     .where(scope)
-    .orderBy(...newestFirst)
+    .orderBy(newestFirst)
     .limit(1)
     .get();
 
@@ -300,6 +233,6 @@ export function previewRows(
       and(eq(tasks.key, taskInputRequests.task_key), openRequest),
     )
     .where(taskFilters(owner, { conversation, archived: "exclude" }))
-    .orderBy(...newestFirst)
+    .orderBy(newestFirst)
     .all();
 }

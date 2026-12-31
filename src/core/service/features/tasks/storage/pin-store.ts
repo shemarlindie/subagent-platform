@@ -11,7 +11,6 @@ import type { Store } from "./store.ts";
 /**
  * Which tasks the user pinned to the top of the task list, and in what order,
  * as each task row's `pin_position`.
- * Like archiving, pinning changes only what the panel lists.
  */
 export class PinStore {
   constructor(private store: Store) {}

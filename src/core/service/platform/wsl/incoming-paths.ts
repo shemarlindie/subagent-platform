@@ -86,8 +86,9 @@ export function linuxArguments(
 ): Record<string, unknown> {
   const converted = { ...args };
 
-  if (typeof args.repository === "string") {
-    converted.repository = toLinuxPath(paths, args.repository);
+  for (const name of ["repository", "project"]) {
+    const path = args[name];
+    if (typeof path === "string") converted[name] = toLinuxPath(paths, path);
   }
 
   if (typeof args.host_directory === "string") {
