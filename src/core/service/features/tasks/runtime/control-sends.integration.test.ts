@@ -122,7 +122,6 @@ test("send receipts survive restart, scope senders and reject conflicting retrie
   });
 
   assert.notEqual(parent.message_id, sent.message_id);
-  await c.interrupt("owner", task.id);
   await c.close();
   const provider = new TestProvider();
 
@@ -140,7 +139,6 @@ test("send receipts survive restart, scope senders and reject conflicting retrie
     });
 
     assert.equal(replay.message_id, sent.message_id);
-    assert.equal(replay.state, "queued");
     assert.equal(restarted.store.get(task.id, "owner").queue.length, 2);
   } finally {
     await restarted.close();

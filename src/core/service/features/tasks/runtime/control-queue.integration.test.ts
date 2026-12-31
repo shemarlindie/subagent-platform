@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { expect, onTestFinished, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
@@ -725,83 +725,63 @@ test("archiving with stop ends the turn and discards waiting messages, without r
     delivery: "queue",
   });
 
-  const { stopped } = (await callTool(
+  const result = await callTool(
     c,
     "alice",
     "set_tasks_archived",
     { task_ids: [t.id], archived: true, stop: true },
     testHost,
-    "parent",
-  )) as Awaited<ReturnType<typeof c.archives.set>>;
+  );
 
-  // The worker may already have the steer, so it has no place to go back to.
-  const removed = [
-    { message_id: steer.message_id, from: "user", message: "Steer" },
-    { message_id: later.message_id, index: 0, from: "user", message: "Later" },
-  ];
+  const queued = {
+    message_id: later.message_id,
+    message: "Later",
+    from: "user",
+  };
 
-  assert.deepEqual(stopped, [
-    { task_id: t.id, status: "running", turn: 1, messages: removed },
-  ]);
+  expect(result).toMatchObject({
+    removed: [{ task_id: t.id, messages: [queued] }],
+  });
 
   const archived = store.find(t.id, "alice", "only");
   assert.equal(archived?.status, "interrupted");
   assert.deepEqual(archived.queue, []);
 
-  c.restoreQueued(
-    "alice",
-    t.id,
-    removed.map(({ message_id, index = 0 }) => ({ message_id, index })),
-  );
-
-  const restored = store.find(t.id, "alice", "exclude");
-
-  assert.deepEqual(
-    restored?.queue.map((m) => m.message),
-    ["Later"],
-  );
+  // Undo can't bring back the steer, which the worker may already have.
+  c.restoreQueued("alice", t.id, [{ message_id: steer.message_id, index: 0 }]);
+  assert.deepEqual(store.get(t.id, "alice").queue, []);
 });
 
-test("a message edit or new turn during an archive stop keeps its task out of the archive", async () => {
-  const worker = new TestProvider();
-  const release = Promise.withResolvers<void>();
-  const { c, repo, store } = await setup(worker);
-  onTestFinished(() => release.resolve());
-  const status = (id: string) => store.get(id, "alice").status;
-  const idle = await c.start("alice", input(repo), testHost);
-  await until(() => status(idle.id) === "completed");
+test("a send accepted during an archive stop stays queued and its receipt replays", async () => {
+  const {
+    c,
+    task: { id },
+    store,
+    context,
+  } = await startHeldTask();
 
-  // Outlasts the interrupt, so the idle task can finish a turn meanwhile.
-  vi.spyOn(worker, "run").mockImplementationOnce(async () => {
-    await release.promise;
+  const send = () =>
+    c.send("alice", id, "New work", "parent", {
+      delivery: "queue",
+      request_id: "concurrent",
+    });
 
-    return { reply: "Stopped" };
-  });
-
-  const edited = await c.start("alice", input(repo), testHost);
-  await until(() => status(edited.id) === "running");
-
-  const queued = await c.send("alice", edited.id, "Draft", "user", {
-    delivery: "queue",
-  });
-
-  const archiving = c.archives.set("alice", [edited.id, idle.id], true, true);
-  await c.editQueued("alice", edited.id, queued.message_id, "Final");
-  await c.send("alice", idle.id, "Continue", "user");
-
-  await until(
-    () => store.get(idle.id, "alice").turn === 2 && !c.active.has(idle.id),
-  );
-
-  release.resolve();
+  const archiving = c.archives.set("alice", [id], true, true);
+  assert.ok(context.signal.aborted);
+  const received = await send();
+  assert.equal(received.state, "queued");
 
   expect(await archiving).toMatchObject({
-    skipped: [
-      { task_id: edited.id, reason: "messages_waiting" },
-      { task_id: idle.id, reason: "changed" },
-    ],
-    stopped: [{ task_id: edited.id, status: "running", messages: [] }],
+    task_ids: [],
+    skipped: [{ task_id: id, reason: "messages_waiting" }],
   });
 
-  assert.equal(store.get(edited.id, "alice").queue[0]?.message, "Final");
+  const replay = await send();
+  assert.equal(replay.state, "queued");
+  assert.equal(replay.message_id, received.message_id);
+
+  assert.deepEqual(
+    store.get(id, "alice").queue.map((m) => m.id),
+    [received.message_id],
+  );
 });

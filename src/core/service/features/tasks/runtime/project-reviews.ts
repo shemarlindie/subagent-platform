@@ -108,21 +108,12 @@ export class ProjectReviews {
     interruptQueued(this.c.store, task);
   }
 
-  /**
-   * Throws if any of the tasks still waits on a review that is being answered.
-   * A group's tasks clear their reviews one at a time.
-   */
-  requireUnanswered(tasks: Task[]) {
-    if (tasks.some((t) => t.project_review && this.answering.has(t.id))) {
-      throw new Error(stale);
-    }
-  }
-
   async cancel(tasks: Task[]) {
-    this.requireUnanswered(tasks);
-
     this.c.store.transaction(() => {
-      for (const task of tasks) this.interrupt(task);
+      for (const task of tasks) {
+        if (this.answering.has(task.id)) throw new Error(stale);
+        this.interrupt(task);
+      }
     });
 
     await Promise.all(

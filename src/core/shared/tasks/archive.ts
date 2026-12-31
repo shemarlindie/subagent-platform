@@ -19,8 +19,7 @@ export type ArchiveResult = {
 
 /**
  * The pending work that keeps a task from being archived as it is. Archiving
- * the task can stop that work first, which the user asks for in the chat or
- * confirms in the panel.
+ * the task can stop that work first, if the user asks or confirms.
  */
 export function archiveBlocker(
   task: Parameters<typeof pendingWork>[0],

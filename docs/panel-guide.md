@@ -165,11 +165,10 @@ later, the service removes the task's worktree unless it has uncommitted changes
 or a command may still be running. The branch stays.
 
 To restore a task, [send it a message](task-continuation.md#continue-a-task) or
-unarchive it. You can also ask in chat to archive or restore tasks. Tasks with
-pending work stay unless you ask to stop them. A task stopped before its first
-turn, while waiting for project approval, can't continue. Archived tasks are
-under **Manage → Archived tasks** in Claude Code and **Projects → View archived
-tasks** in Codex.
+unarchive it. You can also ask in chat to archive or restore tasks. Your agent
+asks before stopping tasks with pending work, unless you already asked it to.
+Archived tasks are under **Manage → Archived tasks** in Claude Code and
+**Projects → View archived tasks** in Codex.
 
 ### Delete tasks
 

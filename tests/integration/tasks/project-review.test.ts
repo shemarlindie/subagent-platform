@@ -766,43 +766,6 @@ test("a manual follow-up still needs confirmation under Parent agent and cancell
   expect(flow.worker.prompts[1]).toBe("New instruction");
 });
 
-test("archiving with stop reports the message a cancelled approval drops, and stops nothing while an approval is being answered", async () => {
-  const flow = await projectReview();
-  const { c } = flow;
-  const id = await flow.completedTask();
-  await flow.updateApproval(null);
-  const sent = await c.send("alice", id, "Continue", "user");
-
-  const other = await flow.start({ repository: await flow.anotherCheckout() });
-
-  const review = c.reviews
-    .list("alice")
-    .find(({ tasks }) => tasks.some((task) => task.task_id === other.id));
-
-  const answering = flow.answer(review);
-  const archive = (ids: string[]) => c.archives.set("alice", ids, true, true);
-
-  try {
-    await expect(archive([id, other.id])).rejects.toThrow(/changed/);
-  } finally {
-    await answering;
-  }
-
-  // The rejected request stopped nothing, so this one still has it to report.
-  const { stopped } = await archive([id]);
-
-  expect(stopped).toEqual([
-    {
-      task_id: id,
-      status: "waiting",
-      request: "Allow Claude project settings?",
-      messages: [
-        { message_id: sent.message_id, from: "user", message: "Continue" },
-      ],
-    },
-  ]);
-});
-
 test("cold global discovery cannot block review or replace an approved checkout", async () => {
   const { c, worker, request, ask, submit, updateApproval, readiness, ui } =
     await manualReview();
