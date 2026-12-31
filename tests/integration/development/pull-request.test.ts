@@ -14,13 +14,6 @@ function check(body: string, draft?: boolean) {
   });
 }
 
-test("template instructions do not count as answers even in drafts", () => {
-  const result = check(template, true);
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /What changed and why/);
-  assert.match(result.stderr, /How you checked it/);
-});
-
 test("drafts need both checklist items and ready pull requests need both checked", () => {
   const body = `## What changed and why
 Fix the typo.

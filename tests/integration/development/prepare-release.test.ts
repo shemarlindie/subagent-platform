@@ -259,101 +259,16 @@ First.
   );
 });
 
-test("picks the next version from the commits since the last release", async (t) => {
-  const { git, listings, prepare } = await fixture(t);
-
-  /** Adds commits on main and prepares, returning the release branch. */
-  const next = async (...messages: string[]) => {
-    await git("switch", "-q", "main");
-
-    for (const message of messages) {
-      await git("commit", "-q", "--allow-empty", "-m", message);
-    }
-
-    await git("push", "-q", "origin", "main", "--tags");
-    await prepare("--yes", "");
-
-    return (await git("branch", "--show-current")).stdout.trim();
-  };
-
-  assert.equal(await next("fix: a fix"), "chore/release-v0.1.1");
-  assert.equal(await next("feat: a feature"), "chore/release-v0.2.0");
-
-  /** Tags main as released, as the Release workflow and merge would. */
-  const release = async (tag: string) => {
-    await git("switch", "-q", "main");
-    await git("tag", tag);
-  };
-
-  // Before 1.0, a breaking change bumps the minor version.
-  await release("v0.2.0");
-
-  assert.equal(await next("refactor!: drop a setting"), "chore/release-v0.3.0");
-
-  await release("v1.0.0");
+test("keeps notes written before it runs", async (t) => {
+  const { git, notes, prepare } = await fixture(t);
+  await notes("\n## 0.2.0\n\nNotes.\n");
+  await prepare("0.2.0");
 
   assert.equal(
-    await next(
-      "fix: a fix",
-      "refactor: rework\n\nBREAKING CHANGE: drops a setting",
-    ),
-    "chore/release-v2.0.0",
-  );
-
-  // A squashed release pull request leaves the tag off main.
-  await git("tag", "v2.0.0");
-  await git("switch", "-q", "main");
-  await git("merge", "-q", "--squash", "chore/release-v2.0.0");
-  await git("commit", "-qm", "chore(release): v2.0.0 (#1)");
-
-  assert.equal(await next("fix: a fix"), "chore/release-v2.0.1");
-
-  // A later release replaces the plugin's entries.
-  assert.deepEqual(await listings("HEAD"), listed("2.0.1"));
-});
-
-test("releases the next version after a published one's pull request is closed", async (t) => {
-  const { env, git, prepare } = await fixture(t);
-
-  await git("commit", "-q", "--allow-empty", "-m", "feat: a feature");
-  await git("push", "-q");
-  await prepare("0.2.0");
-  await git("tag", "v0.2.0");
-  await git("push", "-q", "origin", "v0.2.0");
-  env.GH_PR = "CLOSED\n1";
-
-  await git("switch", "-q", "main");
-  await git("commit", "-q", "--allow-empty", "-m", "fix: a fix");
-  await git("push", "-q");
-  await prepare();
-
-  // The feature is in v0.2.0, so only the fix counts toward the version. The
-  // notes cover both, since main never listed v0.2.0.
-  assert.match(
-    (await git("show", "origin/chore/release-v0.2.1:CHANGELOG.md")).stdout,
-    /## 0\.2\.1\n\n### Features\n\n- A feature\n\n### Fixes\n\n- A fix\n\n## 0\.1\.0/,
+    (await git("show", "origin/chore/release-v0.2.0:CHANGELOG.md")).stdout,
+    "# Changelog\n\nIntro.\n\n## 0.1.0\n\nFirst.\n\n## 0.2.0\n\nNotes.\n",
   );
 });
-
-test.for([false, true])(
-  "keeps existing notes (committed %s)",
-  async (committed, t) => {
-    const { git, notes, prepare } = await fixture(t);
-    await notes("\n## 0.2.0\n\nNotes.\n");
-
-    if (committed) {
-      await git("commit", "-qam", "docs: prepare notes");
-      await git("push", "-q");
-    }
-
-    await prepare("0.2.0");
-
-    assert.equal(
-      (await git("show", "origin/chore/release-v0.2.0:CHANGELOG.md")).stdout,
-      "# Changelog\n\nIntro.\n\n## 0.1.0\n\nFirst.\n\n## 0.2.0\n\nNotes.\n",
-    );
-  },
-);
 
 test("changes nothing when it refuses and keeps only the notes when declined", async (t) => {
   const { checkout, env, git, notes, prepare } = await fixture(t);

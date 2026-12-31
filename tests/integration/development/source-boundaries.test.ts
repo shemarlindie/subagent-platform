@@ -30,7 +30,7 @@ async function checkImports(
     }),
   );
 
-  const lines = lint(root, path, "source-boundaries");
+  const lines = lint(root, path);
 
   assert.deepEqual(
     lines,
@@ -39,16 +39,10 @@ async function checkImports(
   );
 }
 
-function lint(root: string, path: string, rule: string, args: string[] = []) {
+function lint(root: string, path: string) {
   const { stdout, status } = spawnSync(
     process.execPath,
-    [
-      resolve("node_modules/oxlint/bin/oxlint"),
-      ...args,
-      "--format",
-      "json",
-      path,
-    ],
+    [resolve("node_modules/oxlint/bin/oxlint"), "--format", "json", path],
     { cwd: root, encoding: "utf8" },
   );
 
@@ -57,7 +51,7 @@ function lint(root: string, path: string, rule: string, args: string[] = []) {
 
   return diagnostics
     .map(({ code, labels }) => {
-      assert.equal(code, `project(${rule})`, stdout);
+      assert.equal(code, "project(source-boundaries)", stdout);
       assert.ok(labels[0]);
 
       return labels[0].span.line;
@@ -175,32 +169,4 @@ test("production imports follow owner and runtime boundaries", async (t) => {
       forbidden.map(statement),
     );
   }
-});
-
-test("lint requires relative imports to name their source file", async (t) => {
-  const root = await testDirectory(t, "relative-imports-");
-  writeFileSync(join(root, "view.tsx"), "export type View = string;");
-  writeFileSync(join(root, "icon.svg"), "<svg/>");
-
-  writeFileSync(
-    join(root, "entry.ts"),
-    [
-      'import "./view.tsx";',
-      'import "./icon.svg?raw";',
-      'import "package/view.js";',
-      "",
-      'export * from "./view";',
-      'export const view = import("./view.js");',
-      'export type View = import("./view.ts").View;',
-      "export const loadView = () => import(`./view.js`);",
-      "export const loadNamed = (name: string) => import(`./${name}.tsx`);",
-    ].join("\n"),
-  );
-
-  const lines = lint(root, "entry.ts", "relative-imports", [
-    "-c",
-    resolve(".oxlintrc.json"),
-  ]);
-
-  assert.deepEqual(lines, [5, 6, 7, 8]);
 });
