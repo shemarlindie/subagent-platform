@@ -3,9 +3,10 @@ import {
   currentWindows,
   usedPercent,
 } from "../../../shared/providers/plan-usage.ts";
+import { logError } from "../../platform/logging/logger.ts";
 import { within } from "../../platform/timeout.ts";
 import { signInMessage } from "./signed-out.ts";
-import type { PlanUsageReader } from "./types.ts";
+import type { AccountDay, PlanUsageReader } from "./types.ts";
 
 /** Ends before the stdio proxy's 30 seconds, so one slow read can't hide the rest. */
 const READ_WAIT_MS = 20_000;
@@ -13,6 +14,16 @@ const READ_WAIT_MS = 20_000;
 /** Local time with its UTC offset. */
 const localTime = (time?: number, unitMs = 1) =>
   time === undefined ? undefined : new Date(time * unitMs).toString();
+
+function signedOut(provider: string) {
+  const command = providerMetadata(provider)?.signInCommand;
+
+  return {
+    provider,
+    status: "signed_out",
+    ...(command && { message: signInMessage(command).message }),
+  };
+}
 
 /** The plan limits of the account a worker uses, or why there are none. */
 export async function planLimits(provider: string, reader: PlanUsageReader) {
@@ -22,16 +33,8 @@ export async function planLimits(provider: string, reader: PlanUsageReader) {
     READ_WAIT_MS,
   ).catch(() => "unavailable" as const);
 
-  if (typeof usage === "string") {
-    const command =
-      usage === "signed_out" && providerMetadata(provider)?.signInCommand;
-
-    return {
-      provider,
-      status: usage,
-      ...(command && { message: signInMessage(command).message }),
-    };
-  }
+  if (usage === "signed_out") return signedOut(provider);
+  if (typeof usage === "string") return { provider, status: usage };
 
   return {
     provider,
@@ -45,4 +48,33 @@ export async function planLimits(provider: string, reader: PlanUsageReader) {
       resets_at: localTime(window.resetsAt, 1000),
     })),
   };
+}
+
+/** The newest days on which the account a worker uses had token activity, or why there are none. */
+export async function accountActivity(
+  provider: string,
+  read: () => Promise<AccountDay[] | undefined>,
+  limit: number,
+) {
+  try {
+    const days = await within(
+      read(),
+      "The account activity read timed out",
+      READ_WAIT_MS,
+    );
+
+    if (!days) return signedOut(provider);
+
+    return {
+      provider,
+      status: "available",
+      days: days
+        .toSorted((a, b) => b.date.localeCompare(a.date))
+        .slice(0, limit),
+    };
+  } catch (error) {
+    logError("provider.account_activity_failed", error, { provider });
+
+    return { provider, status: "unavailable" };
+  }
 }

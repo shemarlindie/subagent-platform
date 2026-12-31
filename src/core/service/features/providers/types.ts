@@ -186,6 +186,12 @@ export interface PlanUsageReader {
   watch(listener: () => void): void;
 }
 
+/** The tokens an account used on one date, as the provider dates it. */
+export interface AccountDay {
+  date: string;
+  tokens: number;
+}
+
 /** Sets up the provider's command sandbox. Only the user may start it. */
 export interface ProviderSandboxSetup {
   /** Starts one of the metadata's `sandboxSetup` options, or keeps the running setup. */
@@ -238,6 +244,11 @@ export interface Provider {
   commands?(task: Task): Promise<ProviderCommand[]>;
   /** The signed-in account's plan usage. */
   planUsage?: PlanUsageReader;
+  /**
+   * The days the signed-in account used tokens, in any app, or undefined when
+   * signed out. Rejects when the account has no such record.
+   */
+  accountActivity?: () => Promise<AccountDay[] | undefined>;
   /**
    * The worker can keep running after its root reply, such as for child
    * agents, and confirms each prompt and steer it receives. Each turn gets

@@ -700,6 +700,192 @@ test("chat and the panel read each worker's plan limits with the meter off, even
   });
 });
 
+test("get_usage adds up what turns recorded, by local day and task, without reading a provider", async () => {
+  const { c, store, parent, save } = await setup();
+  const refreshNow = vi.fn(async () => "unavailable" as const);
+  c.providers.set("claude", metered({ refreshNow }));
+
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+
+  /** Runs a turn a minute long that ends as `outcome`, or that a restart lost. */
+  const turn = (
+    task: Task,
+    start: string,
+    outcome: "completed" | "interrupted" | undefined,
+    results: number[],
+    cost: number | null = null,
+  ) => {
+    vi.setSystemTime(start);
+    task.turn++;
+    task.run_started_at = new Date().toISOString();
+    store.save(task);
+    vi.setSystemTime(Date.now() + 60_000);
+
+    for (const input_tokens of results) {
+      store.event(task, "agent.completed", {
+        usage: {
+          input_tokens,
+          output_tokens: 1,
+          cache_read_input_tokens: 10,
+          cache_creation_input_tokens: 0,
+        },
+      });
+    }
+
+    if (!outcome) return;
+
+    store.event(task, "task.turn_ended", {
+      turn: task.turn,
+      outcome,
+      runtime_ms: 60_000,
+      cost_usd: cost,
+    });
+  };
+
+  const chat = { conversation_id: "chat", turn: 0 };
+  const claude = save("claude", { ...chat, title: "Claude work" });
+  const codex = save("codex", { ...chat, provider: "codex", project: null });
+  const other = save("other", { turn: 0 });
+  const bob = save("bob", { ...chat, owner: "bob" });
+
+  // 23:30 on Sunday and 00:30 on Monday in New York.
+  turn(claude, "2026-03-02T04:30:00.000Z", "completed", [100], 0.5);
+  turn(claude, "2026-03-02T05:30:00.000Z", "completed", [200, 300], 0.25);
+  // A steer's result arrived before a restart lost the turn's end.
+  turn(claude, "2026-03-03T15:00:00.000Z", undefined, [400]);
+  turn(claude, "2026-03-03T16:00:00.000Z", "interrupted", [], 0);
+  turn(codex, "2026-03-03T17:00:00.000Z", "completed", [5000]);
+  turn(other, "2026-03-03T17:00:00.000Z", "completed", [1]);
+  turn(bob, "2026-03-03T17:00:00.000Z", "completed", [1]);
+  turn(claude, "2026-03-09T04:00:00.000Z", "completed", [9000], 9);
+
+  const week = {
+    mode: "history",
+    since: "2026-03-02T00:00:00-05:00",
+    before: "2026-03-09T00:00:00-04:00",
+  };
+
+  const claudeUsage = {
+    tasks: 1,
+    turns: 3,
+    summed_runtime_ms: 120_000,
+    tokens: {
+      total: 933,
+      input: 900,
+      cache_read: 30,
+      cache_write: 0,
+      output: 3,
+    },
+    cost_usd: 0.25,
+    gaps: {
+      interrupted_turns: 1,
+      unfinished_turns: 1,
+      turns_without_tokens: 1,
+      turns_without_cost: 2,
+    },
+  };
+
+  const ranked = await parent<Record<string, unknown>>("get_usage", {
+    ...week,
+    conversation_id: "chat",
+    group_by: "task",
+    limit: 1,
+  });
+
+  expect(ranked).toMatchObject({
+    scope: { conversation_id: "chat", since: "2026-03-02T05:00:00.000Z" },
+    totals: { tasks: 2, turns: 4, tokens: { total: 5944 }, cost_usd: 0.25 },
+    omitted_groups: 1,
+  });
+
+  expect(ranked.groups).toEqual([
+    {
+      task_id: "codex",
+      title: "Review",
+      provider: "codex",
+      project: "missing",
+      tasks: 1,
+      turns: 1,
+      summed_runtime_ms: 60_000,
+      tokens: {
+        total: 5011,
+        input: 5000,
+        cache_read: 10,
+        cache_write: 0,
+        output: 1,
+      },
+      gaps: { turns_without_cost: 1 },
+    },
+  ]);
+
+  // A task's own usage ignores the chat the host fills in.
+  expect(
+    await parent("get_usage", {
+      ...week,
+      conversation_id: "elsewhere",
+      task_id: "claude",
+    }),
+  ).toMatchObject({ totals: claudeUsage });
+
+  expect(
+    await parent("get_usage", {
+      mode: "history",
+      task_id: "claude",
+      group_by: "day",
+      time_zone: "America/New_York",
+    }),
+  ).toMatchObject({
+    groups: [
+      { day: "2026-03-09", turns: 1 },
+      { day: "2026-03-03", turns: 2 },
+      { day: "2026-03-02", turns: 1 },
+      { day: "2026-03-01", turns: 1 },
+    ],
+  });
+
+  expect(
+    await parent("get_usage", { ...week, conversation_id: null }),
+  ).toMatchObject({ totals: { tasks: 3 } });
+
+  expect(refreshNow).not.toHaveBeenCalled();
+});
+
+test("get_usage reports account activity apart from plan limits and tasks", async () => {
+  const { c, parent } = await setup();
+
+  const worker = (accountActivity: Provider["accountActivity"]) =>
+    Object.assign(fixtureProvider(), { accountActivity });
+
+  c.providers.set(
+    "codex",
+    worker(async () => [
+      { date: "2026-03-01", tokens: 5 },
+      { date: "2026-03-04", tokens: 7 },
+    ]),
+  );
+
+  c.providers.set(
+    "other",
+    worker(async () => {
+      throw new Error("No account");
+    }),
+  );
+
+  expect(
+    await parent("get_usage", { mode: "account_activity", limit: 1 }),
+  ).toEqual({
+    account_activity: [
+      {
+        provider: "codex",
+        status: "available",
+        days: [{ date: "2026-03-04", tokens: 7 }],
+      },
+      { provider: "other", status: "unavailable" },
+    ],
+  });
+});
+
 test("a reply streams as a draft the panel and parent can read, and only the finished message is stored", async () => {
   const finished = Promise.withResolvers<void>();
   const growDraft = Promise.withResolvers<void>();

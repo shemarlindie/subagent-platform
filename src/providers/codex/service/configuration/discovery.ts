@@ -49,6 +49,14 @@ const accountResponse = z.object({
   workspaceRouting: z.object({ chatgptAccountId: z.string() }).nullish(),
 });
 
+const dailyTokens = z.object({
+  dailyUsageBuckets: z.array(
+    z
+      .object({ startDate: z.string(), tokens: z.number().nonnegative() })
+      .transform(({ startDate: date, tokens }) => ({ date, tokens })),
+  ),
+});
+
 function protocolMismatch(error: unknown) {
   return (
     error instanceof z.ZodError ||
@@ -272,6 +280,17 @@ export class CodexDiscovery {
       return { scope, limits };
     }),
   );
+
+  /** Codex refuses this read for an API key, which has no ChatGPT account. */
+  accountActivity() {
+    return this.withConfigClient(async (client) => {
+      const { gap } = await this.readAccount(client);
+      if (gap === "signed_out") return undefined;
+
+      return dailyTokens.parse(await client.request("account/usage/read", {}))
+        .dailyUsageBuckets;
+    });
+  }
 
   /** Readiness reads in the quota's Codex home can also discover an account change. */
   private async readAccount(client: AppServerClient, cwd = this.root) {

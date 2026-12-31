@@ -9,16 +9,10 @@ import {
   taskPage,
 } from "../../../features/tasks/storage/task-pages.ts";
 import type { TaskFilters } from "../../../features/tasks/storage/task-rows.ts";
-import { taskListInput, tool, type ToolContext } from "./definition.ts";
+import { taskListInput, time, tool, type ToolContext } from "./definition.ts";
 
 const PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
-
-/** A time as stored: ISO in UTC. Piped, so the tool's schema stays a plain string. */
-const time = z
-  .string()
-  .pipe(z.iso.datetime({ offset: true }))
-  .transform((value) => new Date(value).toISOString());
 
 // These have no defaults. The stdio proxy forwards defaults, and an older
 // service still draining after an update rejects fields it doesn't know.
