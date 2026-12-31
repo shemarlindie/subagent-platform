@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 import { fixtureProvider } from "../../../../../dev/service/fixture-provider-test-helpers.ts";
 import { FixtureProvider } from "../../../../../dev/service/fixture-provider.ts";
 import { testHost } from "../../../../../tests/support/helpers.ts";
+import { testTask } from "../../../../../tests/support/task.ts";
 import type { PlanUsage } from "../../../shared/providers/plan-usage.ts";
 import { panelSettingsDefaults } from "../../../shared/settings/settings-schema.ts";
 import { SendRejectedError } from "../../../shared/tasks/conversation/send-errors.ts";
@@ -287,6 +288,28 @@ test("a parent reads the worker's wrap-up on its reply and in the task list", as
     },
     { recap: wrapUp.recap, ask: wrapUp.ask, blocked: true },
   );
+});
+
+test("list_tasks counts the tasks in its scope by status and by archive state", async () => {
+  const { store, parent, user } = await setup();
+
+  const chat = { conversation_id: "chat", repository: "/repo" };
+  const scope = { ...chat, archived: "include" };
+  const done = testTask({ id: "done", status: "completed", ...chat });
+
+  store.save(done);
+  store.save({ ...done, id: "old" });
+  store.save({ ...done, id: "failed", status: "failed" });
+  store.save({ ...done, id: "elsewhere", conversation_id: "other" });
+  store.save({ ...done, id: "private", owner: "bob" });
+  await user("app_set_tasks_archived", { task_ids: ["old"], archived: true });
+
+  assert.deepEqual(await parent("list_tasks", { mode: "counts", ...scope }), {
+    scope,
+    total: 3,
+    by_status: { completed: 2, failed: 1 },
+    by_archive: { unarchived: 2, archived: 1 },
+  });
 });
 
 test("a confirmed rejected send preserves its message and permits changed delivery", async () => {

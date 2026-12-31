@@ -1,7 +1,12 @@
 import { logEvent, withLogContext } from "../../../platform/logging/logger.ts";
 
 type ReadOperation =
-  "task_list" | "chat" | "activity_latest" | "activity_turn" | "view";
+  | "task_list"
+  | "task_counts"
+  | "chat"
+  | "activity_latest"
+  | "activity_turn"
+  | "view";
 
 /** What one read did, as `storage.read` logs it. */
 export interface ReadWork {
