@@ -6,7 +6,9 @@ import { useTaskRemoval } from "../controls/use-task-deletion-preview.ts";
 
 type ArchiveDeleteConfirmProps = {
   taskIds: string[];
+  /** The deletion is running, so it can't be cancelled. */
   pending: boolean;
+  disabled: boolean;
   onCancel: () => void;
   onConfirm: (remove: () => Promise<void>) => void;
 };
@@ -15,6 +17,7 @@ type ArchiveDeleteConfirmProps = {
 export function ArchiveDeleteConfirm({
   taskIds,
   pending,
+  disabled,
   onCancel,
   onConfirm,
 }: ArchiveDeleteConfirmProps) {
@@ -40,7 +43,7 @@ export function ArchiveDeleteConfirm({
       <TaskDeletionDetails
         single={count === 1}
         review={deletion}
-        disabled={pending}
+        disabled={disabled}
         onIncludeSession={setDeleteAgentTasks}
       />
       <div className="archive-delete-actions">
@@ -49,7 +52,7 @@ export function ArchiveDeleteConfirm({
         </Button>
         <Button
           variant="danger"
-          disabled={pending || !deletion.confirmation}
+          disabled={disabled || !deletion.confirmation}
           onClick={() => onConfirm(deletion.remove)}
         >
           {count === 1 ? "Delete task" : `Delete ${count} tasks`}

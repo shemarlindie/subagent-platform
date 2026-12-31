@@ -112,10 +112,7 @@ export function ProjectArchive({
 
   const remove = (deleteReviewed: () => Promise<void>) =>
     act(async () => {
-      await deleteReviewed().catch((error: unknown) => {
-        throw new TaskChangeError({ error });
-      });
-
+      await deleteReviewed();
       setDeleting([]);
       await controller.refresh();
     });
@@ -202,7 +199,8 @@ export function ProjectArchive({
                 <ArchiveDeleteConfirm
                   key={reviewId}
                   taskIds={deleting}
-                  pending={disabled}
+                  pending={pending}
+                  disabled={disabled}
                   onCancel={() => setDeleting([])}
                   onConfirm={remove}
                 />

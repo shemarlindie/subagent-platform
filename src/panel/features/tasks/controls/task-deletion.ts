@@ -8,6 +8,7 @@ import { pendingWork } from "../../../../core/shared/tasks/pending-work.ts";
 import type { Controller } from "../../../app/state/controller.ts";
 import type { Task } from "../../../app/state/types.ts";
 import { sessionAlreadyRemoved } from "./session-already-removed.ts";
+import { TaskChangeError } from "./task-batches.ts";
 
 /** Apply confirmed deletions even if project cleanup fails or the dialog has closed. */
 export async function reconcileDeletion<T>(
@@ -108,7 +109,7 @@ export async function deleteTasks(
     });
   } catch (error) {
     reload();
-    throw error;
+    throw new TaskChangeError({ error });
   }
 }
 

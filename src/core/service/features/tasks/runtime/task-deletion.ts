@@ -65,7 +65,7 @@ export class DeletionSelection {
         // A task can be restored while the archive page still lists it.
         if (!task) {
           throw new Error(
-            `"${c.store.get(id, owner).title}" is no longer archived. Review the list again before deleting.`,
+            `"${c.store.get(id, owner).title}" is no longer archived. If it's still listed, cancel and review again.`,
           );
         }
 
