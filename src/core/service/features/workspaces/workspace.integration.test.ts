@@ -19,7 +19,7 @@ import { testDirectory } from "../../../../../tests/support/helpers.ts";
 import { testDirectoryLinks } from "../../../../../tests/support/links.ts";
 import { copyCommittedRepository } from "../../../../../tests/support/repository-test-harness.ts";
 import type { Task } from "../../../shared/tasks/model.ts";
-import { git } from "./git.ts";
+import { branchTip, git } from "./git.ts";
 import { Workspaces } from "./workspace.ts";
 
 const worktreeTask = (repository: string, id?: string): Task => ({
@@ -40,10 +40,7 @@ async function setup(t: TestContext, files?: Record<string, string>) {
 testDirectoryLinks(
   "cleanup never takes a task branch from an enclosing or redirected repository",
   async (linkDirectory, t) => {
-    const dir = await realpath(await testDirectory(t, "worktree-owner-"));
-    const outer = join(dir, "outer");
-    await copyCommittedRepository(outer);
-    const workspaces = new Workspaces(join(dir, "trees"), []);
+    const { dir, repository: outer, workspaces } = await setup(t);
     const saved = worktreeTask(outer, "task_archived");
     saved.workspace = join(workspaces.root, "archived");
     saved.workspace_removed = true;
@@ -151,6 +148,23 @@ test("tasks started together add worktrees one at a time, and later checks ignor
   const written = basename(plans[1].workspace);
   await writeFile(join(repository, ".git/worktrees", written, "commondir"), "");
   assert.equal((await plan(first)).workspace, first.workspace);
+});
+
+test("a failed checkout removes the new worktree and its branch", async (t) => {
+  const { repository, workspaces } = await setup(t, {
+    ".gitattributes": "one filter=broken\n",
+    one: "1",
+  });
+
+  await git(repository, ["config", "filter.broken.smudge", "false"]);
+  await git(repository, ["config", "filter.broken.required", "true"]);
+  const saved = worktreeTask(repository);
+  const plan = await workspaces.plan(saved, "test/", () => false);
+
+  await assert.rejects(workspaces.materialize(saved, plan), /broken/);
+  assert.deepEqual(readdirSync(workspaces.root), []);
+  assert.ok(plan.branch);
+  assert.equal(await branchTip(repository, plan.branch), undefined);
 });
 
 test("inspecting creation and restoration pins the revision without running a Git filter", async (t) => {

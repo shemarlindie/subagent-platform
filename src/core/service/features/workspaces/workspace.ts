@@ -7,7 +7,7 @@ import {
   entryAt,
   isMissingPathError,
 } from "../../platform/filesystem/entry-at.ts";
-import { logEvent } from "../../platform/logging/logger.ts";
+import { logError, logEvent } from "../../platform/logging/logger.ts";
 import {
   missingCheckout,
   ownCommonDirectory,
@@ -340,7 +340,7 @@ export class Workspaces {
     if (!commit) throw new Error(WORKTREE_NEEDS_GIT);
     await mkdir(this.root, { recursive: true, mode: 0o700 });
 
-    return this.exclusive(repository, async () => {
+    const from = await this.exclusive(repository, async () => {
       const add = ["worktree", "add"];
       let from: "branch" | "base" | undefined;
 
@@ -356,6 +356,8 @@ export class Workspaces {
         }
 
         from = tip ? "branch" : "base";
+      } else {
+        add.push("--no-checkout");
       }
 
       if (check && (await realpath(this.root)) !== this.root) {
@@ -376,12 +378,44 @@ export class Workspaces {
       if (from === "branch") await git(repository, [...add, workspace, branch]);
       else await git(repository, [...add, "-b", branch, workspace, commit]);
 
-      if (!from) t.base_commit = commit;
-      t.workspace = workspace;
-      t.branch = branch;
-
       return from;
     });
+
+    // Git checks out a restored worktree itself. The task already records that
+    // folder, so a retry after a crash between two steps would use it empty.
+    if (from) return from;
+
+    // Other tasks don't wait for this checkout. It runs as `git worktree add`
+    // runs it, with variables that keep it from resetting another checkout.
+    try {
+      await git(
+        workspace,
+        ["reset", "--hard", "--no-recurse-submodules"],
+        undefined,
+        { GIT_DIR: join(workspace, ".git"), GIT_WORK_TREE: workspace },
+      );
+    } catch (error) {
+      const created = { ...t, workspace, branch };
+
+      await this.discardUnfinished(created, commit).catch((failure) =>
+        logError("worktree.cleanup_failed", failure, { task_id: t.id }),
+      );
+
+      throw error;
+    }
+
+    t.base_commit = commit;
+    t.workspace = workspace;
+    t.branch = branch;
+
+    return undefined;
+  }
+
+  /** Removes a new worktree whose checkout failed, but keeps one that can't be verified or has new commits. */
+  private async discardUnfinished(t: Task, commit: string) {
+    const { branchTip: tip, version } = await this.deletion(t);
+    if (tip !== commit) throw new Error("The new worktree changed.");
+    await this.discard(t, version);
   }
 
   /** Only report a removal when cleanup actually removes a clean worktree. */
