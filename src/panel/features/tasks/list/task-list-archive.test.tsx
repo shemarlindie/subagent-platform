@@ -70,6 +70,7 @@ test("Archive completed includes previously read tasks hidden by the active filt
     tasks: [
       task("busy"),
       done("listed"),
+      done("failed", { status: "failed" }),
       done("read", { repository: "/worktrees/a", project: "/repo/a" }),
     ],
   });

@@ -315,11 +315,13 @@ test("archive a completed task, restore it, and explicitly delete it", async ({
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(archive).toBeFocused();
-  // A refused archive brings the row back. Focus stays where the user left it.
+  // Focus moves on as the row leaves, before the service answers. A refused
+  // archive brings the row back, and focus stays where the user left it.
   const refuse = await holdArchiveFailure(page);
 
   try {
     await page.keyboard.press("Enter");
+    await expect(row).toHaveCount(0);
     await expect(neighbourRow).toBeFocused();
     await neighbourRow.blur();
   } finally {
@@ -330,25 +332,7 @@ test("archive a completed task, restore it, and explicitly delete it", async ({
   await expect(row).toBeVisible();
   await expect(row).not.toBeFocused();
   await archive.focus();
-  // Focus moves on as the row leaves, before the service answers.
-  const release = Promise.withResolvers<void>();
-
-  await page.route(
-    "**/api/tools/set_tasks_archived",
-    async (route) => {
-      await release.promise;
-      await route.continue();
-    },
-    { times: 1 },
-  );
-
-  try {
-    await page.keyboard.press("Enter");
-    await expect(row).toHaveCount(0);
-    await expect(neighbourRow).toBeFocused();
-  } finally {
-    release.resolve();
-  }
+  await page.keyboard.press("Enter");
 
   // Archiving offers Undo, which reopens the task it closed.
   const toast = page.getByRole("dialog", { name: `Archived “${title}”` });
