@@ -1,4 +1,4 @@
-/** The read and update contracts of the settings tools. */
+/** What the service validates for the settings tools, which advertise less. */
 import { z } from "zod";
 
 import { sandboxSetupSchema } from "../../../shared/providers/sandbox-setup-contract.generated.ts";
@@ -42,14 +42,8 @@ export const settingsUpdateOutputSchema = z.object({ values: valuesSchema });
 
 export const settingsUpdateSchema = () =>
   z.strictObject({
-    set: settingsPatchSchema()
-      .refine(
-        (patch) => settingPaths(patch).length > 0,
-        "Set at least one setting",
-      )
-      .meta({
-        description:
-          "Nested settings to change, using the paths get_settings returns. Omitted settings stay unchanged.",
-        minProperties: 1,
-      }),
+    set: settingsPatchSchema().refine(
+      (patch) => settingPaths(patch).length > 0,
+      "Set at least one setting",
+    ),
   });

@@ -1120,7 +1120,12 @@ test("MCP 2.0 serves tools/resources without webhook capabilities on the authent
     },
   });
 
-  assert.ok(invalid.json.result?.isError || invalid.json.error);
+  assert.equal(invalid.json.result.isError, true);
+
+  assert.match(
+    invalid.json.result.content[0].text,
+    /set\.task\.budget\.max_cost_usd\.amount/,
+  );
 
   assert.ok(tools.json.result.tools.some((t: any) => t.name === "start_task"));
 
