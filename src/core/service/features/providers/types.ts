@@ -168,19 +168,21 @@ export interface TurnOutput {
   commandOutput?: true;
 }
 
+/** Why a provider's last read gave no plan usage. */
+export type PlanUsageGap = "signed_out" | "no_limits" | "unavailable";
+
 export interface PlanUsageReader {
   /**
    * The last value read: undefined before the first read, null when no plan
    * limits apply. A missing or old value starts a read.
    */
   current(settings?: SharedSettings): PlanUsage | null | undefined;
-  /** The last read found no sign-in, so `current` is null. */
-  readonly signedOut?: boolean;
   /**
    * Reads for a user, more often than `current` would, even before the first
-   * read. Callers share a running read. Resolves once read.
+   * read. Callers share a running read. Resolves with usage that has windows,
+   * or why there is none.
    */
-  refreshNow(settings?: SharedSettings): Promise<void>;
+  refreshNow(): Promise<PlanUsage | PlanUsageGap>;
   /** Notifies the panel when the displayed quota may have changed. */
   watch(listener: () => void): void;
 }

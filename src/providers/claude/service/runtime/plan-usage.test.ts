@@ -130,8 +130,7 @@ test("reads run one at a time, wait for the interval and keep only the same acco
 
   email = "b@example.com";
   await vi.advanceTimersByTimeAsync(PLAN_USAGE_INTERVAL_MS);
-  await reader.refreshNow();
-  assert.equal(reader.current(), undefined);
+  assert.equal(await reader.refreshNow(), "unavailable");
 });
 
 test("a turn's end reads plan usage for watchers", async () => {

@@ -3,9 +3,12 @@ import {
   usedPercent,
   type PlanUsage,
 } from "../../../shared/providers/plan-usage.ts";
-import type { SharedSettings } from "../../../shared/settings/settings-schema.ts";
+import { within } from "../../platform/timeout.ts";
 import { signedOutReadiness } from "./signed-out.ts";
-import type { PlanUsageReader, Provider } from "./types.ts";
+import type { PlanUsageGap, PlanUsageReader, Provider } from "./types.ts";
+
+/** Ends before the stdio proxy's 30 seconds, so one slow read can't hide the rest. */
+const READ_WAIT_MS = 20_000;
 
 /** A provider that reports its account's plan usage. */
 export type MeteredProvider = Provider & { planUsage: PlanUsageReader };
@@ -14,19 +17,24 @@ export type MeteredProvider = Provider & { planUsage: PlanUsageReader };
  * The plan limits of the account a worker uses, or why there are none. Reads
  * the account without starting a turn, as often as the panel's meter may.
  */
-export async function planLimits(
-  worker: MeteredProvider,
-  settings: SharedSettings,
-) {
-  await worker.planUsage.refreshNow(settings);
-  const usage = worker.planUsage.current(settings);
+export async function planLimits({ id, metadata, planUsage }: MeteredProvider) {
+  const usage = await within(planUsage.refreshNow(), "", READ_WAIT_MS).catch(
+    () => "unavailable" as const,
+  );
 
-  return {
-    provider: worker.id,
-    ...(usage?.windows.length
-      ? measuredLimits(usage)
-      : await missingLimits(worker, usage, settings)),
-  };
+  if (typeof usage !== "string") {
+    return { provider: id, ...measuredLimits(usage) };
+  }
+
+  const known = providerMetadata(id, metadata);
+
+  const message = gapMessage(
+    usage,
+    known?.displayName ?? id,
+    known?.signInCommand,
+  );
+
+  return { provider: id, status: usage, message };
 }
 
 const instant = (time?: number, unitMs = 1) =>
@@ -54,38 +62,18 @@ function measuredLimits({ plan, windows, read_at, stale }: PlanUsage) {
   };
 }
 
-async function missingLimits(
-  worker: MeteredProvider,
-  usage: PlanUsage | null | undefined,
-  settings: SharedSettings,
+function gapMessage(
+  gap: PlanUsageGap,
+  name: string,
+  signInCommand = "its CLI's sign-in command",
 ) {
-  const metadata = providerMetadata(worker.id, worker.metadata);
-  const name = metadata?.displayName ?? worker.id;
-
-  if (worker.planUsage.signedOut && metadata?.signInCommand) {
-    const { message } = signedOutReadiness(
-      { ready: false, details: {} },
-      metadata.signInCommand,
-    );
-
-    return { status: "signed_out", message };
+  switch (gap) {
+    case "signed_out":
+      return signedOutReadiness({ ready: false, details: {} }, signInCommand)
+        .message;
+    case "no_limits":
+      return `${name} reports no plan limits for this account, as with an API key.`;
+    case "unavailable":
+      return `Couldn't read ${name}'s plan limits. Check its readiness with list_workers, or try again later.`;
   }
-
-  const readiness = await worker.readiness?.({}, undefined, settings);
-
-  if (readiness && !readiness.ready) {
-    return { status: "unavailable", message: readiness.message };
-  }
-
-  if (usage === null) {
-    return {
-      status: "no_limits",
-      message: `${name} reports no plan limits for this account, as with an API key.`,
-    };
-  }
-
-  return {
-    status: "unavailable",
-    message: `Couldn't read ${name}'s plan limits. Try again later.`,
-  };
 }

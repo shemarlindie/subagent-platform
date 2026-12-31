@@ -6,6 +6,7 @@ import { CachedRead } from "../../../../core/service/features/providers/cached-r
 import type { CheckOptions } from "../../../../core/service/features/providers/cached-read.ts";
 import { KeyedReads } from "../../../../core/service/features/providers/keyed-reads.ts";
 import { signedOutReadiness } from "../../../../core/service/features/providers/signed-out.ts";
+import type { PlanUsageGap } from "../../../../core/service/features/providers/types.ts";
 import { LruCache } from "../../../../core/service/platform/lru-cache.ts";
 import { within } from "../../../../core/service/platform/timeout.ts";
 import type {
@@ -112,7 +113,7 @@ export class CodexDiscovery {
       !status.ready &&
       (!status.details.executable || status.details.problem === "too_old")
     ) {
-      this.observeAccount(request, "no compatible CLI", true);
+      this.observeAccount(request, "no compatible CLI", "unavailable");
     }
 
     return status;
@@ -291,8 +292,9 @@ export class CodexDiscovery {
     ]);
 
     const signedOut = !account && requiresOpenaiAuth === true;
-    const noPlan = account?.type !== "chatgpt";
-    this.observeAccount(request, scope, noPlan, cwd, signedOut);
+    const noPlan = signedOut ? "signed_out" : "no_limits";
+    const gap = account?.type === "chatgpt" ? undefined : noPlan;
+    this.observeAccount(request, scope, gap, cwd);
 
     return { scope, type: account?.type, signedOut };
   }
@@ -301,9 +303,8 @@ export class CodexDiscovery {
   private observeAccount(
     request: number,
     scope: string,
-    noPlan: boolean,
+    gap?: PlanUsageGap,
     cwd = this.root,
-    signedOut = false,
   ) {
     const previous = this.accounts.get(cwd);
     if (previous && request <= previous.request) return;
@@ -314,9 +315,7 @@ export class CodexDiscovery {
       this.accountChanged?.(cwd === this.root ? undefined : cwd);
     }
 
-    if (cwd === this.root) {
-      this.planUsage.followAccount(scope, noPlan, signedOut);
-    }
+    if (cwd === this.root) this.planUsage.followAccount(scope, gap);
   }
 
   async withConfigClient<T>(

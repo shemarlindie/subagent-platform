@@ -16,7 +16,11 @@ import type {
   TaskSummary,
 } from "../../../shared/tasks/task-list.ts";
 import type { TaskPreviews } from "../../../shared/tasks/task-previews.ts";
-import type { Provider, RunContext } from "../../features/providers/types.ts";
+import type {
+  PlanUsageGap,
+  Provider,
+  RunContext,
+} from "../../features/providers/types.ts";
 import {
   pendingInput,
   setup as setupControl,
@@ -568,7 +572,7 @@ test("the task list prefers measured quota and reports unavailable quota when no
 
   const account = (current: () => PlanUsage | null) =>
     Object.assign(fixtureProvider(), {
-      planUsage: { current, async refreshNow() {}, watch() {} },
+      planUsage: { current, refreshNow: vi.fn(), watch() {} },
     });
 
   let reading: PlanUsage | null = null;
@@ -607,14 +611,15 @@ test("the task list prefers measured quota and reports unavailable quota when no
 test("chat and the panel read both workers' plan limits with the meter off, even when one fails", async () => {
   const { c, parent, user } = await setup();
 
-  const account = (id: string, usage?: PlanUsage) => {
-    const refreshNow = vi.fn(async () => {});
+  const account = (id: string, reading: PlanUsage | PlanUsageGap) => {
+    const refreshNow = vi.fn(async () => reading);
 
     c.providers.set(
       id,
       Object.assign(fixtureProvider(), {
         id,
-        planUsage: { current: () => usage, refreshNow, watch() {} },
+        metadata: undefined,
+        planUsage: { current: vi.fn(), refreshNow, watch() {} },
       }),
     );
 
@@ -630,7 +635,7 @@ test("chat and the panel read both workers' plan limits with the meter off, even
     ],
   });
 
-  const codex = account("codex");
+  const codex = account("codex", "signed_out");
   const both = await parent("get_usage", {});
 
   expect(both).toMatchObject({
@@ -649,7 +654,11 @@ test("chat and the panel read both workers' plan limits with the meter off, even
           { label: "7d", used_percent: 107, remaining_percent: 0 },
         ],
       },
-      { provider: "codex", status: "unavailable" },
+      {
+        provider: "codex",
+        status: "signed_out",
+        message: expect.stringContaining("codex login"),
+      },
     ],
   });
 

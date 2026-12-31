@@ -13,11 +13,13 @@ const WARNING_SHARE = 0.8;
 
 /**
  * The windows as of `now`, where one whose reset time has passed counts as
- * unused, and the most-used one, which the meter shows.
+ * unused unless the reading is stale, and the most-used one, which the meter
+ * shows.
  */
 function planUsageState(usage: PlanUsage, now: number) {
   const windows = usage.windows.map((window) =>
     !usage.refresh_on_reset &&
+    !usage.stale &&
     window.resetsAt !== undefined &&
     window.resetsAt * 1000 <= now
       ? { id: window.id, label: window.label, utilization: 0 }

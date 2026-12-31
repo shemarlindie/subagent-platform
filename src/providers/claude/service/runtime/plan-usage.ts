@@ -7,7 +7,10 @@ import type {
   SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 
-import type { PlanUsageReader } from "../../../../core/service/features/providers/types.ts";
+import type {
+  PlanUsageGap,
+  PlanUsageReader,
+} from "../../../../core/service/features/providers/types.ts";
 import {
   logError,
   logEvent,
@@ -124,10 +127,10 @@ export class ClaudePlanUsage implements PlanUsageReader {
   /** Undefined until a read succeeds, and null when no plan limits apply. */
   private value?: PlanUsage | null;
   private account?: string;
-  signedOut = false;
+  private gap: PlanUsageGap = "unavailable";
   private lastStart = -Infinity;
   private lastRead = -Infinity;
-  private reading?: Promise<void>;
+  private reading?: Promise<PlanUsage | PlanUsageGap>;
   private again = false;
   private timer?: ReturnType<typeof setTimeout>;
   private watchers = new Set<() => void>();
@@ -184,8 +187,8 @@ export class ClaudePlanUsage implements PlanUsageReader {
       return;
     }
 
-    // Only a read gives the plan and the per-model windows.
-    if (!this.value) {
+    // Only a read gives the plan and every window, so a stale value needs one.
+    if (!this.value || this.value.stale) {
       this.refresh();
 
       return;
@@ -205,7 +208,6 @@ export class ClaudePlanUsage implements PlanUsageReader {
 
     this.value = {
       ...this.value,
-      stale: undefined,
       // A read leaves out a window not yet running, so an event can add it.
       // Reads list these windows first.
       windows: [
@@ -266,7 +268,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
     if (this.reading) return this.reading;
 
     if (Date.now() - this.lastStart < PLAN_USAGE_OPEN_INTERVAL_MS) {
-      return Promise.resolve();
+      return Promise.resolve(this.outcome());
     }
 
     // This read serves one waiting for the interval.
@@ -274,6 +276,10 @@ export class ClaudePlanUsage implements PlanUsageReader {
     this.timer = undefined;
 
     return this.start();
+  }
+
+  private outcome() {
+    return this.value ?? this.gap;
   }
 
   private start() {
@@ -304,7 +310,8 @@ export class ClaudePlanUsage implements PlanUsageReader {
         duration_ms: performance.now() - started,
       });
 
-      if (this.value) this.value = { ...this.value, stale: true };
+      this.value = this.value ? { ...this.value, stale: true } : undefined;
+      this.gap = "unavailable";
     } finally {
       this.reading = undefined;
       for (const watcher of this.watchers) watcher();
@@ -314,6 +321,8 @@ export class ClaudePlanUsage implements PlanUsageReader {
         this.refresh();
       }
     }
+
+    return this.outcome();
   }
 
   /** Discards the previous account's value, even if reading the new one fails. */
@@ -321,7 +330,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
     const account = JSON.stringify(info);
     if (this.account !== account) this.value = undefined;
     this.account = account;
-    this.signedOut = isSignedOut(info);
+    this.gap = isSignedOut(info) ? "signed_out" : "no_limits";
   }
 
   private async read() {

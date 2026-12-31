@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import type { PlanUsageReader } from "../../../../core/service/features/providers/types.ts";
+import type {
+  PlanUsageGap,
+  PlanUsageReader,
+} from "../../../../core/service/features/providers/types.ts";
 import { logError } from "../../../../core/service/platform/logging/logger.ts";
 import type { ActivityRateLimitWindow } from "../../../../core/shared/providers/activity/presentation-contract.ts";
 import type { PlanUsage } from "../../../../core/shared/providers/plan-usage.ts";
@@ -69,22 +72,25 @@ function accountUsage(value: unknown): PlanUsage {
 export class CodexPlanUsage implements PlanUsageReader {
   private value?: PlanUsage | null;
   private started = -Infinity;
-  private pending?: Promise<void>;
+  private pending?: Promise<PlanUsage | PlanUsageGap>;
   private listeners = new Set<() => void>();
   private scope?: string;
-  signedOut = false;
+  private gap: PlanUsageGap = "unavailable";
 
   constructor(
     private read: () => Promise<{ scope: string; limits: unknown }>,
   ) {}
 
-  /** Discard the previous account's windows as soon as the CLI reports a switch. */
-  followAccount(scope: string, noPlan: boolean, signedOut = false) {
-    this.signedOut = signedOut;
+  /**
+   * Discard the previous account's windows as soon as the CLI reports a switch.
+   * `gap` says why the account has no quota to read.
+   */
+  followAccount(scope: string, gap?: PlanUsageGap) {
+    this.gap = gap ?? "unavailable";
     if (this.scope === scope) return;
     const switched = this.scope !== undefined;
     this.scope = scope;
-    if (noPlan) this.value = null;
+    if (gap) this.value = null;
     else if (switched) this.value = { provider: "codex", windows: [] };
     for (const listener of this.listeners) listener();
   }
@@ -100,11 +106,18 @@ export class CodexPlanUsage implements PlanUsageReader {
   refreshNow() {
     if (this.pending) return this.pending;
     const wait = this.started + 10_000 - Date.now();
-    if (wait > 0 && !this.needsRetry()) return Promise.resolve();
+
+    if (wait > 0 && !this.needsRetry()) {
+      return Promise.resolve(this.outcome());
+    }
 
     this.pending = this.refresh(wait);
 
     return this.pending;
+  }
+
+  private outcome() {
+    return this.value?.windows.length ? this.value : this.gap;
   }
 
   private needsRetry() {
@@ -124,6 +137,7 @@ export class CodexPlanUsage implements PlanUsageReader {
       }
     } catch (error) {
       logError("provider.plan_usage_failed", error, { provider: "codex" });
+      this.gap = "unavailable";
 
       if (this.value?.windows.length) {
         this.value = { ...this.value, stale: true };
@@ -134,6 +148,8 @@ export class CodexPlanUsage implements PlanUsageReader {
       this.pending = undefined;
       for (const listener of this.listeners) listener();
     }
+
+    return this.outcome();
   }
 
   watch(listener: () => void) {

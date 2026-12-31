@@ -27,7 +27,7 @@ it("keeps distinct account buckets and distinguishes absent windows from zero us
     limits: await read(),
   }));
 
-  reader.followAccount("a", false);
+  reader.followAccount("a");
   vi.useFakeTimers();
 
   try {
@@ -77,7 +77,7 @@ it("retries a first failure and keeps the last successful quota and time until r
     .mockResolvedValueOnce(reading(25));
 
   const reader = new CodexPlanUsage(read);
-  reader.followAccount("a", false);
+  reader.followAccount("a");
   await reader.refreshNow();
   expect(reader.current()).toEqual({ provider: "codex", windows: [] });
 
