@@ -81,11 +81,13 @@ export const startBudgetSchema = z.strictObject({
   max_tokens: z.number().int().positive().optional(),
 });
 
-export const budgetRaiseSchema = z.strictObject({
-  max_cost_usd: costLimit.optional(),
+export const budgetChangeSchema = z.strictObject({
+  max_cost_usd: costLimit.describe(
+    "New total cost limit in USD across turns, above the current limit and the amount spent, or null to remove the limit. Change it only when the user asks. A request to continue isn't one. Codex doesn't support cost limits.",
+  ),
 });
 
-export type BudgetRaise = z.infer<typeof budgetRaiseSchema>;
+export type BudgetChange = z.infer<typeof budgetChangeSchema>;
 
 export const startSchema = z.object({
   provider_options: providerOptionsSchema

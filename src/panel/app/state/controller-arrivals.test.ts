@@ -146,7 +146,7 @@ for (const guard of ["compose", "back", "dialog", "page", "busy"] as const) {
 
     if (guard === "busy") {
       transport.handler = (name) =>
-        name === "app_raise_budget" ? pending.promise : undefined;
+        name === "update_budget" ? pending.promise : undefined;
 
       action = controller.taskActions.applyCostLimit(task("old"), 30);
     }

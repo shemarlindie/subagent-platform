@@ -122,6 +122,15 @@ A task accepts up to 10 waiting messages, counting queued messages and pending
 steers. At the limit, an interrupting send or a message to an idle task can
 still go through if the next turn can take input without growing the queue.
 
+### Cost limit changes
+
+`update_budget`, and `send_message` when you pass `budget`, return the change to
+a task's [cost limit](configuration.md#cost-limits) as `budget`. It has
+`previous_max_cost_usd`, `max_cost_usd` and `cost_usd`, Claude's estimate of the
+amount spent. `cost_usd` is `null` when unavailable and separate from
+[plan usage](panel-guide.md#plan-usage). A send replayed from its saved receipt
+omits `budget`.
+
 ### Retrying message sends
 
 `send_message` and `app_send_message` accept an optional `request_id`. Use a
