@@ -5,8 +5,11 @@ import {
   windowActivity,
   windowTurnActivity,
 } from "../../../src/core/shared/tasks/activity/activity-tail.ts";
-import { idleBudgetUpdate } from "../../../src/core/shared/tasks/budget.ts";
-import { busyStatuses } from "../../../src/core/shared/tasks/model.ts";
+import { changeCostLimit } from "../../../src/core/shared/tasks/budget.ts";
+import {
+  budgetChangeSchema,
+  busyStatuses,
+} from "../../../src/core/shared/tasks/model.ts";
 import {
   catalogRead,
   codexReadiness,
@@ -84,8 +87,8 @@ export type PreviewOptions = {
   projectNames?: Record<string, string>;
 };
 
-/** Applies a budget increase to an idle preview task, matching the service. */
-function raisePreviewBudget(taskId: unknown, value: unknown) {
+/** Changes an idle preview task's cost limit, matching the service. */
+function updatePreviewBudget(taskId: unknown, change: unknown) {
   const task = previewTasks.find((candidate) => candidate.id === taskId);
   if (!task) throw new Error("Task not found");
 
@@ -93,9 +96,9 @@ function raisePreviewBudget(taskId: unknown, value: unknown) {
     throw new Error("A task's budget can only be changed while it is idle.");
   }
 
-  Object.assign(task, idleBudgetUpdate(task, value));
+  const budget = changeCostLimit(task, budgetChangeSchema.parse(change));
 
-  return { budget: task.budget, status: task.status };
+  return { status: task.status, budget };
 }
 
 /** A view part, read from the fixtures as the service reads it. */
@@ -178,7 +181,7 @@ function previewAction(
       );
     }
 
-    return raisePreviewBudget(args.task_id, args.budget);
+    return updatePreviewBudget(args.task_id, args.budget);
   }
 
   if (PREVIEW_UNREAD_TOOLS.includes(name)) return previewUnreadTool(name, args);

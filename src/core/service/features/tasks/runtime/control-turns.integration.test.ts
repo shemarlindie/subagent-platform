@@ -268,12 +268,12 @@ test("a turn stopped by its budget resumes after a follow-up raises it", async (
     { error_code: "cost_budget_exhausted" },
   ]);
 
-  // A limit can only go up.
+  // A limit that leaves nothing to spend starts no turn.
   await assert.rejects(
     c.send("alice", t.id, "More", "user", {
-      budget: { max_cost_usd: 0.5 },
+      budget: { max_cost_usd: 1 },
     }),
-    /can only be raised/,
+    /already spent \$1/,
   );
 
   assert.equal(store.get(t.id, "alice").status, "failed");
@@ -285,6 +285,13 @@ test("a turn stopped by its budget resumes after a follow-up raises it", async (
     });
 
   const sent = await send(2);
+
+  assert.deepEqual(sent.budget, {
+    previous_max_cost_usd: 1,
+    cost_usd: 1,
+    max_cost_usd: 2,
+  });
+
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.equal((await send(2)).message_id, sent.message_id);
   await assert.rejects(send(3), /different payload/);

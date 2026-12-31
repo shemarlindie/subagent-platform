@@ -3,11 +3,11 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 
 import { providerMetadata } from "../../../../shared/providers/metadata.ts";
-import { idleBudgetUpdate } from "../../../../shared/tasks/budget.ts";
+import { changeCostLimit } from "../../../../shared/tasks/budget.ts";
 import { slashCommand } from "../../../../shared/tasks/conversation/commands.ts";
 import {
   busyStatuses,
-  type BudgetRaise,
+  type BudgetChange,
   type InputAuthority,
   type Sender,
   type Task,
@@ -722,20 +722,22 @@ export class Control {
     return t;
   }
 
-  /** Applies a budget increase to an idle task without starting a turn. */
-  applyBudget(owner: string, id: string, raise: BudgetRaise) {
+  /** Changes an idle task's cost limit without starting a turn. */
+  updateBudget(owner: string, id: string, change: BudgetChange) {
     const task = this.executionTask(owner, id);
 
     if (this.busy(task)) {
       throw new Error("A task's budget can only be changed while it is idle.");
     }
 
-    const update = idleBudgetUpdate(task, raise);
-    validateBudgets(this.providers.get(task.provider), update);
-    Object.assign(task, update);
+    validateBudgets(this.providers.get(task.provider), {
+      budget: { ...task.budget, ...change },
+    });
+
+    const budget = changeCostLimit(task, change);
     this.store.save(task);
 
-    return task;
+    return { status: task.status, budget };
   }
 
   /** Validate one send per request ID, including its attachment snapshots. */

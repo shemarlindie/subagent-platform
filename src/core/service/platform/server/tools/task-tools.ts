@@ -6,7 +6,7 @@ import {
   type ManualAnswer,
 } from "../../../../shared/projects/project-review.ts";
 import {
-  budgetRaiseSchema,
+  budgetChangeSchema,
   startBudgetSchema,
   startSchema,
   type InputAuthority,
@@ -197,12 +197,8 @@ export function taskTools(context: ToolContext) {
     app_raise_budget: tool({
       description:
         "User interface only: raise the cost limit on an idle task without starting a turn. Set max_cost_usd to null to remove it.",
-      schema: taskId.extend({ budget: budgetRaiseSchema }),
-      run: (a) => {
-        const task = c.applyBudget(owner, a.task_id, a.budget);
-
-        return { budget: task.budget, status: task.status };
-      },
+      schema: taskId.extend({ budget: budgetChangeSchema }),
+      run: (a) => c.updateBudget(owner, a.task_id, a.budget),
     }),
   };
 }

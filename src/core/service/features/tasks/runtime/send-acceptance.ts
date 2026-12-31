@@ -1,4 +1,4 @@
-import { raisedBudget } from "../../../../shared/tasks/budget.ts";
+import { changeCostLimit } from "../../../../shared/tasks/budget.ts";
 import { checkWaitingLimit } from "../../../../shared/tasks/conversation/waiting-limit.ts";
 import type { Task, TaskMessage } from "../../../../shared/tasks/model.ts";
 import type { Store } from "../storage/store.ts";
@@ -70,11 +70,17 @@ export async function acceptSend(
   const delivery = messageDelivery(t, options);
 
   const accept: Accept = (state, write) => {
+    let budget: SentMessage["budget"];
+
     commitSend(
       c.store,
       t,
       () => {
-        if (options.budget) t.budget = raisedBudget(t.budget, options.budget);
+        validateBudgets(c.providers.get(t.provider), {
+          budget: { ...t.budget, ...options.budget },
+        });
+
+        if (options.budget) budget = changeCostLimit(t, options.budget);
         write();
         c.archives.records.unarchive(t);
         save();
@@ -83,14 +89,11 @@ export async function acceptSend(
       options.request_id,
     );
 
-    return { task: t, message_id: m.id, state };
+    return { task: t, message_id: m.id, state, budget };
   };
 
   if (followUpHeld(t)) {
-    return accept("queued", () => {
-      validateBudgets(c.providers.get(t.provider), t);
-      queueSent(c.store, t, m, "queue");
-    });
+    return accept("queued", () => queueSent(c.store, t, m, "queue"));
   }
 
   if (!c.busy(t)) {
@@ -157,7 +160,6 @@ function sendFollowUp(
   const held = !joinsUnsent(c.store, t, m.message, c.runsCommands(t));
 
   const sent = accept(held || review ? "queued" : "started", () => {
-    validateBudgets(c.providers.get(t.provider), t);
     if (held) checkWaitingLimit(t, 1);
     const before = queueSnapshot(t);
     if (held) holdSteer(t, m);

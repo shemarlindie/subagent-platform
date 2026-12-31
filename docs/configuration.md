@@ -94,8 +94,8 @@ doesn't report costs. If the default is on, pass `null` for
 `budget.max_cost_usd` when starting a Codex task.
 
 To continue, set a limit higher than both the old limit and the amount spent, or
-remove it. Use the panel or pass `budget.max_cost_usd` with `send_message`.
-Removing a task's limit is permanent.
+remove it. Use the panel or ask your agent. You can't set a limit again after
+removing it, or on a task that started without one.
 
 ## Models and task defaults
 

@@ -522,24 +522,44 @@ test("delivery, sender and queue ownership follow the calling tool", async () =>
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.equal(store.get(t.id, "alice").turn, 2);
   await user("app_clear_queue", { task_id: t.id });
+});
 
-  const apply = (max_cost_usd: number | null) =>
-    user<Pick<Task, "status" | "budget">>("app_raise_budget", {
-      task_id: t.id,
-      budget: { max_cost_usd },
-    });
+test("an idle task's cost limit changes without starting a turn", async () => {
+  const provider = fixtureProvider();
+  const { store, user, start } = await setup(provider);
+  const t = await start("Review", { max_cost_usd: 5 });
+  await until(() => store.get(t.id, "alice").status === "completed");
+  const spent = store.get(t.id, "alice");
+  spent.cost_usd = 5.5;
+  store.save(spent);
 
-  const updated = await apply(6);
-  assert.equal(updated.status, "completed");
-  assert.equal(updated.budget.max_cost_usd, 6);
+  const change = (max_cost_usd: number | null) =>
+    user("app_raise_budget", { task_id: t.id, budget: { max_cost_usd } });
 
-  assert.equal(store.get(t.id, "alice").budget_raised_for_turn, 2);
+  const limit = () => store.get(t.id, "alice").budget.max_cost_usd;
 
-  await assert.rejects(apply(6), /Choose a changed budget limit/);
-  await apply(null);
-  assert.equal(store.get(t.id, "alice").budget_raised_for_turn, undefined);
-  await assert.rejects(apply(7), /max_cost_usd is unlimited/);
-  assert.equal(store.get(t.id, "alice").turn, 2);
+  await assert.rejects(change(4), /only be raised or removed/);
+  await assert.rejects(change(5), /already spent \$5\.5/);
+  await assert.rejects(change(5.5), /already spent \$5\.5/);
+  assert.equal(limit(), 5);
+
+  assert.deepEqual(await change(6), {
+    status: "completed",
+    budget: { previous_max_cost_usd: 5, cost_usd: 5.5, max_cost_usd: 6 },
+  });
+
+  assert.equal(store.get(t.id, "alice").budget_raised_for_turn, 1);
+
+  // Repeating a change is safe.
+  await change(6);
+  await change(null);
+  assert.equal(limit(), null);
+  await assert.rejects(change(7), /without a cost limit/);
+
+  provider.capabilities.cost_budget = false;
+  await assert.rejects(change(7), /does not support cost budgets/);
+
+  assert.equal(store.get(t.id, "alice").turn, 1);
 });
 
 test("undo restores removed queued messages with their identity, and never starts a turn", async () => {
