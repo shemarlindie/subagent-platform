@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { expect, test, vi } from "vitest";
 
 import { testHost } from "../../../../../../tests/support/helpers.ts";
+import type { ProviderCommand } from "../../../../shared/providers/types.ts";
 import { SendRejectedError } from "../../../../shared/tasks/conversation/send-errors.ts";
 import { WAITING_MESSAGE_LIMIT } from "../../../../shared/tasks/conversation/waiting-limit.ts";
+import type { Sender } from "../../../../shared/tasks/model.ts";
 import { callTool } from "../../../platform/server/tools.ts";
 import { Projects } from "../../projects/projects.ts";
 import type { RunContext } from "../../providers/types.ts";
@@ -107,6 +109,74 @@ test("a queued message waits when the project is removed during the turn", async
   c.resumeQueue("alice", t.id);
   await until(() => recorder.prompts.length === 2);
   assert.equal(recorder.prompts[1], "Then write the docs");
+});
+
+test("an edit by the other author reaches the worker with the sender's own text", async () => {
+  const { c, store, task: t, recorder, turns } = await startHeldTask();
+
+  const queue = async (message: string, from: Sender) =>
+    (await c.send("alice", t.id, message, from, { delivery: "queue" }))
+      .message_id;
+
+  const edit = (id: string, previous: string, message: string, by: Sender) =>
+    c.editQueued("alice", t.id, id, { previous, message }, by);
+
+  const mine = await queue("Fix it\nsoon", "user");
+  const theirs = await queue("Check the docs", "parent");
+  const settled = await queue("Draft", "user");
+
+  await edit(mine, "Fix it\nsoon", "Fix the parser", "parent");
+  await edit(mine, "Fix the parser", "Fix the parser first", "parent");
+  await edit(theirs, "Check the docs", "Skip the docs", "user");
+  // The sender's own edit makes the whole text theirs.
+  await edit(settled, "Draft", "Reworded", "parent");
+  await edit(settled, "Reworded", "Final wording", "user");
+
+  turns.release();
+  await until(() => c.idle());
+
+  assert.deepEqual(recorder.prompts.slice(1), [
+    "The user first wrote:\n\n> Fix it\n> soon\n\nBefore you received it, the parent agent replaced that text with this message:\n\nFix the parser first",
+    "The parent agent first wrote:\n\n> Check the docs\n\nBefore you received it, the user replaced that text with this message:\n\nSkip the docs",
+    "Final wording",
+  ]);
+
+  expect(eventData(store, t.id, "task.instruction")).toMatchObject([
+    { from: "user", original: "Fix it\nsoon" },
+    { from: "parent", original: "Check the docs" },
+    { from: "user", message: "Final wording" },
+  ]);
+});
+
+test("an edit that waits for the command list can't overwrite a newer one", async () => {
+  const { c, store, task: t, recorder } = await startHeldTask();
+  const commands = Promise.withResolvers<ProviderCommand[]>();
+  const list = vi.fn(() => commands.promise);
+  recorder.commands = list;
+
+  const { message_id: id } = await c.send("alice", t.id, "First", "user", {
+    delivery: "queue",
+  });
+
+  const edit = (message: string, by: Sender) =>
+    c.editQueued("alice", t.id, id, { previous: "First", message }, by);
+
+  const late = edit("/custom", "parent");
+  await until(() => list.mock.calls.length > 0);
+  await edit("New", "user");
+
+  commands.resolve([
+    {
+      name: "custom",
+      description: "",
+      argument_hint: "",
+      aliases: [],
+      builtin: false,
+    },
+  ]);
+
+  await assert.rejects(late, /edited since you read it/);
+  assert.equal(store.get(t.id, "alice").queue[0]?.message, "New");
 });
 
 test("a steer the turn ends without taking starts the next turn from the front of the queue", async () => {
@@ -650,7 +720,7 @@ test("a busy task refuses new waiting messages past the limit, and only those", 
   assert.equal(events(), before);
 
   // Restoring a removed message past the limit changes nothing.
-  c.removeQueued("alice", t.id, first.message_id, "user");
+  c.removeQueued("alice", t.id, [first.message_id]);
   await queue("Replacement");
   const full = store.get(t.id, "alice").queue;
 

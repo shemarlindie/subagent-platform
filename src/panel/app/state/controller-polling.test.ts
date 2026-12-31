@@ -662,7 +662,10 @@ test.for(["title", "queued message"])(
 
       const saved = rename
         ? { ...original, title: value }
-        : { ...original, queue: [{ ...message, message: value }] };
+        : {
+            ...original,
+            queue: [{ ...message, message: value }],
+          };
 
       transport.tasks = [saved];
 
@@ -672,7 +675,12 @@ test.for(["title", "queued message"])(
     const save = (value: string) =>
       rename
         ? controller.taskActions.rename(original, value)
-        : controller.taskActions.editQueued(original, message.id, value);
+        : controller.taskActions.editQueued(
+            original,
+            message.id,
+            current() ?? "",
+            value,
+          );
 
     await save("First");
     await save("Second");
@@ -687,10 +695,15 @@ test.for(["title", "queued message"])(
     const edits = ["First", "Second", "First", "Original", "First", "Second"];
 
     expect(transport.argsFor(tool)).toEqual(
-      edits.map((text) =>
+      edits.map((text, i) =>
         rename
           ? { task_id: original.id, title: text }
-          : { task_id: original.id, message_id: message.id, message: text },
+          : {
+              task_id: original.id,
+              message_id: message.id,
+              previous: edits[i - 1] ?? "Original",
+              message: text,
+            },
       ),
     );
   },

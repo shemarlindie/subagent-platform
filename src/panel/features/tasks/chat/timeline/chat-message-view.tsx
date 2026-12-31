@@ -8,6 +8,7 @@ import { MarkdownView } from "../../../file-preview/markdown/markdown-view.tsx";
 import { MessageText } from "../../shared/message-text.tsx";
 import { markdownParts } from "../drafts/complete-paragraphs.ts";
 import { TurnFiles } from "../files/turn-files.tsx";
+import { messageAuthor } from "../message-author.ts";
 import { AskReplyButton } from "./ask-reply-button.tsx";
 import { ChatMessageActions } from "./chat-message-actions.tsx";
 import { MarkUnreadButton } from "./mark-unread-button.tsx";
@@ -72,6 +73,7 @@ export const ChatMessageView = memo(function ChatMessageView({
       <MarkUnreadButton taskId={taskId} eventId={message.event_id} />
     ) : undefined;
 
+  const author = messageAuthor(message);
   const showMessageActions = Boolean(taskId) && message.from !== "worker";
 
   return (
@@ -86,9 +88,7 @@ export const ChatMessageView = memo(function ChatMessageView({
       aria-busy={streaming || undefined}
       aria-label={messageLabel(message, worker)}
     >
-      {message.from === "parent" && (
-        <div className="chat-sender">Parent agent</div>
-      )}
+      {author && <div className="chat-sender">{author}</div>}
       {messageBody(message, content)}
       {message.wrap_up && (
         <WrapUpBox taskId={taskId} message={message} answerable={answerable} />
@@ -121,9 +121,8 @@ export const ChatMessageView = memo(function ChatMessageView({
 
 function messageLabel(message: ConversationMessage, worker: string) {
   if (message.from === "worker") return worker;
-  if (message.from === "parent") return "Parent agent";
 
-  return "You";
+  return messageAuthor(message) ?? "You";
 }
 
 function messageBody(

@@ -1,87 +1,117 @@
 import { z } from "zod";
 
+import type { InputAuthority } from "../../../../shared/tasks/model.ts";
+import { queueState } from "../../../../shared/tasks/queue-state.ts";
 import type { Control } from "../../../features/tasks/runtime/control.ts";
 import { taskId, tool, type ToolContext } from "./definition.ts";
 
-const queuedMessage = taskId.extend({ message_id: z.string().max(200) });
+const messageId = z.string().max(200);
+const queuedMessage = taskId.extend({ message_id: messageId });
+const position = z.number().int().nonnegative();
 
-/** The agent's tool for the messages it queued. */
-export function agentQueueTools({ c, owner }: ToolContext) {
+/** Both edit tools record who changed the text, so each passes its caller. */
+const editTool = (c: Control, owner: string, by: InputAuthority) =>
+  tool({
+    description:
+      "Replace a queued message's text before its turn starts. It keeps its sender, attachments and place. If you edit the user's message, or they edit yours, the worker also sees the sender's text, which the message carries as original. A slash command reaches the worker on its own.",
+    schema: queuedMessage.extend({
+      message: z.string().min(1).max(20000),
+      previous: z
+        .string()
+        .describe(
+          "The message's exact text in get_task. The edit fails if the current text differs.",
+        ),
+    }),
+    run: async ({ task_id, message_id, ...edit }) =>
+      queueState(await c.editQueued(owner, task_id, message_id, edit, by)),
+  });
+
+/**
+ * The tools the agent and the panel share for a task's waiting messages,
+ * whoever sent them.
+ */
+export function agentQueueTools({ c, owner, authority }: ToolContext) {
   return {
-    remove_queued_message: tool({
+    edit_queued_message: editTool(c, owner, authority),
+    move_queued_message: tool({
       description:
-        "Withdraw a message you queued before its turn starts. Messages the user queued stay.",
+        "Move a queued message to a zero-based position in the queue, after any steers the worker already has. Returns previous_index, where it was.",
+      schema: queuedMessage.extend({ index: position }),
+      run: (a) => {
+        const { task, from } = c.moveQueued(
+          owner,
+          a.task_id,
+          a.message_id,
+          a.index,
+        );
+
+        return { ...queueState(task), previous_index: from };
+      },
+    }),
+    remove_queued_messages: tool({
+      description:
+        "Withdraw queued messages before their turns start, whoever sent them. Read the queue with get_task and pass the exact IDs the user means. To clear it, pass every ID you read. Later messages stay. A list of several skips messages that already left the queue. To undo, pass the returned removed list to restore_queued_messages.",
+      schema: taskId.extend({
+        message_ids: z.array(messageId).min(1).max(1000),
+      }),
+      run: (a) => {
+        const { task, removed } = c.removeQueued(
+          owner,
+          a.task_id,
+          a.message_ids,
+        );
+
+        return { ...queueState(task), removed };
+      },
+    }),
+    restore_queued_messages: tool({
+      description:
+        "Put removed queued messages back at zero-based positions with their text and sender. Messages that were sent or restored since are left out of the returned restored list. Restoring never starts a turn, so a task that isn't busy keeps its queue paused. An archived task is unarchived.",
+      schema: taskId.extend({
+        messages: z
+          .array(z.strictObject({ message_id: messageId, index: position }))
+          .min(1)
+          .max(1000),
+      }),
+      run: (a) => {
+        const { task, restored } = c.restoreQueued(
+          owner,
+          a.task_id,
+          a.messages,
+        );
+
+        return { ...queueState(task), restored };
+      },
+    }),
+    steer_queued_message: tool({
+      description:
+        "Send a queued message into the running turn instead of waiting for a turn of its own. If the turn can no longer take it, it stays at the front of the queue, so check the returned pending_steers and queue. Fails while the worker waits for input.",
       schema: queuedMessage,
-      run: (a) => c.removeQueued(owner, a.task_id, a.message_id, "parent"),
+      run: (a) => queueState(c.steerQueued(owner, a.task_id, a.message_id)),
     }),
   };
 }
 
-/** App-only tools for the user's changes to a task's message queue. */
+/** App-only tools for queue changes that carry the user's authority. */
 export function queueTools(c: Control, owner: string) {
   return {
+    app_edit_queued_message: tool({
+      ...editTool(c, owner, "user"),
+      description:
+        "User interface only: change a queued message's text as the user, as edit_queued_message does.",
+    }),
+    app_resume_queue: tool({
+      description:
+        "User interface only: resume a task's paused queue; an idle task starts its next queued message.",
+      schema: taskId,
+      run: (a) => queueState(c.resumeQueue(owner, a.task_id)),
+    }),
     app_resolve_steer_delivery: tool({
       description:
         "User interface only: decide whether to submit a message whose earlier delivery is uncertain.",
       schema: queuedMessage.extend({ resend: z.boolean() }),
       run: (a) =>
         c.resolveSteer(owner, a.task_id, a.message_id, a.resend, "user"),
-    }),
-    app_steer_queued_message: tool({
-      description:
-        "User interface only: send a queued message into the busy task as a steer, preserving its sender and identity. Unavailable while the worker waits for input.",
-      schema: queuedMessage,
-      run: (a) => c.steerQueued(owner, a.task_id, a.message_id),
-    }),
-    app_edit_queued_message: tool({
-      description:
-        "User interface only: change a queued message's text before its turn starts.",
-      schema: queuedMessage.extend({ message: z.string().min(1).max(20000) }),
-      run: (a) => c.editQueued(owner, a.task_id, a.message_id, a.message),
-    }),
-    app_move_queued_message: tool({
-      description:
-        "User interface only: move a queued message to a zero-based position in the queue, after any steers the worker already has.",
-      schema: queuedMessage.extend({
-        index: z.number().int().nonnegative(),
-      }),
-      run: (a) => c.moveQueued(owner, a.task_id, a.message_id, a.index),
-    }),
-    app_remove_queued_message: tool({
-      description:
-        "User interface only: remove a queued message, whoever queued it, before its turn starts.",
-      schema: queuedMessage,
-      run: (a) => c.removeQueued(owner, a.task_id, a.message_id, "user"),
-    }),
-    app_resume_queue: tool({
-      description:
-        "User interface only: resume a task's paused queue; an idle task starts its next queued message.",
-      schema: taskId,
-      run: (a) => c.resumeQueue(owner, a.task_id),
-    }),
-    app_clear_queue: tool({
-      description:
-        "User interface only: remove the listed queued messages, or every queued message without message_ids.",
-      schema: taskId.extend({
-        message_ids: z.array(z.string().max(200)).min(1).max(1000).optional(),
-      }),
-      run: (a) => c.clearQueue(owner, a.task_id, a.message_ids),
-    }),
-    app_restore_queued_messages: tool({
-      description:
-        "User interface only: undo the removal of queued messages, putting each back at a zero-based queue position with its original text, sender and identity. Messages sent or queued since are left as they are. Restoring never starts a turn: a task that isn't busy keeps its queue paused. An archived task is unarchived.",
-      schema: taskId.extend({
-        messages: z
-          .array(
-            z.strictObject({
-              message_id: z.string().max(200),
-              index: z.number().int().nonnegative(),
-            }),
-          )
-          .min(1)
-          .max(1000),
-      }),
-      run: (a) => c.restoreQueued(owner, a.task_id, a.messages),
     }),
   };
 }

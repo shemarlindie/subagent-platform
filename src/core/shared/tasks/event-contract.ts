@@ -11,19 +11,20 @@ interface TaskTurnEndedPayload {
   cost_usd: number | null;
 }
 
-interface TaskInstructionPayload {
+interface TaskSentMessage {
   message_id: string;
   message: string;
   from: "user" | "parent";
+  /** The sender's text, when the other author edited the queued message. */
+  original?: string;
+}
+
+interface TaskInstructionPayload extends TaskSentMessage {
   delivery: "steer" | "queue" | "interrupt";
 }
 
 interface TaskQueueChangedPayload {
-  queue: Array<{
-    message_id: string;
-    message: string;
-    from: "user" | "parent";
-  }>;
+  queue: TaskSentMessage[];
   paused: boolean;
 }
 

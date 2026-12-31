@@ -147,8 +147,8 @@ Use real tool calls to check the authority boundaries documented in
 
 - As the parent, request approval authority above the user's saved policy or try
   to answer a user-routed permission. Use the panel to resolve the permission.
-- Queue a user message, then try to remove it with the parent tool. Only the
-  user-authorized tool can remove another sender's message.
+- Queue a user message, then edit it with the parent tool. The panel labels it
+  **Edited by parent agent**, and the worker receives both texts.
 - Archive a completed `[fixture:change]` task. After the cleanup delay, its
   uncommitted file should still be in the worktree.
 

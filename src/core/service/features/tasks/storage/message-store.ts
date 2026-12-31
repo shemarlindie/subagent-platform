@@ -1,4 +1,12 @@
-import { and, eq, isNotNull, isNull, max, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  max,
+  type SQL,
+} from "drizzle-orm";
 
 import type {
   QueuedMessage,
@@ -30,6 +38,7 @@ function decodeMessage(row: MessageRow): TaskMessage {
     id: row.message_id,
     message: row.message,
     from: row.sender,
+    ...(row.original_message !== null && { original: row.original_message }),
     ...(row.submission && { submission: row.submission }),
     ...(row.attachment_titles && { attachment_titles: row.attachment_titles }),
   };
@@ -72,6 +81,7 @@ const steerColumns = (m: TaskMessage, position: number) => ({
   state: "steering" as const,
   position,
   message: m.message,
+  original_message: m.original ?? null,
   delivery: "steer" as const,
   recorded: true,
   submission: m.submission ?? null,
@@ -280,7 +290,7 @@ export class MessageStore {
     return { message_id, fingerprint, state };
   }
 
-  /** Takes messages out of the queue, keeping them for the user's undo. */
+  /** Takes messages out of the queue, keeping them so they can go back. */
   remove(taskId: string, messages: readonly TaskMessage[]) {
     let position = this.next(taskId, "removed");
 
@@ -293,20 +303,18 @@ export class MessageStore {
     }
   }
 
-  /** The messages removed from the queue that can go back, by id. */
-  removed(taskId: string) {
+  /** Which of these messages left the queue and can go back. */
+  removed(taskId: string, ids: string[]) {
     const rows = this.orm
       .select()
       .from(taskMessages)
-      .where(inState(taskId, "removed"))
+      .where(
+        and(inState(taskId, "removed"), inArray(taskMessages.message_id, ids)),
+      )
       .all();
 
-    return new Map(
-      rows
-        // The user declined to resend these.
-        .filter((row) => row.resend !== false)
-        .map((row) => [row.message_id, decodeQueued(row)]),
-    );
+    // The user declined to resend the others.
+    return rows.filter((row) => row.resend !== false).map(decodeQueued);
   }
 
   /** Whether the user already decided about a steer's uncertain delivery. */

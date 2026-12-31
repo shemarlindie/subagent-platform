@@ -7,19 +7,28 @@ import {
   type Task,
   type TaskMessage,
 } from "../../../../shared/tasks/model.ts";
+import {
+  editedMessage,
+  type QueuedEdit,
+  type QueuePlacement,
+} from "../../../../shared/tasks/queue-state.ts";
 import { now } from "../../../../shared/time.ts";
 import type { Store } from "../storage/store.ts";
 import type { QueueCause, QueueWaits } from "./queue-wait.ts";
 import { uncertainSteer } from "./steer-delivery.ts";
 
+/** A message as events record it. */
+const sentMessage = ({ id, message, from, original }: TaskMessage) => ({
+  message_id: id,
+  message,
+  from,
+  original,
+});
+
 /** The queue as `task.queue_changed` records it. */
 export function queueSnapshot(t: Task) {
   return {
-    queue: t.queue.map((m) => ({
-      message_id: m.id,
-      message: m.message,
-      from: m.from,
-    })),
+    queue: t.queue.map(sentMessage),
     paused: !!t.queue_paused,
   };
 }
@@ -154,12 +163,7 @@ export function recordMessage(
   m: TaskMessage,
   delivery: QueuedMessage["delivery"],
 ) {
-  store.event(t, "task.instruction", {
-    message_id: m.id,
-    message: m.message,
-    from: m.from,
-    delivery,
-  });
+  store.event(t, "task.instruction", { ...sentMessage(m), delivery });
 }
 
 /** Records a queued message as sent, for the turn it starts. */
@@ -311,6 +315,7 @@ export function steerQueuedMessage(
     id: message.id,
     message: message.message,
     from: message.from,
+    original: message.original,
   };
 
   const held = !active && !joinsUnsent(store, t, m.message, commands);
@@ -333,7 +338,8 @@ export function editQueuedMessage(
   store: Store,
   t: Task,
   messageId: string,
-  message: string,
+  edit: QueuedEdit,
+  by: Sender,
 ) {
   const m = queuedMessage(t, messageId);
 
@@ -341,8 +347,11 @@ export function editQueuedMessage(
     throw new Error("A steer the worker already has can't be edited.");
   }
 
+  const edited = editedMessage(m, edit, by);
+  if (edited === m) return;
+
   commitQueue(store, t, () => {
-    m.message = message;
+    t.queue = t.queue.map((item) => (item === m ? edited : item));
   });
 }
 
@@ -362,31 +371,40 @@ export function moveQueuedMessage(
     throw new Error("A steer the worker already has stays at the front.");
   }
 
+  const from = t.queue.indexOf(m);
+
   commitQueue(store, t, () => {
     const rest = t.queue.filter((q) => q !== m);
     const first = rest.filter((q) => q.recorded).length;
     rest.splice(Math.min(Math.max(index, first), rest.length), 0, m);
     t.queue = rest;
   });
+
+  return from;
 }
 
-/** Removes selected waiting messages. A parent can remove only its own messages. */
+/**
+ * Removes the listed messages, or every one without a list, and returns where
+ * they were. A list of several skips messages that already left the queue.
+ */
 export function clearQueuedMessages(
   store: Store,
   t: Task,
-  ids?: string | readonly string[],
-  by?: Sender,
-) {
-  let removed = t.queue;
-  if (typeof ids === "string") removed = [queuedMessage(t, ids)];
-  else if (ids) removed = t.queue.filter((m) => ids.includes(m.id));
+  ids?: readonly string[],
+): QueuePlacement[] {
+  const [only, ...rest] = ids ?? [];
+  if (only !== undefined && !rest.length) queuedMessage(t, only);
+
+  const removed = ids ? t.queue.filter((m) => ids.includes(m.id)) : t.queue;
+  if (!removed.length) return [];
+
+  const placements = removed.map((m) => ({
+    message_id: m.id,
+    index: t.queue.indexOf(m),
+  }));
 
   if (removed.some((m) => m.submission === "uncertain")) {
     throw new Error("Resolve the message's delivery first.");
-  }
-
-  if (by === "parent" && removed.some((m) => m.from !== "parent")) {
-    throw new Error("The parent agent can remove only messages it queued.");
   }
 
   commitQueue(store, t, () => {
@@ -399,10 +417,9 @@ export function clearQueuedMessages(
       store.event(t, "task.message_removed", { message_id: m.id });
     }
   });
-}
 
-/** Where a removed queued message goes back. */
-export type QueuePlacement = { message_id: string; index: number };
+  return placements;
+}
 
 /**
  * Puts removed queued messages back at their places, with the identity,
@@ -417,21 +434,19 @@ export function restoreQueuedMessages(
   busy: boolean,
   unarchive: () => void,
 ) {
-  const removed = store.messages.removed(t.id);
+  const places = new Map(placements.map((p) => [p.message_id, p.index]));
 
-  const restoring = placements
-    .filter((p) => removed.has(p.message_id))
+  const restoring = store.messages
+    .removed(t.id, [...places.keys()])
+    .map((m) => ({ m, index: places.get(m.id) ?? 0 }))
     .toSorted((a, b) => a.index - b.index);
 
-  if (!restoring.length) return;
+  if (!restoring.length) return [];
 
   checkWaitingLimit(t, restoring.length);
 
   commitQueue(store, t, () => {
-    for (const { message_id: id, index } of restoring) {
-      const m = removed.get(id);
-      if (!m) continue;
-      removed.delete(id);
+    for (const { m, index } of restoring) {
       const first = t.queue.filter((q) => q.recorded).length;
 
       // Steers the worker already has lead the queue.
@@ -445,4 +460,6 @@ export function restoreQueuedMessages(
     if (!busy) t.queue_paused = true;
     unarchive();
   });
+
+  return restoring.map(({ m }) => m.id);
 }

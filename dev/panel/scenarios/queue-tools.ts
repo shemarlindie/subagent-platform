@@ -6,18 +6,22 @@ import type {
   Task,
   TaskMessage,
 } from "../../../src/core/shared/tasks/model.ts";
+import {
+  editedMessage,
+  type QueuedEdit,
+  type QueuePlacement,
+} from "../../../src/core/shared/tasks/queue-state.ts";
 import { composerMode } from "../../../src/panel/features/tasks/chat/chat-model.ts";
 
 /** Queue tools the browser fixtures answer by changing the task in memory. */
 export const PREVIEW_QUEUE_TOOLS = [
   "app_send_message",
   "app_resolve_steer_delivery",
-  "app_steer_queued_message",
+  "steer_queued_message",
   "app_edit_queued_message",
-  "app_move_queued_message",
-  "app_remove_queued_message",
-  "app_clear_queue",
-  "app_restore_queued_messages",
+  "move_queued_message",
+  "remove_queued_messages",
+  "restore_queued_messages",
 ];
 
 /** Removed messages by ID, standing in for the rows the service keeps. */
@@ -32,7 +36,7 @@ function removeQueued(task: Task, gone: QueuedMessage[]) {
 
 /** Puts removed messages back at their places, as the service does. */
 function restoreQueued(task: Task, args: Record<string, unknown>) {
-  const placements = (args.messages as { message_id: string; index: number }[])
+  const placements = (args.messages as QueuePlacement[])
     .flatMap(({ message_id: id, index }) => {
       const m = removed.get(id);
 
@@ -65,7 +69,7 @@ function restoreQueued(task: Task, args: Record<string, unknown>) {
     task.queue_paused = true;
   }
 
-  return task;
+  return { ...task, restored: placements.map(({ id }) => id) };
 }
 
 /**
@@ -83,17 +87,21 @@ export function previewQueueTool(
   if (!task) throw new Error("Task not found");
   if (name === "app_send_message") return previewSend(task, args);
 
-  if (name === "app_restore_queued_messages") return restoreQueued(task, args);
+  if (name === "restore_queued_messages") return restoreQueued(task, args);
 
-  if (name === "app_clear_queue") {
-    const ids = args.message_ids as string[] | undefined;
+  if (name === "remove_queued_messages") {
+    const ids = args.message_ids as string[];
 
-    removeQueued(
-      task,
-      task.queue.filter((m) => !ids || ids.includes(m.id)),
-    );
+    const messages = task.queue.filter((m) => ids.includes(m.id));
 
-    return task;
+    const removed = messages.map((m) => ({
+      message_id: m.id,
+      index: task.queue.indexOf(m),
+    }));
+
+    removeQueued(task, messages);
+
+    return { ...task, removed };
   }
 
   const message = task.queue.find((m) => m.id === args.message_id);
@@ -109,7 +117,7 @@ export function previewQueueTool(
     return task;
   }
 
-  if (name === "app_steer_queued_message") {
+  if (name === "steer_queued_message") {
     if (message.recorded) {
       throw new Error("That steer has already been sent to the worker.");
     }
@@ -127,18 +135,20 @@ export function previewQueueTool(
       id: message.id,
       message: message.message,
       from: message.from,
+      original: message.original,
     });
   } else if (name === "app_edit_queued_message") {
     if (message.recorded) {
       throw new Error("A steer the worker already has can't be edited.");
     }
 
-    message.message = String(args.message);
-  } else if (name === "app_move_queued_message") {
+    Object.assign(message, editedMessage(message, args as QueuedEdit, "user"));
+  } else {
     if (message.recorded) {
       throw new Error("A steer the worker already has stays at the front.");
     }
 
+    const previous_index = task.queue.indexOf(message);
     const rest = task.queue.filter((m) => m !== message);
     const first = rest.filter((m) => m.recorded).length;
 
@@ -149,8 +159,8 @@ export function previewQueueTool(
     );
 
     task.queue = rest;
-  } else {
-    removeQueued(task, [message]);
+
+    return { ...task, previous_index };
   }
 
   return task;

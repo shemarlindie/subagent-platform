@@ -119,7 +119,7 @@ export const MessageQueue = memo(function MessageQueue({
               {pending.map((item) => (
                 <li key={item.id}>
                   <div className="chat-queue-item" data-message={item.id}>
-                    <QueueMessageText message={item.message} />
+                    <QueueMessageText message={item} />
                   </div>
                 </li>
               ))}
@@ -166,7 +166,7 @@ export const MessageQueue = memo(function MessageQueue({
                     <li key={key}>
                       {message.submission === "uncertain" ? (
                         <UncertainMessageRow
-                          text={message.message}
+                          message={message}
                           busy={busy}
                           resolve={
                             message.id === uncertain?.id

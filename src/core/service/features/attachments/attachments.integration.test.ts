@@ -728,7 +728,7 @@ test("steers and queued messages need an approved project and carry their snapsh
 
   // The snapshot holds what the sender saw, and undo restores it intact.
   await writeFile(join(repo, "notes.md"), "after\n");
-  c.removeQueued("alice", t.id, queued.message_id, "user");
+  c.removeQueued("alice", t.id, [queued.message_id]);
 
   c.restoreQueued("alice", t.id, [{ message_id: queued.message_id, index: 0 }]);
 

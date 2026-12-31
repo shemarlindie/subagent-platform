@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { act, fireEvent, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
+import type { QueuedMessage } from "../../../../core/shared/tasks/model.ts";
 import { getElement } from "../../../shared/utils/dom-test-harness.ts";
 import { sent, setup } from "./chat-panel-test-harness.ts";
 
@@ -32,7 +33,7 @@ test("a running task can steer an existing queued message, keeping its composer 
 
   await waitFor(() =>
     expect(sent(tool)).toEqual([
-      ["app_steer_queued_message", { task_id: "task-1", message_id: "msg_q" }],
+      ["steer_queued_message", { task_id: "task-1", message_id: "msg_q" }],
     ]),
   );
 
@@ -74,15 +75,15 @@ test("queued messages reorder by dragging or Alt+arrows, behind a left-over stee
     delivery: "queue" as const,
   });
 
-  const { tool, view } = setup({
-    status: "running",
-    queue: [
-      { ...queued("msg_l", "Left over"), delivery: "steer", recorded: true },
-      queued("msg_a", "A"),
-      queued("msg_b", "B"),
-      queued("msg_c", "C"),
-    ],
-  });
+  const queue: QueuedMessage[] = [
+    { ...queued("msg_l", "Left over"), delivery: "steer", recorded: true },
+    queued("msg_a", "A"),
+    queued("msg_b", "B"),
+    queued("msg_c", "C"),
+  ];
+
+  const { tool, view } = setup({ status: "running", queue });
+  tool.mockResolvedValue({ queue, previous_index: 1 });
 
   const row = (id: string) =>
     getElement<HTMLElement>(view.container, `[data-message="${id}"]`);
@@ -115,14 +116,15 @@ test("queued messages reorder by dragging or Alt+arrows, behind a left-over stee
   fireEvent.drop(row("msg_b"));
   fireEvent.dragEnd(row("msg_b"));
   expect(view.container.querySelector("[data-drop]")).toBeNull();
+  expect(view.queryByRole("alert")).toBeNull();
 
   expect(sent(tool)).toEqual([
     [
-      "app_move_queued_message",
+      "move_queued_message",
       { task_id: "task-1", message_id: "msg_a", index: 2 },
     ],
     [
-      "app_move_queued_message",
+      "move_queued_message",
       { task_id: "task-1", message_id: "msg_c", index: 1 },
     ],
   ]);

@@ -80,7 +80,7 @@ function drawRow(
       );
     case "answers":
       return (
-        <SentBubble parent={item.from === "parent"}>
+        <SentBubble from={item.from}>
           {item.answers.map(({ question, answer }) => (
             <Box flexDirection="column">
               <Help>{question}</Help>

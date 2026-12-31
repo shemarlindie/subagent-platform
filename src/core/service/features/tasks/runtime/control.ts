@@ -13,6 +13,10 @@ import {
   type Task,
   type TaskMessage,
 } from "../../../../shared/tasks/model.ts";
+import type {
+  QueuedEdit,
+  QueuePlacement,
+} from "../../../../shared/tasks/queue-state.ts";
 import { logError, logEvent } from "../../../platform/logging/logger.ts";
 import { Attachments } from "../../attachments/attachments.ts";
 import { moveLegacyAttachments } from "../../attachments/legacy-folder.ts";
@@ -53,7 +57,6 @@ import {
   moveQueuedMessage,
   restoreQueuedMessages,
   steerQueuedMessage,
-  type QueuePlacement,
 } from "./queue.ts";
 import { acceptSend, followUpHeld } from "./send-acceptance.ts";
 import { refuseAttachedCommand, sendAttached } from "./send-attachments.ts";
@@ -824,14 +827,16 @@ export class Control {
     owner: string,
     id: string,
     messageId: string,
-    message: string,
+    edit: QueuedEdit,
+    by: Sender,
   ) {
+    const { message } = edit;
     await this.checkCommand(this.executionTask(owner, id), message);
     const t = this.executionTask(owner, id);
 
     const attached = this.attachments.list(t.id, messageId).length;
     refuseAttachedCommand(this.runsCommands(t), message, attached);
-    editQueuedMessage(this.store, t, messageId, message);
+    editQueuedMessage(this.store, t, messageId, edit, by);
 
     return t;
   }
@@ -865,30 +870,20 @@ export class Control {
     await checkCommand(read.provider, read.task, message);
   }
 
-  /** Moves a queued message to `index`, behind steers the worker already has. */
+  /** Moves a queued message to `index` and returns where it was. */
   moveQueued(owner: string, id: string, messageId: string, index: number) {
     const t = this.executionTask(owner, id);
-    moveQueuedMessage(this.store, t, messageId, index);
+    const from = moveQueuedMessage(this.store, t, messageId, index);
 
-    return t;
+    return { task: t, from };
   }
 
-  /** Removes a queued message; the parent agent can remove only its own. */
-  removeQueued(owner: string, id: string, messageId: string, by: Sender) {
-    return this.clearQueue(owner, id, messageId, by);
-  }
-
-  /** Removes the listed queued messages, or every one without a list. */
-  clearQueue(
-    owner: string,
-    id: string,
-    messages?: string | readonly string[],
-    by?: Sender,
-  ) {
+  /** Removes the listed queued messages and returns where to restore them. */
+  removeQueued(owner: string, id: string, messageIds: readonly string[]) {
     const t = this.executionTask(owner, id);
-    clearQueuedMessages(this.store, t, messages, by);
+    const removed = clearQueuedMessages(this.store, t, messageIds);
 
-    return t;
+    return { task: t, removed };
   }
 
   /** Wait for every requested stop, even if one fails. Deletion keeps queues until cleanup succeeds. */
@@ -901,18 +896,19 @@ export class Control {
     if (failed) throw failed.reason;
   }
 
-  /**
-   * Puts removed queued messages back, for the user's undo. A task that isn't
-   * busy keeps them paused, and an archived task returns to the lists.
-   */
+  /** Puts removed queued messages back and returns the IDs of those it did. */
   restoreQueued(owner: string, id: string, placements: QueuePlacement[]) {
     const t = this.executionTask(owner, id);
 
-    restoreQueuedMessages(this.store, t, placements, this.busy(t), () =>
-      this.archives.records.unarchive(t),
+    const restored = restoreQueuedMessages(
+      this.store,
+      t,
+      placements,
+      this.busy(t),
+      () => this.archives.records.unarchive(t),
     );
 
-    return t;
+    return { task: t, restored };
   }
 
   resolveSteer(

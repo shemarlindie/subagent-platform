@@ -7,6 +7,7 @@ import {
   chatItems,
   isChatEvent,
 } from "../../../src/core/shared/tasks/conversation/chat.ts";
+import type { QueuePlacement } from "../../../src/core/shared/tasks/queue-state.ts";
 import type { Task } from "../../../src/panel/app/state/types.ts";
 import { setup, task, type FakeTransport } from "../panel-test-support.ts";
 import { commits } from "./render-recorder.ts";
@@ -203,6 +204,8 @@ function serveActions(transport: FakeTransport) {
     return transport.tasks.find((task) => task.id === id);
   };
 
+  let removed: Task["queue"] = [];
+
   transport.handlers = {
     app_list_commands: () => ({ commands: COMMANDS }),
     app_record_timing: () => ({}),
@@ -221,18 +224,53 @@ function serveActions(transport: FakeTransport) {
 
       return {};
     },
-    app_move_queued_message: (args) =>
-      edit(args.task_id, ({ queue }) => {
-        const moved = queue.filter(({ id }) => id !== args.message_id);
-        const message = queue.find(({ id }) => id === args.message_id);
-        if (message) moved.splice(Number(args.index), 0, message);
+    move_queued_message: (args) => {
+      let previous_index = -1;
+
+      const task = edit(args.task_id, ({ queue }) => {
+        previous_index = queue.findIndex(({ id }) => id === args.message_id);
+        const moved = [...queue];
+
+        moved.splice(Number(args.index), 0, ...moved.splice(previous_index, 1));
 
         return { queue: moved };
-      }),
-    app_remove_queued_message: (args) =>
-      edit(args.task_id, ({ queue }) => ({
-        queue: queue.filter(({ id }) => id !== args.message_id),
-      })),
+      });
+
+      return { ...task, previous_index };
+    },
+    remove_queued_messages: (args) => {
+      const ids = args.message_ids as string[];
+      let placements: QueuePlacement[] = [];
+
+      const task = edit(args.task_id, ({ queue }) => {
+        removed = queue.filter(({ id }) => ids.includes(id));
+
+        placements = removed.map((m) => ({
+          message_id: m.id,
+          index: queue.indexOf(m),
+        }));
+
+        return { queue: queue.filter(({ id }) => !ids.includes(id)) };
+      });
+
+      return { ...task, removed: placements };
+    },
+    restore_queued_messages: (args) => {
+      const placements = args.messages as QueuePlacement[];
+
+      const task = edit(args.task_id, ({ queue }) => {
+        const restored = [...queue];
+
+        for (const { message_id, index } of placements) {
+          const message = removed.find(({ id }) => id === message_id);
+          if (message) restored.splice(index, 0, message);
+        }
+
+        return { queue: restored };
+      });
+
+      return { ...task, restored: placements.map((p) => p.message_id) };
+    },
   };
 }
 

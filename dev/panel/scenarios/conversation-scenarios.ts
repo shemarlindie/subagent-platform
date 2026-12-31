@@ -9,8 +9,9 @@ import { begin, resultUsage, SESSION, Timeline } from "./timeline.ts";
 // --- Steering a running turn: one steer taken, one pending, two queued -------
 const firstQueued: QueuedMessage = {
   id: "msg_preview_steering_queued_1",
-  message: "Then shorten the empty-state text.",
+  message: "Then shorten the empty-state text to one sentence.",
   from: "user",
+  original: "Then shorten the empty-state text.",
   delivery: "queue",
 };
 
@@ -19,6 +20,7 @@ const steeringMessages = {
     id: "msg_preview_steering_taken",
     message: "Keep the existing headings.",
     from: "user",
+    original: "Keep the headings.",
   } satisfies TaskMessage,
   pending: {
     id: "msg_preview_steering_pending",
@@ -43,6 +45,7 @@ const queueEntry = (m: TaskMessage) => ({
   message_id: m.id,
   message: m.message,
   from: m.from,
+  original: m.original,
 });
 
 const steering = new Timeline("preview-steering", at(115), 1700);

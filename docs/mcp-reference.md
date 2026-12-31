@@ -122,6 +122,12 @@ A task accepts up to 10 waiting messages, counting queued messages and pending
 steers. At the limit, an interrupting send or a message to an idle task can
 still go through if the next turn can take input without growing the queue.
 
+### Queued messages
+
+The queue in `get_task` lists each message's `from`, its original sender. When
+the other author edits a message, `original` keeps the sender's own text, also
+in `list_messages` once the message is sent.
+
 ### Cost limit changes
 
 `update_budget`, and `send_message` when you pass `budget`, return the change to

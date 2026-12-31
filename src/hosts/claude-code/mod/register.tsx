@@ -294,7 +294,9 @@ export function register(on: On) {
       tool: [
         START_TASK,
         subxTool("send_message"),
-        subxTool("remove_queued_message"),
+        subxTool("remove_queued_messages"),
+        subxTool("restore_queued_messages"),
+        subxTool("steer_queued_message"),
         subxTool("set_tasks_archived"),
       ],
     },
