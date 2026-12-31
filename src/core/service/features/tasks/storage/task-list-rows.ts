@@ -270,7 +270,7 @@ export function taskListRows(
 
 const groupKey = (project: string | null) => project ?? MISSING_CHECKOUTS;
 
-const nonZero = (counts: Record<string, number>) =>
+export const nonZero = (counts: Record<string, number>) =>
   Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0));
 
 /** Read unarchived preview fields across all projects and pages of a conversation. */

@@ -286,8 +286,14 @@ function afterFailure(
   throw error;
 }
 
-/** Find or start the service, following the winning launcher's published origin. */
-export async function connectService(): Promise<ServiceConnection> {
+/**
+ * Find or start the service, following the winning launcher's published origin.
+ * `startupLimit` is how long to wait for it in milliseconds, counted again after
+ * an older service drains.
+ */
+export async function connectService(
+  startupLimit = startupTimeout,
+): Promise<ServiceConnection> {
   const data = dataDirectory();
   const target = targetAddress(data);
   let discoveredOrigin = target.discover();
@@ -296,7 +302,7 @@ export async function connectService(): Promise<ServiceConnection> {
   let spawnError: Error | undefined;
   let launches = 0;
   let lastExited = () => true;
-  let deadline = Date.now() + startupTimeout;
+  let deadline = Date.now() + startupLimit;
   let last: unknown;
 
   for (let attempt = 0; Date.now() < deadline; attempt++) {
@@ -321,7 +327,7 @@ export async function connectService(): Promise<ServiceConnection> {
 
       // A drain can outlast the startup window. Probe again in case another
       // launcher already started the replacement.
-      deadline = Date.now() + startupTimeout;
+      deadline = Date.now() + startupLimit;
       continue;
     } catch (error) {
       last = error;
