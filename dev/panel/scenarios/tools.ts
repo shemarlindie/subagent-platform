@@ -190,12 +190,6 @@ function previewAction(
     return previewArchiveTool(previewTasks, args);
   }
 
-  if (name === "app_stop_and_archive_tasks") {
-    const stopping = { ...args, archived: true, stop: true };
-
-    return previewArchiveTool(previewTasks, stopping);
-  }
-
   if (name === "app_set_task_pins") return previewPinTool(previewTasks, args);
 
   const task = previewTasks.find((task) => task.id === args.task_id);

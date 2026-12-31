@@ -720,16 +720,26 @@ test("archiving with stop ends the turn and discards waiting messages, without r
   const t = await c.start("alice", input(repo), testHost);
   await ready.promise;
   const steer = await c.send("alice", t.id, "Steer", "user");
+
   await c.send("alice", t.id, "Later", "user", { delivery: "queue" });
 
-  await callTool(
-    c,
-    "alice",
-    "app_stop_and_archive_tasks",
-    { task_ids: [t.id] },
-    testHost,
-    "user",
-  );
+  const archive = (stop?: boolean) =>
+    callTool(
+      c,
+      "alice",
+      "set_tasks_archived",
+      { task_ids: [t.id], archived: true, stop },
+      testHost,
+      "parent",
+    ) as ReturnType<typeof c.archives.set>;
+
+  assert.deepEqual((await archive()).skipped, [
+    { task_id: t.id, reason: "busy" },
+  ]);
+
+  assert.equal(store.get(t.id, "alice").status, "running");
+
+  await archive(true);
 
   const archived = store.find(t.id, "alice", "only");
   assert.equal(archived?.status, "interrupted");
@@ -738,6 +748,63 @@ test("archiving with stop ends the turn and discards waiting messages, without r
   // Undo can't bring back the steer, which the worker may already have.
   c.restoreQueued("alice", t.id, [{ message_id: steer.message_id, index: 0 }]);
   assert.deepEqual(store.get(t.id, "alice").queue, []);
+});
+
+test("work that changes while other tasks stop keeps only its own task out of the archive", async () => {
+  const worker = new TestProvider();
+  const release = Promise.withResolvers<void>();
+
+  const { c, repo, store } = await setup(worker, 3);
+  const idle = await c.start("alice", input(repo), testHost);
+  const status = (id: string) => store.get(id, "alice").status;
+  await until(() => status(idle.id) === "completed");
+
+  const run = vi.spyOn(worker, "run");
+
+  const hold = async () => {
+    run.mockImplementationOnce(async () => {
+      await release.promise;
+
+      return { reply: "Stopped" };
+    });
+
+    const task = await c.start("alice", input(repo), testHost);
+    await until(() => status(task.id) === "running");
+
+    return task;
+  };
+
+  try {
+    const slow = await hold();
+    const edited = await hold();
+
+    const queued = await c.send("alice", edited.id, "Draft", "user", {
+      delivery: "queue",
+    });
+
+    const ids = [slow.id, edited.id, idle.id];
+    const archiving = c.archives.set("alice", ids, true, true);
+    await c.editQueued("alice", edited.id, queued.message_id, "Final");
+    await c.send("alice", idle.id, "Continue", "user");
+
+    await until(
+      () => store.get(idle.id, "alice").turn === 2 && !c.active.has(idle.id),
+    );
+
+    release.resolve();
+
+    expect(await archiving).toMatchObject({
+      task_ids: [slow.id],
+      skipped: [
+        { task_id: edited.id, reason: "messages_waiting" },
+        { task_id: idle.id, reason: "changed" },
+      ],
+    });
+
+    assert.equal(store.get(edited.id, "alice").queue[0]?.message, "Final");
+  } finally {
+    release.resolve();
+  }
 });
 
 test("a send accepted during an archive stop stays queued and its receipt replays", async () => {

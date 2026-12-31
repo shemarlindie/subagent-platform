@@ -63,7 +63,7 @@ export class TaskArchives {
     return this.sweep;
   }
 
-  /** Stop only on confirmation. A later edit or send keeps its task out of the archive. */
+  /** Stop only when the user asked to. A later edit or send keeps its task out of the archive. */
   async set(
     owner: string,
     ids: string[],
