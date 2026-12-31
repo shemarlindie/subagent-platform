@@ -33,12 +33,7 @@ import { PinActions } from "../pins/pin-actions.ts";
 import { UnreadActions } from "../unread/unread-actions.ts";
 import { boundedRequest } from "./bounded-request.ts";
 import { permissionResponse } from "./permission-response.ts";
-import {
-  changeQueue,
-  withEditedMessage,
-  withoutQueuedMessages,
-  withQueueOrder,
-} from "./queue-edits.ts";
+import { changeQueue } from "./queue-edits.ts";
 import { refreshTasks } from "./task-batches.ts";
 import type { TimingReporter } from "./timing-reporter.ts";
 
@@ -233,12 +228,11 @@ export class TaskActions {
   /** Changes a queued message from the text the user saw, unless it changed since. */
   editQueued(task: Task, messageId: string, previous: string, message: string) {
     const edit = (from: string, to: string) =>
-      this.runQueue(
-        task.id,
-        "app_edit_queued_message",
-        { message_id: messageId, previous: from, message: to },
-        (current, saved) => withEditedMessage(current, saved.queue, messageId),
-      );
+      this.runQueue(task.id, "app_edit_queued_message", {
+        message_id: messageId,
+        previous: from,
+        message: to,
+      });
 
     return changeQueue(this.context, task, () => edit(previous, message), {
       label: () => `Edited ${quote(previous)}`,
@@ -249,7 +243,6 @@ export class TaskActions {
   moveQueued(task: Task, messageId: string, index: number) {
     const text = task.queue.find((m) => m.id === messageId)?.message ?? "";
     let target = index;
-    let moved = false;
 
     // Each step sends the message back to where the last one found it.
     const move = () =>
@@ -257,15 +250,12 @@ export class TaskActions {
         task.id,
         "move_queued_message",
         { message_id: messageId, index: target },
-        (current, saved) => withQueueOrder(current, saved.queue),
-        ({ queue, previous_index }) => {
-          moved = queue[previous_index]?.id !== messageId;
+        ({ previous_index }) => {
           target = previous_index;
         },
       );
 
     return changeQueue(this.context, task, move, {
-      changed: () => moved,
       label: () => `Moved ${quote(text)}`,
       undo: move,
     });
@@ -310,7 +300,7 @@ export class TaskActions {
         title: to,
       });
 
-      this.confirm(saved, (current) => ({ ...current, title: saved.title }));
+      this.confirm(saved, { title: saved.title });
       void refreshTasks(this.context);
 
       return saved.title;
@@ -346,19 +336,19 @@ export class TaskActions {
     void refreshTasks(this.context);
   }
 
-  /** A newer row already includes the write. Timestamps can tie, so merge only confirmed fields. */
+  /** Shows a saved change at once. A row at least as new already includes it. */
   private confirm(
     saved: Pick<TaskView, "id" | "updated_at">,
-    update: (current: Task) => Task,
+    changes: Partial<Task>,
   ) {
     this.context.invalidateListReads();
     const { tasks } = this.context.snapshot();
 
     this.context.patch({
       tasks: tasks.map((row) =>
-        row.id !== saved.id || row.updated_at > saved.updated_at
-          ? row
-          : update(row),
+        row.id === saved.id && row.updated_at < saved.updated_at
+          ? { ...row, ...changes }
+          : row,
       ),
     });
   }
@@ -381,7 +371,6 @@ export class TaskActions {
         task.id,
         "remove_queued_messages",
         { message_ids: targets },
-        (current) => withoutQueuedMessages(current, targets),
         (saved) => {
           removed = saved.removed;
           targets = removed.map((m) => m.message_id);
@@ -393,7 +382,6 @@ export class TaskActions {
         task.id,
         "restore_queued_messages",
         { messages: removed },
-        undefined,
         (saved) => {
           targets = saved.restored;
         },
@@ -413,14 +401,11 @@ export class TaskActions {
     id: string,
     name: string,
     args: Record<string, unknown>,
-    update?: (current: Task, saved: T) => Task,
     received?: (saved: T) => void,
   ) {
     const confirmed = (saved: T) => {
-      this.confirm(saved, (current) =>
-        update ? update(current, saved) : current,
-      );
-
+      const { queue, queue_paused, pending_steers } = saved;
+      this.confirm(saved, { queue, queue_paused, pending_steers });
       received?.(saved);
     };
 

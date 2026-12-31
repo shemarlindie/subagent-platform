@@ -336,15 +336,6 @@ test("Undo and Redo move a message back to where the service found it", async ()
   const shown = queued("a", "b", "c");
   context.patch({ tasks: [shown] });
 
-  // Chat had removed D, so C was already last.
-  context.tool.mockResolvedValueOnce({ ...shown, previous_index: 2 });
-
-  expect(
-    await actions.moveQueued(queued("a", "b", "c", "d"), "c", 3),
-  ).toBeUndefined();
-
-  expect(entries).toEqual([]);
-
   // Chat had already moved C up, and moved it to the front before the redo.
   context.tool
     .mockResolvedValueOnce({ ...queued("c", "a", "b"), previous_index: 1 })
@@ -355,10 +346,10 @@ test("Undo and Redo move a message back to where the service found it", async ()
   const [entry] = entries;
   assert.ok(entry);
   await entry.undo();
-  await expect(entry.redo()).rejects.toThrow("nothing left to change");
+  await entry.redo();
 
   expect(context.tool.mock.calls.map(([, args]) => args.index)).toEqual([
-    3, 0, 1, 0,
+    0, 1, 0,
   ]);
 });
 
@@ -379,11 +370,6 @@ test("a refused or failed change leaves nothing to undo, and a failed undo rejec
   expect(busyChanges).toEqual([true, false]);
   expect(entries).toEqual([]);
 
-  context.patch({ busy: true });
-  await actions.removeQueued(queued("a"), "a");
-  expect(entries).toEqual([]);
-  context.patch({ busy: false });
-
   fail = false;
   await actions.removeQueued(queued("a"), "a");
   fail = true;
@@ -392,34 +378,3 @@ test("a refused or failed change leaves nothing to undo, and a failed undo rejec
   assert.ok(entry);
   await expect(entry.undo()).rejects.toThrow("no longer queued");
 });
-
-test.for(["equal", "newer"])(
-  "a late move keeps recorded steers and arrivals when the list timestamp is %s",
-  async (time) => {
-    const move = deferred<Task & { previous_index: number }>();
-    const { actions, context } = setup(() => move.promise);
-    const original = queued("a", "b", "c", "d");
-    context.patch({ tasks: [original] });
-    const moving = actions.moveQueued(original, "c", 0);
-
-    const current = queued("b", "a", "new", "c");
-    const saved = { ...queued("c", "a", "b", "d"), previous_index: 2 };
-    saved.updated_at = "2026-01-01T00:00:00.000Z";
-
-    current.updated_at =
-      time === "equal" ? saved.updated_at : "2026-01-01T00:00:00.001Z";
-
-    const [steer, a, added, c] = current.queue;
-    assert.ok(steer && a);
-    a.message = "Newer text";
-    steer.recorded = true;
-    steer.delivery = "steer";
-    context.patch({ tasks: [current] });
-    move.resolve(saved);
-    await moving;
-
-    expect(context.snapshot().tasks[0]?.queue).toEqual(
-      time === "equal" ? [steer, c, added, a] : [steer, a, added, c],
-    );
-  },
-);

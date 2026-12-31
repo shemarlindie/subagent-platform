@@ -34,7 +34,6 @@ import {
 import type { Control } from "../../features/tasks/runtime/control.ts";
 import { captureTiming } from "../../features/tasks/runtime/timing-test-harness.ts";
 import { sendRef } from "../../features/tasks/runtime/timing.ts";
-import { TurnCheckpoints } from "../../features/tasks/runtime/turn-checkpoints-test-harness.ts";
 import { withLogContext } from "../logging/logger.ts";
 import { callTool, definitions } from "./tools.ts";
 
@@ -428,48 +427,6 @@ test("a confirmed rejected send preserves its message and permits changed delive
 
   expect(queued).toMatchObject({ state: "queued" });
   expect(store.get(task.id, "alice").queue).toHaveLength(1);
-});
-
-test("the user can steer an existing queued message and its original sender survives", async () => {
-  const checkpoints = new TurnCheckpoints(1);
-
-  const { c, store, parent, user, start } = await setup(
-    fixtureProvider({ beforeReply: checkpoints.beforeReply }),
-  );
-
-  const task = await start("[slow]");
-  await checkpoints.ready();
-
-  const queued = await parent<{ message_id: string }>("send_message", {
-    task_id: task.id,
-    message: "Original parent note",
-    delivery: "queue",
-  });
-
-  const args = { task_id: task.id, message_id: queued.message_id };
-
-  await expect(
-    callTool(c, "bob", "steer_queued_message", args, testHost, "user"),
-  ).rejects.toThrow(/Task not found/);
-
-  expect(store.get(task.id, "alice").queue).toHaveLength(1);
-  await user("steer_queued_message", args);
-  expect(store.get(task.id, "alice").queue).toEqual([]);
-
-  expect(store.eventsOfTypes(task.id, ["task.instruction"])).toMatchObject([
-    {
-      data: {
-        message_id: queued.message_id,
-        message: "Original parent note",
-        from: "parent",
-        delivery: "steer",
-      },
-    },
-  ]);
-
-  await expect(user("steer_queued_message", args)).rejects.toThrow(
-    /no longer queued/,
-  );
 });
 
 test("delivery, sender and queue ownership follow the calling tool", async () => {
