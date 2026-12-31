@@ -32,11 +32,15 @@ const usage = (fiveHour: number) =>
     },
   }) as unknown as SDKControlGetUsageResponse;
 
-/** A launch whose sessions answer usage calls with `answer`. */
-function usageLaunch(answer: () => Promise<SDKControlGetUsageResponse>) {
+/** A launch whose sessions, signed in as `email`, answer usage calls with `answer`. */
+function usageLaunch(
+  answer: () => Promise<SDKControlGetUsageResponse>,
+  email = () => "a@example.com",
+) {
   const calls = vi.fn(answer);
 
   const launch = () => ({
+    initializationResult: async () => ({ account: { email: email() } }),
     usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: calls,
     close: () => {},
   });
@@ -75,16 +79,20 @@ test("plan usage lists each window as a fraction, preferring per-model rows", ()
   );
 });
 
-test("reads run one at a time, wait for the interval and keep the last value on failure", async () => {
+test("reads run one at a time, wait for the interval and keep only the same account's value on failure", async () => {
   vi.useFakeTimers();
   let fail = false;
   let percent = 10;
+  let email = "a@example.com";
 
-  const { launch, calls } = usageLaunch(async () => {
-    if (fail) throw new Error("usage endpoint failed");
+  const { launch, calls } = usageLaunch(
+    async () => {
+      if (fail) throw new Error("usage endpoint failed");
 
-    return usage(percent);
-  });
+      return usage(percent);
+    },
+    () => email,
+  );
 
   const reader = new ClaudePlanUsage(launch, readyClaudeCli);
   const watcher = vi.fn();
@@ -96,13 +104,12 @@ test("reads run one at a time, wait for the interval and keep the last value on 
 
   reader.watch(watcher);
   assert.equal(reader.current(), undefined);
-  await reader.refreshNow();
-  assert.equal(calls.mock.calls.length, 0);
+  // A user's request starts the first read, which others share.
+  const first = Promise.all([reader.refreshNow(), reader.refreshNow()]);
+  // Requests while it runs are served by one later read.
   reader.refresh();
-  // A request while the first read runs is served by one later read.
   reader.refresh();
-  reader.refresh();
-  await vi.advanceTimersByTimeAsync(0);
+  await first;
   assert.equal(calls.mock.calls.length, 1);
   assert.equal(reader.current()?.windows[0]?.utilization, 0.1);
 
@@ -119,7 +126,12 @@ test("reads run one at a time, wait for the interval and keep the last value on 
   await vi.advanceTimersByTimeAsync(PLAN_USAGE_INTERVAL_MS);
   assert.equal(calls.mock.calls.length, 3);
   assert.equal(reader.current()?.windows[0]?.utilization, 0.6);
-  assert.equal(watcher.mock.calls.length, 2);
+  assert.equal(reader.current()?.stale, true);
+
+  email = "b@example.com";
+  await vi.advanceTimersByTimeAsync(PLAN_USAGE_INTERVAL_MS);
+  await reader.refreshNow();
+  assert.equal(reader.current(), undefined);
 });
 
 test("a turn's end reads plan usage for watchers", async () => {

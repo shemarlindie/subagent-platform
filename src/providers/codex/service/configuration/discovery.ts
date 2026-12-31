@@ -290,13 +290,11 @@ export class CodexDiscovery {
       account?.planType,
     ]);
 
-    this.observeAccount(request, scope, account?.type !== "chatgpt", cwd);
+    const signedOut = !account && requiresOpenaiAuth === true;
+    const noPlan = account?.type !== "chatgpt";
+    this.observeAccount(request, scope, noPlan, cwd, signedOut);
 
-    return {
-      scope,
-      type: account?.type,
-      signedOut: !account && requiresOpenaiAuth === true,
-    };
+    return { scope, type: account?.type, signedOut };
   }
 
   /** Keep a later account or installation observation if calls return out of order. */
@@ -305,6 +303,7 @@ export class CodexDiscovery {
     scope: string,
     noPlan: boolean,
     cwd = this.root,
+    signedOut = false,
   ) {
     const previous = this.accounts.get(cwd);
     if (previous && request <= previous.request) return;
@@ -315,7 +314,9 @@ export class CodexDiscovery {
       this.accountChanged?.(cwd === this.root ? undefined : cwd);
     }
 
-    if (cwd === this.root) this.planUsage.followAccount(scope, noPlan);
+    if (cwd === this.root) {
+      this.planUsage.followAccount(scope, noPlan, signedOut);
+    }
   }
 
   async withConfigClient<T>(

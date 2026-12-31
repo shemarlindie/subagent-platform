@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 
 import type {
+  AccountInfo,
   query,
   SDKControlGetUsageResponse,
   SDKMessage,
@@ -15,12 +16,13 @@ import type { ActivityRateLimitWindow } from "../../../../core/shared/providers/
 import type { PlanUsage } from "../../../../core/shared/providers/plan-usage.ts";
 import { claudeRateLimitLabels } from "../../shared/rate-limit-windows.ts";
 import type { ClaudeCli } from "../configuration/executable.ts";
+import { isSignedOut } from "../configuration/sign-in.ts";
 import { withReadSession } from "./session-reads.ts";
 
 /** The least time between reads, which also spaces retries after a failure. */
 export const PLAN_USAGE_INTERVAL_MS = 30_000;
 
-/** The least time between reads a user starts by opening the meter. */
+/** The least time between reads a user starts. */
 const PLAN_USAGE_OPEN_INTERVAL_MS = 10_000;
 
 /** How old a read may be before showing it starts another. */
@@ -115,12 +117,14 @@ function eventWindow(value: unknown): EventWindow | undefined {
 /**
  * The account's plan usage, read through a session without a turn. Reads run
  * one at a time, at most every `PLAN_USAGE_INTERVAL_MS`, and a request made
- * while one runs or waits is served by the next. A failed read keeps the last
- * value. Each successful read notifies the watchers.
+ * while one runs or waits is served by the next. A failed read keeps the same
+ * account's last value as stale. Each read notifies the watchers.
  */
 export class ClaudePlanUsage implements PlanUsageReader {
   /** Undefined until a read succeeds, and null when no plan limits apply. */
   private value?: PlanUsage | null;
+  private account?: string;
+  signedOut = false;
   private lastStart = -Infinity;
   private lastRead = -Infinity;
   private reading?: Promise<void>;
@@ -201,6 +205,7 @@ export class ClaudePlanUsage implements PlanUsageReader {
 
     this.value = {
       ...this.value,
+      stale: undefined,
       // A read leaves out a window not yet running, so an event can add it.
       // Reads list these windows first.
       windows: [
@@ -223,7 +228,8 @@ export class ClaudePlanUsage implements PlanUsageReader {
 
   /**
    * Reads now, or as soon as the interval allows. Without a watcher nothing
-   * would show the result, so nothing is read. The first turn starts the first read.
+   * would show the result, so nothing is read. The first turn or a user's
+   * request starts the first read.
    */
   refresh() {
     if (!this.watchers.size) return;
@@ -253,11 +259,10 @@ export class ClaudePlanUsage implements PlanUsageReader {
   }
 
   /**
-   * Reads for a user opening the meter, unless a read started in the last
-   * `PLAN_USAGE_OPEN_INTERVAL_MS`. Resolves once the running read ends.
+   * Reads for a user who asks or opens the meter, unless a read started in the
+   * last `PLAN_USAGE_OPEN_INTERVAL_MS`. Resolves once the running read ends.
    */
   refreshNow() {
-    if (this.lastStart === -Infinity) return Promise.resolve();
     if (this.reading) return this.reading;
 
     if (Date.now() - this.lastStart < PLAN_USAGE_OPEN_INTERVAL_MS) {
@@ -294,20 +299,29 @@ export class ClaudePlanUsage implements PlanUsageReader {
             )
           : undefined,
       });
-
-      for (const watcher of this.watchers) watcher();
     } catch (error) {
       logError("provider.plan_usage_failed", error, {
         duration_ms: performance.now() - started,
       });
+
+      if (this.value) this.value = { ...this.value, stale: true };
     } finally {
       this.reading = undefined;
+      for (const watcher of this.watchers) watcher();
 
       if (this.again) {
         this.again = false;
         this.refresh();
       }
     }
+  }
+
+  /** Discards the previous account's value, even if reading the new one fails. */
+  private followAccount(info: AccountInfo) {
+    const account = JSON.stringify(info);
+    if (this.account !== account) this.value = undefined;
+    this.account = account;
+    this.signedOut = isSignedOut(info);
   }
 
   private async read() {
@@ -317,10 +331,14 @@ export class ClaudePlanUsage implements PlanUsageReader {
         pathToClaudeCodeExecutable: await this.cli.executable(),
         cwd: tmpdir(),
       },
-      (session) =>
-        session.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({
-          skipBehaviors: true,
-        }),
+      async (session) => {
+        const { account } = await session.initializationResult();
+        this.followAccount(account);
+
+        return session.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(
+          { skipBehaviors: true },
+        );
+      },
     );
 
     return claudePlanUsage(usage);

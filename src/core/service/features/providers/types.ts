@@ -174,7 +174,12 @@ export interface PlanUsageReader {
    * limits apply. A missing or old value starts a read.
    */
   current(settings?: SharedSettings): PlanUsage | null | undefined;
-  /** Reads for a user, more often than `current` would. Resolves once read. */
+  /** The last read found no sign-in, so `current` is null. */
+  readonly signedOut?: boolean;
+  /**
+   * Reads for a user, more often than `current` would, even before the first
+   * read. Callers share a running read. Resolves once read.
+   */
   refreshNow(settings?: SharedSettings): Promise<void>;
   /** Notifies the panel when the displayed quota may have changed. */
   watch(listener: () => void): void;

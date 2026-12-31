@@ -335,6 +335,7 @@ it("exposes quota only for the current ChatGPT workspace and ignores a late acco
     rpc.mockClear();
     await reader.refreshNow();
     expect(reader.current()).toBeNull();
+    expect(reader.signedOut).toBe(state === "signed-out");
 
     expect(
       rpc.mock.calls.some(([method]) => method === "account/rateLimits/read"),

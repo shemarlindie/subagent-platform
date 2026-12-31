@@ -72,13 +72,15 @@ export class CodexPlanUsage implements PlanUsageReader {
   private pending?: Promise<void>;
   private listeners = new Set<() => void>();
   private scope?: string;
+  signedOut = false;
 
   constructor(
     private read: () => Promise<{ scope: string; limits: unknown }>,
   ) {}
 
   /** Discard the previous account's windows as soon as the CLI reports a switch. */
-  followAccount(scope: string, noPlan: boolean) {
+  followAccount(scope: string, noPlan: boolean, signedOut = false) {
+    this.signedOut = signedOut;
     if (this.scope === scope) return;
     const switched = this.scope !== undefined;
     this.scope = scope;
@@ -88,7 +90,7 @@ export class CodexPlanUsage implements PlanUsageReader {
   }
 
   current() {
-    if (!this.scope) return null;
+    if (!this.scope) return this.value;
     const interval = this.needsRetry() ? 30_000 : 5 * 60_000;
     if (Date.now() - this.started >= interval) void this.refreshNow();
 
@@ -96,7 +98,6 @@ export class CodexPlanUsage implements PlanUsageReader {
   }
 
   refreshNow() {
-    if (!this.scope) return Promise.resolve();
     if (this.pending) return this.pending;
     const wait = this.started + 10_000 - Date.now();
     if (wait > 0 && !this.needsRetry()) return Promise.resolve();
@@ -111,7 +112,7 @@ export class CodexPlanUsage implements PlanUsageReader {
   }
 
   private async refresh(wait: number) {
-    // Opening the meter during the cooldown shares one retry at the next allowed time.
+    // Requests during the cooldown share one retry at the next allowed time.
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     this.started = Date.now();
 
