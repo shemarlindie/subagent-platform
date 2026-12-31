@@ -12,7 +12,7 @@ export function agentUsageTools({ c }: ToolContext) {
         "Read how much of each plan limit the workers' accounts have used and left, and when it resets. Omit provider for every worker. Starts no task or model turn, and reads each account at most once every 10 seconds. A worker's account can differ from this app's, so for this chat's own plan use the app's usage tool if it has one. status is available, stale (the latest read failed, so the figures are from read_at), signed_out (pass on message), no_limits (as with an API key) or unavailable (list_workers may say why). Never report missing figures as zero. Limits cover all of an account's use, not a task's tokens, cost or context.",
       schema: z.strictObject({ provider: z.string().optional() }),
       run: async ({ provider }) => {
-        const reads = [...c.providers.values()].flatMap(({ id, planUsage }) =>
+        const reads = [...c.providers].flatMap(([id, { planUsage }]) =>
           planUsage && (provider === undefined || id === provider)
             ? [planLimits(id, planUsage)]
             : [],

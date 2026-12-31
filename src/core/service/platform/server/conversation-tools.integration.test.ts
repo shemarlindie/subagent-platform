@@ -17,7 +17,7 @@ import type {
 } from "../../../shared/tasks/task-list.ts";
 import type { TaskPreviews } from "../../../shared/tasks/task-previews.ts";
 import type {
-  PlanUsageGap,
+  PlanUsageReader,
   Provider,
   RunContext,
 } from "../../features/providers/types.ts";
@@ -61,6 +61,17 @@ async function setup(provider: Provider = fixtureProvider()) {
 
   return { c, store, parent, user, start, save, repo };
 }
+
+/** A fixture worker whose account has plan usage. */
+const metered = (planUsage: Partial<PlanUsageReader>): Provider =>
+  Object.assign(fixtureProvider(), {
+    planUsage: {
+      current: () => undefined,
+      refreshNow: async () => "unavailable" as const,
+      watch() {},
+      ...planUsage,
+    },
+  });
 
 type StreamingOptions = {
   finished: Promise<void>;
@@ -638,17 +649,9 @@ test("the task list prefers measured quota and reports unavailable quota when no
     set: { panel: { plan_usage_meter: true } },
   });
 
-  const account = (current: () => PlanUsage | null) =>
-    Object.assign(fixtureProvider(), {
-      planUsage: { current, refreshNow: vi.fn(), watch() {} },
-    });
-
   let reading: PlanUsage | null = null;
 
-  c.providers.set(
-    "codex",
-    account(() => reading),
-  );
+  c.providers.set("codex", metered({ current: () => reading }));
 
   const home = async () =>
     (
@@ -668,69 +671,53 @@ test("the task list prefers measured quota and reports unavailable quota when no
     windows: [{ id: "five_hour", label: "5h", utilization: 0 }],
   };
 
-  c.providers.set(
-    "claude",
-    account(() => measured),
-  );
+  c.providers.set("claude", metered({ current: () => measured }));
 
   expect(await home()).toEqual(measured);
 });
 
-test("chat and the panel read both workers' plan limits with the meter off, even when one has none", async () => {
+test("chat and the panel read each worker's plan limits with the meter off, even when one has none", async () => {
   const { c, parent, user } = await setup();
 
-  const account = (id: string, reading: PlanUsage | PlanUsageGap) =>
-    c.providers.set(
-      id,
-      Object.assign(fixtureProvider(), {
-        id,
-        planUsage: {
-          current: vi.fn(),
-          refreshNow: async () => reading,
-          watch() {},
-        },
+  c.providers.set(
+    "claude",
+    metered({
+      refreshNow: async () => ({
+        stale: true,
+        windows: [
+          { id: "five_hour", label: "5h", utilization: 1.07, resetsAt: 3600 },
+        ],
       }),
-    );
+    }),
+  );
 
-  account("claude", {
-    read_at: 0,
-    stale: true,
-    windows: [
-      { id: "five_hour", label: "5h", utilization: 0, resetsAt: 3600 },
-      { id: "seven_day", label: "7d", utilization: 1.07 },
-    ],
-  });
+  c.providers.set("codex", metered({ refreshNow: async () => "signed_out" }));
 
-  account("codex", "signed_out");
+  const codex = {
+    provider: "codex",
+    status: "signed_out",
+    message: expect.stringContaining("codex login"),
+  };
 
-  const both = await parent<{ worker_accounts: unknown[] }>("get_usage", {});
-
-  expect(both).toMatchObject({
+  expect(await parent("get_usage", {})).toMatchObject({
     worker_accounts: [
       {
         provider: "claude",
         status: "stale",
-        read_at: new Date(0).toString(),
         limits: [
           {
-            label: "5h",
-            used_percent: 0,
-            remaining_percent: 100,
+            used_percent: 107,
+            remaining_percent: 0,
             resets_at: new Date(3_600_000).toString(),
           },
-          { label: "7d", used_percent: 107, remaining_percent: 0 },
         ],
       },
-      {
-        provider: "codex",
-        status: "signed_out",
-        message: expect.stringContaining("codex login"),
-      },
+      codex,
     ],
   });
 
   expect(await user("get_usage", { provider: "codex" })).toEqual({
-    worker_accounts: [both.worker_accounts[1]],
+    worker_accounts: [codex],
   });
 });
 

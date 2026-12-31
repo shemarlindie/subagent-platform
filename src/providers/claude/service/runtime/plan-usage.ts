@@ -42,7 +42,6 @@ type Window = { utilization: number | null; resets_at: string | null };
  */
 export function claudePlanUsage(
   usage: SDKControlGetUsageResponse,
-  readAt = Date.now(),
 ): PlanUsage | null {
   if (!usage.rate_limits_available) return null;
 
@@ -71,7 +70,7 @@ export function claudePlanUsage(
     provider: "claude",
     ...(usage.subscription_type ? { plan: usage.subscription_type } : {}),
     windows,
-    read_at: readAt,
+    read_at: Date.now(),
   };
 }
 

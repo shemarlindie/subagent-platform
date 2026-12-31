@@ -343,6 +343,11 @@ it("exposes quota only for the current ChatGPT workspace and ignores a late acco
       rpc.mock.calls.some(([method]) => method === "account/rateLimits/read"),
     ).toBe(false);
   }
+
+  // A failed read can't confirm the earlier sign-out.
+  offset += 10_000;
+  rpc.mockRejectedValue(new Error("offline"));
+  expect(await reader.refreshNow()).toBe("unavailable");
 });
 
 testDirectoryLinks(
