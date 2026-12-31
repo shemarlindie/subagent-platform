@@ -13,6 +13,11 @@ import {
 
 const taskIds = z.array(z.string()).min(1).max(1000);
 
+const archivedOnly = z
+  .boolean()
+  .optional()
+  .describe("Refuse if any of task_ids is no longer archived.");
+
 /** The tool the agent and the panel share for archiving tasks as they are. */
 export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   return {
@@ -120,6 +125,7 @@ export function taskLifecycleTools(c: Control, owner: string) {
           missing: missingRepositories.optional(),
           repository: z.string().min(1).max(maxPathLength).optional(),
           delete_agent_task: z.boolean().default(false),
+          archived_only: archivedOnly,
         })
         .refine(
           (a) =>
@@ -129,22 +135,29 @@ export function taskLifecycleTools(c: Control, owner: string) {
       run: (a) =>
         c.taskDeletionPreview(
           owner,
-          a.task_ids ?? [],
+          a.task_ids ?? a.repository ?? { missing: a.missing ?? [] },
           a.delete_agent_task,
-          a.missing ? { missing: a.missing } : a.repository,
+          a.archived_only,
         ),
     }),
     app_delete_tasks: tool({
       destructive: true,
       description:
-        "User interface only: delete the reviewed resources. Pass the confirmation from app_preview_task_deletion with the same task IDs and delete_agent_task choice. It first stops the tasks' turns and discards their waiting messages. Refresh the preview if resources change. This can't be undone.",
+        "User interface only: delete the reviewed resources. Pass the confirmation from app_preview_task_deletion with the same task IDs, delete_agent_task and archived_only choices. It first stops the tasks' turns and discards their waiting messages. Refresh the preview if resources change. This can't be undone.",
       schema: z.strictObject({
         task_ids: taskIds,
         delete_agent_task: z.boolean().default(false),
+        archived_only: archivedOnly,
         confirmation: deletionConfirmation,
       }),
       run: (a) =>
-        c.delete(owner, a.task_ids, a.delete_agent_task, a.confirmation),
+        c.delete(
+          owner,
+          a.task_ids,
+          a.delete_agent_task,
+          a.confirmation,
+          a.archived_only,
+        ),
     }),
   };
 }

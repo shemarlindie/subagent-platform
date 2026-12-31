@@ -34,6 +34,7 @@ export class DeletionSelection {
     readonly owner: string,
     private scope: ProjectSelection | string[],
     private includeSession: boolean,
+    private archivedOnly = false,
     private discardChanges = false,
   ) {}
 
@@ -58,7 +59,16 @@ export class DeletionSelection {
 
     if (Array.isArray(scope)) {
       return [...new Set(scope)].map((id) => {
-        const task = c.store.get(id, owner);
+        const archived = this.archivedOnly ? "only" : "include";
+        const task = c.store.find(id, owner, archived);
+
+        // A task can be restored while the archive page still lists it.
+        if (!task) {
+          throw new Error(
+            `"${c.store.get(id, owner).title}" is no longer archived. If it's still listed, cancel and review again.`,
+          );
+        }
+
         if (held?.has(id)) throw new Error("Task is being deleted");
 
         return task;
@@ -272,6 +282,7 @@ export class DeletionSelection {
       owner,
       project,
       includeSession,
+      this.archivedOnly,
       targets,
       [...this.versions],
     ];

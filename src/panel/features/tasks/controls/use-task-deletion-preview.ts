@@ -7,6 +7,7 @@ import {
   deleteTasks,
   readDeletionPreview,
   type DeletionSelection,
+  type TaskSelection,
 } from "./task-deletion.ts";
 
 /** Keeps the confirmation tied to the currently displayed removal list. */
@@ -75,11 +76,14 @@ export function useTaskDeletionPreview(
 }
 
 /** A single task and an archive selection use the same reviewed removal request. */
-export function useTaskRemoval(ids: string[], includeSession: boolean) {
+export function useTaskRemoval(
+  selection: TaskSelection,
+  includeSession: boolean,
+) {
   const controller = useController();
-  const review = useTaskDeletionPreview(ids, includeSession);
+  const review = useTaskDeletionPreview(selection, includeSession);
 
-  const remove = () => deleteTasks(controller, ids, review);
+  const remove = () => deleteTasks(controller, selection, review);
 
   return { ...review, remove };
 }
