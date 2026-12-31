@@ -47,7 +47,15 @@ async function setup(provider: Provider = fixtureProvider()) {
       ...(budget ? { budget } : {}),
     });
 
-  return { c, store, parent, user, start, repo };
+  /** Stores a task without running it. */
+  const save = (id: string, fields: Partial<Task> = {}) => {
+    const task = testTask({ id, status: "completed", ...fields });
+    store.save(task);
+
+    return task;
+  };
+
+  return { c, store, parent, user, start, save, repo };
 }
 
 type StreamingOptions = {
@@ -291,17 +299,16 @@ test("a parent reads the worker's wrap-up on its reply and in the task list", as
 });
 
 test("list_tasks counts the tasks in its scope by status and by archive state", async () => {
-  const { store, parent, user } = await setup();
+  const { parent, user, save } = await setup();
 
   const chat = { conversation_id: "chat" };
   const scope = { ...chat, archived: "include" };
-  const done = testTask({ id: "done", status: "completed", ...chat });
 
-  store.save(done);
-  store.save({ ...done, id: "old" });
-  store.save({ ...done, id: "failed", status: "failed" });
-  store.save({ ...done, id: "elsewhere", conversation_id: "other" });
-  store.save({ ...done, id: "private", owner: "bob" });
+  save("done", chat);
+  save("old", chat);
+  save("failed", { ...chat, status: "failed" });
+  save("elsewhere", { conversation_id: "other" });
+  save("private", { ...chat, owner: "bob" });
   await user("app_set_tasks_archived", { task_ids: ["old"], archived: true });
 
   assert.deepEqual(await parent("list_tasks", { mode: "counts", ...scope }), {
@@ -313,17 +320,10 @@ test("list_tasks counts the tasks in its scope by status and by archive state", 
 });
 
 test("list_tasks applies the same filters to every mode", async () => {
-  const { store, parent } = await setup();
+  const { store, parent, save } = await setup();
   const day = (n: number) => new Date(Date.UTC(2026, 0, n));
   vi.useFakeTimers({ toFake: ["Date"], now: day(1) });
   onTestFinished(() => void vi.useRealTimers());
-
-  const save = (id: string, fields: Partial<Task>) => {
-    const task = testTask({ id, status: "completed", ...fields });
-    store.save(task);
-
-    return task;
-  };
 
   const linked = {
     repository: "/repo-ü",
@@ -372,7 +372,7 @@ test("list_tasks applies the same filters to every mode", async () => {
 });
 
 test("list_tasks pages through a fixed order and refuses a cursor that doesn't fit", async () => {
-  const { store, parent } = await setup();
+  const { store, parent, save } = await setup();
 
   const page = (args: Record<string, unknown>) =>
     parent<{ tasks: Record<string, unknown>[]; next_cursor?: string }>(
@@ -381,13 +381,6 @@ test("list_tasks pages through a fixed order and refuses a cursor that doesn't f
     );
 
   // All made at the same time, so only the order they were made in differs.
-  const save = (id: string) => {
-    const task = testTask({ id, status: "completed" });
-    store.save(task);
-
-    return task;
-  };
-
   save("first");
   save("second");
   const blocked = save("third");

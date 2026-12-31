@@ -3,7 +3,6 @@ import { hash } from "node:crypto";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 
 import { MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.ts";
-import type { Task } from "../../../../shared/tasks/model.ts";
 import { bodyField, openRequest, taskInputRequests, tasks } from "./schema.ts";
 import type { Store } from "./store.ts";
 import {
@@ -92,7 +91,7 @@ export function compactTasks(store: Store, owner: string, ids: string[]) {
         .select({
           id: tasks.id,
           title: bodyField("title").mapWith(String),
-          status: sql<Task["status"]>`${tasks.status}`,
+          status: tasks.status,
           waiting_reason: tasks.waiting_reason,
           error_code: tasks.error_code,
           provider: tasks.provider,
