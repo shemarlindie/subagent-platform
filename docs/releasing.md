@@ -125,8 +125,9 @@ The workflow relies on these settings:
 ## CI
 
 [CI](../.github/workflows/ci.yml) runs Vitest and Playwright on Ubuntu and
-Windows (x64 and ARM64) for pull requests. Pushes to `main`, manual runs and
-releases also run both suites on macOS. Ubuntu runs source checks. Ubuntu and
+Windows x64 for pull requests. Pushes to `main`, manual runs, and releases also
+run both suites on macOS and Windows ARM64. To check those platforms before
+merging, run CI by hand on the branch. Ubuntu runs source checks. Ubuntu and
 Windows run the
 [Claude Code pane checks](claude-code-mod.md#build-and-verification).
 
