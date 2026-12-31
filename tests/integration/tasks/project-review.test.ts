@@ -781,8 +781,12 @@ test("archiving with stop reports the message a cancelled approval drops, and st
 
   const answering = flow.answer(review);
   const archive = (ids: string[]) => c.archives.set("alice", ids, true, true);
-  await expect(archive([id, other.id])).rejects.toThrow(/changed/);
-  await answering;
+
+  try {
+    await expect(archive([id, other.id])).rejects.toThrow(/changed/);
+  } finally {
+    await answering;
+  }
 
   // The rejected request stopped nothing, so this one still has it to report.
   const { stopped } = await archive([id]);

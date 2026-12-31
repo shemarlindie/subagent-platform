@@ -108,9 +108,12 @@ export class ProjectReviews {
     interruptQueued(this.c.store, task);
   }
 
-  /** Throws if an answer to any of the tasks' reviews is being applied. */
+  /**
+   * Throws if any of the tasks still waits on a review that is being answered.
+   * A group's tasks clear their reviews one at a time.
+   */
   requireUnanswered(tasks: Task[]) {
-    if (tasks.some((task) => this.answering.has(task.id))) {
+    if (tasks.some((t) => t.project_review && this.answering.has(t.id))) {
       throw new Error(stale);
     }
   }
