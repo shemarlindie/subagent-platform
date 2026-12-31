@@ -25,12 +25,18 @@ jobs:
       matrix:
         # Hosted macOS runner shortages can block merges before tests start.
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
-        # Separate runners let Windows browser and CLI tests run in parallel.
-        include:
-          - { os: windows-latest, suite: vitest }
-          - { os: windows-latest, suite: browser }
-          - { os: windows-11-arm, suite: vitest }
-          - { os: windows-11-arm, suite: browser }
+        # Separate runners let Windows browser and CLI tests run in parallel. The
+        # ARM jobs are the slowest, so pull requests skip them.
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '[
+            { "os": "windows-latest", "suite": "vitest" },
+            { "os": "windows-latest", "suite": "browser" }
+          ]' || '[
+            { "os": "windows-latest", "suite": "vitest" },
+            { "os": "windows-latest", "suite": "browser" },
+            { "os": "windows-11-arm", "suite": "vitest" },
+            { "os": "windows-11-arm", "suite": "browser" }
+          ]') }}
     # The MACOS_RUNNER variable moves the macOS checks to a self-hosted runner.
     # The matrix value stays macos-latest so check names don't change.
     runs-on: ${{ matrix.os == 'macos-latest' && vars.MACOS_RUNNER || matrix.os }}
