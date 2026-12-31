@@ -150,7 +150,7 @@ export function agentTaskTools(context: ToolContext) {
     list_tasks: listTasksTool(context),
     interrupt_task: tool({
       description:
-        "Stop the running turn and keep the session and workspace. Steers the turn hasn't taken move to the front of the queue, which stays paused until the next message. send_pending starts the next turn now with those steers.",
+        "Stop the running turn and keep the session and workspace. Steers the turn hasn't taken move to the front of the queue, which stays paused until resume_queue or the next message. send_pending starts the next turn now with those steers.",
       schema: taskId.extend({ send_pending: z.boolean().default(false) }),
       run: (a) => c.interrupt(owner, a.task_id, a.send_pending),
     }),

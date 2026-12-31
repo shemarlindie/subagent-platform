@@ -14,6 +14,7 @@ import {
 } from "../../../../shared/tasks/queue-state.ts";
 import { now } from "../../../../shared/time.ts";
 import type { Store } from "../storage/store.ts";
+import { costLimitReached } from "./budget.ts";
 import type { QueueCause, QueueWaits } from "./queue-wait.ts";
 import { uncertainSteer } from "./steer-delivery.ts";
 
@@ -182,6 +183,23 @@ export function requeue(t: Task) {
   delete t.error;
   delete t.error_code;
   delete t.completed_at;
+}
+
+/** Refuses to resume a queue whose next turn couldn't run. */
+export function checkQueueResume(t: Task, approved: boolean) {
+  if (!approved) {
+    throw new Error("Add this task's project again to resume its queue.");
+  }
+
+  if (costLimitReached(t)) {
+    throw new Error(
+      "This task reached its cost limit. Raise or remove the limit to resume its queue.",
+    );
+  }
+
+  if (uncertainSteer(t)) {
+    throw new Error("Resolve the earlier message first.");
+  }
 }
 
 /** Advances a paused queue in the transaction that authorized its change. */

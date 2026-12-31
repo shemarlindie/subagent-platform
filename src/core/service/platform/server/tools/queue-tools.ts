@@ -89,6 +89,12 @@ export function agentQueueTools({ c, owner, authority }: ToolContext) {
       schema: queuedMessage,
       run: (a) => queueState(c.steerQueued(owner, a.task_id, a.message_id)),
     }),
+    resume_queue: tool({
+      description:
+        "Resume a task's paused queue when the user asks. An idle task starts its next message, or retries its last turn if retry_pending is set. If get_task shows error_code execution_lost, first ask the user to check that no command from that turn is still running. Fails if the task's project was removed, its cost limit is reached or a message's delivery is uncertain, which the user resolves in the panel.",
+      schema: taskId,
+      run: (a) => queueState(c.resumeQueue(owner, a.task_id)),
+    }),
   };
 }
 
@@ -99,12 +105,6 @@ export function queueTools(c: Control, owner: string) {
       ...editTool(c, owner, "user"),
       description:
         "User interface only: change a queued message's text as the user, as edit_queued_message does.",
-    }),
-    app_resume_queue: tool({
-      description:
-        "User interface only: resume a task's paused queue; an idle task starts its next queued message.",
-      schema: taskId,
-      run: (a) => queueState(c.resumeQueue(owner, a.task_id)),
     }),
     app_resolve_steer_delivery: tool({
       description:

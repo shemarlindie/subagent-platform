@@ -27,12 +27,11 @@ export function validateBudgets(
   return provider;
 }
 
+/** Whether earlier turns already spent the budget. */
+export const costLimitReached = ({ budget, cost_usd }: Task) =>
+  budget.max_cost_usd !== null && (cost_usd ?? 0) >= budget.max_cost_usd;
+
 /** Stop a new turn before dispatch if earlier turns already spent the budget. */
 export function checkCostBudget(task: Task) {
-  if (
-    task.budget.max_cost_usd !== null &&
-    (task.cost_usd ?? 0) >= task.budget.max_cost_usd
-  ) {
-    throw new RunError("cost_budget_exhausted");
-  }
+  if (costLimitReached(task)) throw new RunError("cost_budget_exhausted");
 }

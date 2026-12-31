@@ -125,8 +125,8 @@ task's message box:
   includes pending steers.
 - If your parent agent edits a message you queued, the worker also sees your
   original text, except with a slash command.
-- Interrupting a task pauses its queue. Choose **Resume**, or send another
-  message.
+- Interrupting a task pauses its queue. Choose **Resume**, ask in chat to resume
+  it, or send another message.
 - Changing an idle task's [cost limit](configuration.md#cost-limits) doesn't
   restart it. Send a follow-up or ask Claude Code to continue.
 

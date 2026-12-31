@@ -13,9 +13,19 @@ import {
 
 const taskIds = z.array(z.string()).min(1).max(1000);
 
-/** The tool the agent and the panel share for archiving tasks as they are. */
+/** The tools the agent and the panel share for a task's speed and archive state. */
 export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
   return {
+    set_task_speed: tool({
+      description:
+        "Set the speed a task uses from its next turn. The running turn and saved defaults stay as they are. Set it only when the user asks for a speed. Use standard or the ID of one of the model's speeds from list_workers. Faster speeds cost more. A speed the model doesn't offer fails.",
+      schema: taskId.extend({ speed: speedSchema }),
+      run: async (a) => {
+        const task = await c.setSpeed(owner, a.task_id, a.speed);
+
+        return { speed: task.speed, next_speed: task.next_speed };
+      },
+    }),
     set_tasks_archived: tool({
       description:
         "Archive or restore tasks without messaging the worker. Archived tasks leave the task lists until restored or sent a message. Get exact IDs from list_tasks, and show the user the matches first if it's unclear which tasks they mean. For finished tasks, pass only those with status completed. Archiving skips tasks with pending work. To undo, pass only the returned task_ids, the tasks changed. unchanged lists tasks already as requested. sessions groups tasks by what happened to the worker's own session, without confirming child sessions: updated, pending while it continues in the background, failed, or skipped if it couldn't be changed from here. To retry failed sessions, repeat the call with only their task IDs. From cleanup.after, the service unpins the tasks, deletes staged visuals and removes the worktrees of the cleanup.worktrees tasks, unless they are in use or have uncommitted changes. Branches stay. Restoring doesn't bring back the pin or worktree.",
@@ -26,8 +36,8 @@ export function agentTaskLifecycleTools({ c, owner }: ToolContext) {
 }
 
 /**
- * App-only tools for how the user keeps tasks: titles, speed, read state,
- * stopping and archiving, pins and deletion.
+ * App-only tools for how the user keeps tasks: titles, read state, stopping
+ * and archiving, pins and deletion.
  */
 export function taskLifecycleTools(c: Control, owner: string) {
   return {
@@ -35,12 +45,6 @@ export function taskLifecycleTools(c: Control, owner: string) {
       description: "User interface only: change a task's display title.",
       schema: taskId.extend({ title: z.string().trim().min(1).max(200) }),
       run: (a) => c.rename(owner, a.task_id, a.title),
-    }),
-    app_set_task_speed: tool({
-      description:
-        "User interface only: set the speed a task uses from its next turn. standard, or one of its model's speeds.",
-      schema: taskId.extend({ speed: speedSchema }),
-      run: (a) => c.setSpeed(owner, a.task_id, a.speed),
     }),
     app_set_task_read: tool({
       description:

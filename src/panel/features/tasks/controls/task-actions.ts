@@ -289,7 +289,7 @@ export class TaskActions {
   }
 
   resumeQueue(task: Task) {
-    return this.run("app_resume_queue", { task_id: task.id });
+    return this.run("resume_queue", { task_id: task.id });
   }
 
   clearQueue(task: Task) {
@@ -341,7 +341,7 @@ export class TaskActions {
 
   /** Sets the next turn's speed, throwing when the service refuses. */
   async setSpeed(task: Task, speed: string) {
-    await this.context.tool("app_set_task_speed", { task_id: task.id, speed });
+    await this.context.tool("set_task_speed", { task_id: task.id, speed });
     // The next turn may already have consumed the override.
     this.context.invalidateListReads();
     void refreshTasks(this.context);

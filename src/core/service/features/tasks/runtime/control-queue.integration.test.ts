@@ -105,10 +105,22 @@ test("a queued message waits when the project is removed during the turn", async
   await until(() => !!store.get(t.id, "alice").queue_paused);
   assert.equal(store.get(t.id, "alice").status, "completed");
 
+  assert.throws(() => c.resumeQueue("alice", t.id), /project again/);
   await c.projects.register(t.repository);
+
+  const spent = store.get(t.id, "alice");
+  spent.budget.max_cost_usd = 1;
+  spent.cost_usd = 1;
+  store.save(spent);
+  assert.throws(() => c.resumeQueue("alice", t.id), /reached its cost limit/);
+  assert.equal(store.get(t.id, "alice").queue.length, 1);
+
+  c.updateBudget("alice", t.id, { max_cost_usd: null });
   c.resumeQueue("alice", t.id);
-  await until(() => recorder.prompts.length === 2);
-  assert.equal(recorder.prompts[1], "Then write the docs");
+  // A repeated request finds the turn already on its way.
+  c.resumeQueue("alice", t.id);
+  await until(() => c.idle());
+  assert.deepEqual(recorder.prompts.slice(1), ["Then write the docs"]);
 });
 
 test("an edit by the other author reaches the worker with the sender's own text", async () => {

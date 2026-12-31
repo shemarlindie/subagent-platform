@@ -535,7 +535,7 @@ test("delivery, sender and queue ownership follow the calling tool", async () =>
   // Interrupt pauses the queue; resume starts it.
   await parent("interrupt_task", { task_id: t.id });
   assert.equal(store.get(t.id, "alice").queue_paused, true);
-  await user("app_resume_queue", { task_id: t.id });
+  await parent("resume_queue", { task_id: t.id });
   await until(() => store.get(t.id, "alice").status === "completed");
   assert.equal(store.get(t.id, "alice").turn, 2);
 });

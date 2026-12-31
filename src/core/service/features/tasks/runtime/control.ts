@@ -50,6 +50,7 @@ import { ProjectReviews } from "./project-reviews.ts";
 import { QueueWaits } from "./queue-wait.ts";
 import {
   advanceQueue,
+  checkQueueResume,
   clearQueuedMessages,
   commitQueue,
   editQueuedMessage,
@@ -935,13 +936,11 @@ export class Control {
     return t;
   }
 
+  /** Resumes a paused queue, unless its next turn couldn't run. */
   resumeQueue(owner: string, id: string) {
     const t = this.executionTask(owner, id);
 
-    if (uncertainSteer(t)) {
-      throw new Error("Resolve the earlier message first.");
-    }
-
+    checkQueueResume(t, this.approved(t));
     commitQueue(this.store, t, () => this.advanceQueue(t));
 
     return t;
@@ -949,6 +948,7 @@ export class Control {
 
   private advanceQueue(t: Task) {
     if (advanceQueue(this.store, t, this.busy(t), this.runsCommands(t))) {
+      this.archives.records.unarchive(t);
       this.store.database.afterCommit(() => this.startQueued(t, "resume"));
     }
   }
