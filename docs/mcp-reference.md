@@ -194,7 +194,8 @@ folder trust and deleting tasks need an app-only tool. See
 [the app-only tools](../src/core/service/platform/server/tools/user-tools.ts).
 
 For `list_tasks` and `app_list_tasks`, `archived` accepts `exclude` (default),
-`include` or `only`. Archived tasks carry `archived_at`.
+`include` or `only`. Archived tasks carry `archived_at`. With `mode: "counts"`,
+`list_tasks` returns totals for the filters its summaries use.
 
 If `app_start_task` returns `project_review`, no task exists yet. Resubmit the
 draft with the request ID in `project_answer`. For existing tasks,

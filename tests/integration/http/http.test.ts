@@ -342,6 +342,23 @@ describe("HTTP auth, CSRF, origin checks, MCP tools and UI resource metadata", (
       ["other-thread"],
     );
 
+    const nativeCounts = await client.callTool({
+      name: "list_tasks",
+      arguments: { mode: "counts", repository: dir },
+      _meta: { "openai/session": "conversation-a" },
+    });
+
+    assert.deepEqual(panel(nativeCounts).result, {
+      scope: {
+        conversation_id: "conversation-a",
+        repository: dir,
+        archived: "exclude",
+      },
+      total: 1,
+      by_status: { completed: 1 },
+      by_archive: { unarchived: 1 },
+    });
+
     const fromDirectory = await client.callTool({
       name: "open_subagent_platform",
       arguments: { conversation_id: "first-use" },

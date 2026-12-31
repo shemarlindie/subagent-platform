@@ -29,6 +29,7 @@ import {
 } from "../../../features/tasks/conversation/message-poll.ts";
 import { pendingResponse } from "../../../features/tasks/input/pending-response.ts";
 import type { SendOptions } from "../../../features/tasks/runtime/send-requests.ts";
+import { countTasks } from "../../../features/tasks/storage/task-counts.ts";
 import {
   ProjectTargetError,
   RepositoryNotApproved,
@@ -251,14 +252,33 @@ export function agentTools(context: ToolContext) {
       readOnly: true,
       conversation: "chat",
       description:
-        "List your tasks as summaries, newest first, optionally filtered by conversation and repository. null conversation_id means all conversations. Each summary has the task's status, turn, the kind of any pending_input, error, queued message count, plan progress (done, total and the current step) and an excerpt of its latest reply. Read a task's full state with get_task and its conversation with list_messages.",
-      schema: taskListInput,
+        "List your tasks as summaries, newest first, optionally filtered by conversation and repository. null conversation_id means all conversations, and omitting it can mean only the current chat. To count tasks, set mode to counts. Each summary has the task's status, turn, the kind of any pending_input, error, queued message count, plan progress (done, total and the current step) and an excerpt of its latest reply. Read a task's full state with get_task and its conversation with list_messages.",
+      schema: taskListInput.extend({
+        mode: z
+          .enum(["summaries", "counts"])
+          .optional()
+          .describe(
+            "summaries (default) lists the tasks. counts returns only the scope it applied, the total, and how many tasks have each status and archive state. Groups without tasks are left out.",
+          ),
+      }),
       run: (a) => {
         const filters = {
           conversation: a.conversation_id || undefined,
           repository: a.repository || undefined,
           archived: a.archived,
         };
+
+        if (a.mode === "counts") {
+          return {
+            // The host can fill in the chat, so name what was counted.
+            scope: {
+              conversation_id: filters.conversation ?? null,
+              repository: filters.repository ?? null,
+              archived: a.archived,
+            },
+            ...countTasks(c.store, owner, filters),
+          };
+        }
 
         return c.store
           .list(owner, filters)
