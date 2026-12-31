@@ -90,6 +90,7 @@ export async function awaitRetirement(
         dispatched: false,
         retained,
         items: state.items,
+        childFiles: state.childFiles,
         patches: state.patches,
         missingHistory: state.missingHistory,
       };

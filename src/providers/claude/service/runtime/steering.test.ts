@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import type { Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { test } from "vitest";
+import { expect, test } from "vitest";
 
 import { readyClaudeCli } from "../../../../../tests/support/claude-cli.ts";
 import type { Steer } from "../../../../core/service/features/providers/types.ts";
@@ -18,6 +18,17 @@ const result = (text: string, subtype = "success") => ({
   ...(subtype === "success" ? {} : { errors: ["aborted"] }),
   total_cost_usd: 0.1,
   usage: {},
+  model_usage_since_last_result: Object.fromEntries(
+    ["main", "child"].map((model) => [
+      model,
+      {
+        inputTokens: 1,
+        cacheReadInputTokens: 2,
+        cacheCreationInputTokens: 3,
+        outputTokens: 4,
+      },
+    ]),
+  ),
 });
 
 const endTurn = {
@@ -263,6 +274,16 @@ test.each(["started", "cancelled"])(
     });
 
     assert.deepEqual(ctx.taken, state === "started" ? ["msg_late"] : []);
+
+    // Two models used 1 to 4 tokens of each kind for each result.
+    const n = state === "started" ? 4 : 2;
+
+    expect(ctx.c.tokensUsed).toHaveBeenLastCalledWith({
+      input: n,
+      cache_read: 2 * n,
+      cache_write: 3 * n,
+      output: 4 * n,
+    });
   },
 );
 

@@ -261,6 +261,21 @@ export interface Task extends Omit<Start, "attachments">, TurnState {
   cost_usd?: number;
 }
 
+/** The tokens one turn used, its child agents and compaction included. */
+export interface TurnTokens {
+  /** Input that was neither read from the prompt cache nor written to it. */
+  input: number;
+  cache_read: number;
+  cache_write: number;
+  output: number;
+  /**
+   * The count can be short. The turn ran before child agents and compaction
+   * were counted, a child was still running at the last count, or the
+   * provider's figures were incomplete.
+   */
+  partial?: true;
+}
+
 /** A task without its context, as the panel lists it. */
 export type TaskView = Omit<Task, "context">;
 

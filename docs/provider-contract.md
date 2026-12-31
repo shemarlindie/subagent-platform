@@ -115,9 +115,10 @@ Code's `Artifact` tool is blocked, since it publishes to the signed-in claude.ai
 account outside the task.
 
 Codex identifies completed items by thread, turn and item ID. Child activity
-carries its thread and turn IDs. The root thread supplies usage and compaction
-counts. Only the root can call panel reporting tools. After compaction, it reads
-its saved plan by calling `subx_update_plan` with no arguments.
+carries its thread and turn IDs. The root thread supplies the panel's usage and
+compaction counts. Usage history also counts children and compaction, from the
+session files. Only the root can call panel reporting tools. After compaction,
+it reads its saved plan by calling `subx_update_plan` with no arguments.
 
 A Claude subagent's thread ID is the ID of the Agent call that started it, and
 its turn ID is its task run. Its task messages mark its start and outcome in

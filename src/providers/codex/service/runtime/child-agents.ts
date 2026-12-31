@@ -28,6 +28,7 @@ const descendant = z.object({
   parentThreadId: z.string(),
   name: z.string().nullish(),
   cwd: z.string(),
+  path: z.string().nullish(),
   source: z.unknown(),
 });
 
@@ -164,6 +165,7 @@ export function childAgents(
     sources.set(id, source);
     if (thread.name) titles.set(id, thread.name);
     state.retained?.children.add(id);
+    state.childFiles.set(id, thread.path ?? undefined);
 
     return (await listTurns(client, id))
       .filter((turn) => trackTurn(id, turn))
@@ -217,6 +219,16 @@ export function childAgents(
         collectChildren(items, pending);
         for (const item of items) activity.completed(item, origin);
       }
+    }
+  }
+
+  /** Adds the children that items name, whose files a turn's tokens need. */
+  function collectChildren(items: NativeItem[], ids: Set<string>) {
+    for (const id of namedThreads(items)) {
+      // A child can also message the root.
+      if (id === state.threadId) continue;
+      ids.add(id);
+      if (!state.childFiles.has(id)) state.childFiles.set(id, undefined);
     }
   }
 
@@ -285,19 +297,19 @@ export function childAgents(
   };
 }
 
-function collectChildren(items: NativeItem[], ids: Set<string>) {
+function* namedThreads(items: NativeItem[]) {
   for (const item of items) {
     if (
       item.type === "subAgentActivity" &&
       typeof item.agentThreadId === "string"
     ) {
-      ids.add(item.agentThreadId);
+      yield item.agentThreadId;
     } else if (
       item.type === "collabAgentToolCall" &&
       Array.isArray(item.receiverThreadIds)
     ) {
       for (const id of item.receiverThreadIds) {
-        if (typeof id === "string") ids.add(id);
+        if (typeof id === "string") yield id;
       }
     }
   }

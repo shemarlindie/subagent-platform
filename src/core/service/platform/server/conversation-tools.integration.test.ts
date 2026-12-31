@@ -30,6 +30,7 @@ import type { Control } from "../../features/tasks/runtime/control.ts";
 import { captureTiming } from "../../features/tasks/runtime/timing-test-harness.ts";
 import { sendRef } from "../../features/tasks/runtime/timing.ts";
 import { TurnCheckpoints } from "../../features/tasks/runtime/turn-checkpoints-test-harness.ts";
+import { recordTurnTokens } from "../../features/tasks/storage/task-rows.ts";
 import { withLogContext } from "../logging/logger.ts";
 import { callTool, definitions } from "./tools.ts";
 
@@ -700,7 +701,7 @@ test("chat and the panel read each worker's plan limits with the meter off, even
   });
 });
 
-test("get_usage gives each result to its turn, splits days by time zone and counts missing figures", async () => {
+test("get_usage splits days by time zone and counts missing figures", async () => {
   const { store, parent, save } = await setup();
 
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -713,14 +714,13 @@ test("get_usage gives each result to its turn, splits days by time zone and coun
     store.save(Object.assign(task, { turn: task.turn + 1, run_started_at }));
   };
 
-  const result = (n: number) =>
-    store.event(task, "agent.completed", {
-      usage: {
-        input_tokens: n,
-        output_tokens: 2 * n,
-        cache_read_input_tokens: 3 * n,
-        cache_creation_input_tokens: 4 * n,
-      },
+  const used = (n: number, partial?: true) =>
+    recordTurnTokens(store.database.orm, task.id, task.turn, {
+      input: n,
+      cache_read: 3 * n,
+      cache_write: 4 * n,
+      output: 2 * n,
+      ...(partial && { partial }),
     });
 
   const end = (outcome: "completed" | "interrupted", cost_usd: number) =>
@@ -731,10 +731,9 @@ test("get_usage gives each result to its turn, splits days by time zone and coun
       cost_usd,
     });
 
-  // 23:30 in New York, with a steer's result and its own.
+  // 23:30 in New York, recorded before child agents were counted.
   start("2026-03-02T04:30:00.000Z");
-  result(1);
-  result(2);
+  used(3, true);
   end("completed", 0.5);
 
   // A restart lost this turn before its worker started.
@@ -742,11 +741,11 @@ test("get_usage gives each result to its turn, splits days by time zone and coun
 
   // A restart lost this turn's end.
   start("2026-03-02T04:45:00.000Z");
-  result(5);
+  used(5);
 
-  // Claude reports zeros for an interrupted turn.
+  // A worker can report zeros for a turn that failed or stopped early.
   start("2026-03-02T06:00:00.000Z");
-  result(0);
+  used(0);
   end("interrupted", 0);
 
   const { groups } = await parent<{ groups: unknown }>("get_usage", {
@@ -780,7 +779,11 @@ test("get_usage gives each result to its turn, splits days by time zone and coun
         cache_write: 32,
       },
       cost_usd: 0.5,
-      gaps: { unfinished_turns: 1, turns_without_cost: 1 },
+      gaps: {
+        unfinished_turns: 1,
+        turns_with_partial_tokens: 1,
+        turns_without_cost: 1,
+      },
     },
   ]);
 });

@@ -4,6 +4,7 @@ import { eventPayload } from "../../../../shared/events/payload.ts";
 import { withSessionOption } from "../../../../shared/providers/options.ts";
 import { TurnEdits } from "../../changes/turn-edits.ts";
 import type { Provider, RunContext } from "../../providers/types.ts";
+import { recordTurnTokens } from "../storage/task-rows.ts";
 import type { ActiveTurn } from "./active-turn.ts";
 import type { Control } from "./control.ts";
 import { retainedRoots } from "./retained-roots.ts";
@@ -143,6 +144,8 @@ export function runContext(
       t.session_owner = c.sessionOwner(t.provider);
       c.store.save(t);
     },
+    tokensUsed: (tokens, turn = t.turn) =>
+      recordTurnTokens(c.store.database.orm, t.id, turn, tokens),
     sessionOption: (key, value) => {
       t.provider_options = withSessionOption(t, key, value);
       c.store.save(t);

@@ -14,6 +14,7 @@ import {
   deliveries,
   type InputPresentation,
   type Task,
+  type TurnTokens,
 } from "../../../../shared/tasks/model.ts";
 import type { TaskPlan } from "../../../../shared/tasks/plan.ts";
 
@@ -226,6 +227,8 @@ export const taskTurns = sqliteTable(
     runtime_ms: integer(),
     /** Null when the provider reported no cost. */
     cost_usd: real(),
+    /** Null when the provider reported none. */
+    tokens: text({ mode: "json" }).$type<TurnTokens>(),
     error: text(),
     error_code: text(),
   },

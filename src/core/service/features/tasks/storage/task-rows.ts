@@ -18,7 +18,7 @@ import { eventPayload } from "../../../../shared/events/payload.ts";
 import type { Event } from "../../../../shared/events/types.ts";
 import { MISSING_CHECKOUTS } from "../../../../shared/projects/project-key.ts";
 import { READ_EVENTS } from "../../../../shared/tasks/conversation/unread.ts";
-import type { Task } from "../../../../shared/tasks/model.ts";
+import type { Task, TurnTokens } from "../../../../shared/tasks/model.ts";
 import type { Database } from "../../../platform/database/database.ts";
 import { projectRoots } from "../../projects/schema.ts";
 import { eventColumns } from "./event-records.ts";
@@ -142,6 +142,22 @@ export function recordTurnEnd(orm: Database["orm"], task: Task, event: Event) {
         eq(taskTurns.task_key, taskKey(task.id)),
         eq(taskTurns.turn, ended.turn),
       ),
+    )
+    .run();
+}
+
+/** Records all the tokens a turn has used so far, replacing an earlier count. */
+export function recordTurnTokens(
+  orm: Database["orm"],
+  taskId: string,
+  turn: number,
+  tokens: TurnTokens,
+) {
+  orm
+    .update(taskTurns)
+    .set({ tokens })
+    .where(
+      and(eq(taskTurns.task_key, taskKey(taskId)), eq(taskTurns.turn, turn)),
     )
     .run();
 }
