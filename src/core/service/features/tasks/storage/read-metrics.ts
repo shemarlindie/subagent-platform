@@ -4,6 +4,7 @@ type ReadOperation =
   | "task_list"
   | "task_counts"
   | "task_page"
+  | "task_usage"
   | "chat"
   | "activity_latest"
   | "activity_turn"
