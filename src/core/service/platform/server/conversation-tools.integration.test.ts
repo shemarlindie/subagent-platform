@@ -456,9 +456,7 @@ test("the user can steer an existing queued message and its original sender surv
 test("delivery, sender and queue ownership follow the calling tool", async () => {
   const { store, parent, user, start } = await setup();
 
-  const t = await start("[input]", {
-    max_cost_usd: 5,
-  });
+  const t = await start("[input]");
 
   await until(() => !!store.get(t.id, "alice").pending_input);
 

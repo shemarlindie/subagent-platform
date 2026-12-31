@@ -730,10 +730,7 @@ export class Control {
       throw new Error("A task's budget can only be changed while it is idle.");
     }
 
-    validateBudgets(this.providers.get(task.provider), {
-      budget: { ...task.budget, ...change },
-    });
-
+    validateBudgets(this.providers.get(task.provider), task, change);
     const budget = changeCostLimit(task, change);
     this.store.save(task);
 

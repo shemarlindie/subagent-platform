@@ -7,7 +7,7 @@ import type { BudgetChange, Task } from "./model.ts";
  */
 export function changeCostLimit(task: Task, { max_cost_usd }: BudgetChange) {
   const previous = task.budget.max_cost_usd;
-  const spent = task.cost_usd ?? 0;
+  const spent = task.cost_usd ?? null;
 
   if (max_cost_usd !== null) {
     if (previous === null) {
@@ -20,7 +20,7 @@ export function changeCostLimit(task: Task, { max_cost_usd }: BudgetChange) {
       );
     }
 
-    if (max_cost_usd <= spent) {
+    if (spent !== null && max_cost_usd <= spent) {
       throw new Error(
         `The task already spent $${spent}. Choose a higher cost limit or remove it.`,
       );

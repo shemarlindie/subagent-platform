@@ -23,7 +23,7 @@ export type SentMessage = {
   task: Task;
   message_id: string;
   state: SendState;
-  /** The cost limit change this call made. A replayed receipt has none. */
+  /** Reports a requested cost limit change. A replayed receipt has none. */
   budget?: CostLimitChange;
 };
 

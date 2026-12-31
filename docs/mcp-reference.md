@@ -127,12 +127,12 @@ still go through if the next turn can take input without growing the queue.
 An agent can raise or remove a task's [cost limit](configuration.md#cost-limits)
 when the user asks. Pass `budget` with `send_message` to change it and continue.
 `update_budget` changes an idle task's limit without starting a turn, and the
-panel uses it too. A change made during a turn applies from the next one.
+panel uses it too. A running turn can keep its old limit.
 
 Both return `budget` with `previous_max_cost_usd`, `cost_usd` and
 `max_cost_usd`. `cost_usd` is Claude's estimate for this task, which is separate
-from [plan usage](panel-guide.md#plan-usage). A retried send returns no
-`budget`.
+from [plan usage](panel-guide.md#plan-usage). A send replayed from its saved
+receipt omits `budget`.
 
 ### Retrying message sends
 

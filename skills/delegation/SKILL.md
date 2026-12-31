@@ -59,8 +59,8 @@ changed files.
 Continue a finished task with `send_message`. You can't resume a start cancelled
 before its first turn.
 
-When a turn stops at its cost limit, ask the user whether to raise or remove it.
-A request to continue doesn't cover that.
+When a turn stops at its cost limit, ask the user whether to raise or remove it,
+unless they already told you to. A request to continue doesn't count.
 
 ## Project reviews
 
